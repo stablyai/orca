@@ -13,6 +13,7 @@ import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemsDocumentHidden, type BotItemsViewport } from './bot-items-viewport'
 import {
   DEFAULT_ROW_SIZES,
+  TRACE_ROW_SIZES,
   mixedGeometry,
   NO_ROW_SIZES_KNOWN,
   readMissingRowSizes,
@@ -54,6 +55,7 @@ const NAVIGATION_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End'])
 export function BotItemRowsWindow({
   items,
   placed,
+  trace,
   viewport,
   label,
   renderRow,
@@ -65,6 +67,7 @@ export function BotItemRowsWindow({
   items: readonly BotItem[]
   /** Which rows name their chat on a second line; null when none can. */
   placed: ((item: BotItem) => boolean) | null
+  trace: boolean
   viewport: BotItemsViewport
   /** The group's name, which the list is announced by. */
   label: string
@@ -92,7 +95,7 @@ export function BotItemRowsWindow({
     () => (placed ? items.map((item) => (placed(item) ? '1' : '0')).join('') : ''),
     [items, placed]
   )
-  const [sizes, setSizes] = useState(DEFAULT_ROW_SIZES)
+  const [sizes, setSizes] = useState(trace ? TRACE_ROW_SIZES : DEFAULT_ROW_SIZES)
   const sizesKnown = useRef(NO_ROW_SIZES_KNOWN)
   const geometry = useMemo(
     () =>

@@ -53,7 +53,7 @@ export async function readServerOwnedWorker(
     return null
   }
   const link = getRemoteRunLink(db, record.conversation_id)
-  const state = workerState(record, link?.state !== 'closed')
+  const state = workerState(record, link?.state === 'open')
   const display = buildOrchestrationTaskDisplayMetadata({
     spec: task.spec,
     taskTitle: task.task_title,
@@ -66,6 +66,7 @@ export async function readServerOwnedWorker(
     agent: record.agent,
     state,
     stopped: record.worker_state === 'stopped' || record.worker_state === 'abandoned',
+    ...(record.worker_state === 'abandoned' ? { interrupted: true as const } : {}),
     // Its Dispatch failed there before any worker ran.
     startFailed: record.worker_state === null && record.status === 'failed',
     host: record.environment_id,

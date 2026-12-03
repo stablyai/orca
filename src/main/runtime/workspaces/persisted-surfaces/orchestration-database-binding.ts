@@ -51,9 +51,10 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
       this.notifier?.orchestrationSessionWorkersChanged?.(sessionId)
       this.emitClientEvent({ type: 'orchestrationSessionWorkersChanged', sessionId })
     }
+    db.workerInterruptionListener = (dispatchId) => this.botWorkerObservationsChanged([dispatchId])
     // A paired server's changed verdict writes no row, so its readers are told here.
     db.federatedWorkersListener = (dispatchIds) => {
-      this.botFederatedWorkersChanged(dispatchIds)
+      this.botWorkerObservationsChanged(dispatchIds)
       const sessions = new Set(
         dispatchIds.flatMap((id) => db.getDispatchContextById(id)?.creator_orca_session_id ?? [])
       )

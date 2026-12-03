@@ -85,6 +85,34 @@ describe('Waiting items', () => {
     expect(store.get(uid)).toMatchObject({ status: 'working', waitEvent: null })
   })
 
+  it('persists a changed dependency even when the wait note stays the same', () => {
+    const store = open()
+    const uid = addWorking(store)
+    const wait = { status: 'waiting' as const, note: 'Review result' }
+    expect(() => store.set(uid, { ...wait, waitFor: 'dispatch:ctx_older' }, BOT)).toThrow(
+      /before waiting on it/
+    )
+    store.link(
+      uid,
+      [
+        { kind: 'dispatch', ref: 'ctx_older' },
+        { kind: 'dispatch', ref: 'ctx_newer' }
+      ],
+      BOT
+    )
+    store.set(uid, { ...wait, waitFor: 'dispatch:ctx_newer' }, BOT)
+    const before = store.get(uid)!
+    store.set(uid, { ...wait, waitFor: 'dispatch:ctx_older' }, BOT)
+    const after = store.get(uid)!
+    expect(after.version).toBe(before.version + 1)
+    expect(store.events(uid, after.waitEvent! - 1, 1)[0]?.data).toEqual({
+      from: 'waiting',
+      to: 'waiting',
+      note: 'Review result',
+      waitFor: 'dispatch:ctx_older'
+    })
+  })
+
   it('keeps Needs you through a worker start while a question is open, and only then', () => {
     const store = open()
     const dispatches = (uid: string) =>

@@ -75,6 +75,17 @@ export type BotItemLinkKind = (typeof BOT_ITEM_LINK_KINDS)[number]
 
 export type BotItemChatKind = 'home' | 'chat' | 'thread' | 'automation'
 
+export type BotItemWaitTarget = 'external' | `dispatch:${string}` | `automation:${string}`
+/** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
+export const BOT_ITEM_USAGE_LIMIT_WAIT = 'usage-limit'
+
+export function isBotItemWaitTarget(value: unknown): value is BotItemWaitTarget {
+  return (
+    value === 'external' ||
+    (typeof value === 'string' && /^(?:dispatch|automation):[^\s:]{1,256}$/u.test(value))
+  )
+}
+
 /** A worker's state as the item sees it: `unknown` when orchestration can't be read, `missing` when its
  *  records are gone; neither is evidence of success or failure. */
 export type BotItemWorkerState =
@@ -127,6 +138,8 @@ export type BotItemLinkView =
       state: BotItemWorkerState
       /** Its start failed before an agent ran, so there is no worker to open. Absent from older hosts. */
       neverStarted?: true
+      /** Its durable worker record was abandoned before it reported a result. */
+      interrupted?: true
       host: string | null
       /** Activity read from orchestration's own records, never copied onto the item. */
       startedAt: number | null
@@ -257,7 +270,12 @@ export type BotItem = {
   waitingAsk?: string
   closeNote: string | null
   /** Waiting: what it waits on, and when that was set. */
-  wait: { text: string; at: number } | null
+  wait: {
+    text: string
+    at: number
+    /** Absent for legacy free-text waits. */
+    target?: BotItemWaitTarget | typeof BOT_ITEM_USAGE_LIMIT_WAIT
+  } | null
   links: BotItemLinkView[]
   version: number
   lastEventId: string

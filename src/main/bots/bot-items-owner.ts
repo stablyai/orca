@@ -210,7 +210,7 @@ export class BotItemsOwner extends BotItemsWrites {
     const comment = input.comment?.trim()
       ? this.writeOwnerComment(item, input.comment, actor, now)
       : null
-    if (item.status === input.to && (wait === null || wait === this.waitText(item))) {
+    if (item.status === input.to && (wait === null || wait === this.waitEvent(item)?.data.note)) {
       if (comment !== null) {
         this.endSnooze(uid, actor, now)
       }

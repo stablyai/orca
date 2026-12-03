@@ -144,6 +144,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('doneMeans', await readTextOrFileFlag(flags, cwd, 'done-means', false)),
       ...(status ? { status: statusFlag(status) } : {}),
       ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
+      ...optional('waitFor', getOptionalStringFlag(flags, 'wait-for')),
       ...optional('reason', await readTextOrFileFlag(flags, cwd, 'reason', false)),
       ...(ask ? botItemAskParams(ask, comment) : optional('comment', comment)),
       ...files(flags, cwd)

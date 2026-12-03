@@ -8,7 +8,7 @@ import SyncDatabase from '../sqlite/sync-database'
 import type { BotItemBotActor } from './bot-items-input'
 import { BOT_ITEMS_MIGRATIONS, migrateBotItems } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
-import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-items-writes'
+import { BOT_ITEM_USAGE_LIMIT_WAIT } from '../../shared/bots/bot-items'
 import { BotWorkStore } from './bot-work-store'
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'home' }

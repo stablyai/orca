@@ -1,7 +1,10 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { BotItemRow } from './BotItemRow'
+
+const bot = makeTestBot()
 
 const now = Date.now()
 const min = 60_000
@@ -30,6 +33,7 @@ function inProgress(number: number, title: string, live: boolean, age: number): 
 function Row({ item }: { item: BotItem }): React.JSX.Element {
   return (
     <BotItemRow
+      bot={bot}
       item={item}
       stale={false}
       snoozing={{ snooze: () => {}, pick: () => {}, dialog: null }}

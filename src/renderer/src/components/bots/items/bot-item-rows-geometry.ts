@@ -5,6 +5,8 @@
  *  read, their heights at the default font size; a larger font (Orca Web) makes them taller. */
 export type RowSizes = { row: number; placed: number }
 export const DEFAULT_ROW_SIZES: RowSizes = { row: 30, placed: 46 }
+// Open rows in a group show all five trace lines instead of an optional chat line.
+export const TRACE_ROW_SIZES: RowSizes = { row: 130, placed: 130 }
 
 export type Geometry = {
   total: number

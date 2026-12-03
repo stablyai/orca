@@ -101,6 +101,15 @@ export class BotItemsEdits extends BotItemsReads {
     assertBotItemVersion(item, changes.expectedVersion)
     const waitNote =
       changes.status === 'waiting' ? botItemWaitText(changes.note, WAIT_WORDS) : undefined
+    if (changes.waitFor && changes.waitFor !== 'external') {
+      const [kind, ref] = changes.waitFor.split(':')
+      if (!this.links(uid).some((link) => link.kind === kind && link.ref === ref)) {
+        throw new BotItemError(
+          'invalid_argument',
+          `Link ${changes.waitFor} to the item before waiting on it.`
+        )
+      }
+    }
     // The owner's open question never hides behind a quieter status.
     if (waitNote !== undefined && item.status === 'needs_you') {
       throw new BotItemError(
@@ -137,7 +146,7 @@ export class BotItemsEdits extends BotItemsReads {
       changes.status !== undefined &&
       (changes.status !== item.status ||
         (changes.status === 'needs_you' && commentData !== undefined) ||
-        (waitNote !== undefined && waitNote !== this.waitText(item)))
+        (waitNote !== undefined && !this.sameWait(item, waitNote, changes.waitFor)))
         ? changes.status
         : undefined
     if (!edited && status === undefined && commentData === undefined) {
@@ -148,7 +157,7 @@ export class BotItemsEdits extends BotItemsReads {
     const moveNote = closing ? closeNote : edited ? null : (changes.note ?? null)
     const move = (question: number | null) => {
       if (waitNote !== undefined) {
-        return this.moveToWait(item, waitNote, actor, mail, now)
+        return this.moveToWait(item, waitNote, actor, mail, now, changes.waitFor)
       }
       this.writeStatus(uid, status!, question, actor, now, closing ? closeNote : null)
       const data = {
@@ -215,6 +224,9 @@ export function assertBotItemSetInput(changes: BotItemSetInput): void {
   }
   if (changes.reason !== undefined && changes.status !== 'canceled') {
     throw new BotItemError('invalid_argument', '--reason goes with --status canceled.')
+  }
+  if (changes.waitFor !== undefined && changes.status !== 'waiting') {
+    throw new BotItemError('invalid_argument', '--wait-for goes with --status waiting.')
   }
   if (changes.status === 'waiting') {
     botItemWaitText(changes.note, WAIT_WORDS)

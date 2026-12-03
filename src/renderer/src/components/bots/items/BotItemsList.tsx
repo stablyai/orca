@@ -279,6 +279,7 @@ function BotItemGroup({
     <BotItemRow
       key={item.uid}
       item={item}
+      bot={owner.botOf(item)}
       stale={id === 'stale'}
       snoozed={id === 'snoozed'}
       snoozing={snoozing}
@@ -383,7 +384,8 @@ function BotItemGroup({
         <>
           <BotItemRowsWindow
             items={shownItems}
-            placed={owner.placed ?? null}
+            placed={id === 'closed' ? (owner.placed ?? null) : null}
+            trace={id !== 'closed'}
             viewport={viewport}
             label={botItemGroupName(id, t)}
             renderRow={row}

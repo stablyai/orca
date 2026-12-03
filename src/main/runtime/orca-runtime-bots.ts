@@ -341,8 +341,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
     this.botChangeNotices.changed({ kinds: ['groups'], ...(groupIds ? { groupIds } : {}) })
   }
 
-  /** A paired server's worker verdicts changed: their bots re-read (all, if a bot can't be read). */
-  protected botFederatedWorkersChanged(dispatchIds: readonly string[]): void {
+  /** A worker verdict changed without a Dispatch write. */
+  protected botWorkerObservationsChanged(dispatchIds: readonly string[]): void {
     this.botChatTreeWorkers.drop(dispatchIds)
     this.botItems.workersWritten(dispatchIds)
     const botIds = this.botChatTreeIndex?.ownersOf(dispatchIds) ?? null

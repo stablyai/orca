@@ -1,6 +1,6 @@
 // Hover or keyboard focus swaps the age for Done, Snooze, and Cancel on open items.
 import { memo, useId } from 'react'
-import { Check, Clock, X } from 'lucide-react'
+import { Check, Clock, TriangleAlert, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -13,13 +13,19 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
-import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
+import {
+  botItemActivityAt,
+  isOpenBotItemStatus,
+  type BotItem
+} from '../../../../../shared/bots/bot-items'
 import type { Bot } from '../../../../../shared/bot-types'
+import { botItemTrace } from '../../../../../shared/bots/bot-item-trace'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { BotRowHoverCard } from '../BotPanelRow'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
+import { BotItemTrace } from './BotItemTrace'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
@@ -27,6 +33,7 @@ import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 
 type BotItemRowProps = {
   item: BotItem
+  bot: Bot
   stale: boolean
   /** In the Snoozed group: grey like Stale, its wake time where the age goes. */
   snoozed?: boolean
@@ -52,15 +59,14 @@ type ItemFieldEqual = (a: BotItem, b: BotItem) => boolean
 const skipped: ItemFieldEqual = () => true
 
 /** How each field compares when the version is unchanged. Only the item's own write bumps the version,
- *  so its long texts and links (which the row never shows) skip; its question by its event; joined
- *  parts (names, chat) compare by value. Typed per field, so a new field needs a rule. */
+ *  but its joined execution trace can change independently. Typed per field, so a new field needs a rule. */
 const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   uid: (a, b) => a.uid === b.uid,
   number: (a, b) => a.number === b.number,
   owner: (a, b) => structuralValuesEqual(a.owner, b.owner),
   title: (a, b) => a.title === b.title,
   description: skipped,
-  doneMeans: skipped,
+  doneMeans: (a, b) => a.doneMeans === b.doneMeans,
   status: (a, b) => a.status === b.status,
   chat: (a, b) => structuralValuesEqual(a.chat, b.chat),
   madeBy: (a, b) => structuralValuesEqual(a.madeBy, b.madeBy),
@@ -72,8 +78,9 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   // Read by the item's own view; the row never shows it.
   waitingAsk: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
-  wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
-  links: skipped,
+  wait: (a, b) => structuralValuesEqual(a.wait, b.wait),
+  links: (a, b) =>
+    !isOpenBotItemStatus(a.status) || structuralValuesEqual(botItemTrace(a), botItemTrace(b)),
   version: (a, b) => a.version === b.version,
   lastEventId: (a, b) => a.lastEventId === b.lastEventId,
   othersLastEventId: (a, b) => a.othersLastEventId === b.othersLastEventId,
@@ -85,7 +92,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
 }
 const ITEM_FIELD_EQUALS = Object.values(ITEM_FIELD_RULES)
 
-/** Equal for the row: a fresh host read decodes every item anew. Constant work per item. */
+/** A fresh host read decodes every item anew. */
 function sameItem(a: BotItem, b: BotItem): boolean {
   if (a === b) {
     return true
@@ -117,6 +124,7 @@ export type BotItemRowAction = { kind: 'open' } | { kind: 'done' } | { kind: 'ca
 
 function BotItemRowView({
   item,
+  bot,
   stale,
   snoozed = false,
   snoozing,
@@ -132,12 +140,12 @@ function BotItemRowView({
   listItem = true
 }: BotItemRowProps): React.JSX.Element {
   const t = useTranslate()
-  const closed = item.status === 'done' || item.status === 'canceled'
+  const closed = !isOpenBotItemStatus(item.status)
+  const trace = closed ? null : botItemTrace(item)
   const doneLabel = t('bots.items.row.done', 'Done')
   const snoozeLabel = t('bots.items.snooze.menu', 'Snooze')
   const cancelLabel = t('bots.items.row.cancel', 'Cancel')
-  // Needs you's question, or what Waiting waits on, shows in the row's hover card; the row stays one
-  // line like the others.
+  // The hover card has room for the full question or recorded wait note.
   const question = !stale && !snoozed && item.status === 'needs_you' ? item.question : null
   const wait = !snoozed && item.status === 'waiting' ? item.wait : null
   const questionId = useId()
@@ -158,7 +166,11 @@ function BotItemRowView({
     >
       <span className="group/check flex h-5 w-4 shrink-0 items-center justify-center">
         <span className={cn('flex', checkbox ? 'hidden' : 'group-hover/check:hidden')}>
-          <BotItemStatusIcon status={item.status} stale={stale || snoozed} />
+          {trace?.needsBotCheck ? (
+            <TriangleAlert className="size-3 text-destructive" aria-hidden />
+          ) : (
+            <BotItemStatusIcon status={item.status} stale={stale || snoozed} />
+          )}
         </span>
         <Checkbox
           tabIndex={tabbable ? undefined : -1}
@@ -172,73 +184,83 @@ function BotItemRowView({
         />
       </span>
       {face ? <BotItemRowFace bot={face} /> : null}
-      <BotRowHoverCard
-        card={
-          question ? (
-            <BotItemQuestionCard title={item.title} question={question} />
-          ) : wait ? (
-            <>
-              <p className="font-medium text-foreground">{item.title}</p>
-              <p className="mt-1 text-muted-foreground">{wait.text}</p>
-            </>
-          ) : null
-        }
-      >
-        <button
-          type="button"
-          data-bot-item-open=""
-          tabIndex={tabbable ? undefined : -1}
-          title={question || wait ? undefined : item.title}
-          aria-describedby={question || wait ? questionId : undefined}
-          className="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          onClick={() => onAction(item, { kind: 'open' })}
+      <div className="min-w-0 flex-1">
+        <BotRowHoverCard
+          card={
+            question ? (
+              <BotItemQuestionCard title={item.title} question={question} />
+            ) : wait ? (
+              <>
+                <p className="font-medium text-foreground">{item.title}</p>
+                <p className="mt-1 text-muted-foreground">{wait.text}</p>
+              </>
+            ) : null
+          }
         >
-          <span className="flex min-w-0 items-start">
-            <BotItemNumberColumn number={item.number} />
-            <span className="min-w-0 flex-1">
-              <span className="flex min-w-0 items-center gap-2">
-                <span
-                  className={cn(
-                    'min-w-0 flex-1 truncate text-[13px] leading-5',
-                    closed ? 'text-muted-foreground' : 'text-foreground'
-                  )}
-                >
-                  {item.title}
+          <button
+            type="button"
+            data-bot-item-open=""
+            tabIndex={tabbable ? undefined : -1}
+            title={question || wait ? undefined : item.title}
+            aria-describedby={question || wait ? questionId : undefined}
+            className="min-w-0 flex-1 cursor-pointer w-full rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            onClick={() => onAction(item, { kind: 'open' })}
+          >
+            <span className="flex min-w-0 items-start">
+              <BotItemNumberColumn number={item.number} />
+              <span className="min-w-0 flex-1">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={cn(
+                      'min-w-0 flex-1 truncate text-[13px] leading-5',
+                      closed ? 'text-muted-foreground' : 'text-foreground'
+                    )}
+                  >
+                    {item.title}
+                  </span>
+                  {/* Only open rows have hover actions, so only they give the age up to them. */}
+                  <span
+                    className={cn(
+                      'flex shrink-0 items-center gap-2',
+                      !closed &&
+                        'group-has-[:focus-visible]/item:invisible group-hover/item:invisible group-has-[[aria-expanded=true]]/item:invisible'
+                    )}
+                  >
+                    {unseen ? (
+                      <span aria-hidden className="size-1.5 rounded-full bg-foreground" />
+                    ) : null}
+                    {snoozed && item.snoozedUntil !== null ? (
+                      <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                        {t('bots.items.snooze.rowUntil', 'until {{when}}', {
+                          when: formatBotItemSnoozeTime(item.snoozedUntil, now)
+                        })}
+                      </span>
+                    ) : (
+                      <span className="text-xs tabular-nums text-muted-foreground @max-[284px]:hidden">
+                        {formatShortTimeAgo(botItemActivityAt(item, now), now)}
+                      </span>
+                    )}
+                  </span>
                 </span>
-                {/* Only open rows have hover actions, so only they give the age up to them. */}
-                <span
-                  className={cn(
-                    'flex shrink-0 items-center gap-2',
-                    !closed &&
-                      'group-has-[:focus-visible]/item:invisible group-hover/item:invisible group-has-[[aria-expanded=true]]/item:invisible'
-                  )}
-                >
-                  {unseen ? (
-                    <span aria-hidden className="size-1.5 rounded-full bg-foreground" />
-                  ) : null}
-                  {snoozed && item.snoozedUntil !== null ? (
-                    <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-                      {t('bots.items.snooze.rowUntil', 'until {{when}}', {
-                        when: formatBotItemSnoozeTime(item.snoozedUntil, now)
-                      })}
-                    </span>
-                  ) : (
-                    <span className="text-xs tabular-nums text-muted-foreground @max-[284px]:hidden">
-                      {formatShortTimeAgo(botItemActivityAt(item, now), now)}
-                    </span>
-                  )}
-                </span>
+                {closed && place ? (
+                  <span className="block truncate text-xs leading-4 text-muted-foreground">
+                    {place}
+                  </span>
+                ) : null}
               </span>
-              {/* A group's list names the chat a row is from on a quiet second line. */}
-              {place ? (
-                <span className="block truncate text-xs leading-4 text-muted-foreground">
-                  {place}
-                </span>
-              ) : null}
             </span>
-          </span>
-        </button>
-      </BotRowHoverCard>
+          </button>
+        </BotRowHoverCard>
+        {trace ? (
+          <BotItemTrace
+            bot={bot}
+            item={item}
+            trace={trace}
+            tabbable={tabbable}
+            onOpenItem={() => onAction(item, { kind: 'open' })}
+          />
+        ) : null}
+      </div>
       {question || wait ? (
         <span id={questionId} hidden>
           {question ? question.text : wait?.text}

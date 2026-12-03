@@ -5,7 +5,8 @@ import {
   type BotItemActor,
   type BotItemCommentImage,
   type BotItemLinkKind,
-  type BotItemStatus
+  type BotItemStatus,
+  type BotItemWaitTarget
 } from '../../shared/bots/bot-items'
 import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
@@ -43,6 +44,7 @@ export type BotItemSetInput = {
   doneMeans?: string
   status?: BotItemStatus
   note?: string
+  waitFor?: BotItemWaitTarget
   /** With Canceled, which needs it: the reason. */
   reason?: string
   /** With a status move, written as the agent's comment. With `ask`, only the readable copy a

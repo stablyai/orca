@@ -36,12 +36,12 @@ export type BotItemsRead = BotItemsListRead
 /** Work changes come in bursts, so reads start at most this often. */
 const ITEMS_MIN_READ_GAP_MS = 500
 
-const ITEMS_KINDS: readonly BotChangeKind[] = ['items', 'workers']
+const ITEMS_KINDS: readonly BotChangeKind[] = ['items', 'workers', 'automations']
 
 /** Bots whose last Items list stays after their tabs close. */
 export const KEPT_ITEM_LISTS = 20
 
-/** Rows need no description, done means or close note: the opened item reads its own. */
+/** Rows need no description or close note: the opened item reads its own. */
 const SUMMARY = { summary: true }
 
 /** The list call for a bot (or some of its chats), every read a summary. */

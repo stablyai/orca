@@ -18,6 +18,28 @@ CREATE INDEX IF NOT EXISTS worker_presence_undecided ON worker_presence(dispatch
   WHERE report IS NOT NULL AND presence != 'working';
 `
 
+export const CHAT_WORKER_EXIT_FENCE_PREFIX = 'request:exit:'
+
+export function workerPresenceInterruptedSql(row: 'p' | 'OLD' | 'NEW'): string {
+  return `(${row}.presence = 'gone' OR (${row}.presence = 'resting' AND
+    coalesce(${row}.fence GLOB '${CHAT_WORKER_EXIT_FENCE_PREFIX}*', 0)))`
+}
+
+export function readInterruptedWorkers(
+  db: OrchestrationDb,
+  dispatchIds: readonly string[]
+): ReadonlySet<string> {
+  if (dispatchIds.length === 0) {
+    return new Set()
+  }
+  const rows = db.db
+    .prepare(`SELECT p.dispatch_id FROM json_each(?) selected
+      CROSS JOIN worker_presence p ON p.dispatch_id = selected.value
+      WHERE ${workerPresenceInterruptedSql('p')}`)
+    .all(JSON.stringify(dispatchIds))
+  return new Set(rows.map((row) => String(row.dispatch_id)))
+}
+
 export type WorkerPresence = 'working' | 'resting' | 'prompt' | 'gone'
 
 export type WorkerPresenceRow = {

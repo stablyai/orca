@@ -18,6 +18,7 @@ export type BotWorkWorker = {
   progressUpdatedAt?: number | null
   /** Its durable record says it was stopped or abandoned. */
   stopped: boolean
+  interrupted?: true
   /** Its start failed before any agent ran, as a lost or unknown start can turn out. */
   startFailed: boolean
   host: BotWorkHost

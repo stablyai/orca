@@ -201,6 +201,7 @@ export class BotItemLinkJoin {
           ...(worker?.startFailed && worker.host === 'local'
             ? { neverStarted: true as const }
             : {}),
+          ...(worker?.interrupted ? { interrupted: true as const } : {}),
           host: worker?.hostName ?? (worker && worker.host !== 'local' ? worker.host : null),
           startedAt: worker?.startedAt ?? null,
           settledAt: worker?.settledAt ?? null,

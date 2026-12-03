@@ -1,6 +1,12 @@
 // Bot items as the wire shows them: a store's view rows joined with their links' workers and owners.
 import type { Bot } from '../../shared/bot-types'
-import { botItemEventId, type BotItem } from '../../shared/bots/bot-items'
+import {
+  BOT_ITEM_USAGE_LIMIT_WAIT,
+  botItemEventId,
+  isBotItemWaitTarget,
+  isOpenBotItemStatus,
+  type BotItem
+} from '../../shared/bots/bot-items'
 import { botItemQuestionView } from '../../shared/bots/bot-item-ask'
 import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
@@ -30,6 +36,11 @@ export async function botItemViewsFromRows(
     const question = rows.questions[item.uid]
     const wait = rows.waits[item.uid]
     const waitText = typeof wait?.data.note === 'string' ? wait.data.note : null
+    const target = isBotItemWaitTarget(wait?.data.waitFor)
+      ? wait.data.waitFor
+      : wait?.actor.kind === 'orca' && wait.actor.why === BOT_ITEM_USAGE_LIMIT_WAIT
+        ? BOT_ITEM_USAGE_LIMIT_WAIT
+        : undefined
     const { madeBy } = item
     return {
       uid: item.uid,
@@ -37,7 +48,7 @@ export async function botItemViewsFromRows(
       owner: { botId: item.ownerBotId, name: nameOf(item.ownerBotId) },
       title: item.title,
       description: summary ? null : item.description,
-      doneMeans: summary ? null : item.doneMeans,
+      doneMeans: summary && !isOpenBotItemStatus(item.status) ? null : item.doneMeans,
       status: item.status,
       chat: deps.owningChat(item),
       madeBy: madeBy
@@ -46,7 +57,10 @@ export async function botItemViewsFromRows(
       question: question ? botItemQuestionView(botItemEventId(question.id), question.data) : null,
       ...(rows.waitingAsks[item.uid] ? { waitingAsk: rows.waitingAsks[item.uid] } : {}),
       closeNote: summary ? null : item.closeNote,
-      wait: wait && waitText !== null ? { text: waitText, at: wait.createdAt } : null,
+      wait:
+        wait && waitText !== null
+          ? { text: waitText, at: wait.createdAt, ...(target ? { target } : {}) }
+          : null,
       links: (rows.links[item.uid] ?? []).map((link) =>
         deps.join.linkView(link, workers.get(link.ref))
       ),

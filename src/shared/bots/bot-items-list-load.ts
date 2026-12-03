@@ -12,7 +12,7 @@ import {
   mergeNamedBotItems
 } from './bot-item-merge'
 import { reuseEqualJson } from '../reuse-equal-json'
-import { BOT_ITEMS_WORKER_LINKED } from './bot-items-notice-parts'
+import { BOT_ITEMS_AUTOMATION_LINKED, BOT_ITEMS_WORKER_LINKED } from './bot-items-notice-parts'
 import { BotReadMoreFailed } from './bot-read-more-failed'
 
 /** One `bots.items.owner.list` call with these params (the bot, its chats and `summary` added). */
@@ -283,10 +283,15 @@ async function readNamed(
 
 /** The uids the parts name, the worker-linked part as the loaded items that link a worker now. */
 function namedParts(parts: readonly string[], previous: BotItemsListRead): string[] {
-  const uids = new Set(parts.filter((part) => part !== BOT_ITEMS_WORKER_LINKED))
-  if (parts.includes(BOT_ITEMS_WORKER_LINKED)) {
+  const uids = new Set(parts)
+  const workers = uids.delete(BOT_ITEMS_WORKER_LINKED)
+  const automations = uids.delete(BOT_ITEMS_AUTOMATION_LINKED)
+  if (workers || automations) {
     for (const item of previous.items) {
-      if (item.links.some((link) => link.kind === 'dispatch')) {
+      if (
+        (workers && item.links.some((link) => link.kind === 'dispatch')) ||
+        (automations && item.wait?.target?.startsWith('automation:'))
+      ) {
         uids.add(item.uid)
       }
     }

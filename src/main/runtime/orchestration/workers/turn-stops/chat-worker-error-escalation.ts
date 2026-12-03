@@ -12,7 +12,10 @@ import { readChatRequestError, unrecordedChatRequestError } from './chat-request
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
-import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import {
+  CHAT_WORKER_EXIT_FENCE_PREFIX,
+  readWorkerPresence
+} from '../../db/worker-presence/worker-presence-store'
 import { redactFailure } from './worker-turn-stop-wording'
 import { presenceReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
@@ -140,6 +143,7 @@ export async function escalateChatWorkerError(
       kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimit(request.sessionId, request.id)
         : null
+    const fencePrefix = request.death?.rootGone ? CHAT_WORKER_EXIT_FENCE_PREFIX : REQUEST_FENCE
     for (const { dispatch, from } of targets) {
       // The journal read awaited: the Dispatch may have settled, or the worker moved on.
       const current = db.getDispatchContextById(dispatch.id)
@@ -155,7 +159,7 @@ export async function escalateChatWorkerError(
         { kind: 'local', dispatch },
         {
           presence: 'at-rest',
-          fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
+          fence: `${fencePrefix}${request.sessionId}:${request.kind}:${request.id}`,
           legacyStopKey: `request:${request.kind}:${request.id}`,
           legacyReportId: escalationId(dispatch.id, request),
           // The limit was the worker's last news and Orca still continues it: no news. Safe for any

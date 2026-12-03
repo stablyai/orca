@@ -97,9 +97,9 @@ export function parsePayload(value: string | null): Record<string, unknown> | nu
 }
 export const isOpen = (dispatch: DispatchContextRow | undefined): dispatch is DispatchContextRow =>
   dispatch?.status === 'pending' || dispatch?.status === 'dispatched'
-/** `request:<session>:turn:<item>`, the fence a chat's failed turn rests on. */
+/** A failed request fence may also record that its provider exited. */
 export function heldTurn(fence: string): UsageLimitStall['turn'] {
-  const match = /^request:(.+?):turn:(.+)$/.exec(fence)
+  const match = /^request:(?:exit:)?(.+?):turn:(.+)$/.exec(fence)
   return match ? { sessionId: match[1], turnItemId: match[2] } : undefined
 }
 

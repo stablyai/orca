@@ -9,6 +9,9 @@ import {
 } from '../validation/zod-salvage'
 import {
   BOT_ITEM_STATUSES,
+  BOT_ITEM_USAGE_LIMIT_WAIT,
+  isBotItemWaitTarget,
+  type BotItemWaitTarget,
   type BotItem,
   type BotItemActor,
   type BotItemChatKind,
@@ -89,6 +92,7 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
       settledAt: z.number().nullable(),
       report: z.looseObject({ subject: z.string(), body: z.string().nullable() }).nullable(),
       reason: salvagedOptional('reason', z.string().nullable()),
+      interrupted: salvagedOptional('interrupted', z.literal(true)),
       pr: prSchema.nullable().catch(null)
     }),
     z.looseObject({ kind: z.literal('pr'), ref: z.string(), pr: prSchema.nullable().catch(null) }),
@@ -154,7 +158,20 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     question: z.looseObject({ eventId: z.string(), text: z.string() }).nullable(),
     closeNote: z.string().nullable(),
     // Hosts before Waiting send none.
-    wait: z.looseObject({ text: z.string(), at: z.number() }).nullable().catch(null),
+    wait: z
+      .looseObject({
+        text: z.string(),
+        at: z.number(),
+        target: salvagedOptional(
+          'target',
+          z.union([
+            z.literal(BOT_ITEM_USAGE_LIMIT_WAIT),
+            z.custom<BotItemWaitTarget>(isBotItemWaitTarget)
+          ])
+        )
+      })
+      .nullable()
+      .catch(null),
     links: salvagingArray(linkSchema),
     version: z.number(),
     lastEventId: z.string(),

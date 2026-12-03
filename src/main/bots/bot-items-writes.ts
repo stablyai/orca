@@ -2,6 +2,7 @@
 // bot that made one with `--for`; the rest only on open ones), any agent linking its own work to any
 // open item, and Orca linking a worker started for an item.
 import {
+  BOT_ITEM_USAGE_LIMIT_WAIT,
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemCommentImage
@@ -20,11 +21,7 @@ import {
   type BotItemWriteOutcome
 } from './bot-items-input'
 import type { ItemWaitEnded, ItemWaitFacts } from '../../shared/automations/item-wait-events'
-import { eventRecordOf } from './bot-items-rows'
 import type { BotItemRecord } from './bot-items-schema'
-
-/** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
-export const BOT_ITEM_USAGE_LIMIT_WAIT = 'usage-limit'
 
 export class BotItemsWrites extends BotItemsEdits {
   /** `images` were admitted and claimed on the host first; attachments alone make a comment. */
@@ -179,13 +176,12 @@ export class BotItemsWrites extends BotItemsEdits {
       if (item?.status !== 'waiting' || item.waitEvent === null) {
         return null
       }
-      const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(item.waitEvent)
-      const by = row === undefined ? null : eventRecordOf(row).actor
+      const by = this.waitEvent(item)?.actor
       if (by?.kind !== 'orca' || by.why !== BOT_ITEM_USAGE_LIMIT_WAIT) {
         return null
       }
       if (text !== null) {
-        return text === this.waitText(item) ? null : this.moveToWait(item, text, actor, false, now)
+        return this.sameWait(item, text) ? null : this.moveToWait(item, text, actor, false, now)
       }
       return this.moveToWorking(item, actor, false, now)
     })

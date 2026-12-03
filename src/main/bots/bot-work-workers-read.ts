@@ -4,6 +4,7 @@ import {
   batchReadDispatchWorkerRows,
   batchResolveWorkerLineages
 } from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
+import { readInterruptedWorkers } from '../runtime/orchestration/db/worker-presence/worker-presence-store'
 import { sessionWorkerIsWorking } from '../../shared/orchestration-session-workers'
 import { readServerOwnedWorker } from './bot-work-server-owned-worker'
 import type { BotWorkRuntime } from './bot-work-runtime'
@@ -48,6 +49,7 @@ export async function readWorkers(
     prefetched
   })
   const reads = new Map(workerReads.map((entry) => [entry.dispatchId, entry]))
+  const interruptedWorkers = readInterruptedWorkers(db, readable)
   const workers = new Map<string, BotWorkWorker | null>()
   for (const [dispatchId, latest] of latestOf) {
     if (!latest) {
@@ -63,6 +65,11 @@ export async function readWorkers(
     const read = reads.get(latest.id)
     const durable = prefetched.workerDispatches.get(latest.id)
     const federated = prefetched.federatedDispatches.get(latest.id)
+    const interrupted =
+      durable?.state === 'abandoned' ||
+      (durable?.state !== 'stopped' &&
+        read?.state !== 'completed' &&
+        (read?.liveness === 'exited' || interruptedWorkers.has(latest.id)))
     workers.set(dispatchId, {
       dispatchId: latest.id,
       taskId: latest.task_id,
@@ -74,6 +81,7 @@ export async function readWorkers(
         ? { progressNote: read.progressNote, progressUpdatedAt: read.progressUpdatedAt ?? null }
         : {}),
       stopped: durable?.state === 'stopped' || durable?.state === 'abandoned',
+      ...(interrupted ? { interrupted: true as const } : {}),
       // Only the start itself: a continued worker ran, whatever its newest follow-up did.
       startFailed:
         latest.id === dispatchId &&

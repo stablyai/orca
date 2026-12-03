@@ -3,7 +3,9 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   BOT_ITEM_COMMENT_FILE_MAX_COUNT,
   BOT_ITEM_LIMITS,
-  BOT_ITEM_STATUSES
+  BOT_ITEM_STATUSES,
+  isBotItemWaitTarget,
+  type BotItemWaitTarget
 } from '../bots/bot-items'
 import { BotItemAskSchema } from '../bots/bot-item-ask'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
@@ -60,6 +62,12 @@ export const BotItemsSet = lazyZodSchema(() =>
     doneMeans: OptionalPlainString,
     status: z.enum(BOT_ITEM_STATUSES).optional(),
     note: OptionalString,
+    waitFor: z
+      .custom<BotItemWaitTarget>(
+        isBotItemWaitTarget,
+        '--wait-for needs external, dispatch:<id> or automation:<id>.'
+      )
+      .optional(),
     /** With `--status canceled`, which needs it. */
     reason: OptionalString,
     /** With any `--status`, written as a comment. With `ask`, a readable copy of it that this host does not keep. */

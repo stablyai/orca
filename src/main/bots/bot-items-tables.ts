@@ -2,9 +2,11 @@
 // linking, and checking who may write.
 import type SyncDatabase from '../sqlite/sync-database'
 import {
+  isBotItemWaitTarget,
   isOpenBotItemStatus,
   type BotItemActor,
-  type BotItemStatus
+  type BotItemStatus,
+  type BotItemWaitTarget
 } from '../../shared/bots/bot-items'
 import { BotItemError } from './bot-item-error'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
@@ -209,23 +211,30 @@ export class BotItemsTables {
     note: string,
     actor: BotItemActor,
     mail: boolean,
-    now: number
+    now: number,
+    waitFor?: BotItemWaitTarget
   ): number {
     this.writeStatus(item.uid, 'waiting', null, actor, now)
-    const data = { from: item.status, to: 'waiting', note }
+    const data = { from: item.status, to: 'waiting', note, ...(waitFor ? { waitFor } : {}) }
     const eventId = this.appendEvent(item.uid, 'status', actor, data, mail, now)
     this.db.prepare('UPDATE items SET wait_event = ? WHERE uid = ?').run(eventId, item.uid)
     return eventId
   }
 
-  /** What a Waiting item waits on, as its status event says; null for any other item. */
-  protected waitText(item: BotItemRecord): string | null {
+  protected waitEvent(item: BotItemRecord): BotItemEventRecord | null {
     if (item.status !== 'waiting' || item.waitEvent === null) {
       return null
     }
     const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(item.waitEvent)
-    const note = row === undefined ? null : eventRecordOf(row).data.note
-    return typeof note === 'string' ? note : null
+    return row === undefined ? null : eventRecordOf(row)
+  }
+
+  protected sameWait(item: BotItemRecord, note: string, target?: BotItemWaitTarget): boolean {
+    const data = this.waitEvent(item)?.data
+    return (
+      data?.note === note &&
+      (isBotItemWaitTarget(data.waitFor) ? data.waitFor : undefined) === target
+    )
   }
 
   /** The owner's snooze, or null to bring the item back. */

@@ -1,4 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
+import { workerPresenceInterruptedSql } from './worker-presence/worker-presence-store'
 
 const NOTICE_FUNCTION = 'orca_worker_status_changed'
 
@@ -15,14 +16,19 @@ export type DispatchRowChange = 'inserted' | 'written' | 'deleted'
  */
 export function installWorkerStatusNotice(
   db: Database.Database,
-  notice: (dispatchId: string | null, change: DispatchRowChange) => void
+  notice: (dispatchId: string | null, change: DispatchRowChange) => void,
+  interruptionChanged: (dispatchId: string) => void
 ): void {
   db.function(NOTICE_FUNCTION, (dispatchId: unknown, change: unknown) => {
     try {
-      notice(
-        typeof dispatchId === 'string' ? dispatchId : null,
-        change === 'inserted' || change === 'deleted' ? change : 'written'
-      )
+      const id = typeof dispatchId === 'string' ? dispatchId : null
+      if (change === 'interruption') {
+        if (id !== null) {
+          interruptionChanged(id)
+        }
+      } else {
+        notice(id, change === 'inserted' || change === 'deleted' ? change : 'written')
+      }
     } catch (error) {
       // A throw here would fail the write that fired it.
       console.warn('[orchestration] worker status notice failed', error)
@@ -71,6 +77,18 @@ export function installWorkerStatusNotice(
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_dispatch_delete_notice
     AFTER DELETE ON main.remote_dispatches
     BEGIN SELECT ${NOTICE_FUNCTION}(OLD.dispatch_id, 'deleted'); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_presence_insert_notice
+    AFTER INSERT ON main.worker_presence
+    WHEN ${workerPresenceInterruptedSql('NEW')}
+    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'interruption'); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_presence_update_notice
+    AFTER UPDATE ON main.worker_presence
+    WHEN ${workerPresenceInterruptedSql('OLD')} IS NOT ${workerPresenceInterruptedSql('NEW')}
+    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'interruption'); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_presence_delete_notice
+    AFTER DELETE ON main.worker_presence
+    WHEN ${workerPresenceInterruptedSql('OLD')}
+    BEGIN SELECT ${NOTICE_FUNCTION}(OLD.dispatch_id, 'interruption'); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_task_update_notice
     AFTER UPDATE ON main.tasks
     BEGIN
