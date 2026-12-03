@@ -14,23 +14,25 @@ const ABSENT = 'orca-trace:absent'
  * A folder that exists is a trace, even when empty.
  */
 export function orcaHostTraceProbeCommand(): string {
-  const folders = [
+  const names = ['orca', 'Orca', 'orca-dev']
+  const parents = ['.config', '.local/share', 'Library/Application Support']
+  const fixed = [
     '.orca',
     RELAY_REMOTE_DIR,
-    '.config/orca',
-    '.config/Orca',
-    '.local/share/orca',
-    '.local/share/Orca',
-    'Library/Application Support/orca',
-    'Library/Application Support/Orca'
+    ...parents.flatMap((parent) => names.map((name) => `${parent}/${name}`))
   ]
-  // A hand-started server keeps its data under the data home, a desktop under the config home.
-  const moved = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME'].flatMap((name) =>
-    ['orca', 'Orca'].map((folder) => `"\${${name}:-$h/.orca}/${folder}"`)
-  )
+  // A folder the check cannot look inside proves nothing, so it answers unknown, never clean.
+  const unknown = '{ echo orca-trace:unknown; exit 0; }'
   return [
-    'h=${HOME:-}; [ -n "$h" ] && [ -d "$h" ] || { echo orca-trace:unknown; exit 0; };',
-    `for d in ${folders.map((folder) => `"$h/${folder}"`).join(' ')} ${moved.join(' ')}; do`,
+    `h=\${HOME:-}; [ -n "$h" ] && [ -d "$h" ] && [ -x "$h" ] && [ -r "$h" ] || ${unknown};`,
+    `for p in ${parents.map((parent) => `"$h/${parent}"`).join(' ')}; do`,
+    `if [ -e "$p" ] && ! [ -x "$p" ]; then ${unknown}; fi; done;`,
+    // A hand-started server keeps its data under the data home, a desktop under the config home.
+    'for x in "${XDG_CONFIG_HOME:-}" "${XDG_DATA_HOME:-}"; do [ -z "$x" ] && continue;',
+    `[ -d "$x" ] && [ -x "$x" ] || ${unknown};`,
+    `for n in ${names.join(' ')}; do`,
+    'if [ -e "$x/$n" ] || [ -L "$x/$n" ]; then echo orca-trace:present; exit 0; fi; done; done;',
+    `for d in ${fixed.map((folder) => `"$h/${folder}"`).join(' ')}; do`,
     'if [ -e "$d" ] || [ -L "$d" ]; then echo orca-trace:present; exit 0; fi; done;',
     `echo ${ABSENT}`
   ].join(' ')
@@ -43,19 +45,19 @@ export function isCleanOrcaHostTraceAnswer(output: string): boolean {
 
 /**
  * Must run before this deploy writes anything on the host: afterwards its own files look like an
- * earlier Orca's. Any failure, and every Windows host, answers not clean. The platform it had to
- * detect is returned so the deploy does not detect it again.
+ * earlier Orca's. Every Windows host and any failed check answer not clean. The detected platform
+ * is returned (null when unsupported) so the deploy never detects it twice; a detection that throws
+ * fails the deploy exactly as its own detection would.
  */
 export async function isHostFreeOfOrca(
   conn: OrcadHostTransport,
   signal?: AbortSignal
-): Promise<{ clean: boolean; host: RemoteHostPlatform | undefined }> {
-  let host: RemoteHostPlatform | undefined
+): Promise<{ clean: boolean; host: RemoteHostPlatform | null }> {
+  const host = await detectRemoteHostPlatform(conn, { signal })
+  if (!host || isWindowsRemoteHost(host)) {
+    return { clean: false, host }
+  }
   try {
-    host = (await detectRemoteHostPlatform(conn, { signal })) ?? undefined
-    if (!host || isWindowsRemoteHost(host)) {
-      return { clean: false, host }
-    }
     const clean = isCleanOrcaHostTraceAnswer(
       await execOrcadRemote({ conn, host, signal }, orcaHostTraceProbeCommand())
     )

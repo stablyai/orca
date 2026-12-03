@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -37,6 +37,7 @@ it.skipIf(process.platform === 'win32')(
       '.orca-remote',
       '.config/orca',
       '.config/Orca',
+      '.config/orca-dev',
       '.local/share/orca',
       'Library/Application Support/Orca'
     ]) {
@@ -78,17 +79,46 @@ it('treats every answer but the exact clean one as not new', () => {
   }
 })
 
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'answers unknown, never clean, when it cannot look inside a folder',
+  () => {
+    const locked = (home: string): void => {
+      mkdirSync(join(home, '.config', 'orca'), { recursive: true })
+      chmodSync(join(home, '.config'), 0o000)
+    }
+    try {
+      expect(probe(locked)).toBe(false)
+    } finally {
+      for (const home of homes) {
+        chmodSync(join(home, '.config'), 0o700)
+      }
+    }
+    expect(probe(() => {}, { XDG_DATA_HOME: '/nonexistent/orca-host-trace' })).toBe(false)
+  }
+)
+
 it('takes the fresh-host mark only in a server a desktop launched, on a build that asks', () => {
-  const managed = { ORCA_ORCAD_MANAGED_ACTIVATION_ROOT: '/home/u/.orca-remote/activation' }
-  expect(isFreshHostServerLaunch({ ...managed, ORCA_AGENT_HOOK_FRESH_HOST: '1' }, true)).toBe(true)
-  expect(isFreshHostServerLaunch({ ...managed, ORCA_AGENT_HOOK_FRESH_HOST: '1' }, false)).toBe(
+  const managed = {
+    ORCA_ORCAD_MANAGED_ACTIVATION_ROOT: '/home/u/.orca-remote/activation',
+    ORCA_USER_DATA: '/home/u/.orca'
+  }
+  const marked = { ...managed, ORCA_AGENT_HOOK_FRESH_HOST: '1' }
+  expect(isFreshHostServerLaunch(marked, true, '/home/u')).toBe(true)
+  expect(isFreshHostServerLaunch(marked, false, '/home/u')).toBe(false)
+  expect(isFreshHostServerLaunch({ ...marked, ORCA_USER_DATA: '/srv/orca' }, true, '/home/u')).toBe(
     false
   )
-  expect(isFreshHostServerLaunch({ ORCA_AGENT_HOOK_FRESH_HOST: '1' }, true)).toBe(false)
-  expect(isFreshHostServerLaunch({ ...managed, ORCA_AGENT_HOOK_FRESH_HOST: 'true' }, true)).toBe(
-    false
-  )
-  expect(isFreshHostServerLaunch(managed, true)).toBe(false)
+  expect(
+    isFreshHostServerLaunch(
+      { ORCA_AGENT_HOOK_FRESH_HOST: '1', ORCA_USER_DATA: '/home/u/.orca' },
+      true,
+      '/home/u'
+    )
+  ).toBe(false)
+  expect(
+    isFreshHostServerLaunch({ ...managed, ORCA_AGENT_HOOK_FRESH_HOST: 'true' }, true, '/home/u')
+  ).toBe(false)
+  expect(isFreshHostServerLaunch(managed, true, '/home/u')).toBe(false)
 })
 
 it('passes the mark to the server launch only when the deploy proved the host new', () => {

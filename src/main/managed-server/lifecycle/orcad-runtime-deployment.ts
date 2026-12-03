@@ -118,7 +118,7 @@ export async function createManagedOrcadEnvironment(
         claimed,
         connection,
         args.signal,
-        freshHost?.host
+        freshHost ? freshHost.host : undefined
       )
       const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT, args.signal)
       const recovery = await recoverInterruptedOrcadActivation(slot)
