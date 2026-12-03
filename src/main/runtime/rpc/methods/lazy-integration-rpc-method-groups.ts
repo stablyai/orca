@@ -32,6 +32,7 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] =
       ...GOOGLE_WRITE_METHODS
     ]
   }),
+  prefixRpcMethodGroup(['teams.'], async () => (await import('./teams')).TEAMS_METHODS),
   prefixRpcMethodGroup(
     ['emulator.'],
     async () => (await import('./emulator/emulator')).EMULATOR_METHODS
