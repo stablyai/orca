@@ -5,6 +5,7 @@
  * every secret, origin and save decision; the renderer sees ids, origins and usernames, and a
  * password only after an explicit, re-authenticated reveal in Settings.
  */
+import type { BrowserPasswordAgentAccess } from './browser-password-agent-access'
 
 /** Global settings the password manager owns; all optional so older profiles load unchanged. */
 export type BrowserPasswordsGlobalSettings = {
@@ -119,6 +120,8 @@ export type BrowserPasswordEntrySummary = {
   createdAt: number
   updatedAt: number
   lastUsedAt: number | null
+  /** Who may use it for an agent sign-in; absent means ask a person every time. */
+  agentAccess?: BrowserPasswordAgentAccess
 }
 
 export type BrowserPasswordSuggestion = {

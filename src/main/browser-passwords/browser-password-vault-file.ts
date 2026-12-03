@@ -1,4 +1,5 @@
 import { readFileSync, rmSync } from 'node:fs'
+import { readBrowserPasswordAgentAccess } from '../../shared/browser/passwords/browser-password-agent-access'
 import type { BrowserPasswordEntrySummary } from '../../shared/browser/passwords/browser-passwords-types'
 import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
@@ -145,6 +146,14 @@ function isEntrySummary(value: unknown): value is BrowserPasswordEntrySummary {
   )
 }
 
+/** A malformed or `ask` agent access reads as absent: a person confirms every agent use. */
+function withValidAgentAccess(entry: BrowserPasswordEntrySummary): BrowserPasswordEntrySummary {
+  const access = readBrowserPasswordAgentAccess(entry.agentAccess)
+  const next = { ...entry }
+  delete next.agentAccess
+  return access && access.mode !== 'ask' ? { ...next, agentAccess: access } : next
+}
+
 function parseIndex(json: string): BrowserPasswordVaultIndex | null {
   const value: unknown = JSON.parse(json)
   if (
@@ -156,7 +165,7 @@ function parseIndex(json: string): BrowserPasswordVaultIndex | null {
   ) {
     return null
   }
-  return { entries: value.entries, neverOrigins: value.neverOrigins }
+  return { entries: value.entries.map(withValidAgentAccess), neverOrigins: value.neverOrigins }
 }
 
 function parsePersistedVault(text: string): PersistedVault | null {
