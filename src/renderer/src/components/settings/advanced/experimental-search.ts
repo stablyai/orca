@@ -216,6 +216,14 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
+      accountSwitching: {
+        title: translate('accounts.experiment.title', 'Account order and auto-switching'),
+        description: translate(
+          'accounts.experiment.description',
+          'Reorder saved accounts and opt in to automatic switching.'
+        ),
+        keywords: []
+      },
       newWorktreeCardStyle: getNewWorktreeCardStyleSearchEntry(),
       appRail: getAppRailSearchEntry(),
       activityCenter: getActivityCenterSearchEntry(),
