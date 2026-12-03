@@ -35,6 +35,7 @@ import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire
 import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
 import { readAgyConversationBackend } from '../../antigravity/agy-conversation-backend'
+import type { AgentSessionProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 const NOW = 1_796_271_200_000
 const RESET = NOW + 60_000
@@ -336,34 +337,35 @@ it.skipIf(process.platform === 'win32')(
     }
     let host: StructuredAgentSessionHost | undefined
     const agents: AcpScriptedAgent[] = []
+    const launchFor = async (handle?: AgentSessionProviderHandle | null) => {
+      const key = current()
+      return {
+        spec,
+        command: 'agy',
+        prefixArgs: [],
+        args: [],
+        cwd: root,
+        accountHome,
+        env: { HOME: root, USERPROFILE: root },
+        envToDelete: [],
+        fullAccess: false,
+        preparedAccount: { key, target: key },
+        resume: handle
+          ? {
+              sessionId: handle.nativeId,
+              key: handle.nativeId,
+              cursor: handle.resumeCursor,
+              mayBeUnsaved: async () => false,
+              lossKeys: []
+            }
+          : null
+      }
+    }
     const adapter = new AcpStructuredSessionAdapter({
       spec,
       now: () => NOW,
-      resolveLaunch: async ({ identity }) => {
-        const handle = identity.providerHandle
-        const key = current()
-        return {
-          spec,
-          command: 'agy',
-          prefixArgs: [],
-          args: [],
-          cwd: root,
-          accountHome,
-          env: { HOME: root, USERPROFILE: root },
-          envToDelete: [],
-          fullAccess: false,
-          preparedAccount: { key, target: key },
-          resume: handle
-            ? {
-                sessionId: handle.nativeId,
-                key: handle.nativeId,
-                cursor: handle.resumeCursor,
-                mayBeUnsaved: async () => false,
-                lossKeys: []
-              }
-            : null
-        }
-      },
+      resolveLaunch: ({ identity }) => launchFor(identity.providerHandle),
+      readLaunch: (identity) => launchFor(identity.providerHandle),
       connect: (launch, options) => {
         const agent = new AcpScriptedAgent()
         agents.push(agent)
