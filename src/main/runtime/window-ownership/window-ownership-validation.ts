@@ -7,6 +7,7 @@ import type { ProjectMembershipInput } from '../../../shared/window-ownership/pr
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
+  isFloatingTerminalWindowClaim,
   isStage1WindowClaim,
   parseWindowClaim,
   workspaceIdentityOf,
@@ -142,6 +143,11 @@ export function validateWindowClaimRequest(
   if (!normalized || !isStage1WindowClaim(normalized)) {
     return { ok: false, code: 'item_not_found' }
   }
+  const isFloatingClaim = isFloatingTerminalWindowClaim(normalized)
+  if (isFloatingClaim && target === 'new-window') {
+    // W11: floating terminal can only attach as a secondary claim on a live window, never open as a standalone window.
+    return { ok: false, code: 'invalid_target' }
+  }
   if (target !== 'new-window') {
     if (
       !target.windowKey ||
@@ -152,7 +158,12 @@ export function validateWindowClaimRequest(
     }
     const existingClaims = claimsByWindow.get(target.windowKey)
     const requestedItemId = claimItemIdentity(normalized)
-    if (
+    if (isFloatingClaim) {
+      // W11: floating terminal may attach as an extra claim on any live secondary window that owns a primary item.
+      if (!existingClaims || existingClaims.length === 0) {
+        return { ok: false, code: 'invalid_target' }
+      }
+    } else if (
       existingClaims &&
       existingClaims.length > 0 &&
       !existingClaims.some((entry) => claimItemIdentity(entry) === requestedItemId)

@@ -1,8 +1,10 @@
 import {
+  LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '../folder-workspaces/folder-workspace-worktree'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import {
   composeWorktreeHostIdentity,
   type HostScopedWorktreeKey
@@ -45,6 +47,15 @@ export type WindowClaims = {
   readonly windowNumber?: number
   /** Project window owning this nested workspace window according to O1, if any. */
   readonly parentWindowKey?: string
+}
+
+/** True for the app-wide floating terminal workspace claim (W11: ephemeral secondary claim only). */
+export function isFloatingTerminalWindowClaim(claim: WindowClaim): boolean {
+  return (
+    claim.kind === 'workspace' &&
+    claim.hostId === LOCAL_EXECUTION_HOST_ID &&
+    claim.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID
+  )
 }
 
 export type WindowWorkspaceRef = {

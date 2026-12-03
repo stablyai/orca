@@ -1,7 +1,6 @@
 import { computeVisibleWorktrees } from './compute-visible-worktrees'
 
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import '../controls/sidebar-filter-actions'
 import {
   getVisibleWorkspaceHostIdSet,
   worktreeMatchesVisibleHost
@@ -24,9 +23,25 @@ import {
   withoutHiddenVmWorktrees
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import {
+  computeRenderedSidebarRows,
   computeRenderedSidebarWorktreeOrder,
   computeRenderedSidebarWorktrees
 } from './rendered-sidebar-worktree-order'
+import {
+  getPinnedWorktreeDisplayPolicy,
+  type PinnedWorktreeDisplayPolicy
+} from '../../../../../../shared/sidebar-list/row-types'
+import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { MAIN_WINDOW_KEY } from '../../../../../../shared/window-ownership/window-claims'
+import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import {
+  selectSidebarFilterState,
+  sidebarHasActiveFilters
+} from '../controls/sidebar-filter-actions'
+import { forEachRenderedWorkspaceRow } from '../navigation/worktree-sidebar-row-preference'
 
 /** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */
 let _publishedVisibleIds: string[] | null = null
@@ -34,6 +49,8 @@ export type VisibleWorktreeShortcutTarget = {
   id: string
   executionHostId?: Worktree['hostId']
   lineageGroupKey?: string
+  /** Present for collapsed popped-out project marker rows (W26); selecting focuses that window. */
+  focusWindowKey?: string
 }
 let _publishedVisibleShortcutTargets: VisibleWorktreeShortcutTarget[] | null = null
 
@@ -109,18 +126,70 @@ export function getVisibleWorktreeIds(): string[] {
   )
 }
 
+export function computeUnmountedSidebarRows(): HostSectionRow[] {
+  const state = useAppStore.getState()
+  const visibleWorktrees = computeUnmountedVisibleWorktrees()
+  const rawRows = computeRenderedSidebarRows(state, readRuntimeStatuses(), visibleWorktrees)
+  const windowKind = window.api?.ownership?.windowKind
+  // Workspace/tab windows have no sidebar, so W26 shortcuts act on main's order; project windows keep their own marker perspective.
+  const thisWindowKey =
+    windowKind === 'workspace' || windowKind === 'tab' ? MAIN_WINDOW_KEY : currentWindowKey()
+  return applySidebarWindowMarkers({
+    rows: rawRows,
+    visibleWorktrees,
+    groupBy: state.groupBy,
+    thisWindowKey,
+    ownership: getWindowOwnershipIndex(),
+    repoMap: getIndexedRepoMap(state.repos),
+    repos: state.repos,
+    collapsedGroups: state.collapsedGroups,
+    hasFilters: sidebarHasActiveFilters(selectSidebarFilterState(state))
+  })
+}
+
+export function buildShortcutTargetsFromRenderedRows(
+  rows: readonly HostSectionRow[],
+  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
+): VisibleWorktreeShortcutTarget[] {
+  const targets: VisibleWorktreeShortcutTarget[] = []
+  forEachRenderedWorkspaceRow(
+    rows,
+    pinnedDisplayPolicy,
+    (row) => {
+      targets.push({
+        id: row.worktree.id,
+        ...(row.worktree.hostId ? { executionHostId: row.worktree.hostId } : {}),
+        ...(row.lineageGroupKey && row.lineageChildCount > 0
+          ? { lineageGroupKey: row.lineageGroupKey }
+          : {})
+      })
+    },
+    (row) => {
+      const worktree = getFolderWorkspaceWorktree(row.folderWorkspace)
+      targets.push({
+        id: worktree.id,
+        ...(worktree.hostId ? { executionHostId: worktree.hostId } : {})
+      })
+    },
+    (row) => {
+      targets.push({
+        id: row.key,
+        focusWindowKey: row.windowKey
+      })
+    }
+  )
+  return targets
+}
+
 export function getVisibleWorktreeShortcutTargets(): VisibleWorktreeShortcutTarget[] {
   if (_publishedVisibleShortcutTargets) {
     return _publishedVisibleShortcutTargets
   }
   const state = useAppStore.getState()
   if (!_publishedVisibleIds) {
-    return toShortcutTargets(
-      computeRenderedSidebarWorktrees(
-        state,
-        readRuntimeStatuses(),
-        computeUnmountedVisibleWorktrees()
-      )
+    return buildShortcutTargetsFromRenderedRows(
+      computeUnmountedSidebarRows(),
+      getPinnedWorktreeDisplayPolicy(state.settings)
     )
   }
   const visibleIds = _publishedVisibleIds

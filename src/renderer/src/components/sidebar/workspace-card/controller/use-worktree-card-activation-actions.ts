@@ -123,7 +123,7 @@ export function useWorktreeCardActivationActions({
 
   const handlePointerEnter = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
-      // Touch and pen have no hover intent; a disconnected SSH host cannot reattach a PTY.
+      // Touch and pen have no hover intent; a disconnected SSH host or foreign-window marker cannot prewarm here.
       if (
         event.pointerType !== 'mouse' ||
         isActive ||

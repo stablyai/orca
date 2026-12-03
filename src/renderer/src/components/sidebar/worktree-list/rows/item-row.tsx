@@ -2,8 +2,11 @@ import type { DraggedWorktreeCopies } from '../drag/dragged-worktree-copies'
 import React from 'react'
 import { cn } from '@/lib/class-names'
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { WindowOwnershipSnapshot } from '../../../../../../shared/window-ownership/window-claims'
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
@@ -15,13 +18,14 @@ import type { LineageToggleHandler } from '../../workspace-card/identity/worktre
 import type { LineageRowFrame } from '../listing/lineage-row-projection'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
 import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-dom'
-import { resolveWorkspaceWindowMarker } from './workspace-window-marker'
+import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
+import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { WorktreeRowDragState } from '../drag/row-state'
 
 export type WorktreeItemRowContext = {
   settings: AppState['settings']
   defaultHostId: ExecutionHostId
-  ownershipSnapshot: WindowOwnershipSnapshot
+  ownershipIndex: WindowOwnershipLookup
   groupBy: WorktreeGroupBy
   groupKeyByRowKey: ReadonlyMap<string, string>
   groupIndexByRowKey: ReadonlyMap<string, number>
@@ -71,13 +75,15 @@ export function renderWorktreeItemRow(
     ctx.worktreeDragState.draggingWorktreeId &&
     (ctx.worktreeDragState.lineageDropTargetIdentity === worktreeIdentity ||
       ctx.nativeLineageDropTargetIdentity === worktreeIdentity)
-  const windowMarker = resolveWorkspaceWindowMarker({
-    worktree: itemRow.worktree,
-    repo: itemRow.repo,
-    defaultHostId: ctx.defaultHostId,
-    snapshot: ctx.ownershipSnapshot
-  })
-  const isWindowMarker = windowMarker !== null
+  const windowMarkerOwnerKey = getWorkspaceMarkerWindowKey(
+    itemRow.worktree.id,
+    getWorktreeExecutionHostId(itemRow.worktree, itemRow.repo, ctx.defaultHostId),
+    ctx.ownershipIndex
+  )
+  const isWindowMarker = windowMarkerOwnerKey !== null
+  const windowMarkerLabel = windowMarkerOwnerKey
+    ? formatWindowLabel(windowMarkerOwnerKey, ctx.ownershipIndex.snapshot)
+    : null
   // A marker row is owned by another window; never highlight it as locally active (even when a nested child is active, W4).
   const isActiveWorktree =
     !isWindowMarker &&
@@ -128,8 +134,8 @@ export function renderWorktreeItemRow(
         // Why: a child-active parent should look active without the active-card side effects (e.g. SSH reconnect UI).
         isActiveSurface={!isWindowMarker && (forceActiveSurface || isActiveWorktree)}
         activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(itemRow) : 'primary'}
-        windowMarkerLabel={windowMarker?.label ?? null}
-        windowMarkerOwnerKey={windowMarker?.ownerWindowKey ?? null}
+        windowMarkerLabel={windowMarkerLabel}
+        windowMarkerOwnerKey={windowMarkerOwnerKey}
         isMultiSelected={isMultiSelected}
         revealHighlight={ctx.highlightedRevealRowKey === itemRow.rowKey}
         revealHighlightTone={

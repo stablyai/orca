@@ -579,7 +579,10 @@ describe('window-ownership pure model', () => {
       persisted('win-child-orphan', 'workspace', [wsClaim('repoA::/a2')], {
         parentWindowKey: 'win-bad-version'
       }),
-      persisted('win-proj-ok', 'project', [projClaim('repoA')]),
+      persisted('win-proj-ok', 'project', [
+        projClaim('repoA'),
+        wsClaim(FLOATING_TERMINAL_WORKTREE_ID)
+      ]),
       persisted('win-dead-primary', 'project', [
         projClaim('repoGone'),
         wsClaim(FLOATING_TERMINAL_WORKTREE_ID)
@@ -608,8 +611,11 @@ describe('window-ownership pure model', () => {
       'win-paired-proj',
       'win-child-ok',
       'win-child-orphan',
-      'win-folder-live',
-      'win-float'
+      'win-folder-live'
+    ])
+    // W11: secondary floating-terminal claim is stripped on restore while the primary project window survives.
+    expect(result.restorable.find((r) => r.windowKey === 'win-proj-ok')?.payload.claims).toEqual([
+      projClaim('repoA')
     ])
     expect(result.restorable.find((r) => r.windowKey === 'win-child-ok')?.parentWindowKey).toBe(
       'win-proj-ok'
@@ -624,6 +630,7 @@ describe('window-ownership pure model', () => {
         'win-archived',
         'win-ssh-float',
         'win-folder-gone',
+        'win-float',
         'win-stale-inst',
         'win-group',
         'win-bad-version',
@@ -639,8 +646,7 @@ describe('window-ownership pure model', () => {
     ]
     checkState(result.windowClaims, knownRows, resolveProjectMembershipRoots({ rows: knownRows }), {
       [wsId('repoA::/a1')]: 'win-child-ok',
-      [wsId('repoA::/a2')]: 'win-child-orphan',
-      [wsId(FLOATING_TERMINAL_WORKTREE_ID)]: 'win-float'
+      [wsId('repoA::/a2')]: 'win-child-orphan'
     })
   })
 

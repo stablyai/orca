@@ -14,7 +14,7 @@ import {
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
-import { WorkspaceWindowMarkerBadge } from '../identity/WorkspaceWindowMarkerBadge'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
 const LazyAutoNameFailedIndicator = lazyWithRetry(
@@ -208,7 +208,7 @@ export const CARD_IDENTITY_PARTS = {
   TitleStatus: part([], () => <WorktreeCardTitleStatus />),
   TitlePrSlot: part([], (_props, _children, card) => <CardTitlePrSlot card={card} />),
   WindowMarkerBadge: part([], (_props, _children, card) =>
-    card.windowMarkerLabel ? <WorkspaceWindowMarkerBadge label={card.windowMarkerLabel} /> : null
+    card.windowMarkerOwnerKey ? <WindowMarkerBadge windowKey={card.windowMarkerOwnerKey} /> : null
   ),
   RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
@@ -248,8 +248,8 @@ export const CARD_IDENTITY_PARTS = {
       directories={card.worktree.sparseDirectories}
     />
   )),
-  NotificationsMuted: part([], (_props, _children, { worktree }) => (
-    <WorktreeCardNotificationsMutedBadge worktreeId={worktree.id} />
+  NotificationsMuted: part([], (_props, _children, card) => (
+    <WorktreeCardNotificationsMutedBadge worktreeId={card.worktree.id} />
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction

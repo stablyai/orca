@@ -7,6 +7,7 @@ import {
   cloneWindowClaim,
   encodeWindowOwnershipPayload,
   hasProjectClaim,
+  isFloatingTerminalWindowClaim,
   type ClaimItemIdentity,
   type WindowClaim,
   type WindowClaims,
@@ -238,7 +239,9 @@ export class WindowOwnershipState {
     windowKey: string,
     roots: ProjectRootLookup
   ): void {
-    const claims = this.claimsByWindow.get(windowKey)
+    const rawClaims = this.claimsByWindow.get(windowKey)
+    // W11: floating terminal ownership never persists across restart/restore.
+    const claims = rawClaims?.filter((claim) => !isFloatingTerminalWindowClaim(claim))
     if (!claims || claims.length === 0) {
       return
     }
@@ -261,14 +264,16 @@ export class WindowOwnershipState {
     bounds: WindowBoundsRect | null,
     windowKey?: string
   ): void {
-    const primary = claims[0]
+    // W11: Reopen must not steal the floating terminal back from whichever window opened it since.
+    const persistentClaims = claims.filter((claim) => !isFloatingTerminalWindowClaim(claim))
+    const primary = persistentClaims[0]
     if (!primary || (primary.kind !== 'project' && primary.kind !== 'workspace')) {
       return
     }
     this.lastClosedWindow = {
       ...(windowKey ? { windowKey } : {}),
       kind: primary.kind,
-      claims: claims.map(cloneWindowClaim),
+      claims: persistentClaims.map(cloneWindowClaim),
       bounds
     }
     this.notifyStateChanged()

@@ -35,6 +35,36 @@ export function describeOwnedWindowTitle(
   return described || fallbackTitleForClaim(primary)
 }
 
+/** Resolve all open secondary window titles in one catalog scan (used by title-status cache invalidation). */
+export function describeAllOwnedWindowTitles(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts
+): Map<string, string> {
+  const result = new Map<string, string>()
+  const entries: { readonly windowKey: string; readonly primary: WindowClaim }[] = []
+  for (const [windowKey, claims] of state.claimsByWindow) {
+    const primary = claims[0]
+    if (primary) {
+      entries.push({ windowKey, primary })
+    }
+  }
+  if (entries.length === 0) {
+    return result
+  }
+  const floatingTerminalLabel = ports.windows.translateLabel?.('floatingTerminal')
+  const primaryClaims = entries.map((entry) => entry.primary)
+  const titles = ports.catalog.describeClaimTitles
+    ? ports.catalog.describeClaimTitles(primaryClaims, { floatingTerminalLabel })
+    : primaryClaims.map(
+        (claim) => ports.catalog.describeClaimTitle?.(claim, { floatingTerminalLabel }) ?? null
+      )
+  entries.forEach((entry, index) => {
+    const described = titles[index]?.trim()
+    result.set(entry.windowKey, described || fallbackTitleForClaim(entry.primary))
+  })
+  return result
+}
+
 export function buildWindowOwnershipList(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts

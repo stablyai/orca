@@ -23,7 +23,11 @@ import type {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { PersistedRestoreSource, WindowOwnershipPorts } from './window-ownership-ports'
 import { computeWindowMoveDestinations } from './window-move-destinations'
-import { buildWindowOwnershipList } from './window-ownership-listing'
+import {
+  buildWindowOwnershipList,
+  describeAllOwnedWindowTitles,
+  describeOwnedWindowTitle
+} from './window-ownership-listing'
 import {
   runGuardedWindowClosing,
   runReleaseWindowClaims,
@@ -128,6 +132,14 @@ export class WindowOwnershipService {
     return this.ports.catalog.describeClaimTitle?.(claim, { floatingTerminalLabel }) ?? null
   }
 
+  describeWindowTitle(windowKey: string): string {
+    return describeOwnedWindowTitle(this.state, this.ports, windowKey)
+  }
+
+  describeAllWindowTitles(): Map<string, string> {
+    return describeAllOwnedWindowTitles(this.state, this.ports)
+  }
+
   onStateChanged(listener: () => void): () => void {
     return this.state.onStateChanged(listener)
   }
@@ -176,15 +188,9 @@ export class WindowOwnershipService {
   }): Promise<ClaimResult | null> {
     return runReopenLastClosedWindow({
       state: this.state,
-      ...(options?.expectedWindowKey !== undefined
-        ? { expectedWindowKey: options.expectedWindowKey }
-        : {}),
+      expectedWindowKey: options?.expectedWindowKey,
       claim: (item, target, bounds) =>
-        this.claim(item, target, {
-          cause: 'user',
-          select: true,
-          ...(bounds !== undefined ? { bounds } : {})
-        })
+        this.claim(item, target, { cause: 'user', select: true, bounds })
     })
   }
 

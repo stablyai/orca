@@ -16,6 +16,9 @@ import { useAutoNameFailure } from '../identity/use-auto-name-failure'
 
 export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   const { worktree, repo, compactLine, renameRowKey } = props
+  const isWindowMarker = Boolean(props.windowMarkerOwnerKey || props.windowMarkerLabel)
+  const effectiveIsActive = isWindowMarker ? false : props.isActive
+  const effectiveIsActiveSurface = isWindowMarker ? false : props.isActiveSurface
   const foundation = useWorktreeCardFoundation({ worktree, repo, compactLine, renameRowKey })
   const review = useWorktreeCardReviewDetails({
     worktree,
@@ -105,14 +108,13 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     fetchLinearIssue: foundation.fetchLinearIssue
   })
 
-  const isWindowMarker = Boolean(props.windowMarkerLabel)
   const activation = useWorktreeCardActivationActions({
     worktree,
     repo,
     affiliateListMode: props.affiliateListMode,
     isWindowMarker,
     onSelectionGesture: props.onSelectionGesture,
-    isActive: props.isActive,
+    isActive: effectiveIsActive,
     activationRowKey: props.activationRowKey,
     onActivate: props.onActivate,
     onWorktreeCardClick: props.onWorktreeCardClick,
@@ -184,6 +186,8 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
 
   return {
     ...props,
+    isActive: effectiveIsActive,
+    isActiveSurface: effectiveIsActiveSurface,
     ...foundation,
     ...review,
     ...linked,

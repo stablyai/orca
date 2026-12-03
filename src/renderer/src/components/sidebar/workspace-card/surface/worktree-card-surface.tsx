@@ -50,7 +50,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     windowMarkerLabel,
     windowMarkerOwnerKey
   } = card
-  const isWindowMarker = Boolean(windowMarkerLabel)
+  const isWindowMarker = Boolean(windowMarkerOwnerKey || windowMarkerLabel)
   const isSleeping = useIsSleepingWorktree(worktree.id)
   const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>

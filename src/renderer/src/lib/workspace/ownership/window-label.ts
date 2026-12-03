@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot
@@ -23,16 +24,17 @@ export function windowNumberForWindowKey(
 /** Format a human-facing window label ("Main Window", "Window 2", ...) from O1's stable window numbers. */
 export function formatWindowLabel(
   windowKey: string,
-  snapshot: WindowOwnershipSnapshot = getWindowOwnershipSnapshot()
+  snapshot: WindowOwnershipSnapshot = getWindowOwnershipSnapshot(),
+  t: Translate = translate
 ): string {
   if (windowKey === MAIN_WINDOW_KEY) {
-    return translate('sidebar.windowMenu.mainWindow', 'Main Window')
+    return t('sidebar.windowMenu.mainWindow', 'Main Window')
   }
   const windowNumber = windowNumberForWindowKey(windowKey, snapshot)
   if (windowNumber !== null) {
-    return translate('sidebar.projectWindow.markerWindow', 'Window {{number}}', {
+    return t('sidebar.projectWindow.markerWindow', 'Window {{number}}', {
       number: windowNumber
     })
   }
-  return translate('sidebar.projectWindow.markerOtherWindow', 'Other window')
+  return t('sidebar.projectWindow.markerOtherWindow', 'Other window')
 }

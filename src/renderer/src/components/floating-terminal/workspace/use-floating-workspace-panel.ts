@@ -14,6 +14,11 @@ import { createFloatingWorkspaceTourInteractionSnapshot } from '@/components/flo
 import { persistFloatingTerminalPanelOpen } from '../state/floating-terminal-panel-view-state'
 import { useAppStore } from '../../../store/index'
 import { selectFloatingVisibleTabCount } from '../../../store/workspaces/floating/floating-workspace-panel-selector'
+import {
+  claimFloatingTerminalForThisWindow,
+  isFloatingTerminalOwnedByThisWindow,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
 
 export type FloatingWorkspacePanelState = ReturnType<typeof useFloatingWorkspacePanel>
 
@@ -21,6 +26,10 @@ export type FloatingWorkspacePanelState = ReturnType<typeof useFloatingWorkspace
 export function useFloatingWorkspacePanel() {
   const open = useAppStore((s) => s.floatingWorkspacePanelOpen)
   const setOpen = useAppStore((s) => s.setFloatingWorkspacePanelOpen)
+  const ownershipIndex = useWindowOwnershipIndex()
+  const isOwnedByThisWindow = isFloatingTerminalOwnedByThisWindow(ownershipIndex)
+  const effectiveOpen = open && isOwnedByThisWindow
+  const claimRequestSeqRef = useRef(0)
   const tourInteractionSnapshotRef = useRef<{
     wasPreviouslyInteracted?: boolean
     persisted?: Promise<void>
@@ -81,14 +90,35 @@ export function useFloatingWorkspacePanel() {
 
   const setOpenWithFocus = useCallback(
     (nextOpen: SetStateAction<boolean>): void => {
-      const resolvedOpen = typeof nextOpen === 'function' ? nextOpen(open) : nextOpen
+      const resolvedOpen = typeof nextOpen === 'function' ? nextOpen(effectiveOpen) : nextOpen
+      const seq = claimRequestSeqRef.current + 1
+      claimRequestSeqRef.current = seq
+
+      if (resolvedOpen && !isFloatingTerminalOwnedByThisWindow()) {
+        // W11: summon floating terminal into this window (attach, not restart) before opening the panel.
+        void claimFloatingTerminalForThisWindow().then((claimed) => {
+          if (!claimed || claimRequestSeqRef.current !== seq) {
+            return
+          }
+          tourInteractionSnapshotRef.current = createFloatingWorkspaceTourInteractionSnapshot(
+            useAppStore.getState()
+          )
+          rememberReturnFocus()
+          setOpen(true)
+          if (enabled) {
+            persistFloatingTerminalPanelOpen(true)
+          }
+        })
+        return
+      }
+
       // Telemetry updates Zustand; keep it outside the updater to avoid render-phase writes.
-      if (resolvedOpen && !open) {
+      if (resolvedOpen && !effectiveOpen) {
         tourInteractionSnapshotRef.current = createFloatingWorkspaceTourInteractionSnapshot(
           useAppStore.getState()
         )
         rememberReturnFocus()
-      } else if (!resolvedOpen && open) {
+      } else if (!resolvedOpen && effectiveOpen) {
         restoreReturnFocus()
       }
       setOpen(resolvedOpen)
@@ -97,8 +127,15 @@ export function useFloatingWorkspacePanel() {
         persistFloatingTerminalPanelOpen(resolvedOpen)
       }
     },
-    [enabled, open, setOpen, rememberReturnFocus, restoreReturnFocus]
+    [enabled, effectiveOpen, setOpen, rememberReturnFocus, restoreReturnFocus]
   )
+
+  // W11: close locally (without persisting closed) when another window claims the floating terminal.
+  useEffect(() => {
+    if (!isOwnedByThisWindow && open) {
+      setOpen(false)
+    }
+  }, [isOwnedByThisWindow, open, setOpen])
 
   const openMaximized = useCallback((): void => {
     requestFloatingTerminalOpenMaximized()
@@ -123,14 +160,14 @@ export function useFloatingWorkspacePanel() {
     }
   }, [settingsHydrated, enabled, setOpenWithFocus])
 
-  const shouldMountPanel = enabled && (open || visibleTabCount > 0)
+  const shouldMountPanel = enabled && isOwnedByThisWindow && (effectiveOpen || visibleTabCount > 0)
   const showToggleButton = enabled && (triggerLocation === 'floating-button' || !statusBarVisible)
   // Stable identity lets memoized root surfaces skip the App render each workspace switch causes.
   return useMemo(
     () => ({
       cancelReturnFocusFrame,
       enabled,
-      open,
+      open: effectiveOpen,
       openMaximized,
       setOpenWithFocus,
       // Retain panes’ local state while closed once the floating workspace owns tabs.
@@ -142,7 +179,7 @@ export function useFloatingWorkspacePanel() {
     [
       cancelReturnFocusFrame,
       enabled,
-      open,
+      effectiveOpen,
       openMaximized,
       setOpenWithFocus,
       shouldMountPanel,
