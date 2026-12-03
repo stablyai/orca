@@ -214,61 +214,73 @@ export class ChatWorkerModelWait {
     if (this.watches.get(sessionId) !== watch) {
       return
     }
-    const db = this.deps.getDb()
-    const owners = db && chatWorkerDispatches(sessionId, db)
-    if (!owners?.length) {
-      return this.end(sessionId)
-    }
-    watch.reportedTool = undefined
-    const now = this.now()
-    if (watch.paused.size > 0) {
-      return this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
-    }
-    const tool = watch.tools.quietest()
-    const waited = now - (tool?.quietFrom ?? watch.activityAt)
-    const limit = tool ? WORKER_QUIET_TOOL_WAIT_MS : WORKER_MODEL_WAIT_MS
-    if (waited < limit) {
-      return this.arm(sessionId, watch, Math.min(limit - waited, WORKER_MODEL_WAIT_MS))
-    }
-    const stretch = tool ? `${tool.itemId}:${tool.lastOutputAt}` : watch.activityAt
-    const stretchKey = `${watch.turnKey}:${stretch}`
-    // The same mail id lets us restore a cleared stall without waking the coordinator again.
-    if (watch.reportedStretchKey !== stretchKey || watch.clearStalls.size === 0) {
-      if (tool && owners.some(({ dispatch }) => this.deps.isWaitingForQuestion?.(dispatch.id))) {
+    try {
+      const db = this.deps.getDb()
+      const owners = db && chatWorkerDispatches(sessionId, db)
+      if (!owners?.length) {
+        return this.end(sessionId)
+      }
+      watch.reportedTool = undefined
+      const now = this.now()
+      if (watch.paused.size > 0) {
         return this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
       }
-      this.clearWatchStalls(watch)
-      const notice: Omit<WorkerModelWaitNotice, 'from'> = {
-        kind: tool ? 'tool-quiet' : 'waiting',
-        stretchKey,
-        waitedMs: waited,
-        ...(tool ? { toolName: tool.name } : { lastSeen: watch.lastRetry }),
-        onStallRecorded: (clear) => watch.clearStalls.add(clear)
+      const tool = watch.tools.quietest()
+      const waited = now - (tool?.quietFrom ?? watch.activityAt)
+      const limit = tool ? WORKER_QUIET_TOOL_WAIT_MS : WORKER_MODEL_WAIT_MS
+      if (waited < limit) {
+        return this.arm(sessionId, watch, Math.min(limit - waited, WORKER_MODEL_WAIT_MS))
       }
-      if (this.report(sessionId, notice, db, owners)) {
-        watch.reportedStretchKey = stretchKey
+      const stretch = tool ? `${tool.itemId}:${tool.lastOutputAt}` : watch.activityAt
+      const stretchKey = `${watch.turnKey}:${stretch}`
+      // The same mail id lets us restore a cleared stall without waking the coordinator again.
+      if (watch.reportedStretchKey !== stretchKey || watch.clearStalls.size === 0) {
+        if (tool && owners.some(({ dispatch }) => this.deps.isWaitingForQuestion?.(dispatch.id))) {
+          return this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
+        }
+        this.clearWatchStalls(watch)
+        const notice: Omit<WorkerModelWaitNotice, 'from'> = {
+          kind: tool ? 'tool-quiet' : 'waiting',
+          stretchKey,
+          waitedMs: waited,
+          ...(tool ? { toolName: tool.name } : { lastSeen: watch.lastRetry }),
+          onStallRecorded: (clear) => watch.clearStalls.add(clear)
+        }
+        if (this.report(sessionId, notice, db, owners)) {
+          watch.reportedStretchKey = stretchKey
+        }
+      }
+      watch.reportedTool = tool
+      this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
+    } catch (error) {
+      console.warn('[orchestration] chat model-wait check failed', sessionId, error)
+      if (this.watches.get(sessionId) === watch) {
+        this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
       }
     }
-    watch.reportedTool = tool
-    this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
   }
 
   /** True once every open worker Dispatch on the chat has the notice in mail, or needs none. */
   private report(
     sessionId: string,
     notice: Omit<WorkerModelWaitNotice, 'from'>,
-    db = this.deps.getDb(),
+    db?: ReturnType<WorkerTurnStopReportDeps['getDb']>,
     owners?: ReturnType<typeof chatWorkerDispatches>
   ): boolean {
     try {
-      if (!db) {
+      const resolvedDb = db ?? this.deps.getDb()
+      if (!resolvedDb) {
         return false
       }
       let sent = true
-      for (const { dispatch, from } of owners ?? chatWorkerDispatches(sessionId, db)) {
+      for (const { dispatch, from } of owners ?? chatWorkerDispatches(sessionId, resolvedDb)) {
         sent =
-          reportWorkerModelWait(db, { kind: 'local', dispatch }, { ...notice, from }, this.deps) &&
-          sent
+          reportWorkerModelWait(
+            resolvedDb,
+            { kind: 'local', dispatch },
+            { ...notice, from },
+            this.deps
+          ) && sent
       }
       return sent
     } catch (error) {

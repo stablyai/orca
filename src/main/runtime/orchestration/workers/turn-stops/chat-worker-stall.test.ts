@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import type { AgentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import type {
   AgentJournalItemBody,
   AgentJournalProducerLinkage,
@@ -470,3 +471,104 @@ it.each(['completes', 'is removed'] as const)(
     })
   }
 )
+
+it('catches transient SQLite faults in watchdog timer and retry report without crashing, then recovers', async () => {
+  const db = new OrchestrationDb(':memory:')
+  const run = db.createRun({
+    objective: 'ship',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+  })
+  const dispatchId = openDispatch(db, run.id)
+  const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
+  const journal: ChatModelWaitJournal = {
+    observe: (_sessionId, listener) => {
+      feed.onItems = listener
+      return () => {
+        delete feed.onItems
+      }
+    }
+  }
+  let failGetDb = false
+  let failWaitingForQuestion = false
+  const watch = new ChatWorkerModelWait(
+    {
+      getDb: () => {
+        if (failGetDb) {
+          throw new Error('SQLITE_IOERR')
+        }
+        return db
+      },
+      notify: () => {},
+      isWaitingForMail: () => false,
+      isWaitingForQuestion: () => {
+        if (failWaitingForQuestion) {
+          throw new Error('question wait lookup failed')
+        }
+        return false
+      }
+    },
+    journal
+  )
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => {
+    warn.mockRestore()
+    watch.dispose()
+    db.close()
+  })
+
+  watch.observe(SESSION, 'working')
+  // A throwing getDb() during classify() -> report() is caught instead of crashing.
+  failGetDb = true
+  feed.onItems?.([
+    {
+      itemId: 'retry-1',
+      revision: 1,
+      sequence: 1,
+      observedAt: Date.now(),
+      body: {
+        kind: 'status',
+        tone: 'warning',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture injects status text to trigger providerRetrying classification.
+        text: 'retrying' as AgentSessionFailureSentence,
+        failure: { kind: 'providerRetrying' }
+      }
+    }
+  ])
+  expect(warn).toHaveBeenCalledWith(
+    '[orchestration] chat model-wait report failed',
+    SESSION,
+    expect.any(Error)
+  )
+
+  // A throwing getDb() during elapsed() is caught and re-arms the watchdog timer.
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(warn).toHaveBeenCalledWith(
+    '[orchestration] chat model-wait check failed',
+    SESSION,
+    expect.any(Error)
+  )
+  expect(vi.getTimerCount()).toBe(1)
+
+  // A throwing isWaitingForQuestion() during elapsed() is also caught and re-arms.
+  failGetDb = false
+  failWaitingForQuestion = true
+  feed.onItems?.([
+    {
+      itemId: 'tool-1',
+      revision: 2,
+      sequence: 2,
+      observedAt: Date.now(),
+      body: toolCall('running')
+    }
+  ])
+  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  expect(vi.getTimerCount()).toBe(1)
+  expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(0)
+
+  // Once the transient fault clears, the re-armed watchdog reports the stall normally.
+  failWaitingForQuestion = false
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
+  expect(readWorkerModelWaitStall(dispatchId)?.kind).toBe('tool-quiet')
+})
