@@ -38,18 +38,15 @@ import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchRequest
 } from './automatic-account-switch'
-
 export type HostAutomaticAccountSwitchRequest = Omit<AutomaticAccountSwitchRequest, 'provider'> & {
   provider: AutomaticAccountSwitchProvider
   hostId: string
   agyQuotaLaunch?: (cut: AutomaticAccountSwitchCut) => AntigravityQuotaLaunch | undefined
 }
 export type AutomaticAccountSwitchResult = AutomaticAccountSwitchCut & { movedTo?: string }
-
 type History = AutomaticAccountSwitchHistory['antigravity']
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
 const unavailable = new WeakSet<ProviderRateLimits>()
-
 export async function switchAntigravityAfterLimit(
   input: HostAutomaticAccountSwitchRequest,
   deps: {
@@ -132,11 +129,10 @@ export async function switchAntigravityAfterLimit(
             workspaceCwd: ''
           })
         : null
-    if (!current()) {
-      return undefined
-    }
-    if (!transcript) {
-      unavailable.add(reading)
+    if (!transcript || !current()) {
+      if (!transcript) {
+        unavailable.add(reading)
+      }
       return undefined
     }
     const evidence = await deps.rateLimits.readAntigravityQuotaEvidence(quota)
@@ -151,10 +147,10 @@ export async function switchAntigravityAfterLimit(
       )
     }
     const candidate = evidence?.accountId === source ? choose(evidence) : undefined
-    if (!candidate) {
-      unavailable.add(reading)
-    }
     if (!candidate || !current()) {
+      if (!candidate) {
+        unavailable.add(reading)
+      }
       return undefined
     }
     const affected = input.cuts.filter(

@@ -140,7 +140,7 @@ export function createAntigravityFileCredentialBackend(
     }
   }
   return {
-    automaticSelection: true,
+    ...(process.platform === 'linux' ? { automaticSelection: true } : {}),
     read: () => inCredentialFileOrder(`${path}.mutation`, read),
     async write(contents, expected, beforeWrite) {
       return inCredentialFileOrder(`${path}.mutation`, async () => {
@@ -148,7 +148,6 @@ export function createAntigravityFileCredentialBackend(
         if ((await read())?.contents !== (expected ?? undefined)) {
           throw new Error(CONFLICT)
         }
-        let checkingPublication = false
         try {
           await mkdir(dirname(path), { recursive: true, mode: 0o700 })
           const write = beforeWrite
@@ -158,12 +157,10 @@ export function createAntigravityFileCredentialBackend(
                     durable: true,
                     requirePrivateWindowsFile: true,
                     shouldPublish: async () => {
-                      checkingPublication = true
                       if ((await read())?.contents !== (expected ?? undefined)) {
                         throw new Error(CONFLICT)
                       }
                       beforeWrite()
-                      checkingPublication = false
                       return true
                     }
                   })
@@ -171,7 +168,7 @@ export function createAntigravityFileCredentialBackend(
             : () => writeCredentialFileAtomic(path, Buffer.from(contents, 'utf8'), undefined, true)
           await write()
         } catch (error) {
-          if (process.platform === 'win32' && !checkingPublication) {
+          if (process.platform === 'win32') {
             throw new Error(
               'Antigravity could not update its credential file privately. Check the file permissions and try again.'
             )

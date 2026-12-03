@@ -192,11 +192,6 @@ export class AntigravityAccountService {
    *  with the selection it replaced (read in this serialized step, so each sees its own). */
   selectAccount(
     id: string,
-    switched: (previous: string | null) => void,
-    guard: AntigravitySelectionGuard
-  ): Promise<AntigravityAccountState | undefined>
-  selectAccount(
-    id: string,
     switched?: (previous: string | null) => void,
     guard?: AntigravitySelectionGuard
   ): Promise<AntigravityAccountState> {

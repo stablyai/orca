@@ -105,18 +105,15 @@ function beginAccountSwitch(
                   const read = await (context.sessions.has(trigger.id)
                     ? readLoadedCut(trigger.id)
                     : readSavedUsageLimitCut(journalDatabase, trigger.id))
-                  if (
-                    read?.turnItemId === trigger.cut.turnItemId &&
+                  return read?.turnItemId === trigger.cut.turnItemId &&
                     read.fence === trigger.cut.fence &&
                     (provider !== 'antigravity' ||
                       (read.turnEndedAt === trigger.cut.turnEndedAt &&
                         read.resetsAt === trigger.cut.resetsAt &&
                         read.chain === 0)) &&
                     isCurrent(trigger)
-                  ) {
-                    return await run()
-                  }
-                  return undefined
+                    ? await run()
+                    : undefined
                 } finally {
                   guard?.end()
                   agyCommit = undefined

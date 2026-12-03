@@ -128,6 +128,7 @@ async function fixture(
   let current = true
   let reading = source.usage[0].rateLimits
   let nativeWritten = false
+  let preflights = 0
   const moves: string[] = []
   const store: AntigravityAccountStore = {
     read: async () => structuredClone(vault),
@@ -237,18 +238,16 @@ async function fixture(
             : null
         }
       },
-      launchEnvironment: async () => ({
-        HOME: root,
-        USERPROFILE: root,
-        SSH_CONNECTION: 'test-file-store',
-        DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
-        XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR
-      }),
+      launchEnvironment: async () => {
+        preflights += 1
+        return { ...process.env, HOME: root, USERPROFILE: root }
+      },
       now: () => NOW,
       service
     })
   return {
     tick,
+    preflights: () => preflights,
     settings: () => settings,
     request,
     moves,
@@ -297,12 +296,13 @@ it.skipIf(process.platform === 'win32')(
     await rig.tick()
     expect(await rig.native()).toBe(SOURCE)
     rig.consent(NOW - 3)
+    rig.request.cuts[1].cut.resetsAt = RESET + 1
     expect(await rig.tick()).toMatchObject({ id: 'one', movedTo: 'b@example.invalid' })
     expect(await rig.native()).toBe(DESTINATION)
     expect((await rig.state()).selectedAccountId).toBe('b')
     expect(rig.history()).toEqual({
       through: NOW - 1,
-      advances: [{ accountId: 'a', spentUntil: RESET, exhaustedAt: NOW }]
+      advances: [{ accountId: 'a', spentUntil: RESET + 1, exhaustedAt: NOW }]
     })
 
     await rig.restart()
@@ -319,7 +319,8 @@ it.skipIf(process.platform === 'win32')(
     const accounts = await fixture()
     accounts.consent(NOW - 1_000)
     const accountHome = accounts.request.cuts[0].home
-    const hostSpec = acpLaunchSpecForAccount(acpLaunchSpecFor('antigravity')!, accountHome)
+    const baseSpec = acpLaunchSpecFor('antigravity')!
+    const hostSpec = acpLaunchSpecForAccount(baseSpec, accountHome)
     const current = () => accounts.moves.at(-1) ?? 'a'
     const spec = {
       ...hostSpec,
@@ -402,7 +403,7 @@ it.skipIf(process.platform === 'win32')(
       onEvent: (event) => host?.handleAdapterEvent(event)
     })
     const agentsRegistry = new StructuredAgentRegistry([
-      { definition: acpStructuredAgentDefinition(spec), adapter }
+      { definition: acpStructuredAgentDefinition(baseSpec), adapter }
     ])
     const router = new StructuredAgentSessionAdapterRouter(agentsRegistry, () => adapter.closeAll())
     const rig = await createQueuedMessageTestRig({
@@ -502,6 +503,22 @@ it.skipIf(process.platform === 'win32').each(['unknown', 'stale', 'locked'] as c
     rig.consent(NOW - 3)
     expect(await rig.tick()).toBeUndefined()
     expect(rig.written()).toBe(false)
+    expect(await rig.native()).toBe(SOURCE)
+  }
+)
+
+it.skipIf(process.platform === 'win32').each([100, 1_000])(
+  'bounds repeated preflight on the same quota reading across %i affected chats',
+  async (count) => {
+    const rig = await fixture({ unknown: true })
+    rig.consent(NOW - 3)
+    rig.request.cuts = Array.from({ length: count }, (_, index) => ({
+      ...rig.request.cuts[0],
+      id: String(index)
+    }))
+    await rig.tick()
+    await rig.tick()
+    expect(rig.preflights()).toBe(1)
     expect(await rig.native()).toBe(SOURCE)
   }
 )
