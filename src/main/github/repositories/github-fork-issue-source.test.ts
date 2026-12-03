@@ -93,11 +93,9 @@ it('keeps edits and comments on the selected issue after the fork-parent cache e
     resolveTarget: async () => ({ repo, repoPath: path }),
     getLocalGitArgs: () => []
   })
-  const forkIssue = { body: 'fork issue 22', comments: [] as string[] }
-  const parentIssue = { body: 'parent issue 22', comments: [] as string[] }
-  const issues = new Map([
-    ['repos/fork/project/issues/22', forkIssue],
-    ['repos/parent/project/issues/22', parentIssue]
+  const issues = new Map<string, { body: string; comments: string[] }>([
+    ['repos/fork/project/issues/22', { body: 'fork issue 22', comments: [] }],
+    ['repos/parent/project/issues/22', { body: 'parent issue 22', comments: [] }]
   ])
   let parentAvailable = true
   vi.mocked(ghExecFileAsync).mockImplementation(async (args, options) => {
@@ -118,7 +116,7 @@ it('keeps edits and comments on the selected issue after the fork-parent cache e
     if (!issue || typeof options?.stdin !== 'string') {
       throw new Error('Unexpected GitHub operation')
     }
-    const { body } = JSON.parse(options.stdin) as { body: string }
+    const { body }: { body: string } = JSON.parse(options.stdin)
     if (endpoint?.endsWith('/comments')) {
       issue.comments.push(body)
     } else {
@@ -145,6 +143,7 @@ it('keeps edits and comments on the selected issue after the fork-parent cache e
     parentAvailable = false
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(Date.now() + 6 * 60_000)
+    await expect(queries.getRepoIssueSource(repo.id)).rejects.toThrow('unverifiable')
     expect(await runtime.updateRepoIssue(repo.id, 22, { body: 'unbound edit' })).toMatchObject({
       ok: false
     })
@@ -157,8 +156,14 @@ it('keeps edits and comments on the selected issue after the fork-parent cache e
     expect(await runtime.addRepoIssueComment(repo.id, 22, 'reply', parent)).toMatchObject({
       ok: true
     })
-    expect(parentIssue).toEqual({ body: 'edited', comments: ['reply'] })
-    expect(forkIssue).toEqual({ body: 'fork issue 22', comments: [] })
+    expect(issues.get('repos/parent/project/issues/22')).toEqual({
+      body: 'edited',
+      comments: ['reply']
+    })
+    expect(issues.get('repos/fork/project/issues/22')).toEqual({
+      body: 'fork issue 22',
+      comments: []
+    })
   } finally {
     vi.useRealTimers()
     await removeTree(path)

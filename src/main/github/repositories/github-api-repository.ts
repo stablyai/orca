@@ -15,6 +15,7 @@ import {
 } from '../../../shared/github/repositories/repository-identity-key'
 
 import { getGitHubForkParentWithoutUpstream } from './github-fork-parent'
+import { resolveGitHubApiRepositoryProbe } from './github-api-repository-probe'
 import { isGitHubHostAuthenticated } from './github-enterprise-repository'
 import { githubHostExecOptions } from './github-repository-host'
 import {
@@ -182,13 +183,18 @@ export async function resolveGitHubWorkItemSources(
   }
 }
 
+export type ResolvedGitHubApiRepositorySource = {
+  source: GitHubApiRepository | null
+  fellBack: boolean
+}
+
 export async function resolveIssueGitHubApiRepositorySource(
   repoPath: string,
   preference: IssueSourcePreference | undefined,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
   probeOptions: GitHubRemoteIdentityProbeOptions = {}
-) {
+): Promise<ResolvedGitHubApiRepositorySource> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     if (preference !== 'origin') {
       const upstream = await getGitHubApiRepositoryForRemote(
@@ -218,14 +224,35 @@ export async function resolveIssueGitHubApiRepositorySource(
       localGitOptions,
       probeOptions
     )
-    if (parent === undefined && probeOptions.requireVerifiedProbe) {
-      return { source: null, fellBack: false }
-    }
     return {
-      source: parent ?? origin,
+      source:
+        resolveGitHubApiRepositoryProbe(parent, probeOptions.requireVerifiedProbe === true) ??
+        origin,
       fellBack: preference === 'upstream' && !parent && origin !== null
     }
   })
+}
+
+export function resolveExistingIssueExecution(
+  repoPath: string,
+  repository: GitHubApiRepository | null | undefined,
+  preference: IssueSourcePreference | undefined,
+  connectionId: string | null | undefined,
+  localGitOptions: LocalGitExecOptions
+): Promise<GitHubRepoExecution> {
+  return resolveGitHubRepoExecution(
+    repoPath,
+    repository ??
+      (() =>
+        resolveIssueGitHubApiRepositorySource(repoPath, preference, connectionId, localGitOptions, {
+          requireVerifiedProbe: true
+        }).then(
+          ({ source }) => source,
+          () => null
+        )),
+    connectionId,
+    localGitOptions
+  )
 }
 
 export async function resolveGitHubApiRepository(
