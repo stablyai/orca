@@ -6,11 +6,8 @@ import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { PromptRequest } from '../generated/acp-protocol.generated'
 import type { AcpTurnSend } from './acp-turn-dispatch-contract'
 
-/** Whether the turn's final message is delivered to someone as an answer, as Orca's own note
- *  says: a connector thread's ask (`isConversationReport`), another bot's answer to pass on, a
- *  person's message, a Task, a wait or reminder, Run now or an event's run. Agent and item mail
- *  otherwise stay in Orca, answered by reply or item comment, and a recurring scheduled run that
- *  found nothing ends with NO_REPLY by the bot preamble's rule. */
+/** Whether the turn's final message answers someone, read as Orca's own mail note reads it; a
+ *  recurring scheduled run that found nothing ends with NO_REPLY by the bot preamble's rule. */
 function expectsReply(body: AgentJournalMessageItem): boolean {
   if (isConversationReport(body)) {
     return true
