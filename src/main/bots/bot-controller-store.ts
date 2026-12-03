@@ -53,6 +53,21 @@ export async function persistBotStore(store: BotStore): Promise<void> {
   await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
 }
 
+export async function saveBotChatSession(
+  store: BotStore,
+  botId: string,
+  chatSessionId: string
+): Promise<Bot> {
+  const bot = requireStoredBot(store, botId)
+  const next = { ...bot, chatSessionId, updatedAt: Date.now() }
+  store.saveBot(next)
+  // Recovery must find the same Home when its kickoff outlived a lost reply or restart.
+  if (bot.remoteOfferStage === 'created' && bot.firstRun) {
+    await persistBotStore(store)
+  }
+  return next
+}
+
 function isBotStore(store: RuntimeStore | null): store is RuntimeStore & BotStore {
   return Boolean(
     store?.getBots &&

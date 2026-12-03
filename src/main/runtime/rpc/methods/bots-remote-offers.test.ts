@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
@@ -12,8 +12,10 @@ import { localBotHomeFilesystem } from '../../../bots/bot-home'
 import { Store } from '../../../persistence/loading-store/store'
 import {
   closeTestStores,
-  createSqliteTestStore
+  createSqliteTestStore,
+  readPersistedState
 } from '../../../persistence/persistence-test-harness'
+import type { StructuredSessionTurnOutcome } from '../../orchestration/turn-delivery/send-agent-turn'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { RpcDispatcher } from '../dispatcher'
 import { DESKTOP_RPC_CALLER, LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
@@ -21,17 +23,30 @@ import type { RpcDispatchStreamingOptions } from '../dispatch/dispatcher-stream-
 import { BOT_CREATE_METHOD } from './bots-create'
 import { BOT_REMOTE_OFFER_METHODS } from './bots-remote-offers'
 
-const { sendOfferKickoff, sendToChat } = vi.hoisted(() => ({
-  sendOfferKickoff: vi.fn(async () => {}),
-  sendToChat: vi.fn(async () => {})
+const { sendToChat, admitted } = vi.hoisted(() => ({
+  sendToChat: vi.fn<(botId: string) => Promise<{ outcome: StructuredSessionTurnOutcome }>>(),
+  admitted: {
+    outcome: {
+      kind: 'sent',
+      clientMessageId: 'first',
+      commandFingerprint: 'first',
+      submission: undefined
+    }
+  } as const
 }))
 const homes = new AsyncLocalStorage<string>()
 vi.mock('../../../bots/bot-home', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   botsRootFolder: () => homes.getStore()
 }))
-vi.mock('./bots-kickoff', () => ({ sendOfferKickoff }))
-vi.mock('../../../bots/bot-chat-session', () => ({ runtimeBotChats: () => ({ sendToChat }) }))
+vi.mock('../../../bots/bot-chat-session', () => ({
+  runtimeBotChats: () => ({ sendToChat }),
+  requireStructuredHost: async () => ({
+    journalReads: async () => ({
+      sendFingerprints: async () => [{ clientMessageId: 'first', fingerprint: 'first' }]
+    })
+  })
+}))
 
 const SOURCE_ID = 'a3726ef1-0613-47a4-831c-ce0764261a9e'
 const DESTINATION_ID = 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
@@ -44,8 +59,7 @@ let root: string
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'orca-paired-offer-'))
   installFakeAppEnvironment({ getPath: () => root })
-  sendOfferKickoff.mockClear()
-  sendToChat.mockClear()
+  sendToChat.mockReset().mockResolvedValue(admitted)
 })
 afterEach(async () => {
   await closeTestStores()
@@ -127,6 +141,13 @@ describe('paired bot offer acceptance', () => {
     ).rejects.toThrow()
 
     const submit = { reservation, create: template }
+    const persistedHome = Promise.withResolvers<string | null | undefined>()
+    sendToChat.mockImplementationOnce(async (id) => {
+      await destination.bots.setChatSession(id, 'first-run-home')
+      const saved = readPersistedState(join(dirname(destination.home), 'orca-data.json'))
+      persistedHome.resolve(saved.bots?.find((bot) => bot.id === id)?.chatSessionId)
+      return admitted
+    })
     const [, duplicateClick] = await Promise.all([
       destination.call('bots.offer.create', submit),
       destination.call('bots.offer.create', submit)
@@ -136,7 +157,8 @@ describe('paired bot offer acceptance', () => {
     expect(duplicateClick).toEqual(receipt)
     expect(destination.bots.list().map(({ id }) => id)).toEqual([created.id])
     expect(destination.store.listAutomations().map(({ enabled }) => enabled)).toEqual([false])
-    expect(sendOfferKickoff).toHaveBeenCalledTimes(1)
+    expect(sendToChat).toHaveBeenCalledTimes(1)
+    expect(await persistedHome.promise).toBe('first-run-home')
     await destination.store.freezeWritesAsync()
 
     const restartedDestination = host('destination')
@@ -148,7 +170,7 @@ describe('paired bot offer acceptance', () => {
     expect(await restartedDestination.call('bots.offer.create', submit)).toEqual(deleted)
     expect(await restartedSource.call('bots.offer.settle', deleted)).toEqual(deleted)
     expect(await restartedSource.call('bots.offer.settle', receipt)).toEqual(deleted)
-    expect(sendOfferKickoff).toHaveBeenCalledTimes(1)
+    expect(sendToChat).toHaveBeenCalledTimes(1)
   })
 
   it('rolls back an incomplete template and fences delayed submits before permitting a local retry', async () => {
@@ -168,7 +190,7 @@ describe('paired bot offer acceptance', () => {
     expect(destination.store.listAutomations()).toEqual([])
     expect(destination.store.getFolderWorkspaces()).toEqual([])
     expect(existsSync(join(destination.home, 'release-reader'))).toBe(false)
-    expect(sendOfferKickoff).not.toHaveBeenCalled()
+    expect(sendToChat).not.toHaveBeenCalled()
     await expect(source.call('bots.create', { ...create, fromOffer: offer })).rejects.toThrow()
     const abandoned = { reservation, result: { state: 'abandoned' } }
     expect(await destination.call('bots.offer.lookup', reservation)).toEqual(abandoned)
@@ -182,6 +204,47 @@ describe('paired bot offer acceptance', () => {
       abandoned
     )
     expect(source.bots.list().map(({ name }) => name)).toEqual([sourceBot.name, create.name])
+  })
+
+  it('finishes interrupted template rollback after restart', async () => {
+    const { destination, reserve } = await pairedHosts()
+    const reservation = await reserve(template)
+    const submit = { reservation, create: template }
+    vi.spyOn(destination.runtime, 'createAutomation').mockRejectedValueOnce(
+      new Error('schedule failed')
+    )
+    vi.spyOn(destination.bots, 'delete').mockRejectedValueOnce(new Error('cleanup interrupted'))
+    await expect(destination.call('bots.offer.create', submit)).rejects.toThrow(
+      'cleanup interrupted'
+    )
+    expect(destination.store.getBotsIncludingPending()).toHaveLength(1)
+    await destination.store.freezeWritesAsync()
+    const restarted = host('destination')
+    expect(await restarted.call('bots.offer.create', submit)).toEqual({
+      reservation,
+      result: { state: 'abandoned' }
+    })
+    expect(restarted.store.getBotsIncludingPending()).toEqual([])
+    expect(restarted.store.getFolderWorkspaces()).toEqual([])
+    expect(sendToChat).not.toHaveBeenCalled()
+  })
+
+  it('leaves a refused kickoff pending for lookup to retry', async () => {
+    const { destination, reserve } = await pairedHosts()
+    const reservation = await reserve()
+    sendToChat.mockResolvedValueOnce({
+      outcome: {
+        kind: 'refused',
+        refusal: { code: 'agent_session_checkpoint_stale', message: 'Chat changed.' }
+      }
+    })
+    const refused = Promise.withResolvers<void>()
+    const warning = vi.spyOn(console, 'warn').mockImplementationOnce(() => refused.resolve())
+    const created = await destination.call('bots.offer.create', { reservation, create })
+    await refused.promise
+    warning.mockRestore()
+    expect(await destination.call('bots.offer.lookup', reservation)).toEqual(created)
+    expect(sendToChat).toHaveBeenCalledTimes(2)
   })
 
   it('durably abandons before any submit and issues a fresh reservation for a later try', async () => {

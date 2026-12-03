@@ -3,7 +3,8 @@ import {
   type BotStore,
   persistBotStore,
   requireBotStore,
-  requireStoredBot
+  requireStoredBot,
+  saveBotChatSession
 } from './bot-controller-store'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
@@ -299,10 +300,11 @@ export class BotController {
   /** Not a user edit: the Chat module names which session is the bot's Chat. */
   setChatSession(botId: string, chatSessionId: string): Promise<Bot> {
     return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
-      const bot = requireStoredBot(store, botId)
-      const next: Bot = { ...bot, chatSessionId, updatedAt: Date.now() }
-      store.saveBot(next)
+      const next = await saveBotChatSession(
+        requireBotStore(this.deps.getStore()),
+        botId,
+        chatSessionId
+      )
       this.deps.notifyBotsWritten(false)
       return next
     })
@@ -314,7 +316,7 @@ export class BotController {
       const store = requireBotStore(this.deps.getStore())
       const bot = store.getBots().find((entry) => entry.id === botId)
       if (bot?.firstRun) {
-        const { firstRun: _done, ...rest } = bot
+        const { firstRun: _done, remoteOfferStage: _remoteOfferStage, ...rest } = bot
         store.saveBot({ ...rest, updatedAt: Date.now() })
         this.deps.notifyBotsWritten(false)
       }

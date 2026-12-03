@@ -59,7 +59,8 @@ export async function deleteFolderWorkspaceRow(
     return { deleted: false }
   }
   if (workspace && !options.allowBotHome) {
-    if (store.getBots?.().some((bot) => bot.folderWorkspaceId === folderWorkspaceId)) {
+    const bots = store.getBotsIncludingPending?.() ?? store.getBots?.()
+    if (bots?.some((bot) => bot.folderWorkspaceId === folderWorkspaceId)) {
       throw new Error('Cannot delete a bot home folder workspace directly. Delete the bot instead.')
     }
     if (await deps.isBotGroupHome?.(folderWorkspaceId)) {

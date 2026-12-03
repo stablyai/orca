@@ -105,7 +105,7 @@ export function botRemoteOfferCreation(deps: Dependencies) {
   return {
     create: (
       reservation: BotRemoteOfferReservation,
-      prepare: () => {
+      prepare: (rollback: () => Promise<BotRemoteOfferReceipt>) => {
         create: BotRemoteOfferCreateParams
         origin?: BotOrigin
         install?: (bot: Bot) => Promise<Bot>
@@ -122,32 +122,26 @@ export function botRemoteOfferCreation(deps: Dependencies) {
         if (current.entry?.state === 'rollingBack' || (current.entry && !current.bot)) {
           return abandon(reservation)
         }
-        const { create, origin, install } = prepare()
+        const { create, origin, install } = prepare(() => abandon(reservation))
         const bot =
           current.bot ??
           (await deps.queue(async (store) => {
             const made: Bot = {
               ...(await deps.makeBot(store, create, origin)),
               paused: true,
-              offerInstallPending: true
+              remoteOfferStage: 'installing'
             }
             store.saveBot(made)
             writeBotOfferDestination(store, { reservation, state: 'installing', botId: made.id })
             return made
           }))
-        try {
-          await install?.(bot)
-        } catch (error) {
-          await abandon(reservation)
-          throw error
-        }
+        await install?.(bot)
         const completed = await deps.queue((store) => {
           const { bot: latest } = inspect(store, reservation)
           if (!latest) {
             throw new Error('The bot was removed before the offer finished.')
           }
-          const { offerInstallPending: _pending, ...draft } = latest
-          const ready = { ...draft, paused: false }
+          const ready: Bot = { ...latest, paused: false, remoteOfferStage: 'created' }
           const entry = {
             reservation,
             state: 'created',

@@ -31,6 +31,7 @@ type CachedBots = {
   newerSnapshot: readonly Bot[]
   orderSnapshot: readonly string[]
   ordered: Bot[]
+  pendingCount: number
   published?: Bot[]
 }
 
@@ -56,6 +57,10 @@ function sameSnapshot<T>(
     return true
   }
   return source.every((entry, index) => entry === snapshot[index])
+}
+
+function pendingBot(bot: Bot | undefined): boolean {
+  return bot?.remoteOfferStage === 'installing'
 }
 
 const botPersistenceContext = Symbol('BotPersistence')
@@ -85,9 +90,9 @@ export class BotPersistence {
   getBots(): Bot[] {
     const all = this.getBotsIncludingPending()
     const cached = this[botPersistenceContext].cached!
-    return (cached.published ??= all.some((bot) => bot.offerInstallPending)
-      ? markImmutableBotSnapshot(all.filter((bot) => !bot.offerInstallPending))
-      : all)
+    return cached.pendingCount === 0
+      ? all
+      : (cached.published ??= markImmutableBotSnapshot(all.filter((bot) => !pendingBot(bot))))
   }
 
   getBotsIncludingPending(): Bot[] {
@@ -127,12 +132,13 @@ export class BotPersistence {
       botsSnapshot: snapshotOf(bots),
       newerSnapshot: snapshotOf(botsNewerAgents),
       orderSnapshot: snapshotOf(botOrder),
-      ordered
+      ordered,
+      pendingCount: ordered.reduce((count, bot) => count + Number(pendingBot(bot)), 0)
     }
     return ordered
   }
 
-  private setBots(bots: Bot[]): void {
+  private setBots(bots: Bot[], pendingCount: number): void {
     const context = this[botPersistenceContext]
     const { state } = context.runtime
     const { readable, newer } = splitBotsByOlderBuildSupport(bots)
@@ -154,7 +160,8 @@ export class BotPersistence {
         botsSnapshot: readable,
         newerSnapshot: newer,
         orderSnapshot: botOrder,
-        ordered
+        ordered,
+        pendingCount
       }
     } else {
       delete state.botsNewerAgents
@@ -169,7 +176,8 @@ export class BotPersistence {
         botsSnapshot: readable,
         newerSnapshot: [],
         orderSnapshot: [],
-        ordered: readable
+        ordered: readable,
+        pendingCount
       }
     }
   }
@@ -177,27 +185,35 @@ export class BotPersistence {
   /** Replaces by id in place, or appends: the cloud's older hello takes the first bots in this order. */
   saveBot(bot: Bot): void {
     revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
-    const { runtime, scheduling } = this[botPersistenceContext]
+    const context = this[botPersistenceContext]
+    const { runtime, scheduling } = context
     const bots = this.getBotsIncludingPending()
+    const previous = bots.find((entry) => entry.id === bot.id)
     this.setBots(
-      bots.some((entry) => entry.id === bot.id)
-        ? bots.map((entry) => (entry.id === bot.id ? bot : entry))
-        : [...bots, bot]
+      previous ? bots.map((entry) => (entry.id === bot.id ? bot : entry)) : [...bots, bot],
+      context.cached!.pendingCount + Number(pendingBot(bot)) - Number(pendingBot(previous))
     )
     runtime.state.botsPermissionDefaultMigrated = true
     scheduleSave(scheduling, BOT_SAVE_DOMAINS)
   }
 
   removeBot(bot: Pick<Bot, 'id' | 'hostId'>): boolean {
-    const { scheduling } = this[botPersistenceContext]
+    const context = this[botPersistenceContext]
     const bots = this.getBotsIncludingPending()
-    const remaining = bots.filter((entry) => entry.id !== bot.id || entry.hostId !== bot.hostId)
+    let { pendingCount } = context.cached!
+    const remaining = bots.filter((entry) => {
+      const keep = entry.id !== bot.id || entry.hostId !== bot.hostId
+      if (!keep && pendingBot(entry)) {
+        pendingCount--
+      }
+      return keep
+    })
     if (remaining.length === bots.length) {
       return false
     }
     revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
-    this.setBots(remaining)
-    scheduleSave(scheduling, BOT_SAVE_DOMAINS)
+    this.setBots(remaining, pendingCount)
+    scheduleSave(context.scheduling, BOT_SAVE_DOMAINS)
     return true
   }
 }

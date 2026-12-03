@@ -92,16 +92,21 @@ export const BOT_REMOTE_OFFER_METHODS = [
       const { runtime } = context
       return runtime.bots.offers.remote.create(
         reservation,
-        () => {
+        (rollback) => {
           runtime.bots.assertEnabled()
           const { fromTemplate, ...params } = create
           if (!fromTemplate) {
             return { create: params }
           }
-          const template = botTemplateCreation(botShareCreateDeps(runtime, true), {
-            ...params,
-            fromTemplate
-          })
+          const template = botTemplateCreation(
+            {
+              ...botShareCreateDeps(runtime, true),
+              bots: {
+                delete: async () => ({ deleted: (await rollback()).result.state === 'abandoned' })
+              }
+            },
+            { ...params, fromTemplate }
+          )
           return { create: template.params, origin: template.origin, install: template.finish }
         },
         sendKickoff(context)
