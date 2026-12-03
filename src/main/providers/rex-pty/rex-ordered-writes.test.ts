@@ -57,6 +57,16 @@ describe('Rex ordered input', () => {
     expect((await second).outcome).toBe('refused')
     expect(send).toHaveBeenCalledTimes(1)
   })
+  it('accepts queued bytes up to the exact limit', async () => {
+    const writes = new RexOrderedWrites()
+    const owner = { id: 'shell' }
+    const send = vi.fn(async () => WRITE_ACCEPTED)
+    const first = writes.submit(owner, 1024 * 1024, () => true, send)
+    const second = writes.submit(owner, 1024 * 1024, () => true, send)
+    expect(await first).toEqual(WRITE_ACCEPTED)
+    expect(await second).toEqual(WRITE_ACCEPTED)
+    expect(send).toHaveBeenCalledTimes(2)
+  })
   it('bounds queued bytes and refuses the queued suffix on overflow', async () => {
     const writes = new RexOrderedWrites()
     const owner = { id: 'shell' }
