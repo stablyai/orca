@@ -27,7 +27,6 @@ import type { AgentMessageSource } from '../../../../../shared/agent-session/jou
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import { readReportItems } from './structured-mail-report-items'
-import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
 
@@ -55,7 +54,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   target: StructuredPointerTarget,
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
   senderSnapshot: SenderSnapshotResolver,
-  admissionCache?: StructuredMailAdmissionCache
+  admissionCache?: StructuredMailAdmissionCache,
+  runningAgentOnly = false
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isResend(input) ? input : null
@@ -68,9 +68,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     return 'next'
   }
   const retryRefusal = () =>
-    !again && !restoredMailNeedsRunningAgent(mailboxHandle)
-      ? ctx.deps.escalationAdmission
-      : undefined
+    !again && !runningAgentOnly ? ctx.deps.escalationAdmission : undefined
   // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.
   const reportItems = await readReportItems(ctx, db, members)
   const fence = ctx.deps.host.currentFence(sessionId)
@@ -147,7 +145,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           target,
           [{ ...one, renew: true }],
           senderSnapshot,
-          cache
+          cache,
+          runningAgentOnly
         )
         if (step === 'park') {
           return step
@@ -211,7 +210,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     dispatchId: target.dispatchId,
     operationId,
     expectedRuntimeFence: fence,
-    mailboxHandle,
+    runningAgentOnly,
     body,
     stillOwed: () => {
       // Every message of the card, one by one: a check that took one makes the card obsolete.

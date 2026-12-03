@@ -52,6 +52,8 @@ export type MobileNativeChatSendIntent = {
   onCreated?: (clientMessageId: string) => void
   /** Runs when an unconfirmed send's text goes back to the composer, so its attachments can follow. */
   onHandBack?: () => void
+  /** Runs when a goal is refused because the agent's own config turns goals off. */
+  onGoalsDisabled?: () => void
   /** The chips this send carries, saved with it so a kill mid-send can return them. */
   carried?: {
     images: readonly PendingNativeChatImage[]

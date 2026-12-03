@@ -314,6 +314,8 @@ export function useMobileNativeChatController(args: {
     readSeededLaunchDraft,
     nativeChatSessionOptions,
     ...nativeChatLane.controllerFields,
+    // Unknown (an older host, or not yet read) keeps Steer.
+    nativeChatSteerInterrupts: activeChatStructured && structuredNativeChat.steering === 'queue',
     nativeChatUnresolvedFailureRows: structuredNativeChat.unresolvedFailureRows
   }
 }

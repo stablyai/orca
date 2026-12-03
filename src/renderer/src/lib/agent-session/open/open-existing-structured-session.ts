@@ -28,7 +28,8 @@ import {
   type StructuredSessionRevealOutcome,
   withStructuredSessionRestoreTimeout
 } from './structured-session-restore'
-import { pairedBotThreadRecovery } from './paired-bot-thread-recovery'
+import { pairedBotThreadRecovery, revealedChat } from './paired-bot-thread-recovery'
+import { nextReceivedSessionTabsFrame } from '@/runtime/web-session-tabs-sync/state'
 
 export type StructuredSessionOpenAdapterDeps = {
   activate: typeof activateStructuredAgentSessionById
@@ -89,27 +90,63 @@ export function pairedBotThreadOpenDeps(
       if (!current()) {
         return
       }
-      if (owner.kind === 'environment' && worktreeId === linkedWorkspaceId) {
-        const timeout = new AbortController()
-        const requestSignal = AbortSignal.any([signal, timeout.signal])
-        await withStructuredSessionRestoreTimeout(
-          import('@/runtime/web-session-tabs-sync/inventory/paired-chat-tab-reply').then(
-            ({ readPairedChatTab }) =>
-              readPairedChatTab({
-                environmentId: owner.environmentId,
-                worktreeId,
-                sessionId,
-                timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,
-                minimumReceivedFrame: recovery?.minimumInventoryFrame(),
-                signal: requestSignal,
-                current
-              })
-          ),
-          { onTimeout: () => timeout.abort() }
-        )
-      } else {
-        await defaultDeps.refresh({ worktreeId, sessionId }, owner)
+      await (owner.kind === 'environment' && worktreeId === linkedWorkspaceId
+        ? readPairedChatTabFromList(owner.environmentId, worktreeId, sessionId, {
+            minimumReceivedFrame: recovery?.minimumInventoryFrame(),
+            signal,
+            current
+          })
+        : defaultDeps.refresh({ worktreeId, sessionId }, owner))
+    }
+  }
+}
+
+/** Adds the chat's tab from the paired server's own list, within the restore deadline. */
+async function readPairedChatTabFromList(
+  environmentId: string,
+  worktreeId: string,
+  sessionId: string,
+  options: { minimumReceivedFrame?: number; signal?: AbortSignal; current?: () => boolean }
+): Promise<void> {
+  const timeout = new AbortController()
+  await withStructuredSessionRestoreTimeout(
+    import('@/runtime/web-session-tabs-sync/inventory/paired-chat-tab-reply').then(
+      ({ readPairedChatTab }) =>
+        readPairedChatTab({
+          environmentId,
+          worktreeId,
+          sessionId,
+          timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,
+          minimumReceivedFrame: options.minimumReceivedFrame,
+          signal: options.signal
+            ? AbortSignal.any([options.signal, timeout.signal])
+            : timeout.signal,
+          current: options.current ?? (() => true)
+        })
+    ),
+    { onTimeout: () => timeout.abort() }
+  )
+}
+
+/** A server bot's row open: its Home's tab stream may trail the reveal, so the tab is read from the server's list. */
+export function pairedBotChatOpenDeps(homeWorkspaceId: string): StructuredSessionOpenAdapterDeps {
+  let minimumReceivedFrame: number | undefined
+  return {
+    ...defaultDeps,
+    reveal: async (target) => {
+      const outcome = await revealStructuredSession(target)
+      if (revealedChat(outcome)) {
+        // A list read still in flight from before the reveal cannot hold the revealed tab.
+        minimumReceivedFrame = nextReceivedSessionTabsFrame()
       }
+      return outcome
+    },
+    refresh: async (target, owner) => {
+      await (owner.kind === 'environment' && target.worktreeId === homeWorkspaceId
+        ? readPairedChatTabFromList(owner.environmentId, target.worktreeId, target.sessionId, {
+            minimumReceivedFrame
+          })
+        : defaultDeps.refresh(target, owner))
     }
   }
 }
