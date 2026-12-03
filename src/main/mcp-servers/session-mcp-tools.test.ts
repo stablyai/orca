@@ -48,6 +48,19 @@ describe('withKeyEnv', () => {
     const tools = (await SessionMcpTools.for(relay, { bot, agent: 'claude' }, {})).withKeyEnv(keys)
     expect(tools.env).toEqual({ ...keys, ORCA_BOT_TOOLS_TOKEN: 'token' })
     expect(tools.commandEnv).toEqual({})
+    expect(tools.relayed).toBe(true)
+  })
+
+  it('keeps loopback out of the proxy after the only relayed host server is shadowed', async () => {
+    const host = { folder: '/tmp/host-list', servers: [calendar] }
+    const tools = (await SessionMcpTools.for(relay, { bot, agent: 'claude' }, { host }))
+      .withKeyEnv(keys)
+      .beside(['calendar']).tools
+    expect(tools.servers).toEqual([])
+    expect(tools.env).toMatchObject(keys)
+    expect(tools.relayed).toBe(true)
+    const env = withSessionMcpToolsEnv({ HTTPS_PROXY: 'http://proxy.test:8080' }, tools)
+    expect(env.NO_PROXY.split(',')).toEqual(expect.arrayContaining(['127.0.0.1', 'localhost']))
   })
 
   it("puts them only in Codex's commands' env, where its token goes", async () => {

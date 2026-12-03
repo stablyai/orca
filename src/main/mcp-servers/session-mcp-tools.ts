@@ -54,7 +54,9 @@ export class SessionMcpTools {
      * as long as the agent runs, so the agent may outlive this app there. Null: the address and token
      * end with the app.
      */
-    readonly front: string | null
+    readonly front: string | null,
+    /** A key's gateway address is in env (`withKeyEnv`); it is on loopback whatever servers remain. */
+    private readonly keyGateway = false
   ) {}
 
   /**
@@ -180,7 +182,8 @@ export class SessionMcpTools {
       commandsOnly ? { ...keyEnv, ...this.commandEnv } : this.commandEnv,
       true,
       this.hostNames,
-      this.front
+      this.front,
+      true
     )
   }
 
@@ -195,11 +198,11 @@ export class SessionMcpTools {
       return { tools: this, skipped: [] }
     }
     const nextServers = this.servers.filter((server) => !skipped.has(server.name))
-    const nextRelayed = nextServers.some(isRelayedServer)
+    const serversRelayed = nextServers.some(isRelayedServer)
     const stripMcpToken = (
       record: Readonly<Record<string, string>>
     ): Readonly<Record<string, string>> => {
-      if (nextRelayed || !(MCP_TOKEN_ENV in record)) {
+      if (serversRelayed || !(MCP_TOKEN_ENV in record)) {
         return record
       }
       const { [MCP_TOKEN_ENV]: _dropped, ...rest } = record
@@ -210,9 +213,11 @@ export class SessionMcpTools {
         nextServers,
         stripMcpToken(this.env),
         stripMcpToken(this.commandEnv),
-        nextRelayed,
+        // Why: a key's gateway stays on loopback after its last relayed server is shadowed.
+        serversRelayed || this.keyGateway,
         new Set([...this.hostNames].filter((name) => !skipped.has(name))),
-        this.front
+        this.front,
+        this.keyGateway
       ),
       skipped: [...skipped]
     }
