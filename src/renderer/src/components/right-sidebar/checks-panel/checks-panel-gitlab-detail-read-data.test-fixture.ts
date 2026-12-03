@@ -5,7 +5,10 @@ import { vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import { getGitHubPRCacheKey } from '../../../../../shared/github/cache/github-cache-key'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
 import type { PRInfo } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitLabWorkItemDetails } from '../../../../../shared/gitlab/gitlab-types'
@@ -35,6 +38,10 @@ export type Route = {
   branch: string
   repo?: TestRepo
   pushTarget?: GitPushTarget | null
+  linkedPR?: number
+  suppressedGitHubPR?: number
+  /** The worktree copy's owning host; a destination with the same review cache key can differ here. */
+  copyHostId?: ExecutionHostId
 }
 
 export const repoA: TestRepo = {
@@ -126,8 +133,8 @@ export function publish(route: Route, review: HostedReviewInfo | null): void {
   }))
 }
 
-export function publishGitHubPR(route: Route, number: number): void {
-  const pr: PRInfo = {
+export function gitHubPR(number: number): PRInfo {
+  return {
     number,
     title: `PR ${number}`,
     state: 'open',
@@ -137,6 +144,10 @@ export function publishGitHubPR(route: Route, number: number): void {
     mergeable: 'MERGEABLE',
     headSha: 'gh-sha'
   }
+}
+
+export function publishGitHubPR(route: Route, number: number): void {
+  const pr = gitHubPR(number)
   useAppStore.setState((state) =>
     testDouble<Partial<ReturnType<typeof useAppStore.getState>>>({
       prCache: { ...state.prCache, [gitHubPRKey(route)]: { data: pr, fetchedAt: Date.now() } }

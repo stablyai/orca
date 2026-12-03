@@ -18,7 +18,6 @@ import type { ChecksPanelControllerState } from '../panel/use-checks-panel-contr
 import { recordChecksPanelPRRefreshBreadcrumb } from '../refresh/checks-panel-pr-refresh-breadcrumb'
 import { isChecksPanelHardRefreshErrorType } from '../review-actions/checks-panel-review-creation'
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { PRRefreshErrorType } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { isChecksPanelPushTargetOnlyContextChange } from '../refresh/checks-panel-git-status-snapshot'
 import {
   buildGitLabDetailReadOwnerKey,
@@ -31,8 +30,6 @@ type ChecksPanelContextStateInput = Pick<
   | 'activeWorktree'
   | 'activeWorktreeId'
   | 'branch'
-  | 'checksLoading'
-  | 'commentsLoading'
   | 'claimedCommentResolutionRef'
   | 'commentResolutionLaunchAcceptedRef'
   | 'conflictSummaryRefreshKeyRef'
@@ -77,8 +74,6 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     activeWorktree,
     activeWorktreeId,
     branch,
-    checksLoading,
-    commentsLoading,
     claimedCommentResolutionRef,
     commentResolutionLaunchAcceptedRef,
     conflictSummaryRefreshKeyRef,
@@ -268,6 +263,11 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
   if (gitLabDetailReadOwnerKey !== prevGitLabDetailReadOwnerKey) {
     setPrevGitLabDetailReadOwnerKey(gitLabDetailReadOwnerKey)
   }
+  // Owner key of the GitLab detail read that holds both loading flags; set and cleared by that read
+  // (or by its owner's replacement), so GitHub or other loading is never mistaken for it.
+  const [gitLabDetailLoadingOwnerKey, setGitLabDetailLoadingOwnerKey] = useState<string | null>(
+    null
+  )
   if (
     panelContextChanged &&
     // Each section's own read owner resets its results when its read inputs change (checks timer,
@@ -280,13 +280,13 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
         ownerKey: gitLabDetailReadOwnerKey,
         gitLabSelected: activeGitLabReview !== null,
         noReviewSelected: activeReview === null,
-        checksLoading,
-        commentsLoading
+        loadingOwnerKey: gitLabDetailLoadingOwnerKey
       })
     )
   ) {
     setChecksLoading(false)
     setCommentsLoading(false)
+    setGitLabDetailLoadingOwnerKey(null)
     pollIntervalRef.current = 30_000
     prevChecksRef.current = ''
   }
@@ -365,7 +365,7 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
   // Keep hard errors sticky across retries so Create stays blocked until qualifying eligibility clears them.
   useEffect(() => {
     const errorType = prRefreshState?.status === 'error' ? prRefreshState.errorType : undefined
-    if (!isChecksPanelHardRefreshErrorType(errorType)) {
+    if (errorType === undefined || !isChecksPanelHardRefreshErrorType(errorType)) {
       return
     }
     const observedAt = prRefreshState?.updatedAt ?? Date.now()
@@ -374,7 +374,7 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
       if (prev && prev.contextKey === contextKey && prev.observedAt >= observedAt) {
         return prev
       }
-      return { observedAt, errorType: errorType as PRRefreshErrorType, contextKey }
+      return { observedAt, errorType, contextKey }
     })
   }, [prRefreshState, setHardRefreshError, panelContextKeyRef])
   return {
@@ -402,6 +402,7 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     activeGitLabReview,
     gitLabDetailReadOwnerKey,
     gitLabDetailReadOwnerRef,
+    setGitLabDetailLoadingOwnerKey,
     isGitLabReviewContext,
     activeConflictReview,
     prRefreshState,

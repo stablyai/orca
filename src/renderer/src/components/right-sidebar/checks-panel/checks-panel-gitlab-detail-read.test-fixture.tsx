@@ -47,6 +47,7 @@ import {
   type Route,
   type TransportCall
 } from './checks-panel-gitlab-detail-read-data.test-fixture'
+import { Callers, resetCallerFixture } from './checks-panel-gitlab-detail-read-callers.test-fixture'
 
 type PanelRefs = {
   pollIntervalRef: { current: number }
@@ -54,6 +55,9 @@ type PanelRefs = {
   asyncResultKeyRef: { current: string }
   gitLabProjectRefRef: { current: GitLabProjectRef | null }
   panelContextKeyRef: { current: string }
+  refreshContextKeyRef: { current: string | null }
+  refreshInFlightRef: { current: boolean }
+  refreshRequestKeyRef: { current: string | null }
 }
 
 type PanelView = {
@@ -74,14 +78,28 @@ export let view: PanelView
 
 // One mounted panel: the real context state, timer, and GitLab detail reader over panel state the
 // way the controller and composer hold it; only the transports are doubles.
-function Panel({ route }: { route: Route }): null {
+type GitLabDetailRead = ReturnType<typeof useChecksPanelPolling>['fetchGitLabDetails']
+
+function Panel({
+  route,
+  onCommit,
+  titleDraft = ''
+}: {
+  route: Route
+  /** Runs in the commit's layout phase, before the panel's model ref catches up. */
+  onCommit?: (read: GitLabDetailRead) => void
+  titleDraft?: string
+}): ReactNode {
   const repo = route.repo ?? repoA
   const [refs] = useState<PanelRefs>(() => ({
     pollIntervalRef: { current: 30_000 },
     prevChecksRef: { current: '' },
     asyncResultKeyRef: { current: '' },
     gitLabProjectRefRef: { current: null },
-    panelContextKeyRef: { current: '' }
+    panelContextKeyRef: { current: '' },
+    refreshContextKeyRef: { current: null },
+    refreshInFlightRef: { current: false },
+    refreshRequestKeyRef: { current: null }
   }))
   const [checks, setChecksState] = useState<PRCheckDetail[] | null>(null)
   const [pipeline, setPipeline] = useState<PRCheckDetail | null>(null)
@@ -131,13 +149,16 @@ function Panel({ route }: { route: Route }): null {
     id: route.worktreeId,
     path: `/fixture/${route.worktreeId}`,
     head: 'head-oid',
-    pushTarget: route.pushTarget ?? undefined
+    pushTarget: route.pushTarget ?? undefined,
+    linkedPR: route.linkedPR ?? null,
+    suppressedGitHubPR: route.suppressedGitHubPR ?? null
   }
   const panelContextKey = buildChecksPanelGitStatusContextKey({
     repoId: repo.id,
     worktreeId: route.worktreeId,
     worktreePath: activeWorktree.path,
     branch: route.branch,
+    linkedGitHubPR: route.linkedPR ?? null,
     runtimeEnvironmentId: null,
     repoConnectionId: repo.connectionId,
     localExecutionScope: repo.connectionId ? null : 'host',
@@ -152,7 +173,7 @@ function Panel({ route }: { route: Route }): null {
     settings: null,
     runtimeEnvironmentId: null,
     localExecutionScope: repo.connectionId ? null : 'host',
-    ownerCopyHostId: null,
+    ownerCopyHostId: route.copyHostId ?? null,
     panelContextKey,
     isPanelVisible: true,
     checksLoading,
@@ -170,9 +191,6 @@ function Panel({ route }: { route: Route }): null {
     conflictSummaryRefreshKeyRef: { current: null },
     createPrInFlightRef: { current: null },
     pendingCommentResolutionRef: { current: null },
-    refreshContextKeyRef: { current: null },
-    refreshInFlightRef: { current: false },
-    refreshRequestKeyRef: { current: null },
     titleInputFocusTimerRef: { current: null },
     gitStatusSnapshotRetryTimerRef: { current: null },
     setAgentComposerState: noop,
@@ -203,6 +221,7 @@ function Panel({ route }: { route: Route }): null {
         route.branch,
         activeGitLabReview.provider,
         activeGitLabReview.number,
+        activeGitLabReview.gitlabProject,
         activeGitLabReview.headSha
       )
     : checksPanelAsyncResultKey(prCacheKey, route.branch, prNumber, pr?.prRepo, pr?.headSha)
@@ -217,6 +236,9 @@ function Panel({ route }: { route: Route }): null {
     ...model,
     fetchGitLabDetails,
     fetchHostedReviewForBranch
+  })
+  useLayoutEffect(() => {
+    onCommit?.(fetchGitLabDetails)
   })
   // Publish only committed renders: a discarded render must not show up here.
   useLayoutEffect(() => {
@@ -235,7 +257,17 @@ function Panel({ route }: { route: Route }): null {
       manualRefreshModel
     }
   })
-  return null
+  return (
+    <Callers
+      model={{
+        ...model,
+        fetchGitLabDetails,
+        activeWorktreePath: activeWorktree.path,
+        activeWorktreePushTarget: activeWorktree.pushTarget
+      }}
+      titleDraft={titleDraft}
+    />
+  )
 }
 
 function Suspends({ promise }: { promise: Promise<void> }): null {
@@ -243,10 +275,20 @@ function Suspends({ promise }: { promise: Promise<void> }): null {
   return null
 }
 
-export function App({ route, hold }: { route: Route; hold?: Promise<void> }): ReactNode {
+export function App({
+  route,
+  hold,
+  onCommit,
+  titleDraft
+}: {
+  route: Route
+  hold?: Promise<void>
+  onCommit?: (read: GitLabDetailRead) => void
+  titleDraft?: string
+}): ReactNode {
   return (
     <Suspense fallback={null}>
-      <Panel route={route} />
+      <Panel route={route} onCommit={onCommit} titleDraft={titleDraft} />
       {hold ? <Suspends promise={hold} /> : null}
     </Suspense>
   )
@@ -316,6 +358,7 @@ export function setUpReadOrderFixture(): void {
   document.body.appendChild(container)
   root = createRoot(container)
   resetTransportFixture()
+  resetCallerFixture()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 }
 

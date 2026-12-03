@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, useEffect, useReducer, useRef, type SetStateAction } from 'react'
+import { act, useEffect, useReducer, useRef, useState, type SetStateAction } from 'react'
 import { createRoot } from 'react-dom/client'
 import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,10 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import { refreshChecksPanelHostedReview } from './refresh/hosted-review-manual-refresh'
 import { checksPanelHostedReviewAsyncResultKey } from './refresh/checks-panel-async-result-key'
+import {
+  buildGitLabDetailReadOwnerKey,
+  createGitLabDetailReadOwner
+} from './refresh/gitlab-detail-read-owner'
 import type { ChecksPanelManualRefreshInput } from './refresh/manual-refresh-dependencies'
 import { useAppStore } from '@/store/index'
 
@@ -479,14 +483,25 @@ describe('manual refresh lookups', () => {
   })
 })
 
+type PollingModel = Omit<
+  ChecksPanelPollingInput,
+  'gitLabDetailReadOwnerRef' | 'setGitLabDetailLoadingOwnerKey'
+>
+
 function PollingHost({
   model,
   onFetch
 }: {
-  model: ChecksPanelPollingInput
+  model: PollingModel
   onFetch?: (fetch: ChecksPanelPollingState['fetchGitLabDetails']) => void
 }): null {
-  const { fetchGitLabDetails } = useChecksPanelPolling(model)
+  const gitLabDetailReadOwnerRef = useRef(createGitLabDetailReadOwner())
+  const [, setGitLabDetailLoadingOwnerKey] = useState<string | null>(null)
+  const { fetchGitLabDetails } = useChecksPanelPolling({
+    ...model,
+    gitLabDetailReadOwnerRef,
+    setGitLabDetailLoadingOwnerKey
+  })
   useEffect(() => {
     onFetch?.(fetchGitLabDetails)
   }, [onFetch, fetchGitLabDetails])
@@ -506,7 +521,19 @@ function gitLabPollingModel(
   gitlabProject?: typeof shownProject,
   set = setters(),
   asyncResultKeyRef: { current: string } = { current: '' }
-): ChecksPanelPollingInput {
+): PollingModel {
+  const activeGitLabReview: NonNullable<ChecksPanelPollingInput['activeGitLabReview']> = {
+    provider: 'gitlab',
+    number: 7,
+    headSha: 'sha-7',
+    state: 'open',
+    status: 'success',
+    title: 'Review',
+    url: 'https://gitlab.com/me/app/-/merge_requests/7',
+    updatedAt: '2026-01-01T00:00:00Z',
+    mergeable: 'MERGEABLE',
+    gitlabProject
+  }
   // Same as the composer: each render owns the shown review's result key.
   asyncResultKeyRef.current = checksPanelHostedReviewAsyncResultKey(
     'cache',
@@ -516,15 +543,24 @@ function gitLabPollingModel(
     gitlabProject,
     'sha-7'
   )
-  return testDouble<ChecksPanelPollingInput>({
+  return testDouble<PollingModel>({
     ...set,
-    activeGitLabReview: {
-      number: 7,
-      headSha: 'sha-7',
-      state: 'open',
-      status: 'success',
-      gitlabProject
-    },
+    activeGitLabReview,
+    gitLabDetailReadOwnerKey: buildGitLabDetailReadOwnerKey({
+      repoId: repo.id,
+      repoPath: repo.path,
+      repoExecutionHostId: repo.executionHostId,
+      repoConnectionId: repo.connectionId,
+      worktreeId: null,
+      worktreeHostId: null,
+      worktreeRuntimeOwnerEnvironmentId: null,
+      copyHostId: null,
+      runtimeEnvironmentId: null,
+      localExecutionScope: null,
+      branch: 'feature',
+      hostedReviewCacheKey: 'cache',
+      review: activeGitLabReview
+    }),
     branch: 'feature',
     hostedReviewCacheKey: 'cache',
     isCurrentAsyncResult: (requestKey: string) => requestKey === asyncResultKeyRef.current,

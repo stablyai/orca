@@ -43,6 +43,7 @@ export type ChecksPanelPollingInput = Pick<
   | 'pr'
   | 'prCacheKey'
   | 'prNumber'
+  | 'setGitLabDetailLoadingOwnerKey'
 > &
   Pick<
     ChecksPanelControllerState,
@@ -94,7 +95,8 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     gitLabDetailReadOwnerRef,
     gitLabProjectRefRef,
     setChecksLoading,
-    setCommentsLoading
+    setCommentsLoading,
+    setGitLabDetailLoadingOwnerKey
   } = model
   // Commit-time GitLab read owner: a discarded render can't open an epoch, and cleanup (owner change,
   // unmount, Strict Mode replay) retires it with no state writes after disposal.
@@ -111,6 +113,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     if (clearLoading) {
       setChecksLoading(false)
       setCommentsLoading(false)
+      setGitLabDetailLoadingOwnerKey(null)
     }
     return () => retireGitLabDetailReadOwner(owner)
   }, [
@@ -118,7 +121,8 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     gitLabDetailReadOwnerRef,
     gitLabProjectRefRef,
     setChecksLoading,
-    setCommentsLoading
+    setCommentsLoading,
+    setGitLabDetailLoadingOwnerKey
   ])
   const fetchChecks = useCallback(
     async ({
@@ -261,6 +265,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
         setComments,
         setCommentsError,
         setCommentsLoading,
+        setGitLabDetailLoadingOwnerKey,
         pollIntervalRef,
         prevChecksRef
       } = modelRef.current
@@ -298,6 +303,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
       if (ticket) {
         setChecksLoading(true)
         setCommentsLoading(true)
+        setGitLabDetailLoadingOwnerKey(gitLabDetailReadOwnerKey)
       }
       // Only the latest read admitted for the live owner may publish; the caller's guards still apply.
       const canPublish = (): boolean =>
@@ -364,6 +370,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
           if (ticket && releaseGitLabDetailReadLoading(owner, ticket)) {
             setChecksLoading(false)
             setCommentsLoading(false)
+            setGitLabDetailLoadingOwnerKey(null)
           }
         }
       )

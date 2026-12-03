@@ -153,21 +153,21 @@ export function releaseGitLabDetailReadLoading(
 /**
  * A push-target-only panel context change keeps the GitLab detail loading flags, backoff and
  * signature only under the same GitLab read owner: a selected GitLab review, or the pre-selection
- * owner while an admitted read (a create or other override) holds both loading flags. Before any
- * review is selected only a GitLab detail read sets both, so they mark its pending ownership.
+ * owner while a GitLab detail read admitted for it (a create or other override) still holds the
+ * loading flags. Loading set by anything else (a GitHub Refresh with a suppressed PR) keeps its reset.
  */
 export function keepsGitLabDetailStateOnPushTargetOnlyChange(input: {
   previousOwnerKey: string
   ownerKey: string
   gitLabSelected: boolean
   noReviewSelected: boolean
-  checksLoading: boolean
-  commentsLoading: boolean
+  /** Owner key of the GitLab detail read holding the loading flags; null when none does. */
+  loadingOwnerKey: string | null
 }): boolean {
   if (input.previousOwnerKey !== input.ownerKey) {
     return false
   }
   return (
-    input.gitLabSelected || (input.noReviewSelected && input.checksLoading && input.commentsLoading)
+    input.gitLabSelected || (input.noReviewSelected && input.loadingOwnerKey === input.ownerKey)
   )
 }

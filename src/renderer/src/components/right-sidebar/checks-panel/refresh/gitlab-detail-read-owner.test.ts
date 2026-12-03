@@ -196,8 +196,7 @@ describe('push-target-only transitions', () => {
       ownerKey: 'owner-a',
       gitLabSelected: true,
       noReviewSelected: false,
-      checksLoading: false,
-      commentsLoading: false,
+      loadingOwnerKey: null,
       ...overrides
     })
 
@@ -208,13 +207,15 @@ describe('push-target-only transitions', () => {
     expect(keeps({ gitLabSelected: false })).toBe(false)
   })
 
-  it('keeps a pre-selection owner only while a detail read holds both loading flags', () => {
+  it('keeps a pre-selection owner only while its own GitLab detail read holds loading', () => {
     const preSelection = { gitLabSelected: false, noReviewSelected: true }
+    // Loading claimed by anything else (a GitHub Refresh with a suppressed PR) is not a GitLab read.
     expect(keeps(preSelection)).toBe(false)
-    expect(keeps({ ...preSelection, checksLoading: true })).toBe(false)
-    expect(keeps({ ...preSelection, checksLoading: true, commentsLoading: true })).toBe(true)
+    expect(keeps({ ...preSelection, loadingOwnerKey: 'owner-a' })).toBe(true)
+    expect(keeps({ ...preSelection, loadingOwnerKey: 'owner-old' })).toBe(false)
+    expect(keeps({ ...preSelection, loadingOwnerKey: 'owner-a', ownerKey: 'owner-b' })).toBe(false)
     expect(
-      keeps({ ...preSelection, checksLoading: true, commentsLoading: true, ownerKey: 'owner-b' })
+      keeps({ gitLabSelected: false, noReviewSelected: false, loadingOwnerKey: 'owner-a' })
     ).toBe(false)
   })
 })
