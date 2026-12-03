@@ -557,6 +557,28 @@ test('shared API keys: list, http with the key attached, bot launch and keys run
     expect(raw).not.toContain('"approval"')
     expect(raw).not.toContain('WEATHER_KEY')
 
+    // Settings renders those records: the key's editor lists its agent uses.
+    await orcaPage.evaluate(() => {
+      const state = window.__store!.getState()
+      state.openSettingsTarget({ pane: 'api-keys', repoId: null })
+      state.openSettingsPage()
+    })
+    await orcaPage
+      .getByRole('listitem')
+      .filter({ hasText: 'WEATHER_KEY' })
+      .getByRole('button', { name: 'Edit key' })
+      .click()
+    const editor = orcaPage.getByRole('dialog')
+    const uses = editor.getByRole('listitem')
+    await expect(
+      uses.filter({ hasText: 'Approved in a dialog' }).filter({ hasText: /200$/ }).first()
+    ).toBeVisible()
+    await expect(
+      uses.filter({ hasText: `Granted to ${path.basename(process.execPath)}` }).first()
+    ).toBeVisible()
+    await editor.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(editor).toBeHidden()
+
     // 8. No made-up key anywhere outside the sealed key file: CLI output (the script's whole
     // environment included), the app's logs, any file.
     const agentVisible = transcript.join('\n')
