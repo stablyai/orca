@@ -17,7 +17,7 @@ import {
   type AntigravityQuotaEvidence
 } from '../../antigravity/antigravity-quota-evidence'
 import { getAntigravityAccountService } from '../../antigravity/native-account-host'
-import { AntigravitySelectionSuperseded } from '../../antigravity/native-account-service'
+import { AntigravitySelectionSuperseded } from '../../antigravity/native-account-selection-commit'
 import {
   usageLimitCutLaunch,
   sameAccountHome
@@ -66,11 +66,11 @@ export async function switchAntigravityAfterLimit(
     !savedChatAuthIsPersonal(settings.antigravityChatAuth) ||
     antigravitySignInHoldsNativeLogin()
   ) {
-    return
+    return undefined
   }
   const service = deps.service ?? (await getAntigravityAccountService({ runtime: 'host' }))
   if (!service.automaticSelectionIdle()) {
-    return
+    return undefined
   }
   const previous = settings.automaticAccountSwitchHistory?.antigravity
   const signIn = antigravitySignInRevision()
@@ -155,7 +155,7 @@ export async function switchAntigravityAfterLimit(
     }
     const candidate = evidence?.accountId === source ? choose(evidence) : undefined
     if (!candidate || !current()) {
-      return
+      return undefined
     }
     const through = input.cuts.reduce(
       (latest, other) =>
@@ -168,7 +168,7 @@ export async function switchAntigravityAfterLimit(
     )
     return input.commitAtCut(trigger, async () => {
       if (!current()) {
-        return
+        return undefined
       }
       let recorded: History
       let releaseWrite: (() => void) | undefined
@@ -183,7 +183,7 @@ export async function switchAntigravityAfterLimit(
             prepare: async (latest) => {
               const destination = choose(latest)
               if (!current() || destination?.accountId !== candidate.accountId) {
-                return
+                return undefined
               }
               recorded = {
                 through,
@@ -204,7 +204,7 @@ export async function switchAntigravityAfterLimit(
               settings = deps.settings()
               await deps.flushHistory()
               if (!(await agySignsInWithPersonalGoogle(homePath))) {
-                return
+                return undefined
               }
               return () => {
                 const time = deps.now()
@@ -226,6 +226,7 @@ export async function switchAntigravityAfterLimit(
         if (!(error instanceof AntigravitySelectionSuperseded)) {
           throw error
         }
+        return undefined
       } finally {
         if (releaseWrite) {
           releaseWrite()
@@ -239,4 +240,5 @@ export async function switchAntigravityAfterLimit(
       }
     })
   }
+  return undefined
 }

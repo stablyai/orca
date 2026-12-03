@@ -37,8 +37,6 @@ import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
-import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-account-move'
-import type { AntigravityAccountSelectResult } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { isWslGuestProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 /** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
@@ -223,10 +221,6 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       ...withSavedAccounts(sources, () => settings().antigravityChatAuth)
     }
   }
-
-  abstract onAntigravityAccountSwitched(
-    change: AntigravityHostSwitch
-  ): Promise<Pick<AntigravityAccountSelectResult, 'runningTerminals' | 'runningSessions'>>
 
   protected abstract listResolvedWorktreeSnapshot(
     ...args: Parameters<RuntimeWorkspaceCatalog['listResolvedWorktreeSnapshot']>

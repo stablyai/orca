@@ -116,6 +116,7 @@ function beginAccountSwitch(
                   ) {
                     return await run()
                   }
+                  return undefined
                 } finally {
                   guard?.end()
                   agyCommit = undefined

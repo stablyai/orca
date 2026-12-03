@@ -28,10 +28,9 @@ import {
 } from './native-account-launch-restore'
 import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
 import {
-  readStoredAntigravityQuotaEvidence,
-  type AntigravityQuotaEvidence
-} from './antigravity-quota-evidence'
-import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+  commitAntigravityAccountSelection,
+  type AntigravitySelectionGuard
+} from './native-account-selection-commit'
 
 export type { AntigravityLaunchRestore }
 
@@ -45,16 +44,9 @@ export type AntigravityCredentialBackend = {
   readWithoutPrompt?(): Promise<AntigravityQuietRead>
 }
 
-export type AntigravitySelectionGuard = {
-  source: string
-  reading: ProviderRateLimits
-  prepare: (evidence: AntigravityQuotaEvidence) => Promise<(() => void) | undefined>
-}
-
 export class AntigravityAccountService {
   private mutation: Promise<unknown> = Promise.resolve()
   private pending = 0
-  private mutationRevision = 0
   // Queued or running operations that may wait on a keychain dialog.
   private prompting = 0
   private readonly logins: AntigravityLoginReader
@@ -210,7 +202,12 @@ export class AntigravityAccountService {
     id: string,
     switched?: (previous: string | null) => void
   ): Promise<AntigravityAccountState> {
-    return this.select(id, switched, undefined)
+    return this.select(id, switched).then((selected) => {
+      if (!selected) {
+        throw new Error('Antigravity account selection did not complete.')
+      }
+      return selected
+    })
   }
 
   selectAccountIfIdle(
@@ -223,68 +220,20 @@ export class AntigravityAccountService {
 
   private select(
     id: string,
-    switched: ((previous: string | null) => void) | undefined,
-    guard: undefined
-  ): Promise<AntigravityAccountState>
-  private select(
-    id: string,
-    switched: (previous: string | null) => void,
-    guard: AntigravitySelectionGuard
-  ): Promise<AntigravityAccountState | undefined>
-  private select(
-    id: string,
-    switched: ((previous: string | null) => void) | undefined,
-    guard: AntigravitySelectionGuard | undefined
+    switched?: (previous: string | null) => void,
+    guard?: AntigravitySelectionGuard
   ): Promise<AntigravityAccountState | undefined> {
-    const revision = this.mutationRevision
     return this.serialize(async () => {
-      const stillIdle = () => this.mutationRevision === revision + 1
-      const { vault, current } = await this.reconcile(id, undefined, guard !== undefined)
-      const selected = vault.accounts.find((account) => account.id === id)
-      if (!selected) {
-        throw new Error('Antigravity account was not found.')
-      }
-      const wrote = () => switched?.(vault.selectedAccountId ?? null)
-      let beforeWrite: (() => void) | undefined
-      if (guard) {
-        if (!stillIdle() || !current || this.matches(selected, current)) {
-          return
-        }
-        const evidence = await readStoredAntigravityQuotaEvidence(
-          this.usageReadDeps(),
-          guard.source,
-          guard.reading,
-          this.now
-        )
-        const commit = evidence && stillIdle() && (await guard.prepare(evidence))
-        if (!commit) {
-          return
-        }
-        beforeWrite = () => {
-          if (!stillIdle()) {
-            throw new AntigravitySelectionSuperseded()
-          }
-          commit()
-          // The backend may have written the login even if its own readback fails.
-          wrote()
-        }
-      }
-      const { readback } = await this.switchNative(
-        selected,
-        current,
-        guard ? undefined : wrote,
-        beforeWrite
-      )
-      const latest = await this.store.read()
-      if (
-        !latest.accounts.some((account) => account.id === id && this.matches(account, readback))
-      ) {
-        throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
-      }
-      latest.selectedAccountId = id
-      this.updateSnapshot(latest, readback)
-      await this.store.write(latest)
-      return this.state({ vault: latest, current: readback })
+      const current = await this.reconcile(id, undefined, guard !== undefined)
+      const selected = await commitAntigravityAccountSelection(id, current, switched, guard, {
+        ...this.usageReadDeps(),
+        now: this.now,
+        stillIdle: () => this.pending === 1,
+        switchNative: (account, login, wrote, beforeWrite) =>
+          this.switchNative(account, login, wrote, beforeWrite),
+        updateSnapshot: (vault, readback) => this.updateSnapshot(vault, readback)
+      })
+      return selected && this.state(selected)
     }, !guard)
   }
 
@@ -403,7 +352,6 @@ export class AntigravityAccountService {
   private serialize<T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> {
     const prompts = Number(mayPrompt)
     this.pending += 1
-    this.mutationRevision += 1
     this.prompting += prompts
     const next = this.mutation.then(operation, operation).finally(() => {
       this.pending -= 1
@@ -413,5 +361,3 @@ export class AntigravityAccountService {
     return next
   }
 }
-
-export class AntigravitySelectionSuperseded extends Error {}

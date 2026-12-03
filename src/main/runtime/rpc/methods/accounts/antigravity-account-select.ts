@@ -15,10 +15,8 @@ import {
 } from './antigravity-chat-backend'
 import { forgetAgyLogin } from './agy-login-change'
 import { answerAntigravityTerminalsAsk } from './antigravity-terminals-ask-answer'
-import type {
-  AntigravityAccountService,
-  AntigravitySelectionGuard
-} from '../../../../antigravity/native-account-service'
+import type { AntigravityAccountService } from '../../../../antigravity/native-account-service'
+import type { AntigravitySelectionGuard } from '../../../../antigravity/native-account-selection-commit'
 
 type SelectionRuntime = Pick<
   OrcaRuntimeService,

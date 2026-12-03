@@ -151,25 +151,25 @@ export function createAntigravityFileCredentialBackend(
         let checkingPublication = false
         try {
           await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-          if (beforeWrite) {
-            await inCredentialFileOrder(path, () =>
-              stageCredentialFile(path, contents, {
-                durable: true,
-                requirePrivateWindowsFile: true,
-                shouldPublish: async () => {
-                  checkingPublication = true
-                  if ((await read())?.contents !== (expected ?? undefined)) {
-                    throw new Error(CONFLICT)
-                  }
-                  beforeWrite()
-                  checkingPublication = false
-                  return true
-                }
-              })
-            )
-          } else {
-            await writeCredentialFileAtomic(path, Buffer.from(contents, 'utf8'), undefined, true)
-          }
+          const write = beforeWrite
+            ? () =>
+                inCredentialFileOrder(path, () =>
+                  stageCredentialFile(path, contents, {
+                    durable: true,
+                    requirePrivateWindowsFile: true,
+                    shouldPublish: async () => {
+                      checkingPublication = true
+                      if ((await read())?.contents !== (expected ?? undefined)) {
+                        throw new Error(CONFLICT)
+                      }
+                      beforeWrite()
+                      checkingPublication = false
+                      return true
+                    }
+                  })
+                )
+            : () => writeCredentialFileAtomic(path, Buffer.from(contents, 'utf8'), undefined, true)
+          await write()
         } catch (error) {
           if (process.platform === 'win32' && !checkingPublication) {
             throw new Error(

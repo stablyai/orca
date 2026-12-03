@@ -1,5 +1,5 @@
 import { startAcpStructuredSession } from './start/acp-structured-start'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { readAgyQuotaLaunch, witnessAgyQuotaPrompt } from './acp-antigravity-quota-witness'
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
@@ -168,29 +168,18 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
-      const commit = fallback.admitting(() => {
-        const modelId =
-          session.agyHostQuotaCredential && !session.turns.running
-            ? session.options.concreteModelId()
-            : undefined
-        if (session.agyHostQuotaCredential) {
-          delete session.agyQuotaTurn
-        }
-        session.turns.dispatch(
-          {
-            clientMessageId: input.clientMessageId,
-            prompt,
-            requestedAt: input.requestedAt ?? this.now()
-          },
-          mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
+      const commit = fallback.admitting(() =>
+        witnessAgyQuotaPrompt(session, input.clientMessageId, () =>
+          session.turns.dispatch(
+            {
+              clientMessageId: input.clientMessageId,
+              prompt,
+              requestedAt: input.requestedAt ?? this.now()
+            },
+            mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
+          )
         )
-        if (modelId) {
-          const turn = session.lane.promptTurnIdentity(input.clientMessageId)
-          if (turn) {
-            session.agyQuotaTurn = { turnItemId: agentJournalItemKey(turn), modelId }
-          }
-        }
-      })
+      )
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
     })
   }
@@ -296,21 +285,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     return session ? childState.isAcpReadySession(session) && session.turns.running : false
   }
 
-  agyQuotaLaunch: NonNullable<SessionAdapter['agyQuotaLaunch']> = (id, fence, turnItemId) => {
-    const session = this.children.sessions.get(id)
-    const turn = session?.agyQuotaTurn
-    return childState.isAcpReadySession(session) &&
-      session.fence === fence &&
-      !session.closeRequested &&
-      !session.connection.closed &&
-      !session.turns.running &&
-      !session.turns.holdsSteers &&
-      session.lane.openTurnId === null &&
-      turn?.turnItemId === turnItemId &&
-      turn.modelId === session.options.concreteModelId()
-      ? { fence, modelId: turn.modelId, hostCredential: true }
-      : undefined
-  }
+  agyQuotaLaunch: NonNullable<SessionAdapter['agyQuotaLaunch']> = (id, fence, turnItemId) =>
+    readAgyQuotaLaunch(this.children.sessions.get(id), fence, turnItemId)
 
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
     const session = this.children.sessions.get(sessionId)
