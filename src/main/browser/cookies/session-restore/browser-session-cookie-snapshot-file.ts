@@ -1,10 +1,10 @@
 import { app } from 'electron'
-import { readFile, rm } from 'node:fs/promises'
+import { access, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
 import { getSecretStore, hasSecretStore } from '../../../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../../../shared/secure-storage/secure-file'
-import type { CdpCookie } from '../browser-cdp-cookie'
+import { isValidCdpCookie, type CdpCookie } from '../browser-cdp-cookie'
 
 const SNAPSHOT_FORMAT = 'orca-browser-session-cookies-v1'
 const SNAPSHOT_DIRECTORY = 'browser-session-cookies'
@@ -46,14 +46,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isCdpCookie(value: unknown): value is CdpCookie {
-  return isRecord(value) && typeof value.name === 'string' && typeof value.value === 'string'
-}
-
 /**
  * A missing file reads as no saved cookies, and so does one that isn't JSON: no key or later Orca
  * can read those bytes, so live cookies may replace them. null means a file that might read on a
- * later launch (an I/O error, a newer format, a refused decrypt): it must be kept.
+ * later launch (an I/O error, a newer format, mixed/unusable rows, a refused decrypt): it must be kept.
  */
 export async function readSessionCookieSnapshot(filePath: string): Promise<CdpCookie[] | null> {
   let raw: string
@@ -79,7 +75,7 @@ export async function readSessionCookieSnapshot(filePath: string): Promise<CdpCo
     const cookies: unknown = JSON.parse(
       getSecretStore().decryptString(Buffer.from(persisted.cookies, 'base64'))
     )
-    return Array.isArray(cookies) ? cookies.filter(isCdpCookie) : null
+    return Array.isArray(cookies) && cookies.every(isValidCdpCookie) ? cookies : null
   } catch {
     return null
   }
@@ -89,7 +85,7 @@ export function canSealSessionCookies(): boolean {
   return hasSecretStore() && getSecretStore().isEncryptionAvailable()
 }
 
-/** An empty set removes the file. */
+/** An empty set removes the file; any unusable row fails before touching existing saved data. */
 export async function writeSessionCookieSnapshot(
   filePath: string,
   cookies: readonly CdpCookie[]
@@ -97,6 +93,9 @@ export async function writeSessionCookieSnapshot(
   if (cookies.length === 0) {
     await removeSessionCookieSnapshot(filePath)
     return
+  }
+  if (!cookies.every(isValidCdpCookie)) {
+    throw new Error('browser_session_cookies_invalid')
   }
   // Session cookies never sit on disk in the clear. Why fail rather than remove the file: it may
   // hold other sites' sign-ins, which an unrelated write must not drop.
@@ -112,4 +111,14 @@ export async function writeSessionCookieSnapshot(
 
 export async function removeSessionCookieSnapshot(filePath: string): Promise<void> {
   await rm(filePath, { force: true })
+}
+
+/** True only when the snapshot file is confirmed absent (ENOENT). */
+export async function isSessionCookieSnapshotAbsent(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath)
+    return false
+  } catch (error) {
+    return isRecord(error) && error.code === 'ENOENT'
+  }
 }

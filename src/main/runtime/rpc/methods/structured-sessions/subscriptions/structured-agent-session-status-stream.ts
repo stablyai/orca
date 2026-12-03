@@ -62,6 +62,7 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
       }
       dispose = host.subscribeStatus({
         id: subscriptionId,
+        readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent),
         emit: (event) => {
           if (event.type === 'snapshot') {
             emit({

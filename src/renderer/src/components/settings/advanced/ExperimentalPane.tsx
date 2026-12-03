@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
@@ -8,8 +7,8 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
   getExperimentalSearchEntry,
-  getOptInOnlyExperimentVisibility,
-  sharedCodexServersSettingAvailable
+  sharedCodexServersSettingAvailable,
+  type OptInOnlyExperimentVisibility
 } from './experimental-search'
 import { HiddenExperimentalGroup } from './HiddenExperimentalGroup'
 import { NumberField, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
@@ -17,6 +16,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
+import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import { WslHostsExperimentalSetting } from '../wsl/hosts/WslHostsExperimentalSetting'
 import { wslHostsAvailable } from '../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import {
@@ -25,6 +25,12 @@ import {
   getEffectiveAgentHibernationIdleMs
 } from '@/lib/agent-session/hibernation/agent-hibernation-planner'
 import { trackWorktreeCardStyleChanged } from '@/components/sidebar/workspace-card/template/worktree-card-style-telemetry'
+import {
+  isWorktreeCardStyleInSettings,
+  selectSavedWorktreeCardStyle,
+  worktreeCardStyleSettingsPatch,
+  type WorktreeCardStyle
+} from '@/store/appearance/worktree-card-style'
 
 const MS_PER_MINUTE = 60 * 1000
 
@@ -33,29 +39,24 @@ type ExperimentalPaneProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   /** Unlocked by Option-clicking the Experimental title. */
   hiddenExperimentalUnlocked?: boolean
+  /** From useOptInOnlyExperimentRows, held by the Settings page for the whole visit. */
+  optInOnlyExperimentRows: OptInOnlyExperimentVisibility
 }
 
 export function ExperimentalPane({
   settings,
   updateSettings,
-  hiddenExperimentalUnlocked = false
+  hiddenExperimentalUnlocked = false,
+  optInOnlyExperimentRows
 }: ExperimentalPaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
-  // Why latch: switching one off must not make its row vanish mid-click. The pane unmounts when
-  // the user leaves the Experimental section, so the row is gone the next time they come back.
-  const [optInOnlyOnAtOpen] = useState(() => getOptInOnlyExperimentVisibility(settings))
-  const optInOnlyOnNow = getOptInOnlyExperimentVisibility(settings)
   const showAgentDashboard =
-    (hiddenExperimentalUnlocked ||
-      optInOnlyOnAtOpen.agentDashboard ||
-      optInOnlyOnNow.agentDashboard) &&
+    optInOnlyExperimentRows.agentDashboard &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().agentDashboard])
   const showTerminalAttention =
-    (hiddenExperimentalUnlocked ||
-      optInOnlyOnAtOpen.terminalAttention ||
-      optInOnlyOnNow.terminalAttention) &&
+    optInOnlyExperimentRows.terminalAttention &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().terminalAttention])
   const showAgentHibernation = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().agentHibernation
@@ -64,10 +65,14 @@ export function ExperimentalPane({
     sharedCodexServersSettingAvailable() &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().sharedCodexServers])
   const sharedCodexServersEnabled = settings.experimentalSharedCodexServers === true
-  const showNewWorktreeCardStyle = matchesSettingsSearch(searchQuery, [
-    getExperimentalSearchEntry().newWorktreeCardStyle
-  ])
+  const showNewWorktreeCardStyle =
+    isWorktreeCardStyleInSettings(settings) &&
+    matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().newWorktreeCardStyle])
+  const savedCardStyle = selectSavedWorktreeCardStyle(settings)
   const showAppRail = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().appRail])
+  const showActivityCenter = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().activityCenter
+  ])
   const agentHibernationEnabled = settings.experimentalAgentHibernation === true
   // Use the planner’s clamped millisecond value/default while editing minutes.
   const agentHibernationIdleMinutes = Math.round(
@@ -298,28 +303,22 @@ export function ExperimentalPane({
                   )}
                 </p>
               </div>
-              <SettingsSegmentedControl<'classic' | 'experimental'>
+              <SettingsSegmentedControl<WorktreeCardStyle>
                 size="sm"
-                value={
-                  settings.experimentalNewWorktreeCardStyle === true ? 'experimental' : 'classic'
-                }
+                value={savedCardStyle}
                 onChange={(style) => {
-                  const experimental = style === 'experimental'
-                  void Promise.resolve(
-                    updateSettings({ experimentalNewWorktreeCardStyle: experimental })
-                  ).then(() => {
-                    const state = useAppStore.getState()
-                    if (
-                      (state.settings?.experimentalNewWorktreeCardStyle === true) !==
-                      experimental
-                    ) {
-                      return
+                  void Promise.resolve(updateSettings(worktreeCardStyleSettingsPatch(style))).then(
+                    () => {
+                      const state = useAppStore.getState()
+                      if (selectSavedWorktreeCardStyle(state.settings) !== style) {
+                        return
+                      }
+                      state.setWorktreeCardsIntroChoice(null)
+                      if (style !== savedCardStyle) {
+                        trackWorktreeCardStyleChanged(style, 'settings')
+                      }
                     }
-                    state.setWorktreeCardsIntroChoice(null)
-                    if (experimental !== (settings.experimentalNewWorktreeCardStyle === true)) {
-                      trackWorktreeCardStyleChanged(experimental, 'settings')
-                    }
-                  })
+                  )
                 }}
                 ariaLabel={t(
                   'auto.components.settings.ExperimentalPane.worktreeCardStyle.ariaLabel',
@@ -334,10 +333,17 @@ export function ExperimentalPane({
                     )
                   },
                   {
-                    value: 'experimental',
+                    value: 'v1',
                     label: t(
-                      'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimental',
-                      'Experimental'
+                      'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimentalV1',
+                      'Experimental v1'
+                    )
+                  },
+                  {
+                    value: 'v2',
+                    label: t(
+                      'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimentalV2',
+                      'Experimental v2'
                     )
                   }
                 ]}
@@ -348,6 +354,10 @@ export function ExperimentalPane({
 
         {showAppRail ? (
           <AppRailExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showActivityCenter ? (
+          <ActivityCenterExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />

@@ -1,6 +1,7 @@
-import { Fragment, useMemo, type ComponentType, type JSX } from 'react'
+import { Fragment, type ComponentType, type JSX } from 'react'
 import { useAppStore } from '@/store'
 import {
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -10,9 +11,6 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { OptionChoiceSubmenu } from './OptionChoiceSubmenu'
-import { countActiveWorkspaceFilters } from '../../../../../../shared/workspace-view/workspace-row-filters'
-import { useShallow } from 'zustand/react/shallow'
-import { selectSidebarFilterState, sidebarWorkspaceRowFilters } from './sidebar-filter-actions'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
 import { WorkspaceFilterOptionRow } from './workspace-filter-option-row'
 import {
@@ -36,30 +34,17 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
 import { HideBotCreatedFilterRow } from '@/components/bots/HideBotCreatedFilterRow'
-import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import {
+  isWorktreeCardStyleInSettings,
+  selectDrawsNewWorktreeCards,
+  selectSavedWorktreeCardStyle,
+  worktreeCardStyleSettingsPatch,
+  type WorktreeCardStyle
+} from '@/store/appearance/worktree-card-style'
 import { trackWorktreeCardStyleChanged } from '../../workspace-card/template/worktree-card-style-telemetry'
 
-export function useWorkspaceOptionsFilterBadge(): {
-  hasAnyFilter: boolean
-  activeFilterCount: number
-} {
-  const filterState = useAppStore(useShallow(selectSidebarFilterState))
-  const repos = useAppStore((s) => s.repos)
-  const activeFilterCount = useMemo(
-    () =>
-      countActiveWorkspaceFilters(
-        sidebarWorkspaceRowFilters(filterState),
-        // A filter id with no listed copy filters nothing, so it does not count.
-        withoutHiddenRepos(repos).map((repo) => repo.id)
-      ),
-    [filterState, repos]
-  )
-  return {
-    hasAnyFilter: activeFilterCount > 0,
-    activeFilterCount
-  }
-}
+const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+const clearProjectFilter = (): void => getAppStoreState().setFilterRepoIds([])
 
 type OptionItemProps = {
   preserveWorkspaceBoardOpen: boolean
@@ -68,16 +53,21 @@ type OptionItemProps = {
 
 function CardStyleOption({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
   const t = useTranslate()
-  const experimental = useAppStore((s) => s.settings?.experimentalNewWorktreeCardStyle === true)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const savedStyle = useAppStore((s) => selectSavedWorktreeCardStyle(s.settings))
+  const { updateSettings } = getAppStoreState()
   const classicLabel = t(
     'auto.components.settings.ExperimentalPane.worktreeCardStyle.classic',
     'Classic'
   )
-  const experimentalLabel = t(
-    'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimental',
-    'Experimental'
+  const v1Label = t(
+    'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimentalV1',
+    'Experimental v1'
   )
+  const v2Label = t(
+    'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimentalV2',
+    'Experimental v2'
+  )
+  const activeLabel = savedStyle === 'v2' ? v2Label : savedStyle === 'v1' ? v1Label : classicLabel
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
@@ -85,9 +75,7 @@ function CardStyleOption({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.E
           <span>
             {t('auto.components.settings.ExperimentalPane.worktreeCardStyle.title', 'Card style')}
           </span>
-          <span className="text-2xs font-medium text-muted-foreground">
-            {experimental ? experimentalLabel : classicLabel}
-          </span>
+          <span className="text-2xs font-medium text-muted-foreground">{activeLabel}</span>
         </span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
@@ -95,23 +83,27 @@ function CardStyleOption({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.E
         data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       >
         <DropdownMenuRadioGroup
-          value={experimental ? 'experimental' : 'classic'}
+          value={savedStyle}
           onValueChange={(value) => {
-            const next = value === 'experimental'
-            void updateSettings({ experimentalNewWorktreeCardStyle: next }).then(() => {
+            if (value !== 'classic' && value !== 'v1' && value !== 'v2') {
+              return
+            }
+            const next: WorktreeCardStyle = value
+            void updateSettings(worktreeCardStyleSettingsPatch(next)).then(() => {
               const state = useAppStore.getState()
-              if ((state.settings?.experimentalNewWorktreeCardStyle === true) !== next) {
+              if (selectSavedWorktreeCardStyle(state.settings) !== next) {
                 return
               }
               state.setWorktreeCardsIntroChoice(null)
-              if (next !== experimental) {
+              if (next !== savedStyle) {
                 trackWorktreeCardStyleChanged(next, 'options_menu')
               }
             })
           }}
         >
           <DropdownMenuRadioItem value="classic">{classicLabel}</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="experimental">{experimentalLabel}</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="v1">{v1Label}</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="v2">{v2Label}</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuSubContent>
     </DropdownMenuSub>
@@ -123,9 +115,8 @@ function HostsOptionItem({
   hostOptions
 }: OptionItemProps): JSX.Element {
   const t = useTranslate()
-  const setWorkspaceHostScope = useAppStore((s) => s.setWorkspaceHostScope)
   const visibleWorkspaceHostIds = useAppStore((s) => s.visibleWorkspaceHostIds)
-  const setVisibleWorkspaceHostIds = useAppStore((s) => s.setVisibleWorkspaceHostIds)
+  const { setWorkspaceHostScope, setVisibleWorkspaceHostIds } = getAppStoreState()
   return (
     <SidebarHostScopeMenuSection
       hostVisibilityLabel={getSidebarHostVisibilityLabel(visibleWorkspaceHostIds, hostOptions, t)}
@@ -140,7 +131,7 @@ function HostsOptionItem({
 
 function GroupByOptionItem(): JSX.Element {
   const groupBy = useAppStore((s) => s.groupBy)
-  const setGroupBy = useAppStore((s) => s.setGroupBy)
+  const { setGroupBy } = getAppStoreState()
   return (
     <div className="px-2 pt-0.5 pb-1">
       <SidebarGroupByToggle groupBy={groupBy} setGroupBy={setGroupBy} />
@@ -151,7 +142,7 @@ function GroupByOptionItem(): JSX.Element {
 function SortByOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
   const t = useTranslate()
   const sortBy = useAppStore((s) => s.sortBy)
-  const setSortBy = useAppStore((s) => s.setSortBy)
+  const { setSortBy } = getAppStoreState()
   return (
     <OptionChoiceSubmenu
       label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.7bada3b1ab', 'Sort by')}
@@ -166,7 +157,7 @@ function SortByOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.
 function ProjectOrderOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
   const t = useTranslate()
   const projectOrderBy = useAppStore((s) => s.projectOrderBy)
-  const setProjectOrderBy = useAppStore((s) => s.setProjectOrderBy)
+  const { setProjectOrderBy } = getAppStoreState()
   return (
     <OptionChoiceSubmenu
       label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.09faabd875', 'Project order')}
@@ -207,7 +198,8 @@ const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps
   )
 }
 
-function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Element | null {
+/** A section's heading in the projects' options menu; the Bots options menu uses it too. */
+export function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Element | null {
   const t = useTranslate()
   switch (section) {
     case 'show':
@@ -236,15 +228,19 @@ function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Ele
 }
 
 export function WorkspaceOptionsMenuItems({
-  preserveWorkspaceBoardOpen = false
+  preserveWorkspaceBoardOpen = false,
+  showClearProjectFilter
 }: {
   preserveWorkspaceBoardOpen?: boolean
+  showClearProjectFilter: boolean
 }): JSX.Element {
+  const t = useTranslate()
   const repoCount = useAppStore((s) => s.repos.length)
   const groupBy = useAppStore((s) => s.groupBy)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
   const hideWorkspacesFromOtherDevices = useAppStore((s) => s.hideWorkspacesFromOtherDevices)
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
+  const showCardStyle = useAppStore((s) => isWorktreeCardStyleInSettings(s.settings))
   const runtimeEnvironmentCount = useAppStore((s) => s.runtimeEnvironments.length)
   const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
   const { hostOptions } = useSidebarHostScopeOptions()
@@ -260,6 +256,17 @@ export function WorkspaceOptionsMenuItems({
 
   return (
     <>
+      {showClearProjectFilter && (
+        <>
+          <DropdownMenuItem onSelect={clearProjectFilter}>
+            {t(
+              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.clearProjectFilter',
+              'Clear project filter'
+            )}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      )}
       {sections.map(({ section, options }, index) => (
         <Fragment key={section}>
           {index > 0 && <DropdownMenuSeparator />}
@@ -268,7 +275,7 @@ export function WorkspaceOptionsMenuItems({
             const OptionItem = OPTION_ITEMS[option.key]
             return (
               <Fragment key={option.key}>
-                {(option.key === 'cardLayout' || option.key === 'cardDisplay') && (
+                {showCardStyle && (option.key === 'cardLayout' || option.key === 'cardDisplay') && (
                   <CardStyleOption
                     preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
                     hostOptions={hostOptions}
