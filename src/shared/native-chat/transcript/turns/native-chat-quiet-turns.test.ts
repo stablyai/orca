@@ -106,9 +106,17 @@ it('recovers prose before cleanup only when the final answer is a standalone mar
 })
 
 it('keeps the report when cleanup pairs across standalone marker rows', () => {
-  const manage = (id: string, input: object): NativeChatMessage => ({
+  const manage = (id: string, action: 'status' | 'kill', taskId: string): NativeChatMessage => ({
     ...run(id, '', 'manage_task'),
-    blocks: [{ type: 'tool-call', callId: id, name: 'manage_task', state: 'completed', input }]
+    blocks: [
+      {
+        type: 'tool-call',
+        callId: id,
+        name: 'manage_task',
+        state: 'completed',
+        input: { Action: action, TaskId: taskId }
+      }
+    ]
   })
   const answers = (taskId: string) =>
     nativeChatTurnAnswerRows(
@@ -116,9 +124,9 @@ it('keeps the report when cleanup pairs across standalone marker rows', () => {
         say('report', 'The job finished.'),
         run('stop', '', 'TaskStop'),
         say('marker-before-lookup', 'NO_REPLY'),
-        manage('lookup', { Action: 'status', TaskId: 'a' }),
+        manage('lookup', 'status', 'a'),
         say('marker-before-kill', 'NO_REPLY'),
-        manage('kill', { Action: 'kill', TaskId: taskId })
+        manage('kill', 'kill', taskId)
       ]).map((row) => nativeChatTurnFoldRow(row, 'turn', undefined, true))
     )
   expect(answers('a')).toContain(0)
