@@ -75,7 +75,16 @@ const sampleEntries: AgentPickerEntry[] = [
     [{ id: 'opencode-default', name: 'Default' }],
     'opencode-default'
   ),
-  makeEntry('cursor', 'Cursor', [{ id: 'cursor-default', name: 'Default' }], 'cursor-default')
+  makeEntry('cursor', 'Cursor', [{ id: 'cursor-default', name: 'Default' }], 'cursor-default'),
+  // Models not loaded yet: the picker keeps its height and shows the notice at the top.
+  {
+    ...makeEntry('copilot', 'GitHub Copilot', [], ''),
+    structured: {},
+    catalog: { origin: 'unknown' }
+  },
+  makeEntry('grok', 'Grok', [{ id: 'grok-4.7', name: 'Grok 4.7' }], 'grok-4.7'),
+  makeEntry('pi', 'Pi', [{ id: 'pi-default', name: 'Default' }], 'pi-default'),
+  makeEntry('omp', 'OMP', [{ id: 'omp-default', name: 'Default' }], 'omp-default')
 ]
 
 const claudeSnapshot: SessionOptionDescriptor[] = [
@@ -171,6 +180,22 @@ export const pendingNextTurn = defineFixture({
         activeAgent: 'claude',
         pendingSwitch: { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
         selectedAgent: 'codex',
+        switching: false,
+        entries: sampleEntries,
+        switchTo: noopSwitch
+      }}
+    />
+  )
+})
+
+export const copilotNotLoaded = defineFixture({
+  width: 460,
+  render: () => (
+    <SwitcherFrame
+      harnessSwitch={{
+        activeAgent: 'claude',
+        pendingSwitch: { agent: 'copilot' },
+        selectedAgent: 'copilot',
         switching: false,
         entries: sampleEntries,
         switchTo: noopSwitch

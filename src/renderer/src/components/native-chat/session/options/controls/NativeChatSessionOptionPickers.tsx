@@ -255,7 +255,7 @@ function SessionOptionPopover(props: {
         collisionPadding={8}
         className={
           harnessSwitch
-            ? 'flex w-[min(26rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col'
+            ? 'flex max-h-(--radix-popover-content-available-height) w-[min(26rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col'
             : 'flex w-96 max-w-(--radix-popover-content-available-width) flex-col'
         }
         onOpenAutoFocus={(event) => {

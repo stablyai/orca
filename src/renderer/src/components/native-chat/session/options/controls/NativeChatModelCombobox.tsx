@@ -1,11 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
-import { Check } from 'lucide-react'
 import {
   Command,
   CommandEmpty,
   CommandGroup,
   CommandInput,
-  CommandItem,
   CommandList
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,6 +20,7 @@ import {
 import { nativeChatModelDuplicateNameDetails } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
+import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
 import { NativeChatModelNeedsCliUpdateRow } from './NativeChatModelNeedsCliUpdateRow'
@@ -105,43 +104,27 @@ export function NativeChatModelCombobox({
     const detail = details.get(choice.value)
     const current = choice.value === currentValue
     return (
-      <CommandItem
+      <AgentPickerModelRow
         key={choice.value}
         value={choice.value}
-        keywords={detail ? [label, detail] : [label]}
-        selection="palette"
+        label={label}
+        detail={detail}
+        current={current}
         disabled={readOnly}
-        aria-current={current || undefined}
         onSelect={() => {
           if (!current) {
             onSelect(choice.value)
           }
         }}
-      >
-        <span
-          className="flex min-w-0 flex-1 items-baseline gap-2 py-0.5"
-          title={detail ? `${label} ${detail}` : undefined}
-        >
-          <span className="min-w-0 truncate">{label}</span>
-          {/* The name gives way first, so long shared names keep their providers apart. */}
-          {detail ? (
-            <span className="min-w-0 shrink-[0.2] truncate text-xs text-muted-foreground">
-              {' '}
-              {detail}
-            </span>
-          ) : null}
-        </span>
-        {/* Reserve the check slot so selecting a model cannot rewrap its label. */}
-        <span className="ml-auto flex size-3.5 shrink-0 items-center justify-center">
-          {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
-        </span>
-      </CommandItem>
+      />
     )
   }
   return (
     <Command
       surface="inline"
-      density="menu"
+      density="model"
+      // The agent picker's flat surface, so this list matches every other agent's.
+      data-agent-launch-setup=""
       label={searchLabel}
       filter={modelChoiceFilter}
       defaultValue={currentValue}
