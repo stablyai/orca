@@ -20,6 +20,15 @@ import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycl
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
 import { windowSaveKeepingRelayOwnership } from '../persistence/window-save-relay-ownership'
 import { applyDesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-ownership'
+import {
+  MAIN_WINDOW_KEY,
+  type WindowOwnershipView,
+  type WorkspaceIdentity
+} from '../../shared/window-ownership/window-claims'
+import {
+  fenceWindowSessionStateSave,
+  fenceWindowViewRecord
+} from '../runtime/window-ownership/window-view-save-fence'
 
 export type RendererShutdownCapture = {
   /** `view`: on main-owned layouts, the window's view record of the partition (its saves carry no layout fields). */
@@ -81,7 +90,13 @@ export type RendererCheckpointStage = {
 }
 
 export type RendererShutdownCheckpointService = {
-  stage(capture: RendererShutdownCapture): RendererCheckpointStage
+  stage(capture: RendererShutdownCapture, senderWindowKey?: string): RendererCheckpointStage
+}
+
+export type ShutdownCheckpointOwnershipFence = {
+  ownerOf: (workspace: WorkspaceIdentity) => string
+  updateWindowView: (windowKey: string, update: Partial<WindowOwnershipView>) => void
+  hasSecondaryClaims?: () => boolean
 }
 
 export type QuitResumeRecordsFor = (session: WorkspaceSessionState) => SleepingAgentSessionRecord[]
@@ -157,31 +172,61 @@ function stagedSessionForMain(
 export function createRendererShutdownCheckpointService(
   store: Store,
   quitResumeRecordsFor: QuitResumeRecordsFor = () => [],
-  reconnectFactsFor?: ReconnectFactsFor
+  reconnectFactsFor?: ReconnectFactsFor,
+  ownershipFence?: ShutdownCheckpointOwnershipFence
 ): RendererShutdownCheckpointService {
   return {
-    stage(capture) {
+    stage(capture, senderWindowKey = MAIN_WINDOW_KEY) {
       try {
         // A window a WSL move rewrote under is stale; main reloads it and keeps what is on disk.
         const sessions = isWslMoveWindowWriteHeld() ? [] : sessionsWithDesktopRelays(store, capture)
         for (const { state, hostId, view } of sessions) {
           if (!isFrozenOrcadSourceSessionPartition(store, hostId)) {
+            const stored = store.getWorkspaceSession(hostId)
+            const secondaryClaims = ownershipFence?.hasSecondaryClaims?.()
+            const fencedState = ownershipFence
+              ? (() => {
+                  const fenced = fenceWindowSessionStateSave(
+                    stored,
+                    state,
+                    hostId,
+                    senderWindowKey,
+                    ownershipFence.ownerOf,
+                    secondaryClaims
+                  )
+                  if (fenced.windowViewUpdate && senderWindowKey !== MAIN_WINDOW_KEY) {
+                    ownershipFence.updateWindowView(senderWindowKey, fenced.windowViewUpdate)
+                  }
+                  return fenced.state
+                })()
+              : state
+            const parsedView = parseWindowViewRecord(view)
+            const fencedView = ownershipFence
+              ? fenceWindowViewRecord(
+                  stored,
+                  parsedView,
+                  hostId,
+                  senderWindowKey,
+                  ownershipFence.ownerOf,
+                  secondaryClaims
+                )
+              : parsedView
             store.stageWorkspaceSessionBeforeUnload(
               ORCA_LAYOUT_OWNER_IS_MAIN
                 ? stagedSessionForMain(
                     store,
-                    state,
+                    fencedState,
                     hostId,
-                    parseWindowViewRecord(view),
+                    fencedView,
                     quitResumeRecordsFor,
                     reconnectFactsFor
                   )
-                : state,
+                : fencedState,
               hostId
             )
           }
         }
-        if (!isWslMoveWindowWriteHeld()) {
+        if (!isWslMoveWindowWriteHeld() && senderWindowKey === MAIN_WINDOW_KEY) {
           store.updateUI(capture.ui)
         }
       } catch (stagingError) {

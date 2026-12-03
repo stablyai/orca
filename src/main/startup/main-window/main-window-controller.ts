@@ -110,6 +110,10 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       state.isQuitting = false
       clearExpectedRendererReload()
       appWindowList.resumeAfterQuitAborted()
+      state.core.runtime?.windowOwnership.resumeAfterQuitAborted()
+    },
+    onSessionEnd: () => {
+      state.core.runtime?.windowOwnership.freezeForQuit()
     },
     onRendererProcessGone: (details, webContentsId, liveness) => {
       recordProcessGoneCrash(

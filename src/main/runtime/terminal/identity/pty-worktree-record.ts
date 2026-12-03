@@ -51,6 +51,9 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
 
   protected abstract invalidatePtyIncarnationHandle(ptyId: string): void
 
+  /** Invoked only when a PTY is created or its worktree/connection changes (off the output hot path). */
+  protected onPtyWorkspaceAssigned(_pty: RuntimePtyWorktreeRecord): void {}
+
   /** Date changed inventory titles once so reconciliation cannot masquerade as new shell evidence. */
   protected recordPtyWorktree(
     ptyId: string,
@@ -163,34 +166,30 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       }
       // Restored/discovered PTYs bypass registerPty, so bind URL enrichment here.
       advertisedUrlWatcher.bindPty(ptyId, worktreeId)
+      this.onPtyWorkspaceAssigned(pty)
       if (prior !== null) {
         noteMainPaneRecordChange(this, prior, pty)
       }
       return pty
     }
 
+    const { worktreeId: previousWorktreeId, connectionId: previousConnectionId } = pty
     this.terminalIdentity.setPtyWorktree(pty, worktreeId, state.worktreeInferredFromCwd === true)
-    if (
-      state.incarnationId !== undefined &&
-      pty.incarnationId !== null &&
-      state.incarnationId !== pty.incarnationId
-    ) {
-      pty.agentSessionOwners = []
-    }
-    // A reused id's new process must not settle exit waits with the old process's code.
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      state.incarnationId &&
-      state.incarnationId !== pty.incarnationId
-    ) {
-      pty.lastExitCode = null
-      pty.lastExitCause = null
-    }
     if (state.incarnationId !== undefined) {
-      if (pty.incarnationId && state.incarnationId && pty.incarnationId !== state.incarnationId) {
-        this.invalidatePtyIncarnationHandle(ptyId)
-        this.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')
-        this.retirePredecessorPtyExitEvidence(pty)
+      if (pty.incarnationId !== null && state.incarnationId !== pty.incarnationId) {
+        pty.agentSessionOwners = []
+      }
+      // A reused id's new process must not settle exit waits with the old process's code.
+      if (state.incarnationId && state.incarnationId !== pty.incarnationId) {
+        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+          pty.lastExitCode = null
+          pty.lastExitCause = null
+        }
+        if (pty.incarnationId) {
+          this.invalidatePtyIncarnationHandle(ptyId)
+          this.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')
+          this.retirePredecessorPtyExitEvidence(pty)
+        }
       }
       this.terminalIdentity.setPtyIncarnationId(pty, state.incarnationId)
     }
@@ -203,6 +202,9 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         this.terminalIdentity.setPtyWslDistro(pty, null)
         this.wslDistroByPtyId.delete(ptyId)
       }
+    }
+    if (pty.worktreeId !== previousWorktreeId || pty.connectionId !== previousConnectionId) {
+      this.onPtyWorkspaceAssigned(pty)
     }
     if (state.runtimeSessionOwned !== undefined) {
       pty.runtimeSessionOwned = state.runtimeSessionOwned

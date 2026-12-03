@@ -4,7 +4,6 @@ import { ipcMain, type BrowserWindow } from 'electron'
 import {
   PtyWindowHolderRegistry,
   disposeActivePtyWindowHolders,
-  resolvePtyHolderWindow,
   setActivePtyWindowHolderBridges
 } from '../ipc/pty/delivery/pty-window-holder'
 import type { PtyRendererDelivery } from '../ipc/pty/session'
@@ -169,7 +168,6 @@ describe('runtime terminal reveal routing and window lifecycle (M1 F3/F4)', () =
     })!
     expect(ownerWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(1)
     expect(popoutWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(0)
-    expect(resolvePtyHolderWindow('pty-1')).toBe(ownerWin)
 
     ipcMain.emit(
       'terminal:tabCreateReply',
@@ -209,7 +207,6 @@ describe('runtime terminal reveal routing and window lifecycle (M1 F3/F4)', () =
     })!
     expect(popoutWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(1)
     expect(mainWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(0)
-    expect(resolvePtyHolderWindow('pty-new')).toBe(popoutWin)
 
     ipcMain.emit(
       'terminal:tabCreateReply',

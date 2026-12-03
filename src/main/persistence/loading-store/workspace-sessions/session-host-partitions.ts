@@ -1,3 +1,4 @@
+import { notifyWorkspaceOwnershipGone } from '../../window-ownership-item-gone'
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -156,6 +157,7 @@ export class SessionHostPartitionOperations {
     for (const resolved of workspaceSessionPartitionIdsForHost(target.hostId)) {
       removeWorkspaceSessionOwnerInPartition(this, target.id, resolved, options)
     }
+    notifyWorkspaceOwnershipGone(target.hostId, target.id)
   }
 
   /** Candidates for the post-scan cleanup, filtered before any path probe. */

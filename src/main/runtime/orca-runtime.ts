@@ -16,7 +16,7 @@ import {
 } from './client/settings/runtime-workspace-view-change-events'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
 import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
-import { OrcaRuntimeWithClosedTabReopen } from './session-tabs/reopen/closed-tab-reopen-runtime'
+import { OrcaRuntimeWithWindowOwnership } from './window-ownership/orca-runtime-window-ownership'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
@@ -69,7 +69,7 @@ import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
 import { publishActivityMarkChanges } from './client/activity-marks/activity-mark-registry'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
-class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
+class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
     botGroups.assertBotGroupQueuedMessageAllowed(this, sessionId, messageId)
   }
@@ -169,7 +169,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
             workspaceRows: requireSwitchedOn(this.workspaceRows),
             repoIcons: this.repoIconDataUrls,
             store: () => this.store,
-            onClientEvent: (listener, options) => this.onClientEvent(listener, options)
+            onClientEvent: (listener, options) => this.onClientEvent(listener, options),
+            onInstallationIdLoaded: (id) => this.setOwnStoreInstallationId(id)
           }),
         (event) => this.emitClientEvent(event)
       )
@@ -194,7 +195,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     return this.references.find(params)
   }
 
-  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithClosedTabReopen>) {
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithWindowOwnership>) {
     super(...args)
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()
@@ -211,7 +212,12 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     this.botChatTreeIndex = runtimeBotChatTreeIndex(this)
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
+    this.wireWindowOwnership()
   }
+
+  protected override getOwnershipLayoutStream = () => this.workspaceLayoutStream
+  protected override getOwnershipWorkspaceRows = () => this.workspaceRows
+  protected override getOwnershipPairedServerRows = () => this.pairedServerRows
 
   private readonly structuredAgentAvailability = new LazyStructuredAgentAvailability(
     () => this.store,
@@ -300,18 +306,6 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     )
   }
 
-  /** Read-only layout stream; layout.subscribe is not advertised yet. */
-  subscribeWorkspaceLayouts(
-    listener: Parameters<WorkspaceLayouts.WorkspaceLayoutStream['subscribe']>[0]
-  ): ReturnType<WorkspaceLayouts.WorkspaceLayoutStream['subscribe']> {
-    return this.workspaceLayoutStream.subscribe(listener)
-  }
-
-  /** Current main-owned layout projection, independent of window availability. */
-  get workspaceLayoutReads(): WorkspaceLayouts.WorkspaceLayoutReads {
-    return this.workspaceLayoutStream
-  }
-
   /** Apply a window command to the partitions that hold its tab. */
   async applyLayoutCommand(
     command: Layout.WindowLayoutCommand,
@@ -331,16 +325,14 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
         { ...this.layoutCommandRun(command), ...run }
       )
     // Order sleep/wake after previously accepted hook statuses.
-    return this.answerLayoutWrite(() =>
-      ORCA_LAYOUT_OWNER_IS_MAIN && ['sleep', 'wake'].includes(command.type)
-        ? this.inResumeRecordOrder(apply)
-        : this.recordingLayoutClose(command, () => placing?.then(apply) ?? apply())
+    return this.answerLayoutWrite(
+      () =>
+        ORCA_LAYOUT_OWNER_IS_MAIN && ['sleep', 'wake'].includes(command.type)
+          ? this.inResumeRecordOrder(apply)
+          : this.recordingLayoutClose(command, () => placing?.then(apply) ?? apply()),
+      'workspace' in command ? this.ownerWindowKeyForWorkspaceKey(command.workspace) : undefined
     )
   }
-
-  /** Answers a layout-changing request once the writes it queued commit, naming the frame that shows them. */
-  answerLayoutWrite = <T extends object>(request: () => Promise<T>) =>
-    this.workspaceLayoutStream.replyAfterCommit(request)
 
   /** Display-only copies of paired-server layouts. */
   getRemoteLayoutSnapshots(

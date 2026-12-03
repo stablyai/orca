@@ -1,3 +1,6 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import { clearOwnershipReleaseHoldForPty } from '../../../../runtime/window-ownership/pty-ownership-release-hold'
 import { getTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
 import { captureTerminalNoticeExitHandler } from './pty-notice-exit'
 import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../../shared/terminal/replay/terminal-scrollback-limits'
@@ -118,6 +121,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
       // Why: main drops its accounting on exit; drop totals too so a reused id restarts at zero on both sides.
       clearProcessedPtyCharTotal(payload.id)
       clearReceivedPtyCharTotal(payload.id)
+      clearOwnershipReleaseHoldForPty(payload.id)
       const sidecars = ptyExitSidecars.get(payload.id)
       if (sidecars) {
         ptyExitSidecars.delete(payload.id)
@@ -143,9 +147,26 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
     clearProcessedPtyCharTotal(payload.id)
     clearReceivedPtyCharTotal(payload.id)
     clearPreHandlerPtyState(payload.id)
+    clearOwnershipReleaseHoldForPty(payload.id)
   })
   if (unsubscribeDetached) {
     unsubscribes.push(unsubscribeDetached)
+  }
+  // Surface refused held input from a window move so users know typed keys were not written (REVIEW-55731).
+  const unsubscribeHeldInputRefused = window.api.pty.onHeldInputRefused?.((payload) => {
+    console.warn('[pty] held terminal input refused during window move:', {
+      chars: payload.chars,
+      reason: payload.reason
+    })
+    toast.warning(
+      translate(
+        'auto.components.Terminal.heldInputRefusedDuringMove',
+        'Some terminal input could not be delivered while moving windows.'
+      )
+    )
+  })
+  if (unsubscribeHeldInputRefused) {
+    unsubscribes.push(unsubscribeHeldInputRefused)
   }
   // Why: main probes on suspected lost ACKs; replying with processed totals lets it reconcile instead of resetting blindly.
   const unsubscribeResync = window.api.pty.onDeliveryResyncRequest?.((payload) => {

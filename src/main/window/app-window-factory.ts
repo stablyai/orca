@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { release } from 'node:os'
 import { mainI18n } from '../i18n/main-i18n'
 import { app, BrowserWindow, nativeTheme } from 'electron'
 import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
@@ -7,10 +9,36 @@ import {
   showWindowWithoutStealingFocus
 } from './activation/foreground-activation-policy'
 import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
+import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom } from './companion-window-zoom'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
+import { getBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
+import { formatBrowserClientHostIdArgument } from '../../shared/browser/client-hosting/browser-client-host-id-argument'
+import { isSignInRequiredByManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
+import {
+  formatWindowMaterialArgument,
+  resolveWindowMaterial
+} from '../../shared/app-lifecycle/windows/window-material'
+import {
+  formatHiddenWindowFramePumpArgument,
+  shouldPumpHiddenWindowFrames
+} from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
+import {
+  formatWindowKeyArgument,
+  formatWindowKindArgument
+} from '../../shared/window-ownership/window-identity-arguments'
+import { windowMaterialOptions } from './presentation/window-material-options'
+import { rememberWindowMaterial } from './presentation/window-material-suppression'
+import { applyAsyncWindowIcon } from './desktop-integration/async-window-icon'
+import {
+  TITLEBAR_CSS_CENTER,
+  TRAFFIC_LIGHT_RADIUS,
+  TRAFFIC_LIGHT_X
+} from './main-window/main-window-visual-lifecycle'
+import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
+import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from './web-contents-listener-budget'
 import {
   appWindowOfKind,
   appWindowTrust,
@@ -35,8 +63,13 @@ export type OpenAppWindowOptions = {
   restore: AppWindowRestore
   title: () => string
   size: { width: number; height: number; minWidth: number; minHeight: number }
-  // restore: 'own' windows load and save their bounds through these.
+  // restore: 'own' windows load and save their bounds through these; full windows restored by P4 can pass initialBounds.
   bounds?: { saved: WindowRect | null | undefined; save: (bounds: WindowRect) => void }
+  initialBounds?: WindowRect | null
+  initialMaximized?: boolean
+  initialFullScreen?: boolean
+  /** When false, caller controls reveal (e.g. O1c waits for transfer commit before raising). Defaults to true. */
+  showOnReady?: boolean
   nativeSettings: NativeSettingsProjection | null
   getKeybindings?: () => KeybindingOverrides | undefined
   // Kitty-mode xterm consumes Cmd+V as CSI u, so the Edit menu accelerator never fires.
@@ -67,15 +100,28 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     return focusExisting(existing)
   }
 
-  if (options.windowKey !== undefined) {
-    // Reject duplicate/empty keys before creating a native BrowserWindow that would leak on throw.
-    assertAppWindowKeyAvailable(kind, options.windowKey)
-  }
+  const resolvedWindowKey =
+    options.windowKey ?? (isSingletonAppWindowKind(kind) ? kind : randomUUID())
+  // Reject duplicate/empty keys before creating a native BrowserWindow that would leak on throw.
+  assertAppWindowKeyAvailable(kind, resolvedWindowKey)
 
   const minimum = { minWidth: size.minWidth, minHeight: size.minHeight }
   const savedBounds = options.bounds
     ? restorableWindowBounds(options.bounds.saved, minimum, `${kind}-window`)
-    : null
+    : options.initialBounds
+      ? restorableWindowBounds(options.initialBounds, minimum, `${kind}-window`)
+      : null
+
+  const fallbackBg = nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff'
+  const settings = nativeSettings?.getSettings()
+  const windowMaterial = companion
+    ? 'off'
+    : resolveWindowMaterial(
+        settings,
+        { platform: process.platform, osRelease: release() },
+        nativeTheme.prefersReducedTransparency
+      )
+  const pumpHiddenFrames = !companion && shouldPumpHiddenWindowFrames(process.env, process.platform)
 
   const window = new BrowserWindow({
     width: savedBounds?.width ?? size.width,
@@ -85,21 +131,63 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     title: options.title(),
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
-    // Native movable/closable chrome on every platform; these renderers draw no custom titlebar.
+    ...(companion
+      ? {
+          backgroundColor: fallbackBg
+        }
+      : {
+          acceptFirstMouse: true,
+          ...windowMaterialOptions(windowMaterial, process.platform, fallbackBg),
+          titleBarStyle:
+            process.platform === 'darwin'
+              ? 'hiddenInset'
+              : process.platform === 'win32'
+                ? 'hidden'
+                : undefined,
+          ...(process.platform === 'linux' ? { frame: false } : {}),
+          ...(process.platform === 'darwin'
+            ? {
+                trafficLightPosition: {
+                  x: TRAFFIC_LIGHT_X,
+                  y: TITLEBAR_CSS_CENTER - TRAFFIC_LIGHT_RADIUS
+                }
+              }
+            : {})
+        }),
     webPreferences: {
       preload: desktopPreloadPath(),
       sandbox: true,
-      ...(options.partition ? { partition: options.partition } : {}),
-      // No webviews run here; disable embedding and omit host identity so client-placed pages stay mirrors.
-      webviewTag: false,
-      additionalArguments: sharedPreloadWindowArguments()
+      // Full windows share the main session (no partition) for storage, browser profiles, and permissions.
+      ...(companion && options.partition ? { partition: options.partition } : {}),
+      webviewTag: !companion,
+      additionalArguments: companion
+        ? [
+            formatWindowKeyArgument(resolvedWindowKey),
+            formatWindowKindArgument(kind),
+            ...sharedPreloadWindowArguments()
+          ]
+        : [
+            formatBrowserClientHostIdArgument(getBrowserClientHostId()),
+            formatWindowKeyArgument(resolvedWindowKey),
+            formatWindowKindArgument(kind),
+            ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
+            ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
+            ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
+            ...sharedPreloadWindowArguments()
+          ]
     }
   })
+
+  if (!companion) {
+    rememberWindowMaterial(window, windowMaterial)
+    window.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
+    window.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
+  }
+
   registerAppWindow(window, {
     kind,
     restore: options.restore,
-    ...(options.windowKey !== undefined ? { windowKey: options.windowKey } : {})
+    windowKey: resolvedWindowKey
   })
   installPrivilegedWindowNavigationPolicy(window.webContents)
   if (companion) {
@@ -108,6 +196,15 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       callback(false)
     )
     window.webContents.session.setPermissionCheckHandler(() => false)
+  } else {
+    applyAsyncWindowIcon(window, settings?.appIcon)
+    installMainWindowWebviewSecurity(window)
+    if (pumpHiddenFrames) {
+      stopHiddenWindowFramePumpOnShow(window)
+    }
+    if (process.platform === 'darwin') {
+      window.webContents.setBackgroundThrottling(true)
+    }
   }
   options.onOpened?.(window)
 
@@ -144,9 +241,16 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     installCompanionWindowZoom(window, options.getKeybindings)
   }
 
-  window.once('ready-to-show', () => {
-    showWindowWithoutStealingFocus(window)
-  })
+  if (options.showOnReady !== false) {
+    window.once('ready-to-show', () => {
+      if (options.initialFullScreen && !isBackgroundLaunch()) {
+        window.setFullScreen(true)
+      } else if (options.initialMaximized && !isBackgroundLaunch()) {
+        window.maximize()
+      }
+      showWindowWithoutStealingFocus(window)
+    })
+  }
 
   if (options.bounds) {
     rememberWindowBounds(window, minimum, options.bounds.save)
@@ -170,7 +274,11 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
 
   // Match main-window loading: dev server entry versus packaged emitted HTML.
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
-    void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/${options.html}`)
+    const devUrl =
+      options.html === 'index.html'
+        ? process.env.ELECTRON_RENDERER_URL
+        : `${process.env.ELECTRON_RENDERER_URL}/${options.html}`
+    void window.loadURL(devUrl)
   } else {
     void window.loadFile(desktopRendererHtmlPath(options.html))
   }

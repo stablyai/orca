@@ -52,6 +52,8 @@ import { registerDroppedPathPreparation } from './file-drop/dropped-path-prepara
 import { isPluginFramePermissionRequest } from './security/host-frame-permission-policy'
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { isFullTrustWindowSender } from './app-window-registry'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '../../shared/window-ownership/window-claims'
 import { registerAppReloadHandler } from './app-reload-ipc'
 
 let tccPromptHandlerTokenCounter = 0
@@ -147,7 +149,12 @@ export async function attachMainWindowServices(
   const localPtyProviderStartupReady = options?.awaitLocalPtyProviderStartup?.()
   const hydrateLocalPty = (): Promise<void> =>
     import('../memory/hydrate-local-pty-registry').then(({ hydrateLocalPtyRegistryAtBoot }) =>
-      hydrateLocalPtyRegistryAtBoot(store)
+      hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
+        runtime.windowOwnership.bindPty(
+          ptyId,
+          workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId)
+        )
+      )
     )
   if (localPtyProviderStartupReady) {
     void localPtyProviderStartupReady.then(hydrateLocalPty).catch((error) => {

@@ -245,7 +245,12 @@ export async function composeDesktopCore(
     (session) => runtime.quitResumeRecordsFor(session),
     ORCA_LAYOUT_OWNER_IS_MAIN
       ? (session, partition) => runtime.shutdownReconnectFactsFor(session, partition)
-      : undefined
+      : undefined,
+    {
+      ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
+      updateWindowView: (key, update) => runtime.windowOwnership.updateWindowView(key, update),
+      hasSecondaryClaims: () => runtime.windowOwnership.hasSecondaryClaims()
+    }
   )
   core.automations = createRuntimeAutomationService({
     store,
