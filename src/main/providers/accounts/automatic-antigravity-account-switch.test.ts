@@ -412,6 +412,7 @@ it.runIf(exchangeSupported)(
       }
     }
     const adapter = new AcpStructuredSessionAdapter({
+      accountSwitchingEnabled: () => accounts.settings().experimentalAccountSwitching === true,
       spec,
       now: () => NOW,
       resolveLaunch: ({ identity }) => launchFor(identity.providerHandle),

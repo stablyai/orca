@@ -9,22 +9,26 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
 type Prompt = { turnItemId: string; modelId: string }
-const launches = new WeakMap<AcpStructuredConnection, { prompt?: Prompt }>()
+const launches = new WeakMap<AcpStructuredConnection, { enabled: () => boolean; prompt?: Prompt }>()
 export function noteAgyQuotaLaunch(
   connection: AcpStructuredConnection,
   launch: AcpStructuredLaunch,
-  accountId: string | undefined
+  accountId: string | undefined,
+  enabled?: () => boolean
 ): void {
+  if (launch.spec.agent !== 'antigravity' || !enabled?.()) {
+    return
+  }
   const login = launch.preparedAccount
   const oauth = !connection.kept && savedChatAuthIsPersonal(launch.antigravityChatAuth)
   const prepared =
     login && !('foreign' in login) && login.key === accountId && login.failure === undefined
-  if (launch.spec.agent !== 'antigravity' || !oauth || !accountId || !prepared) {
+  if (!oauth || !accountId || !prepared) {
     return
   }
   const env = resolveProviderChildEnv(launch, process.env)
   if (ownsAntigravityQuotaCredential(env, resolveAntigravityHostHome(env, process.platform))) {
-    launches.set(connection, {})
+    launches.set(connection, { enabled })
   }
 }
 export function witnessAgyQuotaPrompt(
@@ -33,7 +37,8 @@ export function witnessAgyQuotaPrompt(
   dispatch: () => void
 ): void {
   const launch = launches.get(session.connection)
-  const modelId = launch && !session.turns.running ? session.options.concreteModelId() : undefined
+  const modelId =
+    launch?.enabled() && !session.turns.running ? session.options.concreteModelId() : undefined
   if (launch) {
     delete launch.prompt
   }
@@ -58,7 +63,8 @@ export function readAgyQuotaLaunch(
   ) {
     return undefined
   }
-  const prompt = launches.get(session.connection)?.prompt
+  const launch = launches.get(session.connection)
+  const prompt = launch?.enabled() ? launch.prompt : undefined
   return prompt?.turnItemId === turnItemId && prompt.modelId === session.options.concreteModelId()
     ? { fence, modelId: prompt.modelId, hostCredential: true }
     : undefined

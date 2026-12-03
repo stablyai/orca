@@ -63,7 +63,7 @@ export async function startAcpStructuredSession(
             ? undefined
             : (login?.key ?? account?.current() ?? undefined)
         launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
-        noteAgyQuotaLaunch(connection, launch, launchedAccountId)
+        noteAgyQuotaLaunch(connection, launch, launchedAccountId, deps.accountSwitchingEnabled)
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
             input.events?.observeRootExit?.()
