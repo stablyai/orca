@@ -24764,6 +24764,26 @@
           "off": "Off",
           "runningButton": "Running…",
           "runNow": "Run rules now"
+        },
+        "schedule": {
+          "readFailed": "Couldn't read the cleanup schedule.",
+          "saveFailed": "Couldn't save the cleanup schedule.",
+          "title": "Schedule",
+          "hostTime": "Runs on the selected computer, using its local time. Missed daily runs resume once the computer is available.",
+          "unsupported": "Update this computer to configure its cleanup schedule.",
+          "loading": "Loading schedule…",
+          "frequency": "Run cleanup",
+          "hourly": "Hourly",
+          "daily": "Daily",
+          "startup": "On startup",
+          "time": "Local time",
+          "idle": "Only when this computer is idle",
+          "idleUnsupported": "This host cannot observe desktop idle time. Time-based cleanup is still available.",
+          "idleDescription": "Wait for inactivity before scheduled cleanup. Clean up now can still run immediately.",
+          "idleMinutes": "Idle for",
+          "minutes": "minutes",
+          "waitingIdle": "Waiting for this computer to become idle.",
+          "waitingUnavailable": "Waiting: this host's idle state is unavailable."
         }
       },
       "repository": {

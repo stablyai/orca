@@ -14,6 +14,11 @@ import {
 import { SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY } from '../ssh/ssh-target-management'
 import { ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY } from '../../workspace-setup/environment-doctor/environment-doctor-runtime'
 
+import {
+  WORKSPACE_CLEANUP_SCHEDULE_CAPABILITY,
+  WORKSPACE_CLEANUP_BACKGROUND_START_CAPABILITY
+} from '../../workspace-cleanup/workspace-cleanup-schedule'
+
 export const REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY = 'remote-runtime.shared-control.v1' as const
 // Why conditional: only a desktop runtime holds the SSH registry managed servers are run from.
 export const MANAGED_SERVER_RUNTIME_CAPABILITY = 'managedServer.v1' as const
@@ -53,5 +58,7 @@ export const HOST_RUNTIME_CAPABILITIES = [
   SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY,
   ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY,
   USAGE_ANALYTICS_RUNTIME_CAPABILITY,
+  WORKSPACE_CLEANUP_SCHEDULE_CAPABILITY,
+  WORKSPACE_CLEANUP_BACKGROUND_START_CAPABILITY,
   HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY
 ] as const
