@@ -13,11 +13,14 @@ afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
-async function withExplicitBareRepositoryPolicy<T>(run: () => Promise<T>): Promise<T> {
+async function withBareRepositoryPolicy<T>(
+  value: 'all' | 'explicit',
+  run: () => Promise<T>
+): Promise<T> {
   const previous = Object.fromEntries(STRICT_BARE_KEYS.map((key) => [key, process.env[key]]))
   process.env.GIT_CONFIG_COUNT = '1'
   process.env.GIT_CONFIG_KEY_0 = 'safe.bareRepository'
-  process.env.GIT_CONFIG_VALUE_0 = 'explicit'
+  process.env.GIT_CONFIG_VALUE_0 = value
   try {
     return await run()
   } finally {
@@ -42,16 +45,18 @@ describe('strict bare repository worktree listing', () => {
       execFileSync('git', ['init', '--bare', '--quiet', requested])
       const barePath = await realpath(requested)
 
-      await expect(listRegisteredWorktreeCatalog(barePath)).resolves.toEqual([
+      await expect(
+        withBareRepositoryPolicy('all', () => listRegisteredWorktreeCatalog(barePath))
+      ).resolves.toEqual([
         expect.objectContaining({ path: barePath, isBare: true, isMainWorktree: true })
       ])
 
       await expect(
-        withExplicitBareRepositoryPolicy(() => listRegisteredWorktreeCatalog(barePath))
+        withBareRepositoryPolicy('explicit', () => listRegisteredWorktreeCatalog(barePath))
       ).rejects.toThrow(/safe\.bareRepository is explicit.*Re-add the repository explicitly/)
 
       await expect(
-        withExplicitBareRepositoryPolicy(() => listWorktrees(barePath))
+        withBareRepositoryPolicy('explicit', () => listWorktrees(barePath))
       ).resolves.toEqual([])
     }
   )
