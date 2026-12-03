@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { isFreshHostServerLaunch } from '../../agent-hooks/installation/orca-root-trace'
+import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import { orcadLaunchCommand } from '../install/orcad-remote-launch'
 import { isCleanOrcaHostTraceAnswer, orcaHostTraceProbeCommand } from './orca-host-trace-probe'
 
 const homes: string[] = []
@@ -78,4 +80,21 @@ it('takes the fresh-host mark only in a server a desktop launched, on a build th
     false
   )
   expect(isFreshHostServerLaunch(managed, true)).toBe(false)
+})
+
+it('passes the mark to the server launch only when the deploy proved the host new', () => {
+  const spec = {
+    remoteInstallDir: '/home/u/.orca-remote/orcad-1',
+    nodePath: 'node',
+    fullVersion: '1',
+    userDataDir: '/home/u/.orca',
+    bindHost: '127.0.0.1',
+    port: 1,
+    activationRoot: '/home/u/.orca-remote/activation'
+  }
+  const host = getRemoteHostPlatform('linux-x64')
+  expect(orcadLaunchCommand(host, spec)).not.toContain('ORCA_AGENT_HOOK_FRESH_HOST')
+  expect(orcadLaunchCommand(host, { ...spec, agentHookFreshHost: true })).toContain(
+    "ORCA_AGENT_HOOK_FRESH_HOST='1'"
+  )
 })

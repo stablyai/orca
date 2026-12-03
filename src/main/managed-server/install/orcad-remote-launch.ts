@@ -43,6 +43,7 @@ import {
   ORCAD_E2E_IDLE_TIMEOUT_ENV,
   readOrcadE2EIdleTimeoutMs
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
+import { ORCAD_AGENT_HOOK_FRESH_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 
 export type OrcadLaunchSpec = {
@@ -55,6 +56,8 @@ export type OrcadLaunchSpec = {
   port: number
   /** Shared activation fence; managed SSH launches may idle out. */
   activationRoot: string
+  /** The deploy found no Orca folder on this host before its first write. */
+  agentHookFreshHost?: true
 }
 
 /** Older orcad versions ignore these launch variables. */
@@ -65,6 +68,9 @@ export function orcadManagedLaunchEnv(
   const e2eTimeout = readOrcadE2EIdleTimeoutMs(env)
   return [
     [ORCAD_MANAGED_ACTIVATION_ROOT_ENV, spec.activationRoot],
+    ...(spec.agentHookFreshHost
+      ? [[ORCAD_AGENT_HOOK_FRESH_HOST_ENV, '1'] satisfies [string, string]]
+      : []),
     ...(e2eTimeout === null
       ? []
       : [[ORCAD_E2E_IDLE_TIMEOUT_ENV, String(e2eTimeout)] satisfies [string, string]])
