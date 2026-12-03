@@ -17869,6 +17869,33 @@
         },
         "relayClockSkewMessage": {
           "message": "Your computer's clock is off by about {{seconds}} seconds. Turn on automatic time, then retry."
+        },
+        "DesktopPairingNotificationToast": {
+          "dismiss": "Dismiss",
+          "revokedTitle": "Access revoked",
+          "revokedOfferBody": "This pairing link can no longer be used.",
+          "revokedDeviceBody": "{{deviceName}} has been disconnected and can no longer connect.",
+          "cliMobileTitle": "Mobile pairing link created",
+          "cliRuntimeTitle": "Remote access link created",
+          "pairedMobileTitle": "Phone paired",
+          "pairedRuntimeTitle": "Remote client paired",
+          "cliBadge": "CLI",
+          "localBadge": "This computer",
+          "relayBadge": "Relay",
+          "cliBody": "Created from the command line on this computer. Revoke it if you did not run <code>orca pair</code>.",
+          "pairedLoopbackBody": "{{deviceName}} connected from this computer. Revoke access if you did not expect this.",
+          "pairedPublicBody": "{{deviceName}} connected from an external network. Revoke access if you did not expect this.",
+          "pairedRelayBody": "{{deviceName}} connected via Orca Relay.",
+          "pairedLocalNetworkBody": "{{deviceName}} connected on your local network.",
+          "revokeError": "Could not revoke access. Open Settings to review connected devices.",
+          "manage": "Manage",
+          "revoking": "Revoking…",
+          "revoke": "Revoke",
+          "publicBadge": "External network",
+          "defaultDeviceName": "A device",
+          "tailnetBadge": "Tailnet",
+          "pairedTailnetBody": "{{deviceName}} connected over Tailnet.",
+          "okay": "Okay"
         }
       },
       "gitlab": {
