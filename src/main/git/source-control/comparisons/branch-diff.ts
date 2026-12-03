@@ -1,8 +1,11 @@
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import type { GitDiffReadOptions } from '../../command-runner/git-runtime-options'
 import { dedupeGitDiffRead } from '../git-read-cache-invalidation'
 import { buildDiffResult } from '../diffs/diff-result'
-import { blobConversion, readGitBlobAtOidPath } from '../diffs/git-blob-read'
+import {
+  blobConversion,
+  readGitBlobAtOidPath,
+  type GitDiffReadOptions
+} from '../diffs/git-blob-read'
 
 export async function getBranchDiff(
   worktreePath: string,

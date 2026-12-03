@@ -1,14 +1,15 @@
 import { ipcMain } from 'electron'
+import {
+  getGitDiffEncodingOptions,
+  type GitDiffEncodingOptions
+} from '../../../../shared/git/diff/git-diff-encoding'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   GitConflictOperation,
   GitStagingArea,
   GitStatusResult
 } from '../../../../shared/git/status/git-status-types'
-import type {
-  GitDiffEncoding,
-  GitDiffResult
-} from '../../../../shared/git/diff/git-diff-compare-types'
+import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusRefBindingRequest as GitStatusUpstreamRefWatchRequest } from '../../worktrees/git/worktree-git-status-ref-watch'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { getStatus } from '../../../git/source-control/status/status-read'
@@ -236,8 +237,8 @@ export async function registerFilesystemGitStatusHandlers(
         filePath: string
         staged: boolean
         compareAgainstHead?: boolean
+        encoding?: GitDiffEncodingOptions
         oldPath?: string
-        encoding?: GitDiffEncoding
         connectionId?: string
         /** Showing the diff tab or its Retry: a user act that may start a stopped WSL distro. */
         wakeWslDistro?: boolean
@@ -257,7 +258,11 @@ export async function registerFilesystemGitStatusHandlers(
             {
               ...gitOptions,
               admissionTier: 'interactive',
-              encoding: args.encoding,
+              ...getGitDiffEncodingOptions(
+                args.encoding?.fileEncoding,
+                args.encoding?.guessFileEncoding,
+                args.encoding?.previewEncoding
+              ),
               ...(args.oldPath
                 ? { oldPath: validateGitRelativeFilePath(worktreePath, args.oldPath) }
                 : {})

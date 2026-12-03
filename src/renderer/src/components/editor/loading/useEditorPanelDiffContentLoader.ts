@@ -8,13 +8,21 @@ import {
   getRuntimeGitDiff
 } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { getRuntimeGitScope } from '@/runtime/source-control/git/runtime-git-client-context'
-import type { DiffContent, InFlightContentRead } from './editor-panel-content-types'
+import type {
+  DiffContent,
+  InFlightContentRead,
+  OutstandingDiffRead
+} from './editor-panel-content-types'
 import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
 import type { EditorPanelContentLoadOptions } from '../external-changes/useEditorPanelExternalContentEvents'
 import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
 import { translate } from '@/i18n/i18n'
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { runWithFinally } from '@/lib/run-with-finally'
+import {
+  getGitDiffEncodingOptions,
+  gitDiffEncodingKey
+} from '../../../../../shared/git/diff/git-diff-encoding'
 
 const inFlightDiffReads = new Map<string, InFlightContentRead<DiffContent>>()
 
@@ -26,7 +34,7 @@ export type EditorPanelDiffContentLoader = (
 type UseEditorPanelDiffContentLoaderParams = {
   diffReadGenerationCounterRef: MutableRefObject<number>
   diffReadGenerationRef: MutableRefObject<Record<string, number>>
-  outstandingDiffReadsRef: MutableRefObject<Record<string, number>>
+  outstandingDiffReadsRef: MutableRefObject<Record<string, OutstandingDiffRead>>
   setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
 }
 
@@ -43,7 +51,7 @@ function inFlightDiffKey(
     file.diffSource === 'commit' && file.commitCompare
       ? `${file.commitCompare.parentOid ?? 'empty-tree'}..${file.commitCompare.commitOid}::${file.branchOldPath ?? ''}`
       : ''
-  return `${connectionId ?? ''}::${file.diffSource ?? ''}::${file.diffEncoding ?? 'utf-8'}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}`
+  return `${connectionId ?? ''}::${file.diffSource ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}`
 }
 
 export function useEditorPanelDiffContentLoader({
@@ -57,10 +65,30 @@ export function useEditorPanelDiffContentLoader({
       if (!file || (file.mode === 'edit' && !canUseChangesModeForFile(file))) {
         return
       }
+      const { settings } = useAppStore.getState()
+      const encoding = getGitDiffEncodingOptions(
+        settings?.diffFileEncoding,
+        settings?.diffGuessFileEncoding,
+        file.diffEncoding
+      )
+      const encodingKey = gitDiffEncodingKey(encoding)
       const generation = diffReadGenerationCounterRef.current + 1
       diffReadGenerationCounterRef.current = generation
       diffReadGenerationRef.current[file.id] = generation
-      outstandingDiffReadsRef.current[file.id] = generation
+      outstandingDiffReadsRef.current[file.id] = { generation, encodingKey }
+      const isCurrentRead = (): boolean => {
+        const current = useAppStore.getState().settings
+        return (
+          diffReadGenerationRef.current[file.id] === generation &&
+          gitDiffEncodingKey(
+            getGitDiffEncodingOptions(
+              current?.diffFileEncoding,
+              current?.diffGuessFileEncoding,
+              file.diffEncoding
+            )
+          ) === encodingKey
+        )
+      }
       await runWithFinally(
         async () => {
           try {
@@ -80,18 +108,18 @@ export function useEditorPanelDiffContentLoader({
               file,
               worktreePath
             )
-            const encodingArgs = file.diffEncoding ? { encoding: file.diffEncoding } : {}
             const gitScope = getRuntimeGitScope(fileTarget, connectionId)
             const effectiveDiffSource: typeof file.diffSource =
               file.mode === 'edit' ? 'unstaged' : file.diffSource
             const compareAgainstHead = file.mode === 'edit'
             const wake = options?.wakeWslDistro ? { wakeWslDistro: true } : undefined
+            const readOptions = { ...wake, encoding }
             // A background reload must not join (and inherit the refusal of) a wake, or vice versa.
             const key = `${inFlightDiffKey(
               { ...file, diffSource: effectiveDiffSource },
               gitScope ?? undefined,
               compareAgainstHead
-            )}${wake ? '::wake' : ''}`
+            )}${wake ? '::wake' : ''}::${encodingKey}`
             const registeredRead = inFlightDiffReads.get(key)
             if (
               options?.force &&
@@ -116,11 +144,10 @@ export function useEditorPanelDiffContentLoader({
                         {
                           commitOid: commitCompare.commitOid,
                           parentOid: commitCompare.parentOid,
-                          ...encodingArgs,
                           filePath: file.relativePath,
                           oldPath: file.branchOldPath
                         },
-                        wake
+                        readOptions
                       )
                     : Promise.reject(new Error('Missing commit comparison for diff tab.'))
                   : effectiveDiffSource === 'branch' && branchCompare
@@ -138,11 +165,10 @@ export function useEditorPanelDiffContentLoader({
                             headOid: branchCompare.headOid!,
                             mergeBase: branchCompare.mergeBase!
                           },
-                          ...encodingArgs,
                           filePath: file.relativePath,
                           oldPath: file.branchOldPath
                         },
-                        wake
+                        readOptions
                       )
                     : getRuntimeGitDiff(
                         {
@@ -152,7 +178,6 @@ export function useEditorPanelDiffContentLoader({
                           connectionId
                         },
                         {
-                          ...encodingArgs,
                           filePath: file.relativePath,
                           staged: effectiveDiffSource === 'staged',
                           compareAgainstHead,
@@ -160,7 +185,7 @@ export function useEditorPanelDiffContentLoader({
                             ? { oldPath: file.branchOldPath }
                             : {})
                         },
-                        wake
+                        readOptions
                       )
               pending = { externalEventGeneration: options?.externalEventGeneration, promise }
               inFlightDiffReads.set(key, pending)
@@ -171,10 +196,14 @@ export function useEditorPanelDiffContentLoader({
               })
             }
             const result = await pending.promise
-            if (diffReadGenerationRef.current[file.id] !== generation) {
+            if (!isCurrentRead()) {
               return
             }
-            const content: DiffContent = { ...result, requestedEncoding: file.diffEncoding }
+            const content: DiffContent = {
+              ...result,
+              encodingKey,
+              requestedEncoding: file.diffEncoding
+            }
             if (
               result.kind === 'text' &&
               file.diffEncoding &&
@@ -193,13 +222,14 @@ export function useEditorPanelDiffContentLoader({
               result.kind === 'text' &&
               result.largeDiffRenderLimit === undefined
             ) {
-              stampCleanTabDiskBaseline(file.id, {
-                content: result.modifiedContent,
-                isBinary: false
-              })
+              stampCleanTabDiskBaseline(
+                file.id,
+                { content: result.modifiedContent, isBinary: false },
+                result.modifiedUtf8DiskSignature
+              )
             }
           } catch (err) {
-            if (diffReadGenerationRef.current[file.id] !== generation) {
+            if (!isCurrentRead()) {
               return
             }
             setDiffContents((prev) => {
@@ -227,9 +257,10 @@ export function useEditorPanelDiffContentLoader({
                 ...prev,
                 [file.id]: {
                   requestedEncoding: file.diffEncoding,
+                  encodingKey,
                   kind: 'text',
                   originalContent: '',
-                  modifiedContent: '',
+                  modifiedContent: file.mode === 'diff' ? '' : message,
                   loadError: message,
                   originalIsBinary: false,
                   modifiedIsBinary: false
@@ -239,7 +270,7 @@ export function useEditorPanelDiffContentLoader({
           }
         },
         () => {
-          if (outstandingDiffReadsRef.current[file.id] === generation) {
+          if (outstandingDiffReadsRef.current[file.id]?.generation === generation) {
             delete outstandingDiffReadsRef.current[file.id]
           }
         }

@@ -1,7 +1,6 @@
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
-  GitDiffEncoding,
   GitDiffResult
 } from '../../../../../shared/git/diff/git-diff-compare-types'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
@@ -9,15 +8,35 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { GIT_DIFF_TOO_LARGE_CODE } from '../../../../../shared/git/diff/git-diff-transport-budget'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import {
+  getGitDiffEncodingOptions,
+  type GitDiffEncodingOptions
+} from '../../../../../shared/git/diff/git-diff-encoding'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
-/** Showing a diff tab or its Retry: a user act that may start a stopped WSL distro. Local only. */
-type GitDiffWakeOptions = { wakeWslDistro?: boolean }
+export function gitDiffEncodingFromSettings(
+  settings: Pick<GlobalSettings, 'diffFileEncoding' | 'diffGuessFileEncoding'> | null | undefined
+): GitDiffEncodingOptions {
+  return getGitDiffEncodingOptions(settings?.diffFileEncoding, settings?.diffGuessFileEncoding)
+}
+
+type GitDiffReadOptions = {
+  /** Showing a diff tab or its Retry may start a stopped WSL distro. Local only. */
+  wakeWslDistro?: boolean
+  encoding?: GitDiffEncodingOptions
+}
 
 function localWakeArgs(
   context: RuntimeGitContext,
-  options: GitDiffWakeOptions | undefined
+  options: GitDiffReadOptions | undefined
 ): { wakeWslDistro?: true } {
   return options?.wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {}
+}
+
+function encodingArgs(options: GitDiffReadOptions | undefined): {
+  encoding?: GitDiffEncodingOptions
+} {
+  return options?.encoding ? { encoding: options.encoding } : {}
 }
 
 const TOO_LARGE_FOR_CONNECTION: GitDiffResult = {
@@ -44,14 +63,8 @@ async function orTooLargeForConnection(read: Promise<GitDiffResult>): Promise<Gi
 
 export async function getRuntimeGitDiff(
   context: RuntimeGitContext,
-  args: {
-    filePath: string
-    staged: boolean
-    compareAgainstHead?: boolean
-    oldPath?: string
-    encoding?: GitDiffEncoding
-  },
-  options?: GitDiffWakeOptions
+  args: { filePath: string; staged: boolean; compareAgainstHead?: boolean; oldPath?: string },
+  options?: GitDiffReadOptions
 ): Promise<GitDiffResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -63,7 +76,7 @@ export async function getRuntimeGitDiff(
         compareAgainstHead: args.compareAgainstHead,
         ...(args.oldPath ? { oldPath: args.oldPath } : {}),
         connectionId: context.connectionId,
-        ...(args.encoding ? { encoding: args.encoding } : {}),
+        ...encodingArgs(options),
         ...localWakeArgs(context, options)
       })
     )
@@ -72,7 +85,11 @@ export async function getRuntimeGitDiff(
     callRuntimeRpc<GitDiffResult>(
       target,
       'git.diff',
-      { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...args },
+      {
+        worktree: toRuntimeWorktreeSelector(context.worktreeId),
+        ...args,
+        ...encodingArgs(options)
+      },
       { timeoutMs: 15_000 }
     )
   )
@@ -130,9 +147,8 @@ export async function getRuntimeGitBranchDiff(
     compare: { baseRef: string; baseOid: string; headOid: string; mergeBase: string }
     filePath: string
     oldPath?: string
-    encoding?: GitDiffEncoding
   },
-  options?: GitDiffWakeOptions
+  options?: GitDiffReadOptions
 ): Promise<GitDiffResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -143,7 +159,7 @@ export async function getRuntimeGitBranchDiff(
         filePath: args.filePath,
         oldPath: args.oldPath,
         connectionId: context.connectionId,
-        ...(args.encoding ? { encoding: args.encoding } : {}),
+        ...encodingArgs(options),
         ...localWakeArgs(context, options)
       })
     )
@@ -152,7 +168,11 @@ export async function getRuntimeGitBranchDiff(
     callRuntimeRpc<GitDiffResult>(
       target,
       'git.branchDiff',
-      { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...args },
+      {
+        worktree: toRuntimeWorktreeSelector(context.worktreeId),
+        ...args,
+        ...encodingArgs(options)
+      },
       { timeoutMs: 15_000 }
     )
   )
@@ -165,9 +185,8 @@ export async function getRuntimeGitCommitDiff(
     parentOid?: string | null
     filePath: string
     oldPath?: string
-    encoding?: GitDiffEncoding
   },
-  options?: GitDiffWakeOptions
+  options?: GitDiffReadOptions
 ): Promise<GitDiffResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -179,7 +198,7 @@ export async function getRuntimeGitCommitDiff(
         filePath: args.filePath,
         oldPath: args.oldPath,
         connectionId: context.connectionId,
-        ...(args.encoding ? { encoding: args.encoding } : {}),
+        ...encodingArgs(options),
         ...localWakeArgs(context, options)
       })
     )
@@ -188,7 +207,11 @@ export async function getRuntimeGitCommitDiff(
     callRuntimeRpc<GitDiffResult>(
       target,
       'git.commitDiff',
-      { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...args },
+      {
+        worktree: toRuntimeWorktreeSelector(context.worktreeId),
+        ...args,
+        ...encodingArgs(options)
+      },
       { timeoutMs: 15_000 }
     )
   )

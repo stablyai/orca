@@ -1,10 +1,10 @@
-import type { RpcParams } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
   GitDiffResult
 } from '../../../../shared/git/diff/git-diff-compare-types'
 import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
+import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { assertGitDiffWithinTransportBudget } from '../../../../shared/git/diff/git-diff-transport-budget'
 import { getBranchDiff } from '../../../git/source-control/comparisons/branch-diff'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
@@ -22,20 +22,24 @@ export class RuntimeGitDiffCommands {
 
   // Why: cap the payload after execution-host dispatch.
   async getRuntimeGitDiff(
-    args: RpcParams<'git.diff'>,
-    maxContentBytes?: number
+    worktreeSelector: string,
+    filePath: string,
+    staged: boolean,
+    compareAgainstHead?: boolean,
+    maxContentBytes?: number,
+    oldPath?: string,
+    encoding?: GitDiffEncodingOptions
   ): Promise<GitDiffResult> {
-    const target = await this.host.resolveRuntimeGitTarget(args.worktree)
-    const relativePath = normalizeRuntimeGitRelativePath(args.filePath)
-    const oldRelativePath = args.oldPath ? normalizeRuntimeGitRelativePath(args.oldPath) : undefined
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const relativePath = normalizeRuntimeGitRelativePath(filePath)
+    const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
     return assertGitDiffWithinTransportBudget(
-      await requireRuntimeGitProvider(target).getDiff(
+      await requireRuntimeGitProvider(target, { diffEncoding: encoding }).getDiff(
         target.worktree.path,
         relativePath,
-        args.staged,
-        args.compareAgainstHead,
-        oldRelativePath,
-        args.encoding
+        staged,
+        compareAgainstHead,
+        oldRelativePath
       ),
       maxContentBytes
     )
@@ -61,26 +65,30 @@ export class RuntimeGitDiffCommands {
   }
 
   async getRuntimeGitBranchDiff(
-    args: RpcParams<'git.branchDiff'>,
-    maxContentBytes?: number
+    worktreeSelector: string,
+    compare: { mergeBase: string; headOid: string },
+    filePath: string,
+    oldPath?: string,
+    maxContentBytes?: number,
+    encoding?: GitDiffEncodingOptions
   ): Promise<GitDiffResult> {
-    const target = await this.host.resolveRuntimeGitTarget(args.worktree)
-    const relativePath = normalizeRuntimeGitRelativePath(args.filePath)
-    const oldRelativePath = args.oldPath ? normalizeRuntimeGitRelativePath(args.oldPath) : undefined
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const relativePath = normalizeRuntimeGitRelativePath(filePath)
+    const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
     requireLocalRuntimeGitRoute(target)
     return assertGitDiffWithinTransportBudget(
       await getBranchDiff(
         target.worktree.path,
         {
-          mergeBase: args.compare.mergeBase,
-          headOid: args.compare.headOid,
+          mergeBase: compare.mergeBase,
+          headOid: compare.headOid,
           filePath: relativePath,
           oldPath: oldRelativePath
         },
         {
           ...localGitOptionsForTarget(target),
           admissionTier: 'interactive',
-          encoding: args.encoding
+          ...encoding
         }
       ),
       maxContentBytes
@@ -88,22 +96,23 @@ export class RuntimeGitDiffCommands {
   }
 
   async getRuntimeGitCommitDiff(
-    args: RpcParams<'git.commitDiff'>,
-    maxContentBytes?: number
+    worktreeSelector: string,
+    args: { commitOid: string; parentOid?: string | null; filePath: string; oldPath?: string },
+    maxContentBytes?: number,
+    encoding?: GitDiffEncodingOptions
   ): Promise<GitDiffResult> {
-    const target = await this.host.resolveRuntimeGitTarget(args.worktree)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const relativePath = normalizeRuntimeRelativePath(args.filePath)
     const oldRelativePath = args.oldPath ? normalizeRuntimeRelativePath(args.oldPath) : undefined
     return assertGitDiffWithinTransportBudget(
-      await requireRuntimeGitProvider(target).getCommitDiff(
+      await requireRuntimeGitProvider(target, { diffEncoding: encoding }).getCommitDiff(
         target.worktree.path,
         {
           commitOid: args.commitOid,
           parentOid: args.parentOid,
           filePath: relativePath,
           oldPath: oldRelativePath
-        },
-        args.encoding
+        }
       ),
       maxContentBytes
     )

@@ -120,15 +120,18 @@ export function EditorPanelActionsMenu({
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
               <DropdownMenuRadioGroup
-                value={encodingFile.diffEncoding ?? 'utf-8'}
+                value={encodingFile.diffEncoding ?? 'default'}
                 onValueChange={(value) => {
-                  if (value === 'utf-8' || value === 'gb18030') {
-                    setDiffEncoding(encodingFile.id, value)
+                  if (value === 'default' || value === 'gb18030') {
+                    setDiffEncoding(encodingFile.id, value === 'default' ? undefined : value)
                   }
                 }}
               >
-                <DropdownMenuRadioItem value="utf-8">
-                  {t('auto.components.editor.EditorPanelActionsMenu.utf8', 'UTF-8')}
+                <DropdownMenuRadioItem value="default">
+                  {t(
+                    'auto.components.editor.EditorPanelActionsMenu.defaultEncoding',
+                    'Use editor settings'
+                  )}
                 </DropdownMenuRadioItem>
                 <DropdownMenuRadioItem value="gb18030">
                   {t(

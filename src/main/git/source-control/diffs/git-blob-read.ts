@@ -1,13 +1,11 @@
 import { isAscii, isUtf8 } from 'node:buffer'
 import { readFile, stat } from 'node:fs/promises'
-import type { GitDiffEncoding } from '../../../../shared/git/diff/git-diff-compare-types'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 
 import {
   type GitRuntimeOptions,
-  type GitDiffReadOptions,
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsyncBuffer } from '../../command-runner/git-exec-file'
@@ -20,11 +18,17 @@ import {
   readBlobStoresUtf8,
   isImageOrPdfPreviewPath
 } from './textconv-driver'
+import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
+import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
+import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
+
+export type GitDiffReadOptions = GitRuntimeOptions & GitDiffEncodingOptions
 
 export type GitBlobReadResult = {
   content: string
   isBinary: boolean
   exists: boolean
+  utf8DiskSignature?: () => Promise<string>
   /** Unknown presence: never cache a diff whose empty side came from an incomplete read. */
   failed?: boolean
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
@@ -43,8 +47,9 @@ const TOO_LARGE_BLOB: GitBlobReadResult = {
  * sides); `checkout` is what checkout writes, so reverts into an editable side restore real bytes.
  */
 export type BlobConversion = { mode: 'textconv' | 'checkout'; attributes: Promise<DiffAttributes> }
+type GitBlobConversion = BlobConversion | { mode: 'raw' }
 
-/** Share one attribute lookup between both sides of a diff. */
+/** Share checkout attributes across both sides of a diff. */
 export function blobConversion(
   worktreePath: string,
   filePath: string,
@@ -83,7 +88,7 @@ export function readGitBlobAtOidPath(
   oid: string,
   filePath: string,
   options: GitDiffReadOptions = {},
-  conversion?: BlobConversion
+  conversion?: GitBlobConversion
 ): Promise<GitBlobReadResult> {
   return readGitBlob(worktreePath, oid, filePath, options, conversion)
 }
@@ -93,7 +98,7 @@ async function readGitBlob(
   oid: string | undefined,
   filePath: string,
   options: GitDiffReadOptions,
-  conversion: BlobConversion | undefined
+  conversion: GitBlobConversion | undefined
 ): Promise<GitBlobReadResult> {
   // Git blob syntax requires forward slashes, including on Windows.
   const gitPath = filePath.replace(/\\/g, '/')
@@ -102,7 +107,7 @@ async function readGitBlob(
     ...gitReadOptionsForWorktree(worktreePath, options),
     maxBuffer: MAX_GIT_SHOW_BYTES
   }
-  const { mode, attributes } = conversion ?? blobConversion(worktreePath, filePath, options)
+  const selectedConversion = conversion ?? blobConversion(worktreePath, filePath, options)
   let raw: Buffer
   try {
     // The raw read proves a blob is there: `cat-file --textconv` would print a tree listing.
@@ -118,41 +123,45 @@ async function readGitBlob(
       failed: !(await verifyMissingBlobPath(error, worktreePath, gitPath, options, oid))
     }
   }
-  const { hasTextconv, storesUtf8 } = await attributes
-  let rawEncoding = options.encoding
-  if (rawEncoding === 'gb18030' && !isAscii(raw) && isUtf8(raw)) {
-    const normalized = (await readBlobStoresUtf8(worktreePath, gitPath, oid, options)) ?? storesUtf8
-    if (normalized) {
-      rawEncoding = 'utf-8'
-    }
+  if (selectedConversion.mode === 'raw') {
+    return bufferToBlob(raw, filePath, undefined)
   }
+  const { mode, attributes } = selectedConversion
+  const { hasTextconv, storesUtf8 } = await attributes
+  const retainUtf8DiskSignature = mode === 'checkout'
+  const rawIsUtf8 =
+    options.previewEncoding === 'gb18030' &&
+    !isAscii(raw) &&
+    isUtf8(raw) &&
+    ((await readBlobStoresUtf8(worktreePath, gitPath, oid, options)) ?? storesUtf8)
+  const rawOptions = rawIsUtf8 ? undefined : options
   if (!hasTextconv) {
-    return bufferToBlob(raw, filePath, rawEncoding)
+    return bufferToBlob(raw, filePath, rawOptions, retainUtf8DiskSignature)
   }
   try {
     const { stdout } = await gitExecFileAsyncBuffer(
       ['cat-file', mode === 'checkout' ? '--filters' : '--textconv', '--', spec],
       readOptions
     )
-    if (mode === 'textconv' && options.encoding === 'gb18030') {
+    if (options.previewEncoding) {
       if (stdout.equals(raw)) {
-        return bufferToBlob(raw, filePath, rawEncoding)
+        return await bufferToBlob(raw, filePath, rawOptions, retainUtf8DiskSignature)
       }
-      if (!isBinaryBuffer(stdout) && isUtf8(stdout)) {
+      if (mode === 'textconv' && !isBinaryBuffer(stdout) && isUtf8(stdout)) {
         return {
-          content: decodeChangedTextconvOutput(raw, stdout, rawEncoding === 'utf-8'),
+          content: decodeChangedTextconvOutput(raw, stdout, rawIsUtf8),
           isBinary: false,
           exists: true
         }
       }
     }
-    return bufferToBlob(stdout, filePath, options.encoding)
+    return await bufferToBlob(stdout, filePath, options, retainUtf8DiskSignature)
   } catch (error) {
     if (isMaxBufferOverflowError(error)) {
       return TOO_LARGE_BLOB
     }
     // A driver or filter missing from this host's PATH, or failing, must not hide the stored blob.
-    return bufferToBlob(raw, filePath, rawEncoding)
+    return bufferToBlob(raw, filePath, rawOptions, retainUtf8DiskSignature)
   }
 }
 
@@ -235,7 +244,7 @@ async function verifyMissingBlobPath(
 
 export async function readWorkingTreeFile(
   filePath: string,
-  encoding?: GitDiffEncoding
+  options: GitDiffEncodingOptions = {}
 ): Promise<GitBlobReadResult> {
   let fileStat
   try {
@@ -254,22 +263,56 @@ export async function readWorkingTreeFile(
   }
   try {
     const buffer = await readFile(filePath)
-    return bufferToBlob(buffer, filePath, encoding)
+    return await bufferToBlob(buffer, filePath, options, true)
   } catch {
     return { content: '', isBinary: false, exists: true, failed: true }
   }
 }
 
-function bufferToBlob(
+async function bufferToBlob(
   buffer: Buffer,
   filePath: string,
-  encoding?: GitDiffEncoding
-): GitBlobReadResult {
-  if (isBinaryBuffer(buffer)) {
-    const content = isImageOrPdfPreviewPath(filePath) ? buffer.toString('base64') : ''
-    return { content, isBinary: true, exists: true }
+  options: GitDiffEncodingOptions | undefined,
+  retainUtf8DiskSignature = false
+): Promise<GitBlobReadResult> {
+  const isBinary = isBinaryBuffer(buffer)
+  if (!isBinary && options?.previewEncoding) {
+    return {
+      content: new TextDecoder(options.previewEncoding).decode(buffer),
+      isBinary,
+      exists: true
+    }
   }
-  const content =
-    encoding === 'gb18030' ? new TextDecoder(encoding).decode(buffer) : buffer.toString('utf8')
-  return { content, isBinary: false, exists: true }
+  // Encode previewable binaries for the renderer.
+  const isPreviewableBinary = isImageOrPdfPreviewPath(filePath)
+  const inspectLegacy =
+    options &&
+    (options.guessFileEncoding !== false ||
+      (options.fileEncoding && options.fileEncoding !== 'utf8'))
+  const decoded = options
+    ? ((await decodeGitDiffUtf16Text(
+        buffer,
+        options.fileEncoding,
+        isBinary && !isPreviewableBinary
+      )) ??
+      (!isBinary && inspectLegacy ? await decodeLegacyGitDiffText(buffer, options) : undefined))
+    : undefined
+  if (decoded !== undefined) {
+    return {
+      content: decoded,
+      isBinary: false,
+      exists: true,
+      // Saves compare original disk bytes, and oversized diffs won't need a signature.
+      ...(retainUtf8DiskSignature ? { utf8DiskSignature: () => diskSignatureOfUtf8(buffer) } : {})
+    }
+  }
+  return {
+    content: isBinary
+      ? isPreviewableBinary
+        ? buffer.toString('base64')
+        : ''
+      : buffer.toString('utf-8'),
+    isBinary,
+    exists: true
+  }
 }

@@ -204,8 +204,8 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         worktree: toRuntimeWorktreeSelector(file.worktree.id),
         filePath: file.relativePath,
         compare,
-        oldPath,
-        ...(encoding ? { encoding } : {})
+        ...(encoding ? { encoding } : {}),
+        oldPath
       })
     },
     commitDiff: async ({ worktreePath, filePath, commitOid, parentOid, oldPath, encoding }) => {
@@ -215,8 +215,8 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         filePath: file.relativePath,
         commitOid,
         parentOid,
-        oldPath,
-        ...(encoding ? { encoding } : {})
+        ...(encoding ? { encoding } : {}),
+        oldPath
       })
     },
     commit: async ({ worktreePath, message }) => {

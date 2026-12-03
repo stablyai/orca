@@ -1,6 +1,7 @@
 import type { GitDiffResult } from '../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusResult } from '../../../shared/git/status/git-status-types'
-import type { GitDiffReadOptions } from '../command-runner/git-runtime-options'
+import type { GitDiffReadOptions } from './diffs/git-blob-read'
+import { gitDiffEncodingKey } from '../../../shared/git/diff/git-diff-encoding'
 import { gitRuntimeOptionsKey } from './git-runtime-options-cache-key'
 import {
   InFlightPromiseDedupe,
@@ -33,8 +34,12 @@ export function dedupeGitDiffRead(
   options: GitDiffReadOptions,
   read: (key: string) => Promise<GitDiffResult>
 ): Promise<GitDiffResult> {
-  const encoding = options.encoding ?? 'utf-8'
-  const key = stableInFlightKey([...inputs, ...gitRuntimeOptionsKey(options), encoding])
+  const encoding = options.previewEncoding
+  const key = stableInFlightKey([
+    ...inputs,
+    gitDiffEncodingKey(options),
+    ...gitRuntimeOptionsKey(options)
+  ])
   return gitDiffReadDedupe.run(key, async () => {
     const result = await read(key)
     return encoding === 'gb18030' && result.kind === 'text' ? { ...result, encoding } : result

@@ -11,7 +11,6 @@ import {
 } from '../../../../src/shared/bot-runtime-capabilities'
 import { botItemAttachmentTarget } from '../../../../src/shared/agent-session/agent-session-attachments'
 import {
-  formatBotItemNumber,
   isBotItemLive,
   isBotItemSnoozed,
   type BotItem
@@ -19,13 +18,14 @@ import {
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { isBotItemReplyingTo } from '../../../../src/shared/bots/bot-item-replying'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
+import { LIST_ROW_PADDING, ListRow } from '../../components/list/ListRow'
 import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatFloatingControls } from '../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
@@ -161,8 +161,10 @@ export function MobileBotItemPage({
   })
   const commentField = useRef<TextInputInstance>(null)
   const links = useMobileBotItemLinks({ bot, links: view.item?.links, onOpenWorker, onOpenFile })
-  const back = <MobileBotItemPageHeader stepper={stepper} online={online} onBack={onBack} />
   const item = view.item
+  const back = (
+    <MobileBotItemPageHeader item={item} stepper={stepper} online={online} onBack={onBack} />
+  )
   if (!item) {
     return (
       <View style={styles.page}>
@@ -190,7 +192,7 @@ export function MobileBotItemPage({
     )
   }
   const chatTitle = botItemChatName(item, t)
-  const ChatIcon = item.chat.kind === 'home' ? House : MessageSquare
+  const ChatIcon = item.chat.kind === 'home' || item.chat.gone === true ? House : MessageSquare
   const closed = item.status === 'done' || item.status === 'canceled'
   return links.around(
     // Paths in the item's text open as the item's file links do, as chat's do in chat.
@@ -215,11 +217,8 @@ export function MobileBotItemPage({
               onMomentumScrollEnd={jump.tail.endMomentum}
               scrollEventThrottle={32}
             >
-              <View style={styles.head}>
-                <Text style={styles.title}>
-                  <Text style={styles.number}>{formatBotItemNumber(item.number)} </Text>
-                  {item.title}
-                </Text>
+              <View style={[styles.head, !item.description && styles.titleOnly]}>
+                <Text style={styles.title}>{item.title}</Text>
                 {item.description ? <MobileBotItemDescription text={item.description} /> : null}
               </View>
               {view.failed ? (
@@ -258,7 +257,7 @@ export function MobileBotItemPage({
                       <Text style={styles.valueText}>{botItemStatusName(item.status, t)}</Text>
                     </View>
                   }
-                  navigates
+                  picker
                   disabled={!online || view.failed}
                   onPress={() => setSheet({ kind: 'status', item })}
                 />
@@ -272,7 +271,7 @@ export function MobileBotItemPage({
                         })}
                       </Text>
                     }
-                    navigates
+                    picker
                     disabled={!online || view.failed}
                     onPress={() => setSheet({ kind: 'snooze', items: [item] })}
                   />
@@ -377,33 +376,36 @@ const stylesSheet = themedStyleSheet((colors) => ({
   askSlot: { flexShrink: 1, minHeight: 0, marginHorizontal: -spacing.sm },
   scroll: { flex: 1 },
   content: { gap: spacing.sm, paddingBottom: spacing.lg },
-  head: { paddingHorizontal: spacing.xs, gap: spacing.xs },
-  title: { fontSize: typography.titleSize, fontWeight: '600', color: colors.textPrimary },
-  number: { fontWeight: '400', color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  // Two edges: the groups' at the page inset, every text line at the rows' text. 16 below the header and,
+  // with the content gap, 16 above the first group; a description brings its own bottom pad (or its Show
+  // more row, whose height is that space).
+  head: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.lg, gap: spacing.xs },
+  titleOnly: { paddingBottom: spacing.sm },
+  title: { ...type.detailTitle, color: colors.textPrimary },
   note: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingVertical: spacing.md,
     borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup
   },
-  noteText: { fontSize: 13, color: colors.textMuted, lineHeight: 18 },
+  noteText: { ...type.footnote, color: colors.textMuted },
   noteBody: { color: colors.textPrimary },
-  value: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 180 },
-  valueText: { fontSize: 15, color: colors.textSecondary, flexShrink: 1 },
+  value: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm, maxWidth: 180 },
+  valueText: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1 },
   doneMeans: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.md,
     borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup,
     gap: 2
   },
-  doneMeansLabel: { fontSize: 13, color: colors.textMuted },
-  doneMeansText: { fontSize: 15, lineHeight: 20, color: colors.textPrimary },
+  doneMeansLabel: { ...type.footnote, color: colors.textMuted },
+  doneMeansText: { ...type.body, color: colors.textPrimary },
   missing: { alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.sm },
-  missingTitle: { fontSize: typography.bodySize, fontWeight: '600', color: colors.textPrimary },
+  missingTitle: { ...type.emptyTitle, color: colors.textPrimary, textAlign: 'center' },
   missingBody: {
-    fontSize: 13,
-    color: colors.textMuted,
+    ...type.emptyBody,
+    color: colors.textSecondary,
     textAlign: 'center',
     paddingHorizontal: spacing.lg
   }

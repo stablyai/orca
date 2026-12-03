@@ -1,6 +1,5 @@
 import type { AppState } from '../../../types'
-import { isReadOnlyEditorView } from '../types/open-file'
-import type { GitDiffEncoding } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import { type OpenFile, isReadOnlyEditorView } from '../types/open-file'
 import { withDiffContentReloadRequest } from '../file-ids/editor-file-ids'
 import type { EditorSet } from '../types/editor-set-get'
 import { editorBufferSiblingViewIds, type EditorBufferViewIndex } from './editor-buffer-views'
@@ -8,7 +7,7 @@ import { editorBufferSiblingViewIds, type EditorBufferViewIndex } from './editor
 export type EditorDraftState = {
   editorDrafts: Record<string, string>
   setEditorDraft: (fileId: string, content: string) => void
-  setDiffEncoding: (fileId: string, encoding: GitDiffEncoding) => void
+  setDiffEncoding: (fileId: string, encoding: OpenFile['diffEncoding']) => void
   setCsvPreviewOnly: (fileId: string, enabled: boolean) => void
   clearEditorDraft: (fileId: string) => void
   clearEditorDrafts: (fileIds: string[]) => void
@@ -37,17 +36,12 @@ export function createEditorDraftState(set: EditorSet): EditorDraftState {
     setDiffEncoding: (fileId, encoding) =>
       set((state) => {
         const file = state.openFiles.find((candidate) => candidate.id === fileId)
-        if (
-          !file ||
-          file.mode !== 'diff' ||
-          file.isDirty ||
-          (file.diffEncoding ?? 'utf-8') === encoding
-        ) {
+        if (!file || file.mode !== 'diff' || file.isDirty || file.diffEncoding === encoding) {
           return state
         }
         const updated = withDiffContentReloadRequest({
           ...file,
-          diffEncoding: encoding === 'utf-8' ? undefined : encoding
+          diffEncoding: encoding
         })
         return {
           openFiles: state.openFiles.map((candidate) => (candidate === file ? updated : candidate))

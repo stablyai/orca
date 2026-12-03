@@ -1,7 +1,6 @@
 import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { TerminalRestoringPlaceholder } from '../mounting/TerminalRestoringPlaceholder'
-import { TerminalCrewPortals } from '../../orchestration-crew/TerminalCrewPortals'
 import { terminalPaneMenuAgentIdProps } from '../context-menu/terminal-pane-menu-agent-session-actions'
 import { TerminalPaneFileDropOwners } from '../input/file-drop/TerminalPaneFileDropOwner'
 import { DaemonActionDialog } from '@/components/shared/useDaemonActions'
@@ -49,6 +48,7 @@ export function TerminalPaneSurface({
     chatPane,
     contextMenu,
     contextMenuCanContinueInNewSession,
+    contextMenuCanResumeInChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
     cwd,
@@ -59,6 +59,7 @@ export function TerminalPaneSurface({
     handleCancelClose,
     handleConfirmClose,
     handleContextMenuToggleNativeChat,
+    handleContextMenuResumeInChat,
     handlePrimarySelectionAuxClick,
     handlePrimarySelectionMiddleMouseDown,
     handleRemoveTitle,
@@ -175,7 +176,6 @@ export function TerminalPaneSurface({
       />
       {terminalMountPhase === 'host' && <TerminalRestoringPlaceholder />}
       <TerminalPaneFileDropOwners controller={controller} />
-      <TerminalCrewPortals controller={controller} />
       <TerminalPaneCodexRestartPortals controller={controller} />
       <AgentLaunchPaneNoticePortal
         refusal={visibleLaunchRefusal}
@@ -235,6 +235,8 @@ export function TerminalPaneSurface({
             canToggleNativeChat={contextMenuCanToggleChat}
             isNativeChatView={contextMenuIsChatView}
             onToggleNativeChat={handleContextMenuToggleNativeChat}
+            canResumeInNewNativeChat={contextMenuCanResumeInChat}
+            onResumeInNewNativeChat={handleContextMenuResumeInChat}
             onCopyAgentSessionContext={() => void contextMenu.onCopyAgentSessionContext()}
             quickCommandHosts={visibleQuickCommandHosts}
             quickCommandHostLoadFailed={quickCommandHostLoadFailed}

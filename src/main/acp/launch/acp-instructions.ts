@@ -245,6 +245,25 @@ export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, 
   return { env: { COPILOT_CUSTOM_INSTRUCTIONS_DIRS: inherited ? `${inherited},${dir}` : dir } }
 })
 
+// DSH mounts standing instructions via a per-launch Cordis `--patch` plugin without modifying
+// workspace files; `interpolate: false` keeps `{{...}}` text literal (checked live on 0.2.2-rc.5).
+export const deliverDshInstructions = givenEachStart(async ({ text, emptyFolder }) => {
+  const dir = await emptyFolder()
+  const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  try {
+    const pluginPath = join(dir, 'orca-instructions.mjs')
+    const patchPath = join(dir, 'orca-instructions.patch.json')
+    const plugin = `export const inject = ['systemPrompt']\nexport function apply(ctx) {\n  ctx.systemPrompt.section({ name: 'orca-instructions', order: 900, text: ${JSON.stringify(text)}, interpolate: false })\n}\n`
+    const patch = JSON.stringify([{ insert: [{ id: 'orca-instructions', name: pluginPath }] }])
+    await writeFile(pluginPath, plugin, { mode: 0o600 })
+    await writeFile(patchPath, patch, { mode: 0o600 })
+    return { args: ['--patch', patchPath], release }
+  } catch (error: unknown) {
+    await release()
+    throw error
+  }
+})
+
 async function instructionsRoot(dataDirectory: string, sessionId: string): Promise<string> {
   const root = join(dataDirectory, 'acp-instructions')
   await clearEarlierRunsOnce(root, sessionId, (path) => rm(path, { recursive: true, force: true }))

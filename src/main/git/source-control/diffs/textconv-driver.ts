@@ -3,10 +3,8 @@ import {
   filePreviewExtension
 } from '../../../../shared/file-preview/file-preview-kind'
 
-import {
-  type GitDiffReadOptions,
-  gitReadOptionsForWorktree
-} from '../../command-runner/git-runtime-options'
+import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-options'
+import type { GitDiffReadOptions } from './git-blob-read'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 
 /** Image/PDF diffs preview the stored bytes, so a diff driver must not replace them. */
@@ -33,7 +31,8 @@ export async function readDiffAttributes(
   const gitPath = filePath.replace(/\\/g, '/')
   const readOptions = gitReadOptionsForWorktree(worktreePath, options)
   try {
-    const attrs = options.encoding === 'gb18030' ? ['diff', 'working-tree-encoding'] : ['diff']
+    const attrs =
+      options.previewEncoding === 'gb18030' ? ['diff', 'working-tree-encoding'] : ['diff']
     const { stdout } = await gitExecFileAsync(
       ['check-attr', '-z', ...attrs, '--', gitPath],
       readOptions

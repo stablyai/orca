@@ -1,3 +1,4 @@
+import type { GitDiffPreviewEncoding } from './git-diff-encoding'
 import type { GitBranchChangeStatus } from '../status/git-status-types'
 import type { LargeDiffRenderLimit } from '../../source-control/diff/large-diff-render-limit'
 
@@ -44,16 +45,17 @@ export type GitCommitCompareResult = {
   entries: GitBranchChangeEntry[]
 }
 
-export type GitDiffEncoding = 'utf-8' | 'gb18030'
-
 export type GitDiffTextResult = {
   kind: 'text'
   /** Present when the host honors a non-UTF-8 encoding. */
-  encoding?: GitDiffEncoding
+  encoding?: GitDiffPreviewEncoding
   originalContent: string
   modifiedContent: string
   originalIsBinary: false
   modifiedIsBinary: false
+  /** The writer's UTF-8 baseline for a modified side displayed in another encoding. */
+  modifiedUtf8DiskSignature?: string
+  modifiedFromCommit?: true
   largeDiffRenderLimit?: LargeDiffRenderLimit
 }
 

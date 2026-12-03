@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
 import { CONFLICT_RESOLUTIONS } from '../../source-control/listing/source-control-entry-actions'
+import { GIT_DIFF_ENCODINGS } from '../../git/diff/git-diff-encoding'
 
 export const WorktreeSelector = lazyZodSchema(() =>
   z.object({
@@ -63,17 +64,20 @@ export const GitResolveConflict = lazyZodSchema(() =>
   })
 )
 
-const GitDiffFilePath = lazyZodSchema(() =>
-  GitFilePath.extend({
-    oldPath: z.string().optional(),
-    encoding: z.enum(['utf-8', 'gb18030']).optional()
+const GitDiffEncoding = lazyZodSchema(() =>
+  z.object({
+    previewEncoding: z.literal('gb18030').optional(),
+    fileEncoding: z.enum(GIT_DIFF_ENCODINGS).optional(),
+    guessFileEncoding: z.boolean().optional()
   })
 )
 
 export const GitDiff = lazyZodSchema(() =>
-  GitDiffFilePath.extend({
+  GitFilePath.extend({
     staged: z.boolean(),
-    compareAgainstHead: z.boolean().optional()
+    compareAgainstHead: z.boolean().optional(),
+    encoding: GitDiffEncoding.optional(),
+    oldPath: z.string().optional()
   })
 )
 
@@ -161,20 +165,24 @@ export const GitHistory = lazyZodSchema(() =>
 )
 
 export const GitBranchDiff = lazyZodSchema(() =>
-  GitDiffFilePath.extend({
+  GitFilePath.extend({
     compare: z.object({
       baseRef: z.string().optional(),
       baseOid: FullGitObjectId.optional(),
       headOid: FullGitObjectId,
       mergeBase: FullGitObjectId
-    })
+    }),
+    encoding: GitDiffEncoding.optional(),
+    oldPath: z.string().optional()
   })
 )
 
 export const GitCommitDiff = lazyZodSchema(() =>
-  GitDiffFilePath.extend({
+  GitFilePath.extend({
     commitOid: FullGitObjectId,
-    parentOid: FullGitObjectId.nullable().optional()
+    parentOid: FullGitObjectId.nullable().optional(),
+    encoding: GitDiffEncoding.optional(),
+    oldPath: z.string().optional()
   })
 )
 

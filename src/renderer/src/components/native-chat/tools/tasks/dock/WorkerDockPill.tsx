@@ -1,26 +1,18 @@
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  useEffect,
-  useLayoutEffect,
-  type KeyboardEvent,
-  type ReactNode,
-  type MouseEvent,
-  type RefObject
-} from 'react'
+import { useEffect, useLayoutEffect, type KeyboardEvent, type RefObject } from 'react'
+import { ChevronUp } from 'lucide-react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerChipAnchor } from './worker-chip-slot'
 import type { WorkerDockGlyph as Glyph } from './worker-dock-card-order'
 
-// Where Jump to latest rests while the open panel rises over the transcript: 8px above it.
+// Where Jump to latest rests: above the chip, or 8px above the open panel.
 const JUMP_LIFT = '--native-chat-worker-jump-lift'
 
 // A zero-height row at the transcript's end: the chip sits on it, over the transcript (which keeps
-// room for it at its end), and the open panel rises from there.
+// room for it at its end), and the open panel floats above the chip.
 export const WORKER_DOCK_FLOAT_CLASS = 'pointer-events-none relative h-0 shrink-0'
-/** The folded chip's row height. */
-export const WORKER_DOCK_CHIP_ROW = 24
 // The chip's footprint over the transcript's end: the transcript pads its end by this, so its last
 // line still clears the chip.
 const CHIP_ROOM = '--native-chat-worker-chip-room'
@@ -51,23 +43,23 @@ function WorkerDockChipDot({ glyph, terminal }: { glyph: Glyph | false; terminal
   )
 }
 
-/** The chip's text. Short of room (the open header beside its actions), what needs you or runs
- *  ("2 needs you") stays whole and the worker count after it ("· 5 workers") drops out whole, onto a
- *  hidden second line, rather than being cut to a dangling "·…". */
+/** The chip's text. Short of room, what needs you or runs ("2 needs you") stays whole and the
+ *  worker count after it ("· 5 workers") drops out whole, onto a hidden second line, rather than
+ *  being cut to a dangling "·…". */
 function WorkerDockChipLabel({ label }: { label: string }) {
   const [lead, ...rest] = label.split(' · ')
   return (
     <span data-worker-dock-pill-title="" className="flex h-[1lh] min-w-0 flex-wrap overflow-hidden">
       <span className={rest.length ? 'shrink-0' : 'min-w-0 truncate'}>{lead}</span>
-      {/* A no-break space: a plain one would collapse at the item's edge. */}
-      {rest.length ? <span className="shrink-0">{`\u00a0· ${rest.join(' · ')}`}</span> : null}
+      {/* Each trailing segment wraps on its own, so a narrow pane drops the rightmost count first. */}
+      {rest.map((part, index) => (
+        <span key={index} className="shrink-0">{`\u00a0· ${part}`}</span>
+      ))}
     </span>
   )
 }
 
-/** The worker chip ("3 running"). Open, the same chip (one button, so focus stays put) heads the
- *  list: its dot and text sit left, in line with the rows' marks and titles, and the bulk actions
- *  sit at its right. */
+/** The worker chip ("3 running"). It stays put while the panel opens above it. */
 export function WorkerDockPill({
   pill,
   glyph,
@@ -79,7 +71,6 @@ export function WorkerDockPill({
   total,
   expanded,
   listId,
-  action,
   onToggle,
   onEnterList
 }: {
@@ -98,70 +89,52 @@ export function WorkerDockPill({
   total: number
   expanded: boolean
   listId: string
-  /** The open list's bulk actions, at the header's right. */
-  action: ReactNode
-  onToggle: (event: MouseEvent<HTMLButtonElement>) => void
-  /** Moves focus into the open list's first row. */
+  /** A pointer's press, or a key's (Enter or Space: a click with no detail). */
+  onToggle: (by: 'pointer' | 'key') => void
+  /** Moves focus into the open panel's first row. */
   onEnterList: () => void
 }) {
   const t = useTranslate()
   return (
-    <div
-      data-worker-dock-header=""
+    <button
+      ref={pill}
+      type="button"
+      data-worker-dock-pill=""
+      aria-expanded={expanded}
+      aria-controls={expanded ? listId : undefined}
+      // The visible text leads the name; the latest worker's title follows it.
+      aria-label={
+        ariaLabel ??
+        (total === 0 || label === latest
+          ? undefined
+          : t('components.native-chat.workerDock.chipLabel', '{{label}}, latest: {{title}}', {
+              label: spokenLabel,
+              title: latest
+            }))
+      }
       className={cn(
-        'group/dock-header flex shrink-0 items-center border-b',
-        // Open, as tall as a row (32px, taller only if a long Stop label wraps) and a width container
-        // for its actions; folded, 24px and no container (one would give the chip no width). Its
-        // height steps at once: the list's own growth carries the motion, and what reads the
-        // header's height (the card budget, Jump's lift) reads it once, not every frame.
-        expanded
-          ? '@container/dock-header h-auto min-h-8 gap-1 rounded-t-[inherit] border-border has-[[data-worker-dock-actions]]:pr-1.5'
-          : 'h-6 min-h-6 rounded-[inherit] border-transparent'
+        'flex h-6 w-full min-w-0 items-center justify-start gap-2 rounded-[inherit] pr-2.5 pl-3 text-xs whitespace-nowrap hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+        expanded && 'bg-accent'
       )}
-    >
-      <button
-        ref={pill}
-        type="button"
-        data-worker-dock-pill=""
-        aria-expanded={expanded}
-        aria-controls={expanded ? listId : undefined}
-        // The visible text leads the name; the latest worker's title follows it.
-        aria-label={
-          ariaLabel ??
-          (total === 0 || label === latest
-            ? undefined
-            : t('components.native-chat.workerDock.chipLabel', '{{label}}, latest: {{title}}', {
-                label: spokenLabel,
-                title: latest
-              }))
+      onClick={(event) => onToggle(event.detail === 0 ? 'key' : 'pointer')}
+      onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
+        // The panel sits above the chip, so up (or down, as before) moves into its first row.
+        if (expanded && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+          event.preventDefault()
+          onEnterList()
         }
+      }}
+    >
+      <WorkerDockChipDot glyph={glyph} terminal={commandsOnly} />
+      <WorkerDockChipLabel label={label} />
+      <ChevronUp
+        aria-hidden="true"
         className={cn(
-          'flex min-w-0 items-center self-stretch rounded-[inherit] text-xs whitespace-nowrap hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-          // Open, the list's 4px inset plus a row's 8px puts the dot over the rows' marks.
-          // Open, it takes its text's width and gives way first, down to room for its label's lead
-          // ("12 needs you"); only then do the actions beside it wrap. Folded, the same start
-          // alignment, left inset and gap (the shape fits its text at rest), so the text never
-          // shifts inside the shape as it opens or folds.
-          'justify-start gap-2 pl-3',
-          expanded
-            ? // Beside the actions, its right corners are square; only the card's top-left is its own.
-              'min-w-[7.5rem] shrink-[10000] grow pr-2 group-has-[[data-worker-dock-actions]]/dock-header:rounded-r-none'
-            : 'flex-1 pr-3'
+          'size-3 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none',
+          expanded && 'rotate-180'
         )}
-        onClick={onToggle}
-        onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
-          // The open chip heads the list, so down moves into its first row.
-          if (expanded && event.key === 'ArrowDown') {
-            event.preventDefault()
-            onEnterList()
-          }
-        }}
-      >
-        <WorkerDockChipDot glyph={glyph} terminal={commandsOnly} />
-        <WorkerDockChipLabel label={label} />
-      </button>
-      {expanded ? action : null}
-    </div>
+      />
+    </button>
   )
 }
 
@@ -211,33 +184,34 @@ export function workerDockScope(row: Element | null | undefined): HTMLElement | 
 }
 
 /** While the chip shows, the transcript keeps room for it at its end and Jump to latest rests 12px
- *  above it; while the panel is open, and until it has folded, 8px above where the panel ends up
- *  rather than hiding behind it. The pane keeps the transcript at least the chip's height when the
- *  dock takes its floor. Read from the chip's row and the settled parts (borders, header, list),
- *  again only when the header or list changes height: a long Stop label can wrap while the shape is
- *  still narrow, so the header is re-read once it settles. */
+ *  above it; while the panel is drawn, 8px above the panel rather than hiding behind it. The pane
+ *  keeps the transcript at least the chip's height when the dock takes its floor. Read from the
+ *  chip's row, the chip and the stack of panel and chip, again only when the stack changes height. */
 export function useWorkerDockJumpLift({
   root,
-  card,
-  content,
+  chip,
+  stack,
   shown,
   open,
   placement
 }: {
   root: RefObject<HTMLElement | null>
-  card: RefObject<HTMLElement | null>
-  content: RefObject<HTMLElement | null>
+  /** The chip's box. */
+  chip: RefObject<HTMLElement | null>
+  /** The chip with the panel above it, when drawn. */
+  stack: RefObject<HTMLElement | null>
   shown: boolean
+  /** The panel is drawn. */
   open: boolean
   /** The slot the chip draws in: moved to another, it measures again there. */
   placement: HTMLElement | null
 }): void {
-  // The transcript's end room and the pane's floor are the folded chip's and outlive the card's
-  // opening and folding: dropped and set again around a toggle, the transcript lost its end padding
-  // for the layout read in between, which moved a transcript pinned to its end.
+  // The transcript's end room and the pane's floor are the chip's and outlive the panel's opening
+  // and closing: dropped and set again around a toggle, the transcript lost its end padding for the
+  // layout read in between, which moved a transcript pinned to its end.
   useLayoutEffect(() => {
     const scope = workerDockScope(root.current)
-    const pane = card.current?.closest<HTMLElement>('[data-native-chat-root]')
+    const pane = root.current?.closest<HTMLElement>('[data-native-chat-root]')
     if (!shown || !scope || !pane) {
       return
     }
@@ -246,49 +220,44 @@ export function useWorkerDockJumpLift({
       scope.style.removeProperty(JUMP_LIFT)
       pane.style.removeProperty(CHIP_FLOOR)
     }
-  }, [root, card, shown, placement])
+  }, [root, shown, placement])
   useLayoutEffect(() => {
     const row = root.current
-    const element = card.current
-    const header = element?.firstElementChild
+    const box = chip.current
+    const whole = stack.current
     const scope = workerDockScope(row)
-    const pane = element?.closest<HTMLElement>('[data-native-chat-root]')
+    const pane = row?.closest<HTMLElement>('[data-native-chat-root]')
     if (
       !shown ||
       !row ||
-      !element ||
-      !(header instanceof HTMLElement) ||
+      !box ||
+      !whole ||
       !scope ||
       !pane ||
       typeof ResizeObserver === 'undefined'
     ) {
       return
     }
-    const list = open ? content.current : null
     const place = () => {
-      const borders = element.offsetHeight - element.clientHeight
-      const folded = borders + WORKER_DOCK_CHIP_ROW
-      const full = list ? borders + header.offsetHeight + list.offsetHeight : folded
+      const folded = box.offsetHeight
       const above = Math.max(
         0,
-        row.getBoundingClientRect().top - element.getBoundingClientRect().bottom
+        row.getBoundingClientRect().top - box.getBoundingClientRect().bottom
       )
-      // Measured on the folded chip only: the open card's geometry must not move the transcript.
-      if (!list || !scope.style.getPropertyValue(CHIP_ROOM)) {
-        writeWorkerDockVar(scope, CHIP_ROOM, `${above + folded}px`)
-        writeWorkerDockVar(pane, CHIP_FLOOR, `${above + folded}px`)
-      }
+      writeWorkerDockVar(scope, CHIP_ROOM, `${above + folded}px`)
+      writeWorkerDockVar(pane, CHIP_FLOOR, `${above + folded}px`)
       // Jump keeps its 12px rest above the chip, and 8px above the open panel.
-      writeWorkerDockVar(scope, JUMP_LIFT, `${above + full + (list ? 8 : 12)}px`)
+      writeWorkerDockVar(
+        scope,
+        JUMP_LIFT,
+        `${above + (open ? whole.offsetHeight + 8 : folded + 12)}px`
+      )
     }
     const observer = workerDockHeightObserver(place)
-    observer.observe(header)
-    if (list) {
-      observer.observe(list)
-    }
+    observer.observe(whole)
     place()
     return () => observer.disconnect()
-  }, [root, card, content, shown, open, placement])
+  }, [root, chip, stack, shown, open, placement])
 }
 
 /** Writes only a changed value, so an unchanged one restyles nothing. */

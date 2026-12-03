@@ -42,9 +42,11 @@ import { getSubmoduleStatus } from '../../git/source-control/submodules/submodul
 import { getUpstreamStatus } from '../../git/source-control/upstream/upstream'
 import { listWorktrees } from '../../git/worktrees/catalog/worktree-scan-cache'
 import type { IGitProvider } from './provider-contract'
+import type { GitDiffEncodingOptions } from '../../../shared/git/diff/git-diff-encoding'
 
 /** Per-worktree execution options; build one provider per call and never cache it (WSL routing). */
 export type LocalGitProviderOptions = GitRuntimeOptions & {
+  diffEncoding?: GitDiffEncodingOptions
   /** Shared symlinks Git cannot ignore. Lazy: only status and stage-all read the repo config. */
   getSharedLinkPaths?: () => readonly string[]
 }
@@ -62,7 +64,7 @@ export type LocalGitProvider = Omit<
 >
 
 export function createLocalGitProvider(options: LocalGitProviderOptions = {}): LocalGitProvider {
-  const { getSharedLinkPaths = () => [], ...base } = options
+  const { getSharedLinkPaths = () => [], diffEncoding, ...base } = options
   const interactive = { ...base, admissionTier: 'interactive' as const }
   return {
     getStatus: (worktreePath, statusOptions) => {
@@ -94,11 +96,11 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       recoverSequencer(worktreePath, operation, action, interactive, request),
     completeMerge: (worktreePath) => completeMerge(worktreePath, interactive),
     getStagedCommitContext: (worktreePath) => getStagedCommitContext(worktreePath, interactive),
-    getDiff: (worktreePath, filePath, staged, compareAgainstHead, oldPath, encoding) =>
+    getDiff: (worktreePath, filePath, staged, compareAgainstHead, oldPath) =>
       getDiff(worktreePath, filePath, staged, compareAgainstHead, {
         ...interactive,
-        oldPath,
-        encoding
+        ...diffEncoding,
+        ...(oldPath ? { oldPath } : {})
       }),
     getBlame: (worktreePath, filePath, knownHeadOid) =>
       getBlame(worktreePath, filePath, base, knownHeadOid),
@@ -157,8 +159,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     fetchRemote: (worktreePath, pushTarget) => gitFetch(worktreePath, pushTarget, interactive),
     syncForkDefaultBranch: (worktreePath, expectedUpstream) =>
       gitSyncForkDefaultBranch(worktreePath, expectedUpstream, interactive),
-    getCommitDiff: (worktreePath, args, encoding) =>
-      getCommitDiff(worktreePath, args, { ...interactive, encoding }),
+    getCommitDiff: (worktreePath, args) =>
+      getCommitDiff(worktreePath, args, { ...interactive, ...diffEncoding }),
     listWorktrees: (repoPath, listOptions) =>
       listWorktrees(repoPath, listOptions?.signal ? { ...base, signal: listOptions.signal } : base),
     isGitRepo: (path) => isGitRepo(path),

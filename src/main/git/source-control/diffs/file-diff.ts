@@ -1,13 +1,13 @@
 import * as path from 'node:path'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import type { GitDiffReadOptions } from '../../command-runner/git-runtime-options'
 import { dedupeGitDiffRead, settledDiffCache } from '../git-read-cache-invalidation'
 import { readWorktreeDiffStamp } from '../input-stamps/worktree-diff-stamp'
 import { buildDiffResult } from './diff-result'
 import {
   blobConversion,
   type GitBlobReadResult,
+  type GitDiffReadOptions,
   readGitBlobAtIndexPath,
   readGitBlobAtOidPath,
   readUnstagedLeftBlob,
@@ -69,7 +69,7 @@ async function loadDiffThroughSettledCache(
   options: FileDiffOptions
 ): Promise<GitDiffResult> {
   // The stamp doesn't cover working-tree-encoding or textconv configuration.
-  if (options.encoding === 'gb18030') {
+  if (options.previewEncoding) {
     return (await loadDiff(worktreePath, filePath, staged, compareAgainstHead, options)).result
   }
   // Start the mutation fence before awaited stats so writes during stamp collection also invalidate the read.
@@ -156,6 +156,7 @@ async function loadDiff(
   let modifiedDeleted = false
   let readFailed = false
   let tooLarge = false
+  let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
   const conversion = blobConversion(
     worktreePath,
     filePath,
@@ -197,7 +198,7 @@ async function loadDiff(
           ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
           : readUnstagedLeftBlob(worktreePath, filePath, options, conversion),
         hostWorktreePath
-          ? readWorkingTreeFile(path.join(hostWorktreePath, filePath), options.encoding)
+          ? readWorkingTreeFile(path.join(hostWorktreePath, filePath), options)
           : Promise.resolve(UNSPELLABLE_WORKING_TREE_READ)
       ])
       originalContent = leftBlob.content
@@ -207,6 +208,7 @@ async function loadDiff(
       modifiedDeleted = !workingTreeBlob.exists
       readFailed = leftBlob.failed === true || workingTreeBlob.failed === true
       tooLarge = leftBlob.tooLarge === true || workingTreeBlob.tooLarge === true
+      modifiedUtf8DiskSignature = workingTreeBlob.utf8DiskSignature
     }
   } catch {
     readFailed = true
@@ -228,6 +230,9 @@ async function loadDiff(
   // Mark proven deletions so previewers can distinguish them from failed empty reads.
   if (result.kind === 'binary' && modifiedDeleted) {
     return { result: { ...result, modifiedDeleted: true }, reusable }
+  }
+  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
+    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
   }
   return { result, reusable }
 }

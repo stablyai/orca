@@ -4,9 +4,9 @@ import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
-  GitCommitCompareSummary,
-  GitDiffEncoding
+  GitCommitCompareSummary
 } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitDiffPreviewEncoding } from '../../../../../../shared/git/diff/git-diff-encoding'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type {
   BranchCompareSnapshot,
@@ -56,7 +56,7 @@ export type OpenFile = {
   markdownPreviewAnchor?: string
   diffSource?: DiffSource
   /** Decoding override for this single-file diff; legacy encodings are preview-only. */
-  diffEncoding?: Exclude<GitDiffEncoding, 'utf-8'>
+  diffEncoding?: GitDiffPreviewEncoding
   branchCompare?: BranchCompareSnapshot
   commitCompare?: CommitCompareSnapshot
   branchOldPath?: string
