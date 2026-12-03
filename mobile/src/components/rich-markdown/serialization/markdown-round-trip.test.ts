@@ -398,6 +398,13 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(markdown)
   })
 
+  it.each(['x *_**a**_* y', '*_**a_***', '*__**b** *c_', 'x *\\__**b** *c\\_ y', '*a **b** `**` c*'])(
+    'saves %s back unchanged when underscores or code sit inside nested marks',
+    (markdown) => {
+      expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
+    }
+  )
+
   it('round-trips a table cell that holds a pipe, and the backslash that hid it', () => {
     // Escape cell backslashes before pipes so literal pipe remains distinct from row separator.
     const markdown = ['| a \\| b | c\\\\d |', '| --- | --- |', '| 1 \\| 2 | 3 |'].join('\n')
