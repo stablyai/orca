@@ -289,7 +289,6 @@ export function MobileNativeChatView({
       <MobileNativeChatLiveLine
         line={turns.liveLine}
         waitingOn={agent ? (tuiAgentDisplayName(agent) ?? agent) : null}
-        shownRows={turns.listMessages}
         onToggleReasoning={turns.onToggleReasoning}
         fontScale={fontScale}
       />

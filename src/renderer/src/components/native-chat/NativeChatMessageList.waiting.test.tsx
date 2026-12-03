@@ -123,10 +123,9 @@ it('keeps waiting through system notes, and yields to live activity', () => {
   expect(activity()).toBe('Reading parser.ts')
 })
 
-it('keeps a running turn Working when a later message waits or failed behind it', () => {
+it('keeps a running turn Working when a later message failed or waits behind it', () => {
   const working = [sent, row('reply', 'assistant', 'Looking.')]
-  const queued: NativeChatMessage = { ...row('held', 'user', 'Then the docs.'), queued: true }
-  const view = render(list('claude', [...working, queued], true))
+  const view = render(list('claude', working, true))
   expect(activity()).toBe('Working…')
 
   const unsent: NativeChatMessage = { ...row('lost', 'user', 'Then the docs.'), unsent: true }
@@ -136,4 +135,10 @@ it('keeps a running turn Working when a later message waits or failed behind it'
   const echo: NativeChatMessage = { ...row('pending:1', 'user', 'Then.'), pendingSend: 'queued' }
   view.rerender(list('codex', [...working, echo], true))
   expect(activity()).toBe('Working…')
+})
+
+it('waits on the agent for an opening send the host holds until dispatch', () => {
+  const held: NativeChatMessage = { ...row('opening', 'user', 'Fix the parser.'), queued: true }
+  render(list('codex', [row('old', 'user', 'Hi.'), row('hi', 'assistant', 'Hi.'), held], true))
+  expect(activity()).toBe('Waiting for Codex…')
 })

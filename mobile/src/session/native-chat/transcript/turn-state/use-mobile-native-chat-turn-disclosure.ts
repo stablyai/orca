@@ -6,9 +6,9 @@ import { useMobileNativeChatScopedOpenKeys } from './use-mobile-native-chat-scop
 import { foldBotItemNotes } from '../../../../../../src/shared/bots/bot-item-note-runs'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
+import { mobileLiveLineGate, type LiveLineExtras } from './mobile-native-chat-live-line-gate'
 import {
   nativeChatLiveLine,
-  nativeChatUnansweredPrompt,
   type NativeChatLiveLine
 } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
 import type {
@@ -36,7 +36,7 @@ import { structuredAgentTurnOpeningSendPending } from '../../../../../../src/sha
 
 const NO_TURN_KEYS: readonly undefined[] = []
 
-export type MobileNativeChatLiveLine = NativeChatLiveLine & { reasoningExpanded: boolean }
+export type MobileNativeChatLiveLine = NativeChatLiveLine & LiveLineExtras
 
 export function useMobileNativeChatTurnDisclosure({
   messages,
@@ -171,32 +171,30 @@ export function useMobileNativeChatTurnDisclosure({
   )
   const answers = useMobileNativeChatQuietAnswers({ enabled, rows, turnKeys, inLiveWorkingTurn })
   const activeActivityText = enabled && isWorking ? (activityText ?? null) : null
-  // A send not answered yet already works the chat, before the host's turn record (as desktop).
-  const prompt = enabled ? nativeChatUnansweredPrompt(waiting.listMessages) : undefined
-  const busy = isWorking || prompt?.pendingSend === 'active'
-  const ready = !enabled || active !== null || prompt !== undefined
+  const gate = mobileLiveLineGate(enabled, isWorking, active, rows, liveTurnKey, turnKeys)
   const line = useMemo(
     () =>
       nativeChatLiveLine({
-        draws: busy && !lineYields && ready,
+        draws: gate.working && !lineYields,
         thinking: active?.thinking === true,
         stopping,
         activityText: activeActivityText,
         messages: rows,
         inLiveWorkingTurn
       }),
-    [active, activeActivityText, busy, inLiveWorkingTurn, lineYields, ready, rows, stopping]
+    [active, activeActivityText, gate.working, inLiveWorkingTurn, lineYields, rows, stopping]
   )
   const liveReasoningId = line?.reasoning?.message.id
   const liveLine = useMemo<MobileNativeChatLiveLine | null>(
     () =>
       line && {
         ...line,
+        awaitsAgent: gate.awaitsAgent,
         reasoningExpanded:
           line.reasoning !== null &&
           expandedReasoning.has(nativeChatReasoningDisclosureKey(line.reasoning.message.id))
       },
-    [expandedReasoning, line]
+    [expandedReasoning, gate.awaitsAgent, line]
   )
   const { fold, trailingRunIndex, workRuns, activityJoins } = useMobileNativeChatTranscriptRows({
     enabled,

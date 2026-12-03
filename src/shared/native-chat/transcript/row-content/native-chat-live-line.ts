@@ -45,16 +45,35 @@ export function nativeChatLiveLine(input: {
   }
 }
 
-/** The person's message the live turn has not answered yet: only system notes follow it, and it is not waiting its own turn. */
+const NATIVE_CHAT_OUTPUT_ROLES: ReadonlySet<NativeChatMessage['role']> = new Set([
+  'assistant',
+  'tool',
+  'reasoning'
+])
+
+/** The person's newest message while nothing has answered it: system notes and sends that wait elsewhere don't count. */
 export function nativeChatUnansweredPrompt<
-  T extends Pick<NativeChatMessage, 'role' | 'queued' | 'unsent' | 'pendingSend'>
->(rows: readonly T[]): T | undefined {
-  for (let index = rows.length - 1; index >= 0; index -= 1) {
-    const row = rows[index]!
-    if (row.role === 'system' || row.queued || row.unsent || row.pendingSend === 'queued') {
-      continue
-    }
-    return row.role === 'user' ? row : undefined
+  T extends Pick<NativeChatMessage, 'role' | 'unsent' | 'pendingSend'>
+>(
+  rows: readonly T[],
+  liveTurn?: { key: string | undefined; turnKeys: readonly (string | undefined)[] }
+): T | undefined {
+  let index = rows.length - 1
+  while (index >= 0 && skipsUnansweredPrompt(rows[index]!)) {
+    index -= 1
   }
-  return undefined
+  const prompt = rows[index]
+  if (prompt?.role !== 'user') {
+    return undefined
+  }
+  // A message queued behind a turn that already answered is not what the line waits on.
+  const key = liveTurn?.key
+  const answered =
+    key !== undefined &&
+    rows.some((row, at) => liveTurn!.turnKeys[at] === key && NATIVE_CHAT_OUTPUT_ROLES.has(row.role))
+  return answered ? undefined : prompt
+}
+
+function skipsUnansweredPrompt(row: Pick<NativeChatMessage, 'role' | 'unsent' | 'pendingSend'>) {
+  return row.role === 'system' || row.unsent === true || row.pendingSend === 'queued'
 }

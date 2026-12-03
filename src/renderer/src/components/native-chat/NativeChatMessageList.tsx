@@ -196,6 +196,8 @@ export function NativeChatMessageList({
   // Only unshown prompts need a waiting tail row; prompt cards explain their own wait.
   const { tailRow, waitingFor } = transcriptTailRow(working, awaitingInput, {
     rows,
+    turnKeys,
+    liveTurnKey,
     deliveryNotices,
     inSubagent: subagentId !== null,
     agent: session.agent

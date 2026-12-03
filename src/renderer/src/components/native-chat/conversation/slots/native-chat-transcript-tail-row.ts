@@ -11,6 +11,8 @@ export function transcriptTailRow(
   awaitingInput: NativeChatAwaitingInput | null,
   input: {
     rows: readonly NativeChatMessage[]
+    turnKeys: readonly (string | undefined)[]
+    liveTurnKey: string | undefined
     deliveryNotices: ReadonlyMap<string, NativeChatDeliveryNotice> | undefined
     inSubagent: boolean
     agent: AgentType
@@ -19,7 +21,8 @@ export function transcriptTailRow(
   if (awaitingInput === 'unshown') {
     return { tailRow: 'awaiting-input', waitingFor: null }
   }
-  const prompt = input.inSubagent ? undefined : nativeChatUnansweredPrompt(input.rows)
+  const liveTurn = { key: input.liveTurnKey, turnKeys: input.turnKeys }
+  const prompt = input.inSubagent ? undefined : nativeChatUnansweredPrompt(input.rows, liveTurn)
   // As t3code's isSendBusy: a send the host has not taken yet already works the chat.
   const sendBusy = prompt !== undefined && input.deliveryNotices?.get(prompt.id)?.sending === true
   if ((!isWorking && !sendBusy) || awaitingInput !== null) {
