@@ -76,12 +76,6 @@ const bindAgentRailScroll = (rail: HTMLElement | null) => {
 
 const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true })
 
-/** Rail rows and padding, in px; the pane beside it is at least as tall as the main-era list. */
-const RAIL_ROW_HEIGHT = 30
-const RAIL_PADDING = 8
-const RAIL_DIVIDER_HEIGHT = 9
-const PANE_MIN_HEIGHT = '16.25rem'
-
 export type AgentPickerAgentRailProps = {
   entries: AgentPickerEntry[]
   /** Null while the Blank Terminal tile is the selected agent. */
@@ -116,14 +110,7 @@ export function returnToAgentRail(event: KeyboardEvent<HTMLElement>) {
   ) {
     event.preventDefault()
     event.stopPropagation()
-    const selected = event.currentTarget.querySelector<HTMLElement>(
-      '[role="tab"][aria-selected="true"]'
-    )
-    selected?.focus()
-    const rail = selected?.closest<HTMLElement>('[role="tablist"]')
-    if (selected && rail) {
-      revealAgent(rail, selected)
-    }
+    event.currentTarget.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
   }
 }
 
@@ -132,26 +119,18 @@ export function AgentPickerAgentRail({
   paneRef,
   ...rail
 }: AgentPickerAgentRailProps & { paneRef: (node: HTMLElement | null) => void }) {
-  const rows = rail.entries.length + (rail.blankTerminal ? 1 : 0)
-  const railHeight =
-    rows * RAIL_ROW_HEIGHT + RAIL_PADDING + (rail.blankTerminal ? RAIL_DIVIDER_HEIGHT : 0)
   return (
-    <div
-      // Why a set height: the rail sets it, so a long model list scrolls instead of growing
-      // the menu; in a height-capped menu the row shrinks and both columns scroll.
-      className="flex min-h-28 shrink"
-      style={{ height: `max(${PANE_MIN_HEIGHT}, ${railHeight}px)` }}
-    >
-      <AgentPickerAgentList {...rail} />
-      <div className="relative min-w-0 flex-1 border-l border-border">
-        {/* Why: the model list fills the rail's height; at the smallest height the pane scrolls whole. */}
-        <div
-          ref={paneRef}
-          // The setup panel's surface marker, so portaled model rows keep its flat highlight.
-          data-agent-launch-setup=""
-          className="absolute inset-0 flex flex-col [&_[cmdk-list]]:h-auto [&_[cmdk-list]]:max-h-none [&_[cmdk-list]]:min-h-0! [&_[cmdk-list]]:flex-1 [&>[cmdk-root]]:overflow-y-auto [&>[cmdk-root]]:scrollbar-sleek"
-        />
+    // Why the pane sets the height: a short model list keeps the menu short, and the rail scrolls beside it.
+    <div className="flex min-h-28 shrink">
+      <div className="relative w-10 shrink-0">
+        <AgentPickerAgentList {...rail} />
       </div>
+      <div
+        ref={paneRef}
+        // The setup panel's surface marker, so portaled model rows keep its flat highlight.
+        data-agent-launch-setup=""
+        className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-border [&>[cmdk-root]]:overflow-y-auto [&>[cmdk-root]]:scrollbar-sleek"
+      />
     </div>
   )
 }
@@ -169,10 +148,16 @@ function AgentPickerAgentList({
   return (
     <div
       ref={bindAgentRailScroll}
+      // Whatever moves focus here (arrows, Shift+Tab, the rows above), the agent clears the edge fade.
+      onFocus={(event) => {
+        if (event.target instanceof HTMLElement && event.target.matches('[role="tab"]')) {
+          revealAgent(event.currentTarget, event.target)
+        }
+      }}
       role="tablist"
       aria-orientation="vertical"
       aria-label={t('agentPicker.agents', 'Agents')}
-      className="relative flex w-10 shrink-0 flex-col overflow-y-auto py-1 scrollbar-sleek data-[scroll-fade=both]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px,#000_calc(100%-20px),transparent)] data-[scroll-fade=bottom]:[mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)] data-[scroll-fade=top]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px)]"
+      className="absolute inset-0 flex flex-col overflow-y-auto py-1 scrollbar-sleek data-[scroll-fade=both]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px,#000_calc(100%-20px),transparent)] data-[scroll-fade=bottom]:[mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)] data-[scroll-fade=top]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px)]"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           return
@@ -183,12 +168,7 @@ function AgentPickerAgentList({
         const index = event.target instanceof HTMLElement ? tabs.indexOf(event.target) : -1
         const move = (next: number) => {
           event.preventDefault()
-          const target = tabs[(next + tabs.length) % tabs.length]
-          // Plain focus also scrolls the menu around the rail; the reveal then clears the fade.
-          target?.focus()
-          if (target) {
-            revealAgent(event.currentTarget, target)
-          }
+          tabs[(next + tabs.length) % tabs.length]?.focus()
         }
         if (event.key === 'ArrowUp' && index === 0 && onLeaveUp) {
           event.preventDefault()
