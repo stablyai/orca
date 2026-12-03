@@ -35,24 +35,28 @@ export function useHostPendingViews(
     setPendingViews(new Map())
   }, [hostId, worktreeId])
   useEffect(() => {
+    // After the host took a pick, its next snapshot decides, even when another client's later switch won.
+    const settled = [...pendingViewsRef.current].filter(([tabId, view]) => {
+      const accepted = acceptedRef.current.get(tabId)
+      return (
+        hostViews.get(tabId) === view ||
+        (accepted?.view === view && accepted.hostViews !== hostViews)
+      )
+    })
+    if (settled.length === 0) {
+      return
+    }
+    for (const [tabId] of settled) {
+      acceptedRef.current.delete(tabId)
+    }
     setPendingViews((current) => {
-      // After the host took a pick, its next snapshot decides, even when another client's later switch won.
-      const settled = [...current].filter(([tabId, view]) => {
-        const accepted = acceptedRef.current.get(tabId)
-        return (
-          hostViews.get(tabId) === view ||
-          (accepted?.view === view && accepted.hostViews !== hostViews)
-        )
-      })
-      if (settled.length === 0) {
-        return current
-      }
       const next = new Map(current)
-      for (const [tabId] of settled) {
-        acceptedRef.current.delete(tabId)
-        next.delete(tabId)
+      for (const [tabId, view] of settled) {
+        if (next.get(tabId) === view) {
+          next.delete(tabId)
+        }
       }
-      return next
+      return next.size === current.size ? current : next
     })
   }, [hostViews])
 
