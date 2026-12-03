@@ -10,6 +10,7 @@ import {
 const STORAGE_KEY = 'orca.bots.squadFolds'
 
 let folds: Record<string, BotSquadFold> = {}
+let persistedFolds: Record<string, BotSquadFold> = {}
 let loaded = false
 let loading: Promise<boolean> | null = null
 let writeChain: Promise<void> = Promise.resolve()
@@ -37,7 +38,9 @@ function load(): Promise<boolean> {
   }
   loading ??= AsyncStorage.getItem(STORAGE_KEY)
     .then((raw) => {
-      const merged: Record<string, BotSquadFold> = { ...parseStoredFolds(raw) }
+      const stored = parseStoredFolds(raw)
+      persistedFolds = stored
+      const merged: Record<string, BotSquadFold> = { ...stored }
       // Preserve any toggles made before AsyncStorage finished hydrating.
       for (const key of dirtyKeys) {
         if (key in folds) {
@@ -70,16 +73,21 @@ export function mobileBotSquadFoldKey(hostKey: string, squadId: string): string 
 
 export function setMobileBotSquadFold(hostKey: string, squadId: string, fold: BotSquadFold): void {
   const key = mobileBotSquadFoldKey(hostKey, squadId)
-  if (loaded && folds[key] === fold) {
+  // Short-circuit only once this value is confirmed persisted, so a failed write retries on the next call.
+  if (loaded && folds[key] === fold && persistedFolds[key] === fold) {
     return
   }
-  folds = withBotSquadFold(folds, key, fold)
+  if (folds[key] !== fold) {
+    folds = withBotSquadFold(folds, key, fold)
+    notify()
+  }
   dirtyKeys.add(key)
-  notify()
   writeChain = writeChain
     .then(async () => {
       if (await load()) {
-        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(folds))
+        const snapshot = { ...folds }
+        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
+        persistedFolds = snapshot
       }
     })
     .catch(() => {})

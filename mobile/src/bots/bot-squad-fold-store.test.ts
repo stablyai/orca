@@ -72,4 +72,23 @@ describe('mobile bot-squad-fold-store persistence', () => {
     await Promise.resolve()
     expect(setItem).toHaveBeenCalledTimes(1)
   })
+
+  it('retries persisting an unsaved fold after a failed AsyncStorage write', async () => {
+    getItem.mockResolvedValue(JSON.stringify({ 'host-a/sq-team': 'folded' }))
+    setItem.mockRejectedValueOnce(new Error('disk full')).mockResolvedValueOnce(undefined)
+
+    const { openMobileBotSquadFold } = await import('./bot-squad-fold-store')
+    openMobileBotSquadFold('host-a', 'sq-team')
+    await vi.waitFor(() => expect(setItem).toHaveBeenCalledTimes(1))
+
+    // Failed write must not suppress retrying on the next open call.
+    openMobileBotSquadFold('host-a', 'sq-team')
+    await vi.waitFor(() => expect(setItem).toHaveBeenCalledTimes(2))
+    expect(JSON.parse(setItem.mock.calls[1]![1])).toEqual({ 'host-a/sq-team': 'open' })
+
+    // Once persisted, repeat calls remain write-free.
+    openMobileBotSquadFold('host-a', 'sq-team')
+    await Promise.resolve()
+    expect(setItem).toHaveBeenCalledTimes(2)
+  })
 })
