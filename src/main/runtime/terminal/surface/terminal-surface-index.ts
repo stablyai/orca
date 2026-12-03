@@ -111,9 +111,19 @@ export class TerminalSurfaceIndex {
     this.stopWatching = null
   }
 
-  /** Routing may have changed with no write (a terminal registering moves a workspace). */
-  invalidateRouting(): void {
-    this.routesStale = true
+  /** Routing may have changed with no write (a terminal registering moves a workspace).
+   *  When `keys` are given, check only those workspaces so an unchanged route avoids a full rescan. */
+  invalidateRouting(keys?: Iterable<string>): void {
+    if (!keys || this.routesStale || this.routes.size === 0) {
+      this.routesStale = true
+      return
+    }
+    for (const key of keys) {
+      if (!this.routes.has(key) || this.homeOf(key) !== this.routes.get(key)) {
+        this.routesStale = true
+        return
+      }
+    }
   }
 
   /** Main's surfaces now: re-projected only when a partition the projection holds was rewritten. */

@@ -5,6 +5,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as TouchMobileSessionTabsForWorktreeMethods } from '../../session-tabs/restoration/mobile-session-membership'
 import { OrcaRuntimeWithSyncWindowGraph } from '../../session-graph/session-window-graph'
 import { mainTerminalSurfaces, startedMainTerminalSurfaces } from './main-terminal-surfaces'
+import { createMainRowExternalChangeReader } from './main-owned-session-rows'
 import { savedSessionTabsOf } from './terminal-surface-index'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
@@ -94,6 +95,18 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   }
 
   private readBrowserTabLiveRow: BrowserTabLiveRowReader = () => NO_LIVE_PAGE
+  private readExternalRowChanges: ReturnType<typeof createMainRowExternalChangeReader> | null = null
+
+  private externalRowChanges(since: unknown) {
+    this.readExternalRowChanges ??= createMainRowExternalChangeReader({
+      store: () => this.store,
+      viewReports: this.viewReports,
+      heldRows: this.mobileSessionTabsByWorktree,
+      hasHostWindow: () => this.hasHostWindow(),
+      rendererGeneration: () => this.rendererGeneration
+    })
+    return this.readExternalRowChanges(since)
+  }
 
   /** The browser host's reader of a tab's live row fields (its pages' guests). */
   setBrowserTabLiveRowReader(reader: BrowserTabLiveRowReader): void {
@@ -213,7 +226,8 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
       keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row),
       runtimePageIds: (worktreeId) => this.runtimeBrowserPageIds(worktreeId),
-      livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId)
+      livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId),
+      externalRowChanges: (since) => this.externalRowChanges(since)
     })
     return mainTerminalSurfaces(this, host)
   }

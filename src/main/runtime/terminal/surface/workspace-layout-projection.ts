@@ -9,6 +9,7 @@ import { UnwatchedPartitionCache } from './unwatched-partition-cache'
 import {
   ProjectedPartition,
   runtimeLayoutLoadContext,
+  scopedRoutesMatchPublished,
   type ProjectedLayout
 } from './projected-layout-partition'
 import { loadWholePartition, reloadWorkspaces } from './workspace-layout-partition-reload'
@@ -70,8 +71,14 @@ export class WorkspaceLayoutProjection {
     this.pendingRouteKeys.clear()
   }
 
-  invalidateRoutes(): void {
-    this.routesDirty = true
+  invalidateRoutes(keys?: Iterable<string>): void {
+    this.routesDirty ||= !scopedRoutesMatchPublished(
+      this.routedHostIds,
+      this.partitions,
+      this.published,
+      keys,
+      (k, u) => this.homeOf(k, u)
+    )
   }
 
   /** `workspaces` absent: any workspace of the partition may have changed. `refs`: share refs naming more written workspaces. */
@@ -154,9 +161,6 @@ export class WorkspaceLayoutProjection {
     const store = this.deps.store()
     const hostIds = store?.getWorkspaceSessionHostIds?.() ?? []
     this.unwatched.pruneHosts(store, hostIds)
-    const sameHostIds =
-      hostIds.length === this.routedHostIds.length &&
-      hostIds.every((id, index) => id === this.routedHostIds[index])
     const partitions = new Map(hostIds.map((hostId) => [hostId, this.cachedPartition(hostId)]))
     this.partitions = partitions
     const pending = this.pendingRouteKeys
@@ -167,8 +171,9 @@ export class WorkspaceLayoutProjection {
       canTrustRouteCache &&
       !this.routesDirty &&
       listingToken === this.routedListingToken &&
-      sameHostIds &&
       hostIds.length === 1 &&
+      this.routedHostIds.length === 1 &&
+      hostIds[0] === this.routedHostIds[0] &&
       this.published.size > 0 &&
       [...pending.values()].every((keys) => keys !== 'whole')
     if (canIncremental) {
@@ -176,8 +181,7 @@ export class WorkspaceLayoutProjection {
       const keys = pending.get(hostId)
       const changedKeys = new Set<string>()
       if (keys && keys !== 'whole' && keys.size > 0) {
-        const partition = partitions.get(hostId)!
-        const partitionPublished = partition.workspaces()
+        const partitionPublished = partitions.get(hostId)!.workspaces()
         const unroutable = new Set<string>()
         for (const key of keys) {
           changedKeys.add(key)
@@ -254,7 +258,7 @@ export class WorkspaceLayoutProjection {
     if (!reloaded) {
       return null
     }
-    const next = cached.reloaded(reloaded.load, reloaded.keys)
+    const next = cached.reloaded(reloaded.load, reloaded.workspaces, reloaded.keys)
     if (
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
       isMainLayoutCacheOracleEnabled()

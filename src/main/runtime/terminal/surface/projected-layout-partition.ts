@@ -67,15 +67,20 @@ export class ProjectedPartition {
     return this.published
   }
 
-  /** Republish only the reloaded workspaces; the rest keep their projected objects. */
-  reloaded(load: PartitionLoad, keys: readonly string[]): ProjectedPartition {
+  /** Republish only the reloaded workspaces without forcing full partition map materialization. */
+  reloaded(
+    load: PartitionLoad,
+    workspaces: ReadonlyMap<string, WorkspaceLayout>,
+    keys: readonly string[]
+  ): ProjectedPartition {
     if (!this.published || keys.length === 0) {
       return new ProjectedPartition(this.hostId, load, this.published)
     }
     // Mutate in place: this partition is immediately replaced by the returned one.
     const published = this.published
     for (const key of keys) {
-      published.set(key, publish(load.loaded.layout.workspaces[key]!, this.hostId))
+      const workspace = workspaces.get(key) ?? load.loaded.layout.workspaces[key]!
+      published.set(key, publish(workspace, this.hostId))
     }
     return new ProjectedPartition(this.hostId, load, published)
   }
@@ -84,4 +89,33 @@ export class ProjectedPartition {
   cachedPublished(): ReadonlyMap<string, ProjectedLayout> | null {
     return this.published
   }
+}
+
+/** True when every workspace in `keys` still has the same ownership as currently published on the sole routed host. */
+export function scopedRoutesMatchPublished(
+  routedHostIds: readonly ExecutionHostId[],
+  partitions: ReadonlyMap<ExecutionHostId, ProjectedPartition>,
+  published: ReadonlyMap<string, ProjectedLayout>,
+  keys: Iterable<string> | undefined,
+  homeOf: (key: string, unroutable: Set<string>) => ExecutionHostId | null
+): boolean {
+  if (!keys || routedHostIds.length !== 1) {
+    return false
+  }
+  const hostId = routedHostIds[0]!
+  const partitionPublished = partitions.get(hostId)?.cachedPublished()
+  if (!partitionPublished) {
+    return false
+  }
+  const unroutable = new Set<string>()
+  for (const key of keys) {
+    const home = homeOf(key, unroutable)
+    if (
+      unroutable.has(key) ||
+      published.has(key) !== (home === hostId && partitionPublished.has(key))
+    ) {
+      return false
+    }
+  }
+  return true
 }
