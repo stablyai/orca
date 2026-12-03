@@ -264,7 +264,10 @@ async function runAttachUnderAbort(
           journal: attached.journal,
           fence,
           publish: (activity) => context.subscribers.publish(sessionId, attached.journal, activity),
-          ...context.subscribers.ephemeralTarget(sessionId),
+          publishPromptSuggestion: (suggestion) =>
+            context.subscribers.promptSuggestions.publish(sessionId, suggestion),
+          publishContextUsage: (usage) =>
+            context.subscribers.contextUsage.publish(sessionId, usage),
           liveTextReaders: () => context.subscribers.liveTextReaders(sessionId),
           publishLiveText: (read) => {
             if (context.sessions.get(sessionId)?.journal === attached.journal) {

@@ -51,8 +51,10 @@ async function gitExecFileAsyncBufferInSpan(
     const timeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
     let termination: Promise<void> | null = null
     try {
-      const { promise, resolve: reportTerminated } = Promise.withResolvers<void>()
-      termination = promise
+      let reportTerminated: () => void = () => {}
+      termination = new Promise<void>((resolve) => {
+        reportTerminated = resolve
+      })
       const { stdout } = await execFileCapture(resolved.binary, resolved.args, {
         cwd: resolved.cwd,
         ownedPosixGroup: process.platform !== 'win32' && !resolved.wsl,
@@ -63,7 +65,6 @@ async function gitExecFileAsyncBufferInSpan(
         timeout: timeoutMs,
         env: untranslatedGitOutputEnv(options.env),
         admissionTier: options.admissionTier,
-        workerRoute: 'git',
         onChildTerminated: reportTerminated,
         // A buffered read holds only admission, so a lost worker ends it.
         workerLossEndsLifetime: true,

@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS sessions(
   updated_at TEXT,
   message_count INTEGER NOT NULL DEFAULT 0,
   resume_command TEXT NOT NULL,
-  -- Chained digest of the first N messages; forks of one conversation share it.
+  -- Chained digest of the first N messages; only uncapped digests identify a whole transcript.
   content_hash TEXT,
   content_hash_count INTEGER NOT NULL DEFAULT 0
 );
