@@ -9,6 +9,7 @@ import { access, constants, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { resolveTerminalAbsolutePath } from './terminal-file-path'
 import { requireRuntimeFileProvider, runtimeFileRouteForTarget } from '../files/file-target'
+import { resolveRuntimeAuthorizedPath } from '../files/chat-scratch-file-root'
 import { isSafeMobileRelativePath } from '../files/mobile-file-kind'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { isPermissionError } from '../../filesystem/permission-errors'
@@ -26,6 +27,15 @@ type RuntimeTerminalPathHost = Pick<
   | 'resolveNativeChatMediaPath'
 >
 type RuntimeTerminalArtifactAuthority = Pick<RuntimeTerminalArtifacts, 'resolveAbsoluteFileGrant'>
+
+async function readableLocalLinkType(path: string): Promise<'directory' | 'file' | null> {
+  const stats = await stat(path)
+  if (!stats.isFile()) {
+    return stats.isDirectory() ? 'directory' : null
+  }
+  await access(path, constants.R_OK)
+  return 'file'
+}
 
 export class RuntimeTerminalPathResolver {
   constructor(
@@ -110,18 +120,32 @@ export class RuntimeTerminalPathResolver {
     // Replace the full route with the path owner's; optional connection coalescing could stat a sibling local path on SSH.
     const ownedRoute = runtimeFileRouteForTarget(knownWorkspaceTarget ?? target)
     const ownedRelativePath = knownWorkspaceTarget?.relativePath ?? relativePath
+    // An unowned Windows drive letter can name a network share. Only a click may access it.
+    const checkLocalReadability =
+      statOnly &&
+      route.kind === 'local' &&
+      ownedRoute.kind === 'local' &&
+      process.platform !== 'win32' &&
+      !/^[\\/]{2}/.test(absolutePath)
 
     try {
       if (
         ownedRelativePath !== null &&
         (ownedRelativePath === '' || isSafeMobileRelativePath(ownedRelativePath))
       ) {
-        const isDirectory =
-          (
-            await requireRuntimeFileProvider(knownWorkspaceTarget ?? target, this.host).stat(
-              absolutePath
+        const type = checkLocalReadability
+          ? await readableLocalLinkType(
+              await resolveRuntimeAuthorizedPath(absolutePath, this.host.requireStore())
             )
-          ).type === 'directory'
+          : (
+              await requireRuntimeFileProvider(knownWorkspaceTarget ?? target, this.host).stat(
+                absolutePath
+              )
+            ).type
+        if (type === null) {
+          return empty
+        }
+        const isDirectory = type === 'directory'
         // Why: a workspace nested inside this one is inside its root, so the outside-root lookup above never sees it.
         const nestedWorkspace =
           crossWorkspace && isDirectory && !knownWorkspaceTarget && ownedRelativePath !== ''
@@ -162,19 +186,15 @@ export class RuntimeTerminalPathResolver {
         throw new Error(SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
       }
       if (statOnly) {
-        // An unowned Windows drive letter can name a network share; only a click may access it.
-        if (process.platform === 'win32' || /^[\\/]{2}/.test(absolutePath)) {
+        if (!checkLocalReadability) {
           return empty
         }
-        const stats = await stat(absolutePath)
-        if (stats.isFile()) {
-          await access(absolutePath, constants.R_OK)
-        }
+        const type = await readableLocalLinkType(absolutePath)
         return {
           ...empty,
           absolutePath,
-          exists: stats.isFile() || stats.isDirectory(),
-          isDirectory: stats.isDirectory()
+          exists: type !== null,
+          isDirectory: type === 'directory'
         }
       }
       // Why: any caller allowed this method can already run commands as this host's user, so no path is off limits.
@@ -184,8 +204,7 @@ export class RuntimeTerminalPathResolver {
         clientId
       })
     } catch (error) {
-      // Only a passive check outside the workspace treats denied access as an unavailable link.
-      if (isENOENT(error) || (statOnly && ownedRelativePath === null && isPermissionError(error))) {
+      if (isENOENT(error) || (checkLocalReadability && isPermissionError(error))) {
         return {
           ...empty,
           worktree: ownedWorktree.id,

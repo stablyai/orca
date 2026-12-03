@@ -1,8 +1,9 @@
 import type * as FsPromises from 'node:fs/promises'
-import { chmod, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
 import * as integrity from './artifacts/artifact-integrity'
 import { RuntimeTerminalArtifacts } from './artifacts/terminal-artifacts'
 import { RuntimeTerminalPathResolver } from './terminal-path-resolver'
@@ -12,11 +13,23 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...fs, stat: vi.fn(fs.stat) }
 })
 
-function resolverForWorkspace(workspacePath: string): RuntimeTerminalPathResolver {
+function resolverForWorkspace(
+  workspacePath: string,
+  siblingPath?: string
+): RuntimeTerminalPathResolver {
   const target = { worktree: { id: 'wt', path: workspacePath }, executionHostId: 'local' }
   const host = {
-    requireStore: vi.fn(),
-    resolveRuntimeFileTarget: vi.fn().mockResolvedValue(target)
+    requireStore: vi.fn().mockReturnValue({
+      getSettings: () => ({}),
+      getRepos: () => (siblingPath ? [{ id: 'sibling', path: siblingPath }] : [])
+    }),
+    resolveRuntimeFileTarget: vi.fn().mockResolvedValue(target),
+    resolveKnownWorkspaceFileTarget: vi.fn().mockImplementation(async (file: string) => {
+      const relativePath = siblingPath ? relativePathInsideRoot(siblingPath, file) : null
+      return relativePath === null
+        ? null
+        : { worktree: { id: 'sibling', path: siblingPath }, executionHostId: 'local', relativePath }
+    })
   }
   return new RuntimeTerminalPathResolver(host, new RuntimeTerminalArtifacts(host))
 }
@@ -71,6 +84,41 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       await expect(resolve(false)).resolves.toMatchObject({
         openTarget: { kind: 'absolute-file', grantId: expect.any(String) }
       })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'checks read access on a sibling workspace file while keeping its directory link',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-terminal-stat-'))
+    const workspace = join(root, 'workspace')
+    const sibling = join(root, 'sibling')
+    const file = join(sibling, 'notes.txt')
+    const resolver = resolverForWorkspace(workspace, sibling)
+    const check = (path: string) =>
+      resolver.resolveTerminalPath('wt', path, null, 'client', null, true, null, true)
+    try {
+      await mkdir(workspace)
+      await mkdir(sibling)
+      await writeFile(file, 'example', { mode: 0o000 })
+      await expect(check(file)).resolves.toMatchObject({ worktree: 'sibling', exists: false })
+      await expect(check(sibling)).resolves.toMatchObject({
+        worktree: 'sibling',
+        relativePath: '',
+        exists: true,
+        isDirectory: true
+      })
+      await chmod(file, 0o600)
+      const readable = await check(file)
+      expect(readable).toMatchObject({
+        worktree: 'sibling',
+        relativePath: 'notes.txt',
+        exists: true
+      })
+      expect(readable.openTarget).toBeUndefined()
     } finally {
       await rm(root, { recursive: true, force: true })
     }
