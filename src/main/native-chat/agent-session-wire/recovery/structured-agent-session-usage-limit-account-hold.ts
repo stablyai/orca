@@ -1,3 +1,4 @@
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
@@ -22,6 +23,7 @@ import {
 import { isAccountHoldSchedulable } from './structured-agent-session-usage-limit-account-schedule'
 import {
   UsageLimitSavedAccountResets,
+  type BlockedSavedAccount,
   type UsageLimitSavedAccountMove
 } from './structured-agent-session-usage-limit-saved-accounts'
 import {
@@ -93,7 +95,8 @@ export class UsageLimitAccountHolds {
     let scope: UsageLimitAccountScope | undefined,
       movedTo: AgentSessionAccountHome | null = null,
       savedMove: UsageLimitSavedAccountMove | null = null,
-      relaunchedOn: AgentSessionAccountHome | null = null
+      relaunchedOn: AgentSessionAccountHome | null = null,
+      blockedSavedAccount: BlockedSavedAccount | null = null
     const normalizedHitAccountId =
       record && hit.accountId !== undefined
         ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
@@ -106,44 +109,37 @@ export class UsageLimitAccountHolds {
       if (record && record.location.wslDistro === null) {
         // Off WSL a launch home follows only the provider's selection, never the chat.
         const target = JSON.stringify([binding.witness, record.provider])
-        let launch = this.launchHomes.get(target)
-        if (!launch) {
-          launch = (async () => (await host.launchAccountHome?.(record)) ?? null)()
-          this.launchHomes.set(target, launch)
-        }
+        const launch =
+          this.launchHomes.get(target) ??
+          (async () => (await host.launchAccountHome?.(record)) ?? null)()
+        this.launchHomes.set(target, launch)
         let home = (await launch) ?? record.accountHome
-        movedTo = hit.home && !sameAccountHome(home, hit.home) ? home : null
-        // In the same home, the selected account or sign-in method may differ from the cut's.
         const hitAccount =
           normalizedHitAccountId ??
           (hit.relaunched
             ? undefined
             : auto?.legacyHitAccountId?.(record, hit.home ?? record.accountHome))
-        savedMove =
-          !movedTo && (hit.home || hitAccount !== undefined)
-            ? this.savedAccounts.move(
-                record.provider,
-                hitAccount,
-                auto?.launchAccountId?.(record),
-                now
-              )
-            : null
-        movedTo = savedMove ? home : movedTo
-        // The agent that hit the limit keeps its account while its work is open: no send replaces it.
-        if (movedTo && (await this.cutAgentHasOpenWork(id, limited.fence))) {
-          home = hit.home ?? home
-          movedTo = null
-          savedMove = null
-        }
+        ;({
+          home,
+          movedTo,
+          savedMove,
+          blocked: blockedSavedAccount
+        } = await this.savedAccounts.resolveHostMove({
+          provider: record.provider,
+          home,
+          hitHome: hit.home,
+          movedHome: hit.home && !sameAccountHome(home, hit.home) ? home : null,
+          hitAccount,
+          selectedAccount: auto?.launchAccountId?.(record),
+          now,
+          hasOpenWork: () => this.cutAgentHasOpenWork(id, limited.fence)
+        }))
         relaunchedOn = hit.relaunched ? home : null
         const path = agentSessionAccountHomePath(home)
         if (read && home && path) {
           const key = JSON.stringify([binding.witness, record.provider, path])
-          let reading = this.readings.get(key)
-          if (!reading) {
-            reading = read(record.provider, home)
-            this.readings.set(key, reading)
-          }
+          const reading = this.readings.get(key) ?? read(record.provider, home)
+          this.readings.set(key, reading)
           scope = await reading
         }
       }
@@ -169,6 +165,7 @@ export class UsageLimitAccountHolds {
           ? (auto?.accountLabel?.(record.provider, savedMove.account) ?? '')
           : undefined
     )
+    this.savedAccounts.noteBlocked(id, hit.cut, blockedSavedAccount)
     this.relaunched.note(id, hit.cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)
   }
 
@@ -214,19 +211,26 @@ export class UsageLimitAccountHolds {
         }
       }
     }
+    this.savedAccounts.retain(shown)
     this.relaunched.retain(shown)
   }
 
   clear(): void {
-    this.holds.clear()
-    this.scopes.clear()
-    this.bindings.clear()
-    this.providers.clear()
-    this.movedSince.clear()
+    for (const cache of [this.holds, this.scopes, this.bindings, this.providers, this.movedSince]) {
+      cache.clear()
+    }
     this.savedAccounts.clear()
     this.relaunched.clear()
     this.beginPass()
   }
+
+  blockedSavedAccount = (
+    id: string,
+    cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'turnEndedAt'> & SwitchReset
+  ): BlockedSavedAccount | null => this.savedAccounts.blocked(id, switchFreeIdentity(cut))
+
+  limitedAccountIds = (provider: AgentSessionRecord['provider'], now: number): Set<string> =>
+    this.savedAccounts.limitedAccountIds(provider, now)
 
   withSwitchReset<T extends NativeChatUsageLimitCut>(id: string, cut: T): T & SwitchReset {
     return accountSwitchReset(id, cut, this.movedSince, this.relaunched)

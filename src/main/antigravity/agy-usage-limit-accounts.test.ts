@@ -17,7 +17,8 @@ import {
   ANTIGRAVITY_AUTH_ACCOUNT_IDS,
   agyUsageLimitAccounts,
   antigravityBillingAccountId,
-  antigravityBillingAccountLabel
+  antigravityBillingAccountLabel,
+  savedAntigravityAccountIdFromBillingId
 } from './agy-usage-limit-accounts'
 import { notifyAntigravityChatAuthChanged } from './antigravity-chat-route'
 import { antigravityHostAccountHome } from './antigravity-host-acp'
@@ -321,4 +322,13 @@ it('reports direct agy login changes to saved-account readers when no saved acco
   )
 
   stop()
+})
+
+it('extracts saved account IDs from personal and business billing IDs and ignores non-saved auth IDs', () => {
+  expect(savedAntigravityAccountIdFromBillingId('acct-1')).toBe('acct-1')
+  expect(savedAntigravityAccountIdFromBillingId('auth:oauth-business:acct-2')).toBe('acct-2')
+  expect(savedAntigravityAccountIdFromBillingId('auth:oauth-business:')).toBeNull()
+  expect(savedAntigravityAccountIdFromBillingId('auth:oauth-personal')).toBeNull()
+  expect(savedAntigravityAccountIdFromBillingId('auth:gemini-api-key')).toBeNull()
+  expect(savedAntigravityAccountIdFromBillingId('')).toBeNull()
 })

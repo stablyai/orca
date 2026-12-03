@@ -1,5 +1,11 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+
+type AntigravityAccountSelectRuntime = Pick<
+  OrcaRuntimeService,
+  'requireStore' | 'getUsageRateLimits' | 'onAntigravityAccountSwitched'
+> &
+  Partial<Pick<OrcaRuntimeService, 'answerAntigravityAsk'>>
 import type { AntigravityAccountSelectParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import type { AntigravityAccountSelectResult } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
@@ -20,8 +26,10 @@ export async function selectAntigravityAccount(
     runningSessions,
     answersAsk
   }: z.infer<typeof AntigravityAccountSelectParams>,
-  runtime: OrcaRuntimeService
+  runtime: AntigravityAccountSelectRuntime,
+  options?: { includeChatBackend?: boolean }
 ): Promise<AntigravityAccountSelectResult> {
+  const includeChatBackend = options?.includeChatBackend !== false
   const service = await getAntigravityAccountService(target)
   if (answersAsk) {
     return answerAntigravityTerminalsAsk(runtime, target, accountId, service)
@@ -67,7 +75,7 @@ export async function selectAntigravityAccount(
   }
   // Chats and terminals here run only on the host's agy; a WSL distro's run their own.
   if (target.runtime !== 'host' || switched.previous === undefined) {
-    return withAntigravityChatBackend(runtime, target, state)
+    return includeChatBackend ? withAntigravityChatBackend(runtime, target, state) : state
   }
   // What chats listed belongs to the previous account; bump sign-in revision so open chats refresh.
   forgetAgyLogin(runtime)
@@ -82,5 +90,8 @@ export async function selectAntigravityAccount(
     ...(movesRunningSessions ? { movesRunningSessions } : {}),
     ...(runningSessions ? { runningSessions } : {})
   })
-  return { ...(await withAntigravityChatBackend(runtime, target, state)), ...terminals }
+  return {
+    ...(includeChatBackend ? await withAntigravityChatBackend(runtime, target, state) : state),
+    ...terminals
+  }
 }

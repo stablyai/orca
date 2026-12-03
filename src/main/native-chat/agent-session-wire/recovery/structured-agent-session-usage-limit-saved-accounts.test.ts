@@ -249,3 +249,137 @@ it('wires real agyUsageLimitAccounts through StructuredAgentSessionUsageLimitCon
     controller.dispose()
   }
 })
+
+it('auto-switches a blocked saved Antigravity account and frees the chat on the follow-up pass', async () => {
+  let selected = 'work'
+  let now = SWITCHED
+  let openWork = false
+  const record = {
+    ...chat(3, 'work'),
+    location: { executionHostId: 'host-1', workspaceId: 'ws-1', wslDistro: null }
+  }
+  const currentCut = { ...cut('turn-1', 3, RESETS), chain: 0 }
+  const autoSwitchAccount = vi.fn(
+    async ({
+      provider,
+      limitedAccountId,
+      knownLimitedAccountIds
+    }: {
+      provider: string
+      limitedAccountId: string
+      knownLimitedAccountIds: ReadonlySet<string>
+    }) => {
+      if (provider !== 'antigravity' || limitedAccountId !== 'work') {
+        return false
+      }
+      expect(knownLimitedAccountIds.has('work')).toBe(true)
+      selected = 'personal'
+      return true
+    }
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: controller tests supply only the host deps exercised by auto-switch
+  const deps = {
+    host: {
+      store: {
+        hostId: 'host-1',
+        getRecord: (id: string) => (id === 'chat-ag' ? record : null),
+        listVisibleSessionIds: () => ['chat-ag'],
+        listBackgroundSessionIds: () => [],
+        isSessionTabVisible: (id: string) => id === 'chat-ag',
+        isSessionInBackground: () => false
+      },
+      logger: { warn: vi.fn() },
+      launchAccountHome: async () => null,
+      usageLimitAutoContinue: {
+        isEnabled: () => true,
+        subscribe: () => () => {},
+        isWorkspaceAsleep: () => false,
+        accountWitness: () => selected,
+        launchAccountId: () => selected,
+        accountLabel: (_provider: string, id: string) => `${id}@example.com`,
+        autoSwitchAccount
+      }
+    },
+    sessions: new Map([['chat-ag', {}]]),
+    readLoadedCut: async (id: string) => (id === 'chat-ag' ? currentCut : null),
+    readSavedCut: async () => null,
+    agentHasOpenWork: async () => openWork,
+    serialize: async <T>(_id: string, task: () => Promise<T>) => task(),
+    send: vi.fn(),
+    publish: vi.fn(),
+    now: () => now
+  } as unknown as UsageLimitContinueDeps
+
+  const controller = new StructuredAgentSessionUsageLimitContinue(deps)
+  controller.start()
+  try {
+    // Open work on the cut agent blocks auto-switch.
+    openWork = true
+    await controller.tick()
+    expect(autoSwitchAccount).not.toHaveBeenCalled()
+
+    // Once open work clears, tick auto-switches and schedules a follow-up pass that frees the chat.
+    openWork = false
+    await controller.tick()
+    await vi.waitFor(() =>
+      expect(controller.readState('chat-ag', currentCut)?.continueAt).toBe(SWITCHED)
+    )
+    expect(autoSwitchAccount).toHaveBeenCalledTimes(1)
+    expect(selected).toBe('personal')
+  } finally {
+    controller.dispose()
+  }
+})
+
+it('does not invoke autoSwitchAccount if disposed while publishing schedules', async () => {
+  const selected = 'work'
+  const record = {
+    ...chat(3, 'work'),
+    location: { executionHostId: 'host-1', workspaceId: 'ws-1', wslDistro: null }
+  }
+  const currentCut = { ...cut('turn-1', 3, RESETS), chain: 0 }
+  const autoSwitchAccount = vi.fn(async () => true)
+  let controller: StructuredAgentSessionUsageLimitContinue | null = null
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: controller tests supply only the host deps exercised by disposal during auto-switch
+  const deps = {
+    host: {
+      store: {
+        hostId: 'host-1',
+        getRecord: (id: string) => (id === 'chat-ag' ? record : null),
+        listVisibleSessionIds: () => ['chat-ag'],
+        listBackgroundSessionIds: () => [],
+        isSessionTabVisible: (id: string) => id === 'chat-ag',
+        isSessionInBackground: () => false
+      },
+      logger: { warn: vi.fn() },
+      launchAccountHome: async () => null,
+      usageLimitAutoContinue: {
+        isEnabled: () => true,
+        subscribe: () => () => {},
+        isWorkspaceAsleep: () => false,
+        accountWitness: () => selected,
+        launchAccountId: () => selected,
+        accountLabel: (_provider: string, id: string) => `${id}@example.com`,
+        autoSwitchAccount
+      }
+    },
+    sessions: new Map([['chat-ag', {}]]),
+    readLoadedCut: async (id: string) => (id === 'chat-ag' ? currentCut : null),
+    readSavedCut: async () => null,
+    serialize: async <T>(_id: string, task: () => Promise<T>) => task(),
+    send: vi.fn(),
+    publish: () => {
+      controller?.dispose()
+    },
+    now: () => SWITCHED
+  } as unknown as UsageLimitContinueDeps
+
+  controller = new StructuredAgentSessionUsageLimitContinue(deps)
+  controller.start()
+  try {
+    await controller.tick()
+    expect(autoSwitchAccount).not.toHaveBeenCalled()
+  } finally {
+    controller.dispose()
+  }
+})

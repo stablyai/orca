@@ -28,8 +28,10 @@ import { retireAgySharedServers } from '../../../../antigravity/agy-direct-login
 const CHAT_BACKEND_WAIT_MS = 1_500
 const LAUNCH_HOME_WAIT_MS = 1_000
 
+type AntigravityStoreRuntime = Pick<OrcaRuntimeService, 'requireStore'>
+
 /** The agy new chats on this host would run, found where launches look; bare when absent. */
-async function hostAgyInput(runtime: OrcaRuntimeService) {
+async function hostAgyInput(runtime: AntigravityStoreRuntime) {
   const settings = runtime.requireStore().getSettings()
   const env = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
   // Someone is looking (a chat or Settings), so agy may be started once to answer.
@@ -40,7 +42,7 @@ async function hostAgyInput(runtime: OrcaRuntimeService) {
 
 /** Where new chats on this host run, and agy's own sign-in for those on its home. */
 async function hostChatRoute(
-  runtime: OrcaRuntimeService,
+  runtime: AntigravityStoreRuntime,
   input?: Awaited<ReturnType<typeof hostAgyInput>>
 ) {
   const settings = runtime.requireStore().getSettings()
@@ -64,7 +66,9 @@ export function readAgySignInInBackground(runtime: OrcaRuntimeService): void {
 /** The HOME new host agy chats launch with, when it shares the login an account switch changes;
  *  a login shell or the agent's settings can set one other than Orca's own. Unknown after
  *  LAUNCH_HOME_WAIT_MS, or when unreadable. */
-export function sharedAgyLaunchHome(runtime: OrcaRuntimeService): Promise<string | undefined> {
+export function sharedAgyLaunchHome(
+  runtime: Pick<OrcaRuntimeService, 'requireStore'>
+): Promise<string | undefined> {
   const read = async (): Promise<string | undefined> => {
     // agy's login is in the system keyring, which every HOME shares, unless it keeps a file per HOME.
     if (process.platform === 'win32' || (await antigravityUsesFileStoreAsync(process.env))) {
@@ -83,7 +87,7 @@ export function sharedAgyLaunchHome(runtime: OrcaRuntimeService): Promise<string
 }
 
 /** agy in the terminal and on agy's own home starts with the shell's AGY_ADC_AUTH. */
-async function agyLaunchUsesAdc(runtime: OrcaRuntimeService): Promise<boolean> {
+async function agyLaunchUsesAdc(runtime: AntigravityStoreRuntime): Promise<boolean> {
   const settings = runtime.requireStore().getSettings()
   return envSelectsAgyAdcAuth(
     await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
@@ -92,7 +96,7 @@ async function agyLaunchUsesAdc(runtime: OrcaRuntimeService): Promise<boolean> {
 
 /** Adds whether new chats on this host run on agy, and so on the account these rows switch. */
 export async function withAntigravityChatBackend(
-  runtime: OrcaRuntimeService,
+  runtime: Pick<OrcaRuntimeService, 'requireStore'>,
   target: AntigravityAccountTarget,
   state: AntigravityAccountState
 ): Promise<AntigravityAccountState> {

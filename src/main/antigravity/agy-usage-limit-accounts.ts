@@ -119,6 +119,21 @@ export function antigravityBillingAccountId(
   )
 }
 
+/** Extracts the saved Antigravity account ID from a billing ID, or null for non-saved auth methods. */
+export function savedAntigravityAccountIdFromBillingId(accountId: string): string | null {
+  if (!accountId) {
+    return null
+  }
+  if (accountId.startsWith(BUSINESS_PREFIX)) {
+    const id = accountId.slice(BUSINESS_PREFIX.length)
+    return id.length > 0 ? id : null
+  }
+  if (accountId.startsWith('auth:')) {
+    return null
+  }
+  return accountId
+}
+
 /** Label for a billing/auth identity when a chat moves onto an account still out of quota. */
 export function antigravityBillingAccountLabel(accountId: string): string | undefined {
   if (accountId === ANTIGRAVITY_AUTH_ACCOUNT_IDS.geminiApiKey) {

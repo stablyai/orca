@@ -5,6 +5,11 @@ import {
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import {
+  recordBlockedSavedAccountTarget,
+  runUsageLimitAutoSwitches,
+  type BlockedSavedAccountTargets
+} from './structured-agent-session-usage-limit-auto-switch'
 import { UsageLimitProviderTracker } from './structured-agent-session-usage-limit-providers'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
@@ -225,6 +230,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       await this.cold.readUnread(visible)
       this.holds.beginPass(this.deps.now())
       const due: { id: string; cut: Cut; at: number }[] = []
+      const autoSwitchTargets: BlockedSavedAccountTargets = new Map()
       for (const id of visible) {
         if (!this.deps.sessions.has(id) && !this.cold.has(id)) {
           continue
@@ -255,15 +261,40 @@ export class StructuredAgentSessionUsageLimitContinue {
         }
         this.holds.askForRelaunchRoom(id, cut, this.deps.now())
         if (!this.eligible(id, cut)) {
+          recordBlockedSavedAccountTarget(
+            autoSwitchTargets,
+            this.holds.blockedSavedAccount(id, cut)
+          )
           continue
         }
         const retryAt = attempt ? attempt.at + 60_000 * 2 ** Math.max(0, attempt.count - 1) : 0
-        if (this.holds.ready(id, cut, this.deps.now(), retryAt)) {
+        const now = this.deps.now()
+        if (this.holds.ready(id, cut, now, retryAt)) {
           due.push({ id, cut, at: attempt?.at ?? 0 })
+        } else {
+          const verdict = this.holds.verdict(id, cut, now)
+          if (verdict.unknownReset || verdict.resetsAt > now) {
+            recordBlockedSavedAccountTarget(
+              autoSwitchTargets,
+              this.holds.blockedSavedAccount(id, cut)
+            )
+          }
         }
       }
       // Publish after attribution so account or auth-method moves update loaded chats in the same tick.
       await this.publishScheduled()
+      if (!this.disposed) {
+        const switched = await runUsageLimitAutoSwitches({
+          targets: autoSwitchTargets,
+          holds: this.holds,
+          autoSwitchAccount: this.deps.host.usageLimitAutoContinue?.autoSwitchAccount,
+          logger: this.deps.host.logger,
+          now: this.deps.now()
+        })
+        if (switched && !this.disposed) {
+          this.tickAgain = true
+        }
+      }
       due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
       // One at a time, since a cold send can start an agent process; the rest stay due for later
       // passes, so a reset that frees many chats does not start their agents all at once.

@@ -9,13 +9,16 @@ import { withAntigravityChatBackend } from './antigravity-chat-backend'
 /** Answers the Ask a switch to `accountId` left on the host's agy terminals. It selects nothing, so
  *  it can never undo a later switch. */
 export async function answerAntigravityTerminalsAsk(
-  runtime: OrcaRuntimeService,
+  runtime: Pick<OrcaRuntimeService, 'requireStore'> &
+    Partial<Pick<OrcaRuntimeService, 'answerAntigravityAsk'>>,
   target: AntigravityAccountTarget,
   accountId: string,
   service: Awaited<ReturnType<typeof getAntigravityAccountService>>
 ): Promise<AntigravityAccountSelectResult> {
   const moved =
-    target.runtime === 'host' ? await runtime.answerAntigravityAsk(accountId) : undefined
+    target.runtime === 'host' && runtime.answerAntigravityAsk
+      ? await runtime.answerAntigravityAsk(accountId)
+      : undefined
   return {
     ...(await withAntigravityChatBackend(runtime, target, await service.listAccounts())),
     ...(moved ? { runningSessions: moved } : {})
