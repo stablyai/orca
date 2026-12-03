@@ -51,7 +51,7 @@ it('folds recipient and threading lists without changing whitespace or header bo
   const message = buildMimeMessage({
     ...draft,
     to: recipients,
-    cc: ['"A long display name with two  spaces and a \\ slash" <cc@example.com>'],
+    cc: ['"A long display name with two  spaces and a \\\\ slash" <cc@example.com>'],
     bcc: ['hidden@example.com'],
     subject: 'Status\r\nBcc: injected@example.com',
     inReplyTo: '<parent@example.com>',
