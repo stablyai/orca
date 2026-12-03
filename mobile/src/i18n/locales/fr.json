@@ -3519,6 +3519,7 @@
       "unconfirmed": "Impossible de confirmer l'envoi. Le message n'a pas été renvoyé.",
       "claudeAccountFolderMissing": "Le dossier du compte Claude sélectionné est introuvable. Reconnectez-vous à ce compte ou choisissez-en un autre.",
       "claudeAccountSetupFailed": "Le compte Claude sélectionné n'a pas pu être configuré. Réessayez ou choisissez un autre compte.",
+      "claudeBackgroundSessionOwned": "Claude traite déjà cette conversation dans une session en arrière-plan. Pour continuer ici, retrouvez cette session avec `claude agents`, puis arrêtez-la. Cela interrompra le travail de Claude.",
       "claudeEffortInvalid": "Le niveau d'effort de Claude est invalide ; choisissez low, medium, high, xhigh ou max, puis renvoyez le message.",
       "claudeManagedNotSignedIn": "Ce compte Claude n’est pas connecté. Reconnectez-vous dans les paramètres des Comptes Claude.",
       "claudeSystemNotSignedIn": "Claude n’est pas connecté. Exécutez `{{loginCommand}}`, ou choisissez un compte dans les paramètres des Comptes Claude.",

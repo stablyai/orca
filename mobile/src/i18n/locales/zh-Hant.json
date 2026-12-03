@@ -3392,6 +3392,7 @@
       "unconfirmed": "無法確認此訊息是否已傳送，且尚未重新傳送。",
       "claudeAccountFolderMissing": "所選 Claude 帳戶的資料夾不存在。請重新登入該帳戶或選擇其他帳戶。",
       "claudeAccountSetupFailed": "無法設定所選 Claude 帳戶。請重試或選擇其他帳戶。",
+      "claudeBackgroundSessionOwned": "Claude 已在背景工作階段中處理這段對話。若要在這裡繼續，請先用 `claude agents` 找到該工作階段，再停止它。這會中斷 Claude 正在進行的工作。",
       "claudeEffortInvalid": "Claude 的推理強度無效；請選擇 low、medium、high、xhigh 或 max，然後重新傳送。",
       "claudeManagedNotSignedIn": "此 Claude 帳戶尚未登入。請在 Claude 帳戶設定中重新登入。",
       "claudeSystemNotSignedIn": "Claude 尚未登入。請執行 `{{loginCommand}}`，或在 Claude 帳戶設定中選擇帳戶。",

@@ -20572,6 +20572,7 @@
         "theAgent": "에이전트",
         "providerStartFailed": "{{agent}}이(가) 시작을 마치기 전에 중지되었습니다.",
         "savedConversationMissing": "{{agent}}에서 이 채팅의 저장된 대화를 찾을 수 없습니다.",
+        "claudeBackgroundSessionOwned": "Claude가 백그라운드 세션에서 이미 이 대화를 진행 중입니다. 여기서 계속하려면 `claude agents`로 해당 세션을 찾아 중지하세요. 세션을 중지하면 Claude의 작업이 중단됩니다.",
         "runCommandAgain": "/{{command}}을(를) 다시 실행하세요.",
         "sendToTryAgain": "다시 시도하려면 메시지를 보내세요.",
         "sendAgainToTryOnceMore": "메시지를 다시 보내 한 번 더 시도하세요.",

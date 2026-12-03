@@ -21330,6 +21330,7 @@
         "theAgent": "Der Agent",
         "providerStartFailed": "{{agent}} wurde beendet, bevor der Start abgeschlossen war.",
         "savedConversationMissing": "{{agent}} konnte den gespeicherten Verlauf dieses Chats nicht finden.",
+        "claudeBackgroundSessionOwned": "Claude arbeitet bereits in einer Hintergrundsitzung an dieser Unterhaltung. Um hier fortzufahren, die Sitzung mit `claude agents` suchen und anschließend beenden. Dadurch wird die laufende Arbeit von Claude unterbrochen.",
         "runCommandAgain": "/{{command}} erneut ausführen.",
         "sendToTryAgain": "Die Nachricht senden, um es erneut zu versuchen.",
         "sendAgainToTryOnceMore": "Die Nachricht erneut senden, um es noch einmal zu versuchen.",

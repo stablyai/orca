@@ -20254,6 +20254,7 @@
         "theAgent": "智能体",
         "providerStartFailed": "{{agent}} 在完成启动前已停止",
         "savedConversationMissing": "{{agent}} 找不到此聊天已保存的对话",
+        "claudeBackgroundSessionOwned": "Claude 已在后台会话中处理此对话。若要在这里继续，请用 `claude agents` 找到该会话，然后将其停止。这会中断 Claude 正在进行的工作",
         "runCommandAgain": "请重新运行 /{{command}}",
         "sendToTryAgain": "请发送你的消息以重试",
         "sendAgainToTryOnceMore": "请重新发送你的消息，再试一次",

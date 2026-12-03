@@ -21140,6 +21140,7 @@
         "theAgent": "L'agent",
         "providerStartFailed": "{{agent}} s'est arrêté avant d'avoir fini de démarrer.",
         "savedConversationMissing": "{{agent}} n’a pas trouvé la conversation enregistrée de ce chat.",
+        "claudeBackgroundSessionOwned": "Claude traite déjà cette conversation dans une session en arrière-plan. Pour continuer ici, retrouvez cette session avec `claude agents`, puis arrêtez-la. Cela interrompra le travail de Claude.",
         "runCommandAgain": "Relancez /{{command}}.",
         "sendToTryAgain": "Envoyez votre message pour réessayer.",
         "sendAgainToTryOnceMore": "Renvoyez votre message pour réessayer.",

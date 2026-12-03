@@ -21966,6 +21966,7 @@
         "theAgent": "Агент",
         "providerStartFailed": "{{agent}} остановился до завершения запуска.",
         "savedConversationMissing": "{{agent}} не удалось найти сохранённую беседу этого чата.",
+        "claudeBackgroundSessionOwned": "Claude уже ведёт эту беседу в фоновой сессии. Чтобы продолжить здесь, найдите эту сессию с помощью `claude agents` и остановите её. Это прервёт работу Claude.",
         "runCommandAgain": "Выполните /{{command}} снова.",
         "sendToTryAgain": "Отправьте сообщение, чтобы повторить попытку.",
         "sendAgainToTryOnceMore": "Отправьте сообщение снова, чтобы повторить попытку.",

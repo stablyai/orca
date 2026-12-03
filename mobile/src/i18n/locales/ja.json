@@ -3392,6 +3392,7 @@
       "unconfirmed": "送信されたかどうかを確認できませんでした。再送信はしていません。",
       "claudeAccountFolderMissing": "選択した Claude アカウントのフォルダーが見つかりません。もう一度サインインするか、別のアカウントを選択してください。",
       "claudeAccountSetupFailed": "選択した Claude アカウントを設定できませんでした。もう一度試すか、別のアカウントを選択してください。",
+      "claudeBackgroundSessionOwned": "Claude はすでにバックグラウンドセッションでこの会話を進めています。ここで続けるには、`claude agents` でそのセッションを見つけて停止してください。停止すると、Claude の作業が中断されます。",
       "claudeEffortInvalid": "Claude の推論レベルが無効です。low、medium、high、xhigh、max のいずれかを選択して、もう一度送信してください。",
       "claudeManagedNotSignedIn": "この Claude アカウントにサインインしていません。設定の Claude アカウントで再度サインインしてください。",
       "claudeSystemNotSignedIn": "Claude にサインインしていません。`{{loginCommand}}` を実行するか、Claude アカウント設定でアカウントを選択してください。",

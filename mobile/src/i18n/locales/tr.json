@@ -3390,6 +3390,7 @@
       "chooseClaudeAccountThenSend": "Claude Hesapları ayarlarında bir hesap seçin veya ekleyin, ardından mesajınızı yeniden gönderin.",
       "claudeAccountFolderMissing": "Seçilen Claude hesabının klasörü bulunamıyor. O hesapta yeniden oturum açın veya başka bir hesap seçin.",
       "claudeAccountSetupFailed": "Seçilen Claude hesabı ayarlanamadı. Yeniden deneyin veya başka bir hesap seçin.",
+      "claudeBackgroundSessionOwned": "Claude bu konuşmayı zaten bir arka plan oturumunda yürütüyor. Burada devam etmek için `claude agents` komutuyla bu oturumu bulun, ardından durdurun. Bu işlem Claude'un çalışmasını kesintiye uğratır.",
       "claudeEffortInvalid": "Claude'un çaba düzeyi geçersiz; low, medium, high, xhigh veya max seçip yeniden gönderin.",
       "claudeManagedNotSignedIn": "Bu Claude hesabında oturum açık değil. Claude Hesapları ayarlarından yeniden oturum açın.",
       "claudeSystemNotSignedIn": "Claude oturumu açık değil. `{{loginCommand}}` komutunu çalıştırın veya Claude Hesapları ayarlarından bir hesap seçin.",

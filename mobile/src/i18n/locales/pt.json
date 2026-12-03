@@ -3517,6 +3517,7 @@
       "chooseClaudeAccountThenSend": "Escolha ou adicione uma nas configurações de Contas do Claude e envie sua mensagem novamente.",
       "claudeAccountFolderMissing": "A pasta da conta do Claude selecionada não foi encontrada. Entre na conta novamente ou escolha outra conta.",
       "claudeAccountSetupFailed": "Não foi possível configurar a conta do Claude selecionada. Tente novamente ou escolha outra conta.",
+      "claudeBackgroundSessionOwned": "O Claude já está trabalhando nesta conversa em uma sessão em segundo plano. Para continuar aqui, encontre essa sessão com `claude agents` e encerre-a. Isso interromperá o trabalho do Claude.",
       "claudeEffortInvalid": "O nível de esforço do Claude é inválido; selecione low, medium, high, xhigh ou max e envie novamente.",
       "claudeManagedNotSignedIn": "Esta conta do Claude não está conectada. Entre novamente nas configurações de Contas do Claude.",
       "claudeSystemNotSignedIn": "O Claude não está conectado à conta. Execute `{{loginCommand}}` ou escolha uma conta nas configurações de Contas do Claude.",

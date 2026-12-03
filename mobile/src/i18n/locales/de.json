@@ -3404,6 +3404,7 @@
       "unconfirmed": "Es konnte nicht bestätigt werden, ob dies gesendet wurde. Es wurde nicht erneut gesendet.",
       "claudeAccountFolderMissing": "Der Ordner des ausgewählten Claude-Kontos fehlt. Erneut bei diesem Konto anmelden oder ein anderes Konto auswählen.",
       "claudeAccountSetupFailed": "Das ausgewählte Claude-Konto konnte nicht eingerichtet werden. Erneut versuchen oder ein anderes Konto auswählen.",
+      "claudeBackgroundSessionOwned": "Claude arbeitet bereits in einer Hintergrundsitzung an dieser Unterhaltung. Um hier fortzufahren, die Sitzung mit `claude agents` suchen und anschließend beenden. Dadurch wird die laufende Arbeit von Claude unterbrochen.",
       "claudeEffortInvalid": "Der Denkaufwand für Claude ist ungültig; low, medium, high, xhigh oder max auswählen und erneut senden.",
       "claudeManagedNotSignedIn": "Dieses Claude-Konto ist nicht angemeldet. In den Einstellungen unter Claude-Konten erneut anmelden.",
       "claudeSystemNotSignedIn": "Claude ist nicht angemeldet. `{{loginCommand}}` ausführen oder in den Einstellungen unter Claude-Konten ein Konto auswählen.",

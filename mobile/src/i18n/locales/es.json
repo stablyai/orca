@@ -3510,6 +3510,7 @@
       "chooseClaudeAccountThenSend": "Elija o agregue una en la configuración de Cuentas de Claude y vuelva a enviar su mensaje.",
       "claudeAccountFolderMissing": "Falta la carpeta de la cuenta de Claude seleccionada. Vuelva a iniciar sesión en ella o elija otra cuenta.",
       "claudeAccountSetupFailed": "No se pudo configurar la cuenta de Claude seleccionada. Vuelva a intentarlo o elija otra cuenta.",
+      "claudeBackgroundSessionOwned": "Claude ya está trabajando en esta conversación en una sesión en segundo plano. Para continuar aquí, localice esa sesión con `claude agents` y deténgala. Al hacerlo, se interrumpirá el trabajo de Claude.",
       "claudeEffortInvalid": "El nivel de esfuerzo de Claude no es válido; elige low, medium, high, xhigh o max y vuelve a enviar el mensaje.",
       "claudeManagedNotSignedIn": "Esta cuenta de Claude no ha iniciado sesión. Vuelve a iniciar sesión en la configuración de Cuentas de Claude.",
       "claudeSystemNotSignedIn": "Claude no ha iniciado sesión. Ejecuta `{{loginCommand}}` o elige una cuenta en los ajustes de Cuentas de Claude.",
