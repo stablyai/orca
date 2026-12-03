@@ -111,6 +111,13 @@ export const ptySessionControlApi = {
     options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
   ): Promise<boolean> =>
     ipcRenderer.invoke('pty:writeAccepted', { id, data, inputKind, ...options }),
+  evaluateDraftHook: (
+    id: string,
+    data: string,
+    inputKind: TerminalInputKind,
+    enter: boolean
+  ): Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }> =>
+    ipcRenderer.invoke('pty:evaluateDraftHook', { id, data, inputKind, enter }),
   onWriteUnavailable: (callback: (payload: { id: string }) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: { id: string }): void =>
       callback(payload)

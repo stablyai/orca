@@ -26,6 +26,10 @@ import { ORCAD_RECOVERY_CHANGED_STATE_CODE } from '../../../shared/remote-runtim
 export type OrcadIncumbentRecoveryOptions = OrcadSlotOptions & {
   /** The operator accepted restoring the snapshot over state a launched build changed. */
   acceptChangedState?: boolean
+  /** A foreground supervisor starts the recovered slot itself. */
+  skipIncumbentLaunch?: boolean
+  /** The base tarball a first standalone cutover replaced; resolved only when an undo needs it. */
+  fallbackIncumbent?: () => Promise<OrcadSlotIdentity | null>
 }
 
 type OrcadIncumbentRecovery =
@@ -73,7 +77,7 @@ export async function recoverOrcadIncumbent(
       await restoreState(options, input.restoreState)
     }
   }
-  if (!input.incumbent) {
+  if (!input.incumbent || options.skipIncumbentLaunch) {
     return { outcome: 'restored', readiness: null }
   }
   return {

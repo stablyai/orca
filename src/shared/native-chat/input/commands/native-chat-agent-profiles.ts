@@ -139,7 +139,9 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   zcode: {
     skillPrefix: '/',
     skillSourceOwner: 'zcode'
-  }
+  },
+  // DSH ACP exposes no slash command protocol; prompts go directly to the model.
+  dsh: null
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets

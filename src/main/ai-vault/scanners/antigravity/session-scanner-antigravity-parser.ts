@@ -123,9 +123,11 @@ export function createAntigravitySessionResumeState(
 ): ResumableSessionParseState {
   const sessionId = antigravityConversationIdFromTranscriptPath(file.path) ?? ''
   // Transcripts lack cwd/model; enrich cwd conservatively from history rather than unstable binary stores.
+  // Transcript-derived titles come from the opening prompt; named titles come from conversation_metadata.json.
   return accumulatorFoldResumeState(
     createAccumulator({ agent: 'antigravity', file, sessionId, messages }),
-    consumeAntigravityRecordLine
+    consumeAntigravityRecordLine,
+    'fallback'
   )
 }
 

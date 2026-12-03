@@ -121,7 +121,8 @@ export async function createRuntime(
     getAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
     launchAgent?: TuiAgent | null
-    foregroundProcess?: string
+    foregroundProcess?: string | (() => Promise<string | null>)
+    size?: { cols: number; rows: number }
   } = {}
 ): Promise<MailboxNotificationHarness> {
   const runtime = new MailboxRuntime(
@@ -139,12 +140,18 @@ export async function createRuntime(
   )
   const write = vi.fn(() => true)
   const requestRepaint = vi.fn(async (_ptyId: string) => true)
+  const size = options.size
+  const foregroundProcess = options.foregroundProcess
   runtime.setOrchestrationDb(db)
   runtime.setPtyController({
     write,
     writeWithSettlement: settledWriteStub(write),
     kill: vi.fn(),
-    getForegroundProcess: async () => options.foregroundProcess ?? null,
+    getForegroundProcess:
+      typeof foregroundProcess === 'function'
+        ? foregroundProcess
+        : async () => foregroundProcess ?? null,
+    ...(size ? { getSize: () => size } : {}),
     requestRepaint
   })
   bindPaneFirst(runtime, { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID, ptyId: PTY_ID })

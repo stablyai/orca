@@ -4,7 +4,7 @@ import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { isPwshAvailableAsync } from '../../../pty/shell-startup/pwsh'
+import { findWindowsPwshAsync } from '../../../providers/shell-launch/windows/powershell-launch-async'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import type { LocalPtyProviderOptions } from '../../../providers/local-pty/local-pty-provider-types'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -155,7 +155,7 @@ export function configureLocalPtyProvider(args: {
     getDefaultShell: () => getSettings?.()?.terminalDefaultShell,
     getWindowsPowerShellImplementation: () =>
       getSettings ? (getSettings()?.terminalWindowsPowerShellImplementation ?? 'auto') : undefined,
-    pwshAvailable: () => isPwshAvailableAsync(),
+    findPwsh: () => findWindowsPwshAsync(),
     // Daemon-off launches build their env here: the same user-act rule as the daemon path.
     buildSpawnEnv: (id, baseEnv, ctx) =>
       runAsWslLaunchUserAct(

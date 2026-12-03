@@ -42,6 +42,13 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         ) {
           delete sanitizedUpdates.worktreeVisibilityDefaults
         }
+        // Why: a host older than v2 can't store it and keeps drawing v1, so the choice can't stick.
+        if (
+          runtimeEnvironment &&
+          runtimeEnvironment.id !== webRuntimeState.worktreeCardV2RuntimeEnvironmentId
+        ) {
+          delete sanitizedUpdates.experimentalWorktreeCardV2
+        }
         if ('worktreeVisibilityDefaults' in sanitizedUpdates) {
           sanitizedUpdates.worktreeVisibilityDefaults = {
             ...settingsForActiveVisibilityOwner(getStoredSettings()).worktreeVisibilityDefaults,
