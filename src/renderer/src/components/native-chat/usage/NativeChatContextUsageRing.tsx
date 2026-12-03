@@ -100,10 +100,11 @@ export function NativeChatContextUsageRing({
 }): React.JSX.Element {
   const t = useTranslate()
   const { filled, critical, used, window } = contextUsageRingReadout(usage)
+  const percent = String(usage.percentage)
   const label = t(
     'components.native-chat.contextUsage.label',
     'Context {{used}} of {{window}} tokens, {{percent}}% used',
-    { used, window, percent: String(usage.percentage) }
+    { used, window, percent }
   )
   const { open, setOpen, setOpenAfterHover } = useContextCardOpen()
   const rows = keyContextUsageRows(usage.rows)
@@ -191,7 +192,11 @@ export function NativeChatContextUsageRing({
                 {t('components.native-chat.contextUsage.title', 'Context')}
               </span>
               <span className="tabular-nums text-muted-foreground">
-                {used}/{window}
+                {t(
+                  'components.native-chat.contextUsage.total',
+                  '{{used}}/{{window}} ({{percent}}%)',
+                  { used, window, percent }
+                )}
               </span>
             </div>
             <Progress value={filled} aria-label={label} className="mt-2 h-1.5" />
