@@ -381,6 +381,19 @@ describe('pi-family subagent transcript resolution and decoding', () => {
       waking: null
     })
 
+    const piRunChild = join(ompSessionsDir, parentStem, 'FixP4', 'run-1', 'session.jsonl')
+    expect(openNativeChatTranscript(encodedId, piRunChild, false)).toEqual({
+      transcriptPath: toSshTranscriptPath('ssh:prod-box', piRunChild),
+      waking: null
+    })
+
+    expect(
+      openNativeChatTranscript(encodedId, join(ompSessionsDir, 'outside.jsonl'), false)
+    ).toEqual({
+      transcriptPath: toSshTranscriptPath('ssh:prod-box', localLookAlikeChild),
+      waking: null
+    })
+
     const expectedError = new SshHostNotServedError('ssh:prod-box').message
     expect(
       await readNativeChatTranscriptTail({
