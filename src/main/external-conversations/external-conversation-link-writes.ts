@@ -1,5 +1,10 @@
 import { externalConversationTitle } from '../../shared/external-conversation-title'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import {
+  isLocalConnectorSource,
+  type ExternalConversationLink
+} from '../../shared/connectors/external-conversation-link'
+import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { conversationOpener } from '../../shared/connectors/slack-mirror-state'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import { chatLink, type LinkableChat } from './external-conversation-chat-delivery'
@@ -105,7 +110,8 @@ export function writeChatLink(
   key: ConversationKey,
   chat: LinkableChat,
   /** The text that started the conversation; a relink keeps the title it already had. */
-  text?: string
+  text?: string,
+  asker?: ConnectorAsker
 ): LinkedConversation | null {
   const { worktreeId, sessionId } = chat
   const existing = findLink(store, key)
@@ -124,12 +130,17 @@ export function writeChatLink(
     (link) => link.sessionId === sessionId && link.paneKey === base.paneKey
   )?.adoptedTurn
   const kept = existing?.link
+  const opener =
+    kept?.opener ??
+    (!kept && asker && chat.bot?.kind === 'bot' && isLocalConnectorSource(key.source)
+      ? conversationOpener(asker)
+      : undefined)
   const link: ExternalConversationLink = {
     ...base,
     // A rebind changes the recipient, never custody of the running turn's private opener.
     ...(adoptedTurn ? { adoptedTurn } : {}),
     // The thread's own facts go with it to its new chat.
-    ...(kept?.opener ? { opener: kept.opener } : {}),
+    ...(opener ? { opener } : {}),
     ...(kept?.mirror !== undefined ? { mirror: kept.mirror } : {}),
     ...(kept?.mirrorBlocked ? { mirrorBlocked: kept.mirrorBlocked } : {}),
     ...(kept?.mirrorChosen ? { mirrorChosen: kept.mirrorChosen } : {}),
