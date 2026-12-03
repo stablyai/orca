@@ -99,7 +99,7 @@ function SortableAccountRow({
       {render(
         <span
           className={cn(
-            'absolute left-1 top-1/2 z-10 flex -translate-y-1/2',
+            'absolute left-0.5 top-1/2 z-10 flex -translate-y-1/2 text-muted-foreground',
             !isDragging &&
               !menuOpen &&
               'opacity-60 group-hover/account-row:opacity-100 group-has-[:focus-visible]/account-row:opacity-100'
@@ -110,7 +110,7 @@ function SortableAccountRow({
               <Button
                 ref={setActivatorNodeRef}
                 type="button"
-                variant="ghost-muted"
+                variant="ghost-inset"
                 size="icon-xs"
                 className="size-6 touch-none cursor-grab active:cursor-grabbing aria-disabled:cursor-default"
                 aria-disabled={saving || undefined}
