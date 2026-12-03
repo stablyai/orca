@@ -14,10 +14,9 @@ import {
   TERMINAL_THEME_NAME_MAX_LENGTH
 } from '../terminal-themes/terminal-theme-defaults'
 
-export const AutomaticAccountSwitchingSchema = lazyZodSchema(() => {
-  const acceptance = z.strictObject({ acceptedAt: z.number().int().positive() }).nullish()
-  return z.strictObject({ claude: acceptance, codex: acceptance })
-})
+export const AutomaticAccountSwitchingSchema = lazyZodSchema(() =>
+  z.strictObject({ acceptedAt: z.number().int().positive() }).nullable()
+)
 export type AutomaticAccountSwitching = z.output<typeof AutomaticAccountSwitchingSchema>
 export type AutomaticAccountSwitchHistory = Partial<
   Record<
@@ -30,18 +29,15 @@ export type AutomaticAccountSwitchSettings = {
   automaticAccountSwitchHistory?: AutomaticAccountSwitchHistory
 }
 export const automaticAccountSwitchHistoryWrites = new WeakSet<object>()
-export function automaticAccountSwitchAcceptedAt(
-  settings: AutomaticAccountSwitching | undefined,
-  provider: OrderedAccountProvider
-): number | undefined {
-  const timestamp = settings?.[provider]?.acceptedAt
+export function automaticAccountSwitchAcceptedAt(settings?: AutomaticAccountSwitching) {
+  const timestamp = settings?.acceptedAt
   return timestamp && Number.isSafeInteger(timestamp) && timestamp > 0 ? timestamp : undefined
 }
 export function automaticAccountSwitchAfter(
   settings: AutomaticAccountSwitchSettings,
   provider: OrderedAccountProvider
 ): number {
-  const acceptedAt = automaticAccountSwitchAcceptedAt(settings.automaticAccountSwitching, provider)
+  const acceptedAt = automaticAccountSwitchAcceptedAt(settings.automaticAccountSwitching)
   return acceptedAt === undefined
     ? Infinity
     : Math.max(acceptedAt - 1, settings.automaticAccountSwitchHistory?.[provider]?.through ?? 0)
@@ -74,7 +70,7 @@ const HostOwnedSettingsSchema = z.object({
   // Retired with Orca's Antigravity server; still accepted so older clients' updates don't fail.
   antigravityGoogleSignIn: z.enum(['auto', 'agy', 'orca']),
   antigravityServerAutoUpdateEnabled: z.boolean()
-} satisfies { [K in keyof GlobalSettings]?: z.ZodType<NonNullable<GlobalSettings[K]>> })
+} satisfies { [K in keyof GlobalSettings]?: z.ZodType<Exclude<GlobalSettings[K], undefined>> })
 
 export type HostOwnedSettings = z.output<typeof HostOwnedSettingsSchema>
 export type HostOwnedSettingKey = keyof HostOwnedSettings
@@ -88,7 +84,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
   providerAccountOrder: {},
-  automaticAccountSwitching: {},
+  automaticAccountSwitching: null,
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,

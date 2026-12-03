@@ -33,7 +33,7 @@ export type AutomaticAccountSwitchRequest = {
   provider: OrderedAccountProvider
   cuts: readonly AutomaticAccountSwitchCut[]
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
-  commitAtCut: (cut: AutomaticAccountSwitchCut, run: () => Promise<void>) => Promise<void>
+  commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
 }
 export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<GlobalSettings, 'automaticAccountSwitching' | 'automaticAccountSwitchHistory'>
@@ -60,7 +60,7 @@ const superseded = new Error('Automatic account switch superseded')
 export async function switchAccountAfterLimit(
   { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
   deps: Deps
-): Promise<void> {
+): Promise<AutomaticAccountSwitchCut | undefined> {
   const settings = deps.settings()
   const now = deps.now()
   const after = automaticAccountSwitchAfter(settings, provider)
@@ -196,7 +196,7 @@ export async function switchAccountAfterLimit(
       }
     })
   }
-  await commitAtCut(trigger, async () => {
+  return commitAtCut(trigger, async () => {
     if (!current()) {
       return
     }
@@ -224,9 +224,11 @@ export async function switchAccountAfterLimit(
         remember(choice.advance)
         attempted = true
       })
-      if (selected && selected.activeAccountId !== choice.id) {
+      const moved = selected?.activeAccountId === choice.id
+      if (selected && !moved) {
         remember()
       }
+      return moved ? trigger : undefined
     } catch (error) {
       if (error === superseded) {
         return

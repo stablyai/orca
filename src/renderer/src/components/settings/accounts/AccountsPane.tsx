@@ -55,6 +55,7 @@ import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSecti
 import { renderAccountsRemovalDialogs } from './accounts-pane-removal-dialogs'
 import { useAccountsPaneOrder } from './accounts-pane-order'
 import { useAccountsPaneRoster } from './use-accounts-pane-roster'
+import { AutomaticAccountSwitchingSetting } from './providers/AutomaticAccountSwitchingSetting'
 
 export function AccountsPane({
   settings,
@@ -317,7 +318,15 @@ export function AccountsPane({
   // A desktop reads Grok/Cursor from its own files; the web client gets its server's meter.
   const readsOwnerGrokCursor = !isRemoteAccountScope || isWebClientLocation()
   const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)
+  const automaticSwitchLabel = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
   const visibleSections = [
+    matchesSettingsSearch(searchQuery, { title: automaticSwitchLabel }) ? (
+      <AutomaticAccountSwitchingSetting
+        key={`automatic-switch:${accountOwnerKey}`}
+        label={automaticSwitchLabel}
+        model={model}
+      />
+    ) : null,
     wslSupportedPlatform &&
     !isRemoteAccountScope &&
     !wslHostDistro &&

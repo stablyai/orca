@@ -26163,8 +26163,8 @@
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
       "title": "Switch accounts automatically",
-      "dialogTitle": "Switch {{provider}} accounts automatically?",
-      "risk": "When the active account runs out, Orca can pick the next eligible account in your order on this host. {{company}} may restrict or suspend your accounts if it treats automatic switching as bypassing usage limits.",
+      "dialogTitle": "Switch accounts automatically?",
+      "risk": "When Claude or Codex runs out of included usage, Orca can switch to the next eligible account for that provider on this host. Anthropic or OpenAI may restrict or suspend your accounts if they treat automatic switching as bypassing usage limits.",
       "acceptRisk": "I understand and accept this risk"
     }
   },

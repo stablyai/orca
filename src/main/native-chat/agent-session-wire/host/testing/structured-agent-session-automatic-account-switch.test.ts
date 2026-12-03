@@ -129,16 +129,17 @@ it('requires recorded acceptance and spends a settled limit event only once', as
       fence: store.getRecord(SESSION)!.lease.runtimeFence
     })
 
-    settings = { ...settings, automaticAccountSwitching: { claude: null } }
     await host.usageLimitContinue.tick()
-    settings = { ...settings, automaticAccountSwitching: { claude: { acceptedAt: 0 } } }
+    expect(automaticAccountSwitchAfter(settings, 'codex')).toBe(Infinity)
+    settings = { ...settings, automaticAccountSwitching: { acceptedAt: 0 } }
     await host.usageLimitContinue.tick()
-    settings = { ...settings, automaticAccountSwitching: { claude: { acceptedAt: NOW + 1 } } }
+    settings = { ...settings, automaticAccountSwitching: { acceptedAt: NOW + 1 } }
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
 
     accountQueueIdle = false
-    settings = { ...settings, automaticAccountSwitching: { claude: { acceptedAt: NOW - 1 } } }
+    settings = { ...settings, automaticAccountSwitching: { acceptedAt: NOW - 1 } }
+    expect(automaticAccountSwitchAfter(settings, 'codex')).toBe(NOW - 2)
     await host.usageLimitContinue.tick()
     expect(transcriptReads).toBe(0)
     accountQueueIdle = true

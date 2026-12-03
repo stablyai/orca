@@ -15,7 +15,6 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { OrderedAccountProvider } from '../../../../../../shared/agent-accounts/provider-account-order'
 import {
   automaticAccountSwitchAcceptedAt,
   readHostOwnedSetting
@@ -27,23 +26,25 @@ import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 const readSetting = (settings: HostSettingsReply) =>
   readHostOwnedSetting(settings, 'automaticAccountSwitching')
 export function AutomaticAccountSwitchingSetting({
-  provider,
-  model
+  label,
+  model: { accountOwner, settings, updateSettingsOrThrow }
 }: {
-  provider: OrderedAccountProvider
+  label: string
   model: Pick<AccountsPaneSectionModel, 'accountOwner' | 'settings' | 'updateSettingsOrThrow'>
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [accepted, setAccepted] = useState<boolean | null>(null)
   const [saving, startTransition] = useTransition()
-  const environmentId =
-    model.accountOwner.kind === 'environment' ? model.accountOwner.environmentId : null
+  const environmentId = accountOwner.kind === 'environment' ? accountOwner.environmentId : null
   const updateFailedMessage = t(
     'accounts.automaticSwitch.saveFailed',
     'Could not save automatic account switching'
   )
-  const remote = useServerSettingValue({ environmentId, read: readSetting, updateFailedMessage })
-  const { retry } = remote
+  const { setting, retry, update } = useServerSettingValue({
+    environmentId,
+    read: readSetting,
+    updateFailedMessage
+  })
   useEffect(
     () =>
       environmentId
@@ -51,19 +52,16 @@ export function AutomaticAccountSwitchingSetting({
         : undefined,
     [environmentId, retry]
   )
-  const remoteValue = remote.setting.state === 'ready' ? remote.setting.value : undefined
-  if (environmentId && !remoteValue) {
+  if (environmentId && setting.state !== 'ready') {
     return null
   }
-  const value = environmentId ? remoteValue : model.settings.automaticAccountSwitching
-  const enabled = automaticAccountSwitchAcceptedAt(value, provider) !== undefined
+  const value = setting.state === 'ready' ? setting.value : settings.automaticAccountSwitching
+  const enabled = automaticAccountSwitchAcceptedAt(value) !== undefined
   const save = (on: boolean) => {
-    const patch = {
-      automaticAccountSwitching: { [provider]: on ? { acceptedAt: Date.now() } : null }
-    }
+    const patch = { automaticAccountSwitching: on ? { acceptedAt: Date.now() } : null }
     startTransition(async () => {
       try {
-        await (environmentId ? remote.update(patch) : model.updateSettingsOrThrow(patch))
+        await (environmentId ? update(patch) : updateSettingsOrThrow(patch))
       } catch {
         toast.error(updateFailedMessage)
       }
@@ -72,7 +70,7 @@ export function AutomaticAccountSwitchingSetting({
   return (
     <>
       <SettingsSwitchRow
-        label={t('accounts.automaticSwitch.title', 'Switch accounts automatically')}
+        label={label}
         checked={enabled}
         disabled={saving}
         onChange={() => (enabled ? save(false) : setAccepted(false))}
@@ -81,17 +79,12 @@ export function AutomaticAccountSwitchingSetting({
         <DialogContent size="confirm" surface="security" initialFocus="cancel">
           <DialogHeader>
             <DialogTitle>
-              {t(
-                'accounts.automaticSwitch.dialogTitle',
-                'Switch {{provider}} accounts automatically?',
-                { provider: provider === 'claude' ? 'Claude' : 'Codex' }
-              )}
+              {t('accounts.automaticSwitch.dialogTitle', 'Switch accounts automatically?')}
             </DialogTitle>
             <DialogDescription>
               {t(
                 'accounts.automaticSwitch.risk',
-                'When the active account runs out, Orca can pick the next eligible account in your order on this host. {{company}} may restrict or suspend your accounts if it treats automatic switching as bypassing usage limits.',
-                { company: provider === 'claude' ? 'Anthropic' : 'OpenAI' }
+                'When Claude or Codex runs out of included usage, Orca can switch to the next eligible account for that provider on this host. Anthropic or OpenAI may restrict or suspend your accounts if they treat automatic switching as bypassing usage limits.'
               )}
             </DialogDescription>
           </DialogHeader>

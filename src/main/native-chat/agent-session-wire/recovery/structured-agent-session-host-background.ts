@@ -15,12 +15,15 @@ import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-rela
 import type { AutomaticAccountSwitchCut } from '../../../providers/accounts/automatic-account-switch'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import { writeStructuredAgentSessionOrcaNote } from '../structured-agent-session-orca-note'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   beginAccountSwitch?: ReturnType<typeof beginAccountSwitch>
 }
 function beginAccountSwitch(
   context: StructuredAgentSessionMutationContext,
+  host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation'>,
   readLoadedCut: (id: string) => Promise<HostUsageLimitCut | null>
 ) {
   const { store, usageLimitAutoContinue: auto, logger, journalDatabase } = context.deps
@@ -74,7 +77,7 @@ function beginAccountSwitch(
           if (!cuts[provider].length || !active()) {
             continue
           }
-          await switchAccountAfterLimit({
+          const moved = await switchAccountAfterLimit({
             provider,
             cuts: cuts[provider],
             isCurrent,
@@ -90,6 +93,21 @@ function beginAccountSwitch(
                   : undefined
               })
           }).catch(warn)
+          if (moved && active() && isUsageLimitChatOpen(store, moved.id)) {
+            const { id, cut } = moved
+            const agent = provider === 'claude' ? 'Claude' : 'Codex'
+            await writeStructuredAgentSessionOrcaNote(
+              host,
+              id,
+              `automatic-switch:${cut.turnItemId}`,
+              {
+                kind: 'status',
+                text: `Switched this host to the next ${agent} account automatically.`,
+                tone: 'notice',
+                presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+              }
+            ).catch(warn)
+          }
         }
       }
     }
@@ -98,7 +116,7 @@ function beginAccountSwitch(
 
 export function start(
   context: StructuredAgentSessionMutationContext,
-  host: Pick<StructuredAgentSessionHost, 'send'>,
+  host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation'>,
   delivery: Pick<StructuredAgentSessionClientDelivery, 'publishStatus' | 'readUsageLimitCut'>
 ): StructuredAgentSessionUsageLimitContinue {
   const limit = new StructuredAgentSessionUsageLimitContinue({
@@ -109,7 +127,7 @@ export function start(
     serialize: context.serialize,
     send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
     publish: delivery.publishStatus,
-    beginAccountSwitch: beginAccountSwitch(context, delivery.readUsageLimitCut),
+    beginAccountSwitch: beginAccountSwitch(context, host, delivery.readUsageLimitCut),
     now: context.now
   })
   limit.start()

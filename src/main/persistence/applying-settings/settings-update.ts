@@ -68,16 +68,9 @@ export function updateSettings(
     delete sanitizedUpdates.automaticAccountSwitchHistory
   }
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
-  if (sanitizedUpdates.automaticAccountSwitching !== undefined) {
-    // Each write owns only the provider the user acted on, including across windows.
-    const patch = AutomaticAccountSwitchingSchema.parse(sanitizedUpdates.automaticAccountSwitching)
-    for (const acceptance of [patch.claude, patch.codex]) {
-      if (acceptance) {
-        acceptance.acceptedAt = Date.now()
-      }
-    }
-    const previous = operations.state.settings.automaticAccountSwitching
-    sanitizedUpdates.automaticAccountSwitching = { ...previous, ...patch }
+  if (updates.automaticAccountSwitching !== undefined) {
+    const acceptance = AutomaticAccountSwitchingSchema.parse(updates.automaticAccountSwitching)
+    sanitizedUpdates.automaticAccountSwitching = acceptance ? { acceptedAt: Date.now() } : undefined
   }
   if (
     'providerAccountOrder' in updates &&
