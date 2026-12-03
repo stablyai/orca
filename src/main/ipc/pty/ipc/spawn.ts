@@ -38,5 +38,7 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
       throw error
     }
   })
-  ipcMain.handle('pty:attachPane', (_event, request: unknown) => attachPaneView(deps, request))
+  ipcMain.handle('pty:attachPane', (event, request: unknown) =>
+    attachPaneView(deps, request, event)
+  )
 }

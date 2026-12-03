@@ -30,6 +30,7 @@ import {
 } from './main-window-agent-status'
 import { mainProcessState as state } from '../main-process-state'
 import { isFullTrustWindowSender, mainWindow } from '../../window/app-window-registry'
+import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import {
   clearExpectedRendererReload,
   markExpectedRendererReload,
@@ -108,6 +109,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     onQuitAborted: () => {
       state.isQuitting = false
       clearExpectedRendererReload()
+      appWindowList.resumeAfterQuitAborted()
     },
     onRendererProcessGone: (details, webContentsId, liveness) => {
       recordProcessGoneCrash(

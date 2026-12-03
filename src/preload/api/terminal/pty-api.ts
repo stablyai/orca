@@ -21,11 +21,9 @@ import type {
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import type {
   PtyListedSession,
-  PtySessionListScope,
-  PtySessionLifecycle
+  PtySessionListScope
 } from '../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import type { PtyMainDeliveryDiagnostics } from '../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
-import type { PtyModelRestoreNeededEvent } from '../../../shared/terminal/replay/pty-model-restore-marker'
 import type {
   PtyRendererDeliveryHealthReply,
   PtyRendererDeliveryStateReport
@@ -35,12 +33,12 @@ import type {
   LaunchSource,
   RequestKind
 } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { TerminalSideEffectBatch } from '../../../shared/terminal/output/terminal-side-effect-facts'
 import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
 import type { PtyManagementApi } from './pty-management-api'
+import type { PtyStreamEventsApi } from './pty-stream-events-api'
 import type { PaneAttach } from '../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { CodexSharedServerStatus } from '../../../shared/agent-launch/startup/codex-shared-server-command'
@@ -49,7 +47,7 @@ import type {
   NewerDaemonReopenResult
 } from '../../../shared/terminal/daemon/newer-daemon-hold'
 
-export type PtyApi = {
+export type PtyApi = PtyStreamEventsApi & {
   spawn: (opts: {
     cols: number
     rows: number
@@ -280,42 +278,6 @@ export type PtyApi = {
     rendererDispatcherReadyForcedCount: number
   }>
   resetRendererDeliveryDebug: () => Promise<void>
-  onData: (
-    callback: (data: {
-      id: string
-      data: string
-      seq?: number
-      rawLength?: number
-      transformed?: boolean
-      background?: boolean
-      droppedOutput?: boolean
-      midEscape?: true | 'unknown'
-    }) => void
-  ) => () => void
-  onReplay: (callback: (data: { id: string; data: string }) => void) => () => void
-  /** Out-of-band byte-drop signal; restore the model snapshot instead of waiting on pty:data. */
-  onModelRestoreNeeded: (callback: (event: PtyModelRestoreNeededEvent) => void) => () => void
-  /** Hidden PTYs that printed output main dropped (throttled, batched); bytes are not included. */
-  onHiddenOutputActivity: (callback: (event: { ids: string[] }) => void) => () => void
-  /** Covers only PTYs whose bytes transit local main. */
-  onSideEffect: (callback: (batch: TerminalSideEffectBatch) => void) => () => void
-  /** Title-only replay snapshot for (re)attach; attention facts never replay. */
-  getSideEffectSnapshot: (id: string) => Promise<TerminalSideEffectBatch | null>
-  onExit: (
-    callback: (data: {
-      id: string
-      code: number
-      preserveRendererBinding?: boolean
-      /** Which lifetime of `id` died; absent when the execution host predates the field. */
-      incarnationId?: string
-      hostId?: string
-      /** Set only when the owning relay disowned this id; never a claim that the process died. */
-      ptySourceDisowned?: true
-      /** Main stopped this PTY so a new process could take its pane; the pane is not dying. */
-      replacedByRestart?: true
-    }) => void
-  ) => () => void
-  onSpawned: (callback: (data: PtySessionLifecycle) => void) => () => void
   onSerializeBufferRequest: (
     callback: (data: {
       requestId: string

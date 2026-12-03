@@ -13,7 +13,7 @@ import { resolveSynchronizedOutputSafeSplit } from '../../../../shared/terminal/
 import { makePtyDataPayload, sendModelRestoreNeededMarker, sendPtyDataToRenderer } from './payload'
 import { dropHiddenPendingPtyData } from './hidden-transition'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
-import { isPtyRendererWindowLive, type PtyWindowDeliverySlot } from './pty-window-holder'
+import { isPtyWindowSlotLive, type PtyWindowDeliverySlot } from './pty-window-holder'
 import type { PtyIpcSession } from '../session'
 
 export function schedulePendingDataFlush(session: PtyIpcSession, delayMs: number): void {
@@ -60,13 +60,13 @@ export function armDispatcherReadyWatchdog(
   slot: PtyWindowDeliverySlot
 ): void {
   clearDispatcherReadyWatchdogForSlot(slot)
-  if (!isPtyRendererWindowLive(slot.window)) {
+  if (!isPtyWindowSlotLive(slot)) {
     return
   }
   // A lost readiness handshake must not hold output forever; unref the recovery watchdog.
   slot.dispatcherReadyWatchdogTimer = setTimeout(() => {
     slot.dispatcherReadyWatchdogTimer = null
-    if (slot.dispatcherReady || !isPtyRendererWindowLive(slot.window)) {
+    if (slot.dispatcherReady || !isPtyWindowSlotLive(slot)) {
       return
     }
     slot.dispatcherReady = true

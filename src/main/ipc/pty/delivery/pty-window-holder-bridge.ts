@@ -1,8 +1,30 @@
 import type { PtyRendererDelivery } from '../session'
 
+export type HeldInputRefusalReason =
+  | 'input_paused'
+  | 'too_large'
+  | 'provider_unavailable'
+  | 'write_refused'
+  | 'write_error'
+
+export type HeldInputRefusedNotice = {
+  id: string
+  chars: number
+  reason: HeldInputRefusalReason
+}
+
+export type MovePtyToWindowOptions = {
+  heldInput?: string
+  onHeldInputRefused?: (notice: HeldInputRefusedNotice) => void
+}
+
 export type ActivePtyWindowHolderBridges = {
   resolveHolderWindow: (ptyId: string) => PtyRendererDelivery | null
-  movePtyToWindow: (ptyId: string, targetWindow: PtyRendererDelivery | null) => boolean
+  movePtyToWindow: (
+    ptyId: string,
+    targetWindow: PtyRendererDelivery | null,
+    options?: MovePtyToWindowOptions
+  ) => boolean
   clearHolder: (ptyId: string) => void
   setDefaultWindow: (window: PtyRendererDelivery | null | undefined) => void
   dispose: () => void
@@ -11,7 +33,11 @@ export type ActivePtyWindowHolderBridges = {
 // Null-initialized wrappers avoid Rolldown no-op folding (STA-5661).
 let resolvePtyHolderWindowImpl: ((ptyId: string) => PtyRendererDelivery | null) | null = null
 let movePtyToWindowImpl:
-  | ((ptyId: string, targetWindow: PtyRendererDelivery | null) => boolean)
+  | ((
+      ptyId: string,
+      targetWindow: PtyRendererDelivery | null,
+      options?: MovePtyToWindowOptions
+    ) => boolean)
   | null = null
 let clearPtyWindowHolderImpl: ((ptyId: string) => void) | null = null
 let setDefaultPtyHolderWindowImpl:
@@ -39,16 +65,12 @@ export function resolvePtyHolderWindow(ptyId: string): PtyRendererDelivery | nul
 }
 
 /** Moves a PTY to its new holding window (attach-before-detach). Pass null to return to main. */
-export function movePtyToWindow(ptyId: string, targetWindow: PtyRendererDelivery | null): boolean {
-  return movePtyToWindowImpl?.(ptyId, targetWindow) ?? false
-}
-
-/** Sets a PTY's holding window; alias for attach-before-detach move for ownership callers. */
-export function setPtyWindowHolder(
+export function movePtyToWindow(
   ptyId: string,
-  targetWindow: PtyRendererDelivery | null
+  targetWindow: PtyRendererDelivery | null,
+  options?: MovePtyToWindowOptions
 ): boolean {
-  return movePtyToWindow(ptyId, targetWindow)
+  return movePtyToWindowImpl?.(ptyId, targetWindow, options) ?? false
 }
 
 export function clearPtyWindowHolder(ptyId: string): void {

@@ -24,7 +24,7 @@ export function installPtyDeliveryAckIpc(session: PtyIpcSession): void {
         return
       }
       const slot = ptyWindowHolders.resolveLiveSlot(args.id)
-      if (!slot || event.sender !== slot.window.webContents) {
+      if (!slot || event.sender !== slot.webContents) {
         return
       }
       const now = Date.now()

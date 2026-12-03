@@ -8,10 +8,11 @@ import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/ac
 
 export function installPtyWriteIpcHandlers(deps: {
   ptyWindowHolders: PtyWindowHolderRegistry
+  pendingHeldInputWriteByPty?: Map<string, Promise<void>>
   runtime?: OrcaRuntimeService
 }): void {
   const ipcMain = getPtyIpc()
-  const { runtime } = deps
+  const { runtime, pendingHeldInputWriteByPty } = deps
   const {
     writePtyInput,
     writePtyInputAccepted,
@@ -22,6 +23,24 @@ export function installPtyWriteIpcHandlers(deps: {
   } = createPtyWriteInput(deps)
 
   const hostViewportClaimTails = new Map<string, Promise<boolean>>()
+  const runAfterHeldInput = <T>(ptyId: string, run: () => T | Promise<T>): T | Promise<T> => {
+    const heldTail = pendingHeldInputWriteByPty?.get(ptyId)
+    if (!heldTail || !pendingHeldInputWriteByPty) {
+      return run()
+    }
+    const next = heldTail.then(run, run)
+    const settled = next.then(
+      () => {},
+      () => {}
+    )
+    pendingHeldInputWriteByPty.set(ptyId, settled)
+    void settled.finally(() => {
+      if (pendingHeldInputWriteByPty.get(ptyId) === settled) {
+        pendingHeldInputWriteByPty.delete(ptyId)
+      }
+    })
+    return next
+  }
   // Input from every client lands here; agent sleep reads it back with who else is viewing.
   installPtyTerminalAttentionIpcHandler(deps)
 
@@ -40,12 +59,12 @@ export function installPtyWriteIpcHandlers(deps: {
     ) {
       return
     }
-    const claimTail = hostViewportClaimTails.get(args.id)
-    if (claimTail) {
-      void claimTail.then((claimed) => (claimed ? writePtyInput(args) : false))
-      return
-    }
-    writePtyInput(args)
+    void runAfterHeldInput(args.id, () => {
+      const claimTail = hostViewportClaimTails.get(args.id)
+      return claimTail
+        ? claimTail.then((claimed) => (claimed ? writePtyInput(args) : false))
+        : writePtyInput(args)
+    })
   })
   ipcMain.handle('pty:writeAccepted', (event, args: unknown): boolean | Promise<boolean> => {
     if (
@@ -55,10 +74,12 @@ export function installPtyWriteIpcHandlers(deps: {
     ) {
       return false
     }
-    const claimTail = hostViewportClaimTails.get(args.id)
-    return claimTail
-      ? claimTail.then((claimed) => (claimed ? writePtyInputAccepted(args) : false))
-      : writePtyInputAccepted(args)
+    return runAfterHeldInput(args.id, () => {
+      const claimTail = hostViewportClaimTails.get(args.id)
+      return claimTail
+        ? claimTail.then((claimed) => (claimed ? writePtyInputAccepted(args) : false))
+        : writePtyInputAccepted(args)
+    })
   })
   ipcMain.removeHandler('pty:evaluateDraftHook')
   ipcMain.handle(

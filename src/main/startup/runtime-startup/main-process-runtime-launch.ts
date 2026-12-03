@@ -27,6 +27,7 @@ import {
 import { mainProcessState as state } from '../main-process-state'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
+import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
 import { beginChatJournalStartup, chatJournalHostServing } from './chat-journal-startup'
@@ -150,6 +151,10 @@ async function launchDesktopMode(
       )
   ])
   scheduleAgentLaunchRecordWarmup(win)
+  // Contract for O1: restore filters (with hydrated catalog) and secondary openers must register before this call, or saved secondaries will be pruned as unsupported.
+  void appWindowList.restoreSecondaryWindowsAfterPrimary(win).catch((error) => {
+    console.warn('[window-list] Secondary window restore failed:', error)
+  })
   chatJournalHostServing()
   if (!runtimeRpcStartResult.ok) {
     // Await i18n only for the failure dialog; parallel launch must not show English fallback to non-English users.
@@ -217,6 +222,10 @@ export async function initializeMainProcessRuntimeLaunch(
     if (aclGate !== 'not-marked' && aclGate !== 'skipped') {
       logStartupMilestone('install-dir-acl-repair-blocking-done', { mode: aclGate })
     }
+  }
+  if (!serveOptions && state.activeOrcaProfile) {
+    // Subscribe synchronously and start the async read off the primary window's critical path.
+    void appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
   }
   let desktopWindow: BrowserWindow | null = null
   if (process.platform === 'win32' && app.isPackaged && !serveOptions) {

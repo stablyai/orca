@@ -188,16 +188,40 @@ export function hiddenRendererPtyDropEpisode(id: string): number | undefined {
   return droppedSinceHiddenPtys.get(id)?.episode
 }
 
-/** Reload clears renderer-owned marks/interest; runtime marks and unrestored drop episodes must survive. */
-export function resetRendererScopedHiddenPtyDeliveryState(): void {
-  hiddenRendererPtys.clear()
-  lastHiddenOutputActivityNoticeAt.clear()
-  deliveryInterestRendererPtys.clear()
-  rendererClaimedHiddenPtys.clear()
-  rendererRetainingGraphicsPtys.clear()
-  visibleReportUnhideEpisodes.clear()
-  for (const id of runtimeOwnedHiddenRendererPtys) {
-    hiddenRendererPtys.add(id)
+/** Appends every PTY ID with renderer-owned hidden-gate state matching the predicate. */
+export function collectRendererScopedHiddenPtyIdsForPredicate(
+  shouldCollect: (id: string) => boolean,
+  into: Set<string>
+): void {
+  for (const id of hiddenRendererPtys) {
+    if (shouldCollect(id)) {
+      into.add(id)
+    }
+  }
+  for (const id of lastHiddenOutputActivityNoticeAt.keys()) {
+    if (shouldCollect(id)) {
+      into.add(id)
+    }
+  }
+  for (const id of deliveryInterestRendererPtys) {
+    if (shouldCollect(id)) {
+      into.add(id)
+    }
+  }
+  for (const id of rendererClaimedHiddenPtys) {
+    if (shouldCollect(id)) {
+      into.add(id)
+    }
+  }
+  for (const id of rendererRetainingGraphicsPtys) {
+    if (shouldCollect(id)) {
+      into.add(id)
+    }
+  }
+  for (const id of visibleReportUnhideEpisodes.keys()) {
+    if (shouldCollect(id)) {
+      into.add(id)
+    }
   }
 }
 
