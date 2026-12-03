@@ -33,8 +33,9 @@ export function formatUiCoarseRelativeTime(diffMs: number, intlLocale?: string):
     return formatUiRelativeTime(diffMs, intlLocale)
   }
   const formatter = getUiRelativeTimeFormatter(intlLocale)
-  if (Math.abs(diffDays) < 365) {
-    return formatter.format(Math.round(diffDays / 30), 'month')
+  const diffMonths = Math.round(diffDays / 30)
+  if (Math.abs(diffMonths) < 12) {
+    return formatter.format(diffMonths, 'month')
   }
   return formatter.format(Math.round(diffDays / 365), 'year')
 }

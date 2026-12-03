@@ -100,3 +100,35 @@ it('treats any entry in an Orca folder as a trace, and a missing or empty folder
   expect(readOrcaRootTrace([join(root, 'missing')], [join(used, 'orca-data.json')])).toBe('present')
   expect(readOrcaRootTrace([empty], [join(empty, 'orca-data.json')], true)).toBe('absent')
 })
+
+it('still lets hook setup start when saving the new-profile record fails', async () => {
+  const proof = startAgentHookBirthProof(
+    {
+      profileBornThisLoad: true,
+      updateSettings: () => {
+        throw new Error('disk full')
+      }
+    },
+    '/data',
+    {
+      active: true,
+      rootTrace: 'absent',
+      waitMs: 50,
+      readFootprint: () => Promise.resolve('absent')
+    }
+  )
+  await expect(proof).resolves.toBeUndefined()
+})
+
+it('never starts the check in a server process, which captures no trace of its own', () => {
+  // A managed SSH or WSL server and a paired host's server keep installing by default.
+  const updateSettings = vi.fn()
+  const readFootprint = vi.fn(() => Promise.resolve<AgentHookFootprint>('absent'))
+  const proof = startAgentHookBirthProof({ profileBornThisLoad: true, updateSettings }, '/data', {
+    active: true,
+    readFootprint
+  })
+  expect(proof).toBeNull()
+  expect(readFootprint).not.toHaveBeenCalled()
+  expect(updateSettings).not.toHaveBeenCalled()
+})
