@@ -73,7 +73,7 @@ export async function quiesceAffectedSources(params: {
   readonly skipWindows?: ReadonlySet<string>
 }): Promise<{
   readonly heldInputByPty: Map<string, string>
-  readonly quiescedSources: string[]
+  readonly quiescedWorkspacesBySource: Map<string, WorkspaceIdentity[]>
 }> {
   const { state, ports, diff, transferId, quiesceTimeoutMs, skipWindows } = params
   const workspacesBySource = new Map<string, WorkspaceIdentity[]>()
@@ -87,19 +87,19 @@ export async function quiesceAffectedSources(params: {
     }
     const list = workspacesBySource.get(change.fromWindowKey)
     if (list) {
-      list.push(change.workspace)
+      if (!list.includes(change.workspace)) {
+        list.push(change.workspace)
+      }
     } else {
       workspacesBySource.set(change.fromWindowKey, [change.workspace])
     }
   }
   const heldInputByPty = new Map<string, string>()
-  const quiescedSources: string[] = []
   if (workspacesBySource.size === 0) {
-    return { heldInputByPty, quiescedSources }
+    return { heldInputByPty, quiescedWorkspacesBySource: workspacesBySource }
   }
   await Promise.all(
     [...workspacesBySource.entries()].map(async ([sourceWindowKey, workspaces]) => {
-      quiescedSources.push(sourceWindowKey)
       try {
         const response = await ports.windows.requestRelease(
           sourceWindowKey,
@@ -132,11 +132,11 @@ export async function quiesceAffectedSources(params: {
       }
     })
   )
-  return { heldInputByPty, quiescedSources }
+  return { heldInputByPty, quiescedWorkspacesBySource: workspacesBySource }
 }
 
 export type CommitOwnershipTransferResult =
-  | { readonly ok: true }
+  | { readonly ok: true; readonly appliedChanges: readonly WorkspaceOwnerChange[] }
   | { readonly ok: false; readonly code: 'target_failed' | 'commit_failed' }
   | {
       readonly ok: false
@@ -207,7 +207,7 @@ export function commitOwnershipTransferSync(params: {
     windowsToClose.length === 0
   ) {
     deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty)
-    return { ok: true }
+    return { ok: true, appliedChanges: [] }
   }
 
   // Snapshot previous state for synchronous rollback if any PTY holder move fails.
@@ -322,5 +322,5 @@ export function commitOwnershipTransferSync(params: {
     }
   }
 
-  return { ok: true }
+  return { ok: true, appliedChanges: applicableChanges }
 }

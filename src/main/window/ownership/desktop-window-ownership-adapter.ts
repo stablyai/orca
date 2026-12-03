@@ -4,7 +4,6 @@ import type { WindowBoundsRect } from '../../../shared/window-ownership/window-o
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { clearPtyWindowHolder, movePtyToWindow } from '../../ipc/pty/delivery/pty-window-holder'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
 import {
   isBackgroundLaunch,
   showWindowWithoutStealingFocus
@@ -279,8 +278,7 @@ export function installDesktopWindowOwnershipAdapter(
     }
   })
 
-  // Wire live ownership into O1d's reader adapter and M1's reveal-routing resolver (final once installed).
-  setWindowOwnershipReader(runtime.windowOwnership)
+  // Wire M1's reveal-routing resolver; WindowOwnershipReader is wired once at runtime creation (H4).
   setWorkspaceOwnerWindowResolver((worktreeId) =>
     ownerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
   )
@@ -302,7 +300,6 @@ export function installDesktopWindowOwnershipAdapter(
   return {
     dispose: () => {
       setWorkspaceOwnerWindowResolver(null)
-      setWindowOwnershipReader(null)
       ipc.dispose()
       unregisterRestore()
       unsubscribeRegistry()

@@ -16,6 +16,7 @@ import {
   mergeCloseIntentsByEnvironment,
   mergeMarkdownFrontmatterVisible
 } from './window-view-close-intent-frontmatter-fence'
+import type { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
 import { mergeOwnedRecord, type WorkspaceOwnerLookup } from './window-view-record-fence'
 
 const MAX_BROWSER_URL_HISTORY_ENTRIES = 200
@@ -165,6 +166,7 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
   readonly ownsWorkspace: (key: string) => boolean
   readonly ownsTab: (tabId: string) => boolean
   readonly isPatch: boolean
+  readonly closeIntentProvenance?: CloseIntentProvenanceTracker
 }): void {
   const {
     stored,
@@ -175,7 +177,8 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
     ownerOf,
     ownsWorkspace,
     ownsTab,
-    isPatch
+    isPatch,
+    closeIntentProvenance
   } = params
   const has = (key: keyof WorkspaceSessionPatch): boolean =>
     !isPatch || Object.hasOwn(incoming, key)
@@ -230,7 +233,9 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
         stored.clientHostedBrowserCloseIntentsByEnvironment,
         incoming.clientHostedBrowserCloseIntentsByEnvironment,
         ownerOf,
-        senderWindowKey
+        senderWindowKey,
+        'clientHostedBrowserCloseIntentsByEnvironment',
+        closeIntentProvenance
       )
     })
   }
@@ -243,7 +248,9 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
         stored.pairedTerminalTabCloseIntentsByEnvironment,
         incoming.pairedTerminalTabCloseIntentsByEnvironment,
         ownerOf,
-        senderWindowKey
+        senderWindowKey,
+        'pairedTerminalTabCloseIntentsByEnvironment',
+        closeIntentProvenance
       )
     })
   }

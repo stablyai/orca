@@ -243,10 +243,14 @@ describe('O1 desktop follow-ups: R1/R5 IPC, R6 selection, N1/N2, F6, F10', () =>
     expect(main.webContents.sent.length).toBe(sentBefore)
   })
 
-  it('N2. ownership:select respects the canOpen gate registered by main-window-actions', async () => {
+  it('N2. ownership:select and selectWorkspace ignore ungated openMainWindow overrides and enforce canOpen', async () => {
     const secondary = makeWindow('workspace', 'win-2')
     let allowOpen = false
     const openedMain = makeWindow()
+    const ungatedOpen = vi.fn(() => {
+      registerAppWindow(asBrowserWindow(openedMain), { kind: 'main', restore: 'none' })
+      return asBrowserWindow(openedMain)
+    })
     const open = vi.fn(() => {
       registerAppWindow(asBrowserWindow(openedMain), { kind: 'main', restore: 'none' })
       return asBrowserWindow(openedMain)
@@ -266,24 +270,34 @@ describe('O1 desktop follow-ups: R1/R5 IPC, R6 selection, N1/N2, F6, F10', () =>
         claimsSnapshot: () => ({ claims: [], ownerByWorkspace: {} })
       }
     })
-    const ipc = installDesktopWindowOwnershipIpc({ runtime: fakeRuntime })
+    // Pass the legacy ungated openMainWindow option at runtime; old code honored it and bypassed canOpen().
+    const legacyIpcDeps = Object.assign({ runtime: fakeRuntime }, { openMainWindow: ungatedOpen })
+    const ipc = installDesktopWindowOwnershipIpc(legacyIpcDeps)
     try {
       const handler = electron.ipcHandlers.get('ownership:select')!
-      // While canOpen() is false (e.g. quitting for update), ownership:select must refuse.
+      // While canOpen() is false (e.g. quitting for update), neither IPC nor selectWorkspace may open main.
       const blocked = await handler(invokeEvent(secondary), {
         hostId: LOCAL_EXECUTION_HOST_ID,
         workspaceKey: 'repo::/ws1'
       })
       expect(blocked).toEqual({ ok: false })
+      expect(ungatedOpen).not.toHaveBeenCalled()
       expect(open).not.toHaveBeenCalled()
 
-      // Once canOpen() is true, ownership:select opens main and sends ui:activateWorktree.
+      const legacySelectOptions = Object.assign({ focus: false }, { openMainWindow: ungatedOpen })
+      const ws = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/ws1')
+      expect(await selectWorkspace(ws, legacySelectOptions)).toBe(false)
+      expect(ungatedOpen).not.toHaveBeenCalled()
+      expect(open).not.toHaveBeenCalled()
+
+      // Once canOpen() is true, ownership:select opens main via the gated opener and sends ui:activateWorktree.
       allowOpen = true
       const allowed = await handler(invokeEvent(secondary), {
         hostId: LOCAL_EXECUTION_HOST_ID,
         workspaceKey: 'repo::/ws1'
       })
       expect(allowed).toEqual({ ok: true })
+      expect(ungatedOpen).not.toHaveBeenCalled()
       expect(open).toHaveBeenCalledTimes(1)
       expect(openedMain.webContents.sent.at(-1)).toEqual([
         'ui:activateWorktree',
