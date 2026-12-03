@@ -51,11 +51,39 @@ export function readOrcaRootTrace(
 /** Must run before this process writes into those folders; a later read would see its own files. */
 export function captureOrcaRootTraceAtEntry(
   roots: readonly string[],
-  savedProfileMarkers: readonly string[]
+  savedProfileMarkers: readonly string[],
+  active = AGENT_HOOK_CONSENT_ACTIVE
 ): void {
-  if (AGENT_HOOK_CONSENT_ACTIVE) {
+  if (active) {
     traceAtEntry = readOrcaRootTrace(roots, savedProfileMarkers)
     capturedAtEntry = true
+  }
+}
+
+/** The files that mean a profile was saved in this data folder. */
+export function savedOrcaProfileMarkers(userDataPath: string): string[] {
+  return ['orca-profile-index.json', 'orca-profile-index.json.bak', 'orca-data.json'].map((name) =>
+    join(userDataPath, name)
+  )
+}
+
+/**
+ * A server someone started themselves (`orca serve`, or the server binary) decides for itself, like
+ * the desktop: it looks at its own folders before writing. One a desktop deployed never looks, because
+ * the deploy's files are already there; it takes the desktop's check instead.
+ */
+export function captureHandStartedServerTraceAtEntry(
+  userDataPath: string,
+  env: NodeJS.ProcessEnv = process.env,
+  active = AGENT_HOOK_CONSENT_ACTIVE,
+  home = homedir()
+): void {
+  if (!env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]) {
+    captureOrcaRootTraceAtEntry(
+      [userDataPath, join(home, '.orca')],
+      savedOrcaProfileMarkers(userDataPath),
+      active
+    )
   }
 }
 
