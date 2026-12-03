@@ -61,6 +61,7 @@ export class AcpStructuredChildren {
       return false
     }
     this.staleModelRetried.set(key, true)
+    this.sessions.get(sessionId)?.connection.retireSharedServer?.()
     return true
   }
 
@@ -327,10 +328,6 @@ export class AcpStructuredChildren {
     void this.stopAfterFailure(session.sessionId, reason)
   }
 
-  private stopGraceMs(): number {
-    return this.deps.stopGraceMs ?? ACP_STOP_GRACE_MS
-  }
-  private now(): number {
-    return (this.deps.now ?? Date.now)()
-  }
+  private readonly stopGraceMs = (): number => this.deps.stopGraceMs ?? ACP_STOP_GRACE_MS
+  private readonly now = (): number => (this.deps.now ?? Date.now)()
 }

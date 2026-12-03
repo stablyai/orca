@@ -17,13 +17,21 @@ import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remot
 import { createUndialableDirectClient, skipsDirectEndpoint } from './undialable-direct-endpoint'
 import { readvertiseOnPageChange } from './mobile-runtime-capability-negotiation'
 
-export function openHostLogicalClient(host: HostProfile, onLog: ConnectionLogSink): RpcClient {
+export function openHostLogicalClient(
+  host: HostProfile,
+  onLog: ConnectionLogSink,
+  options?: { previouslyConnected?: boolean }
+): RpcClient {
   // Keep app-visible RPC/subscription identity stable while replacing physical sockets.
   // Web runs no relay supervisor, so it must keep dialing whatever endpoint it has.
   const logical = createStableLogicalRpcClient(
     Platform.OS !== 'web' && skipsDirectEndpoint(host)
       ? createUndialableDirectClient()
-      : connect(host.endpoint, host.deviceToken, host.publicKeyB64, { onLog, hostId: host.id }),
+      : connect(host.endpoint, host.deviceToken, host.publicKeyB64, {
+          onLog,
+          hostId: host.id,
+          previouslyConnected: options?.previouslyConnected
+        }),
     directPathForEndpoint(host.endpoint)
   )
   if (Platform.OS === 'web') {
