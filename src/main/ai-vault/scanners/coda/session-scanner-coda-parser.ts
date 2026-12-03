@@ -7,7 +7,6 @@ import type { TranscriptMessageSink } from '../../transcripts/session-transcript
 import {
   createAccumulator,
   finalizeSession,
-  sessionIdFromFileName,
   updateTimeline
 } from '../../parsing/session-scanner-accumulator'
 import { addSessionContent } from '../../parsing/session-scanner-messages'
@@ -92,8 +91,11 @@ function* foldCodaSessionContent(
   if (!record) {
     return null
   }
-  const sessionId =
-    extractString(record.id) ?? extractString(record.session_id) ?? sessionIdFromFileName(file.path)
+  // Session identity must come from the content: non-session JSON files must not become session rows.
+  const sessionId = extractString(record.id) ?? extractString(record.session_id)
+  if (!sessionId) {
+    return null
+  }
   const accumulator = createAccumulator({
     agent: 'coda',
     file,
