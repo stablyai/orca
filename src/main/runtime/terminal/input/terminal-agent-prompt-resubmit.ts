@@ -24,6 +24,8 @@ const DSH_LAUNCHPAD_EXTENDED_POLL_MS = 2_000
 type HeldAgentPrompt = {
   baseline: AgentPromptActivity
   readActivity: () => AgentPromptActivity
+  /** Synchronous writability recheck run after the last await, immediately before retry Enter. */
+  assertWritable?: () => void
   prompt: string | undefined
   heldBudgetMs: number
 }
@@ -83,9 +85,18 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     }
     const agent = this.getPtyAgent(ptyId)
     const openCode = agent === 'opencode' || agent === 'opencode2'
+    const assertMailNoticeWritable = (): void => {
+      if (!isCurrent()) {
+        throw new Error('terminal_handle_stale')
+      }
+      if (this.isPtyStopRequested(ptyId)) {
+        throw new Error('terminal_not_writable')
+      }
+    }
     const held: HeldAgentPrompt = {
       baseline,
       readActivity: () => this.getAgentPromptActivity(handle, ptyId),
+      assertWritable: assertMailNoticeWritable,
       prompt: notice,
       // Why one retry interval: the notice's Enter already waited out its paste.
       heldBudgetMs:
@@ -94,11 +105,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const options: RuntimeAgentPromptWriteOptions = {
       inputKind: 'orchestration',
       signal: this.getPtyLifecycleSignal(ptyId),
-      beforeWrite: () => {
-        if (!isCurrent()) {
-          throw new Error('terminal_handle_stale')
-        }
-      }
+      beforeWrite: assertMailNoticeWritable
     }
     return async () => {
       const resubmits = await this.resubmitHeldAgentPrompt(
@@ -204,6 +211,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         if (await agentPromptSettledWithin(held, 0, options.signal)) {
           return resubmits
         }
+        held.assertWritable?.()
         if (!this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
           return resubmits
         }
