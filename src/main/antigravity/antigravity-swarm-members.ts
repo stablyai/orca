@@ -35,7 +35,8 @@ export type SwarmMemberSnapshot = {
 
 export async function readSwarmMembersFile(
   membersPath: string,
-  prevStat: { mtimeMs: number; size: number }
+  prevStat: { mtimeMs: number; size: number },
+  forceRead = false
 ): Promise<{ stat: { mtimeMs: number; size: number }; members: SwarmMemberSnapshot[] } | null> {
   let st
   try {
@@ -46,7 +47,7 @@ export async function readSwarmMembersFile(
   if (
     !st.isFile() ||
     st.size > MAX_MEMBERS_BYTES ||
-    (st.mtimeMs === prevStat.mtimeMs && st.size === prevStat.size)
+    (!forceRead && st.mtimeMs === prevStat.mtimeMs && st.size === prevStat.size)
   ) {
     return null
   }
