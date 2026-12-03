@@ -39,6 +39,8 @@ export type BotSidebarRowProps = {
   actionsDisabled?: boolean
   /** The Bots section's reorder: this row is where a drag starts. */
   dragHandle?: boolean
+  /** A group's row that a dragged bot would join on drop. */
+  dropTarget?: boolean
   /** Set for a row that folds: whether it is unfolded. */
   expanded?: boolean
   onOpen: (event: { detail: number; target: EventTarget; repeat?: boolean }) => void
@@ -73,6 +75,7 @@ export function BotSidebarRow({
   dimmed = false,
   actionsDisabled = false,
   dragHandle = false,
+  dropTarget = false,
   onOpen,
   onRename,
   beginRename = false,
@@ -108,7 +111,10 @@ export function BotSidebarRow({
             // A two-line workspace card's padding, so bots sit as tight as Projects' rows.
             // A size container: the fold strip slims down in a narrow sidebar.
             'group/bot-row @container/bot-row flex items-center pt-1.25 pb-1.25 pl-1.25',
-            !isActive && 'worktree-sidebar-card-hover',
+            // A drop target: the accent fill and a faint ring.
+            dropTarget
+              ? 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40'
+              : !isActive && 'worktree-sidebar-card-hover',
             dimmed && 'opacity-60'
           )}
           onClick={onOpen}

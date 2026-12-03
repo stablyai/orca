@@ -65,7 +65,57 @@ const GROUPS = [
 ]
 const UNREAD = new Set(['web-scout', 'changelog-writer'])
 
-function groupsFixture(width: number, openGroupId: string | null) {
+const nextFrame = (): Promise<void> =>
+  new Promise((resolve) => requestAnimationFrame(() => resolve()))
+
+async function waitFor<T>(find: () => T | null): Promise<T> {
+  for (let frame = 0; frame < 120; frame += 1) {
+    const found = find()
+    if (found) {
+      return found
+    }
+    await nextFrame()
+  }
+  throw new Error('The Bots section never listed its rows')
+}
+
+/** Drags Inbox triage onto the middle of Release crew's row and holds it there, before the drop. */
+async function holdTriageOverReleaseCrew(frame: HTMLElement): Promise<void> {
+  const handle = await waitFor(() =>
+    frame.querySelector<HTMLElement>(
+      '[data-bot-sidebar-entry="local/inbox-triage"] [data-project-group-header-drag-handle]'
+    )
+  )
+  const target = await waitFor(() =>
+    frame.querySelector<HTMLElement>('[data-bot-group-drop-target="local/group-release"]')
+  )
+  const pointer = (type: string, x: number, y: number): PointerEvent =>
+    new PointerEvent(type, {
+      bubbles: true,
+      pointerId: 1,
+      pointerType: 'mouse',
+      button: 0,
+      buttons: 1,
+      clientX: x,
+      clientY: y
+    })
+  const from = handle.getBoundingClientRect()
+  const x = from.left + from.width / 2
+  handle.dispatchEvent(pointer('pointerdown', x, from.top + from.height / 2))
+  await nextFrame()
+  window.dispatchEvent(pointer('pointermove', x, from.top))
+  await nextFrame()
+  const to = target.getBoundingClientRect()
+  window.dispatchEvent(pointer('pointermove', x, to.top + to.height / 2))
+  await nextFrame()
+  await nextFrame()
+}
+
+function groupsFixture(
+  width: number,
+  openGroupId: string | null,
+  interact?: (frame: HTMLElement) => Promise<void>
+) {
   return defineFixture({
     width,
     store: {
@@ -87,7 +137,8 @@ function groupsFixture(width: number, openGroupId: string | null) {
           <SidebarBotsSection onOpenBot={() => {}} />
         </div>
       </ConfirmationDialogProvider>
-    )
+    ),
+    ...(interact ? { interact } : {})
   })
 }
 
@@ -99,3 +150,6 @@ export const groupOpen = groupsFixture(261, 'local/group-research')
 
 /** The sidebar's narrowest width with a group open: the strips slim down. */
 export const narrow = groupsFixture(220, 'local/group-research')
+
+/** Inbox triage dragged onto Release crew's row: the row a drop would join takes the highlight. */
+export const dropOnGroup = groupsFixture(261, null, holdTriageOverReleaseCrew)
