@@ -97,3 +97,11 @@ it('decodes percent-escapes in a Windows drive-path link like its /C:/ spelling'
     expect(resolveMarkdownLinkTarget(href, String.raw`C:\repo\README.md`, null)).toEqual(expected)
   }
 })
+
+// #55399: a `:line` suffix with no file name left must not resolve to its directory.
+it.each([':30', 'docs/:30#L5', '.:30', 'docs/..:30'])(
+  'refuses %s instead of resolving to its directory',
+  (href) => {
+    expect(resolveMarkdownLinkTarget(href, '/repo/README.md', '/repo')).toBeNull()
+  }
+)
