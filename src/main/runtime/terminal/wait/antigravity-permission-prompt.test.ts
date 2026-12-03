@@ -174,6 +174,25 @@ describe('parseAntigravityPermissionPrompt', () => {
     })
   })
 
+  it('produces distinct fingerprints for prompts sharing a >2000-char prefix with different suffixes', () => {
+    const prefix = 'x'.repeat(2_100)
+    const makePrompt = (suffix: string) => [
+      'Command',
+      '────────────────────────────────────────',
+      'Requesting permission for:',
+      `   echo ${prefix}-${suffix}`,
+      'Run this command?',
+      '> 1. Yes, run command',
+      '  2. No, cancel',
+      '  ↑/↓ Navigate',
+      'esc to cancel'
+    ]
+    const first = parseAntigravityPermissionPrompt(makePrompt('alpha'))
+    const second = parseAntigravityPermissionPrompt(makePrompt('beta'))
+    expect(first?.detail).toBe(second?.detail)
+    expect(first?.fingerprint).not.toBe(second?.fingerprint)
+  })
+
   it('rejects trust dialogs, idle composers, amend inputs, ask_question menus, and scrolled-up prompts', () => {
     const trustDialog = [
       'Accessing workspace:',

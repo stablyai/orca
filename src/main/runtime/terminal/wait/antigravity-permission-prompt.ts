@@ -1,4 +1,5 @@
 /** Parses Antigravity CLI's interactive tool confirmation dialog from a caught-up terminal screen. */
+import { createHash } from 'node:crypto'
 
 // Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
 const HORIZONTAL_RULE_RE = new RegExp(String.raw`^\u2500{8,}$`)
@@ -156,7 +157,13 @@ function parseOptionBlock(
 function extractContext(
   rows: readonly string[],
   questionIndex: number
-): { tool?: string; detail: string | null; reason: string | null; startUnsure: boolean } {
+): {
+  tool?: string
+  detail: string | null
+  fullContext: string
+  reason: string | null
+  startUnsure: boolean
+} {
   const lastRuleIndex = rows
     .slice(0, questionIndex)
     .findLastIndex((line) => HORIZONTAL_RULE_RE.test(line))
@@ -175,6 +182,7 @@ function extractContext(
       : Math.max(0, questionIndex - MAX_DETAIL_LINES_WITHOUT_RULE)
   const clippedStart = (ruleIndex === -1 || overScanWindow) && bodyStart > 0
   const bodyLines = rows.slice(bodyStart, questionIndex)
+  const fullContext = rows.slice(ruleIndex !== -1 ? ruleIndex + 1 : 0, questionIndex).join('\n')
   let reason: string | null = null
   const detailLines: string[] = []
   for (const line of bodyLines) {
@@ -206,7 +214,7 @@ function extractContext(
       ? headerCandidate
       : undefined
   const startUnsure = openingIndex !== -1 || ruleIndex === -1 || overScanWindow || truncatedChars
-  return { ...(tool ? { tool } : {}), detail, reason, startUnsure }
+  return { ...(tool ? { tool } : {}), detail, fullContext, reason, startUnsure }
 }
 
 /** Parses an active Antigravity permission prompt at the bottom of the screen, or null if absent. */
@@ -248,7 +256,7 @@ export function parseAntigravityPermissionPrompt(
   if (!PERMISSION_QUESTION_RE.test(title)) {
     return null
   }
-  const { tool, detail, reason, startUnsure } = extractContext(rows, questionIndex)
+  const { tool, detail, fullContext, reason, startUnsure } = extractContext(rows, questionIndex)
   // Allowing a request Orca cannot show whole is a person's call, in the worker's terminal.
   const allow =
     startUnsure || ELEVATION_QUESTION_RE.test(title)
@@ -258,12 +266,16 @@ export function parseAntigravityPermissionPrompt(
   if (!allow && !deny) {
     return null
   }
-  const fingerprint = JSON.stringify([
-    title,
-    detail,
-    reason,
-    parsed.options.map((option) => [option.key, option.label])
-  ])
+  const fingerprint = createHash('sha256')
+    .update(
+      JSON.stringify([
+        title,
+        fullContext,
+        reason,
+        parsed.options.map((option) => [option.key, option.label])
+      ])
+    )
+    .digest('hex')
   return {
     title,
     ...(tool ? { tool } : {}),
