@@ -5,11 +5,13 @@ import { useRouter } from 'expo-router'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { hostPickerOptions } from '../host-catalog/selection/use-connected-host-picker'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import { NewWorkspaceLoadingDrawer } from '../new-workspace/NewWorkspaceLoadingDrawer'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { redeemBotAccessRequest } from './bot-access-request-redeem'
 import {
   accessRequestRefusalLine,
+  botItemLinkNotOwnerLine,
   botLinkMissingLine,
   BOT_LINK_UPDATE_NOTICE,
   botLinkUnreachableLine,
@@ -22,7 +24,7 @@ import {
   type BotLinkMatch,
   type BotLinkResolution
 } from '../../../src/shared/bots/bot-link-resolution'
-import type { BotLinkTarget } from './bot-link-target'
+import { withLinkedItem, type BotLinkTarget } from './bot-link-target'
 import { botPlaceClient, useOpenBotHome } from './use-open-bot-home'
 import type { BotLinkComputerAnswer } from './bot-link-host-reads'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
@@ -34,9 +36,15 @@ import {
   type PendingBotLink,
   subscribeToPendingBotLink
 } from './pending-bot-link'
-import { useBotLinkHostAnswers } from './use-bot-link-host-answers'
+import { useBotLinkHostAnswers, type BotLinkHostAnswers } from './use-bot-link-host-answers'
 
-type BotLinkOpen = { computer: BotLinkComputerAnswer; bot: BotLinkMatch['bot'] }
+type BotLinkOpen = {
+  computer: BotLinkComputerAnswer
+  bot: BotLinkMatch['bot']
+  botItem?: number
+  /** The bots that computer lists, for an item another of them owns. */
+  hostBots?: readonly BotLinkMatch['bot'][]
+}
 
 /** Opens `orca://bot/…` links on the computer that lists the bot: a paired host, or a server it
  *  relays, on that paired host's screen. Stays mounted: unmounting would cancel the open. */
@@ -45,8 +53,18 @@ export function BotLinkRouter() {
   const openBotHome = useOpenBotHome()
   const router = useRouter()
   const t = useMobileTranslation()
+  // Each open supersedes the last, so a slower host's late answer never navigates back.
+  const opens = useRef(0)
   const open = useCallback(
-    ({ computer, bot }: BotLinkOpen) => openBotHome(computer, bot),
+    ({ computer, bot, botItem, hostBots }: BotLinkOpen) => {
+      const generation = ++opens.current
+      const current = (): boolean => opens.current === generation
+      openBotHome(
+        computer,
+        bot,
+        botItem === undefined ? { current } : { item: botItem, hostBots, current }
+      )
+    },
     [openBotHome]
   )
   const showUpdateNeeded = useCallback(
@@ -59,7 +77,10 @@ export function BotLinkRouter() {
         })
         return
       }
-      Alert.alert(t('bots.link.updateOrca', 'Update Orca'), botLinkUpdateNeededLine(t, names))
+      Alert.alert(
+        t('bots.link.updateOrca', 'Update Orca'),
+        botLinkUpdateNeededLine(t, names, getUiIntlLocale())
+      )
     },
     [router, t]
   )
@@ -80,33 +101,60 @@ export function BotLinkRouter() {
   if (link === null) {
     return null
   }
+  return (
+    <BotLinkSteps
+      key={link.id}
+      link={link}
+      onOpen={open}
+      onUpdateNeeded={showUpdateNeeded}
+      onContinue={continueWith}
+      onDone={done}
+    />
+  )
+}
+
+/** One link's steps; its session → bot → session hand-offs share one wait for the paired hosts. */
+function BotLinkSteps({
+  link,
+  onOpen,
+  onUpdateNeeded,
+  onContinue,
+  onDone
+}: {
+  link: PendingBotLink
+  onOpen: (open: BotLinkOpen) => void
+  onUpdateNeeded: (hosts: readonly HostProfile[], names: readonly string[]) => void
+  onContinue: (target: BotLinkTarget) => void
+  onDone: () => void
+}) {
+  const gate = useBotLinkHostAnswers()
   const { target } = link
   if (target.kind === 'session') {
     return (
       <BotSessionLinkResolver
-        key={link.id}
         link={link}
         target={target}
-        onDone={done}
+        gate={gate}
+        onDone={onDone}
         onFallBack={() =>
-          continueWith({ kind: 'bot', botId: target.botId, conversation: target.conversation })
+          onContinue({ kind: 'bot', botId: target.botId, conversation: target.conversation })
         }
       />
     )
   }
   return (
     <BotLinkResolver
-      key={link.id}
       link={link}
       target={target}
-      onOpen={open}
+      gate={gate}
+      onOpen={onOpen}
       onOpenThread={(hostKey) =>
         target.kind === 'bot' &&
         target.conversation &&
-        continueWith({ ...target, kind: 'session', conversation: target.conversation, hostKey })
+        onContinue({ ...target, kind: 'session', conversation: target.conversation, hostKey })
       }
-      onUpdateNeeded={showUpdateNeeded}
-      onDone={done}
+      onUpdateNeeded={onUpdateNeeded}
+      onDone={onDone}
     />
   )
 }
@@ -114,6 +162,7 @@ export function BotLinkRouter() {
 function BotLinkResolver({
   link,
   target,
+  gate,
   onOpen,
   onOpenThread,
   onUpdateNeeded,
@@ -121,6 +170,7 @@ function BotLinkResolver({
 }: {
   link: PendingBotLink
   target: Exclude<BotLinkTarget, { kind: 'session' }>
+  gate: BotLinkHostAnswers
   onOpen: (open: BotLinkOpen) => void
   /** A thread link goes on to look up its conversation on the chosen computer, keeping the link. */
   onOpenThread: (hostKey: string) => void
@@ -129,7 +179,7 @@ function BotLinkResolver({
   onDone: () => void
 }) {
   const t = useMobileTranslation()
-  const { hosts, answers, computers, clientFor } = useBotLinkHostAnswers()
+  const { hosts, answers, computers, clientFor } = gate
   const [redeemed, setRedeemed] = useState<BotLinkResolution | null>(null)
   const [pickerOpen, setPickerOpen] = useState(true)
   const pickedRef = useRef<BotLinkMatch | null>(null)
@@ -165,9 +215,15 @@ function BotLinkResolver({
   const toOpen = useCallback(
     (match: BotLinkMatch): BotLinkOpen | null => {
       const computer = computers.get(match.hostId)
-      return computer ? { computer, bot: match.bot } : null
+      const listed = answers?.find((entry) => entry.hostId === match.hostId)?.answer
+      const opening = computer && {
+        computer,
+        bot: match.bot,
+        ...(listed?.kind === 'bots' ? { hostBots: listed.bots } : {})
+      }
+      return opening ? withLinkedItem(target, opening) : null
     },
-    [computers]
+    [computers, answers, target]
   )
 
   useEffect(() => {
@@ -245,16 +301,21 @@ function BotLinkResolver({
       case 'unreachable':
         Alert.alert(
           t('bots.link.botNotFound', 'Bot not found'),
-          botLinkUnreachableLine(t, hostNames(resolution.hostIds))
+          botLinkUnreachableLine(t, hostNames(resolution.hostIds), getUiIntlLocale())
         )
         break
       case 'missing':
+        if (target.kind === 'bot' && target.botItem !== undefined) {
+          Alert.alert(t('bots.link.itemNotOpened', 'Can’t open this'), botItemLinkNotOwnerLine(t))
+          break
+        }
         Alert.alert(t('bots.link.botNotFound', 'Bot not found'), botLinkMissingLine(t))
     }
     onDone()
   }, [
     resolution,
     link,
+    target,
     thread,
     computers,
     hostsById,

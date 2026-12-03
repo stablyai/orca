@@ -102,9 +102,11 @@ export function agentSessionStoreRowChanges(
   ) {
     throw new Error('agent_session_store_write_invalid')
   }
+  // The same table object is unchanged: comparing it would walk every tab on each write.
   const tabsChanged =
     published.sessionTabs && draft.sessionTabs
-      ? !published.sessionTabs.equals(draft.sessionTabs)
+      ? published.sessionTabs !== draft.sessionTabs &&
+        !published.sessionTabs.equals(draft.sessionTabs)
       : published.sessionTabs !== draft.sessionTabs
   const tabs = tabsChanged
     ? (draft.sessionTabs?.entries() ?? []).map(([tabId, sessionId]) => ({ tabId, sessionId }))

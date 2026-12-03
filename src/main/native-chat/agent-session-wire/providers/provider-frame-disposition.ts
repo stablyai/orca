@@ -121,7 +121,7 @@ export const PROVIDER_FRAME_CLASSIFICATIONS = {
     'message:stream_event:content_block_delta': 'stream-into-item',
     'message:stream_event:content_block_stop': 'status-chrome',
     'message:stream_event:ping': 'suppressed-benign',
-    'message:system:compact_boundary': 'status-chrome',
+    'message:system:compact_boundary': 'timeline-substantive',
     'message:system:status': 'status-chrome',
     'message:system:api_retry': 'status-chrome',
     'message:system:control_request_progress': 'status-chrome',
@@ -195,6 +195,13 @@ export function isUnmodeledClaudeSystemFrame(kind: string): boolean {
 export function isDeltaProviderFrameKind(kind: string): boolean {
   return notificationKind(kind).toLowerCase().endsWith('delta')
 }
+
+/** Codex notifications whose class the payload can change (a failure surfaces as an error). */
+export const CODEX_PAYLOAD_CLASSIFIED_METHODS: ReadonlySet<string> = new Set([
+  'item/autoApprovalReview/completed',
+  'guardianWarning',
+  'hook/completed'
+])
 
 const CODEX_NOTIFICATION_CLASSIFICATIONS: Readonly<Record<string, ProviderFrameClassification>> =
   PROVIDER_FRAME_CLASSIFICATIONS.codex

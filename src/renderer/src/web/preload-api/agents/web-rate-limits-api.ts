@@ -1,5 +1,9 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
+import type {
+  RateLimitState,
+  RuntimeTargetUsageProvider
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
@@ -13,10 +17,18 @@ import {
 const ACCOUNTS_REFRESH_TIMEOUT_MS = 30_000
 const RESUBSCRIBE_DELAY_MS = 5_000
 
-export function fetchAccountsSnapshot(refreshUsage: boolean): Promise<ProviderAccountsSnapshot> {
+export function fetchAccountsSnapshot(
+  refreshUsage: boolean,
+  refreshProvider?: ExplicitUsageRefreshProvider,
+  displayedAccounts?: readonly RuntimeTargetUsageProvider[]
+): Promise<ProviderAccountsSnapshot> {
   return callRuntimeResult<ProviderAccountsSnapshot>(
     'accounts.list',
-    { refreshUsage },
+    {
+      refreshUsage,
+      ...(refreshProvider ? { refreshProvider } : {}),
+      ...(displayedAccounts?.length ? { displayedAccounts } : {})
+    },
     ACCOUNTS_REFRESH_TIMEOUT_MS
   )
 }
@@ -117,9 +129,13 @@ function stopStream(): void {
   current?.unsubscribe()
 }
 
-async function readRateLimits(refreshUsage: boolean): Promise<RateLimitState> {
+async function readRateLimits(
+  refreshUsage: boolean,
+  refreshProvider?: ExplicitUsageRefreshProvider,
+  displayedAccounts?: readonly RuntimeTargetUsageProvider[]
+): Promise<RateLimitState> {
   try {
-    const snapshot = await fetchAccountsSnapshot(refreshUsage)
+    const snapshot = await fetchAccountsSnapshot(refreshUsage, refreshProvider, displayedAccounts)
     if (snapshot.rateLimits) {
       publishRateLimits(snapshot.rateLimits)
       return snapshot.rateLimits
@@ -133,7 +149,12 @@ async function readRateLimits(refreshUsage: boolean): Promise<RateLimitState> {
 let pendingRefresh: Promise<RateLimitState> | null = null
 
 // Share forced refresh slots; Accounts fires concurrent requests that wait for server provider fetches.
-function refreshRateLimits(): Promise<RateLimitState> {
+function refreshRateLimits(
+  displayedAccounts?: readonly RuntimeTargetUsageProvider[]
+): Promise<RateLimitState> {
+  if (displayedAccounts?.length) {
+    return readRateLimits(true, undefined, displayedAccounts)
+  }
   pendingRefresh ??= readRateLimits(true).finally(() => {
     pendingRefresh = null
   })
@@ -151,16 +172,21 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refresh,
     // The server keeps polling while this stream is subscribed.
     refreshOnOwnerReturn: async () => {},
-    refreshCodexForTarget: refresh,
+    refreshCodexForTarget: () => refresh(['codex']),
     // Why: redemption is desktop-only; report the safe no-credit outcome with the server's usage.
     consumeCodexResetCredit: async () => ({
       outcome: 'noCredit',
       state: await readRateLimits(false)
     }),
-    refreshClaudeForTarget: refresh,
+    refreshClaudeForTarget: () => refresh(['claude']),
     fetchInactiveClaudeAccounts: refreshInactive,
     fetchInactiveCodexAccounts: refreshInactive,
-    refreshGrok: refresh,
+    refreshGrok: () => readRateLimits(true, 'grok'),
+    refreshCursor: () => readRateLimits(true, 'cursor'),
+    refreshCopilot: () => readRateLimits(true, 'copilot'),
+    refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
+    refreshZcode: () => readRateLimits(true, 'zcode'),
+    refreshDeepSeek: () => readRateLimits(true, 'deepseek'),
     // Why: the server's snapshot is its own fetch target, never a WSL distro's, so fail closed (#42644).
     readUsageForRuntimeTarget: async () => null,
     onUpdate: (callback) => {

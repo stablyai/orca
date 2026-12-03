@@ -7,6 +7,7 @@ import { hostedReviewCopy } from './hosted-review-copy'
 import {
   hostedReviewCreateRun,
   hostedReviewEligibilityRead,
+  sendMobileHostedReviewCreate,
   type MobileHostedReviewCreateReply
 } from './mobile-hosted-review-operations'
 import { pushMobileHostedReviewBranch } from './mobile-hosted-review-git-preparation'
@@ -193,7 +194,7 @@ function formatMobileHostedReviewCreateError(
     'sourceControl.hostedReviewCreate.pushSucceeded',
     'Push succeeded, but {{shortLabel}} creation failed: {{error}}',
     {
-      shortLabel: hostedReviewCopy(provider).shortLabel,
+      shortLabel: hostedReviewCopy(provider, translate).shortLabel,
       error: result.error.replace(prefix, '')
     }
   )
@@ -234,7 +235,7 @@ export async function createMobileHostedReview(
       }
       pushed = true
     }
-    const reply = await hostedReviewCreateRun.request(
+    const reply = await sendMobileHostedReviewCreate(
       client,
       buildMobileHostedReviewCreateParams(worktreeId, input)
     )

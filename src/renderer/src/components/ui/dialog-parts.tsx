@@ -126,9 +126,8 @@ function DialogDisclosure({
           status === 'warning' && 'text-status-warning-text hover:text-status-warning-text'
         )}
       >
-        {status ? null : chevronIcon}
         {label}
-        {status ? chevronIcon : null}
+        {chevronIcon}
       </CollapsibleTrigger>
       <CollapsibleContent
         id={contentId}

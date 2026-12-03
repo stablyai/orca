@@ -80,9 +80,10 @@ export class BrowserClientPageQueries {
   async browserTabShow(params: { page: string; worktree?: string }): Promise<BrowserTabShowResult> {
     const page = this.host.getRuntimeBrowserPageRegistry().getPage(params.page)
     const worktree = params.worktree ?? (page ? `id:${page.workspaceId}` : undefined)
-    const tab = (await this.browserTabList({ worktree })).tabs.find(
-      (candidate) => candidate.browserPageId === params.page
-    )
+    const listedTabs = (await this.browserTabList({ worktree })).tabs
+    const tab =
+      listedTabs.find((candidate) => candidate.browserPageId === params.page) ??
+      listedTabs.find((candidate) => candidate.unifiedTabId === params.page)
     if (!tab) {
       throw new BrowserError('browser_tab_not_found', `Browser page ${params.page} was not found`)
     }
@@ -96,8 +97,13 @@ export class BrowserClientPageQueries {
     focus?: boolean
   }): Promise<BrowserTabSwitchResult> {
     const listed = await this.browserTabList({ worktree: params.worktree })
-    const switched = params.page
+    const byPageId = params.page
       ? listed.tabs.findIndex((tab) => tab.browserPageId === params.page)
+      : -1
+    const switched = params.page
+      ? byPageId >= 0
+        ? byPageId
+        : listed.tabs.findIndex((tab) => tab.unifiedTabId === params.page)
       : (params.index ?? -1)
     const selected = listed.tabs[switched]
     const pages = this.host.getRuntimeBrowserPageRegistry()

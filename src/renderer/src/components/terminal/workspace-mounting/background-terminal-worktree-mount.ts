@@ -36,7 +36,7 @@ export function requestBackgroundTerminalWorktreeMount(
   }
   // Only targeted wakes mark sleeping agents; whole-worktree mounts must not authorize every hidden remount.
   if (detail.tabIds) {
-    requestSleepingAgentWakeOnMount(detail.worktreeId, detail.tabIds)
+    requestSleepingAgentWakeOnMount(detail.worktreeId, detail.tabIds, detail.wakePaneKey)
   }
   mergePendingMount(detail)
   if (!hasRequestedMount) {
@@ -279,50 +279,7 @@ export function collectDeferredMountTabIds(
   return deferred
 }
 
-/** Prune closed tabs without dropping whole-worktree or unrestricted mounts. */
-export function pruneClosedBackgroundMountTabs(
-  restrictions: Map<string, ReadonlySet<string>>,
-  mountedWorktreeIds: Set<string>,
-  tabsByWorktree: Record<string, readonly { id: string }[]>,
-  deferredMountTabIdsByWorktree?: Map<string, ReadonlySet<string>>
-): boolean {
-  let changed = false
-  for (const [worktreeId, tabIds] of restrictions) {
-    const liveTabIds = new Set((tabsByWorktree[worktreeId] ?? []).map((tab) => tab.id))
-    const retained = new Set([...tabIds].filter((tabId) => liveTabIds.has(tabId)))
-    const deferred = deferredMountTabIdsByWorktree?.get(worktreeId)
-    const retainedDeferred = deferred
-      ? new Set([...deferred].filter((tabId) => liveTabIds.has(tabId)))
-      : null
-    const deferredChanged = deferred !== undefined && retainedDeferred?.size !== deferred.size
-    if (deferredChanged) {
-      changed = true
-      if (retainedDeferred && retainedDeferred.size > 0) {
-        deferredMountTabIdsByWorktree?.set(worktreeId, retainedDeferred)
-      } else {
-        deferredMountTabIdsByWorktree?.delete(worktreeId)
-        // No deferred tabs remain, so release the redundant activation restriction.
-        restrictions.delete(worktreeId)
-        continue
-      }
-    }
-    if (retained.size === tabIds.size) {
-      continue
-    }
-    changed = true
-    if (retained.size === 0) {
-      // Keep an empty-allowed activation mounted while deferred tabs still exist.
-      if (retainedDeferred && retainedDeferred.size > 0) {
-        restrictions.set(worktreeId, retained)
-        carryActivationAdmissionDrained(tabIds, retained)
-      } else {
-        restrictions.delete(worktreeId)
-        mountedWorktreeIds.delete(worktreeId)
-      }
-    } else {
-      restrictions.set(worktreeId, retained)
-      carryActivationAdmissionDrained(tabIds, retained)
-    }
-  }
-  return changed
-}
+export {
+  BackgroundMountTabOwners,
+  pruneClosedBackgroundMountTabs
+} from './prune-background-mount-tabs'

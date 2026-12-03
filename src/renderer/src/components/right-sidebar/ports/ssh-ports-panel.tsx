@@ -89,6 +89,7 @@ export function SshPortsPanel({
     [owner]
   )
 
+  const activeWorktreeId = activeWorktree?.id
   const handleOpenForwardInBrowser = useCallback(
     (entry: PortForwardEntry, event?: React.MouseEvent<HTMLButtonElement>) => {
       const url = browserUrlForPortForwardEntry(entry)
@@ -102,7 +103,7 @@ export function SshPortsPanel({
         void openForwardedUrlInSystemBrowser(url, entry, 'ssh')
         return
       }
-      if (!activeWorktree?.id) {
+      if (!activeWorktreeId) {
         toast.error(
           translate(
             'auto.components.right.sidebar.PortsPanel.409afcc145',
@@ -112,14 +113,14 @@ export function SshPortsPanel({
         return
       }
       void openWorkspaceBrowserTab({
-        workspaceId: activeWorktree.id,
+        workspaceId: activeWorktreeId,
         url,
         intent: { kind: 'url' }
       }).catch((error) => {
         toast.error(error instanceof Error ? error.message : String(error))
       })
     },
-    [activeWorktree?.id, settings]
+    [activeWorktreeId, settings]
   )
 
   const handleDialogClose = useCallback(() => {
@@ -175,19 +176,19 @@ export function SshPortsPanel({
             className="flex items-center gap-1 w-full text-left mb-1"
             onClick={() => setForwardedCollapsed((v) => !v)}
           >
+            <span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('auto.components.right.sidebar.PortsPanel.ddbe58d74e', 'Forwarded')}
+            </span>
+            <span className="ml-1 shrink-0 text-[10px] text-muted-foreground/60">
+              {allForwards.length + unrestoredForwards.length}
+            </span>
             <ChevronRight
               size={12}
               className={cn(
-                'text-muted-foreground transition-transform',
+                'shrink-0 text-muted-foreground transition-transform',
                 !forwardedCollapsed && 'rotate-90'
               )}
             />
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              {t('auto.components.right.sidebar.PortsPanel.ddbe58d74e', 'Forwarded')}
-            </span>
-            <span className="text-[10px] text-muted-foreground/60 ml-1">
-              {allForwards.length + unrestoredForwards.length}
-            </span>
           </button>
           {!forwardedCollapsed &&
             allForwards.map((entry) => (
@@ -217,17 +218,19 @@ export function SshPortsPanel({
             className="flex items-center gap-1 w-full text-left mb-1"
             onClick={() => setDetectedCollapsed((v) => !v)}
           >
+            <span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('auto.components.right.sidebar.PortsPanel.36b1b2984a', 'Detected')}
+            </span>
+            <span className="ml-1 shrink-0 text-[10px] text-muted-foreground/60">
+              {allDetected.length}
+            </span>
             <ChevronRight
               size={12}
               className={cn(
-                'text-muted-foreground transition-transform',
+                'shrink-0 text-muted-foreground transition-transform',
                 !detectedCollapsed && 'rotate-90'
               )}
             />
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              {t('auto.components.right.sidebar.PortsPanel.36b1b2984a', 'Detected')}
-            </span>
-            <span className="text-[10px] text-muted-foreground/60 ml-1">{allDetected.length}</span>
           </button>
           {!detectedCollapsed &&
             allDetected.map((port) => (

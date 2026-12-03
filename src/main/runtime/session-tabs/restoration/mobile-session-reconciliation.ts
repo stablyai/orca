@@ -7,9 +7,15 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import {
   headlessMobileSnapshotContentUnchanged,
-  mobileSnapshotIdentityUnchanged,
-  mobileSnapshotInventoryOnlyChanged
+  mobileSnapshotIdentityUnchanged
 } from '../publication/mobile-session-snapshot-equality'
+import {
+  buildRendererTitlePublisher,
+  createPublishedSnapshotLookup,
+  filterAcceptedMobileSessionSnapshots,
+  isPreservedMobileSnapshotNoOp,
+  MobileSessionSyncTracker
+} from './mobile-session-sync-tracker'
 import type { OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs as MergePreservedHeadlessMobileSessionTabsMethods } from './mobile-session-preservation'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as StoredMobileSnapshotHasStalePreservedTabMethods } from './mobile-session-publication-preservation'
 import { OrcaRuntimeWithWriteOrchestrationPointerPty } from '../../orchestration/terminal-authority/write-orchestration-pointer-pty'
@@ -20,7 +26,10 @@ import type {
 import { withAcceptedBrowserPageInventory } from '../inventory/mobile-session-inventory-base'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getMobileSessionSnapshotTabIdentityKeys } from '../../session-lifecycle/projection/mobile-session-tab-merge'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  absorbHeadlessStructuredAliasSnapshots,
+  resolveLocalStructuredSessionSnapshotKey
+} from './mobile-session-structured-alias-merge'
 
 export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWithWriteOrchestrationPointerPty {
   storeMobileSessionSnapshot(
@@ -58,6 +67,14 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     const stamped = stampMobileSnapshotVersion(snapshot, existing)
     this.mobileSessionTabsByWorktree.set(worktreeId, stamped)
     return stamped
+  }
+
+  resolveLocalStructuredSessionSnapshotWorktreeId(worktreeId: string): string {
+    return resolveLocalStructuredSessionSnapshotKey(
+      this.mobileSessionTabsByWorktree,
+      (id) => this.workspaceSessions.tryGetHostId(id),
+      worktreeId
+    )
   }
 
   protected abstract buildPreservedHeadlessMobileSessionSnapshot(
@@ -99,52 +116,46 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     unchangedWorktreeIds?: string[],
     resyncWorktreeIds = new Set<string>(),
     rendererGeneration?: string | null,
-    publishedSnapshots?: RuntimeMobileSessionTabsPublication[]
+    publishedSnapshots?: RuntimeMobileSessionTabsPublication[],
+    onTitleAuthorityMutated?: (worktreeId: string) => void
   ): Set<string> {
     const changedWorktreeIds = new Set<string>()
     if (snapshots === undefined) {
       return changedWorktreeIds
     }
     // Immutable snapshots and the accept gate make reference identity detect actual changes without rebroadcasting unchanged resends.
-    const blockedRecreatedWorktreeIds = new Set<string>()
-    const acceptedSnapshots = snapshots.filter((snapshot) => {
-      const fence = this.removedMobileSessionWorktreeIds.get(snapshot.worktree)
-      if (!fence) {
-        return true
+    const deleteAccepted = (worktreeId: string): void => {
+      onTitleAuthorityMutated?.(worktreeId)
+      this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
+    }
+    const retireWorktree = (worktreeId: string): void => {
+      this.mobileSessionTabsByWorktree.delete(worktreeId)
+      this.mobileSessionTabsAgentStatusHeartbeat.removeWorktree(worktreeId)
+      deleteAccepted(worktreeId)
+      this.cancelScheduledMobileSessionTabsChanged(worktreeId)
+      this.notifyMobileSessionTabsRemoved(worktreeId)
+    }
+    const { acceptedSnapshots, blockedRecreatedWorktreeIds } = filterAcceptedMobileSessionSnapshots(
+      {
+        snapshots,
+        removedFences: this.removedMobileSessionWorktreeIds,
+        getWorktreeMeta: (worktreeId) => this.store?.getWorktreeMeta(worktreeId),
+        rendererGeneration
       }
-      const reject = (): false => {
-        blockedRecreatedWorktreeIds.add(snapshot.worktree)
-        fence.rejectedPublication = true
-        return false
-      }
-      const currentMeta = this.store?.getWorktreeMeta(snapshot.worktree)
-      if (!currentMeta) {
-        return reject()
-      }
-      if (snapshot.worktreeInstanceId !== undefined) {
-        // Catalog instanceId mismatch proves this is not the current occupant; no removed-id memory is needed.
-        if (snapshot.worktreeInstanceId !== currentMeta.instanceId) {
-          return reject()
+    )
+    const tracker = new MobileSessionSyncTracker(this.mobileSessionTabsByWorktree)
+    if (this.pairedRendererSessionOwnedPtyIds.size > 0) {
+      for (const ptyId of this.pairedRendererSessionOwnedPtyIds) {
+        const pty = this.ptysById.get(ptyId)
+        if (pty) {
+          tracker.recordBefore(pty.worktreeId)
         }
-        // Successor identity closes the race; instanceId mismatch then fences old-occupant frames.
-        this.removedMobileSessionWorktreeIds.delete(snapshot.worktree)
-        return true
       }
-      // Identity-less successor frames require a new live renderer generation; same-generation recreate remains fenced.
-      if (
-        (typeof rendererGeneration === 'string' &&
-          snapshot.publicationEpoch !== rendererGeneration) ||
-        snapshot.publicationEpoch === fence.removedPublicationEpoch
-      ) {
-        return reject()
-      }
-      return true
-    })
-    const before = new Map(this.mobileSessionTabsByWorktree)
-    this.restoreLivePairedRendererSessionOwnedMobileTerminals(null, {
-      missingSnapshotOnly: true,
-      notify: false
-    })
+      this.restoreLivePairedRendererSessionOwnedMobileTerminals(null, {
+        missingSnapshotOnly: true,
+        notify: false
+      })
+    }
     // Scan each persisted host partition once per graph sync, not once per workspace.
     const worktreeSessionsToHydrate = new Map<string, WorkspaceSessionState | null>(
       this.getWorkspaceSessionHydrationTargets(Boolean(this.offscreenBrowserBackend))
@@ -158,27 +169,32 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     }
     // Empty renderer frames after HUB restart must retain SSH panes saved in this host partition.
     for (const [worktreeId, workspaceSession] of worktreeSessionsToHydrate) {
+      tracker.recordBefore(worktreeId)
       this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
         allowAttachedWindow: true,
         onlyRuntimeOwnedTerminals: true,
         ...(workspaceSession ? { runtimeOwnedTerminalCandidateKnown: true, workspaceSession } : {})
       })
     }
-    const nextWorktrees = new Set<string>()
-    const incomingWorktreeIds = new Set(acceptedSnapshots.map((snapshot) => snapshot.worktree))
+    const incomingWorktreeIds =
+      acceptedSnapshots.length > 0
+        ? new Set(acceptedSnapshots.map((snapshot) => snapshot.worktree))
+        : null
+    const unchangedWorktreeSet =
+      unchangedWorktreeIds && unchangedWorktreeIds.length > 0 ? new Set(unchangedWorktreeIds) : null
     for (const worktreeId of blockedRecreatedWorktreeIds) {
-      nextWorktrees.add(worktreeId)
+      tracker.markNext(worktreeId, this.mobileSessionTabsByWorktree.has(worktreeId))
     }
     // Renderers omit unchanged snapshots; keep them live unless accepted state is missing or preserved runtime rows went stale, then request republish.
     for (const worktreeId of unchangedWorktreeIds ?? []) {
       const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
       const accepted = this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)
       if (existing) {
-        nextWorktrees.add(worktreeId)
+        tracker.markNext(worktreeId, true)
       }
       // Do not request republish for fenced frames; every sync would request another equally fenced frame.
       if (!existing && this.removedMobileSessionWorktreeIds.get(worktreeId)?.rejectedPublication) {
-        nextWorktrees.add(worktreeId)
+        tracker.markNext(worktreeId, false)
         continue
       }
       if (
@@ -195,15 +211,16 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       ) {
         continue
       }
-      if (!incomingWorktreeIds.has(worktreeId)) {
+      if (!incomingWorktreeIds?.has(worktreeId)) {
         resyncWorktreeIds.add(worktreeId)
       }
       // Clear accepted pairs before republish or the still-retained accept gate rejects its frame.
-      this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
+      deleteAccepted(worktreeId)
     }
+    const getPublishedSnapshot = createPublishedSnapshotLookup(publishedSnapshots)
     for (const frame of acceptedSnapshots) {
-      nextWorktrees.add(frame.worktree)
       const existing = this.mobileSessionTabsByWorktree.get(frame.worktree)
+      tracker.markNext(frame.worktree, existing !== undefined)
       // Order renderer frames by their own accepted pair; main-local version bumps must not reject newer renderer revisions.
       const accepted = this.acceptedRendererMobileSnapshotByWorktree.get(frame.worktree)
       if (
@@ -223,23 +240,48 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       if (!snapshot) {
         // Keep the stored snapshot (and its inventory) until the full resend; the dropped pair lets that resend through.
         resyncWorktreeIds.add(frame.worktree)
-        this.acceptedRendererMobileSnapshotByWorktree.delete(frame.worktree)
+        deleteAccepted(frame.worktree)
         continue
       }
       this.nativeChatDraftResolutions.reconcile(snapshot)
       const launchDraftFencedSnapshot = this.nativeChatDraftResolutions.applyFence(snapshot)
       const fencedSnapshot = this.applyMobileSessionRetirementFences(launchDraftFencedSnapshot)
       this.releaseRuntimeSessionOwnershipForRendererRetiredTabs(fencedSnapshot, existing)
-      const nextSnapshot = this.mergePreservedHeadlessMobileSessionTabs(fencedSnapshot, existing)
+      const absorbed = absorbHeadlessStructuredAliasSnapshots({
+        snapshots: this.mobileSessionTabsByWorktree,
+        frameWorktree: frame.worktree,
+        existing,
+        incomingWorktreeIds,
+        unchangedWorktreeIds: unchangedWorktreeSet,
+        hasAcceptedRendererSnapshot: (id) => this.acceptedRendererMobileSnapshotByWorktree.has(id),
+        tryGetHostId: (id) => this.workspaceSessions.tryGetHostId(id)
+      })
+      for (const aliasId of absorbed.absorbedWorktreeIds) {
+        retireWorktree(aliasId)
+      }
+      const nextSnapshot = this.mergePreservedHeadlessMobileSessionTabs(
+        fencedSnapshot,
+        absorbed.existing
+      )
       // Keep stored versions strictly increasing past main-local bumps or clients discard accepted renderer content as stale.
       const storedVersion = existing
         ? Math.max(nextSnapshot.snapshotVersion, existing.snapshotVersion + 1)
         : nextSnapshot.snapshotVersion
+      tracker.recordBefore(snapshot.worktree)
       this.storeMobileSessionSnapshot(
         snapshot.worktree,
         storedVersion === nextSnapshot.snapshotVersion
           ? nextSnapshot
           : { ...nextSnapshot, snapshotVersion: storedVersion }
+      )
+      if (!existing) {
+        tracker.noteInserted()
+      }
+      onTitleAuthorityMutated?.(snapshot.worktree)
+      const titlePublisher = buildRendererTitlePublisher(
+        this.authoritativeWindowId,
+        rendererGeneration,
+        getPublishedSnapshot(snapshot.worktree)
       )
       this.acceptedRendererMobileSnapshotByWorktree.set(snapshot.worktree, {
         publicationEpoch: snapshot.publicationEpoch,
@@ -254,61 +296,28 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
         ...(snapshot.browserPageInventory !== undefined
           ? { browserPageInventory: snapshot.browserPageInventory }
           : {}),
-        ...(this.authoritativeWindowId !== null &&
-        this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
-        typeof rendererGeneration === 'string'
-          ? {
-              titlePublisher: {
-                windowId: this.authoritativeWindowId,
-                rendererGeneration,
-                // Main's merge can add rows the window never published or resolved.
-                surfaceIds: new Set(
-                  publishedSnapshots
-                    ?.find((published) => published.worktree === snapshot.worktree)
-                    ?.tabs.flatMap((tab) =>
-                      tab.type === 'terminal' && tab.resolvesSessionTitle ? [tab.id] : []
-                    ) ?? []
-                )
-              }
-            }
-          : {})
+        ...(titlePublisher ? { titlePublisher } : {})
       })
     }
-    for (const [worktreeId, existing] of Array.from(this.mobileSessionTabsByWorktree)) {
-      if (!nextWorktrees.has(worktreeId)) {
-        const preserved = this.buildPreservedHeadlessMobileSessionSnapshot(existing)
-        if (preserved) {
-          // Equal publisher epoch and identical retained tab objects mean no content change; keep the entry to avoid no-op fanout.
-          const preservedIsNoOp =
-            preserved.publicationEpoch === existing.publicationEpoch &&
-            preserved.tabs.length === existing.tabs.length &&
-            preserved.tabs.every((tab, index) => tab === existing.tabs[index]) &&
-            headlessMobileSnapshotContentUnchanged(existing, preserved)
-          if (!preservedIsNoOp) {
-            this.storeMobileSessionSnapshot(worktreeId, preserved)
+    if (tracker.hasUnretainedWorktrees()) {
+      for (const [worktreeId, existing] of Array.from(this.mobileSessionTabsByWorktree)) {
+        if (!tracker.nextWorktrees.has(worktreeId)) {
+          const preserved = this.buildPreservedHeadlessMobileSessionSnapshot(existing)
+          if (preserved) {
+            // Equal publisher epoch and identical retained tab objects mean no content change; keep the entry to avoid no-op fanout.
+            if (!isPreservedMobileSnapshotNoOp(existing, preserved)) {
+              tracker.recordBefore(worktreeId)
+              this.storeMobileSessionSnapshot(worktreeId, preserved)
+            }
+            // Preserved entries are no longer renderer publications; the next renderer frame must re-merge even with a reused pair.
+            deleteAccepted(worktreeId)
+            tracker.nextWorktrees.add(worktreeId)
+          } else {
+            retireWorktree(worktreeId)
           }
-          // Preserved entries are no longer renderer publications; the next renderer frame must re-merge even with a reused pair.
-          this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
-          nextWorktrees.add(worktreeId)
-        } else {
-          this.mobileSessionTabsByWorktree.delete(worktreeId)
-          this.mobileSessionTabsAgentStatusHeartbeat.removeWorktree(worktreeId)
-          this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
-          // Cancel pending notices so an old snapshot cannot follow the removal frame.
-          this.cancelScheduledMobileSessionTabsChanged(worktreeId)
-          this.notifyMobileSessionTabsRemoved(worktreeId)
         }
       }
     }
-    for (const [worktreeId, snapshot] of this.mobileSessionTabsByWorktree) {
-      const previous = before.get(worktreeId)
-      if (
-        previous !== snapshot &&
-        (!previous || !mobileSnapshotInventoryOnlyChanged(previous, snapshot))
-      ) {
-        changedWorktreeIds.add(worktreeId)
-      }
-    }
-    return changedWorktreeIds
+    return tracker.collectChangedWorktrees()
   }
 }
