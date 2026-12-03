@@ -19,8 +19,13 @@ describe('PluginPanelImageUrlCache', () => {
     expect(await cache.load('new')).toBe('blob:new')
     expect(revoked).toEqual(['blob:old'])
     // Both slots are in use now: the next image still loads, and nothing is revoked for it.
-    expect(await cache.load('extra')).toBe('blob:extra')
+    const extra = cache.load('extra')
+    expect(await extra).toBe('blob:extra')
     expect(revoked).toEqual(['blob:old'])
+    // Past the cap, a URL goes as soon as nothing shows it.
+    cache.release('extra', extra)
+    await extra
+    expect(revoked).toEqual(['blob:old', 'blob:extra'])
   })
 
   it('ignores a release that belongs to an entry already replaced', async () => {

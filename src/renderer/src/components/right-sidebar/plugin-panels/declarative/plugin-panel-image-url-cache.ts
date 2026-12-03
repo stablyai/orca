@@ -28,7 +28,7 @@ export class PluginPanelImageUrlCache {
       this.entries.set(path, known)
       return known.pending
     }
-    this.evictUnused()
+    this.keepAtMost(this.max - 1)
     const pending = this.read(path)
       .catch(() => null)
       .then((url) => {
@@ -48,6 +48,7 @@ export class PluginPanelImageUrlCache {
     const entry = this.entries.get(path)
     if (entry?.pending === pending && entry.users > 0) {
       entry.users -= 1
+      this.keepAtMost(this.max)
     }
   }
 
@@ -58,10 +59,10 @@ export class PluginPanelImageUrlCache {
     this.entries.clear()
   }
 
-  // Makes room for one more; what is shown stays, so a panel of many images may pass the cap.
-  private evictUnused(): void {
+  // Drops the oldest URLs nothing shows; what is shown stays, so a panel of many images may pass the cap.
+  private keepAtMost(limit: number): void {
     for (const [path, entry] of this.entries) {
-      if (this.entries.size < this.max) {
+      if (this.entries.size <= limit) {
         return
       }
       if (entry.users === 0) {
