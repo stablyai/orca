@@ -18,7 +18,7 @@ import {
   usesNativeWindowsRemoval
 } from '../../../git/worktrees/removal/windows-worktree-removal'
 import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
-import { isDeadPrunableWorktreeCheckout } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
@@ -174,7 +174,7 @@ export async function executeWorktreeRemoval(
     archiveScript &&
     !args.skipArchive &&
     !(await nativeWindowsMarkerMissing(canonicalWorktreePath, localWorktreeGitOptions)) &&
-    !(await isDeadPrunableWorktreeCheckout(registeredWorktree, localWorktreeGitOptions))
+    !(await isCheckoutMarkerAbsentForArchiveHook(canonicalWorktreePath, localWorktreeGitOptions))
   ) {
     await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
       const result = await runHook(

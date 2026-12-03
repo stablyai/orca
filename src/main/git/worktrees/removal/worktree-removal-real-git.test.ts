@@ -637,10 +637,60 @@ describe('worktree removal against the real Git binary', () => {
       await removeTree(worktreePath)
       await git(['worktree', 'add', '-q', worktreePath, '-b', 'other-branch'], otherRepoPath)
 
-      expect(await removePrunableWorktreeRegistration(repoPath, worktreePath)).toBe(false)
+      expect(await removePrunableWorktreeRegistration(repoPath, worktreePath)).toBe('has-marker')
       expect(await isRegistered(worktreePath)).toBe(true)
       expect(existsSync(adminPath)).toBe(true)
       expect(await readFile(join(worktreePath, 'other.txt'), 'utf8')).toBe('other\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'preserves a dead worktree admin submodule store on non-force delete and removes it with force',
+    async () => {
+      const adminPath = (await readFile(join(worktreePath, '.git'), 'utf8'))
+        .trim()
+        .replace(/^gitdir: /, '')
+      await mkdir(join(adminPath, 'modules', 'vendor'), { recursive: true })
+      await writeFile(join(adminPath, 'modules', 'vendor', 'HEAD'), 'ref: refs/heads/main\n')
+      await unlink(join(worktreePath, '.git'))
+      await writeFile(join(worktreePath, 'leftover.txt'), 'keep\n')
+
+      await expect(
+        removeWorktree(repoPath, worktreePath, false, { forbidAnyMarker: true })
+      ).rejects.toThrow(/working trees containing submodules cannot be moved or removed/)
+      expect(await isRegistered(worktreePath)).toBe(true)
+      expect(existsSync(join(adminPath, 'modules', 'vendor', 'HEAD'))).toBe(true)
+
+      await expect(
+        removeWorktree(repoPath, worktreePath, true, { forbidAnyMarker: true })
+      ).resolves.toEqual({})
+      expect(await isRegistered(worktreePath)).toBe(false)
+      expect(await readFile(join(worktreePath, 'leftover.txt'), 'utf8')).toBe('keep\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses a markerless admission if a checkout is restored at the path before removeWorktree runs',
+    async () => {
+      await writeFile(join(worktreePath, 'important.txt'), 'restored work\n')
+
+      await expect(
+        removeWorktree(repoPath, worktreePath, true, { forbidAnyMarker: true })
+      ).rejects.toThrow('A different checkout is now at')
+      expect(await isRegistered(worktreePath)).toBe(true)
+      expect(await readFile(join(worktreePath, 'important.txt'), 'utf8')).toBe('restored work\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'unregisters a dead worktree whose path was replaced by a regular file without deleting that file',
+    async () => {
+      await removeTree(worktreePath)
+      await writeFile(worktreePath, 'regular file\n')
+
+      await expect(removeWorktree(repoPath, worktreePath, false)).resolves.toEqual({})
+      expect(await isRegistered(worktreePath)).toBe(false)
+      expect(await readFile(worktreePath, 'utf8')).toBe('regular file\n')
     }
   )
 })

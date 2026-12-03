@@ -24,14 +24,16 @@ import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-spars
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-worktree-removal'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
-import { isCheckoutMissingGitLink } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
 import {
+  combineRemovalSignals,
   isGitFileWorktreePath,
-  removeMissingWorktreeRegistration,
-  removePrunableWorktreeRegistration
-} from './missing-worktree-registration-removal'
+  removeMarkerlessWorktreeDirectly,
+  removePrunableWorktreeRegistration,
+  tryRecoverMissingGitLinkRemovalError
+} from './prunable-worktree-registration-removal'
 
 export { removeMissingWorktreeRegistration, removePrunableWorktreeRegistration }
 
@@ -70,7 +72,8 @@ export async function removeWorktree(
     bumpWorktreeScanGeneration(repoPath)
   }
   // The caller can purge path-keyed state on success, so check after branch cleanup.
-  if (usesNativeWindowsRemoval(worktreePath, options)) {
+  // Markerless admissions intentionally preserve non-empty unverified folders on disk.
+  if (usesNativeWindowsRemoval(worktreePath, options) && !options.forbidAnyMarker) {
     await assertWindowsCheckoutMissing(worktreePath)
   }
   return result
@@ -110,9 +113,24 @@ async function performRemoveWorktree(
     args.push('--force')
   }
   args.push(worktreePath)
+  const listedPath =
+    removedWorktree && 'path' in removedWorktree && typeof removedWorktree.path === 'string'
+      ? removedWorktree.path
+      : undefined
+  const targetPath = listedPath ?? worktreePath
+  const combinedSignal = combineRemovalSignals(options.signal, options.checkoutDeleteSignal)
+  const cleanupOptions = combinedSignal
+    ? { ...options, signal: combinedSignal, force }
+    : { ...options, force }
+
   await runUnderWorktreeDeleteLimit(async () => {
     // Inside the slot: a checkout swapped in while this request queued must still be refused.
     await options.beforeCheckoutDelete?.()
+    // Markerless admissions never invoke Git or native recursive deletion so a restored checkout cannot be deleted.
+    if (options.forbidAnyMarker && !isGitFileWorktreePath(targetPath)) {
+      await removeMarkerlessWorktreeDirectly(repoPath, targetPath, cleanupOptions)
+      return
+    }
     if (usesNativeWindowsRemoval(worktreePath, options)) {
       await removeWindowsCheckout(repoPath, worktreePath, force, {
         ...options,
@@ -132,21 +150,16 @@ async function performRemoveWorktree(
         await gitExecFileAsync(args, execOptions)
         await removeCheckoutLeftByGit(worktreePath, options)
       } catch (error) {
-        if (options.checkoutDeleteSignal?.aborted || options.signal?.aborted) {
-          throw error
-        }
-        const cleanupOptions = options.checkoutDeleteSignal
-          ? { ...options, signal: options.checkoutDeleteSignal }
-          : options
-        // Git rejects `worktree remove` (even with --force) when the folder still exists without `.git`.
         if (
-          !isGitFileWorktreePath(worktreePath) &&
-          (await isCheckoutMissingGitLink(worktreePath, cleanupOptions))
+          await tryRecoverMissingGitLinkRemovalError({
+            repoPath,
+            targetPath,
+            originalError: error,
+            options: cleanupOptions,
+            beforeCheckoutDelete: options.beforeCheckoutDelete
+          })
         ) {
-          await options.beforeCheckoutDelete?.()
-          if (await removePrunableWorktreeRegistration(repoPath, worktreePath, cleanupOptions)) {
-            return
-          }
+          return
         }
         throw error
       }

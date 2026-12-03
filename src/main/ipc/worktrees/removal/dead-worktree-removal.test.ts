@@ -23,6 +23,10 @@ import type * as WorkspaceHooks from '../../../workspace-hooks/hooks'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { interruptedLocalWorktreeRemovalJob } from '../../../runtime/workspaces/removal/runtime-interrupted-local-worktree-removal'
 import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/local-worktree-removal-recovery'
+import { withUnregisteredRemovalCheckouts } from '../../../workspaces/removal/worktree-removal-listing'
+import { resolveArchivableCheckout } from '../../../runtime/workspaces/archive/workspace-archive-checkout'
+import { removeRuntimeRegisteredLocalWorktree } from '../../../runtime/workspaces/removal/runtime-registered-local-worktree-removal'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
 
@@ -66,7 +70,7 @@ function createTestContext(
 ): WorktreeIpcContext {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context provides the members read by executeWorktreeRemoval.
   return {
-    mainWindow: null,
+    mainWindow: { isDestroyed: () => true },
     store: {
       getWorktreeMeta: () => undefined,
       removeWorktreeMeta: () => {
@@ -336,5 +340,198 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
         areWorktreePathsEqual(row.path, worktreePath)
       )
     ).toBe(false)
+  })
+
+  it('never recursively deletes an unverified markerless folder during partial-removal recovery', async () => {
+    const repoPath = join(scratchDir, 'repo')
+    const worktreePath = join(scratchDir, 'markerless-recovery')
+    await initRepo(repoPath)
+    await git(
+      ['worktree', 'add', '-q', worktreePath, '-b', 'feature/markerless-recovery'],
+      repoPath
+    )
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    await unlink(join(worktreePath, '.git'))
+    await writeFile(join(worktreePath, 'keep.txt'), 'never delete\n')
+    await git(['worktree', 'prune'], repoPath)
+
+    const result = await recoverPartialLocalWorktreeRemoval({
+      error: new Error('verification listing timed out'),
+      force: true,
+      canonicalWorktreePath: worktreePath,
+      repoPath,
+      localWorktreeGitOptions: {},
+      registeredWorktree: { branch: 'refs/heads/feature/markerless-recovery', head },
+      deleteBranch: true,
+      closeWatcher: async () => {},
+      forbidAnyMarker: true
+    })
+
+    expect(result).toEqual({})
+    expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('never delete\n')
+  })
+
+  it('refuses archiving a dead worktree whose .git link is missing', async () => {
+    const repoPath = join(scratchDir, 'repo')
+    const worktreePath = join(scratchDir, 'dead-archive')
+    await initRepo(repoPath)
+    await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/dead-archive'], repoPath)
+    await unlink(join(worktreePath, '.git'))
+    await writeFile(join(worktreePath, 'keep.txt'), 'leftover\n')
+
+    const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store provides repo lookups read by resolveArchivableCheckout.
+    const store = Object.assign({} as RuntimeStore, {
+      getRepos: () => [repo],
+      getRepo: () => repo,
+      getWorktreeMeta: () => undefined,
+      getSettings: () => ({})
+    })
+
+    await expect(
+      resolveArchivableCheckout(
+        store,
+        { id: `repo::${worktreePath}`, repoId: 'repo', path: worktreePath },
+        'local'
+      )
+    ).rejects.toThrow('Only a linked Git worktree that is still on disk can be archived.')
+  })
+
+  it('does not emit a misleading pass --run-hooks warning when runtime removal skips hooks for a dead worktree', async () => {
+    const repoPath = join(scratchDir, 'repo')
+    const worktreePath = join(scratchDir, 'runtime-dead-wt')
+    const recordsDir = join(scratchDir, 'records')
+    await initRepo(repoPath)
+    await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/runtime-dead'], repoPath)
+    await mkdir(recordsDir, { recursive: true })
+    await loadWorktreeRemovalRecords(recordsDir)
+
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    await unlink(join(worktreePath, '.git'))
+    await writeFile(join(worktreePath, 'keep.txt'), 'preserve\n')
+
+    const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store provides repo/settings lookups read by runtime removal.
+    const store = Object.assign({} as RuntimeStore, {
+      getRepos: () => [repo],
+      getRepo: () => repo,
+      getWorktreeMeta: () => undefined,
+      getSettings: () => ({})
+    })
+    const worktreeId = `repo::${worktreePath}`
+    const accepted = await removeRuntimeRegisteredLocalWorktree({
+      repo,
+      target: { id: worktreeId, repoId: 'repo', path: worktreePath },
+      registeredWorktree: {
+        path: worktreePath,
+        head,
+        branch: 'refs/heads/feature/runtime-dead',
+        isBare: false,
+        isMainWorktree: false,
+        prunable: true
+      },
+      removedPushTarget: undefined,
+      store,
+      localOptions: {},
+      hasLocalOptions: false,
+      force: false,
+      runHooks: true,
+      allowFailedArchiveHook: false,
+      allowUnverifiedPtyStop: false,
+      deleteBranch: true,
+      isArchive: false,
+      acquireWatcherRemoval: async () => ({ finish: async () => {} }),
+      stopPtys: async () => {},
+      closeWatchers: async () => {},
+      preserveBranchHead: (value) => value ?? {},
+      finishRemoval: async () => {},
+      onRemoved: () => {},
+      publish: () => {}
+    })
+    const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
+
+    expect(accepted.warning).toBeUndefined()
+    expect(runHookSpy).not.toHaveBeenCalled()
+    expect(result).toEqual({})
+    expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('preserve\n')
+  })
+
+  it('cleans up an already-pruned markerless folder with Orca metadata even without a failed-removal record', async () => {
+    const repoPath = join(scratchDir, 'repo')
+    const worktreePath = join(scratchDir, 'unregistered-meta-dead')
+    await initRepo(repoPath)
+    await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/unreg-meta'], repoPath)
+    await unlink(join(worktreePath, '.git'))
+    await writeFile(join(worktreePath, 'keep.txt'), 'keep me\n')
+    await git(['worktree', 'prune'], repoPath)
+
+    const worktreeId = `repo::${worktreePath}`
+    const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+    let metadataRemoved = false
+    const context = createTestContext(repo, () => {
+      metadataRemoved = true
+    })
+    context.store.getWorktreeMeta = () => ({
+      displayName: 'unreg-meta',
+      comment: '',
+      linkedIssue: null,
+      linkedPR: null,
+      linkedLinearIssue: null,
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1_700_000_000_000,
+      orcaCreatedAt: 1_700_000_000_000,
+      orcaCreationSource: 'desktop'
+    })
+
+    const result = await executeWorktreeRemoval(
+      context,
+      { worktreeId, force: false },
+      repo,
+      'repo',
+      worktreePath,
+      'local'
+    )
+
+    expect(result).toEqual({})
+    expect(metadataRemoved).toBe(true)
+    expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('keep me\n')
+  })
+
+  it('drops a stale markerless Delete-failed record when a live checkout replaces the same branch and HEAD', async () => {
+    const repoPath = join(scratchDir, 'repo')
+    const worktreePath = join(scratchDir, 'replaced-same-branch')
+    await initRepo(repoPath)
+    await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/recreated'], repoPath)
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+
+    const worktreeId = `repo::${worktreePath}`
+    failedWorktreeRemovals.set(worktreeId, {
+      worktreeId,
+      repoId: 'repo',
+      repoPath,
+      worktreePath,
+      branch: 'feature/recreated',
+      head,
+      deleteBranch: true,
+      force: false,
+      requestedAt: 1_700_000_000_000,
+      failure: { message: 'old failure', failedAt: 1_700_000_000_000 }
+    })
+
+    const rows = await withUnregisteredRemovalCheckouts('repo', [
+      {
+        path: worktreePath,
+        head,
+        branch: 'refs/heads/feature/recreated',
+        isBare: false,
+        isMainWorktree: false
+      }
+    ])
+
+    expect(rows[0]?.removalError).toBeUndefined()
+    expect(failedWorktreeRemovals.has(worktreeId)).toBe(false)
   })
 })

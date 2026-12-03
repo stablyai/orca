@@ -1,6 +1,10 @@
-import { lstat, rmdir } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { lstat, rename, rmdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../shared/concurrency/abort-signal-reason'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import {
   isMissingGitAdminEntry,
@@ -10,32 +14,18 @@ import {
   doesLinkedWorktreeAdminMatchPath,
   findLinkedWorktreeGitDirectory
 } from '../../../../shared/git/worktrees/git-worktree-admin'
-import { removeHostEmptyDirectory } from '../../../filesystem/host-tree-removal'
+import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
-import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
-import { getErrorCode, type GitWorktreeExecOptions } from '../worktree-operation-options'
+import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 
-const NON_EMPTY_OR_BLOCKED_RMDIR_CODES = new Set([
-  'ENOTEMPTY',
-  'EEXIST',
-  'EACCES',
-  'EPERM',
-  'EBUSY'
-])
-
-/** Malformed worktree registrations ending in `.git` must keep their repair/prune refusal. */
-export function isGitFileWorktreePath(worktreePath: string): boolean {
-  return worktreePath.split(/[\\/]/).at(-1) === '.git'
-}
-
-function buildWorktreeAdminOptions(repoPath: string, options: GitWorktreeExecOptions) {
+export function buildWorktreeAdminOptions(repoPath: string, options: GitWorktreeExecOptions) {
   const wslRepo = parseWslPath(repoPath)
   const wslDistro = wslRepo?.distro ?? options.wslDistro
   return {
@@ -53,7 +43,7 @@ function buildWorktreeAdminOptions(repoPath: string, options: GitWorktreeExecOpt
   }
 }
 
-async function resolveLinkedWorktreeAdminDir(
+export async function resolveLinkedWorktreeAdminDir(
   repoPath: string,
   worktreePath: string,
   options: GitWorktreeExecOptions
@@ -72,7 +62,10 @@ async function resolveLinkedWorktreeAdminDir(
   return { adminDir, adminOptions }
 }
 
-async function assertWorktreeAdminUnlocked(adminDir: string, signal?: AbortSignal): Promise<void> {
+export async function assertWorktreeAdminUnlocked(
+  adminDir: string,
+  signal?: AbortSignal
+): Promise<void> {
   const lockedPath = join(adminDir, 'locked')
   try {
     await waitForPromiseWithSignal(lstat(lockedPath), signal)
@@ -90,36 +83,98 @@ async function assertWorktreeAdminUnlocked(adminDir: string, signal?: AbortSigna
   )
 }
 
-export async function tryRemoveEmptyHostDirectory(
-  worktreePath: string,
-  options: GitWorktreeExecOptions = {}
+export async function assertWorktreeAdminHasNoSubmodules(
+  adminDir: string,
+  force: boolean,
+  signal?: AbortSignal
 ): Promise<void> {
-  if (options.wslDistro || parseWslPath(worktreePath)) {
+  if (force) {
     return
   }
-  let entry
   try {
-    entry = await waitForPromiseWithSignal(lstat(worktreePath), options.signal)
+    await waitForPromiseWithSignal(lstat(join(adminDir, 'modules')), signal)
   } catch (error) {
-    const code = getErrorCode(error)
-    if (code === 'ENOENT' || code === 'ENOTDIR') {
+    if (isMissingGitAdminEntry(error)) {
       return
     }
     throw error
   }
-  // Never touch symlinks or non-directories; rmdir only removes an empty real directory.
-  if (!entry.isDirectory() || entry.isSymbolicLink()) {
-    return
+  throw new Error(SUBMODULE_REMOVAL_REFUSAL)
+}
+
+/** Atomically move `adminDir` out of `<commonDir>/worktrees/` before recursive disposal, rolling back if a lock/repair/submodule raced in. */
+export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
+  repoPath: string
+  worktreePath: string
+  adminDir: string
+  adminOptions: ReturnType<typeof buildWorktreeAdminOptions>['adminOptions']
+  options: GitWorktreeExecOptions
+  force: boolean
+  verifyBeforeStage: () => Promise<void>
+  verifyAfterStage?: () => Promise<void>
+}): Promise<void> {
+  const {
+    repoPath,
+    worktreePath,
+    adminDir,
+    adminOptions,
+    options,
+    force,
+    verifyBeforeStage,
+    verifyAfterStage
+  } = args
+  await verifyBeforeStage()
+  if (!(await doesLinkedWorktreeAdminMatchPath(adminDir, worktreePath, adminOptions))) {
+    throw new Error(
+      `Worktree registration changed during deletion: ${worktreePath}. Retry deletion.`
+    )
   }
+  await assertWorktreeAdminUnlocked(adminDir, options.signal)
+  await assertWorktreeAdminHasNoSubmodules(adminDir, force, options.signal)
+  throwIfSignalAborted(options.signal)
+
+  const worktreesAdminParent = dirname(adminDir)
+  // Stage outside `worktrees/` so Git no longer lists it while we re-verify and dispose the private copy.
+  const stagedDir = join(dirname(worktreesAdminParent), `.orca-pruning-worktree-${randomUUID()}`)
   try {
-    await waitForPromiseWithSignal(removeHostEmptyDirectory(worktreePath), options.signal)
+    await rename(adminDir, stagedDir)
   } catch (error) {
-    const code = getErrorCode(error)
-    // Leave any non-empty or inaccessible folder untouched on disk; never recursively delete unverified files.
-    if (code && NON_EMPTY_OR_BLOCKED_RMDIR_CODES.has(code)) {
+    if (isMissingGitAdminEntry(error)) {
       return
     }
     throw error
+  }
+  try {
+    await verifyAfterStage?.()
+    if (!(await doesLinkedWorktreeAdminMatchPath(stagedDir, worktreePath, adminOptions))) {
+      throw new Error(
+        `Worktree registration changed during deletion: ${worktreePath}. Retry deletion.`
+      )
+    }
+    await assertWorktreeAdminUnlocked(stagedDir, options.signal)
+    await assertWorktreeAdminHasNoSubmodules(stagedDir, force, options.signal)
+  } catch (error) {
+    // A concurrent checkout, repair, lock, or submodule appeared: put the admin entry back untouched.
+    await rename(stagedDir, adminDir).catch(() => {})
+    throw error
+  }
+  await removeTree(stagedDir, { signal: options.signal })
+  await rmdir(worktreesAdminParent).catch(() => {})
+  invalidateSparseCheckoutState(repoPath, worktreePath)
+  bumpWorktreeScanGeneration(repoPath)
+}
+
+export async function verifyRegistrationRemovedFromGit(
+  repoPath: string,
+  worktreePath: string,
+  options: GitWorktreeExecOptions
+): Promise<void> {
+  if (
+    (await listWorktreesStrict(repoPath, options)).some((row) =>
+      areWorktreePathsEqual(row.path, worktreePath)
+    )
+  ) {
+    throw new Error(`Git still reports the worktree registration after cleanup: ${worktreePath}`)
   }
 }
 
@@ -137,88 +192,21 @@ export async function removeMissingWorktreeRegistration(
   if (adminDir) {
     await assertWorktreeAdminUnlocked(adminDir, options.signal)
     const access = getLocalWorktreePathAccess(options, worktreePath)
-    if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
-      throw new Error(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
-    }
-    // Recheck backlink and lock after the async path probe so concurrent `worktree repair` or `lock` survives.
-    if (!(await doesLinkedWorktreeAdminMatchPath(adminDir, worktreePath, adminOptions))) {
-      throw new Error(
-        `Worktree registration changed during deletion: ${worktreePath}. Retry deletion.`
-      )
-    }
-    await assertWorktreeAdminUnlocked(adminDir, options.signal)
-    await removeTree(adminDir, { signal: options.signal })
-    await rmdir(dirname(adminDir)).catch(() => {})
-    invalidateSparseCheckoutState(repoPath, worktreePath)
-    bumpWorktreeScanGeneration(repoPath)
+    await stageAndDisposeLinkedWorktreeAdminDir({
+      repoPath,
+      worktreePath,
+      adminDir,
+      adminOptions,
+      options,
+      force: true,
+      verifyBeforeStage: async () => {
+        if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
+          throw new Error(
+            `Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`
+          )
+        }
+      }
+    })
   }
-  if (
-    (await listWorktreesStrict(repoPath, options)).some((row) =>
-      areWorktreePathsEqual(row.path, worktreePath)
-    )
-  ) {
-    throw new Error(`Git still reports the worktree registration after cleanup: ${worktreePath}`)
-  }
-}
-
-/**
- * Unregisters one dead worktree whose `.git` link is gone so `git worktree remove` cannot validate it.
- * Removes an empty directory via `rmdir`, leaves any non-empty/unverified folder untouched on disk,
- * and deletes only this worktree's admin directory (never pruning sibling registrations).
- * Returns false when the worktree is already unregistered or still has a `.git` entry.
- */
-export async function removePrunableWorktreeRegistration(
-  repoPath: string,
-  worktreePath: string,
-  options: GitWorktreeExecOptions = {}
-): Promise<boolean> {
-  if (isGitFileWorktreePath(worktreePath)) {
-    return false
-  }
-  const { adminDir, adminOptions } = await resolveLinkedWorktreeAdminDir(
-    repoPath,
-    worktreePath,
-    options
-  )
-  if (!adminDir) {
-    return false
-  }
-  await assertWorktreeAdminUnlocked(adminDir, options.signal)
-  const markerBefore = await waitForPromiseWithSignal(
-    readCheckoutMarkerState(worktreePath, options),
-    options.signal
-  )
-  if (markerBefore.kind !== 'absent') {
-    return false
-  }
-
-  await tryRemoveEmptyHostDirectory(worktreePath, options)
-
-  // Recheck marker, backlink, and lock right before deleting adminDir so a concurrent checkout, repair, or lock survives.
-  const markerAfter = await waitForPromiseWithSignal(
-    readCheckoutMarkerState(worktreePath, options),
-    options.signal
-  )
-  if (markerAfter.kind !== 'absent') {
-    throw new Error(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
-  }
-  if (!(await doesLinkedWorktreeAdminMatchPath(adminDir, worktreePath, adminOptions))) {
-    throw new Error(
-      `Worktree registration changed during deletion: ${worktreePath}. Retry deletion.`
-    )
-  }
-  await assertWorktreeAdminUnlocked(adminDir, options.signal)
-  await removeTree(adminDir, { signal: options.signal })
-  await rmdir(dirname(adminDir)).catch(() => {})
-  invalidateSparseCheckoutState(repoPath, worktreePath)
-  bumpWorktreeScanGeneration(repoPath)
-
-  if (
-    (await listWorktreesStrict(repoPath, options)).some((row) =>
-      areWorktreePathsEqual(row.path, worktreePath)
-    )
-  ) {
-    throw new Error(`Git still reports the worktree registration after cleanup: ${worktreePath}`)
-  }
-  return true
+  await verifyRegistrationRemovedFromGit(repoPath, worktreePath, options)
 }

@@ -6,7 +6,7 @@ import {
 import type { LocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/missing-worktree-registration-removal'
+import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { listWorktreesSharedStrict as listWorktreesStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
@@ -130,17 +130,6 @@ export function isRecordedCheckout(
     normalizeLocalBranchRef(worktree.branch) === record.branch &&
     (!record.head || worktree.head === record.head)
   )
-}
-
-/** Name nested worktrees before asking the user to remove an unregistered folder. */
-export async function assertUnregisteredCheckoutGone(
-  worktreePath: string,
-  registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[] = []
-): Promise<void> {
-  if (await worktreeCheckoutExists(worktreePath)) {
-    assertWorktreeDoesNotContainRegisteredWorktree(worktreePath, registeredWorktrees)
-    throw unregisteredFolderRefusal(worktreePath)
-  }
 }
 
 /** A leftover folder whose `.git` still names this repo's removed worktree entry, so a retry may delete it. */
