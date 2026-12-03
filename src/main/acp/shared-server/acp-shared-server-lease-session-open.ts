@@ -55,21 +55,36 @@ export class AcpLeaseSessionTracker {
   private readonly unclosed = new Set<string>()
   private readonly inFlight = new Map<string, Promise<boolean>>()
 
+  constructor(
+    private readonly onReserve?: (sessionId: string) => void,
+    private readonly onRelease?: (sessionId: string) => void
+  ) {}
+
   get size(): number {
     return this.unclosed.size
+  }
+
+  has(sessionId: string): boolean {
+    return this.unclosed.has(sessionId)
   }
 
   add(sessionId: string | null | undefined): void {
     if (sessionId) {
       this.unclosed.add(sessionId)
+      this.onReserve?.(sessionId)
     }
   }
 
   delete(sessionId: string): void {
-    this.unclosed.delete(sessionId)
+    if (this.unclosed.delete(sessionId)) {
+      this.onRelease?.(sessionId)
+    }
   }
 
   clear(): void {
+    for (const id of this.unclosed) {
+      this.onRelease?.(id)
+    }
     this.unclosed.clear()
   }
 
@@ -81,7 +96,7 @@ export class AcpLeaseSessionTracker {
     const run = closeSharedServerLeaseSession(host, sessionId, timeoutMs)
       .then((closed) => {
         if (closed || host.exited) {
-          this.unclosed.delete(sessionId)
+          this.delete(sessionId)
           return true
         }
         return false
@@ -109,7 +124,7 @@ export class AcpLeaseSessionTracker {
       }
     }
     if (host.exited) {
-      this.unclosed.clear()
+      this.clear()
     }
     return this.unclosed.size === 0 || host.exited
   }
@@ -175,14 +190,18 @@ export async function openSharedServerLeaseSession(input: {
           options.sessionId !== undefined
             ? options.sessionId
             : null
+        const newlyTracked = resumingId !== null && !input.sessions.has(resumingId)
         if (resumingId) {
           input.sessions.add(resumingId)
         }
         const req = input.call(method, params, schema, onResponse)
         return resumingId
           ? req.catch((error: unknown) => {
-              // Only drop teardown tracking if the live server explicitly refused to resume it.
-              if (error instanceof AcpAgentError || error instanceof AcpAuthRequiredError) {
+              // Only drop teardown tracking if this call added it and the live server refused it.
+              if (
+                newlyTracked &&
+                (error instanceof AcpAgentError || error instanceof AcpAuthRequiredError)
+              ) {
                 input.sessions.delete(resumingId)
               }
               throw error

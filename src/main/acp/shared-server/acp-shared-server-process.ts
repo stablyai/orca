@@ -25,8 +25,14 @@ import {
 } from '../generated/acp-protocol.generated'
 import { callAcpSession } from '../protocol/acp-session-call'
 import { AcpAgentExitedError, AcpConnectionClosedError, AcpRpcError } from '../transport/acp-errors'
-import type { AcpJsonRpcPeer } from '../transport/acp-json-rpc-peer'
+import {
+  PROVIDER_EXIT_OUTPUT_DRAIN_MS,
+  afterProviderOutputDrains
+} from '../../provider-process/provider-exit-output-drain'
+import { AcpJsonRpcPeer } from '../transport/acp-json-rpc-peer'
+import { resolveAcpPeerOptions } from '../transport/acp-peer-limits'
 import type { AcpSharedServerProcess, SpawnAcpSharedServerProcess } from './acp-shared-server-types'
+import type { AcpSharedServerSessionRouter } from './acp-shared-server-session-router'
 
 export function startSharedServerProcess(
   launch: ProviderProcessLaunch,
@@ -42,6 +48,40 @@ export function startSharedServerProcess(
     })
   )
 }
+
+export function createSharedServerPeer(input: {
+  child: AcpSharedServerProcess['child']
+  router: AcpSharedServerSessionRouter
+  onDiagnostic?: (message: string) => void
+  onOutputEndTimer: (timer: ReturnType<typeof setTimeout>) => void
+  onClose: (err: Error) => void
+  onProcessError: (err: Error) => void
+}): AcpJsonRpcPeer {
+  const peer = new AcpJsonRpcPeer(
+    input.child.stdout,
+    input.child.stdin,
+    {
+      onRequest: (method, params, context) => input.router.routeRequest(method, params, context),
+      onNotification: (method, params) => input.router.routeNotification(method, params),
+      onDiagnostic: input.onDiagnostic,
+      onOutputEnd: (_err, finish) => {
+        const timer = setTimeout(finish, PROVIDER_EXIT_OUTPUT_DRAIN_MS)
+        timer.unref()
+        input.onOutputEndTimer(timer)
+      },
+      onClose: input.onClose
+    },
+    resolveAcpPeerOptions({ closeOnInputEnd: false })
+  )
+  input.child.on('error', (err) => {
+    input.onProcessError(err)
+    peer.close(err)
+  })
+  input.child.stderr.on('error', (err) => peer.close(err))
+  return peer
+}
+
+export { afterProviderOutputDrains }
 
 export function awaitSharedServerSpawn(child: AcpSharedServerProcess['child']): Promise<void> {
   return new Promise((resolve) => {

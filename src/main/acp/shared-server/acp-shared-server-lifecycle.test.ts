@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -197,7 +197,9 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
     await pausedStart
     expect(closedIds).toContain('w-2')
 
-    // 3. Rejected resume whose first session/close fails stays tracked and is retried by lease.close().
+    // 3. Rejected resume whose first session/close fails stays tracked and is retried by lease.close()
+    // without ever re-closing the already-closed fallback session.
+    let closedFreshCount = 0
     const retryLease = await open()
     await expect(
       retryLease.start(
@@ -208,9 +210,38 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
       )
     ).rejects.toThrow('stale')
     const fresh = await retryLease.start({ cwd: home, mcpServers: [] })
+    spawned[0]!.agent.on('session/close', (req) => {
+      const sid = readSessionId(req.params)
+      closedIds.push(sid)
+      if (sid === fresh.sessionId) {
+        closedFreshCount += 1
+        if (closedFreshCount > 1) {
+          entryFailUnknown(spawned[0]!.agent, req)
+          return
+        }
+      }
+      if (sid === 'stale-refused' && failStaleCloseCount > 0) {
+        failStaleCloseCount -= 1
+        spawned[0]!.agent.fail(req, -32000, 'busy')
+        return
+      }
+      spawned[0]!.agent.reply(req, {})
+    })
+    // While stale-refused is awaiting cleanup by retryLease, another lease cannot hijack/resume it.
+    const rivalLease = await open()
+    await expect(
+      rivalLease.start({
+        cwd: home,
+        mcpServers: [],
+        sessionId: 'stale-refused',
+        preferResume: true
+      })
+    ).rejects.toThrow(/awaiting cleanup/)
+    expect(await rivalLease.close()).toBe(true)
     expect(await retryLease.close()).toBe(false)
     expect(closedIds).toContain(fresh.sessionId)
     expect(await retryLease.close()).toBe(true)
+    expect(closedFreshCount).toBe(1)
     expect(closedIds.filter((id) => id === 'stale-refused')).toHaveLength(3)
 
     // 4. UTF-8 multi-byte accounting enforces 4 MiB byte cap even when UTF-16 .length is < 4M.
@@ -356,4 +387,221 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
     expect(JSON.stringify(visualsMeta)).toContain('unset')
     expect(JSON.stringify(visualsMeta)).toContain('/tmp/scratch-r4')
   })
+
+  it('recomputes binaryGeneration after retirement wait, isolates caller aborts, charges error data, tracks malformed creates, and stops retired roots with detached leases', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-shared-acp-r5-'))
+    dirs.push(home)
+    const binDir = join(home, 'bin')
+    await mkdir(binDir, { recursive: true })
+    const exe = join(binDir, 'agy')
+    await writeFile(exe, '#!/bin/sh\nexit 0\n')
+    await chmod(exe, 0o755)
+
+    const spawned: ScriptedServer[] = []
+    const closedIds: string[] = []
+    let failInitOnce = false
+    let holdCreate = false
+    let returnMalformedCreate = false
+    let refuseStickyCloseOnce = true
+    let failStickyResume = false
+    let heldCreateReq: Parameters<Parameters<AcpScriptedAgent['on']>[1]>[0] | null = null
+    let bigErrReq: Parameters<Parameters<AcpScriptedAgent['on']>[1]>[0] | null = null
+    let nextSess = 1
+
+    const pool = new AcpSharedServerPool({
+      sessionCloseTimeoutMs: 10,
+      spawnProcess: (launch) => {
+        const entry = createScriptedProcess(launch, 48_000 + spawned.length)
+        entry.agent.on('initialize', (req) => {
+          if (failInitOnce) {
+            failInitOnce = false
+            entry.agent.fail(req, -32000, 'init-failed')
+            return
+          }
+          entry.agent.reply(req, {
+            protocolVersion: ACP_PROTOCOL_VERSION,
+            agentCapabilities: { sessionCapabilities: { resume: {} } }
+          })
+        })
+        entry.agent.on('session/new', (req) => {
+          if (holdCreate) {
+            heldCreateReq = req
+            return
+          }
+          if (returnMalformedCreate) {
+            returnMalformedCreate = false
+            entry.agent.reply(req, { sessionId: 'malformed-meta-sess', models: 'invalid' })
+            return
+          }
+          entry.agent.reply(req, { sessionId: `r5-${nextSess++}` })
+        })
+        entry.agent.on('session/resume', (req) => {
+          if (failStickyResume) {
+            failStickyResume = false
+            entry.agent.fail(req, -32002, 'not-found')
+            return
+          }
+          entry.agent.reply(req, {})
+        })
+        entry.agent.on('session/list', (req) => {
+          bigErrReq = req
+        })
+        entry.agent.on('session/close', (req) => {
+          const sid = readSessionId(req.params)
+          closedIds.push(sid)
+          if (sid === 'sticky-sess' && refuseStickyCloseOnce) {
+            refuseStickyCloseOnce = false
+            entry.agent.fail(req, -32000, 'busy')
+            return
+          }
+          entry.agent.reply(req, {})
+        })
+        spawned.push(entry)
+        return entry.process
+      }
+    })
+    const open = (
+      extra: Partial<Parameters<AcpSharedServerPool['open']>[0]> = {}
+    ): ReturnType<AcpSharedServerPool['open']> =>
+      pool.open({
+        agent: 'antigravity',
+        dataDirectory: home,
+        version: '1.5.22',
+        launch: { command: exe, args: ['acp'], cwd: home, env: { HOME: home } },
+        options: {},
+        ...extra
+      })
+
+    // 1. Executable mtime change during retirement wait recomputes binaryGeneration so the next open reuses S2.
+    const l1 = await open()
+    const l2 = await open()
+    failInitOnce = true
+    await expect(l2.initialize()).rejects.toThrow(/init-failed/)
+    expect(await l2.close()).toBe(true)
+    const parked = open()
+    await utimes(exe, new Date(1_750_000_000_000), new Date(1_750_000_010_000))
+    expect(await l1.close()).toBe(true)
+    const s2Lease1 = await parked
+    const s2Lease2 = await open()
+    expect(spawned).toHaveLength(2)
+    expect(s2Lease1.pid).toBe(s2Lease2.pid)
+
+    // 2. Error.data on rejected settlements is charged against the 4 MiB pause buffer budget.
+    let errDataOverflow: Error | undefined
+    const errLease = await open({
+      options: {
+        onClose: (err) => {
+          errDataOverflow = err
+        }
+      }
+    })
+    await errLease.start({ cwd: home, mcpServers: [] })
+    errLease.pauseReading()
+    const listCall = errLease.listSessions({}).catch(() => undefined)
+    await vi.waitFor(() => expect(bigErrReq).not.toBeNull())
+    spawned[1]!.agent.fail(bigErrReq!, -32603, 'huge-data', { dump: 'z'.repeat(4_500_000) })
+    await listCall
+    await vi.waitFor(() => expect(errDataOverflow?.message).toMatch(/paused notification buffer/))
+    expect(await errLease.close()).toBe(true)
+
+    // 3. Malformed session/new metadata still captures and closes the created sessionId.
+    const malformedLease = await open()
+    returnMalformedCreate = true
+    await expect(malformedLease.start({ cwd: home, mcpServers: [] })).rejects.toThrow(
+      /Invalid ACP response/
+    )
+    await vi.waitFor(() => expect(closedIds).toContain('malformed-meta-sess'))
+    expect(await malformedLease.close()).toBe(true)
+
+    // 4. Refused same-ID resume retry does not drop an earlier failed-close tracking entry.
+    const stickyLease = await open()
+    await expect(
+      stickyLease.start(
+        { cwd: home, mcpServers: [], sessionId: 'sticky-sess', preferResume: true },
+        () => {
+          throw new Error('reject-once')
+        }
+      )
+    ).rejects.toThrow('reject-once')
+    await vi.waitFor(() => expect(closedIds).toContain('sticky-sess'))
+    failStickyResume = true
+    await expect(
+      stickyLease.start({ cwd: home, mcpServers: [], sessionId: 'sticky-sess', preferResume: true })
+    ).rejects.toThrow(/not-found/)
+    expect(await stickyLease.close()).toBe(true)
+    expect(closedIds.filter((id) => id === 'sticky-sess')).toHaveLength(2)
+
+    // 5. Transport loss before session/new reply keeps close() unproven while root is live.
+    const lostCreateLease = await open()
+    holdCreate = true
+    const lostStart = lostCreateLease.start({ cwd: home, mcpServers: [] }).catch(() => undefined)
+    await vi.waitFor(() => expect(heldCreateReq).not.toBeNull())
+    const stuckClose = deferred<{ root: 'live'; tree: null }>()
+    const realS2Close = spawned[1]!.process.close
+    spawned[1]!.process.close = () => stuckClose.promise
+    spawned[1]!.process.child.stderr.emit('error', new Error('pre-reply-pipe-cut'))
+    await lostStart
+    expect(await lostCreateLease.close()).toBe(false)
+    // Failed stop with dead/detached lease must not park a same-key opener forever.
+    spawned[1]!.process.close = async () => ({ root: 'live', tree: null })
+    stuckClose.resolve({ root: 'live', tree: null })
+    await expect(open()).rejects.toThrow(/did not exit/)
+    spawned[1]!.process.close = realS2Close
+    spawned[1]!.crash(0)
+    expect(await lostCreateLease.close()).toBe(true)
+    await Promise.all([s2Lease1.close(), s2Lease2.close()])
+
+    // 6. Aborting caller #1 while sharing a start never aborts healthy caller #2.
+    const ac1 = new AbortController()
+    const ac2 = new AbortController()
+    const [r1, r2] = await Promise.allSettled([
+      open({
+        signal: ac1.signal,
+        closedBeforeSpawn: () => {
+          if (ac1.signal.aborted) {
+            throw new Error('caller-1-aborted')
+          }
+        }
+      }),
+      open({ signal: ac2.signal })
+    ])
+    ac1.abort()
+    expect(r2.status).toBe('fulfilled')
+    if (r1.status === 'fulfilled') {
+      await r1.value.close()
+    }
+    if (r2.status === 'fulfilled') {
+      await r2.value.close()
+    }
+
+    // 7. 256 detached leases with unanswered session/new creates retire and immediately stop the root.
+    const s3 = spawned[2]!
+    let s3HeldCreates = 0
+    s3.agent.on('session/new', () => {
+      s3HeldCreates += 1
+    })
+    const starts: Promise<unknown>[] = []
+    for (const target of [64, 128, 192, 256]) {
+      const batch: Awaited<ReturnType<typeof open>>[] = []
+      while (starts.length < target) {
+        const temp = await open()
+        batch.push(temp)
+        starts.push(temp.start({ cwd: home, mcpServers: [] }).catch(() => undefined))
+      }
+      await vi.waitFor(() => expect(s3HeldCreates).toBe(target))
+      for (const temp of batch) {
+        temp.handleServerLost(new Error('detached-unanswered'))
+      }
+    }
+    await Promise.all(starts)
+    await vi.waitFor(() => expect(s3.process.rootVerdict).toBe('exited'))
+    await pool.closeAll()
+  })
 })
+
+function entryFailUnknown(
+  agent: AcpScriptedAgent,
+  req: Parameters<Parameters<AcpScriptedAgent['on']>[1]>[0]
+): void {
+  agent.fail(req, -32002, 'unknown session')
+}

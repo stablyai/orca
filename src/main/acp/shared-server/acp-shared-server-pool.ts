@@ -55,6 +55,7 @@ export type AcpSharedServerOpenInput = {
 export class AcpSharedServerPool {
   private readonly servers = new Map<string, AcpSharedServer>()
   private readonly starting = new Map<string, Promise<AcpSharedServer>>()
+  private readonly startingWaiters = new Map<string, number>()
   private readonly idleTimers = new Map<AcpSharedServer, ReturnType<typeof setTimeout>>()
   private readonly guard = new AcpSharedServerRetirementGuard()
   private closed = false
@@ -85,15 +86,15 @@ export class AcpSharedServerPool {
         input.signal
       )
       this.assertOpen(input.closedBeforeSpawn, input.signal)
-      await this.guard.awaitForKey(
+      const waited = await this.guard.awaitForKey(
         spec.key,
         () => this.closed,
         () => this.assertOpen(input.closedBeforeSpawn, input.signal),
         input.signal
       )
       this.assertOpen(input.closedBeforeSpawn, input.signal)
-      // Re-check synchronously after awaits so a concurrent retirement cannot overlap a new spawn.
-      if (this.guard.hasLiveForKey(spec.key)) {
+      // Always recompute spec (including binaryGeneration) after waiting on a retired/stopping server.
+      if (waited || this.guard.hasLiveForKey(spec.key)) {
         continue
       }
       const existing = this.servers.get(spec.key)
@@ -103,6 +104,7 @@ export class AcpSharedServerPool {
       }
       let start = this.starting.get(spec.key)
       const joinedExistingStart = start !== undefined
+      this.startingWaiters.set(spec.key, (this.startingWaiters.get(spec.key) ?? 0) + 1)
       if (!start) {
         start = this.startServer(spec, input).finally(() => {
           if (this.starting.get(spec.key) === start) {
@@ -121,6 +123,13 @@ export class AcpSharedServerPool {
           () => undefined
         )
         throw error
+      } finally {
+        const remaining = (this.startingWaiters.get(spec.key) ?? 1) - 1
+        if (remaining <= 0) {
+          this.startingWaiters.delete(spec.key)
+        } else {
+          this.startingWaiters.set(spec.key, remaining)
+        }
       }
       try {
         this.assertOpen(input.closedBeforeSpawn, input.signal)
@@ -187,7 +196,13 @@ export class AcpSharedServerPool {
       }
     }
     try {
-      this.assertOpen(input.closedBeforeSpawn, input.signal)
+      // Never couple a shared start to caller #1's AbortSignal; only abort if the pool closed or every waiter left.
+      if (this.closed) {
+        throw new AcpConnectionClosedError('ACP shared server pool is closed')
+      }
+      if ((this.startingWaiters.get(spec.key) ?? 0) === 0) {
+        throw new AcpConnectionClosedError('ACP shared server open aborted')
+      }
       const server = new AcpSharedServer(
         { key: spec.key, launch: serverLaunch },
         {
@@ -216,6 +231,9 @@ export class AcpSharedServerPool {
   private onServerRetired(server: AcpSharedServer): void {
     this.remove(server)
     this.guard.markRetired(server)
+    if (!server.exited && !server.hasActiveLeases) {
+      this.stopServer(server)
+    }
   }
 
   private onServerFreed(server: AcpSharedServer): void {
@@ -224,11 +242,11 @@ export class AcpSharedServerPool {
       this.guard.clearExited(server)
       return
     }
-    if (server.leases.size > 0) {
+    if ((server.retired || server.closed || this.closed) && !server.hasActiveLeases) {
+      this.stopServer(server)
       return
     }
-    if (server.retired || server.closed || this.closed) {
-      this.stopServer(server)
+    if (server.leases.size > 0) {
       return
     }
     if (!this.idleTimers.has(server)) {

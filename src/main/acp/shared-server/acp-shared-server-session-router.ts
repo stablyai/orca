@@ -17,6 +17,7 @@ function extractSessionId(params: unknown): string | null {
 
 export class AcpSharedServerSessionRouter {
   private readonly sessions = new Map<string, AcpSharedServerLease>()
+  private readonly closingReservations = new Map<string, AcpSharedServerLease>()
   private readonly earlyBySession = new Map<string, { method: string; params: unknown }[]>()
   private inFlightSessionCreates = 0
 
@@ -36,6 +37,10 @@ export class AcpSharedServerSessionRouter {
     if (existing && existing !== lease) {
       throw new Error(`ACP session ${sessionId} is already bound to another lease`)
     }
+    const reserved = this.closingReservations.get(sessionId)
+    if (reserved && reserved !== lease) {
+      throw new Error(`ACP session ${sessionId} is awaiting cleanup by another lease`)
+    }
     this.sessions.set(sessionId, lease)
     const buffered = this.earlyBySession.get(sessionId)
     if (!buffered) {
@@ -48,6 +53,23 @@ export class AcpSharedServerSessionRouter {
   unregister(sessionId: string, lease: AcpSharedServerLease): void {
     if (this.sessions.get(sessionId) === lease) {
       this.sessions.delete(sessionId)
+    }
+  }
+
+  reserveClosing(sessionId: string, lease: AcpSharedServerLease): void {
+    const existing = this.sessions.get(sessionId)
+    if (existing && existing !== lease) {
+      return
+    }
+    const reserved = this.closingReservations.get(sessionId)
+    if (!reserved || reserved === lease) {
+      this.closingReservations.set(sessionId, lease)
+    }
+  }
+
+  releaseClosing(sessionId: string, lease: AcpSharedServerLease): void {
+    if (this.closingReservations.get(sessionId) === lease) {
+      this.closingReservations.delete(sessionId)
     }
   }
 
@@ -94,6 +116,7 @@ export class AcpSharedServerSessionRouter {
 
   clear(): void {
     this.sessions.clear()
+    this.closingReservations.clear()
     this.earlyBySession.clear()
     this.inFlightSessionCreates = 0
   }

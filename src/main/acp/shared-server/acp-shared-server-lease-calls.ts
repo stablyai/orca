@@ -1,7 +1,12 @@
 // Ordered per-lease RPC dispatch and in-flight session/new orphan cleanup for AcpSharedServerLease.
 import type { z } from 'zod'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
-import { AcpConnectionClosedError } from '../transport/acp-errors'
+import {
+  AcpAgentError,
+  AcpAuthRequiredError,
+  AcpConnectionClosedError,
+  AcpInvalidResponseError
+} from '../transport/acp-errors'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
 import {
   awaitBounded,
@@ -69,6 +74,7 @@ export function invokeOrderedLeaseCall<T>(input: {
   onAuthAnswered: ((signedIn: boolean) => void) | undefined
   beginCreate: () => ReturnType<typeof createInFlightSessionCreate>
   onCreatedSessionId: (id: string) => void
+  closeOrphanSession: (id: string) => void
   method: string
   params: unknown
   schema: z.ZodType<T>
@@ -122,8 +128,21 @@ export function invokeOrderedLeaseCall<T>(input: {
       }
       settled = true
       untrack?.()
-      if (!input.isClosed()) {
-        create?.clear()
+      if (create) {
+        if (err instanceof AcpInvalidResponseError) {
+          const sid = extractSessionIdFromResult(err.data)
+          if (sid) {
+            input.onCreatedSessionId(sid)
+            input.closeOrphanSession(sid)
+          }
+          create.clear()
+        } else if (
+          err instanceof AcpAgentError ||
+          err instanceof AcpAuthRequiredError ||
+          input.host.exited
+        ) {
+          create.clear()
+        }
       }
       input.events.deliverSettlement(
         () => {
@@ -185,6 +204,9 @@ export async function closeSharedLease(input: {
 }): Promise<boolean> {
   const create = input.getInFlightCreate()
   if (create && !input.host.exited) {
+    if (input.host.closed) {
+      return false
+    }
     const settled = await awaitBounded(create.done, input.closeTimeoutMs)
     if (!settled && !input.host.exited) {
       return false

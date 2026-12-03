@@ -32,7 +32,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   private readonly prompts: AcpPromptRequest
   private readonly pending = new AcpLeasePendingCalls()
   private readonly exitState = new AcpLeaseExitState()
-  private readonly sessions = new AcpLeaseSessionTracker()
+  private readonly sessions: AcpLeaseSessionTracker
   private starting?: Promise<AcpSessionStarted>
   private started?: AcpSessionStarted
   private leaseClosed = false
@@ -49,6 +49,10 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     private readonly closeTimeoutMs = DEFAULT_SESSION_CLOSE_TIMEOUT_MS
   ) {
     this.events = new AcpLeaseEventDispatcher(options, this.diagnose)
+    this.sessions = new AcpLeaseSessionTracker(
+      (id) => this.host.reserveClosingSession(id, this),
+      (id) => this.host.releaseClosingSession(id, this)
+    )
     this.prompts = new AcpPromptRequest(
       options.retryBusyPrompts === true,
       options.concurrentPrompts === true
@@ -208,8 +212,9 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   }
 
   private detach(error: Error): void {
-    this.sessions.add(this.started?.sessionId)
-    this.sessions.add(this.events.registeredSessionId)
+    if (this.leaseClosed) {
+      return
+    }
     this.leaseClosed = true
     this.detachError ??= error
     this.events.unbind(this.host, this)
@@ -217,6 +222,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     this.host.abandonRequests(this.pending.takeRequests(), error)
     this.pending.rejectAll(error)
     this.events.clear()
+    this.host.onLeaseDetached(this)
   }
 
   private finishExit(error: Error, expected: boolean, exit: NonNullable<Conn['exitStatus']>): void {
@@ -267,6 +273,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       onAuthAnswered: this.options.onAuthAnswered,
       beginCreate: this.beginCreate,
       onCreatedSessionId: (id) => this.sessions.add(id),
+      closeOrphanSession: (id) => void this.sessions.closeOne(this.host, id, this.closeTimeoutMs),
       method,
       params,
       schema,

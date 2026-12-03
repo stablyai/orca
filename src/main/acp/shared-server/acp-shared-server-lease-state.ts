@@ -25,11 +25,22 @@ export function diagnoseLease(
   }
 }
 
-function estimatePayloadBytes(value: unknown): number {
+function estimatePayloadBytes(value: unknown, depth = 0): number {
   if (value instanceof Error) {
-    return (
+    let bytes =
       Buffer.byteLength(value.message, 'utf8') + Buffer.byteLength(value.stack ?? '', 'utf8') + 64
-    )
+    if (depth < 2) {
+      if ('data' in value && value.data !== undefined) {
+        bytes += estimatePayloadBytes(value.data, depth + 1)
+      }
+      if ('issues' in value && value.issues !== undefined) {
+        bytes += estimatePayloadBytes(value.issues, depth + 1)
+      }
+      if (value.cause !== undefined) {
+        bytes += estimatePayloadBytes(value.cause, depth + 1)
+      }
+    }
+    return bytes
   }
   try {
     const serialized = JSON.stringify(value)

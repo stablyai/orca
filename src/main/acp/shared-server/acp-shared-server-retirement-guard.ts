@@ -5,6 +5,7 @@ import { awaitWithAbort } from './acp-shared-server-process'
 
 export class AcpSharedServerRetirementGuard {
   private readonly retired = new Set<AcpSharedServer>()
+  private readonly failedStops = new Set<AcpSharedServer>()
   private readonly retiredWaiters = new Map<AcpSharedServer, Set<() => void>>()
   private readonly stopping = new Map<AcpSharedServer, Promise<boolean>>()
 
@@ -16,6 +17,7 @@ export class AcpSharedServerRetirementGuard {
 
   trackStopping(server: AcpSharedServer, done: Promise<boolean>): void {
     this.markRetired(server)
+    this.failedStops.delete(server)
     const settled = done.catch(() => false)
     this.stopping.set(server, settled)
     void settled.then((exited) => {
@@ -24,6 +26,9 @@ export class AcpSharedServerRetirementGuard {
       }
       if (exited || server.exited) {
         this.retired.delete(server)
+        this.failedStops.delete(server)
+      } else {
+        this.failedStops.add(server)
       }
       this.wakeWaiters(server)
     })
@@ -31,6 +36,7 @@ export class AcpSharedServerRetirementGuard {
 
   clearExited(server: AcpSharedServer): void {
     this.retired.delete(server)
+    this.failedStops.delete(server)
     this.stopping.delete(server)
     this.wakeWaiters(server)
   }
@@ -52,17 +58,20 @@ export class AcpSharedServerRetirementGuard {
     }
   }
 
+  /** Returns true when it waited for at least one guarded server so callers refresh their launch spec. */
   async awaitForKey(
     key: string,
     isPoolClosed: () => boolean,
     assertOpen: () => void,
     signal?: AbortSignal
-  ): Promise<void> {
+  ): Promise<boolean> {
+    let waited = false
     for (;;) {
       const stoppingForKey = [...this.stopping.entries()].filter(
         ([server]) => server.spec.key === key && !server.exited
       )
       if (stoppingForKey.length > 0) {
+        waited = true
         for (const [server, done] of stoppingForKey) {
           await awaitWithAbort(
             done.catch(() => false),
@@ -76,6 +85,7 @@ export class AcpSharedServerRetirementGuard {
             )
             assertOpen()
             if (!retried && !server.exited) {
+              this.failedStops.add(server)
               throw new Error(
                 `previous shared ACP server for ${server.spec.launch.command} did not exit`
               )
@@ -89,16 +99,19 @@ export class AcpSharedServerRetirementGuard {
         (server) => server.spec.key === key && !server.exited
       )
       if (retiredForKey.length === 0) {
-        return
+        return waited
       }
+      waited = true
       for (const server of retiredForKey) {
-        if (server.leases.size === 0) {
-          await awaitWithAbort(
+        if (!server.hasActiveLeases || this.failedStops.has(server)) {
+          this.failedStops.delete(server)
+          const exited = await awaitWithAbort(
             server.close().catch(() => false),
             signal
           )
           assertOpen()
-          if (!server.exited) {
+          if (!exited && !server.exited) {
+            this.failedStops.add(server)
             throw new Error(
               `previous retired ACP server for ${server.spec.launch.command} did not exit`
             )
@@ -117,7 +130,12 @@ export class AcpSharedServerRetirementGuard {
     isPoolClosed: () => boolean,
     signal?: AbortSignal
   ): Promise<void> {
-    if (server.exited || server.leases.size === 0 || isPoolClosed()) {
+    if (
+      server.exited ||
+      !server.hasActiveLeases ||
+      this.failedStops.has(server) ||
+      isPoolClosed()
+    ) {
       return Promise.resolve()
     }
     if (signal?.aborted) {
