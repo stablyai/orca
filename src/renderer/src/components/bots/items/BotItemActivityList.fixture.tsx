@@ -164,13 +164,34 @@ const startedItem = {
   ]
 }
 
-export const startedWorkers = defineFixture({
-  width: 420,
-  render: () => (
+const startedWorkerEvents: BotItemEvent[] = [
+  { id: 's1', kind: 'made', actor: by, data: { status: 'planned' }, at: minutes(-3) },
+  {
+    id: 's2',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Can you get the release ready?' },
+    at: minutes(-2)
+  },
+  { ...events[2]!, at: minutes(4) }
+]
+
+function StartedWorkersActivity(): React.JSX.Element {
+  return (
     <div className="bg-sidebar px-3.5 py-3">
-      <BotItemActivityList bot={bot} item={startedItem} events={[]} />
+      <BotItemActivityList bot={bot} item={startedItem} events={startedWorkerEvents} />
     </div>
   )
+}
+
+export const startedWorkersInContext = defineFixture({
+  width: 520,
+  render: () => <StartedWorkersActivity />
+})
+
+export const startedWorkersNarrow = defineFixture({
+  width: 340,
+  render: () => <StartedWorkersActivity />
 })
 
 // A PR watch re-armed after its deadline, a second wait cancelled, and the live one: each link reads
@@ -295,8 +316,7 @@ export const answeredOwnerReply = defineFixture({
   )
 })
 
-// Every row kind in one Activity, at the narrowest pane, with an edit's before and after open: each is
-// the same card, its body flush with the avatar.
+// Every row kind in a narrow Activity pane, with an edit's before and after open.
 const everyKindItem = makeTestBotItem(1502, {
   title: 'Merge fix B and prepare the patch release',
   owner: { botId: fixtureCos.id, name: 'Release helper' },

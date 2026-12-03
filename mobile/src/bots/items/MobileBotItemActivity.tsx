@@ -3,7 +3,7 @@
 // sent from the box that the host's read doesn't show yet come last, as sent. A reply's quote shows its
 // question: scrolled to the middle and briefly lit, as the desktop's comment box does (a tap has no focus ring).
 import { useCallback, useRef, useState } from 'react'
-import { Pressable, Text, View, type HostInstance } from 'react-native'
+import { Platform, Pressable, Text, View, type HostInstance } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import {
   botItemActivity,
@@ -172,14 +172,43 @@ function EventLine({ event, item }: { event: BotItemEvent; item: BotItem }) {
   }
 }
 
-function WorkerLine({ entry }: { entry: Extract<BotItemActivityEntry, { kind: 'worker' }> }) {
+function WorkerLine({
+  entry,
+  actor
+}: {
+  entry: Extract<BotItemActivityEntry, { kind: 'worker' }>
+  actor: string
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const title = <Text style={styles.actor}>{entry.link.title ?? entry.link.ref}</Text>
-  if (entry.phase === 'started') {
+  const name = entry.link.title ?? entry.link.ref
+  const title = <Text style={styles.actor}>{name}</Text>
+  const started =
+    entry.phase === 'started'
+      ? t(
+          'bots.items.activity.startedAfterActor',
+          `· ${t('bots.items.activity.workerStarted', 'Worker started:')}`,
+          { fallbackLng: false }
+        )
+      : null
+  const label = started === null ? undefined : `${actor} ${started} ${name}`
+  const setWebTitle = useCallback(
+    (node: HostInstance | null) => {
+      if (node instanceof HTMLElement && label !== undefined) {
+        node.title = label
+      }
+    },
+    [label]
+  )
+  if (started !== null) {
     return (
-      <Text style={styles.line}>
-        {t('bots.items.activity.workerStarted', 'Worker started:')} {title}
+      <Text
+        numberOfLines={1}
+        accessibilityLabel={label}
+        ref={Platform.OS === 'web' ? setWebTitle : undefined}
+        style={styles.line}
+      >
+        <Text style={styles.actor}>{actor}</Text> {started} {title}
       </Text>
     )
   }
@@ -206,6 +235,7 @@ function WorkerLine({ entry }: { entry: Extract<BotItemActivityEntry, { kind: 'w
 export function MobileBotItemActivity({
   item,
   events,
+  botName,
   attachments,
   botAvatar,
   pending,
@@ -215,6 +245,7 @@ export function MobileBotItemActivity({
 }: {
   item: BotItem
   events: readonly BotItemEvent[]
+  botName: string
   /** Comments sent from the box that the item's read doesn't show yet: last, as sent. */
   pending: Pick<BotItemPendingComments, 'shown' | 'retry' | 'discard'>
   attachments: MobileBotItemAttachmentSource
@@ -288,13 +319,19 @@ export function MobileBotItemActivity({
             {...(flash?.id === entry.key ? { flash: { at: flash.at, still, end: endFlash } } : {})}
           />
         ) : (
-          <View key={entry.key} style={styles.event}>
+          <View
+            key={entry.key}
+            style={[
+              styles.event,
+              entry.kind === 'worker' && entry.phase === 'started' && styles.workerStart
+            ]}
+          >
             <View style={styles.eventIcon}>
               <MobileBotItemActivityIcon entry={entry} size={ICON} />
             </View>
             <View style={styles.eventBody}>
               {entry.kind === 'worker' ? (
-                <WorkerLine entry={entry} />
+                <WorkerLine entry={entry} actor={botName} />
               ) : (
                 <EventLine event={entry.event} item={item} />
               )}
@@ -344,6 +381,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm,
     paddingHorizontal: LIST_ROW_PADDING
   },
+  workerStart: { alignItems: 'center', paddingVertical: spacing.xs },
   // The glyph sits on the rows' text edge; its words start 8 after it.
   eventIcon: { width: ICON, height: 20, alignItems: 'center', justifyContent: 'center' },
   eventBody: { flex: 1, minWidth: 0 },

@@ -1,6 +1,3 @@
-// An item's Activity on a rail: every row is the same card (BotItemActivityCard). A comment's header names
-// its author; an event's header is its sentence, which starts with its actor (worker started and finished
-// from the worker's record, edits, links and status changes).
 import { useCallback, useRef } from 'react'
 import { Play } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
@@ -29,13 +26,16 @@ import { BOT_ITEM_ACTOR, BOT_ITEM_EVENT_BODY, BotItemEventCard } from './BotItem
 import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
 import { botItemPendingWordsBesideAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+
+type WorkerEntry = Extract<BotItemActivityEntry, { kind: 'worker' }>
 
 function WorkerStartIcon({ agent }: { agent: string | undefined }): React.JSX.Element {
   const iconAgent = agentTypeToIconAgent(agent)
   const name = iconAgent ? getAgentLabel(iconAgent) : undefined
   return (
     <span
-      className="flex size-5 shrink-0 items-center justify-center"
+      className="flex size-5 shrink-0 items-center justify-center bg-sidebar group-hover/worker-start:bg-transparent"
       role={name ? 'img' : undefined}
       title={name}
       aria-label={name}
@@ -49,20 +49,41 @@ function WorkerStartIcon({ agent }: { agent: string | undefined }): React.JSX.El
   )
 }
 
-function WorkerBody({
-  entry
+function WorkerStartRow({
+  entry,
+  actor
 }: {
-  entry: Extract<BotItemActivityEntry, { kind: 'worker' }>
+  entry: WorkerEntry
+  actor: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const title = entry.link.title ?? entry.link.ref
+  const started = t(
+    'bots.items.activity.startedAfterActor',
+    `· ${t('bots.items.activity.workerStarted', 'Worker started:')}`,
+    { fallbackLng: false }
+  )
+  return (
+    <div
+      className="group/worker-start relative flex min-h-6 items-center gap-2 rounded-md px-4 py-1 text-[13px] leading-5 text-muted-foreground hover:bg-foreground/[0.04]"
+      title={`${actor} ${started} ${title}`}
+    >
+      <WorkerStartIcon agent={entry.link.agent} />
+      <span className="min-w-0 flex-1 truncate">
+        <b className={BOT_ITEM_ACTOR}>{actor}</b> {started}{' '}
+        <b className={BOT_ITEM_ACTOR}>{title}</b>
+      </span>
+      <NativeChatMessageTimestamp
+        timestamp={entry.at}
+        className="ml-auto shrink-0 text-2xs leading-5 text-muted-foreground"
+      />
+    </div>
+  )
+}
+
+function WorkerFinishBody({ entry }: { entry: WorkerEntry }): React.JSX.Element {
+  const t = useTranslate()
   const title = <b className={BOT_ITEM_ACTOR}>{entry.link.title ?? entry.link.ref}</b>
-  if (entry.phase === 'started') {
-    return (
-      <>
-        {t('bots.items.activity.workerStarted', 'Worker started:')} {title}
-      </>
-    )
-  }
   const failed = entry.link.state === 'failed' || entry.link.state === 'stopped'
   const reason = botItemWorkerStopReason(entry.link)
   return (
@@ -137,27 +158,25 @@ export function BotItemActivityList({
             return null
           }
           if (entry.kind === 'worker') {
-            // A worker is the agent's: its card names the agent, the worker's line is the body.
+            if (entry.phase === 'started') {
+              return <WorkerStartRow key={entry.key} entry={entry} actor={bot.name} />
+            }
             return (
               <BotItemActivityCard
                 key={entry.key}
                 avatar={
-                  entry.phase === 'started' ? (
-                    <WorkerStartIcon agent={entry.link.agent} />
-                  ) : (
-                    <BotItemActorAvatar
-                      bot={bot}
-                      actor={{ kind: 'bot', botId: bot.id }}
-                      name={bot.name}
-                    />
-                  )
+                  <BotItemActorAvatar
+                    bot={bot}
+                    actor={{ kind: 'bot', botId: bot.id }}
+                    name={bot.name}
+                  />
                 }
                 name={bot.name}
                 at={entry.at}
                 quiet
               >
                 <div className={BOT_ITEM_EVENT_BODY}>
-                  <WorkerBody entry={entry} />
+                  <WorkerFinishBody entry={entry} />
                 </div>
               </BotItemActivityCard>
             )
