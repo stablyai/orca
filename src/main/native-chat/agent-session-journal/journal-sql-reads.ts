@@ -1,3 +1,5 @@
+import { JOURNAL_ITEM_DETAIL_MAX_BYTES } from './journal-item-detail-limit'
+import { shortenedAgentJournalItem } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -49,7 +51,20 @@ export function journalSqlReads(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the named procedure returns its matching discriminant, checked above.
     return result as JournalInputAnswer<K>
   }
-  const item = async (itemId: string) => (await read({ kind: 'item', itemId })).item
+  const readItem = async (kind: 'item' | 'item-detail', itemId: string) => {
+    const { item } = await read({ kind, itemId })
+    if (!item || !('codexContent' in item.body)) {
+      return item
+    }
+    const { restoreCodexItems } =
+      await import('../../codex/history/journal-views/codex-source-content')
+    const rows = [item]
+    await restoreCodexItems(rows)
+    return kind === 'item-detail'
+      ? shortenedAgentJournalItem(rows[0], JOURNAL_ITEM_DETAIL_MAX_BYTES)
+      : rows[0]
+  }
+  const item = (itemId: string) => readItem('item', itemId)
   const provenance = async (id: string) =>
     (await read({ kind: 'item-provenance', itemId: id })).provenance
   return withJournalSqlFindReads(readers, sessionId, {
@@ -153,7 +168,7 @@ export function journalSqlReads(
     lastActivityAt: async () => (await metadata()).lastActivityAt,
     historyOrigin: async (signal) => (await metadata(signal)).historyOrigin,
     item,
-    itemDetail: async (itemId) => (await read({ kind: 'item-detail', itemId })).item,
+    itemDetail: (itemId) => readItem('item-detail', itemId),
     itemBody: async (itemId) => (await item(itemId))?.body ?? null,
     itemFence: async (itemId) => {
       const { executionOwner, ownerFence } = await provenance(itemId)

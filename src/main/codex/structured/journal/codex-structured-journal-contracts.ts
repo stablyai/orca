@@ -25,6 +25,7 @@ export type CodexActiveJournalItem = {
 }
 
 export type CodexJournalTranslatorDeps = {
+  providerBacked?: () => boolean
   account?: () => AgentSessionAccountKind | undefined
   /** Codex runs on this machine (not WSL or another host), so a local time its text names is ours. */
   localClock?: boolean

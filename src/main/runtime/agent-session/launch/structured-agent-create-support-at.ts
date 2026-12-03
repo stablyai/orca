@@ -1,3 +1,4 @@
+import { externalCodexHistorySocket } from '../../../codex/history/resume/codex-external-history'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
@@ -23,5 +24,13 @@ export async function structuredAgentCreateSupportAt(
       return { supported: false, reason: 'chat-program' }
     }
   }
-  return support
+  return support.supported &&
+    input.agent === 'codex' &&
+    externalCodexHistorySocket(
+      input.agent,
+      input.location,
+      input.runtime.requireStore().getSettings()
+    )
+    ? { ...support, externalCodex: true }
+    : support
 }

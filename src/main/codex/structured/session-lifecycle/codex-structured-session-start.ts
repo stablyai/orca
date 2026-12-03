@@ -137,7 +137,9 @@ export async function openCodexStructuredSession(
   const keptRunning = connection.relay?.reattached === true
   // A kept run on a shared server replays nothing: it catches up from history, then reads its
   // running state (numbering, commands, helpers) as a replayed one does.
-  const rebuilt = connection.relay?.rebuilt === true
+  const rebuilt =
+    connection.relay?.rebuilt === true ||
+    (Boolean(connection.externalSocket) && launch.resumeThreadId !== null)
   const leads: KeptCodexHelperLeads = { spawned: new Map(), working: new Map() }
   const catchUp = codexOpenCatchUps(attempt, openInput.signal, {
     connection,

@@ -35,7 +35,7 @@ export async function prepareAdoptedTranscript(
   if (params.fork) {
     return { ok: true, items: null }
   }
-  if (!params.adopt) {
+  if (!params.adopt || params.adopt.externalCodex) {
     return { ok: true, items: null }
   }
   try {
@@ -155,7 +155,7 @@ async function applyAdoptedTranscript(
 ): Promise<void> {
   const adopt = params.adopt
   // Preserve durable writes after the initial epoch row.
-  if (!adopt || attached.journal.cursor().sequence > 1) {
+  if (!adopt || adopt.externalCodex || attached.journal.cursor().sequence > 1) {
     return
   }
   if (prepared) {

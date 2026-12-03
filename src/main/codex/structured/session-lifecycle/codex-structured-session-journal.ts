@@ -14,6 +14,7 @@ import {
 } from '../journal/codex-structured-journal-translation-turns'
 
 export function createCodexSessionJournalTranslator(input: {
+  providerBacked?: () => boolean
   sink: StructuredAgentSessionEventSink | undefined
   account: () => AgentSessionAccountKind | undefined
   localClock: boolean
@@ -28,6 +29,7 @@ export function createCodexSessionJournalTranslator(input: {
   const { sink, account, sessionId, acquisitionId, deps, dispatchEchoes, prompts } = input
   return sink
     ? createCodexJournalTranslator({
+        providerBacked: input.providerBacked,
         sink,
         account,
         localClock: input.localClock,

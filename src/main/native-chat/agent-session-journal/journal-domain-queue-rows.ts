@@ -30,7 +30,7 @@ export function readJournalDomainQueueRow(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the state column is only ever written from a QueuedMessageRow state.
       state: String(row.state) as QueuedMessageState,
       position: Number(row.position),
-      fingerprint: agentSessionSendBodyFingerprint(sessionId, card.body)
+      fingerprint: card.fingerprint ?? agentSessionSendBodyFingerprint(sessionId, card.body)
     },
     revision: Number(row.revision)
   }
@@ -69,7 +69,8 @@ function payloadAndOwner(card: QueuedMessageRow): { payload: string; ownerJson: 
     fingerprint: _derived,
     ...rest
   } = extracted.card
-  return { payload: JSON.stringify(rest), ownerJson: extracted.ownerJson }
+  const payload = 'codexContent' in rest.body ? { ...rest, fingerprint: card.fingerprint } : rest
+  return { payload: JSON.stringify(payload), ownerJson: extracted.ownerJson }
 }
 
 export function insertJournalDomainQueueRow(

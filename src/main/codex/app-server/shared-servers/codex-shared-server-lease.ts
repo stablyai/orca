@@ -112,6 +112,9 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   get pid(): number | undefined {
     return this.host.pid
   }
+  get externalSocket(): string | undefined {
+    return this.host.connection.externalSocket
+  }
 
   get closed(): boolean {
     return this.state !== 'open' || this.host.closed

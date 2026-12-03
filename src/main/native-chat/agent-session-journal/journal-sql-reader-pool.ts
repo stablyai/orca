@@ -159,13 +159,13 @@ export class JournalSqlReaderPool {
     if (response.type !== 'page') {
       throw new Error('journal reader returned no domain history page')
     }
-    return {
-      result: response.result,
-      ...(response.work ? { work: response.work } : {}),
-      ...(response.acceptedUnopened === undefined
-        ? {}
-        : { acceptedUnopened: response.acceptedUnopened })
+    const { type: _type, ...frame } = response
+    if (frame.result.page.items.some((item) => 'codexContent' in item.body)) {
+      const { restoreCodexPage } =
+        await import('../../codex/history/journal-views/codex-source-content')
+      await restoreCodexPage(frame.result.page.items, request.reader?.form === 'bounded')
     }
+    return frame
   }
 
   async prepareConversion(sessionId: string): Promise<JournalSqlConversionReader | null> {

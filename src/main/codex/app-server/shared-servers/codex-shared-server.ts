@@ -193,6 +193,13 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     if (!physical) {
       return { writerStopped: true, workloadGone: true }
     }
+    if (this.spec.externalSocket) {
+      const threads = this.router.release(lease)
+      if (!this.closed) {
+        await unsubscribeCodexThreads(physical, threads, RELEASE_REQUEST_TIMEOUT_MS)
+      }
+      return { writerStopped: true, workloadGone: true }
+    }
     if (this.closed && !this.hasExited) {
       // A broken transport proves nothing about the process or its turns; only its exit does.
       await this.stop()

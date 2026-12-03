@@ -118,10 +118,10 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     args.firstMessage === undefined &&
     args.options === undefined &&
     priorOperation?.fingerprint === attachFingerprint
+  const joinsThread = resolved.adopt?.externalCodex && !args.firstMessage
+  const replayAtRest = priorOperation?.fingerprint === args.envelope.payloadFingerprint
   const atRest =
-    args.atRest !== undefined &&
-    (priorOperation?.fingerprint === args.envelope.payloadFingerprint ||
-      (args.atRest === true && !legacyReplay))
+    args.atRest !== undefined && (replayAtRest || (args.atRest && !legacyReplay && !joinsThread))
   const hostFingerprint = atRest ? args.envelope.payloadFingerprint : attachFingerprint
   if (atRest && args.options) {
     const refusal = structuredAgentSessionOptionOverridesRefusal(

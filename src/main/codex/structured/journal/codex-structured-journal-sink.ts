@@ -1,3 +1,4 @@
+import { requiresTerminalSettlement } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-terminal-settlement'
 import type {
   AgentJournalItemBody,
   AgentJournalRowAttribution
@@ -178,4 +179,28 @@ export function admitCodexLifecycleItems(
     }
   }
   return publishCodexLifecycle(sink)
+}
+
+export function publishCodexJournalItem(
+  sink: StructuredAgentSessionEventSink,
+  method: string,
+  identity: AgentJournalItemIdentity,
+  body: AgentJournalItemBody,
+  attribution: AgentJournalRowAttribution & { observedAt?: number }
+): CodexJournalTranslationAdmission {
+  if (method === 'item/completed') {
+    const admission = appendCodexLifecycleItem(sink, identity, body, attribution)
+    return admission.accepted ? publishCodexLifecycle(sink) : admission
+  }
+  const options = requiresTerminalSettlement(body) ? { lifecycle: true } : {}
+  const appendOptions = { ...options, ...attribution }
+  const admission = sink.tryAppendItem
+    ? sink.tryAppendItem(identity, body, appendOptions)
+    : (sink.appendItem(identity, body, appendOptions), CODEX_JOURNAL_ADMITTED)
+  if (!admission.accepted) {
+    return admission
+  }
+  return sink.tryPublish
+    ? sink.tryPublish(options)
+    : (sink.publish(options), CODEX_JOURNAL_ADMITTED)
 }

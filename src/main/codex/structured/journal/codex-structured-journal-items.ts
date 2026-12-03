@@ -1,7 +1,6 @@
+import { withCodexContent } from '../../history/journal-views/codex-content-reference'
 import { CodexTurnOrdinals } from './codex-turn-ordinals'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalRowAttribution } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { requiresTerminalSettlement } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-terminal-settlement'
 import { codexJournalItem } from '../items/codex-structured-item-translation'
 import {
   codexItemIdentity,
@@ -28,7 +27,11 @@ import {
   MAX_CODEX_DETAIL_ENTRIES,
   MAX_CODEX_IDENTITY_ENTRIES
 } from './codex-structured-journal-limits'
-import { appendCodexLifecycleItem, publishCodexLifecycle } from './codex-structured-journal-sink'
+import {
+  appendCodexLifecycleItem,
+  publishCodexLifecycle,
+  publishCodexJournalItem
+} from './codex-structured-journal-sink'
 import { readCodexJournalString } from './codex-structured-journal-translation-values'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readCodexDispatchEcho } from '../turns/codex-structured-dispatch-echo'
@@ -58,6 +61,7 @@ export class CodexJournalItems {
       | 'schedule'
       | 'now'
       | 'historyImport'
+      | 'providerBacked'
       | 'dispatchEchoes'
     > & { attributionFor: CodexRowAttribution },
     private readonly activeTurn: (threadId: string) => string | null,
@@ -100,9 +104,9 @@ export class CodexJournalItems {
     const tracked = this.activeItems.get(codexStructuredItemKey(event.threadId, item.id))?.identity
     const identity =
       tracked?.provider === 'orca' ? tracked : this.identityFor(event.threadId, turnId, item)
-    // Count echoes for stable resume ordinals, but user bubbles come from submissions.
-    if (source === 'live' && item.type === 'userMessage') {
-      const echo = readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes)
+    const liveInput = source === 'live' && item.type === 'userMessage'
+    const echo = liveInput ? readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes) : null
+    if (liveInput && (!this.deps.providerBacked?.() || event.method !== 'item/completed')) {
       return {
         handled: true,
         admission: CODEX_JOURNAL_ADMITTED,
@@ -153,10 +157,24 @@ export class CodexJournalItems {
     }
     // Coalescing can delay the first write until completion; preserve the item's start time.
     const startedAt = event.method === 'item/completed' ? active?.startedAt : receivedAt
-    const admission = this.appendTranslated(event.method, identity, translated, {
-      ...this.deps.attributionFor(event.threadId, turnId),
-      ...(startedAt === undefined ? {} : { observedAt: startedAt })
-    })
+    if (turnId && this.deps.providerBacked?.() && event.method === 'item/completed') {
+      translated.body = withCodexContent(translated.body, {
+        threadId: event.threadId,
+        turnId,
+        itemId: item.id,
+        ...(echo ? { clientMessageId: echo.clientMessageId } : {})
+      })
+    }
+    const admission = publishCodexJournalItem(
+      this.deps.sink,
+      event.method,
+      identity,
+      translated.body,
+      {
+        ...this.deps.attributionFor(event.threadId, turnId),
+        ...(startedAt === undefined ? {} : { observedAt: startedAt })
+      }
+    )
     if (!admission.accepted) {
       return { handled: true, admission }
     }
@@ -170,7 +188,11 @@ export class CodexJournalItems {
       }
       this.track(event.threadId, turnId, item, identity, receivedAt)
     }
-    return { handled: true, admission: CODEX_JOURNAL_ADMITTED }
+    return {
+      handled: true,
+      admission: CODEX_JOURNAL_ADMITTED,
+      ...(echo ? { dispatchEcho: echo } : {})
+    }
   }
 
   dispose(): void {
@@ -178,38 +200,6 @@ export class CodexJournalItems {
     this.identities.clear()
     this.details.clear()
     this.activeItems.clear()
-  }
-
-  private appendTranslated(
-    method: string,
-    identity: AgentJournalItemIdentity,
-    translated: ReturnType<typeof codexJournalItem>,
-    attribution: AgentJournalRowAttribution & { observedAt?: number }
-  ): CodexJournalTranslationAdmission {
-    if (!translated.body) {
-      return CODEX_JOURNAL_ADMITTED
-    }
-    if (method === 'item/completed') {
-      const admission = appendCodexLifecycleItem(
-        this.deps.sink,
-        identity,
-        translated.body,
-        attribution
-      )
-      return admission.accepted ? publishCodexLifecycle(this.deps.sink) : admission
-    }
-    const options = requiresTerminalSettlement(translated.body) ? { lifecycle: true } : {}
-    const appendOptions = { ...options, ...attribution }
-    const admission = this.deps.sink.tryAppendItem
-      ? this.deps.sink.tryAppendItem(identity, translated.body, appendOptions)
-      : (this.deps.sink.appendItem(identity, translated.body, appendOptions),
-        CODEX_JOURNAL_ADMITTED)
-    if (!admission.accepted) {
-      return admission
-    }
-    return this.deps.sink.tryPublish
-      ? this.deps.sink.tryPublish(options)
-      : (this.deps.sink.publish(options), CODEX_JOURNAL_ADMITTED)
   }
 
   /** A kept agent's running command: later output streams onto its row with its saved fields. */

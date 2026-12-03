@@ -17,6 +17,8 @@ export type CodexAppServerConnectionHandlers = {
 }
 
 export type CodexAppServerConnection = {
+  /** Borrowed from a host-run service; its threads and process outlive Orca. */
+  readonly externalSocket?: string
   readonly pid: number | undefined
   /** The launcher's watcher process, when the launch reported one. */
   readonly watcherPid?: number

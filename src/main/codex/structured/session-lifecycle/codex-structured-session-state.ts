@@ -36,6 +36,7 @@ import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent
 export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   prefixArgs?: readonly string[]
   command: string
+  externalSocket?: string
   args: string[]
   cwd: string
   codexHome: string | null

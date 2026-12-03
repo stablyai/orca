@@ -68,6 +68,8 @@ export type AgentSessionAttachParams = {
   /** Host-only adoption seeds resume/import. Ordinary ensure handles must not imply adoption. */
   adopt?: {
     providerHandle: AgentSessionProviderHandle
+    /** The native adapter will read this thread's history from the host's Codex server. */
+    externalCodex?: true
     /** Omit only for exact replay of an already-imported journal. */
     transcriptPath?: string
     source?: AdoptedTranscriptSource

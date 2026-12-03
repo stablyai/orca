@@ -22,10 +22,18 @@ const PER_CHAT_ENV_KEYS = [
 ] as const
 
 export type CodexSharedServerSpec = {
+  externalSocket?: string
   key: string
   launch: CodexAppServerLaunch
   /** This chat's own identity values, set on each of its threads' commands instead. */
   chatEnv: Readonly<Record<string, string>>
+}
+
+export function externalCodexServerSpec(
+  socket: string,
+  launch: CodexAppServerLaunch = { command: 'codex', args: [] }
+): CodexSharedServerSpec {
+  return { key: `socket:${socket}`, externalSocket: socket, launch, chatEnv: {} }
 }
 
 /** Drain generation: the version this launch's `codex --version` reported, plus the mtimes of the

@@ -78,7 +78,7 @@ function otherFolderRefusal() {
 /** The folder a conversation recorded in `cwd` resumes in under this workspace: the workspace
  *  itself, the sub-folder it was saved in (Session History lists those under the workspace too),
  *  or null for another folder. */
-async function adoptedSourceFolder(
+export async function adoptedSourceFolder(
   workspaceCwd: string,
   recordedCwd: string,
   signal?: AbortSignal,

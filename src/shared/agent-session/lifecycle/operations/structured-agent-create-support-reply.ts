@@ -10,5 +10,7 @@ export type StructuredAgentCreateSupportReason =
 /** The `agentSession.createSupport` reply, read by the desktop and the phone alike. */
 export type StructuredAgentCreateSupportReply = {
   supported: boolean
+  /** Session History can open the original thread on this workspace's Codex server. */
+  externalCodex?: true
   reason?: StructuredAgentCreateSupportReason
 }

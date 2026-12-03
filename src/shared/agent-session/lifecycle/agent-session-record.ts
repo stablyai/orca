@@ -81,6 +81,8 @@ export type AgentSessionProcessIdentity = {
   pid: number
   processStartTimeMs: number | null
   spawnToken: string
+  /** The local client owns a connection to a daemon managed outside Orca. */
+  transport?: 'external'
   /** The Orca runtime that started this process and holds its transport, stamped when the owner is
    *  recorded; absent on owners older builds recorded. */
   runtime?: string
