@@ -78,8 +78,9 @@ export class RelayReconnectController {
   handleForeground(logical: StableLogicalRpcClient, wasForeground: boolean): void {
     this.retryTimer.forgetPause()
     if (!wasForeground) {
-      // Availability also returns after iOS inactive interruptions; only app-resume proves background.
-      this.activeSession?.notifyForeground('focus')
+      // A foreground return probes as an app resume: a live splice answers in one round trip, and a
+      // silent one ends inside the short resume budget instead of the tolerant probe window.
+      this.activeSession?.notifyForeground('app-resume')
       // Resume resets gated cadence even without clearing the credential gate; reopening must not wait a whole escalated tick.
       this.reprobe.resetCadence()
       this.reset(true)

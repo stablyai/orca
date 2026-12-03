@@ -10,6 +10,10 @@ export const MISSED_PROBE_LIMIT = 3
 export const LIVENESS_REQUEST_ID_PREFIX = 'mobile-liveness-'
 // One miss ends a session already suspected dead; long enough for radio wake and TCP retransmit before redial.
 export const DECISIVE_PROBE_TIMEOUT_MS = 4_000
+// A user-returned app already woke the radio, and a healthy splice answers within a round trip. The
+// tolerant window is what makes app switches feel like a multi-second reconnect; keep the resume
+// budget short and let the busy-link guard extend it when frames arrive.
+export const RESUME_PROBE_TIMEOUT_MS = 1_500
 
 // Older desktops ignore the probe flag and answer the full status; either reply proves liveness.
 export function livenessProbeFrame(id: string): { id: string; method: string; params: object } {
@@ -110,7 +114,7 @@ export class RpcSessionLivenessWatchdog {
 
   // A distinct background stay invalidates recent health evidence, but not an already running deadline.
   probeAfterBackground(identity: RpcSessionIdentity): void {
-    this.requestProbe(identity, DECISIVE_PROBE_TIMEOUT_MS, true)
+    this.requestProbe(identity, RESUME_PROBE_TIMEOUT_MS, true)
   }
 
   private requestProbe(
