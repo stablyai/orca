@@ -141,27 +141,40 @@ export function selectSidebarHostCatalog(state: SidebarCatalogState): typeof pro
   }
   projection = {
     repos: savedRepos.length
-      ? mergeSidebarRepos(state.repos, applyManualRepoOrder(savedRepos, state.manualRepoOrder))
+      ? mergeSidebarRepos(state.repos, savedRepos, state.manualRepoOrder)
       : state.repos,
     projectGroups: savedGroups.length ? [...savedGroups, ...groups] : groups
   }
   return projection
 }
 
-function mergeSidebarRepos(live: readonly Repo[], saved: readonly Repo[]): readonly Repo[] {
-  if (!live.length) {
-    return saved
+function mergeSidebarRepos(
+  live: readonly Repo[],
+  saved: readonly Repo[],
+  manualOrder: SidebarCatalogState['manualRepoOrder']
+): readonly Repo[] {
+  const ordered = applyManualRepoOrder([...live, ...saved], manualOrder)
+  const liveIds = new Set(live.map((repo) => repo.id))
+  const savedTwins = new Set(saved.filter((repo) => liveIds.has(repo.id)))
+  if (!savedTwins.size) {
+    return ordered
   }
-  const savedById = Map.groupBy(saved, (repo) => repo.id)
+  const twinsById = Map.groupBy(
+    ordered.filter((repo) => savedTwins.has(repo)),
+    (repo) => repo.id
+  )
   const merged: Repo[] = []
-  for (const repo of live) {
+  for (const repo of ordered) {
+    if (savedTwins.has(repo)) {
+      continue
+    }
     // A project's first row sets its rank and its last supplies metadata.
-    const twins = savedById.get(repo.id)
+    const twins = twinsById.get(repo.id)
     if (twins) {
       merged.push(...twins)
-      savedById.delete(repo.id)
+      twinsById.delete(repo.id)
     }
     merged.push(repo)
   }
-  return merged.concat(saved.filter((repo) => savedById.has(repo.id)))
+  return merged
 }

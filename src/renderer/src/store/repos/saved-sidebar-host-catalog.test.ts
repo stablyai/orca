@@ -142,6 +142,44 @@ it('restores the manual order of group members without a project group order', (
   ])
 })
 
+it('orders saved-only and live projects together and anchors a saved twin to its live row', () => {
+  const snapshots = {
+    linux: { repos: [repo('C'), repo('Twin'), repo('A')], sidebarOnly: true as const }
+  }
+  const state = {
+    ...cold,
+    repos: [repo('B'), { ...repo('Twin'), displayName: 'Live twin' }],
+    savedSidebarHostCatalogs: seedSidebarHostCatalogs(cold, snapshots)
+  }
+  const catalog = selectSidebarHostCatalog({
+    ...state,
+    manualRepoOrder: [
+      { hostId: 'runtime:linux', repoId: 'Twin' },
+      { hostId: 'runtime:linux', repoId: 'A' },
+      { hostId: 'local', repoId: 'B' }
+    ]
+  })
+  expect(headers(catalog)).toEqual([
+    ['A', 0],
+    ['B', 0],
+    ['Live twin', 0],
+    ['C', 0]
+  ])
+  expect(
+    headers(
+      selectSidebarHostCatalog({
+        ...state,
+        manualRepoOrder: [{ hostId: 'local', repoId: 'A' }]
+      })
+    )
+  ).toEqual([
+    ['B', 0],
+    ['Live twin', 0],
+    ['C', 0],
+    ['A', 0]
+  ])
+})
+
 it('ranks live projects first and keeps a saved twin from replacing the live row', () => {
   const snapshots = {
     linux: {
