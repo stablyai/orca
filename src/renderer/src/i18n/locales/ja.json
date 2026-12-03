@@ -30766,5 +30766,10 @@
     "itemNeedsYou": "要対応",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
     "toDo": "要対応"
+  },
+  "agentHookConsent": {
+    "safe": {
+      "remove": "「Remove」が利用できるホストでは、「設定 › Agent」からいつでもフックを削除できます。"
+    }
   }
 }

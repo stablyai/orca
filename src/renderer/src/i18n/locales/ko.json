@@ -31534,5 +31534,10 @@
     "itemNeedsYou": "확인 필요",
     "accessContextExpires": "액세스 요청 · {{source}} · {{left}} 후 만료",
     "toDo": "할 일"
+  },
+  "agentHookConsent": {
+    "safe": {
+      "remove": "‘Remove’ 버튼을 사용할 수 있는 호스트에서는 설정 › 에이전트에서 언제든지 훅을 제거할 수 있습니다."
+    }
   }
 }

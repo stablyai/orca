@@ -32102,5 +32102,10 @@
     "itemNeedsYou": "Precisa de você",
     "accessContextExpires": "Solicitação de acesso · {{source}} · Expira em {{left}}",
     "toDo": "A fazer"
+  },
+  "agentHookConsent": {
+    "safe": {
+      "remove": "Nos hosts em que o botão “Remove” está disponível, você pode remover os hooks a qualquer momento em Configurações › Agentes."
+    }
   }
 }

@@ -31670,5 +31670,10 @@
     "itemNeedsYou": "À traiter",
     "accessContextExpires": "Demande d’accès · {{source}} · Expire dans {{left}}",
     "toDo": "À faire"
+  },
+  "agentHookConsent": {
+    "safe": {
+      "remove": "Sur les hôtes où le bouton « Remove » est disponible, vous pouvez supprimer les hooks à tout moment dans Paramètres › Agents."
+    }
   }
 }

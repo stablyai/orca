@@ -30769,5 +30769,10 @@
     "itemNeedsYou": "需要你",
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",
     "toDo": "待辦"
+  },
+  "agentHookConsent": {
+    "safe": {
+      "remove": "在提供「Remove」按鈕的主機上，可隨時在「設定 › 代理程式」中移除鉤子。"
+    }
   }
 }

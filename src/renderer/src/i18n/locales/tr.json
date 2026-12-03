@@ -31596,5 +31596,10 @@
     "itemNeedsYou": "Sizi bekliyor",
     "accessContextExpires": "Erişim isteği · {{source}} · {{left}} içinde sona erer",
     "toDo": "Yapılacak"
+  },
+  "agentHookConsent": {
+    "safe": {
+      "remove": "“Remove” düğmesinin kullanılabildiği ana makinelerde, Ayarlar › Ajanlar bölümünden hook'ları istediğiniz zaman kaldırabilirsiniz."
+    }
   }
 }

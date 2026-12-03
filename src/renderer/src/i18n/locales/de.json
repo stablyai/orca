@@ -31174,5 +31174,10 @@
     "itemNeedsYou": "Braucht dich",
     "accessContextExpires": "Zugriffsanfrage · {{source}} · Läuft ab in {{left}}",
     "toDo": "Offen"
+  },
+  "agentHookConsent": {
+    "safe": {
+      "remove": "Auf Hosts, auf denen „Remove“ verfügbar ist, kannst du Hooks jederzeit unter Einstellungen › Agenten entfernen."
+    }
   }
 }

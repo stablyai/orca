@@ -31680,5 +31680,10 @@
     "itemNeedsYou": "Te necesita",
     "accessContextExpires": "Solicitud de acceso · {{source}} · Caduca en {{left}}",
     "toDo": "Pendiente"
+  },
+  "agentHookConsent": {
+    "safe": {
+      "remove": "En los hosts donde esté disponible el botón «Remove», puedes quitar los hooks en cualquier momento desde Ajustes › Agentes."
+    }
   }
 }
