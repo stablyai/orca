@@ -103,7 +103,7 @@ export function getTomlTableHeader(line: string): string | null {
     }
   }
   const header = line.slice(0, index).trimEnd()
-  return /^\s*\[\[?.+\]\]?$/.test(header) ? header : null
+  return /^\s*\[\[?[^\r\n]+\]\]?$/.test(header) ? header : null
 }
 
 export function parseTomlSingleLineStringValue(

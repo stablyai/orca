@@ -45,6 +45,20 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
     })
   })
 
+  it('keeps the next server table when its quoted name contains Unicode separators', () => {
+    const name = 'dev\u2028server\u2029one'
+    const config = [
+      '[computer_use.windows.always_allowed_app_ids]',
+      'editor = true',
+      `[mcp_servers."${name}"]`,
+      'command = "test-server"'
+    ].join('\n')
+
+    expect(parseToml(mirror(config))).toEqual({
+      mcp_servers: { [name]: { command: 'test-server' } }
+    })
+  })
+
   it('keeps multiline sibling values and quoted dotted keys in an inline parent', () => {
     const input = [
       '[computer_use]',
