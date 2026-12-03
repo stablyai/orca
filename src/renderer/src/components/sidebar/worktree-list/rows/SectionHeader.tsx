@@ -342,7 +342,7 @@ export function renderWorktreeSectionHeaderRow(
                 <RepoForkIndicator upstream={row.repo?.upstream} />
                 <FolderPathStatusIndicator status={projectGroupPathStatus} />
                 {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
-                {row.collapsedWorktreeIdentities ? <CollapsedProjectAgentStatus row={row} /> : null}
+                <CollapsedProjectAgentStatus row={row} hostContext={hostContext} />
               </div>
             </div>
           </div>

@@ -18,15 +18,22 @@ describe('projectHeaderAriaProps', () => {
   })
 
   it('keeps the host in the name when the header carries one', () => {
-    expect(projectHeaderAriaProps(header(true), 'App', { label: 'box' })['aria-label']).toBe(
-      'App — box'
-    )
+    const host = { label: 'box', detail: 'box' }
+    expect(projectHeaderAriaProps(header(true), 'App', host)['aria-label']).toBe('App — box')
   })
 
-  it('leaves an expanded header named by its content', () => {
-    expect(projectHeaderAriaProps(header(false), 'App', undefined)).toEqual({
-      'aria-label': undefined,
-      'aria-describedby': undefined
-    })
+  it("leaves no description key on an expanded header, so the host tooltip's own stays", () => {
+    expect(projectHeaderAriaProps(header(false), 'App', undefined)).toEqual({})
+    expect(
+      projectHeaderAriaProps(header(false), 'App', { label: 'box', detail: 'ssh box' })
+    ).toEqual({ 'aria-label': 'App — box' })
+  })
+
+  it("describes a collapsed header by its status and the host tooltip's detail", () => {
+    const props = projectHeaderAriaProps(header(true), 'App', { label: 'box', detail: 'ssh box' })
+    expect(props['aria-describedby']?.split(' ')).toEqual([
+      expect.stringMatching(/-agent-status$/),
+      expect.stringMatching(/-host-detail$/)
+    ])
   })
 })
