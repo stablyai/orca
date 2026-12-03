@@ -16,6 +16,8 @@ type CancellableCloneTarget = {
   host: ProjectAdmissionHost
   operationId: string
   cancelling: boolean
+  /** Host already confirmed this operation finished while the clone RPC was still in flight. */
+  finishedObserved: boolean
 }
 
 export function useProjectClone<Tag>(
@@ -56,7 +58,7 @@ export function useProjectClone<Tag>(
     }
     const operationId = cloneHost.supportsCloneCancel ? randomV4Uuid() : undefined
     const cancelTarget: CancellableCloneTarget | null = operationId
-      ? { host: cloneHost, operationId, cancelling: false }
+      ? { host: cloneHost, operationId, cancelling: false, finishedObserved: false }
       : null
     const attempt = { cancelTarget }
     activeClone.current = attempt
@@ -84,8 +86,16 @@ export function useProjectClone<Tag>(
       activeClone.current = null
       failedCloneTag.current = cloneTag
       if (isRpcDeliveryUnknown(error)) {
-        // Git may still be writing there, so Retry would only find the folder taken, but Cancel still applies.
-        setCloneJob({ status: 'lost', name, canCancel: !!operationId })
+        if (attempt.cancelTarget?.finishedObserved) {
+          // Host already confirmed this operation is no longer running; do not trap the user in `lost`.
+          cancellableClone.current = null
+          setCancellingClone(false)
+          setCloneCancelUnconfirmed(false)
+          setCloneJob({ status: 'idle' })
+        } else {
+          // Git may still be writing there, so Retry would only find the folder taken, but Cancel still applies.
+          setCloneJob({ status: 'lost', name, canCancel: !!operationId })
+        }
       } else {
         cancellableClone.current = null
         setCancellingClone(false)
@@ -106,6 +116,7 @@ export function useProjectClone<Tag>(
       return
     }
     target.cancelling = true
+    target.finishedObserved = false
     setCancellingClone(true)
     setCloneCancelUnconfirmed(false)
     let outcome: CancelHostProjectCloneOutcome
@@ -126,6 +137,9 @@ export function useProjectClone<Tag>(
       }
       cancellableClone.current = null
       setCloneJob({ status: 'idle' })
+    } else if (outcome === 'finished') {
+      // Keep cancellableClone active while the clone RPC is still in flight so Cancel remains retryable.
+      target.finishedObserved = true
     } else if (outcome === 'unconfirmed') {
       setCloneCancelUnconfirmed(true)
     }

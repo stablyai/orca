@@ -152,11 +152,10 @@ export class RuntimeRepositoryCloneController {
       {
         CLONE_TARGET_ALREADY_EXISTS_ERROR,
         claimStagedCloneTarget,
-        cleanupActiveCloneTarget,
+        cleanupFailedCloneTargetWithTreeProof,
         cloneTargetExists,
         pruneStaleStagedCloneTargets,
-        publishOrPreserveStagedCloneTarget,
-        scheduleCleanupAfterDelayedTreeTermination
+        publishOrPreserveStagedCloneTarget
       },
       { reuseSavedCloneTarget },
       { promptGuardGitEnv },
@@ -210,20 +209,16 @@ export class RuntimeRepositoryCloneController {
         env: promptGuardGitEnv(),
         allowTruncatedOutput: true,
         maxBuffer: RUNTIME_CLONE_MAX_ERROR_TAIL_BYTES,
-        ...(cancellation
-          ? {
-              signal: cancellation.signal,
-              observeTreeTermination: (verified) => {
-                treeTermination.promise = verified
-                treeTermination.settled = false
-                void verified.then(() => {
-                  if (treeTermination.promise === verified) {
-                    treeTermination.settled = true
-                  }
-                })
-              }
+        ...(cancellation ? { signal: cancellation.signal } : {}),
+        observeTreeTermination: (verified) => {
+          treeTermination.promise = verified
+          treeTermination.settled = false
+          void verified.then(() => {
+            if (treeTermination.promise === verified) {
+              treeTermination.settled = true
             }
-          : {}),
+          })
+        },
         terminationBarrier: 'wait-for-posix-group'
       })
       cancellation?.signal.throwIfAborted()
@@ -233,27 +228,16 @@ export class RuntimeRepositoryCloneController {
         // Late cancellation must not turn failed best-effort cleanup into a success.
         cancellation?.seal()
       }
-      const pendingTree = treeTermination.promise
-      if (cancelRequested && pendingTree !== null && !treeTermination.settled) {
-        // A Windows barrier can settle before tree exit is proven; never clean up or confirm while Git may still run.
-        if (!(await waitForCloneChildTermination(pendingTree))) {
-          scheduleCleanupAfterDelayedTreeTermination(
-            pendingTree,
-            gitTargetPath,
-            claimedTarget,
-            staged?.stagingPath ?? null,
-            () => cancellation?.markCleanedUpAfterUnconfirmed()
-          )
-          cancellation?.seal()
-          throw new Error('Could not confirm that Git stopped.')
-        }
-      }
-      await cleanupActiveCloneTarget(
+      await cleanupFailedCloneTargetWithTreeProof({
         gitTargetPath,
         claimedTarget,
-        staged?.stagingPath ?? null,
-        cancelRequested
-      )
+        staged,
+        cancelRequested,
+        treeTermination,
+        waitForTreeTermination: waitForCloneChildTermination,
+        onUnconfirmedCancelStop: () => cancellation?.seal(),
+        onDelayedCleaned: () => cancellation?.markCleanedUpAfterUnconfirmed()
+      })
       cancellation?.signal.throwIfAborted()
       const stderr = error instanceof Error ? error.message : String(error)
       throw new Error(`Clone failed: ${getGitCloneFailureMessage(stderr, { clonePath })}`)

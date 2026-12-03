@@ -1,13 +1,15 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { hostname } from 'node:os'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { lstat, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   claimCloneTarget,
   cleanupClaimedCloneTarget,
   type ClaimedCloneTarget
 } from './repo-clone-path'
+import { getStagingHostTag } from './staging-host-identity'
+
+export { getStagingHostTag }
 
 export const CLONE_TARGET_ALREADY_EXISTS_ERROR =
   'The clone folder already exists. Choose a different folder name.'
@@ -21,20 +23,16 @@ export class CloneTargetAlreadyExistsError extends Error {
 
 export type StagedCloneTarget = {
   stagingPath: string
+  /** Sibling sentinel outside the untrusted checkout; its presence positively marks an incomplete clone. */
+  sentinelPath: string
   claimedTarget: ClaimedCloneTarget
 }
 
 // Defender and search indexers on Windows can hold freshly cloned trees for several seconds.
 const WINDOWS_RENAME_RETRY_DELAYS_MS = [150, 300, 500, 1_000, 1_500, 2_000, 2_500, 3_000]
 const MAX_STAGING_DIR_ATTEMPTS = 5
-// Scopes dead-PID cleanup to this host's PID namespace so shared WSL/VM/SSH folders are never swept remotely.
-export const STAGING_HOST_TAG = createHash('sha256')
-  .update(`${hostname()}:${process.platform}`)
-  .digest('hex')
-  .slice(0, 6)
-const STAGING_DIR_PATTERN = /^\.orca-clone-([0-9a-f]{6})-(\d+)-[0-9a-f]{8}$/
-// Written inside a completed checkout whose final move failed so later restarts never reap it.
-const PRESERVED_STAGING_MARKER = '.orca-clone-preserved'
+const STAGING_DIR_PATTERN = /^\.orca-clone-([0-9a-f]{8})-(\d+)-[0-9a-f]{8}$/
+const STAGING_SENTINEL_SUFFIX = '.inflight'
 const activeStagingPaths = new Set<string>()
 const preservedStagingPaths = new Set<string>()
 
@@ -67,68 +65,139 @@ export async function cloneTargetExists(clonePath: string): Promise<boolean> {
 }
 
 export async function claimStagedCloneTarget(destination: string): Promise<StagedCloneTarget> {
+  const hostTag = await getStagingHostTag()
   for (let attempt = 0; attempt < MAX_STAGING_DIR_ATTEMPTS; attempt += 1) {
-    const stagingPath = join(
-      destination,
-      `.orca-clone-${STAGING_HOST_TAG}-${process.pid}-${randomUUID().slice(0, 8)}`
-    )
+    // When host/PID-namespace identity cannot be proven, omit the sweepable tag so foreign runtimes are never reaped.
+    const name = hostTag
+      ? `.orca-clone-${hostTag}-${process.pid}-${randomUUID().slice(0, 8)}`
+      : `.orca-clone-local-${randomUUID().slice(0, 12)}`
+    const stagingPath = join(destination, name)
     const claimedTarget = await claimCloneTarget(stagingPath)
-    if (claimedTarget.canCleanup) {
-      activeStagingPaths.add(stagingPath)
-      return { stagingPath, claimedTarget }
+    if (!claimedTarget.canCleanup) {
+      continue
     }
+    const sentinelPath = `${stagingPath}${STAGING_SENTINEL_SUFFIX}`
+    try {
+      await writeFile(sentinelPath, '', { flag: 'wx' })
+    } catch (error) {
+      await cleanupClaimedCloneTarget(stagingPath, claimedTarget)
+      if (isErrnoCode(error, 'EEXIST')) {
+        continue
+      }
+      throw error
+    }
+    activeStagingPaths.add(stagingPath)
+    return { stagingPath, sentinelPath, claimedTarget }
   }
   throw new Error('Could not create a staging directory for the clone.')
+}
+
+async function removeInflightSentinel(sentinelPath: string): Promise<boolean> {
+  try {
+    await unlink(sentinelPath)
+    return true
+  } catch (error) {
+    return isErrnoCode(error, 'ENOENT')
+  }
 }
 
 export async function cleanupActiveCloneTarget(
   gitTargetPath: string,
   claimedTarget: ClaimedCloneTarget,
-  stagingPath: string | null,
+  staged: StagedCloneTarget | null,
   strict: boolean
 ): Promise<void> {
   try {
     await cleanupClaimedCloneTarget(gitTargetPath, claimedTarget, strict)
   } finally {
-    if (stagingPath) {
-      activeStagingPaths.delete(stagingPath)
+    if (staged) {
+      // Confirm the folder is actually gone (strict=false swallows rm errors) before clearing the `.inflight` sentinel.
+      const stillExists = await cloneTargetExists(staged.stagingPath).catch(() => true)
+      if (!stillExists) {
+        await removeInflightSentinel(staged.sentinelPath)
+      }
+      activeStagingPaths.delete(staged.stagingPath)
     }
   }
 }
 
-/** Reaps the staging directory once a delayed tree-termination proof resolves after an unconfirmed cancel. */
+/** Reaps the staging directory once a delayed tree-termination proof resolves after an unconfirmed stop. */
 export function scheduleCleanupAfterDelayedTreeTermination(
   treeTerminated: Promise<void>,
   gitTargetPath: string,
   claimedTarget: ClaimedCloneTarget,
-  stagingPath: string | null,
+  staged: StagedCloneTarget | null,
   onCleaned?: () => void
 ): void {
   void treeTerminated.then(async () => {
     try {
       await cleanupClaimedCloneTarget(gitTargetPath, claimedTarget, true)
+      if (staged) {
+        await removeInflightSentinel(staged.sentinelPath)
+      }
       onCleaned?.()
     } catch {
       /* dead-PID sweeper handles remnants after restart */
     } finally {
-      if (stagingPath) {
-        activeStagingPaths.delete(stagingPath)
+      if (staged) {
+        activeStagingPaths.delete(staged.stagingPath)
       }
     }
   })
 }
 
-async function hasPreservedMarkerOrUnreadable(entryPath: string): Promise<boolean> {
-  try {
-    await lstat(join(entryPath, PRESERVED_STAGING_MARKER))
-    return true
-  } catch (error) {
-    return !isErrnoCode(error, 'ENOENT')
+/** Cleans up immediately when tree exit is proven, or defers cleanup until delayed termination proof arrives. */
+export async function cleanupFailedCloneTargetWithTreeProof(args: {
+  gitTargetPath: string
+  claimedTarget: ClaimedCloneTarget
+  staged: StagedCloneTarget | null
+  cancelRequested: boolean
+  treeTermination: { promise: Promise<void> | null; settled: boolean }
+  waitForTreeTermination: (tree: Promise<void>) => Promise<boolean>
+  onUnconfirmedCancelStop: () => void
+  onDelayedCleaned?: () => void
+}): Promise<void> {
+  const { promise: pendingTree } = args.treeTermination
+  if (pendingTree !== null && !args.treeTermination.settled) {
+    if (args.cancelRequested) {
+      if (!(await args.waitForTreeTermination(pendingTree))) {
+        scheduleCleanupAfterDelayedTreeTermination(
+          pendingTree,
+          args.gitTargetPath,
+          args.claimedTarget,
+          args.staged,
+          args.onDelayedCleaned
+        )
+        args.onUnconfirmedCancelStop()
+        throw new Error('Could not confirm that Git stopped.')
+      }
+    } else {
+      await Promise.resolve()
+      if (!args.treeTermination.settled) {
+        scheduleCleanupAfterDelayedTreeTermination(
+          pendingTree,
+          args.gitTargetPath,
+          args.claimedTarget,
+          args.staged
+        )
+        return
+      }
+    }
   }
+  await cleanupActiveCloneTarget(
+    args.gitTargetPath,
+    args.claimedTarget,
+    args.staged,
+    args.cancelRequested
+  )
 }
 
-/** Removes leftover staging folders from dead processes on this host while keeping preserved checkouts and foreign runtimes intact. */
+/** Removes leftover incomplete staging folders from dead processes in this host+PID namespace. */
 export async function pruneStaleStagedCloneTargets(destination: string): Promise<void> {
+  const hostTag = await getStagingHostTag()
+  if (!hostTag) {
+    return
+  }
   let entries: string[]
   try {
     entries = await readdir(destination)
@@ -136,8 +205,25 @@ export async function pruneStaleStagedCloneTargets(destination: string): Promise
     return
   }
   for (const entry of entries) {
+    if (entry.endsWith(STAGING_SENTINEL_SUFFIX)) {
+      const dirName = entry.slice(0, -STAGING_SENTINEL_SUFFIX.length)
+      const match = STAGING_DIR_PATTERN.exec(dirName)
+      if (!match || match[1] !== hostTag) {
+        continue
+      }
+      const dirPath = join(destination, dirName)
+      const ownerPid = Number(match[2])
+      if (activeStagingPaths.has(dirPath) || ownerPid === process.pid || isPidAlive(ownerPid)) {
+        continue
+      }
+      // Reap orphaned sentinel files whose staging folder is already gone.
+      if (!(await cloneTargetExists(dirPath).catch(() => true))) {
+        await removeInflightSentinel(join(destination, entry))
+      }
+      continue
+    }
     const match = STAGING_DIR_PATTERN.exec(entry)
-    if (!match || match[1] !== STAGING_HOST_TAG) {
+    if (!match || match[1] !== hostTag) {
       continue
     }
     const entryPath = join(destination, entry)
@@ -148,11 +234,21 @@ export async function pruneStaleStagedCloneTargets(destination: string): Promise
     if (ownerPid === process.pid || isPidAlive(ownerPid)) {
       continue
     }
-    const stats = await lstat(entryPath).catch(() => null)
-    if (!stats?.isDirectory() || (await hasPreservedMarkerOrUnreadable(entryPath))) {
+    const sentinelPath = `${entryPath}${STAGING_SENTINEL_SUFFIX}`
+    const [dirStats, sentinelStats] = await Promise.all([
+      lstat(entryPath).catch(() => null),
+      lstat(sentinelPath).catch(() => null)
+    ])
+    // Require a sibling regular `.inflight` sentinel outside the checkout; completed/preserved checkouts lack it.
+    if (!dirStats?.isDirectory() || !sentinelStats?.isFile()) {
       continue
     }
-    await rm(entryPath, { recursive: true, force: true }).catch(() => {})
+    try {
+      await rm(entryPath, { recursive: true, force: true })
+      await removeInflightSentinel(sentinelPath)
+    } catch {
+      /* keep sentinel intact so a later sweep can retry */
+    }
   }
 }
 
@@ -161,16 +257,23 @@ export async function publishOrPreserveStagedCloneTarget(
   staged: StagedCloneTarget,
   clonePath: string
 ): Promise<void> {
+  // Remove the sibling `.inflight` sentinel before moving so a completed checkout is durably non-prunable across restarts.
+  const sentinelRemoved = await removeInflightSentinel(staged.sentinelPath)
   try {
     await publishStagedCloneTarget(staged.stagingPath, clonePath)
   } catch (error) {
     if (error instanceof CloneTargetAlreadyExistsError) {
       await cleanupClaimedCloneTarget(staged.stagingPath, staged.claimedTarget)
+      if (!sentinelRemoved && !(await cloneTargetExists(staged.stagingPath).catch(() => true))) {
+        await removeInflightSentinel(staged.sentinelPath)
+      }
       throw new Error(`Clone failed: ${error.message}`)
     }
-    // Keep the finished checkout on disk across restarts if moving it failed so a completed download is not lost.
     preservedStagingPaths.add(staged.stagingPath)
-    await writeFile(join(staged.stagingPath, PRESERVED_STAGING_MARKER), '').catch(() => {})
+    if (!sentinelRemoved) {
+      // Fallback: rename sentinel off `.inflight` if unlink was blocked so restart sweeping still skips this checkout.
+      await rename(staged.sentinelPath, `${staged.stagingPath}.preserved`).catch(() => {})
+    }
     const reason = error instanceof Error ? error.message : String(error)
     throw new Error(
       `Clone failed: downloaded to ${staged.stagingPath} but could not move to ${clonePath}: ${reason}`

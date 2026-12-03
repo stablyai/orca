@@ -34,16 +34,31 @@ export type CloneCancellation = {
 }
 
 const MAX_UNCONFIRMED_RECORDS = 64
+const MAX_CONFIRMED_FINISHED_RECORDS = 256
 
 export class RepositoryCloneOperations {
   private readonly cancellable = new Map<
     string,
     { controller: AbortController; sealed: boolean; finished: Promise<CloneCancelOutcome> }
   >()
-  private readonly unconfirmed = new Set<string>()
+  // Keyed with a per-run token so delayed cleanup from an earlier run cannot clear a newer run's record.
+  private readonly unconfirmed = new Map<string, symbol>()
+  private readonly confirmedFinished = new Set<string>()
+  private hasEvictedUnconfirmed = false
 
   runAtPath<T>(pathKey: string, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     return runWithClonePathLock(pathKey, work, signal)
+  }
+
+  private recordConfirmedFinished(key: string): void {
+    this.confirmedFinished.delete(key)
+    this.confirmedFinished.add(key)
+    if (this.confirmedFinished.size > MAX_CONFIRMED_FINISHED_RECORDS) {
+      const oldest = this.confirmedFinished.values().next().value
+      if (oldest !== undefined) {
+        this.confirmedFinished.delete(oldest)
+      }
+    }
   }
 
   async run<T>(
@@ -55,7 +70,9 @@ export class RepositoryCloneOperations {
     if (this.cancellable.has(key)) {
       throw new Error('A clone is already running for this operation')
     }
+    const runToken = Symbol('clone-run')
     this.unconfirmed.delete(key)
+    this.confirmedFinished.delete(key)
     const controller = new AbortController()
     let settle!: (outcome: CloneCancelOutcome) => void
     const job = {
@@ -74,7 +91,10 @@ export class RepositoryCloneOperations {
           job.sealed = true
         },
         markCleanedUpAfterUnconfirmed: () => {
-          this.unconfirmed.delete(key)
+          if (this.unconfirmed.get(key) === runToken) {
+            this.unconfirmed.delete(key)
+            this.recordConfirmedFinished(key)
+          }
         }
       })
     } catch (error) {
@@ -87,13 +107,16 @@ export class RepositoryCloneOperations {
     } finally {
       this.cancellable.delete(key)
       if (outcome === 'unconfirmed') {
-        this.unconfirmed.add(key)
+        this.unconfirmed.set(key, runToken)
         if (this.unconfirmed.size > MAX_UNCONFIRMED_RECORDS) {
-          const oldest = this.unconfirmed.values().next().value
+          const oldest = this.unconfirmed.keys().next().value
           if (oldest !== undefined) {
             this.unconfirmed.delete(oldest)
+            this.hasEvictedUnconfirmed = true
           }
         }
+      } else {
+        this.recordConfirmedFinished(key)
       }
       settle(outcome)
     }
@@ -103,7 +126,13 @@ export class RepositoryCloneOperations {
     const key = JSON.stringify([deviceId, operationId])
     const job = this.cancellable.get(key)
     if (!job) {
-      return this.unconfirmed.has(key) ? 'unconfirmed' : 'finished'
+      if (this.unconfirmed.has(key)) {
+        return 'unconfirmed'
+      }
+      if (this.confirmedFinished.has(key)) {
+        return 'finished'
+      }
+      return this.hasEvictedUnconfirmed ? 'unconfirmed' : 'finished'
     }
     if (job.sealed) {
       return job.finished

@@ -114,3 +114,57 @@ it('preserves operationId and allows cancelling after an ambiguous clone RPC tim
   expect(cloneApi!.job).toEqual({ status: 'idle' })
   expect(cloneApi!.cancelUnconfirmed).toBe(false)
 })
+
+it('returns to idle instead of lost when Cancel observed finished before an ambiguous clone RPC timeout', async () => {
+  const client: FakeRpcClient = createFakeRpcClient()
+  const host: ProjectAdmissionHost = {
+    key: 'paired',
+    client,
+    label: 'Mac',
+    supportsCloneCancel: true
+  }
+
+  await act(async () => {
+    renderer = create(createElement(Harness))
+  })
+
+  let startPromise: Promise<void> | undefined
+  act(() => {
+    startPromise = cloneApi!.start(
+      host,
+      'repo',
+      { url: 'https://example.invalid/repo.git', destination: '/tmp' },
+      undefined,
+      1
+    )
+  })
+
+  const cloneRequest = client.requests[0]!
+  let cancelPromise: Promise<void> | undefined
+  act(() => {
+    cancelPromise = cloneApi!.cancel()
+  })
+
+  const cancelRequest = client.requests[1]!
+  expect(cancelRequest.method).toBe('repo.cloneCancel')
+  await act(async () => {
+    cancelRequest.resolve({
+      id: 'rpc-cancel-finished',
+      ok: true,
+      result: { cancelled: false, outcome: 'finished' },
+      _meta: { runtimeId: 'r1' }
+    })
+    await cancelPromise
+  })
+
+  // Clone RPC still in flight so a late repo reply can land; if it instead times out, return to idle.
+  expect(cloneApi!.job.status).toBe('cloning')
+  await act(async () => {
+    cloneRequest.reject(
+      markRpcDeliveryUnknown(new Error('Request timed out: repo.cloneCancellable'))
+    )
+    await startPromise
+  })
+
+  expect(cloneApi!.job).toEqual({ status: 'idle' })
+})
