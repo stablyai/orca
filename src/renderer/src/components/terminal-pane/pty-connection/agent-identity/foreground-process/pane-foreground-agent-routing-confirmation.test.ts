@@ -354,6 +354,83 @@ describe('Windows ConPTY CSI-u foreground routing confirmation tracker', () => {
     ).toBe(false)
   })
 
+  it('vetoes stale Claude titles when an unseeded command confirmation proves Vim or nested 133;D returns Vim', async () => {
+    // 1. Unseeded command sees cached Claude, then all fresh confirmations report Vim.
+    let commandPublished: PaneForegroundAgentEntry | undefined
+    const commandTracker = createPaneForegroundAgentTracker({
+      getPtyId: () => 'pty-1',
+      isTrackablePtyId: () => true,
+      readForegroundProcess: async () => 'claude',
+      confirmForegroundProcess: async () => 'vim.exe',
+      publish: (entry) => {
+        commandPublished = entry
+      },
+      needsRoutingConfirmationForAgent: (agent) => agentUsesWindowsConptyCsiURouting(agent)
+    })
+
+    commandTracker.onCommandStarted(null)
+    await vi.advanceTimersByTimeAsync(
+      FOREGROUND_COMMAND_READS.settleMs +
+        FOREGROUND_COMMAND_READS.retryDelaysMs.reduce((a, b) => a + b, 0)
+    )
+    expect(commandPublished).toEqual({
+      agent: null,
+      routingRevoked: true,
+      shellForeground: false
+    })
+    expect(
+      hasCtrlEnterCsiUAuthorityForPane(
+        { paneForegroundAgentByPaneKey: { 'tab:leaf': commandPublished } },
+        'tab:leaf',
+        '✳ Claude Code'
+      )
+    ).toBe(false)
+
+    // 2. Cold pane with unseeded Claude confirmation interrupted by nested 133;D returning Vim must not fake shell exit.
+    let resolveConfirm: (value: string | null) => void = () => {}
+    let coldPublished: PaneForegroundAgentEntry | undefined
+    const confirmedShell = vi.fn()
+    const coldTracker = createPaneForegroundAgentTracker({
+      getPtyId: () => 'pty-1',
+      isTrackablePtyId: () => true,
+      readForegroundProcess: async () => 'claude',
+      confirmForegroundProcess: vi
+        .fn<() => Promise<string | null>>()
+        .mockImplementationOnce(
+          () =>
+            new Promise<string | null>((resolve) => {
+              resolveConfirm = resolve
+            })
+        )
+        .mockResolvedValueOnce('vim.exe'),
+      publish: (entry) => {
+        coldPublished = entry
+      },
+      needsRoutingConfirmationForAgent: (agent) => agentUsesWindowsConptyCsiURouting(agent),
+      onConfirmedShellForeground: confirmedShell
+    })
+
+    coldTracker.onVisiblePtyBound(false)
+    await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS)
+    expect(coldTracker.onCommandFinished()).toBe(true)
+    resolveConfirm('claude')
+    await vi.advanceTimersByTimeAsync(FOREGROUND_COMMAND_READS.settleMs)
+
+    expect(confirmedShell).not.toHaveBeenCalled()
+    expect(coldPublished).toEqual({
+      agent: null,
+      routingRevoked: true,
+      shellForeground: false
+    })
+    expect(
+      hasCtrlEnterCsiUAuthorityForPane(
+        { paneForegroundAgentByPaneKey: { 'tab:leaf': coldPublished } },
+        'tab:leaf',
+        '✳ Claude Code'
+      )
+    ).toBe(false)
+  })
+
   it('releases retained routingConfirmationPending while preserving routingRevoked when command-finished is unavailable', async () => {
     let foreground: PaneForegroundAgentEntry | undefined = {
       agent: 'pi',

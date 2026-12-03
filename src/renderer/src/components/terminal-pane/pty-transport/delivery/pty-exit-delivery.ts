@@ -1,4 +1,5 @@
 import { getTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
+import { forgetLocalPtyEffectiveShell } from '../ipc/local-pty-effective-shell'
 import { prepareTerminalNoticeExit } from './pty-notice-exit'
 import {
   bufferPreHandlerPtyExit,
@@ -45,6 +46,7 @@ export function deliverPtyExitToHandlers(delivery: PtyExitDelivery): void {
       replacedExitsInDelivery.delete(delivery.ptyId)
     }
   } finally {
+    forgetLocalPtyEffectiveShell(delivery.ptyId)
     finishNotice()
   }
 }

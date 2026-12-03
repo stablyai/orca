@@ -112,11 +112,16 @@ function ipcSpawnResponse(ctx: PtyIpcSpawnState) {
   const args = ctx.args
   const { startupCwdSource: _startupCwdSource, ...providerResult } = ctx.result
   const startupCwdFallback = startupCwdFallbackOutcome(ctx.startupCwdFallback, ctx.result)
+  const cachedShell = getPtyEffectiveShell(ctx.result.id)
   const effectiveShellOverride = !args.connectionId
     ? ctx.result.wslDistro
       ? 'wsl.exe'
       : ctx.result.isReattach
-        ? getPtyEffectiveShell(ctx.result.id)
+        ? ctx.result.wslDistro === null
+          ? cachedShell && !/(?:^|[/\\])wsl(?:\.exe)?$/i.test(cachedShell)
+            ? cachedShell
+            : undefined
+          : cachedShell
         : ctx.effectiveShellOverride
     : undefined
   return {

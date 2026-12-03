@@ -143,10 +143,15 @@ export async function completePaneAdoption(
         ...reattachLaunchBinding({ ...result, isReattach: true })
       }
     )
+    const cachedShell = getPtyEffectiveShell(result.id)
     const effectiveShellOverride = !args.connectionId
       ? result.wslDistro
         ? 'wsl.exe'
-        : getPtyEffectiveShell(result.id)
+        : result.wslDistro === null
+          ? cachedShell && !/(?:^|[/\\])wsl(?:\.exe)?$/i.test(cachedShell)
+            ? cachedShell
+            : undefined
+          : cachedShell
       : undefined
     const response = {
       ...provenSpawnResponse(result, beforeReconcile <= beforeAttach ? snapshotSeq : undefined),

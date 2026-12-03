@@ -167,8 +167,11 @@ export function settleUnrecognizedForegroundRead(args: {
     if (remoteEvidenceVerdict !== null && remoteEvidenceVerdict !== 'live') {
       return
     }
+    const isConcreteNonAgent =
+      processName !== null &&
+      (isShellProcess(processName) || !isAgentForegroundWrapperProcess(processName))
     const revokeRouting =
-      hadRoutingConfirmationExpectation && processName !== null && isShellProcess(processName)
+      (hadRoutingConfirmationExpectation || hasPriorAgentEvidence) && isConcreteNonAgent
     deps.publish({
       agent: null,
       ...(revokeRouting ? { routingRevoked: true } : {}),
@@ -227,7 +230,10 @@ export function settleUnrecognizedForegroundRead(args: {
       deps.onCommandFinishedUnavailable?.()
       return
     }
-    if (hasPriorAgentEvidence && !isShellProcess(processName)) {
+    if (
+      (hasPriorAgentEvidence || hadRoutingConfirmationExpectation) &&
+      !isShellProcess(processName)
+    ) {
       args.clearAgentExpectation()
       if (
         !isAgentForegroundWrapperProcess(processName) &&

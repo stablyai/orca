@@ -124,11 +124,12 @@ export async function connectIpcPty(
       // Only fresh spawns discard pre-request state; reattach deliberately re-owns a pre-existing ID and needs its real buffered exit.
       discardPreHandlerPtyStateFromPriorIncarnation(spawnResult.id, priorIncarnationFence)
     }
+    const isWindows = typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows')
     const resolvedShell =
       spawnResult.effectiveShellOverride ??
       (spawnResult.wslDistro
         ? 'wsl.exe'
-        : spawnResult.wslDistro === null
+        : isWindows && spawnResult.wslDistro === null
           ? 'powershell.exe'
           : undefined)
     if (resolvedShell) {

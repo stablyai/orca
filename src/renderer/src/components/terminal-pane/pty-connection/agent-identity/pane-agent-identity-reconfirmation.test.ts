@@ -4,7 +4,10 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import { useAppStore } from '@/store/index'
 import { isTerminalPaneLocalWindowsConpty } from '../../host-state/terminal-pane-local-windows-conpty'
 import { hasCtrlEnterCsiUAuthorityForPane } from '../../input/keyboard/terminal-ctrl-enter'
-import { _resetLocalPtyEffectiveShellForTest } from '../../pty-transport/ipc/local-pty-effective-shell'
+import {
+  _resetLocalPtyEffectiveShellForTest,
+  getRememberedLocalPtyEffectiveShell
+} from '../../pty-transport/ipc/local-pty-effective-shell'
 import { createIpcPtyTransport } from '../../pty-transport/ipc/pty-transport'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { installSleepingRecordAccess } from '../startup/sleeping-record-access'
@@ -138,6 +141,9 @@ describe('installPaneAgentIdentity Windows ConPTY reconfirmation and WSL classif
       .fn()
       .mockResolvedValueOnce({ id: 'pty-wsl-1', wslDistro: 'Ubuntu' })
       .mockResolvedValueOnce({ id: 'pty-native-1', isReattach: true, wslDistro: null })
+    const exitHook: { listener: ((payload: { id: string; code: number }) => void) | null } = {
+      listener: null
+    }
     vi.stubGlobal('window', {
       api: {
         pty: {
@@ -145,7 +151,10 @@ describe('installPaneAgentIdentity Windows ConPTY reconfirmation and WSL classif
           resize: vi.fn(),
           onData: vi.fn(() => () => {}),
           onReplay: vi.fn(() => () => {}),
-          onExit: vi.fn(() => () => {})
+          onExit: vi.fn((cb: (payload: { id: string; code: number }) => void) => {
+            exitHook.listener = cb
+            return () => {}
+          })
         }
       }
     })
@@ -211,6 +220,13 @@ describe('installPaneAgentIdentity Windows ConPTY reconfirmation and WSL classif
         transport: reattachNativeTransport
       })
     ).toBe(true)
+
+    // 3. Detached PTY exit clears its cached effective shell even after detach({ preserveExitObserver: false }).
+    replacementAttachTransport.detach?.({ preserveExitObserver: false })
+    expect(getRememberedLocalPtyEffectiveShell('pty-wsl-1')).toBe('wsl.exe')
+    expect(exitHook.listener).not.toBeNull()
+    exitHook.listener?.({ id: 'pty-wsl-1', code: 0 })
+    expect(getRememberedLocalPtyEffectiveShell('pty-wsl-1')).toBeUndefined()
   })
 
   it('confirms a cold/demoted non-local-ConPTY Pi pane after registerEffectiveLaunchConfig with a live Pi hook', async () => {
