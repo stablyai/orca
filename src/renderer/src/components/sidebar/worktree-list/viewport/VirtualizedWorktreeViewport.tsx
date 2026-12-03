@@ -328,7 +328,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
         return
       }
       const rect = event.currentTarget.getBoundingClientRect()
-      if (event.clientX >= rect.right - scrollbarWidth) {
+      const zoom = event.currentTarget.currentCSSZoom || 1
+      if (event.clientX >= rect.right - scrollbarWidth * zoom) {
         markDirectScrollInput()
       }
     },

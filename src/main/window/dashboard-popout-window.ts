@@ -9,9 +9,8 @@ import {
 import { rectHasVisibleAreaOnAnyDisplay } from './presentation/window-bounds-validation'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
 import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
-import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom-level'
+import { installCompanionWindowZoom } from './companion-window-zoom'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
-import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
 import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
 
@@ -35,16 +34,6 @@ export function getDashboardPopoutWindow(): BrowserWindow | null {
 
 export function isDashboardPopoutRenderer(sender: WebContents): boolean {
   return getDashboardPopoutWindow()?.webContents === sender
-}
-
-/** Zoom the focused popout; return false so menu actions can fall back to the main window. */
-export function zoomDashboardPopoutIfFocused(direction: UIZoomDirection): boolean {
-  const popout = getDashboardPopoutWindow()
-  if (!popout || !popout.isFocused()) {
-    return false
-  }
-  zoomCompanionWindow(popout, direction)
-  return true
 }
 
 // In-process listeners (the dashboard relay clears its cached snapshot on close).
@@ -165,7 +154,7 @@ export function createOrFocusDashboardPopout(
     }
   })
 
-  // No renderer shortcut routing exists here; handle paste and yield everything else.
+  // No renderer shortcut routing exists here; handle paste first, then the zoom chords.
   window.webContents.on('before-input-event', (event, input) => {
     if (isMacAppPasteInput(input)) {
       // Kitty-mode xterm encodes Cmd+V as CSI u and consumes it, so the Edit menu accelerator never fires.

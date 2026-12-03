@@ -4,6 +4,7 @@ import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
 } from '../../../shared/file-access/runtime-editor-file-open'
+import type { RegionZoomListener } from '../../../shared/app-lifecycle/windows/ui-zoom-level'
 import type { JiraQuickFilterState } from '../../../shared/jira/jira-quick-filters'
 import type {
   JiraSavedFilterState,
@@ -310,6 +311,7 @@ export type UiCommandEventApi = {
   onWorkspaceSleep: (callback: (notice: WorkspaceSleepNotice) => void) => () => void
   onProjectMovePause?: (callback: (request: ProjectMovePauseRequest) => void) => () => void
   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
+  onRegionZoom: (callback: RegionZoomListener) => () => void
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
   onSystemResumed: (callback: () => void) => () => void
 } & SleepingMailUiApi

@@ -3,58 +3,53 @@ import {
   stepUIZoomLevel,
   type UIZoomDirection
 } from '../../shared/app-lifecycle/windows/ui-zoom-level'
+import {
+  ModifierDoubleTapDetector,
+  toModifierDoubleTapEvent
+} from '../../shared/keybindings/modifier-double-tap-detector'
+import { textInputOwnsComposition } from '../../shared/keybindings/text-input-shortcut-policy'
+import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { nativeZoomCommandMatchesKeybindings } from '../../shared/keybindings/window-shortcut-policy'
-import { keybindingMatchesAction } from '../../shared/keybindings/matching'
-import type {
-  KeybindingActionId,
-  KeybindingInput,
-  KeybindingOverrides
-} from '../../shared/keybindings/types'
-
-const ZOOM_SHORTCUTS: readonly [KeybindingActionId, UIZoomDirection][] = [
-  ['zoom.in', 'in'],
-  ['zoom.out', 'out'],
-  ['zoom.reset', 'reset']
-]
-
-function resolveZoomShortcut(
-  input: KeybindingInput,
-  keybindings: KeybindingOverrides | undefined
-): UIZoomDirection | null {
-  // This runs per keydown; inspect only zoom shortcuts.
-  for (const [actionId, direction] of ZOOM_SHORTCUTS) {
-    if (
-      keybindingMatchesAction(actionId, input, process.platform, keybindings, { context: 'app' })
-    ) {
-      return direction
-    }
-  }
-  return null
-}
+import { resolveZoomShortcut } from '../../shared/keybindings/zoom-shortcut-policy'
 
 export function zoomCompanionWindow(window: BrowserWindow, direction: UIZoomDirection): void {
   const contents = window.webContents
   contents.setZoomLevel(stepUIZoomLevel(contents.getZoomLevel(), direction))
 }
 
-/** Popout and Space windows have no renderer shortcut routing, so zoom chords are handled here. */
+/** A popout has a single panel and owns its zoom independently of the main window. */
 export function installCompanionWindowZoom(
   window: BrowserWindow,
   getKeybindings?: () => KeybindingOverrides | undefined
 ): void {
+  const doubleTap = new ModifierDoubleTapDetector()
+  window.on('blur', () => doubleTap.reset())
   window.webContents.on('before-input-event', (event, input) => {
-    // An earlier listener (the popout's Cmd+V paste) already took this input.
-    if (event.defaultPrevented || input.type !== 'keyDown') {
+    if (textInputOwnsComposition(input)) {
+      doubleTap.reset()
       return
     }
-    const direction = resolveZoomShortcut(input, getKeybindings?.())
-    if (direction) {
+    if (input.type !== 'keyDown' && input.type !== 'keyUp') {
+      return
+    }
+    const detected = doubleTap.process(
+      toModifierDoubleTapEvent({ ...input, type: input.type }),
+      Date.now()
+    )
+    // An earlier listener (the popout's Cmd+V paste) already took this input.
+    if (input.type === 'keyUp' || event.defaultPrevented) {
+      return
+    }
+    const shortcut = detected ? { doubleTapModifier: detected.modifier } : input
+    const zoom = resolveZoomShortcut(shortcut, process.platform, getKeybindings?.(), {
+      context: 'app'
+    })
+    if (zoom && zoom.region !== 'sidebar') {
       event.preventDefault()
-      zoomCompanionWindow(window, direction)
+      zoomCompanionWindow(window, zoom.direction)
     }
   })
   window.webContents.on('zoom-changed', (event, direction) => {
-    // Ctrl/Cmd+wheel arrives outside keyboard input routing.
     if (
       (direction === 'in' || direction === 'out') &&
       nativeZoomCommandMatchesKeybindings(direction, process.platform, getKeybindings?.(), {

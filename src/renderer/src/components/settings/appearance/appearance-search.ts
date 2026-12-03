@@ -1,8 +1,8 @@
+import { getZoomEntries } from './appearance-zoom-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
 import { getSidebarEntries, getWorkspaceCardLayoutEntry } from './appearance-sidebar-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
@@ -106,23 +106,6 @@ export const getLanguageEntries = createLocalizedCatalog((): SettingsSearchEntry
     ]
   }
 ])
-
-const getZoomEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
-    title: translate('auto.components.settings.appearance.search.37e6b58b0e', 'UI zoom'),
-    description: translate(
-      'auto.components.settings.appearance.search.adddb91a3d',
-      'Scale the entire application interface.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.appearance.search.3ae5de6101', 'zoom'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.0952091186', 'scale'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.0c83659f48', 'shortcut')
-    ]
-  }
-])
-
-export const getZoomEntries = () => (isWebClientLocation() ? [] : getZoomEntryCatalog())
 
 export const getTypographyEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {

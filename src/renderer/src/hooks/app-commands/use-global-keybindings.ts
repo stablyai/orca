@@ -40,6 +40,7 @@ import type { AppChromeLayout } from '../../app-shell/chrome/use-app-chrome-layo
 import type { FloatingWorkspacePanelState } from '../../components/floating-terminal/workspace/use-floating-workspace-panel'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
+import { handleWebZoomShortcut } from './web-zoom-shortcut'
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isAgentTerminalPreviewTarget } from '../../components/dashboard/terminal-preview/agent-terminal-preview-target'
 
@@ -283,16 +284,17 @@ export function useGlobalKeybindings(args: {
       )
     }
     const onKeyDown = (e: KeyboardEvent & { doubleTapModifier?: PhysicalModifierToken }): void => {
-      const detected = detectDoubleTap(e, 'keyDown')
-      if (e.repeat) {
+      const doubleTapModifier = detectDoubleTap(e, 'keyDown')?.modifier ?? e.doubleTapModifier
+      // Web zoom runs before the repeat guard so a held zoom chord keeps stepping.
+      if (handleWebZoomShortcut(e, doubleTapModifier, shortcutStateRef.current) || e.repeat) {
         return
       }
-      if (detected || e.doubleTapModifier) {
+      if (doubleTapModifier) {
         // No key/modifier flags: synthetic input matches only DoubleTap bindings.
         dispatchShortcutInput({
           isComposing: e.isComposing,
           altGraph: e.getModifierState('AltGraph'),
-          doubleTapModifier: detected?.modifier ?? e.doubleTapModifier,
+          doubleTapModifier,
           target: e.target,
           defaultPrevented: e.defaultPrevented,
           preventDefault: () => e.preventDefault()
@@ -314,9 +316,7 @@ export function useGlobalKeybindings(args: {
       })
     }
 
-    const onKeyUp = (e: KeyboardEvent): void => {
-      detectDoubleTap(e, 'keyUp')
-    }
+    const onKeyUp = (e: KeyboardEvent): void => void detectDoubleTap(e, 'keyUp')
 
     // Blur must disarm an unfinished gesture.
     const onBlur = (): void => doubleTapDetector.reset()
