@@ -85,10 +85,22 @@ it('reads a bare % in a link path as a literal', () => {
   })
 })
 
-// #55399: a `:line` suffix with no file name left must not resolve to its directory.
-it.each([':30', 'docs/:30#L5', '.:30', 'docs/..:30'])(
+// #55399: any `:line` suffix that leaves no file name is refused, with or without a `#L…`
+// fragment. `docs/:30` used to resolve to its directory; refusing it too is deliberate — a
+// link with no file name has nothing to open.
+it.each([':30', 'docs/:30#L5', '.:30', 'docs/..:30', 'docs/:30'])(
   'refuses %s instead of resolving to its directory',
   (href) => {
     expect(resolveMarkdownLinkTarget(href, '/repo/README.md', '/repo')).toBeNull()
   }
 )
+
+it('still resolves a :line suffix that names a real file', () => {
+  expect(resolveMarkdownLinkTarget('docs/b.md:30', '/repo/README.md', '/repo')).toEqual({
+    kind: 'markdown',
+    absolutePath: '/repo/docs/b.md',
+    relativePath: 'docs/b.md',
+    line: 30,
+    column: undefined
+  })
+})
