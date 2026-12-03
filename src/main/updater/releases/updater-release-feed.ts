@@ -1,5 +1,4 @@
 import { app } from 'electron'
-import { fetchNewerReleaseTagsWithReadiness } from './updater-prerelease-feed'
 import { fetchLatestStableReleaseTag } from './updater-latest-stable-release'
 import { holdForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { getReleaseDownloadUrl } from './updater-release-readiness'
@@ -132,16 +131,12 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     this.configureTeamReleaseChannel(team, includePrerelease)
     this.ignoreUpdateDelayOnce = false
     const now = Date.now()
-    const releaseTagsResult = await fetchNewerReleaseTagsWithReadiness(
-      currentVersion,
-      includePrerelease ? 2 : 1,
-      {
-        includePrerelease,
-        ...(isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
-        ...(minimumVersion ? { minimumVersion } : {}),
-        ...(delayDays > 0 ? { minReleaseAgeMs: updateDelayDaysToMs(delayDays), now } : {})
-      }
-    )
+    const releaseTagsResult = await this.fetchEligibleReleaseTags(currentVersion, {
+      includePrerelease,
+      ...(isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
+      ...(minimumVersion ? { minimumVersion } : {}),
+      ...(delayDays > 0 ? { minReleaseAgeMs: updateDelayDaysToMs(delayDays), now } : {})
+    })
     // Timed-out preflight must never replace a newer attempt's feed.
     if (attemptId === null || !this.isActiveUpdateCheckAttempt(attemptId)) {
       return 'not-available'
@@ -205,7 +200,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
         'Unable to find latest version on GitHub'
       )
     }
-    if (isPerfCheck || minimumVersion) {
+    if (isPerfCheck || minimumVersion || releaseTagsResult.shared) {
       if (releaseTagsResult.state === 'no-newer') {
         console.info(
           `[updater] matching release not found: current=${currentVersion} includePrerelease=${includePrerelease}`

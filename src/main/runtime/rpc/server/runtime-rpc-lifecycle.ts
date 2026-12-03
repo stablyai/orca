@@ -6,6 +6,7 @@ import { placeUnshownLiveTerminalsBestEffort } from '../../terminal/adoption/uns
 import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { RpcTransport } from '../transport'
 import { UnixSocketTransport } from '../transports/unix-socket-transport'
+import { sendLocalRpcReply } from './runtime-rpc-local-reply'
 import {
   PinnedPortUnavailableError,
   WebSocketTransport
@@ -36,7 +37,6 @@ import {
   daemonSocketDirIsTrusted,
   ensureDaemonSocketDir
 } from '../../../daemon/endpoint/publication/daemon-socket-endpoint-path'
-import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   loadHostDescriptor,
   publishHostDescriptor
@@ -84,22 +84,12 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
 
     // Always reply on unexpected throws so clients and dispatch controllers cannot be stranded.
     socketTransport.onMessage((msg, reply, context) => {
-      void this.trackClientRequest(() => this.handleMessage(msg, context))
-        .then((response) => {
-          reply(JSON.stringify(response))
-        })
-        .catch((error) => {
-          const message = errorMessage(error)
-          // Recover request id best-effort so clients can correlate failure.
-          let id = 'unknown'
-          try {
-            const parsed = JSON.parse(msg) as { id?: unknown }
-            if (typeof parsed.id === 'string' && parsed.id.length > 0) {
-              id = parsed.id
-            }
-          } catch {}
-          reply(JSON.stringify(this.buildError(id, 'internal_error', message)))
-        })
+      void sendLocalRpcReply(
+        msg,
+        this.trackClientRequest(() => this.handleMessage(msg, context)),
+        reply,
+        (id, error) => this.buildError(id, 'internal_error', error)
+      )
     })
 
     await socketTransport.start()
@@ -116,6 +106,10 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         this.deviceRegistry = null
         this.e2eeKeypair = null
         this.pairingInitializationFailure = pairingIdentity.failure
+        if (this.inheritedWebSocketFd !== undefined) {
+          await socketTransport.stop().catch(() => {})
+          throw new Error('Inherited WebSocket listener requires an initialized pairing identity')
+        }
       } else {
         this.deviceRegistry = pairingIdentity.deviceRegistry
         this.deviceRegistry.setOnPairedDevicesChanged(() => this.announcePairedDevicesChanged())
@@ -139,7 +133,9 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
             preferPinnedPort: this.preferPinnedWsPort,
             requirePinnedPort: this.requirePinnedWsPort,
             // Persist fallback ports for paired endpoints (STA-1511); explicit zero remains random for E2E.
-            ...(this.wsPort !== 0 ? { fallbackPort: readWsFallbackPort(this.userDataPath) } : {})
+            ...(this.wsPort !== 0 && this.inheritedWebSocketFd === undefined
+              ? { fallbackPort: readWsFallbackPort(this.userDataPath) }
+              : {})
           })
           if (this.wsPort !== 0 && transport.resolvedPort !== this.wsPort) {
             writeWsFallbackPort(this.userDataPath, transport.resolvedPort)
@@ -149,11 +145,14 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
           activeTransports.push(transport)
           transportsMeta.push({ kind: 'websocket', endpoint })
         } catch (error) {
-          // WS is supplementary; keep Unix transport serving if it fails.
+          // Only ordinary launches can continue without the WebSocket listener.
           console.error('[runtime] Failed to start WebSocket transport:', error)
           this.mobileSocketWiring?.dispose()
           this.mobileSocketWiring = null
-          if (error instanceof PinnedPortUnavailableError) {
+          if (
+            this.inheritedWebSocketFd !== undefined ||
+            error instanceof PinnedPortUnavailableError
+          ) {
             await socketTransport.stop().catch(() => {})
             throw error
           }
@@ -209,6 +208,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     const wsTransport = new WebSocketTransport({
       host: options.host,
       port: options.port,
+      inheritedFd: this.inheritedWebSocketFd,
       staticRoot: this.webClientRoot,
       ...this.webSocketSourceGuardOption(),
       ...(options.fallbackPort !== undefined ? { fallbackPort: options.fallbackPort } : {}),

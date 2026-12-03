@@ -122,14 +122,11 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
         await commitServeSupervisorPark(() => getMacUpdateRunningInstances())
         // Deferred staging begins inside the native install call below.
         await (this.isMacStagingDeferredToInstall() ? prepareThisProcessShipItStaging() : null)
-        recordUpdaterLifecycle('quit_and_install_invoking_native', {
-          version: pendingVersion || null
-        })
         // Recovery may have cleared the handoff; never invoke installation afterward.
         if (!this.quitAndInstallInProgress) {
           return
         }
-        if (!canProceed()) {
+        if (!(await this.verifyHwWorkForInstall(pendingVersion)) || !canProceed()) {
           return
         }
         if (
@@ -154,7 +151,10 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
           return
         }
 
-        // Mark before native invoke so synchronous errors can recover; pre-native errors cannot.
+        recordUpdaterLifecycle('quit_and_install_invoking_native', {
+          version: pendingVersion || null
+        })
+        // Mark before native invoke so synchronous errors can recover; pre-native errors must not clear quittingForUpdate.
         setMacInstallPreflightInProgress(false)
         this.quitAndInstallNativeInvoked = true
         // Invoke before destroying PTYs/close guards so synchronous failure leaves the app usable.
@@ -253,10 +253,9 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
 
   // These downloads reach Squirrel inside quitAndInstall, after the final policy check.
   protected isMacStagingDeferredToInstall(): boolean {
-    return (
-      process.platform === 'darwin' &&
-      (this.macTeamDownloadDeferred || this.updateInstallMode === 'supervised-headless-serve')
-    )
+    const serve = this.updateInstallMode === 'supervised-headless-serve'
+    const deferred = Boolean(this.hwWorkUpdate) || this.macTeamDownloadDeferred || serve
+    return process.platform === 'darwin' && deferred
   }
 
   protected isAwaitingMacStaging(): boolean {

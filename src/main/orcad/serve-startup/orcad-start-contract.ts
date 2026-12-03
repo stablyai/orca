@@ -3,6 +3,7 @@ import type { OrcadManagedStopContext } from '../../../shared/remote-runtime/orc
 
 export type OrcadOptions = {
   port?: number
+  inheritedWebSocketFd?: number
   json?: boolean
   noPairing?: boolean
   pairingAddress?: string

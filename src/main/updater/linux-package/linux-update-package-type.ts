@@ -1,16 +1,55 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { access, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { app } from 'electron'
-import { hasTrustedPackageManagerFor } from './linux-package-install-command'
+import {
+  hasTrustedPackageManagerFor,
+  probeTrustedPackageManager
+} from './linux-package-install-command'
 import type { LinuxRootPackageType } from '../../../shared/updater/update-status-types'
 
 export type LinuxPackageType = LinuxRootPackageType | 'non-root' | 'unusable'
 
 let cachedPackageType: LinuxPackageType | undefined
 let cachedExternallyManaged: boolean | undefined
+let externalOwnershipProbe: Promise<boolean> | undefined
 
 function warnMarkerUnusable(detail: string): void {
   console.warn(`[updater] linux package-type marker unusable: ${detail}`)
+}
+
+async function probeLinuxPackageType(): Promise<LinuxPackageType> {
+  if (cachedPackageType !== undefined) {
+    return cachedPackageType
+  }
+  const location = getPackageTypeMarkerLocation()
+  if (typeof location === 'string') {
+    return (cachedPackageType = location)
+  }
+  const packageType = await readFile(location.markerPath, 'utf8').then(
+    parsePackageTypeMarker,
+    (error) => handlePackageTypeMarkerError(error, location.resourcesPath)
+  )
+  return (cachedPackageType ??= packageType)
+}
+
+export async function probeExternallyManagedLinuxInstall(): Promise<boolean> {
+  if (cachedExternallyManaged !== undefined) {
+    return cachedExternallyManaged
+  }
+  externalOwnershipProbe ??= (async () => {
+    const type = await probeLinuxPackageType()
+    const externallyManaged =
+      (type === 'deb' || type === 'rpm') &&
+      (!(await probeTrustedPackageManager(type)) ||
+        (type === 'deb' &&
+          !(await access(DPKG_FILE_LIST).then(
+            () => true,
+            () => false
+          ))))
+    return (cachedExternallyManaged ??= externallyManaged)
+  })()
+  return externalOwnershipProbe
 }
 
 function isAbsolutePathString(value: unknown): value is string {
@@ -58,7 +97,9 @@ function hasLegacyAppImageRuntimeIdentity(resourcesPath: unknown): boolean {
   })
 }
 
-function readPackageTypeMarker(): LinuxPackageType {
+function getPackageTypeMarkerLocation():
+  | { resourcesPath: string; markerPath: string }
+  | LinuxPackageType {
   if (process.platform !== 'linux' || !app.isPackaged) {
     return 'non-root'
   }
@@ -67,21 +108,19 @@ function readPackageTypeMarker(): LinuxPackageType {
     warnMarkerUnusable('resourcesPath unavailable')
     return 'unusable'
   }
-  let raw: string
-  try {
-    raw = readFileSync(path.join(resourcesPath, 'package-type'), 'utf8')
-  } catch (error) {
-    if (
-      (error as NodeJS.ErrnoException)?.code === 'ENOENT' &&
-      hasLegacyAppImageRuntimeIdentity(resourcesPath)
-    ) {
-      return 'non-root'
-    }
-    warnMarkerUnusable(
-      (error as NodeJS.ErrnoException)?.code === 'ENOENT' ? 'marker missing' : 'marker unreadable'
-    )
-    return 'unusable'
+  return { resourcesPath, markerPath: path.join(resourcesPath, 'package-type') }
+}
+
+function handlePackageTypeMarkerError(error: unknown, resourcesPath: string): LinuxPackageType {
+  const missing = (error as NodeJS.ErrnoException)?.code === 'ENOENT'
+  if (missing && hasLegacyAppImageRuntimeIdentity(resourcesPath)) {
+    return 'non-root'
   }
+  warnMarkerUnusable(missing ? 'marker missing' : 'marker unreadable')
+  return 'unusable'
+}
+
+function parsePackageTypeMarker(raw: string): LinuxPackageType {
   const value = raw.trim()
   if (value === 'deb' || value === 'rpm') {
     return value
@@ -93,12 +132,21 @@ function readPackageTypeMarker(): LinuxPackageType {
   return 'unusable'
 }
 
+function readPackageTypeMarker(): LinuxPackageType {
+  const location = getPackageTypeMarkerLocation()
+  if (typeof location === 'string') {
+    return location
+  }
+  try {
+    return parsePackageTypeMarker(readFileSync(location.markerPath, 'utf8'))
+  } catch (error) {
+    return handlePackageTypeMarkerError(error, location.resourcesPath)
+  }
+}
+
 /** Packaged Linux builds require a valid marker, except legacy AppImages with a missing marker. */
 export function getLinuxPackageType(): LinuxPackageType {
-  if (cachedPackageType === undefined) {
-    cachedPackageType = readPackageTypeMarker()
-  }
-  return cachedPackageType
+  return (cachedPackageType ??= readPackageTypeMarker())
 }
 
 export function getLinuxRootPackageType(): LinuxRootPackageType | null {
@@ -106,7 +154,7 @@ export function getLinuxRootPackageType(): LinuxRootPackageType | null {
   return packageType === 'deb' || packageType === 'rpm' ? packageType : null
 }
 
-// electron-builder's deb.packageName. dpkg writes this list for every package it installs.
+// Arch can ship dpkg without dpkg owning Orca; require dpkg's Orca file list as proof.
 const DPKG_FILE_LIST = '/var/lib/dpkg/info/orca-ide.list'
 
 /** Repackagers can inherit deb/rpm markers; require the same manager discovery used for installation. */
@@ -116,8 +164,6 @@ export function isExternallyManagedLinuxInstall(): boolean {
     cachedExternallyManaged =
       packageType !== null &&
       (!hasTrustedPackageManagerFor(packageType) ||
-        // Why: Arch ships dpkg, and a pacman package built from our .deb keeps the deb marker.
-        // `dpkg -i` there unpacks over pacman's files before its dependency check fails.
         (packageType === 'deb' && !existsSync(DPKG_FILE_LIST)))
   }
   return cachedExternallyManaged

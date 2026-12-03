@@ -1,7 +1,7 @@
 import { startOrcad } from '../host-runtime/orcad-entry'
 import process from 'node:process'
 import { resolveOrcadInstallRoot } from '../host-runtime/orcad-app-paths'
-import { ORCAD_USAGE, parseArgs } from './orcad-command-arguments'
+import { ORCAD_USAGE, parseArgs, takeSystemdWebSocketFd } from './orcad-command-arguments'
 import {
   installOrcadShutdownSignals,
   type OrcadShutdownTrigger
@@ -17,8 +17,8 @@ import {
 import { bindOrcadIdleShutdown } from '../host-lifecycle/idle-exit/orcad-managed-idle-exit-host'
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
-  const options = parseArgs(argv)
-  if (options.help) {
+  const { help, systemdSocket, ...options } = parseArgs(argv)
+  if (help) {
     console.log(ORCAD_USAGE)
     return
   }
@@ -32,6 +32,13 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     console.error(`orcad: ${error instanceof Error ? error.message : String(error)}`)
     process.exit(1)
   })
+  if (systemdSocket) {
+    options.inheritedWebSocketFd = takeSystemdWebSocketFd(
+      process.env,
+      process.pid,
+      process.platform
+    )
+  }
   let shutdownTrigger: OrcadShutdownTrigger | null = null
   // Fire-and-forget startup work can reject before its first await completes.
   installOrcadProcessErrorGuards(() => shutdownTrigger)
