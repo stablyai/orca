@@ -15,6 +15,7 @@ import {
   isTabDragData,
   type TabDragItemData
 } from './tab-drag-data'
+import { isFramedTabGroupWorkspace } from '../panel/tab-group-frame'
 import {
   isDesktopCreatedTabInFrameDrawnServerWorkspace,
   serverTabCount
@@ -94,13 +95,14 @@ function distanceToPanel(pointer: { x: number; y: number }, rect: DOMRect): numb
   return Math.hypot(dx, dy)
 }
 
-/** The panel containing the pointer, else the nearest one within a card gutter's reach. */
+/** The panel containing the pointer, else the nearest one within reach (a card gutter when framed, none otherwise). */
 function nearestPanel(
-  panels: Iterable<{ groupId: string; panelRect: DOMRect }>,
-  pointer: { x: number; y: number }
+  panels: readonly { groupId: string; panelRect: DOMRect }[],
+  pointer: { x: number; y: number },
+  reachPx: number
 ): { groupId: string; panelRect: DOMRect } | null {
   let nearest: { groupId: string; panelRect: DOMRect } | null = null
-  let nearestDistance = GUTTER_DROP_REACH_PX
+  let nearestDistance = reachPx
   for (const { groupId, panelRect } of panels) {
     const distance = distanceToPanel(pointer, panelRect)
     if (distance === 0) {
@@ -139,12 +141,11 @@ export function findTabGroupPanelUnderPointer(
     getPanelRect?: (groupId: string, worktreeId: string) => DOMRect | null
   } = {}
 ): { groupId: string; panelRect: DOMRect } | null {
-  return nearestPanel(
-    options.geometry
-      ? options.geometry.entries
-      : domPanels(worktreeId, options.getPanelRect ?? getTabGroupPanelRect),
-    pointer
-  )
+  const panels = options.geometry
+    ? options.geometry.entries
+    : [...domPanels(worktreeId, options.getPanelRect ?? getTabGroupPanelRect)]
+  const framed = isFramedTabGroupWorkspace(worktreeId, panels.length > 1)
+  return nearestPanel(panels, pointer, framed ? GUTTER_DROP_REACH_PX : 0)
 }
 
 /** A gutter pointer acts at the nearest edge of the card it routes to. */
