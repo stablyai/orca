@@ -59,14 +59,15 @@ export function buildHeadlessMobileSessionTerminalTabs(
       return leafIds.flatMap((leafId) => {
         const ptyId = layout?.ptyIdsByLeafId?.[leafId] ?? (leafIds.length === 1 ? tab.ptyId : null)
         const fallbackTitle = tab.defaultTitle?.trim() || `Terminal ${index + 1}`
-        const liveTitle = layout?.titlesByLeafId?.[leafId]?.trim() || tab.title?.trim()
+        const paneTitle = layout?.titlesByLeafId?.[leafId]?.trim()
+        // A split pane's heading comes from its own rename; the tab's name would repeat on every pane.
         const title = tabWide
           ? resolveTerminalTabTitle(
-              { ...tab, title: liveTitle },
+              { ...tab, title: paneTitle || tab.title?.trim() },
               generatedTitlesEnabled,
               fallbackTitle
             )
-          : tab.customTitle?.trim() || liveTitle || fallbackTitle
+          : paneTitle || 'Terminal'
         return [
           {
             type: 'terminal' as const,

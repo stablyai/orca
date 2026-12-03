@@ -407,6 +407,9 @@
   --worktree-sidebar-border: #e5e5e5;
   --worktree-sidebar-section-divider: #d4d4d8;
   --worktree-sidebar-ring: #a1a1a1;
+  /* Light footer shares #fff with light terminals/editors, so restore its hairline; sidebar #f5f5f5 steps cleanly off #fff. */
+  --status-bar-top-border: 1px solid var(--border);
+  --sidebar-seam-border: none;
   --sidebar: #fafafa;
   --sidebar-foreground: #0a0a0a;
   --sidebar-primary: #171717;
@@ -583,6 +586,8 @@
   --worktree-sidebar-border: rgb(255 255 255 / 0.07);
   --worktree-sidebar-section-divider: rgb(255 255 255 / 0.14);
   --worktree-sidebar-ring: #737373;
+  --status-bar-top-border: none;
+  --sidebar-seam-border: none;
   --sidebar: #171717;
   --sidebar-foreground: #f0f0f0;
   --sidebar-primary: #1447e6;
@@ -1643,10 +1648,13 @@ body[data-modal-overlay-open]
   background-color: var(--background);
 }
 
-/* The seam's translucent border blended over the backdrop; keep that base so no slit shows. */
-:root:is([data-window-material], [data-theme-background]) .workspace-sidebar-seam {
-  background: linear-gradient(var(--background), var(--background)) left / 1px 100% no-repeat
-    border-box;
+/* Borderless by default; light and low-contrast plugin themes restore a 1px hairline via these vars. */
+[data-orca-status-bar] {
+  border-top: var(--status-bar-top-border, none);
+}
+
+.workspace-sidebar-seam {
+  border-left: var(--sidebar-seam-border, none);
 }
 
 /* Blur source regions independently so status-bar animation cannot re-filter the workspace. */

@@ -33,7 +33,12 @@ vi.mock('@/lib/pane-manager/terminal-fit/pane-metric-options-deferral', () => ({
   hasDeferredPaneMetricOptions: (pane: FakeMeasurablePane) => deferredPanes.has(pane)
 }))
 
-function mountMeasurablePane(fontSize = 14): { pane: FakeMeasurablePane; cleanup: () => void } {
+type PaneChrome = { paddingY: number; headerHeight?: number }
+
+function mountMeasurablePane(
+  fontSize = 14,
+  chrome?: PaneChrome
+): { pane: FakeMeasurablePane; cleanup: () => void } {
   const workbench = document.createElement('div')
   workbench.setAttribute('data-terminal-workbench-container', '')
   workbench.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
@@ -45,7 +50,14 @@ function mountMeasurablePane(fontSize = 14): { pane: FakeMeasurablePane; cleanup
   const container = document.createElement('div')
   container.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
   const host = document.createElement('div')
-  host.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+  // Mirrors terminal.css: a header replaces the top padding with its own height.
+  const top = chrome ? (chrome.headerHeight ?? chrome.paddingY) : 0
+  const hostHeight = chrome ? 600 - top - chrome.paddingY : 600
+  if (chrome) {
+    host.style.setProperty('--pane-padding-y', `${chrome.paddingY}px`)
+    host.style.marginTop = `${top}px`
+  }
+  host.getBoundingClientRect = () => new DOMRect(0, top, 800, hostHeight)
   const termEl = document.createElement('div')
   host.appendChild(termEl)
   container.appendChild(host)
@@ -173,4 +185,21 @@ describe('getCachedTerminalGroupGridSizes', () => {
       cleanup()
     }
   })
+
+  it.each([4, 40])(
+    'a split pane with a header gives the same new-tab grid as a bare pane (padding %ipx)',
+    (paddingY) => {
+      const bare = mountMeasurablePane(14, { paddingY })
+      const bareGrid = getCachedTerminalGroupGridSizes(14)
+      bare.cleanup()
+      resetTerminalGroupGridSizesForTests()
+      const headed = mountMeasurablePane(14, { paddingY, headerHeight: 28 })
+      try {
+        expect(bareGrid?.groups['group-1']).toBeDefined()
+        expect(getCachedTerminalGroupGridSizes(14)).toEqual(bareGrid)
+      } finally {
+        headed.cleanup()
+      }
+    }
+  )
 })
