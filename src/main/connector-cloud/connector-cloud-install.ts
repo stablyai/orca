@@ -1,4 +1,8 @@
-import { CONNECTOR_CLOUD_MENTIONED_FEATURE } from '../../shared/connector-cloud-features'
+import {
+  CONNECTOR_CLOUD_MENTIONED_FEATURE,
+  CONNECTOR_REPLIES_STOP_COVERED_FEATURE
+} from '../../shared/connector-cloud-features'
+import { installConnectorStopCoverage } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
@@ -19,7 +23,6 @@ import { eventRun, takingAutomation } from '../automations/automation-trigger-ru
 import { BotPrWaker } from '../bots/bot-pr-events'
 import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { readDispatchWorkers } from '../runtime/rpc/methods/orchestration/worker/session-workers-method'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
@@ -62,6 +65,11 @@ export function createConnectorCloud({
     return null
   }
   const environment = getAppEnvironment()
+  installConnectorStopCoverage(
+    () =>
+      runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_REPLIES_STOP_COVERED_FEATURE) ===
+      true
+  )
   const migratePlaces = botPlaceMigrationOnHello(
     {
       list: () => store.listAutomations(),
@@ -83,6 +91,8 @@ export function createConnectorCloud({
     // A chat worker's newest journal write, else when its Dispatch settled. Only this host's workers
     // match a PR today, so a paired server's never reach here.
     workerActivity: async (dispatchId) => {
+      const { readDispatchWorkers } =
+        await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')
       const [worker] = await readDispatchWorkers(runtime, [dispatchId])
       if (!worker) {
         return null
@@ -113,6 +123,7 @@ export function createConnectorCloud({
     onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
     onAccountSwitched: cancelConnectorConnectsForAccountChange,
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
+    botItemNumbers: () => runtime.botItems.numbers.known(),
     machine: {
       runtime: kind,
       orcaVersion: environment.getVersion(),

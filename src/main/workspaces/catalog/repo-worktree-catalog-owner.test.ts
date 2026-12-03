@@ -5,6 +5,7 @@ import {
   invalidateWorktreeCatalogForRepo,
   readWorktreeCatalog
 } from './repo-worktree-catalog-owner'
+import { setWorktreeCatalogRouteResolver } from './repo-worktree-catalog-route'
 
 const repo: Repo = {
   id: 'freshness-repo',
@@ -43,6 +44,8 @@ describe('worktree catalog freshness', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(0)
+    // An earlier OrcaRuntime in this worker may leave its route resolver installed, which skips the scans.
+    setWorktreeCatalogRouteResolver(null)
     invalidateWorktreeCatalogForRepo(repo.id)
   })
   afterEach(() => {

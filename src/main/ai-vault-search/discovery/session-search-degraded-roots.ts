@@ -1,4 +1,5 @@
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { SessionFileDiscovery } from '../../ai-vault/session-scanner-types'
 import type { SessionSearchDirectoryReader } from './session-search-directory-listings'
 
 export type SessionSearchDegradedRoot = { root: string; reason: string }
@@ -6,12 +7,24 @@ export type SessionSearchDegradedRoot = { root: string; reason: string }
 /** Report this pass’s root-level scan failures; per-file failures do not establish root failure. */
 export function scanIssueDegradedRoots(
   roots: readonly string[],
-  issues: readonly AiVaultScanIssue[]
+  issues: readonly AiVaultScanIssue[],
+  discoveries: readonly SessionFileDiscovery[] = []
 ): SessionSearchDegradedRoot[] {
   const degraded = new Map<string, string>()
   for (const issue of issues) {
-    if (issue.kind !== 'notice' && roots.includes(issue.path)) {
-      degraded.set(issue.path, issue.message)
+    if (issue.kind === 'notice') {
+      continue
+    }
+    const container =
+      issue.kind === 'scope'
+        ? discoveries.find(
+            ({ agent, sqliteContainer }) =>
+              agent === issue.agent && sqliteContainer?.path === issue.path
+          )
+        : undefined
+    const root = container?.rootDir ?? issue.path
+    if (roots.includes(root)) {
+      degraded.set(root, issue.message)
     }
   }
   return [...degraded].map(([root, reason]) => ({ root, reason }))

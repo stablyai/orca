@@ -2,14 +2,14 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from '
 import { StyleSheet, View } from 'react-native'
 import { Navigator, usePathname } from 'expo-router'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { HOST_STACK_SCREENS, type HostStackAnimation } from './host-stack-screens'
 import { isOverlayPageRoute } from '../new-workspace/overlay-page-route'
 import { runStackMotion } from './host-stack-motion.web'
+import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import { useShellOpenTarget } from './use-shell-open-target.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
+import { BackClaimScopeContext, RouteShownContext } from './route-shown'
 import {
   RouteScreenPaintProvider,
   reportAfterFirstPaint,
@@ -19,12 +19,12 @@ import {
 
 // Expo native-stack’s web view ignores animation and switches display; reuse StackRouter with a view that retains popped screens through their exit slide.
 export function HostStack({ animation }: { animation: HostStackAnimation }) {
-  useMobileTranslation()
+  const t = useMobileTranslation()
   useReportedPageLocation()
   return (
     <Navigator>
       {HOST_STACK_SCREENS.map(({ name, title }) => (
-        <Navigator.Screen key={name} name={name} options={{ title }} />
+        <Navigator.Screen key={name} name={name} options={{ title: title(t) }} />
       ))}
       <HostStackContent animation={animation} />
     </Navigator>
@@ -57,10 +57,6 @@ const FRAMES: PageFrameScheduler = {
   }
 }
 
-function prefersReducedMotion(): boolean {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
 function transitionBetween(previous: Shown, next: Routes): Transition | null {
   const previousTop = previous.routes.at(-1)
   const nextTop = next.at(-1)
@@ -78,7 +74,7 @@ function transitionBetween(previous: Shown, next: Routes): Transition | null {
 }
 
 function HostStackView({ animation }: { animation: HostStackAnimation }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const { state, descriptors } = Navigator.useContext()
   const { routes } = state
   const [shown, setShown] = useState<Shown>({ routes, descriptors, transition: null })
@@ -120,7 +116,7 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
       kind: transition.kind,
       moving: nodes.current.get(push ? transition.enteringKey : transition.leaving.key) ?? null,
       under: nodes.current.get((push ? transition.underKey : topKey) ?? '') ?? null,
-      reducedMotion: prefersReducedMotion(),
+      reducedMotion: readReduceMotion(),
       onSettled: settle
     })
   }, [transition, topKey, settle])
@@ -163,7 +159,7 @@ function StackScreen({
   onPainted: (() => void) | null
   children: ReactNode
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const transparent = isOverlayPageRoute(usePathname())
   const reportToDocument = useRouteScreenPaintReporter()
   // Pass the screen's paint on to the document's one report, and learn it here too while the stack waits for it.
@@ -189,12 +185,16 @@ function StackScreen({
       }}
       style={[styles.screen, transparent && styles.transparent, visible ? null : styles.hidden]}
     >
-      <RouteScreenPaintProvider report={report}>{children}</RouteScreenPaintProvider>
+      <RouteScreenPaintProvider report={report}>
+        <BackClaimScopeContext value={routeKey}>
+          <RouteShownContext value={visible}>{children}</RouteShownContext>
+        </BackClaimScopeContext>
+      </RouteScreenPaintProvider>
     </View>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   stack: {
     flex: 1,
     overflow: 'hidden'

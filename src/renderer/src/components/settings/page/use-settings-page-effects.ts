@@ -238,7 +238,13 @@ export function useSettingsPageEffects(
       const serverId = settingsNavigationTarget.sectionId
       const host = settingsNavigationTarget.hostScope ?? settingsHostScope.target
       setMcpServerSubPage(
-        serverId ? { id: serverId, title: '', host: runtimeTargetEnvironmentId(host) } : null
+        serverId
+          ? {
+              id: serverId,
+              title: translate('settings.mcpServers.serverFallbackTitle', 'MCP server'),
+              host: runtimeTargetEnvironmentId(host)
+            }
+          : null
       )
     }
     cancelSettingsListReveal()
@@ -247,7 +253,7 @@ export function useSettingsPageEffects(
     cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
     pendingNavSectionRef.current = paneSectionId
     pendingScrollTargetRef.current =
-      settingsNavigationTarget.pane === 'bots'
+      settingsNavigationTarget.pane === 'bots' || settingsNavigationTarget.pane === 'mcp-servers'
         ? paneSectionId
         : (settingsNavigationTarget.sectionId ?? paneSectionId)
     if (settingsNavigationTarget.focusFirstControl && settingsNavigationTarget.sectionId) {

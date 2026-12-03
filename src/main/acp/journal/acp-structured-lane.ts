@@ -15,10 +15,8 @@ import type { ProviderTimelineSink } from '../../native-chat/agent-session-timel
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpChildStops, AcpDialect } from '../acp-dialects/acp-dialect'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
-import {
-  acpBackgroundTaskChildWork,
-  isAcpBackgroundTaskChildWorkEvent
-} from '../timeline/acp-background-task-child-work'
+import { isAcpBackgroundTaskChildWorkEvent } from '../timeline/acp-background-task-child-work'
+import { AcpLiveChildWork, acpChildWorkEntries } from './acp-live-child-work'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   neverThrowingStructuredAgentSessionLogger,
@@ -33,6 +31,8 @@ const BACKPRESSURE_RETRY_MS = 250
 // Publish child-work evidence only after preceding journal events commit.
 type OwnershipPublication = { type: 'ownership.publish'; publish: () => void }
 type SubagentWork = { type: 'subagent.work'; evidence: AgentChildWorkEvidence[] }
+type TurnAdoption = { type: 'turn.adopt'; turn: string; userItemId: string; at: number }
+type LaneEntry = ProviderTimelineEvent | SubagentWork | OwnershipPublication | TurnAdoption
 
 export type AcpStructuredLaneDeps = {
   sink: ProviderTimelineSink
@@ -40,6 +40,8 @@ export type AcpStructuredLaneDeps = {
   agent: string
   agentName: string
   generation: string
+  /** A relayed agent's requests are its process's: a reattach keeps their cards. */
+  requestGeneration?: string
   providerSessionId: string
   dialect: AcpDialect
   logger: StructuredAgentSessionLogger
@@ -51,16 +53,23 @@ export type AcpStructuredLaneDeps = {
   onChildWorkFailure?: (error: unknown) => void
   now?: () => number
   childStops?: () => AcpChildStops
+  /** An agent-started turn ended (quiet, Stop or a send): its messages stream no more. */
+  onAgentTurnEnded?: () => void
 }
 
 export class AcpStructuredLane {
   readonly translator: AcpTimelineTranslator
   private readonly assembler: ProviderTimelineAssembler
-  private readonly backlog: (ProviderTimelineEvent | SubagentWork | OwnershipPublication)[] = []
+  private readonly backlog: LaneEntry[] = []
   private readonly turnWatchers = new AcpLaneTurnWatchers(() => this.openTurnId)
   private readonly requestIdentity: ReturnType<typeof createLegacyProviderTimelineIdentityScheme>
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   readonly agentTurn = new AcpAgentTurnQuiet(this, () => this.deps.now?.() ?? Date.now())
+  readonly agentTurnEnded = (): void => this.deps.onAgentTurnEnded?.()
+  private readonly children = new AcpLiveChildWork(
+    () => this.deps.childStops?.(),
+    (taskId) => this.translator.backgroundTasks.hidesFromChildWork(taskId)
+  )
   private failed = false
   private ended = false
   private disposed = false
@@ -76,13 +85,15 @@ export class AcpStructuredLane {
       sessionId: deps.providerSessionId,
       dialect: deps.dialect,
       agentName: deps.agentName,
-      onTextDropped: (drop) => this.reportTextDrop(drop)
+      onTextDropped: (drop) => this.reportTextDrop(drop),
+      numbersMessages: deps.requestGeneration !== undefined
     })
     this.assembler = createProviderTimelineAssembler({
       sink: deps.sink,
       sessionId: deps.sessionId,
       agent: deps.agent,
       generation: deps.generation,
+      ...(deps.requestGeneration ? { requestGeneration: deps.requestGeneration } : {}),
       namespace: deps.providerSessionId
     })
   }
@@ -106,6 +117,14 @@ export class AcpStructuredLane {
 
   get openTurnId(): string | null {
     return this.assembler.openTurnId
+  }
+
+  /** See `ProviderTimelineAssembler.adoptTurn`; queued so adoption runs once earlier events drain. */
+  adoptTurn(turn: string, userItemId: string, at: number): void {
+    if (!this.failed && !this.disposed) {
+      this.backlog.push({ type: 'turn.adopt', turn, userItemId, at })
+      this.drain()
+    }
   }
 
   promptTurnIdentity(clientMessageId: string) {
@@ -133,17 +152,18 @@ export class AcpStructuredLane {
     if (this.failed || this.disposed) {
       return
     }
-    this.backlog.push(...events)
-    const evidence = this.translator.subagents.drainEvidence()
-    if (evidence.length > 0) {
-      this.backlog.push({ type: 'subagent.work', evidence })
-    }
+    // Before the batch: a turn end published first would read as a wait on a task still in the dock.
+    this.backlog.push(
+      ...acpChildWorkEntries(this.translator.backgroundTasks.drainRemovals()),
+      ...events,
+      ...acpChildWorkEntries(this.translator.subagents.drainEvidence())
+    )
     const publish = this.translator.publication()
     if (publish) {
       this.backlog.push({ type: 'ownership.publish', publish })
     }
     this.drain()
-    this.agentTurn.restart()
+    this.agentTurn.observe(events)
   }
 
   onTurnOpened(notify: () => void): void {
@@ -165,11 +185,8 @@ export class AcpStructuredLane {
     if (identity?.provider !== 'legacy' || identity.sessionId !== this.deps.sessionId) {
       return false
     }
-    const first = this.requestIdentity.request({
-      generation: this.deps.generation,
-      key: requestKey,
-      incarnation: 1
-    })
+    const generation = this.deps.requestGeneration ?? this.deps.generation
+    const first = this.requestIdentity.request({ generation, key: requestKey, incarnation: 1 })
     const prefix = first.provider === 'legacy' ? first.recordId : null
     return identity.recordId === prefix || identity.recordId.startsWith(`${prefix}#`)
   }
@@ -190,25 +207,28 @@ export class AcpStructuredLane {
     this.assembler.dispose()
     this.turnWatchers.close()
     // Observation has ended even if its journal edge was refused; drain admitted snapshots first.
-    void Promise.resolve(this.deps.sink.written?.()).then(
-      () => this.publishSessionEnd(),
-      () => this.publishSessionEnd()
-    )
+    const end = (): void => this.publishSessionEnd()
+    void Promise.resolve(this.deps.sink.written?.()).then(end, end)
   }
 
   private drain(): void {
     this.clearRetry()
     while (this.backlog.length > 0 && !this.failed && !this.disposed) {
       const event = this.backlog[0]
-      if (event.type === 'ownership.publish') {
-        if (!this.queuePublication(event.publish)) {
-          break
-        }
+      if (event.type === 'turn.adopt') {
+        this.assembler.adoptTurn(event.turn, event.userItemId, event.at)
         this.backlog.shift()
         continue
       }
-      if (event.type === 'subagent.work') {
-        if (!this.queueSubagentWork(event.evidence)) {
+      if (event.type === 'ownership.publish' || event.type === 'subagent.work') {
+        const publish =
+          event.type === 'ownership.publish'
+            ? event.publish
+            : () => this.publishEvidence(this.children.subagents(event.evidence))
+        if (
+          (event.type === 'ownership.publish' || !this.ended) &&
+          !this.queuePublication(publish)
+        ) {
           break
         }
         this.backlog.shift()
@@ -246,13 +266,19 @@ export class AcpStructuredLane {
     this.turnWatchers.notify()
   }
 
-  private publishChildWork(event: ProviderTimelineEvent): void {
-    const at = this.deps.now?.() ?? Date.now()
-    const stoppable = this.deps.childStops?.().backgroundTasks === true
-    const synthetic = this.translator.isSyntheticBackgroundTask
-    const evidence = acpBackgroundTaskChildWork(event, at, stoppable, synthetic)
+  /** A background task's live state for the host's work view (also a restated one's, rowless). */
+  publishChildWork(event: ProviderTimelineEvent): void {
+    const evidence = this.children.tasks(event, this.deps.now?.() ?? Date.now())
     if (evidence.length > 0) {
       this.publishEvidence(evidence)
+    }
+  }
+
+  /** Stop support learned after children were published (a kept agent's late probe). */
+  restateChildStops(): void {
+    const restated = this.children.restated(this.deps.now?.() ?? Date.now())
+    if (restated.length > 0 && !this.ended && !this.disposed) {
+      this.publishEvidence(restated)
     }
   }
 
@@ -268,10 +294,6 @@ export class AcpStructuredLane {
     this.deps.onFailed(reason)
   }
 
-  private queueSubagentWork(evidence: AgentChildWorkEvidence[]): boolean {
-    return this.ended || this.queuePublication(() => this.publishSubagentWork(evidence))
-  }
-
   private queuePublication(onPublished: () => void): boolean {
     const admission = this.deps.sink.tryAppendTransition({
       steps: [],
@@ -283,17 +305,6 @@ export class AcpStructuredLane {
       this.refused(admission.reason)
     }
     return admission.accepted
-  }
-
-  private publishSubagentWork(evidence: AgentChildWorkEvidence[]): void {
-    const stoppable = this.deps.childStops?.().subagents === true
-    this.publishEvidence(
-      evidence.map((edge) =>
-        edge.type === 'live'
-          ? { ...edge, child: { ...edge.child, stoppable: stoppable && edge.child.stoppable } }
-          : edge
-      )
-    )
   }
 
   private publishEvidence(evidence: AgentChildWorkEvidence[]): void {

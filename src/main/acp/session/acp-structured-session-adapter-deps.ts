@@ -7,6 +7,7 @@ import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/
 import type { StructuredAgentSessionLifecycleEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AgentSessionJournalIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AcpDispatchSettlement } from '../turns/acp-turn-dispatch-contract'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { ConnectAcpAgent } from '../process/acp-structured-connection'
@@ -35,6 +36,11 @@ export type AcpStructuredSessionAdapterDeps = {
   /** Protected by this host's instance lock. */
   dataDirectory: string
   connect: ConnectAcpAgent
+  /** The chat's running turn and its latest unanswered send, for a kept agent to carry on, and
+   *  when the prompt it owes was sent. */
+  keptWork?: (
+    sessionId: string
+  ) => Promise<{ turnId: string | null; unansweredSendId: string | null; sentAt?: number | null }>
   readProcessStartTime?: (pid: number) => Promise<number | null>
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void
   /** `producer` is the reporting child's sink for durable changes. */
@@ -44,6 +50,11 @@ export type AcpStructuredSessionAdapterDeps = {
     producer?: StructuredAgentSessionChildWorkProducer
   ) => void
   onDispatchSettledLate?: (settlement: { sessionId: string } & AcpDispatchSettlement) => void
+  persistResumePoint?: (input: {
+    sessionId: string
+    fence: number
+    handle: AgentSessionProviderHandle
+  }) => Promise<void>
   logger?: StructuredAgentSessionLogger
   now?: () => number
   mintGeneration?: () => string

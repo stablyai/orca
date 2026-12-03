@@ -1,5 +1,8 @@
 import { readActingSessionWorkspaceKey } from '../../rpc/orchestration/callers/orchestration-session-caller'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
+import { loadedBotGroupHomeFolderIds } from '../../../bots/bot-group-runtime'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import { botCreatedLineage, resolveBotHomeCaller } from './runtime-bot-created-lineage'
 import { RuntimeWorktreeLineageController } from './runtime-worktree-lineage-controller'
 import {
@@ -25,6 +28,11 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
   ): BotWorktreeLineageController {
     return new BotWorktreeLineageController({
       ...deps,
+      readBotWorkspacePlace: (id, host) =>
+        readHostBotWorkspacePlace(deps.getStore(), id, host, () =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forRuntime is called only on OrcaRuntimeService.
+          loadedBotGroupHomeFolderIds(runtime as unknown as OrcaRuntimeService)
+        ),
       getSessionWorkspaceKey: (id) => readActingSessionWorkspaceKey(runtime, id, 'worktree.create')
     })
   }

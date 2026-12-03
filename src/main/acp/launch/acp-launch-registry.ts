@@ -11,6 +11,7 @@ import {
   OPENCODE_MODEL_LISTING_ARGS,
   parseOpenCodeModelListing
 } from '../../opencode/model-launch/opencode-model-catalog-listing'
+import { openCodeModelConfigFiles } from '../../opencode/model-launch/opencode-model-config-files'
 
 import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { loadGrokSkillRoots, loadOmpSkillRoots, loadOpenCodeSkillRoots } from './acp-skill-roots'
@@ -43,6 +44,7 @@ import { QWEN_CODE_LAUNCH_SPEC } from '../../qwen-code/qwen-code-acp-launch-spec
 import { CLINE_LAUNCH_SPEC } from '../../cline/cline-acp-launch-spec'
 import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
 import { CODEBUDDY_LAUNCH_SPEC } from '../../codebuddy/codebuddy-acp-launch-spec'
+import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { OPENCODE_MINIMUM_VERSIONS, OPENCODE2_MINIMUM_VERSIONS } from './acp-minimum-versions'
 
@@ -92,11 +94,12 @@ function openCodeLaunchSpec(
     // 1.x cannot answer ACP questions; 2.x ignores this guard and negotiates form support.
     env: { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' },
     scrubEnvironment: (env, inherited) => scrubOpenCodeAcpEnvironment(env, inherited),
-    dialect: OPENCODE_ACP_DIALECT,
+    dialect: { ...OPENCODE_ACP_DIALECT, reactiveWakeups: true },
     historyCatchUp: 'user-message-id',
     loginCommand: agentSessionSetupFor(row.agent)?.loginCommand ?? [],
     account: openCodeAcpAccountBinding(),
     installDirectories: ({ homePath }) => [join(homePath, '.opencode', 'bin')],
+    modelConfigFiles: openCodeModelConfigFiles,
     skillRoots: loadOpenCodeSkillRoots,
     instructions: deliverOpenCodeInstructions,
     compaction: true,
@@ -156,7 +159,7 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   modelDiscovery: {
     kind: 'session',
     listingNamesConfiguredModel: false,
-    sessionFolderArgs: (folder) => ['--session-dir', folder]
+    argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder]
   },
   skillRoots: loadOmpSkillRoots,
   ownMcpServers: readOmpMcpServers,
@@ -186,7 +189,8 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   QWEN_CODE_LAUNCH_SPEC,
   CLINE_LAUNCH_SPEC,
   DEVIN_LAUNCH_SPEC,
-  CODEBUDDY_LAUNCH_SPEC
+  CODEBUDDY_LAUNCH_SPEC,
+  DSH_LAUNCH_SPEC
 ]
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {

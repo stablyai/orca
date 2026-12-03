@@ -10,6 +10,7 @@ import {
 import { PI_RPC_AGENT } from './rpc-agent-definition'
 import type { DirectoryAccountAgentDefinition } from '../native-chat/agent-session-wire/providers/structured-agent-definition'
 import { PI_RPC_FAMILY_PI, type PiRpcFamily } from './rpc/pi-rpc-family'
+import { PiAtRestCommandCatalog } from './rpc/options/rpc-at-rest-commands'
 import { piRpcLaunchPart } from './rpc/launch/rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc/rpc-session-adapter'
 import { PI_RPC_RUNTIME_METADATA } from './rpc-runtime-metadata'
@@ -36,6 +37,15 @@ export function createPiRpcAdapter(
       ),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
+    atRestCommands: new PiAtRestCommandCatalog({
+      family,
+      resolveWorkspacePath: deps.resolveWorkspacePath,
+      resolveEnvironment: () => context.environment.resolveAgentEnvironment(family.agent),
+      refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
+      ...(deps.resolveAgentCommandSettings
+        ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
+        : {})
+    }),
     onLifecycle: context.deliverLifecycle,
     onChildWorkEvidence: (sessionId, evidence, producer) =>
       context.host()?.publishChildWorkEvidence(sessionId, evidence, producer),

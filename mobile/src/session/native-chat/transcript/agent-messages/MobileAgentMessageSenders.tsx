@@ -6,13 +6,20 @@ import {
   type AgentMessageSource
 } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import { agentMessageSenderCanOpen } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import {
+  botItemMailOwner,
+  isBotItemMailSource,
+  resolveBotItemOwnerName
+} from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { colors, pressedStyle } from '../../../../theme/mobile-theme'
-import { styles } from './mobile-agent-message-card-styles'
+import { pressedStyle } from '../../../../theme/mobile-theme'
+import { stylesSheet } from './mobile-agent-message-card-styles'
 import {
   MobileAgentMessageOpenContext,
   useMobileAgentMessageName
 } from './mobile-agent-message-context'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 
 // Queued names sit in a caption line, too short for a 44pt target.
 const QUEUED_HIT_SLOP = { top: 8, bottom: 8 }
@@ -27,8 +34,36 @@ export function MobileAgentMessageSenders({
   /** Names only, without the queued line's "From": the row draws its own lead. */
   bare?: boolean
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const open = useContext(MobileAgentMessageOpenContext)
   const t = useMobileTranslation()
+  if (isBotItemMailSource(from)) {
+    const itemOwnerName = resolveBotItemOwnerName(botItemMailOwner(from))
+    return (
+      <View pointerEvents="box-none" style={[styles.senders, queued && styles.queuedSenders]}>
+        {itemOwnerName ? (
+          <>
+            <Text style={[styles.meta, queued && styles.queuedLead]}>
+              {t('bots.items.chat.forBotLead', 'For')}
+            </Text>
+            <Text
+              numberOfLines={queued ? 1 : undefined}
+              style={queued ? [styles.meta, styles.queuedMeta] : styles.name}
+            >
+              {itemOwnerName}
+            </Text>
+          </>
+        ) : (
+          <Text
+            numberOfLines={queued ? 1 : undefined}
+            style={queued ? [styles.meta, styles.queuedMeta] : styles.name}
+          >
+            {t('bots.items.chat.itemUpdate', 'Item update')}
+          </Text>
+        )}
+      </View>
+    )
+  }
   const { shown, more } = agentMessageSendersShown(from)
   const occurrences = new Map<string, number>()
   const unnamed = t('session.agentMessageAttribution.unnamedSender', 'an agent')
@@ -79,6 +114,8 @@ function SenderName({
   from: AgentMessageSource
   open: React.ContextType<typeof MobileAgentMessageOpenContext>
 }) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const name = useMobileAgentMessageName(sender) ?? unnamed
   const canOpen = open !== undefined && agentMessageSenderCanOpen(sender)
   return (

@@ -32,7 +32,10 @@ import {
   readManagedDshHooksConfigPath,
   removeManagedDshPatch
 } from './dsh-home-patch'
-import { describeDshProfilesMissingHookPackages } from './dsh-hook-packages'
+import {
+  describeDshProfilesMissingHookPackages,
+  describeRemoteDshProfilesMissingHookPackages
+} from './dsh-hook-packages'
 import {
   buildDshManagedHooksFile,
   DSH_HOOK_EVENTS,
@@ -221,7 +224,14 @@ export class DshHookService {
         return status(remoteConfigPath, 'error', FLOW_STYLE_DETAIL)
       }
       await writeTextFileRemoteAtomic(sftp, remoteConfigPath, nextText)
-      return status(remoteConfigPath, 'installed', null, true)
+      const remoteDshHome = `${remoteHome.replace(/\/$/, '')}/.dsh`
+      const packagesDetail = await describeRemoteDshProfilesMissingHookPackages(sftp, remoteDshHome)
+      return status(
+        remoteConfigPath,
+        packagesDetail === null ? 'installed' : 'partial',
+        packagesDetail,
+        true
+      )
     } catch (err) {
       return status(remoteConfigPath, 'error', err instanceof Error ? err.message : String(err))
     }
