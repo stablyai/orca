@@ -164,7 +164,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         <ChevronRight
           aria-hidden
           className={cn(
-            'pointer-events-none relative ml-auto size-3.5 shrink-0 translate-x-2 transition-transform motion-reduce:transition-none dark:opacity-70',
+            'pointer-events-none relative ml-auto size-3.5 shrink-0 translate-x-1.25 transition-transform motion-reduce:transition-none dark:opacity-70',
             open && 'rotate-90'
           )}
         />
