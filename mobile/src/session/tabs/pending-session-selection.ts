@@ -10,6 +10,7 @@ export type PendingSessionSelection =
       surface: LaunchedSurface
       snapshotsLeft: number | null
       onTerminalLanded?: (tabId: string) => void
+      selectOnLand?: false
     }
 
 // Match launches by reserved pane, returned handle or session id; structured chats are not listed under the reserved tab id.
@@ -91,15 +92,19 @@ export function withoutPendingHandle(
   return selection.tabId ? { kind: 'tab', tabId: selection.tabId } : null
 }
 
-export function resolveLaunchedSelection(
+export function resolvePendingSelection(
   selection: PendingSessionSelection | null,
-  tabs: readonly MobileSessionTab[]
+  tabs: readonly MobileSessionTab[],
+  followsHost: boolean
 ): { selection: PendingSessionSelection | null; landedTab: MobileSessionTab | null } {
   if (selection?.kind !== 'launched') {
-    return { selection, landedTab: null }
+    return { selection: followsHost ? withoutPendingHandle(selection) : selection, landedTab: null }
   }
   const landed = tabs.find((tab) => isLaunchedTab(tab, selection.surface))
   if (landed) {
+    if (followsHost || selection.selectOnLand === false) {
+      return { selection: null, landedTab: landed }
+    }
     return {
       selection:
         landed.type === 'terminal' && landed.terminal
@@ -107,6 +112,13 @@ export function resolveLaunchedSelection(
           : { kind: 'tab', tabId: landed.id },
       landedTab: landed
     }
+  }
+  if (followsHost) {
+    if (!selection.onTerminalLanded) {
+      return { selection: null, landedTab: null }
+    }
+    // A follow overrides navigation while the CLI view still needs the launched pane's ID.
+    selection = { ...selection, selectOnLand: false }
   }
   if (selection.snapshotsLeft === null) {
     return { selection, landedTab: null }
@@ -151,5 +163,9 @@ export function pendingSelectionWantsHandle(
   if (selection?.kind === 'terminal') {
     return selection.handle === handle
   }
-  return selection?.kind === 'launched' && selection.surface.handle === handle
+  return (
+    selection?.kind === 'launched' &&
+    selection.selectOnLand !== false &&
+    selection.surface.handle === handle
+  )
 }
