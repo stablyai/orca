@@ -157,7 +157,7 @@ export class AcpTurnFlight {
       if (settled.ok) {
         this.onResult(entry, settled.result, interrupted ?? undefined)
       } else {
-        this.onError(entry, settled.error)
+        this.onError(entry, settled.error, settled.at)
       }
       return
     }
@@ -204,7 +204,7 @@ export class AcpTurnFlight {
     this.finish(entry, lost)
   }
 
-  private onError(entry: AcpInFlightTurn, error: unknown): void {
+  private onError(entry: AcpInFlightTurn, error: unknown, observedAt?: number): void {
     if (error instanceof AcpConnectionClosedError) {
       // Connection teardown owns unknown-send settlement.
       return
@@ -223,13 +223,25 @@ export class AcpTurnFlight {
       this.finish(entry)
       return
     }
-    const loss = settleAcpActiveAgentFailure(this.ctx.deps, this.ctx.sink, entry.send, error)
+    const loss = settleAcpActiveAgentFailure(
+      this.ctx.deps,
+      this.ctx.sink,
+      entry.send,
+      error,
+      observedAt
+    )
     this.finish(entry, loss)
   }
 
   private onSteerError(entry: AcpInFlightTurn, error: unknown): void {
     if (!(error instanceof AcpAgentError)) {
       entry.settled = { ok: false, error }
+      return
+    }
+    const at = this.ctx.deps.now()
+    // Rate-limit failures write a turn-scoped usageLimitReached status row on promotion.
+    if (this.ctx.deps.dialect?.promptFailure?.(error, at)?.stopReason === 'rate_limit') {
+      entry.settled = { ok: false, error, at }
       return
     }
     this.steering = null

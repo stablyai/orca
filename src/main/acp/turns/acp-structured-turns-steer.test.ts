@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readAgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
-import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import {
+  ANTIGRAVITY_ACP_DIALECT,
+  ANTIGRAVITY_AGY_ORCA_HOME_DIALECT
+} from '../acp-dialects/antigravity-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import {
   AcpScriptedAgent,
@@ -28,7 +33,7 @@ afterEach(() => {
   }
 })
 
-async function createHarness(options: { promptSteers: boolean }) {
+async function createHarness(options: { promptSteers: boolean; dialect?: AcpDialect }) {
   const agent = new AcpScriptedAgent()
   const prompts: FakeFrame[] = []
   const cancels: FakeFrame[] = []
@@ -69,6 +74,9 @@ async function createHarness(options: { promptSteers: boolean }) {
   const withdrawRequests = vi.fn()
   let turns!: AcpStructuredTurns
 
+  const dialect =
+    options.dialect ?? (options.promptSteers ? ANTIGRAVITY_ACP_DIALECT : CANCEL_STEER_DIALECT)
+
   const lane = new AcpStructuredLane({
     sink,
     sessionId: SESSION_ID,
@@ -76,7 +84,7 @@ async function createHarness(options: { promptSteers: boolean }) {
     agentName: 'Antigravity',
     generation: 'gen-1',
     providerSessionId: PROVIDER_SESSION_ID,
-    dialect: options.promptSteers ? ANTIGRAVITY_ACP_DIALECT : CANCEL_STEER_DIALECT,
+    dialect,
     logger: createStructuredAgentSessionLogger(),
     now: () => ++clock,
     onInputAccepted: (clientMessageId) => turns.accept(clientMessageId),
@@ -94,7 +102,7 @@ async function createHarness(options: { promptSteers: boolean }) {
     withdrawRequests,
     lane,
     agentName: 'Antigravity',
-    dialect: options.promptSteers ? ANTIGRAVITY_ACP_DIALECT : CANCEL_STEER_DIALECT,
+    dialect,
     now: () => ++clock,
     settle: (settlement) => {
       settlements.push(settlement)
@@ -608,5 +616,69 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
       'prompt:m-steer-2'
     ])
     expect(h.turns.running).toBe(false)
+  })
+
+  it('preserves usageLimitReached metadata and managed signInAccount on pre-open concurrent steer errors', async () => {
+    // 1. Pre-open quota error on m2 buffers until m1 yields and records a usageLimitReached status row.
+    const quota = await createHarness({ promptSteers: true })
+    quota.send('m1', 'first')
+    quota.send('m2', 'quota steer')
+    await tick()
+
+    quota.agent.fail(quota.prompts[1], -32603, 'Internal error', {
+      details:
+        'Cloud Code Assist API error (429): {"error":{"code":429,"message":"Individual quota reached. Resets in 1h.","status":"RESOURCE_EXHAUSTED"}}'
+    })
+    await tick()
+    expect(quota.turns.running).toBe(true)
+
+    quota.agent.reply(quota.prompts[0], { stopReason: 'end_turn' })
+    await tick()
+
+    const statusFailure = itemSteps(quota.steps)
+      .flatMap((step) => {
+        const body = 'body' in step.resolution ? step.resolution.body : undefined
+        return body?.kind === 'status' && body.failure
+          ? [readAgentSessionFailureFact(body.failure)]
+          : []
+      })
+      .find((fact) => fact?.kind === 'usageLimitReached')
+    expect(statusFailure).toMatchObject({
+      kind: 'usageLimitReached',
+      usageLimit: { resetsAt: expect.any(Number) }
+    })
+    expect(endedTurnRows(quota.steps)).toContainEqual(
+      expect.objectContaining({
+        turnId: 'prompt:m2',
+        write: expect.objectContaining({ state: 'completed', outcome: 'failure' })
+      })
+    )
+    expect(quota.turns.running).toBe(false)
+
+    // 2. Pre-open auth error (-32000) on managed Orca-home Antigravity preserves account: 'managed'.
+    const auth = await createHarness({
+      promptSteers: true,
+      dialect: ANTIGRAVITY_AGY_ORCA_HOME_DIALECT
+    })
+    auth.send('m1', 'first')
+    auth.send('m2', 'auth steer')
+    await tick()
+
+    auth.agent.fail(auth.prompts[1], -32000, 'Authentication required')
+    await tick()
+
+    expect(auth.settlements).toContainEqual(
+      expect.objectContaining({
+        clientMessageId: 'm2',
+        state: 'rejected',
+        rejection: expect.objectContaining({
+          kind: 'notSignedIn',
+          account: 'managed'
+        })
+      })
+    )
+    auth.agent.reply(auth.prompts[0], { stopReason: 'end_turn' })
+    await tick()
+    expect(auth.turns.running).toBe(false)
   })
 })

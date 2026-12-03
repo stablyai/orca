@@ -8,16 +8,22 @@ import type { AcpStructuredTurnsDeps } from './acp-turn-dispatch-contract'
  *  any other error fails the turn. `modelRefusal` also retires the proof of a model the agent
  *  turned out not to have. */
 export function settleAcpAgentPromptError(
-  deps: Pick<AcpStructuredTurnsDeps, 'lane' | 'now' | 'modelRefusal'>,
+  deps: Pick<AcpStructuredTurnsDeps, 'dialect' | 'lane' | 'now' | 'modelRefusal'>,
   clientMessageId: string,
   error: AcpAgentError
 ): { rejection: SubmissionRejectionFact } | { events: ProviderTimelineEvent[] } {
   const { translator } = deps.lane
-  const refusal = translator.promptRefused(clientMessageId, error)
+  const at = deps.now()
+  const rateLimited = deps.dialect?.promptFailure?.(error, at)?.stopReason === 'rate_limit'
   const noModel = deps.modelRefusal?.(error)
-  if (refusal !== null) {
-    const signedOut = translator.authenticationRequired(error)
-    return { rejection: acpPromptRejection(refusal, signedOut, noModel) }
+  if (!rateLimited) {
+    const refusal = translator.promptRefused(clientMessageId, error)
+    if (refusal !== null) {
+      const signedOut = translator.authenticationRequired(error)
+      return {
+        rejection: acpPromptRejection(refusal, signedOut, noModel, deps.dialect?.signInAccount)
+      }
+    }
   }
-  return { events: translator.promptFailed(clientMessageId, error, deps.now()) }
+  return { events: translator.promptFailed(clientMessageId, error, at) }
 }

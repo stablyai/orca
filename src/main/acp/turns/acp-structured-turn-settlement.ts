@@ -13,7 +13,7 @@ export type AcpInFlightTurn = {
   /** Written to the wire; prevents a concurrent steer from overtaking the active prompt. */
   sent: boolean
   /** Buffered if a concurrent steer settles before the active prompt yields. */
-  settled?: { ok: true; result: PromptResponse } | { ok: false; error: unknown }
+  settled?: { ok: true; result: PromptResponse } | { ok: false; error: unknown; at?: number }
 }
 
 export type AcpTurnSettlementSink = {
@@ -126,20 +126,29 @@ export function rejectAcpPreOpenSend(
   clientMessageId: string,
   error: AcpAgentError
 ): void {
-  const detail = acpPromptErrorDetail(deps.dialect ?? GENERIC_ACP_DIALECT, error)
+  const dialect = deps.dialect ?? GENERIC_ACP_DIALECT
+  const detail = acpPromptErrorDetail(dialect, error)
   const signedOut = deps.lane.translator.authenticationRequired(error)
   const noModel = deps.modelRefusal?.(error)
-  sink.reject(clientMessageId, acpPromptRejection(detail, signedOut, noModel))
+  sink.reject(
+    clientMessageId,
+    acpPromptRejection(detail, signedOut, noModel, dialect.signInAccount)
+  )
 }
 
 export function settleAcpActiveAgentFailure(
-  deps: Pick<AcpStructuredTurnsDeps, 'lane' | 'modelRefusal' | 'now'>,
+  deps: Pick<AcpStructuredTurnsDeps, 'dialect' | 'lane' | 'modelRefusal' | 'now'>,
   sink: Pick<AcpTurnSettlementSink, 'accept' | 'reject'>,
   send: AcpTurnSend,
-  error: AcpAgentError
+  error: AcpAgentError,
+  at?: number
 ): Error | undefined {
   const { lane } = deps
-  const settled = settleAcpAgentPromptError(deps, send.clientMessageId, error)
+  const settled = settleAcpAgentPromptError(
+    at === undefined ? deps : { ...deps, now: () => at },
+    send.clientMessageId,
+    error
+  )
   if ('rejection' in settled) {
     sink.reject(send.clientMessageId, settled.rejection)
   } else {
