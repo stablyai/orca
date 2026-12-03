@@ -255,6 +255,13 @@ export function conversationReplyFill(
             : answer.outcome
       const { prose } = answer
       const answerDeliveryId = answers.get(conversation) ?? row.deliveryId
+      // A leave stands on its own; an acknowledgement refused before this write does not.
+      const acknowledged =
+        outcome === 'quiet' &&
+        row.directedSlack === true &&
+        row.acknowledged === true &&
+        turn.left !== true &&
+        leftThread?.(row.conversation, turn) !== true
       fills.push({
         account: row.account,
         deliveryId: row.deliveryId,
@@ -266,18 +273,12 @@ export function conversationReplyFill(
         ...(outcome === 'failed' && turn.failure ? { failure: turn.failure } : {}),
         ...(turn.links.length > 0 ? { links: turn.links } : {}),
         ...(outcome === 'answered' && turn.tookMs !== undefined ? { tookMs: turn.tookMs } : {}),
-        ...(outcome === 'no_answer' && (turn.toolsRan || row.retryToolsRan)
+        // Kept for an acknowledged quiet too: the write turns it into a notice if that was released.
+        ...((outcome === 'no_answer' || acknowledged) && (turn.toolsRan || row.retryToolsRan)
           ? { toolsRan: true as const }
           : {}),
         ...(turn.turnStartedAt === undefined ? {} : { turnStartedAt: turn.turnStartedAt }),
-        // A leave stands on its own; an acknowledgement refused before this write does not.
-        ...(outcome === 'quiet' &&
-        row.directedSlack &&
-        row.acknowledged &&
-        turn.left !== true &&
-        leftThread?.(row.conversation, turn) !== true
-          ? { acknowledged: true as const }
-          : {})
+        ...(acknowledged ? { acknowledged: true as const } : {})
       })
     }
     if (await store.fillOutcomes(fills)) {
