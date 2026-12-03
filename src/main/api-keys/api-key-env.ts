@@ -99,7 +99,7 @@ export async function apiKeyEnvForRun(
     })
   const entries: ApiKeyEntry[] = []
   for (const name of new Set(input.keys)) {
-    const found = findApiKey(deps, name)
+    const found = await findApiKey(deps, name)
     if (!found.ok) {
       await record(null, name, 'none', found.status)
       return { status: found.status, detail: found.detail }
@@ -187,7 +187,7 @@ export async function apiKeyEnvForBotLaunch(
 ): Promise<Record<string, string>> {
   const owner = botSessionGrantOwner(launch.sessionId)
   gateway.grants.end(owner)
-  const list = deps.store.list()
+  const list = await deps.store.list()
   if (!list.ok) {
     return {}
   }

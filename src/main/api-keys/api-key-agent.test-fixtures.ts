@@ -53,10 +53,10 @@ export function setup(
   const counted: string[] = []
   const deps: ApiKeyAgentDeps = {
     store: {
-      list: () => ({ ok: true, value: entries() }),
-      value: (id) => ({ ok: true, value: VALUES[id] }),
-      touch: (id) => void touched.push(id),
-      countUse: (id, limit) => {
+      list: async () => ({ ok: true, value: entries() }),
+      value: async (id) => ({ ok: true, value: VALUES[id] }),
+      touch: async (id) => void touched.push(id),
+      countUse: async (id, limit) => {
         const today = counted.filter((one) => one === id).length
         if (limit !== null && today >= limit) {
           return { ok: false, reason: 'over-limit', count: today }

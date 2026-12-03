@@ -1,7 +1,9 @@
 /**
  * The API key list for the active Orca profile. Settings adds, edits and deletes; main reads a value
- * only at the moment it attaches it to a request or puts it in an environment. Every write rereads the
- * file first, so two windows never overwrite each other's change with a stale copy.
+ * only at the moment it attaches it to a request. Each call runs alone on the file, in the order calls
+ * came in (`inCredentialFileOrder`), and every write rereads the file first in the same turn, so two
+ * windows or two requests never overwrite each other's change with a stale copy. A file that fails to
+ * read fails the call and is never written.
  */
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
@@ -21,18 +23,14 @@ import {
   checkApiKeyFields
 } from '../../shared/api-keys/api-key-validation'
 import { apiKeyLocalDay, apiKeyUsesToday } from '../../shared/api-keys/api-key-use-limits'
-import {
-  browserPasswordProtectionFailure,
-  type BrowserPasswordStoreFailure
-} from '../browser-passwords/browser-password-vault-file'
 import { getBrowserPasswordVaultProfileDirectory } from '../browser-passwords/browser-password-vault-directory'
+import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
-  apiKeysUnavailable,
-  readApiKeyVault,
+  apiKeyFailureMessage,
+  apiKeyVaultFile,
   sealApiKeyValue,
   unsealApiKeyValue,
-  writeApiKeyVault,
-  type ApiKeyVaultState
+  type ApiKeyVaultFile
 } from './api-key-vault-file'
 import { withoutAskAccess } from './api-key-reach'
 
@@ -64,22 +62,18 @@ export class ApiKeyStore {
     private readonly newId: () => string = randomUUID
   ) {}
 
-  status(): ApiKeysStatus {
-    const failure = browserPasswordProtectionFailure()
-    if (failure) {
-      return { available: false, reason: failureMessage(failure) }
-    }
-    const read = readApiKeyVault(this.filePath())
-    return read.ok ? { available: true } : { available: false, reason: failureMessage(read) }
+  async status(): Promise<ApiKeysStatus> {
+    const read = await this.inOrder((file) => file.read())
+    return read.ok ? { available: true } : { available: false, reason: apiKeyFailureMessage(read) }
   }
 
-  list(): ApiKeyStoreResult<ApiKeyEntry[]> {
-    const read = this.read()
+  async list(): Promise<ApiKeyStoreResult<ApiKeyEntry[]>> {
+    const read = await this.inOrder((file) => file.read())
     return read.ok ? { ok: true, value: read.value.entries } : read
   }
 
-  byName(name: string): ApiKeyStoreResult<ApiKeyEntry> {
-    const list = this.list()
+  async byName(name: string): Promise<ApiKeyStoreResult<ApiKeyEntry>> {
+    const list = await this.list()
     if (!list.ok) {
       return list
     }
@@ -88,13 +82,13 @@ export class ApiKeyStore {
   }
 
   /** The plain value, for main to use now. Never cached. */
-  value(id: string): ApiKeyStoreResult<string> {
-    const read = this.read()
+  async value(id: string): Promise<ApiKeyStoreResult<string>> {
+    const read = await this.inOrder((file) => file.read())
     return read.ok ? unsealApiKeyValue('api-key', id, read.value.values[id]) : read
   }
 
-  note(id: string): ApiKeyStoreResult<string> {
-    const read = this.read()
+  async note(id: string): Promise<ApiKeyStoreResult<string>> {
+    const read = await this.inOrder((file) => file.read())
     if (!read.ok) {
       return read
     }
@@ -104,8 +98,12 @@ export class ApiKeyStore {
       : unsealApiKeyValue('api-key-note', id, sealed)
   }
 
-  add(input: ApiKeyAddInput): ApiKeySaveResult {
-    const read = this.read()
+  add(input: ApiKeyAddInput): Promise<ApiKeySaveResult> {
+    return this.inOrder((file) => this.addIn(file, input))
+  }
+
+  private async addIn(file: ApiKeyVaultFile, input: ApiKeyAddInput): Promise<ApiKeySaveResult> {
+    const read = await file.read()
     if (!read.ok) {
       return read
     }
@@ -144,7 +142,7 @@ export class ApiKeyStore {
     if (!noteSet.ok) {
       return noteSet
     }
-    const written = this.write({
+    const written = await file.write({
       entries: [...read.value.entries, entry],
       values: { ...read.value.values, [id]: sealed.value },
       notes
@@ -152,8 +150,15 @@ export class ApiKeyStore {
     return written.ok ? { ok: true, entry } : written
   }
 
-  update(input: ApiKeyUpdateInput): ApiKeySaveResult {
-    const read = this.read()
+  update(input: ApiKeyUpdateInput): Promise<ApiKeySaveResult> {
+    return this.inOrder((file) => this.updateIn(file, input))
+  }
+
+  private async updateIn(
+    file: ApiKeyVaultFile,
+    input: ApiKeyUpdateInput
+  ): Promise<ApiKeySaveResult> {
+    const read = await file.read()
     if (!read.ok) {
       return read
     }
@@ -198,7 +203,7 @@ export class ApiKeyStore {
       lastUsedAt: current.lastUsedAt,
       usage: current.usage
     }
-    const written = this.write({
+    const written = await file.write({
       entries: read.value.entries.map((candidate) =>
         candidate.id === current.id ? entry : candidate
       ),
@@ -208,45 +213,57 @@ export class ApiKeyStore {
     return written.ok ? { ok: true, entry } : written
   }
 
-  delete(id: string): ApiKeyStoreResult<true> {
-    const read = this.read()
-    if (!read.ok) {
-      return read
-    }
-    if (!read.value.entries.some((entry) => entry.id === id)) {
-      return { ok: false, reason: 'not-found' }
-    }
-    const { [id]: _value, ...values } = read.value.values
-    const { [id]: _note, ...notes } = read.value.notes
-    return this.write({
-      entries: read.value.entries.filter((entry) => entry.id !== id),
-      values,
-      notes
+  delete(id: string): Promise<ApiKeyStoreResult<true>> {
+    return this.inOrder(async (file) => {
+      const read = await file.read()
+      if (!read.ok) {
+        return read
+      }
+      if (!read.value.entries.some((entry) => entry.id === id)) {
+        return { ok: false, reason: 'not-found' }
+      }
+      const { [id]: _value, ...values } = read.value.values
+      const { [id]: _note, ...notes } = read.value.notes
+      return file.write({
+        entries: read.value.entries.filter((entry) => entry.id !== id),
+        values,
+        notes
+      })
     })
   }
 
   /** Records a use; a failed write is only a stale "last used". */
-  touch(id: string): void {
-    const read = this.read()
-    if (!read.ok || !read.value.entries.some((entry) => entry.id === id)) {
-      return
-    }
-    const at = this.now()
-    this.write({
-      ...read.value,
-      entries: read.value.entries.map((entry) =>
-        entry.id === id ? { ...entry, lastUsedAt: at } : entry
-      )
+  touch(id: string): Promise<void> {
+    return this.inOrder(async (file) => {
+      const read = await file.read()
+      if (!read.ok || !read.value.entries.some((entry) => entry.id === id)) {
+        return
+      }
+      const at = this.now()
+      await file.write({
+        ...read.value,
+        entries: read.value.entries.map((entry) =>
+          entry.id === id ? { ...entry, lastUsedAt: at } : entry
+        )
+      })
     })
   }
 
   /**
-   * Counts one use on the user's local day and stamps lastUsedAt, in one synchronous read and write,
-   * so two calls in flight can't both take the last use under the limit. With a `limit`, a day already
-   * at it counts nothing and says so.
+   * Counts one use on the user's local day and stamps lastUsedAt, in one read and write that no other
+   * call on this file runs between, so two calls in flight can't both take the last use under the
+   * limit. With a `limit`, a day already at it counts nothing and says so.
    */
-  countUse(id: string, limit: number | null): ApiKeyUseCount {
-    const read = this.read()
+  countUse(id: string, limit: number | null): Promise<ApiKeyUseCount> {
+    return this.inOrder((file) => this.countUseIn(file, id, limit))
+  }
+
+  private async countUseIn(
+    file: ApiKeyVaultFile,
+    id: string,
+    limit: number | null
+  ): Promise<ApiKeyUseCount> {
+    const read = await file.read()
     if (!read.ok) {
       return read
     }
@@ -260,7 +277,7 @@ export class ApiKeyStore {
       return { ok: false, reason: 'over-limit', count: used }
     }
     const usage = { day: apiKeyLocalDay(at), count: used + 1 }
-    const written = this.write({
+    const written = await file.write({
       ...read.value,
       entries: read.value.entries.map((entry) =>
         entry.id === id ? { ...entry, lastUsedAt: at, usage } : entry
@@ -269,18 +286,11 @@ export class ApiKeyStore {
     return written.ok ? { ok: true, count: usage.count } : written
   }
 
-  private read(): ApiKeyStoreResult<ApiKeyVaultState> {
-    const failure = browserPasswordProtectionFailure()
-    return failure ? apiKeysUnavailable(failureMessage(failure)) : readApiKeyVault(this.filePath())
+  /** Runs `run` alone on the file: calls queue in the order they came, failed ones included. */
+  private inOrder<T>(run: (file: ApiKeyVaultFile) => Promise<T>): Promise<T> {
+    const filePath = this.filePath()
+    return inCredentialFileOrder(filePath, () => run(apiKeyVaultFile(filePath)))
   }
-
-  private write(state: ApiKeyVaultState): ApiKeyStoreResult<true> {
-    return writeApiKeyVault(this.filePath(), state)
-  }
-}
-
-function failureMessage(result: ApiKeyStoreFailure | BrowserPasswordStoreFailure): string {
-  return 'message' in result ? result.message : 'Saved API keys could not be read.'
 }
 
 function setNote(

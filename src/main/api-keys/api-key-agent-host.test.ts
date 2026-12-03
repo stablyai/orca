@@ -12,10 +12,10 @@ describe('loadApiKeyAgentDeps', () => {
   it('returns what the Electron app installed', async () => {
     const deps: ApiKeyAgentDeps = {
       store: {
-        list: () => ({ ok: true, value: [] }),
-        value: () => ({ ok: false, reason: 'not-found' }),
-        touch: () => undefined,
-        countUse: () => ({ ok: false, reason: 'not-found' })
+        list: async () => ({ ok: true, value: [] }),
+        value: async () => ({ ok: false, reason: 'not-found' }),
+        touch: async () => undefined,
+        countUse: async () => ({ ok: false, reason: 'not-found' })
       },
       audit: { append: async () => undefined },
       decide: async () => ({ allowed: false, reason: 'declined' }),

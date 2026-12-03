@@ -118,9 +118,9 @@ describe('API key use limits', () => {
       () => `id-${++ids}`
     )
 
-  function setup(input: Partial<ApiKeyAddInput> = {}) {
+  async function setup(input: Partial<ApiKeyAddInput> = {}) {
     const store = openStore()
-    const added = store.add({ ...base, ...input })
+    const added = await store.add({ ...base, ...input })
     if (!added.ok) {
       throw new Error(`add failed: ${JSON.stringify(added)}`)
     }
@@ -140,8 +140,8 @@ describe('API key use limits', () => {
       allowLoopbackHttp: false,
       rememberSecret: () => undefined
     }
-    const usage = () => {
-      const list = openStore().list()
+    const usage = async () => {
+      const list = await openStore().list()
       return list.ok ? list.value[0].usage : 'unreadable'
     }
     return { deps, decide, fetch, audit, answers, usage }
@@ -149,7 +149,7 @@ describe('API key use limits', () => {
 
   describe('allowed methods', () => {
     it('refuses a method the key does not allow before anyone is asked, and counts nothing', async () => {
-      const { deps, decide, fetch, audit, usage } = setup({ agentAccess: { mode: 'ask' } })
+      const { deps, decide, fetch, audit, usage } = await setup({ agentAccess: { mode: 'ask' } })
       const result = await callApiWithKey(deps, terminalAgent, { ...get(), method: 'DELETE' })
       expect(result).toMatchObject({ status: 'method_not_allowed' })
       expect(result.status !== 'ok' && result.detail).toContain('GET, HEAD, POST')
@@ -162,11 +162,11 @@ describe('API key use limits', () => {
           result: 'method_not_allowed'
         })
       ])
-      expect(usage()).toBeNull()
+      expect(await usage()).toBeNull()
     })
 
     it('sends a method once the key allows it', async () => {
-      const { deps, fetch } = setup({ allowedMethods: ['GET', 'DELETE'] })
+      const { deps, fetch } = await setup({ allowedMethods: ['GET', 'DELETE'] })
       expect(await callApiWithKey(deps, bot1, { ...get(), method: 'DELETE' })).toMatchObject({
         status: 'ok'
       })
@@ -176,7 +176,7 @@ describe('API key use limits', () => {
 
   describe('the approval dialog', () => {
     it('shows the path with query values left out, and records host and method only', async () => {
-      const { deps, decide, audit } = setup({ agentAccess: { mode: 'ask' } })
+      const { deps, decide, audit } = await setup({ agentAccess: { mode: 'ask' } })
       await callApiWithKey(
         deps,
         terminalAgent,
@@ -195,7 +195,7 @@ describe('API key use limits', () => {
 
   describe('daily limit', () => {
     it('lets the listed bot through up to the limit, then asks before each further use that day', async () => {
-      const { deps, decide, fetch, audit, usage } = setup()
+      const { deps, decide, fetch, audit, usage } = await setup()
       for (let i = 0; i < 2; i++) {
         expect(await callApiWithKey(deps, bot1, get())).toMatchObject({ status: 'ok' })
       }
@@ -216,11 +216,11 @@ describe('API key use limits', () => {
         'touch-id'
       ])
       // The uses the person allowed count too.
-      expect(usage()).toEqual({ day: '2026-12-03', count: 4 })
+      expect(await usage()).toEqual({ day: '2026-12-03', count: 4 })
     })
 
     it('refuses past the limit with the reason when the person declines or cannot be asked', async () => {
-      const { deps, fetch, answers } = setup({ dailyLimit: 1 })
+      const { deps, fetch, answers } = await setup({ dailyLimit: 1 })
       await callApiWithKey(deps, bot1, get())
       answers.push(
         { allowed: false, reason: 'declined' },
@@ -239,41 +239,41 @@ describe('API key use limits', () => {
     })
 
     it('starts over on a new local day', async () => {
-      const { deps, decide, usage } = setup({ dailyLimit: 1 })
+      const { deps, decide, usage } = await setup({ dailyLimit: 1 })
       await callApiWithKey(deps, bot1, get())
-      expect(usage()).toEqual({ day: '2026-12-03', count: 1 })
+      expect(await usage()).toEqual({ day: '2026-12-03', count: 1 })
       now = new Date(2026, 11, 4, 0, 1).getTime()
       expect(await callApiWithKey(deps, bot1, get())).toMatchObject({ status: 'ok' })
       expect(decide).not.toHaveBeenCalled()
-      expect(usage()).toEqual({ day: '2026-12-04', count: 1 })
+      expect(await usage()).toEqual({ day: '2026-12-04', count: 1 })
     })
 
     it('never refuses and ask asks, whatever the count', async () => {
-      const never = setup({ agentAccess: { mode: 'never' }, dailyLimit: null })
+      const never = await setup({ agentAccess: { mode: 'never' }, dailyLimit: null })
       expect(await callApiWithKey(never.deps, bot1, get())).toMatchObject({ status: 'denied' })
       expect(never.decide).not.toHaveBeenCalled()
-      expect(never.usage()).toBeNull()
+      expect(await never.usage()).toBeNull()
       removeTreeSync(dir)
       dir = mkdtempSync(join(tmpdir(), 'orca-api-key-limits-test-'))
       filePath = join(dir, 'api-keys.json')
-      const ask = setup({ agentAccess: { mode: 'ask' } })
+      const ask = await setup({ agentAccess: { mode: 'ask' } })
       await callApiWithKey(ask.deps, bot1, get())
       expect(ask.decide).toHaveBeenCalledTimes(1)
       // A use a person approved still counts toward the day.
-      expect(ask.usage()).toEqual({ day: '2026-12-03', count: 1 })
+      expect(await ask.usage()).toEqual({ day: '2026-12-03', count: 1 })
     })
 
     it('has no limit when set to null', async () => {
-      const { deps, decide, usage } = setup({ dailyLimit: null })
+      const { deps, decide, usage } = await setup({ dailyLimit: null })
       for (let i = 0; i < 5; i++) {
         await callApiWithKey(deps, bot1, get())
       }
       expect(decide).not.toHaveBeenCalled()
-      expect(usage()).toEqual({ day: '2026-12-03', count: 5 })
+      expect(await usage()).toEqual({ day: '2026-12-03', count: 5 })
     })
 
     it("counts a program's requests one by one, not its grant, and refuses past the limit unasked", async () => {
-      const { deps, decide, fetch, usage } = setup({ dailyLimit: 2 })
+      const { deps, decide, fetch, usage } = await setup({ dailyLimit: 2 })
       const gateway = new ApiKeyGateway(async () => deps)
       try {
         const run = await apiKeyEnvForRun(deps, gateway, bot1, {
@@ -281,14 +281,14 @@ describe('API key use limits', () => {
           command: ['node']
         })
         const bot = await apiKeyEnvForBotLaunch(deps, gateway, { botId: 'bot-1', sessionId: 's1' })
-        expect(usage()).toBeNull()
+        expect(await usage()).toBeNull()
         const base = run.status === 'ok' ? run.env.KALODATA_KEY_BASE_URL : ''
         expect(await viaGateway(`${base}/v1/credits`)).toEqual([200, undefined])
         expect(await viaGateway(`${bot.KALODATA_KEY_BASE_URL}/v1/credits`)).toEqual([
           200,
           undefined
         ])
-        expect(usage()).toEqual({ day: '2026-12-03', count: 2 })
+        expect(await usage()).toEqual({ day: '2026-12-03', count: 2 })
         expect(await viaGateway(`${base}/v1/credits`)).toEqual([429, 'daily_limit_reached'])
         expect(await viaGateway(`${bot.KALODATA_KEY_BASE_URL}/v1`)).toEqual([
           429,
@@ -299,18 +299,18 @@ describe('API key use limits', () => {
         // `orca http --key` still asks the person past the limit.
         expect(await callApiWithKey(deps, bot1, get())).toMatchObject({ status: 'ok' })
         expect(decide).toHaveBeenCalledTimes(1)
-        expect(usage()).toEqual({ day: '2026-12-03', count: 3 })
+        expect(await usage()).toEqual({ day: '2026-12-03', count: 3 })
       } finally {
         gateway.close()
       }
     })
 
     it("keeps today's count across a reload, and shows it to agents", async () => {
-      const { deps } = setup({ dailyLimit: 5 })
+      const { deps } = await setup({ dailyLimit: 5 })
       await callApiWithKey(deps, bot1, get())
       await callApiWithKey(deps, bot1, get())
       const reopened = openStore()
-      const listed = listApiKeysForAgent({ store: reopened, now: () => now }, bot1)
+      const listed = await listApiKeysForAgent({ store: reopened, now: () => now }, bot1)
       expect(listed.status === 'ok' && listed.keys[0]).toMatchObject({
         allowedMethods: ['GET', 'HEAD', 'POST'],
         dailyLimit: 5,
@@ -345,7 +345,7 @@ describe('API key use limits', () => {
         })
       )
       const store = openStore()
-      const list = store.list()
+      const list = await store.list()
       expect(list.ok && list.value[0]).toMatchObject({
         allowedMethods: ['GET', 'HEAD', 'POST'],
         dailyLimit: 100,
@@ -353,7 +353,7 @@ describe('API key use limits', () => {
         lastUsedAt: 5
       })
       const { id: _id, createdAt: _c, updatedAt: _u, lastUsedAt: _l, ...fields } = entry
-      const saved = store.update({
+      const saved = await store.update({
         ...fields,
         attach: { kind: 'header', header: 'X-Api-Key' },
         id: 'old-1',
@@ -361,12 +361,12 @@ describe('API key use limits', () => {
         dailyLimit: null
       })
       expect(saved.ok && saved.entry).toMatchObject({ allowedMethods: ['GET'], dailyLimit: null })
-      const reread = openStore().list()
+      const reread = await openStore().list()
       expect(reread.ok && reread.value[0]).toMatchObject({
         allowedMethods: ['GET'],
         dailyLimit: null
       })
-      expect(openStore().value('old-1')).toEqual({ ok: true, value: VALUE })
+      expect(await openStore().value('old-1')).toEqual({ ok: true, value: VALUE })
     })
   })
 })

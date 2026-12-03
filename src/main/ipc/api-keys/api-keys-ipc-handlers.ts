@@ -150,7 +150,7 @@ export function registerApiKeysIpcHandlers(ipc: IpcHandleRegistrar = ipcMain): v
           message: 'Fill in every field.'
         }
       }
-      const list = apiKeyStore().list()
+      const list = await apiKeyStore().list()
       if (!list.ok) {
         return list
       }
@@ -182,8 +182,8 @@ export function registerApiKeysIpcHandlers(ipc: IpcHandleRegistrar = ipcMain): v
   handle<ApiKeyDeleteResult>(
     ipc,
     'apiKeys:delete',
-    (raw) => {
-      const deleted = apiKeyStore().delete(text(raw.id))
+    async (raw) => {
+      const deleted = await apiKeyStore().delete(text(raw.id))
       return deleted.ok
         ? { ok: true }
         : {
@@ -205,8 +205,8 @@ export function registerApiKeysIpcHandlers(ipc: IpcHandleRegistrar = ipcMain): v
       if (!(await confirmBrowserPasswordOwner('show an API key'))) {
         return { ok: false, reason: 'auth-failed' }
       }
-      const value = apiKeyStore().value(id)
-      const note = apiKeyStore().note(id)
+      const value = await apiKeyStore().value(id)
+      const note = await apiKeyStore().note(id)
       if (!value.ok) {
         return {
           ok: false,
@@ -231,7 +231,7 @@ export function registerApiKeysIpcHandlers(ipc: IpcHandleRegistrar = ipcMain): v
       if (!(await confirmBrowserPasswordOwner('copy an API key'))) {
         return { ok: false, reason: 'auth-failed' }
       }
-      const value = apiKeyStore().value(id)
+      const value = await apiKeyStore().value(id)
       if (!value.ok) {
         return {
           ok: false,

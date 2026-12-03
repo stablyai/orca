@@ -3,8 +3,9 @@
  * on its own, bound to its kind and entry id, so a ciphertext copied under another entry won't open.
  * A missing file is an empty list; any other read or unseal failure fails closed and the file is
  * never rewritten. Sealing goes through the host's SecretStore, like the browser password vault.
+ * Reads and writes wait off the main thread; ApiKeyStore runs them one at a time per file.
  */
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { readBrowserPasswordAgentAccess } from '../../shared/browser/passwords/browser-password-agent-access'
 import type {
   ApiKeyAttach,
@@ -20,7 +21,11 @@ import {
   readApiKeyMethods
 } from '../../shared/api-keys/api-key-use-limits'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
-import { writeSecureFile } from '../../shared/secure-storage/secure-file'
+import {
+  browserPasswordProtectionFailure,
+  type BrowserPasswordStoreFailure
+} from '../browser-passwords/browser-password-vault-file'
+import { writeCredentialEnvelope } from '../credentials/credential-file-io'
 
 const FORMAT = 'orca-api-keys-v1'
 
@@ -193,10 +198,12 @@ function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
-export function readApiKeyVault(filePath: string): ApiKeyStoreResult<ApiKeyVaultState> {
+export async function readApiKeyVault(
+  filePath: string
+): Promise<ApiKeyStoreResult<ApiKeyVaultState>> {
   let text: string
   try {
-    text = readFileSync(filePath, 'utf8')
+    text = await readFile(filePath, 'utf8')
   } catch (error) {
     return isMissingFileError(error)
       ? { ok: true, value: EMPTY_API_KEY_VAULT }
@@ -211,10 +218,10 @@ export function readApiKeyVault(filePath: string): ApiKeyStoreResult<ApiKeyVault
   }
 }
 
-export function writeApiKeyVault(
+export async function writeApiKeyVault(
   filePath: string,
   state: ApiKeyVaultState
-): ApiKeyStoreResult<true> {
+): Promise<ApiKeyStoreResult<true>> {
   try {
     const index = getSecretStore()
       .encryptString(JSON.stringify({ entries: state.entries }))
@@ -226,9 +233,32 @@ export function writeApiKeyVault(
       values: state.values,
       notes: state.notes
     }
-    writeSecureFile(filePath, JSON.stringify(persisted))
+    await writeCredentialEnvelope(filePath, JSON.stringify(persisted))
     return { ok: true, value: true }
   } catch (error) {
     return apiKeysUnavailable(`Could not save API keys: ${String(error)}`)
+  }
+}
+
+export function apiKeyFailureMessage(
+  result: ApiKeyStoreFailure | BrowserPasswordStoreFailure
+): string {
+  return 'message' in result ? result.message : 'Saved API keys could not be read.'
+}
+
+/** The file as one queued call sees it; ApiKeyStore hands one out only inside its queue. */
+export type ApiKeyVaultFile = {
+  read: () => Promise<ApiKeyStoreResult<ApiKeyVaultState>>
+  write: (state: ApiKeyVaultState) => Promise<ApiKeyStoreResult<true>>
+}
+
+/** With the OS protection the vault needs missing, every read fails closed before the file is opened. */
+export function apiKeyVaultFile(filePath: string): ApiKeyVaultFile {
+  return {
+    read: async () => {
+      const failure = browserPasswordProtectionFailure()
+      return failure ? apiKeysUnavailable(apiKeyFailureMessage(failure)) : readApiKeyVault(filePath)
+    },
+    write: (state) => writeApiKeyVault(filePath, state)
   }
 }

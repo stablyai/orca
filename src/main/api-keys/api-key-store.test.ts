@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -66,17 +66,17 @@ describe('ApiKeyStore', () => {
     removeTreeSync(dir)
   })
 
-  it('keeps the value and the note sealed on disk, and reads them back', () => {
-    const added = newStore().add(input)
+  it('keeps the value and the note sealed on disk, and reads them back', async () => {
+    const added = await newStore().add(input)
     expect(added.ok).toBe(true)
     const onDisk = readFileSync(filePath, 'utf8')
     expect(onDisk).not.toContain(KEY)
     expect(onDisk).not.toContain('billing account')
     const id = added.ok ? added.entry.id : ''
     const reopened = newStore()
-    expect(reopened.value(id)).toEqual({ ok: true, value: KEY })
-    expect(reopened.note(id)).toEqual({ ok: true, value: 'billing account 7' })
-    const listed = reopened.list()
+    expect(await reopened.value(id)).toEqual({ ok: true, value: KEY })
+    expect(await reopened.note(id)).toEqual({ ok: true, value: 'billing account 7' })
+    const listed = await reopened.list()
     expect(listed.ok && listed.value[0]).toEqual({
       id,
       name: 'WEATHER_KEY',
@@ -93,19 +93,52 @@ describe('ApiKeyStore', () => {
     })
   })
 
-  it('refuses a second key with the same name, and keeps the value when an edit leaves it out', () => {
+  it('refuses a second key with the same name, and keeps the value when an edit leaves it out', async () => {
     const store = newStore()
-    const added = store.add(input)
-    expect(store.add({ ...input, value: 'another-value-123' })).toMatchObject({
+    const added = await store.add(input)
+    expect(await store.add({ ...input, value: 'another-value-123' })).toMatchObject({
       ok: false,
       reason: 'duplicate'
     })
     const id = added.ok ? added.entry.id : ''
     const { value: _value, note: _note, ...fields } = input
-    expect(store.update({ ...fields, id, service: 'OWM' }).ok).toBe(true)
-    expect(store.value(id)).toEqual({ ok: true, value: KEY })
-    expect(store.delete(id)).toEqual({ ok: true, value: true })
-    expect(store.value(id).ok).toBe(false)
+    expect((await store.update({ ...fields, id, service: 'OWM' })).ok).toBe(true)
+    expect(await store.value(id)).toEqual({ ok: true, value: KEY })
+    expect(await store.delete(id)).toEqual({ ok: true, value: true })
+    expect((await store.value(id)).ok).toBe(false)
+  })
+
+  it('counts uses in flight together one at a time, so none goes past the limit', async () => {
+    const added = await newStore().add(input)
+    const id = added.ok ? added.entry.id : ''
+    // Two stores on one file, as two windows or two requests would have.
+    const [first, second] = [newStore(), newStore()]
+    const counts = await Promise.all(
+      Array.from({ length: 8 }, (_, at) => (at % 2 ? first : second).countUse(id, 5))
+    )
+    expect(counts.filter((count) => count.ok).map((count) => count.ok && count.count)).toEqual([
+      1, 2, 3, 4, 5
+    ])
+    expect(counts.filter((count) => !count.ok)).toEqual(
+      Array(3).fill({ ok: false, reason: 'over-limit', count: 5 })
+    )
+    const listed = await newStore().list()
+    expect(listed.ok && listed.value[0].usage).toMatchObject({ count: 5 })
+  })
+
+  it('fails closed on a file it cannot read, and never writes over it', async () => {
+    await newStore().add(input)
+    const broken = readFileSync(filePath, 'utf8').replace('"index":"', '"index":"x')
+    writeFileSync(filePath, broken)
+    const store = newStore()
+    expect(await store.list()).toMatchObject({ ok: false, reason: 'unavailable' })
+    expect(await store.countUse('id-1', null)).toMatchObject({ ok: false, reason: 'unavailable' })
+    expect(await store.add({ ...input, name: 'OTHER_KEY' })).toMatchObject({
+      ok: false,
+      reason: 'unavailable'
+    })
+    expect(await store.delete('id-1')).toMatchObject({ ok: false, reason: 'unavailable' })
+    expect(readFileSync(filePath, 'utf8')).toBe(broken)
   })
 })
 

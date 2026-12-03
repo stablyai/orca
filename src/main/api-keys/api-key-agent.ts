@@ -70,14 +70,14 @@ export function apiKeyAgentView(entry: ApiKeyEntry, now: number): ApiKeyAgentVie
 
 const isHidden = (entry: ApiKeyEntry): boolean => entry.agentAccess?.mode === 'never'
 
-export function listApiKeysForAgent(
+export async function listApiKeysForAgent(
   deps: Pick<ApiKeyAgentDeps, 'store' | 'now'>,
   caller: Pick<ApiKeyAgentCaller, 'pairedDeviceId'>
-): ApiKeyListResult {
+): Promise<ApiKeyListResult> {
   if (caller.pairedDeviceId !== undefined) {
     return { status: 'denied', detail: API_KEY_PAIRED_DETAIL }
   }
-  const list = deps.store.list()
+  const list = await deps.store.list()
   if (!list.ok) {
     return { status: 'failed', detail: 'Orca could not read its API keys.' }
   }
@@ -89,11 +89,13 @@ export function listApiKeysForAgent(
   }
 }
 
-export function findApiKey(
+export async function findApiKey(
   deps: Pick<ApiKeyAgentDeps, 'store'>,
   name: string
-): { ok: true; entry: ApiKeyEntry } | { ok: false; status: 'no_key' | 'failed'; detail: string } {
-  const list = deps.store.list()
+): Promise<
+  { ok: true; entry: ApiKeyEntry } | { ok: false; status: 'no_key' | 'failed'; detail: string }
+> {
+  const list = await deps.store.list()
   if (!list.ok) {
     return {
       ok: false,
@@ -184,7 +186,7 @@ export async function sendWithApiKey(
     await record(entry, approved.approval, approved.status)
     return { status: approved.status, detail: `${approved.detail} Nothing was sent.` }
   }
-  const value = deps.store.value(entry.id)
+  const value = await deps.store.value(entry.id)
   if (!value.ok) {
     await record(entry, approved.approval, 'no_key')
     return {
@@ -223,7 +225,7 @@ export async function callApiWithKey(
     return { status: 'denied', detail: API_KEY_PAIRED_DETAIL }
   }
   const { key, ...request } = input
-  const found = findApiKey(deps, key)
+  const found = await findApiKey(deps, key)
   if (!found.ok) {
     await auditKeyHttp(deps, audited, { ...request, keyName: key })(null, 'none', found.status)
     return { status: found.status, detail: found.detail }

@@ -29,12 +29,12 @@ export type ApiKeyGatewayRequest = {
 }
 
 /** Counts one request under the grant, before anything is sent, or refuses it past the limit. */
-export function countGrantRequest(
+export async function countGrantRequest(
   deps: Pick<ApiKeyAgentDeps, 'store'>,
   entry: ApiKeyEntry,
   approval: ApiKeyGrant['approval']
-): ApiKeyApproval {
-  const counted = deps.store.countUse(entry.id, entry.dailyLimit)
+): Promise<ApiKeyApproval> {
+  const counted = await deps.store.countUse(entry.id, entry.dailyLimit)
   if (counted.ok) {
     return { allowed: true, approval }
   }
@@ -88,7 +88,7 @@ export async function sendThroughGrant(
     })
     return { status, detail }
   }
-  const list = deps.store.list()
+  const list = await deps.store.list()
   if (!list.ok) {
     return refuse(null, 'failed', 'Orca could not read its API keys.')
   }
@@ -119,7 +119,7 @@ export async function sendThroughGrant(
       ...(request.body.length > 0 ? { body: request.body.toString('base64') } : {})
     },
     {
-      approve: async () => countGrantRequest(deps, entry, approval),
+      approve: () => countGrantRequest(deps, entry, approval),
       grant: { launch: grant.launch, ...(grant.program ? { program: grant.program } : {}) }
     }
   )

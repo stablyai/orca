@@ -10,9 +10,9 @@ const http = (key: string) => ({
 })
 
 describe('listApiKeysForAgent', () => {
-  it('lists names, hosts and how each is attached, hides never keys, and holds no value', () => {
+  it('lists names, hosts and how each is attached, hides never keys, and holds no value', async () => {
     const { deps } = setup()
-    const result = listApiKeysForAgent(deps, terminalAgent)
+    const result = await listApiKeysForAgent(deps, terminalAgent)
     expect(result.status === 'ok' && result.keys.map((key) => key.name)).toEqual([
       'ASK',
       'ALLOW',
@@ -35,8 +35,10 @@ describe('listApiKeysForAgent', () => {
     }
   })
 
-  it('refuses a paired device', () => {
-    expect(listApiKeysForAgent(setup().deps, { pairedDeviceId: 'phone' }).status).toBe('denied')
+  it('refuses a paired device', async () => {
+    expect((await listApiKeysForAgent(setup().deps, { pairedDeviceId: 'phone' })).status).toBe(
+      'denied'
+    )
   })
 })
 

@@ -47,7 +47,7 @@ export async function approveApiKeyUse(
   }
   let overLimit: string | null = null
   if (access === 'allow') {
-    const counted = deps.store.countUse(entry.id, entry.dailyLimit)
+    const counted = await deps.store.countUse(entry.id, entry.dailyLimit)
     if (counted.ok) {
       return { allowed: true, approval: 'allow-rule' }
     }
@@ -60,7 +60,7 @@ export async function approveApiKeyUse(
   const approved = await askPerson(deps, caller, what, overLimit)
   if (approved.allowed) {
     // A request the person allowed counts too, with no limit: today's count stays true.
-    deps.store.countUse(entry.id, null)
+    await deps.store.countUse(entry.id, null)
   }
   return approved
 }
