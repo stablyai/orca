@@ -7,7 +7,11 @@ import { dispatchDelivery } from '../connector-cloud/connector-deliveries'
 import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
 import { replyEventsOf } from '../connector-cloud/connector-reply-outbox'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
-import { ConnectorAccountTransport } from '../connector-cloud/connector-transport'
+import {
+  ConnectorAccountTransport,
+  type ConnectorToken
+} from '../connector-cloud/connector-transport'
+import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { ConnectorTransport } from '../connector-cloud/connector-machine'
 import { postConnectorReply, type ConnectorReplyBody } from '../connector-cloud/connector-replies'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
@@ -471,10 +475,10 @@ describe('directed human Slack requests', () => {
       let posts = 0
       const transport = new ConnectorAccountTransport(
         'https://connector.test',
-        async () =>
+        async (): Promise<ConnectorResult<ConnectorToken>> =>
           // After the reply's 401, the renewal's mint fails once before the retry is refused.
           action === 'renewal-refused' && ++mints === 2
-            ? { ok: false as const, status: 500, error: null }
+            ? { ok: false, status: 500, error: null, retryAfterMs: null }
             : { ok: true, value: { connectorToken: 'fixture', expiresAt: 4_102_444_800_000 } },
         async () => {
           if (action === 'renewal-refused') {
