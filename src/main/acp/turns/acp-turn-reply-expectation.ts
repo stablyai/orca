@@ -1,19 +1,23 @@
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { readAutomationRunMessage } from '../../../shared/automations/automation-run-message'
+import { isConversationReport } from '../../external-conversations/external-conversation-turn-opener'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { PromptRequest } from '../generated/acp-protocol.generated'
 import type { AcpTurnSend } from './acp-turn-dispatch-contract'
 
-/** Status mail, and a recurring automation's scheduled run, may end with no chat reply (NO_REPLY).
- *  A person's message, a question, a handoff, a Task, anything answering a connector thread, a wait,
- *  a reminder, Run now and an event's run keep the agent's reply check. */
+/** Whether the turn's final message is delivered to someone as an answer, as Orca's own note
+ *  says: a connector thread's ask (`isConversationReport`), another bot's answer to pass on, a
+ *  person's message, a Task, a wait or reminder, Run now or an event's run. Agent and item mail
+ *  otherwise stay in Orca, answered by reply or item comment, and a recurring scheduled run that
+ *  found nothing ends with NO_REPLY by the bot preamble's rule. */
 function expectsReply(body: AgentJournalMessageItem): boolean {
-  if (body.from?.senders.some((sender) => sender.toConversation)) {
+  if (isConversationReport(body)) {
     return true
   }
-  if (orchestrationMailNotice(body.from)?.replyExpected === false) {
-    return false
+  const notice = orchestrationMailNotice(body.from)
+  if (notice) {
+    return notice.replyExpected !== false
   }
   const run =
     body.origin === 'automation-run' ? readAutomationRunMessage(body.automationRun) : undefined

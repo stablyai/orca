@@ -1,39 +1,28 @@
-// Whether a chat must answer mail in its final message: normal-priority status notices ask nothing,
-// every other kind may. An owner's item comment rides item mail as status but is a person's question.
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+// Whether a chat's final message for mail reaches anyone. Agent and item mail are answered by reply
+// or item comment, so the final message stays in Orca; only another bot's answer the reader must
+// pass on carries it further. Mail answering a connector thread's ask is judged by its turn.
 import type { MailSourceMessage } from './structured-mail-sender-evidence'
 
-function carriesItemComment(payload: string | null): boolean {
-  let parsed: unknown
+/** An answer the reply path marked as passed on, or that names no place (a paired computer's or an
+ *  older build's answer), which keeps the reply check. */
+function passesAnswerOn(message: MailSourceMessage): boolean {
+  let payload: unknown
   try {
-    parsed = payload ? JSON.parse(payload) : null
+    payload = message.payload ? JSON.parse(message.payload) : null
   } catch {
-    // Unreadable item mail keeps the reply check rather than risk hiding a question.
-    return true
+    return false
   }
-  const items =
-    parsed && typeof parsed === 'object' && 'botItems' in parsed ? parsed.botItems : null
   return (
-    !Array.isArray(items) ||
-    items.some(
-      (item: unknown) =>
-        !item || typeof item !== 'object' || !('kind' in item) || item.kind === 'commented'
-    )
+    typeof payload === 'object' &&
+    payload !== null &&
+    'botAnswer' in payload &&
+    !('answerStaysInOrca' in payload && payload.answerStaysInOrca === true)
   )
 }
 
-function needsNoReply(message: MailSourceMessage): boolean {
-  return (
-    message.type === 'status' &&
-    // A row read without its priority keeps the reply check.
-    message.priority === 'normal' &&
-    (message.from_handle !== BOT_ITEM_MAIL_SENDER || !carriesItemComment(message.payload))
-  )
-}
-
-/** The notice field for mail whose every message is a status notice; empty otherwise. */
+/** The notice field for mail none of whose messages is an answer to pass on; empty otherwise. */
 export function structuredMailReplyExpectation(batch: readonly MailSourceMessage[]): {
   replyExpected?: false
 } {
-  return batch.length > 0 && batch.every(needsNoReply) ? { replyExpected: false } : {}
+  return batch.length > 0 && !batch.some(passesAnswerOn) ? { replyExpected: false } : {}
 }
