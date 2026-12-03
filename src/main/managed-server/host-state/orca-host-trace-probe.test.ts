@@ -38,6 +38,7 @@ it.skipIf(process.platform === 'win32')(
       '.config/orca',
       '.config/Orca',
       '.config/orca-dev',
+      '.config/orca-dev-wt',
       '.local/share/orca',
       'Library/Application Support/Orca'
     ]) {
@@ -82,15 +83,20 @@ it('treats every answer but the exact clean one as not new', () => {
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   'answers unknown, never clean, when it cannot look inside a folder',
   () => {
-    const locked = (home: string): void => {
-      mkdirSync(join(home, '.config', 'orca'), { recursive: true })
-      chmodSync(join(home, '.config'), 0o000)
-    }
-    try {
-      expect(probe(locked)).toBe(false)
-    } finally {
-      for (const home of homes) {
-        chmodSync(join(home, '.config'), 0o700)
+    // The second and third lock a grandparent, which hides the Orca folder's own parent too.
+    for (const [lockedFolder, orcaFolder] of [
+      ['.config', '.config/orca'],
+      ['.local', '.local/share/Orca'],
+      ['Library', 'Library/Application Support/Orca']
+    ]) {
+      const lock = (home: string): void => {
+        mkdirSync(join(home, orcaFolder), { recursive: true })
+        chmodSync(join(home, lockedFolder), 0o000)
+      }
+      try {
+        expect(probe(lock)).toBe(false)
+      } finally {
+        chmodSync(join(homes.at(-1) ?? '', lockedFolder), 0o700)
       }
     }
     expect(probe(() => {}, { XDG_DATA_HOME: '/nonexistent/orca-host-trace' })).toBe(false)

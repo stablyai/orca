@@ -14,7 +14,7 @@ const ABSENT = 'orca-trace:absent'
  * A folder that exists is a trace, even when empty.
  */
 export function orcaHostTraceProbeCommand(): string {
-  const names = ['orca', 'Orca', 'orca-dev']
+  const names = ['orca', 'Orca', 'orca-dev', 'orca-dev-wt']
   const parents = ['.config', '.local/share', 'Library/Application Support']
   const fixed = [
     '.orca',
@@ -25,7 +25,8 @@ export function orcaHostTraceProbeCommand(): string {
   const unknown = '{ echo orca-trace:unknown; exit 0; }'
   return [
     `h=\${HOME:-}; [ -n "$h" ] && [ -d "$h" ] && [ -x "$h" ] && [ -r "$h" ] || ${unknown};`,
-    `for p in ${parents.map((parent) => `"$h/${parent}"`).join(' ')}; do`,
+    // Outermost first: a locked ~/.local hides ~/.local/share from every later test.
+    `for p in ${['.local', 'Library', ...parents].map((parent) => `"$h/${parent}"`).join(' ')}; do`,
     `if [ -e "$p" ] && ! [ -x "$p" ]; then ${unknown}; fi; done;`,
     // A hand-started server keeps its data under the data home, a desktop under the config home.
     'for x in "${XDG_CONFIG_HOME:-}" "${XDG_DATA_HOME:-}"; do [ -z "$x" ] && continue;',
