@@ -72,3 +72,19 @@ export function structuredAgentSessionDeliveryNotices(args: {
   }
   return notices
 }
+
+/** Drops "Sending…" from rows whose message the provider confirmed, so they read as delivered. */
+export function withoutStructuredAgentSessionReceivedSends(
+  notices: ReadonlyMap<string, NativeChatDeliveryNotice>,
+  received: ReadonlySet<string>
+): ReadonlyMap<string, NativeChatDeliveryNotice> {
+  let delivered: Map<string, NativeChatDeliveryNotice> | null = null
+  for (const clientMessageId of received) {
+    const id = agentJournalSubmissionKey(clientMessageId)
+    if (notices.get(id)?.sending) {
+      delivered ??= new Map(notices)
+      delivered.delete(id)
+    }
+  }
+  return delivered ?? notices
+}
