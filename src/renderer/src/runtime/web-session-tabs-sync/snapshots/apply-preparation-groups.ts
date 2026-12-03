@@ -150,8 +150,9 @@ export function prepareWebSessionTabsSnapshotGroups(
       adoptedTabs,
       placementMoves,
       rekeyedTabIds,
-      intentTabId:
-        (honorSnapshotActiveFocus ? (intentUnifiedTabId ?? null) : null) ?? crossGroupFocusTabId,
+      intentTabId: honorSnapshotActiveFocus
+        ? (intentUnifiedTabId ?? crossGroupFocusTabId)
+        : crossGroupFocusTabId,
       reservedEmptyGroupFallbackTabId: reservedEmptyPreviewFallbackTabId,
       currentActiveGroupId: state.activeGroupIdByWorktree[worktreeId] ?? null,
       currentLayout: state.layoutByWorktree[worktreeId] ?? null,
