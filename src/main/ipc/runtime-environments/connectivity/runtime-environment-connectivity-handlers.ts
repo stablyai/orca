@@ -15,6 +15,7 @@ import {
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { connectThroughOwningService } from './runtime-environment-host-service-ops'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { createHostCatalogRecorder } from '../../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../catalog/runtime-environment-preference'
 import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../pairing/runtime-environment-pairing-verification'
@@ -183,10 +184,7 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
   )
 }
 
-type RecordRuntimeEnvironmentAnswer = (
-  environment: Awaited<ReturnType<typeof resolveEnvironment>>,
-  method: string
-) => ((response?: RuntimeRpcResponse<unknown>) => void) | undefined
+type RecordRuntimeEnvironmentAnswer = ReturnType<typeof createHostCatalogRecorder>
 
 function registerPassiveCallHandler(
   getUserDataPath: () => string,

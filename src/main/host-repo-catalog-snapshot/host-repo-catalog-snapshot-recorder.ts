@@ -25,7 +25,7 @@ type SavedEnvironment = {
 }
 
 export function createHostCatalogRecorder(store: HostRepoCatalogSnapshotStore) {
-  const latest = new Map<string, symbol>()
+  const inFlight = new Map<string, { started: number; finished: number; saved: number }>()
   return (environment: SavedEnvironment, method: string) => {
     if (
       !isUserManagedRuntimeEnvironment(environment) ||
@@ -34,15 +34,19 @@ export function createHostCatalogRecorder(store: HostRepoCatalogSnapshotStore) {
       return
     }
     const key = JSON.stringify([environment.id, method])
-    const request = Symbol()
-    latest.set(key, request)
+    const batch = inFlight.get(key) ?? { started: 0, finished: 0, saved: 0 }
+    inFlight.set(key, batch)
+    const request = ++batch.started
     return (response?: RuntimeRpcResponse<unknown>) => {
-      if (latest.get(key) !== request) {
-        return
+      if (++batch.finished === batch.started) {
+        inFlight.delete(key)
       }
-      latest.delete(key)
-      if (response) {
-        recordHostRepoCatalogAnswer(store, environment, method, response)
+      if (
+        response?.ok &&
+        request > batch.saved &&
+        recordHostRepoCatalogAnswer(store, environment, method, response.result)
+      ) {
+        batch.saved = request
       }
     }
   }
@@ -51,29 +55,29 @@ export function createHostCatalogRecorder(store: HostRepoCatalogSnapshotStore) {
 function recordHostRepoCatalogAnswer(
   store: HostRepoCatalogSnapshotStore,
   environment: SavedEnvironment,
-  method: string,
-  response: RuntimeRpcResponse<unknown>
-): void {
-  if (!response.ok) {
-    return
-  }
+  method: 'repo.list' | 'projectGroup.list',
+  result: unknown
+): boolean {
   if (method === 'repo.list') {
-    const snapshot = hostRepoCatalogSnapshotFromRepoList(response.result)
-    if (snapshot) {
-      const previous = store.getHostRepoCatalogSnapshots()[environment.id]
-      // WSL also lists ungrouped projects while the distro is stopped.
-      const repos = isWslHostRuntimeEnvironment(environment)
-        ? snapshot.repos
-        : snapshot.repos.filter((repo) => repo.projectGroupId)
-      store.setHostRepoCatalogSnapshot(environment.id, { ...previous, repos })
+    const snapshot = hostRepoCatalogSnapshotFromRepoList(result)
+    if (!snapshot) {
+      return false
     }
-  } else if (method === 'projectGroup.list') {
-    const groups = hostCatalogGroupsFromList(response.result)
-    if (groups) {
-      const previous = store.getHostRepoCatalogSnapshots()[environment.id]
-      store.setHostRepoCatalogSnapshot(environment.id, { repos: previous?.repos ?? [], groups })
+    const previous = store.getHostRepoCatalogSnapshots()[environment.id]
+    // WSL also lists ungrouped projects while the distro is stopped.
+    const repos = isWslHostRuntimeEnvironment(environment)
+      ? snapshot.repos
+      : snapshot.repos.filter((repo) => repo.projectGroupId)
+    store.setHostRepoCatalogSnapshot(environment.id, { ...previous, repos })
+  } else {
+    const groups = hostCatalogGroupsFromList(result)
+    if (!groups) {
+      return false
     }
+    const previous = store.getHostRepoCatalogSnapshots()[environment.id]
+    store.setHostRepoCatalogSnapshot(environment.id, { repos: previous?.repos ?? [], groups })
   }
+  return true
 }
 
 /** Saved snapshots of hosts still saved; a host removed outside Settings must not list again. */

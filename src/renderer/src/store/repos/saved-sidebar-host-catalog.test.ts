@@ -53,7 +53,7 @@ const group: ProjectGroup = {
   isCollapsed: false,
   color: null
 }
-function repo(id: string, projectGroupOrder: number): Repo {
+function repo(id: string, projectGroupOrder?: number): Repo {
   return {
     id,
     path: `/work/${id}`,
@@ -66,6 +66,7 @@ function repo(id: string, projectGroupOrder: number): Repo {
 }
 const cold = {
   repos: [],
+  manualRepoOrder: [],
   projectGroups: [],
   removedRuntimeEnvironmentIds: new Set<string>(),
   savedSidebarHostCatalogs: {}
@@ -92,6 +93,78 @@ function headers(catalog: ReturnType<typeof selectSidebarHostCatalog>, host?: `r
     host ? { ...view, workspaceHostScope: host, visibleWorkspaceHostIds: [host] } : view
   ).rows.flatMap((row) => (row.type === 'header' ? [[row.label, row.projectGroupDepth]] : []))
 }
+
+it.each(['older first', 'newer first'] as const)(
+  'keeps the older successful catalog when the newer call fails (%s)',
+  (completionOrder) => {
+    const disk = catalogStore()
+    const begin = createHostCatalogRecorder(disk)
+    const older = begin(server, 'repo.list')
+    const newer = begin(server, 'repo.list')
+    const success = answer({ repos: [repo('A')] })
+    if (completionOrder === 'older first') {
+      older?.(success)
+      newer?.({ id: 'catalog', ok: false, error: { code: 'offline', message: 'Host offline' } })
+    } else {
+      newer?.()
+      older?.(success)
+    }
+    expect(listHostRepoCatalogSnapshots(disk, [server]).linux?.repos.map((row) => row.id)).toEqual([
+      'A'
+    ])
+  }
+)
+
+it('keeps the newest valid group list when a later answer is malformed', () => {
+  const disk = catalogStore()
+  const begin = createHostCatalogRecorder(disk)
+  const older = begin(server, 'projectGroup.list')
+  const newer = begin(server, 'projectGroup.list')
+  begin(server, 'projectGroup.list')?.(answer({ groups: [{}] }))
+  newer?.(answer({ groups: [] }))
+  older?.(answer({ groups: [group] }))
+  expect(listHostRepoCatalogSnapshots(disk, [server]).linux?.groups).toEqual([])
+})
+
+it('restores the manual order of group members without a project group order', () => {
+  const snapshots = {
+    linux: { repos: [repo('A'), repo('B')], groups: [group], sidebarOnly: true as const }
+  }
+  const state = {
+    ...cold,
+    manualRepoOrder: [{ hostId: 'runtime:linux' as const, repoId: 'B' }],
+    savedSidebarHostCatalogs: seedSidebarHostCatalogs(cold, snapshots)
+  }
+  expect(headers(selectSidebarHostCatalog(state))).toEqual([
+    ['Remote projects', 0],
+    ['B', 1],
+    ['A', 1]
+  ])
+})
+
+it('ranks live projects first and keeps a saved twin from replacing the live row', () => {
+  const snapshots = {
+    linux: {
+      repos: [{ ...repo('A'), displayName: 'Saved A' }, repo('C')],
+      sidebarOnly: true as const
+    }
+  }
+  const state = {
+    ...cold,
+    repos: [repo('B'), { ...repo('A'), displayName: 'Live A' }],
+    savedSidebarHostCatalogs: seedSidebarHostCatalogs(cold, snapshots)
+  }
+  const catalog = selectSidebarHostCatalog(state)
+  expect(headers(catalog)).toEqual([
+    ['B', 0],
+    ['Live A', 0],
+    ['C', 0]
+  ])
+  expect(headers(catalog, 'runtime:linux')).toEqual([
+    ['Saved A', 0],
+    ['C', 0]
+  ])
+})
 
 it('recovers the grouped sidebar on a cold offline start and retires each catalog only on a live answer', () => {
   const disk = catalogStore()

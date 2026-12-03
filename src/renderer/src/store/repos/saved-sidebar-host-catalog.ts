@@ -7,6 +7,7 @@ import type { HostRepoCatalogSnapshot } from '../../../../shared/execution-host/
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { GroupHeaderRow } from '../../../../shared/sidebar-list/row-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import type { AppState } from '../types'
 import { getRepoRowIdentity } from './repo-host-identity'
@@ -83,7 +84,11 @@ export function retireSavedSidebarHostCatalog(
 
 type SidebarCatalogState = Pick<
   AppState,
-  'repos' | 'projectGroups' | 'savedSidebarHostCatalogs' | 'removedRuntimeEnvironmentIds'
+  | 'repos'
+  | 'manualRepoOrder'
+  | 'projectGroups'
+  | 'savedSidebarHostCatalogs'
+  | 'removedRuntimeEnvironmentIds'
 >
 const EMPTY_GROUPS: readonly ProjectGroup[] = []
 let previous: SidebarCatalogState | undefined
@@ -94,6 +99,7 @@ export function selectSidebarHostCatalog(state: SidebarCatalogState): typeof pro
   if (
     previous &&
     previous.repos === state.repos &&
+    previous.manualRepoOrder === state.manualRepoOrder &&
     previous.projectGroups === state.projectGroups &&
     previous.savedSidebarHostCatalogs === state.savedSidebarHostCatalogs &&
     previous.removedRuntimeEnvironmentIds === state.removedRuntimeEnvironmentIds
@@ -128,14 +134,34 @@ export function selectSidebarHostCatalog(state: SidebarCatalogState): typeof pro
   }
   previous = {
     repos: state.repos,
+    manualRepoOrder: state.manualRepoOrder,
     projectGroups: state.projectGroups,
     savedSidebarHostCatalogs: state.savedSidebarHostCatalogs,
     removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds
   }
-  // The sidebar's bare-ID lookups retain the last row: prefer a live twin over a saved one.
   projection = {
-    repos: savedRepos.length ? [...savedRepos, ...state.repos] : state.repos,
+    repos: savedRepos.length
+      ? mergeSidebarRepos(state.repos, applyManualRepoOrder(savedRepos, state.manualRepoOrder))
+      : state.repos,
     projectGroups: savedGroups.length ? [...savedGroups, ...groups] : groups
   }
   return projection
+}
+
+function mergeSidebarRepos(live: readonly Repo[], saved: readonly Repo[]): readonly Repo[] {
+  if (!live.length) {
+    return saved
+  }
+  const savedById = Map.groupBy(saved, (repo) => repo.id)
+  const merged: Repo[] = []
+  for (const repo of live) {
+    // A project's first row sets its rank and its last supplies metadata.
+    const twins = savedById.get(repo.id)
+    if (twins) {
+      merged.push(...twins)
+      savedById.delete(repo.id)
+    }
+    merged.push(repo)
+  }
+  return merged.concat(saved.filter((repo) => savedById.has(repo.id)))
 }

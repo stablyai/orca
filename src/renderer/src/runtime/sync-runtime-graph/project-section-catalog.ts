@@ -22,6 +22,7 @@ export function getProjectSectionCatalogFromState(
   state: Pick<
     AppState,
     | 'repos'
+    | 'manualRepoOrder'
     | 'projects'
     | 'projectHostSetups'
     | 'projectOrderBy'
