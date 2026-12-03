@@ -356,10 +356,10 @@ export function BotItemPriorityMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          variant="ghost"
+          variant={priority ? 'ghost' : 'ghost-muted'}
           size="xs"
           data-bot-item-priority-trigger=""
-          className={cn('shrink-0', !priority && 'text-muted-foreground')}
+          className="shrink-0"
           disabled={disabled || pending}
           aria-label={t('bots.items.priority.value', 'Priority: {{priority}}', {
             priority: botItemPriorityName(priority, t)

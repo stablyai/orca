@@ -38,7 +38,8 @@ export function botItemPriorityName(
       return t('bots.items.priority.medium', 'Medium')
     case 'low':
       return t('bots.items.priority.low', 'Low')
-    default:
+    case null:
+    case undefined:
       return t('bots.items.priority.none', 'No priority')
   }
 }

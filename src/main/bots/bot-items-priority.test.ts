@@ -160,7 +160,7 @@ describe('bot items priority', () => {
       (method) => method.name === 'bots.items.owner.priority'
     )!
     const changed = vi.fn()
-    const context = {
+    const rawContext = {
       runtime: {
         bots: { assertEnabled: () => {} },
         botItems: {
@@ -176,8 +176,9 @@ describe('bot items priority', () => {
           changed
         }
       }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only bots.assertEnabled and botItems.store/changed.
-    } as unknown as RpcContext
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only bots.assertEnabled and botItems.store/changed.
+    const context = rawContext as unknown as RpcContext
 
     try {
       const a = store.add(
@@ -237,7 +238,7 @@ describe('bot items priority', () => {
     const readEventsBefore = vi.fn(async (uid: string, beforeId: number, limit: number) =>
       store.eventsBefore(uid, beforeId, limit).map(eventViewOf)
     )
-    const olderContext = {
+    const rawOlderContext = {
       clientKind: 'mobile' as const,
       clientCapabilities: [],
       runtime: {
@@ -252,8 +253,9 @@ describe('bot items priority', () => {
           eventsBefore: readEventsBefore
         }
       }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: show handler reads only these fields.
-    } as unknown as RpcContext
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: show handler reads only these fields.
+    const olderContext = rawOlderContext as unknown as RpcContext
 
     try {
       const added = store.add(

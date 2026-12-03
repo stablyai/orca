@@ -31353,7 +31353,10 @@
         "waitExpired": "Wait {{name}} expired without waking",
         "waitCancelled": "Wait {{name}} was cancelled",
         "openChat": "Open chat",
-        "onPr": "on PR #{{number}}"
+        "onPr": "on PR #{{number}}",
+        "clearedPriority": "cleared priority",
+        "setPriority": "set priority to",
+        "changedPriority": "changed priority to"
       },
       "cancel": {
         "confirmMany": "Cancel {{count}}",
@@ -31432,7 +31435,9 @@
         "description": "description",
         "doneMeans": "Done means",
         "doneMeansLower": "done means",
-        "title": "title"
+        "title": "title",
+        "priorityLower": "priority",
+        "priority": "Priority"
       },
       "filter": {
         "clearAll": "Clear filters",
@@ -31565,7 +31570,15 @@
         "keep": "Cancel",
         "confirm": "Set Waiting"
       },
-      "chatDeletedFallback": "Original chat was deleted. Opens Home Chat."
+      "chatDeletedFallback": "Original chat was deleted. Opens Home Chat.",
+      "priority": {
+        "urgent": "Urgent",
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low",
+        "none": "No priority",
+        "value": "Priority: {{priority}}"
+      }
     },
     "search": {
       "open": "Search bots",

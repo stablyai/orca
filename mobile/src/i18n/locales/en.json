@@ -6652,7 +6652,8 @@
         "status": "Status",
         "chat": "Chat",
         "doneMeans": "Done means",
-        "snoozed": "Snoozed"
+        "snoozed": "Snoozed",
+        "priorityLower": "priority"
       },
       "activity": {
         "changed": "changed {{field}}",
