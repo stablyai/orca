@@ -1744,19 +1744,33 @@ fn resolve_windows_shell_command_args(
     // Typed in by PtySession::spawn; user shell args are dropped as for any startup command. `/d` keeps
     // AutoRun out as the `/d /c` path does, and `/k` hides the banner.
     if command.is_some_and(|c| is_typed_cmd_startup_command(&chosen, c)) {
-        return (chosen, vec!["/d".into(), "/k".into(), "rem".into()]);
+        return (chosen, vec!["/d".into(), "/k".into(), CMD_UTF8_SETUP.into()]);
     }
+    let is_cmd = matches!(final_base.as_str(), "cmd.exe" | "cmd");
+    let is_powershell = matches!(
+        final_base.as_str(),
+        "powershell.exe" | "powershell" | "pwsh.exe" | "pwsh"
+    );
+    let posix_utf8 = posix_shell_takes_console_utf8_setup(&chosen);
     if let Some(cmd) = command.filter(|c| !c.is_empty()) {
-        let args = if matches!(
-            final_base.as_str(),
-            "powershell.exe" | "powershell" | "pwsh.exe" | "pwsh"
-        ) {
-            vec!["-NoLogo".into(), "-Command".into(), cmd.to_string()]
+        let args = if is_powershell {
+            vec![
+                "-NoLogo".into(),
+                "-Command".into(),
+                format!("{POWERSHELL_UTF8_SETUP}; {cmd}"),
+            ]
         } else if matches!(
             final_base.as_str(),
             "bash.exe" | "bash" | "sh.exe" | "sh" | "zsh.exe" | "zsh"
         ) {
-            vec!["-c".into(), cmd.to_string()]
+            let cmd = if posix_utf8 {
+                format!("{POSIX_UTF8_SETUP}; {cmd}")
+            } else {
+                cmd.to_string()
+            };
+            vec!["-c".into(), cmd]
+        } else if is_cmd {
+            vec!["/d".into(), "/c".into(), format!("{CMD_UTF8_SETUP} & {cmd}")]
         } else {
             vec!["/d".into(), "/c".into(), cmd.to_string()]
         };
@@ -1765,16 +1779,35 @@ fn resolve_windows_shell_command_args(
 
     let args = match extra_args {
         Some(extra) if !extra.is_empty() => extra.to_vec(),
-        _ if matches!(
-            final_base.as_str(),
-            "powershell.exe" | "powershell" | "pwsh.exe" | "pwsh"
-        ) =>
-        {
-            vec!["-NoLogo".into()]
-        }
+        _ if is_powershell => vec![
+            "-NoLogo".into(),
+            "-NoExit".into(),
+            "-Command".into(),
+            POWERSHELL_UTF8_SETUP.into(),
+        ],
+        _ if is_cmd => vec!["/k".into(), CMD_UTF8_SETUP.into()],
+        _ if posix_utf8 => vec!["-c".into(), format!("{POSIX_UTF8_SETUP}; exec \"$BASH\" -i")],
         _ => Vec::new(),
     };
     (chosen, args)
+}
+
+// Windows consoles start in the OEM code page; Node's launch plan switches every pane to UTF-8 so
+// programs that write UTF-8 bytes (not WriteConsoleW) render. See shell-args.ts and the OSC 133 bootstrap.
+const CMD_UTF8_SETUP: &str = "chcp 65001 > nul";
+const POSIX_UTF8_SETUP: &str = "chcp.com 65001 >/dev/null 2>&1";
+const POWERSHELL_UTF8_SETUP: &str =
+    "try { [Console]::OutputEncoding = [Console]::InputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new() } catch {}";
+
+/// Git Bash and other MSYS bash builds run `chcp.com` against the pane's console; WSL's System32
+/// `bash.exe` and bare names resolved through PATH are left as they are.
+fn posix_shell_takes_console_utf8_setup(shell: &str) -> bool {
+    let lower = shell.to_ascii_lowercase().replace('/', "\\");
+    shell_base_name(shell) == "bash.exe"
+        && lower.contains('\\')
+        && !["system32", "sysnative", "syswow64"]
+            .iter()
+            .any(|dir| lower.contains(&format!("\\{dir}\\")))
 }
 
 /// Args for inbox PowerShell standing in for a missing or failed pwsh: Orca's own startup args, without the user's custom shell
@@ -2040,7 +2073,8 @@ mod tests {
             &|| None,
         );
         assert_eq!(primary, user_args);
-        assert_eq!(powershell_fallback_args(None), vec!["-NoLogo"]);
+        let interactive_ps = vec!["-NoLogo", "-NoExit", "-Command", super::POWERSHELL_UTF8_SETUP];
+        assert_eq!(powershell_fallback_args(None), interactive_ps);
         // Discovery finding no pwsh drops the configured args too; a found pwsh keeps them.
         let resolve = |found: Option<&str>| {
             let found = found.map(str::to_string);
@@ -2054,11 +2088,16 @@ mod tests {
                 &|| found.clone(),
             )
         };
-        assert_eq!(resolve(None), ("powershell.exe".to_string(), vec!["-NoLogo".to_string()]));
+        assert_eq!(resolve(None).0, "powershell.exe");
+        assert_eq!(resolve(None).1, interactive_ps);
         assert_eq!(resolve(Some(pwsh)), (pwsh.to_string(), user_args.clone()));
         assert_eq!(
             powershell_fallback_args(Some("claude")),
-            vec!["-NoLogo", "-Command", "claude"]
+            vec![
+                "-NoLogo".to_string(),
+                "-Command".into(),
+                format!("{}; claude", super::POWERSHELL_UTF8_SETUP)
+            ]
         );
     }
 
@@ -2079,13 +2118,14 @@ mod tests {
         let quoted = r#"claude "--" "two words""#;
         let (shell, args) = resolve(Some(quoted));
         assert_eq!(shell, "cmd.exe");
-        assert_eq!(args, vec!["/d", "/k", "rem"]);
+        assert_eq!(args, vec!["/d", "/k", super::CMD_UTF8_SETUP]);
         assert!(is_typed_cmd_startup_command("cmd.exe", quoted));
         assert!(!is_typed_cmd_startup_command("cmd.exe", "echo two words"));
         assert!(!is_typed_cmd_startup_command("powershell.exe", quoted));
         for multi_line in ["claude \"a\nb\"", "claude \"a\"\r\n", "claude \"a\rdel x\""] {
             assert!(!is_typed_cmd_startup_command("cmd.exe", multi_line));
-            assert_eq!(resolve(Some(multi_line)).1, vec!["/d", "/c", multi_line]);
+            let line = format!("{} & {multi_line}", super::CMD_UTF8_SETUP);
+            assert_eq!(resolve(Some(multi_line)).1, vec!["/d", "/c", line.as_str()]);
         }
         for control in ["claude \"a\tb\"", "claude \"a\u{7f}\""] {
             assert!(!is_typed_cmd_startup_command("cmd.exe", control));
@@ -2109,7 +2149,8 @@ mod tests {
             &|| Some(r"C:\Program Files\PowerShell\7\pwsh.exe".to_string()),
         );
         assert_eq!(sh, r"C:\Program Files\PowerShell\7\pwsh.exe");
-        assert_eq!(args, vec!["-NoLogo", "-Command", "echo hi"]);
+        let line = format!("{}; echo hi", super::POWERSHELL_UTF8_SETUP);
+        assert_eq!(args, vec!["-NoLogo", "-Command", line.as_str()]);
 
         let (sh, args) = resolve_windows_shell_command_args(
             r"C:\Program Files\Git\bin\bash.exe",
@@ -2121,7 +2162,7 @@ mod tests {
             &|| None,
         );
         assert_eq!(sh, r"C:\Program Files\Git\bin\bash.exe");
-        assert_eq!(args, vec!["-c", "echo hi"]);
+        assert_eq!(args, vec!["-c", "chcp.com 65001 >/dev/null 2>&1; echo hi"]);
 
         let (sh, args) = resolve_windows_shell_command_args(
             "cmd.exe",
@@ -2133,7 +2174,19 @@ mod tests {
             &|| None,
         );
         assert_eq!(sh, "cmd.exe");
-        assert_eq!(args, vec!["/d", "/c", "echo hi"]);
+        assert_eq!(args, vec!["/d", "/c", "chcp 65001 > nul & echo hi"]);
+
+        let interactive = |shell: &str| {
+            resolve_windows_shell_command_args(shell, None, None, None, None, None, &|| None).1
+        };
+        assert_eq!(interactive("cmd.exe"), vec!["/k", "chcp 65001 > nul"]);
+        assert_eq!(
+            interactive(r"C:\Program Files\Git\bin\bash.exe"),
+            vec!["-c", "chcp.com 65001 >/dev/null 2>&1; exec \"$BASH\" -i"]
+        );
+        // WSL's launcher and PATH-resolved names are not Git Bash.
+        assert!(interactive(r"C:\Windows\System32\bash.exe").is_empty());
+        assert!(interactive("bash.exe").is_empty());
 
         let (sh, args) = resolve_windows_shell_command_args(
             "powershell.exe",
