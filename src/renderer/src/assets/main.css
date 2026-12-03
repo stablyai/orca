@@ -1858,6 +1858,10 @@ html.native-shell .app-layout {
   user-select: none;
 }
 
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+}
+
 /* Rail pages: titlebar and rail form one tray, so the page card's own border is the only seam and its rounded
    corner meets plain tray. */
 [data-rail-page-active] .titlebar {
@@ -2021,6 +2025,16 @@ html.native-shell .app-layout {
 /* The 40px side strip already offsets the panel; reserve only the remaining control width, clamped at zero. */
 .right-sidebar-header-side-inset {
   padding-right: max(0px, calc(var(--window-controls-width, 0px) - 40px));
+}
+
+/* Workspace windows place their slim header above the workbench and right sidebar, clearing fixed window controls there. */
+[data-workspace-window] .right-sidebar-header-inset,
+[data-workspace-window] .right-sidebar-header-side-inset {
+  padding-right: 0;
+}
+
+[data-workspace-window] .side-activity-bar-windows-inset {
+  padding-top: 0;
 }
 
 .sidebar-toggle {

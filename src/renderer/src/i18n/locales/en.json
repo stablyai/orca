@@ -32252,5 +32252,22 @@
     "removal": {
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
     }
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "Move back",
+      "moveBackToMain": "Move back to main window",
+      "moveBackToProject": "Move back to project window",
+      "moreActions": "Window actions",
+      "showMainWindow": "Show Main Window"
+    },
+    "ownership": {
+      "workspaceFallback": "Workspace",
+      "movedBackTitle": "{{name}} moved back",
+      "movedBackDescription": "Its agents and terminals kept running.",
+      "reopenAction": "Reopen",
+      "showAction": "Show",
+      "moveFailedTitle": "Could not move workspace to window"
+    }
   }
 }

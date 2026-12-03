@@ -18,7 +18,8 @@ import {
 import {
   EMPTY_PROJECT_MEMBERSHIP_ROOTS,
   desiredOwners,
-  diffWorkspaceOwners
+  diffWorkspaceOwners,
+  parentWindowKeyOfClaim
 } from '../../../shared/window-ownership/window-owner-resolution'
 import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
@@ -154,19 +155,26 @@ export async function runReleaseWindowClaims(params: {
   readonly quiesceTimeoutMs: number
 }): Promise<void> {
   const { state, ports, windowKey, item, quiesceTimeoutMs } = params
-  if (!state.claimsByWindow.has(windowKey)) {
+  const claims = state.claimsByWindow.get(windowKey)
+  if (!claims || claims.length === 0) {
     return
   }
   const preview = releaseWindowClaims(state.currentWindowClaims(), windowKey, item)
   if (preview.affectedWindowKeys.length === 0) {
     return
   }
+  const closesWindow = preview.windowsToClose.includes(windowKey)
+  const closedItem = closesWindow ? cloneWindowClaim(claims[0]) : undefined
+  if (closesWindow && !state.frozenForQuit) {
+    state.rememberClosedWindow(claims, ports.windows.getBounds(windowKey))
+  }
   await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaims(current, windowKey, item),
     reason: 'release',
-    quiesceTimeoutMs
+    quiesceTimeoutMs,
+    ...(closedItem ? { closedItem, closingFromWindowKey: windowKey } : {})
   })
 }
 
@@ -183,6 +191,7 @@ export async function runWindowClosedTransfer(params: {
   if (state.frozenForQuit || !claims || claims.length === 0) {
     return
   }
+  const closedItem = cloneWindowClaim(claims[0])
   state.rememberClosedWindow(
     claims,
     skipQuiesce ? bounds : (bounds ?? ports.windows.getBounds(windowKey))
@@ -194,7 +203,9 @@ export async function runWindowClosedTransfer(params: {
     reason: 'window-closed',
     quiesceTimeoutMs,
     ...(skipQuiesce ? { skipQuiesceForWindows: new Set([windowKey]) } : {}),
-    skipCloseWindows: true
+    skipCloseWindows: true,
+    closedItem,
+    closingFromWindowKey: windowKey
   })
 }
 
@@ -248,4 +259,33 @@ export async function runMembershipReconcile(params: {
     reason: 'reparent',
     quiesceTimeoutMs
   })
+}
+
+export function resolveParentWindowKeyOfWindow(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  windowKey: string
+): string {
+  const primary = state.claimsByWindow.get(windowKey)?.[0]
+  if (!primary) {
+    return MAIN_WINDOW_KEY
+  }
+  const windows = state.currentWindowClaims()
+  const roots = state.computeRootsForClaims(ports, windows)
+  return parentWindowKeyOfClaim(primary, windows, roots, windowKey) ?? MAIN_WINDOW_KEY
+}
+
+export function syncWindowPtyHoldersToState(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  windowKey: string
+): void {
+  for (const [ws, ptyIds] of state.ptysByWorkspace) {
+    if ((state.applied.get(ws) ?? MAIN_WINDOW_KEY) !== windowKey) {
+      continue
+    }
+    for (const ptyId of ptyIds) {
+      ports.ptys.bindPtyToWindow(ptyId, windowKey)
+    }
+  }
 }

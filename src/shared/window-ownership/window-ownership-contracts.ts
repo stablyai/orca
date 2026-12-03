@@ -12,6 +12,7 @@ export type ClaimTarget = { readonly windowKey: string } | 'new-window'
 export type ClaimOptions = {
   readonly cause: ClaimCause
   readonly select?: boolean
+  readonly bounds?: WindowBoundsRect | null
 }
 
 export type ClaimRefusalCode =
@@ -27,6 +28,10 @@ export type ClaimRefusalCode =
 export type ClaimResult =
   | { readonly ok: true; readonly windowKey: string }
   | { readonly ok: false; readonly code: ClaimRefusalCode; readonly message?: string }
+
+export type ReopenLastClosedWindowResult =
+  | ClaimResult
+  | { readonly ok: false; readonly code: 'none' }
 
 export type TransferReason =
   | 'claim'
@@ -51,6 +56,7 @@ export type OwnershipMovedNotice = {
   readonly fromWindowKey: string
   readonly toWindowKey: string
   readonly reason: TransferReason
+  readonly closedItem?: WindowClaim
 }
 
 export type OwnershipMoveFailedNotice = {

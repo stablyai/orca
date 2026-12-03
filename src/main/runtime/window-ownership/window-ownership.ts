@@ -16,21 +16,24 @@ import type {
   ClaimResult,
   ClaimTarget,
   ClosedWindowRecord,
+  ReopenLastClosedWindowResult,
   WindowBoundsRect,
   WindowOwnershipListResult
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { PersistedRestoreSource, WindowOwnershipPorts } from './window-ownership-ports'
 import {
   reconcileNewProjectWorkspacesSync,
+  resolveParentWindowKeyOfWindow,
   runFinishRestore,
   runItemGoneMutation,
   runMembershipReconcile,
   runReleaseWindowClaims,
-  runWindowClosedTransfer
+  runWindowClosedTransfer,
+  syncWindowPtyHoldersToState
 } from './window-ownership-lifecycle'
 import { runBeginRestore } from './window-ownership-restore'
 import { EMPTY_VIEW, WindowOwnershipState } from './window-ownership-state'
-import { executeWindowClaim } from './window-ownership-transfer'
+import { executeReopenLastClosedWindow, executeWindowClaim } from './window-ownership-transfer'
 import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
 
 export const TARGET_READY_TIMEOUT_MS = 10_000
@@ -135,6 +138,21 @@ export class WindowOwnershipService {
     return record
   }
 
+  /** Reopen the last closed secondary window with its saved claim and bounds. */
+  reopenLastClosedWindow(): Promise<ReopenLastClosedWindowResult> {
+    return executeReopenLastClosedWindow({
+      state: this.state,
+      ports: this.ports,
+      targetReadyTimeoutMs: this.targetReadyTimeoutMs,
+      quiesceTimeoutMs: this.quiesceTimeoutMs
+    })
+  }
+
+  /** Resolve the window that will receive `windowKey`'s primary item if released. */
+  parentWindowKeyOfWindow(windowKey: string): string {
+    return resolveParentWindowKeyOfWindow(this.state, this.ports, windowKey)
+  }
+
   bindPty(ptyId: string, ws: WorkspaceIdentity): void {
     this.state.bindPty(this.ports, ptyId, ws)
   }
@@ -153,14 +171,7 @@ export class WindowOwnershipService {
 
   /** Rebind every bound PTY belonging to `windowKey` once that window opens (F9). */
   syncWindowPtyHolders(windowKey: string): void {
-    for (const [ws, ptyIds] of this.state.ptysByWorkspace) {
-      if (this.ownerOf(ws) !== windowKey) {
-        continue
-      }
-      for (const ptyId of ptyIds) {
-        this.ports.ptys.bindPtyToWindow(ptyId, windowKey)
-      }
-    }
+    syncWindowPtyHoldersToState(this.state, this.ports, windowKey)
   }
 
   beginRestore(loadRecordsPromise: PersistedRestoreSource): Promise<PrunedRestoreClaimsResult> {

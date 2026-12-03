@@ -12,6 +12,7 @@ import type {
   ClaimOptions,
   ClaimResult,
   ClaimTarget,
+  ReopenLastClosedWindowResult,
   TransferReason
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import {
@@ -85,7 +86,8 @@ export async function executeWindowClaim(params: {
         ports.windows.openWindow({
           kind: claim.kind,
           windowKey: targetWindowKey,
-          primaryClaim: claim
+          primaryClaim: claim,
+          ...(opts.bounds ? { bounds: opts.bounds } : {})
         })
       )
       if (!opened) {
@@ -179,6 +181,8 @@ export async function executeClaimMutationReconcile(params: {
   readonly quiesceTimeoutMs: number
   readonly skipQuiesceForWindows?: ReadonlySet<string>
   readonly skipCloseWindows?: boolean
+  readonly closedItem?: WindowClaim
+  readonly closingFromWindowKey?: string
 }): Promise<void> {
   const { state, ports, mutate, quiesceTimeoutMs } = params
   const previewMutation = mutate(state.currentWindowClaims())
@@ -201,7 +205,9 @@ export async function executeClaimMutationReconcile(params: {
       mutate,
       heldInputByPty,
       reason: params.reason,
-      skipCloseWindows: params.skipCloseWindows
+      skipCloseWindows: params.skipCloseWindows,
+      closedItem: params.closedItem,
+      closingFromWindowKey: params.closingFromWindowKey
     })
     if (!committed.ok) {
       for (const sourceKey of quiescedSources) {
@@ -211,4 +217,32 @@ export async function executeClaimMutationReconcile(params: {
   } finally {
     state.unlockWorkspaces(locked)
   }
+}
+
+export async function executeReopenLastClosedWindow(params: {
+  readonly state: WindowOwnershipState
+  readonly ports: WindowOwnershipPorts
+  readonly targetReadyTimeoutMs: number
+  readonly quiesceTimeoutMs: number
+}): Promise<ReopenLastClosedWindowResult> {
+  const { state, ports, targetReadyTimeoutMs, quiesceTimeoutMs } = params
+  const record = state.lastClosedWindow
+  state.lastClosedWindow = null
+  const primary = record?.claims[0]
+  if (!record || !primary) {
+    return { ok: false, code: 'none' }
+  }
+  const result = await executeWindowClaim({
+    state,
+    ports,
+    item: primary,
+    target: 'new-window',
+    opts: { cause: 'user', bounds: record.bounds },
+    targetReadyTimeoutMs,
+    quiesceTimeoutMs
+  })
+  if (!result.ok && result.code === 'busy' && !state.lastClosedWindow) {
+    state.lastClosedWindow = record
+  }
+  return result
 }

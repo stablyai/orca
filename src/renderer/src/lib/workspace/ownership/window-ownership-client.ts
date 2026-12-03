@@ -5,10 +5,12 @@ import {
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
+  type WindowClaim,
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../../../shared/window-ownership/window-claims'
+import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
@@ -22,6 +24,24 @@ const EMPTY_SNAPSHOT: WindowOwnershipSnapshot = {
 }
 
 let currentSnapshot: WindowOwnershipSnapshot = EMPTY_SNAPSHOT
+const snapshotListeners = new Set<() => void>()
+
+function emitSnapshotChanged(): void {
+  for (const listener of snapshotListeners) {
+    try {
+      listener()
+    } catch (error) {
+      console.warn('[ownership] snapshot listener failed:', error)
+    }
+  }
+}
+
+export function subscribeWindowOwnershipSnapshot(listener: () => void): () => void {
+  snapshotListeners.add(listener)
+  return () => {
+    snapshotListeners.delete(listener)
+  }
+}
 
 function isValidOwnershipSnapshot(value: unknown): value is WindowOwnershipSnapshot {
   if (typeof value !== 'object' || value === null) {
@@ -42,12 +62,42 @@ export function currentWindowKey(): string {
   return typeof raw === 'string' && raw.length > 0 ? raw : MAIN_WINDOW_KEY
 }
 
+export function currentWindowKind(): PreloadWindowKind {
+  const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKind : undefined
+  return raw === 'workspace' ||
+    raw === 'project' ||
+    raw === 'tab' ||
+    raw === 'dashboard' ||
+    raw === 'space'
+    ? raw
+    : 'main'
+}
+
+export function isMainWindow(): boolean {
+  return currentWindowKind() === 'main'
+}
+
+export function isWorkspaceWindow(): boolean {
+  return currentWindowKind() === 'workspace'
+}
+
 export function getWindowOwnershipSnapshot(): WindowOwnershipSnapshot {
   return currentSnapshot
 }
 
+export function primaryClaimForCurrentWindow(
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): WindowClaim | null {
+  const key = currentWindowKey()
+  if (key === MAIN_WINDOW_KEY) {
+    return null
+  }
+  return snapshot.claims.find((entry) => entry.windowKey === key)?.claims[0] ?? null
+}
+
 export function setWindowOwnershipSnapshot(snapshot: WindowOwnershipSnapshot): void {
   currentSnapshot = isValidOwnershipSnapshot(snapshot) ? snapshot : EMPTY_SNAPSHOT
+  emitSnapshotChanged()
 }
 
 export function workspaceRefForRenderer(

@@ -12,6 +12,7 @@ import {
   sendDesktopPersistedUIUpdates,
   webHostOwnsActivityMarks
 } from './persisted-ui-activity-mark-writes'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   capturePersistedUIWriteBaseline,
   diffPersistedUIWriteFields,
@@ -268,8 +269,9 @@ export function usePersistedUIWriter(): void {
   }, [controller, persistedUIReady, ui])
 
   // activeView uses a tiny profile preference rather than the multi-MB durable writer (#9002).
+  // Secondary windows never overwrite main's saved top-level view.
   useEffect(() => {
-    if (!persistedUIReady) {
+    if (!persistedUIReady || !isMainWindow()) {
       return
     }
     void window.api.ui.set({ activeView })

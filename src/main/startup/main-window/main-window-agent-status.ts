@@ -5,7 +5,8 @@ import {
   appWindowByKey,
   appWindowOfKind,
   focusedFullWindow,
-  fullAppWindows
+  fullAppWindows,
+  type AppWindowEntry
 } from '../../window/app-window-registry'
 import {
   ownerOf,
@@ -25,6 +26,42 @@ export type ProcessAgentStatusListenerOptions = {
 
 let installed = false
 let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentState'] | null = null
+// Pin one fallback window while main is closed so working and done land in the same completion coordinator.
+let closedMainEffectDelegateWebContentsId: number | null = null
+
+export function resolveClosedMainEffectDelegate(
+  liveFullWindows: readonly AppWindowEntry[],
+  preferredFallback: AppWindowEntry | null
+): AppWindowEntry | null {
+  if (closedMainEffectDelegateWebContentsId !== null) {
+    const pinned = liveFullWindows.find(
+      (entry) =>
+        entry.webContentsId === closedMainEffectDelegateWebContentsId &&
+        !entry.window.isDestroyed() &&
+        !entry.window.webContents.isDestroyed()
+    )
+    if (pinned) {
+      return pinned
+    }
+    closedMainEffectDelegateWebContentsId = null
+  }
+  const chosen =
+    (preferredFallback &&
+    !preferredFallback.window.isDestroyed() &&
+    !preferredFallback.window.webContents.isDestroyed()
+      ? preferredFallback
+      : null) ??
+    liveFullWindows.find(
+      (entry) => !entry.window.isDestroyed() && !entry.window.webContents.isDestroyed()
+    ) ??
+    null
+  closedMainEffectDelegateWebContentsId = chosen?.webContentsId ?? null
+  return chosen
+}
+
+export function resetClosedMainEffectDelegateForTests(): void {
+  closedMainEffectDelegateWebContentsId = null
+}
 
 function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | null | undefined) {
   const hint = { connectionId }
@@ -34,27 +71,36 @@ function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | 
   )
 }
 
-function sendAgentStatusToFullWindows(
+export function sendAgentStatusToFullWindows(
   statusEvent: Record<string, unknown>,
   worktreeId: string | undefined,
   connectionId: string | null | undefined
 ): void {
   const ws = worktreeId ? resolveAgentStatusWorkspace(worktreeId, connectionId) : null
   const ownerKey = ws ? ownerOf(ws) : MAIN_WINDOW_KEY
+  const liveFullWindows = fullAppWindows()
+  if (appWindowByKey(MAIN_WINDOW_KEY)) {
+    closedMainEffectDelegateWebContentsId = null
+  }
   let effectTarget = appWindowByKey(ownerKey)
-  // If main owns the workspace while main is closed, route side effects to the focused pop-out so alerts still fire.
+  let ownerWindowClosed = false
+  // If main owns the workspace while main is closed, pin one pop-out so alerts still fire (D10 / F4).
   if (!effectTarget && ownerKey === MAIN_WINDOW_KEY) {
-    effectTarget = focusedFullWindow()
+    effectTarget = resolveClosedMainEffectDelegate(liveFullWindows, focusedFullWindow())
+    ownerWindowClosed = effectTarget !== null
   }
   let observeOnlyEvent: Record<string, unknown> | null = null
-  for (const entry of fullAppWindows()) {
+  let closedOwnerEvent: Record<string, unknown> | null = null
+  for (const entry of liveFullWindows) {
     if (entry.window.isDestroyed() || entry.window.webContents.isDestroyed()) {
       continue
     }
     const isEffectTarget =
       effectTarget !== null && entry.webContentsId === effectTarget.webContentsId
     const payload = isEffectTarget
-      ? statusEvent
+      ? ownerWindowClosed
+        ? (closedOwnerEvent ??= { ...statusEvent, ownerWindowClosed: true })
+        : statusEvent
       : (observeOnlyEvent ??= { ...statusEvent, observeOnly: true })
     try {
       entry.window.webContents.send('agentStatus:set', payload)

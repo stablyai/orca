@@ -1,4 +1,11 @@
-import { flushPendingEditorBuffer } from '@/components/editor/save/flush/editor-pending-flush'
+import {
+  flushClosingEditorBuffers,
+  flushEditorFrames
+} from '@/components/editor/save/flush/editor-pending-flush'
+import {
+  flushNativeChatComposerDrafts,
+  nativeChatComposerDraftWritesSettled
+} from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
 import { useAppStore } from '@/store/index'
 import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import {
@@ -7,6 +14,9 @@ import {
   clearOwnershipReleaseHoldForPty,
   takeOwnershipHeldInput
 } from './pty-ownership-release-hold'
+
+// Bound renderer flush inside main's 1 s quiesce timeout so ownership:released still delivers heldInput.
+const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
 
 function collectPtyIdsForWorkspaces(workspaceKeys: ReadonlySet<string>): Set<string> {
   const state = useAppStore.getState()
@@ -30,22 +40,44 @@ function collectPtyIdsForWorkspaces(workspaceKeys: ReadonlySet<string>): Set<str
   return ptyIds
 }
 
-function flushDirtyEditorDraftsForWorkspaces(workspaceKeys: ReadonlySet<string>): void {
+async function flushDraftsForWorkspaces(workspaceKeys: ReadonlySet<string>): Promise<void> {
   const state = useAppStore.getState()
-  for (const file of state.openFiles) {
-    if (file.isDirty && workspaceKeys.has(file.worktreeId)) {
-      try {
-        flushPendingEditorBuffer(state, file.id)
-      } catch {
-        // Don't let one editor buffer prevent release completion.
-      }
-    }
+  const fileIds = state.openFiles
+    .filter((file) => workspaceKeys.has(file.worktreeId))
+    .map((file) => file.id)
+  if (fileIds.length > 0) {
+    await Promise.allSettled(
+      fileIds.map((fileId) => flushEditorFrames(useAppStore.getState(), fileId))
+    )
+    flushClosingEditorBuffers(useAppStore.getState(), fileIds)
   }
+  try {
+    flushNativeChatComposerDrafts()
+    await nativeChatComposerDraftWritesSettled()
+  } catch {
+    // Don't let a draft storage failure block release completion.
+  }
+}
+
+function waitWithBudget(work: Promise<unknown>, budgetMs: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    let settled = false
+    const finish = (): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(finish, budgetMs)
+    void work.then(finish, finish)
+  })
 }
 
 /**
  * Renderer side of the §4.2 quiesce handshake: hold pty:write for departing workspaces,
- * flush pending drafts and session view patches, then reply ownership:released with heldInput.
+ * flush pending drafts and session view patches (bounded within 1 s, no prompt), then reply ownership:released.
  */
 export function installWindowOwnershipReleaseListener(deps: {
   readonly flushPendingSessionWrite: () => Promise<void>
@@ -61,15 +93,15 @@ export function installWindowOwnershipReleaseListener(deps: {
     )
     const ptyIds = collectPtyIdsForWorkspaces(workspaceKeys)
     beginOwnershipReleaseHold(request.transferId, ptyIds)
-    flushDirtyEditorDraftsForWorkspaces(workspaceKeys)
 
-    void deps
-      .flushPendingSessionWrite()
+    const flushWork = flushDraftsForWorkspaces(workspaceKeys)
       .catch(() => {})
-      .finally(() => {
-        const heldInput = takeOwnershipHeldInput(request.transferId)
-        ownership.replyReleased({ transferId: request.transferId, heldInput })
-      })
+      .then(() => deps.flushPendingSessionWrite().catch(() => {}))
+
+    void waitWithBudget(flushWork, RENDERER_DRAFT_FLUSH_BUDGET_MS).finally(() => {
+      const heldInput = takeOwnershipHeldInput(request.transferId)
+      ownership.replyReleased({ transferId: request.transferId, heldInput })
+    })
   })
 
   const unsubAborted = ownership.onReleaseAborted(({ transferId }) => {

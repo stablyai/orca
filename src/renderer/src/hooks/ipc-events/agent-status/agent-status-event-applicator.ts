@@ -93,7 +93,7 @@ export function createAgentStatusEventApplicator(
       !exists &&
       !authorityRestartId &&
       data.worktreeId &&
-      hasRuntimeBackedWorktreeAttribution(data)
+      (hasRuntimeBackedWorktreeAttribution(data) || data.ownerWindowClosed === true)
     ) {
       const fallbackOwnership = resolveWorktreeConnectionFromRoutingIndex(
         routingIndex,
@@ -103,6 +103,14 @@ export function createAgentStatusEventApplicator(
         owningWorktreeId = data.worktreeId
         repoConnectionId = fallbackOwnership.repoConnectionId
         repoConnectionResolved = fallbackOwnership.repoConnectionResolved
+        exists = true
+      } else if (data.ownerWindowClosed === true) {
+        // Delegated closed-main workspace (e.g. folder workspace or unhydrated worktree): main already validated the hook.
+        owningWorktreeId = data.worktreeId
+        repoConnectionId = isWslHookRelayConnectionId(data.connectionId)
+          ? null
+          : (data.connectionId ?? null)
+        repoConnectionResolved = true
         exists = true
       }
     }
@@ -257,7 +265,8 @@ export function createAgentStatusEventApplicator(
             ...pickHostTurnEnd(data)
           },
           ...(replayed ? { seedOnly: true } : {}),
-          ...(data.observeOnly === true ? { observeOnly: true } : {})
+          ...(data.observeOnly === true ? { observeOnly: true } : {}),
+          ...(data.ownerWindowClosed === true ? { ownerWindowClosed: true } : {})
         })
       }
     }

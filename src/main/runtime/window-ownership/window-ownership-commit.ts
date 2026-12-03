@@ -140,6 +140,8 @@ export function commitOwnershipTransferSync(params: {
     diff: WorkspaceOwnerDiff
   ) => { readonly windowKey: string; readonly view: WindowOwnershipView } | undefined
   readonly skipCloseWindows?: boolean
+  readonly closedItem?: WindowClaim
+  readonly closingFromWindowKey?: string
 }):
   | { readonly ok: true }
   | { readonly ok: false; readonly code: 'target_failed' | 'commit_failed' } {
@@ -268,23 +270,42 @@ export function commitOwnershipTransferSync(params: {
 
   // 6. Broadcast updated snapshot and send moved notices.
   ports.windows.broadcastChanged(state.claimsSnapshot())
+  const notifyReceivingWindow = params.reason === 'window-closed' || params.reason === 'release'
   for (const batch of applicableBatches) {
     const notice = {
       workspaces: batch.workspaces,
       fromWindowKey: batch.fromWindowKey,
       toWindowKey: batch.toWindowKey,
-      reason: params.reason
+      reason: params.reason,
+      ...(params.closedItem ? { closedItem: cloneWindowClaim(params.closedItem) } : {})
     }
     if (ports.windows.isLive(batch.fromWindowKey)) {
       ports.windows.sendMoved(batch.fromWindowKey, notice)
     }
     if (
-      params.reason === 'window-closed' &&
+      notifyReceivingWindow &&
       batch.toWindowKey !== batch.fromWindowKey &&
       ports.windows.isLive(batch.toWindowKey)
     ) {
       ports.windows.sendMoved(batch.toWindowKey, notice)
     }
+  }
+  // An empty project window closing has no workspace diffs; still notify main so the return toast fires.
+  if (
+    notifyReceivingWindow &&
+    applicableBatches.length === 0 &&
+    params.closedItem &&
+    params.closingFromWindowKey &&
+    params.closingFromWindowKey !== MAIN_WINDOW_KEY &&
+    ports.windows.isLive(MAIN_WINDOW_KEY)
+  ) {
+    ports.windows.sendMoved(MAIN_WINDOW_KEY, {
+      workspaces: [],
+      fromWindowKey: params.closingFromWindowKey,
+      toWindowKey: MAIN_WINDOW_KEY,
+      reason: params.reason,
+      closedItem: cloneWindowClaim(params.closedItem)
+    })
   }
 
   return { ok: true }

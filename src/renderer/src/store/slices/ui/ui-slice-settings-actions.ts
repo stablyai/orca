@@ -1,3 +1,4 @@
+import { isWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { isSettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
@@ -5,6 +6,11 @@ import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/fl
 export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
     openSettingsPage: () => {
+      if (isWorkspaceWindow()) {
+        // Settings opens in the main window (plan §1.3), re-creating main if closed.
+        void window.api.ownership?.openMainWindow({ openSettings: true })
+        return
+      }
       // Why: settings search is a transient filter; opening Settings shouldn't inherit hidden sections from last visit.
       get().setSettingsSearchQuery('')
       set((state) => ({
