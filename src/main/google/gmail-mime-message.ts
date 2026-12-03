@@ -93,6 +93,23 @@ function mimeTypeOf(attachment: MimeAttachment): string {
   )
 }
 
+/** Fold at existing whitespace without splitting encoded words, addresses, or message IDs.
+ * A token too long for any line stays where it is: folding before it would not help. */
+function foldHeader(header: string): string {
+  let result = ''
+  let width = 0
+  for (const [part] of header.matchAll(/[ \t]*[^ \t]+|[ \t]+$/g)) {
+    const size = Buffer.byteLength(part)
+    if (width + size > 76 && size <= 76) {
+      result += '\r\n'
+      width = 0
+    }
+    result += part
+    width += size
+  }
+  return result
+}
+
 export function buildMimeMessage(
   draft: MimeDraft,
   boundary = randomBytes(12).toString('hex')
@@ -105,7 +122,7 @@ export function buildMimeMessage(
     ...(draft.inReplyTo ? [`In-Reply-To: ${oneLine(draft.inReplyTo)}`] : []),
     ...(draft.references ? [`References: ${oneLine(draft.references)}`] : []),
     'MIME-Version: 1.0'
-  ]
+  ].map(foldHeader)
   const text = [
     'Content-Type: text/plain; charset="UTF-8"',
     'Content-Transfer-Encoding: base64',

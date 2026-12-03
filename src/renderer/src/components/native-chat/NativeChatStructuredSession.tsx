@@ -117,9 +117,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const deliveryNotices = useStructuredAgentSessionDeliveryNotices({
     ...controller,
     startFailures,
-    agentName: agentLabel,
-    // Only this desktop's own host sends receipts.
-    sessionId: props.target?.kind === 'local' ? props.sessionId : undefined
+    agentName: agentLabel
   })
   // A lost contact is the host notice's to say; the read adds only a refusal the host sent.
   const readFailure =
