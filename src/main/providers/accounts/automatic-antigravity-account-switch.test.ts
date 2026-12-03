@@ -134,6 +134,7 @@ async function fixture(
   let nativeWritten = false
   let preflights = 0
   const moves: string[] = []
+  const unverified: (string | null)[] = []
   const store: AntigravityAccountStore = {
     read: async () => structuredClone(vault),
     write: async (next) => {
@@ -209,14 +210,20 @@ async function fixture(
     requireStore: () => ({ getSettings: () => settings }),
     getUsageRateLimits: () => null,
     onAntigravityAccountSwitched: async ({
+      from,
       to,
       keepRunning
     }: {
-      to: string
+      from: string | null
+      to: string | null
       keepRunning?: true
     }) => {
       expect(keepRunning).toBe(true)
-      moves.push(to)
+      if (to === null) {
+        unverified.push(from)
+      } else {
+        moves.push(to)
+      }
       return {}
     }
   }
@@ -252,6 +259,7 @@ async function fixture(
   return {
     tick,
     preflights: () => preflights,
+    unverified,
     settings: () => settings,
     request,
     moves,
@@ -271,6 +279,7 @@ async function fixture(
     state: () => service.readSelection(),
     verify: () => service.listAccounts(),
     native: () => readFile(path, 'utf8'),
+    replaceNative: (contents: string) => writeFile(path, contents),
     written: () => nativeWritten,
     history: () => settings.automaticAccountSwitchHistory?.antigravity,
     restart: async () => {
@@ -550,6 +559,31 @@ it.skipIf(process.platform === 'win32').each([100, 1_000])(
   }
 )
 
+it.skipIf(process.platform === 'win32')(
+  'advances a later cut when the first conversation has no transcript',
+  async () => {
+    const rig = await fixture()
+    rig.consent(NOW - 3)
+    rig.request.cuts[0].record.providerHandleChain[0].handle.nativeId = 'not-on-disk'
+    expect(await rig.tick()).toBeUndefined()
+    expect(await rig.tick()).toMatchObject({ id: 'two' })
+    expect(rig.preflights()).toBe(2)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'keeps pending verification tied to the grant saved before the native write',
+  async () => {
+    const rig = await fixture({ failReadback: true })
+    rig.consent(NOW - 3)
+    await expect(rig.tick()).rejects.toThrow('native readback failed')
+    await rig.replaceNative(credential('b', 4))
+    await rig.restart()
+    expect((await rig.verify()).selectedAccountId).toBe('a')
+    expect((await rig.verify()).selectedAccountId).toBe('a')
+  }
+)
+
 it.skipIf(process.platform === 'win32').each(['stop', 'consent', 'usage', 'manual'] as const)(
   'rechecks %s after flushing the hold, before publishing the login',
   async (change) => {
@@ -590,6 +624,7 @@ it.skipIf(process.platform === 'win32')(
     const rig = await fixture({ failReadback: true })
     rig.consent(NOW - 3)
     await expect(rig.tick()).rejects.toThrow('native readback failed')
+    expect(rig.unverified).toEqual(['a'])
     expect(await rig.native()).toBe(DESTINATION)
     expect((await rig.state()).selectedAccountId).toBe('a')
     await rig.restart()

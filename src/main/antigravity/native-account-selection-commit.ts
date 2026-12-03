@@ -7,27 +7,22 @@ import type { AntigravityAccountVault, StoredAntigravityAccount } from './native
 import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
 import type { AntigravityNativeCredential } from './native-credential-codec'
 import { antigravityOAuthGrant } from './native-account-usage-schema'
-
 export class AntigravitySelectionSuperseded extends Error {}
-
 export type AntigravitySelectionGuard = {
   source: string
   reading: ProviderRateLimits
   prepare: (evidence: AntigravityQuotaEvidence) => Promise<(() => void) | undefined>
 }
-
 export type AntigravityCredentialBackend = AntigravityUsageReadDeps['backend'] & {
   parse?(contents: string): AntigravityNativeCredential
   write(contents: string, expected: string | null, beforeWrite?: () => void): Promise<void>
   /** Prompt-free publication that honors beforeWrite at the credential boundary. */
   automaticSelection?: true
 }
-
 export type AntigravityAccountLogin = {
   vault: AntigravityAccountVault
   current: AntigravityNativeCredential | null
 }
-
 export function requireVerifiedAntigravitySelection(
   result: AntigravityAccountLogin
 ): AntigravityAccountLogin {
@@ -36,7 +31,6 @@ export function requireVerifiedAntigravitySelection(
   }
   return result
 }
-
 export async function commitAntigravityAccountSelection(
   id: string,
   { vault, current }: AntigravityAccountLogin,
@@ -110,8 +104,6 @@ export async function commitAntigravityAccountSelection(
   await deps.store.write(latest)
   return { vault: latest, current: readback }
 }
-
-/** A launch or listing may finish an interrupted selection only after seeing its saved grant. */
 export function reconcilePendingAntigravitySelection(
   vault: AntigravityAccountVault,
   current: AntigravityNativeCredential | null,
@@ -122,12 +114,12 @@ export function reconcilePendingAntigravitySelection(
   if (!grant || !current) {
     return false
   }
-  const holder = vault.accounts.find((account) => deps.matches(account, current))
-  if (
-    !holder ||
-    (holder.id !== pending && holder.id !== vault.selectedAccountId) ||
-    antigravityOAuthGrant(deps.parseCredential(holder.credentials)) !== grant
-  ) {
+  const holder = vault.accounts.find(
+    (account) =>
+      (account.id === pending || account.id === vault.selectedAccountId) &&
+      deps.matches(account, current)
+  )
+  if (!holder || antigravityOAuthGrant(deps.parseCredential(holder.credentials)) !== grant) {
     return false
   }
   vault.selectedAccountId = holder.id

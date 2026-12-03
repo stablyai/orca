@@ -47,6 +47,7 @@ export type AutomaticAccountSwitchResult = AutomaticAccountSwitchCut & { movedTo
 type History = AutomaticAccountSwitchHistory['antigravity']
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
 const unavailable = new WeakSet<ProviderRateLimits>()
+const missingTranscriptUntil = new WeakMap<AutomaticAccountSwitchCut['record'], number>()
 export async function switchAntigravityAfterLimit(
   input: HostAutomaticAccountSwitchRequest,
   deps: {
@@ -85,7 +86,8 @@ export async function switchAntigravityAfterLimit(
   const environmentRevision = hostShellEnvironmentRevision()
   for (const trigger of input.cuts) {
     const { record, cut, home } = trigger
-    const launch = input.agyQuotaLaunch?.(trigger)
+    const launch =
+      (missingTranscriptUntil.get(record) ?? 0) > now ? undefined : input.agyQuotaLaunch?.(trigger)
     if (!launch || cut.chain !== 0 || cut.turnEndedAt <= after || !input.isCurrent(trigger)) {
       continue
     }
@@ -131,7 +133,7 @@ export async function switchAntigravityAfterLimit(
         : null
     if (!transcript || !current()) {
       if (!transcript) {
-        unavailable.add(reading)
+        missingTranscriptUntil.set(record, now + 60_000)
       }
       return undefined
     }
@@ -141,7 +143,6 @@ export async function switchAntigravityAfterLimit(
     const holds = new Map(advances.map(({ accountId, spentUntil }) => [accountId, spentUntil]))
     const choose = (proof: AntigravityQuotaEvidence) => {
       const time = deps.now()
-      // Quota evidence already excludes unknown or spent accounts and preserves vault order.
       return proof.candidates.find(
         ({ accountId, validUntil }) => validUntil > time && !holds.has(accountId)
       )

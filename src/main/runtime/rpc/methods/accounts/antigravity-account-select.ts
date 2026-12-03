@@ -61,13 +61,17 @@ export async function applyAntigravityAccountSelection(
       guard
     )
     .catch((error: unknown) => {
-      if (switched.previous !== undefined) {
+      const from = switched.previous
+      if (from !== undefined) {
         if (target.runtime === 'host') {
           forgetAgyLogin(runtime)
+          if (guard) {
+            void runtime.onAntigravityAccountSwitched({ from, to: null, keepRunning: true })
+          }
         }
         void runtime
           .getUsageRateLimits?.()
-          ?.refreshForAntigravityAccountChange(target, { outgoingAccountId: switched.previous })
+          ?.refreshForAntigravityAccountChange(target, { outgoingAccountId: from })
           .catch(() => {})
       }
       throw error

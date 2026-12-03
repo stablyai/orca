@@ -310,11 +310,9 @@ export class AntigravityAccountService {
   }
 
   private updateSnapshot(vault: AntigravityAccountVault, current: AntigravityNativeCredential) {
-    const recovered = reconcilePendingAntigravitySelection(vault, current, this.usageReadDeps())
-    return (
-      refreshSavedAntigravityLogin(vault, current, (a) => this.matches(a, current), this.now()) ||
-      recovered
-    )
+    return vault.pendingAutomaticSelection
+      ? reconcilePendingAntigravitySelection(vault, current, this.usageReadDeps())
+      : refreshSavedAntigravityLogin(vault, current, (a) => this.matches(a, current), this.now())
   }
 
   private state({ vault, current }: AntigravityAccountLogin): AntigravityAccountState {

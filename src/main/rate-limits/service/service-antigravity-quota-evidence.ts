@@ -28,7 +28,6 @@ export abstract class RateLimitServiceAntigravityQuotaEvidence extends RateLimit
     )
   }
 
-  /** Cached quota only. The credential gate must pass without starting agy. */
   async readAntigravityQuotaEvidence(
     input: AntigravityQuotaCut
   ): Promise<AntigravityQuotaEvidence | null> {

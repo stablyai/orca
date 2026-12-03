@@ -8,11 +8,8 @@ import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolu
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
-
 type Prompt = { turnItemId: string; modelId: string }
-// The exact spawned child owns the proof. Keep neither a durable record nor the launch's secrets.
 const launches = new WeakMap<AcpStructuredConnection, { prompt?: Prompt }>()
-
 export function noteAgyQuotaLaunch(
   connection: AcpStructuredConnection,
   launch: AcpStructuredLaunch,
@@ -36,7 +33,6 @@ export function noteAgyQuotaLaunch(
     launches.set(connection, {})
   }
 }
-
 export function witnessAgyQuotaPrompt(
   session: AcpStructuredSession,
   clientMessageId: string,
@@ -55,7 +51,6 @@ export function witnessAgyQuotaPrompt(
     }
   }
 }
-
 export function readAgyQuotaLaunch(
   session: AcpStructuredChild | undefined,
   fence: number,

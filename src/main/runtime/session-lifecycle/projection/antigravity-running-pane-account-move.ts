@@ -33,7 +33,8 @@ type AgyTerminalNote = { account: string; conversationId: string | null }
 
 export type AntigravityHostSwitch = {
   from: string | null
-  to: string
+  /** Null preserves terminal ownership while a native write is still unverified. */
+  to: string | null
   /** The window that switched restarts the terminals it shows; the host only lists them. */
   movesRunningSessions?: true
   /** The switching client's choice; absent, this host's setting decides. */
@@ -122,14 +123,15 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     return planned
   }
 
-  private async planAgyPaneMove(
-    change: AntigravityHostSwitch
-  ): Promise<Pick<AntigravityAccountSelectResult, 'runningTerminals' | 'runningSessions'>> {
-    this.askedAgyMove = undefined
+  private async planAgyPaneMove(change: AntigravityHostSwitch) {
     const from = change.from ?? NO_ACCOUNT
     const off = (await this.listAgyTerminals(from, change.keepRunning)).filter(
       (terminal) => terminal.account !== change.to
     )
+    if (change.to === null) {
+      return {}
+    }
+    this.askedAgyMove = undefined
     const accountEmails: Record<string, string> = {}
     for (const account of [from, change.to, ...off.map((terminal) => terminal.account)]) {
       const email = account === NO_ACCOUNT ? null : AGY_HOST_SELECTION.email(account)
@@ -182,7 +184,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       return this.restartAgyTerminals(onPrevious)
     }
     // Nobody here can answer Ask, and a restart stops a turn mid-work: only an explicit choice does that.
-    const canRestart = onPrevious.filter((terminal) => this.agyTerminalRestartable(terminal)).length
+    const canRestart = onPrevious.filter(this.canRestartAgy).length
     if (canRestart > 0) {
       this.askedAgyMove = {
         from: move.from,
@@ -200,7 +202,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
   /** Restarts each terminal one at a time, resuming its conversation or starting a new one when
    *  none is known; says what it did. */
   private restartAgyTerminals(terminals: readonly AgyTerminal[]): ClaudeHostRunningSessionsMove {
-    const restart = terminals.filter((terminal) => this.agyTerminalRestartable(terminal))
+    const restart = terminals.filter(this.canRestartAgy)
     const fresh = restart.filter((terminal) => terminal.session === null).length
     // Why not awaited by the switch: each stop can take seconds, past the client's timeout.
     this.agyPaneRestarts = this.agyPaneRestarts
@@ -219,8 +221,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     }
   }
 
-  private agyTerminalRestartable = ({ pty }: AgyTerminal): boolean =>
-    this.restartRefusalBeforeStop(pty) === null
+  private canRestartAgy = ({ pty }: AgyTerminal) => this.restartRefusalBeforeStop(pty) === null
 
   private async restartAgyTerminal(
     ptyId: string,
@@ -282,8 +283,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     }
     const listed: AgyTerminal[] = []
     // A snapshot: the reads below await, while terminals come and go.
-    const ptys = Array.from(this.ptysById.entries())
-    for (const [ptyId, pty] of ptys) {
+    for (const [ptyId, pty] of Array.from(this.ptysById)) {
       const terminal = pty.connected ? this.agyTerminalOf(pty) : null
       const paneKey = terminal ? this.paneOfPty(pty).paneKey : null
       // A terminal whose agy reads another home's or store's login keeps it across every switch.
