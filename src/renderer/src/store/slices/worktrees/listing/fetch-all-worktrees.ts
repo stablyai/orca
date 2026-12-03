@@ -8,10 +8,8 @@ import {
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { listDetectedWorktreesForRepoCoalesced } from './detected-worktree-refresh'
-import {
-  getKnownWorktreeIdsForPurge,
-  getProjectHostSetupForRepoHost
-} from './worktree-host-ownership'
+import { getProjectHostSetupForRepoHost } from './worktree-host-ownership'
+import { getKnownWorktreeIdsForPurge } from './worktree-purge-ids'
 import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
 import { listingMetadataCoverage } from './workspace-metadata-coverage'

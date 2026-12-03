@@ -1,15 +1,15 @@
-import {
-  activateAiVaultStructuredSession,
-  structuredSessionOpenFeedback
-} from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { pairedBotChatOpenDeps } from '@/lib/agent-session/open/open-existing-structured-session'
+import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-target'
 import { botTarget, callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { translate } from '@/i18n/i18n'
-import { watchBotOpenIntent, type BotOpenIntent } from './bot-open-intent'
+import {
+  cancelPendingChatOpen,
+  watchChatOpenIntent,
+  type ChatOpenIntent
+} from '@/lib/agent-session/open/chat-open-intent'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
@@ -40,7 +40,7 @@ function admitHome(bot: BotHome): ReturnType<typeof activateAndRevealFolderWorks
  *  moved to another workspace since asking, so the window stays where they put it. */
 async function admitServerBotHome(
   bot: BotHome,
-  intent: BotOpenIntent
+  intent: ChatOpenIntent
 ): Promise<'opened' | 'refused' | 'notified' | 'stale'> {
   if (intent.moved()) {
     return 'stale'
@@ -68,9 +68,9 @@ async function admitServerBotHome(
 
 /** The user's click on a bot chat. A pending thread link yields to it now, as to any newer
  *  navigation, not once the Home step below has finished. */
-function clickBotOpen(): BotOpenIntent {
+function clickBotOpen(): ChatOpenIntent {
   cancelPendingBotThreadOpen()
-  return watchBotOpenIntent()
+  return watchChatOpenIntent()
 }
 
 /**
@@ -82,7 +82,7 @@ function clickBotOpen(): BotOpenIntent {
 export async function openBotChatTab(
   bot: BotHome,
   sessionId: string,
-  intent: BotOpenIntent = clickBotOpen()
+  intent: ChatOpenIntent = clickBotOpen()
 ): Promise<boolean> {
   const retry = (): Promise<boolean> => openBotChatTab(bot, sessionId)
   // The home switch below is this open's own move; nothing past it is watched.
@@ -104,18 +104,7 @@ export async function openBotChatTab(
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId } },
-    {
-      retry,
-      // The Home above was only just selected, so its tab stream can trail the server's reveal.
-      ...(target.kind === 'environment'
-        ? {
-            deps: {
-              ...structuredSessionOpenFeedback,
-              ...pairedBotChatOpenDeps(workspaceId)
-            }
-          }
-        : {})
-    },
+    { retry },
     target
   )
 }
@@ -159,6 +148,7 @@ export function openBotSession(bot: BotHome & BotRef, sessionId: string): void {
   const shown = shownChatTab(bot, sessionId)
   if (shown) {
     cancelPendingBotThreadOpen()
+    cancelPendingChatOpen()
     targetBotChatLatest(sessionId)
     requestNativeChatComposerFocus(shown.id, { revealDraft: true })
     return

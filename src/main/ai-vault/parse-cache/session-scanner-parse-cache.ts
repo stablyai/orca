@@ -7,6 +7,7 @@ import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault
 import { inSessionParseFileLane } from './session-parse-file-lane'
 import { createAntigravitySessionResumeState } from '../scanners/antigravity/session-scanner-antigravity-parser'
 import { isAntigravityChunkTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import { createDshSessionResumeState } from '../scanners/dsh/session-scanner-dsh-parser'
 import { createCodexSessionResumeState } from '../scanners/codex/session-scanner-codex-parser'
 import { createDroidSessionResumeState } from '../scanners/droid/session-scanner-droid-parser'
 import { createMessageGraphSessionResumeState } from '../scanners/session-scanner-graph-parsers'
@@ -82,6 +83,8 @@ function resumableStateFactoryFor(
       return isAntigravityChunkTranscriptPath(candidate.file.path)
         ? null
         : (messages) => createAntigravitySessionResumeState(candidate.file, messages)
+    case 'dsh':
+      return (messages) => createDshSessionResumeState(candidate.file, messages)
     case 'devin':
     case 'grok':
     case 'hermes':

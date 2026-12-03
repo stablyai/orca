@@ -22,14 +22,16 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
 import {
   callStructuredSessionParty,
-  refreshStructuredSessionTabs,
+  refreshPairedStructuredSessionTab,
   revealStructuredSession,
-  STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,
+  type StructuredSessionInventoryReadOptions,
   type StructuredSessionRevealOutcome,
   withStructuredSessionRestoreTimeout
 } from './structured-session-restore'
 import { pairedBotThreadRecovery, revealedChat } from './paired-bot-thread-recovery'
 import { nextReceivedSessionTabsFrame } from '@/runtime/web-session-tabs-sync/state'
+import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
+import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
 
 export type StructuredSessionOpenAdapterDeps = {
   activate: typeof activateStructuredAgentSessionById
@@ -38,7 +40,11 @@ export type StructuredSessionOpenAdapterDeps = {
     target: { sessionId: string; worktreeId: string },
     owner: RuntimeClientTarget
   ) => readonly StructuredSessionOpenTab[]
-  refresh: (target: StructuredSessionOpenTarget, owner: RuntimeClientTarget) => Promise<void>
+  refresh: (
+    target: StructuredSessionOpenTarget,
+    owner: RuntimeClientTarget,
+    options: StructuredSessionInventoryReadOptions
+  ) => Promise<void>
   reveal: (target: {
     worktreeId: string
     sessionId: string
@@ -58,8 +64,10 @@ const defaultDeps: StructuredSessionOpenAdapterDeps = {
     })
     return tab ? [{ id: tab.id, sessionId: tab.entityId, agent: tab.agentSessionAgent }] : []
   },
-  refresh: async (target, owner) => {
-    await refreshStructuredSessionTabs(target.worktreeId, owner)
+  refresh: async ({ worktreeId, sessionId }, owner, options) => {
+    await (owner.kind === 'environment'
+      ? refreshPairedStructuredSessionTab(owner.environmentId, worktreeId, sessionId, options)
+      : withStructuredSessionRestoreTimeout(refreshLocalStructuredSessionWorktreeTabs(worktreeId)))
   },
   reveal: revealStructuredSession
 }
@@ -83,70 +91,21 @@ export function pairedBotThreadOpenDeps(
     activate,
     locate: recovery?.locate,
     reveal: recovery?.reveal ?? ((target) => revealStructuredSession({ ...target, signal })),
-    refresh: async ({ worktreeId, sessionId }, owner) => {
+    refresh: async ({ worktreeId, sessionId }, owner, options) => {
       if (await recovery?.resumePending()) {
         return
       }
       if (!current()) {
         return
       }
-      await (owner.kind === 'environment' && worktreeId === linkedWorkspaceId
-        ? readPairedChatTabFromList(owner.environmentId, worktreeId, sessionId, {
-            minimumReceivedFrame: recovery?.minimumInventoryFrame(),
-            signal,
-            current
-          })
-        : defaultDeps.refresh({ worktreeId, sessionId }, owner))
-    }
-  }
-}
-
-/** Adds the chat's tab from the paired server's own list, within the restore deadline. */
-async function readPairedChatTabFromList(
-  environmentId: string,
-  worktreeId: string,
-  sessionId: string,
-  options: { minimumReceivedFrame?: number; signal?: AbortSignal; current?: () => boolean }
-): Promise<void> {
-  const timeout = new AbortController()
-  await withStructuredSessionRestoreTimeout(
-    import('@/runtime/web-session-tabs-sync/inventory/paired-chat-tab-reply').then(
-      ({ readPairedChatTab }) =>
-        readPairedChatTab({
-          environmentId,
-          worktreeId,
-          sessionId,
-          timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,
-          minimumReceivedFrame: options.minimumReceivedFrame,
-          signal: options.signal
-            ? AbortSignal.any([options.signal, timeout.signal])
-            : timeout.signal,
-          current: options.current ?? (() => true)
-        })
-    ),
-    { onTimeout: () => timeout.abort() }
-  )
-}
-
-/** A server bot's row open: its Home's tab stream may trail the reveal, so the tab is read from the server's list. */
-export function pairedBotChatOpenDeps(homeWorkspaceId: string): StructuredSessionOpenAdapterDeps {
-  let minimumReceivedFrame: number | undefined
-  return {
-    ...defaultDeps,
-    reveal: async (target) => {
-      const outcome = await revealStructuredSession(target)
-      if (revealedChat(outcome)) {
-        // A list read still in flight from before the reveal cannot hold the revealed tab.
-        minimumReceivedFrame = nextReceivedSessionTabsFrame()
-      }
-      return outcome
-    },
-    refresh: async (target, owner) => {
-      await (owner.kind === 'environment' && target.worktreeId === homeWorkspaceId
-        ? readPairedChatTabFromList(owner.environmentId, target.worktreeId, target.sessionId, {
-            minimumReceivedFrame
-          })
-        : defaultDeps.refresh(target, owner))
+      const minimumReceivedFrame =
+        owner.kind === 'environment' && worktreeId === linkedWorkspaceId
+          ? (recovery?.minimumInventoryFrame() ?? options.minimumReceivedFrame)
+          : options.minimumReceivedFrame
+      await defaultDeps.refresh({ worktreeId, sessionId }, owner, {
+        ...options,
+        minimumReceivedFrame
+      })
     }
   }
 }
@@ -171,13 +130,17 @@ export function structuredSessionOpenOutcome(
 type DesktopInteractionOptions = {
   target?: RuntimeClientTarget
   deps?: StructuredSessionOpenAdapterDeps
+  current?: () => boolean
   locate?: StructuredSessionOpenDeps['locate']
   initialize?: () => boolean
   present: (result: StructuredSessionOpenResult, owner: RuntimeClientTarget) => void
   onError?: () => void
 }
 
-const activationsInFlight = new Map<string, Promise<StructuredSessionOpenResult>>()
+const activationsInFlight = new Map<
+  string,
+  { current: () => boolean; result: Promise<StructuredSessionOpenResult> }
+>()
 
 /** Admission precedes every owner effect; joiners only observe the rich settlement. */
 export async function openDesktopStructuredSessionInteraction(
@@ -201,20 +164,28 @@ export async function openDesktopStructuredSessionInteraction(
     options.onError?.()
     throw error
   }
-  const key =
-    source.kind === 'history' && !options.deps?.signal
-      ? `${executionHostIdForStructuredTarget(owner)}\0${source.structuredSession.workspaceId}\0${source.structuredSession.sessionId}`
-      : undefined
+  const key = options.deps?.signal
+    ? undefined
+    : historyChatOpenKey(source, executionHostIdForStructuredTarget(owner))
+  const intent = options.current ? undefined : watchChatOpenIntent(key)
   const pending = key === undefined ? undefined : activationsInFlight.get(key)
-  if (pending) {
-    return pending
+  if (pending?.current()) {
+    intent?.stop()
+    return pending.result
   }
   const deps = options.deps ?? defaultDeps
+  const current = () =>
+    options.current?.() !== false && deps.current?.() !== false && !intent?.moved()
   let initialized = true
   const execute = async (): Promise<StructuredSessionOpenResult> => {
-    initialized = options.initialize?.() !== false
+    if (!current()) {
+      return { kind: 'superseded' }
+    }
+    if (options.initialize) {
+      initialized = (intent ? intent.navigate(options.initialize) : options.initialize()) !== false
+    }
     return initialized
-      ? executeDesktopStructuredSession(source, owner, deps, options.locate)
+      ? executeDesktopStructuredSession(source, owner, { ...deps, current }, options.locate)
       : {
           kind: 'failed' as const,
           failure: { reason: 'unreachable' as const, beforeEffects: true }
@@ -223,7 +194,10 @@ export async function openDesktopStructuredSessionInteraction(
   const activation = (key === undefined ? execute() : Promise.resolve().then(execute))
     .then(
       (result) => {
-        if (initialized && (deps.current?.() ?? true)) {
+        if (!current()) {
+          return { kind: 'superseded' } as const
+        }
+        if (initialized) {
           options.present(result, owner)
         }
         return result
@@ -234,12 +208,13 @@ export async function openDesktopStructuredSessionInteraction(
       }
     )
     .finally(() => {
-      if (key !== undefined) {
+      intent?.stop()
+      if (key !== undefined && activationsInFlight.get(key)?.result === activation) {
         activationsInFlight.delete(key)
       }
     })
   if (key !== undefined) {
-    activationsInFlight.set(key, activation)
+    activationsInFlight.set(key, { current, result: activation })
   }
   return activation
 }
@@ -263,6 +238,7 @@ async function executeDesktopStructuredSession(
   deps: StructuredSessionOpenAdapterDeps,
   locate?: StructuredSessionOpenDeps['locate']
 ): Promise<StructuredSessionOpenResult> {
+  let minimumReceivedFrame: number | undefined
   const party =
     (method: 'orchestration.partyLocation' | 'orchestration.partyOpen') =>
     async (address: string, messageIds: readonly string[]) => {
@@ -291,9 +267,18 @@ async function executeDesktopStructuredSession(
         .tabs(target, owner)
         .some((row) => row.id === tab.id && row.sessionId === target.sessionId) &&
       deps.activate({ ...target, target: owner }),
-    refresh: (target) => deps.refresh(target, owner),
+    refresh: (target) =>
+      deps.refresh(target, owner, {
+        current: deps.current,
+        signal: deps.signal,
+        minimumReceivedFrame
+      }),
     reveal: async (target) => {
       const outcome = await deps.reveal({ ...target, target: owner })
+      if (owner.kind === 'environment' && revealedChat(outcome)) {
+        // A list already in flight before the reveal may predate the new tab.
+        minimumReceivedFrame = nextReceivedSessionTabsFrame()
+      }
       return typeof outcome === 'object'
         ? outcome
         : {
