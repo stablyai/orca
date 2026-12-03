@@ -35,15 +35,8 @@ export function isBotRequestPurpose(type: string | undefined): type is BotReques
 export function botNotFound(
   name: string,
   bots: readonly Pick<Bot, 'name'>[],
-  paired?: readonly CachedPairedBotRoster[],
-  homeLabel?: string
+  paired?: readonly CachedPairedBotRoster[]
 ): BotRequestRefusal {
-  if (homeLabel) {
-    return {
-      code: 'bot_not_found',
-      message: `There is no bot named ${name} on this computer. Ask ${homeLabel}'s coordinator instead.`
-    }
-  }
   const elsewhere = paired ? pairedSendsTo(name, paired) : null
   if (elsewhere) {
     return { code: 'bot_not_found', message: elsewhere }
