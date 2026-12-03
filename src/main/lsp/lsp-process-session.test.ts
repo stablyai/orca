@@ -43,6 +43,13 @@ process.stdin.on('data', chunk => {
 const FAKE_LSP_SERVER = buildFakeLspServer(String.raw`
 const documents = new Map()
 
+function offsetAt(text, position) {
+  const lines = text.split('\n')
+  let offset = 0
+  for (let i = 0; i < position.line; i++) offset += lines[i].length + 1
+  return offset + position.character
+}
+
 function diagnostics(uri) {
   const text = documents.get(uri) || ''
   send({
@@ -94,7 +101,11 @@ function handle(message) {
   if (message.method === 'textDocument/didChange') {
     const uri = message.params.textDocument.uri
     const change = message.params.contentChanges[0]
-    documents.set(uri, change.text)
+    const current = documents.get(uri) || ''
+    documents.set(uri, change.range
+      ? current.slice(0, offsetAt(current, change.range.start)) + change.text +
+        current.slice(offsetAt(current, change.range.end))
+      : change.text)
     diagnostics(uri)
     return
   }
@@ -108,6 +119,11 @@ function handle(message) {
       id: message.id,
       result: { isIncomplete: false, items: [{ label: 'completionItem', kind: 3 }] }
     })
+    return
+  }
+  if (message.method === 'textDocument/hover' && message.params.position.line === 99) {
+    const text = documents.get(message.params.textDocument.uri)
+    send({ jsonrpc: '2.0', id: message.id, result: { contents: { kind: 'plaintext', value: text } } })
     return
   }
   if (message.method === 'textDocument/hover') {
@@ -229,6 +245,29 @@ function handle(message) {
 }
 `)
 
+// Records every method so tests can prove which notifications reached the server.
+const RECORDING_LSP_SERVER = (textDocumentSync: string, onChange = '') =>
+  buildFakeLspServer(String.raw`
+const fs = require('fs')
+
+function handle(message) {
+  fs.appendFileSync(process.argv[2], message.method + '\n')
+  if (message.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: message.id,
+      result: { capabilities: { textDocumentSync: ${textDocumentSync} } } })
+    return
+  }
+  if (message.method === 'textDocument/didChange') {
+    const uri = message.params.textDocument.uri
+    ${onChange}
+    return
+  }
+  if (message.id !== undefined) {
+    send({ jsonrpc: '2.0', id: message.id, result: null })
+  }
+}
+`)
+
 const STUBBORN_LSP_SERVER = buildFakeLspServer(String.raw`
 const fs = require('fs')
 fs.writeFileSync(process.argv[2], String(process.pid))
@@ -295,6 +334,76 @@ describe('LspProcessSession', () => {
     await session?.dispose()
     session = null
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  function startRecordingSession(
+    source: string,
+    onDiagnostics?: (event: { diagnostics: LspDiagnostic[] }) => void
+  ): { filePath: string; logPath: string } {
+    const serverPath = join(dir, 'recording-lsp.cjs')
+    const logPath = join(dir, 'methods.log')
+    writeFileSync(serverPath, source)
+    session = new LspProcessSession({
+      rootPath: dir,
+      languageId: 'rust',
+      server: { command: process.execPath, args: [serverPath, logPath] },
+      onDiagnostics
+    })
+    return { filePath: join(dir, 'main.rs'), logPath }
+  }
+
+  it('applies incremental edits with UTF-16 ranges over multi-line text', async () => {
+    const serverPath = join(dir, 'fake-lsp.cjs')
+    const filePath = join(dir, 'main.rs')
+    writeFileSync(serverPath, FAKE_LSP_SERVER)
+    session = new LspProcessSession({
+      rootPath: dir,
+      languageId: 'rust',
+      server: { command: process.execPath, args: [serverPath] }
+    })
+
+    await session.openDocument(filePath, 'rust', 'fn ok() {}\n// 🎉 first 🎉')
+    await session.changeDocument(filePath, 'fn ok() {}\n// 🎉 second')
+
+    const hover = await session.hover(filePath, { line: 99, character: 0 })
+    expect(hover).toEqual({ contents: { kind: 'plaintext', value: 'fn ok() {}\n// 🎉 second' } })
+  })
+
+  it('skips open, change, and close notifications the server did not ask for', async () => {
+    const { filePath, logPath } = startRecordingSession(
+      RECORDING_LSP_SERVER('{ openClose: false, change: 0 }')
+    )
+
+    await session!.openDocument(filePath, 'rust', 'fn a() {}')
+    await session!.changeDocument(filePath, 'fn b() {}')
+    expect(session!.getOpenDocumentCount()).toBe(1)
+    await session!.closeDocument(filePath)
+    await session!.hover(filePath, { line: 0, character: 0 })
+
+    expect(readFileSync(logPath, 'utf-8').trim().split('\n')).toEqual([
+      'initialize',
+      'initialized',
+      'textDocument/hover'
+    ])
+  })
+
+  it('drops diagnostics published for an older document version', async () => {
+    const events: { diagnostics: LspDiagnostic[] }[] = []
+    const { filePath } = startRecordingSession(
+      RECORDING_LSP_SERVER(
+        '{ openClose: true, change: 1 }',
+        `send({ jsonrpc: '2.0', method: 'textDocument/publishDiagnostics', params: { uri, version: 1,
+      diagnostics: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+        message: 'stale' }] } })`
+      ),
+      (event) => events.push(event)
+    )
+
+    await session!.openDocument(filePath, 'rust', 'fn a() {}')
+    await session!.changeDocument(filePath, 'fn b() {}')
+    await session!.hover(filePath, { line: 0, character: 0 })
+
+    expect(events).toEqual([])
   })
 
   it('handles initialize, document sync, diagnostics, completion, hover, and definition', async () => {
