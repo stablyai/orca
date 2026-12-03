@@ -9,10 +9,11 @@ import {
   closeDashboardPopout,
   onDashboardPopoutOpenChanged
 } from '../../window/dashboard-popout-window'
-import { appWindowOfKind, senderIs } from '../../window/app-window-registry'
+import { appWindowOfKind, mainWindow, senderIs } from '../../window/app-window-registry'
+import { sendToMainWindow } from '../../window/app-window-routing'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
-import { getTrustedUIRendererWindow, isTrustedUIRenderer, sendToTrustedUIRenderer } from '../ui'
+import { isFullTrustUIRenderer } from '../ui'
 import {
   admitDashboardSnapshot,
   isDashboardPaneKey,
@@ -57,7 +58,7 @@ export function registerDashboardPopoutHandlers(
   })
 
   ipc.handle('dashboardPopout:open', (event): void => {
-    if (!isTrustedUIRenderer(event.sender) || !isDashboardEnabled(store)) {
+    if (!isFullTrustUIRenderer(event.sender) || !isDashboardEnabled(store)) {
       return
     }
     createOrFocusDashboardPopout(nativeSettings, {
@@ -66,7 +67,7 @@ export function registerDashboardPopoutHandlers(
   })
 
   ipc.handle('dashboard:publishSnapshot', (event, snapshot: unknown): void => {
-    if (!isTrustedUIRenderer(event.sender) || !isDashboardEnabled(store)) {
+    if (!isFullTrustUIRenderer(event.sender) || !isDashboardEnabled(store)) {
       return
     }
     const admitted = admitDashboardSnapshot(snapshot)
@@ -94,11 +95,11 @@ export function registerDashboardPopoutHandlers(
     if (lastSnapshot) {
       event.sender.send('dashboard:snapshot', lastSnapshot)
     }
-    sendToTrustedUIRenderer('dashboard:snapshotRequested', null)
+    sendToMainWindow('dashboard:snapshotRequested', null)
   })
 
   ipc.handle('dashboard:getPopoutOpen', (event): boolean =>
-    isTrustedUIRenderer(event.sender) && isDashboardEnabled(store)
+    isFullTrustUIRenderer(event.sender) && isDashboardEnabled(store)
       ? appWindowOfKind('dashboard') !== null
       : false
   )
@@ -114,7 +115,7 @@ export function registerDashboardPopoutHandlers(
     ) {
       return
     }
-    sendToTrustedUIRenderer('ui:ackDashboardAgent', {
+    sendToMainWindow('ui:ackDashboardAgent', {
       paneKey,
       intent: 'intent' in ack && ack.intent === 'explicit' ? 'explicit' : 'view'
     })
@@ -128,12 +129,12 @@ export function registerDashboardPopoutHandlers(
     ) {
       return
     }
-    const mainWindow = getTrustedUIRendererWindow()
-    if (!mainWindow) {
+    const targetWindow = mainWindow()
+    if (!targetWindow) {
       return
     }
-    safelyRevealWindow(mainWindow)
-    mainWindow.webContents.send('ui:revealDashboardAgent', args)
+    safelyRevealWindow(targetWindow)
+    targetWindow.webContents.send('ui:revealDashboardAgent', args)
     if (!isBackgroundLaunch()) {
       try {
         app.focus({ steal: true })

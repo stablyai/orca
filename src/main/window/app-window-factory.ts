@@ -70,7 +70,6 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     ? restorableWindowBounds(options.bounds.saved, minimum, `${kind}-window`)
     : null
 
-  // Serve-only: these windows list saved WSL hosts and their Connect, as the main window does.
   const window = new BrowserWindow({
     width: savedBounds?.width ?? size.width,
     height: savedBounds?.height ?? size.height,

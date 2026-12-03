@@ -1,10 +1,10 @@
 import type { WebContents } from 'electron'
 import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-registry'
 
-export type MainRendererSender = Pick<WebContents, 'id' | 'isDestroyed' | 'getType' | 'getURL'>
+export type FullTrustRendererSender = Pick<WebContents, 'id' | 'isDestroyed' | 'getType' | 'getURL'>
 
-/** True for a renderer of a registered full-trust app window. */
-export function isTrustedMainRendererSender(sender: MainRendererSender): boolean {
+/** True for a renderer of any registered full-trust app window (main, workspace, project, tab). */
+export function isFullTrustRendererSender(sender: FullTrustRendererSender): boolean {
   if (sender.isDestroyed() || sender.getType() !== 'window') {
     return false
   }

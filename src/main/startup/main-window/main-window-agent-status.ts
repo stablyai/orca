@@ -2,7 +2,8 @@ import type { BrowserWindow } from 'electron'
 import { publishedOrcaSessionId } from '../../agent-hooks/identity/pane-agent-identities'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setMigrationUnsupportedPtyListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
-import { appWindowOfKind, mainWindow } from '../../window/app-window-registry'
+import { appWindowOfKind } from '../../window/app-window-registry'
+import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import { stopSyntheticTitleSpinnerTimer } from './synthetic-title-runtime'
 import { mainProcessState as state } from '../main-process-state'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
@@ -43,9 +44,6 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
       identityOnly,
       agentPresence
     } = row
-    if (mainWindow()?.isDestroyed()) {
-      return
-    }
     // Renderer still owns structured rows; forwarding would give each pane key two writers until that bridge retires.
     if (structuredHost) {
       return
@@ -62,7 +60,7 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
         return
       }
       // Idle Pi session_start only refreshes resume identity; skip titles, telemetry and status UI.
-      mainWindow()?.webContents.send('agentStatus:set', {
+      sendToMainWindow('agentStatus:set', {
         ...payload,
         paneKey,
         ...(launchToken ? { launchToken } : {}),
@@ -116,7 +114,7 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
       // Mark reconnect replays so cached completions do not notify again.
       ...(isReplay === true ? { isReplay: true } : {})
     }
-    mainWindow()?.webContents.send('agentStatus:set', statusEvent)
+    sendToAllFullWindows('agentStatus:set', statusEvent)
     appWindowOfKind('dashboard')?.webContents.send('agentStatus:set', statusEvent)
     // A facet-only republish (progress tick) or a settled id is not a state the agent entered.
     if (programStatusOnly !== true && identityOnly !== true) {
@@ -124,20 +122,14 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
     }
   })
   agentHookServer.setPaneStatusClearListener((clear) => {
-    if (mainWindow()?.isDestroyed()) {
-      return
-    }
-    mainWindow()?.webContents.send('agentStatus:clear', clear)
+    sendToAllFullWindows('agentStatus:clear', clear)
     appWindowOfKind('dashboard')?.webContents.send('agentStatus:clear', clear)
   })
   setMigrationUnsupportedPtyListener((event) => {
-    if (mainWindow()?.isDestroyed()) {
-      return
-    }
     if (event.type === 'set') {
-      mainWindow()?.webContents.send('agentStatus:migrationUnsupported', event.entry)
+      sendToAllFullWindows('agentStatus:migrationUnsupported', event.entry)
     } else {
-      mainWindow()?.webContents.send('agentStatus:migrationUnsupportedClear', {
+      sendToAllFullWindows('agentStatus:migrationUnsupportedClear', {
         ptyId: event.ptyId
       })
     }

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 
 vi.mock('electron', () => ({
+  BrowserWindow: { getFocusedWindow: () => null },
   app: { focus: vi.fn(), isReady: () => true },
   clipboard: { writeText: vi.fn() },
   dialog: { showMessageBox: vi.fn() }

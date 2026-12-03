@@ -17,7 +17,8 @@ import {
 import { shouldSendSyntheticTitleFrame } from '../../runtime/terminal/title/synthetic-title-visibility'
 import { shouldCopySyntheticTitleFrameToPtyData } from '../../runtime/terminal/title/synthetic-title-frame-routing'
 import { mainProcessState as state } from '../main-process-state'
-import { mainWindow } from '../../window/app-window-registry'
+import { fullAppWindows } from '../../window/app-window-registry'
+import { sendToMainWindow } from '../../window/app-window-routing'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
 
 // Agent redraws can overwrite one-shot OSC titles; reassert at Pi's 80ms cadence.
@@ -40,8 +41,7 @@ type NeedsInputBellState = {
 const needsInputBellByPaneKey = new Map<string, NeedsInputBellState>()
 
 function isSyntheticTitleWindowVisible(): boolean {
-  const window = mainWindow()
-  return window !== null && !window.isDestroyed() && window.isVisible() && !window.isMinimized()
+  return fullAppWindows().some(({ window }) => window.isVisible() && !window.isMinimized())
 }
 
 function sendSyntheticTitle(
@@ -60,13 +60,12 @@ function sendSyntheticTitle(
   }
   // Feed the tracker before checking for windows; fabricated bytes must never enter emulator/tails/transcripts/stats.
   state.core.runtime?.ingestSyntheticTitleFrame(ptyId, data)
-  const window = mainWindow()
-  if (!deliverToWindow || !window || window.isDestroyed()) {
+  if (!deliverToWindow) {
     return
   }
   // Only legacy renderer authority parses these bytes; main authority would mint phantom ACKs (synthetic-title-frame-routing.ts).
   if (shouldCopySyntheticTitleFrameToPtyData(state.store?.getSettings())) {
-    window.webContents.send('pty:data', { id: ptyId, data })
+    sendToMainWindow('pty:data', { id: ptyId, data })
   }
 }
 

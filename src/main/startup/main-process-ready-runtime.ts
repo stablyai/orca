@@ -20,7 +20,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { recordProcessGoneCrash } from './main-window/main-window-lifecycle-flags'
 import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-crash-fallback-decision'
 import { mainProcessState as state } from './main-process-state'
-import { mainWindow } from '../window/app-window-registry'
+import { sendToAllFullWindows } from '../window/app-window-routing'
 import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
@@ -147,7 +147,7 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     startUsageBackend,
     getDesktopWindowStatus,
     sendTerminalSideEffects: (batch) => {
-      mainWindow()?.webContents.send('pty:sideEffect', batch)
+      sendToAllFullWindows('pty:sideEffect', batch)
     },
     attachBrowserHost: (runtime) => {
       browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
