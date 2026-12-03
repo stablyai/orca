@@ -29,8 +29,6 @@ import {
 type SourceControlHeaderToolbarProps = SourceControlFileFilterProps & {
   visibleCreatePrHeaderAction: PrimaryAction | null
   hostedReview: HostedReviewInfo | null
-  isCreatePrIntentInFlight: boolean
-  isCreatingPr: boolean
   onCreatePrHeaderClick: () => void
   onOpenHostedReviewInChecks: () => void
   suppressedGitHubPRNumber: number | null
@@ -56,8 +54,6 @@ export function SourceControlHeaderToolbar({
   onFilterExpandedChange,
   visibleCreatePrHeaderAction,
   hostedReview,
-  isCreatePrIntentInFlight,
-  isCreatingPr,
   onCreatePrHeaderClick,
   onOpenHostedReviewInChecks,
   suppressedGitHubPRNumber,
@@ -89,12 +85,7 @@ export function SourceControlHeaderToolbar({
       onRelink={onRelinkSuppressedGitHubPR}
     />
   ) : visibleCreatePrHeaderAction ? (
-    <CreatePrHeaderButton
-      action={visibleCreatePrHeaderAction}
-      isCreatePrIntentInFlight={isCreatePrIntentInFlight}
-      isCreatingPr={isCreatingPr}
-      onClick={onCreatePrHeaderClick}
-    />
+    <CreatePrHeaderButton action={visibleCreatePrHeaderAction} onClick={onCreatePrHeaderClick} />
   ) : null
 
   const branchContext = (

@@ -29,7 +29,7 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
 
   /** Binary frames are client data (terminal input, uploads), so they are use on every socket. */
   protected handleWebSocketBinaryMessage(bytes: Uint8Array<ArrayBufferLike>, ws: WebSocket): void {
-    if (this.idleStopFenced) {
+    if (this.idleStopFenced || this.candidateFenced) {
       return
     }
     this.lastClientRequestAt = Date.now()
