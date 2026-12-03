@@ -23257,6 +23257,7 @@
         }
       },
       "hostScope": {
+        "loadFailed": "无法加载此主机的设置",
         "updateHostToChange": "请更新 {{host}} 上的 Orca 以在那里更改此设置",
         "updateFailed": "无法更新 {{host}} 上的设置"
       },
