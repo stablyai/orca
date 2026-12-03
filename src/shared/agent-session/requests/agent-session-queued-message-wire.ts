@@ -25,6 +25,13 @@ export type AgentSessionQueuedMessagesResumeResult = {
   resumed: boolean
 }
 
+export type AgentSessionQueueBatch = {
+  revision: string
+  messageIds: string[]
+}
+
+export type AgentSessionQueuedMessagesSendAllResult = { clientMessageId: string }
+
 /** An ID neighbor, resolved against the host's full queue at commit time. */
 export type AgentSessionQueuedMessageMoveAnchor =
   | { beforeMessageId: string | null; afterMessageId?: never }
@@ -41,6 +48,8 @@ export type AgentSessionQueuedMessage = {
   position: number
   body: AgentJournalMessageItem
   state: 'waiting' | 'returned'
+  /** Host queue revision, present on the first published card when batch send is supported. */
+  batchRevision?: string
   /** This one card is held, whatever the queue's pause: its conversion failed. */
   paused?: true
   /** send_failed needs explicit Send; unknown markers remain held. queuePause is separate and published with the list. */

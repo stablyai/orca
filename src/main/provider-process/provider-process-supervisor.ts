@@ -1,5 +1,7 @@
 import { resolveProviderChildEnv, type ProviderProcessLaunch } from './provider-process-launch'
 import { PROVIDER_SPAWN_FAILURE_MARKER } from './provider-spawn-failure-report'
+import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
+import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
 import { resolveProviderExecPath } from './provider-exec-path'
 
 /** Time the provider gets to exit on its own after its stdin ends, before SIGTERM. */
@@ -42,6 +44,7 @@ if (ownerGone()) process.exit(1)
 const childEnv = { ...process.env, ...spec.nodeEnv }
 delete childEnv.ORCA_PROVIDER_SUPERVISOR_SPEC
 delete childEnv.ELECTRON_RUN_AS_NODE
+delete childEnv.BUN_BE_BUN
 // The owner sees only this pid's exit; this marked last stderr line says the provider never started.
 const exitWithSpawnFailure = (error, thrown) => {
   const report = { thrown, code: (error && error.code) || 'UNKNOWN', message: String(error && error.message) }
@@ -207,8 +210,12 @@ export type ProviderSupervisorOptions = {
   sigtermGraceMs?: number
 }
 
-// Keep user Node startup options on the provider, outside the Electron supervisor bootstrap.
-const PROVIDER_ONLY_NODE_ENV_KEYS = ['NODE_OPTIONS', 'NODE_REPL_EXTERNAL_MODULE'] as const
+// Keep user Node/Bun startup options on the provider, outside the supervisor bootstrap.
+const PROVIDER_ONLY_NODE_ENV_KEYS = [
+  'NODE_OPTIONS',
+  'NODE_REPL_EXTERNAL_MODULE',
+  'BUN_OPTIONS'
+] as const
 
 // A longer grace than the max stop allows would let recovery or close SIGKILL mid-stop.
 function assertGraceWithin(name: string, graceMs: number, maxMs: number): void {
@@ -260,13 +267,19 @@ export function supervisedPosixLaunch(
   ).toString('base64')
   return {
     command: process.execPath,
-    args: ['-e', POSIX_PROVIDER_SUPERVISOR_SCRIPT, '--', launch.command, ...launch.args],
-    // Only the supervisor needs Electron Node mode; the provider env above strips this marker.
-    env: {
+    args: [
+      ...(isBunStandaloneRuntime() ? ['--config=/dev/null', '--no-env-file'] : []),
+      '-e',
+      POSIX_PROVIDER_SUPERVISOR_SCRIPT,
+      '--',
+      launch.command,
+      ...launch.args
+    ],
+    // Only the supervisor needs Node/Bun interpreter mode; the provider env above strips these markers.
+    env: nodeModeEnv({
       ...supervisorEnv,
-      ELECTRON_RUN_AS_NODE: '1',
       ORCA_PROVIDER_SUPERVISOR_SPEC: supervisorSpec
-    }
+    })
   }
 }
 

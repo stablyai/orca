@@ -58,6 +58,7 @@ afterEach(async () => {
     rmSync(directory, { recursive: true, force: true })
     directory = undefined
   }
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -629,12 +630,12 @@ it('waits as a long poll, subscribed before it reads, and lets go on every exit'
   expect(aborted).toMatchObject({ status: 'timed_out', stage: 'queued' })
   expect(live).toBe(0)
 
-  // Error: the journal can't be read.
+  // Error: the journal can't be read. The long deadline means only the failed read can end it.
   journalReads.mockRejectedValueOnce(new Error('journal unreadable'))
   expect(await agentWait(REQUEST_A, 60_000)).toMatchObject({ status: 'unproven', reason: 'unread' })
   expect(live).toBe(0)
 
-  // Done.
+  // Done: answered as soon as the read lands, so the long deadline is never reached.
   await writeTurn(current, person, 'person-turn', 'completed', 'success')
   const handoff = await handoffOf(current, sent.chat.operationId)
   await current.settleAccepted(handoff, 'queued-turn')
@@ -833,6 +834,8 @@ it('returns within the deadline under reader contention and propagates abort int
   )
   await current.settleAccepted(sent.chat.operationId, 'contended-turn')
   await writeTurn(current, sent.chat.operationId, 'contended-turn', 'running')
+  // Warm the receipt reader before introducing journal contention.
+  await current.store.readCommandReceipt({ kind: 'global' }, sent.chat.operationId)
 
   // Case 1: Once the initial running verdict is read, block any subsequent read; deadline must still return promptly.
   const realReads = current.host.journalReads

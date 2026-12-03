@@ -202,12 +202,13 @@ export class ExternalChromiumBrowserSession {
     }
   }
 
-  async selectPage(agentPageId: string): Promise<void> {
+  async selectPage(agentPageId: string): Promise<boolean> {
     // Selecting any tab, even the active one, discards the refs of the last snapshot.
     if ((await this.readTabs()).some((tab) => tab.tabId === agentPageId && tab.active)) {
-      return
+      return false
     }
     await this.run(['tab', agentPageId])
+    return true
   }
 
   async readTabs(signal?: AbortSignal): Promise<AgentBrowserTab[]> {

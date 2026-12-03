@@ -17,10 +17,12 @@ import { requestNativeChatComposerFocus } from '../components/native-chat/compos
 import { structuredAgentSessionDraftScopeKey } from '../components/native-chat/drafts/native-chat-draft-scope'
 
 /** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
-export async function openBotChat(bot: BotRef): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.chat.open', {
-    botId: bot.id
-  })
+export async function openBotChat(
+  bot: BotRef,
+  rpc?: Parameters<typeof callBotRpc>[3]
+): Promise<string> {
+  const params = { botId: bot.id }
+  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.chat.open', params, rpc)
   await refreshBotHost(bot.hostId)
   return sessionId
 }
@@ -43,6 +45,7 @@ export async function openBotHomeTab(
   bot: Bot,
   options?: {
     draft?: string
+    rpc?: Parameters<typeof callBotRpc>[3]
     destination?: 'composer'
     isCurrent?: () => boolean
     prepareDraft?: (sessionId: string) => () => void
@@ -50,8 +53,8 @@ export async function openBotHomeTab(
 ): Promise<boolean> {
   cancelPendingBotThreadOpen()
   // Home exists before the page opens, so the page lands on it rather than on a new terminal.
-  const chatSessionId = await openBotChat(bot).catch((error: unknown) => {
-    if (options?.destination === 'composer') {
+  const chatSessionId = await openBotChat(bot, options?.rpc).catch((error: unknown) => {
+    if (options?.rpc || options?.destination === 'composer') {
       throw error
     }
     console.error('Failed to open the bot chat:', error)

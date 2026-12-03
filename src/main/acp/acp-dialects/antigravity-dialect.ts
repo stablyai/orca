@@ -8,21 +8,28 @@ import {
   acpFormElicitationPresentation
 } from '../requests/acp-form-elicitation'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
-import type { ModelInfo, ToolCallUpdate } from '../generated/acp-protocol.generated'
-import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
+import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { pendingAcpResolution, type AcpDialect, type AcpRequestPresentation } from './acp-dialect'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
+import { antigravityChildUpdate } from './antigravity-child-sessions'
 import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
   antigravityExecutorErrorWords,
+  isAntigravityMissingPlanModelError,
   isAntigravityPlaceholderModel,
+  isAntigravityProviderFailureNotice,
+  isAntigravityUnknownModelIdError,
   isAntigravityUnknownPlaceholderModelError
 } from './antigravity-executor-error'
 import { antigravityQuotaFailure, isAntigravityQuotaNotice } from './antigravity-quota-notice'
 import {
-  ANTIGRAVITY_EFFORT_LEVELS,
-  ANTIGRAVITY_LEVEL_SUFFIX
-} from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+  ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
+  antigravityFamilyEfforts,
+  antigravityListedFamilySelection,
+  antigravityModelChoices
+} from './antigravity-model-families'
+
+export { antigravityListedFamilySelection, antigravityModelChoices }
 
 // The server's question forms open with only a count; each field's title is the real question.
 const QUESTION_FORM_MESSAGE = /^The agent has (?:a question|\d+ questions)\.$/
@@ -187,12 +194,10 @@ function promptErrorDetail(error: AcpAgentError): string | undefined {
 // agy 1.5+ retries an empty model reply until it gets output, sending this text each time.
 const RETRY_NOTICE = /^\s*\u26a0 (Model produced invalid output\.)\s*$/
 
-// Notices that end a turn as failed: agy's when a request outlived its OAuth token, its
-// executor-error line when it couldn't run the turn at all (a rejected Gemini API key, quota, a
-// server error, a poisoned model key), and the one when it could not rebuild its agent, whose
-// reason may span lines; Orca's server answers a rejected key or missing gcloud credentials the same way.
+// Non-warning failure notices from agy or Orca's server: rejected key, missing gcloud
+// credentials, or an agent it could not rebuild (whose reason may span lines).
 const TURN_FAILURE_NOTICE =
-  /^(?:\u26a0 (?:UNAUTHENTICATED \(code 401\)|agent executor error|failed to construct executor): [^\n]*|API key not valid\. Please pass a valid API key\.|Agent execution error: failed to create Gemini client: [^\n]*|Agent connection was lost and could not be re-established: Failed to rebuild agent: [\s\S]*)$/
+  /^(?:API key not valid\. Please pass a valid API key\.|Agent execution error: failed to create Gemini client: [^\n]*|Agent connection was lost and could not be re-established: Failed to rebuild agent: [\s\S]*)$/
 // agy drops a session whose agent it cannot rebuild; later prompts find no session.
 const REBUILD_FAILED = 'Failed to rebuild agent: '
 
@@ -201,6 +206,7 @@ const FAILURE_NOTICE = {
   test: (text: string) => {
     const notice = text.trim()
     return (
+      isAntigravityProviderFailureNotice(notice) ||
       TURN_FAILURE_NOTICE.test(notice) ||
       isAntigravityQuotaNotice(notice) ||
       (notice.startsWith('\u26a0 ') && isCorruptedThoughtSignature(notice))
@@ -217,58 +223,6 @@ function noticeFailure(notice: string, at: number) {
     : words
 }
 
-// Model options list families; availableModels lists each level as "<family>-<level>".
-function familyEfforts(family: string, models: readonly ModelInfo[]) {
-  const efforts = ANTIGRAVITY_EFFORT_LEVELS.flatMap((value) => {
-    const variant = models.find((model) => model.modelId === `${family}-${value}`)
-    return variant ? [{ value, label: /\(([^()]+)\)$/.exec(variant.name)?.[1] ?? value }] : []
-  })
-  return efforts.length > 0 ? { efforts } : undefined
-}
-
-/** The model choices a chat offers: a family for levels listed as "<family>-<level>" (two or
- *  more, and the family isn't a model itself), every other model on its own. */
-export function antigravityModelChoices(
-  models: readonly Pick<ModelInfo, 'modelId' | 'name'>[]
-): { id: string; label: string }[] {
-  const ids = new Set(models.map((model) => model.modelId))
-  const levels = new Map<string, number>()
-  for (const model of models) {
-    const family = ANTIGRAVITY_LEVEL_SUFFIX.exec(model.modelId)?.[1]
-    if (family && !ids.has(family)) {
-      levels.set(family, (levels.get(family) ?? 0) + 1)
-    }
-  }
-  const choices = new Map<string, string>()
-  for (const model of models) {
-    const family = ANTIGRAVITY_LEVEL_SUFFIX.exec(model.modelId)?.[1]
-    if (family && (levels.get(family) ?? 0) > 1) {
-      if (!choices.has(family)) {
-        choices.set(family, model.name.replace(/\s*\([^()]+\)$/, ''))
-      }
-    } else {
-      choices.set(model.modelId, model.name)
-    }
-  }
-  return [...choices].map(([id, label]) => ({ id, label }))
-}
-
-/** A level id as the family row and level a chat lists in its place; null when the listing names
- *  the id itself or the family does not offer that level and the requested effort. */
-export const antigravityListedFamilySelection: StructuredAgentListedSelection = (
-  options,
-  listed
-) => {
-  const [, family, level] = ANTIGRAVITY_LEVEL_SUFFIX.exec(options.model ?? '') ?? []
-  const offered = listed.find((model) => model.id === family)?.efforts.map(({ value }) => value)
-  const effort = options.effort ?? level
-  return offered?.includes(level) &&
-    offered.includes(effort) &&
-    !listed.some((model) => model.id === options.model)
-    ? { ...options, model: family, effort }
-    : null
-}
-
 // agy lists a user's own `goal` beside its built-in and marks neither, so any namesake withholds it.
 const AGY_GOAL_DESCRIPTION = 'Run until the specified goal is completely finished.'
 
@@ -281,6 +235,10 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     warnedApproval(method, params),
   // Calls past WaitMsBeforeAsync, subagents and schedules finish after end_turn (#40447).
   reactiveWakeups: true,
+  // agy emits usage_update once per model step; wakeups inside an open prompt start a new step.
+  usageEndsModelStep: true,
+  // agy 1.5.10+ keeps session/prompt open while backgrounded run_command calls keep running (#54642).
+  inTurnBackgroundExecute: true,
   // Older releases end the turn while subagents run; before 1.5.10 results wait for a prompt (#52194).
   outdatedBelow: { version: '1.5.15', notice: 'antigravity-outdated' },
   normalizeToolUpdate,
@@ -290,13 +248,16 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     return (
       detail === `Session not found: ${sessionId}` ||
       detail?.startsWith(REBUILD_FAILED) === true ||
+      isAntigravityMissingPlanModelError(error.message) ||
+      isAntigravityMissingPlanModelError(detail) ||
       isPoisonedModelError(error) ||
       isCorruptedThoughtSignatureError(error)
     )
   },
-  // A rebuild or poisoned-model error arrives as a reply notice, and the prompt then ends normally.
+  // agy can report session loss as a reply notice and then end the prompt normally.
   sessionLostNotice: (notice) =>
     notice.includes(REBUILD_FAILED) ||
+    isAntigravityMissingPlanModelError(notice) ||
     isAntigravityUnknownPlaceholderModelError(notice) ||
     isCorruptedThoughtSignature(notice),
   replacesPoisonedSession: (error) =>
@@ -306,9 +267,13 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     key === 'model' && isAntigravityPlaceholderModel(value)
       ? `Antigravity reported an internal model enum (${value}) instead of a model ID.`
       : undefined,
+  staleModelOptionError: (error, value) =>
+    isAntigravityUnknownModelIdError(acpErrorDataWords(error.data), value) ||
+    isAntigravityUnknownModelIdError(error.message, value),
   // Not marked signed out: agy may already hold a refreshed token for the next prompt. A Google API
   // error leads with Google's sentence, its full line under Details.
   notification: (method, params, at) =>
+    antigravityChildUpdate(method, params) ??
     acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (notice) =>
       noticeFailure(notice, at)
     ),
@@ -329,9 +294,12 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     reported.filter(({ name }) => name === command.name).length === 1,
   // Logout would clear the account shared by every Antigravity chat on this host.
   withheldCommands: ['logout'],
+  // agy acp yields an active prompt on a concurrent session/prompt without cancelling background work.
+  promptSteers: true,
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
-  familyEfforts,
+  familyEfforts: antigravityFamilyEfforts,
+  modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
   listedSelection: antigravityListedFamilySelection
 }
 

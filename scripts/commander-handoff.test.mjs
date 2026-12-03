@@ -321,9 +321,8 @@ test('a failed index publication identifies affected paths and preserves unrelat
     expected: git(second, 'rev-parse', 'HEAD')
   }
   copyFileSync(target.worktreeIndex, target.index)
-  writeFileSync(join(second, 'code.txt'), 'staged in the default index')
-  git(second, 'add', 'code.txt')
-  writeFileSync(join(second, 'code.txt'), 'committed')
+  const otherBlob = git(second, 'rev-parse', 'HEAD:other-tracked.txt')
+  git(second, 'update-index', '--cacheinfo', '100644', otherBlob, 'code.txt')
   writeFileSync(join(second, 'unrelated.tmp'), 'keep')
   await assert.rejects(
     stageOnHandoffBase(target, (index, onWriteFailure) => {
@@ -359,7 +358,7 @@ test('a failed index publication identifies affected paths and preserves unrelat
     env: { ...env, GIT_INDEX_FILE: target.index }
   })
   assert.equal(restored.code, 0, restored.stderr)
-  assert.equal(git(second, 'show', ':code.txt'), 'staged in the default index')
+  assert.equal(git(second, 'show', ':code.txt'), 'original')
   assert.equal(readFileSync(join(second, 'code.txt'), 'utf8'), 'committed')
 })
 

@@ -100,6 +100,9 @@ export function createMobileAgentSenderStore() {
       return false
     }
     publications = next
+    if (removed && !publication) {
+      omissionTracker.clearPublicationToken(host, scope, mobileSenderPairKey(host, scope))
+    }
     const pending = new Set<() => void>()
     if (Object.hasOwn(previous, host) !== Object.hasOwn(next, host)) {
       hostListeners.get(host)?.forEach((listener) => pending.add(listener))
@@ -138,10 +141,21 @@ export function createMobileAgentSenderStore() {
       }
       omissionTracker.acceptPublication(scopeKey, publication.revision)
     }
-    return patchPublication(host, scope, publication, removed)
+    const prevPub = scope !== '*' ? publications[host]?.[scope] : undefined
+    const beforeRev = prevPub && deliveredAgentSenderRevision(prevPub)
+    const changed = patchPublication(host, scope, publication, removed)
+    if (publication && scope !== '*') {
+      const nextPub = publications[host]?.[scope]
+      const afterRev = nextPub && deliveredAgentSenderRevision(nextPub)
+      if (changed || (afterRev && afterRev !== beforeRev)) {
+        omissionTracker.notePublication(scopeKey)
+      }
+    }
+    return changed
   }
 
   return {
+    captureListFence: omissionTracker.captureListFence,
     applyPublication,
     applySessionTabsResult(
       host: string,
@@ -151,7 +165,8 @@ export function createMobileAgentSenderStore() {
         agentSenderAssociationsOmitted?: unknown
         removed?: true
       },
-      source: 'list' | 'superseded-list' | 'stream' = 'stream'
+      source: 'list' | 'superseded-list' | 'stream' = 'stream',
+      listFence?: number
     ): boolean {
       const publication = result.agentSenderAssociations
       if (publication !== undefined) {
@@ -182,20 +197,17 @@ export function createMobileAgentSenderStore() {
           : false
       }
       if (source === 'list' || source === 'superseded-list') {
-        const hadPending = omissionTracker.markPendingUnsatisfiable(scopeKey)
-        // A non-superseded markerless list reply always clears stale senders; a superseded one clears only if sync was still pending.
-        return source === 'list' || hadPending
+        return omissionTracker.shouldClearMarkerlessList(scopeKey, source, listFence)
           ? patchPublication(host, result.worktree, undefined, true)
           : false
       }
       return false
     },
     noteSenderSyncFailure(host: string, scope: string): boolean {
-      const scopeKey = mobileSenderPairKey(host, scope)
-      if (!omissionTracker.recordSyncFailure(scopeKey)) {
-        return false
-      }
-      return patchPublication(host, scope, undefined, true)
+      return (
+        omissionTracker.recordSyncFailure(mobileSenderPairKey(host, scope)) &&
+        patchPublication(host, scope, undefined, true)
+      )
     },
     needsSenderSync(host: string, scope: string): boolean {
       return omissionTracker.needsSync(mobileSenderPairKey(host, scope))
@@ -248,10 +260,7 @@ export function createMobileAgentSenderStore() {
             }
           : indexLiveTabs(tabs, terminals)
       liveScopes.set(scopeId, { owner, tabs, terminals, now, ...indexed })
-      const pending = new Set<() => void>()
-      for (const listener of tabScopeListeners.get(scopeId) ?? []) {
-        pending.add(listener)
-      }
+      const pending = new Set(tabScopeListeners.get(scopeId))
       // Cross-host federated attachments wake only cards currently located on this host/worktree.
       if (channelListeners.size > 0) {
         const index = indexCache.forPublications(publications)
@@ -262,9 +271,7 @@ export function createMobileAgentSenderStore() {
           }
           const located = indexCache.lookup(index, subHost, subIdentity)
           if (located && located.host === host && located.worktreeId === worktreeId) {
-            for (const listener of listeners) {
-              pending.add(listener)
-            }
+            listeners.forEach((listener) => pending.add(listener))
           }
         }
       }
@@ -276,11 +283,7 @@ export function createMobileAgentSenderStore() {
         return
       }
       liveScopes.delete(scopeId)
-      const pending = new Set<() => void>()
-      for (const listener of tabScopeListeners.get(scopeId) ?? []) {
-        pending.add(listener)
-      }
-      notifyAll(pending)
+      notifyAll(new Set(tabScopeListeners.get(scopeId)))
     },
     subscribeSender(
       host: string,
@@ -292,15 +295,11 @@ export function createMobileAgentSenderStore() {
       const channels = identities.map((identity) => mobileSenderPairKey(host, identity))
       addSetEntry(hostListeners, host, notify)
       addSetEntry(tabScopeListeners, scopeId, notify)
-      for (const channel of channels) {
-        addSetEntry(channelListeners, channel, notify)
-      }
+      channels.forEach((channel) => addSetEntry(channelListeners, channel, notify))
       return () => {
         removeSetEntry(hostListeners, host, notify)
         removeSetEntry(tabScopeListeners, scopeId, notify)
-        for (const channel of channels) {
-          removeSetEntry(channelListeners, channel, notify)
-        }
+        channels.forEach((channel) => removeSetEntry(channelListeners, channel, notify))
       }
     }
   }
