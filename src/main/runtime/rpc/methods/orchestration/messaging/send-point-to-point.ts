@@ -11,7 +11,7 @@ import {
 } from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
 import { bindCoordinatorMutationPayload } from '../../../../orchestration/workers/reports/dispatch-message-binding'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
-import { readMessagePayload, withMessageTaskId } from './message-payload'
+import { parseMessageTaskId, readMessagePayload, withMessageTaskId } from './message-payload'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import {
   readLifecycleRejectionMarker,
@@ -123,7 +123,7 @@ export function sendPointToPointMessage(args: {
     const addressedSession = parseOrcaSessionAddress(params.to)
     const senderDispatchId =
       dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined
-    const refusal = isDispatchMutationMessageType(messageType)
+    let refusal = isDispatchMutationMessageType(messageType)
       ? (lifecycleRefusal({
           db,
           dispatch,
@@ -170,6 +170,19 @@ export function sendPointToPointMessage(args: {
         to
       )
     })
+    // The row fetched before insert can miss a process change that landed before this write.
+    if (!refusal && isDispatchMutationMessageType(msg.type)) {
+      refusal = lifecycleRefusal({
+        db,
+        dispatch,
+        from,
+        paneKey: senderPaneKey,
+        processIncarnation,
+        taskId: parseMessageTaskId(payload),
+        coordinatorMutation: msg.type === 'escalation' || msg.type === 'decision_gate',
+        workerReport: msg.type === 'worker_done'
+      })
+    }
     if (msg.type === 'heartbeat' && senderDispatchId && (refusal || uncertainHeartbeat)) {
       recordMessageSenderDispatch(db, msg.id, senderDispatchId)
     }

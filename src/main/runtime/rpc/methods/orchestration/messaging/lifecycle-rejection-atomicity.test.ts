@@ -71,6 +71,58 @@ it.each([
   }
 )
 
+it('rejects a heartbeat when the dispatch process changes after the first authorization read', () => {
+  const { db, runtime, activeRunId } = harness.setup()
+  const task = db.createTask({ spec: 'worker task' })
+  const worker = createRootDispatch(
+    db,
+    task.id,
+    'term_worker',
+    undefined,
+    undefined,
+    'runtime_test:term_worker:1'
+  )
+  let reads = 0
+  db.isDispatchProcessCurrent = () => {
+    reads += 1
+    return reads === 1
+  }
+  const to = `run:${activeRunId}`
+  const sent = sendPointToPointMessage({
+    db,
+    runtime,
+    from: 'term_worker',
+    to,
+    dispatchId: worker.id,
+    messageRunId: activeRunId,
+    senderPaneKey: undefined,
+    legacyCoordinatorRunId: undefined,
+    resolveProcessIncarnation: () => 'runtime_test:term_worker:1',
+    revalidateLegacyCoordinator: undefined,
+    recordMutationReceipt: undefined,
+    markWorkerDoneMutationEffectFree: undefined,
+    sentSessionRequest: null,
+    mutationReceiptKey: undefined,
+    withSendWarnings: (receipt) => receipt,
+    params: {
+      type: 'heartbeat',
+      subject: 'Report',
+      body: 'Details',
+      to,
+      payload: JSON.stringify({
+        taskId: task.id,
+        dispatchId: worker.id,
+        outcome: 'succeeded'
+      })
+    }
+  })
+  expect(reads).toBe(2)
+  expect(sent.receipt).toMatchObject({
+    lifecycle: { action: 'rejected', code: 'worker_identity_changed' }
+  })
+  expect(db.getDispatchContextById(worker.id)?.last_heartbeat_at).toBeNull()
+})
+
 it.each(['decision_gate', 'escalation'] as const)(
   'holds the write lock from worker verification through admission of %s',
   async (type) => {
