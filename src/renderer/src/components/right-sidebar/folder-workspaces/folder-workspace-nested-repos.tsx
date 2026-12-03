@@ -17,7 +17,14 @@ import {
 import { getNestedScanHostOwner } from '../../sidebar/worktree-list/rows/project-group-folder-refresh'
 import { FOLDER_WORKTREE_CARD_CLASS } from './folder-worktree-section-header'
 
-type CompletedScan = { scan: NestedRepoScanResult; scanId: string }
+// Why: a stored scan outlives folder/host switches until the next scan resolves, so it carries its identity.
+type CompletedScan = {
+  scan: NestedRepoScanResult
+  scanId: string
+  folderPath: string
+  ownerId: string
+  runtimeEnvironmentId: string | null
+}
 
 type FolderWorkspaceNestedReposProps = {
   folderWorkspace: FolderWorkspace
@@ -27,11 +34,8 @@ type FolderWorkspaceNestedReposProps = {
 }
 
 /** Kept outside the component: React Compiler cannot compile try/finally. */
-async function importFolderNestedRepos(
-  completed: CompletedScan,
-  paths: string[],
-  runtimeEnvironmentId: string | null
-): Promise<void> {
+async function importFolderNestedRepos(completed: CompletedScan, paths: string[]): Promise<void> {
+  const { runtimeEnvironmentId } = completed
   const store = useAppStore.getState()
   // Same contract as host auto-registration: one folder-scan group rooted at the folder, reused on rescans.
   const result = await store.importNestedRepos({
@@ -71,6 +75,7 @@ export const FolderWorkspaceNestedRepos = memo(function FolderWorkspaceNestedRep
   const runtimeEnvironmentId = owner?.runtimeEnvironmentId ?? null
   const folderPath = folderWorkspace.folderPath
   const [completed, setCompleted] = useState<CompletedScan | null>(null)
+  const [retryKey, setRetryKey] = useState(0)
   const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set())
   const mounted = useRef(true)
   useEffect(() => {
@@ -91,17 +96,29 @@ export const FolderWorkspaceNestedRepos = memo(function FolderWorkspaceNestedRep
     void scanNestedRepos(folderPath, undefined, { scanId, runtimeEnvironmentId }).then((scan) => {
       // A failed scan (including method_not_found on an older host) hides the section.
       if (live) {
-        setCompleted(scan?.selectedPathKind === 'non_git_folder' ? { scan, scanId } : null)
+        setCompleted(
+          scan?.selectedPathKind === 'non_git_folder'
+            ? { scan, scanId, folderPath, ownerId, runtimeEnvironmentId }
+            : null
+        )
       }
     })
     return () => {
       live = false
       void cancelNestedRepoScan(scanId, { runtimeEnvironmentId })
     }
-  }, [ownerId, runtimeEnvironmentId, folderPath, refreshKey])
+  }, [ownerId, runtimeEnvironmentId, folderPath, refreshKey, retryKey])
+
+  const current =
+    completed &&
+    completed.folderPath === folderPath &&
+    completed.ownerId === ownerId &&
+    completed.runtimeEnvironmentId === runtimeEnvironmentId
+      ? completed
+      : null
 
   const candidates = useMemo(() => {
-    if (!completed || !ownerId) {
+    if (!current || !ownerId) {
       return []
     }
     const known = new Set(
@@ -109,20 +126,22 @@ export const FolderWorkspaceNestedRepos = memo(function FolderWorkspaceNestedRep
         .filter((repo) => getRepoExecutionHostId(repo) === ownerId)
         .map((repo) => normalizeRuntimePathForComparison(repo.path))
     )
-    return completed.scan.repos.filter(
+    return current.scan.repos.filter(
       (candidate) => !known.has(normalizeRuntimePathForComparison(candidate.path))
     )
-  }, [completed, ownerId, repos])
+  }, [current, ownerId, repos])
 
-  if (!completed || candidates.length === 0) {
+  const scanIncomplete =
+    current !== null && (current.scan.truncated || current.scan.timedOut || current.scan.stopped)
+  if (!current || (candidates.length === 0 && !scanIncomplete)) {
     return null
   }
 
   const manage = (paths: string[]): void => {
-    setPending((current) => new Set([...current, ...paths]))
-    void importFolderNestedRepos(completed, paths, runtimeEnvironmentId).finally(() => {
+    setPending((previous) => new Set([...previous, ...paths]))
+    void importFolderNestedRepos(current, paths).finally(() => {
       if (mounted.current) {
-        setPending((current) => new Set([...current].filter((path) => !paths.includes(path))))
+        setPending((previous) => new Set([...previous].filter((path) => !paths.includes(path))))
       }
     })
   }
@@ -154,36 +173,59 @@ export const FolderWorkspaceNestedRepos = memo(function FolderWorkspaceNestedRep
           </Button>
         ) : null}
       </div>
-      <ul className="flex flex-col gap-0.5 px-1">
-        {candidates.map((candidate) => {
-          const busy = pending.has(candidate.path)
-          return (
-            <li
-              key={candidate.path}
-              className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-1 hover:bg-accent/50"
-            >
-              <span className="flex min-w-16 flex-1 items-center gap-2">
-                <FolderGit2 className="size-3.5 shrink-0 text-muted-foreground" />
-                <span
-                  className="min-w-0 flex-1 truncate text-xs text-foreground"
-                  title={candidate.path}
-                >
-                  {candidate.displayName}
-                </span>
-              </span>
-              <Button
-                variant="outline"
-                size="xs"
-                disabled={busy || pending.size > 0}
-                onClick={() => void manage([candidate.path])}
+      {candidates.length > 0 ? (
+        <ul className="flex flex-col gap-0.5 px-1">
+          {candidates.map((candidate) => {
+            const busy = pending.has(candidate.path)
+            return (
+              <li
+                key={candidate.path}
+                className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-1 hover:bg-accent/50"
               >
-                {busy ? <LoaderCircle className="animate-spin" /> : null}
-                {manageAsProject}
-              </Button>
-            </li>
-          )
-        })}
-      </ul>
+                <span className="flex min-w-16 flex-1 items-center gap-2">
+                  <FolderGit2 className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span
+                    className="min-w-0 flex-1 truncate text-xs text-foreground"
+                    title={candidate.path}
+                  >
+                    {candidate.displayName}
+                  </span>
+                </span>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={busy || pending.size > 0}
+                  onClick={() => void manage([candidate.path])}
+                >
+                  {busy ? <LoaderCircle className="animate-spin" /> : null}
+                  {manageAsProject}
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
+      {scanIncomplete ? (
+        <div className="flex min-w-0 items-center gap-2 py-1 pr-1.5 pl-3">
+          <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+            {t(
+              'auto.components.rightSidebar.FolderWorkspaceSourceControl.nestedReposScanIncomplete',
+              'The scan stopped early; some repositories may be missing.'
+            )}
+          </span>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={pending.size > 0}
+            onClick={() => setRetryKey((key) => key + 1)}
+          >
+            {t(
+              'auto.components.rightSidebar.FolderWorkspaceSourceControl.nestedReposRetry',
+              'Retry'
+            )}
+          </Button>
+        </div>
+      ) : null}
     </section>
   )
 })
