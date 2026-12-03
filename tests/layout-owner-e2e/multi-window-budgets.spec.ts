@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
@@ -285,6 +285,23 @@ async function pauseMeasurementWindow(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+function stopStormProcess(pidFile: string): void {
+  try {
+    const pid = Number(readFileSync(pidFile, 'utf8').trim())
+    if (Number.isInteger(pid) && pid > 0) {
+      try {
+        process.kill(pid, 'SIGTERM')
+      } catch {
+        // Already exited.
+      }
+    }
+  } catch {
+    // PID file not written or already cleaned up.
+  } finally {
+    rmSync(pidFile, { force: true })
+  }
+}
+
 test.beforeAll(
   async (
     // oxlint-disable-next-line no-empty-pattern -- owns its single production measurement launch
@@ -439,26 +456,12 @@ test.beforeAll(
       await waitForTerminalBufferRows(mainPage, 1000)
 
       const ptyA = await mountShellTerminal(mainPage, wsA)
-      await pauseMeasurementWindow(4_000)
-
-      // 1) Baseline 1-window memory and streaming main-loop lag.
-      const baselineMem = await sampleProcessMemory(app)
-      await mainPage.evaluate(
-        ({ id, cmd }) => {
-          window.api.pty.write(id, `${cmd}\r`, 'driving')
-        },
-        { id: ptyA, cmd: buildStormOutputCommand(STREAM_BYTES_PER_SECOND, 120) }
-      )
-      await pauseMeasurementWindow(1_500)
-      await startMainEventLoopMonitor(app)
       await pauseMeasurementWindow(5_000)
-      const singleWindowLag = await stopMainEventLoopMonitor(app)
-      await mainPage.evaluate((id) => {
-        window.api.pty.write(id, '\x03', 'driving')
-      }, ptyA)
-      await pauseMeasurementWindow(1_000)
 
-      // 2) Cold pop-out (ws-b) + 2-window memory footprint & app increment.
+      // 1) Clean idle 1-window memory baseline before any streaming storm runs.
+      const baselineMem = await sampleProcessMemory(app)
+
+      // 2) Cold pop-out (ws-b) + clean idle 2-window memory footprint & whole-app increment.
       const coldPopoutB = await openPopoutAndMeasure(app, mainPage, wsB)
       await pauseMeasurementWindow(5_000)
       const twoWindowMem = await sampleProcessMemory(app)
@@ -473,7 +476,7 @@ test.beforeAll(
 
       // 3) Warm reopen of closed pop-out (ws-b) + main event-loop p99 during pop-out boot.
       await closeWindowByKey(app, coldPopoutB.windowKey)
-      await pauseMeasurementWindow(1_000)
+      await pauseMeasurementWindow(1_500)
       await startMainEventLoopMonitor(app)
       const popoutB = await openPopoutAndMeasure(app, mainPage, wsB)
       const bootLag = await stopMainEventLoopMonitor(app)
@@ -482,11 +485,12 @@ test.beforeAll(
       const popoutC = await openPopoutAndMeasure(app, mainPage, wsC)
 
       // 5) 3 windows with primary streaming 1 MB/s: main lag p95, pop-out 0 long frames, and typing p95.
+      const storm3PidFile = path.join(wsRoot, 'storm-3w.pid')
       await mainPage.evaluate(
         ({ id, cmd }) => {
           window.api.pty.write(id, `${cmd}\r`, 'driving')
         },
-        { id: ptyA, cmd: buildStormOutputCommand(STREAM_BYTES_PER_SECOND, 120) }
+        { id: ptyA, cmd: buildStormOutputCommand(STREAM_BYTES_PER_SECOND, 30, storm3PidFile) }
       )
       await pauseMeasurementWindow(2_000)
       await startMainEventLoopMonitor(app)
@@ -501,6 +505,28 @@ test.beforeAll(
         popoutB.windowKey,
         TYPING_KEY_COUNT
       )
+      stopStormProcess(storm3PidFile)
+      await mainPage.evaluate((id) => {
+        window.api.pty.write(id, '\x03', 'driving')
+      }, ptyA)
+
+      // 6) Close pop-outs and measure 1-window streaming baseline main-loop lag.
+      await closeWindowByKey(app, popoutC.windowKey)
+      await closeWindowByKey(app, popoutB.windowKey)
+      await pauseMeasurementWindow(1_500)
+
+      const storm1PidFile = path.join(wsRoot, 'storm-1w.pid')
+      await mainPage.evaluate(
+        ({ id, cmd }) => {
+          window.api.pty.write(id, `${cmd}\r`, 'driving')
+        },
+        { id: ptyA, cmd: buildStormOutputCommand(STREAM_BYTES_PER_SECOND, 15, storm1PidFile) }
+      )
+      await pauseMeasurementWindow(2_000)
+      await startMainEventLoopMonitor(app)
+      await pauseMeasurementWindow(6_000)
+      const singleWindowLag = await stopMainEventLoopMonitor(app)
+      stopStormProcess(storm1PidFile)
       await mainPage.evaluate((id) => {
         window.api.pty.write(id, '\x03', 'driving')
       }, ptyA)
@@ -522,6 +548,14 @@ test.beforeAll(
         typing
       }
 
+      const summarizeProcs = (snapshot: MemorySnapshot) =>
+        snapshot.procs.map((proc) => ({
+          type: proc.type,
+          win: proc.windowKeys,
+          pss: proc.pssMb,
+          priv: proc.privateMb
+        }))
+
       console.log(
         `multi-window-budgets ${process.platform} ${JSON.stringify({
           popoutRendererFootprintMb: measured.popoutRendererFootprintMb,
@@ -530,6 +564,8 @@ test.beforeAll(
           appIncrementMb: measured.appIncrementMb,
           baselineTotalPssMb: measured.baselineMem.totalPssMb,
           twoWindowTotalPssMb: measured.twoWindowMem.totalPssMb,
+          baselineProcs: summarizeProcs(measured.baselineMem),
+          twoWindowProcs: summarizeProcs(measured.twoWindowMem),
           coldOpenMs: measured.coldOpenMs,
           coldBootMarks: coldPopoutB.bootMarks,
           warmOpenMs: measured.warmOpenMs,

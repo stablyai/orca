@@ -285,8 +285,16 @@ export function buildFillThenCatCommand(rows: number): string {
   return `awk -v n=${rows} 'BEGIN { for (i = 1; i <= n; i++) printf "\\033[2m%6d\\033[0m \\033[3%dmscrollback row with agent text %d\\033[0m\\r\\n", i, 1 + i % 6, i }'; exec cat`
 }
 
-export function buildStormOutputCommand(bytesPerSecond: number, seconds: number): string {
+export function buildStormOutputCommand(
+  bytesPerSecond: number,
+  seconds: number,
+  pidFile?: string
+): string {
+  const writePid = pidFile
+    ? `require('node:fs').writeFileSync(${JSON.stringify(pidFile)},String(process.pid));`
+    : ''
   const script = [
+    writePid,
     `const rate=${bytesPerSecond},endAt=Date.now()+${seconds}*1000,tick=20;`,
     `const spin=['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏'];`,
     `let line=0,step=0,owed=0;`,
