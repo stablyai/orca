@@ -22,8 +22,11 @@ const HOME_DIRECTORY_USER_RE = new RegExp(
   'g'
 )
 
-/** Ordered most-specific first; the first pattern to claim a span owns it. */
-function buildPatterns() {
+/**
+ * Ordered most-specific first; the first reported match owns its span.
+ * @param {[string, string][]} localNames
+ */
+function buildPatterns(localNames) {
   const patterns = [
     { kind: 'jwt', re: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g },
     { kind: 'google-api-key', re: /\bAIza[0-9A-Za-z_-]{20,}/g },
@@ -40,27 +43,39 @@ function buildPatterns() {
   ]
   // After home-directory-user: a short local name inside a longer recorded one must not claim part of it.
   const localAt = patterns.findIndex((pattern) => pattern.kind === 'opaque-token')
-  for (const [kind, value] of personalLocalNames()) {
-    patterns.splice(localAt, 0, { kind, re: literalPattern(value) })
-  }
+  patterns.splice(
+    localAt,
+    0,
+    ...localNames.map(([kind, value]) => ({ kind, re: literalPattern(value) }))
+  )
   return patterns
 }
 
-/** Names of the scanning host, skipping ones too short to be specific. */
-function localNames() {
-  return [
-    ['local-hostname', os.hostname()],
-    ['local-username', os.userInfo().username]
-  ].filter(([, value]) => value.length >= 3)
-}
+// Account names that identify no one, so a home folder carrying one is an approved placeholder. The
+// digit run is bounded so a placeholder stays far shorter than an opaque token and cannot hide one.
+// Shared is macOS's all-users folder, not an account.
+const GENERIC_ACCOUNT_RE = /^(?:user\d{0,3}|someuser|runner|Shared)$/i
 
 /**
- * Local names worth a literal pattern. One whose every match would be exempt (a generic account such
- * as a CI `runner`) gets none: its exempt match would still claim the span and hide a token or the
- * hostname around it.
+ * Names of the scanning host that get a literal pattern, longest first so a name inside another (an
+ * account inside the hostname) cannot claim part of it and leave the rest readable. Skipped: names
+ * too short to be specific, names that already read as a placeholder, and a generic account such as
+ * a CI `runner`, which identifies no one and so is reported nowhere, standalone or in a home folder.
+ * A personal account or the hostname is reported wherever it appears outside an approved placeholder.
+ * @returns {[string, string][]}
  */
-function personalLocalNames() {
-  return localNames().filter(([kind, value]) => !isAlreadyScrubbed(kind, value, []))
+function localNames() {
+  const names = [
+    ['local-hostname', os.hostname()],
+    ['local-username', os.userInfo().username]
+  ].filter(
+    ([kind, value]) =>
+      value.length >= 3 &&
+      !isRepeatedChar(value) &&
+      !(kind === 'local-username' && GENERIC_ACCOUNT_RE.test(value))
+  )
+  // Stable sort: on a tie the hostname keeps precedence.
+  return names.sort(([, left], [, right]) => right.length - left.length)
 }
 
 function literalPattern(value) {
@@ -72,31 +87,41 @@ function literalPattern(value) {
  * @returns {{kind: string, line: number, column: number, index: number, match: string}[]}
  */
 export function scanTranscriptForSecrets(text) {
-  const claimed = []
+  const names = localNames()
+  const personalNames = names.map(([, value]) => value)
+  // A reported finding owns its span. An approved placeholder owns nothing, so it can never hide an
+  // independent token or hostname; it only keeps a local name wholly inside it from rewriting it.
+  const reported = []
+  const placeholders = []
   const findings = []
-  const personalNames = personalLocalNames().map(([, value]) => value)
-  for (const { kind, re } of buildPatterns()) {
+  for (const { kind, re } of buildPatterns(names)) {
+    const isLocalName = kind === 'local-hostname' || kind === 'local-username'
     re.lastIndex = 0
-    let match = re.exec(text)
-    while (match !== null) {
+    for (let match = re.exec(text); match !== null; match = re.exec(text)) {
       const start = match.index
       const end = start + match[0].length
-      if (!claimed.some(([from, to]) => start < to && end > from)) {
-        claimed.push([start, end])
-        if (!isAlreadyScrubbed(kind, match[0], personalNames)) {
-          findings.push({ kind, index: start, match: match[0], ...locate(text, start) })
-        }
+      if (reported.some(([from, to]) => start < to && end > from)) {
+        continue
       }
-      match = re.exec(text)
+      if (isLocalName && placeholders.some(([from, to]) => start >= from && end <= to)) {
+        continue
+      }
+      if (isAlreadyScrubbed(kind, match[0], personalNames)) {
+        placeholders.push([start, end])
+        continue
+      }
+      reported.push([start, end])
+      findings.push({ kind, index: start, match: match[0] })
     }
   }
-  return findings.sort((left, right) => left.index - right.index)
+  return locateAll(
+    text,
+    findings.sort((left, right) => left.index - right.index)
+  )
 }
 
 // Recognize own placeholders so scrubbed fixtures can pass clean verification.
 const PLACEHOLDER_DOMAIN_RE = /@(?:example\.(?:com|org|net)|localhost)$/i
-// Shared is macOS's all-users folder, not an account.
-const GENERIC_HOME_USER_RE = /^(?:user\d*|someuser|runner|Shared)$/i
 
 function isAlreadyScrubbed(kind, match, personalNames) {
   if (kind === 'email') {
@@ -110,25 +135,30 @@ function isAlreadyScrubbed(kind, match, personalNames) {
     return match.toLowerCase() === PLACEHOLDER_UUID
   }
   // A generic name stays a placeholder even on a host whose account carries that name.
-  if (
-    (kind === 'home-directory-user' || kind === 'local-username') &&
-    GENERIC_HOME_USER_RE.test(match)
-  ) {
+  if (kind === 'home-directory-user' && GENERIC_ACCOUNT_RE.test(match)) {
     return true
   }
-  return /^(.)\1*$/.test(match)
+  return isRepeatedChar(match)
 }
 
-function locate(text, index) {
+function isRepeatedChar(value) {
+  return /^(.)\1*$/.test(value)
+}
+
+/** Adds line and column in one forward pass over findings already sorted by index. */
+function locateAll(text, findings) {
   let line = 1
   let lineStart = 0
-  for (let cursor = 0; cursor < index; cursor += 1) {
-    if (text.charCodeAt(cursor) === 10) {
-      line += 1
-      lineStart = cursor + 1
+  let cursor = 0
+  return findings.map((finding) => {
+    for (; cursor < finding.index; cursor += 1) {
+      if (text.charCodeAt(cursor) === 10) {
+        line += 1
+        lineStart = cursor + 1
+      }
     }
-  }
-  return { line, column: index - lineStart + 1 }
+    return { ...finding, line, column: finding.index - lineStart + 1 }
+  })
 }
 
 /** Same-length stand-in so redaction cannot reflow the captured screen. */
