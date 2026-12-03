@@ -27,6 +27,11 @@ import {
   updateBotGroupMessage,
   type BotGroupMessagesDbMethods
 } from './bot-group-messages-db'
+import {
+  deleteBotGroupReplyIntent,
+  listBotGroupReplyIntents,
+  storedBotGroupReplyOrder
+} from './bot-group-reply-intents-db'
 
 export type { PendingGroupTurn, UnreadBotGroupRoomMailRow } from './bot-group-messages-db'
 export type BotGroupLatestOrder = { post: number } | { after: number; reply: number }
@@ -252,6 +257,9 @@ export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods & {
   listBotGroupListing: typeof listBotGroupListing
   setBotGroupSidebarOrder: typeof setBotGroupSidebarOrder
   setBotGroupLatest: typeof setBotGroupLatest
+  storedBotGroupReplyOrder: typeof storedBotGroupReplyOrder
+  listBotGroupReplyIntents: typeof listBotGroupReplyIntents
+  deleteBotGroupReplyIntent: typeof deleteBotGroupReplyIntent
   listLegacyBotGroups: typeof listLegacyBotGroups
   getBotGroup: typeof getBotGroup
   botGroupExists: typeof botGroupExists
@@ -267,6 +275,9 @@ export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
     listBotGroupListing,
     setBotGroupSidebarOrder,
     setBotGroupLatest,
+    storedBotGroupReplyOrder,
+    listBotGroupReplyIntents,
+    deleteBotGroupReplyIntent,
     listLegacyBotGroups,
     getBotGroup,
     botGroupExists,

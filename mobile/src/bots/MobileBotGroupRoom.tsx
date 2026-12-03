@@ -109,6 +109,8 @@ export function MobileBotGroupRoom({
     setError
   )
   const { data, group: anyRoomGroup, apply, bots, readers } = transcript
+  const messages = data?.messages
+  const orderedMessages = useMemo(() => botGroupRoomOrder(messages ?? []), [messages])
   const group = data?.group
   const { recipientId, roomMentions, faces, audience, photos, attachPhotos } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
@@ -232,7 +234,7 @@ export function MobileBotGroupRoom({
               </Text>
             </Pressable>
           ) : null}
-          {botGroupRoomOrder(data?.messages ?? []).map((message) => (
+          {orderedMessages.map((message) => (
             <MobileBotGroupPost
               key={message.id}
               message={message}
