@@ -107,6 +107,19 @@ export const BotItemsLink = lazyZodSchema(() =>
   })
 )
 
+export const BotItemsReassign = lazyZodSchema(() =>
+  z.object({
+    ...Caller,
+    item: Item,
+    /** Target assignee: `bot:<name>` (or bot name) or `owner`. Never an ephemeral worker. */
+    to: requiredString('Missing --to (use bot:<name> or owner).'),
+    /** Optional target chat when reassigning to a bot; defaults to its Home Chat. */
+    chat: OptionalString,
+    note: OptionalString,
+    expectedVersion: z.number().int().positive().optional()
+  })
+)
+
 export const BotItemsList = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,
@@ -218,6 +231,18 @@ export const BotItemsOwnerSnooze = lazyZodSchema(() =>
       .min(1, 'Name the items')
       .max(200),
     until: z.number().int().positive().nullable()
+  })
+)
+
+export const BotItemsOwnerReassign = lazyZodSchema(() =>
+  z.object({
+    ...Owner,
+    item: Item,
+    assignee: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('bot'), botId: requiredString('Missing bot') }),
+      z.object({ kind: z.literal('owner') })
+    ]),
+    note: OptionalString
   })
 )
 

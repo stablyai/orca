@@ -43,6 +43,7 @@ const EVENT_KINDS = hostUnionArms<BotItemEventKind>({
   status: true,
   commented: true,
   linked: true,
+  reassigned: true,
   snoozed: true,
   unsnoozed: true,
   wait_ended: true
@@ -139,6 +140,13 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     uid: z.string(),
     number: z.number(),
     owner: z.looseObject({ botId: z.string(), name: z.string().nullable() }),
+    assignee: salvagedOptional(
+      'assignee',
+      z.discriminatedUnion('kind', [
+        z.looseObject({ kind: z.literal('bot'), botId: z.string(), name: z.string().nullable() }),
+        z.looseObject({ kind: z.literal('owner') })
+      ])
+    ),
     title: z.string(),
     description: z.string().nullable(),
     doneMeans: z.string().nullable(),

@@ -60,13 +60,17 @@ function chatWords(item: BotItem): string {
 
 export function formatBotItemWrite(view: BotItemWriteView): string {
   const { item } = view
+  const assignee =
+    item.assignee?.kind === 'owner'
+      ? ['assigned to owner']
+      : item.madeBy && item.owner.botId !== item.madeBy.botId
+        ? [`for ${item.owner.name ?? item.owner.botId}`]
+        : []
   const lines = [
     [
       `item ${item.number}`,
       STATUS_WORDS[item.status],
-      ...(item.madeBy && item.owner.botId !== item.madeBy.botId
-        ? [`for ${item.owner.name ?? item.owner.botId}`]
-        : []),
+      ...assignee,
       titleLine(item),
       chatWords(item),
       ...(view.unchanged ? ['nothing changed'] : [])
@@ -130,7 +134,11 @@ function snoozedUntil(item: BotItem, now: number): string | null {
 }
 
 export function formatBotItemRow(item: BotItem, now: number): string {
-  const what = [item.title, ...linkSummary(item.links)].join(' · ')
+  const what = [
+    item.title,
+    ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
+    ...linkSummary(item.links)
+  ].join(' · ')
   const until = snoozedUntil(item, now)
   const snoozed = until ? `\n    snoozed ${snoozedWords(until)}` : ''
   const question = item.question ? `\n    asks: ${item.question.text.split('\n')[0]}` : ''
@@ -199,6 +207,12 @@ function eventLine(event: BotItemEvent): string | null {
         const names = linkedWaitFacts(data).map((facts) => ` (${facts.name})`)
         return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}${names.join('')}`
       }
+      case 'reassigned': {
+        const from = formatEventAssignee(data.from)
+        const to = formatEventAssignee(data.to)
+        const note = typeof data.note === 'string' && data.note.trim() ? `: ${data.note}` : ''
+        return from ? `reassigned from ${from} to ${to}${note}` : `reassigned to ${to}${note}`
+      }
       case 'snoozed':
         return typeof data.until === 'number'
           ? `snoozed until ${formatLocalTime(data.until)}`
@@ -216,11 +230,29 @@ function eventLine(event: BotItemEvent): string | null {
   return words === null ? null : `${event.id}  ${who}${words}`
 }
 
+function formatEventAssignee(value: unknown): string {
+  if (!value || typeof value !== 'object') {
+    return ''
+  }
+  const kind = 'kind' in value ? value.kind : null
+  if (kind === 'owner') {
+    return 'owner'
+  }
+  if (kind === 'bot') {
+    const name =
+      'name' in value && typeof value.name === 'string' && value.name.trim() ? value.name : null
+    const botId = 'botId' in value && typeof value.botId === 'string' ? value.botId : ''
+    return name ?? botId
+  }
+  return ''
+}
+
 export function formatBotItemShow(view: BotItemShowView, now = Date.now()): string {
   const { item } = view
   const until = snoozedUntil(item, now)
+  const assignee = item.assignee?.kind === 'owner' ? ' · assignee owner' : ''
   const lines = [
-    `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}`,
+    `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}${assignee}`,
     `Version: ${item.version}`,
     `Link as: ${botItemReference(item.title, item.number)}`,
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),

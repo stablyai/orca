@@ -95,6 +95,7 @@ export function itemRecordOf(row: SqliteRow): BotItemRecord {
     uid: text(row, 'uid'),
     number: integer(row, 'number'),
     ownerBotId: text(row, 'owner_bot_id'),
+    assigneeKind: row.assignee_kind === 'owner' ? 'owner' : null,
     chatId: text(row, 'chat_id'),
     source: sourceOf(json(row, 'source')),
     madeBy: madeByOf(json(row, 'made_by')),

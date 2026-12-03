@@ -1,6 +1,6 @@
 // Hover or keyboard focus swaps the age for Done, Snooze, and Cancel on open items.
 import { memo, useId } from 'react'
-import { Check, Clock, X } from 'lucide-react'
+import { Check, Clock, UserRound, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -58,6 +58,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   uid: (a, b) => a.uid === b.uid,
   number: (a, b) => a.number === b.number,
   owner: (a, b) => structuralValuesEqual(a.owner, b.owner),
+  assignee: (a, b) => structuralValuesEqual(a.assignee, b.assignee),
   title: (a, b) => a.title === b.title,
   description: skipped,
   doneMeans: skipped,
@@ -213,6 +214,12 @@ function BotItemRowView({
                       'group-has-[:focus-visible]/item:invisible group-hover/item:invisible group-has-[[aria-expanded=true]]/item:invisible'
                   )}
                 >
+                  {item.assignee?.kind === 'owner' ? (
+                    <UserRound
+                      aria-label={t('bots.items.assignee.assignedToYou', 'Assigned to you')}
+                      className="size-3 shrink-0 text-muted-foreground"
+                    />
+                  ) : null}
                   {unseen ? (
                     <span aria-hidden className="size-1.5 rounded-full bg-foreground" />
                   ) : null}

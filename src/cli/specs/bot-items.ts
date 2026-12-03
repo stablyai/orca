@@ -126,6 +126,20 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'item', 'reassign'],
+    hidden: true,
+    summary: 'Reassign an open item to another bot or to your owner',
+    usage:
+      'orca bot item reassign <id> --to <bot:<name>|owner> [--chat <id>] [--note <text>] [--expected-version <n>] [--json]',
+    allowedFlags: [...WRITE_FLAGS, 'id', 'to', 'chat', 'note', 'note-file', 'expected-version'],
+    positionalArgs: ['id'],
+    notes: [
+      ...ITEM_NOTES,
+      'Assign only to another long-lived bot (--to bot:<name>) or your owner (--to owner), never an ephemeral worker; keep workers linked with dispatch:<ctx_id>.',
+      'Reassigning to another bot moves ownership to that bot (its Home Chat, or --chat <id>), preserves links/comments/status, and wakes it with the handoff context. Reassigning to owner records the owner as assignee without waking a bot.'
+    ]
+  },
+  {
     path: ['bot', 'item', 'list'],
     hidden: true,
     summary: "List a bot's items, newest change first",

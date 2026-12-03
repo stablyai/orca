@@ -8,7 +8,7 @@ import {
 } from '../../shared/bots/bot-items'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
-import { BotItemsEdits } from './bot-items-edits'
+import { assertBotItemVersion, BotItemsEdits } from './bot-items-edits'
 import { assertBotItemAttach } from './bot-items-tables'
 import {
   assertBotItemText,
@@ -17,11 +17,17 @@ import {
   uniqueBotItemLinks,
   type BotItemBotActor,
   type BotItemLinkInput,
+  type BotItemOwnerActor,
   type BotItemWriteOutcome
 } from './bot-items-input'
 import type { ItemWaitEnded, ItemWaitFacts } from '../../shared/automations/item-wait-events'
 import { eventRecordOf } from './bot-items-rows'
-import type { BotItemRecord } from './bot-items-schema'
+import type { BotItemRecord, BotItemSource } from './bot-items-schema'
+
+/** Target for item reassignment: a long-lived bot (with its receiving chat) or the human owner. */
+export type BotItemReassignTarget =
+  | { kind: 'bot'; botId: string; name: string | null; chatId: string; source: BotItemSource }
+  | { kind: 'owner' }
 
 /** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
 export const BOT_ITEM_USAGE_LIMIT_WAIT = 'usage-limit'
@@ -230,6 +236,71 @@ export class BotItemsWrites extends BotItemsEdits {
     this.writeStatus(item.uid, 'working', null, actor, now)
     const moved = { from: item.status, to: 'working' }
     return this.appendEvent(item.uid, 'status', actor, moved, mail, now)
+  }
+
+  /** Reassign an open item to another bot (waking it and routing future mail to its chat) or to
+   *  the human owner (keeping it on its bot's list without waking any bot). */
+  reassign(
+    uid: string,
+    target: BotItemReassignTarget,
+    actor: BotItemBotActor | BotItemOwnerActor,
+    options: { note?: string; expectedVersion?: number; fromBotName?: string | null } = {},
+    now = Date.now()
+  ): BotItemWriteOutcome & { previousOwnerBotId?: string } {
+    assertBotItemText('note', options.note)
+    const note = options.note?.trim() || undefined
+    return this.transaction(() => {
+      const item = this.requireItem(uid)
+      if (actor.kind === 'bot') {
+        this.requireOwnerWrite(item, actor)
+      } else if (!isOpenBotItemStatus(item.status)) {
+        const closed = item.status === 'done' ? 'done' : 'canceled'
+        throw new BotItemError(
+          'item_closed',
+          `Item ${item.number} is ${closed}; reopen it before reassigning.`
+        )
+      }
+      assertBotItemVersion(item, options.expectedVersion)
+      const from =
+        item.assigneeKind === 'owner'
+          ? { kind: 'owner' as const }
+          : { kind: 'bot' as const, botId: item.ownerBotId, name: options.fromBotName ?? null }
+      if (target.kind === 'owner') {
+        if (item.assigneeKind === 'owner') {
+          return { uid, eventId: null, unchanged: true }
+        }
+        this.db.prepare(`UPDATE items SET assignee_kind = 'owner' WHERE uid = ?`).run(uid)
+        const data = { from, to: { kind: 'owner' as const }, ...(note ? { note } : {}) }
+        const eventId = this.appendEvent(uid, 'reassigned', actor, data, false, now)
+        return { uid, eventId }
+      }
+      if (
+        item.assigneeKind === null &&
+        item.ownerBotId === target.botId &&
+        item.chatId === target.chatId
+      ) {
+        return { uid, eventId: null, unchanged: true }
+      }
+      this.endSnooze(uid, actor, now)
+      this.db
+        .prepare(
+          `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL
+           WHERE uid = ?`
+        )
+        .run(target.botId, target.chatId, JSON.stringify(target.source), uid)
+      const data = {
+        from,
+        to: { kind: 'bot' as const, botId: target.botId, name: target.name },
+        ...(note ? { note } : {})
+      }
+      const wake = !(
+        actor.kind === 'bot' &&
+        actor.botId === target.botId &&
+        actor.chatId === target.chatId
+      )
+      const eventId = this.appendEvent(uid, 'reassigned', actor, data, wake, now)
+      return { uid, eventId, previousOwnerBotId: item.ownerBotId }
+    })
   }
 
   /** Orca's own line on an item, such as why a worker started for it had to start in a terminal.

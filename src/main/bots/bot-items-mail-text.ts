@@ -66,7 +66,7 @@ export function botItemChangeMail(
       : actor?.kind === 'bot'
         ? actor.botId === lead?.item.ownerBotId
           ? 'Your other chat'
-          : 'Another agent'
+          : (reassignedFromActorName(lead?.event, actor.botId) ?? 'Another agent')
         : actor?.kind === 'orca'
           ? 'Orca'
           : null
@@ -109,7 +109,11 @@ export function botItemChangeMail(
     event.kind === 'status' && !movedByReply(event, item) ? [statusOf(event.data.to)] : []
   )
   const answered = lines.some(({ event }) => isAnswer(event))
+  const reassigned = lines.find(({ event }) => event.kind === 'reassigned')
   const next = [
+    reassigned
+      ? `This item is now assigned to you (status: ${STATUS_WORDS[reassigned.item.status]}). Read its full context, links and activity with \`orca bot item show ${reassigned.item.number}\`, then pick it up from there.`
+      : null,
     answered
       ? 'Your owner answered your question, and the item is In progress again: carry on with that answer. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.'
       : null,
@@ -238,9 +242,53 @@ function changeWords(event: BotItemEventRecord): string | null {
       return 'edited it'
     case 'linked':
       return 'linked to it'
+    case 'reassigned': {
+      const from = assigneeWords(event.data.from)
+      const note = str(event.data.note)
+      const base = from ? `reassigned it to you from ${from}` : 'reassigned it to you'
+      return `${base}${note ? `: "${inlineUntrusted(note, 400)}"` : ''}`
+    }
     default:
       return null
   }
+}
+
+function assigneeWords(value: unknown): string | null {
+  if (!value || typeof value !== 'object') {
+    return null
+  }
+  const kind = 'kind' in value ? value.kind : null
+  if (kind === 'owner') {
+    return 'your owner'
+  }
+  if (kind === 'bot' && 'name' in value && typeof value.name === 'string' && value.name.trim()) {
+    return inlineUntrusted(value.name, 120)
+  }
+  return kind === 'bot' ? 'another bot' : null
+}
+
+function reassignedFromActorName(
+  event: BotItemEventRecord | undefined,
+  actorBotId: string
+): string | null {
+  if (event?.kind !== 'reassigned') {
+    return null
+  }
+  const from = event.data.from
+  if (
+    from &&
+    typeof from === 'object' &&
+    'kind' in from &&
+    from.kind === 'bot' &&
+    'botId' in from &&
+    from.botId === actorBotId &&
+    'name' in from &&
+    typeof from.name === 'string' &&
+    from.name.trim()
+  ) {
+    return inlineUntrusted(from.name, 120)
+  }
+  return null
 }
 
 /** The request mail an item made for another bot, or another chat, carries; the item is made once

@@ -179,6 +179,23 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       refs: getRepeatedStringFlag(ctx.flags, 'ref')
     })
   },
+  'bot item reassign': async (ctx) => {
+    const { flags, cwd } = ctx
+    const expectedVersion = getOptionalPositiveIntegerFlag(flags, 'expected-version')
+    if (flags.has('expected-version') && expectedVersion === undefined) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--expected-version needs a positive integer.'
+      )
+    }
+    await write(ctx, 'bots.items.reassign', {
+      item: itemId(flags),
+      to: getRequiredStringFlag(flags, 'to'),
+      ...optional('chat', getOptionalStringFlag(flags, 'chat')),
+      ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
+      ...(expectedVersion === undefined ? {} : { expectedVersion })
+    })
+  },
   'bot item list': async ({ flags, client, json }) => {
     const selector = getOptionalStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined

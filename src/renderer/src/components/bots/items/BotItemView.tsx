@@ -46,9 +46,11 @@ import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
 import { BotItemLoading } from './BotItemLoading'
 import { BotItemCloseNote } from './BotItemCloseNote'
+import { BotItemAssigneeMenu, useFollowReassignedItem } from './BotItemAssigneeMenu'
 import { BotItemChatLink } from './BotItemChatLink'
 import { botItemChatTarget } from './bot-item-chat-target'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
+import { useHostBots } from '@/lib/bot-catalog'
 
 const NO_FOLDERS: never[] = []
 
@@ -78,6 +80,7 @@ export function BotItemView({
 }): React.JSX.Element {
   const view = useBotItemView(bot, uid, listed)
   const { deleted, item } = view
+  useFollowReassignedItem(bot, item?.owner.botId, uid)
   useEffect(() => {
     if (deleted) {
       onGone?.(uid)
@@ -182,7 +185,9 @@ export function BotItemBody({
   nav?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const snoozing = useBotItemSnoozing(bot)
+  const hostBots = useHostBots(bot.hostId)
+  const owningBot = hostBots.find((entry) => entry.id === item.owner.botId) ?? bot
+  const snoozing = useBotItemSnoozing(owningBot)
   const pane = useRef<HTMLDivElement | null>(null)
   const ownComment = useRef<BotItemCommentBoxHandle | null>(null)
   const comment = commentRef ?? ownComment
@@ -193,12 +198,12 @@ export function BotItemBody({
       pane.current?.focus({ preventScroll: true })
     }
   }, [takeFocus, deleted])
-  const chat = botItemChatTarget(bot, item)
+  const chat = botItemChatTarget(owningBot, item)
   const chatTitle = chat.isHome
     ? t('bots.items.homeChat', 'Home Chat')
     : (item.chat.title ?? t('bots.items.chatFallback', 'Chat'))
   const setStatus = (to: BotItemStatus, reason?: string): void =>
-    void setBotItemsStatus(bot, [item.uid], to, reason).catch((error: unknown) =>
+    void setBotItemsStatus(owningBot, [item.uid], to, reason).catch((error: unknown) =>
       toast.error(botErrorMessage(error))
     )
   const notes = useBotItemStatusNotes((_items, to, note) => setStatus(to, note))
@@ -342,10 +347,16 @@ export function BotItemBody({
                         ) : null}
                         <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
                           <dt className="leading-6 text-muted-foreground">
+                            {t('bots.items.field.assignee', 'Assignee')}
+                          </dt>
+                          <dd className="flex h-6 min-w-0 items-center">
+                            <BotItemAssigneeMenu bot={owningBot} item={item} disabled={deleted} />
+                          </dd>
+                          <dt className="leading-6 text-muted-foreground">
                             {t('bots.items.field.chat', 'Chat')}
                           </dt>
                           <dd className="flex h-6 items-center">
-                            <BotItemChatLink bot={bot} chat={chat} title={chatTitle} />
+                            <BotItemChatLink bot={owningBot} chat={chat} title={chatTitle} />
                           </dd>
                           {item.doneMeans ? (
                             <>

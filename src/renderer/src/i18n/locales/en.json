@@ -31353,7 +31353,9 @@
         "waitExpired": "Wait {{name}} expired without waking",
         "waitCancelled": "Wait {{name}} was cancelled",
         "openChat": "Open chat",
-        "onPr": "on PR #{{number}}"
+        "onPr": "on PR #{{number}}",
+        "reassignedFrom": "reassigned this from {{from}} to",
+        "reassignedTo": "reassigned this to"
       },
       "cancel": {
         "confirmMany": "Cancel {{count}}",
@@ -31432,7 +31434,8 @@
         "description": "description",
         "doneMeans": "Done means",
         "doneMeansLower": "done means",
-        "title": "title"
+        "title": "title",
+        "assignee": "Assignee"
       },
       "filter": {
         "clearAll": "Clear filters",
@@ -31565,7 +31568,14 @@
         "keep": "Cancel",
         "confirm": "Set Waiting"
       },
-      "chatDeletedFallback": "Original chat was deleted. Opens Home Chat."
+      "chatDeletedFallback": "Original chat was deleted. Opens Home Chat.",
+      "assignee": {
+        "you": "You",
+        "reassigned": "Reassigned to {{name}}",
+        "pick": "Assignee: {{name}}",
+        "paused": "Paused",
+        "assignedToYou": "Assigned to you"
+      }
     },
     "search": {
       "open": "Search bots",

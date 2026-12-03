@@ -146,6 +146,12 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   ALTER TABLE item_links_next RENAME TO item_links;
   CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
   `
+  },
+  // Assignee: null means the owning bot (`owner_bot_id`); 'owner' means the human owner.
+  // Nullable additive column so older builds with write-floor support keep writing the file.
+  {
+    raisesWriteFloor: false,
+    sql: `ALTER TABLE items ADD COLUMN assignee_kind TEXT;`
   }
 ]
 
@@ -263,6 +269,8 @@ export type BotItemRecord = {
   uid: string
   number: number
   ownerBotId: string
+  /** Null: assigned to `ownerBotId`. `'owner'`: assigned to the human owner. */
+  assigneeKind: 'owner' | null
   chatId: string
   source: BotItemSource
   madeBy: BotItemMadeBy | null

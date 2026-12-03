@@ -35,6 +35,10 @@ export async function botItemViewsFromRows(
       uid: item.uid,
       number: item.number,
       owner: { botId: item.ownerBotId, name: nameOf(item.ownerBotId) },
+      assignee:
+        item.assigneeKind === 'owner'
+          ? { kind: 'owner' }
+          : { kind: 'bot', botId: item.ownerBotId, name: nameOf(item.ownerBotId) },
       title: item.title,
       description: summary ? null : item.description,
       doneMeans: summary ? null : item.doneMeans,

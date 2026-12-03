@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useHostBots } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   BOT_ITEM_STATUSES,
@@ -81,22 +82,77 @@ function editedFields(data: BotItemEvent['data']): [string, unknown][] {
   return Object.entries(typeof data.fields === 'object' && data.fields !== null ? data.fields : {})
 }
 
+function assigneeLabel(value: unknown, bots: readonly Bot[], t: Translate): string {
+  if (!value || typeof value !== 'object') {
+    return ''
+  }
+  const kind = 'kind' in value ? value.kind : null
+  if (kind === 'owner') {
+    return t('bots.items.assignee.you', 'You')
+  }
+  if (kind === 'bot') {
+    const botId = 'botId' in value && typeof value.botId === 'string' ? value.botId : ''
+    const live = botId ? bots.find((entry) => entry.id === botId)?.name : undefined
+    if (live) {
+      return live
+    }
+    const recorded =
+      'name' in value && typeof value.name === 'string' && value.name.trim() ? value.name : null
+    return recorded ?? t('bots.items.activity.anotherAgent', 'Another agent')
+  }
+  return ''
+}
+
+function eventActorLabel(
+  event: BotItemEvent,
+  item: BotItem,
+  bots: readonly Bot[],
+  t: Translate
+): string {
+  if (event.actor.kind === 'bot') {
+    const actorBotId = event.actor.botId
+    const live = bots.find((entry) => entry.id === actorBotId)?.name
+    if (live) {
+      return live
+    }
+    if (event.kind === 'reassigned') {
+      const from = event.data.from
+      if (
+        from &&
+        typeof from === 'object' &&
+        'kind' in from &&
+        from.kind === 'bot' &&
+        'botId' in from &&
+        from.botId === actorBotId &&
+        'name' in from &&
+        typeof from.name === 'string' &&
+        from.name.trim()
+      ) {
+        return from.name
+      }
+    }
+  }
+  return botItemActorName(event, item, t)
+}
+
 /** An event's sentence, its actor first; a status note and an edit's before and after go in the body. */
 function EventBody({
   bot,
+  bots,
   event,
   item,
   openFields,
   onToggleField
 }: {
   bot: Bot
+  bots: readonly Bot[]
   event: BotItemEvent
   item: BotItem
   openFields: ReadonlySet<string>
   onToggleField: (field: string) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const by = <b className={BOT_ITEM_ACTOR}>{botItemActorName(event, item, t)}</b>
+  const by = <b className={BOT_ITEM_ACTOR}>{eventActorLabel(event, item, bots, t)}</b>
   const { data } = event
   switch (event.kind) {
     case 'commented':
@@ -173,6 +229,19 @@ function EventBody({
         </>
       )
     }
+    case 'reassigned': {
+      const from = assigneeLabel(data.from, bots, t)
+      const to = assigneeLabel(data.to, bots, t)
+      return (
+        <>
+          {by}{' '}
+          {from
+            ? t('bots.items.activity.reassignedFrom', 'reassigned this from {{from}} to', { from })
+            : t('bots.items.activity.reassignedTo', 'reassigned this to')}{' '}
+          <b className={BOT_ITEM_ACTOR}>{to}</b>
+        </>
+      )
+    }
     case 'snoozed':
       return (
         <>
@@ -214,12 +283,13 @@ export function BotItemEventCard({
   event: BotItemEvent
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const hostBots = useHostBots(bot.hostId)
   const [openFields, setOpenFields] = useState<ReadonlySet<string>>(() => new Set())
   // The Activity list leaves out a wait's end it can't read.
   if (event.kind === 'wait_ended' && !itemWaitEnded(event.data)) {
     return null
   }
-  const name = botItemActorName(event, item, t)
+  const name = eventActorLabel(event, item, hostBots, t)
   const card = {
     avatar: <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />,
     name,
@@ -229,6 +299,7 @@ export function BotItemEventCard({
   const sentence = (
     <EventBody
       bot={bot}
+      bots={hostBots}
       event={event}
       item={item}
       openFields={openFields}
@@ -249,7 +320,7 @@ export function BotItemEventCard({
       </BotItemActivityCard>
     )
   }
-  const note = event.kind === 'status' ? str(event.data.note) : ''
+  const note = event.kind === 'status' || event.kind === 'reassigned' ? str(event.data.note) : ''
   const diffs =
     event.kind === 'edited'
       ? editedFields(event.data).filter(([field]) => openFields.has(field))

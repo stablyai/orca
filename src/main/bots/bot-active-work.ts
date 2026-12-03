@@ -41,7 +41,7 @@ type ItemRead = Pick<
   | 'links'
   | 'wait'
 > &
-  Partial<Pick<BotItem, 'chat' | 'question'>>
+  Partial<Pick<BotItem, 'assignee' | 'chat' | 'question'>>
 
 type BotItemInChat = { number: number; key: string; chatId: string }
 
@@ -100,10 +100,12 @@ export function botIdleItemsNote(
   return { text, given }
 }
 
-/** In progress with no live worker and no wait linked: nothing will move it on. */
+/** In progress with no live worker and no wait linked: nothing will move it on. Items assigned to
+ *  the human owner wait on the owner, not the bot. */
 function nothingRuns(item: ItemRead): boolean {
   return (
     item.status === 'working' &&
+    item.assignee?.kind !== 'owner' &&
     !item.links.some(
       (link) =>
         (link.kind === 'dispatch' && isLiveBotItemWorker(link.state)) ||
@@ -155,11 +157,14 @@ export function botActiveWorkSection(
 ): BotActiveWorkSection {
   // An item its owner snoozed is hidden until then, here as in Items.
   const items = all.filter((item) => !isBotItemSnoozed(item, now))
-  const itemRow = (item: (typeof items)[number], label: string): Row => ({
-    id: `#${item.number}`,
-    state: item.status + itemPrs(item),
-    line: `#${item.number} ${label}: ${title(item.title)}${itemPrs(item)}`
-  })
+  const itemRow = (item: (typeof items)[number], label: string): Row => {
+    const ownerTag = item.assignee?.kind === 'owner' ? ' (assigned to owner)' : ''
+    return {
+      id: `#${item.number}`,
+      state: item.status + ownerTag + itemPrs(item),
+      line: `#${item.number} ${label}${ownerTag}: ${title(item.title)}${itemPrs(item)}`
+    }
+  }
   const workerRow = (worker: BotWorkerSummary, label: string): Row => ({
     id: `dispatch:${worker.dispatchId}`,
     state: `${worker.state}${workerPr(worker)}`,

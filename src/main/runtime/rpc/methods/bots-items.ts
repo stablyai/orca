@@ -12,6 +12,7 @@ import { BotItemError } from '../../../bots/bot-item-error'
 import { defineMethod } from '../core'
 import { itemsReader, itemsWriter } from './bots-items-caller'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
+import { BOT_ITEM_OWNER_REASSIGN_METHOD, BOT_ITEM_REASSIGN_METHOD } from './bots-items-reassign'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import { pageSize, parseCursor, parseItemLink, resolveItem } from './bots-items-write-support'
 import {
@@ -91,7 +92,9 @@ const SHOW = defineMethod({
 
 export const BOT_ITEMS_METHODS = [
   ...BOT_ITEMS_WRITE_METHODS,
+  BOT_ITEM_REASSIGN_METHOD,
   ...BOT_ITEMS_OWNER_METHODS,
+  BOT_ITEM_OWNER_REASSIGN_METHOD,
   LIST,
   SHOW
 ]
