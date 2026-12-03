@@ -14,26 +14,44 @@ async function readCommitHeader(
   worktreePath: string,
   commitOid: string,
   options: GitRuntimeOptions
-): Promise<{ parentOid: string | null; message?: string }> {
+): Promise<{ parentOid: string | null; subject?: string; message?: string }> {
   const gitOptions = gitOptionsForWorktree(worktreePath, options)
-  try {
-    const { stdout } = await gitExecFileAsync(
-      ['log', '-1', '--format=%H%x20%P%x00%B', '--no-show-signature', commitOid, '--'],
-      gitOptions
-    )
-    const [header, message = ''] = stdout.split('\0', 2)
-    return { parentOid: parseGitRevListFirstParentOid(header), message: message.replace(/\n$/, '') }
-  } catch (error) {
-    if (options.signal?.aborted) {
-      throw error
+  const readLog = async (field: '%B' | '%s') => {
+    try {
+      const { stdout } = await gitExecFileAsync(
+        ['log', '-1', `--format=%H%x20%P%x00${field}`, '--no-show-signature', commitOid, '--'],
+        gitOptions
+      )
+      const [header, body = ''] = stdout.split('\0', 2)
+      return { parentOid: parseGitRevListFirstParentOid(header), body: body.replace(/\n$/, '') }
+    } catch (error) {
+      if (options.signal?.aborted) {
+        throw error
+      }
+      return undefined
     }
-    // Commit messages are optional. A bounded log read can fail while the diff is still available.
-    const { stdout } = await gitExecFileAsync(
-      ['rev-list', '--parents', '-n', '1', commitOid],
-      gitOptions
-    )
-    return { parentOid: parseGitRevListFirstParentOid(stdout) }
   }
+
+  const fullLog = await readLog('%B')
+  if (fullLog) {
+    return {
+      parentOid: fullLog.parentOid,
+      subject: gitHistoryCommitSubject(fullLog.body),
+      message: fullLog.body
+    }
+  }
+
+  // Keep the subject when the full message exceeds the bounded Git read.
+  const shortLog = await readLog('%s')
+  if (shortLog) {
+    return { parentOid: shortLog.parentOid, subject: gitHistoryCommitSubject(shortLog.body) }
+  }
+
+  const { stdout } = await gitExecFileAsync(
+    ['rev-list', '--parents', '-n', '1', commitOid],
+    gitOptions
+  )
+  return { parentOid: parseGitRevListFirstParentOid(stdout) }
 }
 
 export async function getCommitCompare(
@@ -69,7 +87,7 @@ export async function getCommitCompare(
   }
 
   try {
-    const { parentOid: firstParent, message } = await readCommitHeader(
+    const { parentOid: firstParent, ...metadata } = await readCommitHeader(
       worktreePath,
       commitOid,
       options
@@ -79,11 +97,7 @@ export async function getCommitCompare(
 
     const entries = await loadCommitChanges(worktreePath, summary.parentOid, commitOid, options)
     summary.changedFiles = entries.length
-    return {
-      summary,
-      entries,
-      ...(message === undefined ? {} : { subject: gitHistoryCommitSubject(message), message })
-    }
+    return { summary, entries, ...metadata }
   } catch (error) {
     return {
       summary: {

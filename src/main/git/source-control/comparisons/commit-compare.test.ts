@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { getCommitCompare } from './commit-compare'
 
-it('loads the changed files when a valid commit message exceeds the Git output limit', async () => {
+it('preserves the diff and subject when a commit message exceeds the Git output limit', async () => {
   const repo = mkdtempSync(join(tmpdir(), 'orca-commit-compare-'))
   const git = (...args: string[]): string =>
     execFileSync('git', args, { cwd: repo, encoding: 'utf8', windowsHide: true })
@@ -28,6 +28,7 @@ it('loads the changed files when a valid commit message exceeds the Git output l
 
     expect(result).toMatchObject({
       summary: { status: 'ready', parentOid, changedFiles: 1 },
+      subject: 'Oversized commit',
       entries: [{ path: 'changed.txt' }]
     })
     expect(result.message).toBeUndefined()
