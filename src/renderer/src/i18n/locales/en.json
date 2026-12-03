@@ -26147,10 +26147,8 @@
     "lastSignedInTooltip": "Last signed in: {{value0}}",
     "order": {
       "handle": "Reorder {{account}}",
-      "loadFailed": "Could not load account order",
       "moveDown": "Move down",
       "moveUp": "Move up",
-      "retry": "Retry",
       "saveFailed": "Could not save account order"
     },
     "search": {

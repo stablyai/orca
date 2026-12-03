@@ -40,7 +40,11 @@ export function useMobileAccountsSnapshot({
   const queryClient = useQueryClient()
   const { data, dataUpdatedAt } = useQuery(accountsSnapshotOptions(hostId))
   const orderSignalled = useHostSettingsChangeSignal(hostId, client)
-  const { data: savedOrder, dataUpdatedAt: orderReadAt, refetch: refreshOrder } = useHostQuery(
+  const {
+    data: savedOrder,
+    dataUpdatedAt: orderReadAt,
+    refetch: refreshOrder
+  } = useHostQuery(
     accountOrderQuery,
     { hostId, client },
     ACCOUNTS_HOST_TARGET,
