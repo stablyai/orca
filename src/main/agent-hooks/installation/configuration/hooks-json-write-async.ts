@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, realpath, mkdir, readFile, writeFile, stat, chmod, rm } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import {
-  copyFileWithWindowsRetryAsync,
-  renameFileWithWindowsRetryAsync
-} from '../../../../shared/file-write/windows-retry-file-operations'
+  lstat,
+  realpath,
+  mkdir,
+  readFile,
+  writeFile,
+  stat,
+  chmod,
+  rm,
+  link
+} from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import {
   assertGuardedFileCurrent,
   ConcurrentFileEditError
@@ -13,20 +20,35 @@ import { observeFilePublication } from '../../../filesystem/file-content-observa
 import { isReplaceableReadOnlyBackup } from '../../../filesystem/rolling-file-backup'
 import { recordHookConfigWriteFailure } from './hook-config-failure'
 
+function isErrorCode(error: unknown, ...codes: string[]): boolean {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    codes.includes(error.code)
+  )
+}
+
 async function resolveWritePath(configPath: string): Promise<string> {
-  const link = await lstat(configPath).catch((error: unknown) => {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+  const linkInfo = await lstat(configPath).catch((error: unknown) => {
+    if (isErrorCode(error, 'ENOENT')) {
       return null
     }
     throw error
   })
-  return link?.isSymbolicLink() ? realpath(configPath) : configPath
+  return linkInfo?.isSymbolicLink() ? realpath(configPath) : configPath
+}
+
+export type WriteHooksJsonAsyncOptions = {
+  serialized?: string
+  expectedRaw?: string | null
+  shouldContinue?: () => boolean
 }
 
 export async function writeHooksJsonAsync(
   configPath: string,
   config: Record<string, unknown>,
-  options?: { serialized?: string; expectedRaw?: string | null }
+  options?: WriteHooksJsonAsyncOptions
 ): Promise<void> {
   try {
     await writeHooksJsonAtomically(configPath, config, options)
@@ -35,19 +57,62 @@ export async function writeHooksJsonAsync(
   }
 }
 
+async function publishNewFileAtomically(
+  configPath: string,
+  tmp: string,
+  writePath: string,
+  serialized: string,
+  mode: number,
+  tmpMode: number | undefined
+): Promise<void> {
+  // Hard-linking a staged file creates writePath atomically without overwriting a racing creator.
+  try {
+    await link(tmp, writePath)
+  } catch (error) {
+    if (isErrorCode(error, 'EEXIST')) {
+      throw new ConcurrentFileEditError(configPath)
+    }
+    if (!isErrorCode(error, 'EXDEV', 'EPERM', 'ENOTSUP', 'ENOSYS')) {
+      throw error
+    }
+    try {
+      await writeFile(writePath, serialized, { encoding: 'utf8', mode: tmpMode, flag: 'wx' })
+      if (process.platform !== 'win32') {
+        await chmod(writePath, mode)
+      }
+    } catch (createError) {
+      if (isErrorCode(createError, 'EEXIST')) {
+        throw new ConcurrentFileEditError(configPath)
+      }
+      throw createError
+    }
+  }
+}
+
 async function writeHooksJsonAtomically(
   configPath: string,
   config: Record<string, unknown>,
-  options?: { serialized?: string; expectedRaw?: string | null }
+  options?: WriteHooksJsonAsyncOptions
 ): Promise<void> {
-  const writePath = await resolveWritePath(configPath)
+  let writePath: string
+  try {
+    writePath = await resolveWritePath(configPath)
+  } catch (error) {
+    if (options?.expectedRaw !== undefined && isErrorCode(error, 'ENOENT')) {
+      throw new ConcurrentFileEditError(configPath)
+    }
+    throw error
+  }
   const serialized = options?.serialized ?? `${JSON.stringify(config, null, 2)}\n`
   const original = await readFile(writePath, 'utf8').catch((error: unknown) => {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+    if (isErrorCode(error, 'ENOENT')) {
       return null
     }
     throw error
   })
+  if (options?.shouldContinue && !options.shouldContinue()) {
+    return
+  }
   if (original === serialized) {
     return
   }
@@ -60,7 +125,7 @@ async function writeHooksJsonAtomically(
     const currentRaw =
       currentPath === writePath
         ? await readFile(writePath, 'utf8').catch((error: unknown) =>
-            error instanceof Error && 'code' in error && error.code === 'ENOENT' ? null : undefined
+            isErrorCode(error, 'ENOENT') ? null : undefined
           )
         : undefined
     if (currentRaw !== options.expectedRaw) {
@@ -71,7 +136,17 @@ async function writeHooksJsonAtomically(
     throw new ConcurrentFileEditError(configPath)
   }
   await mkdir(dirname(writePath), { recursive: true })
-  const mode = original !== null ? (await stat(writePath)).mode & 0o777 : 0o600
+  let mode = 0o600
+  if (original !== null) {
+    try {
+      mode = (await stat(writePath)).mode & 0o777
+    } catch (error) {
+      if (options?.expectedRaw !== undefined && isErrorCode(error, 'ENOENT')) {
+        throw new ConcurrentFileEditError(configPath)
+      }
+      throw error
+    }
+  }
   const tmp = `${writePath}.${randomUUID()}.tmp`
   const backup = `${writePath}.bak`
   const backupTmp = `${backup}.${randomUUID()}.tmp`
@@ -82,46 +157,48 @@ async function writeHooksJsonAtomically(
     if (process.platform !== 'win32') {
       await chmod(tmp, mode)
     }
+    const backupLink =
+      original !== null
+        ? await lstat(backup).catch((error: unknown) => {
+            if (isErrorCode(error, 'ENOENT')) {
+              return null
+            }
+            throw error
+          })
+        : null
+    if (backupLink?.isSymbolicLink()) {
+      throw new Error(`Refusing to overwrite symlinked backup: ${backup}`)
+    }
     if (original !== null) {
-      const backupLink = await lstat(backup).catch((error: unknown) => {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-          return null
-        }
-        throw error
-      })
-      if (backupLink?.isSymbolicLink()) {
-        throw new Error(`Refusing to overwrite symlinked backup: ${backup}`)
+      const priorBytes = typeof options?.expectedRaw === 'string' ? options.expectedRaw : original
+      await writeFile(backupTmp, priorBytes, { encoding: 'utf8', mode: tmpMode, flag: 'wx' })
+      if (process.platform !== 'win32') {
+        await chmod(backupTmp, mode)
       }
-      if (typeof options?.expectedRaw === 'string') {
-        await writeFile(backupTmp, options.expectedRaw, {
-          encoding: 'utf8',
-          mode: tmpMode,
-          flag: 'wx'
-        })
-        if (process.platform !== 'win32') {
-          await chmod(backupTmp, mode)
-        }
-      } else {
-        await copyFileWithWindowsRetryAsync(writePath, backupTmp)
-        if (process.platform === 'win32') {
-          // Why: copyFile keeps a read-only attribute, and Windows refuses to rename over a read-only file.
-          await chmod(backupTmp, 0o666)
-        }
+    }
+    if (options?.expectedRaw === null) {
+      await assertCurrent()
+      if (options.shouldContinue && !options.shouldContinue()) {
+        return
       }
-      if (process.platform === 'win32' && isReplaceableReadOnlyBackup(backupLink)) {
+      await publishNewFileAtomically(configPath, tmp, writePath, serialized, mode, tmpMode)
+    } else {
+      const published = await renameFileWithWindowsRetryAsync(tmp, writePath, async () => {
         await assertCurrent()
+        return options?.shouldContinue ? options.shouldContinue() : true
+      })
+      if (!published) {
+        return
+      }
+    }
+    observeFilePublication(writePath, serialized)
+    // Promote .bak only after hooks.json publishes so a failed or aborted write leaves .bak intact.
+    if (original !== null) {
+      if (process.platform === 'win32' && isReplaceableReadOnlyBackup(backupLink)) {
         await chmod(backup, 0o666)
       }
-      await renameFileWithWindowsRetryAsync(backupTmp, backup, async () => {
-        await assertCurrent()
-        return true
-      })
+      await renameFileWithWindowsRetryAsync(backupTmp, backup)
     }
-    await renameFileWithWindowsRetryAsync(tmp, writePath, async () => {
-      await assertCurrent()
-      return true
-    })
-    observeFilePublication(writePath, serialized)
   } finally {
     await Promise.all([
       rm(tmp, { force: true }).catch(() => undefined),

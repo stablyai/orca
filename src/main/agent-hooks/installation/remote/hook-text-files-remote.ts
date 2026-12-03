@@ -11,6 +11,7 @@ import {
   readdir,
   mkdirpRemote,
   dirnamePosix,
+  isCreateConflictError,
   isNoEntryError
 } from './hook-sftp-operations'
 
@@ -62,6 +63,20 @@ export async function writeTextFileRemoteAtomic(
     }
   } catch {
     // Retry through the atomic write path after a failed read.
+  }
+
+  if (options?.computedFrom === null) {
+    // Exclusive create prevents overwriting a file created concurrently since the initial read.
+    try {
+      await writeFile(sftp, remotePath, content, DEFAULT_REMOTE_CONFIG_MODE, 'wx')
+      await chmod(sftp, remotePath, DEFAULT_REMOTE_CONFIG_MODE)
+      return true
+    } catch (err) {
+      if (isCreateConflictError(err) && (await readTextFileRemote(sftp, remotePath)) !== null) {
+        return false
+      }
+      throw err
+    }
   }
 
   const tmp = `${dir}/.${Date.now()}-${randomUUID()}.tmp`

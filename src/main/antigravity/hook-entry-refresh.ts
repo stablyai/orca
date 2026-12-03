@@ -27,14 +27,25 @@ function applyOrderedEdits(content: string, edits: readonly Edit[]): string {
   return parts.join('')
 }
 
-function removeArgumentProperties(node: Node, edits: Edit[]): void {
+const CANONICAL_POSITIVE_INT = /^[1-9][0-9]*$/
+
+function isTimeoutProperty(property: Node): boolean {
+  const key = property.children?.[0]?.value
+  return typeof key === 'string' && key.toLowerCase() === 'timeout'
+}
+
+function removeProperties(
+  node: Node,
+  shouldRemove: (property: Node) => boolean,
+  edits: Edit[]
+): void {
   const properties = node.children ?? []
   for (let index = 0; index < properties.length; index++) {
-    if (properties[index].children?.[0]?.value !== 'args') {
+    if (!shouldRemove(properties[index])) {
       continue
     }
     const first = index
-    while (properties[index + 1]?.children?.[0]?.value === 'args') {
+    while (index + 1 < properties.length && shouldRemove(properties[index + 1])) {
       index++
     }
     const previous = properties[first - 1]
@@ -42,6 +53,65 @@ function removeArgumentProperties(node: Node, edits: Edit[]): void {
     const start = next || !previous ? properties[first].offset : previous.offset + previous.length
     const end = next?.offset ?? properties[index].offset + properties[index].length
     edits.push({ offset: start, length: end - start, content: '' })
+  }
+}
+
+function selectActiveTimeoutProperty(timeoutProperties: readonly Node[]): Node | undefined {
+  let lastExact: Node | undefined
+  let lastAny: Node | undefined
+  for (const property of timeoutProperties) {
+    lastAny = property
+    if (property.children?.[0]?.value === 'timeout') {
+      lastExact = property
+    }
+  }
+  return lastExact ?? lastAny
+}
+
+function reconcileEntryProperties(
+  node: Node,
+  content: string,
+  edits: Edit[],
+  options: { removeArgs: boolean; defaultTimeoutSeconds?: number }
+): void {
+  const timeoutProperties = (node.children ?? []).filter(isTimeoutProperty)
+  const keptTimeout =
+    options.defaultTimeoutSeconds !== undefined
+      ? selectActiveTimeoutProperty(timeoutProperties)
+      : undefined
+  removeProperties(
+    node,
+    (property) =>
+      (options.removeArgs && property.children?.[0]?.value === 'args') ||
+      (keptTimeout !== undefined && isTimeoutProperty(property) && property !== keptTimeout),
+    edits
+  )
+  if (options.defaultTimeoutSeconds === undefined) {
+    return
+  }
+  if (!keptTimeout) {
+    edits.push({
+      offset: node.offset + node.length - 1,
+      length: 0,
+      content: `,"timeout":${options.defaultTimeoutSeconds}`
+    })
+    return
+  }
+  const keyNode = keptTimeout.children?.[0]
+  const valueNode = keptTimeout.children?.[1]
+  if (!keyNode || !valueNode) {
+    return
+  }
+  if (keyNode.value !== 'timeout') {
+    edits.push({ offset: keyNode.offset, length: keyNode.length, content: '"timeout"' })
+  }
+  const desired = resolveAntigravityManagedTimeoutSeconds(
+    valueNode.value,
+    options.defaultTimeoutSeconds
+  )
+  const rawValue = content.slice(valueNode.offset, valueNode.offset + valueNode.length)
+  if (!CANONICAL_POSITIVE_INT.test(rawValue) || rawValue !== String(desired)) {
+    edits.push({ offset: valueNode.offset, length: valueNode.length, content: String(desired) })
   }
 }
 
@@ -63,31 +133,6 @@ export function refreshAntigravityHookEntries(
   const replace = (node: Node | undefined, command: string): void => {
     if (node && node.value !== command) {
       edits.push({ offset: node.offset, length: node.length, content: JSON.stringify(command) })
-    }
-  }
-  const reconcileTimeout = (node: Node): void => {
-    if (defaultTimeoutSeconds === undefined) {
-      return
-    }
-    const timeoutNode = findActiveJsonNode(node, ['timeout'])
-    if (!timeoutNode) {
-      edits.push({
-        offset: node.offset + node.length - 1,
-        length: 0,
-        content: `,"timeout":${defaultTimeoutSeconds}`
-      })
-      return
-    }
-    const desired = resolveAntigravityManagedTimeoutSeconds(
-      timeoutNode.value,
-      defaultTimeoutSeconds
-    )
-    if (timeoutNode.value !== desired) {
-      edits.push({
-        offset: timeoutNode.offset,
-        length: timeoutNode.length,
-        content: String(desired)
-      })
     }
   }
   for (const event of ANTIGRAVITY_EVENTS) {
@@ -112,7 +157,10 @@ export function refreshAntigravityHookEntries(
         }
       }
       if (directManaged) {
-        reconcileTimeout(node)
+        reconcileEntryProperties(node, content, edits, {
+          removeArgs: false,
+          defaultTimeoutSeconds
+        })
       }
       const hooks = findActiveJsonNode(node, ['hooks'])
       if (hooks?.type !== 'array') {
@@ -124,8 +172,10 @@ export function refreshAntigravityHookEntries(
           continue
         }
         replace(findActiveJsonNode(hookNode, ['command']), command)
-        removeArgumentProperties(hookNode, edits)
-        reconcileTimeout(hookNode)
+        reconcileEntryProperties(hookNode, content, edits, {
+          removeArgs: true,
+          defaultTimeoutSeconds
+        })
       }
     }
   }

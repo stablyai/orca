@@ -262,7 +262,10 @@ export class AntigravityHookService {
         defaultTimeout
       )
       try {
-        await writeHooksJsonAsync(configPath, snapshot.config, { expectedRaw: snapshot.raw })
+        await writeHooksJsonAsync(configPath, snapshot.config, {
+          expectedRaw: snapshot.raw,
+          shouldContinue: options?.shouldContinue
+        })
         return this.getStatus()
       } catch (error) {
         if (error instanceof ConcurrentFileEditError) {

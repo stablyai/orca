@@ -14,12 +14,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const realFs: { rename: typeof fsPromises.rename | null } = vi.hoisted(() => ({ rename: null }))
+const realFs: {
+  rename: typeof fsPromises.rename | null
+  stat: typeof fsPromises.stat | null
+} = vi.hoisted(() => ({ rename: null, stat: null }))
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof fsPromises>()
   realFs.rename = fs.rename
-  return { ...fs, rename: vi.fn(fs.rename) }
+  realFs.stat = fs.stat
+  return { ...fs, rename: vi.fn(fs.rename), stat: vi.fn(fs.stat) }
 })
 
 import { writeHooksJsonAsync } from './hooks-json-write-async'
@@ -36,6 +40,7 @@ beforeEach(() => {
 afterEach(() => {
   Object.defineProperty(process, 'platform', { configurable: true, value: platform })
   vi.mocked(fsPromises.rename).mockImplementation(realFs.rename!)
+  vi.mocked(fsPromises.stat).mockImplementation(realFs.stat!)
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -146,4 +151,79 @@ it('publishes over a read-only existing hooks.json.bak on Windows', async () => 
   expect(readFileSync(target, 'utf8')).toBe('{ "orca":"new" }\n')
   expect(readFileSync(backup, 'utf8')).toBe('{ "orca":"old" }\n')
   expect(statSync(backup).mode & 0o200).not.toBe(0)
+})
+
+it('uses kernel-atomic create-only publish when expectedRaw is null so racing creators never lose a write', async () => {
+  for (let round = 0; round < 20; round++) {
+    const target = join(dir, `race-create-${round}.json`)
+    const results = await Promise.allSettled([
+      writeHooksJsonAsync(target, { writer: 'A' }, { expectedRaw: null }),
+      writeHooksJsonAsync(target, { writer: 'B' }, { expectedRaw: null })
+    ])
+    const fulfilled = results.filter((result) => result.status === 'fulfilled')
+    const rejected = results.filter((result) => result.status === 'rejected')
+    expect(fulfilled, `round ${round}`).toHaveLength(1)
+    expect(rejected, `round ${round}`).toHaveLength(1)
+    if (rejected[0].status === 'rejected') {
+      expect(getHookConfigFailure(rejected[0].reason)).toEqual({
+        configPath: target,
+        failureKind: 'race'
+      })
+    }
+    const winning = results[0].status === 'fulfilled' ? 'A' : 'B'
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ writer: winning })
+  }
+})
+
+it('keeps an existing .bak untouched when publish fails on a concurrent edit', async () => {
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+  const target = join(dir, 'hooks.json')
+  const backup = `${target}.bak`
+  writeFileSync(target, '{ "orca":"old" }\n')
+  writeFileSync(backup, '{ "known":"good-backup" }\n')
+
+  let injected = false
+  vi.mocked(fsPromises.rename).mockImplementation(async (from, to) => {
+    if (to === target && !injected) {
+      injected = true
+      writeFileSync(target, '{ "user":"concurrent" }\n')
+      throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+    }
+    return realFs.rename!(from, to)
+  })
+
+  await expect(
+    writeHooksJsonAsync(
+      target,
+      {},
+      { expectedRaw: '{ "orca":"old" }\n', serialized: '{ "orca":"new" }\n' }
+    )
+  ).rejects.toThrow('changed while Orca was updating it')
+
+  expect(readFileSync(target, 'utf8')).toBe('{ "user":"concurrent" }\n')
+  expect(readFileSync(backup, 'utf8')).toBe('{ "known":"good-backup" }\n')
+})
+
+it('converts concurrent ENOENT deletion during mode lookup into a race error', async () => {
+  const target = join(dir, 'hooks.json')
+  writeFileSync(target, '{ "orca":"old" }\n')
+
+  vi.mocked(fsPromises.stat).mockImplementationOnce(async (path, options) => {
+    if (path === target) {
+      rmSync(target)
+      throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+    }
+    return realFs.stat!(path, options)
+  })
+
+  await expect(
+    writeHooksJsonAsync(
+      target,
+      {},
+      { expectedRaw: '{ "orca":"old" }\n', serialized: '{ "orca":"new" }\n' }
+    ).catch((error: unknown) => {
+      expect(getHookConfigFailure(error)).toEqual({ configPath: target, failureKind: 'race' })
+      throw error
+    })
+  ).rejects.toThrow('changed while Orca was updating it')
 })

@@ -54,10 +54,14 @@ export async function writeFile(
   sftp: SFTPWrapper,
   remotePath: string,
   content: string,
-  mode?: number
+  mode?: number,
+  flag?: string
 ): Promise<void> {
-  const options =
-    mode === undefined ? { encoding: 'utf8' as const } : { encoding: 'utf8' as const, mode }
+  const options = {
+    encoding: 'utf8' as const,
+    ...(mode !== undefined ? { mode } : {}),
+    ...(flag !== undefined ? { flag } : {})
+  }
   await sftpOperation<void>(`writeFile ${remotePath}`, (callback) => {
     sftp.writeFile(remotePath, content, options, callback)
   })
@@ -178,6 +182,13 @@ export function isNoEntryError(err: unknown): boolean {
   }
   // ssh2 surfaces SFTP errors with `code === 2` (SSH_FX_NO_SUCH_FILE).
   return (err as { code?: unknown }).code === 2
+}
+
+export function isCreateConflictError(err: unknown): boolean {
+  if (!err || typeof err !== 'object' || !('code' in err)) {
+    return false
+  }
+  return err.code === 4 || err.code === 'EEXIST'
 }
 
 function isAlreadyExistsError(err: unknown): boolean {

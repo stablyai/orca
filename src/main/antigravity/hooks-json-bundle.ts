@@ -135,6 +135,18 @@ function isHookCommandLike(
   )
 }
 
+function readCaseInsensitiveTimeout(record: Record<string, unknown>): unknown {
+  if (Object.hasOwn(record, 'timeout')) {
+    return record.timeout
+  }
+  for (const [key, value] of Object.entries(record)) {
+    if (key.toLowerCase() === 'timeout') {
+      return value
+    }
+  }
+  return undefined
+}
+
 function resolveManagedHookTimeout(
   definitions: readonly unknown[],
   isManagedCommand: ManagedCommandPredicate,
@@ -145,25 +157,27 @@ function resolveManagedHookTimeout(
     if (!isPlainObject(definition)) {
       continue
     }
+    const directTimeout = readCaseInsensitiveTimeout(definition)
     if (
       isManagedDirectCommand(definition, isManagedCommand) &&
-      isValidAntigravityHookTimeoutSeconds(definition.timeout)
+      isValidAntigravityHookTimeoutSeconds(directTimeout)
     ) {
-      validTimeouts.push(definition.timeout)
+      validTimeouts.push(directTimeout)
     }
     if (!Array.isArray(definition.hooks)) {
       continue
     }
     for (const hook of definition.hooks) {
+      const nestedTimeout = isPlainObject(hook) ? readCaseInsensitiveTimeout(hook) : undefined
       if (
         isHookCommandLike(hook) &&
         hookDefinitionHasManagedCommand(
           { hooks: [{ ...hook, type: 'command' }] },
           isManagedCommand
         ) &&
-        isValidAntigravityHookTimeoutSeconds(hook.timeout)
+        isValidAntigravityHookTimeoutSeconds(nestedTimeout)
       ) {
-        validTimeouts.push(hook.timeout)
+        validTimeouts.push(nestedTimeout)
       }
     }
   }
