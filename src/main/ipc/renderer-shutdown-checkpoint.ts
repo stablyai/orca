@@ -1,4 +1,6 @@
 import { ipcMain } from 'electron'
+import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { hasFullTrustWindow, windowOfSender } from '../window/app-window-registry'
 import type {
   RendererShutdownCapture,
   RendererShutdownCheckpointService,
@@ -12,9 +14,23 @@ export function registerRendererShutdownCheckpointHandler(
   let pendingCheckpoint: Promise<ShutdownCheckpointResult> = Promise.resolve({ ok: true })
 
   ipcMain.on('app:stage-before-unload-sync', (event, args: RendererShutdownCapture) => {
-    const result = checkpoints.stage(args)
-    pendingCheckpoint = result.durable
-    event.returnValue = result.staged
+    const sender = windowOfSender(event.sender)
+    const senderWindowKey = sender
+      ? sender.trust === 'full'
+        ? sender.windowKey
+        : null
+      : hasFullTrustWindow()
+        ? null
+        : MAIN_WINDOW_KEY
+    let staged: ShutdownCheckpointResult
+    if (!senderWindowKey) {
+      staged = { ok: false, error: 'Unauthorized shutdown checkpoint sender' }
+    } else {
+      const result = checkpoints.stage(args, senderWindowKey)
+      pendingCheckpoint = result.durable
+      staged = result.staged
+    }
+    event.returnValue = staged
   })
 
   ipcMain.handle(

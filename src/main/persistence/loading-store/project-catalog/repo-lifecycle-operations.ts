@@ -1,3 +1,4 @@
+import { notifyOwnershipItemGone } from '../../window-ownership-item-gone'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { REMOVE_PROJECT_DOMAINS, REPO_CATALOG_DOMAINS } from '../../profile-save-domains'
 import type {
@@ -142,6 +143,7 @@ export class RepoLifecycleOperations {
       }
     }
     scheduleSave(this[repoLifecycleOperationsContext].scheduling, REMOVE_PROJECT_DOMAINS)
+    notifyOwnershipItemGone({ kind: 'project', hostId, repoId: id })
   }
 
   /** Sweep unregistered local repos at load; unpaired remote absence cannot prove deletion. */

@@ -1,6 +1,15 @@
-import { ipcMain } from 'electron'
+import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { hasFullTrustWindow, windowOfSender } from '../window/app-window-registry'
+import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import {
+  fenceWindowSessionEntriesPatch,
+  fenceWindowSessionPatch,
+  fenceWindowSessionStateSave,
+  fenceWindowViewRecord,
+  type FencedWindowViewUpdate
+} from '../runtime/window-ownership/window-view-save-fence'
 import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
@@ -47,6 +56,25 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   // WSL move rewrote under this window before main reloads it.
   const isFenced = (hostId?: string | null): boolean =>
     isFrozenOrcadSourceSessionPartition(store, hostId) || isWslMoveWindowWriteHeld()
+
+  const resolveFullWindowKey = (event: IpcMainInvokeEvent): string | null => {
+    const sender = windowOfSender(event.sender)
+    if (sender) {
+      return sender.trust === 'full' ? sender.windowKey : null
+    }
+    // When no full window is registered yet (e.g. unit harness without a BrowserWindow), preserve main behavior.
+    return hasFullTrustWindow() ? null : MAIN_WINDOW_KEY
+  }
+  const ownerOf = (ws: Parameters<OrcaRuntimeService['windowOwnership']['ownerOf']>[0]): string =>
+    runtime.windowOwnership.ownerOf(ws)
+  const applyWindowViewUpdate = (
+    senderWindowKey: string,
+    update: FencedWindowViewUpdate | null
+  ): void => {
+    if (update && senderWindowKey !== MAIN_WINDOW_KEY) {
+      runtime.windowOwnership.updateWindowView(senderWindowKey, update)
+    }
+  }
 
   // Optional hostId preserves local-partition behavior for older renderers.
   ipcMain.handle('session:get', (_event, hostId?: string | null) => {
@@ -99,18 +127,34 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   ipcMain.handle(
     'session:set',
     (
-      _event,
+      event,
       args: WorkspaceSessionState,
       hostId?: string | null,
       options?: WindowSessionSetOptions
     ): WorkspaceSessionSetResult => {
-      if (isFenced(hostId)) {
+      const senderWindowKey = resolveFullWindowKey(event)
+      if (!senderWindowKey || isFenced(hostId)) {
         return { status: 'skipped' }
       }
       const stored = store.getWorkspaceSession(hostId)
-      const save = windowSaveKeepingRelayOwnership(stored, args, 'set', options)
+      const { state: fencedArgs, windowViewUpdate } = fenceWindowSessionStateSave(
+        stored,
+        args,
+        hostId,
+        senderWindowKey,
+        ownerOf
+      )
+      applyWindowViewUpdate(senderWindowKey, windowViewUpdate)
+      const save = windowSaveKeepingRelayOwnership(stored, fencedArgs, 'set', options)
+      const fencedView = fenceWindowViewRecord(
+        stored,
+        parseWindowViewRecord(options?.view),
+        hostId,
+        senderWindowKey,
+        ownerOf
+      )
       const next = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? sessionForMain(save, hostId, parseWindowViewRecord(options?.view))
+        ? sessionForMain(save, hostId, fencedView)
         : windowSaveKeepingMainSleepRecords(stored, save, 'set')
       // Main-owned layout recomputes relay ids itself; the window never sends them separately there.
       const relays = ORCA_LAYOUT_OWNER_IS_MAIN
@@ -128,6 +172,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
 
   /** `relays`: the window's relay ids for this partition, applied by ownership in the same publish. */
   const patchWindowSession = (
+    senderWindowKey: string,
     toPatch: (stored: WorkspaceSessionState) => WorkspaceSessionPatch,
     hostId: string | null | undefined,
     entries?: WorkspaceSessionEntriesPatch,
@@ -140,9 +185,10 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       return { status: 'skipped' }
     }
     const stored = store.getWorkspaceSession(hostId)
+    const fencedView = fenceWindowViewRecord(stored, view, hostId, senderWindowKey, ownerOf)
     const args = windowSaveKeepingRelayOwnership(stored, toPatch(stored), 'patch')
     const { save, written, unkept } = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? patchForMain(args, hostId, entries, view)
+      ? patchForMain(args, hostId, entries, fencedView)
       : {
           save: windowSaveKeepingMainSleepRecords(stored, args, 'patch'),
           written: undefined,
@@ -174,8 +220,28 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   // `view`: the window's view record of the workspaces main owns (main-owned layouts).
   ipcMain.handle(
     'session:patch',
-    (_event, args: WorkspaceSessionPatch, hostId?: string | null, view?: unknown) => {
-      patchWindowSession(() => args, hostId, undefined, null, parseWindowViewRecord(view))
+    (event, args: WorkspaceSessionPatch, hostId?: string | null, view?: unknown) => {
+      const senderWindowKey = resolveFullWindowKey(event)
+      if (!senderWindowKey) {
+        return
+      }
+      const stored = store.getWorkspaceSession(hostId)
+      const { patch: fencedPatch, windowViewUpdate } = fenceWindowSessionPatch(
+        stored,
+        args,
+        hostId,
+        senderWindowKey,
+        ownerOf
+      )
+      applyWindowViewUpdate(senderWindowKey, windowViewUpdate)
+      patchWindowSession(
+        senderWindowKey,
+        () => fencedPatch,
+        hostId,
+        undefined,
+        null,
+        parseWindowViewRecord(view)
+      )
     }
   )
 
@@ -183,16 +249,30 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   ipcMain.handle(
     'session:patch-entries',
     (
-      _event,
+      event,
       args: WorkspaceSessionEntriesPatch,
       hostId?: string | null,
       relays?: unknown,
       view?: unknown
     ): WorkspaceSessionEntriesPatchResult => {
-      const { unkept, ...result } = patchWindowSession(
-        (stored) => applyWorkspaceSessionEntriesPatch(stored, args),
-        hostId,
+      const senderWindowKey = resolveFullWindowKey(event)
+      if (!senderWindowKey) {
+        return { status: 'skipped' }
+      }
+      const storedBefore = store.getWorkspaceSession(hostId)
+      const { entriesPatch: fencedArgs, windowViewUpdate } = fenceWindowSessionEntriesPatch(
+        storedBefore,
         args,
+        hostId,
+        senderWindowKey,
+        ownerOf
+      )
+      applyWindowViewUpdate(senderWindowKey, windowViewUpdate)
+      const { unkept, ...result } = patchWindowSession(
+        senderWindowKey,
+        (stored) => applyWorkspaceSessionEntriesPatch(stored, fencedArgs),
+        hostId,
+        fencedArgs,
         parseCarriedDesktopRelays(relays, hostId),
         parseWindowViewRecord(view)
       )
@@ -200,7 +280,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
         return result
       }
       // Normalization, fences and main's sleep records can store something else, saved or not.
-      const differ = storedDifferently(store.getWorkspaceSession(hostId), args)
+      const differ = storedDifferently(store.getWorkspaceSession(hostId), fencedArgs)
       // View facts main did not keep go again too: their layout fields never reach the comparison above.
       const normalizedEntries: Record<string, string[]> = { ...differ.entries }
       for (const [field, keys] of Object.entries(unkept ?? {})) {

@@ -1,3 +1,4 @@
+import { notifyWorkspaceOwnershipGone } from '../../window-ownership-item-gone'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 import { randomUUID } from 'node:crypto'
@@ -254,6 +255,9 @@ export function setWorktreeMetaForHost(
       // The row is already written; an observer's failure must not report the write as failed.
       console.error('[worktree-meta] write listener failed:', error)
     }
+  }
+  if (meta.isArchived === true) {
+    notifyWorkspaceOwnershipGone(executionHostId, worktreeId)
   }
   return updated
 }
