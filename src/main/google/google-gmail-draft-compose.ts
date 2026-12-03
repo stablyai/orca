@@ -115,13 +115,17 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
   const me = api.email.toLowerCase()
   const sender = header(original, 'Reply-To') ?? header(original, 'From') ?? ''
   // Answering your own message goes back to the people it went to.
-  const fromMe = addressOf(header(original, 'From') ?? '') === me
-  const replyTo = fromMe ? splitAddresses(header(original, 'To')) : splitAddresses(sender)
+  const fromAddress = addressOf(header(original, 'From') ?? '')
+  const fromMe = original.labelIds?.includes('SENT') === true || fromAddress === me
+  // Drop the alias it was sent from only where the original supplies recipients, not from --to/--cc.
+  const withoutSender = (entries: string[]) =>
+    fromMe ? entries.filter((entry) => addressOf(entry) !== fromAddress) : entries
+  const replyTo = withoutSender(splitAddresses(fromMe ? header(original, 'To') : sender))
   const everyone = args.replyAll
-    ? [
+    ? withoutSender([
         ...(fromMe ? [] : splitAddresses(header(original, 'To'))),
         ...splitAddresses(header(original, 'Cc'))
-      ]
+      ])
     : []
   const subject = withPrefix(/^re:/i, 'Re: ', header(original, 'Subject') ?? '')
   if (args.subject !== undefined && args.subject.trim() !== subject) {
