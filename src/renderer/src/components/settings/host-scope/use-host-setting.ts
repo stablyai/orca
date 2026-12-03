@@ -36,9 +36,13 @@ const HOST_SETTINGS_TIMEOUT_MS = 15_000
 // Rows of one pane mount together; they share one settings.get per host.
 const inFlightReads = new Map<string, Promise<HostSettings>>()
 
-function readHostSettings(environmentId: string): Promise<HostSettings> {
+function readHostSettings(environmentId: string, afterPending = false): Promise<HostSettings> {
   const pending = inFlightReads.get(environmentId)
   if (pending) {
+    if (afterPending) {
+      const reread = () => readHostSettings(environmentId)
+      return pending.then(reread, reread)
+    }
     return pending
   }
   const read = callRuntimeRpc<HostSettings>(
@@ -60,7 +64,7 @@ export function useServerSettingValue<T>(args: {
 }): {
   setting: HostSetting<T>
   /** `shown` displays at once, so a second edit builds on it (list rows derive the next value). */
-  update: (updates: Record<string, unknown>, shown?: T) => Promise<void>
+  update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<void>
   retry: () => void
 } {
   const { environmentId, read, updateFailedMessage } = args
@@ -110,7 +114,7 @@ export function useServerSettingValue<T>(args: {
     }
     let current = true
     const loaded = ++generation.current
-    void readHostSettings(environmentId).then(
+    void readHostSettings(environmentId, attempt > 0).then(
       (result) => {
         if (current && loaded === generation.current) {
           settle(environmentId, result.settings)
@@ -135,7 +139,7 @@ export function useServerSettingValue<T>(args: {
         ? { state: 'ready', value: selected.optimistic }
         : (selected?.confirmed ?? { state: 'loading' }),
     retry,
-    update: async (updates, shown) => {
+    update: async (updates, shown, onFailure) => {
       if (!environmentId) {
         return
       }
@@ -163,6 +167,7 @@ export function useServerSettingValue<T>(args: {
           id: `host-setting:${environmentId}`,
           description: errorMessage(error)
         })
+        onFailure?.()
         // Put back what the host really has, unless a later edit took over.
         void readHostSettings(environmentId).then(
           (result) => {
