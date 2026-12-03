@@ -305,7 +305,7 @@
   padding: 0 8px;
   font-size: 13px;
   font-family: var(--font-mono);
-  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.6));
+  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.52));
   background: var(--orca-pane-title-bg, #000);
   border-bottom: 1px solid var(--orca-pane-title-separator, rgb(255 255 255 / 0.06));
   pointer-events: auto;
