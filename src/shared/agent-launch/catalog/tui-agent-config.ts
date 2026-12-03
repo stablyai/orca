@@ -283,7 +283,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     promptInjectionMode: 'flag-interactive',
     // Why: first-launch trust menu swallows the bracketed paste; pre-write trust so it skips (see agent-trust-presets.ts).
     preflightTrust: 'copilot',
-    draftPasteReadySignal: 'copilot-composer-prompt'
+    draftPasteReadySignal: 'copilot-composer-prompt',
+    // Why: org-managed Copilot accounts reject early Enter while policy loads, holding [Paste #1 - N lines] (#44248).
+    submitRetryBudgetMs: 15_000
   },
   grok: {
     detectCmd: 'grok',
