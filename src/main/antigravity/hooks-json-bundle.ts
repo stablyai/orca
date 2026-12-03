@@ -20,6 +20,8 @@ import {
 
 // Matches agy's own 30 s default; Windows AV/EDR and PowerShell startup under load routinely pass 10 s (#55439).
 export const WINDOWS_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS = 30
+// agy's hooks.json schema rejects timeout values above signed 32-bit int max.
+export const MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS = 2_147_483_647
 
 export function getAntigravityDefaultTimeoutSeconds(
   platform: NodeJS.Platform = process.platform
@@ -29,8 +31,29 @@ export function getAntigravityDefaultTimeoutSeconds(
     : MANAGED_HOOK_TIMEOUT_SECONDS
 }
 
-function isValidTimeoutSeconds(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+export function isValidAntigravityHookTimeoutSeconds(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS
+  )
+}
+
+export function resolveAntigravityManagedTimeoutSeconds(
+  existing: unknown,
+  defaultTimeoutSeconds: number
+): number {
+  if (!isValidAntigravityHookTimeoutSeconds(existing)) {
+    return defaultTimeoutSeconds
+  }
+  if (
+    defaultTimeoutSeconds > MANAGED_HOOK_TIMEOUT_SECONDS &&
+    existing === MANAGED_HOOK_TIMEOUT_SECONDS
+  ) {
+    return defaultTimeoutSeconds
+  }
+  return existing
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -117,16 +140,16 @@ function resolveManagedHookTimeout(
   isManagedCommand: ManagedCommandPredicate,
   defaultTimeoutSeconds: number
 ): number {
-  let timeout = defaultTimeoutSeconds
+  const validTimeouts: number[] = []
   for (const definition of definitions) {
     if (!isPlainObject(definition)) {
       continue
     }
     if (
       isManagedDirectCommand(definition, isManagedCommand) &&
-      isValidTimeoutSeconds(definition.timeout)
+      isValidAntigravityHookTimeoutSeconds(definition.timeout)
     ) {
-      timeout = Math.max(timeout, definition.timeout)
+      validTimeouts.push(definition.timeout)
     }
     if (!Array.isArray(definition.hooks)) {
       continue
@@ -138,13 +161,18 @@ function resolveManagedHookTimeout(
           { hooks: [{ ...hook, type: 'command' }] },
           isManagedCommand
         ) &&
-        isValidTimeoutSeconds(hook.timeout)
+        isValidAntigravityHookTimeoutSeconds(hook.timeout)
       ) {
-        timeout = Math.max(timeout, hook.timeout)
+        validTimeouts.push(hook.timeout)
       }
     }
   }
-  return timeout
+  const nonLegacy =
+    defaultTimeoutSeconds > MANAGED_HOOK_TIMEOUT_SECONDS
+      ? validTimeouts.filter((value) => value !== MANAGED_HOOK_TIMEOUT_SECONDS)
+      : validTimeouts
+  const custom = nonLegacy.filter((value) => value !== defaultTimeoutSeconds)
+  return custom.length > 0 ? Math.max(...custom) : defaultTimeoutSeconds
 }
 
 function buildEventDefinition(

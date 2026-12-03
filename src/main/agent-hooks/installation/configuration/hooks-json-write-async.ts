@@ -26,7 +26,7 @@ async function resolveWritePath(configPath: string): Promise<string> {
 export async function writeHooksJsonAsync(
   configPath: string,
   config: Record<string, unknown>,
-  options?: { serialized?: string; expectedRaw?: string }
+  options?: { serialized?: string; expectedRaw?: string | null }
 ): Promise<void> {
   try {
     await writeHooksJsonAtomically(configPath, config, options)
@@ -38,7 +38,7 @@ export async function writeHooksJsonAsync(
 async function writeHooksJsonAtomically(
   configPath: string,
   config: Record<string, unknown>,
-  options?: { serialized?: string; expectedRaw?: string }
+  options?: { serialized?: string; expectedRaw?: string | null }
 ): Promise<void> {
   const writePath = await resolveWritePath(configPath)
   const serialized = options?.serialized ?? `${JSON.stringify(config, null, 2)}\n`
@@ -58,7 +58,11 @@ async function writeHooksJsonAtomically(
     }
     const currentPath = await resolveWritePath(configPath).catch(() => null)
     const currentRaw =
-      currentPath === writePath ? await readFile(writePath, 'utf8').catch(() => null) : null
+      currentPath === writePath
+        ? await readFile(writePath, 'utf8').catch((error: unknown) =>
+            error instanceof Error && 'code' in error && error.code === 'ENOENT' ? null : undefined
+          )
+        : undefined
     if (currentRaw !== options.expectedRaw) {
       throw new ConcurrentFileEditError(configPath)
     }
@@ -88,7 +92,7 @@ async function writeHooksJsonAtomically(
       if (backupLink?.isSymbolicLink()) {
         throw new Error(`Refusing to overwrite symlinked backup: ${backup}`)
       }
-      if (options?.expectedRaw !== undefined) {
+      if (typeof options?.expectedRaw === 'string') {
         await writeFile(backupTmp, options.expectedRaw, {
           encoding: 'utf8',
           mode: tmpMode,

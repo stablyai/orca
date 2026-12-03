@@ -7,7 +7,10 @@ import {
   ANTIGRAVITY_HOOK_BUNDLE_NAME,
   type AntigravityEvent
 } from './hook-events'
-import { createAntigravityManagedCommandMatcher } from './hooks-json-bundle'
+import {
+  createAntigravityManagedCommandMatcher,
+  resolveAntigravityManagedTimeoutSeconds
+} from './hooks-json-bundle'
 
 function applyOrderedEdits(content: string, edits: readonly Edit[]): string {
   const sorted = [...edits].sort((a, b) => a.offset - b.offset)
@@ -45,7 +48,7 @@ function removeArgumentProperties(node: Node, edits: Edit[]): void {
 export function refreshAntigravityHookEntries(
   raw: string,
   commandForEvent: (event: AntigravityEvent) => string | undefined,
-  minTimeoutSeconds?: number
+  defaultTimeoutSeconds?: number
 ): string {
   const bom = raw.charCodeAt(0) === 0xfeff ? '\ufeff' : ''
   const content = bom ? raw.slice(1) : raw
@@ -62,21 +65,28 @@ export function refreshAntigravityHookEntries(
       edits.push({ offset: node.offset, length: node.length, content: JSON.stringify(command) })
     }
   }
-  const raiseTimeout = (node: Node): void => {
-    if (minTimeoutSeconds === undefined) {
+  const reconcileTimeout = (node: Node): void => {
+    if (defaultTimeoutSeconds === undefined) {
       return
     }
     const timeoutNode = findActiveJsonNode(node, ['timeout'])
-    if (
-      timeoutNode &&
-      typeof timeoutNode.value === 'number' &&
-      timeoutNode.value > 0 &&
-      timeoutNode.value < minTimeoutSeconds
-    ) {
+    if (!timeoutNode) {
+      edits.push({
+        offset: node.offset + node.length - 1,
+        length: 0,
+        content: `,"timeout":${defaultTimeoutSeconds}`
+      })
+      return
+    }
+    const desired = resolveAntigravityManagedTimeoutSeconds(
+      timeoutNode.value,
+      defaultTimeoutSeconds
+    )
+    if (timeoutNode.value !== desired) {
       edits.push({
         offset: timeoutNode.offset,
         length: timeoutNode.length,
-        content: String(minTimeoutSeconds)
+        content: String(desired)
       })
     }
   }
@@ -102,7 +112,7 @@ export function refreshAntigravityHookEntries(
         }
       }
       if (directManaged) {
-        raiseTimeout(node)
+        reconcileTimeout(node)
       }
       const hooks = findActiveJsonNode(node, ['hooks'])
       if (hooks?.type !== 'array') {
@@ -115,7 +125,7 @@ export function refreshAntigravityHookEntries(
         }
         replace(findActiveJsonNode(hookNode, ['command']), command)
         removeArgumentProperties(hookNode, edits)
-        raiseTimeout(hookNode)
+        reconcileTimeout(hookNode)
       }
     }
   }

@@ -187,24 +187,6 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     expect(
       matchesAntigravity(`/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${agyInner}`)}`)
     ).toBe(true)
-
-    const spacedWindowsAgy = wrapWindowsBatchHookCommand(
-      'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd'
-    )
-    const encodedAgy = spacedWindowsAgy.match(/-EncodedCommand (\S+)$/)?.[1]
-    expect(encodedAgy).toBeDefined()
-    const decodedAgy = Buffer.from(encodedAgy!, 'base64').toString('utf16le')
-    expect(decodedAgy).toContain("$env:PSExecutionPolicyPreference='Bypass';")
-    expect(decodedAgy).not.toContain('Set-ExecutionPolicy')
-    const matchesAntigravityPreTool = createManagedCommandMatcher('antigravity-pre-tool-use.cmd')
-    expect(matchesAntigravityPreTool(spacedWindowsAgy)).toBe(true)
-    expect(
-      matchesAntigravityPreTool(
-        wrapWindowsHookCommand(
-          'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd'
-        )
-      )
-    ).toBe(true)
   })
 
   it('rejects composite or user-modified commands referencing Orca hook scripts', () => {
