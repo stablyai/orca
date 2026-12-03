@@ -42,6 +42,37 @@ describe('branch cleanup with real Git', () => {
     await removeTree(root)
   })
 
+  // patch-id reads its diff from stdin; a conflicted merge-tree still reports its stdout.
+  const runGit: GitBranchCleanupExec = (args, options) =>
+    new Promise((resolve, reject) => {
+      const child = execFile('git', args, { cwd: remote }, (error, stdout) =>
+        error ? reject(Object.assign(error, { stdout })) : resolve({ stdout })
+      )
+      endSubprocessStdin(child.stdin, options?.stdin ?? '')
+    })
+
+  it('proves a squash of new and edited files after main adds a sibling', async () => {
+    await mkdir(join(remote, 'dir'))
+    await commit(remote, 'dir/edited')
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await writeFile(join(remote, 'dir/edited'), 'feature')
+    await commit(remote, 'dir/added')
+    await git(remote, ['commit', '-qam', 'feature edit'])
+    await git(remote, ['checkout', '-q', 'main'])
+    await git(remote, ['merge', '-q', '--squash', 'feature'])
+    await git(remote, ['commit', '-qm', 'squash feature'])
+    await commit(remote, 'dir/main-only')
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(true)
+  })
+
   it.each([
     ['proves a squash-merged branch that merged main and whose lines main rewrote', true],
     ['preserves the same branch when main never squashed it', false]
@@ -68,15 +99,6 @@ describe('branch cleanup with real Git', () => {
     for (let index = 0; index < 3; index += 1) {
       await commit(remote, `after-${index}`)
     }
-
-    // patch-id reads its diff from stdin; a conflicted merge-tree still reports its stdout.
-    const runGit: GitBranchCleanupExec = (args, options) =>
-      new Promise((resolve, reject) => {
-        const child = execFile('git', args, { cwd: remote }, (error, stdout) =>
-          error ? reject(Object.assign(error, { stdout })) : resolve({ stdout })
-        )
-        endSubprocessStdin(child.stdin, options?.stdin ?? '')
-      })
 
     await expect(
       branchHasNoUnmergedChangesOnAnyTarget(

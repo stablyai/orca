@@ -104,15 +104,6 @@ it('relays a paired worker status as progress at home and still wakes for action
       { runtime: server.runtime }
     )
   try {
-    const question = { to: 'bot:Specialist', type: 'question', subject: 'Please review' }
-    await expect(send({ ...question, on: 'another-computer' })).rejects.toMatchObject({
-      code: 'forbidden'
-    })
-    await expect(send(question)).rejects.toMatchObject({
-      code: 'bot_not_found',
-      message: "There is no bot named Specialist on this computer. Ask Home's coordinator instead."
-    })
-
     await send({ type: 'status', subject: 'Compiling', body: 'Step 2 of 3' })
     computer.runtime.ensureOrchestrationPeerMailRelay()
     await vi.waitFor(() =>

@@ -84,20 +84,10 @@
       "expand": "{{title}} aufklappen"
     },
     "worktreeCardsIntroNotice": {
-      "title": "Neuer Kartenstil verfügbar",
       "dismiss": "Nicht jetzt",
-      "body": "Live-Vorschau in deiner Seitenleiste.",
       "switchLabel": "Kartenstil",
-      "classic": "Klassisch",
-      "current": "Aktuell",
-      "new": "Neu",
-      "keep": "Neue behalten",
-      "keepCurrent": "Aktuelle behalten",
-      "useClassic": "Klassisch verwenden",
-      "laterToast": "Die neuen Karten jederzeit ausprobieren unter Arbeitsbereichsoptionen › Kartenstil",
-      "saveFailedToast": "Kartenstil konnte nicht gespeichert werden. Versuche es erneut.",
-      "keptTitle": "Neue Karten sind aktiv",
-      "keptBody": "Hier unter Kartenstil änderbar."
+      "laterToast": "Minimal-Karten jederzeit ausprobieren unter Arbeitsbereichsoptionen › Kartenstil",
+      "saveFailedToast": "Kartenstil konnte nicht gespeichert werden. Versuche es erneut."
     },
     "revealFiltered": {
       "title": "Ausgeblendeten Arbeitsbereich anzeigen?",
@@ -9628,8 +9618,6 @@
           },
           "worktreeCardStyle": {
             "title": "Kartenstil",
-            "copy": "Lege fest, wie Arbeitsbereichskarten in der Seitenleiste aussehen.",
-            "ariaLabel": "Kartenstil",
             "classic": "Klassisch"
           },
           "appRail": {

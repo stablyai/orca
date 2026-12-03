@@ -42,7 +42,6 @@ export type MessageWaitResult = MessageWake | 'timed_out' | 'cancelled'
 
 export type RuntimeMessageWaiter = {
   handle: string
-  questionDispatchId?: string
   typeFilter: string[] | undefined
   resolve: (result: MessageWaitResult) => void
   timeout: NodeJS.Timeout | null
@@ -51,7 +50,6 @@ export type RuntimeMessageWaiter = {
 
 export class RuntimeMessageWaiters {
   private readonly waitersByHandle = new Map<string, Set<RuntimeMessageWaiter>>()
-  private readonly questionWaitCounts = new Map<string, number>()
 
   private readonly waitEndedListeners = new Set<(handle: string) => void>()
 
@@ -86,14 +84,11 @@ export class RuntimeMessageWaiters {
       typeFilter?: string[]
       timeoutMs?: number
       signal?: AbortSignal
-      questionDispatchId?: string
     }
   ): Promise<MessageWaitResult> {
     return new Promise((resolve) => {
-      const questionDispatchId = options?.questionDispatchId
       const waiter: RuntimeMessageWaiter = {
         handle,
-        questionDispatchId,
         typeFilter: options?.typeFilter,
         resolve,
         timeout: null,
@@ -122,12 +117,6 @@ export class RuntimeMessageWaiters {
         this.waitersByHandle.set(handle, waiters)
       }
       waiters.add(waiter)
-      if (questionDispatchId) {
-        this.questionWaitCounts.set(
-          questionDispatchId,
-          (this.questionWaitCounts.get(questionDispatchId) ?? 0) + 1
-        )
-      }
     })
   }
 
@@ -169,10 +158,6 @@ export class RuntimeMessageWaiters {
     return (this.waitersByHandle.get(handle)?.size ?? 0) > 0
   }
 
-  hasQuestionAnswerWait(dispatchId: string): boolean {
-    return this.questionWaitCounts.has(dispatchId)
-  }
-
   get map(): ReadonlyMap<string, ReadonlySet<RuntimeMessageWaiter>> {
     return this.waitersByHandle
   }
@@ -198,18 +183,10 @@ export class RuntimeMessageWaiters {
     waiter.abortCleanup?.()
     waiter.abortCleanup = null
     const waiters = this.waitersByHandle.get(waiter.handle)
-    if (!waiters?.delete(waiter)) {
+    if (!waiters) {
       return
     }
-    const dispatchId = waiter.questionDispatchId
-    if (dispatchId) {
-      const count = this.questionWaitCounts.get(dispatchId) ?? 0
-      if (count > 1) {
-        this.questionWaitCounts.set(dispatchId, count - 1)
-      } else {
-        this.questionWaitCounts.delete(dispatchId)
-      }
-    }
+    waiters.delete(waiter)
     if (waiters.size === 0) {
       this.waitersByHandle.delete(waiter.handle)
       if (typeof result === 'string') {

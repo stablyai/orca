@@ -221,23 +221,62 @@ unsafe impl Sync for OwnedWinJobHandle {}
 
 #[cfg(windows)]
 impl OwnedWinJobHandle {
-    /// Creates a non-kill-on-close Job Object and assigns an already-open child process handle
-    /// directly while CREATE_SUSPENDED so no fast descendant can escape the per-PTY job.
-    pub fn create_and_assign_handle(proc_handle: *mut std::ffi::c_void) -> Option<Self> {
+    /// Creates a non-kill-on-close Job Object, optionally applies `JOB_OBJECT_LIMIT_ACTIVE_PROCESS`,
+    /// and assigns an already-open child process handle while CREATE_SUSPENDED so no fast descendant
+    /// can escape the per-PTY job or process ceiling.
+    pub fn create_and_assign_handle(
+        proc_handle: *mut std::ffi::c_void,
+        active_process_limit: Option<u32>,
+    ) -> Option<Self> {
         use std::ffi::c_void;
         if proc_handle.is_null() {
             return None;
         }
+        const JOB_OBJECT_BASIC_LIMIT_INFORMATION_CLASS: u32 = 2;
+        const JOB_OBJECT_LIMIT_ACTIVE_PROCESS: u32 = 0x0000_0008;
+        #[repr(C)]
+        struct JobObjectBasicLimitInformation {
+            per_process_user_time_limit: i64,
+            per_job_user_time_limit: i64,
+            limit_flags: u32,
+            minimum_working_set_size: usize,
+            maximum_working_set_size: usize,
+            active_process_limit: u32,
+            affinity: usize,
+            priority_class: u32,
+            scheduling_class: u32,
+        }
         extern "system" {
             fn CreateJobObjectW(security_attrs: *mut c_void, name: *const u16) -> *mut c_void;
+            fn SetInformationJobObject(
+                job: *mut c_void,
+                info_class: u32,
+                info: *const c_void,
+                info_len: u32,
+            ) -> i32;
             fn AssignProcessToJobObject(job: *mut c_void, process: *mut c_void) -> i32;
             fn CloseHandle(object: *mut c_void) -> i32;
         }
-        // SAFETY: Win32 Job Object creation and direct assignment to our owned child process handle.
+        // SAFETY: Win32 Job Object creation, optional basic limit setup, and direct assignment to our owned child process handle.
         unsafe {
             let job = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
             if job.is_null() {
                 return None;
+            }
+            if let Some(limit) = active_process_limit.filter(|&l| l > 0) {
+                let mut info: JobObjectBasicLimitInformation = std::mem::zeroed();
+                info.limit_flags = JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+                info.active_process_limit = limit;
+                if SetInformationJobObject(
+                    job,
+                    JOB_OBJECT_BASIC_LIMIT_INFORMATION_CLASS,
+                    (&info as *const JobObjectBasicLimitInformation).cast::<c_void>(),
+                    std::mem::size_of::<JobObjectBasicLimitInformation>() as u32,
+                ) == 0
+                {
+                    let _ = CloseHandle(job);
+                    return None;
+                }
             }
             if AssignProcessToJobObject(job, proc_handle) == 0 {
                 let _ = CloseHandle(job);
