@@ -14,8 +14,15 @@ export type HostSidebarVisibility = {
 }
 
 /** Only workspace session routes mount MobileSessionHeader's Show sidebar control. */
-export function isHostSessionPathname(pathname: string): boolean {
-  return /^\/h\/[^/]+\/session\/[^/]+$/.test(pathname)
+export function isHostSessionRoute(segments: readonly string[], worktreeId: string): boolean {
+  return (
+    segments.length === 4 &&
+    segments[0] === 'h' &&
+    segments[1] === '[hostId]' &&
+    segments[2] === 'session' &&
+    segments[3] === '[worktreeId]' &&
+    worktreeId.length > 0
+  )
 }
 
 /** Resolves wide-layout sidebar visibility, collapse triggers, and reveal affordance from layout and fold state. */

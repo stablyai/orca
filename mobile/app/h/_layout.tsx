@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View, PanResponder, Platform } from 'react-native'
-import { useGlobalSearchParams, usePathname } from 'expo-router'
+import { useGlobalSearchParams, usePathname, useSegments } from 'expo-router'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
 import { useFoldSplit } from '../../src/layout/use-fold-split'
@@ -14,10 +14,11 @@ import {
 import { HostProtocolGate } from '../../src/components/host-connection/HostProtocolGate'
 import { HostScreen } from '../../src/host-screen/HostScreen'
 import { HostStack } from '../../src/navigation/host-stack'
+import { firstParam } from '../../src/navigation/route-param-reader'
 import { useHostSidebarAutoCollapse } from '../../src/layout/host-sidebar-auto-collapse-preference'
 import { HostSidebarRevealContext } from '../../src/layout/host-sidebar-reveal'
 import {
-  isHostSessionPathname,
+  isHostSessionRoute,
   resolveHostSidebarVisibility
 } from '../../src/layout/host-sidebar-visibility'
 import { HostAreaServingContext } from '../../src/mobile-web-shell/host-gates/host-area-serving'
@@ -43,8 +44,12 @@ export default function HostGroupLayout() {
   const styles = useThemedStyles(stylesSheet)
   // Wide layout = tablet/foldable canvas (see responsive-layout-metrics).
   const { isWideLayout, width: windowWidth } = useResponsiveLayout()
-  const { hostId } = useGlobalSearchParams<{ hostId?: string }>()
+  const { hostId, worktreeId } = useGlobalSearchParams<{
+    hostId?: string
+    worktreeId?: string | string[]
+  }>()
   const pathname = usePathname()
+  const segments = useSegments()
   const overlayRoute = isOverlayPageRoute(pathname)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   // Keep the chosen width and clamp it per window, so a narrow pose (fold, rotation) never shrinks it for good.
@@ -79,7 +84,7 @@ export default function HostGroupLayout() {
     Platform.OS === 'web' ? pageOwnsHostArea : !(pathname === `/h/${hostId}` && hostAreaServing)
   const showSidebar = isWideLayout && !!hostId && sidebarDrawnHere
   const detailHasContent = !!hostId && pathname !== `/h/${hostId}`
-  const detailCanCollapse = detailHasContent && isHostSessionPathname(pathname)
+  const detailCanCollapse = detailHasContent && isHostSessionRoute(segments, firstParam(worktreeId))
   // Book posture: the sidebar takes the half before the fold and the detail the half after it, so
   // the terminal never runs across the crease.
   const foldSplit = useFoldSplit()

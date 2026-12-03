@@ -1,25 +1,47 @@
 import { describe, expect, it } from 'vitest'
 import {
-  isHostSessionPathname,
+  isHostSessionRoute,
   resolveHostSidebarVisibility,
   shouldShowHostSidebarAutoCollapseSetting
 } from './host-sidebar-visibility'
 
-describe('isHostSessionPathname', () => {
+describe('isHostSessionRoute', () => {
   it('matches only workspace session routes that mount Show sidebar', () => {
-    expect(isHostSessionPathname('/h/host-1/session/wt-1')).toBe(true)
-    expect(isHostSessionPathname('/h/host%201/session/folder%3A%2Ftmp%2Fa')).toBe(true)
+    const sessionSegments = ['h', '[hostId]', 'session', '[worktreeId]']
 
-    for (const pathname of [
-      '/h/host-1',
-      '/h/host-1/session/',
-      '/h/host-1/tasks',
-      '/h/host-1/source-control/wt-1',
-      '/h/host-1/files/wt-1',
-      '/h/host-1/review/wt-1',
-      '/h/host-1/agent-history/wt-1'
+    for (const worktreeId of [
+      'wt-1',
+      'folder:/tmp/a',
+      'folder%3A%2Ftmp%2Fa',
+      'folder:C:\\Users\\dev\\repo',
+      'global-floating-terminal'
     ]) {
-      expect(isHostSessionPathname(pathname), pathname).toBe(false)
+      expect(isHostSessionRoute(sessionSegments, worktreeId), worktreeId).toBe(true)
+    }
+
+    expect(isHostSessionRoute(sessionSegments, '')).toBe(false)
+
+    for (const segments of [
+      ['h', '[hostId]'],
+      ['h', '[hostId]', 'tasks'],
+      ['h', '[hostId]', 'accounts'],
+      ['h', '[hostId]', 'automations'],
+      ['h', '[hostId]', 'mcp'],
+      ['h', '[hostId]', 'edit'],
+      ['h', '[hostId]', 'new-workspace'],
+      ['h', '[hostId]', 'group', '[groupId]'],
+      ['h', '[hostId]', 'source-control', '[worktreeId]'],
+      ['h', '[hostId]', 'files', '[worktreeId]'],
+      ['h', '[hostId]', 'files', 'preview', '[worktreeId]'],
+      ['h', '[hostId]', 'review', '[worktreeId]'],
+      ['h', '[hostId]', 'agent-history', '[worktreeId]'],
+      ['h', '[hostId]', '[...page]'],
+      ['h', '[hostId]', 'session', '[worktreeId]', 'extra'],
+      ['settings'],
+      []
+    ]) {
+      expect(isHostSessionRoute(segments, 'folder:/tmp/a'), segments.join('/')).toBe(false)
+      expect(isHostSessionRoute(segments, 'wt-1'), segments.join('/')).toBe(false)
     }
   })
 })
