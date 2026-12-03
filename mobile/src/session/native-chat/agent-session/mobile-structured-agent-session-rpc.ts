@@ -38,7 +38,8 @@ export type StructuredAgentSessionMutationCallResult<TValue> =
 
 export type StructuredAgentSessionMutationResult<TValue> =
   | { status: 'accepted'; value: TValue; sameFence: boolean }
-  | { status: 'rejected' }
+  /** `failure`: why the host refused, when it answered. */
+  | { status: 'rejected'; failure?: AgentSessionWriteFailure }
   | { status: 'unknown' }
 
 export type StructuredAgentSessionMutate = <TValue>(

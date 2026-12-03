@@ -3600,6 +3600,8 @@
       "you": "你",
       "sendAgainHint": "再次傳送此訊息",
       "steerHint": "提交且不中斷模型",
+      "interrupt": "中斷並傳送",
+      "interruptHint": "停止代理程式目前的回合，並立即傳送這則訊息",
       "sendNow": "立即傳送"
     },
     "queuedMessageComposer": {
@@ -6036,7 +6038,9 @@
           "kimiCredentialsMissingToken": "Kimi 憑證檔案缺少存取權杖",
           "kimiQuotaWindowsMissing": "Kimi 用量回應未包含配額週期",
           "wslKimiHomeUnavailable": "無法取得 {{distro}} 的 WSL Kimi 主目錄",
-          "kimiSessionExpired": "Kimi 工作階段已過期。請執行 kimi（執行位置：{{where}}），然後重新讀取用量。",
+          "kimiSessionExpiredLocal": "Kimi 工作階段已過期。請在執行 Orca 的電腦上執行 kimi，然後重新讀取用量。",
+          "kimiSessionExpiredWsl": "Kimi 工作階段已過期。請在 WSL（{{distro}}）中執行 kimi，然後重新讀取用量。",
+          "kimiSessionExpiredWslDefault": "Kimi 工作階段已過期。請在預設 WSL 發行版中執行 kimi，然後重新讀取用量。",
           "kimiUsageUnauthorizedHttp": "Kimi 用量請求未獲授權（HTTP {{status}}）",
           "kimiUsageFailedHttp": "Kimi 用量請求失敗（HTTP {{status}}）",
           "grokNotSignedIn": "尚未登入 Grok：請執行 grok login",
@@ -6341,6 +6345,7 @@
       "connect": "連線 {{service}}"
     },
     "workspaces": {
+      "heading": "工作區 · {{total}}",
       "show": "顯示 {{name}} 的工作區",
       "hide": "隱藏 {{name}} 的工作區"
     },
@@ -6763,7 +6768,11 @@
       "connectorFix": "登入或修正",
       "questions": "{{count}} 個問題",
       "signInApps": "登入 {{count}} 個應用程式",
-      "listSeparator": "、"
+      "listSeparator": "、",
+      "sent": "已傳送「{{answer}}」",
+      "answer": "回答…",
+      "changed": "你的回答送出前內容已變更。請再確認一次。",
+      "alreadySent": "已經送出了。"
     },
     "chat": {
       "nothingToReport": "沒有需要回報的內容",
@@ -8377,6 +8386,8 @@
     "cloningName": "正在複製 {{name}}",
     "cloneRepository": "複製儲存庫",
     "clone": "複製",
+    "cancelClone": "取消複製",
+    "cancelCloneUnconfirmed": "無法確認是否已取消。複製可能仍在進行。",
     "cloningElapsed": "正在複製… {{elapsed}}",
     "repositoryUrl": "儲存庫 URL",
     "name": "名稱",

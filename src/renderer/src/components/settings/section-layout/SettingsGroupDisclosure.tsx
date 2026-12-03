@@ -57,15 +57,18 @@ export function SettingsGroupDisclosure({
           summary ? 'py-[9px]' : 'font-semibold'
         )}
       >
-        <ChevronRight
-          className={cn(
-            'size-3.5 shrink-0 text-muted-foreground transition-transform',
-            expanded && 'rotate-90'
-          )}
-        />
         {summary ? (
           <span className="min-w-0 flex-1">
-            <span className="block">{label}</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span>{label}</span>
+              <ChevronRight
+                aria-hidden="true"
+                className={cn(
+                  'size-3.5 shrink-0 text-muted-foreground transition-transform',
+                  expanded && 'rotate-90'
+                )}
+              />
+            </span>
             <span className="mt-0.5 block text-settings-detail text-muted-foreground">
               {summary}
             </span>
@@ -73,9 +76,18 @@ export function SettingsGroupDisclosure({
         ) : (
           // A description too long for the line wraps under the label instead of being cut off.
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 py-1.5">
-            <span>
-              {label ??
-                t('auto.components.settings.AppearanceAdvancedDisclosure.advanced', 'Advanced')}
+            <span className="inline-flex items-center gap-1.5">
+              <span>
+                {label ??
+                  t('auto.components.settings.AppearanceAdvancedDisclosure.advanced', 'Advanced')}
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className={cn(
+                  'size-3.5 shrink-0 text-muted-foreground transition-transform',
+                  expanded && 'rotate-90'
+                )}
+              />
             </span>
             {description ? (
               <span className="text-xs font-normal text-muted-foreground">{description}</span>

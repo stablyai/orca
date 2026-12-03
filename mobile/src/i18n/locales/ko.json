@@ -3624,6 +3624,8 @@
       "you": "나",
       "sendAgainHint": "이 메시지 다시 보내기",
       "steerHint": "모델을 중단하지 않고 보냅니다",
+      "interrupt": "중단하고 보내기",
+      "interruptHint": "에이전트의 현재 턴을 중지하고 이 메시지를 지금 보냅니다",
       "sendNow": "지금 보내기"
     },
     "queuedMessageComposer": {
@@ -6069,7 +6071,9 @@
           "kimiCredentialsMissingToken": "Kimi 자격 증명 파일에 액세스 토큰이 없습니다",
           "kimiQuotaWindowsMissing": "Kimi 사용량 응답에 할당량 구간이 없습니다",
           "wslKimiHomeUnavailable": "{{distro}}의 WSL Kimi 홈을 사용할 수 없습니다",
-          "kimiSessionExpired": "Kimi 세션이 만료되었습니다. kimi를 실행한 뒤 사용량을 다시 확인하세요. 실행 위치: {{where}}",
+          "kimiSessionExpiredLocal": "Kimi 세션이 만료되었습니다. Orca가 실행 중인 컴퓨터에서 kimi를 실행한 뒤 사용량을 다시 확인하세요.",
+          "kimiSessionExpiredWsl": "Kimi 세션이 만료되었습니다. WSL({{distro}})에서 kimi를 실행한 뒤 사용량을 다시 확인하세요.",
+          "kimiSessionExpiredWslDefault": "Kimi 세션이 만료되었습니다. 기본 WSL 배포판에서 kimi를 실행한 뒤 사용량을 다시 확인하세요.",
           "kimiUsageUnauthorizedHttp": "Kimi 사용량 요청이 승인되지 않았습니다 (HTTP {{status}})",
           "kimiUsageFailedHttp": "Kimi 사용량 요청에 실패했습니다 (HTTP {{status}})",
           "grokNotSignedIn": "Grok에 로그인하지 않았습니다. grok login을 실행하세요",
@@ -6843,6 +6847,7 @@
       "connect": "{{service}} 연결"
     },
     "workspaces": {
+      "heading": "워크스페이스 · {{total}}",
       "show": "{{name}}의 워크스페이스 표시",
       "hide": "{{name}}의 워크스페이스 숨기기"
     },
@@ -7649,7 +7654,11 @@
       "connectorFix": "로그인하거나 문제를 해결하세요",
       "questions": "질문 {{count}}개",
       "signInApps": "앱 {{count}}개에 로그인",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "“{{answer}}” 보냄",
+      "answer": "답하기…",
+      "changed": "답변이 전송되기 전에 바뀌었습니다. 다시 확인하세요.",
+      "alreadySent": "이미 보냈습니다."
     },
     "access": {
       "titleOne": "{{person}}님에게 {{name}}에 대한 접근 권한을 줄까요?",
@@ -8842,6 +8851,8 @@
     "cloningName": "{{name}} 복제 중",
     "cloneRepository": "저장소 복제",
     "clone": "복제",
+    "cancelClone": "복제 취소",
+    "cancelCloneUnconfirmed": "취소를 확인하지 못했습니다. 복제가 계속 진행 중일 수 있습니다.",
     "cloningElapsed": "복제 중… {{elapsed}}",
     "repositoryUrl": "저장소 URL",
     "name": "이름",

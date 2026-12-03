@@ -74,7 +74,8 @@ function ghRateLimitScope(
     options.env?.GH_HOST ??
     process.env.GH_HOST ??
     'github.com'
-  return ghRateLimitScopeKey(runtime, host)
+  const accountUser = args[0] === 'auth' ? undefined : options.ghAccount?.user
+  return ghRateLimitScopeKey(runtime, host, accountUser)
 }
 
 function assertGhRateLimitScopeAvailable(
