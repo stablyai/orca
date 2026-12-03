@@ -31,7 +31,7 @@ async function openLinkedGroup(
   // A deleted thread still opens its group.
   const roomId = group.threads?.some((thread) => thread.id === threadId) ? threadId : undefined
   try {
-    await openBotGroupRoom(group, roomId ?? group.id, botGroupRoomLabel(group, roomId))
+    await openBotGroupRoom(group, roomId ?? group.id, botGroupRoomLabel(group, roomId), signal)
   } catch (error: unknown) {
     if (!(error instanceof BotGroupRoomUnavailableError && error.userNotified)) {
       toast.error(error instanceof Error ? error.message : String(error))

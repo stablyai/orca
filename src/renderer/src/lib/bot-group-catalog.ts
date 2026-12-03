@@ -58,15 +58,20 @@ export class BotGroupRoomUnavailableError extends Error {
   }
 }
 
-/** Opens one room of the group, the original or a thread, focusing its tab or adding it. */
+/** Opens one room of the group, the original or a thread, focusing its tab or adding it.
+ *  An aborted `signal` (a newer navigation) stops it before it changes what is in front. */
 export async function openBotGroupRoom(
   group: BotGroup,
   roomId: string,
-  label: string
+  label: string,
+  signal?: AbortSignal
 ): Promise<void> {
   await useAppStore
     .getState()
     .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(group)) })
+  if (signal?.aborted) {
+    return
+  }
   // Group homes are not sidebar rows, so there is nothing to reveal.
   const outcome = activateAndRevealFolderWorkspaceWithOutcome(group.folderWorkspaceId, {
     executionHostId: group.hostId,
