@@ -23393,6 +23393,7 @@
       "dismissDeliveryNotice": "Dispensar",
       "addSelectionToChat": "Adicionar ao chat",
       "messageNotSent": "Mensagem não enviada",
+      "messageSending": "Enviando…",
       "userMessage": {
         "showFull": "Mostrar mensagem completa",
         "showLess": "Mostrar menos"
