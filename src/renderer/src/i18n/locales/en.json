@@ -2217,6 +2217,11 @@
       "hostReadFailed": "Couldn’t load artifact publishing settings from {{host}}.",
       "hostUnsupported": "Artifact publishing is unavailable on {{host}}."
     },
+    "floatingWorkspace": {
+      "panelOpacity": "Floating panel opacity",
+      "transparency": "transparency",
+      "panelOpacityDescription": "Lower the opacity to see terminals and other content behind the floating panel."
+    },
     "navigation": {
       "accounts": {
         "description": "Optional account switching and usage setup for Claude, Codex, Antigravity, OpenCode Go, MiniMax, and Grok."
