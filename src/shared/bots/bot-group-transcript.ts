@@ -7,6 +7,7 @@ export type BotGroupTranscript = {
   messages: BotGroupMessage[]
   /** Replies whose wakes are outside the page, and newly posted replies in retained history. */
   replies?: BotGroupPostedReply[]
+  repliesNeedPruning?: boolean
   replyCursor?: number
   hasEarlier: boolean
 }
@@ -32,15 +33,18 @@ function mergeReplies(
     ? 0
     : Math.min(current.messages[0]?.sequence ?? Infinity, page.messages[0]?.sequence ?? Infinity)
   if (!page.replies?.length) {
-    return current.replies?.some((reply) => reply.order.after < first)
-      ? current.replies.filter((reply) => reply.order.after >= first)
-      : current.replies
+    const replies =
+      current.repliesNeedPruning && !loadingEarlier
+        ? current.replies?.filter((reply) => reply.order.after >= first)
+        : current.replies
+    return { replies, repliesNeedPruning: current.repliesNeedPruning && loadingEarlier }
   }
   const byOperation = new Map(current.replies?.map((reply) => [reply.turn.operationId, reply]))
   for (const reply of page.replies) {
     byOperation.set(reply.turn.operationId, reply)
   }
-  return [...byOperation.values()].filter((reply) => reply.order.after >= first)
+  const replies = [...byOperation.values()].filter((reply) => reply.order.after >= first)
+  return { replies, repliesNeedPruning: loadingEarlier }
 }
 
 export type BotGroupTranscriptAction =
@@ -107,10 +111,10 @@ export function reduceBotGroupTranscript(
             ...current,
             group,
             messages: upsert(current.messages, page.messages),
-            replies: mergeReplies(current, action),
+            ...mergeReplies(current, action),
             replyCursor: page.replyCursor
           }
-        : page
+        : { ...page, ...mergeReplies({ ...page, replies: undefined }, action) }
     }
     case 'earlier':
       return accepted === 'same'
@@ -118,7 +122,7 @@ export function reduceBotGroupTranscript(
             ...current,
             hasEarlier: action.page.hasEarlier,
             messages: upsert(current.messages, action.page.messages),
-            replies: mergeReplies(current, action)
+            ...mergeReplies(current, action)
           }
         : current
     case 'group':
