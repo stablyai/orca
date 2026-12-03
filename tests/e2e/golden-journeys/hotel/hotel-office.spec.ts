@@ -138,6 +138,10 @@ test.describe('Hotel', () => {
       await tell(orcaPage, tests, 'done', 'HOTEL_PROGRAM_REPORTED done')
       await orcaPage.locator('[data-testid="sortable-tab"][data-tab-title="Hotel"]').click()
       await expect(orcaPage.locator(HOTEL)).toBeVisible()
+      // The tab strip highlights the Hotel, and only the Hotel, as the shown tab.
+      const highlighted = orcaPage.locator('[data-testid="sortable-tab"][data-active="true"]')
+      await expect(highlighted).toHaveCount(1)
+      await expect(highlighted).toHaveAttribute('data-tab-title', 'Hotel')
       await expect(chip(orcaPage, 'Needs you')).toHaveText(/Needs you\s*0/)
       await expect(chip(orcaPage, 'Idle')).toHaveText(/Idle\s*1/)
       await selectBySearch(orcaPage, 'claude')

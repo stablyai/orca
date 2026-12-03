@@ -99,31 +99,30 @@ test.describe('Hotel with many projects', () => {
       await expect.poll(() => residentsInView(page)).toBe(96)
 
       // Dimming: one project matches; the others stay in the office and in view, drawn dimmed.
-      await keepCanvasPicture(page, 'all')
+      const all = await keepCanvasPicture(page)
       expect(await pickHotelMenu(page, 'Project', 'lane-07')).toBe(true)
       await expect(hotel.locator('[data-hotel-match-count]')).toHaveText('Matches: 4')
       expect(await residentCount(page)).toBe(96)
       await expect.poll(() => residentsInView(page)).toBe(96)
       await shot('many-02-dimmed-one-project.png')
-      await keepCanvasPicture(page, 'lane-07')
-      for (const lane of ['lane-08', 'lane-20']) {
+      const lane07 = await keepCanvasPicture(page)
+      const chooseAndKeep = async (lane: string) => {
         expect(await pickHotelMenu(page, 'Project', lane)).toBe(true)
         await expect(hotel.locator('[data-hotel-match-count]')).toHaveText('Matches: 4')
-        await keepCanvasPicture(page, lane)
+        return keepCanvasPicture(page)
       }
+      const lane08 = await chooseAndKeep('lane-08')
+      const lane20 = await chooseAndKeep('lane-20')
       // Against the unfiltered picture: lane-07's residents are drawn differently whenever another
       // project is chosen and exactly as before when lane-07 is (dimming everyone would leave none),
       // and the 21 projects never chosen are dimmed under every choice.
-      expect(
-        await canvasPixelsChanged(page, 'all', ['lane-08', 'lane-20'], ['lane-07'])
-      ).toBeGreaterThan(0)
-      expect(
-        await canvasPixelsChanged(page, 'all', ['lane-07', 'lane-08', 'lane-20'])
-      ).toBeGreaterThan(0)
+      expect(await canvasPixelsChanged(page, all, [lane08, lane20], [lane07])).toBeGreaterThan(0)
+      expect(await canvasPixelsChanged(page, all, [lane07, lane08, lane20])).toBeGreaterThan(0)
       await pickHotelMenu(page, 'Project', '')
       // No filter: the very same picture as before.
-      await keepCanvasPicture(page, 'cleared')
-      expect(await canvasPixelsChanged(page, 'all', ['cleared'])).toBe(0)
+      const cleared = await keepCanvasPicture(page)
+      expect(await canvasPixelsChanged(page, all, [cleared])).toBe(0)
+      await Promise.all([all, lane07, lane08, lane20, cleared].map((picture) => picture.dispose()))
 
       // A project arrives: nobody already seated moves.
       const before = await storedSeats(page)

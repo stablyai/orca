@@ -3,16 +3,8 @@
 // put on those tabs through the store's own setAgentStatus, as the synthetic crowd does.
 import path from 'node:path'
 import { mkdirSync } from 'node:fs'
-import type { Page } from '@stablyai/playwright-test'
+import type { JSHandle, Page } from '@stablyai/playwright-test'
 import { expect } from '@stablyai/playwright-test'
-
-declare global {
-  // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging requires interface
-  interface Window {
-    /** Name → canvas pixels kept by keepCanvasPicture in this renderer. */
-    __hotelPictures?: Record<string, Uint8ClampedArray>
-  }
-}
 
 export type HotelProject = { name: string; repoId: string; worktreeId: string; tabId: string }
 
@@ -229,10 +221,10 @@ export async function canvasPicturesAcross(
   }, milliseconds)
 }
 
-/** Keep the office canvas's pixels in the page under `name`, for canvasPixelsChanged, once two
- *  frames have passed so the picture reflects what was just changed. */
-export async function keepCanvasPicture(page: Page, name: string): Promise<void> {
-  await page.evaluate(async (key) => {
+/** The office canvas's pixels, kept in the page once two frames have passed so the picture reflects
+ *  what was just changed. Compare with canvasPixelsChanged; dispose when done. */
+export async function keepCanvasPicture(page: Page): Promise<JSHandle<Uint8ClampedArray>> {
+  return page.evaluateHandle(async () => {
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
     )
@@ -243,34 +235,30 @@ export async function keepCanvasPicture(page: Page, name: string): Promise<void>
     if (!data) {
       throw new Error('The Hotel office canvas is missing')
     }
-    const kept = window.__hotelPictures ?? {}
-    kept[key] = data
-    window.__hotelPictures = kept
-  }, name)
+    return data
+  })
 }
 
 /** Pixels that, against the kept `base` picture, changed in every picture of `changedIn` and in
  *  none of `unchangedIn`. */
 export async function canvasPixelsChanged(
   page: Page,
-  base: string,
-  changedIn: readonly string[],
-  unchangedIn: readonly string[] = []
+  base: JSHandle<Uint8ClampedArray>,
+  changedIn: JSHandle<Uint8ClampedArray>[],
+  unchangedIn: JSHandle<Uint8ClampedArray>[] = []
 ): Promise<number> {
   return page.evaluate(
     ({ base, changedIn, unchangedIn }) => {
-      const kept = window.__hotelPictures
-      const p0 = kept?.[base]
-      if (!kept || !p0) {
-        throw new Error(`No kept Hotel picture named ${base}`)
-      }
       const differs = (p: Uint8ClampedArray, i: number): boolean =>
-        p[i] !== p0[i] || p[i + 1] !== p0[i + 1] || p[i + 2] !== p0[i + 2] || p[i + 3] !== p0[i + 3]
+        p[i] !== base[i] ||
+        p[i + 1] !== base[i + 1] ||
+        p[i + 2] !== base[i + 2] ||
+        p[i + 3] !== base[i + 3]
       let count = 0
-      for (let i = 0; i < p0.length; i += 4) {
+      for (let i = 0; i < base.length; i += 4) {
         if (
-          changedIn.every((name) => differs(kept[name]!, i)) &&
-          !unchangedIn.some((name) => differs(kept[name]!, i))
+          changedIn.every((picture) => differs(picture, i)) &&
+          !unchangedIn.some((picture) => differs(picture, i))
         ) {
           count += 1
         }
