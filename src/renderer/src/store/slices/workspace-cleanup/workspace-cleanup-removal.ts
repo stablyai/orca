@@ -160,7 +160,7 @@ export async function removeWorkspaceCleanupCandidates(
             : {})
         })
       }
-    } else if (result.superseded) {
+    } else if (!result.ok && result.superseded) {
       // Neither removed nor failed here: another attempt owns its outcome.
       supersededIdentities.push(getWorkspaceCleanupCandidateIdentity(candidate))
     } else {
