@@ -8,6 +8,49 @@ import {
   mobileSnapshotInventoryOnlyChanged
 } from '../publication/mobile-session-snapshot-equality'
 
+export function filterAcceptedMobileSessionSnapshots(args: {
+  snapshots: readonly RuntimeMobileSessionTabsPublication[]
+  removedFences: Map<string, { removedPublicationEpoch?: string; rejectedPublication?: boolean }>
+  getWorktreeMeta: (worktreeId: string) => { instanceId?: string } | undefined
+  rendererGeneration?: string | null
+}): {
+  acceptedSnapshots: RuntimeMobileSessionTabsPublication[]
+  blockedRecreatedWorktreeIds: Set<string>
+} {
+  const blockedRecreatedWorktreeIds = new Set<string>()
+  const acceptedSnapshots = args.snapshots.filter((snapshot) => {
+    const fence = args.removedFences.get(snapshot.worktree)
+    if (!fence) {
+      return true
+    }
+    const reject = (): false => {
+      blockedRecreatedWorktreeIds.add(snapshot.worktree)
+      fence.rejectedPublication = true
+      return false
+    }
+    const currentMeta = args.getWorktreeMeta(snapshot.worktree)
+    if (!currentMeta) {
+      return reject()
+    }
+    if (snapshot.worktreeInstanceId !== undefined) {
+      if (snapshot.worktreeInstanceId !== currentMeta.instanceId) {
+        return reject()
+      }
+      args.removedFences.delete(snapshot.worktree)
+      return true
+    }
+    if (
+      (typeof args.rendererGeneration === 'string' &&
+        snapshot.publicationEpoch !== args.rendererGeneration) ||
+      snapshot.publicationEpoch === fence.removedPublicationEpoch
+    ) {
+      return reject()
+    }
+    return true
+  })
+  return { acceptedSnapshots, blockedRecreatedWorktreeIds }
+}
+
 export function buildRendererTitlePublisher(
   authoritativeWindowId: number | null,
   rendererGeneration: string | null | undefined,

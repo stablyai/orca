@@ -66,6 +66,8 @@ export type JournalContinuedPayload = {
 
 export type JournalContinuedField = 'output' | 'patch'
 
+export const MAX_CONTINUATION_EXCERPTS = 32
+
 export type JournalContinuationContext = {
   cursor: AgentJournalCursor
   items: readonly AgentJournalRenderItem[]
@@ -93,7 +95,12 @@ export type JournalContinuationBoundary = {
   maxScanRows?: number
 }
 
-export type JournalContinuationSpill = Omit<JournalContinuedPayload, 'index' | 'bytes'> & {
+export type JournalContinuationExcerpt = Pick<
+  JournalContinuedPayload,
+  'itemId' | 'revision' | 'field'
+>
+
+export type JournalContinuationSpill = JournalContinuationExcerpt & {
   /** A new private file the reader writes the whole stored UTF-8 text to. */
   path: string
 }
@@ -154,6 +161,12 @@ export type AgentSessionJournalReads = {
     boundary?: JournalContinuationBoundary,
     signal?: AbortSignal
   ): Promise<JournalContinuationContext>
+  /** Reads the newest candidates first and returns null slots for skipped outputs. */
+  continuationExcerpts(
+    epoch: string,
+    parts: readonly JournalContinuationExcerpt[],
+    signal?: AbortSignal
+  ): Promise<readonly (string | null)[]>
   /** Bytes written, or null once the item is gone or revised (nothing written). */
   continuationSpill(spill: JournalContinuationSpill): Promise<number | null>
   /** The newest turn and its rows a restart settled, for the offer a crash leaves. */

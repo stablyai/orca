@@ -12,10 +12,12 @@ import {
 } from '../types/open-file'
 import {
   canReuseLocalWslAlias,
+  findLocalMacOpenEditFileAlias,
   getReusableOpenFileModes,
   isSameEditorOwner,
   matchesEditorMode,
-  resolveEditorFileIdForOwner
+  resolveEditorFileIdForOwner,
+  runtimeOwnerKey
 } from '../file-ids/editor-file-ids'
 import {
   buildEditorActiveResult,
@@ -84,12 +86,22 @@ export function applyOpenFileToState(
           ? null
           : (s.settings?.activeRuntimeEnvironmentId?.trim() ?? undefined)))
   const reusableOpenFileModes = getReusableOpenFileModes(file.mode)
-  const existing = s.openFiles.find(
+  const exactOrWslMatch = s.openFiles.find(
     (f) =>
       matchesEditorMode(f, reusableOpenFileModes) &&
       isSameEditorOwner(f, worktreeId, runtimeEnvironmentId) &&
       (f.filePath === file.filePath || canReuseLocalWslAlias(s, f, file, runtimeEnvironmentId))
   )
+  const executionHostId =
+    operationProvenance?.generation.route.executionHostId ?? options?.executionHostId
+  const existing =
+    exactOrWslMatch ??
+    (file.mode === 'edit' &&
+    runtimeOwnerKey(runtimeEnvironmentId) === null &&
+    !file.externalSshTargetId &&
+    (!executionHostId || executionHostId === 'local')
+      ? findLocalMacOpenEditFileAlias(s, worktreeId, file.filePath)
+      : undefined)
   // Already-open owner tabs outrank stale reopenId shapes; bare/namespaced drift otherwise points selection at no OpenFile.
   const id = existing
     ? existing.id
@@ -130,7 +142,7 @@ export function applyOpenFileToState(
   if (existing) {
     const refreshed = refreshExistingOpenFile({
       existing,
-      file,
+      file: exactOrWslMatch ? file : { ...file, relativePath: existing.relativePath },
       options,
       isPreview,
       runtimeEnvironmentId,

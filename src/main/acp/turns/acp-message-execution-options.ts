@@ -5,6 +5,7 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { confirmsListedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AcpAgentError } from '../transport/acp-errors'
@@ -42,7 +43,9 @@ export async function applyAcpMessageOptions(
   isCurrent: () => boolean,
   signal?: AbortSignal,
   /** The agent's own model command when its model option is absent or rejects the value. */
-  modelCommand?: (value: string) => Promise<void>
+  modelCommand?: (value: string) => Promise<void>,
+  /** Claims a single host-managed child recycle when a degraded process rejects a model as unknown. */
+  claimStaleModelRecycle?: () => boolean
 ): Promise<boolean> {
   if (!requested || session.turns?.steerCancel.is('recycling')) {
     return true
@@ -110,6 +113,14 @@ export async function applyAcpMessageOptions(
         throw modelCommandRefusal(error, value, await acpAgentUpdate(session))
       }
       if (error instanceof AcpAgentError) {
+        if (
+          key === 'model' &&
+          session.spec.dialect.staleModelOptionError?.(error, value) &&
+          sessionIdleForModelRecycle(session) &&
+          claimStaleModelRecycle?.()
+        ) {
+          throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+        }
         const detail = acpPromptErrorDetail(session.spec.dialect, error)
         const rejection = acpAuthenticationRequired(session.spec.dialect, error)
           ? acpSignInRequiredFailure(session.spec.dialect, error)
@@ -126,6 +137,20 @@ export async function applyAcpMessageOptions(
     }
   }
   return true
+}
+
+function sessionIdleForModelRecycle(session: AcpStructuredSession): boolean {
+  const translator = session.lane?.translator
+  return (
+    !session.closeRequested &&
+    session.journalClosed === null &&
+    !session.turns?.running &&
+    !session.turns?.holdsSteers &&
+    session.lane?.openTurnId === null &&
+    (translator?.backgroundTasks.runningIds.length ?? 0) === 0 &&
+    (translator?.subagents.openIds.length ?? 0) === 0 &&
+    !translator?.agentTurnCalls()?.running
+  )
 }
 
 /** An unlisted CLI model id becomes the listed model it names; explicit effort and Fast still
