@@ -21232,7 +21232,6 @@
       "dismissDeliveryNotice": "关闭",
       "addSelectionToChat": "添加到聊天",
       "messageNotSent": "消息未发送",
-      "messageSending": "正在发送…",
       "userMessage": {
         "showFull": "显示完整消息",
         "showLess": "收起"
