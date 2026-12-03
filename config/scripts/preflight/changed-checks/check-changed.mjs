@@ -1,5 +1,6 @@
 // Pre-handoff gate: runs the checks a change's paths need, in parallel, printing failures in full.
 import { execFileSync, spawnSync } from 'node:child_process'
+import { setMaxListeners } from 'node:events'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
@@ -337,13 +338,20 @@ function buildTasks(
   return tasks
 }
 
-async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
+async function runTask(task, { root, env, runProcess, signal, stepTimeoutMs }) {
   const startedAt = performance.now()
   let output = ''
   for (const { program, args } of task.steps) {
     try {
       const result = await runProcess(
-        { program, args, cwd: root, env, timeoutMs: stepTimeoutMs || null },
+        {
+          program,
+          args,
+          cwd: root,
+          env,
+          timeoutMs: stepTimeoutMs || null,
+          ...(signal ? { signal, terminationBarrier: 'wait-for-posix-group' } : {})
+        },
         'tail'
       )
       output += result.stdout + result.stderr
@@ -366,8 +374,47 @@ async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
 }
 
 export async function main(root, argv) {
-  const startedAt = performance.now()
   const options = parseArgs(argv)
+  if (process.platform === 'win32') {
+    return runChangedChecks(root, options)
+  }
+  const setting = spawnSync(
+    'git',
+    ['config', '--local', '--bool', '--get', 'orca.serializeChangedChecks'],
+    {
+      cwd: root,
+      encoding: 'utf8'
+    }
+  )
+  if (setting.status === 1 || setting.stdout?.trim() === 'false') {
+    return runChangedChecks(root, options)
+  }
+  if (setting.status !== 0) {
+    throw new Error(setting.stderr || 'Could not read Orca check settings')
+  }
+  const { acquireChangedCheckSlot } = await import('./check-changed-slot.mjs')
+  const release = await acquireChangedCheckSlot()
+  const controller = new AbortController()
+  setMaxListeners(0, controller.signal)
+  const interrupt = () => controller.abort(130)
+  const terminate = () => controller.abort(143)
+  const hangup = () => controller.abort(129)
+  process.on('SIGINT', interrupt)
+  process.on('SIGTERM', terminate)
+  process.on('SIGHUP', hangup)
+  try {
+    const code = await runChangedChecks(root, options, controller.signal)
+    return controller.signal.aborted ? controller.signal.reason : code
+  } finally {
+    process.off('SIGINT', interrupt)
+    process.off('SIGTERM', terminate)
+    process.off('SIGHUP', hangup)
+    release()
+  }
+}
+
+async function runChangedChecks(root, options, signal) {
+  const startedAt = performance.now()
   const { ref, mergeBase } = resolveMergeBase(root, options.base)
   const files = collectChangedFiles(root, mergeBase)
   if (files.length === 0) {
@@ -457,6 +504,7 @@ export async function main(root, argv) {
         root,
         env,
         runProcess,
+        signal,
         stepTimeoutMs: options.stepTimeoutMs
       })
       running.delete(task.name)
