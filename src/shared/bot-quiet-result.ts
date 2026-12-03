@@ -12,7 +12,7 @@ export function isQuietBotResult(message: string): boolean {
 
 const INLINE_MARKER_START = /^NO_REPLY[ \t]+/
 const INLINE_MARKER_END = /[.!?][ \t]+([`*_]*N\S*)$/
-const LEADING_MARKER_LINES = /^(?:[`*_]*NO_REPLY[`*_.!]*[ \t]*\r?\n(?:[ \t]*\r?\n)*)+/
+const LEADING_MARKER_LINES = /^(?:[ \t]*[`*_]*NO_REPLY[`*_.!]*[ \t]*\r?\n(?:[ \t]*\r?\n)*)+/
 
 function withoutLeadingMarker(message: string): string {
   const start = message.trimStart()
@@ -22,13 +22,14 @@ function withoutLeadingMarker(message: string): string {
 
 function withoutTrailingMarker(message: string, matches: (text: string) => boolean): string {
   let end = message.trimEnd().length
+  const lastLineMatches = message.includes('\n', end) ? isQuietBotResult : matches
   let skippedMarker = false
   while (end > 0) {
     const start = message.lastIndexOf('\n', end - 1) + 1
     const line = message.slice(start, end).trimEnd()
     const words = line.trimStart()
     // A partial marker is only possible on the line the model is still writing.
-    const matchesMarker = skippedMarker ? isQuietBotResult : matches
+    const matchesMarker = skippedMarker ? isQuietBotResult : lastLineMatches
     if (matchesMarker(words) || (skippedMarker && !words)) {
       skippedMarker = true
       end = start - 1

@@ -23,6 +23,7 @@ it.each([
   ['NO_REPLY Checked it.', 'Checked it.'],
   ['NO_REPLY\r\nChecked it.\r\n**NO_REPLY**', 'Checked it.'],
   ['NO_REPLY\r\n\r\n**NO_REPLY**\r\n  Done.\r\n\r\nNO_REPLY\r\n**NO_REPLY**', '  Done.'],
+  ['NO_REPLY\n  **NO_REPLY**\r\n\tNO_REPLY\n  Done.', '  Done.'],
   ['`NO_REPLY` is broken', '`NO_REPLY` is broken'],
   ['Use NO_REPLY when nothing needs a reply.', 'Use NO_REPLY when nothing needs a reply.'],
   ['Use NO_REPLY', 'Use NO_REPLY'],
@@ -52,6 +53,20 @@ it('holds a possible inline marker while a reply is streaming', () => {
   }
   expect(quietBotAnswer('Done. NO_REPLYitems', row).words).toBe('Done. NO_REPLYitems')
   expect(quietBotAnswer('Use NO_REPLY', row).words).toBe('Use NO_REPLY')
+})
+
+it('shows partial-looking tokens after their streamed line ends', () => {
+  const row = {
+    botAnswer: true,
+    streaming: true,
+    inAutomationTurn: false,
+    inActingTurn: false
+  }
+  for (const text of ['Done.\nNO_RE\n', 'Done. NO_RE\r\n', 'Done.\nNO_RE\n  ']) {
+    expect(quietBotAnswer(text, row).words).toBe(text)
+  }
+  expect(quietBotAnswer('Done.\nNO_RE', row).words).toBe('Done.')
+  expect(quietBotAnswer('Done.\nNO_REPLY\n', row).words).toBe('Done.')
 })
 
 it('keeps text and attachment blocks between standalone markers', () => {
