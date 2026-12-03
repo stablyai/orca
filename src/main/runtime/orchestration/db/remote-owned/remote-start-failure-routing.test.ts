@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import '../contract-constants'
 import '../messages/mailbox-routing-page'
@@ -492,5 +492,107 @@ describe('the asker a paired-server attempt reports for', () => {
     run.reserve(THREAD_TURN, 'retry-key', first)
     run.receive(first)
     expect(run.judge(sentBy(`dispatch:${first}`)).toThread).toBe(false)
+  })
+
+  it('inherits connector on a same-creator paired retry during a non-connector turn and keeps it across transport resends', () => {
+    const run = pairedRun()
+    run.reserve(THREAD_TURN)
+    const first = run.start()
+    run.receive(first)
+    run.fail(first, 'never-ready')
+    run.pull()
+
+    // Retry from a non-connector turn (e.g., agent-mail/item), plus a same-key transport resend.
+    run.reserve(ORCA_TURN, 'retry-key', first)
+    run.reserve(ORCA_TURN, 'retry-key', first)
+    const second = run.start(first)
+    run.receive(second, 'retry-key')
+    run.fail(second, 'never-ready')
+    run.pull()
+
+    expect(run.creatorOf(second)).toEqual([COORDINATOR, 'connector'])
+    expect(run.judge(sentBy(`dispatch:${second}`)).toThread).toBe(true)
+  })
+
+  it('keeps a cross-creator paired retry and a retry of an unproven attempt in Orca', () => {
+    const otherCreator: DispatchCreator = { kind: 'terminal', handle: 'term_other' }
+    const crossRun = pairedRun()
+    crossRun.reserve(THREAD_TURN)
+    const first = crossRun.start()
+    crossRun.receive(first)
+    crossRun.fail(first, 'never-ready')
+    crossRun.pull()
+    crossRun.reserve(otherCreator, 'retry-key', first)
+    const second = crossRun.start(first)
+    crossRun.receive(second, 'retry-key')
+    crossRun.fail(second, 'never-ready')
+    crossRun.pull()
+    expect(crossRun.creatorOf(second)).toEqual(['term_other', null])
+    expect(crossRun.judge(sentBy(`dispatch:${second}`)).toThread).toBe(false)
+
+    // Unproven predecessor: start answer never reached home before failure.
+    const unprovenRun = pairedRun()
+    unprovenRun.reserve(THREAD_TURN)
+    const unprovenFirst = unprovenRun.start()
+    unprovenRun.fail(unprovenFirst, 'never-ready')
+    unprovenRun.pull()
+    unprovenRun.reserve(ORCA_TURN, 'retry-key', unprovenFirst)
+    const unprovenSecond = unprovenRun.start(unprovenFirst)
+    unprovenRun.receive(unprovenSecond, 'retry-key')
+    unprovenRun.fail(unprovenSecond, 'never-ready')
+    unprovenRun.pull()
+    expect(unprovenRun.creatorOf(unprovenSecond)).toEqual([COORDINATOR, null])
+    expect(unprovenRun.judge(sentBy(`dispatch:${unprovenSecond}`)).toThread).toBe(false)
+  })
+
+  it('reads paired retry predecessor creator columns with a narrow projection that never selects last_report', () => {
+    const home = newDb()
+    const run = createRun(home, THREAD_TURN)
+    const link = openRemoteRunLink(home, run.id, SERVER)
+    reserveRemotePlacement(home, {
+      link,
+      taskId: TASK,
+      requestKey: KEY,
+      create: { spec: 'work' },
+      creator: THREAD_TURN
+    })
+    recordRemoteStart(home, {
+      conversationId: link.conversation_id,
+      taskId: TASK,
+      dispatchId: 'ctx_remote_first',
+      requestKey: KEY
+    })
+    home.db
+      .prepare(
+        "UPDATE remote_dispatches SET status = 'failed', worker_state = 'failed', last_report = ? WHERE dispatch_id = ?"
+      )
+      .run('x'.repeat(4096), 'ctx_remote_first')
+    home.db.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").run(TASK)
+
+    const queries: string[] = []
+    const originalPrepare = home.db.prepare.bind(home.db)
+    const spy = vi.spyOn(home.db, 'prepare').mockImplementation((sql: string) => {
+      queries.push(sql)
+      return originalPrepare(sql)
+    })
+    try {
+      const reserved = reserveRemotePlacement(home, {
+        link,
+        taskId: TASK,
+        requestKey: 'retry-key',
+        retryOf: 'ctx_remote_first',
+        creator: ORCA_TURN
+      })
+      expect(reserved.placement.creator_turn_source).toBe('connector')
+    } finally {
+      spy.mockRestore()
+    }
+
+    const remoteDispatchQueries = queries.filter((sql) => /\bFROM\s+remote_dispatches\b/i.test(sql))
+    expect(remoteDispatchQueries.length).toBeGreaterThan(0)
+    for (const sql of remoteDispatchQueries) {
+      expect(sql).not.toMatch(/\blast_report\b/i)
+      expect(sql).not.toMatch(/SELECT\s+\*/i)
+    }
   })
 })

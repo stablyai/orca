@@ -1409,6 +1409,11 @@
     "authFailedBannerActions": {
       "repair": "再ペアリング"
     },
+    "desktopLinkPairing": {
+      "message": "このスマートフォンは別の Orca アプリ用のリンクでペアリングされているため、チャットが非表示になっています。コンピュータの「設定」→「モバイル」にあるコードで再ペアリングするか、サーバーで orca pair --mobile を実行してください。",
+      "repair": "再ペアリング",
+      "title": "このスマートフォンではチャットが非表示です"
+    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "リセット適用済み",
       "available_one": "リセットが {{count}} 回利用可能",
@@ -3288,8 +3293,7 @@
       "workflow": "バックグラウンドワークフロー"
     },
     "browserTabActionSheet": {
-      "hardReload": "ハードリロード",
-      "title": "ブラウザ"
+      "hardReload": "ハードリロード"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "他のタブを閉じる"
@@ -3515,8 +3519,7 @@
       "sourceControl": "ソース管理",
       "itemsNeedYou": "アイテム、確認が必要 {{count}} 件",
       "quickCommands": "クイックコマンド",
-      "items": "アイテム",
-      "textSize": "テキストサイズ"
+      "items": "アイテム"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent の履歴",
@@ -3597,6 +3600,8 @@
       "you": "あなた",
       "sendAgainHint": "このメッセージを再送信",
       "steerHint": "モデルを中断せずに送信します",
+      "interrupt": "中断して送信",
+      "interruptHint": "Agent の現在のターンを停止し、このメッセージを今すぐ送信します",
       "sendNow": "今すぐ送信"
     },
     "queuedMessageComposer": {
@@ -3682,8 +3687,6 @@
       "discard": "破棄",
       "discardChanges": "変更を破棄する",
       "discardMessage": "スマートフォンの下書きをデスクトップの最新ファイルで置き換えますか？",
-      "file": "ファイル",
-      "markdown": "Markdown",
       "markdownNote": "Markdown ノート",
       "newTab": "新規タブ",
       "notesCopied": "メモをコピーしました。",
@@ -3704,7 +3707,10 @@
       "terminalName": "ターミナル名",
       "allowAutoClose": "自動終了を許可",
       "agents": "Agent",
-      "renameTerminalFailed": "ターミナルの名前を変更できませんでした。{{reason}}"
+      "renameTerminalFailed": "ターミナルの名前を変更できませんでした。{{reason}}",
+      "renameChat": "チャット名を変更",
+      "chatName": "チャット名",
+      "renameChatFailed": "チャットの名前を変更できませんでした。{{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "このワークスペースホストでは有効な AI Agent が検出されませんでした。",
@@ -3757,7 +3763,8 @@
     },
     "useCloseActions": {
       "closeFailed": "タブを閉じられませんでした。もう一度お試しください。",
-      "closeFailedDesktopNotReady": "タブを閉じられませんでした。コンピューターの Orca はまだ読み込み中です。少ししてからもう一度お試しください。"
+      "closeFailedDesktopNotReady": "タブを閉じられませんでした。コンピューターの Orca はまだ読み込み中です。少ししてからもう一度お試しください。",
+      "chatNameEmpty": "チャット名を空にすることはできません"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "ブラウザコマンドの実行に失敗しました。",
@@ -3813,7 +3820,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "コピーできませんでした",
-      "copyPathFailed": "パスをコピーできませんでした。",
       "markdownTitle": "Markdown",
       "pathCopied": "パスをコピーしました",
       "saveFailed": "保存に失敗しました。",
@@ -4096,11 +4102,6 @@
       "closeTab": "タブを閉じる"
     },
     "tabRows": {
-      "browser": "ブラウザ",
-      "markdown": "Markdown ノート",
-      "file": "ファイル",
-      "chat": "チャット",
-      "terminal": "ターミナル",
       "asks": "質問",
       "allowTool": "{{tool}} を許可しますか？"
     },
@@ -4127,14 +4128,6 @@
       "actionsHint": "このタブの操作を表示します",
       "hint": "すべてのタブを表示",
       "needYou_other": "{{count}} 件が対応待ち"
-    },
-    "textSizeSheet": {
-      "chatTitle": "チャットのテキスト",
-      "size": "サイズ",
-      "moreChat": "その他のテキスト設定",
-      "terminalTitle": "ターミナルのテキスト",
-      "pointsAndColumns": "{{points}} · {{count}} 列",
-      "moreTerminal": "その他のターミナル設定"
     },
     "terminalChatContinuation": {
       "busy": "別のチャットまたはターミナルを開いています。しばらく待ってから再試行してください。",
@@ -5842,7 +5835,8 @@
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
       "chatDidNotTakeRun": "Agent のチャットが {{seconds}} 秒以内にこの実行を受け取りませんでした。",
-      "terminalDidNotStart": "Agent のターミナルが {{seconds}} 秒以内に開始しませんでした。"
+      "terminalDidNotStart": "Agent のターミナルが {{seconds}} 秒以内に開始しませんでした。",
+      "runCancelled": "Orca が完了を確認する前にキャンセルされました。"
     },
     "botTarget": {
       "fieldLabel": "ボットまたはプロジェクト",
@@ -6043,7 +6037,9 @@
           "kimiCredentialsMissingToken": "Kimi の認証情報ファイルにアクセストークンがありません",
           "kimiQuotaWindowsMissing": "Kimi の使用量レスポンスにクォータの期間が含まれていませんでした",
           "wslKimiHomeUnavailable": "{{distro}} の WSL Kimi ホームディレクトリを利用できません",
-          "kimiSessionExpired": "Kimi のセッションの有効期限が切れました — kimi を実行してから（{{where}}）、使用量の取得を再試行してください。",
+          "kimiSessionExpiredLocal": "Kimi のセッションの有効期限が切れました — Orca を実行しているコンピュータで kimi を実行してから、使用量の取得を再試行してください。",
+          "kimiSessionExpiredWsl": "Kimi のセッションの有効期限が切れました — WSL（{{distro}}）内で kimi を実行してから、使用量の取得を再試行してください。",
+          "kimiSessionExpiredWslDefault": "Kimi のセッションの有効期限が切れました — 既定の WSL ディストリビューションで kimi を実行してから、使用量の取得を再試行してください。",
           "kimiUsageUnauthorizedHttp": "Kimi の使用量リクエストが認証されていません（HTTP {{status}}）",
           "kimiUsageFailedHttp": "Kimi の使用量リクエストに失敗しました（HTTP {{status}}）",
           "grokNotSignedIn": "Grok にサインインしていません — grok login を実行してください",
@@ -6079,6 +6075,7 @@
           "kimiCredentialsUnreadable": "Kimi の認証情報を読み取れません",
           "kimiUsageRequestFailed": "Kimi の使用量リクエストに失敗しました",
           "grokUsageRequestFailed": "Grok の使用量リクエストに失敗しました",
+          "grokBuild2UsageUnsupported": "Grok Build 2.0 でサインインした場合、Grok の使用量はまだ表示できません",
           "rpcTimeout": "RPC がタイムアウトしました",
           "rpcFailed": "RPC に失敗しました",
           "signInWithChatgpt": "ChatGPT でサインイン",
@@ -6473,11 +6470,11 @@
       "never": "まだ",
       "tidying": "整理中…",
       "now": "今すぐ整理",
-      "merged": "重複していた {{count}} 行をまとめました",
+      "merged_other": "重複していた {{count}} 行をまとめました",
       "replaced": "置き換え済みにしました: {{fact}}",
-      "filed": "{{count}} 行を memory/{{topic}}.md に整理しました",
-      "moved": "古い {{count}} 行をアーカイブに移動しました",
-      "readChats": "{{count}} 件のチャットを読み取り",
+      "filed_other": "{{count}} 行を memory/{{topic}}.md に整理しました",
+      "moved_other": "古い {{count}} 行をアーカイブに移動しました",
+      "readChats_other": "{{count}} 件のチャットを読み取り",
       "took": "{{value}} 分かかりました",
       "learned": "チャットから学んだこと",
       "tidied": "整理済み",
@@ -6644,7 +6641,8 @@
         "showMore": "さらに表示",
         "placeOf": "{{total}} 件中 {{index}} 件目",
         "previous": "前の項目",
-        "next": "次の項目"
+        "next": "次の項目",
+        "numberLabel": "項目 {{number}}"
       },
       "readFailedShort": "項目を読み込めませんでした。",
       "lastRead": "最後に読み込んだ項目を表示しています。",
@@ -6747,7 +6745,11 @@
       "connectorFix": "サインインまたは修正",
       "questions": "{{count}} 件の質問",
       "signInApps": "{{count}} 個のアプリにサインイン",
-      "listSeparator": "、"
+      "listSeparator": "、",
+      "sent": "「{{answer}}」を送信しました",
+      "answer": "回答…",
+      "changed": "回答が送信される前に内容が変わりました。もう一度確認してください。",
+      "alreadySent": "すでに送信されています。"
     },
     "access": {
       "titleOne": "{{person}} に {{name}} へのアクセスを許可しますか？",
@@ -8291,6 +8293,7 @@
     "headerValue": "値",
     "removeHeader": "ヘッダーを削除",
     "headers": "ヘッダー",
+    "reenterHeader": "ヘッダーを再入力",
     "headerEmpty": "空欄",
     "addHeader": "ヘッダーを追加",
     "addButton": "追加",
@@ -8309,6 +8312,7 @@
     "fromPlugins": "プラグインから",
     "inYourAgents": "Agent の設定内",
     "needsSignIn": "サインインが必要",
+    "unreadableHttp": "保存済みの認証情報やキーを読み取れません。再度サインインするか、下の欄でヘッダーを再入力してください。",
     "signIn": "サインイン",
     "projectsOnly": "{{projects}} のみ",
     "moreFor": "{{name}} のその他の操作",
@@ -8381,6 +8385,8 @@
     "cloningName": "{{name}} をクローン中",
     "cloneRepository": "リポジトリをクローン",
     "clone": "クローン",
+    "cancelClone": "クローンをキャンセル",
+    "cancelCloneUnconfirmed": "キャンセルを確認できませんでした。クローンがまだ進行中の可能性があります。",
     "cloningElapsed": "クローン中… {{elapsed}}",
     "repositoryUrl": "リポジトリ URL",
     "name": "名前",

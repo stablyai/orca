@@ -3,7 +3,19 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { WorktreeCardsIntroNotice } from './WorktreeCardsIntroNotice'
 import SidebarWorkspaceOptionsMenu from '../../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 
-const settings = { ...getDefaultSettings('/home/fixture'), experimentalNewWorktreeCardStyle: false }
+const settings = {
+  ...getDefaultSettings('/home/fixture'),
+  experimentalNewWorktreeCardStyle: false,
+  experimentalWorktreeCardV2: false,
+  worktreeCardStyleInSettings: true
+}
+
+const v1Settings = {
+  ...getDefaultSettings('/home/fixture'),
+  experimentalNewWorktreeCardStyle: true,
+  experimentalWorktreeCardV2: false,
+  worktreeCardStyleInSettings: true
+}
 
 // The note floats right of a sidebar strip, over the main area.
 const render = (): React.JSX.Element => (
@@ -17,10 +29,10 @@ const render = (): React.JSX.Element => (
   </div>
 )
 
-// The note opens on New, so the list beside it is already a preview.
+// The note opens on New (v2), so the list beside it is already a preview.
 export const previewing = defineFixture({
   width: 660,
-  store: { settings, worktreeCardsIntroNoticeSeen: true, worktreeCardsIntroChoice: 'new' },
+  store: { settings, worktreeCardsIntroNoticeSeen: true, worktreeCardsIntroChoice: 'v2' },
   render
 })
 
@@ -30,10 +42,33 @@ export const flippedToClassic = defineFixture({
   render
 })
 
+// Experimental v1 users are invited to preview Experimental v2 live.
+export const v1PreviewingV2 = defineFixture({
+  width: 660,
+  store: {
+    settings: v1Settings,
+    worktreeCardsIntroNoticeSeen: true,
+    worktreeCardsV2IntroNoticeSeen: true,
+    worktreeCardsIntroChoice: 'v2'
+  },
+  render
+})
+
+export const v1FlippedToV1 = defineFixture({
+  width: 660,
+  store: {
+    settings: v1Settings,
+    worktreeCardsIntroNoticeSeen: true,
+    worktreeCardsV2IntroNoticeSeen: true,
+    worktreeCardsIntroChoice: 'v1'
+  },
+  render
+})
+
 // Too little room beside the sidebar: the note drops under the first row instead of clipping.
 export const narrow = defineFixture({
   width: 420,
-  store: { settings, worktreeCardsIntroNoticeSeen: true, worktreeCardsIntroChoice: 'new' },
+  store: { settings, worktreeCardsIntroNoticeSeen: true, worktreeCardsIntroChoice: 'v2' },
   render
 })
 
@@ -41,7 +76,11 @@ export const narrow = defineFixture({
 export const keptHint = defineFixture({
   width: 280,
   store: {
-    settings: { ...settings, experimentalNewWorktreeCardStyle: true },
+    settings: {
+      ...settings,
+      experimentalNewWorktreeCardStyle: true,
+      experimentalWorktreeCardV2: true
+    },
     worktreeCardsIntroKeptHintOpen: true
   },
   render: () => (

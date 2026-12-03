@@ -37,6 +37,19 @@ function mediaUrl(id: string): string {
   return url.toString()
 }
 
+/** Plain-text uploads keep their original bytes; a BOM declares their Unicode encoding. */
+function decodeFileText(data: Buffer): string {
+  const signature = data.length >= 4 ? data.readUInt32BE(0) : undefined
+  if (signature === 0xfffe0000 || signature === 0x0000feff) {
+    throw new GoogleToolError(
+      'This text file uses UTF-32. Save it with --download, or convert it to UTF-8 to read it here.'
+    )
+  }
+  const bom = data.length >= 2 ? data.readUInt16BE(0) : undefined
+  const encoding = bom === 0xfffe ? 'utf-16le' : bom === 0xfeff ? 'utf-16be' : 'utf-8'
+  return new TextDecoder(encoding).decode(data)
+}
+
 async function fileText(
   api: GoogleApi,
   file: DriveFile
@@ -76,7 +89,7 @@ async function fileText(
   }
   if (TEXT_TYPES.test(file.mimeType)) {
     const { data } = await bytes(mediaUrl(file.id))
-    return { text: data.toString('utf8'), source: file.mimeType }
+    return { text: decodeFileText(data), source: file.mimeType }
   }
   throw new GoogleToolError(
     file.mimeType === FOLDER_TYPE
