@@ -63,7 +63,8 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
     isWriteFenced: (worktreeId) =>
       isWslMoveProjectBlocked(this.store ?? undefined, wslMoveProjectRefForWorkspace(worktreeId)),
     onClientEvent: (listener, options) => this.onClientEvent(listener, options),
-    isViewing: (worktreeId, paneKey) => this.workspaceViewers.isViewing(worktreeId, paneKey),
+    isViewing: (worktreeId, paneKey, hostId) =>
+      this.workspaceViewers.isViewing(worktreeId, paneKey, hostId),
     onStampsWritten: (worktreeId) => {
       this.invalidateResolvedWorktreeCache()
       this.sortStampNotices.schedule(worktreeId)

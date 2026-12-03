@@ -4,6 +4,9 @@ import { observeJiraImageHostStatus } from '@/runtime/jira/runtime-jira-image-ca
 import { observeRuntimeHostStatusForPendingRemovals } from '@/store/repos/pending-runtime-repo-removal-replay'
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { startWindowOwnershipClientSync } from '@/lib/workspace/ownership/window-ownership-client'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -171,9 +174,26 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerOsMarkdownFileOpenBridge(unsubs)
   registerBotDeepLinkIpcBridge(unsubs)
   registerWslAccountNoticeIpcBridge(unsubs)
+  startWindowOwnershipClientSync(unsubs)
   unsubs.push(
     window.api.ui.onActivateWorktree(
-      ({ repoId, worktreeId, setup, startup, defaultTabs, providesInitialSurface }) => {
+      ({
+        repoId,
+        worktreeId,
+        executionHostId,
+        setup,
+        startup,
+        defaultTabs,
+        providesInitialSurface
+      }) => {
+        if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
+          activateAndRevealWorkspace(worktreeId, {
+            ...(executionHostId ? { executionHostId } : {}),
+            ...(providesInitialSurface ? { providesInitialSurface } : {})
+          })
+          return
+        }
+        const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))
         void worktreeRuntime
           .activateNotifiedWorktree(
             {
@@ -185,7 +205,10 @@ export function installAppLifetimeIpcEvents(): () => void {
               ...(defaultTabs ? { defaultTabs } : {}),
               ...(providesInitialSurface ? { providesInitialSurface } : {})
             },
-            { allowRuntimeEnvironment: false }
+            {
+              allowRuntimeEnvironment,
+              ...(executionHostId ? { executionHostId } : {})
+            }
           )
           .catch((error) => console.error('Failed to activate CLI-created worktree:', error))
       }

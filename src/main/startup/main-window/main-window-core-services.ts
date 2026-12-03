@@ -4,7 +4,7 @@ import { attachMainWindowServices } from '../../window/attach-main-window-servic
 import { initTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/main-process-connector-startup'
 import { mainProcessState as state } from '../main-process-state'
-import { mainWindow } from '../../window/app-window-registry'
+import { isFullTrustWindowSender, mainWindow } from '../../window/app-window-registry'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
 import {
   emitPluginWorktreeLifecycle,
@@ -165,7 +165,7 @@ async function installMainWindowCoreServices(
       awaitLocalPtyStartup: () => state.localPtyStartupReady,
       awaitLocalPtyProviderStartup: () => state.localPtyProviderStartupReady,
       onBeforeRendererReload: ({ ignoreCache, webContentsId }) => {
-        if (window.webContents.id === webContentsId) {
+        if (isFullTrustWindowSender({ id: webContentsId, isDestroyed: () => false })) {
           deps.markExpectedRendererReload(webContentsId)
         }
         deps.recordRendererReload(ignoreCache)

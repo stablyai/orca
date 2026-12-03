@@ -61,7 +61,7 @@ import { registerRepoFolderPickerHandlers } from '../ipc/repos/repo-folder-picke
 import { emitCloneProgressFromText } from '../ipc/repos/repo-clone-progress'
 import { registerDashboardPopoutHandlers } from '../ipc/dashboard/dashboard-popout'
 import { broadcastGitHubWorkItemMutation } from '../ipc/source-control/github-work-item-mutation-events'
-import { registerAppReloadHandler } from './app-reload-ipc'
+import { registerAppReloadHandler, resetAppReloadHandlerForTests } from './app-reload-ipc'
 import type { Store } from '../persistence/loading-store/store'
 
 let nextWebContentsId = 100
@@ -272,25 +272,24 @@ describe('app window IPC routing', () => {
     expect(workspace.webContents.sent).toEqual([])
   })
 
-  it('keeps app:reload registered while another full window stays open and cleans up on replacement', () => {
+  it('keeps process-scoped app:reload registered across main replacement and window closes', () => {
+    resetAppReloadHandlerForTests()
     const oldMain = open('main')
     const workspace = open('workspace', 'ws-reload')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeWindow implements the BrowserWindow surface registerAppReloadHandler reads
-    registerAppReloadHandler(oldMain as unknown as BrowserWindow)
+    registerAppReloadHandler()
     expect(electron.ipcHandlers.has('app:reload')).toBe(true)
 
-    // Replacing main while a workspace window stays open must not tear down the replacement when oldMain closes.
+    // Replacing main while a workspace window stays open keeps the single process-scoped handler intact.
     const newMain = open('main')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeWindow implements the BrowserWindow surface registerAppReloadHandler reads
-    registerAppReloadHandler(newMain as unknown as BrowserWindow)
+    registerAppReloadHandler()
     oldMain.close()
     expect(electron.ipcHandlers.has('app:reload')).toBe(true)
 
-    // Closing newMain while workspace stays open keeps app:reload alive; closing the last full window removes it.
     newMain.close()
     expect(electron.ipcHandlers.has('app:reload')).toBe(true)
     workspace.close()
-    expect(electron.ipcHandlers.has('app:reload')).toBe(false)
+    expect(electron.ipcHandlers.has('app:reload')).toBe(true)
+    resetAppReloadHandlerForTests()
   })
 
   it('all-window class: broadcasts to all full windows, excludes companions and optional sender', () => {

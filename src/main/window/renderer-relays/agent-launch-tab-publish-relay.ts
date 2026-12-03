@@ -52,10 +52,11 @@ export function requestAgentLaunchTabPublishFromRenderer(
 }
 
 /** The window's side of main's agent launches: tab publication, pane verdicts, drafts and recipes. */
-export function agentLaunchWindowNotices(
-  mainWindow: BrowserWindow,
-  send: (channel: string, payload: unknown) => unknown
-): Pick<
+export function agentLaunchWindowNotices(routing: {
+  resolveWindowForWorktree: (worktreeId: string) => BrowserWindow | null
+  sendToWorktreeOwner: (worktreeId: string, channel: string, payload: unknown) => unknown
+  sendToTabOwner: (tabId: string, channel: string, payload: unknown) => unknown
+}): Pick<
   RuntimeNotifier,
   | 'publishAgentLaunchTab'
   | 'agentLaunchPaneVerdict'
@@ -63,10 +64,18 @@ export function agentLaunchWindowNotices(
   | 'rememberLaunchRecipe'
 > {
   return {
-    publishAgentLaunchTab: (request) =>
-      requestAgentLaunchTabPublishFromRenderer(mainWindow, request),
-    agentLaunchPaneVerdict: (event) => send('ui:agentLaunchPaneVerdict', event),
-    startupDraftNotPasted: (event) => send('ui:startupDraftNotPasted', event),
-    rememberLaunchRecipe: (recipe) => send('ui:launchRecipe', recipe)
+    publishAgentLaunchTab: (request) => {
+      const targetWindow = routing.resolveWindowForWorktree(request.worktreeId)
+      if (!targetWindow) {
+        return Promise.reject(new Error('renderer_unavailable'))
+      }
+      return requestAgentLaunchTabPublishFromRenderer(targetWindow, request)
+    },
+    agentLaunchPaneVerdict: (event) =>
+      routing.sendToWorktreeOwner(event.worktreeId, 'ui:agentLaunchPaneVerdict', event),
+    startupDraftNotPasted: (event) =>
+      routing.sendToWorktreeOwner(event.worktreeId, 'ui:startupDraftNotPasted', event),
+    rememberLaunchRecipe: (recipe) =>
+      routing.sendToTabOwner(recipe.tabId, 'ui:launchRecipe', recipe)
   }
 }

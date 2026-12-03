@@ -6,6 +6,7 @@ import {
   getActiveWorkspaceExecutionHostId,
   reselectWorkspaceKeepingHost
 } from '../ownership/active-workspace-host'
+import { routeWorkspaceSelectionToOwner } from '../ownership/window-ownership-client'
 
 type FloatingPanelState = Pick<
   AppState,
@@ -31,6 +32,11 @@ export function revealWorkspaceSurface(
 ): void {
   if (isFloatingWorkspaceId(worktreeId)) {
     revealFloatingWorkspacePanel(state)
+    return
+  }
+  if (
+    routeWorkspaceSelectionToOwner(worktreeId, getActiveWorkspaceExecutionHostId(state, worktreeId))
+  ) {
     return
   }
   const previousActive = readPreviousActive(state)
@@ -60,6 +66,11 @@ export function selectWorkspaceSurface(
 ): void {
   if (isFloatingWorkspaceId(worktreeId)) {
     revealFloatingWorkspacePanel(state)
+    return
+  }
+  if (
+    routeWorkspaceSelectionToOwner(worktreeId, getActiveWorkspaceExecutionHostId(state, worktreeId))
+  ) {
     return
   }
   reselectWorkspaceKeepingHost(state, worktreeId)

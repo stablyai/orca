@@ -143,6 +143,8 @@ export type RpcContext = {
   signal?: AbortSignal
   // Cleanup is socket-scoped so sibling sockets sharing a device token survive.
   connectionId?: string
+  // Local desktop window key from app-window-registry; absent for CLI, agents, phones, and paired desktops.
+  windowKey?: string
   // An unsubscribe cannot retire a registration created after its dispatch began.
   subscriptionRegistrationVersion?: number
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence

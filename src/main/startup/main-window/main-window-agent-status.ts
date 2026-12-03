@@ -1,20 +1,70 @@
-import type { BrowserWindow } from 'electron'
 import { publishedOrcaSessionId } from '../../agent-hooks/identity/pane-agent-identities'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setMigrationUnsupportedPtyListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
-import { appWindowOfKind } from '../../window/app-window-registry'
-import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
-import { stopSyntheticTitleSpinnerTimer } from './synthetic-title-runtime'
+import {
+  appWindowByKey,
+  appWindowOfKind,
+  focusedFullWindow,
+  fullAppWindows
+} from '../../window/app-window-registry'
+import {
+  ownerOf,
+  sendToAllFullWindows,
+  sendToMainWindow,
+  sendToOwner
+} from '../../window/app-window-routing'
 import { mainProcessState as state } from '../main-process-state'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { cliWriterTopology } from '../../agent-hooks/server/cli-writer-topology'
+import { workspaceIdentityFromConnection } from '../../runtime/window-ownership/workspace-identity-resolution'
 
-export type MainWindowAgentStatusOptions = {
-  window: BrowserWindow
+export type ProcessAgentStatusListenerOptions = {
   onRecordAgentState: (agentType: string, status: string) => void
 }
 
-export function installMainWindowAgentStatusListeners(options: MainWindowAgentStatusOptions): void {
+let installed = false
+let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentState'] | null = null
+
+function sendAgentStatusToFullWindows(
+  statusEvent: Record<string, unknown>,
+  worktreeId: string | undefined,
+  connectionId: string | null | undefined
+): void {
+  const ws = worktreeId ? workspaceIdentityFromConnection(worktreeId, connectionId) : null
+  const ownerKey = ws ? ownerOf(ws) : MAIN_WINDOW_KEY
+  let effectTarget = appWindowByKey(ownerKey)
+  // If main owns the workspace while main is closed, route side effects to the focused pop-out so alerts still fire.
+  if (!effectTarget && ownerKey === MAIN_WINDOW_KEY) {
+    effectTarget = focusedFullWindow()
+  }
+  let observeOnlyEvent: Record<string, unknown> | null = null
+  for (const entry of fullAppWindows()) {
+    if (entry.window.isDestroyed() || entry.window.webContents.isDestroyed()) {
+      continue
+    }
+    const isEffectTarget =
+      effectTarget !== null && entry.webContentsId === effectTarget.webContentsId
+    const payload = isEffectTarget
+      ? statusEvent
+      : (observeOnlyEvent ??= { ...statusEvent, observeOnly: true })
+    try {
+      entry.window.webContents.send('agentStatus:set', payload)
+    } catch {
+      // Ignore disposed renderers during teardown.
+    }
+  }
+}
+
+/** Process-scoped agent hook listeners: survive main-window close while other full windows remain open. */
+export function installMainWindowAgentStatusListeners(
+  options: ProcessAgentStatusListenerOptions
+): void {
+  recordAgentStateCallback = options.onRecordAgentState
+  if (installed) {
+    return
+  }
+  installed = true
   agentHookServer.setListener((row) => {
     const {
       paneKey,
@@ -60,7 +110,7 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
         return
       }
       // Idle Pi session_start only refreshes resume identity; skip titles, telemetry and status UI.
-      sendToMainWindow('agentStatus:set', {
+      const providerSessionPayload = {
         ...payload,
         paneKey,
         ...(launchToken ? { launchToken } : {}),
@@ -75,7 +125,16 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
         ...(observation ? { observation } : {}),
         ...shared,
         providerSessionOnly: true
-      })
+      }
+      if (worktreeId) {
+        sendToOwner(
+          workspaceIdentityFromConnection(worktreeId, connectionId),
+          'agentStatus:set',
+          providerSessionPayload
+        )
+      } else {
+        sendToMainWindow('agentStatus:set', providerSessionPayload)
+      }
       return
     }
     const runtime = state.core.runtime
@@ -114,15 +173,11 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
       // Mark reconnect replays so cached completions do not notify again.
       ...(isReplay === true ? { isReplay: true } : {})
     }
-    // TODO(multi-window O1): Every full window needs agent status data for sidebar markers,
-    // but completion notifications currently run in every renderer and race on main's cooldown
-    // (a non-owning window can arrive first and bypass the owning window's suppressWhenFocused).
-    // Gate renderer completion notification dispatch on workspace ownership in O1.
-    sendToAllFullWindows('agentStatus:set', statusEvent)
+    sendAgentStatusToFullWindows(statusEvent, worktreeId, connectionId)
     appWindowOfKind('dashboard')?.webContents.send('agentStatus:set', statusEvent)
     // A facet-only republish (progress tick) or a settled id is not a state the agent entered.
     if (programStatusOnly !== true && identityOnly !== true) {
-      options.onRecordAgentState(payload.agentType ?? 'unknown', payload.state)
+      recordAgentStateCallback?.(payload.agentType ?? 'unknown', payload.state)
     }
   })
   agentHookServer.setPaneStatusClearListener((clear) => {
@@ -138,13 +193,4 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
       })
     }
   })
-}
-
-export function clearMainWindowAgentStatusListeners(): void {
-  // Detach window listeners before destroyed WebContents; only deliberate window recreation replays.
-  agentHookServer.setListener(null)
-  agentHookServer.setPaneStatusClearListener(null)
-  setMigrationUnsupportedPtyListener(null)
-  // Stop the timer only; retained working entries resume on reopened show without hook replay.
-  stopSyntheticTitleSpinnerTimer()
 }

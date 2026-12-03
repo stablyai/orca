@@ -199,35 +199,26 @@ export function createAgentStatusEventApplicator(
       })
     }
     const resolvedPayload = resolveHookPayloadAgentType(payload, identityTitle ?? title)
-    const statusPayload = data.orchestration
-      ? { ...resolvedPayload, orchestration: data.orchestration }
-      : resolvedPayload
-    const statusPayloadWithTurnBoundary = data.promptInteractionKey
-      ? { ...statusPayload, promptInteractionKey: data.promptInteractionKey }
-      : statusPayload
-    const statusPayloadWithProvenance =
-      data.restoredUnconfirmed === true
-        ? { ...statusPayloadWithTurnBoundary, restoredUnconfirmed: true }
-        : statusPayloadWithTurnBoundary
-    const statusPayloadWithObservation = data.observation
-      ? { ...statusPayloadWithProvenance, observation: data.observation }
-      : statusPayloadWithProvenance
-    // Why null: main stitches the pane's current facet onto every publish, so absence means cleared.
     const statusPayloadWithProgramStatus = {
-      ...statusPayloadWithObservation,
+      ...resolvedPayload,
+      ...(data.orchestration ? { orchestration: data.orchestration } : {}),
+      ...(data.promptInteractionKey ? { promptInteractionKey: data.promptInteractionKey } : {}),
+      ...(data.restoredUnconfirmed === true ? { restoredUnconfirmed: true } : {}),
+      ...(data.observation ? { observation: data.observation } : {}),
+      // Why null: main stitches the pane's current facet onto every publish, so absence means cleared.
       programStatus,
       ...(data.paneSleep ? { paneSleep: data.paneSleep } : {})
     }
     if (
       existingStatus &&
-      isInheritedFromActivePane(existingStatus, data, statusPayload.agentType, {
+      isInheritedFromActivePane(existingStatus, data, resolvedPayload.agentType, {
         connectionId: ownershipConnectionId,
         worktreeId: owningWorktreeId
       })
     ) {
       return 'dropped'
     }
-    const terminalTitle = resolveAgentStatusTerminalTitle(statusPayload, title)
+    const terminalTitle = resolveAgentStatusTerminalTitle(statusPayloadWithProgramStatus, title)
     const statusWorktreeId = data.worktreeId ?? owningWorktreeId
     const update: AgentStatusUpdate = {
       paneKey,
@@ -265,7 +256,8 @@ export function createAgentStatusEventApplicator(
             stateStartedAt: data.stateStartedAt,
             ...pickHostTurnEnd(data)
           },
-          ...(replayed ? { seedOnly: true } : {})
+          ...(replayed ? { seedOnly: true } : {}),
+          ...(data.observeOnly === true ? { observeOnly: true } : {})
         })
       }
     }

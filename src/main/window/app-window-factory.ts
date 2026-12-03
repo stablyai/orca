@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mainI18n } from '../i18n/main-i18n'
 import { app, BrowserWindow, nativeTheme } from 'electron'
 import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
@@ -67,10 +68,9 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     return focusExisting(existing)
   }
 
-  if (options.windowKey !== undefined) {
-    // Reject duplicate/empty keys before creating a native BrowserWindow that would leak on throw.
-    assertAppWindowKeyAvailable(kind, options.windowKey)
-  }
+  const windowKey = options.windowKey ?? (isSingletonAppWindowKind(kind) ? kind : randomUUID())
+  // Reject duplicate/empty keys before creating a native BrowserWindow that would leak on throw.
+  assertAppWindowKeyAvailable(kind, windowKey)
 
   const minimum = { minWidth: size.minWidth, minHeight: size.minHeight }
   const savedBounds = options.bounds
@@ -93,13 +93,13 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       ...(options.partition ? { partition: options.partition } : {}),
       // No webviews run here; disable embedding and omit host identity so client-placed pages stay mirrors.
       webviewTag: false,
-      additionalArguments: sharedPreloadWindowArguments()
+      additionalArguments: sharedPreloadWindowArguments({ windowKey, windowKind: kind })
     }
   })
   registerAppWindow(window, {
     kind,
     restore: options.restore,
-    ...(options.windowKey !== undefined ? { windowKey: options.windowKey } : {})
+    windowKey
   })
   installPrivilegedWindowNavigationPolicy(window.webContents)
   if (companion) {

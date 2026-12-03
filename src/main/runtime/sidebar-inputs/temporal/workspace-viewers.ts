@@ -1,8 +1,17 @@
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { ClientWorkspaceView } from '../../../../shared/rpc-contract/client-ui/client-workspace-view-params'
+import { ownerOfWorkspace } from '../../window-ownership/window-ownership-reader'
+import { workspaceIdentityFor } from '../../window-ownership/workspace-identity-resolution'
 
-type ClientView = { workspaceKeys: Set<string>; tabIds: Set<string>; presentUntil: number }
+type ClientView = {
+  workspaceKeys: Set<string>
+  tabIds: Set<string>
+  presentUntil: number
+  /** Local desktop window key; absent for remote paired desktops. */
+  ownerWindowKey?: string
+}
 
 /** Suppress host unread for reported desktop views and open phone sessions; workspace identity normalizes checkout path spellings. */
 export class WorkspaceViewers {
@@ -13,13 +22,14 @@ export class WorkspaceViewers {
   constructor(private readonly now: () => number) {}
 
   /** Replaces the client's view; true the first time, so the caller ties it to the connection. */
-  reportClientView(clientKey: string, view: ClientWorkspaceView): boolean {
+  reportClientView(clientKey: string, view: ClientWorkspaceView, ownerWindowKey?: string): boolean {
     const known = this.clients.has(clientKey)
     this.clients.set(clientKey, {
       workspaceKeys: new Set(view.workspaceIds.map(worktreeIdentityKey)),
       tabIds: new Set(view.tabIds),
       presentUntil:
-        view.presentForMs === null ? Number.POSITIVE_INFINITY : this.now() + view.presentForMs
+        view.presentForMs === null ? Number.POSITIVE_INFINITY : this.now() + view.presentForMs,
+      ...(ownerWindowKey !== undefined ? { ownerWindowKey } : {})
     })
     return !known
   }
@@ -54,18 +64,25 @@ export class WorkspaceViewers {
   }
 
   /** As the window's own rule: a pane is seen when its tab is on screen, else the workspace. */
-  isViewing(worktreeId: string, paneKey: string | null): boolean {
+  isViewing(worktreeId: string, paneKey: string | null, hostId?: ExecutionHostId | null): boolean {
     const key = worktreeIdentityKey(worktreeId)
     if (this.selfRaisingClients.size > 0 || this.phoneSessions.has(key)) {
       return true
     }
     const tabId = paneKey === null ? null : (parsePaneKey(paneKey)?.tabId ?? null)
     const now = this.now()
+    let resolvedOwnerKey: string | undefined
     for (const view of this.clients.values()) {
-      if (
-        now < view.presentUntil &&
-        (tabId === null ? view.workspaceKeys.has(key) : view.tabIds.has(tabId))
-      ) {
+      if (now >= view.presentUntil) {
+        continue
+      }
+      if (view.ownerWindowKey !== undefined) {
+        resolvedOwnerKey ??= ownerOfWorkspace(workspaceIdentityFor(worktreeId, hostId))
+        if (view.ownerWindowKey !== resolvedOwnerKey) {
+          continue
+        }
+      }
+      if (tabId === null ? view.workspaceKeys.has(key) : view.tabIds.has(tabId)) {
         return true
       }
     }

@@ -172,7 +172,7 @@ export function createMainWindow(
         ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
         ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
         ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
-        ...sharedPreloadWindowArguments()
+        ...sharedPreloadWindowArguments({ windowKey: 'main', windowKind: 'main' })
       ]
     }
   })

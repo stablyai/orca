@@ -255,6 +255,19 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     return true
   }
 
+  /** Unregister only the browser guests hosted by one closing renderer window. */
+  unregisterGuestsForRenderer(rendererWebContentsId: number): void {
+    const ownedTabs: string[] = []
+    for (const [browserTabId, ownerRendererId] of this.rendererWebContentsIdByTabId) {
+      if (ownerRendererId === rendererWebContentsId) {
+        ownedTabs.push(browserTabId)
+      }
+    }
+    for (const browserTabId of ownedTabs) {
+      this.unregisterGuest(browserTabId)
+    }
+  }
+
   unregisterAll(): void {
     this.grabSessionController.cancelAll('evicted')
     for (const downloadId of this.downloadsById.keys()) {

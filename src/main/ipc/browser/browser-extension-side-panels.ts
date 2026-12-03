@@ -6,9 +6,11 @@ import type { BrowserExtensionSidePanel } from '../../../shared/browser/extensio
 import {
   closeBrowserExtensionSidePanelById,
   listBrowserExtensionSidePanels,
+  listBrowserExtensionSidePanelsForWindow,
   noteBrowserExtensionSidePanelShown
 } from '../../browser/extensions/side-panel/browser-extension-side-panel-host'
 import { prepareBrowserExtensionSidePanelAttach } from '../../browser/extensions/side-panel/browser-extension-side-panel-attach'
+import { windowOfSender } from '../../window/app-window-registry'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
 const panelArgs = lazyZodSchema(() => z.object({ panelId: z.string().min(1) }))
@@ -27,9 +29,15 @@ export function registerBrowserExtensionSidePanelHandlers(ipc: IpcHandleRegistra
       ipcMain.removeHandler(channel)
     }
   }
-  ipc.handle('browserExtensions:sidePanels', (event): BrowserExtensionSidePanel[] =>
-    isTrustedBrowserRenderer(event.sender) ? listBrowserExtensionSidePanels() : []
-  )
+  ipc.handle('browserExtensions:sidePanels', (event): BrowserExtensionSidePanel[] => {
+    if (!isTrustedBrowserRenderer(event.sender)) {
+      return []
+    }
+    const senderWindow = windowOfSender(event.sender)
+    return senderWindow
+      ? listBrowserExtensionSidePanelsForWindow(senderWindow.windowKey)
+      : listBrowserExtensionSidePanels()
+  })
   ipc.handle('browserExtensions:sidePanelAttach', (event, args: unknown): string | null => {
     const parsed = panelArgs.safeParse(args)
     return isTrustedBrowserRenderer(event.sender) && parsed.success

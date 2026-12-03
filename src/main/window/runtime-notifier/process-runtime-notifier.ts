@@ -1,0 +1,294 @@
+import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
+import type { WorktreeStartupLaunch } from '../../../shared/worktree/creation/launch-types'
+import type { RuntimeMobileSessionTabMove } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../../../shared/window-ownership/window-ownership-ipc-types'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ActivateWorktreeContext } from '../../runtime/client/events/runtime-notifier-contract'
+import { ownerOf } from '../app-window-routing'
+import { agentLaunchWindowNotices } from '../renderer-relays/agent-launch-tab-publish-relay'
+import { requestAgentPaneActivityFromRenderer } from '../renderer-relays/agent-pane-activity-relay'
+import { requestSessionTabCloseFromRenderer } from '../renderer-relays/session-tab-close-request-relay'
+import { resumeSleepingAgentsInWindow } from '../renderer-relays/sleeping-mail-window-relay'
+import { requestTerminalPaneMoveFromRenderer } from '../renderer-relays/terminal-pane-move-request-relay'
+import { revealTerminalPaneInWindow } from '../renderer-relays/terminal-pane-reveal-relay'
+import { revealTerminalSessionInWindow } from '../renderer-relays/terminal-session-reveal-relay'
+import { requestTerminalTabCloseFromRenderer } from '../renderer-relays/terminal-tab-close-request-relay'
+import {
+  createRuntimeNotifierTargets,
+  type ProcessRuntimeNotifierState
+} from './runtime-notifier-targets'
+
+export type { ProcessRuntimeNotifierState }
+
+const notifierStateByRuntime = new WeakMap<OrcaRuntimeService, ProcessRuntimeNotifierState>()
+
+export function ensureProcessRuntimeNotifier(
+  runtime: OrcaRuntimeService
+): ProcessRuntimeNotifierState {
+  const existing = notifierStateByRuntime.get(runtime)
+  if (existing) {
+    return existing
+  }
+  const state: ProcessRuntimeNotifierState = {
+    sendersByWindow: new WeakMap(),
+    unregisteredMainFallback: null
+  }
+  notifierStateByRuntime.set(runtime, state)
+  const targets = createRuntimeNotifierTargets(runtime, state)
+
+  // Process-scoped runtime notifier: resolves targets dynamically without capturing a single window.
+  runtime.setNotifier({
+    worktreesChanged: (repoId, renamed, options) => {
+      if (options?.invalidateGitScans !== false) {
+        runWorktreeChangeInvalidators(repoId)
+      }
+      targets.sendToAllFull('worktrees:changed', renamed ? { repoId, renamed } : { repoId })
+    },
+    workspaceMetadataSet: (set) => targets.sendToAllFull('worktrees:metadataSet', set),
+    reposChanged: () => targets.sendToAllFull('repos:changed'),
+    browserProfilesChanged: () => targets.sendToAllFull('browser:session:profilesChanged'),
+    automationsChanged: (payload) => targets.sendToAllFull('automations:changed', payload),
+    botsChanged: (scope) => targets.sendToAllFull('bots:changed', scope),
+    orchestrationSessionWorkersChanged: (sessionId) =>
+      targets.sendToAllFull('runtime:orchestrationSessionWorkersChanged', { sessionId }),
+    peerMailReturned: () => targets.sendToAllFull('runtime:peerMailReturned'),
+    mcpServersChanged: () => targets.sendToAllFull('runtime:mcpServersChanged'),
+    workspaceCleanupRunFinished: (run) =>
+      targets.sendToAllFull('workspaceCleanup:runFinished', run),
+    restartOffersChanged: () => targets.sendToAllFull('agentStatus:restartOffersChanged', {}),
+    resolveLegacyWorkerTerminalRecovery: (paneKey, resolution, ptyId) =>
+      targets.sendToAllFull('agentStatus:legacyWorkerTerminalRecovery', {
+        paneKey,
+        resolution,
+        ...(ptyId ? { ptyId } : {})
+      }),
+    sleepingMailChanged: (change) => targets.sendToAllFull('ui:sleepingMailChanged', change),
+    accountSelectedElsewhere: (agent, change) =>
+      targets.sendToAllFull(`${agent}Accounts:selectedElsewhere`, change),
+
+    worktreeBaseStatus: (event) =>
+      targets.sendToWorktreeOwner(event.worktreeId, 'worktree:baseStatus', event),
+    worktreeRemoteBranchConflict: (event) =>
+      targets.sendToWorktreeOwner(event.worktreeId, 'worktree:remoteBranchConflict', event),
+    activateWorktree: (
+      repoId,
+      worktreeId,
+      setup?: CreateWorktreeResult['setup'],
+      startup?: WorktreeStartupLaunch,
+      defaultTabs?: CreateWorktreeResult['defaultTabs'],
+      providesInitialSurface?: boolean,
+      context?: ActivateWorktreeContext
+    ) => {
+      const ws = runtime.resolveWorkspaceIdentity(worktreeId, context?.hostId)
+      const ownerKey = ownerOf(ws)
+      if (context?.fromCreate) {
+        const originWindowKey = context.creatorWindowKey ?? MAIN_WINDOW_KEY
+        if (originWindowKey !== ownerKey) {
+          targets.sendToWindow(
+            targets.resolveLiveWindow(originWindowKey),
+            OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
+            { workspace: ws, windowKey: ownerKey }
+          )
+          return false
+        }
+      }
+      return targets.sendToWorkspaceOwner(ws, 'ui:activateWorktree', {
+        repoId,
+        worktreeId,
+        ...(context?.hostId ? { executionHostId: context.hostId } : {}),
+        ...(setup ? { setup } : {}),
+        ...(startup ? { startup } : {}),
+        ...(defaultTabs ? { defaultTabs } : {}),
+        ...(providesInitialSurface ? { providesInitialSurface } : {})
+      })
+    },
+    createTerminal: (worktreeId, opts) =>
+      targets.sendToWorktreeOwner(worktreeId, 'ui:createTerminal', {
+        worktreeId,
+        command: opts.command,
+        ...(opts.cwd ? { cwd: opts.cwd } : {}),
+        ...(opts.env ? { env: opts.env } : {}),
+        title: opts.title,
+        ...(opts.presentation ? { presentation: opts.presentation } : {})
+      }),
+    revealTerminalSession: (worktreeId, opts) =>
+      revealTerminalSessionInWindow(
+        targets.resolveWindowForWorktree(worktreeId),
+        targets.sendToWindow,
+        worktreeId,
+        opts
+      ),
+    ...agentLaunchWindowNotices({
+      resolveWindowForWorktree: targets.resolveWindowForWorktree,
+      sendToWorktreeOwner: targets.sendToWorktreeOwner,
+      sendToTabOwner: targets.sendToTabOwner
+    }),
+    splitTerminal: (tabId, paneRuntimeId, opts) => {
+      const payload = {
+        tabId,
+        paneRuntimeId,
+        direction: opts.direction,
+        command: opts.command,
+        ...(opts.env ? { env: opts.env } : {}),
+        worktreeId: opts.worktreeId,
+        sourceLeafId: opts.sourceLeafId,
+        telemetrySource: opts.telemetrySource,
+        newLeafId: opts.newLeafId,
+        ...(opts.activate === false ? { activate: false } : {})
+      }
+      if (opts.worktreeId) {
+        targets.sendToWorktreeOwner(opts.worktreeId, 'ui:splitTerminal', payload)
+      } else {
+        targets.sendToTabOwner(tabId, 'ui:splitTerminal', payload)
+      }
+    },
+    focusTerminal: (tabId, worktreeId, leafId) =>
+      targets.sendToWorktreeOwner(worktreeId, 'ui:focusTerminal', { tabId, worktreeId, leafId }),
+    revealTerminalPane: (target) => {
+      const ownerWindow = targets.resolveOwnerWindow(
+        runtime.resolveWorkspaceIdentity(target.worktreeId, target.executionHostId)
+      )
+      return ownerWindow ? revealTerminalPaneInWindow(ownerWindow, target) : Promise.resolve(false)
+    },
+    focusEditorTab: (tabId, worktreeId, options) =>
+      targets.sendToWorktreeOwner(worktreeId, 'ui:focusEditorTab', {
+        tabId,
+        worktreeId,
+        ...options
+      }),
+    closeSessionTab: (tabId, worktreeId) => {
+      const ownerWindow = targets.resolveWindowForWorktree(worktreeId)
+      return ownerWindow
+        ? requestSessionTabCloseFromRenderer(ownerWindow, tabId, worktreeId)
+        : Promise.reject(new Error('renderer_unavailable'))
+    },
+    moveSessionTab: (worktreeId: string, move: RuntimeMobileSessionTabMove) =>
+      targets.sendToWorktreeOwner(worktreeId, 'ui:moveSessionTab', { worktreeId, ...move }),
+    movePaneToNewTab: (move) => {
+      const ownerWindow = targets.resolveWindowForWorktree(move.worktreeId)
+      return ownerWindow
+        ? requestTerminalPaneMoveFromRenderer(ownerWindow, move)
+        : Promise.reject(new Error('renderer_unavailable'))
+    },
+    openFile: (worktreeId, filePath, relativePath, runtimeEnvironmentId?, navigation?, position?) =>
+      targets.sendToWorktreeOwner(worktreeId, 'ui:openFileFromMobile', {
+        worktreeId,
+        filePath,
+        relativePath,
+        runtimeEnvironmentId,
+        ...(navigation ? { navigation } : {}),
+        ...(position ? { position } : {})
+      }),
+    revealEditorTab: (reveal) =>
+      targets.sendToWorktreeOwner(reveal.worktreeId, 'ui:revealEditorTabFromRuntime', reveal),
+    openDiff: (
+      worktreeId,
+      filePath,
+      relativePath,
+      staged,
+      runtimeEnvironmentId?,
+      navigation?,
+      oldPath?
+    ) =>
+      targets.sendToWorktreeOwner(worktreeId, 'ui:openDiffFromMobile', {
+        worktreeId,
+        filePath,
+        relativePath,
+        staged,
+        runtimeEnvironmentId,
+        ...(navigation ? { navigation } : {}),
+        ...(oldPath ? { oldPath } : {})
+      }),
+    workspaceSleepChanged: (notice) =>
+      targets.sendToWorktreeOwner(notice.worktreeId, 'ui:workspaceSleep', notice),
+    resumeSleepingAgents: (worktreeId, paneKey, prepareOnly, launchToken) => {
+      const ownerWindow = targets.resolveWindowForWorktree(worktreeId)
+      if (!ownerWindow) {
+        return paneKey ? Promise.reject(new Error('renderer_unavailable')) : undefined
+      }
+      return resumeSleepingAgentsInWindow(
+        ownerWindow,
+        (channel, payload) => targets.sendToWindow(ownerWindow, channel, payload),
+        worktreeId,
+        paneKey,
+        prepareOnly,
+        launchToken
+      )
+    },
+    clientHostedBrowserRowsChanged: (event) =>
+      targets.sendToWorktreeOwner(
+        event.worktreeId,
+        'runtime:clientHostedBrowserRowsChanged',
+        event
+      ),
+
+    renameTerminal: (tabId, title, options) =>
+      targets.sendToTabOwner(tabId, 'ui:renameTerminal', { tabId, title, ...options }),
+    setPaneTitle: (tabId, leafId, title) =>
+      targets.sendToTabOwner(tabId, 'ui:setPaneTitle', { tabId, leafId, title }),
+    closeTerminal: (tabId) =>
+      targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'tab', tabId }),
+    closeTerminalPane: (tabId, leafId) =>
+      targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'pane', tabId, leafId }),
+    closeTerminalTab: (tabId, options) => {
+      const ws = runtime.findWorkspaceForTab(tabId)
+      const ownerWindow = ws
+        ? targets.resolveOwnerWindow(ws)
+        : targets.resolveLiveWindow(MAIN_WINDOW_KEY)
+      return ownerWindow
+        ? requestTerminalTabCloseFromRenderer(ownerWindow, tabId, options)
+        : Promise.reject(new Error('renderer_unavailable'))
+    },
+    terminalFitOverrideChanged: (ptyId, mode, cols, rows) =>
+      targets.sendToPtyOwner(ptyId, 'runtime:terminalFitOverrideChanged', {
+        ptyId,
+        mode,
+        cols,
+        rows
+      }),
+    terminalDriverChanged: (ptyId, driver) =>
+      targets.sendToPtyOwner(ptyId, 'runtime:terminalDriverChanged', { ptyId, driver }),
+    nativeChatLaunchDraftResolved: (tabId, resolution) =>
+      targets.sendToTabOwner(tabId, 'runtime:nativeChatLaunchDraftResolved', {
+        tabId,
+        ...resolution
+      }),
+    browserDriverChanged: (browserPageId, driver) =>
+      targets.sendToBrowserPageOwner(browserPageId, 'runtime:browserDriverChanged', {
+        browserPageId,
+        driver
+      }),
+    browserRemoteViewersChanged: (browserPageId, hasRemoteViewers) =>
+      targets.sendToBrowserPageOwner(browserPageId, 'runtime:browserRemoteViewersChanged', {
+        browserPageId,
+        hasRemoteViewers
+      }),
+    applyAgentPaneActivity: (change) => {
+      const mainWin = targets.resolveLiveWindow(MAIN_WINDOW_KEY)
+      return mainWin
+        ? requestAgentPaneActivityFromRenderer(mainWin, change)
+        : Promise.reject(new Error('renderer_unavailable'))
+    }
+  })
+
+  runtime.onClientEvent(
+    (event) => {
+      if (event.type === 'linearLinkedIssueUpdated') {
+        targets.sendToAllFull('linear:linkedIssueUpdated', event)
+      } else if (ORCA_SIDEBAR_INPUTS_IS_MAIN && event.type === 'sidebarInputsChanged') {
+        targets.sendToAllFull('runtime:sidebarInputsChanged', event)
+      }
+    },
+    { consumesTerminalSideEffects: false }
+  )
+
+  return state
+}
+
+/** Install the process-scoped runtime notifier once; idempotent across main-window recreations. */
+export function installProcessRuntimeNotifier(runtime: OrcaRuntimeService): void {
+  ensureProcessRuntimeNotifier(runtime)
+}
