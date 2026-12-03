@@ -1,7 +1,14 @@
 import type { IPty } from 'node-pty'
+import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
 import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
 import { recordSelfInitiatedTreeKill } from '../crash-reporting/process-exits/self-initiated-tree-kill-log'
 import { hasActiveRustPtyHostClient } from '../pty/rust-pty-host/pty-backend'
+import {
+  getPtyActiveProcessLimit,
+  setConfiguredPtyActiveProcessLimit
+} from './windows-pty-process-limit'
+
+export { getPtyActiveProcessLimit }
 
 /** Kernel job handles own ConPTY descendants across PID reuse/reparenting (#9045/#10475/#10087). Per-PTY jobs make explicit teardown exact without kill-on-close, preserving background children on clean shell exit. */
 
@@ -184,15 +191,22 @@ function assignHostProcessOnce(): boolean {
 
 /** An ActiveProcessLimit for every later ConPTY's job; false when this build cannot set one. */
 export function setPtyActiveProcessLimit(limit: number): boolean {
+  if (!setConfiguredPtyActiveProcessLimit(limit)) {
+    return false
+  }
   const native = nativeLoader()
-  if (typeof native?.setActiveProcessLimit !== 'function') {
-    return false
+  let nativeApplied = false
+  if (typeof native?.setActiveProcessLimit === 'function') {
+    try {
+      nativeApplied = native.setActiveProcessLimit(limit)
+    } catch {
+      nativeApplied = false
+    }
   }
-  try {
-    return native.setActiveProcessLimit(limit)
-  } catch {
-    return false
-  }
+  return (
+    nativeApplied ||
+    (process.platform === 'win32' && (isBunStandaloneRuntime() || hasActiveRustPtyHostClient()))
+  )
 }
 
 /** Whether this build can own PTY trees with job objects at all. */

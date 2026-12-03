@@ -210,7 +210,8 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       'full-access': 'default'
     },
     fullAccessAtLaunch: true,
-    fullAccessAnswersRequests: true
+    fullAccessAnswersRequests: true,
+    checkAutoOffered: true
   },
   instructions: deliverAntigravityInstructions,
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.

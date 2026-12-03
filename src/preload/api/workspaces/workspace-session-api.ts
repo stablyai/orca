@@ -1,4 +1,3 @@
-import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
 import type { IssueInfo, PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type {
   WorkspaceSessionPatch,
@@ -29,20 +28,13 @@ export type WorkspaceSessionApi = {
       hostId?: ExecutionHostId,
       options?: WorkspaceSessionSetOptions
     ) => Promise<WorkspaceSessionSetResult | void>
-    /** `view`: main-owned layouts' view record of the partition; the patch then carries no layout fields. */
-    patch: (
-      args: WorkspaceSessionPatch,
-      hostId?: ExecutionHostId,
-      view?: WindowViewRecord
-    ) => Promise<void>
+    patch: (args: WorkspaceSessionPatch, hostId?: ExecutionHostId) => Promise<void>
     /** Changed keys only; absent where the session store takes whole fields (paired web client). */
     patchEntries?: (
       args: WorkspaceSessionEntriesPatch,
       hostId?: ExecutionHostId,
       /** This partition's relay ids, applied by ownership in the same write (see applyDesktopRelays). */
-      relays?: DesktopRelayWrite['hosts'][number],
-      /** Main-owned layouts: the window's view record of the workspaces whose entries changed. */
-      view?: WindowViewRecord
+      relays?: DesktopRelayWrite['hosts'][number]
     ) => Promise<WorkspaceSessionEntriesPatchResult>
     /** The relay-write version main supports; rejects on a main without it (and absent on the paired
      *  web client), which keep relay ids in ordinary saves. */

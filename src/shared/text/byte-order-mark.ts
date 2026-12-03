@@ -3,3 +3,8 @@
 export function withoutByteOrderMark(content: string): string {
   return content.charCodeAt(0) === 0xfeff ? content.slice(1) : content
 }
+
+/** For hand-written JSON files: the BOM is the editor's, never the author's syntax error. */
+export function parseJsonWithoutByteOrderMark(content: string): unknown {
+  return JSON.parse(withoutByteOrderMark(content))
+}

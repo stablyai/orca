@@ -8,10 +8,7 @@ import { visibleSessionHostIds } from '../persistence/migrating-orcad-catalog/re
 import { markAgentLaunchesClosedByUser } from '../agent-launch/agent-launch-pane-attachment'
 import { windowViewPatchForMain, windowViewSaveForMain } from '../persistence/window-save-view'
 import { windowWrittenWorkspaces } from '../persistence/window-session-written-workspaces'
-import {
-  parseWindowViewRecord,
-  type WindowViewRecord
-} from '../../shared/workspace-layout/persistence/window-view-record'
+import { reportWindowSaveDrift } from '../persistence/window-save-divergence'
 import { windowSaveKeepingMainSleepRecords } from '../persistence/window-save-sleep-records'
 import {
   windowSaveKeepingRelayOwnership,
@@ -58,39 +55,29 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     return visibleSessionHostIds(store, store.getWorkspaceSessionHostIds())
   })
 
-  // Main owns layout membership: it writes the window's view record into its own layout records.
-  const sessionForMain = (
-    args: WorkspaceSessionState,
-    hostId: string | null | undefined,
-    view: WindowViewRecord | undefined
-  ) =>
-    windowViewSaveForMain(
-      store.getWorkspaceSession(hostId),
-      args,
-      hostId,
-      view,
-      (session, partition) => runtime.shutdownReconnectFactsFor(session, partition)
+  // Main owns layout membership; merge the window's view and facts, then report layout drift.
+  const sessionForMain = (args: WorkspaceSessionState, hostId: string | null | undefined) => {
+    const stored = store.getWorkspaceSession(hostId)
+    reportWindowSaveDrift(stored, args, hostId, 'session:set')
+    return windowViewSaveForMain(stored, args, hostId, (session, partition) =>
+      runtime.shutdownReconnectFactsFor(session, partition)
     )
+  }
   /** `entries`: the window's changed keys, when it sent only those. */
   const patchForMain = (
     args: WorkspaceSessionPatch,
     hostId: string | null | undefined,
-    entries: WorkspaceSessionEntriesPatch | undefined,
-    view: WindowViewRecord | undefined
+    entries?: WorkspaceSessionEntriesPatch
   ) => {
     const stored = store.getWorkspaceSession(hostId)
-    const { patch, touched, unkept } = windowViewPatchForMain(
-      stored,
-      args,
-      hostId,
-      view,
-      (session, partition) => runtime.shutdownReconnectFactsFor(session, partition)
+    reportWindowSaveDrift(stored, { ...stored, ...args }, hostId, 'session:patch')
+    const { patch, touched } = windowViewPatchForMain(stored, args, hostId, (session, partition) =>
+      runtime.shutdownReconnectFactsFor(session, partition)
     )
     // Main merges layout fields itself, so the keys it wrote bound what the save changes.
     return {
       save: patch,
-      written: touched ? windowWrittenWorkspaces(stored, patch, touched, entries) : undefined,
-      unkept
+      written: touched ? windowWrittenWorkspaces(stored, patch, touched, entries) : undefined
     }
   }
 
@@ -110,7 +97,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       const stored = store.getWorkspaceSession(hostId)
       const save = windowSaveKeepingRelayOwnership(stored, args, 'set', options)
       const next = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? sessionForMain(save, hostId, parseWindowViewRecord(options?.view))
+        ? sessionForMain(save, hostId)
         : windowSaveKeepingMainSleepRecords(stored, save, 'set')
       // Main-owned layout recomputes relay ids itself; the window never sends them separately there.
       const relays = ORCA_LAYOUT_OWNER_IS_MAIN
@@ -131,23 +118,16 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     toPatch: (stored: WorkspaceSessionState) => WorkspaceSessionPatch,
     hostId: string | null | undefined,
     entries?: WorkspaceSessionEntriesPatch,
-    relays?: DesktopRelayHostWrite | null,
-    view?: WindowViewRecord
-  ): Omit<WorkspaceSessionEntriesPatchResult, 'normalizedFields'> & {
-    unkept?: Record<string, string[]>
-  } => {
+    relays?: DesktopRelayHostWrite | null
+  ): Omit<WorkspaceSessionEntriesPatchResult, 'normalizedFields'> => {
     if (isFenced(hostId)) {
       return { status: 'skipped' }
     }
     const stored = store.getWorkspaceSession(hostId)
     const args = windowSaveKeepingRelayOwnership(stored, toPatch(stored), 'patch')
-    const { save, written, unkept } = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? patchForMain(args, hostId, entries, view)
-      : {
-          save: windowSaveKeepingMainSleepRecords(stored, args, 'patch'),
-          written: undefined,
-          unkept: undefined
-        }
+    const { save, written } = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? patchForMain(args, hostId, entries)
+      : { save: windowSaveKeepingMainSleepRecords(stored, args, 'patch'), written: undefined }
     // Main-owned layout recomputes relay ids itself; the window never sends them separately there.
     const relayHostId = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
     const applied =
@@ -168,16 +148,12 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     // One publish for the entries and the relay ids that ride with them.
     store.patchWorkspaceSession({ ...save, ...applied?.patch }, hostId, written)
     applied?.stored()
-    return { status: 'applied', ...withRelays, ...(unkept ? { unkept } : {}) }
+    return { status: 'applied', ...withRelays }
   }
 
-  // `view`: the window's view record of the workspaces main owns (main-owned layouts).
-  ipcMain.handle(
-    'session:patch',
-    (_event, args: WorkspaceSessionPatch, hostId?: string | null, view?: unknown) => {
-      patchWindowSession(() => args, hostId, undefined, null, parseWindowViewRecord(view))
-    }
-  )
+  ipcMain.handle('session:patch', (_event, args: WorkspaceSessionPatch, hostId?: string | null) => {
+    patchWindowSession(() => args, hostId)
+  })
 
   // Changed keys only: rebuilt into whole fields from the stored partition, then saved as a patch.
   ipcMain.handle(
@@ -186,30 +162,23 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       _event,
       args: WorkspaceSessionEntriesPatch,
       hostId?: string | null,
-      relays?: unknown,
-      view?: unknown
+      relays?: unknown
     ): WorkspaceSessionEntriesPatchResult => {
-      const { unkept, ...result } = patchWindowSession(
+      const result = patchWindowSession(
         (stored) => applyWorkspaceSessionEntriesPatch(stored, args),
         hostId,
         args,
-        parseCarriedDesktopRelays(relays, hostId),
-        parseWindowViewRecord(view)
+        parseCarriedDesktopRelays(relays, hostId)
       )
       if (result.status === 'skipped') {
         return result
       }
       // Normalization, fences and main's sleep records can store something else, saved or not.
       const differ = storedDifferently(store.getWorkspaceSession(hostId), args)
-      // View facts main did not keep go again too: their layout fields never reach the comparison above.
-      const normalizedEntries: Record<string, string[]> = { ...differ.entries }
-      for (const [field, keys] of Object.entries(unkept ?? {})) {
-        normalizedEntries[field] = [...new Set([...(normalizedEntries[field] ?? []), ...keys])]
-      }
       return {
         ...result,
         ...(differ.fields.length > 0 ? { normalizedFields: differ.fields } : {}),
-        ...(Object.keys(normalizedEntries).length > 0 ? { normalizedEntries } : {})
+        ...(Object.keys(differ.entries).length > 0 ? { normalizedEntries: differ.entries } : {})
       }
     }
   )

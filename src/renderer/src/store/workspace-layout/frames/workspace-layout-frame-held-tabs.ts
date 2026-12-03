@@ -6,7 +6,6 @@ import { isAgentSessionSlotTabId } from '../../../../../shared/agent-session/vie
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 import { heldTabsInMainGroups } from './workspace-layout-frame-held-tab-groups'
-import { frameTreeWithHeldEmptyGroups } from './held-empty-group-tree'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import type { LayoutFrameStoreState } from './workspace-layout-frame-store-patch'
 
@@ -87,18 +86,13 @@ function heldGroups(
   built: readonly TabGroup[],
   heldIds: ReadonlySet<string>,
   /** A held tab the user was on, moved into this group: shown there. */
-  shownTabId?: string,
-  /** Groups an empty-group create or close holds: drawn as the window has them. */
-  heldGroupIds: ReadonlySet<string> = new Set()
+  shownTabId?: string
 ): TabGroup[] {
   const touches = (group: TabGroup | undefined): boolean =>
     group?.tabOrder.some((id) => heldIds.has(id)) ?? false
   const existingById = new Map(existing.map((group) => [group.id, group]))
   const builtIds = new Set(built.map((group) => group.id))
   const reconcile = (main: TabGroup | undefined, drawn: TabGroup | undefined): TabGroup[] => {
-    if (heldGroupIds.has((main ?? drawn)!.id)) {
-      return drawn ? [drawn] : []
-    }
     if (!touches(main) && !touches(drawn)) {
       return main ? [main] : []
     }
@@ -119,7 +113,7 @@ function heldGroups(
   return [
     ...built.flatMap((group) => reconcile(group, existingById.get(group.id))),
     ...existing
-      .filter((group) => !builtIds.has(group.id) && (touches(group) || heldGroupIds.has(group.id)))
+      .filter((group) => !builtIds.has(group.id) && touches(group))
       .flatMap((group) => reconcile(undefined, group))
   ]
 }
@@ -185,12 +179,7 @@ export function withHeldTabsAsDrawn(
     )
     const layoutHeld = held.isGroupLayoutHeld(key)
     const slots = launchSlotIds(state, built, key)
-    const heldGroupIds = new Set(
-      [...drawnGroups, ...(next.groupsByWorktree[key] ?? [])]
-        .map((group) => group.id)
-        .filter((id) => held.isTabHeld(key, id))
-    )
-    if (heldTabs.length === 0 && slots.length === 0 && !layoutHeld && heldGroupIds.size === 0) {
+    if (heldTabs.length === 0 && slots.length === 0 && !layoutHeld) {
       continue
     }
     const heldIds = new Set([...heldTabs.map((tab) => tab.id), ...slots])
@@ -198,26 +187,15 @@ export function withHeldTabsAsDrawn(
       drawnGroups,
       next.groupsByWorktree[key] ?? [],
       heldIds,
-      placement?.shownTabId,
-      heldGroupIds
+      placement?.shownTabId
     )
     const groupIds = (list: readonly TabGroup[]): string =>
       list
         .map((group) => group.id)
         .sort()
         .join('\0')
-    const regrouped = groupIds(groups) !== groupIds(next.groupsByWorktree[key] ?? [])
-    const overFrame =
-      regrouped && !layoutHeld
-        ? frameTreeWithHeldEmptyGroups(
-            { groups: drawnGroups, tree: state.layoutByWorktree[key] },
-            { groups: next.groupsByWorktree[key] ?? [], tree: next.layoutByWorktree[key] },
-            groups
-          )
-        : null
-    const layout = overFrame
-      ? overFrame.tree
-      : layoutHeld || regrouped
+    const layout =
+      layoutHeld || groupIds(groups) !== groupIds(next.groupsByWorktree[key] ?? [])
         ? state.layoutByWorktree[key]
         : next.layoutByWorktree[key]
     const terminals = entityIds(heldTabs, (tab) => tab.contentType === 'terminal')
@@ -241,9 +219,6 @@ export function withHeldTabsAsDrawn(
     const drawnFiles = new Set(
       state.openFiles.filter((file) => file.worktreeId === key).map((file) => file.id)
     )
-    const activeGroupIdByWorktree = heldGroupIds.size
-      ? withKey(next.activeGroupIdByWorktree, key, heldFocus(state, next, key, groups))
-      : next.activeGroupIdByWorktree
     next = {
       ...next,
       unifiedTabsByWorktree: withKey(
@@ -253,7 +228,6 @@ export function withHeldTabsAsDrawn(
       ),
       groupsByWorktree: withKey(next.groupsByWorktree, key, groups),
       layoutByWorktree: withKey(next.layoutByWorktree, key, layout),
-      activeGroupIdByWorktree,
       tabsByWorktree: withKey(
         next.tabsByWorktree,
         key,
@@ -286,19 +260,6 @@ export function withHeldTabsAsDrawn(
 }
 
 const idOf = (record: { id: string }): string => record.id
-
-/** While a group's create or close is held, focus stays where the window put it. */
-function heldFocus(
-  state: LayoutFrameStoreState,
-  built: LayoutFrameSlices,
-  key: string,
-  groups: readonly TabGroup[]
-): string | undefined {
-  const shown = (id: string | undefined): boolean => groups.some((group) => group.id === id)
-  const drawn = state.activeGroupIdByWorktree[key]
-  const framed = built.activeGroupIdByWorktree[key]
-  return shown(drawn) ? drawn : shown(framed) ? framed : groups[0]?.id
-}
 
 function withKey<T>(map: Record<string, T>, key: string, value: T | undefined): Record<string, T> {
   if (value === undefined) {

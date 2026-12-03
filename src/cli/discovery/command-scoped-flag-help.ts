@@ -197,6 +197,28 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   download: {
     selector: '--selector <ref>       Element ref or CSS selector of the download link',
     path: '--path <path>          File path to save the download to'
+  },
+  highlight: {
+    selector: '--selector <ref|css>   Element ref or CSS selector to highlight'
+  },
+  'mouse click': {
+    x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
+    y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())',
+    button: '--button <btn>         Mouse button: left (default), right, or middle'
+  },
+  'mouse move': {
+    x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
+    y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())'
+  },
+  'mouse down': {
+    x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
+    y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
+    button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
+  },
+  'mouse up': {
+    x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
+    y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
+    button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
   }
 }
 

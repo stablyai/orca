@@ -8,7 +8,6 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layou
 import type { TabBarItem } from './tab-bar-item-model'
 import type { TabBarProps } from '../tab-bar-props'
 import { withLayoutOwnerTabProps } from './tab-bar-layout-owner-props'
-import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 
 type TabBarItemActionSource = {
   props: Pick<
@@ -32,7 +31,7 @@ type TabBarItemActionSource = {
     | 'onDuplicateBrowserTab'
     | 'onMakePreviewFilePermanent'
   >
-  togglePinned: (item: TabBarItem, opts?: TabPinOptions) => void
+  togglePinned: (item: TabBarItem) => void
   toggleTabViewMode: (tabId: string) => void
 }
 
@@ -54,7 +53,7 @@ export type TabBarItemActions = {
   togglePaneExpand: (tabId: string) => void
   duplicateBrowserTab: (tabId: string, unifiedTabId: string) => void
   makePreviewFilePermanent: (fileId: string, tabId?: string) => void
-  togglePinned: (item: TabBarItem, opts?: TabPinOptions) => void
+  togglePinned: (item: TabBarItem) => void
   toggleViewMode: (tabId: string) => void
 }
 
@@ -98,7 +97,7 @@ export function useTabBarItemActions(source: TabBarItemActionSource): TabBarItem
         latest.current.props.onDuplicateBrowserTab?.(tabId, unifiedTabId),
       makePreviewFilePermanent: (fileId, tabId) =>
         latest.current.props.onMakePreviewFilePermanent?.(fileId, tabId),
-      togglePinned: (item, opts) => latest.current.togglePinned(item, opts),
+      togglePinned: (item) => latest.current.togglePinned(item),
       toggleViewMode: (tabId) => latest.current.toggleTabViewMode(tabId)
     }
     return ORCA_LAYOUT_OWNER_IS_MAIN

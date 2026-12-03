@@ -1,4 +1,3 @@
-import { seedMainLaunchStatus } from '../startup/main-launch-status-seed'
 import {
   applyTerminalLaunchResult,
   captureTerminalLaunchContext,
@@ -250,7 +249,6 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     notifyCodexPaneBoundForStaleSweep(ptyId)
     session.agentCompletionCoordinator.startProcessTracking()
     session.sampleVisiblePaneForegroundAgent()
-    seedMainLaunchStatus(sessionBag, ptyId)
 
     // Why: mobile streaming needs xterm's exact screen state; install the serializer + lastTitle source for main-process hydration parity.
     session.registerPaneSerializerFor(ptyId)
