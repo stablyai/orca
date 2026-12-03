@@ -2,7 +2,7 @@ import type { IssueSourcePreference } from '../../../shared/repository/repo-type
 import type { GitLabMRUpdate } from '../../../shared/gitlab/gitlab-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
@@ -60,14 +60,14 @@ export async function updateMR(
               '-f',
               `query=${query}`
             ],
-            glabRepoExecOptions(repoPath, connectionId, localGitOptions),
+            glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions),
             iid
           )
         }
         if (updates.readyForReview && !readinessApplied) {
           const response = await glabExecFileAsync(
             ['api', ...glabHostnameArgs(projectRef, connectionId), endpoint],
-            glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+            glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
           )
           const currentTitle = (JSON.parse(response.stdout) as { title?: unknown }).title
           if (typeof currentTitle !== 'string') {
@@ -109,7 +109,7 @@ export async function updateMR(
             endpoint,
             ...fields.flatMap((field) => ['-f', field])
           ],
-          glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )
         return { ok: true }
       } catch (err) {

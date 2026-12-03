@@ -9,14 +9,10 @@ import { mapGitLabIssueInfo } from '../requests/gitlab-response-mapping'
 // prettier-ignore
 import { glabApiWithHeaders, acquire, release } from '../requests/glab-request-admission'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
-import {
-  getIssueProjectRef,
-  resolveIssueSource,
-  resolveIssueSourceForList
-} from './gitlab-issue-source-resolution'
+import { getIssueProjectRef, resolveIssueSource } from './gitlab-issue-source-resolution'
 import { classifyGlabError, classifyListFetchError } from '../requests/glab-error-classification'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
-import { glabRepoExecOptions, glabHostnameArgs } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { parseGlabJsonList, parseGlabPaginationHeader } from '../requests/glab-api-response'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
@@ -55,7 +51,7 @@ export async function getIssue(
         ...glabHostnameArgs(projectRef, connectionId),
         `projects/${encodedProject(projectRef.path)}/issues/${issueNumber}`
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     const data = JSON.parse(stdout)
     return mapGitLabIssueInfo(data)
@@ -82,13 +78,17 @@ export async function listIssues(
   const currentPage = Number.isFinite(page) ? Math.max(1, Math.trunc(page)) : 1
   const perPage = Number.isFinite(limit) ? Math.max(1, Math.trunc(limit)) : 20
   const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
-  const { source: projectRef } = await resolveIssueSourceForList(
+  const resolved = await resolveIssueSource(
     repoPath,
     preference,
     knownHosts,
     connectionId,
     localGitOptions
-  )
+  ).catch((err: unknown) => ({ error: classifyListFetchError(err) }))
+  if ('error' in resolved) {
+    return { items: [], totalPages: 0, error: resolved.error }
+  }
+  const projectRef = resolved.source
   // Isolate unresolved projects instead of letting cwd inference fail the cross-project aggregate.
   if (!projectRef) {
     if (await isTaskRepositoryIneligible(repoPath, 'gitlab', connectionId, localGitOptions)) {
@@ -109,11 +109,10 @@ export async function listIssues(
     const scopeParam = assignee === '@me' ? '&scope=assigned_to_me' : ''
     const { body, headers } = await glabApiWithHeaders(
       [
-        '--hostname',
-        projectRef.host,
+        ...glabHostnameArgs(projectRef, connectionId),
         `projects/${encodedProject(projectRef.path)}/issues?page=${currentPage}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${scopeParam}`
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     const data = parseGlabJsonList<Record<string, unknown>>(body)
     const headerTotalCount = parseGlabPaginationHeader(headers['x-total'], 0)
@@ -176,7 +175,7 @@ export async function createIssue(
         '-f',
         `description=${body}`
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     const data = JSON.parse(stdout) as { iid?: number; web_url?: string; url?: string }
     if (typeof data.iid !== 'number') {
@@ -230,7 +229,7 @@ export async function addIssueComment(
         '-f',
         `body=${body}`
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     const data = JSON.parse(stdout) as {
       id?: number

@@ -8,10 +8,14 @@ import { mapMRToWorkItem } from '../requests/gitlab-response-mapping'
 import { acquire, glabApiWithHeaders, release } from '../requests/glab-request-admission'
 import { classifyListFetchError } from '../requests/glab-error-classification'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
-import { glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import {
+  glabHostnameArgs,
+  glabProjectExecOptions,
+  glabRepoExecOptions
+} from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { parseGlabJsonList, parseGlabPaginationHeader } from '../requests/glab-api-response'
-import { resolveIssueSourceForList } from '../issues/gitlab-issue-source-resolution'
+import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
 import { encodedProject } from '../projects/project-path-encoding'
 import { readGlabViewer } from '../requests/gitlab-auth-and-rate-limit'
 import { isTaskRepositoryIneligible } from '../../git/remotes/task-repository-eligibility'
@@ -76,13 +80,17 @@ export async function listMergeRequests(
 ): Promise<ListMergeRequestsResult> {
   const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
   // Resolve the same preference-selected project as issue listings.
-  const { source: projectRef, unverifiedSshProject } = await resolveIssueSourceForList(
+  const resolved = await resolveIssueSource(
     repoPath,
     preference,
     knownHosts,
     connectionId,
     localGitOptions
-  )
+  ).catch((err: unknown) => ({ error: classifyListFetchError(err) }))
+  if ('error' in resolved) {
+    return { items: [], page, perPage, totalCount: 0, totalPages: 0, error: resolved.error }
+  }
+  const projectRef = resolved.source
   if (!projectRef) {
     if (await isTaskRepositoryIneligible(repoPath, 'gitlab', connectionId, localGitOptions)) {
       return { items: [], page, perPage, totalCount: 0, totalPages: 0 }
@@ -102,7 +110,7 @@ export async function listMergeRequests(
         }
       }
     }
-    if (connectionId || unverifiedSshProject) {
+    if (connectionId) {
       // Without local cwd, an unresolved SSH project could become an unrelated glab repository.
       return {
         items: [],
@@ -168,8 +176,11 @@ export async function listMergeRequests(
     `projects/${encodedProject(projectRef.path)}/merge_requests?` +
     `page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc&with_merge_status_recheck=false${stateParam}${searchParam}`
   const repoId = projectRef.path
-  const execOptions = glabRepoExecOptions(repoPath, connectionId, localGitOptions)
-  const hostArgs = ['--hostname', projectRef.host]
+  const execOptions = glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
+  // A filtered list pins the project's host so the user lookup and the list share one account.
+  const hostArgs = involvement
+    ? ['--hostname', projectRef.host]
+    : glabHostnameArgs(projectRef, connectionId)
 
   await acquire()
   try {
