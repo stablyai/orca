@@ -1905,14 +1905,15 @@ html.native-shell .app-layout {
   height: 2px;
 }
 
-/* Crossing a thin seam should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
-.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band,
-.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before {
+/* Crossing a thin seam or card gutter should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
+.tab-group-split-resize-handle:is(.is-thin, .is-gutter):hover > .panel-drag-handle-band,
+.tab-group-split-resize-handle:is(.is-thin, .is-gutter):hover > .panel-drag-handle-band::before {
   transition-delay: var(--divider-hover-delay);
 }
 
-.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band,
-.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band::before {
+.tab-group-split-resize-handle:is(.is-thin, .is-gutter).is-dragging > .panel-drag-handle-band,
+.tab-group-split-resize-handle:is(.is-thin, .is-gutter).is-dragging
+  > .panel-drag-handle-band::before {
   /* Dropping the transition also cancels a hover delay still pending from a quick grab. */
   transition: none;
 }
@@ -1920,8 +1921,8 @@ html.native-shell .app-layout {
 @media (prefers-reduced-motion: reduce) {
   .panel-drag-handle-band,
   .panel-drag-handle-band::before,
-  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band,
-  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before {
+  .tab-group-split-resize-handle:is(.is-thin, .is-gutter):hover > .panel-drag-handle-band,
+  .tab-group-split-resize-handle:is(.is-thin, .is-gutter):hover > .panel-drag-handle-band::before {
     transition: none;
     transition-delay: 0s;
   }
