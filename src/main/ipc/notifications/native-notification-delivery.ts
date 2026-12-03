@@ -18,7 +18,7 @@ import {
   trackNotificationDisplay
 } from './native-notification-lifecycle'
 import { recordNotificationDeliveryOutcome } from './notification-permission-probe'
-import { getTrustedUIRendererWindow } from '../ui'
+import { mainWindow } from '../../window/app-window-registry'
 import {
   cancelPendingDesktopNotification,
   closeDesktopNotification,
@@ -92,8 +92,8 @@ export function deliverNativeNotification(
   if (worktreeId && (repoId !== null || paneTarget)) {
     clickHandler = () => {
       release()
-      const win = getTrustedUIRendererWindow()
-      if (!win || win.isDestroyed()) {
+      const win = mainWindow()
+      if (!win) {
         return
       }
       if (process.platform === 'darwin' && !isBackgroundLaunch()) {

@@ -1,6 +1,6 @@
 import { translateMain } from '../i18n/main-i18n'
 import type { BrowserWindow } from 'electron'
-import { sendToTrustedUIRenderer } from '../ipc/ui'
+import { sendToMainWindow } from './app-window-routing'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { openAppWindow } from './app-window-factory'
@@ -22,7 +22,7 @@ export function createOrFocusWorkspaceSpaceWindow(
     onClosed: () => {
       // A replacement already open means the renderer's Space window is still there.
       if (!appWindowOfKind('space')) {
-        sendToTrustedUIRenderer('workspaceSpace:windowClosed', null)
+        sendToMainWindow('workspaceSpace:windowClosed', null)
       }
     }
   })

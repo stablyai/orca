@@ -45,7 +45,8 @@ import { wslHostAddRefusal } from '../../wsl/host-lifecycle/wsl-host-add-admissi
 import { runAsWslUserAct } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { onWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
-import { getTrustedUIRendererWebContents, getTrustedUIRendererWindow } from '../ui'
+import { mainWindowWebContents } from '../../window/app-window-registry'
+import { sendToMainWindow } from '../../window/app-window-routing'
 import { onWslMoveReleasedByUser, releaseWslMoveChainHere } from './wsl-move-release-here'
 import { createWslMoveUndoPorts } from './wsl-move-undo-wiring'
 import { isDistroInUse } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
@@ -122,10 +123,7 @@ function prepareHost(
 }
 
 function publish(records: WslMoveOrchestratorRecord[]): void {
-  const window = getTrustedUIRendererWindow()
-  if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-    window.webContents.send(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, records)
-  }
+  sendToMainWindow(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, records)
 }
 
 function createOrchestrator(
@@ -199,7 +197,7 @@ export function registerWslMoveOrchestrator(
     ipcMain.removeHandler(channel)
   }
   const isMainWindow = (sender: WebContents | undefined): boolean =>
-    !!sender && getTrustedUIRendererWebContents()?.id === sender.id
+    !!sender && mainWindowWebContents()?.id === sender.id
   // Not setting-gated: a move already in flight when the setting turns off stays visible.
   // Null before construction: the first publish is then the window's snapshot, not a change.
   ipcMain.handle('wslMoveOrchestrator:list', (): WslMoveOrchestratorRecord[] | null =>

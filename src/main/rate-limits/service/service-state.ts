@@ -76,6 +76,7 @@ export abstract class RateLimitServiceState {
     muse: 0
   }
   protected mainWindow: BrowserWindow | null = null
+  protected publishStateToWindows: ((state: RateLimitState) => void) | null = null
   /** Paired clients streaming usage (accounts.subscribe); headless hosts have no window to watch. */
   protected usageViewers = 0
   protected detachWindowListeners: (() => void) | null = null
@@ -281,7 +282,9 @@ export abstract class RateLimitServiceState {
             // One failing listener must not interrupt delivery.
           }
         }
-        if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+        if (this.publishStateToWindows) {
+          this.publishStateToWindows(state)
+        } else if (this.mainWindow && !this.mainWindow.isDestroyed()) {
           this.mainWindow.webContents.send('rateLimits:update', state)
         }
       }

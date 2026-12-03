@@ -6,7 +6,7 @@ import type {
 } from '../../../shared/terminal/replay/terminal-preview'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { senderIs } from '../../window/app-window-registry'
-import { isTrustedUIRenderer } from '../ui'
+import { isFullTrustUIRenderer } from '../ui'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import {
   TERMINAL_PREVIEW_OUTPUT_BATCH_MAX_BYTES,
@@ -21,7 +21,7 @@ function isValidPtyId(value: unknown): value is string {
 
 // Both popout and main-renderer overlay host previews; trusted UI already has ordinary PTY access.
 function isTerminalPreviewRenderer(sender: WebContents): boolean {
-  return senderIs(sender, 'dashboard') || isTrustedUIRenderer(sender)
+  return senderIs(sender, 'dashboard') || isFullTrustUIRenderer(sender)
 }
 /** Pop-out terminal transport with an atomic snapshot/live boundary. */
 export function registerTerminalPreviewHandlers(

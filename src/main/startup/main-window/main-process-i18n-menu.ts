@@ -5,8 +5,11 @@ import {
   rebuildAppMenu,
   getNextDefaultOnAppearanceSettingValue
 } from '../../menu/register-app-menu'
-import { zoomFocusedCompanionWindow } from '../../window/companion-window-zoom'
-import { mainWindow } from '../../window/app-window-registry'
+import { isFullTrustWindowSender } from '../../window/app-window-registry'
+import {
+  routeMenuZoomToFocusedWindow,
+  sendToFocusedFullWindow
+} from '../../window/app-window-routing'
 import { recordCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { mainProcessState as state } from '../main-process-state'
 import {
@@ -35,7 +38,7 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
       runUserInitiatedUpdateCheck(options)
     },
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
-      if (mainWindow()?.webContents.id === webContentsId) {
+      if (isFullTrustWindowSender({ id: webContentsId, isDestroyed: () => false })) {
         state.expectedRendererReload.mark(webContentsId)
       }
       recordCrashBreadcrumb('manual_reload_requested', { ignoreCache })
@@ -57,28 +60,26 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
       // Route to the invoking renderer so hidden tests/multiple windows do not depend on global focus.
       sendOpenFeatureTour(targetWindow instanceof BrowserWindow ? targetWindow : null)
     },
-    // Zoom the focused popout rather than changing the main window behind it.
+    // Route menu zoom to whichever app window has focus (companion directly, full via renderer).
     onZoomIn: () => {
-      if (!zoomFocusedCompanionWindow('in')) {
-        mainWindow()?.webContents.send('terminal:zoom', 'in')
-      }
+      routeMenuZoomToFocusedWindow('in')
     },
     onZoomOut: () => {
-      if (!zoomFocusedCompanionWindow('out')) {
-        mainWindow()?.webContents.send('terminal:zoom', 'out')
-      }
+      routeMenuZoomToFocusedWindow('out')
     },
     onZoomReset: () => {
-      if (!zoomFocusedCompanionWindow('reset')) {
-        mainWindow()?.webContents.send('terminal:zoom', 'reset')
-      }
+      routeMenuZoomToFocusedWindow('reset')
     },
-    onToggleLeftSidebar: () => mainWindow()?.webContents.send('ui:toggleLeftSidebar'),
-    onToggleRightSidebar: () => mainWindow()?.webContents.send('ui:toggleRightSidebar'),
+    onToggleLeftSidebar: () => {
+      sendToFocusedFullWindow('ui:toggleLeftSidebar')
+    },
+    onToggleRightSidebar: () => {
+      sendToFocusedFullWindow('ui:toggleRightSidebar')
+    },
     onToggleAppearance: (key) => {
       if (key === 'statusBarVisible') {
         // Renderer owns this persisted UI-state toggle; forward it rather than write settings.
-        mainWindow()?.webContents.send('ui:toggleStatusBar')
+        sendToFocusedFullWindow('ui:toggleStatusBar')
         return
       }
       const current = store.getSettings()

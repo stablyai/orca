@@ -1,7 +1,7 @@
 import { translateMain } from '../i18n/main-i18n'
 import type { BrowserWindow } from 'electron'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
-import { sendToTrustedUIRenderer } from '../ipc/ui'
+import { sendToMainWindow } from './app-window-routing'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { openAppWindow } from './app-window-factory'
 import { appWindowOfKind } from './app-window-registry'
@@ -17,7 +17,7 @@ export function onDashboardPopoutOpenChanged(listener: (open: boolean) => void):
 
 // The main renderer publishes snapshots only while open; notify its exact trusted window before local listeners.
 function broadcastPopoutOpenChanged(open: boolean): void {
-  sendToTrustedUIRenderer('dashboard:popoutOpenChanged', open)
+  sendToMainWindow('dashboard:popoutOpenChanged', open)
   for (const listener of popoutOpenListeners) {
     listener(open)
   }

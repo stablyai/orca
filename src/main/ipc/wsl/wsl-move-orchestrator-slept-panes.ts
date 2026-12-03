@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import type { WslMoveRequest } from '../../../shared/wsl-move/wsl-move-driver-types'
 import { WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { getTrustedUIRendererWindow } from '../ui'
+import { mainWindow } from '../../window/app-window-registry'
 
 const SLEPT_PANES_TIMEOUT_MS = 5_000
 
@@ -15,8 +15,8 @@ const sleptPaneRequests = new Map<string, (panes: SleptPanes | null) => void>()
 
 /** The window's slept-pane bindings, which only it knows; a move without them misses their history. */
 export function requestSleptPanes(): Promise<SleptPanes> {
-  const window = getTrustedUIRendererWindow()
-  if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
+  const window = mainWindow()
+  if (!window) {
     return Promise.reject(new Error('wsl_move_window_unavailable'))
   }
   const requestId = randomUUID()

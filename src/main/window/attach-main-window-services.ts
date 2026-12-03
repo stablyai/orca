@@ -47,9 +47,9 @@ import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
 import { registerDroppedPathPreparation } from './file-drop/dropped-path-preparation-ipc'
 import { isPluginFramePermissionRequest } from './security/host-frame-permission-policy'
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
+import { isFullTrustWindowSender } from './app-window-registry'
+import { registerAppReloadHandler } from './app-reload-ipc'
 
-let appReloadHandlerTokenCounter = 0
-let activeAppReloadHandlerToken: number | null = null
 let tccPromptHandlerTokenCounter = 0
 let activeTccPromptHandlerToken: number | null = null
 
@@ -207,9 +207,13 @@ export async function attachMainWindowServices(
     (webContents, permission, _origin, details) => {
       // Electron's typings omit 'local-fonts', which Chromium checks before queryLocalFonts().
       const permissionName: string = permission
-      // Only the app frame's font picker may list fonts; not subframes or other default-session pages.
+      // Only a full-trust app frame's font picker may list fonts; not subframes or other default-session pages.
       if (permissionName === 'local-fonts') {
-        return webContents?.id === mainWindow.webContents.id && details.isMainFrame === true
+        return (
+          !!webContents &&
+          (isFullTrustWindowSender(webContents) || webContents.id === mainWindow.webContents.id) &&
+          details.isMainFrame === true
+        )
       }
       if (permission !== 'media') {
         return allowedPermissions.has(permission)
@@ -280,36 +284,5 @@ function registerTccPromptNoticeHandlers(mainWindow: BrowserWindow): void {
     ipcMain.removeHandler(releaseChannel)
     ipcMain.removeHandler(dismissChannel)
     activeTccPromptHandlerToken = null
-  })
-}
-
-function registerAppReloadHandler(
-  mainWindow: BrowserWindow,
-  onBeforeRendererReload?: (args: { webContentsId: number; ignoreCache: boolean }) => void
-): void {
-  // Process-global IPC outlives windows; guard both window and WebContents lifetimes.
-  const handlerToken = ++appReloadHandlerTokenCounter
-  activeAppReloadHandlerToken = handlerToken
-  const mainWebContents = mainWindow.webContents
-  ipcMain.removeHandler('app:reload')
-  ipcMain.handle('app:reload', async (event) => {
-    if (
-      mainWindow.isDestroyed() ||
-      mainWebContents.isDestroyed() ||
-      event.sender !== mainWebContents
-    ) {
-      return
-    }
-    const { reloadWithRendererCheckpoint } =
-      await import('./renderer-relays/native-unload-coordinator')
-    return reloadWithRendererCheckpoint(mainWebContents, false, onBeforeRendererReload)
-  })
-  mainWindow.on('closed', () => {
-    if (activeAppReloadHandlerToken !== handlerToken) {
-      return
-    }
-    // Remove the process-global handler so windowless macOS does not retain a closed window.
-    ipcMain.removeHandler('app:reload')
-    activeAppReloadHandlerToken = null
   })
 }
