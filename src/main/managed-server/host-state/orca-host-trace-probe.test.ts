@@ -106,7 +106,7 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
 it('takes the fresh-host mark only in a server a desktop launched, on a build that asks', () => {
   const managed = {
     ORCA_ORCAD_MANAGED_ACTIVATION_ROOT: '/home/u/.orca-remote/activation',
-    ORCA_USER_DATA: '/home/u/.orca'
+    ORCA_USER_DATA: join('/home/u', '.orca')
   }
   const marked = { ...managed, ORCA_AGENT_HOOK_FRESH_HOST: '1' }
   expect(isFreshHostServerLaunch(marked, true, '/home/u')).toBe(true)
@@ -116,7 +116,7 @@ it('takes the fresh-host mark only in a server a desktop launched, on a build th
   )
   expect(
     isFreshHostServerLaunch(
-      { ORCA_AGENT_HOOK_FRESH_HOST: '1', ORCA_USER_DATA: '/home/u/.orca' },
+      { ORCA_AGENT_HOOK_FRESH_HOST: '1', ORCA_USER_DATA: managed.ORCA_USER_DATA },
       true,
       '/home/u'
     )
