@@ -145,7 +145,8 @@ export function AgentHookRowList({
         const installed = present || approved
         // An unreadable config is unknown, not absent: offer a re-read instead of Install.
         const unreadable = !present && status?.state === 'error'
-        const wslRemovalUnavailable = !unreadable && isWslRemovalUnavailable?.(agent) === true
+        const wslRemovalUnavailable =
+          Boolean(status) && installed && !unreadable && isWslRemovalUnavailable?.(agent) === true
         const wslRemovalMessage = wslRemovalUnavailable
           ? t(
               'agentHookConsent.settings.removeWslUnavailable',

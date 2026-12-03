@@ -233,32 +233,42 @@ export class BotTidyUpRunner {
         }
         chatCount = chats.length
       }
-      reads.end()
+      const isCurrent = (): Bot | null => {
+        const entry = this.deps.bots().find((candidate) => candidate.id === bot.id)
+        return entry &&
+          !isHostShuttingDown() &&
+          (waiting.now
+            ? this.idle(entry)
+            : this.scheduledMayStart(entry, this.deps.now(), sessionId))
+          ? entry
+          : null
+      }
       // The bot as it is after the wait and every read, as near the start as it can be: an owner
       // turn may have begun, it may be paused or gone, or no longer owe a scheduled run.
-      const current = this.deps.bots().find((entry) => entry.id === bot.id)
-      if (
-        !current ||
-        isHostShuttingDown() ||
-        (waiting.now
-          ? !this.idle(current)
-          : !this.scheduledMayStart(current, this.deps.now(), sessionId))
-      ) {
+      let current = isCurrent()
+      if (!current) {
         return
       }
       // A pilot bot never falls back to the whole-file reply: it waits until its file fits.
       if (pilot && !memoryFitsOps(memory)) {
         return stop(TIDY_UP_FAILURES.notListLines)
       }
+      const exempt = pilot ? salvageCandidateTest(names) : undefined
+      const today = botMemoryDate(new Date(this.deps.now()))
+      const format = tidyUpFormat({ memory, files, chats, today, pilot, exempt })
+      const prompt = this.deps.stripExpiredAttachments
+        ? await reads.read(this.deps.stripExpiredAttachments(format.prompt))
+        : format.prompt
+      reads.end()
+      if (this.deps.stripExpiredAttachments && !(current = isCurrent())) {
+        return
+      }
       startedAt = this.deps.now()
-      const today = botMemoryDate(new Date(startedAt))
       // Recorded before the session exists, so its launch already knows it gets no tools.
       this.change(bot.id, (state) => beginTidyUp((before = state), sessionId, startedAt))
       begun = true
       watch = watchBackgroundRun(this.deps.power, sessionId)
-      const exempt = pilot ? salvageCandidateTest(names) : undefined
-      const format = tidyUpFormat({ memory, files, chats, today, pilot, exempt })
-      start = startTidyUpTurn(watch, this.deps, gate, current, sessionId, format.prompt)
+      start = startTidyUpTurn(watch, this.deps, gate, current, sessionId, prompt)
       gate.attach(start)
       const reply = await tidyUpReply(watch, this.deps, sessionId, start)
       if ('error' in reply) {

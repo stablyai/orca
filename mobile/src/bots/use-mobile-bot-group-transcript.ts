@@ -155,7 +155,8 @@ export function useMobileBotGroupTranscript(
         groupRead.request(client, {
           groupId,
           threadId,
-          replyRefresh: replyRefresh(groupId, threadId)
+          replyRefresh: replyRefresh(groupId, threadId),
+          includeReplies: true
         }),
         fetchRoster ? readHostBots(client, hostKey) : Promise.resolve(null)
       ])
@@ -185,11 +186,7 @@ export function useMobileBotGroupTranscript(
             pendingRoster = true
           }
         })
-        .catch((error: unknown) => {
-          if (!closed) {
-            setError(String(error))
-          }
-        })
+        .catch((error: unknown) => !closed && setError(String(error)))
         .finally(() => {
           reading = false
           if (pendingRead && !closed) {
@@ -274,7 +271,8 @@ export function useMobileBotGroupTranscript(
         await groupRead.request(client, {
           groupId,
           threadId,
-          beforeSequence: data.messages[0]?.sequence
+          beforeSequence: data.messages[0]?.sequence,
+          includeReplies: true
         })
       )
       apply({ kind: 'earlier', page: result, loadingEarlier: earlierReads.current > 1 })

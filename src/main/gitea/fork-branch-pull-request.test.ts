@@ -128,3 +128,28 @@ it('keeps the linked closed PR ahead of newer open and closed ones', async () =>
     number: 5
   })
 })
+
+it.each(['merged', 'closed'])(
+  "keeps the newer %s PR instead of promoting an older stranger's open fork PR when push source is unknown",
+  async (state) => {
+    getReviewBranchSource.mockRejectedValue(new Error('no push source'))
+    servePulls(review(9, 'team/repo', state), review(5, 'stranger/repo', 'open'))
+    await expect(getGiteaPullRequestForBranchOrThrow('/repo', 'fix')).resolves.toMatchObject({
+      number: 9,
+      state
+    })
+  }
+)
+
+it("promotes a proven base-repo open PR instead of a stranger's open fork PR when push source is unknown", async () => {
+  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
+  servePulls(
+    review(9, 'team/repo', 'merged'),
+    review(7, 'stranger/repo', 'open'),
+    review(5, 'team/repo', 'open')
+  )
+  await expect(getGiteaPullRequestForBranchOrThrow('/repo', 'fix')).resolves.toMatchObject({
+    number: 5,
+    state: 'open'
+  })
+})

@@ -14,7 +14,7 @@ import {
   STABLE_UPTIME_MS,
   type WslHookRelayManagerDeps
 } from './wsl-hook-relay-deps'
-import { wireWslRelayLink } from './wsl-hook-relay-link'
+import { isWslRelayAgentIngestAllowed, wireWslRelayLink } from './wsl-hook-relay-link'
 import type { WslRelayRecovery } from './wsl-hook-relay-recovery'
 import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
 import { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
@@ -235,9 +235,13 @@ export class WslHookRelayManager {
       child,
       distro: state.distro,
       ingest: this.idle.noteTraffic(state, this.deps.ingest),
+      managedHookSettings: () => this.deps.managedHookSettings(),
       beginSession: this.deps.beginRelaySession,
       receiveClaudeAgentView: (body) =>
-        isWslHookRelayAllowed(this.deps) ? (this.deps.receiveClaudeAgentView?.(body) ?? {}) : {},
+        isWslHookRelayAllowed(this.deps) &&
+        isWslRelayAgentIngestAllowed(this.deps.managedHookSettings(), 'claude')
+          ? (this.deps.receiveClaudeAgentView?.(body) ?? {})
+          : {},
       warn: this.deps.warn,
       onDead: (reason) => {
         if (this.disposed || state.mux !== mux) {

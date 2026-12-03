@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { FOREGROUND_COMMAND_READS } from '../../../../../../shared/terminal/pty/foreground/foreground-command-settle'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '@/store/index'
 import { isTerminalPaneLocalWindowsConpty } from '../../host-state/terminal-pane-local-windows-conpty'
@@ -14,6 +15,8 @@ import { installSleepingRecordAccess } from '../startup/sleeping-record-access'
 import { installPaneAgentIdentity } from './pane-agent-identity'
 
 const VISIBLE_PTY_SETTLE_MS = 350
+const FULL_CONFIRMATION_LADDER_MS =
+  VISIBLE_PTY_SETTLE_MS + FOREGROUND_COMMAND_READS.retryDelaysMs.reduce((a, b) => a + b, 0)
 
 function makeWindowsShellSettings(terminalWindowsShell: string): GlobalSettings {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only exercises terminalWindowsShell from GlobalSettings.
@@ -69,7 +72,7 @@ describe('installPaneAgentIdentity Windows ConPTY reconfirmation and WSL classif
     })
   })
 
-  it('revokes Ctrl+Enter authority without Shift+Enter pending state when Claude gives way to Vim', async () => {
+  it('retains pending Ctrl+Enter authority during reconfirmation and revokes once Vim or an inconclusive read settles', async () => {
     let confirmedProcess: string | null = 'vim.exe'
     const confirmForegroundProcess = vi.fn(async () => confirmedProcess)
     vi.stubGlobal('window', {
@@ -102,13 +105,43 @@ describe('installPaneAgentIdentity Windows ConPTY reconfirmation and WSL classif
     const midConfirm = useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]
     expect(midConfirm?.routingTrusted).toBeUndefined()
     expect(midConfirm?.routingRevoked).toBe(true)
-    expect(midConfirm?.routingConfirmationPending).toBeUndefined()
+    expect(midConfirm?.routingConfirmationPending).toBe(true)
+    expect(hasCtrlEnterCsiUAuthorityForPane(useAppStore.getState(), paneKey, '✳ Claude Code')).toBe(
+      true
+    )
+
+    await vi.advanceTimersByTimeAsync(FULL_CONFIRMATION_LADDER_MS)
+    expect(confirmForegroundProcess).toHaveBeenCalled()
+    const afterVim = useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]
+    expect(afterVim?.routingConfirmationPending).toBeUndefined()
+    expect(afterVim?.routingRevoked).toBe(true)
     expect(hasCtrlEnterCsiUAuthorityForPane(useAppStore.getState(), paneKey, '✳ Claude Code')).toBe(
       false
     )
 
-    await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS + 5_000)
-    expect(confirmForegroundProcess).toHaveBeenCalled()
+    // An inconclusive confirmation read also releases pending Ctrl+Enter authority once settled.
+    useAppStore.setState({
+      paneForegroundAgentByPaneKey: {
+        [paneKey]: {
+          agent: 'claude',
+          agentEvidence: 'process-read',
+          shellForeground: false,
+          routingTrusted: true
+        }
+      }
+    })
+    confirmedProcess = null
+    session.requestKnownWindowsShiftEnterReconfirmation()
+    expect(
+      useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]?.routingConfirmationPending
+    ).toBe(true)
+    expect(hasCtrlEnterCsiUAuthorityForPane(useAppStore.getState(), paneKey, '✳ Claude Code')).toBe(
+      true
+    )
+    await vi.advanceTimersByTimeAsync(FULL_CONFIRMATION_LADDER_MS)
+    const afterInconclusive = useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]
+    expect(afterInconclusive?.routingConfirmationPending).toBeUndefined()
+    expect(afterInconclusive?.routingRevoked).toBe(true)
     expect(hasCtrlEnterCsiUAuthorityForPane(useAppStore.getState(), paneKey, '✳ Claude Code')).toBe(
       false
     )

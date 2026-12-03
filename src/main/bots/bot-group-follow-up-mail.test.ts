@@ -16,6 +16,8 @@ import { mailRoot } from './bot-group-mail-root'
 import { narrowGroupMailBatch, reserveGroupMailTurn } from './bot-group-peer-requests'
 import { startsBotGroupRequest } from '../../shared/bots/bot-group-schema'
 import { runtimeBotGroups } from './bot-group-runtime'
+import { readBotGroup } from './bot-group-transcript-read'
+import { handleBotGroupRead } from '../runtime/rpc/methods/bot-groups'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 
 const { journal } = vi.hoisted(() => ({ journal: vi.fn() }))
@@ -45,7 +47,10 @@ let runId: string
 
 function open() {
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
-  const bots = { list: () => [{ id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' }] }
+  const bots = {
+    list: () => [{ id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' }],
+    assertEnabled: () => {}
+  }
   const runtime = { getOrchestrationDb: () => db, bots, notifyBotGroupsChanged: vi.fn() }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room mail uses the DB, bot list and change notice.
   const groups = runtimeBotGroups(runtime as unknown as OrcaRuntimeService)
@@ -420,5 +425,167 @@ describe("a room worker's follow-up reports", () => {
     const { groups } = room()
     const mail = report(start())
     expect(narrowGroupMailBatch(groups, 'bot-chat-scout', [mail]).messages).toEqual([mail])
+  })
+
+  it('omits detached replies for older RPC readers and bounds reply count and UTF-8 bytes under 4 MiB', async () => {
+    const { groups } = room()
+    const seedDetachedReply = (
+      index: number,
+      afterSequence: number,
+      frozenText?: string
+    ): string => {
+      const opId = `op-det-${index}`
+      const msg = groups.store.append({
+        id: `mail:${SESSION}:det-${index}`,
+        groupId: 'room-1',
+        author: { kind: 'bot', id: 'bot-0', name: 'Scout' },
+        text: 'Scout followed up',
+        createdAt: index,
+        mailFollowUp: true,
+        turns: [
+          {
+            ...TURN,
+            operationId: opId,
+            reply: `Reply ${index}`,
+            ...(frozenText
+              ? {
+                  frozenItems: [
+                    {
+                      itemId: `frozen-${index}`,
+                      revision: 1,
+                      sequence: 1,
+                      observedAt: index,
+                      body: {
+                        kind: 'message',
+                        role: 'assistant',
+                        blocks: [{ type: 'text', text: frozenText }]
+                      }
+                    }
+                  ]
+                }
+              : {})
+          }
+        ]
+      })
+      const order = { after: afterSequence, reply: groups.store.reserveReplyOrder() }
+      groups.store.postReply(msg, opId, order)
+      return opId
+    }
+
+    // Create 45 detached wakes in earlier history, then push them off the latest 40-message page.
+    for (let i = 0; i < 45; i += 1) {
+      groups.store.append({
+        id: `mail-wake-${i}`,
+        groupId: 'room-1',
+        author: { kind: 'bot', id: 'bot-0', name: 'Scout' },
+        text: 'wake',
+        createdAt: i,
+        mailFollowUp: true,
+        turns: [{ ...TURN, operationId: `op-wake-${i}`, reply: `done-${i}` }]
+      })
+    }
+    for (let i = 0; i < 40; i += 1) {
+      groups.store.append({
+        id: `recent-${i}`,
+        groupId: 'room-1',
+        author: { kind: 'owner' },
+        text: `Recent ${i}`,
+        createdAt: 100 + i,
+        turns: []
+      })
+    }
+    const anchorSeq = groups.store.message('recent-39')!.sequence
+    for (let i = 0; i < 45; i += 1) {
+      const wakeMsg = groups.store.message(`mail-wake-${i}`)!
+      groups.store.postReply(wakeMsg, `op-wake-${i}`, {
+        after: anchorSeq,
+        reply: groups.store.reserveReplyOrder()
+      })
+    }
+
+    // Old RPC callers (no includeReplies / replyRefresh) skip detached replies and replyCursor.
+    const rpcContext: Parameters<typeof handleBotGroupRead>[1] = {
+      caller: { kind: 'paired-device', deviceId: 'dev-1' },
+      runtime: groups.runtime
+    }
+    const legacyResult = await handleBotGroupRead({ groupId: 'room-1' }, rpcContext)
+    expect(legacyResult.replies).toBeUndefined()
+    expect(legacyResult.replyCursor).toBeUndefined()
+
+    // Opt-in readers get at most 40 newest detached replies in chronological order.
+    const modernResult = await handleBotGroupRead(
+      { groupId: 'room-1', includeReplies: true },
+      rpcContext
+    )
+    expect(modernResult.replies).toHaveLength(40)
+    expect(modernResult.replies?.[0]?.turn.operationId).toBe('op-wake-5')
+    expect(modernResult.replies?.at(-1)?.turn.operationId).toBe('op-wake-44')
+    expect(modernResult.replyCursor).toBeGreaterThan(0)
+
+    // Oversized frozenItems on detached replies are stripped to keep the payload safely under 4 MiB.
+    const bigText = 'a'.repeat(1_200_000)
+    const heavyAnchor = groups.store.append({
+      id: 'heavy-anchor',
+      groupId: 'room-1',
+      author: { kind: 'owner' },
+      text: 'Anchor',
+      createdAt: 500,
+      turns: []
+    }).sequence
+    const heavyWakes = [0, 1, 2].map((i) => seedDetachedReply(i, heavyAnchor, bigText))
+    for (let i = 0; i < 40; i += 1) {
+      groups.store.append({
+        id: `pad-${i}`,
+        groupId: 'room-1',
+        author: { kind: 'owner' },
+        text: `Pad ${i}`,
+        createdAt: 600 + i,
+        turns: []
+      })
+    }
+    const newestSeq = groups.store.message('pad-39')!.sequence
+    db.db
+      .prepare(
+        'UPDATE bot_group_posted_replies SET after_sequence = ? WHERE operation_id IN (?, ?, ?)'
+      )
+      .run(newestSeq, ...heavyWakes)
+
+    const capped = readBotGroup(groups, 'room-1')
+    expect(Buffer.byteLength(JSON.stringify(capped), 'utf8')).toBeLessThan(3 * 1024 * 1024)
+    expect(capped.replies?.map((r) => r.turn.operationId)).toEqual(heavyWakes)
+    expect(capped.replies?.[0]?.turn.frozenItems).toBeUndefined()
+    expect(capped.replies?.[2]?.turn.frozenItems).toBeDefined()
+
+    // When even stripped replies would push the payload past the cap, older detached replies drop first.
+    for (const opId of heavyWakes) {
+      const wakeMsg = groups.store.operationMessage(opId)!
+      groups.store.update({
+        ...wakeMsg,
+        turns: wakeMsg.turns.map(({ frozenItems: _f, ...turn }) => ({
+          ...turn,
+          answer: 'c'.repeat(15_000)
+        }))
+      })
+    }
+    const pageText = 'b'.repeat(78_000)
+    for (let i = 0; i < 40; i += 1) {
+      groups.store.append({
+        id: `full-${i}`,
+        groupId: 'room-1',
+        author: { kind: 'owner' },
+        text: pageText,
+        createdAt: 700 + i,
+        turns: []
+      })
+    }
+    const fullSeq = groups.store.message('full-39')!.sequence
+    db.db
+      .prepare(
+        'UPDATE bot_group_posted_replies SET after_sequence = ? WHERE operation_id IN (?, ?, ?)'
+      )
+      .run(fullSeq, ...heavyWakes)
+    const trimmed = readBotGroup(groups, 'room-1')
+    expect(Buffer.byteLength(JSON.stringify(trimmed), 'utf8')).toBeLessThanOrEqual(3 * 1024 * 1024)
+    expect(trimmed.replies?.map((r) => r.turn.operationId)).toEqual(['op-det-2'])
   })
 })

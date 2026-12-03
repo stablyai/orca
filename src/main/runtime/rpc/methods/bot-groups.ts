@@ -1,3 +1,4 @@
+import type { z } from 'zod'
 import {
   BotGroupCreate,
   BotGroupRead,
@@ -10,6 +11,7 @@ import {
   BotGroupReorder
 } from '../../../../shared/bots/bot-group'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
+import { readBotGroup } from '../../../bots/bot-group-transcript-read'
 import { defineMethod, type RpcContext } from '../core'
 
 /** Rooms are run by their human owner, on the desktop or a paired device. */
@@ -32,6 +34,22 @@ function assertRemoteRosterCaller(
       `To add or remove bots from other computers, use ${context.runtime.readMachineName()}.`
     )
   }
+}
+
+export function handleBotGroupRead(
+  params: z.infer<typeof BotGroupRead>,
+  context: Pick<RpcContext, 'caller' | 'runtime'>
+) {
+  assertBotGroupOwner(context)
+  context.runtime.bots.assertEnabled()
+  return readBotGroup(
+    runtimeBotGroups(context.runtime),
+    params.groupId,
+    params.beforeSequence,
+    params.threadId,
+    params.replyRefresh,
+    { includeReplies: Boolean(params.includeReplies || params.replyRefresh) }
+  )
 }
 
 export const BOT_GROUP_METHODS = [
@@ -81,16 +99,7 @@ export const BOT_GROUP_METHODS = [
     name: 'bots.groups.read',
     permission: 'workspace',
     params: BotGroupRead,
-    handler: async (params, context) => {
-      assertBotGroupOwner(context)
-      context.runtime.bots.assertEnabled()
-      return runtimeBotGroups(context.runtime).read(
-        params.groupId,
-        params.beforeSequence,
-        params.threadId,
-        params.replyRefresh
-      )
-    }
+    handler: handleBotGroupRead
   }),
   defineMethod({
     name: 'bots.groups.send',

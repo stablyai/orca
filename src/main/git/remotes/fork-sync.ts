@@ -11,6 +11,7 @@ import {
 } from '../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
+import { fetchGitHubForkParent } from '../../github/client/fetch/repo-slug-upstream'
 
 export async function gitSyncForkDefaultBranch(
   worktreePath: string,
@@ -26,7 +27,17 @@ export async function gitSyncForkDefaultBranch(
           timeout: 60_000,
           signal
         }),
-      { expectedUpstream }
+      {
+        expectedUpstream,
+        resolveForkParent: () =>
+          fetchGitHubForkParent(worktreePath, null, {
+            localGitExecOptions: {
+              ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
+              ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
+            },
+            signal
+          })
+      }
     )
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))

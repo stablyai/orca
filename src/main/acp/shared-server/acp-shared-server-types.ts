@@ -67,7 +67,6 @@ export type AcpSharedServerHost = {
   retireForOrphan(): void
   drain(): void
   retireForUnprovenClose(): Promise<boolean>
-  drainForUnprovenClose(): Promise<boolean>
   waitForStop(): Promise<boolean>
   onLeaseDetached(lease: AcpSharedServerLease): void
   releaseLease(lease: AcpSharedServerLease): void
