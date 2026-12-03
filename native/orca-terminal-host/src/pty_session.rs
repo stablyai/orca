@@ -36,6 +36,8 @@ pub struct SpawnRequest {
     pub env: Option<Vec<(String, String)>>,
     pub cols: u16,
     pub rows: u16,
+    #[serde(default)]
+    pub active_process_limit: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -227,6 +229,7 @@ impl PtySession {
 
         #[cfg(unix)]
         let (master, pts_name, writer_file, reader_file, wakeup, child) = {
+            let _ = req.active_process_limit;
             let pty_system = native_pty_system();
             let pair = pty_system
                 .openpty(PtySize {
@@ -295,6 +298,7 @@ impl PtySession {
                 req.env.as_deref(),
                 cols,
                 rows,
+                req.active_process_limit,
             )?;
             (master, None::<String>, writer_file, reader_file, child, job)
         };

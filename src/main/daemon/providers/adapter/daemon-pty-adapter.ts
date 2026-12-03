@@ -12,7 +12,10 @@ import { emitPtyListeners, createPtyExitPayload } from './daemon-pty-listener-em
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import { logWslPaneDiagnostic } from '../wsl/daemon-wsl-diagnostic-log'
 import { classifyWslBridgeExit, WSL_DISTRO_LOSS_EXIT_CODE } from '../wsl/daemon-wsl-bridge-exit'
-import { isProvenProcessExit } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import {
+  HOST_LOST_EXIT_CAUSE,
+  isProvenProcessExit
+} from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { DaemonPtyPreservedHostLoss } from './daemon-pty-preserved-host-loss'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
 
@@ -244,9 +247,18 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
   }
 
   private finishExit(sessionId: string, exit: Omit<DaemonPtyRouterExitEvent, 'id'>): void {
-    this.clearExitedSessionState(sessionId, exit.code, exit.incarnationId)
+    const isHostLoss = exit.hostLost === true || exit.cause === HOST_LOST_EXIT_CAUSE
+    if (isHostLoss) {
+      this.hostLossSessionIds.add(sessionId)
+    }
+    this.clearExitedSessionState(
+      sessionId,
+      exit.code,
+      exit.incarnationId,
+      isHostLoss ? { closeHistory: false } : undefined
+    )
     emitPtyListeners(this.exitListeners, (listener) =>
-      listener(createPtyExitPayload(sessionId, exit))
+      listener(createPtyExitPayload(sessionId, isHostLoss ? { ...exit, hostLost: true } : exit))
     )
   }
 
@@ -280,18 +292,11 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
       this.finishExit(sessionId, exit)
       return
     }
-    const hostLoss = {
+    this.finishExit(sessionId, {
       code: WSL_DISTRO_LOSS_EXIT_CODE,
       incarnationId: exit.incarnationId,
-      hostLost: true as const
-    }
-    this.hostLossSessionIds.add(sessionId)
-    this.clearExitedSessionState(sessionId, hostLoss.code, hostLoss.incarnationId, {
-      closeHistory: false
+      hostLost: true
     })
-    emitPtyListeners(this.exitListeners, (listener) =>
-      listener(createPtyExitPayload(sessionId, hostLoss))
-    )
   }
 
   async getAutomaticWorkStatus(): Promise<AutomaticWorkStatus | null> {
