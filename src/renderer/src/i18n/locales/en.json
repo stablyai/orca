@@ -1,4 +1,28 @@
 {
+  "tasks": {
+    "wecom": {
+      "name": "WeCom smart sheet",
+      "connect": "Connect WeCom smart sheet",
+      "connecting": "Connecting…",
+      "url": "Smart sheet link",
+      "sheetTitle": "Sheet name",
+      "titleField": "Task title column",
+      "statusField": "Status column (optional)",
+      "assigneeField": "Assignee column (optional)",
+      "descriptionField": "Description column (optional)",
+      "setup": "Install @wecom/cli and authorize it in a terminal with wecom-cli auth init. Enter the exact sheet and column names below.",
+      "cancel": "Cancel",
+      "configure": "Configure",
+      "refresh": "Refresh",
+      "loading": "Loading tasks…",
+      "empty": "No tasks in this sheet.",
+      "loadMore": "Load more",
+      "openSheet": "Open smart sheet",
+      "createWorkspace": "Create workspace",
+      "desktopOnly": "WeCom smart sheets currently use the local desktop CLI. Open this task source in the desktop app.",
+      "settingsDescription": "Read tasks from a smart sheet using your authorized local WeCom CLI."
+    }
+  },
   "agentLaunch": {
     "connectSsh": "Connect to this workspace’s SSH host, then try again.",
     "sshUnavailable": "Terminal launch is unavailable on this SSH host. Open a terminal in the workspace and start the agent there.",

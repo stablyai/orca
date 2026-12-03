@@ -1,4 +1,28 @@
 {
+  "tasks": {
+    "wecom": {
+      "name": "企业微信智能表格",
+      "connect": "连接企业微信智能表格",
+      "connecting": "正在连接…",
+      "url": "智能表格链接",
+      "sheetTitle": "子表名称",
+      "titleField": "任务标题列",
+      "statusField": "状态列（可选）",
+      "assigneeField": "负责人列（可选）",
+      "descriptionField": "描述列（可选）",
+      "setup": "在终端安装 @wecom/cli，并运行 wecom-cli auth init 完成授权。请填写准确的子表名称和列名称。",
+      "cancel": "取消",
+      "configure": "配置",
+      "refresh": "刷新",
+      "loading": "正在加载任务…",
+      "empty": "此子表中没有任务。",
+      "loadMore": "加载更多",
+      "openSheet": "打开智能表格",
+      "createWorkspace": "创建工作区",
+      "desktopOnly": "企微智能表格目前通过本机 CLI 读取，请在桌面应用中打开此任务来源。",
+      "settingsDescription": "通过本机已授权的企微 CLI 读取智能表格中的任务。"
+    }
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",

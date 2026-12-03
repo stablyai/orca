@@ -8,11 +8,14 @@ export const PROVIDER_LABELS: Record<TaskProvider, string> = {
   github: 'GitHub',
   gitlab: 'GitLab',
   linear: 'Linear',
-  jira: 'Jira'
+  jira: 'Jira',
+  wecom: 'WeCom smart sheet'
 }
 
 export function providerEmptyLabel(t: Translate, provider: TaskProvider): string {
   switch (provider) {
+    case 'wecom':
+      return t('tasks.wecom.desktopOnly', 'Open WeCom smart sheets in the desktop app')
     case 'github':
       return t('tasks.taskViewOptions.noGitHubTasks', 'No GitHub tasks')
     case 'gitlab':

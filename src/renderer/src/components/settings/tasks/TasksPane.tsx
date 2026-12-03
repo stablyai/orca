@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Github, Gitlab } from 'lucide-react'
+import { Github, Gitlab, Table2 } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 import {
@@ -45,6 +45,18 @@ const PROVIDER_META: Record<
     Icon: (props: { className?: string }) => React.JSX.Element
   }
 > = {
+  wecom: {
+    get label() {
+      return translate('tasks.wecom.name', 'WeCom smart sheet')
+    },
+    get description() {
+      return translate(
+        'tasks.wecom.settingsDescription',
+        'Read tasks from a smart sheet using your authorized local WeCom CLI.'
+      )
+    },
+    Icon: ({ className }) => <Table2 className={className} />
+  },
   github: {
     get label() {
       return translate('auto.components.settings.TasksPane.e14063e727', 'GitHub')
@@ -201,7 +213,20 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
               defaultExpanded={autoExpandedProvider === provider}
               onToggleVisible={() => toggleProvider(provider)}
             >
-              {provider === 'linear' ? (
+              {provider === 'wecom' ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (!visible) {
+                      toggleProvider('wecom')
+                    }
+                    useAppStore.getState().openTaskPage({ taskSource: 'wecom' })
+                  }}
+                >
+                  {t('tasks.wecom.configure', 'Configure')}
+                </Button>
+              ) : provider === 'linear' ? (
                 <TaskSourceLinearSetup
                   connected={readiness.connected}
                   checking={readiness.checking}

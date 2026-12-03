@@ -40,6 +40,7 @@ import type { GithubWorkItemApi } from './api/github/github-work-item-api'
 import type { GitLabApi } from './api/gitlab/gitlab-api'
 import type { BitbucketApi, HostedReviewApi } from './api/hosted-review/hosted-review-api'
 import type { JiraApi } from './api/work-items/jira-api'
+import type { WecomApi } from '../shared/wecom/wecom-smartsheet'
 import type { LinearApi } from './api/work-items/linear-api'
 import type { MobileApi } from './api/mobile/mobile-api'
 import type { NativeChatApi } from './api/native-chat/native-chat-api'
@@ -126,6 +127,7 @@ export type PreloadApi = {
   bitbucket: BitbucketApi
   linear: LinearApi
   jira: JiraApi
+  wecom?: WecomApi
   starNag: StarNagApi
   agentHookConsent: AgentHookConsentApi
   telemetryTrack: TelemetryApi['telemetryTrack']

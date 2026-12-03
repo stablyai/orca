@@ -48,6 +48,8 @@ export function getAutomationSourceDisplay(
 
 function getProviderLabel(provider: TaskSourceContext['provider']): string {
   switch (provider) {
+    case 'wecom':
+      return 'WeCom'
     case 'github':
       return 'GitHub'
     case 'gitlab':
@@ -63,6 +65,8 @@ function getSourceIdentityLabel(sourceContext: TaskSourceContext): string | null
   const identity = sourceContext.providerIdentity
   if (identity) {
     switch (identity.provider) {
+      case 'wecom':
+        return identity.sheetTitle ?? identity.documentId ?? null
       case 'github':
         return `${identity.owner}/${identity.repo}`
       case 'gitlab':

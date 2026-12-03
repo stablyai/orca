@@ -5095,6 +5095,9 @@
     "groupCreateUnconfirmed": "The computer didn’t say which workspace it made. Check your workspaces before creating another."
   },
   "tasks": {
+    "wecom": {
+      "desktopOnly": "Open WeCom smart sheets in the desktop app"
+    },
     "legacySurface": {
       "sourceFallback": "Preferred issue source upstream is unavailable for {{repo}}. Using origin.",
       "loadIssuesFailed": "Couldn't load issues from {{source}}.",

@@ -148,6 +148,10 @@ const api = {
   bitbucket: bitbucketApi,
   linear: linearApi,
   jira: jiraApi,
+  wecom: {
+    status: () => ipcRenderer.invoke('wecom:status'),
+    listTasks: (args) => ipcRenderer.invoke('wecom:listTasks', args)
+  },
   starNag: starNagApi,
   agentHookConsent: agentHookConsentApi,
   telemetryTrack: telemetryTrackApi,

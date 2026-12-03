@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkillNames
@@ -16,11 +16,45 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { TaskProviderReadiness } from './task-source-setup-state'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 export function useTaskSourceProviderReadiness(
   visibleProviders: readonly TaskProvider[]
 ): Record<TaskProvider, TaskProviderReadiness> {
   const settings = useAppStore((s) => s.settings)
+  const [wecomAuthorized, setWecomAuthorized] = useState(false)
+  const [wecomChecking, setWecomChecking] = useState(true)
+  const wecomConfig = settings?.wecomSmartsheet
+  useEffect(() => {
+    if (isWebClientLocation() || !window.api.wecom) {
+      setWecomChecking(false)
+      return
+    }
+    let cancelled = false
+    setWecomChecking(true)
+    void window.api.wecom
+      .status()
+      .then(
+        (status) => {
+          if (!cancelled) {
+            setWecomAuthorized(status.authorized)
+          }
+        },
+        () => {
+          if (!cancelled) {
+            setWecomAuthorized(false)
+          }
+        }
+      )
+      .finally(() => {
+        if (!cancelled) {
+          setWecomChecking(false)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [wecomConfig])
   const preflightStatus = useAppStore((s) => s.preflightStatus)
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
@@ -98,6 +132,11 @@ export function useTaskSourceProviderReadiness(
         connected: jiraConnected,
         checking: jiraChecking,
         visible: visible.has('jira')
+      },
+      wecom: {
+        connected: wecomAuthorized && Boolean(wecomConfig),
+        checking: wecomChecking,
+        visible: visible.has('wecom')
       }
     }
   }, [
@@ -113,6 +152,9 @@ export function useTaskSourceProviderReadiness(
     linearSkillUnverifiable,
     reviewChecking,
     reviewUnavailable,
-    visibleProvidersKey
+    visibleProvidersKey,
+    wecomAuthorized,
+    wecomChecking,
+    wecomConfig
   ])
 }

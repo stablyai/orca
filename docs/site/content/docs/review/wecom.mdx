@@ -1,0 +1,37 @@
+---
+title: WeCom smart sheet tasks
+description: Show records from an enterprise WeChat smart sheet in the desktop Tasks panel.
+---
+
+## Connect a smart sheet
+
+1. Install the WeCom CLI on the machine running the Orca desktop app: `npm install -g @wecom/cli`.
+2. Run `wecom-cli auth init` in a terminal and complete WeCom authorization.
+3. In Orca, enable **WeCom smart sheet** in **Settings → Tasks** if it is hidden.
+4. Open **Tasks → WeCom smart sheet**.
+5. Enter the smart sheet link, the exact child sheet name, and the column to use as task titles.
+6. Optionally map status, assignee, and description columns. Leave unused mappings empty.
+7. Click **Connect WeCom smart sheet**. Orca reads the first page before saving the configuration.
+
+Orca saves the sheet configuration in its profile. Authorization remains with the WeCom CLI;
+Orca does not ask for or store an enterprise application secret.
+
+## Browse tasks
+
+Each record appears as a task row with its title and the mapped status and assignee.
+Use **Refresh** to reload or **Load more** to fetch the next page. Click a row to inspect
+its mapped fields. **Open smart sheet** opens the source document.
+
+**Create workspace** opens the regular workspace composer with the task title as its name
+and the fetched task fields and source link as its note. Select a project and agent there.
+The note is a snapshot; it is not a persistent issue association.
+
+## Scope
+
+This source reads records; it does not change sheet data or automatically write back agent progress.
+Only mapped columns are fetched, with 100 records per page. Access follows the CLI's authorized
+account and the permissions of the target smart sheet.
+
+The reader runs on the local desktop even when other task sources use a remote host.
+Web and mobile clients do not yet expose WeCom task reads through runtime RPC.
+This source does not support ordinary online spreadsheets with `/sheet/` links.

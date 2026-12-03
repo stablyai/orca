@@ -8,6 +8,7 @@
     "commit-push",
     "github",
     "linear",
-    "jira"
+    "jira",
+    "wecom"
   ]
 }

@@ -229,6 +229,8 @@ function getProviderIdentityLabel(
     return null
   }
   switch (identity.provider) {
+    case 'wecom':
+      return identity.sheetTitle ?? identity.documentId ?? null
     case 'github':
       return `${identity.owner}/${identity.repo}`
     case 'gitlab':

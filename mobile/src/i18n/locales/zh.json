@@ -4934,6 +4934,9 @@
     }
   },
   "tasks": {
+    "wecom": {
+      "desktopOnly": "请在桌面应用中打开企业微信智能表格"
+    },
     "composerSource": {
       "baseFailed": "无法解析基础分支",
       "forkPushWarning": "此 PR 未开启“允许维护者编辑”；向 fork 仓库推送可能会被 GitHub 拒绝"
