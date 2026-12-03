@@ -103,10 +103,13 @@ export function createClaudeCodeProcessSpawn(
         args,
         ...(options.cwd === undefined ? {} : { cwd: options.cwd })
       }
+      const useRelay = relayChatKey !== undefined && providerRelayRouteInstalled()
       const inheritedEnv = withOrcaClaudeChatEntrypoint(
         definedEnv(options.env),
         platform,
-        verifiedDrain
+        !useRelay && options.command === launch?.pathToClaudeCodeExecutable
+          ? verifiedDrain
+          : undefined
       )
       // SDK abort would kill the child outside Orca's ladder, losing observed exit proof.
       const direct = (): ManagedProviderProcess =>
@@ -118,7 +121,7 @@ export function createClaudeCodeProcessSpawn(
           policy: (supervised) => claudeChildClosePolicy(supervised, platform),
           acceptClose: claudeChildCloseProven
         })
-      if (relayChatKey === undefined || !providerRelayRouteInstalled()) {
+      if (!useRelay) {
         managed = direct()
         if (onStdout) {
           observeStdoutWithReader(managed.child.stdout, onStdout)

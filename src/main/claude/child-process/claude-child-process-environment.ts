@@ -1,3 +1,5 @@
+import { installedManagedAgentCommand } from '../../managed-agent-cli/managed-agent-cli-registry'
+import { providerRelayRouteInstalled } from '../../provider-relay/app-provider-relays'
 import { verifiedClaudeHookDrain } from '../hooks/posix-hook-drain'
 import { withoutInheritedClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import { withoutRejectedClaudeApiKey } from '../configuration/claude-rejected-api-key'
@@ -85,16 +87,30 @@ export function buildClaudeChildProcessEnv(
   return configured
 }
 
-export async function prepareClaudeChatEnv(launch: {
-  env?: Record<string, string>
-  envToDelete?: readonly string[]
-  cwd: string
-}): Promise<{ env: Record<string, string>; verifiedDrain: string | undefined }> {
+export async function prepareClaudeChatEnv(
+  launch: {
+    pathToClaudeCodeExecutable: string
+    stockClaudeCommand?: boolean
+    prefixArgs?: readonly string[]
+    relayChatKey?: string
+    env?: Record<string, string>
+    envToDelete?: readonly string[]
+    cwd: string
+  },
+  directSdkSpawn: boolean
+): Promise<{ env: Record<string, string>; verifiedDrain: string | undefined }> {
   const env = await withoutRejectedClaudeApiKey(
     buildClaudeChildProcessEnv(launch.env, {
       inheritedEnv: withoutInheritedClaudeConfigDir(process.env),
       envToDelete: launch.envToDelete
     })
   )
-  return { env, verifiedDrain: await verifiedClaudeHookDrain(env, launch.cwd) }
+  // A user-installed CLI (including a PATH shim) or a runner can enter a different mount namespace.
+  const local =
+    directSdkSpawn &&
+    launch.stockClaudeCommand &&
+    !launch.prefixArgs?.length &&
+    (launch.relayChatKey === undefined || !providerRelayRouteInstalled()) &&
+    launch.pathToClaudeCodeExecutable === installedManagedAgentCommand('claude')
+  return { env, verifiedDrain: local ? await verifiedClaudeHookDrain(env, launch.cwd) : undefined }
 }

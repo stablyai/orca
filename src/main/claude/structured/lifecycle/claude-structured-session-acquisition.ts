@@ -7,10 +7,12 @@ import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
-import { claudeConfigDirEnvPatch } from '../launch/claude-config-dir-pin'
 import { claudeProcessIdentity } from './claude-structured-owner-identity'
 import { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
-import { adoptClaudeStructuredSpawnOptions } from '../launch/claude-structured-spawn-options'
+import {
+  adoptClaudeStructuredSpawnOptions,
+  claudeStreamLaunch
+} from '../launch/claude-structured-spawn-options'
 import { observeClaudeFrameModels } from '../turns/claude-structured-execution-observations'
 import { observeClaudeFastModeFacts } from '../launch/claude-structured-session-options'
 import { reportClaudeOptions } from '../startup/claude-structured-session-publication'
@@ -190,18 +192,7 @@ export async function acquireClaudeSession({
     const openChat = claudeChatConnectionOpener(sessionId, deps.openConnection, launch)
     const connection = await withAgentSessionCreatePhase('spawn', input.recordPhase, () =>
       openChat(
-        {
-          pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
-          prefixArgs: launch.prefixArgs,
-          options: launch.options,
-          cwd: launch.cwd,
-          env: {
-            ...launch.env,
-            // The saved account directory must override a conflicting environment overlay.
-            ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
-          },
-          ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
-        },
+        claudeStreamLaunch(launch, !deps.openConnection || deps.usesStockClaudeConnection === true),
         {
           onMessage,
           ...permissions.handlers,

@@ -43,6 +43,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export type ClaudeStreamJsonLaunch = {
   /** Orca's resolved user CLI; the SDK falls back to a bundled binary that is not installed. */
   pathToClaudeCodeExecutable: string
+  stockClaudeCommand?: boolean
   prefixArgs?: readonly string[]
   options: ClaudeStructuredSdkOptions
   cwd: string
@@ -105,7 +106,8 @@ export async function openClaudeStreamJsonConnection(
 ): Promise<ClaudeStreamJsonConnection> {
   const { query } = await loadClaudeAgentSdk()
   const startup = claudeStartupAnswerObservation(handlers.onStdout)
-  const { env, verifiedDrain } = await prepareClaudeChatEnv(launch)
+  const directSdkSpawn = spawnImpl === spawnProcess && queryImpl === undefined
+  const { env, verifiedDrain } = await prepareClaudeChatEnv(launch, directSdkSpawn)
   const spawner = createClaudeCodeProcessSpawn(
     spawnImpl,
     process.platform,
@@ -119,7 +121,7 @@ export async function openClaudeStreamJsonConnection(
     options: {
       ...launch.options,
       cwd: launch.cwd,
-      env: withOrcaClaudeChatEntrypoint(env, process.platform, verifiedDrain),
+      env: withOrcaClaudeChatEntrypoint(env, process.platform),
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
       spawnClaudeCodeProcess: spawner.spawn,
       ...(handlers.canUseTool ? { canUseTool: handlers.canUseTool } : {}),

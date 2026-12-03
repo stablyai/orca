@@ -1,3 +1,6 @@
+import { CLAUDE_HOOK_HOST_ENV } from '../../../../shared/agent-launch/startup/claude-chat-entrypoint'
+import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
+import type { ClaudeStreamJsonLaunch } from '../../claude-stream-json-connection'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import type {
   ClaudeStructuredLaunch,
@@ -126,5 +129,35 @@ export function adoptClaudeStructuredSpawnOptions(
   const model = spawn.options.get('model')
   if (model !== undefined) {
     session.translator?.modelWritten(model)
+  }
+}
+
+export function claudeStreamLaunch(
+  launch: Pick<
+    ClaudeStructuredLaunch,
+    | 'pathToClaudeCodeExecutable'
+    | 'configuredProgram'
+    | 'prefixArgs'
+    | 'options'
+    | 'cwd'
+    | 'env'
+    | 'envToDelete'
+    | 'claudeConfigDir'
+  >,
+  stockConnection: boolean
+): ClaudeStreamJsonLaunch {
+  return {
+    stockClaudeCommand: stockConnection && launch.configuredProgram === undefined,
+    pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
+    prefixArgs: launch.prefixArgs,
+    options: launch.options,
+    cwd: launch.cwd,
+    env: {
+      ...launch.env,
+      [CLAUDE_HOOK_HOST_ENV]: '',
+      // The saved account directory must override a conflicting environment overlay.
+      ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
+    },
+    ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
   }
 }

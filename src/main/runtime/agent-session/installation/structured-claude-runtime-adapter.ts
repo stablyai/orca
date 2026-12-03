@@ -153,13 +153,14 @@ export function createStructuredClaudeRuntimeAdapter(
 /** Watch flag-refusal exits so the next start omits the unsupported flag. */
 export function openClaudeConnectionOf(
   deps: Pick<StructuredClaudeRuntimeAdapterDeps, 'openClaudeConnection' | 'claudeCliFlags'>
-): Pick<ClaudeStructuredSessionAdapterDeps, 'openConnection'> {
+): Pick<ClaudeStructuredSessionAdapterDeps, 'openConnection' | 'usesStockClaudeConnection'> {
   const support = deps.claudeCliFlags
   if (!support) {
     return deps.openClaudeConnection ? { openConnection: deps.openClaudeConnection } : {}
   }
   const open = deps.openClaudeConnection ?? openClaudeStreamJsonConnection
   return {
+    usesStockClaudeConnection: open === openClaudeStreamJsonConnection,
     openConnection: (launch, handlers = {}, ...rest) =>
       open(
         launch,
