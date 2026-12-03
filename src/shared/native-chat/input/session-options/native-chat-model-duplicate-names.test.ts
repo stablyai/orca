@@ -22,6 +22,19 @@ describe('nativeChatModelDuplicateNameDetails', () => {
     ])
   })
 
+  it('uses the model id when same-name rows share a description', () => {
+    const shared = [
+      { value: 'or/deepseek-r1', label: 'DeepSeek R1', description: 'OpenRouter' },
+      { value: 'or/deepseek-r1:free', label: 'DeepSeek R1', description: 'OpenRouter' },
+      { value: 'ds/deepseek-r1', label: 'DeepSeek R1', description: 'DeepSeek' }
+    ]
+    expect([...nativeChatModelDuplicateNameDetails(shared, (choice) => choice.label)]).toEqual([
+      ['or/deepseek-r1', 'or/deepseek-r1'],
+      ['or/deepseek-r1:free', 'or/deepseek-r1:free'],
+      ['ds/deepseek-r1', 'DeepSeek']
+    ])
+  })
+
   it('makes a search match the provider only where the row shows it', () => {
     const details = nativeChatModelDuplicateNameDetails(choices, (choice) => choice.label)
     const index = nativeChatModelSearchIndex(choices, (choice) => [
