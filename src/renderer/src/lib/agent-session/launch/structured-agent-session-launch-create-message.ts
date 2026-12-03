@@ -72,7 +72,7 @@ export function prepareStructuredLaunchCreateMessage(
   }
   const { options: requested, selection } = structuredLaunchCreateOptions(state)
   const options =
-    requested && state.selection.explicit && !optionsMode
+    requested && state.selection.explicit && !optionsMode && !intent.botLaunchDefaults
       ? structuredLaunchCompatibleOptions(intent.agent, requested)
       : requested
   const params = {
@@ -142,6 +142,12 @@ function structuredLaunchCreateOptions(state: StructuredLaunchState): {
         ? { selection: structuredAgentSessionMessageSelection(view) }
         : {})
     }
+  }
+  if (intent.botLaunchDefaults) {
+    // The host reads the current Bot launch at admission. A drawn default is not a picker action.
+    const options = { ...requested, ...overlay }
+    holdStructuredLaunchCreatePicks(state)
+    return Object.keys(options).length ? { options } : {}
   }
   // Create has always carried options, so any host takes what the chat shows.
   const view = structuredAgentSessionOptionView(

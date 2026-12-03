@@ -1,6 +1,7 @@
 import { refuseAgentTabLaunch, refuseUnavailableAgentTabLaunch } from './launch-agent-tab-refusal'
 import {
   launchNewTabPromptThroughHost,
+  launchWindowsCodexTerminalThroughHost,
   newTabPromptLaunchesThroughHost
 } from '@/lib/agent-session/launch/new-tab/launch-agent-new-tab-host-route'
 import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
@@ -208,6 +209,16 @@ function openAgentInNewTab(
       pasteDraftAfterLaunch: false,
       ...(hasPrompt ? { promptDeliveryResult: webHostDelivery } : {})
     }
+  }
+
+  const windowsCodex = launchWindowsCodexTerminalThroughHost(
+    args,
+    resolvedLaunchPlatform,
+    isRemote,
+    hasPrompt
+  )
+  if (windowsCodex !== undefined) {
+    return windowsCodex
   }
 
   const { startupPlan, pasteDraftAfterLaunch, submitPastedPrompt } = buildStartup()

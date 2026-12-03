@@ -1,3 +1,7 @@
+import {
+  sessionCallerOf,
+  type OrchestrationEntryCaller
+} from '../../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Use the shared executor for new workers; structured worktrees omit startup agent, then resolve host support before chat creation.
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
@@ -64,6 +68,7 @@ type WorkerAgentPlacementArgs = {
   /** Decided before the dispatch record; for an existing worktree, already settled on its host. */
   mode: WorkerStartModeReceipt
   parentPermission: CoordinatorChatPermission | undefined
+  callerSession?: OrchestrationEntryCaller
   agent: TuiAgent | undefined
   launch: {
     preferences: AgentLaunchPreferences | undefined
@@ -265,6 +270,7 @@ function workerSurfaceFactory(
         agent,
         dispatchId: args.dispatchId,
         parentPermission: args.parentPermission,
+        launchOwnerWorkspaceId: sessionCallerOf(args.callerSession)?.workspaceId,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         effects: args.effects
       })

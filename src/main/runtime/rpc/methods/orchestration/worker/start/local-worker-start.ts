@@ -194,6 +194,7 @@ export async function startLocalWorker(args: {
       resolvedWorktree,
       mode,
       parentPermission: args.parentPermission,
+      callerSession,
       agent,
       launch,
       effects,

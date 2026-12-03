@@ -1,3 +1,4 @@
+import type { LaunchAgentInNewTabArgs } from './launch-agent-in-new-tab-args'
 import {
   launchAgentThroughHost,
   type HostAgentLaunchArgs
@@ -47,4 +48,40 @@ export function launchNewTabPromptThroughHost(
     launched ? pasted : { delivered: false, failureNotified: true }
   )
   return { tabId, promptDeliveryResult }
+}
+
+/** Resolve a fresh local Windows Codex launch on the host before composing its command. */
+export function launchWindowsCodexTerminalThroughHost(
+  args: LaunchAgentInNewTabArgs,
+  platform: NodeJS.Platform,
+  isRemote: boolean,
+  hasPrompt: boolean
+) {
+  if (
+    args.agent !== 'codex' ||
+    platform !== 'win32' ||
+    isRemote ||
+    hasPrompt ||
+    args.sessionOptionsYieldToAgentArgs
+  ) {
+    return undefined
+  }
+  if (args.beforeSurfaceOpen?.({ kind: 'local-terminal' }) === false) {
+    return null
+  }
+  const { tabId } = launchAgentThroughHost({
+    agent: args.agent,
+    worktreeId: args.worktreeId,
+    groupId: args.groupId,
+    prompt: '',
+    agentArgs: args.agentArgs,
+    sessionOptions: args.sessionOptions,
+    ...(args.initialCwd?.trim() ? { cwd: args.initialCwd } : {}),
+    trustWorktreeId: args.trustWorktreeId,
+    launchSource: args.launchSource ?? 'tab_bar_quick_launch',
+    quickCommandLabel: args.quickCommandLabel,
+    pendingActivationSpawn: args.pendingActivationSpawn,
+    activate: args.activate
+  })
+  return { surface: { kind: 'local-terminal' as const, tabId }, pasteDraftAfterLaunch: false }
 }

@@ -107,6 +107,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   agent: TuiAgent
   dispatchId: string
   parentPermission: CoordinatorChatPermission | undefined
+  launchOwnerWorkspaceId?: string
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
   launchPreferences?: AgentLaunchPreferences
   effects: WorkerEffect[]
@@ -140,7 +141,9 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     worktreeId: args.worktreeId,
     agent: args.agent,
     dispatchId: args.dispatchId,
-    ...(options ? { options } : {})
+    ...(options ? { options } : {}),
+    explicitLaunchOptions: requested,
+    launchOwnerWorkspaceId: args.launchOwnerWorkspaceId
   })
   args.effects.push({
     kind: 'terminal',

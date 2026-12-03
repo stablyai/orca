@@ -134,7 +134,10 @@ function withAgentSetup(
 ): AutomationBotTarget {
   const next = { ...target }
   if (edit) {
-    const base = target.agentSetup ?? (bot ? { agent: bot.agent, launch: bot.launch } : null)
+    // A new Codex override stores only what the caller selected. Subsequent runs read the Bot anew.
+    const base =
+      target.agentSetup ??
+      (bot ? { agent: bot.agent, ...(bot.agent === 'codex' ? {} : { launch: bot.launch }) } : null)
     if (!base) {
       throw new RuntimeClientError('invalid_argument', 'The bot this automation runs as is gone.')
     }
