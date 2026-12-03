@@ -43,6 +43,7 @@ import { applyCommandToSession } from '../../../persistence/terminal-topology/pa
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import { MainOwnedSessionRows } from './main-owned-session-rows'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
+import type { WorkspaceViewReport } from '../../view-facts/workspace-view-reports'
 import { mainLeavesBindingPty } from './pty-pane-query'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
 import { WorkspaceLayoutStream, type WorkspaceLayoutReads } from './workspace-layout-stream'
@@ -128,7 +129,9 @@ function seedLargeSession(count: number): WorkspaceSessionState {
 
 function makeRowsHost(
   held: Map<string, RuntimeMobileSessionTabsSnapshot>,
-  reads: () => WorkspaceLayoutReads
+  reads: () => WorkspaceLayoutReads,
+  views: ReadonlyMap<string, WorkspaceViewReport>,
+  instanceIds: ReadonlyMap<string, string>
 ): MainTerminalSurfacesHost {
   return {
     store: () => null,
@@ -144,9 +147,9 @@ function makeRowsHost(
       held.set(worktreeId, next)
     },
     fenceRows: (rows) => rows,
-    viewOf: () => null,
+    viewOf: (worktreeId) => views.get(worktreeId) ?? null,
     publicationEpoch: (prev) => prev ?? 'epoch-1',
-    worktreeInstanceId: () => undefined,
+    worktreeInstanceId: (worktreeId) => instanceIds.get(worktreeId),
     keepsRuntimePage: () => false,
     runtimePageIds: () => new Set(),
     livePage: () => ({ certificateFailure: null })
@@ -235,7 +238,9 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
     index.start()
 
     const heldRows = new Map<string, RuntimeMobileSessionTabsSnapshot>()
-    const rowsHost = makeRowsHost(heldRows, () => stream)
+    const views = new Map<string, WorkspaceViewReport>()
+    const instanceIds = new Map<string, string>()
+    const rowsHost = makeRowsHost(heldRows, () => stream, views, instanceIds)
     const ownedRows = new MainOwnedSessionRows(index, rowsHost)
     ownedRows.refresh()
 
@@ -354,7 +359,7 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       const freshHeld = new Map<string, RuntimeMobileSessionTabsSnapshot>()
       const freshRows = new MainOwnedSessionRows(
         freshIndex,
-        makeRowsHost(freshHeld, () => freshReads)
+        makeRowsHost(freshHeld, () => freshReads, views, instanceIds)
       )
       freshRows.refresh()
       for (const wsKey of new Set([...heldRows.keys(), ...freshHeld.keys()])) {
@@ -455,6 +460,22 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       `tab-150-a:${leaf(150 * 4 + 1)}`
     )
     await commitAndVerifyAllCaches('bind-pane-150', bound150.session, bound150.workspaces)
+
+    // 3b. External host inputs (view report, held snapshot rewrite, instanceId) change on untouched
+    // workspaces before an incremental layout write on another workspace.
+    views.set(key(30), {
+      view: {
+        activeGroupId: 'grp-30-1',
+        activeTabByGroup: { 'grp-30-1': 'tab-30-b' }
+      },
+      fromWindow: true
+    })
+    const prevHeld40 = heldRows.get(key(40))!
+    heldRows.set(key(40), {
+      ...prevHeld40,
+      tabs: prevHeld40.tabs.map((tab) => ({ ...tab, title: 'External Stale Title' }))
+    })
+    instanceIds.set(key(50), 'inst-50-v2')
 
     // 4. Rename tab and rename pane
     await runCommand('rename-tab', {
