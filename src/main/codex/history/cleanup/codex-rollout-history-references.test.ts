@@ -116,6 +116,8 @@ function createInProcessReferencesWorker(data: CodexRolloutReferencesWorkerData)
       case 'save':
         await refs.save()
         return undefined
+      default:
+        throw new Error(`Unexpected request for the fork-index fixture: ${request.op}`)
     }
   }
 

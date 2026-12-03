@@ -88,6 +88,9 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
     )
   }
 
+  findDeletedChatProviderHistory = (sessionId: string): DeletedChat | undefined =>
+    this.deletedChats.providerHistoryForSession(sessionId)
+
   /** Deletes every session of a chat for good with their tabs and its tombstone, in one commit, or
    *  none: each must be at rest. The caller holds every session's conversation lane; each journal
    *  lane is held here after any conversion. */
@@ -109,7 +112,7 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
     })
     if (forgotten) {
       this.deletedChats.add({
-        chatId: forget.chatId,
+        ...forget,
         sessionIds: [...forget.sessionIds],
         conversations: [...forget.conversations]
       })

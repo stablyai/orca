@@ -63,6 +63,7 @@ export type NativeChatSurfaceArgs = {
   /** Runs a split or equalize shortcut; false leaves the key to the rest of the app. */
   onSplit?: (shortcut: NativeChatPaneShortcut) => boolean
   onPointerDownCapture?: (event: ReactPointerEvent<HTMLDivElement>) => void
+  onKeyDownCapture?: (event: ReactKeyboardEvent<HTMLDivElement>) => boolean
   /** Bubbling keys the screen handles after its children, e.g. Esc leaving a subagent view. */
   onKeyDown?: (event: ReactKeyboardEvent<HTMLDivElement>) => void
   /** What the composer's `/resume` opens; a conversation's own history by default. */
@@ -87,6 +88,7 @@ export function useNativeChatSurface({
   onSplit,
   onPointerDownCapture: screenPointerDownCapture,
   onKeyDown,
+  onKeyDownCapture,
   sessionHistory = 'conversation'
 }: NativeChatSurfaceArgs) {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -144,6 +146,9 @@ export function useNativeChatSurface({
       rootInput.onPointerDownCapture(event)
     },
     onKeyDownCapture: (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (onKeyDownCapture?.(event)) {
+        return
+      }
       find.onKeyDownCapture(event)
       onSplitKey(event)
       rootInput.onKeyDownCapture(event)

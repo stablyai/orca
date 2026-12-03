@@ -1,19 +1,29 @@
 // The user's Delete chat: stop the chat, then one locked store commit forgets every session of its
 // /clear lineage and writes its tombstone. From then on nothing opens, sends to, lists or adopts it;
-// its journal rows page out in the background. Workers it started, memory, items, connector threads
-// and the agent's own transcript stay.
+// its journal rows page out in the background. An opted-in provider history action uses the tombstone.
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import type { OrcaChatDeleteResult } from '../../../shared/agent-session/chat-deletion/orca-chat-delete'
+import type {
+  OrcaChatDeleteOptions,
+  OrcaChatDeleteResult,
+  ProviderHistoryAction,
+  ProviderHistoryChange
+} from '../../../shared/agent-session/chat-deletion/orca-chat-delete'
+import {
+  applyDeletedChatProviderHistory,
+  availableHistoryActions,
+  chatConversations,
+  eligibleHistoryActions,
+  historyIsExclusive
+} from './chat-provider-history'
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { dropUnreadBotRequests } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
-import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { botOfSession } from '../../bots/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { DeletedChatConversation } from './deleted-chats'
+import type { DeletedChat } from './deleted-chats'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -52,17 +62,35 @@ function chatLineage(
   }
 }
 
-/** Every provider conversation the chat's records name, as Session History rows them. */
-function chatConversations(records: readonly AgentSessionRecord[]): DeletedChatConversation[] {
-  const conversations = new Map<string, DeletedChatConversation>()
-  for (const { provider, providerHandleChain } of records) {
-    const history = structuredAgentRuntimeMetadata(provider)?.sessionHistory
-    for (const link of providerHandleChain) {
-      const providerSessionId = history ? history.rowSessionId(link) : link.handle.nativeId
-      conversations.set(`${provider}\0${providerSessionId}`, { provider, providerSessionId })
-    }
+export async function readOrcaChatDeleteOptions(
+  runtime: OrcaRuntimeService,
+  sessionId: string
+): Promise<OrcaChatDeleteOptions> {
+  await runtime.ensureStructuredAgentSessionHost()
+  const host = getStructuredAgentSessionHost()
+  const chat = host && chatLineage(host, sessionId)
+  if (!host || !chat || host.deps.store.readOnly) {
+    return { actions: [] }
   }
-  return [...conversations.values()]
+  const conversations = chatConversations(chat.records)
+  const sessionIds = chat.records.map((record) => record.sessionId)
+  return {
+    actions: historyIsExclusive(host.deps.store.listRecords(), sessionIds, conversations)
+      ? await availableHistoryActions(runtime, chat.records, conversations)
+      : []
+  }
+}
+
+async function finishProviderHistory(
+  runtime: OrcaRuntimeService,
+  host: ChatHost,
+  chat: DeletedChat,
+  action: ProviderHistoryChange
+): Promise<OrcaChatDeleteResult> {
+  const complete = await applyDeletedChatProviderHistory(runtime, chat, action, () =>
+    historyIsExclusive(host.deps.store.listRecords(), chat.sessionIds, chat.conversations)
+  )
+  return { outcome: 'deleted', providerHistory: complete ? 'complete' : 'pending' }
 }
 
 /** A worker chat an orchestration still waits on settles through its record. */
@@ -79,13 +107,14 @@ function inLanes<T>(
   return first === undefined ? work() : host.serialize(first, () => inLanes(host, rest, work))
 }
 
-type Commit = 'forgotten' | 'reopened' | 'refused' | 'worker'
+type Commit = 'forgotten' | 'reopened' | 'refused' | 'worker' | 'provider-history-unavailable'
 
 /** Inside every lane nothing can load the chat or start a turn: forget the lineage in one commit. */
 function commitChatDeletion(
   host: ChatHost,
   chatId: string,
-  records: readonly AgentSessionRecord[]
+  records: readonly AgentSessionRecord[],
+  providerAction: ProviderHistoryAction
 ): Promise<Commit> {
   const sessionIds = records.map((record) => record.sessionId)
   return inLanes(host, sessionIds, async (): Promise<Commit> => {
@@ -97,8 +126,21 @@ function commitChatDeletion(
     if (ownsOpenDispatch(host, current)) {
       return 'worker'
     }
+    const conversations = chatConversations(current)
+    if (
+      providerAction !== 'keep' &&
+      (!eligibleHistoryActions(current, conversations).includes(providerAction) ||
+        !historyIsExclusive(host.deps.store.listRecords(), sessionIds, conversations))
+    ) {
+      return 'provider-history-unavailable'
+    }
     const forgotten = await host.deps.store
-      .forgetChat({ chatId, sessionIds, conversations: chatConversations(current) })
+      .forgetChat({
+        chatId,
+        sessionIds,
+        conversations,
+        ...(providerAction === 'keep' ? {} : { providerAction })
+      })
       .catch((error: unknown) => {
         console.warn('[chat-delete] the chat store refused the delete', error)
         return false
@@ -195,7 +237,8 @@ async function stopChat(
 /** Deletes the chat `sessionId` belongs to, stopping it first when it runs. */
 export async function deleteOrcaChat(
   runtime: OrcaRuntimeService,
-  sessionId: string
+  sessionId: string,
+  providerAction: ProviderHistoryAction = 'keep'
 ): Promise<OrcaChatDeleteResult> {
   await runtime.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
@@ -204,6 +247,12 @@ export async function deleteOrcaChat(
   }
   const chat = chatLineage(host, sessionId)
   if (!chat) {
+    if (providerAction !== 'keep') {
+      const deleted = host.deps.store.findDeletedChatProviderHistory(sessionId)
+      return deleted?.providerAction === providerAction
+        ? finishProviderHistory(runtime, host, deleted, providerAction)
+        : { outcome: 'refused', reason: 'provider-history-unavailable' }
+    }
     return { outcome: 'refused', reason: 'not-found' }
   }
   // A group room routes its messages to each member's session, so a member's chat isn't one to delete.
@@ -219,15 +268,36 @@ export async function deleteOrcaChat(
   if (ownsOpenDispatch(host, chat.records)) {
     return { outcome: 'refused', reason: 'workers' }
   }
+  if (providerAction !== 'keep') {
+    const conversations = chatConversations(chat.records)
+    if (
+      !historyIsExclusive(
+        host.deps.store.listRecords(),
+        chat.records.map((record) => record.sessionId),
+        conversations
+      ) ||
+      !(await availableHistoryActions(runtime, chat.records, conversations)).includes(
+        providerAction
+      )
+    ) {
+      return { outcome: 'refused', reason: 'provider-history-unavailable' }
+    }
+  }
   let committed: Commit = 'reopened'
   for (let attempt = 0; attempt < STOP_ATTEMPTS && committed === 'reopened'; attempt++) {
     if (!(await stopChat(runtime, host, chat.records))) {
       return { outcome: 'refused', reason: 'unavailable' }
     }
-    committed = await commitChatDeletion(host, chat.root, chat.records)
+    committed = await commitChatDeletion(host, chat.root, chat.records, providerAction)
   }
   if (committed !== 'forgotten') {
-    return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
+    const reason =
+      committed === 'provider-history-unavailable'
+        ? committed
+        : committed === 'worker'
+          ? 'workers'
+          : 'unavailable'
+    return { outcome: 'refused', reason }
   }
   // What it asked agents on paired computers is withdrawn: no one is left to read the answers.
   withdrawClientAsksOf(
@@ -245,6 +315,12 @@ export async function deleteOrcaChat(
       // Mail it never read goes unanswered, and its senders hear so.
       await dropUnreadBotRequests(runtime, bot.id, 'chat-deleted', record.sessionId)
     }
+  }
+  if (providerAction !== 'keep') {
+    const deleted = host.deps.store.findDeletedChatProviderHistory(sessionId)
+    return deleted
+      ? finishProviderHistory(runtime, host, deleted, providerAction)
+      : { outcome: 'deleted', providerHistory: 'pending' }
   }
   return { outcome: 'deleted' }
 }
