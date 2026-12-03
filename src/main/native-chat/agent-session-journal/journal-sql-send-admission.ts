@@ -177,6 +177,10 @@ export function applyJournalSqlSendAdmission(
       queue = next.card !== null
     }
   }
+  // A message for another agent waits as a card, whose dispatch switches agents right before it.
+  if (input.targetSelection) {
+    queue = true
+  }
   if (
     operation.continuationOfTurnItemId !== undefined &&
     (queue ||

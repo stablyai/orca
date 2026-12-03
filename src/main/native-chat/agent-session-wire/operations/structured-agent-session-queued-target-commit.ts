@@ -4,6 +4,7 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../shared/a
 import {
   commitProviderSwitchOnRecord,
   hostSupportsTargetAgent,
+  sessionOwesWorkForProviderSwitch,
   type ProviderSwitchHostContext
 } from './structured-agent-session-provider-switch-commit'
 
@@ -11,7 +12,8 @@ import {
 export async function commitQueuedStructuredAgentSessionTarget(
   context: ProviderSwitchHostContext,
   sessionId: string,
-  target: StructuredAgentSessionTargetSelection
+  target: StructuredAgentSessionTargetSelection,
+  messageId: string
 ): Promise<boolean> {
   const record = context.deps.store.getRecord(sessionId)
   const session = context.sessions.get(sessionId)
@@ -41,18 +43,19 @@ export async function commitQueuedStructuredAgentSessionTarget(
   } catch {
     throw new Error(`Could not resolve an account for ${target.agent}.`)
   }
-  if (context.startFlights?.get(sessionId) || (await context.readStopping(sessionId))) {
+  if (await sessionOwesWorkForProviderSwitch(context, sessionId, session)) {
     return false
   }
+  // An idle agent stays running between turns; the next message belongs to the new one.
   if (session.child) {
     await context.stopAgent(sessionId, { cause: 'evict', resting: true })
-    return true
   }
   await commitProviderSwitchOnRecord(context, sessionId, session, record, {
     provider: target.agent,
     accountHome,
     ...(target.options ? { options: { ...target.options } } : {}),
-    ...(target.permissionMode ? { permissionMode: target.permissionMode } : {})
+    ...(target.permissionMode ? { permissionMode: target.permissionMode } : {}),
+    keepQueuedMessageId: messageId
   })
   return true
 }

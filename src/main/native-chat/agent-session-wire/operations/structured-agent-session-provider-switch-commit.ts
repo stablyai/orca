@@ -60,8 +60,7 @@ export function hostSupportsTargetAgent(
 export async function sessionOwesWorkForProviderSwitch(
   context: ProviderSwitchHostContext,
   sessionId: string,
-  session: StructuredAgentSessionHostSession,
-  options: { includePromptPending?: boolean } = {}
+  session: StructuredAgentSessionHostSession
 ): Promise<boolean> {
   if (
     context.startFlights?.get(sessionId) ||
@@ -76,7 +75,7 @@ export async function sessionOwesWorkForProviderSwitch(
   if (
     state.activeTurn !== null ||
     state.owedEnteredSubmissions.length > 0 ||
-    (options.includePromptPending !== false && state.commandAdmission.promptPending)
+    state.commandAdmission.promptPending
   ) {
     return true
   }
@@ -105,6 +104,7 @@ export async function commitProviderSwitchOnRecord(
     accountHome: AgentSessionAccountHome
     options?: Record<string, string>
     permissionMode?: string
+    keepQueuedMessageId?: string
   }
 ): Promise<AgentSessionRecord> {
   const now = context.now()
@@ -142,7 +142,8 @@ export async function commitProviderSwitchOnRecord(
   // Hold pre-switch queued submissions/cards before committing the switch so a failed hold never leaves them runnable on the new provider.
   const heldQueuedTurns = await holdProviderSwitchQueuedTurns(
     session.journal,
-    record.lease.runtimeFence
+    record.lease.runtimeFence,
+    target.keepQueuedMessageId
   )
   // Use physicalCursor so imported transcripts match the physical epoch stored on queued cards.
   const switchedAtPosition = session.journal.physicalCursor()

@@ -92,11 +92,7 @@ export async function admitStructuredAgentSessionSend(
   if (
     targetSelection &&
     params.delivery !== 'queue-if-active' &&
-    (context.startFlights?.get(ctx.sessionId) ||
-      context.childWorkOpen(ctx.sessionId) ||
-      (context.sessions.get(ctx.sessionId)?.child !== null &&
-        context.sessions.get(ctx.sessionId)?.child !== undefined) ||
-      (await ctx.currentWork?.())?.working() === true)
+    (await ctx.currentWork?.())?.working() === true
   ) {
     targetSelection = undefined
   }

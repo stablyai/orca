@@ -40,7 +40,8 @@ export type QueuedMessageDrainDeps = {
   /** Commits the selected target on the card about to be claimed, never on settlement alone. */
   commitTargetSelection?: (
     sessionId: string,
-    target: StructuredAgentSessionTargetSelection
+    target: StructuredAgentSessionTargetSelection,
+    messageId: string
   ) => Promise<boolean>
   logger: StructuredAgentSessionLogger
 }
@@ -106,7 +107,13 @@ export class StructuredAgentSessionQueuedMessageDrain {
     const targetCard = await journal.queuedMessages.nextInputCard()
     if (targetCard?.targetSelection) {
       try {
-        if (await this.deps.commitTargetSelection?.(sessionId, targetCard.targetSelection)) {
+        if (
+          await this.deps.commitTargetSelection?.(
+            sessionId,
+            targetCard.targetSelection,
+            targetCard.messageId
+          )
+        ) {
           this.schedule(sessionId)
           return
         }

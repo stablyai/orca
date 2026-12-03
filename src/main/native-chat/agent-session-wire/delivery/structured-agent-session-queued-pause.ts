@@ -136,7 +136,9 @@ export async function liftStructuredQueueRestartHold(
 /** Hold pre-switch pending submissions and waiting cards with per-card holds so nothing auto-dispatches on switch. */
 export async function holdProviderSwitchQueuedTurns(
   journal: StructuredAgentSessionHostSession['journal'],
-  fence: number
+  fence: number,
+  /** The card whose own pick this switch is; it runs on the new agent instead of waiting. */
+  keepMessageId?: string
 ): Promise<boolean> {
   let changed = false
   const hadPendingSubmission = (
@@ -156,7 +158,10 @@ export async function holdProviderSwitchQueuedTurns(
   if (hadPendingSubmission || journal.queuedMessages.waitingCount() !== 0) {
     const cards = await journal.queuedMessages.list()
     const messageIds = cards
-      .filter((card) => card.state === 'waiting' && card.holdReason === null)
+      .filter(
+        (card) =>
+          card.state === 'waiting' && card.holdReason === null && card.messageId !== keepMessageId
+      )
       .map((card) => card.messageId)
     if (messageIds.length > 0) {
       await journal.queuedMessages.hold({

@@ -99,6 +99,13 @@ function dispatchedText(call: Parameters<QueuedMessageTestRig['dispatch']>): str
     .join('\n')
 }
 
+async function finishTurnLeavingAgentRunning(current: QueuedMessageTestRig): Promise<void> {
+  const id = await current.workingSend()
+  await current.settleAccepted(id, 'first')
+  await waitForIdleLoop(current)
+  expect(current.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBeDefined()
+}
+
 describe('in-chat harness switching recovery & boundary guards', () => {
   it('holds a queued target when its account cannot resolve without switching or writing a divider', async () => {
     const current = await createQueuedMessageTestRig({
@@ -150,6 +157,8 @@ describe('in-chat harness switching recovery & boundary guards', () => {
       }
     })
     rig = current
+    // An idle agent keeps running between turns; the pick must still move the next message.
+    await finishTurnLeavingAgentRunning(current)
 
     const sent = current.send('Start on Codex', undefined, { targetSelection: { agent: 'codex' } })
     expect(await sent.result).toMatchObject({ ok: true })
@@ -171,6 +180,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
       expect(divider).toBeGreaterThanOrEqual(0)
       expect(message).toBeGreaterThan(divider)
     }
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
   })
 
   it('commits a queued message target at dispatch and writes its divider before the message', async () => {
@@ -183,6 +193,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
       }
     })
     rig = current
+    await finishTurnLeavingAgentRunning(current)
 
     const queued = current.send('Run this on Codex', 'queue-if-active', {
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
@@ -190,7 +201,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     expect(await queued.result).toMatchObject({ ok: true })
     await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
     expect(await listHarnessSwitchDividers(current)).toHaveLength(1)
-    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
   })
 
   it('drops a stray target while the gate is off and sends on the current agent', async () => {
@@ -262,9 +273,12 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     })
     rig = current
 
-    await current.workingSend()
+    const runningId = await current.workingSend()
     const steered = current.send('Steer Claude', undefined, { targetSelection: { agent: 'codex' } })
     expect(await steered.result).toMatchObject({ ok: true })
+    // This rig's agent cannot steer, so the message waits for the running turn, without its target.
+    await eventually(async () => expect(await current.drafts()).toHaveLength(1))
+    await current.settleAccepted(runningId, 'running')
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
     expect(await listHarnessSwitchDividers(current)).toEqual([])

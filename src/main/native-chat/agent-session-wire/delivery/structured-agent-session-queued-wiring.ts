@@ -101,8 +101,8 @@ export function wireStructuredAgentSessionQueuedMessages(
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
     commitPendingProviderSwitch: (sessionId) =>
       commitPendingStructuredAgentSessionProviderSwitch(context(), sessionId),
-    commitTargetSelection: (sessionId, target) =>
-      commitQueuedStructuredAgentSessionTarget(context(), sessionId, target),
+    commitTargetSelection: (sessionId, target, messageId) =>
+      commitQueuedStructuredAgentSessionTarget(context(), sessionId, target, messageId),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)
   })
   /** Sessions with a republish waiting in their lane: more wakes before it runs add nothing. */
