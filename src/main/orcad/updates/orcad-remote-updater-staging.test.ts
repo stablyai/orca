@@ -16,9 +16,11 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { ORCAD_TARBALL_CORE_ARTIFACTS } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
+import { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import {
   getDaemonPidPath,
   getDaemonSocketPath,
@@ -309,6 +311,19 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     }
   })
 
+  it('starts no generation probe for a caller that is already cancelled', async () => {
+    const profile = await makeProfile()
+    // A stale record: without the cancel it is probed and read as exited.
+    publishDaemonPidFile(getDaemonPidPath(profile.runtimeDir, 9001), {
+      pid: process.pid,
+      startedAtMs: null
+    })
+
+    await expect(
+      listLiveDaemonGenerations(profile.runtimeDir, AbortSignal.abort(new Error('stopping')))
+    ).rejects.toThrow(/stopping/)
+  })
+
   it('collects a partial slot no installer holds and leaves a locked one', async () => {
     const profile = await makeProfile()
     await profile.slot(C, sha('c'))
@@ -528,7 +543,14 @@ function stage(
   profile: Profile,
   release: ExtractedOrcadRelease,
   signal?: AbortSignal,
-  readBuildHash?: () => Promise<string>
+  readBuildHash?: () => Promise<string>,
+  collectTerminalCensus: () => Promise<OrcadTerminalCensus> = async () => ({
+    liveSessions: 1,
+    startedSinceActivation: null,
+    daemonProtocolVersion: 9001,
+    daemonProtocolVersions: [9001],
+    inProcessSessions: 0
+  })
 ) {
   return stageAndPreflightOrcadRelease({
     userDataPath: profile.userDataPath,
@@ -545,13 +567,7 @@ function stage(
     signal,
     downloadRelease: async () => release,
     ...(readBuildHash ? { readBuildHash } : {}),
-    collectTerminalCensus: async () => ({
-      liveSessions: 1,
-      startedSinceActivation: null,
-      daemonProtocolVersion: 9001,
-      daemonProtocolVersions: [9001],
-      inProcessSessions: 0
-    }),
+    collectTerminalCensus,
     onPercent: () => {}
   })
 }
@@ -633,6 +649,28 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
       expect(existsSync(profile.slotDir(C))).toBe(true)
     }
   )
+
+  it('stops waiting on a terminal count the daemon never answers when cancelled', async () => {
+    const profile = await profileAfterTwoUpdates()
+    const stop = new AbortController()
+    let asked = 0
+    const staging = stage(
+      profile,
+      await extractedRelease(profile, D, answer(D)),
+      stop.signal,
+      undefined,
+      () => {
+        asked += 1
+        return new Promise(() => {})
+      }
+    )
+    const refused = expect(staging).rejects.toThrow(/stopping/)
+    await vi.waitFor(() => expect(asked).toBe(1), { timeout: 20_000 })
+
+    stop.abort(new Error('This server is stopping.'))
+
+    await refused
+  })
 
   it('stops a blocked preflight on cancel, leaves no lock behind, and stages on retry', async () => {
     const profile = await makeProfile()

@@ -123,7 +123,7 @@ export async function gcStandaloneOrcadSlots(options: {
   const conn = cancellableTransport(options.conn, signal)
   const remoteRoot = await canonicalPath(join(userDataPath, ORCAD_REMOTE_DIRNAME))
   const listGenerations = options.listDaemonGenerations ?? listLiveDaemonGenerations
-  const generations = await listGenerations(daemonRuntimeDirFor(userDataPath))
+  const generations = await listGenerations(daemonRuntimeDirFor(userDataPath), signal)
   if (!generations) {
     return {
       state: 'blocked',
@@ -283,7 +283,8 @@ export async function stageAndPreflightOrcadRelease(options: {
       targetVersion: options.release.version,
       candidateDaemonProtocol,
       hostDaemonProtocols: preflight.liveDaemonProtocols,
-      collectTerminalCensus: options.collectTerminalCensus
+      collectTerminalCensus: options.collectTerminalCensus,
+      signal
     })
     const buildHash = await readBuildHash({ conn, host: options.host, signal }, remoteDir)
     signal?.throwIfAborted()

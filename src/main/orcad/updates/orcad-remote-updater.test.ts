@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { getEventListeners } from 'node:events'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -18,6 +19,7 @@ import {
   type OrcadRemoteUpdaterSetupOptions
 } from './orcad-remote-updater-eligibility'
 import type { StagedOrcadCandidate } from './orcad-remote-updater-staging'
+import { untilAborted } from './orcad-terminal-restart-safety'
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -264,6 +266,17 @@ describe('a host stop during an install', () => {
     await stopped.promise
 
     await server.expectOpenToTerminals()
+  })
+
+  it('leaves no stop listener behind when a check fails as it starts', async () => {
+    const stop = new AbortController()
+    const failing = (): Promise<never> => {
+      throw new Error('census failed')
+    }
+
+    await expect(untilAborted(failing, stop.signal)).rejects.toThrow('census failed')
+
+    expect(getEventListeners(stop.signal, 'abort')).toEqual([])
   })
 
   it('does not wait for a terminal count the daemon never answers', async () => {

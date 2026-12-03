@@ -1,5 +1,5 @@
 // Cheap install facts only: nothing here may import the archive, staging or updater graph.
-import { access, constants, mkdir, readFile, realpath, stat } from 'node:fs/promises'
+import { access, constants, mkdir, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
@@ -13,6 +13,7 @@ import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import type { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import {
   durableWriteTempPath,
+  syncDirectory,
   writeFileDurableIfCurrent
 } from '../../filesystem/durable-file-write'
 import type { OrcadShutdownTrigger } from '../host-lifecycle/orcad-lifecycle'
@@ -203,8 +204,8 @@ export async function readInitialOrcadUpdateStatus(userDataPath: string): Promis
 export async function writePendingOrcadActivationIntent(
   userDataPath: string,
   intent: OrcadPendingActivationIntent,
-  /** A stop that lands while the file syncs must not publish it: the supervisor would restart into the update. */
-  signal?: AbortSignal
+  /** A stop that lands before this resolves must leave no request: the supervisor would restart into the update. */
+  signal?: Pick<AbortSignal, 'aborted' | 'throwIfAborted'>
 ): Promise<void> {
   const target = orcadPendingActivationPath(userDataPath)
   await mkdir(dirname(target), { recursive: true, mode: 0o700 })
@@ -215,7 +216,11 @@ export async function writePendingOrcadActivationIntent(
     () => !signal?.aborted,
     0o600
   )
-  if (!published) {
-    signal?.throwIfAborted()
+  // The stop can land after the publish check answered, or during the rename. The request is only
+  // read once this server has exited, and the exit waits for this, so withdrawing it here is in time.
+  if (published && signal?.aborted) {
+    await rm(target, { force: true })
+    await syncDirectory(dirname(target))
   }
+  signal?.throwIfAborted()
 }

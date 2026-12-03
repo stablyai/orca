@@ -1,5 +1,14 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -84,5 +93,42 @@ describe('writePendingOrcadActivationIntent', () => {
     await expect(writing).rejects.toThrow(/stopping/)
     expect(existsSync(orcadPendingActivationPath(data))).toBe(false)
     await expect(readdir(join(data, '.orca-remote'))).resolves.toEqual([])
+  })
+
+  it('withdraws the request when the stop lands after the publish check has answered', async () => {
+    const { data } = await basePackage('orca 1.4.300\n')
+    let reads = 0
+    // Running at the publish check, stopped by the time the rename is done.
+    const stop = {
+      get aborted(): boolean {
+        reads += 1
+        return reads > 1
+      },
+      throwIfAborted(): void {
+        if (reads > 1) {
+          throw new Error('This server is stopping.')
+        }
+      }
+    }
+
+    await expect(writePendingOrcadActivationIntent(data, intent, stop)).rejects.toThrow(/stopping/)
+
+    await expect(readdir(join(data, '.orca-remote'))).resolves.toEqual([])
+  })
+
+  it('publishes the whole request when nothing stops it', async () => {
+    const { data } = await basePackage('orca 1.4.300\n')
+
+    await writePendingOrcadActivationIntent(data, intent, new AbortController().signal)
+
+    expect(JSON.parse(await readFile(orcadPendingActivationPath(data), 'utf8'))).toEqual({
+      schemaVersion: 1,
+      candidateVersion: '0.1.0+aaaaaaaaaaaa',
+      candidateAppVersion: '1.4.301',
+      buildHash: '0123456789abcdef',
+      fromVersion: '1.4.300',
+      requestedAt: '2026-01-01T00:00:00.000Z',
+      incumbentPid: 4242
+    })
   })
 })

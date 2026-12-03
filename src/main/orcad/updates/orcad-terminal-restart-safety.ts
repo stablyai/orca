@@ -18,9 +18,11 @@ export async function assertOrcadTerminalRestartSafe(options: {
   candidateDaemonProtocol: OrcadDaemonProtocolFacts | null
   hostDaemonProtocols?: readonly number[] | null
   collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
+  /** A wedged daemon answers after its own timeout, which is longer than a host stop may take. */
+  signal?: AbortSignal
 }): Promise<void> {
   const collectCensus = options.collectTerminalCensus ?? (() => collectOrcadTerminalCensus(0))
-  const census = await collectCensus()
+  const census = await untilAborted(collectCensus, options.signal)
   const inProcess = census.inProcessSessions ?? 0
   if (inProcess > 0) {
     throw new Error(
@@ -57,22 +59,27 @@ export async function assertOrcadTerminalRestartSafe(options: {
 }
 
 /** Starts nothing once the host is stopping, and stops waiting when it stops; the wait itself may have no way to be cancelled. */
-function untilAborted<T>(start: () => Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+export async function untilAborted<T>(
+  start: () => Promise<T>,
+  signal: AbortSignal | undefined
+): Promise<T> {
   if (!signal) {
     return start()
   }
   signal.throwIfAborted()
   const aborted = Promise.withResolvers<never>()
+  // The loser of the race must not surface as an unhandled rejection.
+  aborted.promise.catch(() => {})
   const onAbort = (): void => aborted.reject(signal.reason)
   // Listening before the work starts: the work itself may be what stops the host.
   signal.addEventListener('abort', onAbort, { once: true })
-  const work = start()
-  // The loser of the race must not surface as an unhandled rejection.
-  work.catch(() => {})
-  aborted.promise.catch(() => {})
-  return Promise.race([work, aborted.promise]).finally(() =>
+  try {
+    const work = start()
+    work.catch(() => {})
+    return await Promise.race([work, aborted.promise])
+  } finally {
     signal.removeEventListener('abort', onAbort)
-  )
+  }
 }
 
 /**
@@ -104,7 +111,8 @@ export async function closeOrcadTerminalAdmissionForRestart(options: {
     const generations = await untilAborted(
       () =>
         (options.listDaemonGenerations ?? listLiveDaemonGenerations)(
-          daemonRuntimeDirFor(options.userDataPath)
+          daemonRuntimeDirFor(options.userDataPath),
+          signal
         ),
       signal
     )
@@ -113,13 +121,12 @@ export async function closeOrcadTerminalAdmissionForRestart(options: {
         `Cannot verify whether active terminal sessions would survive updating to ${options.targetVersion}. Retry once the terminal daemon is healthy or after closing active terminals.`
       )
     }
-    const collectCensus = options.collectTerminalCensus ?? (() => collectOrcadTerminalCensus(0))
     await assertOrcadTerminalRestartSafe({
       targetVersion: options.targetVersion,
       candidateDaemonProtocol: options.candidateDaemonProtocol,
       hostDaemonProtocols: generations.map((generation) => generation.protocolVersion),
-      // A wedged daemon answers after its own timeout, which is longer than a stop may take.
-      collectTerminalCensus: () => untilAborted(collectCensus, signal)
+      collectTerminalCensus: options.collectTerminalCensus,
+      signal
     })
     return admission
   } catch (error) {
