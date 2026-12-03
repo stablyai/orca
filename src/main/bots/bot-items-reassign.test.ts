@@ -10,13 +10,11 @@ import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botItemMailId, sendBotItemMail } from '../runtime/rpc/methods/bots-items-mail'
-import {
-  BOT_ITEM_OWNER_REASSIGN_METHOD,
-  BOT_ITEM_REASSIGN_METHOD
-} from '../runtime/rpc/methods/bots-items-reassign'
+import { BOT_ITEMS_METHODS } from '../runtime/rpc/methods/bots-items'
+import { botItemEventsForClient } from '../runtime/rpc/methods/bots-items-waiting-compat'
+import { BOTS_ITEM_REASSIGN_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import { BotItemsStore } from './bot-items-store'
 import { botItemChangeMail } from './bot-items-mail-text'
-import { botActiveWorkSection } from './bot-active-work'
 
 const BOT_A = {
   id: 'bot-a',
@@ -65,7 +63,8 @@ describe('bot item reassignment', () => {
         status: 'working',
         links: [
           { kind: 'pr', ref: 'stablyai/orca#12345' },
-          { kind: 'dispatch', ref: 'ctx_worker_1' }
+          { kind: 'dispatch', ref: 'ctx_worker_1' },
+          { kind: 'file', ref: 'report.md' }
         ]
       },
       ACTOR_A,
@@ -89,7 +88,7 @@ describe('bot item reassignment', () => {
         source: { kind: 'home', title: 'Home Chat' }
       },
       OWNER,
-      { note: 'Release team owns this check.', fromBotName: BOT_A.name },
+      { note: 'Release team owns this check.', fromBotName: BOT_A.name, fromBotFolder: '/bots/a' },
       3_000
     )
 
@@ -104,6 +103,7 @@ describe('bot item reassignment', () => {
     expect(updated.description).toBe('Fails intermittently on Linux.')
     expect(updated.doneMeans).toBe('Green across 3 runs.')
     expect(store.links(uid).map((l) => `${l.kind}:${l.ref}`)).toEqual([
+      'file:/bots/a/report.md',
       'dispatch:ctx_worker_1',
       'pr:stablyai/orca#12345'
     ])
@@ -162,7 +162,15 @@ describe('bot item reassignment', () => {
     // No-op when already assigned to owner.
     expect(store.reassign(uid, { kind: 'owner' }, OWNER, {}, 3_500).unchanged).toBe(true)
 
-    // Reassigning from owner back to the bot wakes it.
+    // Owner comments on an owner-assigned item carry an explicit owner-assigned note.
+    store.ownerComment(uid, 'Self-note for later.', OWNER, [], 3_600)
+    const [ownerNoteMail] = store.owedMail(0).mails
+    expect(botItemChangeMail(ownerNoteMail!.changes)?.body).toContain(
+      'currently assigned to your owner'
+    )
+    store.markMailSent(ownerNoteMail!.changes.map(({ event }) => event.id))
+
+    // Reassigning from owner back to the bot wakes it (and omits redundant "from your owner").
     const toBot = store.reassign(
       uid,
       {
@@ -181,7 +189,9 @@ describe('bot item reassignment', () => {
     const mails = store.owedMail(0).mails
     expect(mails).toHaveLength(1)
     expect(mails[0]!.ownerBotId).toBe(BOT_A.id)
-    expect(botItemChangeMail(mails[0]!.changes)?.body).toContain('from your owner')
+    const backBody = botItemChangeMail(mails[0]!.changes)?.body ?? ''
+    expect(backBody).toContain('Your turn again.')
+    expect(backBody).not.toContain('from your owner')
 
     // Closed items cannot be reassigned until reopened.
     store.close(uid, 'done', 'Shipped', ACTOR_A, undefined, 5_000)
@@ -266,21 +276,55 @@ describe('bot item reassignment', () => {
     store.ownerComment(uid, 'Checking in on the fix.', OWNER, [], 4_000)
     const [commentMail] = store.owedMail(0).mails
     expect(await sendBotItemMail(runtime, commentMail!)).toBe(true)
+    store.markMailSent(commentMail!.changes.map(({ event }) => event.id))
     expect(woke).toEqual([
       `orca_session_id:${BOT_B.chatSessionId}`,
       `orca_session_id:${BOT_B.chatSessionId}`
+    ])
+
+    // Same-bot chat handoff wakes the destination chat (not suppressed as a sibling-chat self-echo).
+    const sideChat2 = 'chat-b-side-2'
+    const sameBotTarget = agentSessionRecordFixture({
+      sessionId: sideChat2,
+      provider: 'codex',
+      conversationName: 'Release Side Chat 2',
+      location: { workspaceId: folderWorkspaceKey(BOT_B.folderWorkspaceId) }
+    })
+    records.set(sideChat2, {
+      record: sameBotTarget,
+      view: agentSessionConversationView(sameBotTarget)
+    })
+    store.reassign(
+      uid,
+      {
+        kind: 'bot',
+        botId: BOT_B.id,
+        name: BOT_B.name,
+        chatId: sideChat2,
+        source: { kind: 'chat', title: 'Release Side Chat 2' }
+      },
+      ACTOR_B,
+      { note: 'Handing to side chat', fromBotName: BOT_B.name },
+      5_000
+    )
+    const [handoffMail] = store.owedMail(0).mails
+    expect(await sendBotItemMail(runtime, handoffMail!)).toBe(true)
+    expect(woke).toEqual([
+      `orca_session_id:${BOT_B.chatSessionId}`,
+      `orca_session_id:${BOT_B.chatSessionId}`,
+      `orca_session_id:${sideChat2}`
     ])
 
     orchDb.close()
     store.dispose()
   })
 
-  it('refuses ephemeral worker handles on bots.items.reassign and skips idle nagging for owner-assigned items', async () => {
+  it('refuses ephemeral worker handles on bots.items.reassign and gates reassigned events by client capability', async () => {
     const { store, dir } = openStore()
     const orchDb = new OrchestrationDb(join(dir, 'orch-rpc.sqlite'))
     const uid = seedItem(store)
-    const reassignMethod = BOT_ITEM_REASSIGN_METHOD
-    const ownerReassign = BOT_ITEM_OWNER_REASSIGN_METHOD
+    const reassignMethod = BOT_ITEMS_METHODS.find((m) => m.name === 'bots.items.reassign')!
+    const ownerReassign = BOT_ITEMS_METHODS.find((m) => m.name === 'bots.items.owner.reassign')!
 
     const changed = vi.fn()
     const sendOwedMail = vi.fn(async () => {})
@@ -408,26 +452,22 @@ describe('bot item reassignment', () => {
       ])
     )
 
-    // Active work skips idle reminder when assigned to owner.
-    const section = botActiveWorkSection(
-      [
-        {
-          number: 1,
-          title: 'Owner task',
-          status: 'working',
-          assignee: { kind: 'owner' },
-          chat: { id: BOT_A.chatSessionId, kind: 'home', title: 'Home Chat' },
-          lastActivityAt: 100,
-          lastEventId: 'e3',
-          snoozedUntil: null,
-          links: [],
-          wait: null
-        }
-      ],
-      []
-    )
-    expect(section.idle).toEqual([])
-    expect(section.text).toContain('(assigned to owner)')
+    // Older paired clients without BOTS_ITEM_REASSIGN_CAPABILITY do not receive reassigned events.
+    const sampleEvents = [
+      { id: 'e1', kind: 'made' as const, actor: ACTOR_A, data: {}, at: 1 },
+      { id: 'e2', kind: 'reassigned' as const, actor: OWNER, data: {}, at: 2 }
+    ]
+    expect(
+      botItemEventsForClient(sampleEvents, { clientKind: 'runtime', clientCapabilities: [] }).map(
+        (e) => e.kind
+      )
+    ).toEqual(['made'])
+    expect(
+      botItemEventsForClient(sampleEvents, {
+        clientKind: 'runtime',
+        clientCapabilities: [BOTS_ITEM_REASSIGN_CAPABILITY]
+      }).map((e) => e.kind)
+    ).toEqual(['made', 'reassigned'])
 
     orchDb.close()
     store.dispose()

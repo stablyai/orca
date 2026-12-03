@@ -1,6 +1,6 @@
 // Assignee selector for a bot item: lets the owner hand an open item to another long-lived bot on
 // the same host (waking it) or to themselves ("You", without waking a bot). Never lists workers.
-import { useEffect, useState } from 'react'
+import { createContext, useEffect, useState } from 'react'
 import { Check, ChevronDown, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -12,8 +12,8 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { callBotRpc } from '@/lib/bot-hosts'
 import { useHostBots } from '@/lib/bot-catalog'
+import { callBotRpc } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOTS_ITEM_REASSIGN_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
@@ -28,21 +28,34 @@ import { botHostTakes } from '../bot-host-capability'
 import { botErrorMessage } from '../bot-presentation'
 import { rereadBotItemView } from './use-bot-item-view'
 
+/** Same-host bots provided once by BotItemBody so event cards resolve reassigned bot names without per-row store subscriptions. */
+export const BotItemHostBotsContext = createContext<readonly Bot[]>([])
+
+/** Resolve same-host bots and the item's live owning bot for an open item view. */
+export function useBotItemHostOwnership(
+  bot: Bot,
+  ownerBotId: string
+): { hostBots: readonly Bot[]; owningBot: Bot } {
+  const hostBots = useHostBots(bot.hostId)
+  return { hostBots, owningBot: hostBots.find((entry) => entry.id === ownerBotId) ?? bot }
+}
+
 /** Follow the new owning bot's notices if an item is reassigned while its view stays open. */
 export function useFollowReassignedItem(
   bot: Pick<Bot, 'hostId' | 'id'>,
   ownerBotId: string | undefined,
   uid: string
 ): void {
+  const { hostId, id } = bot
   useEffect(() => {
-    if (!ownerBotId || ownerBotId === bot.id) {
+    if (!ownerBotId || ownerBotId === id) {
       return
     }
-    return onBotsChanged(() => rereadBotItemView(bot, uid), bot.hostId, {
+    return onBotsChanged(() => rereadBotItemView({ hostId, id }, uid), hostId, {
       botId: ownerBotId,
       kinds: ['items', 'workers', 'automations']
     })
-  }, [bot, ownerBotId, uid])
+  }, [hostId, id, ownerBotId, uid])
 }
 
 export type BotItemReassignChoice = { kind: 'bot'; botId: string } | { kind: 'owner' }
@@ -52,6 +65,29 @@ function OwnerGlyph(): React.JSX.Element {
     <span className="flex size-4 shrink-0 items-center justify-center rounded border border-border bg-muted text-muted-foreground">
       <UserRound className="size-2.5" aria-hidden />
     </span>
+  )
+}
+
+export function BotItemAssigneeRow({
+  bot,
+  item,
+  disabled = false
+}: {
+  bot: Bot
+  item: BotItem
+  disabled?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const hostBots = useHostBots(bot.hostId)
+  return (
+    <>
+      <dt className="leading-6 text-muted-foreground">
+        {t('bots.items.field.assignee', 'Assignee')}
+      </dt>
+      <dd className="flex h-6 min-w-0 items-center">
+        <BotItemAssigneeMenu bot={bot} item={item} disabled={disabled} candidates={hostBots} />
+      </dd>
+    </>
   )
 }
 
@@ -65,21 +101,20 @@ export function BotItemAssigneeMenu({
   bot: Bot
   item: BotItem
   disabled?: boolean
-  /** Optional override for host bots (used by fixtures); defaults to all bots on `bot.hostId`. */
   candidates?: readonly Bot[]
   onReassign?: (target: BotItemReassignChoice) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-  const hostBots = useHostBots(bot.hostId)
   const [pending, setPending] = useState(false)
   const assignee = botItemAssignee(item)
-  const bots = candidates ?? (hostBots.length > 0 ? hostBots : [bot])
+  const bots = candidates?.length ? candidates : [bot]
   const allBots = bots.some((entry) => entry.id === bot.id) ? bots : [bot, ...bots]
   const assignedBot =
     assignee.kind === 'bot' ? (allBots.find((entry) => entry.id === assignee.botId) ?? null) : null
+  const you = t('bots.items.assignee.you', 'You')
   const label =
     assignee.kind === 'owner'
-      ? t('bots.items.assignee.you', 'You')
+      ? you
       : (assignedBot?.name ??
         assignee.name ??
         t('bots.items.activity.anotherAgent', 'Another agent'))
@@ -99,7 +134,6 @@ export function BotItemAssigneeMenu({
     !disabled &&
     isOpenBotItemStatus(item.status) &&
     botHostTakes(bot, BOTS_ITEM_REASSIGN_CAPABILITY)
-
   if (!canPick) {
     return (
       <span className="flex min-w-0 items-center gap-1.5 text-foreground">
@@ -108,7 +142,6 @@ export function BotItemAssigneeMenu({
       </span>
     )
   }
-
   const pick = (target: BotItemReassignChoice, targetName: string): void => {
     setPending(true)
     const run = onReassign
@@ -126,7 +159,6 @@ export function BotItemAssigneeMenu({
       .catch((error: unknown) => toast.error(botErrorMessage(error)))
       .finally(() => setPending(false))
   }
-
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -145,10 +177,10 @@ export function BotItemAssigneeMenu({
       <DropdownMenuContent align="start" className="min-w-[180px]">
         <DropdownMenuItem
           disabled={pending || assignee.kind === 'owner'}
-          onSelect={() => pick({ kind: 'owner' }, t('bots.items.assignee.you', 'You'))}
+          onSelect={() => pick({ kind: 'owner' }, you)}
         >
           <OwnerGlyph />
-          <span className="min-w-0 flex-1 truncate">{t('bots.items.assignee.you', 'You')}</span>
+          <span className="min-w-0 flex-1 truncate">{you}</span>
           {assignee.kind === 'owner' ? <Check className="size-3 shrink-0" /> : null}
         </DropdownMenuItem>
         {allBots.length > 0 ? <DropdownMenuSeparator /> : null}

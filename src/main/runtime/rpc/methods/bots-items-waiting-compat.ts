@@ -2,6 +2,7 @@
 // A client from before Waiting drops an item whose status it can't parse, so it is shown that item,
 // its counts and its moves as In progress, the status it had before Waiting existed.
 import {
+  BOTS_ITEM_REASSIGN_CAPABILITY,
   ITEM_WAIT_ENDED_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../../shared/bot-runtime-capabilities'
@@ -48,11 +49,24 @@ function readsWaitEnded(ctx: WaitingReader): boolean {
   )
 }
 
+/** Whether the client draws `reassigned` events, which an older desktop draws blank. */
+function readsReassigned(ctx: WaitingReader): boolean {
+  return (
+    ctx.clientKind === undefined ||
+    ctx.clientCapabilities?.includes(BOTS_ITEM_REASSIGN_CAPABILITY) === true
+  )
+}
+
 export function botItemEventsForClient(
   all: readonly BotItemEvent[],
   ctx: WaitingReader
 ): BotItemEvent[] {
-  const events = readsWaitEnded(ctx) ? all : all.filter((event) => event.kind !== 'wait_ended')
+  const withWaitEnded = readsWaitEnded(ctx)
+    ? all
+    : all.filter((event) => event.kind !== 'wait_ended')
+  const events = readsReassigned(ctx)
+    ? withWaitEnded
+    : withWaitEnded.filter((event) => event.kind !== 'reassigned')
   return readsWaiting(ctx)
     ? [...events]
     : events.map((event) =>

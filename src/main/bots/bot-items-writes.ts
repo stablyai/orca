@@ -21,13 +21,8 @@ import {
   type BotItemWriteOutcome
 } from './bot-items-input'
 import type { ItemWaitEnded, ItemWaitFacts } from '../../shared/automations/item-wait-events'
-import { eventRecordOf } from './bot-items-rows'
-import type { BotItemRecord, BotItemSource } from './bot-items-schema'
-
-/** Target for item reassignment: a long-lived bot (with its receiving chat) or the human owner. */
-export type BotItemReassignTarget =
-  | { kind: 'bot'; botId: string; name: string | null; chatId: string; source: BotItemSource }
-  | { kind: 'owner' }
+import { eventRecordOf, relativeFileLinkResolutions } from './bot-items-rows'
+import type { BotItemReassignTarget, BotItemRecord } from './bot-items-schema'
 
 /** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
 export const BOT_ITEM_USAGE_LIMIT_WAIT = 'usage-limit'
@@ -244,7 +239,12 @@ export class BotItemsWrites extends BotItemsEdits {
     uid: string,
     target: BotItemReassignTarget,
     actor: BotItemBotActor | BotItemOwnerActor,
-    options: { note?: string; expectedVersion?: number; fromBotName?: string | null } = {},
+    options: {
+      note?: string
+      expectedVersion?: number
+      fromBotName?: string | null
+      fromBotFolder?: string
+    } = {},
     now = Date.now()
   ): BotItemWriteOutcome & { previousOwnerBotId?: string } {
     assertBotItemText('note', options.note)
@@ -271,8 +271,7 @@ export class BotItemsWrites extends BotItemsEdits {
         }
         this.db.prepare(`UPDATE items SET assignee_kind = 'owner' WHERE uid = ?`).run(uid)
         const data = { from, to: { kind: 'owner' as const }, ...(note ? { note } : {}) }
-        const eventId = this.appendEvent(uid, 'reassigned', actor, data, false, now)
-        return { uid, eventId }
+        return { uid, eventId: this.appendEvent(uid, 'reassigned', actor, data, false, now) }
       }
       if (
         item.assigneeKind === null &&
@@ -282,12 +281,23 @@ export class BotItemsWrites extends BotItemsEdits {
         return { uid, eventId: null, unchanged: true }
       }
       this.endSnooze(uid, actor, now)
-      this.db
-        .prepare(
-          `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL
-           WHERE uid = ?`
+      if (target.botId !== item.ownerBotId && options.fromBotFolder) {
+        const del = this.db.prepare(
+          `DELETE FROM item_links WHERE item_uid = ? AND kind = 'file' AND ref = ?`
         )
-        .run(target.botId, target.chatId, JSON.stringify(target.source), uid)
+        const ins = this.db.prepare(
+          `INSERT OR IGNORE INTO item_links (item_uid, kind, ref, added_event) VALUES (?, 'file', ?, ?)`
+        )
+        for (const { oldRef, nextRef, addedEvent } of relativeFileLinkResolutions(
+          this.links(uid),
+          options.fromBotFolder
+        )) {
+          del.run(uid, oldRef)
+          ins.run(uid, nextRef, addedEvent)
+        }
+      }
+      const sql = `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL WHERE uid = ?`
+      this.db.prepare(sql).run(target.botId, target.chatId, JSON.stringify(target.source), uid)
       const data = {
         from,
         to: { kind: 'bot' as const, botId: target.botId, name: target.name },
@@ -298,8 +308,11 @@ export class BotItemsWrites extends BotItemsEdits {
         actor.botId === target.botId &&
         actor.chatId === target.chatId
       )
-      const eventId = this.appendEvent(uid, 'reassigned', actor, data, wake, now)
-      return { uid, eventId, previousOwnerBotId: item.ownerBotId }
+      return {
+        uid,
+        eventId: this.appendEvent(uid, 'reassigned', actor, data, wake, now),
+        previousOwnerBotId: item.ownerBotId
+      }
     })
   }
 

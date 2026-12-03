@@ -6,6 +6,7 @@ import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wa
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
+import { botItemEventAssignee } from '../../shared/bots/bot-item-schema'
 import {
   botItemCommentImages,
   BOT_ITEM_STATUSES,
@@ -208,8 +209,12 @@ function eventLine(event: BotItemEvent): string | null {
         return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}${names.join('')}`
       }
       case 'reassigned': {
-        const from = formatEventAssignee(data.from)
-        const to = formatEventAssignee(data.to)
+        const label = (v: unknown): string => {
+          const parsed = botItemEventAssignee(v)
+          return parsed?.kind === 'owner' ? 'owner' : (parsed?.name ?? parsed?.botId ?? '')
+        }
+        const from = label(data.from)
+        const to = label(data.to)
         const note = typeof data.note === 'string' && data.note.trim() ? `: ${data.note}` : ''
         return from ? `reassigned from ${from} to ${to}${note}` : `reassigned to ${to}${note}`
       }
@@ -228,23 +233,6 @@ function eventLine(event: BotItemEvent): string | null {
     }
   })()
   return words === null ? null : `${event.id}  ${who}${words}`
-}
-
-function formatEventAssignee(value: unknown): string {
-  if (!value || typeof value !== 'object') {
-    return ''
-  }
-  const kind = 'kind' in value ? value.kind : null
-  if (kind === 'owner') {
-    return 'owner'
-  }
-  if (kind === 'bot') {
-    const name =
-      'name' in value && typeof value.name === 'string' && value.name.trim() ? value.name : null
-    const botId = 'botId' in value && typeof value.botId === 'string' ? value.botId : ''
-    return name ?? botId
-  }
-  return ''
 }
 
 export function formatBotItemShow(view: BotItemShowView, now = Date.now()): string {

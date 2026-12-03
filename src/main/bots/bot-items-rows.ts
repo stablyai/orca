@@ -1,5 +1,6 @@
 // Item rows as SQLite holds them, read loosely: a field a later build wrote, or one it can't read,
 // falls back instead of throwing.
+import { resolve } from 'node:path'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import {
   BOT_ITEM_EVENT_KINDS,
@@ -149,4 +150,18 @@ export function eventViewOf(event: BotItemEventRecord): BotItemEvent {
     data: event.data,
     at: event.createdAt
   }
+}
+
+/** Qualify relative file links against the previous bot's home folder before changing item owner. */
+export function relativeFileLinkResolutions(
+  links: readonly BotItemLinkRecord[],
+  fromBotFolder: string
+): { oldRef: string; nextRef: string; addedEvent: number }[] {
+  return links
+    .filter((link) => link.kind === 'file' && !/^(?:[a-zA-Z]:[\\/]|[/\\])/.test(link.ref))
+    .map((link) => ({
+      oldRef: link.ref,
+      nextRef: resolve(fromBotFolder, link.ref),
+      addedEvent: link.addedEvent
+    }))
 }

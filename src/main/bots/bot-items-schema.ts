@@ -315,3 +315,8 @@ export type BotItemMail = {
   chatId: string
   changes: { event: BotItemEventRecord; item: BotItemRecord }[]
 }
+
+/** Target for item reassignment: a long-lived bot (with its receiving chat) or the human owner. */
+export type BotItemReassignTarget =
+  | { kind: 'bot'; botId: string; name: string | null; chatId: string; source: BotItemSource }
+  | { kind: 'owner' }

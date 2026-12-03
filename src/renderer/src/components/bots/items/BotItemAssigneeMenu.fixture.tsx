@@ -41,7 +41,10 @@ const reassignedItem = makeTestBotItem(312, {
   doneMeans: 'Cherry-pick PR merged and release check green.',
   owner: { botId: fixtureReleaseBot.id, name: fixtureReleaseBot.name },
   assignee: { kind: 'bot', botId: fixtureReleaseBot.id, name: fixtureReleaseBot.name },
-  status: 'working'
+  status: 'working',
+  createdAt: Date.now() - 45 * 60_000,
+  updatedAt: Date.now() - 10 * 60_000,
+  lastActivityAt: Date.now() - 10 * 60_000
 })
 
 const reassignedView = {
@@ -99,7 +102,10 @@ const ownerAssignedItem = makeTestBotItem(313, {
   description: 'Final copy review before submitting the build.',
   owner: { botId: fixtureCos.id, name: fixtureCos.name },
   assignee: { kind: 'owner' },
-  status: 'needs_you'
+  status: 'needs_you',
+  createdAt: Date.now() - 30 * 60_000,
+  updatedAt: Date.now() - 5 * 60_000,
+  lastActivityAt: Date.now() - 5 * 60_000
 })
 
 const ownerAssignedView = {
