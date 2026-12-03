@@ -189,6 +189,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
           : []),
         ...endLines
       ]
+  const now = Date.now()
   const entryRows = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
     ? []
     : buildMobileBotEntryRows(
@@ -196,10 +197,11 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
         local?.kind === 'listed' && !searching ? (local.squads ?? []) : [],
         view,
         inputs.pairedHostId,
-        inputs.squadFolds ?? {}
+        inputs.squadFolds ?? {},
+        now
       )
   // A search shows every match.
-  const capped = searching ? null : capHostBotEntries(entryRows, Date.now())
+  const capped = searching ? null : capHostBotEntries(entryRows, now)
   return {
     sections: [
       botsSection(t, {

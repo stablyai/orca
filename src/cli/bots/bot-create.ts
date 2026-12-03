@@ -18,6 +18,7 @@ import type {
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -139,7 +140,7 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   const field = (name: 'watches' | 'does' | 'reports') =>
     getOptionalStringFlag(flags, name) ?? template?.[name]
   const worktrees = await worktreesOf(client, getRepeatedStringFlag(flags, 'worktree'))
-  const squadSelector = getOptionalStringFlag(flags, 'squad')
+  const squadSelector = getPresentStringFlag(flags, 'squad')
   let squadId: string | undefined
   if (squadSelector !== undefined) {
     const squadsRes = await callBots<{ squads: BotSquad[] }>(client, 'bots.squads.list')

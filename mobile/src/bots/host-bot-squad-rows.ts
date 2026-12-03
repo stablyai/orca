@@ -8,6 +8,7 @@ import {
 import type { Section, WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import { mobileBotSquadFoldKey } from './bot-squad-fold-store'
 import type { ListedHostBots } from './host-bot-listing'
+import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
 export type DrawnBotEntry = {
   hostKey: string
@@ -31,7 +32,8 @@ export function buildMobileBotEntryRows(
   squads: readonly BotSquad[],
   view: ListedHostBots['view'],
   pairedHostId: string,
-  squadFolds: Readonly<Record<string, BotSquadFold>>
+  squadFolds: Readonly<Record<string, BotSquadFold>>,
+  now: number = Date.now()
 ): { entry: DrawnBotEntry; items: WorkspaceListItem[] }[] {
   if (squads.length === 0) {
     return arranged.map((entry, index) => ({
@@ -49,12 +51,25 @@ export function buildMobileBotEntryRows(
       ? { kind: 'bot' as const, id: item.hostKey, bot: item.entry.bot, home: item }
       : { kind: 'group' as const, id: item.hostKey, group: item.entry.group, home: item }
   )
+  const needsYouCountOf = (drawn: DrawnBotEntry): number =>
+    drawn.preview
+      ? mobileBotRowNeedsYou(drawn.preview.needs.line, drawn.preview.needs.agents, now)
+      : 0
   const displayRows = buildBotSidebarSquadRows({
     entries: sidebarEntries,
     squads,
     view,
-    activityOf: (entry) => entry.home.activity,
-    factsOf: (entry) => entry.home.preview ?? null,
+    activityOf: (entry) => ({
+      ...entry.home.activity,
+      needsYou: entry.home.activity.needsYou || needsYouCountOf(entry.home) > 0
+    }),
+    factsOf: (entry) => {
+      const preview = entry.home.preview
+      if (!preview) {
+        return null
+      }
+      return needsYouCountOf(entry.home) > 0 ? { ...preview, attention: true } : preview
+    },
     isFolded: (squadId) => squadFolds[mobileBotSquadFoldKey(pairedHostId, squadId)] === 'folded',
     hideEmptySquads: true
   })
@@ -68,6 +83,12 @@ export function buildMobileBotEntryRows(
       if (!anchor) {
         continue
       }
+      // Match MobileBotsSectionHeader by summing each member's Needs-you count (including itemsNeedingYou).
+      const memberNeedsYou = row.members.reduce(
+        (sum, member) => sum + needsYouCountOf(member.home),
+        0
+      )
+      const attentionCount = Math.max(row.summary.attentionCount, memberNeedsYou)
       const squadHeaderItem: WorkspaceListItem = {
         row: anchor,
         view: {
@@ -80,7 +101,7 @@ export function buildMobileBotEntryRows(
             folded: row.folded,
             memberCount: row.summary.memberCount,
             workingCount: row.summary.workingCount,
-            attentionCount: row.summary.attentionCount,
+            attentionCount,
             unreadCount: row.summary.unreadCount
           }
         }
@@ -89,10 +110,10 @@ export function buildMobileBotEntryRows(
         hostKey: row.id,
         entry: { kind: 'group', group: { name: row.squad.name } },
         items: [squadHeaderItem],
-        live: row.summary.workingCount > 0 || row.summary.attentionCount > 0,
+        live: row.summary.workingCount > 0 || attentionCount > 0,
         activity: {
           asleep: false,
-          needsYou: row.summary.attentionCount > 0,
+          needsYou: attentionCount > 0,
           activityAt: row.squad.createdAt
         }
       }

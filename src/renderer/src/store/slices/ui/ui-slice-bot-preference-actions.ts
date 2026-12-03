@@ -8,6 +8,7 @@ import {
   pruneBotSquadFolds,
   withBotSquadFold
 } from '../../../../../shared/bots/bot-squads'
+import { writeBotSquadFolds, writeBotSquadsAndFolds } from './bot-squads-write'
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
 import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activity-marks/activity-mark-seeds'
@@ -46,13 +47,13 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       const normalized = normalizeBotSquads(squads)
       const botSquadFolds = pruneBotSquadFolds(get().botSquadFolds, normalized)
       set({ botSquads: normalized, botSquadFolds })
-      window.api.ui.set({ botSquads: normalized, botSquadFolds }).catch(console.error)
+      writeBotSquadsAndFolds(normalized, botSquadFolds)
     },
     botSquadFolds: {},
     setBotSquadFold: (squadId, fold) => {
       const botSquadFolds = withBotSquadFold(get().botSquadFolds, squadId, fold)
       set({ botSquadFolds })
-      window.api.ui.set({ botSquadFolds }).catch(console.error)
+      writeBotSquadFolds(botSquadFolds)
     },
     toggleBotSquadFold: (squadId) => {
       const currentlyFolded = get().botSquadFolds[squadId] === 'folded'
@@ -62,7 +63,7 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
         currentlyFolded ? 'open' : 'folded'
       )
       set({ botSquadFolds })
-      window.api.ui.set({ botSquadFolds }).catch(console.error)
+      writeBotSquadFolds(botSquadFolds)
     },
     botItemActivityMarks: {},
     applyBotItemActivityMarks: (patch) => {
