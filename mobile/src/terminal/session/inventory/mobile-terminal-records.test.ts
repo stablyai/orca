@@ -12,10 +12,17 @@ it('keeps each split pane its session title when terminal.list repeats the tab n
       type: 'terminal' as const,
       id: 't::a',
       title: 'Fix git fetch maintenance lock',
-      terminal: 'a'
+      terminal: 'a',
+      isActive: true
     },
-    { type: 'terminal' as const, id: 't::b', title: 'Review PR #55199 CI failures', terminal: 'b' },
-    { type: 'terminal' as const, id: 't::c', title: 'pnpm dev', terminal: 'c' }
+    {
+      type: 'terminal' as const,
+      id: 't::b',
+      title: 'Review PR #55199 CI failures',
+      terminal: 'b',
+      isActive: false
+    },
+    { type: 'terminal' as const, id: 't::c', title: 'pnpm dev', terminal: 'c', isActive: false }
   ]
   const orphan = { handle: 'orphan', title: 'zsh', isActive: false }
   const merged = mergeTerminalListWithKnownRecords([...listed, orphan], [], sessionTabs)

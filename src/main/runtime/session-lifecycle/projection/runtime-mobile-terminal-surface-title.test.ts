@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type {
   RuntimeMobileSessionClientTab,
@@ -15,6 +15,8 @@ import { buildRuntimeMobileAgentStatus } from './runtime-mobile-agent-status-bui
 import { projectRuntimeMobileSessionTabs } from './runtime-mobile-session-projection'
 import type { RuntimeMobileSessionProjectionHost } from './runtime-mobile-session-projection-contract'
 
+// Why a fixed clock: the projection compares status ages against the current time.
+const NOW = Date.UTC(2026, 0, 15, 12, 0, 0)
 const WORKTREE = 'repo-1::/work/orca'
 const LEAVES = [
   '11111111-1111-4111-8111-111111111111',
@@ -48,7 +50,7 @@ function status(
   state: AgentStatusEntry['state'],
   prompt: string
 ): AgentStatusEntry {
-  const now = Date.now()
+  const now = NOW
   return {
     state,
     prompt,
@@ -61,8 +63,15 @@ function status(
 }
 
 function projectTitles(tabs: RuntimeMobileSessionTerminalTab[]): string[] {
-  const host = {
-    tabs: new Map([['split', { title: 'pnpm dev' } as RuntimeSyncedTab]]),
+  const syncedTab: RuntimeSyncedTab = {
+    tabId: 'split',
+    worktreeId: WORKTREE,
+    title: 'pnpm dev',
+    activeLeafId: null,
+    layout: null
+  }
+  const host: RuntimeMobileSessionProjectionHost = {
+    tabs: new Map([['split', syncedTab]]),
     leaves: new Map(),
     ptysById: new Map(),
     getPtyAvailability: () => null,
@@ -72,11 +81,17 @@ function projectTitles(tabs: RuntimeMobileSessionTerminalTab[]): string[] {
     getProviderSessionRows: () => [],
     getProviderSessionSnapshot: () => [],
     getStatusRows: () => [],
-    getLeafKey: (tabId: string, leafId: string) => `${tabId}\0${leafId}`,
+    getLeafKey: (tabId, leafId) => `${tabId}\0${leafId}`,
     findPty: () => null,
     getRetainedStatus: () => null,
     getTrackedTitle: () => null,
     getTitleDisplayClear: () => null,
+    issuePtyHandle: () => {
+      throw new Error('no live pty in this fixture')
+    },
+    recordPty: () => {
+      throw new Error('no live pty in this fixture')
+    },
     buildPtyStatus: (pty, tab, handle, retained, getRows) =>
       buildRuntimeMobileAgentStatus(pty, tab, handle, retained, getRows, {
         getPaneKey: () => 'unused',
@@ -87,7 +102,7 @@ function projectTitles(tabs: RuntimeMobileSessionTerminalTab[]): string[] {
     pruneGroupLayout: (layout) => layout ?? null,
     collectTabIds: (all: readonly RuntimeMobileSessionClientTab[]) =>
       new Set(all.map((tab) => tab.id))
-  } as Partial<RuntimeMobileSessionProjectionHost> as RuntimeMobileSessionProjectionHost
+  }
   const result = projectRuntimeMobileSessionTabs(
     {
       worktree: WORKTREE,
@@ -104,6 +119,15 @@ function projectTitles(tabs: RuntimeMobileSessionTerminalTab[]): string[] {
 }
 
 describe('phone terminal surface titles', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('names each split pane from its own inputs and leaves a lone pane on the tab ranking', () => {
     const pane = (leafId: string, extra: Partial<RuntimeMobileSessionTerminalTab>) => ({
       type: 'terminal' as const,
@@ -145,22 +169,27 @@ describe('phone terminal surface titles', () => {
   })
 
   it('never stamps the tab name or default title on headless split leaves', () => {
-    const tab = {
+    const tab: TerminalTab = {
       id: 'split',
+      ptyId: null,
       worktreeId: WORKTREE,
       title: 'pnpm dev',
       customTitle: 'My split',
       defaultTitle: 'Build box',
+      color: null,
       sortOrder: 0,
-      createdAt: 0,
-      ptyId: null
-    } as unknown as TerminalTab
-    const session = {
+      createdAt: 0
+    }
+    const session: WorkspaceSessionState = {
+      activeRepoId: null,
+      activeWorktreeId: WORKTREE,
+      activeTabId: 'split',
       activeTabIdByWorktree: { [WORKTREE]: 'split' },
+      tabsByWorktree: { [WORKTREE]: [tab] },
       terminalLayoutsByTabId: {
         split: { ...SPLIT_LAYOUT, titlesByLeafId: { [LEAVES[1]]: 'Renamed pane' } }
       }
-    } as unknown as WorkspaceSessionState
+    }
     const titles = buildHeadlessMobileSessionTerminalTabs(WORKTREE, [tab], session).map(
       (surface) => surface.title
     )
