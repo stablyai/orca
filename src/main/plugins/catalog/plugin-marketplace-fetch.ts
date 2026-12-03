@@ -36,10 +36,9 @@ import { resolvePluginGitRefCommit } from '../installation/plugin-git-ref-resolu
 import {
   PluginGitFullDownloadRequired,
   pluginGitUrlResolvesToHttps,
-  readPluginGitCommit,
-  type PluginGitObjectFetcher
+  readPluginGitCommit
 } from '../installation/plugin-git-repository'
-import type { PluginGitTreeEntry } from '../installation/plugin-git-tree'
+import type { PluginGitObjectFetcher, PluginGitTreeEntry } from '../installation/plugin-git-tree'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import { allSnapshotImagesCached } from './plugin-marketplace-provenance'
 import type {
