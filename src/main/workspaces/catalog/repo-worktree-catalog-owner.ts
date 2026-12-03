@@ -1,16 +1,20 @@
 import type { Repo } from '../../../shared/repository/repo-types'
+import type { WorktreeHeadIdentity } from '../../../shared/worktree/types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
-import type {
-  WorktreeCatalogOutcome,
-  WorktreeCatalogObservation,
-  WorktreeCatalogFlightPlan,
-  WorktreeCatalogRequirement,
-  WorktreeCatalogRead,
-  WorktreeAdminProbeResult
+import {
+  onWorktreeCatalogHeadsPatched,
+  patchMatchingCatalogEntries,
+  type WorktreeCatalogOutcome,
+  type WorktreeCatalogObservation,
+  type WorktreeCatalogFlightPlan,
+  type WorktreeCatalogRequirement,
+  type WorktreeCatalogRead,
+  type WorktreeAdminProbeResult
 } from './repo-worktree-catalog-observation'
+export { onWorktreeCatalogHeadsPatched }
 import {
   getLocalWorktreeScanGeneration,
   isLocalWorktreeScanGenerationCurrent,
@@ -19,6 +23,7 @@ import {
 import { isLiveWorktreeCatalogRoute } from './repo-worktree-catalog-route'
 import { verify } from './repo-worktree-catalog-verification'
 import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
+import { isUnavailableWorktreeCatalogRoot } from './worktree-catalog-scan-availability'
 
 type Flight = {
   revision: number
@@ -240,10 +245,11 @@ export async function readWorktreeCatalog(
     const now = Date.now()
     const failure = entry.failure
     if (
-      requirement.reusesFailure &&
-      failure?.startedBy === requirement.kind &&
+      failure?.outcome.kind === 'failed' &&
       isCurrent(entry, failure) &&
-      now - failure.startedAt <= requirement.maxAgeMs
+      now - failure.startedAt <= requirement.maxAgeMs &&
+      ((requirement.reusesFailure && failure.startedBy === requirement.kind) ||
+        isUnavailableWorktreeCatalogRoot(failure.outcome.error))
     ) {
       return { observation: failure, superseded: false }
     }
@@ -305,6 +311,17 @@ export function invalidateWorktreeCatalogForRepo(repoId: string): void {
       entry.revision += 1
     }
   }
+}
+
+export function patchWorktreeCatalogHeads(
+  repoId: string,
+  changed: readonly WorktreeHeadIdentity[],
+  fresh: readonly WorktreeHeadIdentity[] = []
+): boolean {
+  const heads = { changed, fresh }
+  return patchMatchingCatalogEntries(entries.values(), repoId, heads, isLive, isCurrent, (e, p) =>
+    entryByObservation.set(p, e)
+  )
 }
 
 /** Git-layer mutations know only the path; every namespace listing it is stale. */

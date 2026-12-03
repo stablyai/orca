@@ -6,7 +6,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 
 import { OrcaRuntimeWithCreateAgentSession } from '../../session-construction/agent-session/orca-runtime-create-agent-session'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import { WORKTREE_CREATE_RESULT_TTL_MS } from '../../workspaces/creation/worktree-create-idempotency'
+import type { WorktreeCreateDedupeOptions } from '../../workspaces/creation/worktree-create-idempotency'
 import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
@@ -19,8 +19,7 @@ import { getRegisteredSshState } from '../../../ssh/targets/ssh-target-registry'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
-  toSshExecutionHostId,
-  type ExecutionHostId
+  toSshExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { resolveWorktreeLaunchHost } from '../../workspaces/catalog/worktree-launch-host-repo'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -194,6 +193,8 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       /** Run now is the user's act; a scheduled run is background and a stopped WSL distro holds it. */
       wslUserAct?: true
       surfaceOwner?: false
+      /** Its caller gave up: no terminal spawns and no prompt is delivered after this aborts. */
+      signal?: AbortSignal
     },
     resolvedTarget?: { worktree: ResolvedWorktree; repo: Repo; folderWorkspace?: FolderWorkspace }
   ): Promise<RuntimeTerminalCreate> {
@@ -223,6 +224,7 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
         ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
         title: opts.title,
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
+        ...(opts.signal ? { signal: opts.signal } : {}),
         ...ownerSurfacing(opts.surfaceOwner !== false)
       },
       undefined,
@@ -233,46 +235,14 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       void this.deliverStartupFollowup(
         terminal.handle,
         { agent: opts.agent, prompt },
-        {
-          terminalCreation: terminal
-        }
+        { terminalCreation: terminal, ...(opts.signal ? { signal: opts.signal } : {}) }
       )
     }
     return terminal
   }
 
-  // Cellular handoff can lose worktree.create responses; join/reuse successes by clientMutationId briefly, and drop failures for fresh retries.
-  dedupeWorktreeCreate<T>(
-    target: string | { repo: string; repoHostId?: ExecutionHostId },
-    clientMutationId: string | undefined,
-    run: () => Promise<T>
-  ): Promise<T> {
-    if (!clientMutationId) {
-      return run()
-    }
-    // Why the host: two creates for one repo id on different hosts are different creates.
-    const repoKey =
-      typeof target === 'string'
-        ? target
-        : target.repoHostId
-          ? `${target.repoHostId}\0${target.repo}`
-          : target.repo
-    const key = `${repoKey}\0${clientMutationId}`
-    const inflight = this.worktreeCreateByMutationId.get(key)
-    if (inflight) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Callers must use one operation/result type per repo and mutation key.
-      return inflight as Promise<T>
-    }
-    const created = run()
-    this.worktreeCreateByMutationId.set(key, created)
-    const drop = (): void => {
-      if (this.worktreeCreateByMutationId.get(key) === created) {
-        this.worktreeCreateByMutationId.delete(key)
-      }
-    }
-    void created.then(() => {
-      setTimeout(drop, WORKTREE_CREATE_RESULT_TTL_MS).unref?.()
-    }, drop)
-    return created
+  // Cellular handoff and CLI timeouts can lose worktree.create responses; join/reuse successes by clientMutationId and drop failures for fresh retries.
+  dedupeWorktreeCreate<T>(options: WorktreeCreateDedupeOptions, run: () => Promise<T>): Promise<T> {
+    return this.worktreeCreateIdempotency.run(options, run)
   }
 }

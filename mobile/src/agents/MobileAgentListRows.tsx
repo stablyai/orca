@@ -12,7 +12,7 @@ import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
-import { spacing } from '../theme/mobile-theme'
+import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { HostProfile } from '../host-catalog/host-profile'
@@ -71,6 +71,8 @@ export function MobileAgentListRows(props: {
   now: number
   /** Remembers the idle fold per list. */
   idleKey?: string
+  /** Stored rows draw no state, so their dots fade in when the live read lands (Feed's Active). */
+  staleStateEmpty?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -115,6 +117,7 @@ export function MobileAgentListRows(props: {
           workersOpen={item.workersOpen}
           onToggleWorkers={toggle}
           handlers={props.handlers}
+          staleStateEmpty={props.staleStateEmpty}
         />
       </Fragment>
     ))
@@ -130,14 +133,14 @@ export function MobileAgentListRows(props: {
             style={({ pressed }) => [styles.foldRow, pressed && homeListStyles.rowPressed]}
             onPress={() => toggle(idleKey)}
           >
+            <Text style={styles.foldLabel}>
+              {t('agents.list.idleCount', '{{count}} idle', { count: idleRows.length })}
+            </Text>
             {idleOpen ? (
               <ChevronDown size={15} color={colors.textMuted} />
             ) : (
               <ChevronRight size={15} color={colors.textMuted} />
             )}
-            <Text style={styles.foldLabel}>
-              {t('agents.list.idleCount', '{{count}} idle', { count: idleRows.length })}
-            </Text>
           </Pressable>
           {idleOpen ? renderRows(withWorkers(idleRows, 'idle>'), true) : null}
         </>
@@ -157,6 +160,7 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   /** Undefined when the row has no workers to show. */
   workersOpen?: boolean
   onToggleWorkers: (key: string) => void
+  staleStateEmpty?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -169,7 +173,13 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const group = row.stale ? null : agentStatusGroup(row.dotState)
   const preview = agentListPreview(agent, group, title)
   const needsYou = group === 'needs-you'
-  const stateWord = needsYou ? agentStateLabel(row.dotState, t) : ''
+  // The Agents section's word for a permission prompt, not the workspace rows' "Needs attention".
+  const stateWord =
+    !needsYou && group !== 'failed'
+      ? ''
+      : row.dotState === 'permission'
+        ? t('agents.sections.needsYou', 'Needs you')
+        : agentStateLabel(row.dotState, t)
   const spokenState = row.dotState === 'monitoring' ? agentStateLabel(row.dotState, t) : stateWord
   const place = [
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
@@ -283,7 +293,9 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            <AgentSpinner status={GLYPH_STATUS[row.dotState]} />
+            <AgentSpinner
+              status={row.stale && props.staleStateEmpty ? null : GLYPH_STATUS[row.dotState]}
+            />
           </View>
           <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
             <View style={styles.titleLine}>
@@ -293,10 +305,16 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               {time ? <Text style={styles.time}>{time}</Text> : null}
             </View>
             {stateWord || preview ? (
-              <Text style={styles.preview} numberOfLines={2}>
+              <Text style={styles.preview} numberOfLines={1}>
                 {stateWord ? (
                   <Text
-                    style={row.dotState === 'failed' ? styles.stateFailed : styles.stateNeedsYou}
+                    style={
+                      row.dotState === 'failed'
+                        ? styles.stateFailed
+                        : needsYou
+                          ? styles.stateNeedsYou
+                          : undefined
+                    }
                   >
                     {stateWord}
                   </Text>
@@ -329,12 +347,12 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                       guardPress(() => props.onToggleWorkers(workersKey(row)))()
                     }}
                   >
+                    <Text style={styles.workersLabel}>{workersLabel}</Text>
                     {props.workersOpen ? (
                       <ChevronDown size={13} color={colors.textSecondary} />
                     ) : (
                       <ChevronRight size={13} color={colors.textSecondary} />
                     )}
-                    <Text style={styles.workersLabel}>{workersLabel}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -350,24 +368,24 @@ const stylesSheet = themedStyleSheet((colors) => ({
   text: { flex: 1, minWidth: 0, paddingTop: 9, paddingBottom: 10, paddingRight: 14, gap: 3 },
   titleLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   // Opaque so a swipe's actions stay hidden until the row slides off them.
-  row: { backgroundColor: colors.bgPanel },
-  title: { flex: 1, minWidth: 0, fontSize: 16, lineHeight: 20, color: colors.textPrimary },
+  row: { backgroundColor: colors.sheetGroup },
+  title: { ...type.rowTitle, flex: 1, minWidth: 0, fontWeight: '500', color: colors.textPrimary },
   titleUnread: { fontWeight: '600' },
-  time: { fontSize: 12, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  preview: { fontSize: 14, lineHeight: 19, color: colors.textSecondary },
+  time: { ...type.meta, color: colors.textMuted },
+  preview: { ...type.rowSubtitle, color: colors.textSecondary },
   stateNeedsYou: { color: colors.agentQuestionText, fontWeight: '600' },
   stateFailed: { color: colors.statusRed, fontWeight: '600' },
   footer: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  place: { flexShrink: 1, fontSize: 12, color: colors.textMuted },
+  place: { ...type.meta, flexShrink: 1, color: colors.textMuted },
   trailing: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
   workers: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  workersLabel: { fontSize: 12, fontWeight: '500', color: colors.textSecondary },
+  workersLabel: { ...type.meta, fontWeight: '500', color: colors.textSecondary },
   foldRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     minHeight: 44,
-    paddingLeft: HOME_ROW_TEXT_INSET - 4,
+    paddingLeft: HOME_ROW_TEXT_INSET,
     paddingRight: spacing.lg
   },
   foldLabel: { fontSize: 14, color: colors.textSecondary }

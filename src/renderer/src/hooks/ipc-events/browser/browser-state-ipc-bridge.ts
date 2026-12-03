@@ -31,6 +31,10 @@ import {
   setBrowserAgentPageActive,
   showBrowserAgentCursor
 } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+import {
+  clearAllBrowserPasskeyRequests,
+  setBrowserPasskeyRequest
+} from '@/components/browser-pane/assemble-chrome/feedback/browser-passkey-request-state'
 
 /** Client-hosted webview events originate in this desktop even for remote workspaces; runtime-active guards would incorrectly drop them. */
 function isClientHostedBrowserPage(browserPageId: string): boolean {
@@ -103,6 +107,16 @@ export function registerBrowserStateIpcBridge(
   )
   if (unsubscribeCertificateFailure) {
     unsubs.push(unsubscribeCertificateFailure)
+  }
+  // Why no runtime guard: only guests in this process report, including client-hosted remote tabs.
+  const unsubscribePasskeyRequest = window.api.browser.onPasskeyRequestChanged?.(
+    ({ browserPageId, request }) => setBrowserPasskeyRequest(browserPageId, request)
+  )
+  if (unsubscribePasskeyRequest) {
+    unsubs.push(() => {
+      unsubscribePasskeyRequest()
+      clearAllBrowserPasskeyRequests()
+    })
   }
   unsubs.push(listenForBrowserLoadStalls())
   // Why no runtime guard: only guests in this process report, and streamed pages have none here.

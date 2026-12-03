@@ -9,8 +9,9 @@ import { isTerminalLeafId, makePaneKey } from '../../../shared/workspace-layout/
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
-import { AgentOrchestrationGraphRevision } from '../orchestration/crew/agent-orchestration-graph-revision'
 import { assertBrowserPageInventoryFrames } from '../session-tabs/inventory/mobile-session-inventory-base'
+import { readTerminalTailPreview } from '../terminal/output/tail/terminal-tail-state'
+import { buildSyncedLeafRecord, haveOrchestrationRelevantLeavesChanged } from './sync-leaf-record'
 
 type Graph = RuntimeSyncWindowGraph
 
@@ -19,9 +20,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
   protected abstract withMainSurfaces(windowId: number, graph: Graph): Graph
   declare protected terminalGroupGridSizes?: RuntimeSyncWindowGraph['terminalGroupGridSizes']
   declare protected singleGroupWorkspaceGridSize?: RuntimeSyncWindowGraph['singleGroupWorkspaceGridSize']
-  private readonly orchestrationReply = new AgentOrchestrationGraphRevision(
-    this.agentOrchestrationProjection
-  )
 
   /** A serve or orcad host: no owner window here ever answers a card. */
   servesWithoutWindow = (): boolean => this.servesHeadlessGraph
@@ -39,7 +37,8 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     assertUniqueRuntimeGraphTabIds(graph.tabs)
     assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
     const rendererGeneration = this.admitWindowPublisher(windowId, graph)
-    const previousTitleAuthority = this.captureSessionTitleAuthority()
+    const scopedTitleAuthority = this.beginScopedSessionTitleAuthority(windowId, rendererGeneration)
+    const previousTitleAuthority = scopedTitleAuthority ? null : this.captureSessionTitleAuthority()
     const publishedMobileSessionTabs = graph.mobileSessionTabs
     const rendererGraph = graph
     if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
@@ -71,7 +70,8 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       graph.unchangedMobileSessionWorktrees,
       mobileSessionResyncWorktrees,
       rendererGeneration,
-      publishedMobileSessionTabs
+      publishedMobileSessionTabs,
+      scopedTitleAuthority?.record
     )
     const nextLeaves = new Map<string, RuntimeLeafRecord>()
     const rendererBindings =
@@ -120,36 +120,16 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       const existingPty = ptyId ? this.ptysById.get(ptyId) : undefined
       // Retained history stays addressable; whether the terminal runs is graphLeafConnected's call.
       const connected = this.graphLeafConnected(ptyId, leaf.worktreeId)
-      const tailSource = existing?.ptyId === ptyId ? existing : existingPty
-
-      const nextLeaf: RuntimeLeafRecord = {
-        ...leaf,
+      const nextLeaf = buildSyncedLeafRecord({
+        leaf,
+        existing,
+        existingPty,
         ptyId,
         ptyGeneration,
         connected,
         writable: this.graphStatus === 'ready' && connected,
-        lastOutputAt: tailSource?.lastOutputAt ?? null,
-        lastExitCode: tailSource?.lastExitCode ?? null,
-        lastExitCause: tailSource?.lastExitCause ?? null,
-        tailBuffer: tailSource?.tailBuffer ?? [],
-        tailTranscriptBuffer: tailSource?.tailTranscriptBuffer ?? [],
-        tailTranscriptChars: tailSource?.tailTranscriptChars ?? 0,
-        tailPartialLine: tailSource?.tailPartialLine ?? '',
-        tailPendingAnsi: tailSource?.tailPendingAnsi ?? '',
-        tailRedrawCursor: tailSource?.tailRedrawCursor ?? null,
-        tailTruncated: tailSource?.tailTruncated ?? false,
-        tailLinesTotal: tailSource?.tailLinesTotal ?? 0,
-        preview: tailSource?.preview ?? '',
-        waitBlockedAt: tailSource?.waitBlockedAt ?? null,
-        lastAgentStatus: tailSource?.lastAgentStatus ?? null,
-        lastAgentStatusObservedLive: tailSource?.lastAgentStatusObservedLive ?? false,
-        lastOscTitle: tailSource?.lastOscTitle ?? null,
-        lastOscTitleAt: tailSource?.lastOscTitleAt ?? null,
-        paneTitleUpdatedAt:
-          existing?.ptyId === ptyId && existing.paneTitle === leaf.paneTitle
-            ? existing.paneTitleUpdatedAt
-            : graphSyncedAt
-      }
+        graphSyncedAt
+      })
       nextLeaves.set(leafKey, nextLeaf)
 
       // Main-owned pane presence does not prove its terminal is connected.
@@ -157,7 +137,12 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
         this.recordPtyWorktree(leaf.ptyId, leaf.worktreeId, {
           connected: true,
           lastOutputAt: existing?.ptyId === leaf.ptyId ? existing.lastOutputAt : null,
-          preview: existing?.ptyId === leaf.ptyId ? existing.preview : '',
+          preview:
+            existing?.ptyId === leaf.ptyId
+              ? existingPty
+                ? (existing.tailPreview ?? '')
+                : readTerminalTailPreview(existing)
+              : '',
           tabId: leaf.tabId,
           paneKey: this.makeRuntimePaneKey(leaf),
           surfaceRecordedAtGraphSequence: this.graphSequence
@@ -273,7 +258,11 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
         changedMobileWorktrees
       )
     }
-    this.republishSessionTitleAuthorityChanges(previousTitleAuthority, changedMobileWorktrees)
+    if (scopedTitleAuthority) {
+      scopedTitleAuthority.republish(changedMobileWorktrees)
+    } else if (previousTitleAuthority) {
+      this.republishSessionTitleAuthorityChanges(previousTitleAuthority, changedMobileWorktrees)
+    }
     for (const worktreeId of changedMobileWorktrees) {
       if (this.mobileSessionTabsByWorktree.has(worktreeId)) {
         this.scheduleMobileSessionTabsChanged(worktreeId)
@@ -301,6 +290,10 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       cb()
     }
 
+    if (!graphWasReady || haveOrchestrationRelevantLeavesChanged(previousLeaves, this.leaves)) {
+      this.agentProjections.orchestrationReply.invalidate()
+    }
+
     const replyLeaves = this.leaves
     const consume = () => {
       if (
@@ -319,7 +312,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
         ...(options?.includeAgentSenders === false || windowId === HEADLESS_RUNTIME_WINDOW_ID
           ? {}
           : this.agentSenderGraphReply(graph.agentSenderBase)),
-        ...this.orchestrationReply.since(graph.agentOrchestrationBase),
+        ...this.agentProjections.orchestrationReply.since(graph.agentOrchestrationBase),
         ...(nativeChatLaunchDraftResolutions.length > 0
           ? { nativeChatLaunchDraftResolutions }
           : {}),

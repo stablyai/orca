@@ -118,16 +118,18 @@ export function listRuns(
     ORCHESTRATION_RUN_PAGE_LIMIT
   )
   const cursor = params.cursor ? decodeRunListCursor(params.cursor) : undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * FROM runs is exactly the RunRow shape.
   const rows = (
     cursor
       ? this.db
           .prepare(
+            // A row value seeks the (created_at, id) index; the OR form scans every Run.
             `SELECT * FROM runs
-           WHERE created_at < ? OR (created_at = ? AND id < ?)
+           WHERE (created_at, id) < (?, ?)
            ORDER BY created_at DESC, id DESC
            LIMIT ?`
           )
-          .all(cursor.createdAt, cursor.createdAt, cursor.id, limit + 1)
+          .all(cursor.createdAt, cursor.id, limit + 1)
       : this.db
           .prepare('SELECT * FROM runs ORDER BY created_at DESC, id DESC LIMIT ?')
           .all(limit + 1)
