@@ -230,6 +230,8 @@ export class ProviderRelaySpool {
     const generation = ++this.attachGeneration
     this.pressureState.resetForAttach(
       flowControlled,
+      this.memory.bytes,
+      this.memoryCap,
       Math.max(this.file.index.unackedBytes, this.file.pendingBytes),
       this.fileCap
     )

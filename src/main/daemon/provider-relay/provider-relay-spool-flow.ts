@@ -202,6 +202,7 @@ export async function streamMemoryTail(stream: FlowMemoryStream): Promise<void> 
       index = head
     }
     if (index >= memory.length) {
+      const wait = stream.waitForMore()
       if (!enteredLive) {
         enteredLive = true
         stream.onLive()
@@ -210,7 +211,7 @@ export async function streamMemoryTail(stream: FlowMemoryStream): Promise<void> 
       if (!stream.current()) {
         return
       }
-      await stream.waitForMore()
+      await wait
       continue
     }
     const record = memory[index]

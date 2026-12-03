@@ -35,9 +35,15 @@ export class SpoolPressureTracker {
   private ackAsked = false
   private ackAskedSeq = 0
 
-  resetForAttach(flowControlled: boolean, fileHeld: number, fileCap: number): void {
+  resetForAttach(
+    flowControlled: boolean,
+    memoryHeld: number,
+    memoryCap: number,
+    fileHeld: number,
+    fileCap: number
+  ): void {
     this.filePaused = flowControlled && this.paused && fileHeld >= fileCap / 2
-    this.memoryPaused = false
+    this.memoryPaused = flowControlled && this.paused && memoryHeld >= memoryCap / 2
     this.ackAsked = false
     this.ackAskedSeq = 0
   }
@@ -125,7 +131,11 @@ export class SpoolPressureTracker {
       const fileCut =
         this.holdsWatermark(this.filePaused, fileBefore, input.fileCap) &&
         !this.holdsWatermark(this.filePaused, fileAfter, input.fileCap)
-      return memCut || fileCut
+      return (
+        (this.memoryPaused ? memCut : true) &&
+        (this.filePaused ? fileCut : true) &&
+        (this.memoryPaused || this.filePaused)
+      )
     }
     return (
       this.holdsPause(this.pressure(input, 0)) &&
