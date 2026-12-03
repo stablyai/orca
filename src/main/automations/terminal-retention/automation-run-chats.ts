@@ -59,7 +59,10 @@ function liveSession(sessionId: string): string {
 }
 
 // Messages this process saw the chat take before the sweep first looked: at most the run's own
-// prompt, so a message a person sent before that look still counts as theirs.
+// prompt, so a message a person sent before that look still counts as theirs. Kept in memory: the
+// sweep saves `interactive` on its next tick (each minute), so only a restart inside that minute
+// can miss a message.
+// An entry goes once the chat closes, by the sweep or by hand.
 const runOwnSends = new Map<string, number>()
 
 function typedSinceFirstSight(sessionId: string): boolean {
@@ -96,7 +99,12 @@ export function runChatOpen(run: RunChat): boolean {
   if (!getStructuredAgentSessionHost() || !records) {
     return true
   }
-  return !sessionTabClosedCheck(records)(liveSession(run.chatSessionId))
+  const live = liveSession(run.chatSessionId)
+  if (sessionTabClosedCheck(records)(live)) {
+    runOwnSends.delete(live)
+    return false
+  }
+  return true
 }
 
 /** Plain automation run chats, closed as `orca chat close` closes them. */
@@ -116,7 +124,7 @@ export function automationRunChats(
       }
       const live = liveSession(run.chatSessionId)
       // A tab replaced meanwhile is not this run's to close: its session stays tracked.
-      const committed = await closeChatTab(runtime, live, () => host)
+      const committed = await closeChatTab(runtime, live, () => host, { onlyIfClosed: true })
       if (committed) {
         runOwnSends.delete(live)
       }

@@ -11,17 +11,23 @@ import {
   retireCapturedStructuredSessionSurface
 } from './structured-agent-session-close'
 
+/** `onlyIfClosed`: an automatic close stops the agent only once its tab went, so a tab a person
+ *  reopened or moved meanwhile keeps a running agent. */
+export type ChatTabCloseOptions = { onlyIfClosed?: boolean }
+
 /** Only provider and in-memory state close; the record and journal stay for a later reopen. A
  *  bot's thread or run keeps working without its tab and waits in the bot's Activity. False when
  *  the tab was replaced before it could go. */
 export async function closeChatTab(
   runtime: OrcaRuntimeService,
   sessionId: string,
-  requireHost: () => StructuredAgentSessionHost
+  requireHost: () => StructuredAgentSessionHost,
+  options: ChatTabCloseOptions = {}
 ): Promise<boolean> {
   const keepRunning = runsForBot(runtime.bots, sessionId)
+  const onlyIfClosed = options.onlyIfClosed === true
   // Record close before requiring host so even failed closes fence racing creates.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && !keepRunning) {
+  if (ORCA_LAYOUT_OWNER_IS_MAIN && !keepRunning && !onlyIfClosed) {
     noteStructuredAgentSessionClose(
       sessionId,
       (getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId) ?? null) !== null
@@ -29,6 +35,7 @@ export async function closeChatTab(
   }
   const host = requireHost()
   const surface = captureStructuredSessionSurface(host, sessionId, runtime)
+  let committed = false
   try {
     const result = await retireCapturedStructuredSessionSurface(
       host,
@@ -37,12 +44,13 @@ export async function closeChatTab(
       runtime,
       keepRunning
     )
+    committed = result.committed
     if (result.error !== undefined) {
       throw result.error
     }
-    return result.committed
+    return committed
   } finally {
-    if (!keepRunning) {
+    if (!keepRunning && (committed || !onlyIfClosed)) {
       await host.close(sessionId, 'user-close')
     }
   }

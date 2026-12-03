@@ -15,6 +15,7 @@ function clientRecordingCalls() {
     _meta: { runtimeId: 'r' }
   }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only calls `call` and reads `isRemote`.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler uses only `call`.
   const client = { call, isRemote: false } as unknown as RuntimeClient
   return { client, call }
 }
