@@ -60,12 +60,13 @@ afterEach(() => {
 })
 
 describe('shareCodexAccountHistory fast-path', () => {
-  it('skips lock probes on a repeat pass when cleanly linked and still counts the shared pass', async () => {
+  it('skips lock probes and the manifest rewrite on a repeat pass, counting again once anything else wrote it', async () => {
     const f = makeFixture()
     expect(await f.share()).toBe('shared')
 
     const manifestPath = join(f.account, '.orca-history-cleanup.json')
     expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).toMatchObject({ sharedPasses: 1 })
+    const written = lstatSync(manifestPath, { bigint: true })
 
     const holdsSpy = vi.spyOn(lockHelpers, 'holdsThreadLock')
     const moveSpy = vi.spyOn(lockHelpers, 'moveIdleThreadLockFolder')
@@ -74,6 +75,11 @@ describe('shareCodexAccountHistory fast-path', () => {
 
     expect(holdsSpy).not.toHaveBeenCalled()
     expect(moveSpy).not.toHaveBeenCalled()
+    expect(lstatSync(manifestPath, { bigint: true }).mtimeNs).toBe(written.mtimeNs)
+
+    // Another writer (an unshare, an older build) may have reset the streak: never skipped past.
+    writeFileSync(manifestPath, readFileSync(manifestPath))
+    expect(await f.share()).toBe('shared')
     expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).toMatchObject({ sharedPasses: 2 })
   })
 
