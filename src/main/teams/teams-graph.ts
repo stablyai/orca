@@ -1,6 +1,7 @@
 // Microsoft Graph calls for a Teams verb, as the signed-in person. A refused token is renewed once;
 // a throttle is waited out once; anything else comes back as one sentence to act on.
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { teamsAccount, type TeamsTokenDeps } from './teams-account-tokens'
 import { hasTeamsScope, TEAMS_CHANNEL_SCOPES } from './teams-scopes'
 
@@ -18,9 +19,11 @@ export class TeamsGraphError extends Error {
   }
 }
 
-const GraphErrorBody = z.object({
-  error: z.object({ code: z.string().optional(), message: z.string().optional() })
-})
+const GraphErrorBody = lazyZodSchema(() =>
+  z.object({
+    error: z.object({ code: z.string().optional(), message: z.string().optional() })
+  })
+)
 
 function refusal(status: number, body: unknown): TeamsGraphError {
   const error = GraphErrorBody.safeParse(body).data?.error

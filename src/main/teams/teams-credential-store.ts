@@ -4,30 +4,33 @@ import { mkdir, readFile, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   readStoredCredentialToken,
   writeEncryptedCredential
 } from '../credentials/integration-credential-file'
 
-export const TeamsAccountRecordSchema = z.object({
-  tenantId: z.string().min(1),
-  /** The Entra app this grant belongs to: a refresh must use it. */
-  clientId: z.string().min(1),
-  /** Graph's id for the person who signed in. */
-  userId: z.string().min(1),
-  name: z.string(),
-  email: z.string().nullable(),
-  channels: z.boolean(),
-  /** Null once Microsoft ended the grant; the account stays for Reconnect. */
-  refreshToken: z.string().min(1).nullable(),
-  accessToken: z.string().min(1).nullable(),
-  expiresAt: z.number(),
-  grantedScopes: z.array(z.string()),
-  status: z.enum(['connected', 'reconnect']),
-  reason: z.string().optional(),
-  connectedAt: z.number()
-})
+export const TeamsAccountRecordSchema = lazyZodSchema(() =>
+  z.object({
+    tenantId: z.string().min(1),
+    /** The Entra app this grant belongs to: a refresh must use it. */
+    clientId: z.string().min(1),
+    /** Graph's id for the person who signed in. */
+    userId: z.string().min(1),
+    name: z.string(),
+    email: z.string().nullable(),
+    channels: z.boolean(),
+    /** Null once Microsoft ended the grant; the account stays for Reconnect. */
+    refreshToken: z.string().min(1).nullable(),
+    accessToken: z.string().min(1).nullable(),
+    expiresAt: z.number(),
+    grantedScopes: z.array(z.string()),
+    status: z.enum(['connected', 'reconnect']),
+    reason: z.string().optional(),
+    connectedAt: z.number()
+  })
+)
 
 export type TeamsAccountRecord = z.infer<typeof TeamsAccountRecordSchema>
 
