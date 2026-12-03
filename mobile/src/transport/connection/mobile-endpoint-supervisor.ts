@@ -68,6 +68,7 @@ export class MobileEndpointSupervisor {
       setForeground: (foreground) => this.setForeground(foreground),
       scheduleDirectProbe: () => this.directProbe.schedule(0),
       readLocalNetwork: dependencies.readLocalNetwork,
+      onNetworkChange: () => void this.directGrace.refreshLastGoodPath(),
       onLocalNetworkArrival: () => this.directProbe.arrive()
     })
     this.leaseRotation = new RelayLeaseRotationTimer(dependencies, () => {
@@ -152,7 +153,8 @@ export class MobileEndpointSupervisor {
       this.relayReconnect,
       this.leaseRotation,
       this.directProbe,
-      this.directGrace
+      this.directGrace,
+      () => this.nudgeRouter.onForegroundReturn()
     )
   }
 
@@ -233,9 +235,7 @@ export class MobileEndpointSupervisor {
     this.backgroundGrace.stop()
   }
 
-  private isActive(): boolean {
-    return !this.stopped && this.backgroundGrace.isForeground()
-  }
+  private isActive = (): boolean => !this.stopped && this.backgroundGrace.isForeground()
 
   // forceReplacement bypasses live-direct guards; ownsRecovery books cooldown and retires stale sessions on failure.
   // Lease rotation leaves retry ownership to its timer.

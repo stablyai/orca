@@ -6,9 +6,14 @@ import type { GitHubRepositoryIdentity } from '../../../shared/github/repositori
 import { githubRepoIdentityKey } from '../../../shared/github/repositories/repository-identity-key'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
+import { isStableMissingGitRemoteError } from '../../git/remotes/stable-missing-git-remote-error'
 import { codeHostReadExecutionScope } from '../../source-control/code-host-read-execution-scope'
 import { isValidGitHubApiRepository } from './github-api-repository-validation'
-import { ghRepoExecOptions, type GitHubRepoContext } from './github-repository-identity'
+import {
+  getRemoteUrlForRepo,
+  ghRepoExecOptions,
+  type GitHubRepoContext
+} from './github-repository-identity'
 import { githubRepositorySlugArg, githubHostExecOptions } from './github-repository-host'
 
 const metadata = lazyZodSchema(() =>
@@ -26,6 +31,22 @@ const cache = new BoundedMap<string, { parent: ForkParent; expires: number }>({ 
 const pending: CoalescedProbes<ForkParent | undefined> = new Map()
 // Item detail reads can already hold a GitHub operation slot when resolving their source.
 const probes = new PrioritySemaphore(4)
+
+export async function getGitHubForkParentWithoutUpstream(
+  origin: GitHubRepositoryIdentity,
+  context: GitHubRepoContext
+): Promise<ForkParent | undefined> {
+  try {
+    const url = await getRemoteUrlForRepo(context, 'upstream')
+    // An unserved checkout returns null. Only Git on the owning host can prove absence.
+    return url ? null : undefined
+  } catch (error) {
+    if (!isStableMissingGitRemoteError(error)) {
+      return undefined
+    }
+  }
+  return getGitHubForkParent(origin, context)
+}
 
 export async function getGitHubForkParent(
   origin: GitHubRepositoryIdentity,

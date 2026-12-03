@@ -60,6 +60,8 @@ export type AgentCliUpdatesSlice = {
   checkAgentCliUpdatesOnOpen: (target: RuntimeClientTarget) => Promise<void>
   /** Drops the answers of paired hosts that were removed or re-paired; a disconnected host keeps its own. */
   forgetAgentCliUpdateHosts: (environmentIds: readonly string[]) => void
+  /** Clears cached CLI update state when background agent CLI update checks are turned off. */
+  clearAgentCliUpdates: () => void
   /** Resolves true once the host reports the CLI current. */
   runAgentCliUpdate: (target: RuntimeClientTarget, agent: AgentCliUpdateAgent) => Promise<boolean>
 }
@@ -104,7 +106,11 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     writeHost(key, (host) => {
       const runs = { ...host.runs }
       delete runs[agent]
-      return { updates: host.updates.filter((update) => update.agent !== agent), runs }
+      return {
+        updates: host.updates.filter((update) => update.agent !== agent),
+        runs,
+        updated: { ...host.updated, [agent]: true }
+      }
     })
     return null
   }
@@ -133,6 +139,9 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     }).catch(lose)
   }
   const checkPastInterval = (target: RuntimeClientTarget, interval: number): Promise<void> => {
+    if (get().settings?.checkAgentCliUpdates === false) {
+      return Promise.resolve()
+    }
     const key = agentCliUpdateHostKey(target)
     const last = checkedAt.get(key)
     if (!hostAnswers(target)) {
@@ -159,9 +168,28 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
         .then(({ updates, current: atLatest }) => {
           const host = get().agentCliUpdates.get(key) ?? EMPTY_HOST
           const runs = agentCliUpdateRunsAfterCheck(host.runs, atLatest, sentAt)
+          const staleUpdated =
+            host.updated !== undefined && updates.some((u) => host.updated?.[u.agent])
           // An unchanged answer leaves the store alone, so the status bar doesn't re-render.
-          if (current() && (runs !== host.runs || !sameAgentCliUpdates(host.updates, updates))) {
-            writeHost(key, (fresh) => ({ ...fresh, updates, runs }))
+          if (
+            current() &&
+            (runs !== host.runs || staleUpdated || !sameAgentCliUpdates(host.updates, updates))
+          ) {
+            writeHost(key, (fresh) => {
+              const nextUpdated = fresh.updated ? { ...fresh.updated } : undefined
+              if (nextUpdated) {
+                for (const update of updates) {
+                  delete nextUpdated[update.agent]
+                }
+              }
+              return {
+                updates,
+                runs,
+                ...(nextUpdated && Object.keys(nextUpdated).length > 0
+                  ? { updated: nextUpdated }
+                  : {})
+              }
+            })
           }
         })
         .catch((error: unknown) => {
@@ -198,6 +226,13 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
         environmentIds.forEach((id) => next.delete(id))
         return next.size === state.agentCliUpdates.size ? state : { agentCliUpdates: next }
       })
+    },
+
+    clearAgentCliUpdates: () => {
+      checkedAt.clear()
+      checks.clear()
+      rechecking.clear()
+      set((state) => (state.agentCliUpdates.size === 0 ? state : { agentCliUpdates: new Map() }))
     },
 
     recheckAgentCliUpdates: (target) => {

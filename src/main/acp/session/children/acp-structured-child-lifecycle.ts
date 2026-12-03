@@ -26,6 +26,7 @@ import { windDownAcpTurn } from '../../turns/acp-structured-stop'
 import { AcpAgentExitedError } from '../../transport/acp-errors'
 import { AgentSessionStartEndings } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { acpRefusedStart, acpStartFailure } from '../start/acp-startup-outcome'
+import { acpPoisonedSessionRow } from '../start/acp-session-reopen-failure'
 
 /** An agent that never ran names its missing CLI or folder; any other end while starting is its exit. */
 function acpStartupEndFailure(session: AcpStructuredChild): SubmissionRejectionFact {
@@ -51,7 +52,17 @@ export class AcpStructuredChildren {
   readonly starts = new ProviderAcquisitionStarts<AcpStructuredConnection>()
   // Resumed provider sessions that failed with a poisoned model key are replaced on next start.
   private readonly poisonedProviderSessions = new BoundedMap<string, true>({ maxEntries: 2_048 })
+  private readonly staleModelRetried = new BoundedMap<string, true>({ maxEntries: 2_048 })
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {}
+
+  claimStaleModelRecycle = (sessionId: string, clientMessageId: string): boolean => {
+    const key = `${sessionId}:${clientMessageId}`
+    if (this.staleModelRetried.has(key)) {
+      return false
+    }
+    this.staleModelRetried.set(key, true)
+    return true
+  }
 
   isPoisonedSession = (providerSessionId: string): boolean =>
     this.poisonedProviderSessions.has(providerSessionId)
@@ -164,6 +175,7 @@ export class AcpStructuredChildren {
 
   async closeAll(tasks: (Promise<boolean | void> | undefined)[]): Promise<void> {
     this.poisonedProviderSessions.clear()
+    this.staleModelRetried.clear()
     const ids = new Set([...this.sessions.keys(), ...this.starts.failedSessionIds()])
     // The host aborts in-progress starts before this teardown.
     const results = await Promise.allSettled([
@@ -181,7 +193,17 @@ export class AcpStructuredChildren {
 
   private async stopSession(sessionId: string, requested: boolean): Promise<boolean> {
     const session = this.sessions.get(sessionId)
-    if (!session || session.ended) {
+    if (!session) {
+      return true
+    }
+    while (session.resumeCursorWrite) {
+      const pending = session.resumeCursorWrite
+      await pending
+      if (session.resumeCursorWrite === pending) {
+        break
+      }
+    }
+    if (session.ended) {
       return true
     }
     if (!isAcpReadySession(session)) {
@@ -292,7 +314,9 @@ export class AcpStructuredChildren {
       return
     }
     if (session.resumed && session.spec.dialect.replacesPoisonedSession?.(error)) {
-      this.poisonedProviderSessions.set(session.lane.translator.providerSessionId, true)
+      const providerSessionId = session.lane.translator.providerSessionId
+      this.poisonedProviderSessions.set(providerSessionId, true)
+      session.lane.apply([acpPoisonedSessionRow(providerSessionId)])
     }
     const reason = `${session.spec.agent} ACP connection closed: ${error.message || error.name}`
     // Record the cause first: publishing the close can re-enter cleanup through a refused write.

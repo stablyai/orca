@@ -12,9 +12,9 @@ import { orcadWindowsSlotOpCommand } from '../install/orcad-remote-windows-node'
 
 const OWNER_RECORD_MAX_BYTES = 64 * 1024
 
-type OrcadInitialActivationAdmission =
+export type OrcadInitialActivationAdmission =
   | { decision: 'proceed' }
-  | { decision: 'defer'; code: string; reason: string }
+  | { decision: 'defer'; code: string; reason: string; livePid?: string }
 
 /** Use the candidate's runtime so the host need not supply Node. */
 export function initialOrcadActivationAdmissionCommand(
@@ -61,9 +61,10 @@ export function initialOrcadActivationAdmissionCommand(
     'if(result){console.log(result);process.exit(0);}}console.log("CLEAR");'
   ].join('')
   // The subshell turns the selector's `exit 78` into silence, which parses as unverifiable.
+  // BUN_BE_BUN=1 switches standalone Bun binaries into interpreter mode (harmlessly ignored by Node).
   return (
     `(${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, legacyNodePath)}; ` +
-    `"$orcad_runtime" -e ${quotePosixShell(script)} ${quotePosixShell(JSON.stringify(owners))})`
+    `BUN_BE_BUN=1 "$orcad_runtime" -e ${quotePosixShell(script)} ${quotePosixShell(JSON.stringify(owners))})`
   )
 }
 
@@ -79,6 +80,7 @@ export function parseInitialOrcadActivationAdmission(
     return {
       decision: 'defer',
       code: 'orcad_initial_runtime_live',
+      livePid: live[2],
       reason:
         `An unmanaged runtime owner is still live according to ${live[1]} (pid ${live[2]}). ` +
         'Stop that Orca runtime before converting this data root to Orca’s server on the host.'

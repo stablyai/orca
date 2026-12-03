@@ -1,4 +1,7 @@
-import { getGitHubForkParent } from '../../repositories/github-fork-parent'
+import {
+  getGitHubForkParent,
+  getGitHubForkParentWithoutUpstream
+} from '../../repositories/github-fork-parent'
 import {
   getRemoteUrlForRepo,
   githubRepoContext
@@ -100,9 +103,13 @@ export async function probeRepoUpstream(
         repoPath,
         'upstream',
         connectionId,
-        localGitOptions
+        localGitOptions,
+        { requireVerifiedProbe: true }
       )
-      if (upstream && !sameOwnerRepo(upstream, origin)) {
+      if (!upstream) {
+        return { upstream: await getGitHubForkParentWithoutUpstream(origin, context), origin }
+      }
+      if (!sameOwnerRepo(upstream, origin)) {
         return { upstream, origin }
       }
       return { upstream: await getGitHubForkParent(origin, context), origin }

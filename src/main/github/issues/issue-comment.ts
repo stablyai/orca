@@ -34,7 +34,8 @@ export async function addIssueComment(
             repoPath,
             preference,
             connectionId,
-            localGitOptions
+            localGitOptions,
+            { requireVerifiedProbe: true }
           )
         ).source),
     connectionId,

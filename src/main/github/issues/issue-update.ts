@@ -34,7 +34,8 @@ export async function updateIssue(
             repoPath,
             preference,
             connectionId,
-            localGitOptions
+            localGitOptions,
+            { requireVerifiedProbe: true }
           )
         ).source),
     connectionId,

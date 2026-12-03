@@ -36,7 +36,8 @@ export const CLIENT_EVENT_METHODS = [
             // Phones keep no desktop sidebar lineage either, so a Dispatch write is noise there.
             if (
               (event.type === 'agentCliUpdateFinished' ||
-                event.type === 'agentOrchestrationChanged') &&
+                event.type === 'agentOrchestrationChanged' ||
+                event.type === 'activityMarksChanged') &&
               clientKind === 'mobile'
             ) {
               return

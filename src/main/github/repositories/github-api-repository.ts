@@ -4,6 +4,7 @@ import {
   withGitHubRepoExecution,
   ghRepoExecOptions,
   githubRepoContext,
+  type GitHubRemoteIdentityProbeOptions,
   type LocalGitExecOptions
 } from './github-repository-identity'
 
@@ -12,9 +13,8 @@ import {
   githubRepoIdentityKey,
   isDefaultGitHubHost
 } from '../../../shared/github/repositories/repository-identity-key'
-import { listCachedRemoteNames } from '../../git/remotes/remote-name-listing'
 
-import { getGitHubForkParent } from './github-fork-parent'
+import { getGitHubForkParentWithoutUpstream } from './github-fork-parent'
 import { isGitHubHostAuthenticated } from './github-enterprise-repository'
 import { githubHostExecOptions } from './github-repository-host'
 import {
@@ -38,13 +38,15 @@ export type GitHubRepoExecution = {
 export async function getIssueGitHubApiRepository(
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  ...probe: [] | [GitHubRemoteIdentityProbeOptions]
 ): Promise<GitHubApiRepository | null> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     const originPromise = getOriginGitHubApiRepository(
       repoPath,
       connectionId,
-      localGitOptions
+      localGitOptions,
+      ...probe
     ).then(
       (value) => ({ status: 'fulfilled' as const, value }),
       (reason: unknown) => ({ status: 'rejected' as const, reason })
@@ -53,7 +55,8 @@ export async function getIssueGitHubApiRepository(
       repoPath,
       'upstream',
       connectionId,
-      localGitOptions
+      localGitOptions,
+      ...probe
     )
     if (upstream) {
       return upstream
@@ -71,6 +74,33 @@ export type GitHubApiRepositoryCandidates = {
   headRepo: GitHubApiRepository | null
 }
 
+async function getForkParentCandidate(
+  originCandidate: GitHubApiRepository | null,
+  repoPath: string,
+  connectionId: string | null | undefined,
+  localGitOptions: LocalGitExecOptions,
+  probeOptions: GitHubRemoteIdentityProbeOptions
+) {
+  if (!originCandidate) {
+    return null
+  }
+  // A stand-in can list work items, but fork metadata belongs to the named origin.
+  const origin = await getGitHubApiRepositoryForRemote(
+    repoPath,
+    'origin',
+    connectionId,
+    localGitOptions,
+    probeOptions
+  )
+  return (
+    origin &&
+    getGitHubForkParentWithoutUpstream(
+      origin,
+      githubRepoContext(repoPath, connectionId, localGitOptions)
+    )
+  )
+}
+
 async function getRepositoryCandidates(
   repoPath: string,
   connectionId: string | null | undefined,
@@ -78,57 +108,28 @@ async function getRepositoryCandidates(
   { includeForkParent = false, requireVerifiedSshProbe = false } = {}
 ) {
   const probeOptions = { requireVerifiedSshProbe }
-  const originPromise = getOriginGitHubApiRepository(
-    repoPath,
-    connectionId,
-    localGitOptions,
-    probeOptions
-  ).then(
-    (value) => ({ status: 'fulfilled' as const, value }),
-    (reason: unknown) => ({ status: 'rejected' as const, reason })
-  )
-  const [upstream, originResult] = await Promise.all([
+  const [originCandidate, upstream] = await Promise.all([
+    getOriginGitHubApiRepository(repoPath, connectionId, localGitOptions, probeOptions),
     getGitHubApiRepositoryForRemote(
       repoPath,
       'upstream',
       connectionId,
       localGitOptions,
       probeOptions
-    ),
-    originPromise
+    )
   ])
-  if (originResult.status === 'rejected') {
-    throw originResult.reason
-  }
-  const originCandidate = originResult.value
-  const candidates = { originCandidate, upstreamCandidate: upstream }
-  if (upstream || !includeForkParent || !originCandidate) {
-    return candidates
-  }
-  const remotes = await listCachedRemoteNames(repoPath, connectionId, localGitOptions)
-  // An unreadable or non-GitHub upstream is not evidence of an absent remote.
-  if (!remotes?.includes('origin') || remotes.includes('upstream')) {
-    return candidates
-  }
-  // A stand-in can list work items, but fork metadata belongs to the actual origin.
-  const origin =
-    remotes.length === 1
-      ? originCandidate
-      : await getGitHubApiRepositoryForRemote(
+  const upstreamCandidate =
+    upstream ??
+    (includeForkParent
+      ? await getForkParentCandidate(
+          originCandidate,
           repoPath,
-          'origin',
           connectionId,
           localGitOptions,
           probeOptions
         )
-  if (origin) {
-    candidates.upstreamCandidate =
-      (await getGitHubForkParent(
-        origin,
-        githubRepoContext(repoPath, connectionId, localGitOptions)
-      )) ?? null
-  }
-  return candidates
+      : null)
+  return { originCandidate, upstreamCandidate: upstreamCandidate ?? null }
 }
 
 export async function resolveGitHubApiRepositoryCandidates(
@@ -185,16 +186,45 @@ export async function resolveIssueGitHubApiRepositorySource(
   repoPath: string,
   preference: IssueSourcePreference | undefined,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ) {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
-    if (preference === 'origin') {
-      return {
-        source: await getOriginGitHubApiRepository(repoPath, connectionId, localGitOptions),
-        fellBack: false
+    if (preference !== 'origin') {
+      const upstream = await getGitHubApiRepositoryForRemote(
+        repoPath,
+        'upstream',
+        connectionId,
+        localGitOptions,
+        probeOptions
+      )
+      if (upstream) {
+        return { source: upstream, fellBack: false }
       }
     }
-    return resolveGitHubWorkItemSources(repoPath, preference, connectionId, localGitOptions)
+    const origin = await getOriginGitHubApiRepository(
+      repoPath,
+      connectionId,
+      localGitOptions,
+      probeOptions
+    )
+    if (preference === 'origin') {
+      return { source: origin, fellBack: false }
+    }
+    const parent = await getForkParentCandidate(
+      origin,
+      repoPath,
+      connectionId,
+      localGitOptions,
+      probeOptions
+    )
+    if (parent === undefined && probeOptions.requireVerifiedProbe) {
+      return { source: null, fellBack: false }
+    }
+    return {
+      source: parent ?? origin,
+      fellBack: preference === 'upstream' && !parent && origin !== null
+    }
   })
 }
 
