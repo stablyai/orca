@@ -28,7 +28,13 @@ export type PluginGitHostRelayDeps = {
     /** Pins the call to the pairing its rows were read under; the server refuses a stale one. */
     expectedPairingRevision?: number,
     envelope?: undefined,
-    options?: { signal?: AbortSignal }
+    options?: { signal?: AbortSignal },
+    /**
+     * The calling plugin's identity, forwarded verbatim. The transport's `RuntimeOrchestrationEnvelope`
+     * and options carry no field for it yet; DP-54847 decides where it lands on the wire, so until
+     * then the bottom call receives it but does not transmit it.
+     */
+    plugin?: { key: string; name: string }
   ) => Promise<RuntimeRpcResponse<unknown>>
 }
 
@@ -43,7 +49,7 @@ export function createPluginGitHostRelay(deps: PluginGitHostRelayDeps): PluginGi
   return {
     resolvePairedWorktreeId: (environmentId, instanceId) =>
       deps.resolvePairedWorktreeId(environmentId, instanceId),
-    async callRuntimeEnvironment(environmentId, method, params, signal, pairingRevision) {
+    async callRuntimeEnvironment(environmentId, method, params, signal, pairingRevision, plugin) {
       const response = await deps.callRuntimeEnvironment(
         deps.userDataPath,
         environmentId,
@@ -52,7 +58,8 @@ export function createPluginGitHostRelay(deps: PluginGitHostRelayDeps): PluginGi
         PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
         pairingRevision,
         undefined,
-        signal ? { signal } : {}
+        signal ? { signal } : {},
+        plugin
       )
       if (!response.ok) {
         throw new PluginHostCallError('unavailable', response.error.message)
