@@ -205,23 +205,6 @@ describe('in-chat harness switching', () => {
     expect(await listHarnessSwitchDividers(current)).toEqual([])
   })
 
-  it('commits a queued message target at dispatch and writes its divider before the message', async () => {
-    const current = await createQueuedMessageTestRig({
-      agent: 'claude',
-      restartable: true,
-      hostDeps: { resolveAgentAccountHome: async () => codexHome }
-    })
-    rig = current
-
-    const queued = current.send('Run this on Codex', 'queue-if-active', {
-      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
-    })
-    expect(await queued.result).toMatchObject({ ok: true })
-    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
-    expect(await listHarnessSwitchDividers(current)).toHaveLength(1)
-    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
-  })
-
   it('holds only a queued target whose account cannot resolve and leaves the current agent intact', async () => {
     const current = await createQueuedMessageTestRig({
       agent: 'claude',

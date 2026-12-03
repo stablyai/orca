@@ -79,6 +79,18 @@ async function waitForIdleLoop(current: QueuedMessageTestRig): Promise<void> {
   )
 }
 
+async function listHarnessSwitchDividers(current: QueuedMessageTestRig) {
+  const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  if (!page.ok) {
+    throw new Error('history refused')
+  }
+  return page.page.items.filter(
+    (item) =>
+      item.body.kind === 'status' &&
+      item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+  )
+}
+
 function dispatchedText(call: Parameters<QueuedMessageTestRig['dispatch']>): string {
   return call[0].body.blocks
     .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
@@ -87,6 +99,110 @@ function dispatchedText(call: Parameters<QueuedMessageTestRig['dispatch']>): str
 }
 
 describe('in-chat harness switching recovery & boundary guards', () => {
+  it('commits an idle target immediately before its user message', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: { resolveAgentAccountHome: async () => codexHome }
+    })
+    rig = current
+
+    const sent = current.send('Start on Codex', undefined, { targetSelection: { agent: 'codex' } })
+    expect(await sent.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+    const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    expect(page.ok).toBe(true)
+    if (page.ok) {
+      const divider = page.page.items.findIndex(
+        (item) =>
+          item.body.kind === 'status' &&
+          item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+      )
+      const message = page.page.items.findIndex(
+        (item) =>
+          item.body.kind === 'message' &&
+          item.body.role === 'user' &&
+          item.body.blocks.some((block) => block.type === 'text' && block.text === 'Start on Codex')
+      )
+      expect(divider).toBeGreaterThanOrEqual(0)
+      expect(message).toBeGreaterThan(divider)
+    }
+  })
+
+  it('commits a queued message target at dispatch and writes its divider before the message', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: { resolveAgentAccountHome: async () => codexHome }
+    })
+    rig = current
+
+    const queued = current.send('Run this on Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
+    expect(await queued.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+    expect(await listHarnessSwitchDividers(current)).toHaveLength(1)
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
+  })
+
+  it('drops a stray target while the gate is off and sends on the current agent', async () => {
+    release.on = false
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const sent = current.send('Gate-off target', undefined, { targetSelection: { agent: 'codex' } })
+    expect(await sent.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  })
+
+  it('sends a target matching the current agent without a divider', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const sent = current.send('Stay on Claude', undefined, { targetSelection: { agent: 'claude' } })
+    expect(await sent.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  })
+
+  it('keeps an unsent target out of a running turn settlement', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const running = await current.workingSend()
+    await current.settleAccepted(running, 'running')
+    await waitForIdleLoop(current)
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  })
+
+  it('keeps legacy sends without a target on its existing dispatch path', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const sent = current.send('Old client send')
+    expect(await sent.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  })
+
+  it('steers through the running agent and ignores its target selection', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    await current.workingSend()
+    const steered = current.send('Steer Claude', undefined, { targetSelection: { agent: 'codex' } })
+    expect(await steered.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  })
+
   it('preserves the new handoff when an already-accepted pre-switch receipt repeats', async () => {
     const current = await createQueuedMessageTestRig({ restartable: true })
     rig = current
