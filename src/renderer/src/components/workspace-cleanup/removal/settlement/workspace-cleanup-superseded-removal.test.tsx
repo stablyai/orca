@@ -182,6 +182,22 @@ describe('workspace cleanup: a superseded row is not removal evidence', () => {
     await expectSilentlySettled(child)
   })
 
+  it('clears the expired wait error when the superseded reply lands after the ceiling', async () => {
+    const removal = startRemoval([child, parent])
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_AFTER_MS)
+    await vi.advanceTimersByTimeAsync(WORKSPACE_CLEANUP_PROVISIONAL_CEILING_MS)
+    expect(runRow(child)).toMatchObject({
+      status: 'failed',
+      failure: { message: "Couldn't confirm this was deleted. Refresh to check." }
+    })
+
+    await removal.settle(child, SUPERSEDED)
+
+    expect(removal.removedRows).toEqual([])
+    expect(runRow(parent)?.status).toBe('failed')
+    await expectSilentlySettled(child)
+  })
+
   it('keeps the outer workspace blocked when a retried middle one is superseded', async () => {
     const outer = row('/repo/outer')
     const middle = row('/repo/outer/middle')

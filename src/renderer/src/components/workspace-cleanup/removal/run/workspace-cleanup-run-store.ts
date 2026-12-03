@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
+import { failRow } from './workspace-cleanup-run-row-failure'
 
 /** `provisional` is a timed-out delete whose real outcome has not arrived; it reads as still deleting. */
 export type WorkspaceCleanupRunRowStatus =
@@ -97,39 +98,6 @@ type WorkspaceCleanupRunStore = {
 }
 
 let nextRunId = 0
-
-function isSameFailure(
-  current: WorkspaceCleanupFailure | null,
-  next: WorkspaceCleanupFailure
-): boolean {
-  if (current === next) {
-    return true
-  }
-  if (current === null) {
-    return false
-  }
-  return (
-    current.worktreeId === next.worktreeId &&
-    current.executionHostId === next.executionHostId &&
-    current.displayName === next.displayName &&
-    current.message === next.message &&
-    Boolean(current.canDeleteAnyway) === Boolean(next.canDeleteAnyway) &&
-    Boolean(current.provisional) === Boolean(next.provisional)
-  )
-}
-
-function failRow(
-  row: WorkspaceCleanupRunRow,
-  failure: WorkspaceCleanupFailure
-): WorkspaceCleanupRunRow {
-  if (row.status === 'deleted') {
-    return row
-  }
-  if (row.status === 'failed' && isSameFailure(row.failure, failure)) {
-    return row
-  }
-  return { ...row, status: 'failed', failure }
-}
 
 /** Applies `update` to rows the batch owns at its own attempt; anything else is a stale write. */
 function updateOwnedRows(
@@ -267,8 +235,9 @@ export const useWorkspaceCleanupRunStore = create<WorkspaceCleanupRunStore>()((s
           return failRow(row, failure)
         }
         if (hasSuperseded && supersededIdentities.has(identity)) {
-          // Same terminal state the batch gives an unfinished row: settled, with no error text.
-          return UNSETTLED.has(row.status) ? { ...row, status: 'failed', failure: null } : row
+          // Settled with no error text, as for an unfinished row; an expired wait's guess clears too.
+          const unsettled = UNSETTLED.has(row.status) || row.failure?.provisional
+          return unsettled ? { ...row, status: 'failed', failure: null } : row
         }
         if (hasProvisional && provisionalIdentities.has(identity)) {
           return row.status === 'deleted' || row.status === 'provisional'
@@ -297,7 +266,8 @@ export const useWorkspaceCleanupRunStore = create<WorkspaceCleanupRunStore>()((s
               failure: {
                 worktreeId: row.candidate.worktreeId,
                 displayName: row.candidate.displayName,
-                message
+                message,
+                provisional: true
               }
             }
           : row
