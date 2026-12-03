@@ -1,3 +1,4 @@
+import { normalize } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -44,7 +45,13 @@ vi.mock('./shell-path-existence-handlers', () => ({
   registerShellPathExistenceHandlers: vi.fn()
 }))
 
+vi.mock('./shell-unc-confirmation-handler', () => ({
+  registerShellUncConfirmationHandler: vi.fn()
+}))
+
 import { registerShellHandlers } from './shell'
+
+type ShellHandlerStoreArg = Parameters<typeof registerShellHandlers>[0]
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Electron IpcMainInvokeEvent stub for handler unit test
 const FAKE_IPC_EVENT = {} as IpcMainInvokeEvent
@@ -56,10 +63,13 @@ function setupHandlers(): Map<string, IpcHandleListener> {
       handlers.set(channel, listener)
     }
   }
-  const store = {
+  const storeStub = {
     getSshTarget: () => undefined,
-    getSettings: () => ({ openInApplications: undefined })
+    getSettings: () => ({ openInApplications: undefined, allowedUncHosts: [] }),
+    getRepos: () => []
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal ShellHandlerStore stub for shell:openFilePath unit test
+  const store = storeStub as unknown as ShellHandlerStoreArg
   registerShellHandlers(store, async () => [], ipc)
   return handlers
 }
@@ -142,6 +152,9 @@ describe('shell:openFilePath (#55219 WSL runtime owner)', () => {
     const opened = await openFilePath(FAKE_IPC_EVENT, '/tmp/local-doc.txt', 'local')
 
     expect(opened).toBe(true)
-    expect(mocks.openPathInDefaultApp).toHaveBeenCalledWith('/tmp/local-doc.txt', undefined)
+    expect(mocks.openPathInDefaultApp).toHaveBeenCalledWith(
+      normalize('/tmp/local-doc.txt'),
+      undefined
+    )
   })
 })
