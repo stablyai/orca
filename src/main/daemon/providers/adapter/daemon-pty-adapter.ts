@@ -34,6 +34,7 @@ import type {
 } from '../../../../shared/terminal/daemon/daemon-async-io-health'
 import { observeDaemonAsyncIoHealth } from '../../observability/daemon-async-io-telemetry-event'
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
+import { capturePtyShutdownRequest } from '../../../memory/pty-registry'
 
 export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPtyProvider {
   constructor(opts: DaemonPtyAdapterOptions) {
@@ -57,6 +58,7 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
       return await this.withHistorySpawnLock(id, async () => {
         const incarnationBeforeKill = this.sessionIncarnations.get(id)
         await this.ensureConnected()
+        const markShutdownRequested = capturePtyShutdownRequest(id)
         const result = await this.client.request<unknown>('kill', payload)
         if (!isPtyFencedTerminationOutcome(result)) {
           return { outcome: 'refused', reason: 'unverifiable' }
@@ -68,6 +70,9 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
             incarnationBeforeKill === expectedIncarnationId) &&
           (currentIncarnationId === undefined || currentIncarnationId === expectedIncarnationId)
         ) {
+          if (result.outcome === 'ended') {
+            markShutdownRequested?.()
+          }
           // Exit may clear the incarnation first; hold the spawn lock through removal to protect replacement sessions.
           await this.completeShutdownWithHistoryLock(id, {})
         }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildProcessIndex, type ProcIndex } from '../../memory/process-index'
 import { parseWindowsProcessSample } from '../../memory/windows-process-sample-parsing'
 import { sanitizeCrashReportDetails } from '../../../shared/crash-reporting/crash-report-redaction'
@@ -66,6 +66,8 @@ const exhaustedWindowsHost = {
 }
 
 describe('capturePtyTreeMemoryAtIncident', () => {
+  afterEach(() => vi.useRealTimers())
+
   beforeEach(async () => {
     vi.resetModules()
     vi.clearAllMocks()
@@ -157,7 +159,7 @@ describe('capturePtyTreeMemoryAtIncident', () => {
   })
 
   it('attributes the same large workload after its PTY exits without retaining argv or workspace paths', async () => {
-    const { notePtyShutdownRequested, unregisterPty } = await import('../../memory/pty-registry')
+    const { capturePtyShutdownRequest, unregisterPty } = await import('../../memory/pty-registry')
     const { capturePtyTreeMemoryAtIncident, preGonePtyTreeMemoryDetails } =
       await import('./pre-gone-pty-tree-memory')
     const host = { platform: 'win32' as const, hostDetails: healthyWindowsHost }
@@ -169,12 +171,15 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     )
     const live = buildProcessIndex([...sample.byPid.values(), ...rows], null, 'working-set')
     mocks.enumerateHostProcesses.mockResolvedValueOnce(live)
-    const now = Date.now()
+    const now = 10_000
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(now + 10)
     const before = await capturePtyTreeMemoryAtIncident({ ...host, nowMs: now, monotonicMs: 1_000 })
 
-    notePtyShutdownRequested('p1')
+    const markShutdownRequested = capturePtyShutdownRequest('p1')
     unregisterPty('p1', true)
-    const cached = preGonePtyTreeMemoryDetails(Date.now())
+    markShutdownRequested?.()
+    const cached = preGonePtyTreeMemoryDetails(now + 20)
     expect(cached.ptyTreeMemoryPreGoneTop1PtyExitedAtMs).toEqual(expect.any(Number))
     expect(cached.ptyTreeMemoryPreGoneTop1SurvivedPtyExit).toBe(false)
 
@@ -183,7 +188,7 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     )
     const surviving = await capturePtyTreeMemoryAtIncident({
       ...host,
-      nowMs: Date.now(),
+      nowMs: now + 20,
       monotonicMs: 31_000
     })
     const bundle = sanitizeCrashReportDetails(surviving ?? {})
@@ -212,7 +217,7 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     )
     const recycled = await capturePtyTreeMemoryAtIncident({
       ...host,
-      nowMs: Date.now(),
+      nowMs: now + 30,
       monotonicMs: 61_000
     })
     expect(recycled?.ptyTreeMemoryPreGoneProcessCount).toBe(0)
@@ -245,5 +250,26 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     })
     expect(result?.ptyTreeMemoryPreGoneProcessCount).toBe(1)
     expect(result?.ptyTreeMemoryPreGoneTop1Pid).toBe(200)
+  })
+
+  it('keeps the existing executable basename in Unix crash reports', async () => {
+    const { capturePtyTreeMemoryAtIncident } = await import('./pre-gone-pty-tree-memory')
+    const index = makeProcIndex()
+    mocks.enumerateHostProcesses.mockResolvedValueOnce(
+      buildProcessIndex(
+        [
+          ...index.byPid.values(),
+          { pid: 300, ppid: 200, name: 'python3', cpu: 0, memory: 1024 ** 3 }
+        ],
+        null,
+        'rss'
+      )
+    )
+    const result = await capturePtyTreeMemoryAtIncident({
+      platform: 'linux',
+      hostDetails: { systemMemoryTotalMB: 16_384, systemMemoryAvailableMB: 8_192 }
+    })
+    expect(result?.ptyTreeMemoryPreGoneTop1Name).toBe('python3')
+    expect(result?.ptyTreeMemoryPreGoneTop1Pid).toBeUndefined()
   })
 })

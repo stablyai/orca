@@ -117,7 +117,7 @@ export function collectPtyProcesses(
     const ancestorPids: number[] = []
     let ancestorAgent: PtyTopProcess['ancestorAgent']
     let child = row
-    while (child.pid !== pty.pid && ancestorPids.length < MAX_ANCESTORS) {
+    while (windows && child.pid !== pty.pid && ancestorPids.length < MAX_ANCESTORS) {
       const parent = index.byPid.get(child.ppid)
       if (!parent || parent.pid === row.pid || ancestorPids.includes(parent.pid)) {
         break
@@ -140,16 +140,23 @@ function commandRole(row: ProcRow): ReturnType<typeof classifyProcessCommand> {
   return row.commandRole ?? classifyProcessCommand(row.name)
 }
 
-export function ptyTopProcessDetails(top: readonly PtyTopProcess[]): CrashReportDetails {
+export function ptyTopProcessDetails(
+  top: readonly PtyTopProcess[],
+  windows: boolean
+): CrashReportDetails {
   const details: CrashReportDetails = {}
   top.forEach(({ row, pty, ancestorPids, ancestorAgent, survivedExit }, i) => {
     const key = `${PTY_TREE_MEMORY_KEY_PREFIX}Top${i + 1}`
-    const role = commandRole(row)
-    details[`${key}Name`] = role.name
     details[`${key}MemoryMB`] = toMB(row.memory)
     if (row.privateMemory !== undefined) {
       details[`${key}CommitMB`] = toMB(row.privateMemory)
     }
+    if (!windows) {
+      details[`${key}Name`] = row.name ?? 'unknown'
+      return
+    }
+    const role = commandRole(row)
+    details[`${key}Name`] = role.name
     details[`${key}Pid`] = row.pid
     details[`${key}ParentPid`] = row.ppid
     details[`${key}StartTicks`] = absoluteStart(row)?.toString() ?? null

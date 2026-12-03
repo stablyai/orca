@@ -24,10 +24,17 @@ export function registerPty(entry: PtyRegistration): void {
   registry.set(entry.ptyId, { ...entry, lifecycle: lifecycle ?? {} })
 }
 
-export function notePtyShutdownRequested(ptyId: string): void {
+export function capturePtyShutdownRequest(ptyId: string): (() => void) | undefined {
   const lifecycle = registry.get(ptyId)?.lifecycle
-  if (lifecycle) {
-    lifecycle.shutdownRequestedAtMs ??= Date.now()
+  if (!lifecycle) {
+    return
+  }
+  const requestedAtMs = Date.now()
+  return () => {
+    lifecycle.shutdownRequestedAtMs = Math.min(
+      lifecycle.shutdownRequestedAtMs ?? requestedAtMs,
+      requestedAtMs
+    )
   }
 }
 

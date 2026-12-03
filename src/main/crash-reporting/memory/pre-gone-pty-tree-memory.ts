@@ -44,6 +44,7 @@ type PtyTreeMemorySample = {
   details: CrashReportDetails
   sampledAtMs: number
   top: PtyTopProcess[]
+  windows: boolean
 }
 
 let sample: PtyTreeMemorySample | null = null
@@ -272,6 +273,7 @@ async function collectPtyTreeMemory(
   return {
     sampledAtMs,
     top,
+    windows,
     details: summarizePtyTreeMemory(index, ptys, daemonPid, rows, windows)
   }
 }
@@ -286,7 +288,7 @@ function formatIncidentSample(
   return {
     [`${PTY_TREE_MEMORY_KEY_PREFIX}SampleAgeMs`]: Math.max(0, nowMs - entry.sampledAtMs),
     ...entry.details,
-    ...ptyTopProcessDetails(entry.top)
+    ...ptyTopProcessDetails(entry.top, entry.windows)
   }
 }
 
