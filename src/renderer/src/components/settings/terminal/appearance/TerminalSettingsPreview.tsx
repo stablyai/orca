@@ -307,9 +307,12 @@ export function TerminalSettingsPreview({
         </div>
       </CardHeader>
       <CardContent className="px-4 pb-4">
-        {/* The stub pane shows inactive-pane opacity across the card gap. */}
+        {/* The stub pane shows inactive-pane opacity across a muted card gap, visible on white themes too. */}
         <div className="flex h-[300px] flex-col overflow-hidden rounded-md border border-border/50">
-          <div className="flex min-h-0 flex-1 gap-pane-card-gap overflow-hidden" aria-hidden="true">
+          <div
+            className="flex min-h-0 flex-1 gap-pane-card-gap overflow-hidden bg-muted"
+            aria-hidden="true"
+          >
             <div
               ref={containerRef}
               className="min-w-0 flex-1 overflow-hidden p-2"

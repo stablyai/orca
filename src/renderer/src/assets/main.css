@@ -435,8 +435,8 @@
   --terminal-pane-title-on-light-button-hover-fg: rgb(24 24 27);
   --terminal-pane-title-on-light-input-bg: rgb(24 24 27 / 0.05);
   --terminal-pane-title-on-light-separator: rgb(24 24 27 / 0.1);
-  --terminal-pane-title-on-light-border: rgb(24 24 27 / 0.12);
-  --terminal-pane-title-on-light-border-active: rgb(24 24 27 / 0.32);
+  --terminal-pane-title-on-light-border: rgb(24 24 27 / 0.18);
+  --terminal-pane-title-on-light-border-active: rgb(24 24 27 / 0.45);
   --git-graph-ref: #007acc;
   --git-graph-remote-ref: #b66dff;
   --git-graph-base-ref: #ea5c00;
@@ -613,8 +613,8 @@
   --terminal-pane-title-on-light-button-hover-fg: rgb(24 24 27);
   --terminal-pane-title-on-light-input-bg: rgb(24 24 27 / 0.05);
   --terminal-pane-title-on-light-separator: rgb(24 24 27 / 0.1);
-  --terminal-pane-title-on-light-border: rgb(24 24 27 / 0.12);
-  --terminal-pane-title-on-light-border-active: rgb(24 24 27 / 0.32);
+  --terminal-pane-title-on-light-border: rgb(24 24 27 / 0.18);
+  --terminal-pane-title-on-light-border-active: rgb(24 24 27 / 0.45);
   --git-graph-ref: #3794ff;
   --git-graph-remote-ref: #b66dff;
   --git-graph-base-ref: #ea5c00;
