@@ -301,7 +301,7 @@ export function NativeChatComposerField({
                 onSelect={editorSelect}
                 aria-expanded={autocomplete.mode !== 'none'}
                 aria-controls={autocomplete.mode !== 'none' ? pickerListboxId : undefined}
-              aria-describedby={saveReason ? saveReasonId : undefined}
+                aria-describedby={saveReason ? saveReasonId : undefined}
                 aria-activedescendant={
                   optionCount > 0
                     ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
