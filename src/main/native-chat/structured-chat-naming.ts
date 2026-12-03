@@ -231,7 +231,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     }
     request.record = seeded
     request.firstPrompt = firstPrompt
-    refresh(seeded.location.workspaceId, seeded.sessionId)
+    refresh(seeded.location.workspaceId, seeded.sessionId, true)
     return request
   }
 
