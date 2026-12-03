@@ -6,7 +6,10 @@
 // diffStoredSession reports, and slice/partially reload only touched workspaces on writes.
 
 import { describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type * as LoadModule from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type * as ReportModule from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
@@ -151,14 +154,15 @@ describe('saved-partition-layout-cache startup scaling', () => {
     counts.maxSliceWorkspaces = 0
     counts.diffReports = 0
 
+    const store = {
+      getWorkspaceSession: () => session,
+      getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
+      getPtyBindingGeneration: () => undefined,
+      getPtyBindingGenerationVersion: () => 0,
+      getHeldLayouts: () => undefined
+    }
     const stream = new WorkspaceLayoutStream({
-      store: () => ({
-        getWorkspaceSession: () => session,
-        getWorkspaceSessionHostIds: () => [LOCAL_EXECUTION_HOST_ID],
-        getPtyBindingGeneration: () => undefined,
-        getPtyBindingGenerationVersion: () => 0,
-        getHeldLayouts: () => undefined
-      }),
+      store: () => store,
       homeHostId: () => LOCAL_EXECUTION_HOST_ID,
       liveTitle: () => null,
       paneStartFact: () => null
@@ -173,6 +177,7 @@ describe('saved-partition-layout-cache startup scaling', () => {
     const queue = createChatTabLayoutQueue({
       sessionOf: () => session,
       hostIdOf: () => LOCAL_EXECUTION_HOST_ID,
+      cacheOwner: () => store,
       apply: async (command, run) => {
         if (run?.admit && !run.admit([session])) {
           return { ok: false, code: 'tab_not_found', frameSeq: 0 }
@@ -205,6 +210,7 @@ describe('saved-partition-layout-cache startup scaling', () => {
       hostIds: () => [LOCAL_EXECUTION_HOST_ID],
       homeHostId: () => LOCAL_EXECUTION_HOST_ID,
       savedSession: () => session,
+      cacheOwner: () => store,
       generatedTitlesEnabled: () => false,
       onChanged: () => {}
     })

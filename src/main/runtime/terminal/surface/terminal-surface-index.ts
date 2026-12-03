@@ -87,6 +87,7 @@ export class TerminalSurfaceIndex {
       /** The partition that owns a workspace key; null when none does. */
       homeHostId: (key: string) => ExecutionHostId | null
       savedSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null
+      cacheOwner?: () => Parameters<typeof loadChatTabLayout>[3]
       generatedTitlesEnabled: () => boolean
       /** A layout operation ended, so main's surfaces may have changed. */
       onChanged: () => void
@@ -294,9 +295,9 @@ export class TerminalSurfaceIndex {
     if (!hostId || !session) {
       return null
     }
-    const { layout, desktopView, facts } = loadChatTabLayout(hostId, session, worktreeId).loaded
-    const workspace = layout.workspaces[worktreeId]
-    return workspace ? projectSessionTabs(worktreeId, workspace, desktopView, facts, false) : null
+    const { loaded } = loadChatTabLayout(hostId, session, worktreeId, this.deps.cacheOwner?.())
+    const ws = loaded.layout.workspaces[worktreeId]
+    return ws ? projectSessionTabs(worktreeId, ws, loaded.desktopView, loaded.facts, false) : null
   }
 
   /** A workspace main owned at the last projection. */

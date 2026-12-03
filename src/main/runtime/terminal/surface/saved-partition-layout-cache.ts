@@ -12,34 +12,32 @@ import {
   loadWorkspaceLayoutWithoutReport,
   workspaceKeys
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import type {
-  LoadedWorkspaceLayoutRead,
-  WorkspaceLayoutLoadContext
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import {
+  WORKSPACE_FIELDS,
+  workspaceMembership
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
+import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { PartitionHeldLayout } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
 } from './layout-cache-oracle-gate'
-import { verifyPartialPartitionReload } from './partition-reload-oracle'
 import {
   loadWholePartition,
   reloadWorkspaces,
   type PartitionLoad
 } from './workspace-layout-partition-reload'
 
-const WORKSPACE_MAP_FIELDS: ReadonlySet<string> = new Set([
-  'tabsByWorktree',
-  'unifiedTabs',
-  'tabGroups',
-  'tabGroupLayouts',
-  'openFilesByWorktree',
-  'browserTabsByWorktree'
-])
+const WORKSPACE_MAP_FIELDS: ReadonlySet<string> = new Set<string>(WORKSPACE_FIELDS)
 
-const VIEW_FIELD_SET: ReadonlySet<string> = new Set<string>(VIEW_SESSION_FIELDS)
+// workspace-layout-load-workspace.ts places orphan browser records into activeGroupIdByWorktree[key],
+// so a view-only change to it must reload that workspace rather than skipping it as a pure view field.
+const WORKSPACE_SCOPED_VIEW_FIELDS: ReadonlySet<string> = new Set(['activeGroupIdByWorktree'])
+
+const PURE_VIEW_FIELDS: ReadonlySet<string> = new Set<string>(
+  VIEW_SESSION_FIELDS.filter((field) => !WORKSPACE_SCOPED_VIEW_FIELDS.has(field))
+)
 
 const MAX_DIFFED_WORKSPACES = 64
 
@@ -52,7 +50,12 @@ const bySession = new WeakMap<
   WorkspaceSessionState,
   Map<ExecutionHostId, LoadedWorkspaceLayoutRead>
 >()
-const lastByHost = new Map<ExecutionHostId, LastPartition>()
+
+/** Store or runtime instance owning a host partition cache; released automatically on GC. */
+export type SavedPartitionCacheOwner = WeakKey
+
+// Keyed weakly by the owning store so profile switches release every host's partition automatically.
+const lastByOwner = new WeakMap<SavedPartitionCacheOwner, Map<ExecutionHostId, LastPartition>>()
 
 function partitionFacts(loaded: LoadedWorkspaceLayoutRead) {
   const { tabLabels, terminalRows, scrollback, browserTabs } = loaded.facts
@@ -103,7 +106,8 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 /** Workspace keys whose records changed between two immutable sessions; null if any non-workspace/non-view field changed or too many workspaces differ. */
 function diffChangedWorkspaces(
   previous: WorkspaceSessionState,
-  next: WorkspaceSessionState
+  next: WorkspaceSessionState,
+  previousRank: ReadonlyMap<string, number>
 ): Set<string> | null {
   const prevRecord: Record<string, unknown> = previous
   const nextRecord: Record<string, unknown> = next
@@ -115,10 +119,11 @@ function diffChangedWorkspaces(
     if (prevValue === nextValue) {
       continue
     }
-    if (VIEW_FIELD_SET.has(field)) {
+    if (PURE_VIEW_FIELDS.has(field)) {
       continue
     }
-    if (!WORKSPACE_MAP_FIELDS.has(field)) {
+    const isWorkspaceView = WORKSPACE_SCOPED_VIEW_FIELDS.has(field)
+    if (!WORKSPACE_MAP_FIELDS.has(field) && !isWorkspaceView) {
       return null
     }
     const prevMap = isPlainRecord(prevValue) ? prevValue : undefined
@@ -126,19 +131,24 @@ function diffChangedWorkspaces(
     if ((prevValue !== undefined && !prevMap) || (nextValue !== undefined && !nextMap)) {
       return null
     }
+    const recordKey = (key: string): boolean => {
+      if (isWorkspaceView && !previousRank.has(key) && workspaceMembership(next, key) === 0) {
+        return true
+      }
+      written.add(key)
+      return written.size <= MAX_DIFFED_WORKSPACES
+    }
     const keysOf = (map: Record<string, unknown> | undefined) => (map ? Object.keys(map) : [])
     for (const key of keysOf(nextMap)) {
       if (!prevMap || !Object.hasOwn(prevMap, key) || prevMap[key] !== nextMap![key]) {
-        written.add(key)
-        if (written.size > MAX_DIFFED_WORKSPACES) {
+        if (!recordKey(key)) {
           return null
         }
       }
     }
     for (const key of keysOf(prevMap)) {
       if (!nextMap || !Object.hasOwn(nextMap, key)) {
-        written.add(key)
-        if (written.size > MAX_DIFFED_WORKSPACES) {
+        if (!recordKey(key)) {
           return null
         }
       }
@@ -160,25 +170,74 @@ function storeSessionRead(
   byHost.set(hostId, loaded)
 }
 
-/** Read-only saved partition layout, loaded once per session reference and incrementally updated across workspace-scoped writes. */
+function ownerHosts(owner: SavedPartitionCacheOwner): Map<ExecutionHostId, LastPartition> {
+  let hosts = lastByOwner.get(owner)
+  if (!hosts) {
+    hosts = new Map()
+    lastByOwner.set(owner, hosts)
+  }
+  return hosts
+}
+
+/** Release one removed host's cached partition, or every host held for `owner` when `hostId` is omitted. */
+export function forgetSavedPartitionLayout(
+  owner: SavedPartitionCacheOwner,
+  hostId?: ExecutionHostId
+): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
+  if (hostId === undefined) {
+    lastByOwner.delete(owner)
+    return
+  }
+  lastByOwner.get(owner)?.delete(hostId)
+}
+
+/** Drop cached partitions for hosts no longer present on `owner`. */
+export function pruneSavedPartitionHosts(
+  owner: SavedPartitionCacheOwner,
+  activeHostIds: readonly ExecutionHostId[]
+): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
+  const hosts = lastByOwner.get(owner)
+  if (!hosts || hosts.size === 0) {
+    return
+  }
+  const active = new Set(activeHostIds)
+  for (const hostId of hosts.keys()) {
+    if (!active.has(hostId)) {
+      hosts.delete(hostId)
+    }
+  }
+}
+
+/** Read-only saved partition layout, loaded once per session reference and incrementally updated across workspace-scoped writes when `owner` is supplied. */
 export function readSavedPartitionLayout(
   hostId: ExecutionHostId,
-  session: WorkspaceSessionState
+  session: WorkspaceSessionState,
+  owner?: SavedPartitionCacheOwner | null
 ): LoadedWorkspaceLayoutRead {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
+  }
   const cached = bySession.get(session)?.get(hostId)
   if (cached) {
     verifySavedPartitionRead(hostId, session, cached, 'session-cache')
     return cached
   }
   const context = nameBasedLoadContext()
-  const previous = lastByHost.get(hostId)
+  const hosts = owner ? ownerHosts(owner) : undefined
+  const previous = hosts?.get(hostId)
   if (previous && previous.load.refs) {
-    const written = diffChangedWorkspaces(previous.session, session)
+    const written = diffChangedWorkspaces(previous.session, session, previous.load.refs.rank)
     if (written !== null) {
       const reloaded = reloadWorkspaces(hostId, previous.load, session, written, context)
       if (reloaded) {
         storeSessionRead(hostId, session, reloaded.load.loaded)
-        lastByHost.set(hostId, { session, load: reloaded.load })
+        hosts!.set(hostId, { session, load: reloaded.load })
         verifySavedPartitionRead(hostId, session, reloaded.load.loaded, 'incremental-reload')
         return reloaded.load.loaded
       }
@@ -186,69 +245,6 @@ export function readSavedPartitionLayout(
   }
   const whole = loadWholePartition(hostId, session, context)
   storeSessionRead(hostId, session, whole.loaded)
-  lastByHost.set(hostId, { session, load: whole })
+  hosts?.set(hostId, { session, load: whole })
   return whole.loaded
-}
-
-type UnwatchedEntry = {
-  session: WorkspaceSessionState
-  views: PartitionHeldLayout | undefined
-  bindingVersion: number
-  loaded: LoadedWorkspaceLayoutRead
-}
-
-/** Per-projection cache for unwatched reads before any layout subscriber attaches; shares readSavedPartitionLayout at cold start. */
-export class UnwatchedPartitionCache {
-  private readonly entries = new Map<ExecutionHostId, UnwatchedEntry>()
-
-  clear(): void {
-    this.entries.clear()
-  }
-
-  read(args: {
-    hostId: ExecutionHostId
-    session: WorkspaceSessionState
-    views: PartitionHeldLayout | undefined
-    bindingVersion: number | undefined
-    context: () => WorkspaceLayoutLoadContext
-    loadFresh: () => LoadedWorkspaceLayoutRead | null
-  }): LoadedWorkspaceLayoutRead | null {
-    const { hostId, session, views, bindingVersion, context, loadFresh } = args
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return loadFresh()
-    }
-    if ((!views || Object.keys(views).length === 0) && bindingVersion === 0) {
-      return readSavedPartitionLayout(hostId, session)
-    }
-    if (bindingVersion === undefined) {
-      return loadFresh()
-    }
-    const cached = this.entries.get(hostId)
-    if (
-      cached &&
-      cached.session === session &&
-      cached.views === views &&
-      cached.bindingVersion === bindingVersion
-    ) {
-      if (
-        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-        isMainLayoutCacheOracleEnabled()
-      ) {
-        verifyPartialPartitionReload({
-          hostId,
-          session,
-          context: context(),
-          reloaded: cached.loaded,
-          published: null,
-          written: new Set()
-        })
-      }
-      return cached.loaded
-    }
-    const loaded = loadFresh()
-    if (loaded) {
-      this.entries.set(hostId, { session, views, bindingVersion, loaded })
-    }
-    return loaded
-  }
 }
