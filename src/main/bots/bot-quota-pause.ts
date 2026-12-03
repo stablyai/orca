@@ -43,20 +43,18 @@ export function watchBotQuota(
         continue
       }
       const witness = sources.accountWitness(bot.agent)
-      const key = JSON.stringify([bot.agent, launch.model, witness])
+      const key = JSON.stringify([
+        bot.agent,
+        bot.agent === 'claude' ? bot.folder : null,
+        launch.model,
+        witness
+      ])
       try {
         const cached = accounts.get(key)
         const matches =
           cached?.reading === reading
             ? cached.matches
-            : await botQuotaAccountMatches(
-                runtime,
-                sources,
-                rates,
-                bot.agent,
-                reading,
-                launch.model
-              )
+            : await botQuotaAccountMatches(runtime, sources, rates, bot, reading, launch.model)
         accounts.set(key, { reading, matches })
         if (!matches) {
           continue
@@ -80,8 +78,8 @@ export function watchBotQuota(
         if (paused) {
           await dropUnreadBotRequests(runtime, bot.id, 'paused')
         }
-      } catch (error) {
-        console.warn('[bots] Could not check quota or pause bot', bot.id, error)
+      } catch {
+        console.warn('[bots] Could not check quota or pause bot', bot.id)
       }
     }
   }

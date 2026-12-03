@@ -36,6 +36,50 @@ function readManagedProviderConfig(configToml: string): KimiManagedProviderConfi
   }
 }
 
+const KimiModelBillingSchema = lazyZodSchema(() =>
+  z.object({
+    default_model: z.string().optional(),
+    models: z.record(
+      z.string(),
+      z.object({ provider: z.string(), base_url: z.string().optional() })
+    ),
+    providers: z.object({
+      'managed:kimi-code': z.object({
+        type: z.literal('kimi'),
+        oauth: z.object({}),
+        api_key: z.string().optional(),
+        api_key_env: z.string().optional(),
+        env: z.record(z.string(), z.string()).optional()
+      })
+    })
+  })
+)
+
+export function kimiUsesSubscription(
+  configToml: string,
+  model: string | undefined,
+  environment: NodeJS.ProcessEnv,
+  usageUrl: string
+): boolean {
+  if (!model && environment.KIMI_MODEL_NAME?.trim()) {
+    return false
+  }
+  const parsed = KimiModelBillingSchema.safeParse(parseToml(configToml))
+  if (!parsed.success) {
+    return false
+  }
+  const selected = model?.replace(/,thinking$/, '') ?? parsed.data.default_model
+  const alias = selected ? parsed.data.models[selected] : undefined
+  const provider = parsed.data.providers['managed:kimi-code']
+  return (
+    alias?.provider === 'managed:kimi-code' &&
+    (!alias.base_url || `${stripTrailingSlashes(alias.base_url)}/usages` === usageUrl) &&
+    !provider.api_key?.trim() &&
+    !provider.api_key_env?.trim() &&
+    !provider.env?.KIMI_API_KEY?.trim()
+  )
+}
+
 function stripTrailingSlashes(value: string): string {
   return value.replace(/\/+$/, '')
 }

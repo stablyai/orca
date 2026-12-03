@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises'
-import { parse as parseToml } from 'smol-toml'
 import { identifyQuotaReading, quotaReadingMatches } from '../../rate-limit-reading-identity'
 import { join, win32 as pathWin32 } from 'node:path'
 import { getMainHttpClient } from '../../../network/http-client'
@@ -9,7 +8,10 @@ import type {
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { getHostKimiHome, type KimiHomeResolution } from '../../../kimi/kimi-runtime-home'
-import { resolveKimiCodeRuntimeAuth } from '../../../kimi/kimi-code-runtime-auth'
+import {
+  resolveKimiCodeRuntimeAuth,
+  kimiUsesSubscription
+} from '../../../kimi/kimi-code-runtime-auth'
 import {
   createAuthFilesystemOperation,
   type SharedAuthFilesystemOperation
@@ -127,15 +129,6 @@ export async function kimiQuotaReadingMatches(
   model: string | undefined,
   reading: ProviderRateLimits
 ): Promise<boolean> {
-  if (
-    env.KIMI_API_KEY ||
-    env.KIMI_CODE_API_KEY ||
-    env.KIMI_MODEL_NAME ||
-    env.KIMI_CODE_MODEL ||
-    env.KIMI_CODE_CONFIG_FILE
-  ) {
-    return false
-  }
   const current = await readCredentials(home, env)
   if (
     current.status !== 'ok' ||
@@ -144,22 +137,9 @@ export async function kimiQuotaReadingMatches(
   ) {
     return false
   }
-  const config = current.config ? parseToml(current.config) : {}
-  const selected = model ?? config.default_model
-  if (typeof selected !== 'string') {
-    return false
-  }
-  const models = config.models
-  const entry =
-    models && typeof models === 'object' && !Array.isArray(models) && !(models instanceof Date)
-      ? models[selected]
-      : undefined
-  const provider =
-    entry && typeof entry === 'object' && 'provider' in entry ? entry.provider : undefined
-  const managed =
-    provider !== undefined ? provider === 'managed:kimi-code' : selected.startsWith('kimi-code/')
   return (
-    managed &&
+    !!current.config &&
+    kimiUsesSubscription(current.config, model, env, current.usageUrl) &&
     quotaReadingMatches(
       reading,
       JSON.stringify([current.usageUrl, current.credentials.access_token])

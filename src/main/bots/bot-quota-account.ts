@@ -1,12 +1,13 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { botHomeFolder } from './bot-home'
+import { claudeBotUsesSubscription } from './claude-bot-quota-settings'
 import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import {
   agentSessionAccountHomePath,
   agentSessionAccountHomesEqual
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { readCodexTopLevelModelProvider } from '../codex/structured/launch/codex-model-provider-config'
 import { codexLaunchUsesOpenAiProvider } from '../codex/structured/launch/codex-structured-launch-args'
 import { MAX_AGENT_STATE_FILE_BYTES } from '../codex/configuration/agent-state-file-reader'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
@@ -28,20 +29,15 @@ import type { usageLimitAccountSources } from '../runtime/agent-session/installa
 import { resolveHostStructuredAgentLaunchEnvironment } from '../runtime/agent-session/launch/structured-agent-launch-support'
 
 async function usesCodexSubscriptionProvider(path: string, args: string[]): Promise<boolean> {
-  const override = codexLaunchUsesOpenAiProvider(args)
-  if (override !== undefined) {
-    return override
-  }
   try {
     const config = await readNodeFileWithinLimit(
       join(path, 'config.toml'),
       MAX_AGENT_STATE_FILE_BYTES,
       { regularFileOnly: true }
     )
-    const provider = readCodexTopLevelModelProvider(config.buffer.toString('utf8'))
-    return provider === null || provider === 'openai'
+    return codexLaunchUsesOpenAiProvider(args, config.buffer.toString('utf8'))
   } catch (error) {
-    return isDefinitiveAbsence(error)
+    return isDefinitiveAbsence(error) && codexLaunchUsesOpenAiProvider(args)
   }
 }
 
@@ -49,18 +45,36 @@ export async function botQuotaAccountMatches(
   runtime: Pick<OrcaRuntimeService, 'requireStore' | 'resolveStructuredAgentAccountHome'>,
   sources: ReturnType<typeof usageLimitAccountSources>,
   rates: Pick<RateLimitService, 'antigravityUsageAccountMatches'>,
-  agent: Bot['agent'],
+  bot: Pick<Bot, 'agent' | 'folder'>,
   reading: ProviderRateLimits,
   model?: string
 ): Promise<boolean> {
+  const { agent } = bot
   const settings = runtime.requireStore().getSettings()
   if (agent === 'claude' || agent === 'codex') {
     const home = await runtime.resolveStructuredAgentAccountHome(agent)
     if (agent === 'codex') {
+      const env = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
+      if (env.OPENAI_BASE_URL || env.CHATGPT_BASE_URL) {
+        return false
+      }
       const path = agentSessionAccountHomePath(home)
       if (
         !path ||
         !(await usesCodexSubscriptionProvider(path, structuredAgentConfiguredArgs(agent, settings)))
+      ) {
+        return false
+      }
+    }
+    if (agent === 'claude') {
+      const path = agentSessionAccountHomePath(home)
+      if (
+        !path ||
+        !(await claudeBotUsesSubscription(
+          path,
+          botHomeFolder(bot),
+          structuredAgentConfiguredArgs(agent, settings)
+        ))
       ) {
         return false
       }

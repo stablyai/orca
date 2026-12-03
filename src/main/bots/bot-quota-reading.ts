@@ -9,20 +9,11 @@ import { STALE_THRESHOLD_MS } from '../rate-limits/service/service-types'
 type QuotaBot = { agent: Bot['agent']; model?: string }
 
 export function botQuotaMeter(bot: QuotaBot) {
-  switch (bot.agent) {
-    case 'claude':
-    case 'codex':
-    case 'grok':
-    case 'kimi':
-    case 'cursor':
-    case 'antigravity':
-      return bot.agent
-    case 'opencode':
-    case 'opencode2':
-      return bot.model?.startsWith('opencode-go/') ? 'opencodeGo' : null
-    default:
-      return null
+  if (bot.agent === 'opencode' || bot.agent === 'opencode2') {
+    return bot.model?.startsWith('opencode-go/') ? 'opencodeGo' : null
   }
+  const metered = ['claude', 'codex', 'grok', 'kimi', 'cursor', 'antigravity'] as const
+  return metered.find((agent) => agent === bot.agent) ?? null
 }
 
 export function botQuotaIsLow(bot: QuotaBot, reading: ProviderRateLimits, now: number): boolean {

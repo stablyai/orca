@@ -60,10 +60,10 @@ function inlineValue(token: string, option: string): string | undefined {
   return token.startsWith('--') ? token.slice(option.length + 1) : token.slice(2)
 }
 
-/** A CLI provider override wins over the selected account home's config.toml. */
-export function codexLaunchUsesOpenAiProvider(tokens: readonly string[]): boolean | undefined {
+/** User args override the account home's configuration before Codex selects a profile. */
+export function codexLaunchUsesOpenAiProvider(tokens: readonly string[], config = ''): boolean {
+  const root = new Map<string, unknown>(Object.entries(parseToml(config)))
   const args = codexStructuredLaunchArgs(tokens)
-  let usesOpenAi: boolean | undefined
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index]
     const option = optionName(token)
@@ -74,19 +74,60 @@ export function codexLaunchUsesOpenAiProvider(tokens: readonly string[]): boolea
       continue
     }
     const value = (inlineValue(token, option) ?? args[++index]).replace(/^=(?=.*=)/, '')
-    if (option === '-c' || option === '--config') {
-      const key = parseTomlKeyPath(value)
-      if (
-        key?.segments.length === 1 &&
-        key.segments[0] === 'model_provider' &&
-        value[key.end] === '='
-      ) {
-        const provider = value.slice(key.end + 1).trim()
-        usesOpenAi = ['openai', '"openai"', "'openai'"].includes(provider)
-      }
+    if (option !== '-c' && option !== '--config') {
+      continue
+    }
+    const key = parseTomlKeyPath(value)
+    if (!key || value[key.end] !== '=') {
+      return false
+    }
+    const [name] = key.segments
+    if (
+      ![
+        'model_provider',
+        'openai_base_url',
+        'chatgpt_base_url',
+        'profiles',
+        'profile',
+        'model_providers',
+        'forced_login_method'
+      ].includes(name)
+    ) {
+      continue
+    }
+    if (key.segments.length !== 1) {
+      return false
+    }
+    const raw = value.slice(key.end + 1).trim()
+    try {
+      root.set(name, parseToml(`value = ${raw}`).value)
+    } catch {
+      root.set(name, raw)
     }
   }
-  return usesOpenAi
+  const profile = root.get('profile')
+  const profiles = root.get('profiles')
+  let active = new Map<string, unknown>()
+  if (profile !== undefined) {
+    if (typeof profile !== 'string' || !profiles || typeof profiles !== 'object') {
+      return false
+    }
+    const table: unknown = Object.entries(profiles).find(([key]) => key === profile)?.[1]
+    if (!table || typeof table !== 'object' || Array.isArray(table)) {
+      return false
+    }
+    active = new Map(Object.entries(table))
+  }
+  const setting = (key: string) => active.get(key) ?? root.get(key)
+  const provider = setting('model_provider') ?? 'openai'
+  const definitions = setting('model_providers')
+  return (
+    provider === 'openai' &&
+    !setting('openai_base_url') &&
+    !setting('chatgpt_base_url') &&
+    setting('forced_login_method') !== 'api' &&
+    !(definitions && typeof definitions === 'object' && Object.hasOwn(definitions, 'openai'))
+  )
 }
 
 function isPermissionConfig(value: string): boolean {
