@@ -182,7 +182,11 @@ export function useNativeChatPendingDelivery(args: {
     const result = new Map<string, NativeChatDeliveryNotice>()
     for (const entry of pending) {
       // In flight: the transcript works the chat from Send, as for structured chats.
-      if (entry.delivery === undefined) {
+      if (
+        entry.delivery === undefined &&
+        !entry.recovery &&
+        entry.writeUnconfirmedAt === undefined
+      ) {
         result.set(`pending:${entry.id}`, PENDING_DELIVERY_SENDING)
       }
       if (entry.delivery !== 'rejected') {

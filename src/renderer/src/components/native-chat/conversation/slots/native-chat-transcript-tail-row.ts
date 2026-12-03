@@ -22,7 +22,11 @@ export function transcriptTailRow(
     return { tailRow: 'awaiting-input', waitingFor: null }
   }
   const liveTurn = { key: input.liveTurnKey, turnKeys: input.turnKeys }
-  const prompt = input.inSubagent ? undefined : nativeChatUnansweredPrompt(input.rows, liveTurn)
+  // A refused send shows its words instead; the line never waits on it.
+  const failed = (row: NativeChatMessage) => input.deliveryNotices?.get(row.id)?.text !== undefined
+  const prompt = input.inSubagent
+    ? undefined
+    : nativeChatUnansweredPrompt(input.rows, liveTurn, failed)
   // As t3code's isSendBusy: a send the host has not taken yet already works the chat.
   const sendBusy = prompt !== undefined && input.deliveryNotices?.get(prompt.id)?.sending === true
   if ((!isWorking && !sendBusy) || awaitingInput !== null) {

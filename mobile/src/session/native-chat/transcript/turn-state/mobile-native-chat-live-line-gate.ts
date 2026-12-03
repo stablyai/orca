@@ -7,7 +7,7 @@ export type LiveLineExtras = {
   awaitsAgent: boolean
 }
 
-/** A send not answered yet already works the chat, before the host's turn record (as desktop). */
+/** The line draws while the host holds the opening send, before its turn record (as desktop). */
 export function mobileLiveLineGate(
   enabled: boolean,
   isWorking: boolean,
@@ -19,9 +19,9 @@ export function mobileLiveLineGate(
   const prompt = enabled
     ? nativeChatUnansweredPrompt(rows, { key: liveTurnKey, turnKeys })
     : undefined
-  const busy = isWorking || prompt?.pendingSend === 'active'
   return {
-    working: busy && (!enabled || active !== null || prompt !== undefined),
+    // The host's working state alone, so Stop always ends the line.
+    working: isWorking && (!enabled || active !== null || prompt !== undefined),
     awaitsAgent: prompt !== undefined
   }
 }

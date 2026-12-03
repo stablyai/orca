@@ -56,10 +56,11 @@ export function nativeChatUnansweredPrompt<
   T extends Pick<NativeChatMessage, 'role' | 'unsent' | 'pendingSend'>
 >(
   rows: readonly T[],
-  liveTurn?: { key: string | undefined; turnKeys: readonly (string | undefined)[] }
+  liveTurn?: { key: string | undefined; turnKeys: readonly (string | undefined)[] },
+  failed: (row: T) => boolean = () => false
 ): T | undefined {
   let index = rows.length - 1
-  while (index >= 0 && skipsUnansweredPrompt(rows[index]!)) {
+  while (index >= 0 && (skipsUnansweredPrompt(rows[index]!) || failed(rows[index]!))) {
     index -= 1
   }
   const prompt = rows[index]
