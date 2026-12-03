@@ -1,3 +1,4 @@
+import { oracleFlakeLog } from '../../../../../../shared/temp-oracle-flake-log'
 import { useCallback } from 'react'
 import { useAppStore } from '../../../../store/index'
 import { EMPTY_LAYOUT } from '../empty-terminal-layout'
@@ -32,6 +33,8 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
       const { ptyIdsByLeafId: _existingPtyIdsByLeafId, ...layoutWithoutPtyBindings } =
         existingLayout
       const existingBindings = existingLayout.ptyIdsByLeafId ?? {}
+      // TEMP(oracle-flake)
+      oracleFlakeLog({ k: 'paneWrite', tabId, leafId, ptyId, existing: existingBindings[leafId] })
 
       if (ptyId && sourcePaneId !== undefined) {
         const currentTransportPtyId = paneTransportsRef.current.get(sourcePaneId)?.getPtyId()

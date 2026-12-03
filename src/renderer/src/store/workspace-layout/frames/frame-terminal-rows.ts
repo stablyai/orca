@@ -1,5 +1,6 @@
 // Merge a frame's records into the store's, keeping equal objects and the window's own terminal row fields.
 
+import { oracleFlakeLog } from '../../../../../shared/temp-oracle-flake-log'
 import {
   sameJson,
   sameJsonExcluding
@@ -156,6 +157,18 @@ export function buildLayoutFrameTerminalPatch(
       tabId in built.terminalLayoutsByTabId
     ) {
       continue
+    }
+    // TEMP(oracle-flake)
+    if (
+      JSON.stringify(state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId) !==
+      JSON.stringify(built.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId)
+    ) {
+      oracleFlakeLog({
+        k: 'build',
+        tab: tabId,
+        before: state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId,
+        after: built.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId
+      })
     }
     layouts.set(tabId, built.terminalLayoutsByTabId[tabId])
   }
