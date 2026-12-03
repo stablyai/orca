@@ -33,7 +33,7 @@ import type { OrcadPeerDesktopsResult } from '../../../shared/remote-runtime/orc
 import type { RpcBinarySender } from './transports/rpc-binary-sender'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import type { RpcMethodPermission } from './callers/rpc-method-permission'
-import { SHARE_BY_BOT, type RpcMethodShare } from '../../../shared/bots/bot-share-rpc-methods'
+import type { RpcMethodShare } from '../../../shared/bots/bot-share-rpc-methods'
 import type { OrcadFeatureRequirement } from './startup/orcad-readiness'
 import {
   runsOrchestrationAccessCheck,
@@ -47,6 +47,10 @@ import type {
   PairingCreateOfferParams,
   PairingCreateOfferResult
 } from '../../../shared/remote-runtime/pairing/pairing-create-offer-contract'
+import type {
+  PairingListDevicesResult,
+  PairingRevokeDeviceResult
+} from '../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import type {
   ExchangePairingTicketParams,
   ExchangePairingTicketResult
@@ -72,14 +76,16 @@ export type PairingRpcContext = {
   provisionRelay(params: PairingProvisionRelayParams): Promise<DeviceCredentialInstalled>
 }
 
-// Mints new pairing credentials, so only the host owner's local transport provides it.
-export type PairingOffersRpcContext = {
+// Only the host owner's local transport provides pairing administration.
+export type PairingAdminRpcContext = {
   create(
     params: PairingCreateOfferParams,
     createdByDeviceId?: string,
     /** The desktop installation whose terminal asked: the phone that pairs is named by it. */
     createdByClientInstanceId?: string
   ): Promise<PairingCreateOfferResult>
+  listDevices(): PairingListDevicesResult
+  revokeDevice(deviceId: string): PairingRevokeDeviceResult
 }
 
 export type RpcEnvelopeMeta = {
@@ -204,7 +210,7 @@ export type RpcContext = {
   pairing?: PairingRpcContext
   // Authenticated phones only: this host's current direct endpoints, so a moved address can be followed.
   pairingDirectEndpoints?: () => Promise<string[]>
-  pairingOffers?: PairingOffersRpcContext
+  pairingAdmin?: PairingAdminRpcContext
   deviceSelf?: DeviceSelfRpcContext
   // Available only on a desktop relay for its configured servers.
   mobileRelayHosts?: {
@@ -263,15 +269,7 @@ export type RpcTypedMethod<TName extends string, TSchema extends ZodType | null,
   readonly handler: (params: RpcParsedParams<TSchema>, ctx: RpcContext) => TResult
 }
 
-/** Both decisions at once for a method a share may not call: its caller permission, and no share. */
-export function notShared<P extends RpcMethodPermission>(permission: P) {
-  return { permission, share: 'not-shared' } as const
-}
-
-/** Both decisions for a method a teammate may call on the shared agent alone: the bot it names must be it. */
-export function sharedByBot<P extends RpcMethodPermission>(permission: P) {
-  return { permission, share: SHARE_BY_BOT } as const
-}
+export { notShared, sharedByBot } from './callers/rpc-method-share-decisions'
 
 export function defineMethod<TName extends string, TSchema extends ZodType | null, TResult>(
   spec: RpcTypedMethod<TName, TSchema, TResult>

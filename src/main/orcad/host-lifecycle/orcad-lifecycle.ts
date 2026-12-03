@@ -16,6 +16,7 @@ import {
   recordOrcadPreviousUnexpectedExit
 } from './orcad-unexpected-exit'
 import { ORCAD_BUNDLED_LAUNCHER_ENV } from '../runtime-launch/orcad-bundled-runtime'
+import { orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
 import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/records/agent-session-runtime-end-record'
@@ -157,7 +158,8 @@ export function installOrcadShutdownSignals(
   if (process.platform !== 'win32') {
     process.on('SIGHUP', () => {})
   }
-  if (bundledLauncherChannel && typeof process.send === 'function') {
+  const launcherOwnsLifetime = bundledLauncherChannel || orcadSupervisorOwnsLifetime()
+  if (launcherOwnsLifetime && typeof process.send === 'function') {
     process.once('disconnect', () => shutdown('launcher disconnect'))
     if (!process.connected) {
       shutdown('launcher disconnect')
@@ -179,14 +181,10 @@ export async function startOrcadAgentSessionRecordStoreOpen(
   const { collectLocalSavedStructuredAgentSessionIds: collectIds } =
     await import('../../runtime/agent-session/lifecycle/saved-structured-agent-session-restoration')
   const serving = Promise.withResolvers<void>()
+  const bots = () => profileStore?.getBots?.() ?? []
+  const location = localAgentSessionRecordStoreLocation(collectIds(profileStore), bots)
   return {
-    open: startLocalAgentSessionRecordStoreOpen(
-      localAgentSessionRecordStoreLocation(
-        collectIds(profileStore),
-        () => profileStore?.getBots?.() ?? []
-      ),
-      serving.promise
-    ),
+    open: startLocalAgentSessionRecordStoreOpen(location, serving.promise),
     maintenanceAfter: serving.promise,
     serving: (runtime) => {
       serving.resolve()

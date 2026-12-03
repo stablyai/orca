@@ -3731,6 +3731,8 @@
       "you": "Vous",
       "sendAgainHint": "Renvoyer ce message",
       "steerHint": "Envoyer sans interrompre le modèle",
+      "interrupt": "Interrompre et envoyer",
+      "interruptHint": "Arrêter le tour en cours de l’agent et envoyer ce message maintenant",
       "sendNow": "Envoyer maintenant"
     },
     "queuedMessageComposer": {
@@ -6526,7 +6528,6 @@
       "connect": "Connecter {{service}}"
     },
     "workspaces": {
-      "heading": "Espaces de travail · {{total}}",
       "show": "Afficher les espaces de travail de {{name}}",
       "hide": "Masquer les espaces de travail de {{name}}"
     },

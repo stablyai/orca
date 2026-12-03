@@ -11,7 +11,7 @@ import { createOwnerPairingOffer } from './pairing/pairing-offer-requests'
 import { createDelegatedPhoneServerOffer } from './pairing/delegated-phone-server-offers'
 import type { DeviceEntry } from './pairing/device-entry'
 import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
-import type { PairingOffersRpcContext, RpcContext } from '../core'
+import type { PairingAdminRpcContext, RpcContext } from '../core'
 import { RuntimeRpcBotShareOffers } from './runtime-rpc-bot-share-offers'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
@@ -27,8 +27,10 @@ import {
 const RELAY_PROVIDER_INSTALL_WAIT_MS = 15_000
 
 export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
-  protected override ownerPairingOffers(): PairingOffersRpcContext {
+  protected override ownerPairingAdmin(): PairingAdminRpcContext {
     return {
+      listDevices: () => this.listPairingDevices(),
+      revokeDevice: (deviceId) => this.revokePairingDevice(deviceId),
       create: async (params, createdByDeviceId, createdByClientInstanceId) => {
         const offer = await createOwnerPairingOffer(this, params, undefined, createdByDeviceId)
         if (offer.available && createdByClientInstanceId) {

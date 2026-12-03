@@ -29,7 +29,7 @@ import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runti
 import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
 import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
-import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
+import { RuntimeRpcBotShareDevices } from './runtime-rpc-bot-share-devices'
 import { exchangeSocketPairingTicket } from './runtime-rpc-pairing-ticket-exchange'
 import { createPairingDirectEndpointsReader } from './pairing/network/pairing-direct-endpoints'
 import { socketPairingRpcContext } from './runtime-rpc-socket-pairing-context'
@@ -56,7 +56,7 @@ type PairedDeviceContext = Pick<
   | 'pairingDirectEndpoints'
 >
 
-export class RuntimeRpcDeviceDispatch extends RuntimeRpcMobileDevices {
+export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
   protected readonly stagedReplies = new RuntimeRpcStagedReplies(() => this.runtime.getRuntimeId())
   private readonly readPairingDirectEndpoints = createPairingDirectEndpointsReader(
     () => this.transports.find((transport) => transport.kind === 'websocket')?.endpoint ?? null

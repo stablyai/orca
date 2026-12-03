@@ -239,7 +239,8 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
         waiters: this.terminalWaiters,
         readPty: (ptyId) => this.ptysById.get(ptyId),
         lifecycleSignal: (ptyId) => this.getPtyLifecycleSignal(ptyId),
-        isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId)
+        isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
+        assertRewrittenAllowed: (text) => this.assertRewrittenTerminalTextAllowed(text)
       },
       handle,
       draft

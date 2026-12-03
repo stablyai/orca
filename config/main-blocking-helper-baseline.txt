@@ -80,7 +80,6 @@
 2 src/main/backend/core-runtime.ts
 1 src/main/bots/bot-access-request-watch.ts
 1 src/main/bots/bot-group-store-tables.ts # indexRemoteAsks at store open (one-shot startup); its SQL is in main-blocking-sqlite-baseline
-1 src/main/bots/bot-group-store.ts # createBotGroupTables at store open (one-shot startup); its SQL is in main-blocking-sqlite-baseline
 1 src/main/bots/bot-items-link-join.ts
 1 src/main/bots/bot-look-around-store.ts
 1 src/main/bots/bot-memory-history.ts
@@ -438,7 +437,7 @@
 1 src/main/daemon/providers/wsl/daemon-wsl-bridge-boot-identity.ts
 2 src/main/daemon/pty-subprocess/native-pty-spawn.ts
 5 src/main/daemon/pty-subprocess/pty-subprocess.ts
-4 src/main/daemon/pty-subprocess/shell-launch-plan.ts
+5 src/main/daemon/pty-subprocess/shell-launch-plan.ts # daemon PTY child: pwsh file checks replace the removed pwsh -Version launch probe
 3 src/main/daemon/pty-subprocess/spawn-file-child-processes.ts
 2 src/main/daemon/pty-subprocess/spawn-file-foreground-process.ts
 10 src/main/daemon/pty-subprocess/spawn-preflight.ts
@@ -712,6 +711,7 @@
 3 src/main/managed-server/activation/orcad-exited-own-lock.ts
 5 src/main/managed-server/activation/orcad-held-fence-tokens.ts
 1 src/main/managed-server/activation/orcad-installed-activation.ts
+1 src/main/managed-server/activation/orcad-unchanged-state-rollback.ts # one-shot supervisor boot rollback takes the activation fence through withOrcadActivationLock
 1 src/main/managed-server/install/orcad-local-build-hash.ts
 1 src/main/managed-server/install/orcad-remote-decommission.ts
 6 src/main/managed-server/install/orcad-remote-deploy.ts
@@ -813,6 +813,7 @@
 2 src/main/opencode/transcripts/opencode-transcript-import.ts
 7 src/main/orca-profiles/catalog/other-profile-workspace-catalog.ts
 2 src/main/orca-profiles/catalog/profile-project-presence.ts
+3 src/main/orca-profiles/cloud-auth/account-deletion-service.ts # click-time account deletion reads the profile index once
 11 src/main/orca-profiles/cloud-auth/profile-artifact-cloud-cleanup.ts
 1 src/main/orca-profiles/cloud-auth/profile-cloud-auth-status.ts
 3 src/main/orca-profiles/cloud-auth/profile-cloud-capability-refresh.ts
@@ -827,7 +828,7 @@
 21 src/main/orca-profiles/cloud-session/profile-cloud-session-owner.ts
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-refresh.ts
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-store.ts
-8 src/main/orca-profiles/orca-account-service.ts # +1 openConsole: click-time console link reads the profile index once
+10 src/main/orca-profiles/orca-account-service.ts # +1 openConsole, +2 accountDeletionPreview/Start: click-time actions read the profile index once
 1 src/main/orca-profiles/profile-account-user-id.ts
 21 src/main/orca-profiles/profile-index-store.ts # writeRollingFileBackup replaces copyFileSync (main-sync-fs 12 -> 11)
 1 src/main/orca-profiles/profile-storage-paths.ts
@@ -1041,7 +1042,7 @@
 6 src/main/providers/local-pty/local-pty-spawn.ts
 2 src/main/providers/local-pty/local-pty-termination.ts
 4 src/main/providers/shell-launch/macos/tcc-login-shell.ts
-8 src/main/providers/shell-launch/windows/powershell-executable.ts
+12 src/main/providers/shell-launch/windows/powershell-executable.ts # sync pwsh search for the daemon PTY child, daemon-off explicit-7+ spawns and once-per-session PATH hydration; daemon-mode spawns, Auto and Settings use powershell-launch-async
 3 src/main/providers/shell-launch/windows/shell-args.ts
 1 src/main/providers/shell-launch/windows/shell-fallback-chain.ts
 4 src/main/providers/shell-launch/windows/windows-interactive-login-spawn.ts

@@ -36,7 +36,8 @@ export function launchProcessSpecOnWindowsWorker(
   onTerminated: () => void,
   /** The caller holds no mutation fence: worker loss ends its lifetime without proof. */
   lifetimeEndsOnLoss = false,
-  route?: ProcessWorkerRoute
+  route?: ProcessWorkerRoute,
+  outputCapture: 'head' | 'tail' = 'head'
 ): LaunchedProcess | null {
   if (process.platform !== 'win32' || !canSpawnOnWorkerThread(route)) {
     return null
@@ -46,7 +47,7 @@ export function launchProcessSpecOnWindowsWorker(
     onWorkerLost,
     onTerminated,
     lifetimeEndsOnLoss,
-    'head',
+    outputCapture,
     route
   )
 }
@@ -259,6 +260,19 @@ function launchProcessSpecOnWorker(
             ([, guestEnded]) => guestEnded
           )
         : treeEnded
+    const verifiedTreeProof =
+      typeof barrier === 'object'
+        ? proven
+        : stopping
+          ? stopping.settled.then((verdict) => verdict === 'exited')
+          : rootExited
+            ? Promise.resolve(false)
+            : treeEnded
+    void verifiedTreeProof.then((verified) => {
+      if (verified) {
+        spec.onTreeTerminationVerified?.()
+      }
+    })
     if (lifetimeEndsOnLoss) {
       onTerminated()
       return

@@ -1,5 +1,5 @@
 // Gmail reads for `orca gmail search|read`: threads found with Gmail's own search syntax, and a
-// thread or message as text, paged by character offset across its bodies. Mail is someone else's
+// thread or message as text, paged by offset across its bodies. Mail is someone else's
 // words; the CLI shows it fenced as content.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -136,9 +136,10 @@ export async function readGmail(
   for (const message of messages) {
     const body = bodyText(message.payload)
     const before = seen
-    seen += body.length
-    // Bodies an earlier page already showed are skipped; an empty one belongs to the first page past it.
-    if (start > before && start >= seen) {
+    // An empty body still takes one position so a page of attachment-only messages moves the cursor.
+    seen += Math.max(1, body.length)
+    // Bodies an earlier page already showed are skipped.
+    if (start >= seen) {
       continue
     }
     const from = Math.max(0, start - before)
