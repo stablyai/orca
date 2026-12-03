@@ -135,7 +135,7 @@ async function targetLacksBranchChange(
 }
 
 /** `merge-tree --write-tree` exits 1 on a conflict after printing the merged tree's ID first. */
-function printedMergedTreeId(error: unknown): boolean {
+export function printedMergedTreeId(error: unknown): boolean {
   if (typeof error !== 'object' || error === null || !('stdout' in error)) {
     return false
   }
