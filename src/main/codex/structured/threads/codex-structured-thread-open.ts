@@ -10,6 +10,7 @@ import {
   type CodexAppServerRequestError
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { waitForCodexThreadClosings } from '../../app-server/codex-thread-closings'
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import {
@@ -132,6 +133,15 @@ export async function openCodexThread(
     let archived = false
     try {
       opened = await resume().catch(async (error: unknown) => {
+        if (
+          isCodexAppServerRequestError(error) &&
+          error.method === 'thread/resume' &&
+          error.code === -32600 &&
+          /\bthread\s+(\S+)\s+is closing\b/i.exec(error.message)?.[1] === resumeThreadId
+        ) {
+          await waitForCodexThreadClosings(resumeThreadId, signal)
+          return resume()
+        }
         if (!isCodexArchivedThreadError(error, resumeThreadId)) {
           throw error
         }

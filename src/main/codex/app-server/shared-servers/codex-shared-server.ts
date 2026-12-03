@@ -3,6 +3,7 @@ import {
   spawnRelayedCodexAppServerConnection
 } from '../codex-app-server-connection'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
+import { CodexThreadClosings } from '../codex-thread-closings'
 import {
   stopCodexSharedChatWorkload,
   unsubscribeCodexThreads,
@@ -36,6 +37,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   private readonly releasingThreads = new Map<string, Promise<void>>()
   private readonly releases = new WeakMap<CodexSharedServerLease, Promise<CodexLeaseRelease>>()
   readonly turns = new CodexSharedServerTurns()
+  readonly threadClosings = new CodexThreadClosings()
   private readonly backlogs = new CodexSharedServerBacklog(
     () => this.physicalConnection,
     this.leases
@@ -234,7 +236,8 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     const unsubscribed = await unsubscribeCodexThreads(
       physical,
       owned.filter((threadId) => !this.router.isClaimed(threadId)),
-      RELEASE_REQUEST_TIMEOUT_MS
+      RELEASE_REQUEST_TIMEOUT_MS,
+      this.threadClosings
     )
     const workloadGone = abandonedGone && commandsGone && unsubscribed
     if (!workloadGone && !this.hasExited) {
@@ -262,7 +265,12 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     const letGo =
       !this.physicalConnection || this.closed
         ? Promise.resolve(false)
-        : unsubscribeCodexThreads(this.physicalConnection, [threadId], RELEASE_REQUEST_TIMEOUT_MS)
+        : unsubscribeCodexThreads(
+            this.physicalConnection,
+            [threadId],
+            RELEASE_REQUEST_TIMEOUT_MS,
+            this.threadClosings
+          )
     lease.abandoning.add(letGo)
     return letGo
   }
@@ -338,6 +346,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     this.hasExited = true
     this.draining = true
     this.turns.endAll()
+    this.threadClosings.dispose()
     this.backlogs.dispose()
     // Root exit says nothing of the commands it ran; reap and judge the tree for every chat.
     const physical = this.physicalConnection
