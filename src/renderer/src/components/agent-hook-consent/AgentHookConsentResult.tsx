@@ -201,7 +201,17 @@ export function AgentHookConsentResult({
         </div>
         <div className="pt-1">
           <DialogDescription asChild className="overflow-x-auto">
-            <div>{description}</div>
+            <div>
+              {description}
+              {result.kind === 'failed' ? (
+                <p className="mt-2">
+                  {t(
+                    'agentHookConsent.safe.scope',
+                    'Hooks enable detailed status updates and notifications for agent CLIs running in Orca’s terminals. Orca’s chat UI works without these hooks.'
+                  )}
+                </p>
+              ) : null}
+            </div>
           </DialogDescription>
         </div>
       </DialogHeader>

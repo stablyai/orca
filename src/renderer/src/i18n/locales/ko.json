@@ -12197,8 +12197,7 @@
           "b3249d1abc": "GitHub 계정"
         },
         "agent-status-hooks-copy": {
-          "7707c15abb": "에이전트 상태 훅",
-          "a68a642835": "Orca에서 작업 중, 대기 중, 완료 상태를 표시합니다. 끄면 Orca가 관리하는 훅을 제거하고 더 이상 다시 설치하지 않습니다."
+          "7707c15abb": "에이전트 상태 훅"
         },
         "agent-workspace-trust-copy": {
           "title": "Orca가 에이전트를 시작할 때 폴더 신뢰",

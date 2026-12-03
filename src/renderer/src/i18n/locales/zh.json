@@ -12101,8 +12101,7 @@
           "b3249d1abc": "GitHub 账户"
         },
         "agent-status-hooks-copy": {
-          "7707c15abb": "代理状态钩子",
-          "a68a642835": "在 Orca 中显示工作中、等待中和完成状态，关闭后将移除 Orca 管理的钩子并停止重新安装"
+          "7707c15abb": "代理状态钩子"
         },
         "agent-workspace-trust-copy": {
           "title": "Orca 启动智能体时信任该文件夹",

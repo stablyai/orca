@@ -12118,8 +12118,7 @@
           "b3249d1abc": "GitHub アカウント"
         },
         "agent-status-hooks-copy": {
-          "7707c15abb": "Agent 状態フック",
-          "a68a642835": "Orca で作業中、待機中、完了の状態を表示します。オフにすると Orca 管理のフックを削除し、再インストールを停止します。"
+          "7707c15abb": "Agent 状態フック"
         },
         "agent-workspace-trust-copy": {
           "title": "Orca が Agent を起動するときにフォルダーを信頼する",

@@ -10419,8 +10419,7 @@
           "f40f6ef17c": "Peso da Fonte em Negrito"
         },
         "agent-status-hooks-copy": {
-          "7707c15abb": "Hooks de status do agente",
-          "a68a642835": "Mostra os estados trabalhando, esperando e concluído no Orca. Desative para remover os hooks gerenciados pelo Orca e parar de reinstalá-los."
+          "7707c15abb": "Hooks de status do agente"
         },
         "agent-generated-tab-title-copy": {
           "19ad21615a": "Gerar títulos de aba automaticamente",

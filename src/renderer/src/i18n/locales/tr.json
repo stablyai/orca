@@ -13013,8 +13013,7 @@
           "lidNoteDefault": "Orca ayrıca güç ilkesinin izin verdiği ölçüde, kapak kapalıyken de bu cihazın uyanık kalmasını ister."
         },
         "agent-status-hooks-copy": {
-          "7707c15abb": "Ajan durumu hook'ları",
-          "a68a642835": "Orca'da çalışıyor, bekliyor ve tamamlandı durumlarını gösterir. Orca tarafından yönetilen hook'ları kaldırmak ve yeniden yüklenmelerini durdurmak için kapatın."
+          "7707c15abb": "Ajan durumu hook'ları"
         },
         "agent-workspace-trust-copy": {
           "title": "Orca bir ajan başlattığında klasöre güven",

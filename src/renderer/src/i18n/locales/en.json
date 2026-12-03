@@ -13342,8 +13342,7 @@
           "lidNoteDefault": "Orca also asks this device to stay awake when the lid is closed, subject to its power policy."
         },
         "agent-status-hooks-copy": {
-          "7707c15abb": "Agent status hooks",
-          "a68a642835": "Shows working, waiting, and done states in Orca. Turn off to remove Orca-managed hooks and stop reinstalling them."
+          "7707c15abb": "Agent status hooks"
         },
         "agent-workspace-trust-copy": {
           "title": "Trust the folder when Orca starts an agent",
@@ -32151,7 +32150,7 @@
   },
   "agentHookConsent": {
     "safe": {
-      "onlyOrca": "Only active in Orca. {{agent}} outside Orca works exactly as before.",
+      "scope": "Hooks enable detailed status updates and notifications for agent CLIs running in Orca’s terminals. Orca’s chat UI works without these hooks.",
       "free": "Free: no tokens or usage.",
       "asks": "{{agent}} still asks you before acting, just like today.",
       "turnOff": "Turn off anytime in Settings › Agents.",
@@ -32167,9 +32166,7 @@
     "close": "Close",
     "title": "Orca works best with hooks",
     "body": {
-      "claude": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose approval alerts and subagent tracking, and status is less accurate.",
-      "codex": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose richer notifications and details on what it’s waiting on, and status is less accurate.",
-      "other": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose richer notifications and workspace details, and status is less accurate."
+      "summary": "Hooks enable detailed status updates and notifications for agent CLIs running in Orca’s terminals. Orca’s chat UI works without these hooks. Hooks are free and approval prompts stay the same. You can turn them off in Settings › Agents and remove them where Remove is available. Orca adds hooks to the agent’s settings file."
     },
     "allAgents": "Install for all my agents",
     "showAgents": "Show which agents",
@@ -32216,7 +32213,7 @@
       "remove": "Remove",
       "hostTitle": "Agent status hooks on {{host}}",
       "hostUnavailable": "Host unavailable",
-      "hostDescription": "Install and Remove change the agent settings on {{host}}, not on this computer."
+      "description": "Hooks enable detailed status updates and notifications for agent CLIs running in Orca’s terminals. Orca’s chat UI works without these hooks. You can remove hooks in Settings › Agents where Remove is available."
     }
   },
   "statusBar": {

@@ -12849,8 +12849,7 @@
           "lidNoteDefault": "Orca 也會要求此裝置在合蓋時保持喚醒狀態，實際行為取決於其電源原則。"
         },
         "agent-status-hooks-copy": {
-          "7707c15abb": "代理程式狀態鉤子",
-          "a68a642835": "在 Orca 中顯示工作中、等待中和完成狀態。關閉後將移除 Orca 管理的鉤子並停止重新安裝。"
+          "7707c15abb": "代理程式狀態鉤子"
         },
         "agent-workspace-trust-copy": {
           "title": "Orca 啟動代理程式時信任該資料夾",

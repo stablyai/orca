@@ -12,13 +12,12 @@ import {
 } from '@/components/ui/dialog'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { formatAgentProductName } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { isAgentHookInstallFailure } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { AgentHookAllAgentsToggle } from './AgentHookAllAgentsToggle'
 import { AgentHookHelpPopover } from './AgentHookHelpPopover'
@@ -42,28 +41,6 @@ const SUCCESS_CLOSE_MS = 4000
 
 type View = { kind: 'ask' } | { kind: 'installing' } | AgentHookConsentResultView
 
-function hookBenefitBody(agent: AgentHookTarget, name: string, t: Translate): string {
-  if (agent === 'claude') {
-    return t(
-      'agentHookConsent.body.claude',
-      'Hooks let {{agent}} tell Orca what it’s doing. Without them you lose approval alerts and subagent tracking, and status is less accurate.',
-      { agent: name }
-    )
-  }
-  if (agent === 'codex') {
-    return t(
-      'agentHookConsent.body.codex',
-      'Hooks let {{agent}} tell Orca what it’s doing. Without them you lose richer notifications and details on what it’s waiting on, and status is less accurate.',
-      { agent: name }
-    )
-  }
-  return t(
-    'agentHookConsent.body.other',
-    'Hooks let {{agent}} tell Orca what it’s doing. Without them you lose richer notifications and workspace details, and status is less accurate.',
-    { agent: name }
-  )
-}
-
 /** Asks, in a modal the first time an agent runs in Orca, to install the hooks that make Orca's view of it complete. */
 export function AgentHookConsentCard(): React.JSX.Element | null {
   const offer = useAgentHookConsentOffer()
@@ -83,7 +60,6 @@ export function AgentHookConsentOfferCard({
   offer: AgentHookConsentCardOffer
 }): React.JSX.Element {
   const t = useTranslate()
-  const name = formatAgentProductName(offer.agent)
   const [all, setAll] = useState(true)
   const [view, setView] = useState<View>({ kind: 'ask' })
   const [retrying, setRetrying] = useState(false)
@@ -273,7 +249,12 @@ export function AgentHookConsentOfferCard({
                 {closeButton}
               </div>
               <div className="pt-1">
-                <DialogDescription>{hookBenefitBody(offer.agent, name, t)}</DialogDescription>
+                <DialogDescription>
+                  {t(
+                    'agentHookConsent.body.summary',
+                    'Hooks enable detailed status updates and notifications for agent CLIs running in Orca’s terminals. Orca’s chat UI works without these hooks. Hooks are free and approval prompts stay the same. You can turn them off in Settings › Agents and remove them where Remove is available. Orca adds hooks to the agent’s settings file.'
+                  )}
+                </DialogDescription>
               </div>
             </DialogHeader>
             {offer.agents.length > 1 ? (

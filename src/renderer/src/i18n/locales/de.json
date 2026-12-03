@@ -13010,8 +13010,7 @@
           "lidNoteDefault": "Orca fordert das Gerät auch bei geschlossenem Deckel auf, wach zu bleiben, soweit dessen Energierichtlinie dies zulässt."
         },
         "agent-status-hooks-copy": {
-          "7707c15abb": "Agentenstatus-Hooks",
-          "a68a642835": "Zeigt die Zustände „In Arbeit“, „Wartet“ und „Fertig“ in Orca an. Deaktivieren, um von Orca verwaltete Hooks zu entfernen und ihre erneute Installation zu verhindern."
+          "7707c15abb": "Agentenstatus-Hooks"
         },
         "agent-workspace-trust-copy": {
           "title": "Dem Ordner vertrauen, wenn Orca einen Agenten startet",

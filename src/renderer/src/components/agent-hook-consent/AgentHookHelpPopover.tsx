@@ -32,11 +32,8 @@ export function AgentHookHelpPopover({
   const name = formatAgentProductName(agent)
   const lines = [
     t(
-      'agentHookConsent.safe.onlyOrca',
-      'Only active in Orca. {{agent}} outside Orca works exactly as before.',
-      {
-        agent: name
-      }
+      'agentHookConsent.safe.scope',
+      'Hooks enable detailed status updates and notifications for agent CLIs running in Orca’s terminals. Orca’s chat UI works without these hooks.'
     ),
     t('agentHookConsent.safe.free', 'Free: no tokens or usage.'),
     t('agentHookConsent.safe.asks', '{{agent}} still asks you before acting, just like today.', {

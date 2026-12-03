@@ -20,6 +20,7 @@ import {
   type AgentHookDecision,
   type AgentHookRowsSource
 } from './agent-hook-rows-sources'
+import { getAgentStatusHooksDescription } from './agent-status-hooks-copy'
 import { useHostAgentHookRows } from './host-agent-hook-rows-source'
 
 function hookAgentDisplayName(agent: AgentHookTarget): string {
@@ -81,11 +82,7 @@ function PairedHostAgentHookRows({
       description={
         hostUnavailable
           ? t('agentHookConsent.settings.hostUnavailable', 'Host unavailable')
-          : t(
-              'agentHookConsent.settings.hostDescription',
-              'Install and Remove change the agent settings on {{host}}, not on this computer.',
-              { host: hostLabel }
-            )
+          : getAgentStatusHooksDescription(t)
       }
     />
   )

@@ -3,8 +3,6 @@ import type { Translate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
 
 const AGENT_STATUS_HOOKS_TITLE_KEY = 'auto.components.settings.agent-status-hooks-copy.7707c15abb'
-const AGENT_STATUS_HOOKS_DESCRIPTION_KEY =
-  'auto.components.settings.agent-status-hooks-copy.a68a642835'
 
 export function getAgentStatusHooksTitle(t: Translate = translate): string {
   return t(AGENT_STATUS_HOOKS_TITLE_KEY, 'Agent status hooks')
@@ -12,8 +10,8 @@ export function getAgentStatusHooksTitle(t: Translate = translate): string {
 
 export function getAgentStatusHooksDescription(t: Translate = translate): string {
   return t(
-    AGENT_STATUS_HOOKS_DESCRIPTION_KEY,
-    'Shows working, waiting, and done states in Orca. Turn off to remove Orca-managed hooks and stop reinstalling them.'
+    'agentHookConsent.settings.description',
+    'Hooks enable detailed status updates and notifications for agent CLIs running in Orca’s terminals. Orca’s chat UI works without these hooks. You can remove hooks in Settings › Agents where Remove is available.'
   )
 }
 
