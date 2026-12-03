@@ -1,4 +1,5 @@
 import { getStatus } from '../../git/source-control/status/status-read'
+import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type { GitStatusResult } from '../../../shared/git/status/git-status-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -60,7 +61,19 @@ export function createEmptyWorkspaceCleanupGitEvidence(): WorkspaceCleanupGitEvi
   }
 }
 
-export async function readWorkspaceCleanupGitEvidence(
+export function readWorkspaceCleanupGitEvidence(
+  ...args: Parameters<typeof readGitEvidence>
+): Promise<WorkspaceCleanupGitEvidence> {
+  // The runner's outer cause wins, so this names only dialog and RPC scans.
+  return withRepositoryGitCause(
+    args[0].path,
+    {},
+    { family: 'cleanup', reason: 'cleanup-scan', cache: 'uncached' },
+    () => readGitEvidence(...args)
+  )
+}
+
+async function readGitEvidence(
   worktree: Worktree,
   repo: Repo,
   repoRoute: WorkspaceCleanupGitRoute,
