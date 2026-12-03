@@ -10217,7 +10217,6 @@
           "30255b39dc": "Proveedores de tareas"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "Grosor de la línea divisoria del panel.",
           "db632cb50e": "Opacidad aplicada a los paneles que no están activos actualmente.",
           "04cdf85dec": "Opacidad del cursor del terminal.",
           "2de6b5a699": "Utiliza la variante parpadeante de la forma del cursor seleccionada.",
@@ -10243,7 +10242,6 @@
           "4adb9364f4": "Forma del cursor",
           "4d8b35c479": "Opacidad del panel inactivo",
           "55c3f22e7c": "Opacidad del cursor",
-          "835aad4f9d": "Grosor del divisor",
           "e4cccb139e": "Ligaduras de fuente",
           "0f6515bf50": "Paneles de terminal",
           "d9c0df9673": "Altura de línea",
@@ -10361,32 +10359,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "Vista previa del tema {{value0}}",
-          "2c248fcc27": "Vista previa del tema",
-          "f8931d407d": "Mostrar divisor de panel en la vista previa",
-          "50419052fe": "Divisor de panel"
+          "2c248fcc27": "Vista previa del tema"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "Controla la línea divisoria entre paneles en modo claro.",
           "d56af60e6f": "Elige el tema usado cuando Orca está en modo claro.",
-          "cbe56a0f79": "Controla la línea divisoria entre paneles en modo oscuro.",
           "7add204bd5": "Elige el tema del terminal usado en modo oscuro.",
           "target_aria": "Modo de tema del terminal",
           "target_dark": "Oscuro",
           "target_light": "Claro",
           "match_dark_mode": "Coincidir con el modo oscuro",
-          "match_dark_mode_description": "Comparte el tema de terminal oscuro y el color del divisor en modo claro.",
           "light_preview_description": "Muestra la apariencia clara efectiva del terminal.",
           "dark_preview_description": "Muestra la apariencia oscura efectiva del terminal.",
           "deleted_imported_theme": "Se eliminó «{{value0}}»",
           "undo": "Deshacer",
           "3ebb499929": "Vista previa del modo oscuro",
-          "43afde3df7": "Color del divisor claro",
           "2a11e028ff": "Vista previa del modo claro",
           "a39d64fe4a": "Temas de terminal",
           "2318e07c68": "Modo del tema",
-          "3a05b51211": "Color del divisor oscuro",
           "3d91303d0d": "Tema claro",
-          "44a006ab99": "Tema oscuro"
+          "44a006ab99": "Tema oscuro",
+          "match_dark_mode_theme_description": "Comparte el tema de terminal oscuro en modo claro."
         },
         "TerminalWindowSection": {
           "1705318506": "Color magenta ANSI",
@@ -12113,15 +12105,12 @@
             "rows": "filas",
             "f7d56b6281": "Filas de terminal de escritorio retenidas.",
             "411229c636": "claro",
-            "781f49d942": "divisor",
-            "77d9f9cd55": "Controla la línea divisoria entre paneles en modo claro.",
             "7718d70356": "vista previa",
             "1dee533bd9": "Elige el tema utilizado cuando Orca está en modo claro.",
             "da864e6cec": "modo claro",
             "f268092ee3": "El modo claro puede usar su propio tema de terminal.",
             "match_dark_mode_title": "Coincidir con modo oscuro",
             "f785374072": "oscuro",
-            "9c32726f47": "Controla la línea divisoria entre paneles en modo oscuro.",
             "13f6310dd3": "Elige el tema del terminal usado en modo oscuro.",
             "f036794286": "activo",
             "846a7a1204": "panel",
@@ -12129,8 +12118,6 @@
             "b5116e7b12": "sigue",
             "f5d1e3d472": "foco",
             "17cc3ea102": "Al pasar el cursor sobre un panel de terminal, se activa sin tener que hacer clic. Refleja la configuración focus-follows-mouse de Ghostty. Las selecciones y el cambio de ventana se mantienen seguros.",
-            "f637a7dee9": "grosor",
-            "e58d4040d0": "Grosor de la línea divisoria del panel.",
             "6c4c85ba43": "oscurecimiento",
             "18dd5026c6": "Opacidad aplicada a los paneles que no están activos actualmente.",
             "d4f7d1ce5c": "Opacidad del cursor del terminal.",
@@ -12250,13 +12237,10 @@
             "6e795fc619": "Opacidad del panel inactivo",
             "bf8746544c": "Administrar sesiones",
             "1b00063795": "Preguntar antes de cerrar terminales en ejecución",
-            "9ae234eae2": "Grosor del divisor",
-            "88f3d1cec0": "Color del divisor oscuro",
             "e4d3288a81": "Tema claro",
             "3fdccf0277": "Relleno vertical",
             "651c993c32": "Familia de fuentes",
-            "64f6b4fdf6": "El foco sigue al mouse",
-            "18a9f63aff": "Color del divisor claro"
+            "64f6b4fdf6": "El foco sigue al mouse"
           },
           "windows": {
             "search": {
@@ -16511,7 +16495,6 @@
         "ThemeStep": {
           "a4b254779d": "Tecla de opción de macOS",
           "6c51398942": "Ratón",
-          "8ca01945f2": "Divisores",
           "b3a99a2d29": "Ventana",
           "86c0f1caa2": "Relleno",
           "06a24f4f2d": "Colores",

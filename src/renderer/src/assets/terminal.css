@@ -63,15 +63,20 @@
   visibility: hidden;
 }
 
-/* Divider: the element is as wide as the visible line, drawn by ::after so that setting `background`
-   on the element never hides it. ::before is an invisible grab area reaching into one neighbor: right
-   of a vertical line (the left pane's scrollbar is on its right edge) and above a horizontal line (the
-   lower pane's drag handle is on its top edge). */
-.pane-divider.is-vertical,
-.pane-divider.is-horizontal {
-  --divider-thickness: 4px;
+/* Divider: a transparent gap between pane cards, the width of the card gap. ::before is an invisible
+   grab area reaching into one neighbor: right of a vertical gap (the left pane's scrollbar is on its
+   right edge) and above a horizontal gap (the lower pane's drag handle is on its top edge). */
+.pane-divider {
   z-index: 11;
-  background: transparent !important;
+  background: transparent;
+}
+
+.pane-divider.is-vertical {
+  width: var(--pane-card-gap);
+}
+
+.pane-divider.is-horizontal {
+  height: var(--pane-card-gap);
 }
 
 .pane-divider::before {
@@ -88,50 +93,31 @@
   top: calc(-1 * var(--divider-grab-reach, 7px));
 }
 
-.pane-divider::after {
-  content: '';
-  position: absolute;
-  /* The line extends into perpendicular dividers for the visual join; the parent divider owns those hits. */
-  pointer-events: none;
-  border-radius: 1px;
-  background: var(--orca-terminal-divider-color, transparent);
-  transition: background 100ms ease;
+/* The pane root paints the terminal surface; split panes become hairline cards on the group body
+   instead, with the gaps between them as the dividers. A framed group (two or more groups) insets
+   them; a lone group runs edge to edge. Keyed on the classes the split itself sets, so a split or
+   zoom still costs one fit. */
+.terminal-pane-root {
+  background: var(--orca-pane-surface);
 }
 
-.pane-divider.is-vertical::after {
-  /* Negative insets on the cross axis extend the line into perpendicular
-     dividers so that intersecting splits visually connect (├ not |-). */
-  top: calc(-1 * var(--divider-extension, calc(var(--divider-thickness) / 2)));
-  bottom: calc(-1 * var(--divider-extension, calc(var(--divider-thickness) / 2)));
-  left: 0;
-  right: 0;
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) {
+  background: transparent;
 }
 
-.pane-divider.is-horizontal::after {
-  left: calc(-1 * var(--divider-extension, calc(var(--divider-thickness) / 2)));
-  right: calc(-1 * var(--divider-extension, calc(var(--divider-thickness) / 2)));
-  top: 0;
-  bottom: 0;
+[data-framed-group] .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) {
+  padding: var(--pane-card-inset);
 }
 
-/* Crossing a divider should not flash it; the highlight waits for a resting pointer, a drag shows it at once. */
-.pane-divider.is-vertical:hover::after,
-.pane-divider.is-horizontal:hover::after {
-  background: var(
-    --orca-terminal-divider-color-strong,
-    var(--orca-terminal-divider-color, transparent)
-  );
-  transition-delay: var(--divider-hover-delay, 200ms);
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane {
+  /* One paint per pixel: a translucent surface must not stack over the root's. */
+  background: var(--orca-pane-surface);
+  border: 1px solid var(--orca-pane-title-border);
+  border-radius: var(--radius-md);
 }
 
-.pane-divider.is-vertical.is-dragging::after,
-.pane-divider.is-horizontal.is-dragging::after {
-  background: var(
-    --orca-terminal-divider-color-strong,
-    var(--orca-terminal-divider-color, transparent)
-  );
-  /* Dropping the transition also cancels a hover delay still pending from a quick grab. */
-  transition: none;
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane[data-active-pane] {
+  border-color: var(--orca-pane-title-border-active);
 }
 
 .pane-drag-handle {
@@ -205,6 +191,17 @@
     inset 0 0 0 3px color-mix(in srgb, var(--terminal-pane-locate) 18%, transparent);
 }
 
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane-focus-rim-flash::before {
+  inset: 0;
+  border-radius: calc(var(--radius-md) - 1px);
+}
+
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed])
+  .pane[data-terminal-attention]
+  .xterm-container::after {
+  border-radius: 0 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px);
+}
+
 @keyframes pane-focus-rim-flash {
   0% {
     opacity: 1;
@@ -236,7 +233,7 @@
   z-index: 9999;
   background: rgba(59, 130, 246, 0.2);
   border: 2px solid rgba(59, 130, 246, 0.5);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   pointer-events: none;
 }
 
@@ -306,13 +303,19 @@
   font-size: 12px;
   font-weight: 500;
   font-family: var(--font-sans);
-  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.52));
+  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.6));
   background: var(--orca-pane-title-bg, #000);
   border-bottom: 1px solid var(--orca-pane-title-separator, rgb(255 255 255 / 0.06));
   pointer-events: auto;
   user-select: none;
   /* Narrow panes drop the sub-label and actions first, then the title (kept in its tooltip). */
   container-type: inline-size;
+}
+
+/* A card's header sits inside its border, so its top corners follow the card's radius. */
+.pane-title-bar[data-split] {
+  padding: 0 calc(var(--spacing) * 2.5) 0 calc(var(--spacing) * 3);
+  border-radius: calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0 0;
 }
 
 .pane-title-bar[data-split] .pane-title-main {
@@ -582,7 +585,8 @@
   padding: 0 8px;
   margin: 0;
   border: 1px solid transparent;
-  border-radius: 0;
+  /* Follows a card header's rounded top corners. */
+  border-radius: inherit;
   background: var(--orca-pane-title-input-bg, rgb(255 255 255 / 0.04));
   outline: none;
   font-size: 12px;

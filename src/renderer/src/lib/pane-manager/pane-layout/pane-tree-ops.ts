@@ -1,9 +1,4 @@
-import type {
-  DropZone,
-  ManagedPane,
-  ManagedPaneInternal,
-  PaneStyleOptions
-} from '../pane-manager-types'
+import type { DropZone, ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
 import { createDivider, disposeDivider } from './pane-divider'
 import { disposeWebgl, attachWebgl } from '../terminal-rendering/pane-webgl-renderer'
 import { safeFit } from '../terminal-fit/pane-fit'
@@ -13,7 +8,6 @@ import './pane-tree-equalization'
 
 type TreeOpsCallbacks = {
   getRoot: () => HTMLElement
-  getStyleOptions: () => PaneStyleOptions
   safeFit: (pane: ManagedPane) => void
   refitPanesUnder: (el: HTMLElement) => void
   onLayoutChanged?: () => void
@@ -109,13 +103,12 @@ export function insertPaneNextTo(
     split.style.flex = targetFlex || '1 1 0%'
     split.style.minWidth = targetMinW || '0'
     split.style.minHeight = targetMinH || '0'
-    // Keep split overflow visible so negative divider ::after insets connect intersections; individual panes still clip.
   } else {
     split.style.width = '100%'
     split.style.height = '100%'
   }
 
-  const divider = createDivider(isVertical, callbacks.getStyleOptions(), {
+  const divider = createDivider(isVertical, {
     refitPanesUnder: callbacks.refitPanesUnder,
     onLayoutChanged: callbacks.onLayoutChanged,
     onDragActiveChange: callbacks.onDragActiveChange,

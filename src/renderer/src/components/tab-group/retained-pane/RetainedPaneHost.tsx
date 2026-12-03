@@ -154,6 +154,8 @@ export function RetainedPaneHost({
       // Pane-local layers cannot compete with app notifications or escape their split rectangle.
       className={`isolate z-10 min-h-0 min-w-0 overflow-hidden${framed ? ` ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
       data-retained-pane-host=""
+      // Split terminal cards inset themselves inside a framed group.
+      data-framed-group={framed ? '' : undefined}
       {...identity}
       inert={!isVisible}
       aria-hidden={!isVisible}

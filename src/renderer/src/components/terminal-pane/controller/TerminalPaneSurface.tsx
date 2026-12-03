@@ -118,6 +118,7 @@ export function TerminalPaneSurface({
     worktreeId,
     activePaneRuntimeEnvironmentId
   )
+  const isSplit = showsSplitPaneHeaders({ paneCount, expandedPaneId, isolatedPaneKey })
   const [hasOpenedSearch, setHasOpenedSearch] = useState(searchOpen)
   if (searchOpen && !hasOpenedSearch) {
     setHasOpenedSearch(true)
@@ -131,7 +132,7 @@ export function TerminalPaneSurface({
     <>
       <div
         ref={setContainerRef}
-        className="absolute inset-0 min-h-0 min-w-0"
+        className="terminal-pane-root absolute inset-0 min-h-0 min-w-0"
         data-terminal-tab-id={tabId}
         data-terminal-chat-view={effectiveChatViewMode && activePaneIsChatLeaf ? 'true' : undefined}
         data-terminal-chat-pane={effectiveChatViewMode && chatPane ? '' : undefined}
@@ -272,7 +273,7 @@ export function TerminalPaneSurface({
           showSplitButton={showSplitButton}
           isTabPinned={isTabPinned}
           paneCount={paneCount}
-          isSplit={showsSplitPaneHeaders({ paneCount, expandedPaneId, isolatedPaneKey })}
+          isSplit={isSplit}
           activePaneId={activePane?.id}
           panes={managedPanes}
           paneTitles={paneTitles}

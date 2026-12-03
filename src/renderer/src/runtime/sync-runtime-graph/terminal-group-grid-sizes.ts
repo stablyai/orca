@@ -17,7 +17,7 @@ function paneHeaderExtraHeight(host: HTMLElement): number {
 }
 
 /** Metrics a new tab's pane will have, read from a mounted pane shaped like one: default font size
- *  (a zoomed pane has its own cells), no deferred metric updates, no banner, and its header inset removed. */
+ *  (a zoomed pane has its own cells), no deferred metric updates, no banner, and its header and card border removed. */
 function readDefaultPaneFit(
   defaultFontSize: number
 ): { metrics: TerminalFitMetrics; inset: { width: number; height: number } } | null {
@@ -57,9 +57,14 @@ function readDefaultPaneFit(
           scrollback: terminal.options.scrollback,
           scrollbar: terminal.options.scrollbar
         },
+        // A split pane's card border is gone on the new tab's single pane.
         inset: {
-          width: paneRect.width - hostRect.width,
-          height: paneRect.height - hostRect.height - paneHeaderExtraHeight(host)
+          width: paneRect.width - hostRect.width - 2 * container.clientLeft,
+          height:
+            paneRect.height -
+            hostRect.height -
+            paneHeaderExtraHeight(host) -
+            2 * container.clientTop
         }
       }
     }
