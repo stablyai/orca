@@ -65,7 +65,7 @@ it('draws answers that say something before the marker', () => {
 it('keeps a report followed by a marker in its own row', () => {
   const report = say('report', 'The job finished.')
   const marker = say('end', 'NO_REPLY')
-  const completed = { turn: { workedSeconds: 1 } }
+  const completed = { turn: { startedAt: 0, workedSeconds: 1, thinking: false } }
   expect(
     nativeChatQuietTurns([report, marker], ['turn', 'turn'], completed, () => false).turns.size
   ).toBe(0)
