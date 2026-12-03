@@ -111,7 +111,7 @@ export class RuntimeFileAccess {
         ? 'markdown'
         : 'text'
     const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
-    await this.host.openDiff(
+    this.host.openDiff(
       worktree.id,
       filePath,
       relativePath,

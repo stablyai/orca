@@ -2,12 +2,12 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import { clearClientHostedBrowserRowSelection } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { useAppStore } from '@/store/index'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { TabBarItem } from './tab-bar-item-model'
 import type { TabBarProps } from '../tab-bar-props'
 import { withLayoutOwnerTabProps } from './tab-bar-layout-owner-props'
-import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 
 type TabBarItemActionSource = {
   props: Pick<
@@ -31,7 +31,7 @@ type TabBarItemActionSource = {
     | 'onDuplicateBrowserTab'
     | 'onMakePreviewFilePermanent'
   >
-  togglePinned: (item: TabBarItem, opts?: TabPinOptions) => void
+  togglePinned: (item: TabBarItem) => void
   toggleTabViewMode: (tabId: string) => void
 }
 
@@ -53,7 +53,7 @@ export type TabBarItemActions = {
   togglePaneExpand: (tabId: string) => void
   duplicateBrowserTab: (tabId: string, unifiedTabId: string) => void
   makePreviewFilePermanent: (fileId: string, tabId?: string) => void
-  togglePinned: (item: TabBarItem, opts?: TabPinOptions) => void
+  togglePinned: (item: TabBarItem) => void
   toggleViewMode: (tabId: string) => void
 }
 
@@ -68,6 +68,7 @@ export function useTabBarItemActions(source: TabBarItemActionSource): TabBarItem
     // Clear client-hosted selection for every real-tab activation, including re-clicks that leave activeTabId unchanged.
     function activateRealTab(activate: () => void): void {
       cancelPendingBotThreadOpen()
+      cancelPendingChatOpen()
       clearClientHostedBrowserRowSelection()
       // Picking a tab is the user acting on its workspace: its restore may start a stopped distro.
       noteUserWorkspaceSwitch(useAppStore.getState().activeWorktreeId)
@@ -96,7 +97,7 @@ export function useTabBarItemActions(source: TabBarItemActionSource): TabBarItem
         latest.current.props.onDuplicateBrowserTab?.(tabId, unifiedTabId),
       makePreviewFilePermanent: (fileId, tabId) =>
         latest.current.props.onMakePreviewFilePermanent?.(fileId, tabId),
-      togglePinned: (item, opts) => latest.current.togglePinned(item, opts),
+      togglePinned: (item) => latest.current.togglePinned(item),
       toggleViewMode: (tabId) => latest.current.toggleTabViewMode(tabId)
     }
     return ORCA_LAYOUT_OWNER_IS_MAIN

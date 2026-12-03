@@ -15,7 +15,6 @@ import {
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { recordPtyConnectDiagnostic } from './instrumentation/pty-connect-diagnostics'
 import { defersToMainPaneStart } from './spawn/main-pane-start-request'
-import { attachesMainStartedPane, waitsForPaneStartOwner } from './attach/main-pane-attach'
 import { findTerminalTabForPane } from './terminal-tab-id'
 import { isDeferredSplitInputHold } from './pane-transport-options'
 import { readClaudePinnedLaunchErrorCode } from '../../../../../shared/claude/claude-pinned-launch-error'
@@ -172,12 +171,7 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
       session.connectFrame = requestAnimationFrame(session.runDeferredConnect)
       return
     }
-    // A pane main starts attaches in main's order, never on a frame's status.
-    if (
-      waitsForPaneStartOwner(session, session.runDeferredConnect) ||
-      (!attachesMainStartedPane(session) &&
-        defersToMainPaneStart(session, session.runDeferredConnect))
-    ) {
+    if (defersToMainPaneStart(session, session.runDeferredConnect)) {
       session.cancelScheduledConnectFrame()
       if (session.connectFallbackTimer !== null) {
         clearTimeout(session.connectFallbackTimer)

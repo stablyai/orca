@@ -1,7 +1,10 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { rebasePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
+import {
+  isWindowsAbsolutePathLike,
+  relativePathInsideRoot
+} from '../../../../../shared/file-access/cross-platform-path'
 import {
   restoreRecentlyClosedTabPosition,
   type RecentlyClosedTabPosition
@@ -36,10 +39,22 @@ export function remapClosedTerminalTabSnapshotCwds(
   newWorktreePath: string
 ): ClosedTerminalTabSnapshot[] {
   return snapshots.map((snapshot) => {
-    const startupCwd =
-      snapshot.startupCwd &&
-      rebasePathInsideRoot(snapshot.startupCwd, oldWorktreePath, newWorktreePath)
-    return startupCwd ? { ...snapshot, startupCwd } : snapshot
+    if (!snapshot.startupCwd) {
+      return snapshot
+    }
+    const relative = relativePathInsideRoot(oldWorktreePath, snapshot.startupCwd)
+    if (relative === null) {
+      return snapshot
+    }
+    if (!relative) {
+      return { ...snapshot, startupCwd: newWorktreePath }
+    }
+    const useBackslash =
+      isWindowsAbsolutePathLike(newWorktreePath) && newWorktreePath.includes('\\')
+    const separator = useBackslash ? '\\' : '/'
+    const base = newWorktreePath.replace(/[\\/]+$/g, '')
+    const suffix = useBackslash ? relative.replace(/\//g, '\\') : relative
+    return { ...snapshot, startupCwd: `${base}${separator}${suffix}` }
   })
 }
 

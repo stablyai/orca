@@ -209,7 +209,6 @@ const BROWSER = {
   sessionPartition: own('browserTab', 'sessionPartition'),
   pageIds: own('browserTab', 'pageIds'),
   createdAt: own('browserTab', 'createdAt'),
-  clientHost: own('browserTab', 'clientHost'),
   activePageId: own('browserLive', 'activePageId'),
   url: own('browserLive', 'url'),
   title: own('browserLive', 'title'),

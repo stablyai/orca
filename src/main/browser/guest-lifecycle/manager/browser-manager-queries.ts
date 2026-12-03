@@ -16,15 +16,6 @@ import { browserPopupPageId, browserPopupPageWebContentsId } from '../popups/bro
 import { readGuestNavigationState } from '../navigation/browser-guest-navigation-state'
 
 export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
-  /** A window page's row fields changed: main-written rows take them (layout-owner path). */
-  setWindowPageRowChangedListener(listener: ((worktreeId: string) => void) | null): void {
-    this.windowPageRows.setListener(listener)
-  }
-
-  isBrowserTabAudioMuted(browserTabId: string): boolean {
-    return this.windowPageRows.isTabMuted(browserTabId)
-  }
-
   isGuestMemoryProtected(browserPageId: string): boolean {
     const guestId = this.webContentsIdByTabId.get(browserPageId)
     if (
@@ -207,13 +198,6 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     }
   }
 
-  /** The registered pages of a browser tab (its workspace). */
-  getPageIdsOfTab(browserTabId: string): string[] {
-    return [...this.workspaceIdByPageId].flatMap(([pageId, tab]) =>
-      tab === browserTabId ? [pageId] : []
-    )
-  }
-
   getBrowserPageCertificateFailure(browserPageId: string): BrowserCertificateFailure | null {
     return this.certificateTrustController?.getFailure(browserPageId) ?? null
   }
@@ -266,8 +250,8 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     if (!browserPageId) {
       return
     }
-    this.notifyBrowserGuestStateChanged(webContentsId)
     if (this.offscreenGuestIds.has(webContentsId)) {
+      this.notifyBrowserGuestStateChanged(webContentsId)
       return
     }
     const renderer = this.resolveRendererForBrowserTab(browserPageId)
@@ -276,16 +260,14 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
 
   protected notifyBrowserGuestStateChanged(webContentsId: number): void {
     this.offscreenGuestStateNotices.cancel(String(webContentsId))
+    if (!this.isListedAsServerPage(webContentsId)) {
+      return
+    }
     const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(webContentsId)
     const worktreeId = browserPageId ? this.worktreeIdByTabId.get(browserPageId) : null
-    if (!worktreeId) {
-      return
-    }
-    if (this.isListedAsServerPage(webContentsId)) {
+    if (worktreeId) {
       this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
-      return
     }
-    this.windowPageRows.changed(worktreeId)
   }
 
   notifyPermissionDenied(args: {

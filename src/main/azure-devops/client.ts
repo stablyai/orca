@@ -1,5 +1,6 @@
 import {
   deriveAzureDevOpsStatus,
+  latestAzureDevOpsStatuses,
   summarizeAzureDevOpsStatuses,
   mapAzureDevOpsPullRequest,
   mapAzureDevOpsPullRequestState,
@@ -101,7 +102,7 @@ async function getPullRequestStatuses(
     `${root}/pullRequests/${encodePathSegment(String(pr.pullRequestId))}/statuses`
   )
   if (prStatuses.statuses.length > 0) {
-    return prStatuses
+    return { ...prStatuses, statuses: latestAzureDevOpsStatuses(prStatuses.statuses) }
   }
   const commitId = pr.lastMergeSourceCommit?.commitId?.trim()
   if (!commitId) {

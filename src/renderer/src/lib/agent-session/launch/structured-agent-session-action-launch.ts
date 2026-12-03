@@ -210,13 +210,7 @@ export async function openTerminalForDeclinedChat(
 }
 
 /** The terminal goes right after the declined chat, pinned as the chat is. */
-function placeReplacementAfterSource(
-  worktreeId: string,
-  replacement: Tab,
-  source: Tab,
-  /** Main answered the move as today: pin this window's copy now, before the insert reads it. */
-  layoutOwnerHandled = false
-): void {
+function placeReplacementAfterSource(worktreeId: string, replacement: Tab, source: Tab): void {
   const state = useAppStore.getState()
   state.moveUnifiedTabToGroup(replacement.id, source.groupId, {
     activate: false,
@@ -224,7 +218,7 @@ function placeReplacementAfterSource(
   })
   if (Boolean(source.isPinned) !== Boolean(replacement.isPinned)) {
     const setPinned = source.isPinned ? state.pinTab : state.unpinTab
-    setPinned(replacement.id, { recordInteraction: false, layoutOwnerHandled })
+    setPinned(replacement.id, { recordInteraction: false })
   }
   insertUnifiedTabAfterAnchor(worktreeId, replacement.id, source.id)
 }
@@ -243,7 +237,7 @@ function placeReplacementThroughMain(
     ?.tabOrder.filter((id) => id !== replacement.id && rows.has(id))
   return new Promise((resolve) => {
     const placeHere = (): void => {
-      placeReplacementAfterSource(worktreeId, replacement, source, true)
+      placeReplacementAfterSource(worktreeId, replacement, source)
       resolve()
     }
     const sent = sendLayoutCommandToOwner(

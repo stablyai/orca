@@ -57,8 +57,6 @@ export type CreateBrowserTabOptions = {
   browserRuntimeEnvironmentId?: string | null
   /** Creates a page that shows a workspace document instead of a URL. */
   docLocation?: BrowserPageDocLocation
-  /** A placeholder's own record and tab-bar id: a server names its tab by the page (layout owner). */
-  namedByPage?: true
 }
 
 export type CreateBrowserPageOptions = {
@@ -67,8 +65,6 @@ export type CreateBrowserPageOptions = {
   browserRuntimeEnvironmentId?: string | null
   /** Creates a page that shows a workspace document instead of a URL. */
   docLocation?: BrowserPageDocLocation
-  /** A page id the caller allocated (a paired desktop's page); minted when absent. */
-  browserPageId?: string
 }
 
 export type BrowserTabPageState = {
@@ -185,8 +181,7 @@ export type BrowserSlice = {
     worktreeId: string,
     options?: { preserveWorktreeSelection?: boolean }
   ) => void
-  /** `browserTabId`: that tab's entry, not the newest (a server named this desktop's own tab). */
-  reopenClosedBrowserTab: (worktreeId: string, browserTabId?: string) => BrowserWorkspace | null
+  reopenClosedBrowserTab: (worktreeId: string) => BrowserWorkspace | null
   /** Activation uses the tab's workspace unless a target is supplied; global selection
    *  moves only when that workspace is active. */
   setActiveBrowserTab: (tabId: string, targetWorktreeId?: string) => void
