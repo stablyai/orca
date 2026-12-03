@@ -203,29 +203,44 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
       void handleRequest(req, res)
     })
     const server = this.server
-    try {
-      await listenForAgentHooks(
-        server,
-        0,
-        isCurrent,
-        () => {
-          const address = server.address()
-          if (address && typeof address === 'object') {
-            this.port = address.port
-          }
-          this.activateClaudeHelperObservations()
-          this.maybeWriteEndpointFile()
-          this.scheduleReplayTranscriptPolls()
-        },
-        (error) => console.error('[agent-hooks] server error', error)
-      )
-    } catch (error) {
-      this.rollbackTransportStart()
-      throw error
+    const openIngress = async (): Promise<void> => {
+      try {
+        await listenForAgentHooks(
+          server,
+          0,
+          isCurrent,
+          () => {
+            const address = server.address()
+            if (address && typeof address === 'object') {
+              this.port = address.port
+            }
+            this.activateClaudeHelperObservations()
+            this.maybeWriteEndpointFile()
+            this.scheduleReplayTranscriptPolls()
+          },
+          (error) => console.error('[agent-hooks] server error', error)
+        )
+      } catch (error) {
+        this.rollbackTransportStart()
+        throw error
+      }
+      if (isCurrent() && this.statusHooksEnabled) {
+        this.startOpenCodeBinderLoop()
+      }
     }
-    if (isCurrent() && this.statusHooksEnabled) {
-      this.startOpenCodeBinderLoop()
+    this.heldIngress = options?.holdIngress ? openIngress : null
+    if (!this.heldIngress) {
+      await openIngress()
     }
+  }
+
+  private heldIngress: (() => Promise<void>) | null = null
+
+  /** Opens the listener, endpoint file and replay polls a `holdIngress` start left closed. */
+  async openHeldIngress(): Promise<void> {
+    const open = this.heldIngress
+    this.heldIngress = null
+    await open?.()
   }
 
   private rollbackTransportStart(): void {

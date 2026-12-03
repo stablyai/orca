@@ -29,7 +29,10 @@ import { createOrcadStartupTiming } from '../orcad/diagnostics/orcad-startup-tim
 import { restoreOrcadTerminalAuthority } from '../orcad/host-runtime/orcad-restored-terminal-authority'
 import { installOrcadFeatureReadiness } from '../runtime/rpc/startup/orcad-readiness'
 import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { commitOrcadCandidateWithHealth } from '../orcad/host-lifecycle/orcad-supervisor-channel'
+import {
+  commitOrcadCandidateWithHealth,
+  orcadCandidateUncommitted
+} from '../orcad/host-lifecycle/orcad-supervisor-channel'
 import { installOrcadConnectorHost } from '../orcad/orcad-orca-account'
 import {
   attachOrcadRuntimeServices,
@@ -131,7 +134,9 @@ export async function activateBackendRuntime(
   await startOrcadAgentHookServer(agentHookServer, {
     env: 'production',
     userDataPath: runtimeUserDataPath,
-    statusHooksEnabled: isAgentStatusHooksEnabled(profileStore.getSettings())
+    statusHooksEnabled: isAgentStatusHooksEnabled(profileStore.getSettings()),
+    // A candidate that is rejected is restored from a snapshot, so it must accept no agent's work until it commits.
+    holdIngress: orcadCandidateUncommitted()
   })
 
   // Reconcile, daemon and runtime all consume this environment.
@@ -292,6 +297,7 @@ export async function activateBackendRuntime(
     })
   )
   rpc.openCommittedAdmission()
+  await agentHookServer.openHeldIngress()
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
   void import('../workspaces/removal/worktree-trash')
     .then(async ({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
