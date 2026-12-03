@@ -25,7 +25,6 @@ import type {
   CodexManagedAccount,
   CodexManagedAccountRuntimeSelection
 } from '../agent-accounts/managed-account-types'
-import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
 import type { CtrlTabOrderMode } from '../workspace-layout/tab-groups/tab-types'
 import type { TerminalQuickCommand } from '../terminal/quick-commands/terminal-quick-command-types'
@@ -312,8 +311,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   activeCodexManagedAccountIdsByRuntime?: CodexManagedAccountRuntimeSelection
   /** Why: persist only per-account auth (not a CLAUDE_CONFIG_DIR swap) so switching accounts doesn't fork Claude's shared chat/session context. */
   claudeManagedAccounts: ClaudeManagedAccount[]
-  experimentalAccountSwitching?: boolean
-  providerAccountOrder?: ProviderAccountOrder
   activeClaudeManagedAccountId: string | null
   activeClaudeManagedAccountIdsByRuntime?: ClaudeManagedAccountRuntimeSelection
   /** Dismissed the "System default may hold a copied login" notice in Settings > Accounts. */
