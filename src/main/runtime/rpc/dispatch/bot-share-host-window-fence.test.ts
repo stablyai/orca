@@ -199,7 +199,6 @@ it('lets a call that moves only the teammate’s own screen past the host-window
 it('leaves the tier’s refusals of the host’s own screen in place', async () => {
   for (const [method, params] of [
     ['browser.screencast.reclaimForDesktop', { browserPageId: 'owners-page', all: true }],
-    ['emulator.attach', {}],
     ['ui.set', { sidebarOpen: false }],
     ['settings.update', { key: 'x', value: 1 }],
     ['test.unclassified', {}]
@@ -212,6 +211,22 @@ it('leaves the tier’s refusals of the host’s own screen in place', async () 
   expect(ran).toEqual([])
   // The host-window check refuses an unclassified method on its own too, for either tier.
   expect(reachesHostWindow('test.unclassified', {}, callerOf(new OrcaRuntimeService()))).toBe(true)
+})
+
+it('admits a teammate’s emulator attach, which streams to their own tab and opens nothing on the host', async () => {
+  // Its attach sends the host's window no tab and no focus (teammate-emulator-stream.test.ts).
+  expect(
+    await asPairedDesktop('emulator.attach', { worktree: 'id:wt', focus: true })
+  ).toMatchObject({ ok: true })
+  expect(ran).toEqual(['emulator.attach'])
+  // Naming another screen still moves it, so the fence refuses that as for any method.
+  expect(
+    reachesHostWindow(
+      'emulator.attach',
+      { worktree: 'id:wt', navigation: 'host' },
+      callerOf(new OrcaRuntimeService())
+    )
+  ).toBe(true)
 })
 
 it('is never a teammate in a shipped build, whatever the switch says', () => {

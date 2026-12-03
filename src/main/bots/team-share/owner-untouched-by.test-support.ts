@@ -15,7 +15,8 @@ export async function ownerUntouchedBy(
   {
     ends = false,
     dispatches = false,
-    home = r.workspace
+    home = r.workspace,
+    shownPaneFacts = []
   }: {
     /** The act ends a chat by design (a delete, a Home Chat replaced). */
     ends?: boolean
@@ -24,13 +25,18 @@ export async function ownerUntouchedBy(
     dispatches?: boolean
     /** The Home watched, when it is not the rig's workspace. */
     home?: string
+    /** Facts a pane the owner already shows may take, which open and focus nothing (the test checks
+     *  their payloads itself). */
+    shownPaneFacts?: readonly string[]
   } = {}
 ): Promise<void> {
   const view = await r.ownerView()
   const probe = ownerWindowProbe(r.runtime, r.profile, home)
-  const ignored = dispatches
-    ? new Set([...HOST_WIDE, 'orchestrationSessionWorkersChanged'])
-    : HOST_WIDE
+  const ignored = new Set([
+    ...HOST_WIDE,
+    ...(dispatches ? ['orchestrationSessionWorkersChanged'] : []),
+    ...shownPaneFacts
+  ])
   const stops = vi.spyOn(r.host, 'close')
   try {
     const owner = await probe.ownerState()

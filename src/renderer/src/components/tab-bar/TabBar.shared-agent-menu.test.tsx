@@ -15,6 +15,8 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { status } from '@/components/sidebar/worktree-list/listing/host-status-test-fixtures'
+import { EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY } from '../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import TabBar from './TabBar'
 
@@ -105,7 +107,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function openMenu(hostId: ExecutionHostId) {
+/** `hostCapabilities`: what the shared workspace's host says it can do. */
+async function openMenu(
+  hostId: ExecutionHostId,
+  hostCapabilities: string[] = [EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY]
+) {
   const bot: Bot = stampBotHost(hostId, {
     id: 'ivy',
     name: 'Ivy',
@@ -132,6 +138,12 @@ async function openMenu(hostId: ExecutionHostId) {
   setBotHostListing({ hosts: [{ hostId, state: 'live' }], updateNeeded: [] })
   publishBots([bot], { threadReplies: false, webhooks: undefined }, hostId)
   useAppStore.setState({
+    runtimeStatusByEnvironmentId: new Map([
+      [
+        SHARED_ENVIRONMENT,
+        { status: { ...status('runtime'), capabilities: hostCapabilities }, checkedAt: 1 }
+      ]
+    ]),
     activeWorktreeId: worktreeId,
     activeGroupIdByWorktree: { [worktreeId]: GROUP_ID },
     folderWorkspaces: [
@@ -148,6 +160,7 @@ async function openMenu(hostId: ExecutionHostId) {
   const onNewBrowserTab = vi.fn()
   const onNewFileTab = vi.fn()
   const onOpenFileTab = vi.fn()
+  const onNewSimulatorTab = vi.fn()
   const noop = (): void => {}
   const view = render(
     <TooltipProvider>
@@ -172,6 +185,7 @@ async function openMenu(hostId: ExecutionHostId) {
             onNewBrowserTab={onNewBrowserTab}
             onNewFileTab={onNewFileTab}
             onOpenFileTab={onOpenFileTab}
+            onNewSimulatorTab={onNewSimulatorTab}
             onOpenEntry={async () => {}}
             onSetCustomTitle={noop}
             onSetTabColor={noop}
@@ -215,13 +229,16 @@ async function openMenu(hostId: ExecutionHostId) {
     onNewTerminalWithShell,
     onNewBrowserTab,
     onNewFileTab,
-    onOpenFileTab
+    onOpenFileTab,
+    onNewSimulatorTab
   }
 }
 
-it('offers a teammate the owner’s terminal, browser and markdown, run as the owner’s are', async () => {
+const OWNER_ROW = ['terminal', 'browser', 'markdown', 'open-markdown', 'mobile-emulator']
+
+it('offers a teammate the owner’s terminal, browser, markdown and emulator, run as the owner’s are', async () => {
   const menu = await openMenu(toRuntimeExecutionHostId(SHARED_ENVIRONMENT))
-  expect(menu.rowIds).toEqual(['terminal', 'browser', 'markdown', 'open-markdown'])
+  expect(menu.rowIds).toEqual(OWNER_ROW)
   await menu.click('terminal')
   expect(menu.onNewTerminalTab).toHaveBeenCalledTimes(1)
   await menu.click('browser')
@@ -230,11 +247,18 @@ it('offers a teammate the owner’s terminal, browser and markdown, run as the o
   expect(menu.onNewFileTab).toHaveBeenCalledTimes(1)
   await menu.click('open-markdown')
   expect(menu.onOpenFileTab).toHaveBeenCalledTimes(1)
+  await menu.click('mobile-emulator')
+  expect(menu.onNewSimulatorTab).toHaveBeenCalledTimes(1)
+})
+
+it('offers no emulator on a shared workspace whose host cannot stream it to a collaborator', async () => {
+  const menu = await openMenu(toRuntimeExecutionHostId(SHARED_ENVIRONMENT), [])
+  expect(menu.rowIds).toEqual(['terminal', 'browser', 'markdown', 'open-markdown'])
 })
 
 it('keeps the owner’s create row as it was', async () => {
   const menu = await openMenu(LOCAL_EXECUTION_HOST_ID)
-  expect(menu.rowIds).toEqual(['terminal', 'browser', 'markdown', 'open-markdown'])
+  expect(menu.rowIds).toEqual(OWNER_ROW)
 })
 
 it('gives a teammate tab search, offering the owner’s agents rather than this computer’s', async () => {
