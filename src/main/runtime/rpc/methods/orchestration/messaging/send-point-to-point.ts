@@ -201,9 +201,7 @@ export function sendPointToPointMessage(args: {
     markWorkerDoneMutationEffectFree?.()
   }
   const committed =
-    messageType === 'worker_done'
-      ? db.commitWorkerDoneMessageMutation(commitMessage)
-      : commitMessage()
+    messageType === 'worker_done' ? db.commitMessageMutation(commitMessage) : commitMessage()
   if (params.interrupt) {
     interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge)
   } else {

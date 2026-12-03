@@ -1,5 +1,6 @@
 import type { z } from 'zod'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RpcContext } from '../../../core'
+import { peerQuestionNotice } from './receive-peer-question-notice'
 import { handBackReplayTargets } from '../../../../orchestration/db/messages/helper-mailbox-hand-back'
 import {
   readMutationReplayNudge,
@@ -12,10 +13,10 @@ import { followThroughWorkerReport, settledDispatchId } from './settled-worker-f
 
 /** An accepted send's replay redelivers its nudge and follow-through; undefined when it carries none. */
 export function replayAcceptedSend(
-  runtime: OrcaRuntimeService,
   params: z.infer<typeof SendParams>,
-  replayedMutationReceipt: unknown
+  context: RpcContext
 ): { receipt: unknown } | undefined {
+  const { runtime, replayedMutationReceipt } = context
   const legacyReplayNudge = readWorkerDoneReplayNudge(
     'orchestration.send',
     params,
@@ -28,6 +29,13 @@ export function replayAcceptedSend(
     return undefined
   }
   const db = runtime.getOrchestrationDb()
+  const notice = peerQuestionNotice(params, context)
+  if (notice) {
+    const dispatch = db.getDispatchContextById(notice.dispatchId)
+    if (dispatch?.status !== 'pending' && dispatch?.status !== 'dispatched') {
+      return { receipt: stripMutationReplayNudge(replayedMutationReceipt) }
+    }
+  }
   replayMutationNudge(runtime, replayNudge)
   const settled =
     params.type === 'worker_done' ? settledDispatchId(replayedMutationReceipt) : undefined
