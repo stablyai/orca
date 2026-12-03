@@ -6,4 +6,4 @@ export function isFramedTabGroupWorkspace(worktreeId: string, hasSplitGroups: bo
 }
 
 /** Overlay hosts sit outside the card's DOM, so they round their own bottom corners to its inner edge. */
-export const FRAMED_GROUP_OVERLAY_CLASS = 'rounded-b-[calc(var(--radius-lg)-1px)]'
+export const FRAMED_GROUP_OVERLAY_CLASS = 'rounded-b-card-frame-inner'
