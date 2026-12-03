@@ -127,6 +127,9 @@ test.use({
   }
 })
 
+// Why: the `keys run` child reads its environment with `ps` (or /proc), which Windows lacks.
+test.skip(process.platform === 'win32', 'The keys run probe needs ps or /proc')
+
 test('shared API keys: list, http with the key attached, bot launch and keys run through the gateway, and no value anywhere', async ({
   electronApp,
   orcaPage,
