@@ -14,6 +14,13 @@ import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
 import { readDaemonWslQuitCwds } from '../wsl/daemon-wsl-sleep-cwd'
 
 export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInventory {
+  private retiredInstance: string | undefined
+  private idleRetirement: {
+    expectedInstance: string | undefined
+    canDispatch: (() => boolean) | undefined
+    request: Promise<DaemonIdleRetirementResult>
+  } | null = null
+
   onData(callback: (payload: DaemonPtyRouterDataEvent) => void): () => void {
     this.dataListeners.push(callback)
     return () => removeDaemonListener(this.dataListeners, callback)
@@ -92,15 +99,32 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.recordAuthenticatedIdentity()
   }
 
-  async requestIdleRetirement(): Promise<DaemonIdleRetirementResult> {
+  async requestIdleRetirement(
+    expectedInstance?: string,
+    canDispatch?: () => boolean
+  ): Promise<DaemonIdleRetirementResult> {
+    const instance = this.client.getDaemonIdentity()?.launchNonce
+    if (
+      (expectedInstance !== undefined && instance !== expectedInstance) ||
+      canDispatch?.() === false
+    ) {
+      return { state: 'unverifiable' }
+    }
     if (this.protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION) {
       return { state: 'unsupported' }
     }
     if (this.idleRetirementState === 'retiring') {
-      return { state: 'retiring' }
+      return this.hasRetiredForIdle() ? { state: 'retiring' } : { state: 'unverifiable' }
     }
-    if (this.idleRetirementPromise) {
-      return this.idleRetirementPromise
+    const pending = this.idleRetirement
+    if (pending) {
+      if (expectedInstance !== pending.expectedInstance || canDispatch !== pending.canDispatch) {
+        return { state: 'unverifiable' }
+      }
+      const result = await pending.request
+      return result.state === 'retiring' && (!this.hasRetiredForIdle() || canDispatch?.() === false)
+        ? { state: 'unverifiable' }
+        : result
     }
     if (
       this.disconnectOnlyPromise ||
@@ -111,16 +135,19 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.idleRetirementAdmissionClosed = true
     this.respawnAdoptionClosed = true
     this.idleRetirementState = 'checking'
-    const request = this.finishIdleRetirementRequest().finally(() => {
-      if (this.idleRetirementPromise === request) {
-        this.idleRetirementPromise = null
+    const request = this.finishIdleRetirementRequest(expectedInstance, canDispatch).finally(() => {
+      if (this.idleRetirement?.request === request) {
+        this.idleRetirement = null
       }
     })
-    this.idleRetirementPromise = request
+    this.idleRetirement = { expectedInstance, canDispatch, request }
     return request
   }
 
-  private async finishIdleRetirementRequest(): Promise<DaemonIdleRetirementResult> {
+  private async finishIdleRetirementRequest(
+    expectedInstance: string | undefined,
+    canDispatch?: () => boolean
+  ): Promise<DaemonIdleRetirementResult> {
     try {
       await this.client.ensureConnected()
     } catch {
@@ -128,11 +155,20 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       this.reopenAfterRefusedIdleRetirement()
       return { state: 'unverifiable' }
     }
+    const instance = this.client.getDaemonIdentity()?.launchNonce
+    if (
+      (expectedInstance !== undefined && instance !== expectedInstance) ||
+      (canDispatch && !canDispatch())
+    ) {
+      this.reopenAfterRefusedIdleRetirement()
+      return { state: 'unverifiable' }
+    }
     try {
       const result = await this.client.request<ShutdownIfIdleResult>('shutdownIfIdle', undefined)
       if (result.retiring) {
+        this.retiredInstance = instance
         this.idleRetirementState = 'retiring'
-        return { state: 'retiring' }
+        return this.hasRetiredForIdle() ? { state: 'retiring' } : { state: 'unverifiable' }
       }
       let liveSessions: number | null = null
       try {
@@ -156,7 +192,11 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
 
   /** True once this daemon accepted idle retirement: it is leaving and never serves again. */
   hasRetiredForIdle(): boolean {
-    return this.idleRetirementState === 'retiring'
+    if (this.idleRetirementState !== 'retiring') {
+      return false
+    }
+    const latest = this.client.getDaemonIdentity() ?? this.getLastAuthenticatedDaemonIdentity()
+    return latest === null || latest.launchNonce === this.retiredInstance
   }
 
   /** Whether an idle-retirement attempt still refuses new terminals here. */
@@ -170,7 +210,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     if (
       this.idleRetirementState !== 'retiring' &&
       this.idleRetirementState !== 'unverifiable' &&
-      !this.idleRetirementPromise
+      !this.idleRetirement
     ) {
       this.reopenAfterRefusedIdleRetirement()
     }
