@@ -59,7 +59,10 @@ function preparePtyExitForRenderer(
   session: PtyIpcSession,
   payload: { id: string; code: number; incarnationId?: string }
 ): (() => void) | null {
-  if (!session.mainWindow || session.mainWindow.isDestroyed()) {
+  const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
+  if (!slot) {
+    session.pendingData.delete(payload.id)
+    clearFlushTimerIfIdle(session)
     return () => {}
   }
   if (session.rendererExitingPtyIds.has(payload.id)) {
@@ -78,7 +81,7 @@ function preparePtyExitForRenderer(
     if (!session.rendererCreditBeforeExitByPty.has(payload.id)) {
       session.rendererCreditBeforeExitByPty.set(
         payload.id,
-        getRendererInFlightCharsForPty(session, payload.id) > 0
+        getRendererInFlightCharsForPty(session, payload.id, slot) > 0
       )
     }
     // Flush before pty:exit tears down the renderer terminal and loses remaining output.
@@ -87,7 +90,12 @@ function preparePtyExitForRenderer(
     if (remaining) {
       if (remaining.droppedOutput === true) {
         // Preserve the drop flag even when only salvaged query bytes remain.
-        sendPtyDataToRenderer(session, payload.id, makeDroppedOutputPayload(payload.id, remaining))
+        sendPtyDataToRenderer(
+          session,
+          payload.id,
+          makeDroppedOutputPayload(payload.id, remaining),
+          slot
+        )
       } else {
         sendPtyDataToRenderer(
           session,
@@ -100,7 +108,8 @@ function preparePtyExitForRenderer(
             remaining.rawLength,
             remaining.transformed,
             remaining.startEscapeBoundary
-          )
+          ),
+          slot
         )
       }
     }
@@ -115,13 +124,10 @@ function finalizePtyExitForRenderer(
   session: PtyIpcSession,
   payload: { id: string; code: number; incarnationId?: string }
 ): void {
-  if (!session.mainWindow || session.mainWindow.isDestroyed()) {
-    session.rendererCreditBeforeExitByPty.delete(payload.id)
-    return
-  }
+  const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
   const hadReleasableRendererCredit =
     session.rendererCreditBeforeExitByPty.get(payload.id) ??
-    getRendererInFlightCharsForPty(session, payload.id) > 0
+    getRendererInFlightCharsForPty(session, payload.id, slot) > 0
   session.rendererCreditBeforeExitByPty.delete(payload.id)
   // Release pause bookkeeping so reused IDs cannot inherit it.
   session.producerFlowControl.release(payload.id)
@@ -129,14 +135,23 @@ function finalizePtyExitForRenderer(
   session.rendererDeliveryRestoreNeededPtys.delete(payload.id)
   lastInputAtByPty.delete(payload.id)
   interactiveOutputCharsByPty.delete(payload.id)
-  const releasedRendererCredit = getRendererInFlightCharsForPty(session, payload.id)
+  // Renderer resets cumulative ACKs on exit; clear every window's accounting so reused IDs restart at zero.
+  let releasedRendererCredit = 0
+  session.ptyWindowHolders.forEachSlot((windowSlot) => {
+    windowSlot.pendingHiddenOutputActivity?.delete(payload.id)
+    const accounting = windowSlot.deliveryAccountingByPty.get(payload.id)
+    if (accounting) {
+      const inFlight = Math.max(0, accounting.sentChars - accounting.ackedChars)
+      windowSlot.inFlightTotalChars = Math.max(0, windowSlot.inFlightTotalChars - inFlight)
+      releasedRendererCredit += inFlight
+      windowSlot.deliveryAccountingByPty.delete(payload.id)
+    }
+  })
   session.rendererInFlightTotalChars = Math.max(
     0,
     session.rendererInFlightTotalChars - releasedRendererCredit
   )
-  // Renderer resets cumulative ACKs on exit; reused IDs must restart aligned at zero.
-  session.rendererDeliveryAccountingByPty.delete(payload.id)
-  if (hadReleasableRendererCredit) {
+  if (hadReleasableRendererCredit || releasedRendererCredit > 0) {
     if (session.pendingDataFlushActive) {
       // Coalesce credit-release wakeups into this round's single continuation.
       const reactivatedBlocked = session.pendingData.reactivateBlocked()
@@ -147,12 +162,18 @@ function finalizePtyExitForRenderer(
   }
   const intentionalStops =
     session.runtime?.intentionalPtyStops?.claimExit(payload.id, payload.incarnationId) ?? []
-  session.mainWindow.webContents.send('pty:exit', {
-    ...payload,
-    hostId: resolvePtyExecutionHost(payload.id),
-    ...(intentionalStops.includes('reversible') ? { preserveRendererBinding: true } : {}),
-    ...(intentionalStops.includes('replaced') ? { replacedByRestart: true } : {})
-  })
+  try {
+    if (slot) {
+      slot.window.webContents.send('pty:exit', {
+        ...payload,
+        hostId: resolvePtyExecutionHost(payload.id),
+        ...(intentionalStops.includes('reversible') ? { preserveRendererBinding: true } : {}),
+        ...(intentionalStops.includes('replaced') ? { replacedByRestart: true } : {})
+      })
+    }
+  } finally {
+    session.ptyWindowHolders.clearHolder(payload.id)
+  }
 }
 
 export function sendPtyExitToRenderer(
@@ -172,8 +193,9 @@ export function sendPtyExitToRenderer(
 }
 
 export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): void {
-  if (session.mainWindow && !session.mainWindow.isDestroyed()) {
-    session.mainWindow.webContents.send('pty:spawned', {
+  const slot = session.ptyWindowHolders.resolveLiveSlot(id)
+  if (slot) {
+    slot.window.webContents.send('pty:spawned', {
       id,
       incarnationId: ptyIncarnationById.get(id),
       hostId: resolvePtyExecutionHost(id)

@@ -21,6 +21,7 @@ import { recordProcessGoneCrash } from './main-window/main-window-lifecycle-flag
 import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-crash-fallback-decision'
 import { mainProcessState as state } from './main-process-state'
 import { mainWindow } from '../window/app-window-registry'
+import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder'
 import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
@@ -147,7 +148,10 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     startUsageBackend,
     getDesktopWindowStatus,
     sendTerminalSideEffects: (batch) => {
-      mainWindow()?.webContents.send('pty:sideEffect', batch)
+      ;(resolvePtyHolderWindow(batch.ptyId) ?? mainWindow())?.webContents.send(
+        'pty:sideEffect',
+        batch
+      )
     },
     attachBrowserHost: (runtime) => {
       browserManager.setBrowserGuestStateChangedListener((worktreeId) => {

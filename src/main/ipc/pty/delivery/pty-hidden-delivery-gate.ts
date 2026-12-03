@@ -201,6 +201,65 @@ export function resetRendererScopedHiddenPtyDeliveryState(): void {
   }
 }
 
+/** Reload/close of one window clears renderer-owned marks only for PTYs held by that window. */
+export function resetRendererScopedHiddenPtyDeliveryStateForPredicate(
+  shouldReset: (id: string) => boolean
+): boolean {
+  let policyChanged = false
+  for (const id of hiddenRendererPtys) {
+    if (shouldReset(id)) {
+      hiddenRendererPtys.delete(id)
+      policyChanged = true
+    }
+  }
+  for (const id of lastHiddenOutputActivityNoticeAt.keys()) {
+    if (shouldReset(id)) {
+      lastHiddenOutputActivityNoticeAt.delete(id)
+    }
+  }
+  for (const id of deliveryInterestRendererPtys) {
+    if (shouldReset(id)) {
+      deliveryInterestRendererPtys.delete(id)
+      policyChanged = true
+    }
+  }
+  for (const id of rendererClaimedHiddenPtys) {
+    if (shouldReset(id)) {
+      rendererClaimedHiddenPtys.delete(id)
+    }
+  }
+  for (const id of rendererRetainingGraphicsPtys) {
+    if (shouldReset(id)) {
+      rendererRetainingGraphicsPtys.delete(id)
+      policyChanged = true
+    }
+  }
+  for (const id of visibleReportUnhideEpisodes.keys()) {
+    if (shouldReset(id)) {
+      visibleReportUnhideEpisodes.delete(id)
+    }
+  }
+  for (const id of runtimeOwnedHiddenRendererPtys) {
+    hiddenRendererPtys.add(id)
+  }
+  return policyChanged
+}
+
+/** Detaches the outgoing window's hidden/interest claims when a PTY moves to another window. */
+export function detachPtyHiddenGateStateForWindowMove(id: string): boolean {
+  const hadInterest = deliveryInterestRendererPtys.delete(id)
+  const hadRetain = rendererRetainingGraphicsPtys.delete(id)
+  rendererClaimedHiddenPtys.delete(id)
+  visibleReportUnhideEpisodes.delete(id)
+  lastHiddenOutputActivityNoticeAt.delete(id)
+  let unmarkedHidden = false
+  if (!runtimeOwnedHiddenRendererPtys.has(id) && hiddenRendererPtys.has(id)) {
+    unmarkHiddenRendererPty(id)
+    unmarkedHidden = true
+  }
+  return hadInterest || hadRetain || unmarkedHidden
+}
+
 export function clearHiddenRendererPtyDeliveryState(id: string): void {
   hiddenRendererPtys.delete(id)
   lastHiddenOutputActivityNoticeAt.delete(id)

@@ -220,8 +220,9 @@ export async function clearBufferFromRuntimeController(
   ptyId: string
 ): Promise<void> {
   // Clear renderer and provider histories so mobile resubscribe cannot restore stale output.
-  if (deps.mainWindow && !deps.mainWindow.isDestroyed()) {
-    deps.mainWindow.webContents.send('pty:clearBuffer:request', { ptyId })
+  const window = deps.resolvePtyHolderWindow?.(ptyId)
+  if (window && !window.isDestroyed()) {
+    window.webContents.send('pty:clearBuffer:request', { ptyId })
   }
   try {
     await getProviderForPty(ptyId).clearBuffer(ptyId)
@@ -235,8 +236,9 @@ export async function resetInputModesFromRuntimeController(
   ptyId: string
 ): Promise<void> {
   // Remote reset must also ground this host window's pane.
-  if (deps.mainWindow && !deps.mainWindow.isDestroyed()) {
-    deps.mainWindow.webContents.send('pty:resetInputModes:request', { ptyId })
+  const window = deps.resolvePtyHolderWindow?.(ptyId)
+  if (window && !window.isDestroyed()) {
+    window.webContents.send('pty:resetInputModes:request', { ptyId })
   }
   try {
     await getProviderForPty(ptyId).resetInputModes(ptyId)
