@@ -112,6 +112,8 @@ export function CloneStep({
       <div className="space-y-3 pt-1">
         {!submitDisabled && (
           <GitHubRepoPicker
+            // Why: remount per host so the first render never shows the previous host's list.
+            key={runtimeEnvironmentId ? `environment:${runtimeEnvironmentId}` : 'local'}
             runtimeEnvironmentId={runtimeEnvironmentId ?? null}
             hostLabel={cloneTargetLabel ?? null}
             selectedUrl={cloneUrl.trim()}
