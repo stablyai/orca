@@ -93,31 +93,31 @@
   top: calc(-1 * var(--divider-grab-reach, 7px));
 }
 
-/* The pane root paints the terminal surface; split panes become hairline cards on the group body
-   instead, with the gaps between them as the dividers. A framed group (two or more groups) insets
-   them; a lone group runs edge to edge. Keyed on the classes the split itself sets, so a split or
-   zoom still costs one fit. */
+/* Every pane is a hairline card inset on the group body, single or split, with the gaps between split
+   cards as the dividers; a zoomed pane fills the root edge to edge instead. Splitting keeps the inset,
+   so it costs one fit. The active pane's card brightens only in the focused group. */
 .terminal-pane-root {
   background: var(--orca-pane-surface);
 }
 
-.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) {
+.terminal-pane-root:not([data-pane-zoomed]) {
   background: transparent;
-}
-
-[data-framed-group] .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) {
   padding: var(--pane-card-inset);
 }
 
-.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane {
+.terminal-pane-root:not([data-pane-zoomed]) .pane {
   /* One paint per pixel: a translucent surface must not stack over the root's. */
   background: var(--orca-pane-surface);
   border: 1px solid var(--orca-pane-title-border);
   border-radius: var(--radius-md);
 }
 
-.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane[data-active-pane] {
+.terminal-pane-root:not([data-pane-zoomed]) .pane[data-active-pane] {
   border-color: var(--orca-pane-title-border-active);
+}
+
+[data-unfocused-split-group] .terminal-pane-root:not([data-pane-zoomed]) .pane[data-active-pane] {
+  border-color: var(--orca-pane-title-border);
 }
 
 .pane-drag-handle {
@@ -191,14 +191,12 @@
     inset 0 0 0 3px color-mix(in srgb, var(--terminal-pane-locate) 18%, transparent);
 }
 
-.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane-focus-rim-flash::before {
+.terminal-pane-root:not([data-pane-zoomed]) .pane-focus-rim-flash::before {
   inset: 0;
   border-radius: calc(var(--radius-md) - 1px);
 }
 
-.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed])
-  .pane[data-terminal-attention]
-  .xterm-container::after {
+.terminal-pane-root:not([data-pane-zoomed]) .pane[data-terminal-attention] .xterm-container::after {
   border-radius: 0 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px);
 }
 

@@ -6,4 +6,4 @@ export const MONACO_TOP_PADDING = { top: 6 } as const
  * scrollbars and minimap are never clipped; the gap is painted with the editor's own background.
  */
 export const MONACO_CARD_INSET_CLASS =
-  'code-editor-backdrop bg-editor-surface [.tab-group-card_&]:pb-(--card-frame-inner-radius)'
+  'code-editor-backdrop bg-editor-surface [.tab-group-card_&]:pb-(--radius)'

@@ -26,6 +26,8 @@ type RetainedPaneHostProps = {
   fitTerminal?: boolean
   /** The anchor group is a framed card; this host sits outside its DOM, so it clips its own corners. */
   framed?: boolean
+  /** Outside its group's DOM, so it carries the group's unfocused state for its own styling. */
+  unfocusedSplitGroup?: boolean
   onFocusOwningGroup?: (groupId: string) => void
   /** Called with the host each time it turns visible, including when it mounts visible. */
   onShown?: (host: HTMLElement) => void
@@ -40,6 +42,7 @@ export function RetainedPaneHost({
   measureWhileHidden = false,
   fitTerminal = false,
   framed = false,
+  unfocusedSplitGroup = false,
   onFocusOwningGroup,
   onShown,
   children,
@@ -154,8 +157,7 @@ export function RetainedPaneHost({
       // Pane-local layers cannot compete with app notifications or escape their split rectangle.
       className={`isolate z-10 min-h-0 min-w-0 overflow-hidden${framed ? ` ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
       data-retained-pane-host=""
-      // Split terminal cards inset themselves inside a framed group.
-      data-framed-group={framed ? '' : undefined}
+      data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
       {...identity}
       inert={!isVisible}
       aria-hidden={!isVisible}

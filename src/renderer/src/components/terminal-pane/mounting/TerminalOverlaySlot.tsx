@@ -110,6 +110,7 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
       measureWhileHidden={shouldMeasureHiddenStartup || prewarm !== null}
       fitTerminal
       framed={framed}
+      unfocusedSplitGroup={framed && !isActive}
       data-terminal-overlay-tab-id={terminalTabId}
       onFocusOwningGroup={onFocusOwningGroup}
     >

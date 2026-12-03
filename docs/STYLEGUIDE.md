@@ -28,9 +28,9 @@ Read only when the task touches the topic:
 
 Canonical token definitions live in `main.css` (group frames, pills, and layout spacing) and `terminal.css` (terminal-surface pane tokens):
 
-- **Group card frames:** shown only when two or more split groups are open; a single group stays edge to edge. Radii reuse `rounded-lg`, with `rounded-card-frame-inner` for overlay hosts clipping inside the border.
+- **Group tiles:** shown only when two or more split groups are open; a single group stays edge to edge. A tile is borderless and rounded (`rounded-lg`), filled with its strip's color (`--tab-bar`, or the unfocused strip tint), on a recessed `--card-canvas`; its strip has no bottom line. Overlay hosts round their own bottom corners to match.
 - **Pill tabs and strip:** tabs render as pills (`rounded-md`, `h-pill`) with no underline; unfocused groups signal state through a dimmed strip background, softer active pill, and muted strip actions rather than group opacity.
-- **Pane cards:** appear only inside split terminal tabs (single-pane tabs stay edge to edge), using gaps in place of split dividers and a sans header (`h-pane-card-header`, `font-sans text-xs font-medium`).
+- **Pane cards:** every unzoomed terminal pane is a hairline card inset by `--pane-card-inset`, single or split. Split cards are separated by gaps instead of dividers and carry a sans header (`h-pane-card-header`, `font-sans text-xs font-medium`); a single pane has no header. The active pane's card border brightens only in the focused group.
 - **Terminal surface polarity:** pane-card borders, headers, and sub-labels follow the terminal's own background polarity via `[data-pane-title-surface]` rather than the app theme, keeping custom light or dark terminal themes legible.
 
 ## Color

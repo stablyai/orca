@@ -209,9 +209,7 @@ export default function TabGroupPanel({
       data-unfocused-split-group={hasSplitGroups && !isFocused ? '' : undefined}
       data-split-group={hasSplitGroups ? '' : undefined}
       className={`group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
-        framed
-          ? ` tab-group-card rounded-lg border ${isFocused ? 'border-card-frame-border-focused' : 'border-card-frame-border'}`
-          : ''
+        framed ? ' tab-group-card rounded-lg' : ''
       }`}
       onPointerDown={focusGroup}
       // Why: keyboard/AT focus can enter a split group without a pointer event.

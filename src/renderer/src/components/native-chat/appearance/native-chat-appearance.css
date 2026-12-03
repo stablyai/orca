@@ -35,10 +35,10 @@
   font-family: var(--chat-code-font-family, var(--font-mono));
 }
 
-/* Chat keeps a readable canvas over either backdrop, alone or zoomed. Mixed splits keep their card
-   paint beneath it so neighboring terminals keep their background. */
+/* A zoomed chat keeps a readable canvas over either backdrop; unzoomed, it sits on its pane card's paint
+   like a terminal does. */
 :root:is([data-theme-background], [data-window-material])
-  [data-terminal-chat-pane]:is(:not(.has-multiple-panes), [data-pane-zoomed]) {
+  [data-terminal-chat-pane][data-pane-zoomed] {
   /* Beats the pane root's terminal surface paint (.terminal-pane-root in terminal.css). */
   background: transparent;
 }
