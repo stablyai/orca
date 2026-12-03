@@ -178,10 +178,10 @@ export class AcpPendingSteers {
       )
     } else {
       // Keep the same submission ahead of newer steers. Mail waits for the turn to end, uncancelled;
-      // a person's refused Steer falls back to cancelling it, as a Steer without the extension does.
+      // a person's uninjected Steer cancels it (including promptRequired on a stuck turn).
       this.queue.unshift({
         send,
-        mode: mode === 'steer' && outcome === 'failed' ? 'cancel' : 'wait'
+        mode: mode === 'steer' ? 'cancel' : 'wait'
       })
     }
     this.advance()

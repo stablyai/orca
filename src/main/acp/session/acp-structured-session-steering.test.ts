@@ -58,6 +58,9 @@ async function openChat(
     next.on('initialize', (request) =>
       next.reply(request, {
         protocolVersion: 1,
+        ...(provider === 'omp'
+          ? { agentInfo: { name: 'omp', title: 'omp', version: '19.1.0' } }
+          : {}),
         agentCapabilities: { sessionCapabilities: { resume: {} } },
         ...(meta === undefined ? {} : { _meta: meta })
       })
@@ -139,8 +142,16 @@ async function openChat(
   await eventually(async () => {
     expect(await rig.submission(send.id)).toMatchObject({ dispatchState: 'accepted' })
   })
-  const finish = async (stopReason: 'end_turn' | 'cancelled' = 'end_turn') => {
-    agent.reply(first, { stopReason })
+  const finish = async (
+    stopReason: 'end_turn' | 'cancelled' = 'end_turn',
+    usage?: {
+      inputTokens: number
+      outputTokens: number
+      totalTokens: number
+      cachedReadTokens?: number
+    }
+  ) => {
+    agent.reply(first, { stopReason, ...(usage ? { usage } : {}) })
     await eventually(async () => {
       const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
       expect(history).toMatchObject({
@@ -609,28 +620,100 @@ describe('ACP idle confirmation', () => {
 })
 
 describe('OMP human steering', () => {
-  it('joins the running turn and still allows explicit Stop to cancel it', async () => {
-    const chat = await openChat(STEERING)
-    const result = await chat.rig.send('Add this without stopping.').result
-    expect(result.ok).toBe(true)
-    const steer = await chat.request(EXTENSION)
-    chat.agent.reply(steer, { outcome: 'injected', queue: 'steering' })
-    if (!result.ok || !('queued' in result.value)) {
-      throw new Error('Expected an active-turn Steer card')
+  const OMP_TURN1_USAGE = { inputTokens: 9606, outputTokens: 5, totalTokens: 9611 }
+  const OMP_TURN2_USAGE = {
+    inputTokens: 157,
+    outputTokens: 6,
+    totalTokens: 9635,
+    cachedReadTokens: 9472
+  }
+  type Chat = Awaited<ReturnType<typeof openChat>>
+
+  const emitOmpPostAgentEnd = (chat: Chat, replyText: string) => {
+    for (const update of [
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: replyText } },
+      { sessionUpdate: 'usage_update', used: 9606, size: 200_000 },
+      { sessionUpdate: 'session_info_update', title: 'Reply' }
+    ]) {
+      chat.agent.notify('session/update', { sessionId: SESSION, update })
     }
-    const draft = result.value.queued.messageId
+  }
+
+  const queuedId = async (sent: ReturnType<Chat['rig']['send']>, label: string) => {
+    const result = await sent.result
+    if (!result.ok || !('queued' in result.value)) {
+      throw new Error(`Expected ${label}`)
+    }
+    return result.value.queued.messageId
+  }
+
+  const queueAndSendNow = async (chat: Chat, text: string) => {
+    const draft = await queuedId(chat.rig.send(text, 'queue-if-active'), 'a waiting Queue card')
+    expect(await chat.rig.sendNow(draft)).toMatchObject({ ok: true })
+    return draft
+  }
+
+  const steerCard = (chat: Chat, text: string) =>
+    queuedId(chat.rig.send(text), 'an active-turn Steer card')
+
+  const assistantTexts = async (chat: Chat) => {
+    const history = await chat.rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+    return (history.ok ? history.page.items : []).flatMap((item) =>
+      item.body.kind === 'message' && item.body.role === 'assistant'
+        ? [item.body.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')]
+        : []
+    )
+  }
+
+  const finishSecondPrompt = async (chat: Chat, draft: string, text: string, reply?: string) => {
+    const prompt = await chat.request(PROMPT, 1)
+    expect(prompt.params).toEqual({ sessionId: SESSION, prompt: [{ type: 'text', text }] })
+    if (reply) {
+      chat.agent.notify('session/update', {
+        sessionId: SESSION,
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } }
+      })
+    }
+    chat.agent.reply(prompt, { stopReason: 'end_turn', usage: OMP_TURN2_USAGE })
     await eventually(async () => {
-      expect(await chat.submissions(draft)).toMatchObject([
-        { dispatchState: 'accepted', answeredInTurn: { via: 'steer' } }
-      ])
+      expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
     })
-    expect(chat.methods()).toEqual([PROMPT, EXTENSION])
-    const stopped = chat.rig.stop()
-    await chat.request(CANCEL)
-    await chat.finish('cancelled')
-    expect(await stopped).toMatchObject({ ok: true })
-    expect(chat.methods()).toEqual([PROMPT, EXTENSION, CANCEL])
-  })
+    expect(await chat.submissions(draft)).toHaveLength(1)
+  }
+
+  it.each(['steer', 'send-now'] as const)(
+    'joins the running turn on %s and still allows explicit Stop to cancel it',
+    async (trigger) => {
+      const chat = await openChat(STEERING)
+      chat.agent.notify('session/update', {
+        sessionId: SESSION,
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'bash-1',
+          kind: 'execute',
+          title: 'sleep 5',
+          status: 'in_progress'
+        }
+      })
+      const text = 'Add this without stopping.'
+      const draft =
+        trigger === 'send-now' ? await queueAndSendNow(chat, text) : await steerCard(chat, text)
+      const steer = await chat.request(EXTENSION)
+      expect(steer.params).toEqual({ sessionId: SESSION, prompt: [{ type: 'text', text }] })
+      chat.agent.reply(steer, { outcome: 'injected', queue: 'steering' })
+      await eventually(async () => {
+        expect(await chat.submissions(draft)).toMatchObject([
+          { dispatchState: 'accepted', answeredInTurn: { via: 'steer' } }
+        ])
+      })
+      expect(chat.methods()).toEqual([PROMPT, EXTENSION])
+      const stopped = chat.rig.stop()
+      await chat.request(CANCEL)
+      await chat.finish('cancelled', OMP_TURN1_USAGE)
+      expect(await stopped).toMatchObject({ ok: true })
+      expect(chat.methods()).toEqual([PROMPT, EXTENSION, CANCEL])
+    }
+  )
 
   it.each(['unsupported', 'failed', 'rpc-error'] as const)(
     'cancels and sends the original Steer once when steering is %s',
@@ -638,10 +721,7 @@ describe('OMP human steering', () => {
       const supported = outcome !== 'unsupported'
       const chat = await openChat(supported ? STEERING : undefined)
       const text = 'Use the previous Steer behavior if needed.'
-      const result = await chat.rig.send(text).result
-      if (!result.ok || !('queued' in result.value)) {
-        throw new Error('Expected an active-turn Steer card')
-      }
+      const draft = await steerCard(chat, text)
       if (outcome === 'failed') {
         chat.agent.reply(await chat.request(EXTENSION), { outcome: 'failed' })
       } else if (outcome === 'rpc-error') {
@@ -649,14 +729,7 @@ describe('OMP human steering', () => {
       }
       await chat.request(CANCEL)
       await chat.finish('cancelled')
-
-      const prompt = await chat.request(PROMPT, 1)
-      expect(prompt.params).toEqual({ sessionId: SESSION, prompt: [{ type: 'text', text }] })
-      chat.agent.reply(prompt, { stopReason: 'end_turn' })
-      const draft = result.value.queued.messageId
-      await eventually(async () => {
-        expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
-      })
+      await finishSecondPrompt(chat, draft, text)
       expect(chat.methods()).toEqual(
         supported ? [PROMPT, EXTENSION, CANCEL, PROMPT] : [PROMPT, CANCEL, PROMPT]
       )
@@ -665,12 +738,8 @@ describe('OMP human steering', () => {
 
   it('keeps a Steer with an unrecognized reply from being sent twice', async () => {
     const chat = await openChat(STEERING)
-    const result = await chat.rig.send('Keep working on this turn.').result
-    if (!result.ok || !('queued' in result.value)) {
-      throw new Error('Expected an active-turn Steer card')
-    }
+    const draft = await steerCard(chat, 'Keep working on this turn.')
     chat.agent.reply(await chat.request(EXTENSION), {})
-    const draft = result.value.queued.messageId
     await eventually(async () => {
       expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'unknown' }])
     })
@@ -678,25 +747,63 @@ describe('OMP human steering', () => {
     expect(chat.methods()).toEqual([PROMPT, EXTENSION])
   })
 
-  it('prompts a Send-now card exactly once if OMP needs a fresh prompt', async () => {
+  it('cancels a stuck OMP turn once and prompts a Send-now card once on promptRequired', async () => {
     const chat = await openChat(STEERING)
-    const text = 'Take this queued instruction now.'
-    const result = await chat.rig.send(text, 'queue-if-active').result
-    if (!result.ok || !('queued' in result.value)) {
-      throw new Error('Expected a waiting Queue card')
-    }
-    const draft = result.value.queued.messageId
-    expect(await chat.rig.sendNow(draft)).toMatchObject({ ok: true })
+    emitOmpPostAgentEnd(chat, 'OK1_STUCK')
+    const text = 'Reply with OK2_AFTER_STUCK_SEND_NOW only.'
+    const draft = await queueAndSendNow(chat, text)
     const steer = await chat.request(EXTENSION)
+    expect(steer.params).toEqual({ sessionId: SESSION, prompt: [{ type: 'text', text }] })
     chat.agent.reply(steer, { outcome: 'promptRequired', queue: 'steering' })
-    await chat.finish()
-    const prompt = await chat.request(PROMPT, 1)
-    expect(prompt.params).toEqual({ sessionId: SESSION, prompt: [{ type: 'text', text }] })
-    chat.agent.reply(prompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
+
+    await chat.request(CANCEL)
+    await chat.finish('cancelled', OMP_TURN1_USAGE)
+    await finishSecondPrompt(chat, draft, text, 'OK2')
+    expect(chat.methods()).toEqual([PROMPT, EXTENSION, CANCEL, PROMPT])
+    const [firstTurn, secondTurn] = await chat.endedTurns(2)
+    expect(firstTurn).toMatchObject({
+      state: 'interrupted',
+      outcome: 'cancellation',
+      steered: true
     })
-    expect(chat.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
+    expect(secondTurn).toMatchObject({ state: 'completed', outcome: 'success' })
+    expect(await assistantTexts(chat)).toEqual(['OK1_STUCK', 'OK2'])
+  })
+
+  it('handles the end-of-turn promptRequired race without losing the message, double-sending, or interrupting the reply', async () => {
+    // Race 1: promptRequired arrives right before Turn 1's already-emitted end_turn response lands.
+    const beforeEnd = await openChat(STEERING)
+    emitOmpPostAgentEnd(beforeEnd, 'STEP1_OK')
+    const text1 = 'Follow up right at end of turn.'
+    const draft1 = await queueAndSendNow(beforeEnd, text1)
+    beforeEnd.agent.reply(await beforeEnd.request(EXTENSION), {
+      outcome: 'promptRequired',
+      queue: 'steering'
+    })
+    await beforeEnd.request(CANCEL)
+    await beforeEnd.finish('end_turn', OMP_TURN1_USAGE)
+    await finishSecondPrompt(beforeEnd, draft1, text1)
+    expect(beforeEnd.methods()).toEqual([PROMPT, EXTENSION, CANCEL, PROMPT])
+    const [t1, t2] = await beforeEnd.endedTurns(2)
+    expect(t1).toMatchObject({ state: 'completed', outcome: 'success' })
+    expect(t1).not.toHaveProperty('steered')
+    expect(t2).toMatchObject({ state: 'completed', outcome: 'success' })
+    expect(await assistantTexts(beforeEnd)).toEqual(['STEP1_OK'])
+
+    // Race 2: Turn 1's end_turn arrives before _session/steering's promptRequired reply lands.
+    const afterEnd = await openChat(STEERING)
+    emitOmpPostAgentEnd(afterEnd, 'STEP1_DONE')
+    const text2 = 'Follow up after end_turn beat promptRequired.'
+    const draft2 = await queueAndSendNow(afterEnd, text2)
+    const steer2 = await afterEnd.request(EXTENSION)
+    await afterEnd.finish('end_turn', OMP_TURN1_USAGE)
+    afterEnd.agent.reply(steer2, { outcome: 'promptRequired', queue: 'steering' })
+    await finishSecondPrompt(afterEnd, draft2, text2)
+    expect(afterEnd.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
+    const [r1, r2] = await afterEnd.endedTurns(2)
+    expect(r1).toMatchObject({ state: 'completed', outcome: 'success' })
+    expect(r2).toMatchObject({ state: 'completed', outcome: 'success' })
+    expect(await assistantTexts(afterEnd)).toEqual(['STEP1_DONE'])
   })
 
   it('holds a Steer behind mail already joining the turn, then joins it too', async () => {
@@ -704,16 +811,12 @@ describe('OMP human steering', () => {
     await chat.mail()
     const mail = await chat.request(EXTENSION)
     const text = 'Steer after the mail.'
-    const result = await chat.rig.send(text).result
-    if (!result.ok || !('queued' in result.value)) {
-      throw new Error('Expected an active-turn Steer card')
-    }
+    const draft = await steerCard(chat, text)
     expect(chat.methods()).toEqual([PROMPT, EXTENSION])
     chat.agent.reply(mail, { outcome: 'injected', queue: 'steering' })
     const steer = await chat.request(EXTENSION, 1)
     expect(steer.params).toEqual({ sessionId: SESSION, prompt: [{ type: 'text', text }] })
     chat.agent.reply(steer, { outcome: 'injected', queue: 'steering' })
-    const draft = result.value.queued.messageId
     await eventually(async () => {
       expect(await chat.submissions(draft)).toMatchObject([
         { dispatchState: 'accepted', answeredInTurn: { via: 'steer' } }
