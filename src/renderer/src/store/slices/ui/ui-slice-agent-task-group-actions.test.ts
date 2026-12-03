@@ -9,9 +9,10 @@ import type { UISliceGet, UISliceSet } from './ui-slice-contract'
 const HOST = 'local' as const
 
 /** Each offer of this device's groups to the host, held until the test answers it. */
-const offers = vi.hoisted(() => ({
-  sent: [] as unknown[],
-  answer: [] as ((answer: { groups: unknown } | null) => void)[]
+type HostAnswer = (answer: { groups: unknown } | null) => void
+const offers = vi.hoisted((): { sent: unknown[]; answer: HostAnswer[] } => ({
+  sent: [],
+  answer: []
 }))
 vi.mock('./agent-task-group-host-offer', () => ({
   offerAgentTaskGroupsToHost: (_state: unknown, _key: string, groups: unknown) => {

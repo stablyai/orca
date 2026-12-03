@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppState } from '@/store/types'
 import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 
+type OwnerTarget = { kind: 'local' } | { kind: 'environment'; environmentId: string }
+const owner = vi.hoisted((): { target: OwnerTarget } => ({ target: { kind: 'local' } }))
 const mocks = vi.hoisted(() => ({
-  target: { kind: 'local' } as { kind: 'local' } | { kind: 'environment'; environmentId: string },
   rpc: vi.fn(),
   capability: vi.fn(async () => {})
 }))
 vi.mock('../worktrees/listing/worktree-owner-target', () => ({
-  runtimeTargetForWorktreeOwner: () => mocks.target
+  runtimeTargetForWorktreeOwner: () => owner.target
 }))
 vi.mock('../../../runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.rpc }))
 vi.mock('../../../runtime/rpc/compatibility/runtime-capability-proof', () => ({
@@ -38,7 +39,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('offering this device task groups to the host', () => {
   it('asks this computer to keep any set it already has, and answers with the set it kept', async () => {
-    mocks.target = { kind: 'local' }
+    owner.target = { kind: 'local' }
     updateMeta.mockResolvedValue({ agentTaskGroups: HOST_SET })
     const answer = await offerAgentTaskGroupsToHost(
       state,
@@ -54,7 +55,7 @@ describe('offering this device task groups to the host', () => {
   })
 
   it('answers null when this computer did not save the write', async () => {
-    mocks.target = { kind: 'local' }
+    owner.target = { kind: 'local' }
     updateMeta.mockResolvedValue(null)
     await expect(
       offerAgentTaskGroupsToHost(state, composeWorktreeHostIdentity('local', WORKTREE), DEVICE)
@@ -62,7 +63,7 @@ describe('offering this device task groups to the host', () => {
   })
 
   it('sends the condition to a paired host that keeps groups', async () => {
-    mocks.target = { kind: 'environment', environmentId: 'env-1' }
+    owner.target = { kind: 'environment', environmentId: 'env-1' }
     mocks.rpc.mockResolvedValue({ worktree: { agentTaskGroups: HOST_SET } })
     const answer = await offerAgentTaskGroupsToHost(
       state,
@@ -77,7 +78,7 @@ describe('offering this device task groups to the host', () => {
   })
 
   it('offers nothing to a paired host too old to keep groups', async () => {
-    mocks.target = { kind: 'environment', environmentId: 'env-1' }
+    owner.target = { kind: 'environment', environmentId: 'env-1' }
     mocks.capability.mockRejectedValueOnce(new Error('update the host'))
     await expect(
       offerAgentTaskGroupsToHost(state, composeWorktreeHostIdentity('local', WORKTREE), DEVICE)
