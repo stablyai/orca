@@ -1,3 +1,4 @@
+import { isAgentHookConsentProfile } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   getManagedOrcadFenceEnvironmentId,
@@ -108,7 +109,8 @@ export function hostServerOnConnectDeps(userDataPath: string): HostServerOnConne
     deploy: (target) =>
       createManagedOrcadEnvironment(userDataPath, {
         name: target.orcadProvisioning?.name ?? managedOrcadServerName(target),
-        sshTargetId: target.id
+        sshTargetId: target.id,
+        proveFreshHost: isAgentHookConsentProfile(store.getSettings())
       }),
     convert: async (target, hostProof) => {
       // COMPAT(legacy-relay-bridge): find the panes old relays still run before the tabs remount.

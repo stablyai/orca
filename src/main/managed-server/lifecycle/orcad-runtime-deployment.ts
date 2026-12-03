@@ -26,6 +26,7 @@ import { wakeAlreadyActiveOrcad } from './orcad-already-active-wake'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { resolveOrcadRemoteContext, type OrcadRemoteContext } from '../install/orcad-remote-context'
 import { deployOrcad } from '../install/orcad-remote-deploy'
+import { isHostFreeOfOrca } from '../host-state/orca-host-trace-probe'
 import { holdWslForSshUpgrade } from '../../wsl/execution/wsl-ssh-upgrade-hold'
 import {
   adoptRunningOrcadVersion,
@@ -56,6 +57,8 @@ export async function createManagedOrcadEnvironment(
     force?: boolean
     signal?: AbortSignal
     migration?: boolean
+    /** Only a desktop profile that is itself asked first checks whether the host is new to Orca. */
+    proveFreshHost?: boolean
   }
 ): Promise<OrcadManagedDeployResult> {
   return runTargetLifecycle(args.sshTargetId, async () => {
@@ -98,6 +101,11 @@ export async function createManagedOrcadEnvironment(
     let environmentRegistered = false
     try {
       const connection = await connectionManager.connect(claimed)
+      // Before this deploy's first write: afterwards its own files would pass for an earlier Orca's.
+      const freshHost =
+        args.proveFreshHost && !registered && !args.migration
+          ? await isHostFreeOfOrca(connection, args.signal)
+          : false
       let context = await resolveOrcadRemoteContext(claimed, connection, args.signal)
       const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT, args.signal)
       const recovery = await recoverInterruptedOrcadActivation(slot)
@@ -135,7 +143,16 @@ export async function createManagedOrcadEnvironment(
       }
       const serving: DeployedOrcad | OrcadManagedDeferral =
         adopted ??
-        (await deployOwnOrcad(context, { ...slot, conn: connection }, localOrcadDir, args))
+        (await deployOwnOrcad(
+          context,
+          {
+            ...slot,
+            conn: connection,
+            ...(freshHost ? { agentHookFreshHost: true as const } : {})
+          },
+          localOrcadDir,
+          args
+        ))
       if ('outcome' in serving) {
         return serving
       }

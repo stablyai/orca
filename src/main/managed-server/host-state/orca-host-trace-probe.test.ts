@@ -1,0 +1,81 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import { isFreshHostServerLaunch } from '../../agent-hooks/installation/orca-root-trace'
+import { isCleanOrcaHostTraceAnswer, orcaHostTraceProbeCommand } from './orca-host-trace-probe'
+
+const homes: string[] = []
+
+afterEach(() => {
+  for (const home of homes.splice(0)) {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+function probe(prepare: (home: string) => void, env: Record<string, string> = {}): boolean {
+  const home = mkdtempSync(join(tmpdir(), 'orca-host-trace-'))
+  homes.push(home)
+  prepare(home)
+  const output = execFileSync('/bin/sh', ['-c', orcaHostTraceProbeCommand()], {
+    env: { HOME: home, PATH: '/usr/bin:/bin', ...env },
+    encoding: 'utf8'
+  })
+  return isCleanOrcaHostTraceAnswer(output)
+}
+
+it.skipIf(process.platform === 'win32')(
+  'calls a host new to Orca only when no Orca folder of any kind exists there',
+  () => {
+    expect(probe(() => {})).toBe(true)
+    expect(probe((home) => mkdirSync(join(home, '.claude')))).toBe(true)
+    for (const folder of [
+      '.orca',
+      '.orca-remote',
+      '.config/orca',
+      '.config/Orca',
+      'Library/Application Support/Orca'
+    ]) {
+      // Empty still counts: only an Orca made it.
+      expect(probe((home) => mkdirSync(join(home, folder), { recursive: true }))).toBe(false)
+    }
+    expect(probe((home) => symlinkSync(join(home, 'gone'), join(home, '.orca')))).toBe(false)
+  }
+)
+
+it.skipIf(process.platform === 'win32')('finds an Orca folder under a moved config home', () => {
+  const home = mkdtempSync(join(tmpdir(), 'orca-host-trace-'))
+  homes.push(home)
+  mkdirSync(join(home, 'xdg', 'orca'), { recursive: true })
+  const output = execFileSync('/bin/sh', ['-c', orcaHostTraceProbeCommand()], {
+    env: { HOME: home, PATH: '/usr/bin:/bin', XDG_CONFIG_HOME: join(home, 'xdg') },
+    encoding: 'utf8'
+  })
+  expect(isCleanOrcaHostTraceAnswer(output)).toBe(false)
+})
+
+it('treats every answer but the exact clean one as not new', () => {
+  expect(isCleanOrcaHostTraceAnswer('orca-trace:absent\n')).toBe(true)
+  for (const answer of [
+    '',
+    'orca-trace:present',
+    'orca-trace:unknown',
+    'motd\norca-trace:absent'
+  ]) {
+    expect(isCleanOrcaHostTraceAnswer(answer)).toBe(false)
+  }
+})
+
+it('takes the fresh-host mark only in a server a desktop launched, on a build that asks', () => {
+  const managed = { ORCA_ORCAD_MANAGED_ACTIVATION_ROOT: '/home/u/.orca-remote/activation' }
+  expect(isFreshHostServerLaunch({ ...managed, ORCA_AGENT_HOOK_FRESH_HOST: '1' }, true)).toBe(true)
+  expect(isFreshHostServerLaunch({ ...managed, ORCA_AGENT_HOOK_FRESH_HOST: '1' }, false)).toBe(
+    false
+  )
+  expect(isFreshHostServerLaunch({ ORCA_AGENT_HOOK_FRESH_HOST: '1' }, true)).toBe(false)
+  expect(isFreshHostServerLaunch({ ...managed, ORCA_AGENT_HOOK_FRESH_HOST: 'true' }, true)).toBe(
+    false
+  )
+  expect(isFreshHostServerLaunch(managed, true)).toBe(false)
+})

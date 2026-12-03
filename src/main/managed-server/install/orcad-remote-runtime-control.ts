@@ -1,3 +1,4 @@
+import { ORCAD_AGENT_HOOK_FRESH_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import {
   orcadLaunchCommand,
@@ -112,6 +113,8 @@ export async function launchOrcadAndAwaitReadiness(
   target: OrcadRemoteExecTarget & {
     readinessTimeoutMs?: number
     sleep?: (ms: number) => Promise<void>
+    /** The deploy found no Orca folder on this host before its first write. */
+    agentHookFreshHost?: true
   },
   spec: OrcadLaunchSpec
 ): Promise<OrcadReadinessParse> {
@@ -131,12 +134,10 @@ export async function launchOrcadAndAwaitReadiness(
   } else {
     await execOrcadRemote(
       target,
-      orcadLaunchCommand(
-        target.host,
-        spec,
-        target.conn.orcadLaunchDetach ?? 'nohup',
-        (await target.conn.orcadLaunchEnv?.({ fullVersion: spec.fullVersion })) ?? []
-      )
+      orcadLaunchCommand(target.host, spec, target.conn.orcadLaunchDetach ?? 'nohup', [
+        ...((await target.conn.orcadLaunchEnv?.({ fullVersion: spec.fullVersion })) ?? []),
+        ...(target.agentHookFreshHost ? [[ORCAD_AGENT_HOOK_FRESH_HOST_ENV, '1'] as const] : [])
+      ])
     )
   }
   const deadline = Date.now() + (target.readinessTimeoutMs ?? ORCAD_STARTUP_READINESS_TIMEOUT_MS)
