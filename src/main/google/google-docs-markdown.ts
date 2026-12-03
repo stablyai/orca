@@ -70,7 +70,7 @@ export function markdownToDocText(markdown: string): MarkdownText {
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
     if (
       !trimmed ||
-      /^(-{3,}|\*{3,}|_{3,})$/.test(trimmed) ||
+      /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) ||
       /^\|?[\s:|-]+\|[\s:|-]*$/.test(trimmed)
     ) {
       open = false
