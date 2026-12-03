@@ -5,11 +5,10 @@ import {
   relativePathInsideRoot,
   resolveRuntimePath
 } from '../../../shared/file-access/cross-platform-path'
-import { access, constants, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { resolveTerminalAbsolutePath } from './terminal-file-path'
 import { requireRuntimeFileProvider, runtimeFileRouteForTarget } from '../files/file-target'
-import { resolveRuntimeAuthorizedPath } from '../files/chat-scratch-file-root'
+import { readableLocalLinkType } from '../../providers/filesystem/local-provider'
 import { isSafeMobileRelativePath } from '../files/mobile-file-kind'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { isPermissionError } from '../../filesystem/permission-errors'
@@ -27,15 +26,6 @@ type RuntimeTerminalPathHost = Pick<
   | 'resolveNativeChatMediaPath'
 >
 type RuntimeTerminalArtifactAuthority = Pick<RuntimeTerminalArtifacts, 'resolveAbsoluteFileGrant'>
-
-async function readableLocalLinkType(path: string): Promise<'directory' | 'file' | null> {
-  const stats = await stat(path)
-  if (!stats.isFile()) {
-    return stats.isDirectory() ? 'directory' : null
-  }
-  await access(path, constants.R_OK)
-  return 'file'
-}
 
 export class RuntimeTerminalPathResolver {
   constructor(
@@ -133,15 +123,10 @@ export class RuntimeTerminalPathResolver {
         ownedRelativePath !== null &&
         (ownedRelativePath === '' || isSafeMobileRelativePath(ownedRelativePath))
       ) {
+        const provider = requireRuntimeFileProvider(knownWorkspaceTarget ?? target, this.host)
         const type = checkLocalReadability
-          ? await readableLocalLinkType(
-              await resolveRuntimeAuthorizedPath(absolutePath, this.host.requireStore())
-            )
-          : (
-              await requireRuntimeFileProvider(knownWorkspaceTarget ?? target, this.host).stat(
-                absolutePath
-              )
-            ).type
+          ? await provider.readableLinkType(absolutePath)
+          : (await provider.stat(absolutePath)).type
         if (type === null) {
           return empty
         }
