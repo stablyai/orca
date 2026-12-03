@@ -206,6 +206,7 @@ export class BotItemLinkJoin {
           settledAt: worker?.settledAt ?? null,
           report: read?.report ?? null,
           reason: read?.reason ?? null,
+          worktreeId: worker?.worktreeId ?? null,
           pr: read?.pr ?? null
         }
       }
