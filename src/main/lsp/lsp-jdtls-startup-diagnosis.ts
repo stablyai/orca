@@ -43,12 +43,23 @@ export async function diagnoseJdtlsStartupFailure(
 ): Promise<string | null> {
   // Windows jdtls.bat ends with `pause`, which masks Java's exit code 13 as 0.
   const allowInline = context.exitCode === 13
-  const logPath =
-    extractJdtlsLogPath(context.stdoutOutput, allowInline) ??
-    extractJdtlsLogPath(context.lastStderrLine, allowInline)
-  if (!logPath) {
-    return null
+  const logPaths = new Set(
+    [
+      extractJdtlsLogPath(context.stdoutOutput, allowInline),
+      extractJdtlsLogPath(context.lastStderrLine, allowInline)
+    ].filter((logPath): logPath is string => logPath !== null)
+  )
+  // stdout comes first; fall back to the stderr log when the first one cannot be read or explained.
+  for (const logPath of logPaths) {
+    const diagnosis = await diagnoseFromLog(logPath)
+    if (diagnosis) {
+      return diagnosis
+    }
   }
+  return null
+}
+
+async function diagnoseFromLog(logPath: string): Promise<string | null> {
   const content = await readLogHead(logPath)
   if (!content) {
     return null
