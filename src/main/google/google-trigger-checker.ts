@@ -268,10 +268,8 @@ export class GoogleTriggerChecker {
     if (saved.syncToken || now - (this.seedFailedAt.get(key) ?? -Infinity) >= SEED_RETRY_MS) {
       const synced = await calendarChangedSince(api, calendarId, saved.syncToken)
       changed = synced.changed
-      if (synced.syncToken) {
-        saved.syncToken = synced.syncToken
-      } else {
-        delete saved.syncToken
+      saved.syncToken = synced.syncToken
+      if (!synced.syncToken) {
         this.seedFailedAt.set(key, now)
       }
     }
@@ -279,6 +277,8 @@ export class GoogleTriggerChecker {
     if (built && !changed && now - built.builtAt < SCHEDULE_MAX_AGE_MS) {
       return built.events
     }
+    // A failed refresh must not make the old schedule reusable with the advanced sync token.
+    this.schedules.delete(key)
     const events = await upcomingEvents(api, calendarId, now)
     this.schedules.set(key, { builtAt: now, events })
     return events
