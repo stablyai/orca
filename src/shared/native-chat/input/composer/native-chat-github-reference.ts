@@ -4,6 +4,7 @@ import { unified, type Plugin } from 'unified'
 import { SKIP, visit } from 'unist-util-visit'
 import { parseGitHubIssueOrPRLink } from '../../../github/repositories/links'
 import { commentMarkdownParsePlugins } from '../../../comment-markdown-parse-plugins'
+import { remarkChatMath } from '../../../markdown/chat-markdown-math'
 import { doubleTildeStrikethrough } from '../../../markdown/comment-markdown-remark-plugins'
 
 export const GITHUB_REFERENCE_NODE = 'nativeChatGitHubReference'
@@ -11,7 +12,8 @@ export const GITHUB_REFERENCE_NODE = 'nativeChatGitHubReference'
 const markdown = unified()
   .use(remarkParse)
   .use(commentMarkdownParsePlugins)
-  .use([doubleTildeStrikethrough])
+  .use([doubleTildeStrikethrough, remarkChatMath])
+const inlineMarkdown = markdown().use(remarkChatMath, { inlineOnly: true })
 const referenceStart = /\[(?:Issue|PR) #/
 
 type GitHubReference = { token: string; url: string }
@@ -37,11 +39,9 @@ function htmlCodeDepth(depth: number, tag: string): number {
   return /^<\/code\s*>$/i.test(tag) ? Math.max(0, depth - 1) : depth
 }
 
-/** Skip these spans for picker triggers. Only links in prose can restore a chip. */
-function visitNonProse(
-  source: string,
-  visit: (start: number, end: number, linkUrl?: string) => void
-): void {
+type SpanVisitor = (start: number, end: number, node: Nodes, inLiteral: boolean) => void
+
+function visitDraftSpans(tree: Root, source: string, visit: SpanVisitor): void {
   const bom = Number(source.startsWith('\uFEFF'))
   let pendingBacktick = false
   let codeTagDepth = 0
@@ -71,16 +71,43 @@ function visitNonProse(
     } else if (node.type === 'html' && !pendingBacktick) {
       codeTagDepth = htmlCodeDepth(codeTagDepth, node.value)
     }
-    visit(start, end, !inLiteral && node.type === 'link' ? node.url : undefined)
+    visit(start, end, node, inLiteral)
   }
-  walk(markdown.parse(source))
+  walk(tree)
+}
+
+/** Skip these spans for picker triggers. Only links in prose can restore a chip. */
+function visitNonProse(source: string, visit: SpanVisitor): void {
+  const unfinished: { start: number; end: number }[] = []
+  visitDraftSpans(markdown.parse(source), source, (start, end, node, inLiteral) => {
+    if (node.type === 'inlineMath' && node.data?.mathComplete === false) {
+      unfinished.push({ start, end })
+    } else {
+      visit(start, end, node, inLiteral)
+    }
+  })
+  if (!unfinished.length) {
+    return
+  }
+  // An escaped link can look like an unfinished display formula. Keep its surrounding Markdown context.
+  let index = 0
+  visitDraftSpans(inlineMarkdown.parse(source), source, (start, end, node, inLiteral) => {
+    while (index < unfinished.length && start >= unfinished[index].end) {
+      index++
+    }
+    const range = unfinished[index]
+    if (range && range.start <= start && end <= range.end) {
+      visit(start, end, node, inLiteral)
+    }
+  })
 }
 
 export function githubReferencesByOffset(source: string): ReadonlyMap<number, GitHubReference> {
   const references = new Map<number, GitHubReference>()
   if (referenceStart.test(source)) {
-    visitNonProse(source, (start, end, url) => {
-      if (url) {
+    visitNonProse(source, (start, end, node, inLiteral) => {
+      if (node.type === 'link' && !inLiteral) {
+        const { url } = node
         const token = source.slice(start, end)
         if (referenceStart.test(token) && githubReferenceToken(url) === token) {
           references.set(start, { token, url })
@@ -154,10 +181,11 @@ export function githubReferenceQuery(
     return null
   }
   const from = before.length - match[1].length - 1
-  if (/[`~[<\t]| {4}/.test(text)) {
+  if (/[`~[<$\t]|\\\(| {4}/.test(text)) {
     let literal = false
-    visitNonProse(text, (start, end) => {
-      literal ||= from >= start && from < end
+    visitNonProse(text, (start, end, node) => {
+      literal ||=
+        (from >= start && from < end) || (node.type === 'inlineMath' && start < caret && from < end)
     })
     if (literal) {
       return null

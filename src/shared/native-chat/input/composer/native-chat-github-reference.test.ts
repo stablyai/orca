@@ -92,6 +92,11 @@ describe('explicit GitHub references', () => {
       `${literal}\n\n`,
       { token, url: 'https://github.com/acme/app/issues/7' }
     ])
+    const list = `10. \\${token}\n\n    `
+    expect(splitGitHubReferenceTokens(list + token)).toEqual([
+      list,
+      { token, url: 'https://github.com/acme/app/issues/7' }
+    ])
   })
   it('recognizes prose queries while leaving code and embedded hashes alone', () => {
     expect(githubReferenceQuery('Fix #some title', 15)).toEqual({ from: 4, query: 'some title' })
@@ -108,6 +113,27 @@ describe('explicit GitHub references', () => {
       expect(githubReferenceQuery(text, text.length)).toBeNull()
     }
   })
+
+  it('keeps picker queries and canonical references in prose around inline math', () => {
+    const url = 'https://github.com/acme/app/issues/7'
+    const token = '[Issue #7](https://github.com/acme/app/issues/7)'
+    for (const [open, close] of [
+      ['$', '$'],
+      ['\\(', '\\)']
+    ]) {
+      const formula = `${open}x + #7${close}`
+      expect(githubReferenceQuery(formula, formula.indexOf('#7') + 2)).toBeNull()
+      const crossing = `#find ${open}x${close}`
+      expect(githubReferenceQuery(crossing, crossing.indexOf('x') + 1)).toBeNull()
+      const prefix = `${open}x + ${token}${close} and $5 for `
+      expect(splitGitHubReferenceTokens(prefix + token)).toEqual([prefix, { token, url }])
+      expect(githubReferenceQuery(`${prefix}#7`, prefix.length + 2)).toEqual({
+        from: prefix.length,
+        query: '7'
+      })
+    }
+  })
+
   it('keeps both triggers and canonical links literal throughout a code example', () => {
     const token = '[Issue #7](https://github.com/acme/app/issues/7)'
     for (const example of [

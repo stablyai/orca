@@ -98,3 +98,20 @@ it('reclassifies a reference when editing a letter in the surrounding HTML', () 
     editor.destroy()
   }
 })
+
+it('restores a reference when a trailing digit invalidates a multiline math span', () => {
+  const token = '[Issue #7](https://github.com/acme/app/issues/7)'
+  const draft = `$x\n${token}\nmid\nz$`
+  const editor = new Editor({
+    extensions: nativeChatPromptExtensions(),
+    content: promptTextContent(draft)
+  })
+  try {
+    expect(editor.state.doc.child(1).firstChild?.text).toBe(token)
+    editor.view.dispatch(editor.state.tr.insertText('2', editor.state.doc.content.size - 1))
+    expect(editor.state.doc.child(1).firstChild?.type.name).toBe('nativeChatGitHubReference')
+    expect(promptText(editor.state.doc)).toBe(`${draft}2`)
+  } finally {
+    editor.destroy()
+  }
+})

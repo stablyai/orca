@@ -53,10 +53,10 @@ function editsOnlyProse(tr: Transaction): boolean {
   const preceding = doc.maybeChild(index - 1)
   const line = blockSource(block)
   if (step.from === step.to && step.from === doc.content.size - 1) {
-    // A trailing word can still introduce or invalidate a link definition on this or the preceding line.
+    // Appending prose can invalidate a math closer or change a link definition.
     return (
       /[\p{L}\uFFFC]/u.test(line) &&
-      !/[:<>]/u.test(line) &&
+      !/[:<>]|(?:\$|\\\])[ \t]*$/u.test(line) &&
       !(preceding && blockSource(preceding).includes(':'))
     )
   }
