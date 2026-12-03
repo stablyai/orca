@@ -13,6 +13,12 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
+const release = vi.hoisted(() => ({ on: true }))
+vi.mock(
+  '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  () => ({ isAgentSessionProviderSwitchReleased: () => release.on })
+)
+
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
   await rig?.dispose()
