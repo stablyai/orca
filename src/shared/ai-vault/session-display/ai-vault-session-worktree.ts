@@ -128,7 +128,6 @@ function resolveWorktreeInfoFromCandidates(
     matched.some(
       (candidate) =>
         candidate.worktree.id !== best.worktree.id &&
-        candidate.source === best.source &&
         remainders.get(candidate) === remainders.get(best)
     )
   ) {

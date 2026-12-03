@@ -71,6 +71,23 @@ it('keeps shared-folder owners separate without assigning ambiguous or stale ses
   expect(sessionWorktreeById.get('cli')?.worktreeId).toBe(a.id)
 })
 
+it('leaves a CLI session unassigned when another workspace reuses its directory', () => {
+  const cli = session('cli', 'claude', 1)
+  const current = { id: 'folder:b', repoId: 'repo', path: '/repo', displayName: 'Current' }
+  const sessionWorktreeById = buildAiVaultSessionWorktreeMap({
+    sessions: [cli],
+    repos: [],
+    worktrees: [
+      { ...current, id: 'repo::/new', path: '/new', priorWorktreeIds: ['repo::/repo'] },
+      current
+    ]
+  })
+  expect(groupAiVaultSessions([cli], 'workspace', { sessionWorktreeById })[0]?.key).toBe(
+    'workspace:unassigned'
+  )
+  expect(sessionWorktreeById.get(cli.id)?.worktreeId).toBe('folder:b')
+})
+
 // An older index can report no turns for a conversation whose preview shows one.
 const previewOnly: AiVaultSession = {
   ...session('preview-only', 'claude', 0),
