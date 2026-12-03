@@ -54,6 +54,8 @@ import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/r
 import { BOTS_ITEM_SEARCH_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { botHostTakes } from './bot-host-capability'
 
+const SEARCH_FIELD = '[data-bot-items-search-field] input'
+
 /** Focus after the panel shows Activity again: the gear that opened settings. */
 function focusGearAfterClose(panel: HTMLElement | null): void {
   requestAnimationFrame(() => panel?.querySelector<HTMLElement>('[data-bot-panel-gear]')?.focus())
@@ -147,13 +149,29 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [searchReturnTo, setSearchReturnTo] = useState<string | null>(null)
   const searchToggle = React.useRef<HTMLButtonElement | null>(null)
-  // Offline, nothing can answer: the list shows until the host is back.
+  // An older host has no item search. Offline, nothing can answer one: the list shows until it is back.
+  const searchable = botHostTakes(bot, BOTS_ITEM_SEARCH_RUNTIME_CAPABILITY) && !offline
   const search = useBotItemsSearch(bot, searchOpen && !offline ? query : '', read)
+  // New words make new results: the row Back returned to no longer takes focus.
+  const changeQuery = (next: string): void => {
+    setQuery(next)
+    setSearchReturnTo(null)
+  }
+  const openSearch = (): void => {
+    setSearchOpen(true)
+    // From the filter menu too, or with the field already open: focus lands in the field.
+    requestAnimationFrame(() => scroll.current?.querySelector<HTMLElement>(SEARCH_FIELD)?.focus())
+  }
   const closeSearch = (): void => {
     setSearchOpen(false)
-    setQuery('')
-    setSearchReturnTo(null)
-    searchToggle.current?.focus()
+    changeQuery('')
+    const toggle = searchToggle.current
+    // A narrow header hides the toggle; the panel holds focus instead.
+    if (toggle?.checkVisibility()) {
+      toggle.focus()
+    } else {
+      scroll.current?.focus({ preventScroll: true })
+    }
   }
   const openItem = (uid: string): void => {
     setReturnTo(null)
@@ -246,15 +264,19 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
           filter={
             read && read.items.length > 0 ? (
               <>
-                {/* An older host has no item search; offline, nothing can answer one. */}
-                {botHostTakes(bot, BOTS_ITEM_SEARCH_RUNTIME_CAPABILITY) && !offline ? (
+                {searchable ? (
                   <BotItemsSearchButton
                     open={searchOpen}
-                    onToggle={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+                    onToggle={() => (searchOpen ? closeSearch() : openSearch())}
                     buttonRef={searchToggle}
                   />
                 ) : null}
-                <BotItemsFilterButton items={read.items} filter={filter} onFilter={setFilter} />
+                <BotItemsFilterButton
+                  items={read.items}
+                  filter={filter}
+                  onFilter={setFilter}
+                  onSearch={searchable ? openSearch : null}
+                />
               </>
             ) : null
           }
@@ -262,7 +284,12 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
       </BotPanelStickyHeader>
       <fieldset disabled={offline} className={`contents ${BOT_PANEL_STICKY_HEADER_CLEARANCE}`}>
         {searchOpen && !offline ? (
-          <BotItemsSearchField query={query} onQuery={setQuery} onClose={closeSearch} />
+          <BotItemsSearchField
+            query={query}
+            ready={search !== null && !search.pending && !search.failed}
+            onQuery={changeQuery}
+            onClose={closeSearch}
+          />
         ) : null}
         {search ? (
           <BotItemsSearchResults
@@ -271,7 +298,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
             focusUid={searchReturnTo}
             query={query}
             onOpen={(item) => openItem(item.uid)}
-            onClear={() => setQuery('')}
+            onClear={() => changeQuery('')}
             onClose={closeSearch}
           />
         ) : null}

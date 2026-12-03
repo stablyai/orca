@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ListFilter, X } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { ListFilter, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -41,15 +41,20 @@ export function BotItemsFilterButton({
   items,
   filter,
   onFilter,
-  group = null
+  group = null,
+  onSearch = null
 }: {
   /** The items "Needs you only" counts. */
   items: readonly BotItem[]
   filter: BotItemFilter
   onFilter: (filter: BotItemFilter) => void
   group?: BotItemsFilterGroup | null
+  /** Opens the item search: its toggle hides in a narrow header, so the menu offers it too. */
+  onSearch?: (() => void) | null
 }): React.JSX.Element {
   const t = useTranslate()
+  // Search takes focus to its field, so the closing menu keeps it from going back to this button.
+  const searching = useRef(false)
   const needsYou = items.filter((item) => item.status === 'needs_you').length
   const label = t('bots.items.filter.label', 'Filter items')
   const on = group ? group.named !== null : isBotItemFilterOn(filter)
@@ -104,7 +109,30 @@ export function BotItemsFilterButton({
           {group?.named ? `${label} · ${group.named}` : label}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="min-w-52">
+      <DropdownMenuContent
+        align="end"
+        className="min-w-52"
+        onCloseAutoFocus={(event) => {
+          if (searching.current) {
+            searching.current = false
+            event.preventDefault()
+          }
+        }}
+      >
+        {onSearch ? (
+          <>
+            <DropdownMenuItem
+              onSelect={() => {
+                searching.current = true
+                onSearch()
+              }}
+            >
+              <Search />
+              {t('bots.items.search.open', 'Search items')}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         {group ? (
           <>
             <DropdownMenuLabel>{t('bots.groups.items.filterBot', 'Bot')}</DropdownMenuLabel>

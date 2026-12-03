@@ -8,6 +8,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
 import {
   BOT_ITEM_LIMITS,
@@ -30,9 +31,9 @@ const HIT = '[data-bot-item-search-hit]'
 const FIELD = '[data-bot-items-search-field] input'
 const NOTE = 'flex flex-wrap items-center gap-x-1 px-2 py-1 text-xs text-muted-foreground'
 
-/** Keys an IME is composing with (CJK, say) belong to it, not to the search. */
+/** Keys an IME owns (CJK, say), a candidate's Enter included, belong to it, not to the search. */
 function composing(event: React.KeyboardEvent): boolean {
-  return event.nativeEvent.isComposing || event.key === 'Process'
+  return isImeOwnedKeyboardEvent(event) || event.key === 'Process'
 }
 
 function panelOf(node: Element): Element | null {
@@ -76,10 +77,13 @@ export function BotItemsSearchButton({
 
 export function BotItemsSearchField({
   query,
+  ready,
   onQuery,
   onClose
 }: {
   query: string
+  /** The results answer the words as typed now, so Enter may open the first. */
+  ready: boolean
   onQuery: (query: string) => void
   /** Esc: the tab closes the search and puts focus back on its toggle. */
   onClose: () => void
@@ -115,7 +119,7 @@ export function BotItemsSearchField({
           } else if (event.key === 'ArrowDown' && first) {
             event.preventDefault()
             first.focus()
-          } else if (event.key === 'Enter' && first) {
+          } else if (event.key === 'Enter' && first && ready) {
             event.preventDefault()
             first.click()
           }
