@@ -105,6 +105,11 @@ export async function patchBotAutomationUpdate(
   }
   Object.assign(
     patch,
-    await withPatchPlaceRefs(lookups.placeRefs(), current.bot.botId, patch, current)
+    await withPatchPlaceRefs(
+      lookups.placeRefs(),
+      patch.bot?.botId ?? current.bot.botId,
+      patch,
+      current
+    )
   )
 }

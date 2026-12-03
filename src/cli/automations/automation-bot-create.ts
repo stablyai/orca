@@ -283,11 +283,11 @@ export function editNeedsBot(
 /** The saved bot target with an edit's changes; undefined when the edit changes none of them. */
 export function editedBotTarget(
   automation: Pick<Automation, 'bot'>,
-  edits: Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>>,
+  edits: Partial<Pick<AutomationBotTarget, 'botId' | 'runsIn' | 'chat' | 'resultsTo'>>,
   agentEdit?: BotAgentSetupEdit,
   bot?: Pick<Bot, 'agent' | 'launch'>
 ): AutomationBotTarget | undefined {
-  if (edits.runsIn === undefined && edits.resultsTo === undefined && !agentEdit) {
+  if (Object.values(edits).every((value) => value === undefined) && !agentEdit) {
     return undefined
   }
   if (!automation.bot) {
