@@ -303,6 +303,11 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     return anySleepKeyNames(this.terminalSleepStateByHostWorktree.keys(), worktreeId)
   }
 
+  /** Resolves once a sleep of the worktree in flight has finished stopping its terminals. */
+  protected async settleWorktreeTerminalSleep(worktreeId: string): Promise<void> {
+    ;(await this.acquireWorktreeTerminalMutation(worktreeId, 'shared'))()
+  }
+
   protected async runWorktreeTerminalMutation<T>(
     worktreeId: string,
     operation: () => Promise<T>
