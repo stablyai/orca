@@ -190,22 +190,66 @@ describe('limited heartbeat and bidirectional mailbox authority', () => {
     expect(f.receipts(CHECK.requestId)).toEqual([{ state: 'completed' }])
   })
 
-  it('rolls back an oversized projected response before reading or acknowledging its mail', async () => {
+  it('delivers an explicit omission for oversized mail while preserving its original and later mail', async () => {
     const f = setup()
     const own = f.mail(f.address, '語'.repeat(17_000))
-    expect(await f.endpoint.handle(CHECK, new AbortController().signal)).toMatchObject({
-      ok: false,
-      code: 'response_too_large'
+    const later = f.mail(f.address, 'Continue after the large message.')
+    const response = await f.endpoint.handle(CHECK, new AbortController().signal)
+    expect(response).toMatchObject({
+      ok: true,
+      count: 2,
+      messages: [
+        {
+          id: own.id,
+          contentOmitted: true,
+          originalBytes: expect.any(Number),
+          body: expect.stringContaining('Coordinator')
+        },
+        { id: later.id, body: later.body }
+      ]
     })
-    expect(f.db.getMessageById(own.id)).toMatchObject({
-      read: 0,
-      delivered_at: null,
-      body: own.body
-    })
-    expect(f.deliveryStates()).not.toContainEqual({ status: 'acknowledged' })
-    expect(f.receipts(CHECK.requestId)).toEqual([])
-    expect(f.db.getTask(f.binding.taskId)?.status).toBe('dispatched')
+    expect(Buffer.byteLength(JSON.stringify(response))).toBeLessThanOrEqual(48 * 1024)
+    expect(f.db.getMessageById(own.id)).toMatchObject({ read: 1, body: own.body })
+    expect(f.db.getMessageById(later.id)?.read).toBe(1)
+    expect(f.receipts(CHECK.requestId)).toEqual([{ state: 'completed' }])
   })
+
+  it.each([false, true])(
+    'consumes only the byte-bounded prefix, including outstanding=%s',
+    async (outstanding) => {
+      const f = setup()
+      const messages = Array.from({ length: 4 }, (_, index) =>
+        f.mail(f.address, `${index}:${'a'.repeat(13_000)}`)
+      )
+      if (outstanding) {
+        f.db.getOrCreateMailboxDelivery({
+          runId: f.binding.runId,
+          mailboxHandle: f.address,
+          consumerGeneration: f.db.getDispatchContextById(f.binding.dispatchId)!
+            .consumer_generation,
+          consumerSource: 'dispatch'
+        })
+      }
+      const response = await f.endpoint.handle(CHECK, new AbortController().signal)
+      expect(response).toMatchObject({
+        ok: true,
+        count: 3,
+        messages: messages.slice(0, 3).map((message) => ({ id: message.id, body: message.body }))
+      })
+      expect(Buffer.byteLength(JSON.stringify(response))).toBeLessThanOrEqual(48 * 1024)
+      expect(f.db.getMessageById(messages[3].id)?.read).toBe(0)
+      expect(
+        await f.endpoint.handle(
+          { ...CHECK, id: 'next', requestId: 'next' },
+          new AbortController().signal
+        )
+      ).toMatchObject({
+        ok: true,
+        count: 1,
+        messages: [{ id: messages[3].id, body: messages[3].body }]
+      })
+    }
+  )
 
   it('leaves late mail unread when a waiting check is cancelled', async () => {
     const f = setup()

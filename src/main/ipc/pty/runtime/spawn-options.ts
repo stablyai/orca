@@ -74,13 +74,15 @@ export async function buildRuntimePtySpawnOptions(
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
     preAdoptedStablePane: ctx.preAdoptedStablePane !== null,
     workerLifecycleSupported:
-      ctx.provider.supportsWorkerLifecycle?.() === true &&
+      args.launchAgent === 'codex' &&
+      ctx.ownsNewIncarnation &&
       ctx.requestedSessionId === undefined &&
       args.agentSessionEnsure === undefined &&
       args.agentSessionCreateOperationId === undefined &&
       args.resumeProviderSession === undefined &&
       args.resumeOrigin === undefined &&
-      !isRestoreSpawnIntent(args.spawnIntent),
+      !isRestoreSpawnIntent(args.spawnIntent) &&
+      (await ctx.provider.supportsWorkerLifecycle?.()) === true,
     isNewSession: ctx.ownsNewIncarnation,
     codexRuntime: ctx.codexSelectionTarget.runtime,
     expectedWslDistro: ctx.expectedWslDistro,

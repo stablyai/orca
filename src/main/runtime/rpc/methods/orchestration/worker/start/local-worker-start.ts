@@ -232,7 +232,7 @@ export async function startLocalWorker(args: LocalWorkerStartInput): Promise<unk
     }
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
       bindTerminal()
-      const lifecycleTransport = await lifecycle.activate(handle)
+      const lifecycleTransport = await lifecycle.activate(handle, deliveryDeadline)
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
       }

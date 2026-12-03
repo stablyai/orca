@@ -36,12 +36,36 @@ export function createWorkerLifecyclePendingLaunch() {
       state.captureOpen = false
       state.session?.close()
     },
-    async activate(runtime: OrcaRuntimeService, binding: () => WorkerLifecycleHostBinding) {
+    async activate(
+      runtime: OrcaRuntimeService,
+      binding: () => WorkerLifecycleHostBinding,
+      deadlineAt: number
+    ) {
       if (!state.session) {
         return false
       }
-      await state.session.activate(runtime, binding())
-      return true
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const expired = () => new Error('Worker lifecycle authentication readiness deadline elapsed.')
+      try {
+        if (Date.now() >= deadlineAt) {
+          throw expired()
+        }
+        await Promise.race([
+          state.session.activate(runtime, binding()),
+          new Promise<never>((_resolve, reject) => {
+            timer = setTimeout(() => reject(expired()), deadlineAt - Date.now())
+          })
+        ])
+        if (Date.now() >= deadlineAt) {
+          throw expired()
+        }
+        return true
+      } catch (error) {
+        state.session.close()
+        throw error
+      } finally {
+        clearTimeout(timer)
+      }
     }
   }
 }
@@ -49,6 +73,7 @@ export function createWorkerLifecyclePendingLaunch() {
 export async function captureWorkerLifecycleLaunch(
   input: Omit<WorkerLifecycleCodexLaunchInput, 'assertPolicySupported' | 'custodyPaths'> & {
     supportedOwner: boolean
+    shellOverride?: string
     sessionId: string | undefined
     paneKey: string | null | undefined
     decorateCommand(command: string): string
@@ -69,6 +94,10 @@ export async function captureWorkerLifecycleLaunch(
   ) {
     return undefined
   }
+  const shellPath = input.shellOverride || input.env.SHELL || process.env.SHELL || '/bin/zsh'
+  if (shellPath !== '/bin/zsh' && shellPath !== '/bin/bash') {
+    return undefined
+  }
   const environment = getAppEnvironment()
   const helperPath = join(dirname(environment.getPath('exe')), 'orca-worker-lifecycle')
   // Old/headless bundles keep their existing transport; never copy an unsigned helper into place.
@@ -80,24 +109,28 @@ export async function captureWorkerLifecycleLaunch(
   ) {
     return undefined
   }
-  const profile = await realpath(environment.getPath('userData'))
-  const socketRoot = join(profile, 'wl')
-  await mkdir(socketRoot, { mode: 0o700, recursive: true })
-  if ((await realpath(socketRoot)) !== socketRoot) {
-    throw new Error('Worker lifecycle socket directory changed identity.')
-  }
-  const prepared = await prepareWorkerLifecycleCodexLaunch({
-    ...input,
-    custodyPaths: [helperPath, profile, socketRoot],
-    assertPolicySupported: assertWorkerLifecycleCodexPolicy
-  }).catch(() => undefined)
+  const preparation = await (async () => {
+    const profile = await realpath(environment.getPath('userData'))
+    const socketRoot = join(profile, 'wl')
+    await mkdir(socketRoot, { mode: 0o700, recursive: true })
+    if ((await realpath(socketRoot)) !== socketRoot) {
+      throw new Error('Worker lifecycle socket directory changed identity.')
+    }
+    const prepared = await prepareWorkerLifecycleCodexLaunch({
+      ...input,
+      custodyPaths: [helperPath, profile, socketRoot],
+      assertPolicySupported: assertWorkerLifecycleCodexPolicy
+    })
+    return { prepared, socketRoot }
+  })().catch(() => undefined)
   if (!state.captureOpen || state.claimed) {
     throw new Error('Worker lifecycle launch was replaced.')
   }
   // Selection grants nothing; unsupported policy keeps the existing terminal transport.
-  if (!prepared) {
+  if (!preparation) {
     return undefined
   }
+  const { prepared, socketRoot } = preparation
   state.claimed = true
   const session = createWorkerLifecycleRuntimeSession({
     plan: {

@@ -5,6 +5,30 @@ import {
   parseWorkerLifecyclePlan
 } from '../../protocol/daemon-worker-lifecycle-protocol'
 import type { DaemonClient } from '../../transport/client/daemon-client'
+import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
+
+export async function retireExhaustedWorkerLifecycleDaemon(
+  client: DaemonClient,
+  identity: ReturnType<DaemonClient['getDaemonIdentity']>,
+  error: unknown
+): Promise<boolean> {
+  const current = client.getDaemonIdentity()
+  if (
+    !(error instanceof Error) ||
+    error.message !== 'worker_lifecycle_launch_capacity_exhausted' ||
+    !identity?.launchNonce ||
+    !current ||
+    !client.isConnected() ||
+    !sameEndpointIdentity(current, identity)
+  ) {
+    return false
+  }
+  // Existing daemon admission refuses retirement with any session, other client, or in-flight spawn.
+  const result = await client
+    .request<{ retiring: boolean }>('shutdownIfIdle', undefined)
+    .catch(() => ({ retiring: false }))
+  return result.retiring
+}
 
 export function bindDaemonWorkerLifecycle(
   client: DaemonClient,

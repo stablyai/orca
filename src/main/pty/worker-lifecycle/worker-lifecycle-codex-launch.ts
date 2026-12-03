@@ -3,7 +3,10 @@ import { realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  quoteStartupArg,
+  type AgentStartupShell
+} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
 import { parseAgentMcpConfigText } from '../../mcp-servers/agent-configs/agent-mcp-config-read'
 import { agentMcpConfigLocations } from '../../mcp-servers/agent-configs/agent-mcp-config-locations'
@@ -186,6 +189,7 @@ export async function prepareWorkerLifecycleCodexLaunch(
   const { tokens, probeArgs: policyArgs } = plainArguments(input.command, input.shell)
   const cwd = await realpath(input.cwd)
   const env = effectiveLaunchEnv(input)
+  env.CODEX_HOME = env.ORCA_CODEX_HOME || env.CODEX_HOME || join(env.HOME || homedir(), '.codex')
   const entry = await resolveCommandOnLocalPath(tokens[0], { env, cwd })
   if (!entry || !pathIsSafe(entry)) {
     unsupported()
@@ -266,7 +270,8 @@ export async function prepareWorkerLifecycleCodexLaunch(
       if (!command) {
         unsupported()
       }
-      return command
+      const home = quoteStartupArg(env.CODEX_HOME, input.shell)
+      return `CODEX_HOME=${home} ORCA_CODEX_HOME=${home} ${command}`
     }
   }
 }

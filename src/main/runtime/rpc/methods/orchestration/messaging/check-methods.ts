@@ -244,6 +244,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
               reconciliation,
               reader,
               revalidateCaller,
+              workerLifecycle: workerAdmission !== undefined,
               acknowledgeOnly: !params.wait
             })
           )

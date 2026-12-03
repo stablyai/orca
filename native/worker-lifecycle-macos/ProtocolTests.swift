@@ -65,6 +65,24 @@ struct ProtocolTests {
 
     static func main() throws {
         try bidirectionalCalls()
+        let identifierPattern = try NSRegularExpression(pattern: Wire.identifierSchema["pattern"] as! String)
+        for value in ["task 1", "task\n", "task\r", "é"] {
+            precondition(identifierPattern.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) == nil)
+            rejects { _ = try Wire.identifier(value) }
+        }
+        let schemaID = "task-1"
+        precondition(identifierPattern.firstMatch(in: schemaID, range: NSRange(schemaID.startIndex..., in: schemaID)) != nil)
+        precondition(Wire.cancels(["requestId": 10], pendingID: 10))
+        precondition(Wire.cancels(["requestId": "10", "reason": "cancel"], pendingID: "10"))
+        precondition(!Wire.cancels(["requestId": "10"], pendingID: 10))
+        precondition(!Wire.cancels(["requestId": 10], pendingID: "10"))
+        precondition(!Wire.cancels(["requestId": 10], pendingID: nil))
+        precondition(!Wire.cancels(["requestId": 10], pendingID: 11))
+        for malformed: Any in [NSNull(), [:], ["requestId": true], ["requestId": 10.5],
+                               ["requestId": -1], ["requestId": 10, "reason": false],
+                               ["requestId": 10, "extra": 1], ["requestId": 10, "_meta": false]] {
+            precondition(!Wire.cancels(malformed, pendingID: 10))
+        }
         rejects { _ = try Wire.decode(Data(#"{"v":1,"v":2}"#.utf8)) }
         rejects { _ = try Wire.decode(Data(#"{"v":1,"\u0076":2}"#.utf8)) }
         rejects { _ = try Wire.decode(Data(#"{"result":{"ok":true,"ok":false}}"#.utf8)) }
@@ -138,6 +156,19 @@ struct ProtocolTests {
         rejects { _ = try pipelined.take(exclusive: true) }
         let overlong = Lines()
         rejects { try overlong.append(Data(repeating: 65, count: Wire.frameLimit + 1)) }
+        let boundary = Data(("{\"body\":\"" + String(repeating: "a", count: 65_524) + "\"}").utf8)
+        precondition(boundary.count == 65_535)
+        let coalesced = Lines()
+        try coalesced.append(boundary.prefix(65_530))
+        try coalesced.append(boundary.suffix(5) + Data("\n{\"v\":2}\n".utf8))
+        let first = try coalesced.take()
+        let second = try coalesced.take()
+        precondition((first?["body"] as? String)?.utf8.count == 65_524 && second?["v"] as? Int == 2)
+        let oversizedSuffix = Lines()
+        rejects { try oversizedSuffix.append(Data("{\"v\":1}\n".utf8) + Data(repeating: 65, count: 65_537)) }
+        let exclusiveBoundary = Lines()
+        try exclusiveBoundary.append(boundary + Data("\n{\"v\":2}\n".utf8))
+        rejects { _ = try exclusiveBoundary.take(exclusive: true) }
         print("protocol invariants passed")
     }
 }

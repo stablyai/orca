@@ -125,7 +125,7 @@ type PtyProbeOptions = { signal?: AbortSignal }
 
 export type IPtyProvider = {
   /** Explicit authenticated capability; absence never grants the limited worker route. */
-  supportsWorkerLifecycle?: () => boolean
+  supportsWorkerLifecycle?: () => boolean | Promise<boolean>
   /** SSH providers only: the relay session generation that registered them. */
   readonly providerGeneration?: number
   requestHostRpc?: (

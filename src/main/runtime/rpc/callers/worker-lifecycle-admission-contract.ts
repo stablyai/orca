@@ -1,6 +1,7 @@
 export type WorkerLifecycleAdmission = Readonly<{
   fingerprint: string
   requireExisting: boolean
+  receiptAttempted?: () => void
   admit: (request: unknown) => void
   assertActive: () => void
   validateResponse?: (response: unknown) => void

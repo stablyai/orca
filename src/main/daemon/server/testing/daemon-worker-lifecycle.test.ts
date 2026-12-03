@@ -1,5 +1,6 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +12,11 @@ import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import type { DaemonCreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { WorkerLifecyclePtyEvent } from '../../../pty/worker-lifecycle/worker-lifecycle-pty-contract'
 import type { startWorkerLifecycleBroker } from '../../../pty/worker-lifecycle/native-worker-lifecycle-broker'
+import { DaemonWorkerLifecycle } from '../daemon-worker-lifecycle'
+import { DaemonClientConnections } from '../daemon-client-connections'
+import { DaemonStreamDataBatcher } from '../../transport/stream/daemon-stream-data-batcher'
+import { createNoopDaemonFileLog } from '../../observability/daemon-file-log'
+import { retireExhaustedWorkerLifecycleDaemon } from '../../providers/adapter/daemon-worker-lifecycle-binding'
 
 const native = vi.hoisted(() => ({ start: vi.fn() }))
 vi.mock('../../../pty/worker-lifecycle/native-worker-lifecycle-broker', () => ({
@@ -31,6 +37,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
   let exit: () => void
   let writes: string[]
   let events: WorkerLifecyclePtyEvent[]
+  let prepareSpawn: () => Promise<void>
 
   beforeEach(async () => {
     writes = []
@@ -38,6 +45,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     activation = Promise.resolve()
     enteredActivation = Promise.withResolvers<void>()
     native.start.mockReset()
+    prepareSpawn = async () => {}
     native.start.mockImplementation(async (options: NativeOptions) => {
       brokerOptions = options
       return {
@@ -86,6 +94,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     server = new DaemonServer({
       socketPath,
       tokenPath,
+      preparePtySpawn: () => prepareSpawn(),
       spawnSubprocess: () => subprocess,
       hostTerminalLedgerDir: join(dir, 'terminals')
     })
@@ -166,6 +175,126 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     outcome: 'succeeded',
     body: 'finished'
   } as const
+
+  it('keeps replay tombstones bounded and identifies exhausted launch capacity', () => {
+    const control = new Socket()
+    const stream = new Socket()
+    const pair = {
+      clientId: 'budget-owner',
+      controlSocket: control,
+      streamSocket: stream,
+      authenticatedPairEstablished: true
+    }
+    const streams = new DaemonStreamDataBatcher(() => pair)
+    const connections = new DaemonClientConnections({
+      token: 'isolated-budget-fixture',
+      protocolVersion: 0,
+      identity: {
+        launchNonce: null,
+        startedAtMs: null,
+        entryPath: null,
+        appVersion: null,
+        spawnerExecPath: null
+      },
+      log: createNoopDaemonFileLog(),
+      streamDataBatcher: streams,
+      isAcceptingWork: () => true,
+      onTransportChanged() {},
+      onConnectionAccepted() {},
+      onAuthenticatedPair() {},
+      onLastAuthenticatedClientDisconnected() {},
+      onControlRequest() {},
+      onControlReplaced() {},
+      onClientDisconnected() {},
+      onStreamDisconnected() {}
+    })
+    vi.spyOn(connections, 'get').mockReturnValue(pair)
+    const lifecycle = new DaemonWorkerLifecycle(connections, streams)
+    const plan = {
+      helperPath: '/app/helper',
+      socketRoot: '/app/private',
+      codexNativePath: '/bin/codex',
+      launcherPaths: []
+    }
+    for (let i = 0; i < 1024; i++) {
+      lifecycle
+        .prepare(pair.clientId, control, `worker-${i}`, { ...plan, launchId: `attempt-${i}` })
+        .close()
+    }
+    expect(() =>
+      lifecycle.prepare(pair.clientId, control, 'fresh', { ...plan, launchId: 'attempt-0' })
+    ).toThrow('worker_lifecycle_unavailable')
+    expect(() =>
+      lifecycle.prepare(pair.clientId, control, 'fresh', { ...plan, launchId: 'attempt-1024' })
+    ).toThrow('worker_lifecycle_launch_capacity_exhausted')
+    lifecycle.dispose()
+    control.destroy()
+    stream.destroy()
+  })
+
+  it.each(['idle', 'other-client', 'live-session', 'different-identity'] as const)(
+    'capacity retirement uses existing safe idle admission: %s',
+    async (condition) => {
+      const other =
+        condition === 'other-client'
+          ? new DaemonClient({
+              socketPath: getDaemonSocketPath(dir),
+              tokenPath: join(dir, 'test.token')
+            })
+          : undefined
+      try {
+        await other?.ensureConnected()
+        if (condition === 'live-session') {
+          await create()
+        }
+        const observed = client.getDaemonIdentity()
+        const identity =
+          condition === 'different-identity' && observed
+            ? { ...observed, launchNonce: 'replacement' }
+            : observed
+        expect(
+          await retireExhaustedWorkerLifecycleDaemon(
+            client,
+            identity,
+            new Error('worker_lifecycle_launch_capacity_exhausted')
+          )
+        ).toBe(condition === 'idle')
+        if (condition !== 'idle') {
+          expect(await client.request('ping', undefined)).toEqual({ pong: true })
+        }
+      } finally {
+        other?.disconnect()
+      }
+    }
+  )
+
+  it('does not retire while an admitted spawn has not published its session', async () => {
+    const entered = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    prepareSpawn = async () => {
+      entered.resolve()
+      await resume.promise
+    }
+    const pending = client.request('createOrAttach', {
+      sessionId: 'pending-spawn',
+      cols: 80,
+      rows: 24
+    })
+    await entered.promise
+    try {
+      expect(
+        await retireExhaustedWorkerLifecycleDaemon(
+          client,
+          client.getDaemonIdentity(),
+          new Error('worker_lifecycle_launch_capacity_exhausted')
+        )
+      ).toBe(false)
+    } finally {
+      resume.resolve()
+      await pending
+    }
+    expect(await client.request('ping', undefined)).toEqual({ pong: true })
+  })
 
   it.each([true, false])(
     'retires grants before connection observers on explicit=%s close',

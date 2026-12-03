@@ -208,6 +208,7 @@ export function plainArguments(
     collision
   })
   let prompt = false
+  let promptIndex = -1
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (arg === '--') {
@@ -259,8 +260,9 @@ export function plainArguments(
       unsupported()
     }
     prompt = true
+    promptIndex = i
   }
-  const probeArgs = config.probeArguments()
+  const probeArgs = config.probeArguments(promptIndex)
   if (codexArgsMcpServerNames(probeArgs).includes(SERVER_NAME)) {
     collision()
   }

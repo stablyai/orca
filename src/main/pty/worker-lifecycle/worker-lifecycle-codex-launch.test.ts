@@ -1,3 +1,4 @@
+import { runProcess } from '@orca/process-host'
 import {
   chmodSync,
   mkdirSync,
@@ -34,13 +35,14 @@ function executable(path: string): void {
 }
 
 function fixture(npm = false) {
-  const directory = realpathSync(mkdtempSync(join(process.cwd(), '.worker-codex-launch-')))
+  const directory = realpathSync(mkdtempSync('/var/tmp/orca-wl-'))
   directories.push(directory)
   const cwd = join(directory, 'project', 'child')
   const codexHome = join(directory, 'codex-home')
   const bin = join(directory, 'bin')
   mkdirSync(cwd, { recursive: true })
   mkdirSync(codexHome)
+  writeFileSync(join(directory, 'project', '.git'), 'gitdir: fixture\n')
   mkdirSync(bin)
   let nativePath = join(bin, 'codex')
   if (npm) {
@@ -110,7 +112,7 @@ describe.skipIf(process.platform !== 'darwin')('restricted Codex launch boundary
     const prepared = await prepareWorkerLifecycleCodexLaunch({ ...input, command: built.command })
     const applied = tokenizeStartupCommand(await prepared.apply(pin), 'posix')
     const original = tokenizeStartupCommand(built.command, 'posix')
-    expect(applied.ok && original.ok && applied.tokens.slice(5)).toEqual(
+    expect(applied.ok && original.ok && applied.tokens.slice(7)).toEqual(
       original.ok && original.tokens.slice(1)
     )
   })
@@ -124,7 +126,7 @@ describe.skipIf(process.platform !== 'darwin')('restricted Codex launch boundary
     if (!parsed.ok) {
       throw new Error('expected parseable command')
     }
-    expect(parsed.tokens.slice(5)).toEqual([
+    expect(parsed.tokens.slice(7)).toEqual([
       '-a',
       'on-request',
       '-s',
@@ -132,19 +134,57 @@ describe.skipIf(process.platform !== 'darwin')('restricted Codex launch boundary
       '-c',
       'sandbox_workspace_write.network_access=false'
     ])
-    expect(parsed.tokens.slice(0, 4)).toEqual([
+    expect(parsed.tokens.slice(2, 6)).toEqual([
       'codex',
       '-c',
       "mcp_servers.orca_worker_lifecycle.command='/usr/bin/env'",
       '-c'
     ])
-    expect(parseToml(parsed.tokens[4])).toEqual({
+    expect(parseToml(parsed.tokens[6])).toEqual({
       mcp_servers: {
         orca_worker_lifecycle: {
           args: ['-i', pin.signedHelperPath, '--client', pin.socketPath, '123', '456']
         }
       }
     })
+  })
+
+  it('pins the probed Codex home after shell startup changes it', async () => {
+    const { input, directory, pin } = fixture()
+    const expectedHome = join(directory, '.codex')
+    mkdirSync(expectedHome)
+    input.env = { ...input.env, HOME: directory, CODEX_HOME: '', ORCA_CODEX_HOME: '' }
+    const probedHomes: (string | undefined)[] = []
+    input.assertPolicySupported = async ({ env }) => {
+      probedHomes.push(env.CODEX_HOME)
+    }
+    const prepared = await prepareWorkerLifecycleCodexLaunch(input)
+    const command = await prepared.apply(pin)
+    const result = await runProcess({
+      program: '/bin/zsh',
+      args: [
+        '-dfc',
+        `codex() { printf '%s\\n%s\\n' "$CODEX_HOME" "$ORCA_CODEX_HOME"; }; export CODEX_HOME=/other ORCA_CODEX_HOME=/other; ${command}`
+      ],
+      cwd: input.cwd,
+      timeoutMs: 2_000,
+      maxOutputBytes: 4096
+    })
+    expect(result.code).toBe(0)
+    expect(result.stdout.trim().split('\n')).toEqual([expectedHome, expectedHome])
+    expect(probedHomes).toEqual([expectedHome, expectedHome])
+  })
+
+  it('keeps a positional initial prompt in the command but out of the policy probe', async () => {
+    const { input, pin } = fixture()
+    input.command += " 'Review this diff'"
+    input.assertPolicySupported = async ({ probeArgs }) => {
+      expect(probeArgs).not.toContain('Review this diff')
+      expect(probeArgs.at(-1)).toBe('app-server')
+    }
+    const prepared = await prepareWorkerLifecycleCodexLaunch(input)
+    const command = tokenizeStartupCommand(await prepared.apply(pin), 'posix')
+    expect(command.ok && command.tokens.at(-1)).toBe('Review this diff')
   })
 
   it('resolves the standard platform npm image at vendor/triple/bin/codex and pins its Node launcher', async () => {
@@ -176,8 +216,8 @@ describe.skipIf(process.platform !== 'darwin')('restricted Codex launch boundary
     if (!applied.ok || !original.ok) {
       throw new Error('Expected parseable injected command')
     }
-    expect(applied.tokens.slice(5)).toEqual(original.tokens.slice(1))
-    expect(parseToml([applied.tokens[2], applied.tokens[4], ...overrides].join('\n'))).toEqual({
+    expect(applied.tokens.slice(7)).toEqual(original.tokens.slice(1))
+    expect(parseToml([applied.tokens[4], applied.tokens[6], ...overrides].join('\n'))).toEqual({
       mcp_servers: {
         orca_worker_lifecycle: {
           command: '/usr/bin/env',

@@ -67,11 +67,13 @@ export class DaemonWorkerLifecycle {
       client.controlSocket !== socket ||
       !client.streamSocket ||
       this.attempted.has(plan.launchId) ||
-      this.attempted.size >= 1024 ||
       this.entries.size >= 128 ||
       [...this.entries.values()].some((entry) => entry.sessionId === sessionId)
     ) {
       throw unavailable()
+    }
+    if (this.attempted.size >= 1024) {
+      throw new Error('worker_lifecycle_launch_capacity_exhausted')
     }
     this.attempted.add(plan.launchId)
     const entry: Entry = {

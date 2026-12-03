@@ -128,7 +128,8 @@ export class OrchestrationDispatchRouting {
       (mutation) => invoke(callerFingerprint, mutation),
       callerFingerprint,
       context.orchestrationCaller,
-      workerAdmission?.requireExisting
+      workerAdmission ? () => workerAdmission.requireExisting : false,
+      workerAdmission?.receiptAttempted
     )
   }
 

@@ -12,6 +12,11 @@ terminal. Other platforms, remote terminals, custom launchers, and restored
 terminals retain their existing transport. A failed native gate never falls back
 to unauthenticated admission.
 
+Qualification is currently macOS arm64 with matching Orca/Node architecture and
+Codex 0.172.0. Mixed-architecture npm launchers, Rosetta and Intel execution are
+not verified. A missing eligible payload declines selection; a different
+executing image cannot activate against the pinned code identity.
+
 ## Build
 
 From the repository root, using the target architecture and deployment minimum
@@ -149,7 +154,23 @@ Omitted `waitMs` remains omitted on the wire; the host defines the default.
 validation nor a supplied question ID proves question ownership. The host must
 perform that check and revalidate authority after waits and before committing
 mail/answer consumption. Oversized responses must be rejected before committing
-consumption; native rejection after a commit cannot restore unread mail.
+consumption; native rejection after a commit cannot restore unread mail. The host
+selects an ordered prefix under a 48 KiB result budget. A single mail projection
+over 40 KiB becomes an explicit `contentOmitted` notice with its original ID and
+encoded size, before consumption commits. The original body remains stored;
+acknowledging the notice is not full-content delivery. Ask the Coordinator for
+smaller replacement messages. Restricted questions reject oversized answers
+before committing, leaving the question pending for a shorter reply. Ordinary
+mail and unmarked questions retain their existing contracts.
+
+Each grant retains at most 256 request identities without eviction; the last
+slot is reserved for `worker_done`. A proven failure before any durable receipt
+write attempt may retry the same ID. After any possible write, that identity
+can only replay a saved receipt; absence or uncertainty never authorizes a fresh
+effect. Heartbeat spacing is enforced at receipt admission. A daemon reaching
+its 1024-attempt limit may retire only through its existing `shutdownIfIdle`
+guards and the same authenticated incarnation; the failed launch is not retried
+or routed around the restricted channel. A busy daemon is not stopped.
 
 Broker request `id` is a monotonically increasing `rN`, unrelated to the durable
 worker `requestId`. The host derives task, dispatch, run, sender, destination,
@@ -167,7 +188,8 @@ and publishes explicit mutation annotations. All four new tools, including
 It does not automate approval. `_meta` is bounded, ignored, and never forwarded
 as authority. One pending tool call blocks another tool call, while `ping` and
 `tools/list` remain responsive. No RPC, resource, prompt, or reply entry point is
-added. MCP cancellation closes the connection; it does not undo a durable
+added. MCP cancellation matching the pending request closes the connection;
+unrelated or late cancellation does not. Cancellation does not undo a durable
 mutation or cancel a saved question. A lost response stays unknown to the worker.
 
 ## Gates and limits

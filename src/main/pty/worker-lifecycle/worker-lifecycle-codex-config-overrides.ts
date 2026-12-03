@@ -90,8 +90,8 @@ export function createWorkerLifecycleConfigOverrides(
         omitted.add(index)
       }
     },
-    probeArguments(): string[] {
-      return args.filter((_, index) => !omitted.has(index))
+    probeArguments(promptIndex = -1): string[] {
+      return args.filter((_, index) => index !== promptIndex && !omitted.has(index))
     }
   }
 }

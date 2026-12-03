@@ -32,7 +32,14 @@ describe('worker lifecycle runtime session custody', () => {
     harness.cleanup()
   })
 
-  function setup(options: { ptyId?: string; incarnationId?: string; formallyBind?: boolean } = {}) {
+  function setup(
+    options: {
+      ptyId?: string
+      incarnationId?: string
+      formallyBind?: boolean
+      onResponse?: (result: WorkerLifecycleNativeResult) => Promise<void>
+    } = {}
+  ) {
     const { db, runtime, activeRunId } = harness.setup()
     if (!activeRunId) {
       throw new Error('Run fixture is missing')
@@ -114,6 +121,7 @@ describe('worker lifecycle runtime session custody', () => {
       }
       if (input.action === 'response') {
         response.resolve(input.result)
+        await options.onResponse?.(input.result)
       }
       if (input.action === 'revoke') {
         revoked.resolve()
@@ -275,4 +283,62 @@ describe('worker lifecycle runtime session custody', () => {
     expect(await pending.value).toMatchObject({ ok: false, error: { code: 'forbidden' } })
     expectUnsettled(fixture)
   })
+
+  it.each([false, true, 'duplicate', 'ack-error'] as const)(
+    'queues one admitted request behind the response acknowledgement; cancelled=%s',
+    async (cancelled) => {
+      const firstAcknowledgement = Promise.withResolvers<void>()
+      const completion = Promise.withResolvers<WorkerLifecycleNativeResult>()
+      const fixture = setup({
+        onResponse: async (result) => {
+          if (result.requestId === 'before-done') {
+            await firstAcknowledgement.promise
+          } else {
+            completion.resolve(result)
+          }
+        }
+      })
+      await fixture.authenticate()
+      fixture.activationReply.resolve()
+      await fixture.session.activate(fixture.runtime, fixture.binding)
+      fixture.session.launch.onEvent({
+        ...IDENTITY,
+        kind: 'request',
+        request: {
+          type: 'request',
+          id: 'check',
+          operation: 'check',
+          requestId: 'before-done',
+          waitMs: 0
+        }
+      })
+      expect(await fixture.response).toMatchObject({ ok: true, requestId: 'before-done' })
+      fixture.report()
+      expectUnsettled(fixture)
+      if (cancelled) {
+        if (cancelled === 'duplicate') {
+          fixture.report()
+        } else if (cancelled === 'ack-error') {
+          firstAcknowledgement.reject(new Error('Response control acknowledgement lost'))
+        } else {
+          fixture.session.close()
+        }
+      }
+      firstAcknowledgement.resolve()
+      if (cancelled) {
+        await fixture.revoked
+        await Promise.resolve()
+        expectUnsettled(fixture)
+      } else {
+        expect(
+          await Promise.race([
+            completion.promise,
+            fixture.revoked.then(() => ({ ok: false, reason: 'custody revoked' }))
+          ])
+        ).toMatchObject({ ok: true, settlement: 'accepted' })
+        expect(fixture.receipts()).toEqual([{ state: 'completed' }])
+        expect(fixture.db.getTask(fixture.binding.taskId)?.status).toBe('completed')
+      }
+    }
+  )
 })

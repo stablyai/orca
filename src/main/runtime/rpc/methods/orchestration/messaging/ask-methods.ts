@@ -193,6 +193,7 @@ export const ORCHESTRATION_ASK_METHODS = [
           question: params.question as string,
           options,
           to,
+          boundedResponse: workerAdmission !== undefined,
           beforeCommit: workerAdmission
             ? (created) => {
                 workerAdmission.assertActive()

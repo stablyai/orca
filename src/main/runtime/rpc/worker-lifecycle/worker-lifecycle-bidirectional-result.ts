@@ -1,5 +1,9 @@
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import type { WorkerLifecycleOperation } from './worker-lifecycle-input'
+import {
+  workerLifecycleMailMessage,
+  WORKER_LIFECYCLE_RESPONSE_BYTES
+} from '../../../../shared/orchestration/mailbox/worker-lifecycle-response-bounds'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -36,14 +40,14 @@ export function workerLifecycleBidirectionalResult(
       if (typeof message.id !== 'string' || typeof message.body !== 'string') {
         throw new OrchestrationError('operation_unknown', 'Mailbox receipt is invalid.')
       }
-      return {
+      return workerLifecycleMailMessage({
         id: message.id,
         type: string(message.type),
         subject: string(message.subject),
         body: message.body,
-        threadId: string(message.thread_id) ?? null,
-        createdAt: string(message.created_at)
-      }
+        thread_id: string(message.thread_id) ?? null,
+        created_at: string(message.created_at)
+      })
     })
     result = {
       ...base,
@@ -76,7 +80,7 @@ export function workerLifecycleBidirectionalResult(
       connectionLost: raw.connectionLost === true
     }
   }
-  if (Buffer.byteLength(JSON.stringify(result)) > 48 * 1024) {
+  if (Buffer.byteLength(JSON.stringify(result)) > WORKER_LIFECYCLE_RESPONSE_BYTES) {
     throw new OrchestrationError(
       'response_too_large',
       'Lifecycle response exceeds the bounded channel; mail remains unread. Ask the coordinator to shorten it.'

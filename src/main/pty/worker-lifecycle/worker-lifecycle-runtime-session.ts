@@ -27,6 +27,8 @@ export function createWorkerLifecycleRuntimeSession(options: {
   let activationStarted = false
   let closed = false
   let handling = false
+  let responseAcknowledged: Promise<void> | undefined
+  let queued = false
   let endpoint: ReturnType<typeof createWorkerLifecycleEndpoint> | undefined
   const custody = Promise.withResolvers<void>()
   // A provider can close before worker placement returns a terminal handle.
@@ -110,6 +112,15 @@ export function createWorkerLifecycleRuntimeSession(options: {
       return
     }
     assertActive()
+    if (handling && responseAcknowledged && !queued) {
+      queued = true
+      try {
+        await responseAcknowledged
+      } finally {
+        queued = false
+      }
+      assertActive()
+    }
     if (!endpoint || handling) {
       throw unavailable()
     }
@@ -117,7 +128,18 @@ export function createWorkerLifecycleRuntimeSession(options: {
     try {
       const result = await endpoint.handle(event.request, abort.signal)
       if (!closed) {
-        await control({ ...identity, action: 'response', id: event.request.id, result })
+        const acknowledged = Promise.withResolvers<void>()
+        responseAcknowledged = acknowledged.promise
+        try {
+          await control({ ...identity, action: 'response', id: event.request.id, result })
+        } catch (error) {
+          close()
+          throw error
+        } finally {
+          handling = false
+          responseAcknowledged = undefined
+          acknowledged.resolve()
+        }
       }
     } finally {
       handling = false

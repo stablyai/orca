@@ -206,25 +206,59 @@ describe('worker lifecycle grant custody and durable reporting', () => {
     expect(fixture.db.getDispatchContextById(fixture.binding.dispatchId)?.status).toBe('dispatched')
   })
 
-  it('requires an existing receipt for a duplicate even before the original is dispatched', async () => {
+  it('retries the same identity after failure before durable admission without duplicating completion', async () => {
     const fixture = setup()
     const grant = fixture.createGrant()
     const original = grant.prepare(REPORT)
+    expect(
+      await fixture.dispatch(original, () => {
+        throw new Error('Before receipt admission')
+      })
+    ).toMatchObject({ ok: false })
+    expect(fixture.db.db.prepare('SELECT COUNT(*) AS count FROM mutation_receipts').get()).toEqual({
+      count: 0
+    })
     expect(() => grant.prepare({ ...REPORT, body: 'Different result' })).toThrow(/different input/)
     const retry = grant.prepare({ ...REPORT, id: 'rpc-retry' })
     expect(await fixture.dispatch(retry)).toMatchObject({
-      ok: false,
-      error: {
-        code: 'retry_not_replayable',
-        data: { reason: 'receipt_absent' }
-      }
-    })
-    expect(fixture.messages()).toHaveLength(0)
-    expect(await fixture.dispatch(original)).toMatchObject({
       ok: true,
       result: { lifecycle: { action: 'completed' } }
     })
     expect(fixture.messages()).toHaveLength(1)
+    expect(() => grant.prepare(REPORT)).toThrow(/receipt inspection only/)
+  })
+
+  it('fences a receipt-write attempt even if the writer throws and the row later disappears', async () => {
+    const f = setup()
+    const grant = f.createGrant()
+    const begin = f.db.beginMutationReceipt.bind(f.db)
+    const fail = vi.spyOn(f.db, 'beginMutationReceipt').mockImplementationOnce((...args) => {
+      begin(...args)
+      throw new Error('Lost acknowledgement after writing pending receipt')
+    })
+    expect(await f.dispatch(grant.prepare(REPORT))).toMatchObject({ ok: false })
+    fail.mockRestore()
+    expect(f.db.db.prepare('SELECT COUNT(*) AS count FROM mutation_receipts').get()).toEqual({
+      count: 1
+    })
+    f.db.db.prepare('DELETE FROM mutation_receipts').run()
+    expect(await f.dispatch(grant.prepare(REPORT))).toMatchObject({
+      ok: false,
+      error: { code: 'retry_not_replayable', data: { reason: 'receipt_absent' } }
+    })
+    expect(f.messages()).toHaveLength(0)
+  })
+
+  it('rechecks the heartbeat budget for a previously prepared concurrent identity', async () => {
+    const f = setup()
+    const grant = f.createGrant()
+    const first = grant.prepare({ id: 'beat-1', operation: 'heartbeat', requestId: 'beat-1' })
+    const second = grant.prepare({ id: 'beat-2', operation: 'heartbeat', requestId: 'beat-2' })
+    expect(await f.dispatch(first)).toMatchObject({ ok: true })
+    expect(await f.dispatch(second)).toMatchObject({ ok: false, error: { code: 'rate_limited' } })
+    expect(
+      f.db.db.prepare("SELECT COUNT(*) AS count FROM messages WHERE type='heartbeat'").get()
+    ).toEqual({ count: 1 })
   })
 
   it('rechecks custody after admission and never recovers a revoked native connection', async () => {
@@ -282,10 +316,31 @@ describe('worker lifecycle grant custody and durable reporting', () => {
     if (retry.scope.kind !== 'worker-lifecycle') {
       throw new Error('Wrong caller scope')
     }
-    expect(retry.scope.admission.requireExisting).toBe(true)
+    expect(retry.scope.admission.requireExisting).toBe(false)
     expect(() => grant.prepare({ ...REPORT, requestId: 'request-0', body: 'Replacement' })).toThrow(
       /different input/
     )
+  })
+
+  it('reserves completion after ordinary request capacity is exhausted', async () => {
+    const f = setup()
+    const grant = f.createGrant()
+    for (let index = 0; index < 255; index += 1) {
+      grant.prepare({
+        id: `check-${index}`,
+        operation: 'check',
+        requestId: `check-${index}`,
+        waitMs: 0
+      })
+    }
+    expect(() =>
+      grant.prepare({ id: 'extra', operation: 'check', requestId: 'extra' })
+    ).toThrowError(expect.objectContaining({ code: 'request_capacity_exhausted' }))
+    expect(await f.dispatch(grant.prepare(REPORT))).toMatchObject({
+      ok: true,
+      result: { lifecycle: { action: 'completed' } }
+    })
+    expect(f.messages()).toHaveLength(1)
   })
 
   it.each([8 * 60 * 60 * 1_000, -1_000])(

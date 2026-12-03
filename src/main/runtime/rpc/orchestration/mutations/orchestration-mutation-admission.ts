@@ -1,3 +1,4 @@
+import { hashCanonical } from './orchestration-mutation-receipt'
 import { isOrchestrationRetryRequestId } from '../../../../../shared/orchestration/orchestration-retry-request-id'
 import { AGENT_CONVERSATION_REFUSAL_CODES as CODES } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -77,4 +78,16 @@ export function beginAtomicWorkerReceipt(
     )
   }
   return { disposition: row.state, row }
+}
+
+// Gone or unreadable prompt terminals count as changed bindings.
+export function readTerminalPromptBindingHash(
+  runtime: OrcaRuntimeService,
+  handle: string
+): string | null {
+  try {
+    return hashCanonical(runtime.getTerminalPromptRequestBinding(handle))
+  } catch {
+    return null
+  }
 }

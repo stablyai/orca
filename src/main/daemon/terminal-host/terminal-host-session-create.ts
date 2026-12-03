@@ -56,6 +56,9 @@ export async function createOrAttachTerminalSession(
     )
     deps.assertCreateAllowed()
     existing = deps.sessions.get(opts.sessionId)
+    if (opts.workerLifecycle && existing) {
+      throw new Error('worker_lifecycle_requires_fresh_session')
+    }
     // A live terminating owner still reserves the ID, including if teardown began again while waiting.
     if (existing?.isAlive && existing.isTerminating) {
       throw new SessionNotFoundError(opts.sessionId)

@@ -4,6 +4,11 @@ import { exposeQuestionTimestamps } from '../utc-timestamp'
 import type { OrchestrationDb } from '../orchestration-db'
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
+import {
+  isWorkerLifecycleQuestion,
+  serializedByteLength,
+  WORKER_LIFECYCLE_MESSAGE_BYTES
+} from '../../../../../shared/orchestration/mailbox/worker-lifecycle-response-bounds'
 
 export function createQuestion(
   this: OrchestrationDb,
@@ -16,6 +21,7 @@ export function createQuestion(
     /** The asker's report mailbox; the Run when omitted. */
     to?: string
     beforeCommit?: (question: QuestionRow) => void
+    boundedResponse?: boolean
   }
 ): { question: QuestionRow; message: MessageRow } {
   this.db.exec('BEGIN IMMEDIATE')
@@ -43,7 +49,8 @@ export function createQuestion(
         taskId: dispatch.task_id,
         dispatchId: dispatch.id,
         question: params.question,
-        options: params.options ?? []
+        options: params.options ?? [],
+        ...(params.boundedResponse ? { responseTransport: 'worker_lifecycle_v1' } : {})
       }),
       senderDispatchId: dispatch.id,
       runId: params.runId
@@ -123,6 +130,16 @@ export function answerQuestion(
       throw new OrchestrationError(
         'dispatch_inactive',
         `Question ${params.messageId} is closed because its Dispatch is inactive.`
+      )
+    }
+    const askedMessage = this.getMessageById(question.message_id)
+    if (
+      isWorkerLifecycleQuestion(askedMessage?.payload ?? null) &&
+      serializedByteLength(params.body) > WORKER_LIFECYCLE_MESSAGE_BYTES
+    ) {
+      throw new OrchestrationError(
+        'response_too_large',
+        'This question uses the bounded worker channel. Send an answer within 40 KiB after JSON encoding; the question remains pending.'
       )
     }
     this.markAsRead([question.message_id], { kind: 'reply' })

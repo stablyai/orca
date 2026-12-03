@@ -1,10 +1,6 @@
 import { workerLifecycleMutationRequest } from './worker-lifecycle-request'
 import { randomUUID } from 'node:crypto'
-import {
-  workerLifecycleInput,
-  type WorkerLifecycleInput,
-  type WorkerLifecycleOperation
-} from './worker-lifecycle-input'
+import { workerLifecycleInput, type WorkerLifecycleInput } from './worker-lifecycle-input'
 import { workerLifecycleBidirectionalResult } from './worker-lifecycle-bidirectional-result'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { parseWorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
@@ -14,11 +10,10 @@ import { OrchestrationError } from '../../orchestration/orchestration-error'
 import type { RpcRequest } from '../core'
 import type { RpcCallerScope } from '../callers/rpc-caller-scope'
 import { createWorkerLifecycleAdmission } from '../callers/worker-lifecycle-admission'
-import { hashCanonical } from '../orchestration/mutations/orchestration-mutation-receipt'
+import { createWorkerLifecycleRequestLedger } from './worker-lifecycle-request-ledger'
 
 const MAX_AGE_MS = 8 * 60 * 60 * 1_000
 const RECEIPT_AGE_MS = 120_000
-const MAX_SEEN = 256
 export type WorkerLifecycleHostBinding = Readonly<{
   taskId: string
   dispatchId: string
@@ -56,8 +51,7 @@ export function createWorkerLifecycleGrant(
   const now = options.now ?? Date.now
   const startedAt = now()
   const fingerprint = `worker-lifecycle:${binding.runtimeEpoch}:${randomUUID()}`
-  const seen = new Map<string, { digest: string; operation: WorkerLifecycleOperation }>()
-  let lastHeartbeat: number | undefined
+  const ledger = createWorkerLifecycleRequestLedger(now)
   let lastNow = startedAt
   let receiptUntil: number | undefined
   let revoked = false
@@ -211,33 +205,9 @@ export function createWorkerLifecycleGrant(
       }
       const value = parsed.data
       assertActive(value.operation)
-      let requireExisting = false
+      let receiptAdmission: ReturnType<typeof ledger.prepare> | undefined
       let request: RpcRequest
       if (value.operation !== 'receipt') {
-        const { id: _id, ...payload } = value
-        const digest = hashCanonical(payload)
-        const previous = seen.get(value.requestId)
-        if (previous !== undefined && previous.digest !== digest) {
-          throw new OrchestrationError(
-            'request_mismatch',
-            'Worker request ID already names different input.'
-          )
-        }
-        if (previous === undefined && seen.size >= MAX_SEEN) {
-          throw new OrchestrationError(
-            'forbidden',
-            'Worker lifecycle request capacity is exhausted.'
-          )
-        }
-        if (previous === undefined && value.operation === 'heartbeat') {
-          if (lastHeartbeat !== undefined && now() - lastHeartbeat < 30_000) {
-            throw new OrchestrationError(
-              'rate_limited',
-              'Wait at least 30 seconds between new heartbeats.'
-            )
-          }
-          lastHeartbeat = now()
-        }
         if (value.operation === 'ask_resume') {
           const question = runtime.getOrchestrationDb().getQuestion(value.questionId)
           if (question?.dispatch_id !== binding.dispatchId || question.run_id !== binding.runId) {
@@ -247,11 +217,10 @@ export function createWorkerLifecycleGrant(
             )
           }
         }
-        requireExisting = previous !== undefined
-        seen.set(value.requestId, { digest, operation: value.operation })
+        receiptAdmission = ledger.prepare(value)
         request = workerLifecycleMutationRequest(binding, value)
       } else {
-        if (!seen.has(value.requestId)) {
+        if (!ledger.operation(value.requestId)) {
           throw new OrchestrationError('forbidden', 'Worker grant does not own this request ID.')
         }
         request = {
@@ -265,7 +234,8 @@ export function createWorkerLifecycleGrant(
       const admission = createWorkerLifecycleAdmission({
         request,
         fingerprint,
-        requireExisting,
+        requireExisting: receiptAdmission?.requireExisting ?? false,
+        receiptAttempted: receiptAdmission?.receiptAttempted,
         assertActive: () => {
           assertActive(value.operation)
           if (value.operation === 'ask_resume') {
@@ -286,7 +256,7 @@ export function createWorkerLifecycleGrant(
       return { request, scope: { kind: 'worker-lifecycle', admission } }
     },
     operationForRequest(requestId: string) {
-      return seen.get(requestId)?.operation
+      return ledger.operation(requestId)
     },
     assertActive,
     revoke(): void {

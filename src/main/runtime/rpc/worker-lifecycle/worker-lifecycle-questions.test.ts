@@ -310,38 +310,41 @@ describe('limited questions preserve ownership and atomic answer delivery', () =
     expect(JSON.stringify(f.receipts('resume-1'))).not.toContain('Use main.')
   })
 
-  it('rejects an oversized answer before consumption instead of recovering the pending checkpoint as success', async () => {
+  it('rejects oversized restricted answers before commit and permits a shorter corrected reply', async () => {
     const f = setup()
     const questionId = await ask(f.worker)
-    const body = '語'.repeat(17_000)
-    expect(await f.reply(questionId, body)).toMatchObject({ ok: true })
-    expect(await f.worker.resume(questionId)).toMatchObject({
+    expect(await f.reply(questionId, '語'.repeat(17_000))).toMatchObject({
       ok: false,
-      code: 'response_too_large'
+      error: { code: 'response_too_large' }
     })
-    expect(f.answers(questionId)).toEqual([
-      { id: expect.any(String), body, read: 0, delivered_at: null }
-    ])
-    expect(f.db.getQuestion(questionId)).toMatchObject({ status: 'answered', answer_body: body })
-    expect(JSON.stringify(f.receipts('resume-1'))).not.toContain(body)
+    expect(f.answers(questionId)).toEqual([])
+    expect(f.db.getQuestion(questionId)).toMatchObject({
+      status: 'pending',
+      answer_body: null,
+      answer_message_id: null
+    })
+    expect(await f.reply(questionId, 'Use main.', 'reply-shorter')).toMatchObject({ ok: true })
     expect(await f.worker.resume(questionId)).toMatchObject({
-      ok: false,
-      code: 'operation_unknown',
+      ok: true,
       questionId,
-      answer: null,
-      pending: true,
-      replayed: true
-    })
-    expect(await f.worker.receipt('resume-1')).toMatchObject({
-      ok: false,
-      state: 'completed',
-      code: 'operation_unknown',
-      answer: null,
-      pending: true
+      answer: 'Use main.'
     })
     expect(f.answers(questionId)).toEqual([
-      { id: expect.any(String), body, read: 0, delivered_at: null }
+      { id: expect.any(String), body: 'Use main.', read: 1, delivered_at: expect.any(String) }
     ])
+  })
+
+  it('preserves unrestricted reply size for questions without bounded channel provenance', async () => {
+    const f = setup()
+    const { message } = f.db.createQuestion({
+      runId: f.worker.binding.runId,
+      dispatchId: f.worker.binding.dispatchId,
+      askerHandle: f.worker.binding.terminalHandle,
+      question: 'A question from the existing direct route'
+    })
+    const body = '語'.repeat(17_000)
+    expect(await f.reply(message.id, body)).toMatchObject({ ok: true })
+    expect(f.db.getQuestion(message.id)).toMatchObject({ status: 'answered', answer_body: body })
   })
 
   it('leaves an oversized correlated notice unread with the question still pending', async () => {
@@ -491,7 +494,12 @@ describe('limited questions preserve ownership and atomic answer delivery', () =
 
   it('recovers a question committed before notification failure without creating another question', async () => {
     const f = setup()
+    let committedAtFault: { question: string; receipt: unknown } | undefined
     vi.spyOn(f.runtime, 'notifyMessageArrived').mockImplementation(() => {
+      const question = f.questions()[0]
+      if (typeof question?.message_id === 'string') {
+        committedAtFault = { question: question.message_id, receipt: f.receipts('ask-1') }
+      }
       throw new Error('Notification lost after question commit')
     })
     const questionId = await ask(f.worker)
@@ -514,6 +522,10 @@ describe('limited questions preserve ownership and atomic answer delivery', () =
     })
     expect(f.questions()).toEqual([{ message_id: questionId }])
     expect(f.receipts('ask-1')).toEqual([{ state: 'completed', receipt: expect.any(String) }])
+    expect(committedAtFault).toEqual({
+      question: questionId,
+      receipt: [{ state: 'completed', receipt: expect.any(String) }]
+    })
     expect(f.db.getMessageById(questionId)).toMatchObject({ read: 0, delivered_at: null })
   })
 })

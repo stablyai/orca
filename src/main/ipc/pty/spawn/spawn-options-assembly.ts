@@ -175,6 +175,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       spawnOptions.workerLifecycle = await captureWorkerLifecycleLaunch({
         command,
         shell,
+        shellOverride: effectiveShellOverride,
         env,
         envToDelete: input.envToDelete,
         cwd: input.cwd,

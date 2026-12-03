@@ -94,8 +94,10 @@ final class LifecycleMCPClient {
             guard ["notifications/initialized", "notifications/cancelled"].contains(method) else {
                 throw ProtocolFailure.invalid
             }
-            // Cancellation revokes this connection; durable receipt remains host-owned.
-            if method == "notifications/cancelled" { throw ProtocolFailure.closed }
+            // Only the still-pending call can revoke this connection; receipts remain host-owned.
+            if method == "notifications/cancelled", Wire.cancels(request["params"], pendingID: pending?.id) {
+                throw ProtocolFailure.closed
+            }
             return
         }
         if id is String { _ = try Wire.identifier(id) }
@@ -155,37 +157,37 @@ final class LifecycleMCPClient {
     private static let tools: [[String: Any]] = [
         ["name": "worker_done", "description": "Report this worker's final outcome. Inspect the returned lifecycle receipt; a rejected report is not success.",
          "inputSchema": ["type": "object", "properties": [
-            "requestId": ["type": "string", "minLength": 1, "maxLength": 128],
+            "requestId": Wire.identifierSchema,
             "outcome": ["type": "string", "enum": ["succeeded", "failed"]],
             "body": ["type": "string", "minLength": 1, "maxLength": Wire.bodyLimit]],
             "required": ["requestId", "outcome", "body"], "additionalProperties": false],
          "annotations": ["readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false]],
         ["name": "receipt", "description": "Read the saved receipt for this worker's own request. Pending or absent is not lifecycle success.",
          "inputSchema": ["type": "object", "properties": [
-            "requestId": ["type": "string", "minLength": 1, "maxLength": 128]],
+            "requestId": Wire.identifierSchema],
             "required": ["requestId"], "additionalProperties": false],
          "annotations": ["readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false]],
         ["name": "heartbeat", "description": "Record this worker's heartbeat. It does not complete work or extend authority; inspect the host result before issuing another request.",
          "inputSchema": ["type": "object", "properties": [
-            "requestId": ["type": "string", "minLength": 1, "maxLength": 128]],
+            "requestId": Wire.identifierSchema],
             "required": ["requestId"], "additionalProperties": false],
          "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false]],
         ["name": "check", "description": "Consume and acknowledge this dispatch's mailbox. Optionally wait up to 60 seconds; an empty or timed-out result is not completion.",
          "inputSchema": ["type": "object", "properties": [
-            "requestId": ["type": "string", "minLength": 1, "maxLength": 128],
+            "requestId": Wire.identifierSchema,
             "waitMs": ["type": "integer", "minimum": 0, "maximum": Wire.waitLimit]],
             "required": ["requestId"], "additionalProperties": false],
          "annotations": ["readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false]],
         ["name": "ask", "description": "Save a question for this dispatch's owning coordinator and return its questionId without waiting. The question must be nonblank and at most 32768 UTF-8 bytes.",
          "inputSchema": ["type": "object", "properties": [
-            "requestId": ["type": "string", "minLength": 1, "maxLength": 128],
+            "requestId": Wire.identifierSchema,
             "question": ["type": "string", "minLength": 1, "maxLength": Wire.bodyLimit]],
             "required": ["requestId", "question"], "additionalProperties": false],
          "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false]],
         ["name": "ask_resume", "description": "Consume the answer to this dispatch's saved question. Optionally wait up to 60 seconds; timeout does not cancel the question.",
          "inputSchema": ["type": "object", "properties": [
-            "requestId": ["type": "string", "minLength": 1, "maxLength": 128],
-            "questionId": ["type": "string", "minLength": 1, "maxLength": 128],
+            "requestId": Wire.identifierSchema,
+            "questionId": Wire.identifierSchema,
             "waitMs": ["type": "integer", "minimum": 0, "maximum": Wire.waitLimit]],
             "required": ["requestId", "questionId"], "additionalProperties": false],
          "annotations": ["readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false]],

@@ -101,6 +101,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'stable_pane_required',
   'consumer_fenced',
   'response_too_large',
+  'rate_limited',
   'task_not_found',
   'task_not_startable',
   'inject_rejected',

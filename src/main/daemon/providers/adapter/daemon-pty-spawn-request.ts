@@ -1,5 +1,8 @@
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { bindDaemonWorkerLifecycle } from './daemon-worker-lifecycle-binding'
+import {
+  bindDaemonWorkerLifecycle,
+  retireExhaustedWorkerLifecycleDaemon
+} from './daemon-worker-lifecycle-binding'
 import type { ColdRestorePayload } from '../../history/restoration/cold-restore-payload-cache'
 import type { DaemonAuditObservation } from '../../observability/daemon-audit-classifier'
 import {
@@ -134,6 +137,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     const lifecycle = launch
       ? bindDaemonWorkerLifecycle(this.client, context.sessionId, launch, context.opts.signal)
       : undefined
+    const lifecycleDaemon = lifecycle ? this.client.getDaemonIdentity() : null
     const requestCreateOrAttach = (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
@@ -234,9 +238,10 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       return requestCreateOrAttach(undefined, transferId)
     }
     const requestedCwd = context.opts.cwd ?? resolveSafePtyDefaultCwd()
-    const result = await deliverSeedAndCreate().catch((error: unknown) => {
+    const result = await deliverSeedAndCreate().catch(async (error: unknown) => {
       if (lifecycle) {
         lifecycle.close()
+        await retireExhaustedWorkerLifecycleDaemon(this.client, lifecycleDaemon, error)
         throw error
       }
       const recovered = context.restoreInfo

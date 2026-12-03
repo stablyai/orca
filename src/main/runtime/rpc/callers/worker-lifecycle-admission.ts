@@ -14,12 +14,14 @@ export function createWorkerLifecycleAdmission({
   request,
   fingerprint,
   requireExisting,
+  receiptAttempted,
   assertActive,
   validateResponse
 }: {
   request: RpcRequest
   fingerprint: string
-  requireExisting: boolean
+  requireExisting: boolean | (() => boolean)
+  receiptAttempted?: () => void
   assertActive: () => void
   validateResponse?: (response: unknown) => void
 }): WorkerLifecycleAdmission {
@@ -34,7 +36,10 @@ export function createWorkerLifecycleAdmission({
   let admitted = false
   return Object.freeze({
     fingerprint,
-    requireExisting,
+    get requireExisting() {
+      return typeof requireExisting === 'function' ? requireExisting() : requireExisting
+    },
+    receiptAttempted,
     assertActive,
     validateResponse,
     admit(candidate: unknown) {

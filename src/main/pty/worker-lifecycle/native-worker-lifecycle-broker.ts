@@ -15,6 +15,7 @@ import { mkdtemp, lstat, rmdir } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { encodeNdjson } from '../../../shared/json-stream/main-process-ndjson-framer'
 import { observeWorkerLifecycleNativeOutput } from './worker-lifecycle-native-output'
+import { createWorkerLifecycleBrokerShutdown } from './worker-lifecycle-broker-shutdown'
 
 const FRAME_LIMIT = 64 * 1024
 const TOTAL_LIMIT = 16 * 1024 * 1024
@@ -66,6 +67,7 @@ export async function startWorkerLifecycleBroker(options: {
     throw error
   }
   const abort = new AbortController()
+  const shutdownChild = createWorkerLifecycleBrokerShutdown(child)
   let closed = false
   let active = false
   let registered = false
@@ -97,14 +99,9 @@ export async function startWorkerLifecycleBroker(options: {
   const cleanup = async () => {
     // The native binder removes its own socket. Crashed, unproven names are never swept.
     const current = await lstat(directory).catch(() => null)
-    if (
-      !current ||
-      current.dev !== directoryIdentity.dev ||
-      current.ino !== directoryIdentity.ino
-    ) {
-      return
+    if (current?.dev === directoryIdentity.dev && current.ino === directoryIdentity.ino) {
+      await rmdir(directory).catch(() => {})
     }
-    await rmdir(directory).catch(() => {})
   }
   function close() {
     if (closed) {
@@ -122,8 +119,7 @@ export async function startWorkerLifecycleBroker(options: {
       command.reject(failure())
       command = undefined
     }
-    // EOF makes the fixed native broker close its sockets and inherited master descriptor.
-    child.stdin?.end()
+    shutdownChild()
     try {
       options.onClosed()
     } catch {

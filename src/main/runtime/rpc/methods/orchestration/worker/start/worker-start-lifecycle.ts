@@ -18,15 +18,19 @@ export function createWorkerStartLifecycle(
       pending.close()
       return failWorkerStartWithReceipt(input)
     },
-    activate(terminalHandle: string) {
-      return pending.activate(runtime, () => ({
-        runId,
-        taskId: started.task.id,
-        dispatchId: started.dispatch.id,
-        terminalHandle,
-        ...requireWorkerAuthority(runtime, terminalHandle),
-        runtimeEpoch: runtime.getRuntimeId()
-      }))
+    activate(terminalHandle: string, deadlineAt: number) {
+      return pending.activate(
+        runtime,
+        () => ({
+          runId,
+          taskId: started.task.id,
+          dispatchId: started.dispatch.id,
+          terminalHandle,
+          ...requireWorkerAuthority(runtime, terminalHandle),
+          runtimeEpoch: runtime.getRuntimeId()
+        }),
+        deadlineAt
+      )
     }
   }
 }

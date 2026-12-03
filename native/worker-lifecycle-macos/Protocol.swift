@@ -27,6 +27,22 @@ enum Wire {
     static let waitLimit = 60_000
     static let resultLimit = frameLimit - 1024
     static let totalLimit = 16 * 1_024 * 1_024
+    static let identifierSchema: [String: Any] = [
+        "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[!-~]+(?![\\s\\S])",
+    ]
+
+    static func cancels(_ value: Any?, pendingID: Any?) -> Bool {
+        guard let params = value as? [String: Any], let pendingID else { return false }
+        do {
+            try keys(params, ["requestId"], optional: ["reason", "_meta"])
+            if let reason = params["reason"], !(reason is String) { return false }
+            if let metadata = params["_meta"], !(metadata is [String: Any]) { return false }
+            if let pending = pendingID as? String {
+                return try identifier(params["requestId"]) == pending
+            }
+            return try integer(params["requestId"]) == integer(pendingID)
+        } catch { return false }
+    }
 
     static func decode(_ data: Data) throws -> [String: Any] {
         guard !data.isEmpty, data.count <= frameLimit else { throw ProtocolFailure.invalid }
@@ -253,6 +269,7 @@ struct LifecycleCall {
 
 final class Lines {
     private var buffer = Data()
+    private var unfinishedBytes = 0
 
     var hasBytes: Bool { !buffer.isEmpty }
     var hasLine: Bool { buffer.contains(10) }
@@ -270,8 +287,11 @@ final class Lines {
 
     func append(_ bytes: Data) throws {
         receivedBytes += bytes.count
-        guard receivedBytes <= Wire.totalLimit, buffer.count + bytes.count <= Wire.frameLimit else {
-            throw ProtocolFailure.invalid
+        guard receivedBytes <= Wire.totalLimit else { throw ProtocolFailure.invalid }
+        for byte in bytes {
+            unfinishedBytes += 1
+            guard unfinishedBytes <= Wire.frameLimit else { throw ProtocolFailure.invalid }
+            if byte == 10 { unfinishedBytes = 0 }
         }
         buffer.append(bytes)
     }

@@ -1,3 +1,4 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { WorkerLifecycleNativeRequest } from '../../../pty/worker-lifecycle/native-worker-lifecycle-broker'
@@ -216,7 +217,11 @@ describe('active worker reads across receipt pruning and formal stop', () => {
       const identities = (rows: typeof receiptsAfterStop) =>
         rows.map(({ caller_fingerprint, state }) => ({ caller_fingerprint, state }))
       expect(identities(receiptsAfterStop)).toEqual(identities(completedAtStop))
+      await yieldToEventLoop()
       expect(f.db.getMessageById(late.id)).toMatchObject({ read: 0, delivered_at: null })
+      if (request.operation === 'check') {
+        expect(f.db.getMessageById(late.id)?.to_handle).toBe(`run:${f.binding.runId}`)
+      }
       expect(f.db.getTask(f.binding.taskId)?.status).toBe('blocked')
       expect(
         await f.send({

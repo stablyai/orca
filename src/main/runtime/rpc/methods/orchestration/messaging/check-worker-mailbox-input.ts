@@ -23,6 +23,7 @@ export type WorkerMailboxCheckInput = {
   signal: AbortSignal | undefined
   reconciliation: CheckMailReconciliation
   revalidateCaller?: () => void
+  workerLifecycle?: boolean
   reader: OrchestrationSessionCaller | undefined
   activeDispatch: ActiveDispatch | undefined
   remoteAttachment: RemoteAttachment | undefined
