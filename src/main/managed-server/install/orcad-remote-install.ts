@@ -209,7 +209,7 @@ export async function installOrcadBundle(
         version: fullVersion,
         standalone: isStandaloneSlot,
         skipExecutableChmod: options.skipExecutableChmod,
-        pinnedNode: localNodeDigest !== undefined,
+        pinnedNodeSha256: localNodeDigest,
         signal
       })
       return 'uploaded'

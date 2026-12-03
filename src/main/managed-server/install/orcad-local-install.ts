@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { open, readFile, rm, type FileHandle } from 'node:fs/promises'
+import { open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
@@ -176,10 +176,10 @@ export async function publishLocalOrcadInstall(options: {
   version: string
   standalone: boolean
   skipExecutableChmod?: boolean
-  pinnedNode: boolean
+  pinnedNodeSha256?: string
   signal?: AbortSignal
 }): Promise<void> {
-  const { conn, host, source, slot, target, model, version, standalone, pinnedNode, signal } =
+  const { conn, host, source, slot, target, model, version, standalone, pinnedNodeSha256, signal } =
     options
   await clearLocalInstallMarker(conn, host, source, slot, model.installCompleteFilename, signal)
   // Keep private copies beside the slot so replacing a stale slot cannot redirect their writes.
@@ -203,6 +203,16 @@ export async function publishLocalOrcadInstall(options: {
     await writeRemoteInstallFile(conn, host, join(stage, model.versionFilename), version, {
       signal
     })
+    if (pinnedNodeSha256 !== undefined) {
+      await writeFile(join(stage, ORCAD_NODE_RUNTIME_MARKER_FILENAME), `${pinnedNodeSha256}\n`, {
+        flag: 'wx',
+        signal
+      }).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'EEXIST') {
+          throw error
+        }
+      })
+    }
     await verifyLocalInstallArtifacts(conn, host, stage, model, signal)
     const runtimeMarker = quotePosixShell(ORCAD_NODE_RUNTIME_MARKER_FILENAME)
     await execCommand(
@@ -210,7 +220,9 @@ export async function publishLocalOrcadInstall(options: {
       [
         `stage=${quotePosixShell(stage)}; slot=${quotePosixShell(slot)};`,
         `[ ! -e "$stage"/${RELAY_INSTALL_LOCK_NAME} ] && [ ! -L "$stage"/${RELAY_INSTALL_LOCK_NAME} ] || exit 1;`,
-        ...(pinnedNode ? [`rm -f -- "$stage"/${runtimeMarker} || exit 1;`] : []),
+        ...(pinnedNodeSha256 !== undefined
+          ? [`rm -f -- "$stage"/${runtimeMarker} || exit 1;`]
+          : []),
         'for entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do',
         '  [ -e "$entry" ] || [ -L "$entry" ] || continue;',
         '  name=${entry##*/}; case "$name" in .local-upload-*) exit 1;; esac;',

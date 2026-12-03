@@ -591,7 +591,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
     }
   )
 
-  it.skipIf(process.platform !== 'linux').each(['bundled', 'default'])(
+  it.skipIf(process.platform !== 'linux').each(['bundled', 'marker-free default'])(
     'pins the %s runtime before the copy can stall and GC can run',
     async (pin) => {
       const { root, source, slot, options } = await stagedSources(false)
@@ -605,7 +605,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       await (pin === 'bundled'
         ? writeFile(bundled, body, { mode: 0o755 })
         : seedRecordedRuntime(installed, options.conn))
-      await writeFile(join(source, '.runtime-node'), `${digest}\n`)
+      await writeFile(join(source, pin === 'bundled' ? '.runtime-node' : '.version'), `${digest}\n`)
       await mkdir(slot, { recursive: true })
       await writeFile(join(slot, '.install-complete'), '')
       const resumeRead = blockFirstFileRead()
