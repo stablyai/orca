@@ -29,6 +29,7 @@ export class TerminalUpdateAdmission {
   private closedUntilMs = 0
   private fenceId: string | undefined
   private heldUntilExit = false
+  private closeLeases = 0
   private spawnsInFlight = 0
   private settledWaiters: (() => void)[] = []
 
@@ -56,12 +57,27 @@ export class TerminalUpdateAdmission {
   }
 
   isClosed(): boolean {
-    if (this.heldUntilExit || this.closedUntilMs > this.now()) {
+    if (this.heldUntilExit || this.closeLeases > 0 || this.closedUntilMs > this.now()) {
       return true
     }
     // Once admission reopens, a clock adjustment cannot make its old census valid again.
     this.fenceId = undefined
     return false
+  }
+
+  /**
+   * Closes admission until the returned release runs. Independent of the timed gate, so a census
+   * reopening or expiring its own close cannot reopen an install that is still deciding.
+   */
+  acquireCloseLease(): () => void {
+    this.closeLeases += 1
+    let released = false
+    return () => {
+      if (!released) {
+        released = true
+        this.closeLeases -= 1
+      }
+    }
   }
 
   /** The server has begun to stop: nothing it starts now can outlive it, whatever a census asks. */

@@ -1,6 +1,6 @@
 import { startOrcad } from '../host-runtime/orcad-entry'
 import process from 'node:process'
-import { resolveOrcadInstallRoot } from '../host-runtime/orcad-app-paths'
+import { resolveOrcadInstallRoot, resolveUserDataPath } from '../host-runtime/orcad-app-paths'
 import { ORCAD_USAGE, parseArgs } from './orcad-command-arguments'
 import {
   installOrcadShutdownSignals,
@@ -15,6 +15,9 @@ import {
   takeOrcadSupervisorChannel
 } from '../host-lifecycle/orcad-supervisor-channel'
 import { bindOrcadIdleShutdown } from '../host-lifecycle/idle-exit/orcad-managed-idle-exit-host'
+import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { configureOrcadRemoteUpdaterForLaunch } from '../updates/orcad-remote-updater-eligibility'
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const options = parseArgs(argv)
@@ -32,7 +35,26 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     console.error(`orcad: ${error instanceof Error ? error.message : String(error)}`)
     process.exit(1)
   })
+  const installRoot = resolveOrcadInstallRoot()
   let shutdownTrigger: OrcadShutdownTrigger | null = null
+  // Before RPC starts, so the first status read already carries a failed install's notice.
+  await configureOrcadRemoteUpdaterForLaunch(
+    {
+      platform: process.platform,
+      arch: process.arch,
+      // Only a supervisor that holds this channel performs cutovers.
+      supervisorOwned: supervisor.owned,
+      managed: Boolean(process.env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]),
+      appImage: Boolean(process.env[ORCA_SERVE_APPIMAGE_ENV])
+    },
+    {
+      userDataPath: resolveUserDataPath(),
+      installRoot,
+      getShutdownTrigger: () => shutdownTrigger
+    }
+  ).catch((error: unknown) => {
+    console.warn('[orcad] Automatic updates are unavailable for this launch', error)
+  })
   // Fire-and-forget startup work can reject before its first await completes.
   installOrcadProcessErrorGuards(() => shutdownTrigger)
   const startup = startOrcad(options)
@@ -59,7 +81,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
           : undefined
       ),
     {
-      installRoot: resolveOrcadInstallRoot(),
+      installRoot,
       managedStop: handle.managedStop
     }
   )
