@@ -83,6 +83,7 @@ describe.skipIf(process.platform !== 'win32')('bounded stdin reader (.cjs)', () 
     expect((await import('node:fs')).readFileSync(out, 'utf-8')).toBe('{"a":1}')
   })
 
+  // Exercises the reader's real idle timeout in a spawned child process.
   it('exits without a payload when stdin is abandoned mid-read', async () => {
     setup()
     const out = join(dir, 'payload.tmp')
