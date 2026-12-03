@@ -87,64 +87,67 @@ async function worktreePath(page: Page, worktreeId: string): Promise<string> {
 
 // The editor-only workspace's file also opens read-only, then again for editing: a relaunch
 // restores it editable, as the reopen left it.
-test('a relaunch seeds only a workspace that was never opened', async ({
-  testRepoPath
-}, testInfo) => {
-  const session = createRestartSession(testInfo)
-  const refusals: string[] = []
-  const watch = (page: Page) =>
-    page.on('console', (message) => {
-      if (/\[layout-owner\].*(refused|failed)/.test(message.text())) {
-        refusals.push(message.text())
+// TEMP(x20 proof): remove before merge.
+for (const round of Array.from({ length: 20 }, (_, i) => i + 1)) {
+  test(`a relaunch seeds only a workspace that was never opened (round ${round})`, async ({
+    testRepoPath
+  }, testInfo) => {
+    const session = createRestartSession(testInfo)
+    const refusals: string[] = []
+    const watch = (page: Page) =>
+      page.on('console', (message) => {
+        if (/\[layout-owner\].*(refused|failed)/.test(message.text())) {
+          refusals.push(message.text())
+        }
+      })
+    let app: Awaited<ReturnType<typeof session.launch>>['app'] | undefined
+    try {
+      const first = await session.launch()
+      app = first.app
+      watch(first.page)
+      await waitForSessionReady(first.page)
+      await attachRepoAndOpenTerminal(first.page, testRepoPath)
+      const stamp = Date.now()
+      const emptied = await createWorktree(first.page, `relaunch-emptied-${stamp}`)
+      const editorOnly = await createWorktree(first.page, `relaunch-editor-${stamp}`)
+      const neverOpened = await createWorktree(first.page, `relaunch-never-${stamp}`)
+
+      await switchToWorktree(first.page, emptied)
+      await waitForTabs(first.page, emptied, { terminals: 1, editors: 0 })
+      await closeTerminals(first.page, emptied)
+      await waitForTabs(first.page, emptied, { terminals: 0, editors: 0 })
+
+      await switchToWorktree(first.page, editorOnly)
+      await waitForTabs(first.page, editorOnly, { terminals: 1, editors: 0 })
+      const notes = path.join(await worktreePath(first.page, editorOnly), 'relaunch-notes.txt')
+      writeFileSync(notes, 'notes\n')
+      await openEditor(first.page, editorOnly, notes, true)
+      await expect.poll(() => isReadOnly(first.page, notes)).toBe(true)
+      await openEditor(first.page, editorOnly, notes)
+      await expect.poll(() => isReadOnly(first.page, notes)).toBe(null)
+      await closeTerminals(first.page, editorOnly)
+      await waitForTabs(first.page, editorOnly, { terminals: 0, editors: 1 })
+      // Long enough for the window's debounced save and main's commands to land.
+      await first.page.waitForTimeout(2_000)
+      await session.close(app)
+      app = undefined
+
+      const second = await session.launch()
+      app = second.app
+      watch(second.page)
+      await waitForSessionReady(second.page)
+      for (const worktreeId of [emptied, editorOnly, neverOpened]) {
+        await switchToWorktree(second.page, worktreeId)
+        // A first terminal is created shortly after a workspace is shown, or not at all.
+        await second.page.waitForTimeout(3_000)
       }
-    })
-  let app: Awaited<ReturnType<typeof session.launch>>['app'] | undefined
-  try {
-    const first = await session.launch()
-    app = first.app
-    watch(first.page)
-    await waitForSessionReady(first.page)
-    await attachRepoAndOpenTerminal(first.page, testRepoPath)
-    const stamp = Date.now()
-    const emptied = await createWorktree(first.page, `relaunch-emptied-${stamp}`)
-    const editorOnly = await createWorktree(first.page, `relaunch-editor-${stamp}`)
-    const neverOpened = await createWorktree(first.page, `relaunch-never-${stamp}`)
-
-    await switchToWorktree(first.page, emptied)
-    await waitForTabs(first.page, emptied, { terminals: 1, editors: 0 })
-    await closeTerminals(first.page, emptied)
-    await waitForTabs(first.page, emptied, { terminals: 0, editors: 0 })
-
-    await switchToWorktree(first.page, editorOnly)
-    await waitForTabs(first.page, editorOnly, { terminals: 1, editors: 0 })
-    const notes = path.join(await worktreePath(first.page, editorOnly), 'relaunch-notes.txt')
-    writeFileSync(notes, 'notes\n')
-    await openEditor(first.page, editorOnly, notes, true)
-    await expect.poll(() => isReadOnly(first.page, notes)).toBe(true)
-    await openEditor(first.page, editorOnly, notes)
-    await expect.poll(() => isReadOnly(first.page, notes)).toBe(null)
-    await closeTerminals(first.page, editorOnly)
-    await waitForTabs(first.page, editorOnly, { terminals: 0, editors: 1 })
-    // Long enough for the window's debounced save and main's commands to land.
-    await first.page.waitForTimeout(2_000)
-    await session.close(app)
-    app = undefined
-
-    const second = await session.launch()
-    app = second.app
-    watch(second.page)
-    await waitForSessionReady(second.page)
-    for (const worktreeId of [emptied, editorOnly, neverOpened]) {
-      await switchToWorktree(second.page, worktreeId)
-      // A first terminal is created shortly after a workspace is shown, or not at all.
-      await second.page.waitForTimeout(3_000)
+      await waitForTabs(second.page, neverOpened, { terminals: 1, editors: 0 })
+      expect(await workspaceTabs(second.page, emptied)).toEqual({ terminals: 0, editors: 0 })
+      expect(await workspaceTabs(second.page, editorOnly)).toEqual({ terminals: 0, editors: 1 })
+      expect(await isReadOnly(second.page, notes)).toBe(null)
+      expect(refusals).toEqual([])
+    } finally {
+      await session.dispose(app)
     }
-    await waitForTabs(second.page, neverOpened, { terminals: 1, editors: 0 })
-    expect(await workspaceTabs(second.page, emptied)).toEqual({ terminals: 0, editors: 0 })
-    expect(await workspaceTabs(second.page, editorOnly)).toEqual({ terminals: 0, editors: 1 })
-    expect(await isReadOnly(second.page, notes)).toBe(null)
-    expect(refusals).toEqual([])
-  } finally {
-    await session.dispose(app)
-  }
-})
+  })
+}
