@@ -85,8 +85,11 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
       ...(params.cursor ? { cursor: params.cursor } : {}),
       snapshotCatchUp: clientSupportsSnapshotCatchUp(ctx),
       ...(capabilities?.promptSuggestions === 1 ? { showsPromptSuggestions: true } : {}),
-      // This desktop's own windows only; phones, remote desktops and the CLI are left as before.
-      ...(ctx.caller?.kind === 'desktop' ? { receivesProviderReceipts: true } : {}),
+      // This desktop's own windows that show a transcript; phones, remote desktops and the CLI
+      // are left as before.
+      ...(ctx.caller?.kind === 'desktop' && capabilities?.providerReceipts === 1
+        ? { receivesProviderReceipts: true }
+        : {}),
       ...(appends ? { holdsTextBase: appends.holdsBase } : {}),
       ...(viewer
         ? {

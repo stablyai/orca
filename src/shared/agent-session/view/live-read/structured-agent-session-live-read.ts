@@ -74,7 +74,10 @@ export function startStructuredAgentSessionLiveRead(args: {
   let openGeneration = 0
   let unsubscribe = (): void => {}
   const frame = createStructuredAgentSessionFrameState()
-  const asks = createStructuredAgentSessionSubscribeAsks(args)
+  const asks = createStructuredAgentSessionSubscribeAsks({
+    ...args,
+    providerReceipts: args.onProviderReceived !== undefined
+  })
   const coalescer = coalescing.createStructuredAgentSessionEventCoalescer((event) => {
     if (!frame.shouldStopCoalescedEvent()) {
       args.applyEvent(event)

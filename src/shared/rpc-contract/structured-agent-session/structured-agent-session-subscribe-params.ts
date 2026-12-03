@@ -9,6 +9,8 @@ const SubscribeCapabilities = lazyZodSchema(() =>
     toolOutputAppend: z.literal(1).optional(),
     // This reader shows suggestions on screen; the host pauses generating them while none does.
     promptSuggestions: z.literal(1).optional(),
+    // This reader shows which sends the provider has; only this desktop's own windows get them.
+    providerReceipts: z.literal(1).optional(),
     // This reader takes live text only while it says it is shown: now, then via `agentSession.liveTextShown`.
     liveTextViewer: z
       .object({

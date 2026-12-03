@@ -81,7 +81,8 @@ export function createReadOwnerTransport(
       getCursor: () => getSnapshot().state.cursor,
       ...commandCredit.forRun(),
       onHistoryReadInvalidated: invalidateOlderPages,
-      ...(target.kind === 'local'
+      // Only a transcript shows "Sending…"; a reader that never draws one asks for no receipts.
+      ...(target.kind === 'local' && effects.showsReplyText === true
         ? {
             onProviderReceived: (id: string) =>
               noteStructuredAgentSessionProviderReceived(sessionId, id)

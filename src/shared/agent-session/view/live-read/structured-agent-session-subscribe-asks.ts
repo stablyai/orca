@@ -11,6 +11,8 @@ export type StructuredAgentSessionSubscribeCapabilities =
     promptSuggestions?: 1
     /** This reader takes live text only while it says it is shown; this is whether it is now. */
     liveTextViewer?: { id: string; shown: boolean; seq: number }
+    /** This reader shows which sends the provider has, so the host tells it when one arrives. */
+    providerReceipts?: 1
   }
 
 type StructuredAgentSessionSubscribeAsk = {
@@ -26,6 +28,7 @@ export function createStructuredAgentSessionSubscribeAsks(asks: {
   promptSuggestions?: Promise<boolean> | boolean
   /** A reader that tells the host when it is shown gets live text only then; without one, saves. */
   liveTextViewer?: StructuredAgentSessionLiveTextViewer
+  providerReceipts?: boolean
 }) {
   const viewer = createLiveTextViewerReport(asks.liveTextViewer)
   // A refused append means the two sides disagree; later streams take whole items so it cannot loop.
@@ -38,11 +41,13 @@ export function createStructuredAgentSessionSubscribeAsks(asks: {
     promptSuggestions: boolean,
     liveTextViewer: boolean
   ): StructuredAgentSessionSubscribeAsk => {
+    const providerReceipts = !paramRefused && asks.providerReceipts === true
     const opened = viewer.opening(liveTextViewer)
     const capabilities: StructuredAgentSessionSubscribeCapabilities = {
       ...textAppend,
       ...(promptSuggestions ? { promptSuggestions: 1 } : {}),
-      ...(opened ? { liveTextViewer: { id: viewer.id, ...opened } } : {})
+      ...(opened ? { liveTextViewer: { id: viewer.id, ...opened } } : {}),
+      ...(providerReceipts ? { providerReceipts: 1 } : {})
     }
     sent = Object.keys(capabilities).length > 0
     return { textAppend, ...(sent ? { capabilities } : {}) }
