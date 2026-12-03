@@ -1,6 +1,12 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { WorkerDispatchRow } from '../../db/orchestration-records'
-import { observeWorker, type WorkerGone } from '../turn-stops/worker-presence-report'
+import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
+import { isPotentiallyLiveRemoteAttachment } from '../../db/federation/remote-attachment-liveness'
+import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import {
+  observeWorker,
+  reconsiderWorkerRest,
+  type WorkerGone
+} from '../turn-stops/worker-presence-report'
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
@@ -26,8 +32,8 @@ export type TerminalWorkerExit = {
   gone: Omit<WorkerGone, 'from'>
 }
 
-/** A terminal worker ended or was lost: its Dispatch fails, and the coordinator hears so in the same
- *  transaction. Returns whether the surface had an active Dispatch. */
+/** A terminal worker ended or was lost: its Dispatch fails and it owes the coordinator a report.
+ *  Returns whether the surface had an active Dispatch. */
 export function observeTerminalWorkerExit(
   db: OrchestrationDb,
   runtimeId: string,
@@ -39,35 +45,96 @@ export function observeTerminalWorkerExit(
   if (!dispatch) {
     return false
   }
-  // Only this runtime's in-flight stop claims the outcome; durable stopping rows from a crashed runtime cannot absorb later failures.
-  const state = db.getWorkerDispatch?.(dispatch.id)
-  if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
-    if (exit.processExited) {
-      db.settleWorkerStop(dispatch.id)
-    }
-    return true
-  }
-  // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
-  if (isWorkerStopRequested(state?.state)) {
-    db.failDispatch(dispatch.id, exit.error, exit.options)
-    return true
-  }
-  observeWorker(
+  observeWorkerEnd(
     db,
-    { kind: 'local', dispatch },
-    {
-      presence: 'gone',
-      fence: exit.processIncarnation ?? exit.handle,
-      legacyStopKey: 'gone',
-      gone: { from: exit.handle, ...exit.gone },
-      settle: () => {
-        const settled = db.failDispatch(dispatch.id, exit.error, exit.options)?.status
-        return settled === 'failed' || settled === 'circuit_broken' ? settled : undefined
-      }
-    },
+    runtimeId,
+    dispatch,
+    { ...exit, fence: exit.processIncarnation ?? exit.handle, from: exit.handle },
     deps
   )
   return true
+}
+
+export type WorkerEnd = Pick<TerminalWorkerExit, 'error' | 'options' | 'processExited' | 'gone'> & {
+  /** The process or provider that ended. */
+  fence: string
+  from: string
+}
+
+/** A worker that ended without its coordinator asking: its Dispatch fails and it owes the coordinator
+ *  a report. A stop the coordinator asked for settles quietly. */
+export function observeWorkerEnd(
+  db: OrchestrationDb,
+  runtimeId: string,
+  dispatch: DispatchContextRow,
+  end: WorkerEnd,
+  deps: WorkerTurnStopReportDeps
+): void {
+  // Only this runtime's in-flight stop claims the outcome; durable stopping rows from a crashed runtime cannot absorb later failures.
+  const state = db.getWorkerDispatch?.(dispatch.id)
+  if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
+    if (end.processExited) {
+      db.settleWorkerStop(dispatch.id)
+    }
+    deps.usageLimitStall?.release(dispatch.id)
+    return
+  }
+  // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
+  if (isWorkerStopRequested(state?.state)) {
+    db.failDispatch(dispatch.id, end.error, end.options)
+    deps.usageLimitStall?.release(dispatch.id)
+    return
+  }
+  let sent = false
+  try {
+    sent = observeWorker(
+      db,
+      { kind: 'local', dispatch },
+      {
+        presence: 'gone',
+        fence: end.fence,
+        legacyStopKey: 'gone',
+        gone: { from: end.from, ...end.gone },
+        settle: () => {
+          const settled = db.failDispatch(dispatch.id, end.error, end.options)?.status
+          return settled === 'failed' || settled === 'circuit_broken' ? settled : undefined
+        }
+      },
+      deps
+    )
+    deps.usageLimitStall?.release(dispatch.id)
+  } finally {
+    if (!sent) {
+      armPendingGoneReportRetry(db, dispatch.id, deps)
+    }
+  }
+}
+
+export function armPendingGoneReportRetry(
+  db: OrchestrationDb,
+  dispatchId: string,
+  deps: WorkerTurnStopReportDeps
+): void {
+  const hasPendingReport = () => {
+    if (deps.getDb() !== db) {
+      return false
+    }
+    const presence = readWorkerPresence(db, dispatchId)
+    if (presence?.presence !== 'gone' || presence.report === null) {
+      return false
+    }
+    return (
+      db.getDispatchContextById(dispatchId) !== undefined ||
+      isPotentiallyLiveRemoteAttachment(db.getRemoteDispatchAttachment(dispatchId))
+    )
+  }
+  if (deps.retryGoneReport && hasPendingReport()) {
+    deps.retryGoneReport(
+      dispatchId,
+      async () =>
+        hasPendingReport() && !reconsiderWorkerRest(db, dispatchId, deps) && hasPendingReport()
+    )
+  }
 }
 
 /** A paired server's worker has no local Dispatch; any exit it did not report reaches the Run home through the stop relay. */
@@ -89,15 +156,22 @@ export function observeRemoteWorkerExit(
   ) {
     return
   }
-  observeWorker(
-    db,
-    { kind: 'remote', attachment },
-    {
-      presence: 'gone',
-      fence: exit.processIncarnation ?? exit.handle,
-      legacyStopKey: 'gone',
-      gone: { from: exit.handle, ...exit.gone }
-    },
-    deps
-  )
+  let sent = false
+  try {
+    sent = observeWorker(
+      db,
+      { kind: 'remote', attachment },
+      {
+        presence: 'gone',
+        fence: exit.processIncarnation ?? exit.handle,
+        legacyStopKey: 'gone',
+        gone: { from: exit.handle, ...exit.gone }
+      },
+      deps
+    )
+  } finally {
+    if (!sent) {
+      armPendingGoneReportRetry(db, attachment.dispatch_id, deps)
+    }
+  }
 }

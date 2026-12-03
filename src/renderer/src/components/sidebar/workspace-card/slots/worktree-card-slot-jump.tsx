@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { formatShortTimeAgo } from '../../../../../../shared/time-format/short-time-ago'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
@@ -38,7 +38,11 @@ export function SlotKindGlyph({
       return <CircleX className="size-2.5 shrink-0 text-destructive" aria-hidden />
     case 'working':
       return monitoring ? (
-        <Activity className="size-2.5 shrink-0 text-agent-working" aria-hidden />
+        <Activity
+          className="size-2.5 shrink-0 text-agent-working-text"
+          strokeWidth={2.4}
+          aria-hidden
+        />
       ) : (
         <AgentWorkingSpinner className={cn(spinnerClassName, 'border-[1.5px]')} />
       )

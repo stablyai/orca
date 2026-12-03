@@ -5,8 +5,6 @@ import {
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
-import '../../../../src/shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
-import '../../../../src/shared/remote-runtime/protocol/protocol-version'
 import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-capabilities'
 import { mobileTuiAgentLabel } from '../../agents/mobile-tui-agents'
 

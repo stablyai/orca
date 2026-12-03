@@ -21,6 +21,8 @@ export type OrchestrationEnvironmentCallOptions = {
   prepareGuard?: RuntimeRequestGuard
   contractVerified?: boolean
   expectedEnvironmentPairingRevision?: number
+  /** Only send if this host already has a ready connection; never wake an idle or disconnected server. */
+  readyOnly?: boolean
 }
 
 export type OrchestrationEnvironmentSendOptions = {
@@ -28,6 +30,8 @@ export type OrchestrationEnvironmentSendOptions = {
   prepareGuard?: RuntimeRequestGuard
   /** Send only to this host incarnation; any other answers runtime_environment_changed before sending. */
   expectedRuntimeId?: string
+  /** Only send if this host already has a ready connection; never wake an idle or disconnected server. */
+  readyOnly?: boolean
 }
 
 export type OrchestrationEnvironmentTransport = {
@@ -47,6 +51,8 @@ export type OrchestrationEnvironmentTransport = {
   ): Promise<RuntimeRpcResponse<unknown>>
   /** Fires when a server's status turns verified, so backed-off relays retry at once. */
   onEnvironmentVerified?(listener: (environmentId: string) => void): () => void
+  /** Fires when a paired server is removed, so cached verification state is released immediately. */
+  onEnvironmentRemoved?(listener: (environmentId: string) => void): () => void
 }
 
 export function fingerprintOrchestrationPeer(publicKeyB64: string): string {

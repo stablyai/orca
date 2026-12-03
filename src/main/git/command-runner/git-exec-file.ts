@@ -93,10 +93,9 @@ async function gitExecFileAsyncUnlocked(
       const capture = (
         command: ResolvedCommand
       ): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> => {
-        let reportTerminated: () => void = () => {}
-        terminationState.current = new Promise<void>((resolve) => {
-          reportTerminated = resolve
-        })
+        options.observeGitRuntime?.(gitRunsIn(command).toLowerCase())
+        const { promise, resolve: reportTerminated } = Promise.withResolvers<void>()
+        terminationState.current = promise
         options.observeChildTermination?.(terminationState.current, !readOnly)
         const captureOptions = {
           cwd: command.cwd,
@@ -110,6 +109,7 @@ async function gitExecFileAsyncUnlocked(
           terminationBarrier: options.terminationBarrier,
           admissionTier: options.admissionTier,
           spawnOnWorkerThread: options.spawnOnWorkerThread,
+          workerRoute: 'git' as const,
           // Admission already passed; the capture rechecks at the spawn call itself.
           ...(options.canStart ? { canStart: options.canStart } : {}),
           onChildTerminated: reportTerminated,
@@ -279,10 +279,8 @@ async function gitExecFileAsyncBufferInSpan(
     const timeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
     let termination: Promise<void> | null = null
     try {
-      let reportTerminated: () => void = () => {}
-      termination = new Promise<void>((resolve) => {
-        reportTerminated = resolve
-      })
+      const { promise, resolve: reportTerminated } = Promise.withResolvers<void>()
+      termination = promise
       const { stdout } = await execFileCapture(resolved.binary, resolved.args, {
         cwd: resolved.cwd,
         ownedPosixGroup: process.platform !== 'win32' && !resolved.wsl,
@@ -293,6 +291,7 @@ async function gitExecFileAsyncBufferInSpan(
         timeout: timeoutMs,
         env: untranslatedGitOutputEnv(options.env),
         admissionTier: options.admissionTier,
+        workerRoute: 'git',
         onChildTerminated: reportTerminated,
         // A buffered read holds only admission, so a lost worker ends it.
         workerLossEndsLifetime: true,

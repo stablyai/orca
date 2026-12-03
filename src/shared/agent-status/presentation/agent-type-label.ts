@@ -53,3 +53,8 @@ export function formatAgentTypeLabel(
   // Capitalize well-known names nicely; pass through custom names as-is
   return localizeAgentDisplayName(agentType, WELL_KNOWN_LABELS[agentType] ?? agentType, t)
 }
+
+/** The agent named as its product names itself (Claude Code, not Claude), for setup and settings copy. */
+export function formatAgentProductName(agentType: AgentType | null | undefined): string {
+  return agentType === 'claude' ? 'Claude Code' : formatAgentTypeLabel(agentType)
+}

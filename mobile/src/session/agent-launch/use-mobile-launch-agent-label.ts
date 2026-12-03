@@ -1,7 +1,6 @@
 import type { SourceControlLaunchActionId } from '../../../../src/shared/source-control/ai/recipes/source-control-ai-actions'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { mobileTuiAgentLabel } from '../../agents/mobile-tui-agents'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useLocalSearchParams } from 'expo-router'
 import { firstParam } from '../../navigation/route-param-reader'
 import { agentLaunchContextOf, useMobileAgentLaunchQueries } from './mobile-agent-launch-queries'
@@ -10,6 +9,7 @@ import {
   resolveMobileSourceControlLaunchAgent
 } from '../../source-control/review/agent-launch/mobile-source-control-launch-agent'
 import { useMobileRegisteredAgents } from '../native-chat/agent-session/use-mobile-registered-agent'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 // The agent a Fix button would start, by the same resolution the launch uses, so it can say "Fix with Claude".
 export function useMobileLaunchAgentLabel(args: {
@@ -19,8 +19,8 @@ export function useMobileLaunchAgentLabel(args: {
   actionId: SourceControlLaunchActionId | null
   enabled: boolean
 }): string | null {
-  const t = useMobileTranslation()
   const { client, worktreeId, hostCapabilities, actionId, enabled } = args
+  const t = useMobileTranslation()
   const context = agentLaunchContextOf(
     useMobileAgentLaunchQueries({
       hostId: useRouteHostId(),
@@ -38,7 +38,7 @@ export function useMobileLaunchAgentLabel(args: {
     return null
   }
   // An unknown agent keeps the generic label; the launch itself reports the real failure.
-  const agent = resolveMobileSourceControlLaunchAgent(context, actionId, {
+  const agent = resolveMobileSourceControlLaunchAgent(context, actionId, t, {
     hostCapabilities,
     registeredAgents
   })

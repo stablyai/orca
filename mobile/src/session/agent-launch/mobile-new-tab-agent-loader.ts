@@ -1,6 +1,5 @@
 import type { Translate } from '../../i18n/mobile-i18n'
 import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
-import '../../../../src/shared/remote-runtime/protocol/protocol-version'
 import {
   PREFLIGHT_OTHER_RUNTIME_REFUSAL_RUNTIME_CAPABILITY,
   WORKSPACE_ON_OTHER_RUNTIME

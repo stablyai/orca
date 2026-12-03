@@ -1,29 +1,13 @@
 import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
+import type { ProviderRelaySpoolOptions } from './provider-relay-options'
 import { SpoolFile } from './provider-relay-spool-file'
 import { RECORD_OVERHEAD_BYTES, SpoolMemory, type HeldRecord } from './provider-relay-spool-memory'
 import { SpoolReaderSlot } from './provider-relay-spool-reader-slot'
+import { SpoolKeptTail } from './provider-relay-spool-kept-tail'
 import { replayMemoryTail, replaySpoolFileRecords } from './provider-relay-spool-replay'
 
 export const RELAY_SPOOL_MEMORY_CAP_BYTES = 1024 * 1024
 export const RELAY_SPOOL_FILE_CAP_BYTES = 16 * 1024 * 1024
-
-type SpoolOptions = {
-  path: string
-  /** Called with each record while a client is attached, in seq order. */
-  deliver: (record: ProviderRelayRecord) => void
-  /** True asks the owner to stop reading the agent's stdout; the agent is never ended for size. */
-  onPressureChanged: (paused: boolean) => void
-  /** Resolves once the client's stream can take more, so a replay never floods its socket. */
-  drained?: () => Promise<void>
-  /** The detached file could not be read back; its records are gone and the owner ends the agent. */
-  onFileLost?: () => void
-  /** Unacked output reached half the memory cap: a client acking in batches should ack now. */
-  onAckWanted?: (throughSeq: number) => void
-  /** A release left nothing held, which can happen without an ack (a kept span let go at the cap). */
-  onDrained?: () => void
-  memoryCapBytes?: number
-  fileCapBytes?: number
-}
 
 type SpoolMode = 'attached' | 'replaying' | 'detached'
 
@@ -45,18 +29,24 @@ export class ProviderRelaySpool {
   private ackAskedSeq = 0
   /** The highest seq the client said it received; acked may stay below it while lines are kept. */
   private clientAcked = 0
-  /** The client's last ack named a floor to keep (an open streamed item), so lines go to the file too. */
+  /** The client's last ack named a floor to keep (an open streamed item), held in memory first. */
   private keeping = false
-  /** The last seq of kept lines dropped at the file cap, so an attach can say its replay starts mid-item. */
-  private truncatedThroughSeq = 0
+  /**
+   * A held replay's keep (the client can't save it yet): it moves to the file past the memory cap.
+   * Any other attached keep stays in memory and is released as a cut at the cap.
+   */
+  private heldSpill: 'off' | 'memory' | 'file' = 'off'
+  /** The last seq of kept lines dropped at a cap, so an attach can say its replay starts mid-item. */
+  truncatedThrough = 0
   private disposed = false
   /** Ends the current attach's waits once it is superseded, so its call returns even on a stalled disk. */
   private cancelWait: (() => void) | null = null
   private readonly reader = new SpoolReaderSlot()
+  private readonly keptTail = new SpoolKeptTail()
   private readonly memoryCap: number
   private readonly fileCap: number
 
-  constructor(private readonly options: SpoolOptions) {
+  constructor(private readonly options: ProviderRelaySpoolOptions) {
     this.memoryCap = options.memoryCapBytes ?? RELAY_SPOOL_MEMORY_CAP_BYTES
     this.memory = new SpoolMemory(this.memoryCap)
     this.file = new SpoolFile(options.path, {
@@ -78,10 +68,6 @@ export class ProviderRelaySpool {
     return this.acked
   }
 
-  get truncatedThrough(): number {
-    return this.truncatedThroughSeq
-  }
-
   get drained(): boolean {
     return Math.max(this.acked, this.lostThrough) >= this.nextSeqValue - 1
   }
@@ -91,6 +77,12 @@ export class ProviderRelaySpool {
     return this.mode === 'attached'
   }
 
+  /** True once spool-held bytes (including per-record overhead) reach its cap plus `extraBytes`. */
+  exceedsCapBy(extraBytes: number): boolean {
+    const [held, cap] = this.pressure(0)
+    return held >= cap + extraBytes
+  }
+
   /** `utf8Bytes` is the line's size as read; it defaults to its length for callers that don't know it. */
   append(line: string, utf8Bytes = line.length): ProviderRelayRecord {
     const record: HeldRecord = {
@@ -98,17 +90,13 @@ export class ProviderRelaySpool {
       line,
       bytes: utf8Bytes + RECORD_OVERHEAD_BYTES
     }
-    if (this.mode === 'detached' && !this.file.failed) {
+    if ((this.mode === 'detached' && !this.file.failed) || this.keepingLive) {
       this.writeToFile(record)
-    } else if (this.keepingLive) {
-      // Kept as when detached, so a later attach replays it; the client still gets it live.
-      this.writeToFile(record)
-      this.options.deliver(record)
     } else {
       this.memory.push(record)
-      if (this.mode === 'attached') {
-        this.options.deliver(record)
-      }
+    }
+    if (this.mode === 'attached') {
+      this.options.deliver(record)
     }
     this.updatePressure()
     return record
@@ -118,42 +106,46 @@ export class ProviderRelaySpool {
    * The client received through `seq`. With `keepFrom`, lines from it on stay for a later attach to
    * replay: memory is freed through `seq`, and the kept lines move to the spool file.
    */
-  ack(seq: number, keepFrom?: number): void {
+  ack(seq: number, keepFrom?: number, held = false): number {
     if (!Number.isSafeInteger(seq)) {
-      return
+      return this.acked
     }
     const through = Math.min(seq, this.nextSeqValue - 1)
     // A late, older ack says nothing new and must not undo a later keep.
     if (through < this.clientAcked) {
-      return
+      return this.acked
     }
+    const clientAdvanced = through > this.clientAcked
+    const previouslyReleased = this.acked
     this.clientAcked = through
+    this.keptTail.ackThrough(through)
     const floor = keepFrom !== undefined && Number.isSafeInteger(keepFrom) ? keepFrom : null
     this.keeping = floor !== null
+    this.heldSpill = held && this.keeping ? (this.heldSpill === 'file' ? 'file' : 'memory') : 'off'
     // A floor past `seq` keeps nothing the client has; with a broken file, kept lines stay in memory.
     this.releaseThrough(floor === null ? through : Math.min(floor, through + 1) - 1)
-    if (this.keepingLive) {
-      this.spillMemory()
-    }
     this.file.compactIfWasteful(this.fileCap)
-    // An answer to the last ask that leaves half the cap held asks again, so the client never stalls.
-    this.ackAsked = this.ackAsked && this.clientAcked < this.ackAskedSeq
-    this.updatePressure()
+    this.updatePressure(previouslyReleased, clientAdvanced)
+    return this.acked
   }
 
-  /** Attached and keeping: new and still-held lines go to the file as well as to the client. */
+  /** Records after the client's ack, in seq order; null when some of them are only in the file. */
+  readonly unacked = (): readonly ProviderRelayRecord[] | null =>
+    this.lostThrough > this.clientAcked
+      ? null
+      : this.keptTail.after(this.clientAcked, this.memory.after(this.clientAcked, 0) ?? [])
+
+  /** Attached and keeping past the memory cap: new and held lines go to the file as well. */
   private get keepingLive(): boolean {
-    return this.keeping && this.mode === 'attached' && !this.file.failed
+    return (
+      this.keeping && this.heldSpill === 'file' && this.mode === 'attached' && !this.file.failed
+    )
   }
 
   /** Memory records the client hasn't released move to the file in seq order, as on detach. */
   private spillMemory(): void {
     for (const record of this.memory.takeAll()) {
-      if (this.file.failed) {
-        this.memory.push(record)
-      } else {
-        this.writeToFile(record)
-      }
+      void (this.file.failed ? this.memory.push(record) : this.writeToFile(record))
     }
   }
 
@@ -178,6 +170,7 @@ export class ProviderRelaySpool {
     this.stopWaiting()
     const generation = ++this.attachGeneration
     this.mode = 'replaying'
+    this.heldSpill = 'off'
     // A new client has confirmed nothing yet, so kept lines can't be released past the floor for it,
     // and it hasn't been asked to ack anything.
     this.clientAcked = this.acked
@@ -218,20 +211,18 @@ export class ProviderRelaySpool {
     const fileLast = this.file.index.lastSeq
     const file: Awaited<ReturnType<typeof replaySpoolFileRecords>> =
       fileLast > after
-        ? // A read stalled on the disk sends nothing more once superseded, and the call returns.
-          await Promise.race([
-            this.reader.track(
-              replaySpoolFileRecords({
-                path: this.options.path,
-                after,
-                index: this.file.index,
-                current,
-                deliver: this.options.deliver,
-                drained: this.options.drained
-              })
-            ),
-            superseded.then(() => ({ outcome: 'stale' as const, highest: after }))
-          ])
+        ? await this.reader.track(
+            replaySpoolFileRecords({
+              path: this.options.path,
+              after,
+              index: this.file.index,
+              current,
+              deliver: this.options.deliver,
+              drained: this.options.drained
+            }),
+            superseded,
+            { outcome: 'stale', highest: after }
+          )
         : { outcome: 'done', highest: after }
     if (file.outcome === 'lost' && current()) {
       // Retrying would fail the same way, so the loss is named; lost records are never claimed as sent.
@@ -289,6 +280,7 @@ export class ProviderRelaySpool {
       return this.file.io
     }
     this.mode = 'detached'
+    this.heldSpill = 'off'
     this.attachGeneration++
     this.stopWaiting()
     if (!this.file.failed) {
@@ -311,7 +303,12 @@ export class ProviderRelaySpool {
   }
 
   /** Pause at the cap, resume below half of it, so acks near the cap don't flap the agent's stdout. */
-  private updatePressure(): void {
+  private updatePressure(previouslyReleased?: number, clientAdvanced = false): void {
+    // A held replay's keep moves to the file at the memory cap, so the open's answer isn't stuck.
+    if (this.heldSpill === 'memory' && this.memory.bytes >= this.memoryCap && !this.file.failed) {
+      this.heldSpill = 'file'
+      this.spillMemory()
+    }
     // A kept span is released through the live client's own acks only when it alone holds the
     // agent paused (or would pause it): queued writes drain by themselves, and lines the client hasn't
     // acked can't be released. Only this client's acks count, so a takeover never loses lines.
@@ -322,19 +319,24 @@ export class ProviderRelaySpool {
       this.holdsPause(this.pressure(0)) &&
       !this.holdsPause(this.pressure(this.clientAcked))
     ) {
-      this.truncatedThroughSeq = this.clientAcked
+      this.truncatedThrough = this.clientAcked
       this.releaseThrough(this.clientAcked)
     }
     const [held, cap] = this.pressure(0)
     const paused = !this.disposed && this.holdsPause([held, cap])
+    const progressed =
+      clientAdvanced || (previouslyReleased !== undefined && this.acked > previouslyReleased)
     // Asked once per crossing and again once answered if still crossed, so a client can ack rarely.
     // Only while streaming live: during a replay the client has nothing new to ack yet. While
     // keeping, lines are on disk, so the ask comes near the file cap rather than the memory cap.
     // An ask with nothing new since the last one is skipped, and asked again once output arrives.
+    // A kept span still in memory spills at the cap rather than asking the client to let it go.
     const ackWanted = this.mode === 'attached' && held >= cap / 2
-    if (!ackWanted) {
-      this.ackAsked = false
-    } else if (!this.ackAsked && this.nextSeqValue - 1 > this.ackAskedSeq) {
+    this.ackAsked &&= ackWanted && (!progressed || this.clientAcked < this.ackAskedSeq)
+    if (this.paused && paused && progressed) {
+      this.options.onPausedAckProgress?.()
+    }
+    if (ackWanted && !this.ackAsked && this.nextSeqValue - 1 > this.ackAskedSeq) {
       this.ackAsked = true
       this.ackAskedSeq = this.nextSeqValue - 1
       this.options.onAckWanted?.(this.ackAskedSeq)
@@ -361,10 +363,12 @@ export class ProviderRelaySpool {
       return [memory + (this.mode === 'attached' ? queued : 0), this.memoryCap]
     }
     const unacked = this.file.index.unackedBytes - this.file.index.bytesThrough(releasedThrough)
-    return [Math.max(unacked, queued) + memory, this.fileCap]
+    // A held replay keeps to 4× the cap: a reopening chat can't save it yet, and a pause would stall it.
+    return [Math.max(unacked, queued) + memory, this.fileCap * (this.keepingLive ? 4 : 1)]
   }
 
   private writeToFile(record: HeldRecord): void {
+    this.keptTail.wrote(record, this.keepingLive && record.seq > this.clientAcked)
     // Past the engine's string limit: it and every later record stay in memory, so seq order holds.
     if (!this.file.write(record)) {
       this.memory.push(record)

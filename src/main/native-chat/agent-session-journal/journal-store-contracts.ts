@@ -73,6 +73,8 @@ export type AgentSessionJournalOptions = {
   now?: () => number
   mintEpoch?: () => string
   recover?: { fence: number }
+  /** The last run's writer is still running (kept by the terminal host), so its live work is too. */
+  keptWriter?: true
   onRecoveryFailure?: (failure: JournalOpenRecoveryResult['failures'][number]) => void
   /** Saves a person's Stop of limited work in the same commit as the rows that reveal it. */
   withdrawStoppedCut?: (cut: UsageLimitContinueIdentity) => JournalOperationReceipt | undefined
@@ -186,6 +188,7 @@ export type JournalSubmissionInput = {
   /** Derived from consume; caller-provided values must match. */
   queuedMessageId?: string
   origin?: 'client' | 'host'
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Persist only the sender kind. */
   source?: Pick<AgentSessionMessageSource, 'kind'>
   options?: AgentSessionExecutionOptions
@@ -248,6 +251,8 @@ export type JournalStopAcceptanceInput = {
   fence: number
   /** Read the live turn when the event is written. */
   liveTurnId: () => string | null
+  /** The connector's cloud tells a message this Stop takes back with its turn (stop_covered). */
+  coversConnectorFollowUps?: true
 }
 
 export type JournalStopAcceptance = {

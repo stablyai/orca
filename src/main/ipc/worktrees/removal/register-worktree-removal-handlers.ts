@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -33,10 +34,13 @@ import {
 } from '../../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 
-export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): void {
+export function registerWorktreeRemovalHandlers(
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   const { store, options, worktreeRemovalsInFlight } = context
 
-  ipcMain.handle('worktrees:previewNestedRemoval', async (_event, args: RemoveWorktreeArgs) => {
+  ipc.handle('worktrees:previewNestedRemoval', async (_event, args: RemoveWorktreeArgs) => {
     const { repoId, worktreePath } = parseWorktreeId(args.worktreeId)
     const repo = resolveRepoForExecutionHost(store, repoId, args.hostId)
     if (!repo) {
@@ -70,7 +74,7 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
 
     // Coalesce concurrent UI requests so only one operation touches Git and disk.
     const removal = withWorktreeSpan({ stage: 'remove', path: worktreePath }, async () => {
-      const nestedPreservedBranches = args.approvedNestedWorktrees
+      const nested = args.approvedNestedWorktrees
         ? await removeApprovedNestedWorktrees({
             context,
             repo,
@@ -79,7 +83,15 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
             removalArgs: args,
             remove
           })
-        : []
+        : { preserved: [] }
+      if (nested.replacementCheckoutAtPath) {
+        return {
+          replacementCheckoutAtPath: true as const,
+          ...(nested.preserved.length > 0 ? { nestedPreservedBranches: nested.preserved } : {}),
+          catalogVersion: getLocalWorktreeCatalogVersion(repoId)
+        }
+      }
+      const nestedPreservedBranches = nested.preserved
       const expectedCheckout = args.approvedNestedWorktrees?.find((item) =>
         areWorktreePathsEqual(item.path, worktreePath)
       )
@@ -111,7 +123,7 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
       } catch (error) {
         throw withNestedPreservedBranches(error, nestedPreservedBranches)
       }
-      if (!accepted.removing) {
+      if (!accepted.removing && !result.replacementCheckoutAtPath) {
         options?.onWorktreeLifecycle?.({
           kind: 'removed',
           worktreeId: args.worktreeId,
@@ -135,7 +147,7 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
       }
     }
   }
-  ipcMain.handle('worktrees:remove', (_event, args: RemoveWorktreeArgs) => {
+  ipc.handle('worktrees:remove', (_event, args: RemoveWorktreeArgs) => {
     const repo = resolveRepoForExecutionHost(
       store,
       parseWorktreeId(args.worktreeId).repoId,

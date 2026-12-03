@@ -103,7 +103,7 @@ export function createGenerationStore(options: {
 
   async function dropHostTree(hostKey: string): Promise<void> {
     activeMemo.delete(hostKey)
-    deferred.drop(hostKey)
+    deferred.drop(hostKey, true)
     await options.beforeHostFilesDeleted?.(hostKey)
     await fs.delete(hostRoot(hostKey))
   }
@@ -210,7 +210,7 @@ export function createGenerationStore(options: {
     // The stage holds every asset; a kept copy left behind costs only space.
     await dropKeptAssets(fs, hostRoot(staged.hostKey), staged.buildId).catch(() => undefined)
     // Any other stage waiting for this host is older than the build committed now.
-    const waiting = deferred.drop(staged.hostKey)
+    const waiting = deferred.drop(staged.hostKey, true)
     if (waiting !== null && waiting.directory !== staged.directory) {
       await fs.delete(waiting.directory).catch(() => undefined)
     }

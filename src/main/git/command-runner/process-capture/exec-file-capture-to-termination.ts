@@ -20,7 +20,7 @@ export async function execFileCaptureToTermination(
   // runProcess already reports spawn cost through spawnProcess.
   let program: string
   try {
-    program = resolveSelectedLocalCommand(command, {
+    program = await resolveSelectedLocalCommand(command, {
       env: options.env,
       cwd: typeof options.cwd === 'string' ? options.cwd : undefined
     })
@@ -66,7 +66,8 @@ export async function execFileCaptureToTermination(
               spec,
               options.onWorkerLost,
               reportTerminated,
-              options.workerLossEndsLifetime === true || !options.onChildTerminated
+              options.workerLossEndsLifetime === true || !options.onChildTerminated,
+              options.workerRoute
             )
         }),
     ...(options.stdin === undefined ? {} : { input: options.stdin })

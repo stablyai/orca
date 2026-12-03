@@ -1,15 +1,16 @@
 import type { OverlayRectSource } from '../../describe-page/browser-annotation-geometry'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { Crosshair, Hourglass, MessageSquarePlus, PenTool } from 'lucide-react'
+import { Crosshair, MessageSquarePlus, PenTool } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BrowserAnnotateTool } from './use-browser-annotate-tool-switch'
 import {
+  PALETTE_BOTTOM_INSET_PX,
   PALETTE_EDGE_INSET_PX,
   PALETTE_HINT_LINE_PX,
-  paletteRatioPercent
+  paletteRatioPercent,
+  paletteTooltipOffset
 } from './palette-placement'
 import { usePaletteDrag } from './use-palette-drag'
 import { usePaletteFitLevel } from './use-palette-fit-level'
@@ -19,14 +20,22 @@ import {
   setAnnotatePalettePosition,
   useAnnotatePalettePosition
 } from './annotate-palette-position-store'
-import { PaletteDoneButton, PaletteGrabActions, PaletteGrip } from './palette-controls'
+import {
+  PaletteDoneButton,
+  PaletteGrabActions,
+  PaletteGrip,
+  PaletteHintPill,
+  PaletteToolOptionButton
+} from './palette-controls'
 import { usePaletteTopOffset } from './use-palette-top-offset'
 import { useHoldAltSeeThrough } from './use-hold-alt-see-through'
 import { useGrabLabelAvoidArea } from './use-grab-label-avoid-area'
 import { focusAnnotateButtonNear, isEditableFocus, useToolLabelsFit } from './palette-focus-and-fit'
+import { useKeepFloatingTerminalTriggerClear } from '@/components/floating-terminal/trigger/floating-terminal-trigger-keep-clear'
 
 type ToolOption = {
   tool: BrowserAnnotateTool
+  key: 'A' | 'G' | 'D'
   icon: LucideIcon
   label: string
   tooltip: string
@@ -60,10 +69,12 @@ export function BrowserAnnotateToolPalette({
   onGrabScreenshot,
   onDrawSlotChange,
   onDrawDensityChange,
+  onDrawPopupPlacementChange,
   labelAvoidFrameRef,
   unavailableReason,
   drawWaitingForPage = false,
-  drawHasActions = false
+  drawHasActions = false,
+  isActive = true
 }: {
   /** The page area the palette floats over and may not leave. */
   boundsRef: RefObject<HTMLElement | null>
@@ -82,7 +93,9 @@ export function BrowserAnnotateToolPalette({
   /** A status (an error, a limit, a wait) that stays shown when compaction drops the palette's tips. */
   hintKeepsWhenCompact?: boolean
   /** Notes and Send while Annotate is on; null with no notes. */
-  annotateActions: ((short: boolean) => React.ReactNode) | null
+  annotateActions:
+    | ((short: boolean, popupSide: 'top' | 'bottom', tooltipOffset: number) => React.ReactNode)
+    | null
   /** Grab just copied: Copy shows a check. */
   grabCopyDone: boolean
   /** An element is picked; Copy and Screenshot act on it (C and S still act on the hovered element). */
@@ -94,12 +107,16 @@ export function BrowserAnnotateToolPalette({
   onDrawSlotChange: (slot: HTMLElement | null) => void
   /** Narrow palette: Draw keeps Pen and the selected tool and a short Copy, before anything wraps. */
   onDrawDensityChange: (density: MarkupPaletteDensity) => void
+  /** Tells Draw's portaled tools which side tooltips/popovers open on and how far to clear any hint. */
+  onDrawPopupPlacementChange?: (placement: { side: 'top' | 'bottom'; offset: number }) => void
   /** The page frame; while picking, the palette tells that page where it sits so hover labels avoid it. */
   labelAvoidFrameRef?: RefObject<OverlayRectSource | null>
   /** Why the other tools can't be used right now (e.g. the page didn't load); shown as their tooltip. */
   unavailableReason?: string
   drawWaitingForPage?: boolean
   drawHasActions?: boolean
+  /** Inactive keep-paintable tabs stay inert and must not displace the active tab's floating workspace toggle. */
+  isActive?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const waitingAnnouncementRef = useRef<HTMLSpanElement>(null)
@@ -131,6 +148,7 @@ export function BrowserAnnotateToolPalette({
   // Read here, not by the always-mounted overlays, so no page subscribes while its palette is closed.
   const position = useAnnotatePalettePosition()
   const [findBarMinTop, setFindBarMinTop] = useState(PALETTE_EDGE_INSET_PX)
+  const [bottomInset, setBottomInset] = useState(PALETTE_BOTTOM_INSET_PX)
   const [hintHeight, setHintHeight] = useState(PALETTE_HINT_LINE_PX)
   const { left, top, canMove, dragging, snapping, shownPosition, hintPlacement, gripProps } =
     usePaletteDrag({
@@ -138,23 +156,19 @@ export function BrowserAnnotateToolPalette({
       paletteRef,
       position,
       minTop: findBarMinTop,
+      bottomInset,
       onPositionChange: setAnnotatePalettePosition,
       hintHeight
     })
+  const placed = left !== null
+  const popupSide: 'top' | 'bottom' = shownPosition.y >= 0.5 ? 'top' : 'bottom'
   const seeThrough = useHoldAltSeeThrough(pageId)
-  usePaletteTopOffset(bounds, paletteRef, labelProbeRef, left, setFindBarMinTop)
+  usePaletteTopOffset(bounds, paletteRef, labelProbeRef, placed, setFindBarMinTop, setBottomInset)
 
   const options: ToolOption[] = [
     {
-      tool: 'annotate',
-      icon: MessageSquarePlus,
-      label: t('browser.toolbar.annotate', 'Annotate'),
-      tooltip: showKeyHints
-        ? t('browser.annotatePalette.annotateTooltip', 'Annotate: comment on an element (A)')
-        : t('browser.annotatePalette.annotateTooltipNoKey', 'Annotate: comment on an element')
-    },
-    {
       tool: 'copy',
+      key: 'G',
       icon: Crosshair,
       label: t('browser.toolbar.grab', 'Grab'),
       tooltip: showKeyHints
@@ -162,7 +176,17 @@ export function BrowserAnnotateToolPalette({
         : t('browser.annotatePalette.grabTooltipNoKey', "Grab: copy an element's context")
     },
     {
+      tool: 'annotate',
+      key: 'A',
+      icon: MessageSquarePlus,
+      label: t('browser.toolbar.annotate', 'Annotate'),
+      tooltip: showKeyHints
+        ? t('browser.annotatePalette.annotateTooltip', 'Annotate: comment on an element (A)')
+        : t('browser.annotatePalette.annotateTooltipNoKey', 'Annotate: comment on an element')
+    },
+    {
       tool: 'draw',
+      key: 'D',
       icon: PenTool,
       label: t('browser.toolbar.draw', 'Draw'),
       tooltip: showKeyHints
@@ -185,6 +209,7 @@ export function BrowserAnnotateToolPalette({
   const showHint =
     Boolean(hint) && (fitLevel === 0 || hintKeepsWhenCompact) && !dragging && left !== null
   usePaletteHintHeight(hintRef, showHint, setHintHeight)
+  const tooltipOffset = paletteTooltipOffset(showHint, hintPlacement, hintHeight, popupSide)
   const hasActions =
     activeTool === 'draw' ? drawHasActions : activeTool === 'copy' || annotateActions !== null
   useGrabLabelAvoidArea({
@@ -199,7 +224,8 @@ export function BrowserAnnotateToolPalette({
   // Entry and tool changes focus the active tool, so A/G/D never type into the page and keep reaching the app
   // (Draw has no page picker to forward keys from). A comment draft being typed keeps its focus.
   // Why wait for placement: the palette stays invisible until it is measured, and an invisible button can't take focus.
-  const placed = left !== null
+  useKeepFloatingTerminalTriggerClear(paletteRef, placed && isActive, { observeStyle: true })
+  useKeepFloatingTerminalTriggerClear(hintRef, showHint && isActive, { observeStyle: true })
   useLayoutEffect(() => {
     if (!placed) {
       return
@@ -233,6 +259,9 @@ export function BrowserAnnotateToolPalette({
   useEffect(() => {
     onDrawDensityChange(shortActions ? 'compact' : fitLevel >= FIT_LEVEL_DRAW_ROW ? 'row' : 'full')
   }, [fitLevel, onDrawDensityChange, shortActions])
+  useEffect(() => {
+    onDrawPopupPlacementChange?.({ side: popupSide, offset: tooltipOffset })
+  }, [onDrawPopupPlacementChange, popupSide, tooltipOffset])
 
   // Arrows only move focus: selecting Draw captures the page and switching intent drops a pick, so a tool
   // changes only on an explicit click, Space/Enter or its letter key.
@@ -253,9 +282,9 @@ export function BrowserAnnotateToolPalette({
         role="group"
         aria-label={t('browser.annotatePalette.label', 'Annotate tools')}
         className={cn(
-          'absolute z-40 flex w-max items-center gap-1 rounded-lg border border-border bg-popover/95 p-1 text-xs text-popover-foreground backdrop-blur transition-opacity duration-100',
+          // Frosted glass with a hairline and deep shadow, so it stands out over any page.
+          'absolute z-40 flex w-max items-center gap-1 rounded-xl border border-floating-border bg-floating-surface p-1 text-xs text-popover-foreground shadow-[0_10px_27px_rgba(0,0,0,0.27),0_1px_2px_rgba(0,0,0,0.12)] backdrop-blur-[14px] backdrop-saturate-[1.4] transition-opacity duration-100 dark:shadow-[0_10px_27px_rgba(0,0,0,0.27),0_1px_2px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.08)]',
           seeThrough ? 'pointer-events-none opacity-15' : 'pointer-events-auto',
-          'shadow-floating',
           snapping && 'transition-[left,top] duration-150 ease-out',
           left === null && 'invisible'
         )}
@@ -269,15 +298,15 @@ export function BrowserAnnotateToolPalette({
         <div
           role="group"
           aria-label={t('browser.annotatePalette.tools', 'Tool')}
-          className="order-1 flex shrink-0 items-center gap-0.5"
+          className="order-1 flex shrink-0 items-center gap-1"
         >
           <span
             ref={labelProbeRef}
             aria-hidden
-            className="pointer-events-none invisible absolute flex items-center gap-0.5 font-medium whitespace-nowrap"
+            className="pointer-events-none invisible absolute flex items-center gap-1 font-medium whitespace-nowrap"
           >
             {options.map((option) => (
-              <span key={option.tool} className="flex h-7 items-center gap-1.5 px-2">
+              <span key={option.tool} className="flex h-6.5 items-center gap-1.5 px-2">
                 <option.icon className="size-3.5" />
                 {option.label}
               </span>
@@ -285,15 +314,25 @@ export function BrowserAnnotateToolPalette({
           </span>
           {options.map((option) => {
             const checked = option.tool === activeTool
-            const unavailable = !canPickElements && !checked
-            const waiting = option.tool === 'draw' && drawWaitingForPage
-            const Icon = waiting ? Hourglass : option.icon
-            const accessibleLabel = waiting ? `${option.label} · ${waitingMessage}` : option.label
             return (
-              <Tooltip
+              <PaletteToolOptionButton
                 key={option.tool}
-                open={openTooltip === option.tool}
-                onOpenChange={(open) => {
+                toolKey={option.key}
+                icon={option.icon}
+                label={option.label}
+                tooltip={option.tooltip}
+                checked={checked}
+                unavailable={!canPickElements && !checked}
+                waiting={option.tool === 'draw' && drawWaitingForPage}
+                waitingMessage={waitingMessage}
+                unavailableReason={unavailableReason}
+                showKeyHints={showKeyHints}
+                showToolLabels={showToolLabels}
+                shortActions={shortActions}
+                tooltipOpen={openTooltip === option.tool}
+                tooltipSide={popupSide}
+                tooltipOffset={tooltipOffset}
+                onTooltipOpenChange={(open) => {
                   if (open && focusingToolRef.current) {
                     return
                   }
@@ -301,72 +340,24 @@ export function BrowserAnnotateToolPalette({
                     open ? option.tool : current === option.tool ? null : current
                   )
                 }}
-              >
-                <TooltipTrigger asChild>
-                  <button
-                    ref={(node) => {
-                      if (node) {
-                        toolRefs.current.set(option.tool, node)
-                      } else {
-                        toolRefs.current.delete(option.tool)
-                      }
-                    }}
-                    type="button"
-                    aria-pressed={checked}
-                    aria-busy={waiting || undefined}
-                    aria-label={accessibleLabel}
-                    aria-keyshortcuts={
-                      !showKeyHints
-                        ? undefined
-                        : option.tool === 'annotate'
-                          ? 'A'
-                          : option.tool === 'copy'
-                            ? 'G'
-                            : 'D'
-                    }
-                    tabIndex={checked ? 0 : -1}
-                    // aria-disabled, not disabled: a disabled button shows no tooltip, and this one says why.
-                    aria-disabled={unavailable || undefined}
-                    className={cn(
-                      'flex h-7 items-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none aria-disabled:opacity-50',
-                      showToolLabels
-                        ? 'px-2'
-                        : shortActions
-                          ? 'w-6 justify-center'
-                          : 'w-7 justify-center',
-                      checked
-                        ? 'bg-accent text-foreground ring-1 ring-muted-foreground ring-inset'
-                        : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-                    )}
-                    onClick={() => {
-                      if (!unavailable) {
-                        onSelectTool(option.tool)
-                      }
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-                        event.preventDefault()
-                        moveFocus(option.tool, event.key === 'ArrowRight' ? 1 : -1)
-                      }
-                    }}
-                  >
-                    <Icon className="size-3.5 shrink-0" />
-                    {showToolLabels ? <span>{option.label}</span> : null}
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent data-annotate-palette-tooltip="" side="bottom" sideOffset={6}>
-                  {unavailable && unavailableReason
-                    ? unavailableReason
-                    : waiting
-                      ? accessibleLabel
-                      : option.tooltip}
-                </TooltipContent>
-              </Tooltip>
+                buttonRef={(node) => {
+                  if (node) {
+                    toolRefs.current.set(option.tool, node)
+                  } else {
+                    toolRefs.current.delete(option.tool)
+                  }
+                }}
+                onSelect={() => onSelectTool(option.tool)}
+                onMoveFocus={(step) => moveFocus(option.tool, step)}
+              />
             )
           })}
         </div>
         {hasActions ? (
-          <span className="order-1 mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden />
+          <span
+            className="order-1 mx-0.5 h-4 w-px shrink-0 bg-black/14 dark:bg-white/16"
+            aria-hidden
+          />
         ) : null}
         {/* Why shrink-0 until the last step: overflow must show in the palette's width so the fit steps can see it;
             only when every step is used may the actions wrap onto a second line instead of overlapping Done. */}
@@ -376,7 +367,9 @@ export function BrowserAnnotateToolPalette({
             wrapActions ? 'min-w-0 flex-wrap' : 'shrink-0'
           )}
         >
-          {activeTool === 'annotate' && annotateActions ? annotateActions(shortActions) : null}
+          {activeTool === 'annotate' && annotateActions
+            ? annotateActions(shortActions, popupSide, tooltipOffset)
+            : null}
           {activeTool === 'copy' ? (
             <PaletteGrabActions
               short={shortActions}
@@ -391,8 +384,16 @@ export function BrowserAnnotateToolPalette({
             <div ref={setDrawSlot} className="flex min-w-0 flex-wrap items-center" />
           ) : null}
         </div>
-        <span className="order-1 mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden />
-        <PaletteDoneButton discardsDrawing={discardsDrawing} onDone={onDone} />
+        <span
+          className="order-1 mx-0.5 h-4 w-px shrink-0 bg-black/14 dark:bg-white/16"
+          aria-hidden
+        />
+        <PaletteDoneButton
+          discardsDrawing={discardsDrawing}
+          onDone={onDone}
+          popupSide={popupSide}
+          tooltipOffset={tooltipOffset}
+        />
         {/* Last in DOM so keyboard users reach the tools first; shown first visually. */}
         {/* Kept while dragging, so a resize that removes the room can't detach the grip mid-drag. */}
         {canMove || dragging ? (
@@ -401,22 +402,19 @@ export function BrowserAnnotateToolPalette({
             verticalPercent={verticalPercent}
             dragging={dragging}
             gripProps={gripProps}
+            popupSide={popupSide}
+            tooltipOffset={tooltipOffset}
           />
         ) : null}
       </div>
       {showHint ? (
-        <div
-          ref={hintRef}
-          className={cn(
-            'pointer-events-none absolute z-40 rounded-md break-words border border-border bg-popover/95 px-2 py-0.5 text-2xs backdrop-blur',
-            'transition-opacity duration-100',
-            seeThrough && 'opacity-15',
-            hintIsError ? 'text-destructive' : 'text-muted-foreground'
-          )}
-          style={hintPlacement}
-        >
-          {hint}
-        </div>
+        <PaletteHintPill
+          hintRef={hintRef}
+          hint={hint}
+          hintIsError={hintIsError}
+          seeThrough={seeThrough}
+          hintPlacement={hintPlacement}
+        />
       ) : null}
       <span ref={waitingAnnouncementRef} className="sr-only" role="status" aria-live="polite" />
       {/* Polite announcements: the active tool, and errors from the picker. */}
