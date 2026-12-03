@@ -1,6 +1,7 @@
 import { posixCurlCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import { buildHookProcessCapture } from '../agent-hooks/installation/scripts/hook-process-capture'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   POSIX_HOOK_JSON_STDIN,
   buildPosixHookSpoolLines,
@@ -25,7 +26,7 @@ export function getManagedScript(
       ') else if /I not "%ORCA_ANTIGRAVITY_EVENT%"=="PreToolUse" (',
       '  echo {}',
       ')',
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookEnvironmentGuardLines(),
       // The native reader skips an Electron start, whose cost under load hit agy's 10 s kill (#41298).
       // Drop its stdout: an older copy prints {}, which agy reads as deny. Only the handled code
@@ -94,10 +95,9 @@ export function getWindowsWrapperScript(eventName: string): string {
     'setlocal DisableDelayedExpansion',
     `set "ORCA_ANTIGRAVITY_EVENT=${eventName}"`,
     'set "ORCA_ANTIGRAVITY_CORE=%~dp0antigravity-hook.cmd"',
-    'if exist "%ORCA_ANTIGRAVITY_CORE%" (',
-    '  call "%ORCA_ANTIGRAVITY_CORE%"',
-    '  exit /b 0',
-    ')',
+    'if not exist "%ORCA_ANTIGRAVITY_CORE%" goto :missing_core',
+    '"%ORCA_ANTIGRAVITY_CORE%"',
+    ':missing_core',
     'if /I "%ORCA_ANTIGRAVITY_EVENT%"=="Stop" (',
     '  echo {"decision":""}',
     ') else if /I not "%ORCA_ANTIGRAVITY_EVENT%"=="PreToolUse" (',
