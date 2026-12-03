@@ -11,6 +11,7 @@ export type JournalStatusItemSelection =
       floor?: number
       before?: number
       beforePosition?: JournalStatusPosition
+      afterPosition?: JournalStatusPosition
       maxRows?: number
       first?: true
       direction?: 'asc' | 'desc'
@@ -31,7 +32,10 @@ export type JournalStatusItemSelection =
   | { kind: 'prompt' }
   | { kind: 'pending-prompts'; floor?: number }
   | { kind: 'scoped-statuses'; turnItemId: string; floor?: number }
-  | { kind: 'tools'; after: JournalStatusPosition; before?: JournalStatusPosition; running?: true }
+  | ({ kind: 'tools'; after: JournalStatusPosition } & (
+      | { running?: true; turnItemId?: never; before?: never }
+      | { running?: never; turnItemId: string; before?: JournalStatusPosition }
+    ))
 
 export function compareJournalStatusPositions(a: JournalStatusPosition, b: JournalStatusPosition) {
   return a.sequence - b.sequence || a.sequenceIndex - b.sequenceIndex || a.ordinal - b.ordinal

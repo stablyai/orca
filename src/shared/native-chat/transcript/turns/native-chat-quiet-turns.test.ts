@@ -90,6 +90,21 @@ it('keeps a report followed by a marker in its own row', () => {
   ]).toContain(0)
 })
 
+it('recovers prose before cleanup only when the final answer is a standalone marker', () => {
+  const answerRows = (...final: string[]) =>
+    nativeChatTurnAnswerRows(
+      foldToolMessages([
+        say('earlier', 'Earlier prose.'),
+        run('stop', '', 'TaskStop'),
+        ...final.map((text, index) => say(`final-${index}`, text))
+      ]).map((row) => nativeChatTurnFoldRow(row, 'turn', undefined, true))
+    )
+  expect(answerRows('Final answer.')).toEqual(new Set([1]))
+  expect(answerRows('Final answer.\nNO_REPLY')).toEqual(new Set([1]))
+  expect(answerRows('Final answer.', 'NO_REPLY')).toEqual(new Set([1, 2]))
+  expect(answerRows('NO_REPLY', 'NO_REPLY')).toContain(0)
+})
+
 it('reads no "Nothing to report" in a settled turn that drew an image', () => {
   const shot = image('shot', '/tmp/a.png')
   expect(undrawn([say('wait', 'NO_REPLY'), shot], false)).toEqual([0])

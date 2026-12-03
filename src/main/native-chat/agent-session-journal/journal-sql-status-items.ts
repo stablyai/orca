@@ -62,6 +62,14 @@ export function* sqlJournalStatusItems(
           selection.beforePosition.ordinal
         )
       }
+      if (selection.afterPosition) {
+        predicates.push('(sequence,sequence_index,ordinal)>(?,?,?)')
+        params.push(
+          selection.afterPosition.sequence,
+          selection.afterPosition.sequenceIndex,
+          selection.afterPosition.ordinal
+        )
+      }
       break
     case 'prompt':
     case 'users':
@@ -130,6 +138,13 @@ export function* sqlJournalStatusItems(
       )
       predicates.push('(sequence,sequence_index,ordinal)>(?,?,?)')
       params.push(selection.after.sequence, selection.after.sequenceIndex, selection.after.ordinal)
+      if (selection.turnItemId !== undefined) {
+        predicates.push('turn_item_id=?')
+        params.push(selection.turnItemId)
+        indexedBy = 'INDEXED BY journal_items_status_tool'
+        // Most calls end the walk immediately. Grow the page only for a teardown suffix.
+        limit = 1
+      }
       if (selection.before) {
         predicates.push('(sequence,sequence_index,ordinal)<(?,?,?)')
         params.push(
@@ -141,7 +156,7 @@ export function* sqlJournalStatusItems(
       if (selection.running) {
         indexedBy = 'INDEXED BY journal_items_unsettled'
       }
-      single = selection.before === undefined
+      single = selection.turnItemId === undefined
       break
   }
   if ('floor' in selection && selection.floor) {

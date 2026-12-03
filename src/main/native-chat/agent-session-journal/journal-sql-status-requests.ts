@@ -145,8 +145,23 @@ export function readJournalSqlRequestStatus(
           item.turnScope?.kind === 'turn' &&
           item.turnScope.turnItemId === scope.turnItemId
         ) {
+          // Root turns run serially. Bound the indexed tool walk even if newer turns have no prose.
+          const nextTurn = selects({
+            kind: 'turns',
+            root: true,
+            direction: 'asc',
+            first: true,
+            afterPosition: assistantRow.position
+          })
+            [Symbol.iterator]()
+            .next().value
           quietAnswer = markerFollowsWork(
-            selects({ kind: 'tools', after: position, before: assistantRow.position })
+            selects({
+              kind: 'tools',
+              after: position,
+              before: nextTurn?.position,
+              turnItemId: scope.turnItemId
+            })
           )
         }
         break
