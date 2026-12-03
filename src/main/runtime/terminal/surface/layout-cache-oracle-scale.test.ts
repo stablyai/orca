@@ -806,26 +806,50 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       leafId: splitLeaf
     })
 
+    const refreshScoped = (): void => {
+      viewOfCalls = 0
+      publisher.refreshOwnedRows(undefined, true)
+      expect(viewOfCalls).toBeLessThan(10)
+    }
+
     // Scoped refreshOwnedRows(undefined, true) with unchanged external inputs inspects only workspace 12.
-    viewOfCalls = 0
-    publisher.refreshOwnedRows(undefined, true)
-    expect(viewOfCalls).toBeLessThan(10)
+    refreshScoped()
 
     // Real WorkspaceViewReports update for workspace 30 refreshes only workspace 30 without scanning all 220.
     viewReports.recordWindow(rendererGen, {
       [key(30)]: { activeGroupId: 'grp-30-1', activeTabByGroup: { 'grp-30-1': 'tab-30-b' } }
     })
-    viewOfCalls = 0
-    publisher.refreshOwnedRows(undefined, true)
-    expect(viewOfCalls).toBeLessThan(10)
+    refreshScoped()
     expect(heldRows.get(key(30))?.activeTabId).toBe(`tab-30-b::${leaf(30 * 4 + 3)}`)
 
-    // Real held-row write (e.g. PTY/title touch) on workspace 40 refreshes only workspace 40, not all 220.
+    // Real paired-client view report + drop on workspace 60 refresh only workspace 60 and update its active tab.
+    viewReports.reportFromClient(
+      'paired-client-1',
+      { [key(60)]: 'grp-60-1' },
+      { [key(60)]: { activeGroupId: 'grp-60-1', activeTabByGroup: { 'grp-60-1': 'tab-60-b' } } }
+    )
+    refreshScoped()
+    expect(heldRows.get(key(60))?.activeTabId).toBe(`tab-60-b::${leaf(60 * 4 + 3)}`)
+    viewReports.dropClient('paired-client-1')
+    refreshScoped()
+    expect(heldRows.get(key(60))?.activeTabId).not.toBe(`tab-60-b::${leaf(60 * 4 + 3)}`)
+
+    // Real held-row write (ws 40) and delete (ws 41) refresh only those workspaces and restore main's authoritative rows.
     const held40 = heldRows.get(key(40))!
-    heldRows.set(key(40), { ...held40, snapshotVersion: held40.snapshotVersion + 1 })
-    viewOfCalls = 0
-    publisher.refreshOwnedRows(undefined, true)
-    expect(viewOfCalls).toBeLessThan(10)
+    heldRows.set(key(40), {
+      ...held40,
+      tabs: [],
+      activeTabId: null,
+      snapshotVersion: held40.snapshotVersion + 1
+    })
+    refreshScoped()
+    expect(heldRows.get(key(40))?.tabs.length).toBe(held40.tabs.length)
+    expect(heldRows.get(key(40))?.activeTabId).toBe(held40.activeTabId)
+    const held41 = heldRows.get(key(41))!
+    heldRows.delete(key(41))
+    refreshScoped()
+    expect(heldRows.get(key(41))?.tabs.length).toBe(held41.tabs.length)
+    expect(heldRows.get(key(41))?.activeTabId).toBe(held41.activeTabId)
 
     // Real worktreeMeta store write triggers a global refresh so workspace 50 gets its new instanceId.
     instanceIds.set(key(50), 'inst-50-v2')
