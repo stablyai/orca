@@ -72,6 +72,8 @@ export type AgentSessionHistoryRequest = {
   /** Required for `before` and `after`; ignored for `tail`. */
   cursor?: AgentJournalCursor
   limit?: number
+  /** Inclusive lower sequence for a `before` page. The cursor remains exclusive. */
+  fromSequence?: number
 }
 
 /** A subagent named by a roster row the page does not carry, while its own rows are on it. */
@@ -181,6 +183,8 @@ export type AgentSessionSubscribeEvent =
       promptSuggestion?: AgentSessionPromptSuggestion | null
       /** Additive ephemeral mid-turn context reading; null clears, absent keeps. */
       contextUsage?: AgentSessionContextUsage | null
+      /** Alone on its frame: the provider confirmed it holds this client message id. Local only. */
+      providerReceived?: string
       /** Rides every batch that carries rows, removals or submissions, so absent there means an
        *  older host; absent on one that carries none, which changes no turn. */
       latestTurn?: AgentSessionLatestTurn | null

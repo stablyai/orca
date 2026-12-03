@@ -93,14 +93,17 @@ export function useNativeChatAvailabilityNotice(input: {
     setDismissal({ key, dismissed: false })
   }
   const rowReason = useMemo(() => failedStartReason(journalItems), [journalItems])
+  // Only an availability notice reads it, so a receipt relabeling a row skips the history scan.
   const sendReason = useMemo(
     () =>
-      shownRejectionReason(
-        input.submissions ?? [],
-        input.deliveryNotices ?? new Map(),
-        journalItems ?? []
-      ),
-    [input.submissions, input.deliveryNotices, journalItems]
+      unavailable
+        ? shownRejectionReason(
+            input.submissions ?? [],
+            input.deliveryNotices ?? new Map(),
+            journalItems ?? []
+          )
+        : null,
+    [unavailable, input.submissions, input.deliveryNotices, journalItems]
   )
   if (!unavailable || (dismissal.key === key && dismissal.dismissed)) {
     return null

@@ -7,6 +7,10 @@ import { normalizeTerminalPasteLineEndings } from '../../../../shared/terminal/i
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimeTerminalWaiterRegistry } from '../../terminal/wait/terminal-waiter-registry'
 import { holdTerminalInputCustody } from '../../terminal/wait/terminal-input-custody'
+import {
+  runTerminalSendPluginHook,
+  terminalSendHookApplies
+} from '../../terminal/input/terminal-send-plugin-hook'
 import type { WorktreeStartupDraftPaste } from './runtime-worktree-agent-startup'
 import {
   waitForWorktreeStartupDraft,
@@ -19,6 +23,7 @@ export type StartupDraftCustodyHost = {
   readPty: (ptyId: string) => RuntimePtyWorktreeRecord | undefined
   lifecycleSignal: (ptyId: string) => AbortSignal
   isStopRequested: (ptyId: string) => boolean
+  assertRewrittenAllowed?: (text: string) => Promise<void>
 }
 
 /** The draft belongs to the process its handle named at capture: closing the window keeps it, a replacement never gets it. */
@@ -66,13 +71,35 @@ export function pasteStartupDraftInCustody(
         onNotPasted?.()
         return
       }
+      let finalText = draft.content
+      let shouldSubmit = false
+      if (
+        terminalSendHookApplies(
+          { text: draft.content, enter: false },
+          { inputKind: 'launch', inputSource: 'programmatic' }
+        )
+      ) {
+        const hooked = await runTerminalSendPluginHook(
+          handle,
+          { text: draft.content, enter: false },
+          'launch',
+          host.assertRewrittenAllowed ?? (async () => undefined)
+        )
+        finalText = hooked.text ?? ''
+        shouldSubmit = hooked.enter === true
+      }
       assertOriginal()
       if (host.isStopRequested(target.ptyId)) {
         throw new Error('terminal_not_writable')
       }
       // As the window's own draft paste: neutralised ESC, CR line endings, written in chunks.
-      for (const chunk of iterateAgentDraftPasteContentChunks(draft.content)) {
-        host.readiness.write(target.ptyId, chunk, 'launch')
+      if (finalText.length > 0) {
+        for (const chunk of iterateAgentDraftPasteContentChunks(finalText)) {
+          host.readiness.write(target.ptyId, chunk, 'launch')
+        }
+      }
+      if (shouldSubmit) {
+        host.readiness.write(target.ptyId, '\r', 'launch')
       }
     }
   ).catch((error) => {
