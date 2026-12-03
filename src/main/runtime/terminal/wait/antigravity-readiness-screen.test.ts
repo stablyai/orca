@@ -2,6 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { AGENT_PROMPT_BRACKETED_PASTE_END } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 import { visibleNonBlankTerminalLines } from '../output/tail/terminal-tail-read'
 import {
@@ -305,6 +307,23 @@ describe('Antigravity TUI readiness (issue #54349)', () => {
       )
     ).toEqual({ kind: 'blocked', reason: 'agent-startup-menu-prompt' })
 
+    // Even without a ruled screen model, tail fallback still blocks tui-idle on an announcement banner.
+    expect(
+      evaluateTuiIdle(
+        ptyTuiIdleEvidence(
+          makeSource({
+            getFirstPartyAgentStatus: () => ({
+              state: 'done',
+              updatedAt: FIXED_NOW,
+              programAtRest: true
+            })
+          }),
+          makePty(),
+          () => bannerTail
+        )
+      )
+    ).toEqual({ kind: 'blocked', reason: 'agent-startup-menu-prompt' })
+
     // Once Esc erases the banner in place on the caught-up screen, readiness settles immediately
     // even while the pre-Esc banner lingers in the raw tail and output is still recent (< 3s).
     const cleanScreen = { lines: CLEAN_READY_LINES, alternateScreen: false }
@@ -565,5 +584,189 @@ describe('Antigravity TUI readiness (issue #54349)', () => {
       blockedReason: 'agent-startup-menu-prompt'
     })
     expect(unsafeSent).toEqual([])
+  })
+})
+
+class WindowsAntigravityRuntime extends OrcaRuntimeService {
+  protected override getPtyWriteHostPlatform(): NodeJS.Platform {
+    return 'win32'
+  }
+
+  setupAntigravityPty(ptyId: string, worktreeId: string): string {
+    this.registerPty(ptyId, worktreeId)
+    const pty = this.ptysById.get(ptyId)
+    if (!pty) {
+      throw new Error(`Missing PTY ${ptyId}`)
+    }
+    pty.launchAgent = 'antigravity'
+    return this.issuePtyHandle(pty)
+  }
+}
+
+const WIN_CLEAN_COMPOSER =
+  `\x1b[2J\x1b[H\x1b[?2004hAntigravity CLI 1.5.18\r\n` +
+  `${RULE}\r\n` +
+  `> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)\r\n` +
+  `${RULE}\r\n` +
+  `? for shortcuts                                          auto · Gemini 4 Neon · high\r\n`
+
+const WIN_BANNER_FRAME =
+  `\x1b[2J\x1b[HAntigravity CLI 1.5.18\r\n` +
+  `┃ Introducing Gemini 4 Neon\r\n` +
+  `┃ Our best balance of intelligence, cost, and latency. Get building today with Neon.\r\n` +
+  `┃ esc to dismiss\r\n` +
+  `${RULE}\r\n` +
+  `> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)\r\n` +
+  `${RULE}\r\n` +
+  `? for shortcuts                                          auto · Gemini 4 Neon · high\r\n`
+
+const WIN_BANNER_WITH_DRAFT =
+  `\x1b[2J\x1b[HAntigravity CLI 1.5.18\r\n` +
+  `┃ Introducing Gemini 4 Neon\r\n` +
+  `┃ Our best balance of intelligence, cost, and latency. Get building today with Neon.\r\n` +
+  `┃ esc to dismiss\r\n` +
+  `${RULE}\r\n` +
+  `> Carry out the assigned task.\r\n` +
+  `${RULE}\r\n` +
+  `? for shortcuts                                          auto · Gemini 4 Neon · high\r\n`
+
+describe('Antigravity announcement banner prompt submission (#51191)', () => {
+  it('submits Enter instead of withholding as agent-approval-prompt when an announcement banner arrives asynchronously during Windows worker-start paste', async () => {
+    const runtime = new WindowsAntigravityRuntime()
+    const writes: string[] = []
+    let seq = 1
+    runtime.setPtyController({
+      write: (_ptyId: string, data: string) => {
+        writes.push(data)
+        if (data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
+          // Real agy sequence: async announcement banner paints above empty composer, then pasted draft echoes.
+          queueMicrotask(() => {
+            runtime.onPtyData('pty-win-agy', WIN_BANNER_FRAME, ++seq)
+            runtime.onPtyData('pty-win-agy', WIN_BANNER_WITH_DRAFT, ++seq)
+          })
+        }
+        return true
+      },
+      kill: () => true,
+      getForegroundProcess: async () => 'agy',
+      getSize: () => ({ cols: 120, rows: 40 })
+    })
+    const handle = runtime.setupAntigravityPty('pty-win-agy', 'repo::C:\\wt')
+    try {
+      runtime.onPtyData('pty-win-agy', WIN_CLEAN_COMPOSER, seq)
+      const sent = await runtime.sendTerminalAgentPrompt(handle, 'Carry out the assigned task.', {
+        inputKind: 'orchestration',
+        acceptQueued: true,
+        observationTimeoutMs: 0,
+        requestId: 'req-win-51191',
+        withholdSubmitOnDialog: true
+      })
+      expect(writes.includes('\r')).toBe(true)
+      expect(sent.prompt?.submit).toMatchObject({ enteredAt: expect.any(Number) })
+      expect(await runtime.getTerminalInteractiveWait(handle)).toBeNull()
+    } finally {
+      await runtime.onPtyExit('pty-win-agy', 0)
+    }
+  })
+
+  it('does not treat a visible announcement banner as permission or block worker-start submission, while real permission dialogs still withhold Enter', async () => {
+    const runtime = new WindowsAntigravityRuntime()
+    const writes: string[] = []
+    let seq = 1
+    let injectRealDialog = false
+    runtime.setPtyController({
+      write: (_ptyId: string, data: string) => {
+        writes.push(data)
+        if (data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
+          queueMicrotask(() => {
+            runtime.onPtyData(
+              'pty-win-agy-2',
+              injectRealDialog
+                ? '\x1b[2J\x1b[HPermission required\r\nAllow once  Reject\r\n'
+                : WIN_BANNER_WITH_DRAFT,
+              ++seq
+            )
+          })
+        }
+        return true
+      },
+      kill: () => true,
+      getForegroundProcess: async () => 'agy',
+      getSize: () => ({ cols: 120, rows: 40 })
+    })
+    const handle = runtime.setupAntigravityPty('pty-win-agy-2', 'repo::C:\\wt')
+    try {
+      runtime.onPtyData('pty-win-agy-2', WIN_BANNER_FRAME, seq)
+      expect(await runtime.getTerminalInteractiveWait(handle)).toBeNull()
+      expect((await runtime.getTerminalAgentStatus(handle)).status).not.toBe('permission')
+
+      const sent = await runtime.sendTerminalAgentPrompt(handle, 'Carry out the assigned task.', {
+        inputKind: 'orchestration',
+        acceptQueued: true,
+        observationTimeoutMs: 0,
+        requestId: 'req-win-banner-live',
+        withholdSubmitOnDialog: true
+      })
+      expect(writes.includes('\r')).toBe(true)
+      expect(sent.prompt?.submit).toMatchObject({ enteredAt: expect.any(Number) })
+
+      // A genuine permission dialog arriving after paste must still withhold Enter.
+      writes.length = 0
+      injectRealDialog = true
+      runtime.onPtyData('pty-win-agy-2', WIN_CLEAN_COMPOSER, ++seq)
+      const held = await runtime.sendTerminalAgentPrompt(handle, 'Run another task.', {
+        inputKind: 'orchestration',
+        acceptQueued: true,
+        observationTimeoutMs: 0,
+        requestId: 'req-win-real-dialog',
+        withholdSubmitOnDialog: true
+      })
+      expect(writes.includes('\r')).toBe(false)
+      expect(held.prompt?.submit).toMatchObject({ withheldFor: 'agent-interactive-prompt' })
+    } finally {
+      await runtime.onPtyExit('pty-win-agy-2', 0)
+    }
+  })
+
+  it('clears a previously answered trust dialog when agy paints its composer with an announcement banner, and matches ASCII pipe borders', async () => {
+    const runtime = new WindowsAntigravityRuntime()
+    let seq = 1
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => 'agy',
+      getSize: () => ({ cols: 120, rows: 40 })
+    })
+    const handle = runtime.setupAntigravityPty('pty-win-agy-3', 'repo::C:\\wt')
+    try {
+      const trustDialog = readFileSync(
+        join(FIXTURES_DIR, 'antigravity-dialog-trust-workspace.txt'),
+        'utf8'
+      )
+      runtime.onPtyData('pty-win-agy-3', trustDialog, seq)
+      expect(await runtime.getTerminalInteractiveWait(handle)).toMatchObject({
+        source: 'prompt-text',
+        reason: 'agent-trust-workspace'
+      })
+
+      runtime.onPtyData('pty-win-agy-3', WIN_BANNER_FRAME, ++seq)
+      expect(await runtime.getTerminalInteractiveWait(handle)).toBeNull()
+
+      const asciiBannerLines = [
+        'Antigravity CLI 1.5.18',
+        '| Introducing Gemini 4 Neon',
+        '| esc to dismiss',
+        RULE,
+        '> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)',
+        RULE,
+        '? for shortcuts'
+      ]
+      expect(hasAntigravityAnnouncementBanner(asciiBannerLines)).toBe(true)
+      expect(
+        evaluateAgentStateRules('antigravity', { readScreenLines: () => asciiBannerLines })
+      ).toMatchObject({ state: 'hold', ruleId: 'composer_not_shown' })
+    } finally {
+      await runtime.onPtyExit('pty-win-agy-3', 0)
+    }
   })
 })

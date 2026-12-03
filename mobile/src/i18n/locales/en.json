@@ -5934,7 +5934,6 @@
       "connect": "Connect {{service}}"
     },
     "workspaces": {
-      "heading": "Workspaces · {{total}}",
       "show": "Show {{name}}’s workspaces",
       "hide": "Hide {{name}}’s workspaces"
     },

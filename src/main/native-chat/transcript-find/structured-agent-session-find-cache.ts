@@ -7,7 +7,9 @@ import type {
   JournalSqlFindReads
 } from '../agent-session-journal/journal-find-reads'
 
-type TextBatch = Promise<Map<string, string>>
+type FindText = string | null
+type FindTextPage = Map<string, FindText | { count: number; foldedQuery: string } | undefined>
+type TextBatch = Promise<FindTextPage>
 type RevisionReads = {
   controller: AbortController
   holds: number
@@ -17,17 +19,19 @@ type RevisionReads = {
 
 type QueryCounts = {
   byRow: BoundedMap<string, number>
-  complete?: {
+  snapshot?: {
     epoch: string
     key: string
     rows: readonly JournalFindRow[]
-    counts: Uint32Array
+    counts: Int32Array
+    complete: boolean
   }
 }
 
 type FindCache = {
+  sessionId: string
   epoch?: string
-  texts: BoundedMap<string, string>
+  texts: BoundedMap<string, FindText>
   counts: BoundedMap<string, QueryCounts>
   snapshot?: { key: string; rows: JournalFindRow[] }
   reading: Map<string, RevisionReads>
@@ -37,15 +41,20 @@ type FindCache = {
 
 const IDLE_MS = 60_000
 const caches = new Map<string, FindCache>()
+const recentTextCaches = new BoundedMap<string, FindCache['texts']>({
+  maxEntries: 4,
+  onEvict: (texts) => texts.clear()
+})
 
 export function holdFindCache(sessionId: string): { cache: FindCache; release: () => void } {
   let cache = caches.get(sessionId)
   if (!cache) {
     cache = {
+      sessionId,
       texts: new BoundedMap({
         maxEntries: 100_000,
         maxBytes: 32 * 2 ** 20,
-        sizeOf: (text, key) => 2 * (text.length + key.length)
+        sizeOf: (text, key) => 2 * ((text?.length ?? 0) + key.length)
       }),
       counts: new BoundedMap({ maxEntries: 4 }),
       reading: new Map(),
@@ -54,13 +63,17 @@ export function holdFindCache(sessionId: string): { cache: FindCache; release: (
     caches.set(sessionId, cache)
   }
   const held = cache
+  recentTextCaches.set(sessionId, held.texts)
   clearTimeout(held.idle)
   held.holds++
   return {
     cache: held,
     release: () => {
       if (--held.holds === 0) {
-        held.idle = setTimeout(() => caches.delete(sessionId), IDLE_MS)
+        held.idle = setTimeout(() => {
+          recentTextCaches.delete(sessionId)
+          caches.delete(sessionId)
+        }, IDLE_MS)
         unrefTimer(held.idle)
       }
     }
@@ -117,7 +130,7 @@ type FindRows = {
   epoch: string
   snapshotKey: string | undefined
   rows: JournalFindRow[]
-  readTexts: (chunk: FindChunkRow[]) => Promise<Map<string, string>>
+  readTexts: (chunk: FindChunkRow[], foldedQuery: string) => TextBatch
   release: () => void
 }
 
@@ -164,7 +177,8 @@ export async function openFindRows(
           epoch,
           snapshotKey: cache.snapshot?.rows === rows ? key : undefined,
           rows,
-          readTexts: (chunk) => readChunkTexts(reads, cache, reading, epoch, chunk, signal),
+          readTexts: (chunk, foldedQuery) =>
+            readChunkTexts(reads, cache, reading, epoch, chunk, foldedQuery, signal),
           release
         }
       }
@@ -182,35 +196,41 @@ async function readChunkTexts(
   reading: RevisionReads,
   epoch: string,
   chunk: FindChunkRow[],
+  foldedQuery: string,
   signal?: AbortSignal
-): Promise<Map<string, string>> {
-  const texts = new Map<string, string>()
-  const batches = new Set<TextBatch>()
+): TextBatch {
+  signal?.throwIfAborted()
+  const texts: FindTextPage = new Map()
   const missing: FindChunkRow[] = []
   for (const entry of chunk) {
     const text = cache.texts.get(entry.key)
-    const pending = reading.texts.get(entry.key)
     if (text !== undefined) {
       texts.set(entry.key, text)
-    } else if (pending) {
-      batches.add(pending)
-    } else {
+    } else if (!reading.texts.has(entry.key)) {
       missing.push(entry)
     }
   }
-  if (missing.length > 0) {
-    const batch = loadChunkTexts(reads, cache, reading, epoch, missing)
+  const first = chunk[0].key
+  if (texts.has(first)) {
+    return texts
+  }
+  let batch = reading.texts.get(first)
+  if (!batch) {
+    batch = loadChunkTexts(reads, cache, reading, epoch, missing, foldedQuery)
     for (const { key } of missing) {
       reading.texts.set(key, batch)
     }
-    batches.add(batch)
   }
-  for (const batch of await waitForPromiseWithSignal(Promise.all(batches), signal)) {
-    for (const [key, text] of batch) {
+  const page = await waitForPromiseWithSignal(batch, signal)
+  for (const [key, text] of page) {
+    if (typeof text !== 'object' || text === null || text.foldedQuery === foldedQuery) {
       texts.set(key, text)
     }
   }
-  return texts
+  // Another page may have stopped before our row or counted it for another query.
+  return texts.has(first)
+    ? texts
+    : readChunkTexts(reads, cache, reading, epoch, chunk, foldedQuery, signal)
 }
 
 async function loadChunkTexts(
@@ -218,23 +238,39 @@ async function loadChunkTexts(
   cache: FindCache,
   reading: RevisionReads,
   epoch: string,
-  missing: FindChunkRow[]
+  missing: FindChunkRow[],
+  foldedQuery: string
 ): TextBatch {
   const { signal } = reading.controller
   try {
     const result = await reads.findTexts(
       missing.map(({ row }) => row.itemId),
+      foldedQuery,
       signal
     )
     signal.throwIfAborted()
-    const texts = new Map<string, string>()
-    if (result.epoch === epoch) {
-      const byId = new Map(result.texts.map((text) => [text.itemId, text]))
-      for (const { key, row } of missing) {
-        const found = byId.get(row.itemId)
-        if (found?.revision === row.revision) {
-          cache.texts.set(key, found.text)
-          texts.set(key, found.text)
+    if (result.consumed <= 0 || result.consumed > missing.length) {
+      throw new Error('Journal Find read did not advance')
+    }
+    const texts: FindTextPage = new Map()
+    const byId = new Map(result.texts.map((text) => [text.itemId, text]))
+    const cachePage =
+      result.epoch === epoch &&
+      cache.epoch === epoch &&
+      recentTextCaches.get(cache.sessionId) === cache.texts
+    for (const { key, row } of missing.slice(0, result.consumed)) {
+      const found = result.epoch === epoch ? byId.get(row.itemId) : undefined
+      if (found?.revision !== row.revision) {
+        texts.set(key, undefined)
+        continue
+      }
+      if ('count' in found && found.count !== null) {
+        texts.set(key, { count: found.count, foldedQuery })
+      } else {
+        const text = 'text' in found ? found.text : null
+        texts.set(key, text)
+        if (cachePage) {
+          cache.texts.set(key, text)
         }
       }
     }
