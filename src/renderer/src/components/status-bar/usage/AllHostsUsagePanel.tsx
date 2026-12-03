@@ -62,7 +62,11 @@ function rowCaption(row: HostUsageRow, t: Translate): string | null {
           )
         : null,
       credits > 0
-        ? formatResetCreditExpiry(row.limits.rateLimitResetCredits?.nextExpiresAt, credits, t)
+        ? formatResetCreditExpiry(
+            row.limits.rateLimitResetCredits?.nextExpiresAt,
+            credits,
+            t
+          )?.replace(/^\p{Lu}/u, (letter) => letter.toLocaleLowerCase())
         : null
     ]
       .filter(Boolean)
