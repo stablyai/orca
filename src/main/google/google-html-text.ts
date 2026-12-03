@@ -4,11 +4,14 @@ import { decodeHtmlEntities } from '../../shared/text/html-entities'
 export function htmlToText(html: string): string {
   return decodeHtmlEntities(
     html
-      .replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, '')
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/(p|div|li|tr|h[1-6]|blockquote)>/gi, '\n')
-      .replace(/<li[^>]*>/gi, '- ')
-      .replace(/<[^>]+>/g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<(script|style|head)(?=[\s/>])[\s\S]*?<\/\1\s*>/gi, '')
+      .replace(/<(?:[^<>"']|"[^"]*"|'[^']*')+>/g, (tag) => {
+        if (/^<br(?=[\s/>])/i.test(tag) || /^<\/(p|div|li|tr|h[1-6]|blockquote)\s*>$/i.test(tag)) {
+          return '\n'
+        }
+        return /^<li(?=[\s/>])/i.test(tag) ? '- ' : ''
+      })
       // A plain space, not U+00A0, so the line-end trim below strips it.
       .replace(/&nbsp;/gi, ' ')
   )
