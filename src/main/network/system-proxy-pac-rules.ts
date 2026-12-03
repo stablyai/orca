@@ -4,7 +4,7 @@ import {
   type ProxyBypassTarget
 } from '../../shared/network/proxy-bypass-rules'
 
-const MAX_PARSED_SYSTEM_PROXIES = 3
+export const MAX_PARSED_SYSTEM_PROXIES = 3
 const DEFAULT_PORTS: Readonly<Record<string, number>> = { 'http:': 80, 'https:': 443 }
 const PAC_SCHEME_TO_PROTOCOL: Readonly<Record<string, 'http:' | 'https:' | 'socks5:'>> = {
   PROXY: 'http:',
@@ -13,9 +13,13 @@ const PAC_SCHEME_TO_PROTOCOL: Readonly<Record<string, 'http:' | 'https:' | 'sock
   SOCKS5: 'socks5:'
 }
 const FORBIDDEN_PAC_AUTHORITY_CHARS = /[@/?#\\]/
-const PROXY_AUTH_REQUIRED_PATTERN =
-  /proxy authentication required|\b407\b.*\bproxy\b|\bproxy\b.*\b407\b/i
-const PROXY_CONNECTION_FAILURE_PATTERN = /\bproxyconnect\b|\bsocks connect\b/i
+const RULE_SCHEME_PREFIX = /^([a-z][a-z0-9+.-]*):\/\//i
+const PROXY_AUTH_PHRASE_PATTERN = /proxy authentication required/i
+const PROXY_AUTH_CODE_PATTERN = /\b407\b/
+const PROXY_WORD_PATTERN = /\bproxy\b/i
+const PROXY_CONNECT_PATTERN = /\bproxyconnect\b/i
+const SOCKS_CONNECT_PATTERN = /\bsocks connect\b/i
+const SOCKS_NON_TRANSPORT_REFUSAL_PATTERN = /authentication|not allowed by ruleset/i
 
 export type ParsedSystemProxyRules = {
   /** Ordered Go-supported proxy URLs appearing before any DIRECT directive. */
@@ -88,12 +92,16 @@ export function parseSystemProxyRule(pacResult: string): ParsedSystemProxyRules 
       hasUnsupportedProxy = true
       continue
     }
+    if (proxies.length >= MAX_PARSED_SYSTEM_PROXIES) {
+      sawAnyProxy = true
+      continue
+    }
     const proxyUrl = parsePacProxyDirective(directive, parts[1]!)
     if (!proxyUrl) {
       continue
     }
     sawAnyProxy = true
-    if (proxies.length < MAX_PARSED_SYSTEM_PROXIES && !proxies.includes(proxyUrl)) {
+    if (!proxies.includes(proxyUrl)) {
       proxies.push(proxyUrl)
     }
   }
@@ -101,14 +109,45 @@ export function parseSystemProxyRule(pacResult: string): ParsedSystemProxyRules 
   return { proxies, hasDirectFallback: false, directFirst: false, hasUnsupportedProxy }
 }
 
-export function parseProxyBypassTarget(rawUrl: string): ProxyBypassTarget | null {
+export type SchemeAwareProxyBypassTarget = ProxyBypassTarget & { scheme: string }
+
+export function parseProxyBypassTarget(rawUrl: string): SchemeAwareProxyBypassTarget | null {
   try {
     const parsed = new URL(rawUrl)
     const port = parsed.port ? Number(parsed.port) : DEFAULT_PORTS[parsed.protocol]
-    return parsed.hostname && port ? { host: parsed.hostname, port } : null
+    return parsed.hostname && port
+      ? { host: parsed.hostname, port, scheme: parsed.protocol.slice(0, -1).toLowerCase() }
+      : null
   } catch {
     return null
   }
+}
+
+function filterRulesForScheme(rules: readonly string[], scheme: string): string {
+  return rules
+    .filter((rule) => {
+      const match = RULE_SCHEME_PREFIX.exec(rule)
+      return !match || match[1]!.toLowerCase() === scheme
+    })
+    .join(';')
+}
+
+/** True when inherited Go NO_PROXY rules already bypass every target URL. */
+export function allTargetsBypassedByNoProxy(
+  inheritedRules: readonly string[],
+  targetUrls: readonly string[]
+): boolean {
+  if (inheritedRules.length === 0) {
+    return false
+  }
+  const targets = targetUrls
+    .map(parseProxyBypassTarget)
+    .filter((target): target is SchemeAwareProxyBypassTarget => target !== null)
+  if (targets.length === 0) {
+    return false
+  }
+  const joined = inheritedRules.join(';')
+  return targets.every((target) => matchesProxyBypassRules(target, joined, 'no-proxy'))
 }
 
 /** Evaluate Chromium-syntax Settings bypass rules against targets so Go's NO_PROXY never widens exact host rules. */
@@ -120,16 +159,18 @@ export function buildSettingsGoBypassRules(
   if (!normalized) {
     return { allBypassed: false, rules: [] }
   }
+  const ruleEntries = normalized.split(';').filter(Boolean)
   const targets = targetUrls
     .map(parseProxyBypassTarget)
-    .filter((target): target is ProxyBypassTarget => target !== null)
+    .filter((target): target is SchemeAwareProxyBypassTarget => target !== null)
   if (targets.length === 0) {
-    return { allBypassed: false, rules: normalized.split(';').filter(Boolean) }
+    return { allBypassed: false, rules: ruleEntries }
   }
   const bypassedHosts: string[] = []
-  const proxiedTargets: ProxyBypassTarget[] = []
+  const proxiedTargets: SchemeAwareProxyBypassTarget[] = []
   for (const target of targets) {
-    if (matchesProxyBypassRules(target, normalized, 'chromium')) {
+    const applicable = filterRulesForScheme(ruleEntries, target.scheme)
+    if (matchesProxyBypassRules(target, applicable, 'chromium')) {
       bypassedHosts.push(target.host)
     } else {
       proxiedTargets.push(target)
@@ -139,22 +180,37 @@ export function buildSettingsGoBypassRules(
     return { allBypassed: true, rules: [] }
   }
   // Drop any Chromium rule that would falsely bypass a proxied target under Go's suffix-matching NO_PROXY.
-  const safeRules = normalized
-    .split(';')
-    .filter(
-      (rule) =>
-        Boolean(rule) &&
-        !proxiedTargets.some((target) => matchesProxyBypassRules(target, rule, 'no-proxy'))
-    )
+  const safeRules = ruleEntries.filter(
+    (rule) => !proxiedTargets.some((target) => matchesProxyBypassRules(target, rule, 'no-proxy'))
+  )
   return { allBypassed: false, rules: [...safeRules, ...bypassedHosts] }
 }
 
 /** True when output reports an HTTP 407 proxy authentication challenge. */
 export function isProxyAuthenticationError(output: string): boolean {
-  return PROXY_AUTH_REQUIRED_PATTERN.test(output)
+  if (PROXY_AUTH_PHRASE_PATTERN.test(output)) {
+    return true
+  }
+  for (const line of output.split('\n')) {
+    if (PROXY_AUTH_CODE_PATTERN.test(line) && PROXY_WORD_PATTERN.test(line)) {
+      return true
+    }
+  }
+  return false
 }
 
-/** True when a Go CLI failed to connect to a proxy (excluding reachable 407 auth challenges). */
+/** True when a Go CLI failed to connect to a proxy (excluding reachable 407/SOCKS auth or policy refusals). */
 export function shouldRetrySystemProxyConnectionFailure(output: string): boolean {
-  return PROXY_CONNECTION_FAILURE_PATTERN.test(output) && !isProxyAuthenticationError(output)
+  if (isProxyAuthenticationError(output)) {
+    return false
+  }
+  if (PROXY_CONNECT_PATTERN.test(output)) {
+    return true
+  }
+  for (const line of output.split('\n')) {
+    if (SOCKS_CONNECT_PATTERN.test(line) && !SOCKS_NON_TRANSPORT_REFUSAL_PATTERN.test(line)) {
+      return true
+    }
+  }
+  return false
 }

@@ -442,6 +442,75 @@ it('resolves OS system proxy for agy /usage only and fails over through backup p
   expect(spawns[3].env?.HTTPS_PROXY).toBeUndefined()
 })
 
+it('shares one deadline budget across proxy failover retries and stops when remaining budget is too small', async () => {
+  setDefaultProxySessionResolver(() => ({
+    resolveProxy: async () => 'PROXY 127.0.0.1:7890; PROXY 127.0.0.1:7891; DIRECT',
+    setProxy: async () => {}
+  }))
+
+  let clock = 1_700_000_000_000
+  const usageSpawns: { timeoutMs?: number | null; proxy?: string }[] = []
+  const limits = await fetchAntigravityRateLimits({
+    ...hostProbe,
+    now: () => clock,
+    networkProxySettings: { httpProxyUrl: '', httpProxyBypassRules: '' },
+    resolveCommand: async () => '/usr/local/bin/agy',
+    runCommand: async (spec) => {
+      if (spec.args?.[0] === '--version') {
+        return { code: 0, signal: null, stdout: '1.5.15\n', stderr: '', timedOut: false }
+      }
+      usageSpawns.push({ timeoutMs: spec.timeoutMs, proxy: spec.env?.HTTPS_PROXY })
+      // First blackholed proxy burns 20s (--print-timeout 20s); second burns 8s, leaving only 2s.
+      clock += usageSpawns.length === 1 ? 20_000 : 8_000
+      return {
+        code: 1,
+        signal: null,
+        stdout: '',
+        stderr: 'proxyconnect tcp: dial tcp 127.0.0.1:7890: i/o timeout',
+        timedOut: false
+      }
+    }
+  })
+
+  expect(limits.status).toBe('error')
+  expect(usageSpawns).toEqual([
+    { timeoutMs: 30_000, proxy: 'http://127.0.0.1:7890' },
+    { timeoutMs: 10_000, proxy: 'http://127.0.0.1:7891' }
+  ])
+})
+
+it('does not retry proxy failover when the first attempt already spent a model turn or triggered sign-in', async () => {
+  setDefaultProxySessionResolver(() => ({
+    resolveProxy: async () => 'PROXY 127.0.0.1:7890; DIRECT',
+    setProxy: async () => {}
+  }))
+
+  let usageSpawns = 0
+  const signInResult = await fetchAntigravityRateLimits({
+    ...hostProbe,
+    networkProxySettings: { httpProxyUrl: '', httpProxyBypassRules: '' },
+    resolveCommand: async () => '/usr/local/bin/agy',
+    runCommand: async (spec) => {
+      if (spec.args?.[0] === '--version') {
+        return { code: 0, signal: null, stdout: '1.5.15\n', stderr: '', timedOut: false }
+      }
+      usageSpawns += 1
+      return {
+        code: 1,
+        signal: null,
+        stdout: '',
+        stderr:
+          'Authentication required. Please visit the URL https://example.com\nproxyconnect tcp: EOF',
+        timedOut: false
+      }
+    }
+  })
+
+  expect(usageSpawns).toBe(1)
+  expect(signInResult.status).toBe('unavailable')
+  expect(signInResult.usageMetadata?.retryAtMs).toBe(ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS)
+})
+
 it('surfaces HTTP 407 proxy auth errors without bypassing proxy or blaming Google sign-in, and fails closed on strict SOCKS4', async () => {
   setDefaultProxySessionResolver(() => ({
     resolveProxy: async () => 'PROXY corp.example:8080; DIRECT',

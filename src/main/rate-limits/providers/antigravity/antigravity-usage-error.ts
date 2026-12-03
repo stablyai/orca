@@ -54,6 +54,9 @@ const TOKEN_LIKE_PATTERN = /[\w-]{32,}/g
 export const ANTIGRAVITY_UNSUPPORTED_SYSTEM_PROXY_REASON =
   'Antigravity usage is not available. The OS system proxy uses a protocol (SOCKS4/QUIC) that `agy` does not support. Configure an HTTP, HTTPS, or SOCKS5 proxy under Settings → Advanced → Network.'
 
+export const ANTIGRAVITY_CONFLICTING_SYSTEM_PROXY_REASON =
+  'Antigravity usage is not available. The OS PAC proxy routes Antigravity’s quota and OAuth endpoints through different proxies, which `agy` cannot represent at once. Configure a single proxy under Settings → Advanced → Network.'
+
 export const ANTIGRAVITY_PROXY_AUTH_REQUIRED_REASON =
   'Antigravity usage is not available. The network proxy requires authentication (HTTP 407). Configure proxy credentials under Settings → Advanced → Network.'
 

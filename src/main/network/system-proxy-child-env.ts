@@ -1,31 +1,48 @@
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { sharedPromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
 import { normalizeProxyUrl, type NetworkProxySettings } from '../../shared/network/network-proxy'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import {
   applyProxyEnvToChild,
   GO_NET_HTTP_UNSUPPORTED_PROXY_PROTOCOLS,
   hasAnyInheritedProxyEnv,
-  hasEnvKeyValue
+  hasEnvKeyValue,
+  readInheritedBypassRules
 } from './configured-proxy-child-env'
 import { defaultProxySession, type ProxySession } from './electron-default-proxy-session'
-import { getProxySessionApplicationReadiness } from './proxy-settings'
+import { onProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
+import { getProxySessionApplicationReadiness, isProxySessionPinnedOverride } from './proxy-settings'
 import {
+  allTargetsBypassedByNoProxy,
   buildSettingsGoBypassRules,
+  MAX_PARSED_SYSTEM_PROXIES,
   parseProxyBypassTarget,
   parseSystemProxyRule,
   type ParsedSystemProxyRules
 } from './system-proxy-pac-rules'
 
 const SYSTEM_PROXY_LOOPBACK_BYPASS = ['localhost', '127.0.0.1', '::1'] as const
-const DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS = 3_000
+export const DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS = 3_000
 
-// Coalesce concurrent native resolveProxy calls per session+URL so cancelled callers cannot pile up lookups.
+// Coalesce concurrent native lookups and session-readiness waits per session so stalled calls cannot pile up reactions.
 const inFlightSystemProxyLookups = new WeakMap<ProxySession, Map<string, Promise<string>>>()
+const inFlightProxySessionReadiness = new WeakMap<ProxySession, Promise<boolean>>()
+
+// Evict stale or stalled entries whenever session proxy settings transition so recovery can re-probe cleanly.
+onProxySessionReadinessChanged((proxySession) => {
+  inFlightSystemProxyLookups.delete(proxySession)
+  inFlightProxySessionReadiness.delete(proxySession)
+})
 
 export type ResolvedChildProxyEnv = {
   env: NodeJS.ProcessEnv | undefined
   fallbackEnvs: NodeJS.ProcessEnv[]
-  source: 'inherited' | 'settings' | 'system' | 'unsupported-system-proxy' | 'none'
+  source:
+    | 'inherited'
+    | 'settings'
+    | 'system'
+    | 'unsupported-system-proxy'
+    | 'conflicting-system-proxy'
+    | 'none'
 }
 
 /** Go's net/http.ProxyFromEnvironment reads HTTPS_PROXY/https_proxy for https and HTTP_PROXY/http_proxy for http (never ALL_PROXY). */
@@ -72,14 +89,54 @@ function coalescedResolveProxy(proxySession: ProxySession, targetUrl: string): P
   if (existing) {
     return existing
   }
-  const pending = Promise.resolve()
-    .then(() => proxySession.resolveProxy(targetUrl))
-    .finally(() => {
+  let raw: Promise<string>
+  try {
+    raw = Promise.resolve(proxySession.resolveProxy(targetUrl))
+  } catch (error) {
+    return Promise.reject(error)
+  }
+  const pending = raw.then(
+    (value) => {
       if (byUrl.get(targetUrl) === pending) {
         byUrl.delete(targetUrl)
       }
-    })
+      return value
+    },
+    (error) => {
+      if (byUrl.get(targetUrl) === pending) {
+        byUrl.delete(targetUrl)
+      }
+      throw error
+    }
+  )
   byUrl.set(targetUrl, pending)
+  return pending
+}
+
+function coalescedProxySessionReadiness(proxySession: ProxySession): boolean | Promise<boolean> {
+  const existing = inFlightProxySessionReadiness.get(proxySession)
+  if (existing) {
+    return existing
+  }
+  const readiness = getProxySessionApplicationReadiness(proxySession)
+  if (typeof readiness === 'boolean') {
+    return readiness
+  }
+  const pending = readiness.then(
+    (value) => {
+      if (inFlightProxySessionReadiness.get(proxySession) === pending) {
+        inFlightProxySessionReadiness.delete(proxySession)
+      }
+      return value
+    },
+    (error) => {
+      if (inFlightProxySessionReadiness.get(proxySession) === pending) {
+        inFlightProxySessionReadiness.delete(proxySession)
+      }
+      throw error
+    }
+  )
+  inFlightProxySessionReadiness.set(proxySession, pending)
   return pending
 }
 
@@ -88,25 +145,15 @@ async function awaitBounded<T>(
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<{ ok: true; value: T } | { ok: false }> {
+  const waiters = sharedPromiseSettlementWaiters(promise)
   if (signal?.aborted || timeoutMs <= 0) {
-    promise.catch(() => {})
     return { ok: false }
   }
-  let timer: ReturnType<typeof setTimeout> | null = null
-  const timeoutPromise = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('System proxy resolution timed out')), timeoutMs)
-    timer.unref?.()
-  })
   try {
-    const value = await waitForPromiseWithSignal(Promise.race([promise, timeoutPromise]), signal)
+    const value = await waiters.wait({ signal, timeoutMs, deferSettled: true })
     return { ok: true, value }
   } catch {
-    promise.catch(() => {})
     return { ok: false }
-  } finally {
-    if (timer !== null) {
-      clearTimeout(timer)
-    }
   }
 }
 
@@ -126,6 +173,11 @@ export async function resolveConfiguredOrSystemProxyEnv(
   const baseEnv = env ?? process.env
   if (hasInheritedGoProxyForUrls(baseEnv, options.targetUrls, platform)) {
     return { env, fallbackEnvs: [], source: 'inherited' }
+  }
+  if (
+    allTargetsBypassedByNoProxy(readInheritedBypassRules(baseEnv, platform), options.targetUrls)
+  ) {
+    return { env, fallbackEnvs: [], source: 'none' }
   }
   const settings = options.settings ?? readNetworkProxySettings()
   if (settings?.httpProxyUrl?.trim()) {
@@ -161,18 +213,24 @@ export async function resolveConfiguredOrSystemProxyEnv(
 
   const deadline =
     Date.now() + (options.resolveTimeoutMs ?? DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS)
-  const readiness = getProxySessionApplicationReadiness(proxySession)
+  if (deadline - Date.now() <= 0) {
+    return { env, fallbackEnvs: [], source: 'none' }
+  }
+  const readiness = coalescedProxySessionReadiness(proxySession)
   if (readiness !== true) {
-    const settled = await awaitBounded(
-      Promise.resolve(readiness),
-      deadline - Date.now(),
-      options.signal
-    )
+    if (readiness === false) {
+      return { env, fallbackEnvs: [], source: 'none' }
+    }
+    const settled = await awaitBounded(readiness, deadline - Date.now(), options.signal)
     if (!settled.ok || !settled.value) {
       return { env, fallbackEnvs: [], source: 'none' }
     }
   }
-  if (options.signal?.aborted) {
+  if (options.signal?.aborted || deadline - Date.now() <= 0) {
+    return { env, fallbackEnvs: [], source: 'none' }
+  }
+  // A session pinned to an app/env override (e.g. HTTP_PROXY-only startup pin) does not reflect OS system policy.
+  if (isProxySessionPinnedOverride(proxySession)) {
     return { env, fallbackEnvs: [], source: 'none' }
   }
 
@@ -196,8 +254,10 @@ export async function resolveConfiguredOrSystemProxyEnv(
   const directHosts: string[] = []
   const proxiedRoutes: ParsedSystemProxyRules[] = []
   let hasStrictUnsupported = false
+  let allLookupsSucceeded = true
   for (const { targetUrl, parsed } of lookups) {
     if (!parsed) {
+      allLookupsSucceeded = false
       continue
     }
     if (parsed.directFirst) {
@@ -219,7 +279,23 @@ export async function resolveConfiguredOrSystemProxyEnv(
     return { env, fallbackEnvs: [], source: 'none' }
   }
 
-  const orderedProxies = [...new Set(proxiedRoutes.flatMap((route) => route.proxies))]
+  // Only emit proxies permitted by every proxied origin so one Go HTTPS_PROXY never violates another origin's PAC rule.
+  const orderedProxies = (
+    proxiedRoutes.length === 1
+      ? proxiedRoutes[0]!.proxies
+      : proxiedRoutes[0]!.proxies.filter((proxy) =>
+          proxiedRoutes.slice(1).every((route) => route.proxies.includes(proxy))
+        )
+  ).slice(0, MAX_PARSED_SYSTEM_PROXIES)
+  const allowDirectFallback =
+    allLookupsSucceeded && proxiedRoutes.every((route) => route.hasDirectFallback)
+  if (orderedProxies.length === 0) {
+    return {
+      env,
+      fallbackEnvs: [],
+      source: allowDirectFallback ? 'none' : 'conflicting-system-proxy'
+    }
+  }
   const extraBypass = [...SYSTEM_PROXY_LOOPBACK_BYPASS, ...directHosts]
   const envs = orderedProxies.map((proxyUrl) =>
     applyProxyEnvToChild(baseEnv, proxyUrl, extraBypass, {
@@ -227,7 +303,7 @@ export async function resolveConfiguredOrSystemProxyEnv(
       platform
     })
   )
-  if (proxiedRoutes.every((route) => route.hasDirectFallback)) {
+  if (allowDirectFallback) {
     envs.push(baseEnv)
   }
   return { env: envs[0], fallbackEnvs: envs.slice(1), source: 'system' }

@@ -35,14 +35,19 @@ export function hasEnvKeyValue(
   return names.some((name) => Boolean(env[name]?.trim()))
 }
 
-function readInheritedBypassRules(env: NodeJS.ProcessEnv): string[] {
+export function readInheritedBypassRules(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): string[] {
   const direct = getProxyBypassRulesFromEnvironment(env)
   if (direct) {
     return direct.split(';').filter(Boolean)
   }
-  for (const [key, value] of Object.entries(env)) {
-    if (key.toLowerCase() === NO_PROXY_KEY_LOWER && value?.trim()) {
-      return normalizeProxyBypassRules(value).split(';').filter(Boolean)
+  if (platform === 'win32') {
+    for (const [key, value] of Object.entries(env)) {
+      if (key.toLowerCase() === NO_PROXY_KEY_LOWER && value?.trim()) {
+        return normalizeProxyBypassRules(value).split(';').filter(Boolean)
+      }
     }
   }
   return []
@@ -63,7 +68,7 @@ export function applyProxyEnvToChild(
       continue
     }
     for (const key of Object.keys(nextEnv)) {
-      if (key.toLowerCase() === lower) {
+      if (platform === 'win32' ? key.toLowerCase() === lower : key === upper || key === lower) {
         delete nextEnv[key]
       }
     }
@@ -71,13 +76,17 @@ export function applyProxyEnvToChild(
     nextEnv[lower] = proxyEnv[lower]
   }
   for (const key of Object.keys(nextEnv)) {
-    if (key.toLowerCase() === NO_PROXY_KEY_LOWER) {
+    if (
+      platform === 'win32'
+        ? key.toLowerCase() === NO_PROXY_KEY_LOWER
+        : key === 'NO_PROXY' || key === 'no_proxy'
+    ) {
       delete nextEnv[key]
     }
   }
-  const noProxy = [...new Set([...readInheritedBypassRules(baseEnv), ...extraBypassRules])].join(
-    ','
-  )
+  const noProxy = [
+    ...new Set([...readInheritedBypassRules(baseEnv, platform), ...extraBypassRules])
+  ].join(',')
   nextEnv.NO_PROXY = noProxy
   nextEnv.no_proxy = noProxy
   return nextEnv
@@ -87,7 +96,8 @@ export function applyProxyEnvToChild(
 // proxy env wins and NO_PROXY is unioned so no working setup regresses.
 export function withConfiguredProxyEnv(
   env: NodeJS.ProcessEnv | undefined,
-  settings = readNetworkProxySettings()
+  settings = readNetworkProxySettings(),
+  platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv | undefined {
   const proxyEnv = buildConfiguredProxyEnv(settings)
   const proxyUrl = proxyEnv.HTTPS_PROXY
@@ -98,5 +108,7 @@ export function withConfiguredProxyEnv(
   if (hasAnyInheritedProxyEnv(baseEnv)) {
     return env
   }
-  return applyProxyEnvToChild(baseEnv, proxyUrl, proxyEnv.NO_PROXY.split(',').filter(Boolean))
+  return applyProxyEnvToChild(baseEnv, proxyUrl, proxyEnv.NO_PROXY.split(',').filter(Boolean), {
+    platform
+  })
 }

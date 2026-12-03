@@ -1,3 +1,4 @@
+import { getEventListeners } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { setDefaultProxySessionResolver, type ProxySession } from './electron-default-proxy-session'
@@ -5,6 +6,7 @@ import { applyProxySettingsToSession } from './proxy-settings'
 import { resolveConfiguredOrSystemProxyEnv } from './system-proxy-child-env'
 import {
   isProxyAuthenticationError,
+  MAX_PARSED_SYSTEM_PROXIES,
   parseSystemProxyRule,
   shouldRetrySystemProxyConnectionFailure
 } from './system-proxy-pac-rules'
@@ -85,6 +87,16 @@ describe('parseSystemProxyRule', () => {
     const authChallenge = 'proxyconnect tcp: HTTP 407 Proxy Authentication Required'
     expect(isProxyAuthenticationError(authChallenge)).toBe(true)
     expect(shouldRetrySystemProxyConnectionFailure(authChallenge)).toBe(false)
+    expect(
+      shouldRetrySystemProxyConnectionFailure(
+        'socks connect tcp 127.0.0.1:1080->oauth2.googleapis.com:443: username/password authentication failed'
+      )
+    ).toBe(false)
+    expect(
+      shouldRetrySystemProxyConnectionFailure(
+        'socks connect tcp 127.0.0.1:1080->oauth2.googleapis.com:443: connection not allowed by ruleset'
+      )
+    ).toBe(false)
   })
 })
 
@@ -173,6 +185,19 @@ describe('resolveConfiguredOrSystemProxyEnv', () => {
     expect(splitRule.source).toBe('settings')
     expect(splitRule.env?.HTTPS_PROXY).toBe(SETTINGS_PROXY)
     expect(splitRule.env?.NO_PROXY).toBe('oauth2.googleapis.com')
+
+    // Scheme-scoped wss:// bypass must not bypass HTTPS targets; POSIX ignores mixed-case No_Proxy.
+    const schemeRule = await resolveConfiguredOrSystemProxyEnv(
+      { PATH: '/usr/bin', No_Proxy: '*' },
+      {
+        settings: { httpProxyUrl: SETTINGS_PROXY, httpProxyBypassRules: 'wss://*.googleapis.com' },
+        targetUrls: TARGET_URLS,
+        platform: 'darwin'
+      }
+    )
+    expect(schemeRule.source).toBe('settings')
+    expect(schemeRule.env?.HTTPS_PROXY).toBe(SETTINGS_PROXY)
+    expect(schemeRule.env?.NO_PROXY).toBe('')
   })
 
   it('preserves split PAC routes across quota and OAuth endpoints and ordered backup proxies', async () => {
@@ -192,15 +217,73 @@ describe('resolveConfiguredOrSystemProxyEnv', () => {
     expect(resolved.fallbackEnvs).toHaveLength(2)
     expect(resolved.fallbackEnvs[0].HTTPS_PROXY).toBe('http://backup:8080')
     expect(resolved.fallbackEnvs[1].HTTPS_PROXY).toBeUndefined()
+
+    // Intersecting multiple proxied origins keeps only mutually permitted proxies (capped at 3) + optional DIRECT.
+    const sharedSession = createProxySession(async (url) =>
+      url === QUOTA_URL
+        ? 'PROXY q1:8080; PROXY s1:8080; PROXY s2:8080; DIRECT'
+        : 'PROXY s1:8080; PROXY s2:8080; PROXY o1:8080; DIRECT'
+    )
+    const shared = await resolveConfiguredOrSystemProxyEnv(
+      { PATH: '/usr/bin' },
+      { settings: {}, targetUrls: TARGET_URLS, proxySession: sharedSession, platform: 'darwin' }
+    )
+    const sharedProxyUrls = [shared.env, ...shared.fallbackEnvs]
+      .map((entry) => entry?.HTTPS_PROXY)
+      .filter((proxy): proxy is string => proxy !== undefined)
+    expect(sharedProxyUrls).toEqual(['http://s1:8080', 'http://s2:8080'])
+    expect(sharedProxyUrls.length).toBeLessThanOrEqual(MAX_PARSED_SYSTEM_PROXIES)
+    expect(shared.fallbackEnvs.at(-1)?.HTTPS_PROXY).toBeUndefined()
+
+    // Strictly disjoint per-origin PAC policies without DIRECT fail closed instead of violating OAuth policy.
+    const disjointSession = createProxySession(async (url) =>
+      url === QUOTA_URL
+        ? 'PROXY q1:8080; PROXY q2:8080; PROXY q3:8080'
+        : 'PROXY o1:8080; PROXY o2:8080; PROXY o3:8080'
+    )
+    const disjoint = await resolveConfiguredOrSystemProxyEnv(
+      { PATH: '/usr/bin' },
+      { settings: {}, targetUrls: TARGET_URLS, proxySession: disjointSession, platform: 'darwin' }
+    )
+    expect(disjoint.source).toBe('conflicting-system-proxy')
+
+    // A failed lookup for one origin prevents attaching a quota-only DIRECT fallback.
+    const partialFailSession = createProxySession(async (url) => {
+      if (url === OAUTH_URL) {
+        throw new Error('OAuth PAC lookup failed')
+      }
+      return 'PROXY q1:8080; DIRECT'
+    })
+    const partial = await resolveConfiguredOrSystemProxyEnv(
+      { PATH: '/usr/bin' },
+      {
+        settings: {},
+        targetUrls: TARGET_URLS,
+        proxySession: partialFailSession,
+        platform: 'darwin'
+      }
+    )
+    expect(partial.source).toBe('system')
+    expect(partial.env?.HTTPS_PROXY).toBe('http://q1:8080')
+    expect(partial.fallbackEnvs).toEqual([])
   })
 
-  it('fails closed on strict unsupported OS system proxies instead of going direct', async () => {
-    const strictSocks4 = createProxySession(async () => 'SOCKS 127.0.0.1:1080')
+  it('fails closed on strict unsupported OS system proxies unless inherited NO_PROXY bypasses all targets', async () => {
+    const resolveProxy = vi.fn(async () => 'SOCKS 127.0.0.1:1080')
+    const strictSocks4 = createProxySession(resolveProxy)
     const resolved = await resolveConfiguredOrSystemProxyEnv(
       { PATH: '/usr/bin' },
       { settings: {}, targetUrls: TARGET_URLS, proxySession: strictSocks4, platform: 'darwin' }
     )
     expect(resolved.source).toBe('unsupported-system-proxy')
+
+    resolveProxy.mockClear()
+    const bypassed = await resolveConfiguredOrSystemProxyEnv(
+      { PATH: '/usr/bin', NO_PROXY: '*' },
+      { settings: {}, targetUrls: TARGET_URLS, proxySession: strictSocks4, platform: 'darwin' }
+    )
+    expect(bypassed.source).toBe('none')
+    expect(resolveProxy).not.toHaveBeenCalled()
   })
 
   it('stays safe in headless hosts, coalesces stalled lookups across cancellations, and waits for session transitions', async () => {
@@ -210,8 +293,18 @@ describe('resolveConfiguredOrSystemProxyEnv', () => {
       await resolveConfiguredOrSystemProxyEnv(callerEnv, { settings: {}, targetUrls: TARGET_URLS })
     ).toEqual({ env: callerEnv, fallbackEnvs: [], source: 'none' })
 
-    // Coalesce repeated cancelled lookups against one stalled session so native calls do not pile up.
-    const resolveProxy = vi.fn(() => new Promise<string>(() => {}))
+    // Coalesce repeated cancelled and timed-out lookups against one stalled session without retaining abort listeners.
+    let rejectStalledLookup!: (error: Error) => void
+    let callCount = 0
+    const resolveProxy = vi.fn(() => {
+      callCount += 1
+      if (callCount === 1) {
+        return new Promise<string>((_resolve, reject) => {
+          rejectStalledLookup = reject
+        })
+      }
+      return Promise.resolve('PROXY 127.0.0.1:7890')
+    })
     const stalledSession = createProxySession(resolveProxy)
     await Promise.all(
       Array.from({ length: 10 }, () => {
@@ -227,9 +320,31 @@ describe('resolveConfiguredOrSystemProxyEnv', () => {
         return pending
       })
     )
+    const timeoutController = new AbortController()
+    const timedOut = await resolveConfiguredOrSystemProxyEnv(callerEnv, {
+      settings: {},
+      targetUrls: [QUOTA_URL],
+      proxySession: stalledSession,
+      signal: timeoutController.signal,
+      resolveTimeoutMs: 5
+    })
+    expect(timedOut).toEqual({ env: callerEnv, fallbackEnvs: [], source: 'none' })
+    expect(getEventListeners(timeoutController.signal, 'abort')).toHaveLength(0)
     expect(resolveProxy).toHaveBeenCalledTimes(1)
 
-    // Waits for an in-flight setProxy({ mode: 'system' }) transition before resolving.
+    // Settling the stalled lookup with a rejection must not leak an unhandled rejection and allows fresh lookups.
+    rejectStalledLookup(new Error('PAC lookup failed'))
+    await Promise.resolve()
+    const recovered = await resolveConfiguredOrSystemProxyEnv(callerEnv, {
+      settings: {},
+      targetUrls: [QUOTA_URL],
+      proxySession: stalledSession
+    })
+    expect(recovered.source).toBe('system')
+    expect(recovered.env?.HTTPS_PROXY).toBe('http://127.0.0.1:7890')
+    expect(resolveProxy).toHaveBeenCalledTimes(2)
+
+    // Waits for an in-flight setProxy({ mode: 'system' }) transition before resolving, detaching timed-out waiters cleanly.
     let finishSetProxy!: () => void
     let markStarted!: () => void
     const started = new Promise<void>((resolve) => {
@@ -258,6 +373,17 @@ describe('resolveConfiguredOrSystemProxyEnv', () => {
     const clearing = applyProxySettingsToSession(transitioningSession, { httpProxyUrl: '' })
     await started
 
+    const readinessTimeoutController = new AbortController()
+    const readinessTimedOut = await resolveConfiguredOrSystemProxyEnv(callerEnv, {
+      settings: {},
+      targetUrls: [QUOTA_URL],
+      proxySession: transitioningSession,
+      signal: readinessTimeoutController.signal,
+      resolveTimeoutMs: 5
+    })
+    expect(readinessTimedOut).toEqual({ env: callerEnv, fallbackEnvs: [], source: 'none' })
+    expect(getEventListeners(readinessTimeoutController.signal, 'abort')).toHaveLength(0)
+
     const resolvedPromise = resolveConfiguredOrSystemProxyEnv(callerEnv, {
       settings: {},
       targetUrls: [QUOTA_URL],
@@ -269,5 +395,42 @@ describe('resolveConfiguredOrSystemProxyEnv', () => {
     const resolved = await resolvedPromise
     expect(resolved.source).toBe('system')
     expect(resolved.env?.HTTPS_PROXY).toBe('http://127.0.0.1:7890')
+
+    // A session pinned to an HTTP_PROXY-only env override must not be reported as OS system proxy for HTTPS.
+    const envPinnedSession = createProxySession(async () => 'DIRECT')
+    await applyProxySettingsToSession(
+      envPinnedSession,
+      { httpProxyUrl: '' },
+      { env: { HTTP_PROXY: 'http://http-only:8080' } }
+    )
+    const envPinned = await resolveConfiguredOrSystemProxyEnv(
+      { PATH: '/usr/bin', HTTP_PROXY: 'http://http-only:8080' },
+      { settings: {}, targetUrls: TARGET_URLS, proxySession: envPinnedSession, platform: 'darwin' }
+    )
+    expect(envPinned.source).toBe('none')
+
+    // A proxy settings transition evicts a previously stalled lookup so the next refresh recovers.
+    let stalledCall = 0
+    const recoveringSession = createProxySession(() => {
+      stalledCall += 1
+      return stalledCall === 1
+        ? new Promise<string>(() => {})
+        : Promise.resolve('PROXY 127.0.0.1:7892')
+    })
+    const firstTimeout = await resolveConfiguredOrSystemProxyEnv(callerEnv, {
+      settings: {},
+      targetUrls: [QUOTA_URL],
+      proxySession: recoveringSession,
+      resolveTimeoutMs: 5
+    })
+    expect(firstTimeout.source).toBe('none')
+    await applyProxySettingsToSession(recoveringSession, { httpProxyUrl: '' }, { env: {} })
+    const afterSettingsChange = await resolveConfiguredOrSystemProxyEnv(callerEnv, {
+      settings: {},
+      targetUrls: [QUOTA_URL],
+      proxySession: recoveringSession
+    })
+    expect(afterSettingsChange.source).toBe('system')
+    expect(afterSettingsChange.env?.HTTPS_PROXY).toBe('http://127.0.0.1:7892')
   })
 })
