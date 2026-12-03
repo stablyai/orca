@@ -80,6 +80,17 @@ export function getCodexManagedHookStatusMessage(command: string): string | unde
     : undefined
 }
 
+export function getCodexHookTimeout(
+  command: string,
+  eventLabel: CodexEventLabel,
+  defaultTimeout = MANAGED_HOOK_TIMEOUT_SECONDS
+): number {
+  // Windows can spend over 10s starting and reaping the shells around the bounded loopback POST.
+  return eventLabel === 'session_start' && /[/\\]codex-hook\.cmd"?$/i.test(command)
+    ? 30
+    : defaultTimeout
+}
+
 // Clamp to Codex's per-event timeout caps (Interrupt: 3s) to avoid startup warnings.
 export function buildCodexManagedHook(
   command: string,
@@ -87,7 +98,10 @@ export function buildCodexManagedHook(
 ): HookCommandConfig {
   const hook = buildManagedCommandHook(
     command,
-    normalizeCodexHookTimeoutSec(CODEX_EVENT_LABEL[eventName], MANAGED_HOOK_TIMEOUT_SECONDS)
+    normalizeCodexHookTimeoutSec(
+      CODEX_EVENT_LABEL[eventName],
+      getCodexHookTimeout(command, CODEX_EVENT_LABEL[eventName])
+    )
   )
   const statusMessage = getCodexManagedHookStatusMessage(command)
   return statusMessage ? { ...hook, statusMessage } : hook
