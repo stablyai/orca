@@ -44,7 +44,14 @@ export type AgentHookSettings = Pick<
 >
 
 export type AgentHookSettingsUpdate = {
-  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents' | 'agentHookConsent'>
+  settings: Pick<
+    GlobalSettings,
+    | 'agentCmdOverrides'
+    | 'disabledTuiAgents'
+    | 'agentHookConsent'
+    | 'agentHookAdmission'
+    | 'agentHookPrompt'
+  >
   settingsPath: string
 }
 
@@ -190,7 +197,8 @@ function projectAgentHookSettings(
     disabledTuiAgents: Array.isArray(settings.disabledTuiAgents)
       ? settings.disabledTuiAgents.filter((value) => typeof value === 'string')
       : [],
-    agentHookConsent: parseAgentHookConsent(settings.agentHookConsent)
+    agentHookConsent: parseAgentHookConsent(settings.agentHookConsent),
+    ...parseAgentHookRoute(settings)
   }
 }
 

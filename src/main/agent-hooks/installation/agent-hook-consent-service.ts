@@ -79,12 +79,8 @@ export function createAgentHookConsentService(
     ) {
       return NO_OFFER
     }
-    const prompt = readAgentHookPrompt(settings)
-    if (prompt === 'all') {
-      // Install for all covers an agent added later: install it now, without asking.
-      await decide([agent], 'granted')
-    }
-    if (prompt !== null) {
+    // Don't ask again never asks; Install for all lets the normal hook setup cover a later agent.
+    if (readAgentHookPrompt(settings) !== null) {
       return NO_OFFER
     }
     // Hooks already in the config never answer for the user: an older Orca may have written them.
