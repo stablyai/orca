@@ -3,7 +3,8 @@ import {
   readReviewPushRepoNames,
   type ReviewPushRepoArgs
 } from '../source-control/review-push-repo-names'
-import type { RawBitbucketPullRequest } from './pull-request-mappers'
+import { selectBranchReview } from '../source-control/branch-review-selection'
+import { mapBitbucketPullRequestState, type RawBitbucketPullRequest } from './pull-request-mappers'
 import { parseBitbucketRepoRef } from './repository-ref'
 
 type ReadNewest = (
@@ -13,6 +14,11 @@ type ReadNewest = (
 
 // Bitbucket's largest pull request page; `~` matches substrings, so results are re-checked.
 const OWNED_SOURCE_PAGE_LENGTH = 50
+const RECENT_PAGE_LENGTH = 10
+
+function isOpen(raw: RawBitbucketPullRequest): boolean {
+  return mapBitbucketPullRequestState(raw.state) === 'open'
+}
 
 function escapeBitbucketQueryString(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
@@ -22,9 +28,14 @@ function escapeBitbucketQueryString(value: string): string {
 export async function findOwnedBranchPullRequest(
   readNewest: ReadNewest,
   args: ReviewPushRepoArgs
-): Promise<RawBitbucketPullRequest | undefined> {
+): Promise<RawBitbucketPullRequest | null> {
   const branchFilter = `source.branch.name = "${escapeBitbucketQueryString(args.branchName)}"`
-  const [raw] = await readNewest([branchFilter], 1)
+  const raw = await selectBranchReview({
+    readRecent: () => readNewest([branchFilter], RECENT_PAGE_LENGTH),
+    readActive: async () => (await readNewest([branchFilter, 'state = "OPEN"'], 1))[0] ?? null,
+    isActive: isOpen,
+    pageSize: RECENT_PAGE_LENGTH
+  })
   // Bitbucket's `full_name =` filter is case-sensitive, so keep the API's own casing for the base.
   const baseName = raw?.destination?.repository?.full_name?.trim()
   if (!raw || !baseName) {
@@ -52,10 +63,11 @@ export async function findOwnedBranchPullRequest(
   ].join(' OR ')
   const owned = new Set([base, ...forkNames])
   const candidates = await readNewest([branchFilter, `(${repoFilter})`], OWNED_SOURCE_PAGE_LENGTH)
-  return candidates.find((pull) => {
+  const ownedPulls = candidates.filter((pull) => {
     const name = normalizedRepoFullName(pull.source?.repository)
     return name !== null && owned.has(name)
   })
+  return ownedPulls.find(isOpen) ?? ownedPulls[0] ?? null
 }
 
 function bitbucketFullName(url: string): string | null {
