@@ -138,14 +138,3 @@ export function extendTaskTeardown(
   state.kind = hasKill && lookupsPaired ? 'kill' : 'lookup'
   return state
 }
-
-export function isCompletedTaskTeardown(calls: readonly TaskTeardownTool[]): boolean {
-  let suffix: TaskTeardownSuffix | undefined
-  for (let index = calls.length - 1; index >= 0; index -= 1) {
-    suffix = extendTaskTeardown(suffix, calls[index]!)
-    if (!suffix) {
-      return false
-    }
-  }
-  return suffix?.kind === 'kill'
-}

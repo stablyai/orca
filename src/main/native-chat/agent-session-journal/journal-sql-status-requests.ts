@@ -145,13 +145,10 @@ export function readJournalSqlRequestStatus(
           item.turnScope?.kind === 'turn' &&
           item.turnScope.turnItemId === scope.turnItemId
         ) {
-          // Root turns run serially. Bound the indexed tool walk even if newer turns have no prose.
+          // Execution turns run serially, even when local commands interleave with an active turn.
           const nextTurn = selects({
-            kind: 'turns',
-            root: true,
-            direction: 'asc',
-            first: true,
-            afterPosition: assistantRow.position
+            kind: 'next-execution-turn',
+            after: assistantRow.position
           })
             [Symbol.iterator]()
             .next().value

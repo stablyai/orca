@@ -64,46 +64,59 @@ function readQuietTurnRow(message: NativeChatMessage): QuietTurnRow {
   return facts
 }
 
+type MarkerPredecessor = 'prose' | 'teardown' | 'work'
 const reports = new WeakMap<
   NativeChatMessage,
-  { preceding: readonly WeakRef<NativeChatMessage>[]; hasReport: boolean }
+  { preceding: readonly WeakRef<NativeChatMessage>[]; result: MarkerPredecessor | undefined }
 >()
 
-function hasReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): boolean {
-  const newest = newestFirst[0]!
+/** Reads the terminal reply across row boundaries, sharing the verdict with the transcript fold. */
+export function nativeChatReportBeforeMarker(
+  newestFirst: readonly NativeChatMessage[]
+): MarkerPredecessor | undefined {
+  const newest = newestFirst[0]
+  if (!newest) {
+    return undefined
+  }
   const cached = reports.get(newest)
   if (
     cached &&
-    cached.preceding.length === newestFirst.length - 1 &&
+    cached.preceding.length < newestFirst.length &&
+    (cached.result !== undefined || cached.preceding.length === newestFirst.length - 1) &&
     cached.preceding.every((ref, index) => ref.deref() === newestFirst[index + 1])
   ) {
-    return cached.hasReport
+    return cached.result
   }
-  const hasReport = readReportBeforeMarker(newestFirst)
+  const { result, inspected } = readReportBeforeMarker(newestFirst)
   reports.set(newest, {
-    preceding: newestFirst.slice(1).map((row) => new WeakRef(row)),
-    hasReport
+    preceding: newestFirst.slice(1, inspected).map((row) => new WeakRef(row)),
+    result
   })
-  return hasReport
+  return result
 }
 
-function readReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): boolean {
+function readReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): {
+  result?: MarkerPredecessor
+  inspected: number
+} {
   let teardown: TaskTeardownSuffix | undefined
-  for (const row of newestFirst) {
+  for (const [index, row] of newestFirst.entries()) {
+    const inspected = index + 1
     // Tool folding appends calls to the assistant row; follow block order backward.
     for (let at = row.blocks.length - 1; at >= 0; at -= 1) {
       const block = row.blocks[at]
       if (block?.type === 'tool-call') {
         teardown = extendTaskTeardown(teardown, block)
         if (!teardown) {
-          return false
+          return { result: 'work', inspected }
         }
       } else if (block?.type === 'text' && block.text.trim() && !isQuietBotResult(block.text)) {
-        return teardown?.kind !== 'lookup'
+        const result = teardown?.kind === 'lookup' ? 'work' : teardown ? 'teardown' : 'prose'
+        return { result, inspected }
       }
     }
   }
-  return false
+  return { inspected: newestFirst.length }
 }
 
 /** Settled turns that ended with only the quiet marker and that no person typed into. Their rows,
@@ -168,7 +181,8 @@ export function nativeChatQuietTurns(
     }
   }
   for (const [key, turnRows] of byTurn) {
-    if (hasReportBeforeMarker(turnRows)) {
+    const report = nativeChatReportBeforeMarker(turnRows)
+    if (report === 'prose' || report === 'teardown') {
       turns.delete(key)
     }
   }

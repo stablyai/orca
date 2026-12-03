@@ -9,8 +9,8 @@ import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../turns/native-chat-thread-goal
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
 import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal/agent-session-reply-boundary'
-import { isCompletedTaskTeardown } from '../../../agent-session/requests/turn-reply-task-teardown'
 import { isQuietBotResult } from '../../../bot-quiet-result'
+import { nativeChatReportBeforeMarker } from '../turns/native-chat-quiet-turns'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
 import {
   deriveNativeChatRowContent,
@@ -24,7 +24,6 @@ import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat
 import {
   isBackgroundTaskBlock,
   isSubagentGroupBlock,
-  isToolCallBlock,
   type NativeChatBlock,
   type NativeChatMessage,
   type NativeChatRole
@@ -55,7 +54,7 @@ export type NativeChatTurnFoldRow = {
   asks: boolean
   /** How an agent's spoken reply ends; a row draws its tool calls after its words, so `work` means work followed them. */
   replyEnd: 'words' | 'work' | undefined
-  endsWithTeardown?: boolean
+  botReply?: NativeChatMessage
   quietMarker?: boolean
   /** A hook failed; it reports on the turn without ending it. */
   failedHook: boolean
@@ -84,20 +83,14 @@ export function nativeChatTurnFoldRow(
     facts = deriveTurnFoldRow(message, undefined, false)
     rowFacts.set(message, facts)
   }
-  const endsWithTeardown =
-    botAnswer &&
-    facts.replyEnd === 'work' &&
-    (facts.endsWithTeardown ??= isCompletedTaskTeardown(
-      deriveNativeChatRowContent(message.blocks).tools.filter(isToolCallBlock)
-    ))
+  const botReply = botAnswer && facts.replyEnd !== undefined ? message : undefined
   const quietMarker =
-    botAnswer &&
-    facts.replyEnd !== undefined &&
+    botReply !== undefined &&
     (facts.quietMarker ??= isQuietBotResult(deriveNativeChatRowContent(message.blocks).markdown))
   return {
     ...facts,
     turnKey,
-    endsWithTeardown,
+    botReply,
     quietMarker,
     draws: receipt !== undefined || facts.draws,
     asks: receipt?.kind === 'question' || facts.asks
@@ -186,6 +179,31 @@ export const NATIVE_CHAT_EMPTY_TURN_FOLD: NativeChatTurnFold = {
   foldableTurnKeys: new Set()
 }
 
+function reportBeforeFinalMarker(
+  rows: readonly NativeChatTurnFoldRow[],
+  beforeMarker: ReadonlyMap<number, number>,
+  index: number
+): number | undefined {
+  const marker = rows[index]
+  if (!marker?.quietMarker || !marker.botReply) {
+    return undefined
+  }
+  const newestFirst = [marker.botReply]
+  for (let prior = beforeMarker.get(index); prior !== undefined; prior = beforeMarker.get(prior)) {
+    const row = rows[prior]
+    if (!row?.botReply) {
+      break
+    }
+    newestFirst.push(row.botReply)
+    if (!row.quietMarker) {
+      return row.replyEnd === 'work' && nativeChatReportBeforeMarker(newestFirst) === 'teardown'
+        ? prior
+        : undefined
+    }
+  }
+  return undefined
+}
+
 /** Last assistant prose/system failure per turn, before each steer or send-back, leading into each question, and before another reply; no answer means fold all work. */
 export function nativeChatTurnAnswerRows(
   rows: readonly NativeChatTurnFoldRow[]
@@ -194,7 +212,7 @@ export function nativeChatTurnAnswerRows(
   const latest = new Map<string, number>()
   const previousDrawn = new Map<string, number>()
   const lastThought = new Map<string, number>()
-  const teardownBeforeMarker = new Map<number, number>()
+  const beforeMarker = new Map<number, number>()
   // Later piece -> earlier piece of one reply split by thinking; the pieces show or fold together.
   const splitFrom = new Map<number, number>()
   for (const [index, row] of rows.entries()) {
@@ -217,20 +235,8 @@ export function nativeChatTurnAnswerRows(
     if (row.draws && row.role === 'reasoning') {
       lastThought.set(row.turnKey, index)
     } else if (row.draws) {
-      if (
-        previous !== undefined &&
-        row.quietMarker &&
-        (row.replyEnd === 'words' || row.endsWithTeardown)
-      ) {
-        const priorRow = rows[previous]
-        const report = priorRow?.quietMarker
-          ? teardownBeforeMarker.get(previous)
-          : priorRow?.endsWithTeardown
-            ? previous
-            : undefined
-        if (report !== undefined) {
-          teardownBeforeMarker.set(index, report)
-        }
+      if (previous !== undefined && row.quietMarker) {
+        beforeMarker.set(index, previous)
       }
       // Back-to-back replies within a turn all stay visible; a reply that work follows folds.
       if (previous !== undefined && rows[previous]?.replyEnd === 'words' && row.replyEnd) {
@@ -256,7 +262,7 @@ export function nativeChatTurnAnswerRows(
   }
   for (const index of latest.values()) {
     answers.add(index)
-    const report = teardownBeforeMarker.get(index)
+    const report = reportBeforeFinalMarker(rows, beforeMarker, index)
     if (report !== undefined) {
       answers.add(report)
     }

@@ -5,13 +5,13 @@ export type JournalStatusItem = { item: AgentJournalRenderItem; position: Journa
 export type JournalStatusItemSelection =
   | { kind: 'boundary'; raw?: true }
   | { kind: 'clear' }
+  | { kind: 'next-execution-turn'; after: JournalStatusPosition }
   | {
       kind: 'turns'
       root?: true
       floor?: number
       before?: number
       beforePosition?: JournalStatusPosition
-      afterPosition?: JournalStatusPosition
       maxRows?: number
       first?: true
       direction?: 'asc' | 'desc'

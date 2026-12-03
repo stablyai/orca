@@ -39,6 +39,15 @@ export function* sqlJournalStatusItems(
       predicates.push('turn_marker=1')
       single = true
       break
+    case 'next-execution-turn':
+      predicates.push(
+        'root=1 AND turn_id IS NOT NULL AND queue_command_turn=0',
+        '(sequence,sequence_index,ordinal)>(?,?,?)'
+      )
+      params.push(selection.after.sequence, selection.after.sequenceIndex, selection.after.ordinal)
+      indexedBy = 'INDEXED BY journal_items_teardown_turn'
+      ascending = single = true
+      break
     case 'turns':
       predicates.push('turn_id IS NOT NULL')
       if (selection.root) {
@@ -60,14 +69,6 @@ export function* sqlJournalStatusItems(
           selection.beforePosition.sequence,
           selection.beforePosition.sequenceIndex,
           selection.beforePosition.ordinal
-        )
-      }
-      if (selection.afterPosition) {
-        predicates.push('(sequence,sequence_index,ordinal)>(?,?,?)')
-        params.push(
-          selection.afterPosition.sequence,
-          selection.afterPosition.sequenceIndex,
-          selection.afterPosition.ordinal
         )
       }
       break

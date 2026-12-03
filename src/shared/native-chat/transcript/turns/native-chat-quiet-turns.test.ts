@@ -105,6 +105,26 @@ it('recovers prose before cleanup only when the final answer is a standalone mar
   expect(answerRows('NO_REPLY', 'NO_REPLY')).toContain(0)
 })
 
+it('keeps the report when cleanup pairs across standalone marker rows', () => {
+  const manage = (id: string, input: object): NativeChatMessage => ({
+    ...run(id, '', 'manage_task'),
+    blocks: [{ type: 'tool-call', callId: id, name: 'manage_task', state: 'completed', input }]
+  })
+  const answers = (taskId: string) =>
+    nativeChatTurnAnswerRows(
+      foldToolMessages([
+        say('report', 'The job finished.'),
+        run('stop', '', 'TaskStop'),
+        say('marker-before-lookup', 'NO_REPLY'),
+        manage('lookup', { Action: 'status', TaskId: 'a' }),
+        say('marker-before-kill', 'NO_REPLY'),
+        manage('kill', { Action: 'kill', TaskId: taskId })
+      ]).map((row) => nativeChatTurnFoldRow(row, 'turn', undefined, true))
+    )
+  expect(answers('a')).toContain(0)
+  expect(answers('b')).not.toContain(0)
+})
+
 it('reads no "Nothing to report" in a settled turn that drew an image', () => {
   const shot = image('shot', '/tmp/a.png')
   expect(undrawn([say('wait', 'NO_REPLY'), shot], false)).toEqual([0])
