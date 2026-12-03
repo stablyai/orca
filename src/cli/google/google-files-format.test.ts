@@ -35,3 +35,21 @@ it('lists a file just under a megabyte in MB, not as 1024 KB', () => {
   expect(sizeOf(1024 * 1024 - 1)).toContain(' · 1.0 MB')
   expect(sizeOf(1024 * 1024)).toContain(' · 1.0 MB')
 })
+
+it('keeps the next-page line when a Drive page came back empty', () => {
+  const list = (nextPageToken?: string) =>
+    formatDriveList(
+      {
+        account: 'ada@acme.dev',
+        folder: { id: 'root', name: 'My Drive' },
+        files: [],
+        nextPageToken
+      },
+      'orca drive list root'
+    )
+  expect(list('d2').split('\n')).toEqual([
+    'No files on this page in folder root for ada@acme.dev.',
+    'Next page: orca drive list root --page d2'
+  ])
+  expect(list()).toBe('No files in folder root for ada@acme.dev.')
+})

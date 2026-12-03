@@ -130,4 +130,32 @@ describe('Google read output', () => {
     expect(lines.at(-2)).toMatch(/^\[Orca: truncated at 20000 of \d+ characters\./)
     expect(lines.at(-3)).toBe('>>>')
   })
+
+  it('keeps the next-page line when a page came back empty', () => {
+    const search = (nextPageToken?: string) =>
+      formatGmailSearch({ account: 'ada@acme.dev', threads: [], nextPageToken }, 'x')
+    expect(search('p2').split('\n')).toEqual([
+      'No mail on this page for ada@acme.dev matches "x".',
+      'Next page: orca gmail search "x" --page p2 --account ada@acme.dev'
+    ])
+    expect(search()).toBe('No mail for ada@acme.dev matches "x".')
+
+    const calendar = (nextPageToken?: string) =>
+      formatCalendarList({
+        account: 'ada@acme.dev',
+        now: NOW,
+        timeZone: 'America/New_York',
+        calendar: { id: 'primary', name: 'Ada' },
+        from: '2026-11-03T00:00:00-05:00',
+        to: '2026-11-05T00:00:00-05:00',
+        events: [],
+        nextPageToken
+      }).split('\n')
+    const paged = calendar('c2')
+    expect(paged.at(-2)).toBe('No events on this page.')
+    expect(paged.at(-1)).toBe(
+      'Next page: orca calendar list --calendar primary --from 2026-11-03T00:00:00-05:00 --to 2026-11-05T00:00:00-05:00 --page c2 --account ada@acme.dev'
+    )
+    expect(calendar().at(-1)).toBe('No events in that window.')
+  })
 })
