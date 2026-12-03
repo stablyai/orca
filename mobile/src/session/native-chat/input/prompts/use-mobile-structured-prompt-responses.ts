@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import type { AgentSessionPromptResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import type { AgentJournalQuestionItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -44,6 +45,8 @@ export function useMobileStructuredPromptResponses(args: {
     stateRef
   } = args
 
+  // Only a newer Orca on this chat's computer takes an answer this long.
+  const hostUpdateLine = useHostUpdateToast().message
   const respondPermission = useCallback(
     async (optionId: string): Promise<boolean> => {
       const target = structuredApprovalResponseTarget(
@@ -91,12 +94,12 @@ export function useMobileStructuredPromptResponses(args: {
         if (questionAnswersSupported === null) {
           return send({ answers })
         }
-        onSendError('Update Orca on this host to send answers this long')
+        onSendError(hostUpdateLine)
         return Promise.resolve(null)
       }
       return send({ optionId })
     },
-    [mutate, onSendError, questionAnswersSupported]
+    [hostUpdateLine, mutate, onSendError, questionAnswersSupported]
   )
 
   const respondQuestion = useCallback(

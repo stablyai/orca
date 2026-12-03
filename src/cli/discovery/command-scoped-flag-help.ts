@@ -19,7 +19,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'bot item set': {
     title: BOT_ITEM_TITLE_HELP,
-    comment: '--comment <text>       Add a comment with this change'
+    comment: '--comment <text>       Add a comment with this change',
+    'expected-version': '--expected-version <n> Only write if the item is still at this version'
   },
   'bot item comment': { text: "--text <text>          The comment's text" },
   'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
@@ -31,6 +32,17 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'agent read': {
     id: AGENT_ID_FLAG_HELP,
     limit: '--limit <n>            Newest entries to return (default 20, at most 100)'
+  },
+  'agent send': {
+    id: AGENT_ID_FLAG_HELP,
+    text: '--text <text>          The message to send',
+    now: '--now                  Steer the running turn instead of queueing behind it',
+    'retry-request':
+      '--retry-request <id>   Replay the send with this request ID; never sends twice'
+  },
+  'agent wait': {
+    'request-id': '--request-id <id>      The request ID `orca agent send` printed',
+    timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'
   },
   'extension reload': {
     'extension-id':

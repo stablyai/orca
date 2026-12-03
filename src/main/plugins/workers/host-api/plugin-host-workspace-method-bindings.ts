@@ -1,14 +1,17 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
 import { PLUGIN_TERMINAL_READ_MAX_LINES } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { claimPluginReplacedActionRun } from '../../commands/plugin-command-replacement-deadline'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { PluginChatPromptRequiredError } from '../../../runtime/rpc/methods/agent-launch/agent-launch-host-context'
 import {
   pluginHostEffect as effect,
   pluginHostRenderer as renderer,
   pluginHostRpc as rpc,
+  pluginRuntimeErrorIs,
   pluginWorkspaceSelector as workspaceSelector
 } from './plugin-host-runtime-call'
 import { listPluginProjects, listPluginWorkspaces } from './plugin-host-workspace-list'
@@ -18,21 +21,35 @@ const api = PLUGIN_HOST_API
 const DEFAULT_READ_LINES = 200
 
 // The parts of each runtime answer a host method reads; anything else is dropped.
-const folderUpdateAnswer = z.object({
-  folderWorkspace: z.object({ name: z.string() }).nullable()
-})
-const worktreeSetAnswer = z.object({ worktree: z.object({ displayName: z.string() }) })
-const terminalCreateAnswer = z.object({ terminal: z.object({ handle: z.string() }) })
-const terminalReadAnswer = z.object({
-  terminal: z.object({
-    tail: z.array(z.string()),
-    truncated: z.boolean().optional(),
-    limited: z.boolean().optional()
+const folderUpdateAnswer = lazyZodSchema(() =>
+  z.object({
+    folderWorkspace: z.object({ name: z.string() }).nullable()
   })
-})
-const agentLaunchAnswer = z.object({
-  outcome: z.object({ kind: z.enum(['structured', 'terminal']), handle: z.string() })
-})
+)
+const worktreeSetAnswer = lazyZodSchema(() =>
+  z.object({ worktree: z.object({ displayName: z.string() }) })
+)
+const terminalCreateAnswer = lazyZodSchema(() =>
+  z.object({ terminal: z.object({ handle: z.string() }) })
+)
+const terminalReadAnswer = lazyZodSchema(() =>
+  z.object({
+    terminal: z.object({
+      tail: z.array(z.string()),
+      truncated: z.boolean().optional(),
+      limited: z.boolean().optional()
+    })
+  })
+)
+const agentLaunchAnswer = lazyZodSchema(() =>
+  z.object({
+    outcome: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('structured'), sessionId: z.string() }),
+      z.object({ kind: z.literal('terminal'), handle: z.string() })
+    ]),
+    prompt: z.object({ outcome: z.string() }).optional()
+  })
+)
 
 function failureDetail(error: unknown): string {
   if (error instanceof PluginHostCallError) {
@@ -129,39 +146,54 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     }
   }),
   'agent.launch': bind(api['agent.launch'], async (params, ctx) => {
-    const worktree = workspaceSelector(params.workspaceId)
-    const answer = await effect(ctx, 'agent.launch', {
-      target: { kind: 'existing', worktree },
-      agent: params.agent,
-      // A terminal, so `terminal.read` and `terminal.sendText` reach the agent the call returns.
-      surface: 'terminal',
-      // A mod works beside the person: never take their focus.
-      presentation: 'background',
-      launchSource: 'plugin'
+    const prompt = params.prompt?.trim() ? params.prompt : undefined
+    if (params.surface === 'chat' && !prompt) {
+      throw new PluginHostCallError('invalid_params', PluginChatPromptRequiredError.message)
+    }
+    const published = Promise.withResolvers<unknown>()
+    const launch = effect(
+      ctx,
+      'agent.launch',
+      {
+        target: { kind: 'existing', worktree: workspaceSelector(params.workspaceId) },
+        agent: params.agent,
+        ...(params.surface ? { surface: params.surface } : {}),
+        ...(prompt ? { prompt: { text: prompt, delivery: 'submit' } } : {}),
+        presentation: 'background',
+        launchSource: 'plugin'
+      },
+      published.resolve
+    ).catch((error: unknown) => {
+      if (pluginRuntimeErrorIs(error, PluginChatPromptRequiredError)) {
+        throw new PluginHostCallError('invalid_params', PluginChatPromptRequiredError.message)
+      }
+      throw error
     })
-    const terminalId = agentLaunchAnswer.parse(answer).outcome.handle
+    // A CLI prompt may still be waiting for its composer when the plugin gets the handle.
+    const { outcome } = agentLaunchAnswer.parse(await Promise.race([published.promise, launch]))
     // A plugin that lost approval, or a worker that cancelled, while the call ran gains no close
     // rights from it.
     ctx.scope.assertActive()
-    if (!ctx.scope.signal?.aborted) {
-      recordPluginOpenedTerminal(ctx.pluginId, terminalId)
+    if (outcome.kind === 'terminal' && !ctx.scope.signal?.aborted) {
+      recordPluginOpenedTerminal(ctx.pluginId, outcome.handle)
     }
-    if (params.prompt) {
-      // Delivery waits for the agent's composer (up to a minute), longer than a host call may take.
-      void effect(ctx, 'agent.launch', {
-        target: { kind: 'existing', worktree },
-        agent: params.agent,
-        reuseTerminal: { handle: terminalId },
-        prompt: { text: params.prompt, delivery: 'submit' },
-        presentation: 'background',
-        launchSource: 'plugin'
-      }).catch((error: unknown) => {
-        ctx.scope.log?.(
-          `agent.launch: the prompt did not reach ${terminalId}: ${failureDetail(error)}`
-        )
-      })
+    if (prompt) {
+      const id = outcome.kind === 'terminal' ? outcome.handle : outcome.sessionId
+      const logUndelivered = (detail = '') =>
+        ctx.scope.log?.(`agent.launch: the prompt did not reach ${id}${detail}`)
+      void launch.then(
+        (answer) => {
+          const settled = agentLaunchAnswer.safeParse(answer).data?.prompt?.outcome
+          if (settled !== 'journaled' && settled !== 'handed-to-terminal') {
+            logUndelivered()
+          }
+        },
+        (error: unknown) => logUndelivered(`: ${failureDetail(error)}`)
+      )
     }
-    return { terminalId }
+    return outcome.kind === 'terminal'
+      ? { terminalId: outcome.handle }
+      : { sessionId: outcome.sessionId }
   }),
   'editor.open': bind(api['editor.open'], async ({ workspaceId, path }, { services, scope }) => {
     scope.assertActive()

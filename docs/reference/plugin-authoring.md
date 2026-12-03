@@ -205,7 +205,8 @@ A worker does not inherit Orca's full environment: tokens, shell-rc variables an
 environment, so `git` credential helpers (such as libsecret) and ssh-agent can reach the session
 Orca started in. `ORCA_USER_DATA_PATH` names the profile Orca runs from, and on Windows the
 worker also keeps `APPDATA` and `LOCALAPPDATA`, so the `orca` CLI reaches the running app. `GIT_TERMINAL_PROMPT=0` is set, so `git` fails instead of asking
-for a password.
+for a password. TLS trust settings (`NODE_EXTRA_CA_CERTS`, `NODE_USE_SYSTEM_CA`, `SSL_CERT_FILE`,
+`SSL_CERT_DIR`) pass through when Orca's launch environment sets them.
 This filter only keeps secrets held in Orca's environment out of plugins; it is not a sandbox. A
 worker runs as you and can read your files, saved logins and SSH keys like any other program.
 
@@ -267,7 +268,7 @@ plugin.on('todos.changed', ({ count }) => {})
   `conflict` and the other host error codes; anything else is `action_failed`).
 - Inputs and answers are JSON: an input up to 64 KiB, an answer up to 1 MiB. Posts are fire and
   forget, up to 256 KiB each and 200 per 10 seconds per plugin.
-- Binary answers (host API 1.11):
+- Binary answers (host API 1.12):
   `orca.host.call('plugin.requestBytes', { name, input })` asks the same handlers and resolves
   with `{ bytes }`, an `ArrayBuffer`, never base64. The handler returns an `ArrayBuffer` or a typed
   array (only the array's own range is sent). An answer is at most 2 MiB (`too_large` past it),

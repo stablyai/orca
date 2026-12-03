@@ -1,11 +1,15 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { isOnlyQuietBotMarker } from '../../../../../../shared/bot-quiet-result'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import type { Translate } from '@/i18n/use-translate'
 import {
   noteRevisedInPlace,
   positionsRevisedFrom
 } from '../../../../../../shared/agent-session/view/revised-in-place-lists'
-import { noteStreamedTextStage } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import {
+  noteStreamedTextStage,
+  stageBesideStreamedText
+} from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   buildNativeChatTranscript,
   type NativeChatMessageSlot,
@@ -14,15 +18,16 @@ import {
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import { nativeChatWorkRunMember } from '../../../../../../shared/native-chat/transcript/folding/native-chat-work-run'
 import { NATIVE_CHAT_ACTIVITY_ROW_GAP_PX } from './native-chat-activity-row-joins'
+import { NATIVE_CHAT_BAR_OVER_COMPACTION_PULL_PX } from './native-chat-bar-over-compaction'
 import {
   NATIVE_CHAT_ROW_GAP_PX,
   nativeChatRowHeightWithControlsInFlow
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 
-/** Where each row is drawn: a slot's own row or a work run's member by the slot's index; a note
- *  cluster's rows as -1. */
-type SlotPlace = { at: number; inRun: boolean }
+/** Where each row is drawn: a slot's own row or a work run's member (`member` its run position)
+ *  by the slot's index; a note cluster's rows as -1. */
+type SlotPlace = { at: number; inRun: boolean; member?: number }
 
 const slotIndexes = new WeakMap<readonly NativeChatTranscriptSlot[], Map<string, SlotPlace>>()
 
@@ -42,8 +47,8 @@ function slotIndexById(slots: readonly NativeChatTranscriptSlot[]): Map<string, 
         continue
       }
       index.set(slot.message.id, { at, inRun: slot.workRun !== undefined })
-      for (const member of slot.workRun ?? []) {
-        index.set(member.id, { at, inRun: true })
+      for (const [member, row] of (slot.workRun ?? []).entries()) {
+        index.set(row.id, { at, inRun: true, member })
       }
     }
     slotIndexes.set(slots, index)
@@ -55,13 +60,13 @@ function slotIndexById(slots: readonly NativeChatTranscriptSlot[]): Map<string, 
  *  height reads only a lead head's text, and a member's lifecycle can regroup the run. */
 function withStreamedRunMember(
   slot: NativeChatMessageSlot,
+  at: number | undefined,
   before: NativeChatMessage,
   current: NativeChatMessage
 ): NativeChatMessageSlot | null {
   const members = slot.workRun ?? []
-  const at = members.indexOf(before)
   const isHead = slot.message === before
-  if (at === -1 || before.state !== current.state) {
+  if (at === undefined || members[at] !== before || before.state !== current.state) {
     return null
   }
   if (isHead && nativeChatWorkRunMember(before, slot.receipt !== undefined, false) === 'lead') {
@@ -71,6 +76,12 @@ function withStreamedRunMember(
   workRun[at] = current
   // Only a thought's text changed, so the run's calls and header hold.
   noteStreamedTextStage(workRun, members)
+  // The run's reader diffs against the laid-out run, so name every member changed since it.
+  const laidOut = stageBesideStreamedText(workRun)
+  const earlier = laidOut === members ? [] : positionsRevisedFrom(members, laidOut)
+  if (earlier) {
+    noteRevisedInPlace(workRun, laidOut, earlier.includes(at) ? earlier : [...earlier, at])
+  }
   return { ...slot, workRun, message: isHead ? current : slot.message }
 }
 
@@ -82,6 +93,8 @@ function drawnFacts(message: NativeChatMessage): string {
     content.hasText,
     content.hasImages,
     content.markdown.trim() !== '',
+    // A bot's answer that is only the quiet marker takes no slot.
+    isOnlyQuietBotMarker(content.markdown),
     content.tools.length,
     content.subagentGroups.length,
     content.backgroundTasks.length
@@ -92,17 +105,20 @@ function sameBesideText(saved: NativeChatMessage, current: NativeChatMessage): b
   return (
     saved.id === current.id &&
     saved.blocks.length === current.blocks.length &&
-    saved.blocks.every(
-      (block, index) =>
-        block === current.blocks[index] ||
-        (block.type === 'text' && current.blocks[index]?.type === 'text')
-    ) &&
+    saved.blocks.every((block, index) => {
+      const next = current.blocks[index]
+      // A text block's presentation picks how its row draws (a compaction marker, a plan card).
+      return (
+        block === next ||
+        (block.type === 'text' && next?.type === 'text' && block.presentation === next.presentation)
+      )
+    }) &&
     drawnFacts(saved) === drawnFacts(current)
   )
 }
 
 /** The slot's estimate for its current text, as a full build gives it: its own estimate, with its
- *  controls in flow (capped) when they were, less an activity join's pull. Null when the built
+ *  controls in flow (capped) when they were, less an activity join's or compaction's pull. Null when the built
  *  estimate can't be told apart that way. */
 function streamedSlotHeight(
   slot: NativeChatMessageSlot,
@@ -110,9 +126,11 @@ function streamedSlotHeight(
   current: NativeChatMessage,
   typography: NativeChatTranscriptSlotsInput['typography']
 ): number | null {
-  const pull = slot.followsActivity
-    ? (NATIVE_CHAT_ROW_GAP_PX - NATIVE_CHAT_ACTIVITY_ROW_GAP_PX) * (typography?.spacingScale ?? 1)
-    : 0
+  const scale = typography?.spacingScale ?? 1
+  const pull =
+    (slot.followsActivity
+      ? (NATIVE_CHAT_ROW_GAP_PX - NATIVE_CHAT_ACTIVITY_ROW_GAP_PX) * scale
+      : 0) + (slot.barMeetsCompaction ? NATIVE_CHAT_BAR_OVER_COMPACTION_PULL_PX * scale : 0)
   const own = nativeChatMessageSlotHeight(before, slot, typography)
   const grown = nativeChatMessageSlotHeight(current, slot, typography)
   // Each reading of the built estimate (controls in flow or not) that matches it.
@@ -142,6 +160,9 @@ export function withStreamedRows(
   /** The only positions `rows` replaced in `built`, when known. */
   revisedAt?: readonly number[]
 ): NativeChatTranscriptSlot[] | null {
+  if (built === rows) {
+    return slots
+  }
   if (built.length !== rows.length) {
     return null
   }
@@ -167,7 +188,7 @@ export function withStreamedRows(
       return null
     }
     if (place.inRun) {
-      const run = withStreamedRunMember(slot, before, current)
+      const run = withStreamedRunMember(slot, place.member, before, current)
       if (!run) {
         return null
       }
@@ -226,7 +247,11 @@ export function createNativeChatStreamedTranscript(): (
       }
       last = null
     }
-    const revisedAt = last ? positionsRevisedFrom(rows, last.rows) : undefined
+    const revisedAt = last
+      ? last.rows === rows
+        ? []
+        : positionsRevisedFrom(rows, last.rows)
+      : undefined
     const slots =
       last && revisedAt
         ? withStreamedRows(last.slots, last.rows, rows, input.typography, revisedAt)

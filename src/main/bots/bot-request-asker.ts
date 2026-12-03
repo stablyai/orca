@@ -16,7 +16,7 @@ import {
 } from '../../shared/bots/bot-acts-for'
 import { originOf, requestsOriginPlace } from './bot-request-origin-place'
 import { carriedAskersOf, stampedPerson } from './bot-stamped-askers'
-import { typedInOrcaByOwner, typedOnAnotherDevice } from './bot-typed-in-orca'
+import { personSendsOf, typedInOrcaByOwner, typedOnAnotherDevice } from './bot-typed-in-orca'
 import { isRootTurnRecord, isRootUserMessage, turnMessages } from './bot-turn-messages'
 import { requestTextOf } from './bot-request-text'
 import { requestTurnAskedBy } from './bot-request-askers-of'
@@ -59,6 +59,10 @@ export type BotActingTurn = {
   /** A paired device Orca can't place as the owner typed a message this turn took: it never acts
    *  for the owner, though its conversation does (Home Chat, a chat the owner started). */
   typedByAnother?: true
+  /** An automation's run opened it: it acts for the owner, whomever its conversation acts for. */
+  automationRun?: true
+  /** Its newest turn only a worker's report opened, so this is the earlier turn it read back to. */
+  readBack?: true
   /** Who did the event behind the automation prompt that opened the turn, for the record only. */
   triggeredBy?: AutomationTriggeredBy
   /** The event this turn acts on, as the host recorded it: its automation prompt's, or the one the
@@ -242,6 +246,8 @@ export function readBotActingTurnWithin(
   submissions: readonly AgentJournalSubmission[],
   newestTurns: number | null
 ): BotActingTurn | null {
+  // One index of the read's sends, built only when a message needs it.
+  const sends = personSendsOf(submissions)
   // A turn only worker mail woke reads an older turn's askers, never its place: its work is no thread's.
   for (const [index, window] of turnWindows(items, submissions, newestTurns).entries()) {
     const readings = window.map((item) => ({ item, reading: readItem(item.body, lookups) }))
@@ -279,12 +285,13 @@ export function readBotActingTurnWithin(
           ...stamped,
           ...carried
         ]),
-        askedBy: requestTurnAskedBy(records, window, submissions),
+        askedBy: requestTurnAskedBy(records, window, sends, typedByAnother),
         request: null,
         actingOnRequestId: requestIds[0] ?? null,
         requestIds,
         wokenAt: null,
         ...(typedByAnother ? { typedByAnother: true as const } : {}),
+        ...(index > 0 ? { readBack: true as const } : {}),
         ...(origin ? { origin } : {}),
         ...(originPlace ? { originPlace } : {})
       }
@@ -311,8 +318,7 @@ export function readBotActingTurnWithin(
         (entry) => entry.reading.kind === 'conversation' && entry.reading.run
       )
       // Only the newest turn: one a worker's report reads back to is not the turn now running.
-      const typedByOwner =
-        index === 0 && window.every((item) => typedInOrcaByOwner(item, submissions))
+      const typedByOwner = index === 0 && window.every((item) => typedInOrcaByOwner(item, sends))
       // A paired device Orca can't place as the owner asked as someone it can't name.
       const askedBy = openers.flatMap((entry): readonly BotRequestAsker[] =>
         entry.reading.kind === 'asker'
@@ -343,6 +349,8 @@ export function readBotActingTurnWithin(
           : {}),
         ...(typedByOwner ? { typedByOwner: true as const } : {}),
         ...(typedByAnother ? { typedByAnother: true as const } : {}),
+        ...(ran ? { automationRun: true as const } : {}),
+        ...(index > 0 ? { readBack: true as const } : {}),
         ...(opener.reading.kind === 'conversation' && opener.reading.triggeredBy
           ? { triggeredBy: opener.reading.triggeredBy }
           : {}),

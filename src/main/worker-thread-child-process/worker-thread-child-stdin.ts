@@ -50,8 +50,11 @@ export class WorkerThreadChildProcess extends EventEmitter {
   ownedGroupStopping = false
   ownedGroupTerminated = false
   ownedGroupStopUnverified = false
+  spawnOutcomeUnverified = false
   closed = false
   pid: number | undefined = undefined
+  /** Windows creation time captured on the worker thread immediately after spawn while the child handle is open; null means capture failed despite native support. */
+  creationTimeMs: number | null | undefined = undefined
   exitCode: number | null = null
   signalCode: NodeJS.Signals | null = null
   readonly stdin: WorkerThreadChildStdin
@@ -111,6 +114,7 @@ export class WorkerThreadChildProcess extends EventEmitter {
         return
       case 'spawn':
         this.pid = event.pid
+        this.creationTimeMs = event.creationTimeMs
         this.emit('spawn')
         return
       case 'stdout':

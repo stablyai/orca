@@ -77,6 +77,7 @@ export function buildJiraBranchName(
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 52)
+    .replace(/-+$/, '')
   return applyJiraIssueKeyCasing(
     `${issue.key.toLowerCase()}${slug ? `-${slug}` : ''}`,
     issue.key,

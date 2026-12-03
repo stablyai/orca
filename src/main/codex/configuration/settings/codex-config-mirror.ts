@@ -24,7 +24,7 @@ import {
   guardSystemConfigForRuntimeMerge,
   prepareSystemConfigForFreshRuntimeMirror,
   prepareSystemConfigForRuntimeMirror,
-  resolveCodexConfigMirrorSourceDirectory
+  resolveCodexConfigMirrorHomes
 } from './codex-config-mirror-source'
 import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
 
@@ -81,7 +81,10 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
     // Keep the baseline: it must describe a config this pass published. The guard is still owed.
     return { ran: false, complete: false }
   }
-  reportCodexConfigSyncOutcome(homes.runtimeHomePath, getCodexConfigSyncStatus(homes))
+  // The WSL guest reports the status it reads after the pass instead.
+  if (!homes.guestHome) {
+    reportCodexConfigSyncOutcome(homes.runtimeHomePath, getCodexConfigSyncStatus(homes))
+  }
   if (mirrorResult.status === 'skipped-missing-source') {
     // Bootstrap seeded homes only; advancing an existing baseline would strand unmirrored changes.
     const seeded = !readCodexSettingsBaseline(homes.runtimeHomePath)
@@ -136,10 +139,9 @@ export function syncSystemConfigIntoLegacySharedCodexHome(
     systemHomePath: getSystemCodexHomePath()
   }
 ): void {
-  const systemConfigPath = join(homes.systemHomePath, 'config.toml')
   const runtimeConfigPath = join(homes.runtimeHomePath, 'config.toml')
   recoverInterruptedGuardedFileOperation(runtimeConfigPath)
-  const systemConfigObservation = observeAgentStateFile(systemConfigPath)
+  const systemConfigObservation = observeAgentStateFile(join(homes.systemHomePath, 'config.toml'))
   if (systemConfigObservation.kind === 'indeterminate') {
     throw systemConfigObservation.error
   }
@@ -155,7 +157,7 @@ export function syncSystemConfigIntoLegacySharedCodexHome(
   // A missing cloud-synced source does not prove the user cleared config.
   let mirroredRuntimeConfig = runtimeConfigBeforeMirror ?? ''
   if (rawSystemConfig.trim() !== '') {
-    const sourceConfigDir = resolveCodexConfigMirrorSourceDirectory(homes.systemHomePath)
+    const realHomes = resolveCodexConfigMirrorHomes(homes)
     mirroredRuntimeConfig =
       runtimeConfigBeforeMirror !== null
         ? mergeSystemCodexConfigIntoRuntime(
@@ -163,19 +165,19 @@ export function syncSystemConfigIntoLegacySharedCodexHome(
             guardSystemConfigForRuntimeMerge(
               prepareSystemConfigForRuntimeMirror(
                 rawSystemConfig,
-                sourceConfigDir,
-                homes.runtimeHomePath
+                realHomes.system,
+                realHomes.runtime
               ),
               homes.runtimeHomePath,
               daemonGuarded
             ),
-            sourceConfigDir,
+            realHomes,
             ...readLegacySharedHomeMcpOwnership(homes.runtimeHomePath)
           )
         : prepareSystemConfigForFreshRuntimeMirror(
             rawSystemConfig,
-            sourceConfigDir,
-            homes.runtimeHomePath
+            realHomes.system,
+            realHomes.runtime
           )
   }
   const nextRuntimeConfig = applyMeasuredRuntimeOwnedConfig(
@@ -255,11 +257,11 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
         }
   }
 
-  const sourceConfigDir = resolveCodexConfigMirrorSourceDirectory(systemHomePath)
-  const resourceLinkHome = guestHome ? undefined : runtimeHomePath
+  const realHomes = resolveCodexConfigMirrorHomes(homes)
+  const resourceLinkHome = guestHome ? undefined : realHomes.runtime
   if (!runtimeConfigExists) {
     const freshRuntimeConfig = applyRuntimeOwnedConfig(
-      prepareSystemConfigForFreshRuntimeMirror(rawSystemConfig, sourceConfigDir, resourceLinkHome),
+      prepareSystemConfigForFreshRuntimeMirror(rawSystemConfig, realHomes.system, resourceLinkHome),
       runtimeHomePath,
       null
     )
@@ -284,7 +286,7 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
 
   const daemonGuarded = codexDaemonSocketPathExceedsLimit(runtimeHomePath)
   const systemConfig = guardSystemConfigForRuntimeMerge(
-    prepareSystemConfigForRuntimeMirror(rawSystemConfig, sourceConfigDir, resourceLinkHome),
+    prepareSystemConfigForRuntimeMirror(rawSystemConfig, realHomes.system, resourceLinkHome),
     runtimeHomePath,
     daemonGuarded
   )
@@ -296,7 +298,7 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
     mergeSystemCodexConfigIntoRuntime(
       runtimeConfig,
       systemConfig,
-      sourceConfigDir,
+      realHomes,
       promotionPlan.mirroredMcpServers,
       promotionPlan.mirroredMcpServerRoot
     ),

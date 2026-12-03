@@ -20,9 +20,13 @@ export function storePeerReply(
 ): MessageRow | undefined {
   const handle = peerMailLocalRecipient(runtime, conversation)
   // Peer-mail replies come home to this Orca's own sender handle, never a terminal agent's id.
-  const recipient = resolveBareOrchestrationRecipient({ runtime, db, handle })
+  const recipient = resolveBareOrchestrationRecipient({
+    runtime,
+    db,
+    handle,
+    keepLegacyAttachedRouting: true
+  })
   const { from, body, ...carried } = presentImportedPeerItem({ kind: 'peer_mail', ...payload })
-  settlePeerQuestionsOut(db, conversation.conversation_id, payload)
   const stored = db.insertPeerMailMessage({
     conversationId: conversation.conversation_id,
     remoteParty: payload.fromAddress,
@@ -33,9 +37,12 @@ export function storePeerReply(
       subject: payload.subject,
       body,
       threadId: payload.threadId ?? undefined,
+      replyTo: payload.replyTo,
       runId: recipient.ok ? recipient.runId : undefined,
       ...carried
-    }
+    },
+    // The reply and the question it settles commit together, so a replay finds both done.
+    onFirstStore: () => settlePeerQuestionsOut(db, conversation.conversation_id, payload)
   })
   return stored.duplicate ? undefined : stored.message
 }

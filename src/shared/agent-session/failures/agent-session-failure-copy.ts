@@ -98,6 +98,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
   runtimeNotInstalled:
     "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
+  autoPermissionUnavailable:
+    "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
   fullAccessAsRoot:
     "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
   botToolsNeedStatusHooks:
@@ -208,7 +210,11 @@ export const AGENT_SESSION_FAILURE_COPY = {
   usageLimitSendAfterReset: 'Send a message once it resets to continue.',
   previousExitUnverifiable: "Couldn't stop {{agent}} from before.",
   sessionNotRestored:
-    "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages."
+    "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
+  sessionRestoredWithHistory:
+    "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
+  sessionBackendChanged:
+    'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.'
 } as const
 
 export type AgentSessionFailureCopyId = keyof typeof AGENT_SESSION_FAILURE_COPY
@@ -290,33 +296,4 @@ export const sayAgentSessionFailureEnglish: AgentSessionFailureSay = (id, values
     /\{\{(\w+)\}\}/g,
     (placeholder, name: string) => filled.get(name) ?? placeholder
   )
-}
-
-/** Translate authored original-chat refusals without changing other fork failures. */
-export function agentSessionForkSourceFailureWords(
-  message: string,
-  agent: string,
-  say: AgentSessionFailureSay
-): string | null {
-  for (const id of [
-    'forkOriginalMissing',
-    'forkOriginalUnavailable',
-    'forkOriginalMissingNamed',
-    'forkOriginalUnavailableNamed',
-    'forkOriginalLatestOnly',
-    'forkOriginalLatestOnlyNamed'
-  ] as const) {
-    const [prefix, suffix] = sayAgentSessionFailureEnglish(id, { agent }).split('{{detail}}')
-    if (
-      suffix === undefined
-        ? message === prefix
-        : message.startsWith(prefix) && message.endsWith(suffix)
-    ) {
-      return say(id, {
-        agent,
-        ...(suffix === undefined ? {} : { detail: message.slice(prefix.length, -suffix.length) })
-      })
-    }
-  }
-  return null
 }

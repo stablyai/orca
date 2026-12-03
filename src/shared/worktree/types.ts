@@ -249,6 +249,8 @@ export type DetectedWorktree = Worktree & {
 
 export type DetectedWorktreeListResult = {
   repoId: string
+  /** Kind served by the host. Folder catalogs cover only sessions rooted in that folder. */
+  repoKind?: 'git' | 'folder'
   authoritative: boolean
   source: DetectedWorktreeListSource
   worktrees: DetectedWorktree[]

@@ -96,11 +96,19 @@ function computePublishedQueuedMessages(
       row.deliveryMode === 'steer' &&
       row.unattended === false &&
       row.body.command === undefined
+    let body = row.body
+    let itemOwner = row.body.itemOwner
+    if (itemOwner !== undefined) {
+      const { itemOwner: extracted, ...wireBody } = row.body
+      itemOwner = extracted
+      body = wireBody
+    }
     published.push({
       messageId: row.messageId,
       position: row.position,
-      body: row.body,
+      body,
       state: row.state,
+      ...(itemOwner ? { itemOwner } : {}),
       ...(held ? { paused: true as const } : {}),
       // Unknown stored reasons remain plain holds.
       ...(held && isPublishedPausedReason(row.holdReason) ? { pausedReason: row.holdReason } : {}),
