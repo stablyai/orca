@@ -21,7 +21,14 @@ export class ReplacementAuthenticationTimeoutError extends Error {
 
 // Cut over only after authenticated connected state; socket open alone is insufficient.
 // Give progressing relay stages separate budgets so slow assignment does not restart the same work through director fallback.
-export function waitForAuthenticated(session: RpcClient, timeoutMs: number): Promise<void> {
+export function waitForAuthenticated(
+  session: RpcClient,
+  timeoutMs: number,
+  shouldAbort?: () => boolean
+): Promise<void> {
+  if (shouldAbort?.()) {
+    return Promise.reject(new Error('migration superseded'))
+  }
   if (session.getState() === 'connected') {
     return Promise.resolve()
   }
@@ -31,10 +38,21 @@ export function waitForAuthenticated(session: RpcClient, timeoutMs: number): Pro
     let unsubscribe: (() => void) | null = null
     let unsubscribeStage: (() => void) | null = null
     let timer: ReturnType<typeof setTimeout> | null = null
+    const abortIfSuperseded = (): boolean => {
+      if (!shouldAbort?.()) {
+        return false
+      }
+      finish()
+      reject(new Error('migration superseded'))
+      return true
+    }
     // Why: armed before subscribing — a synchronous notification during registration
     // must find a timer to clear, or a settled wait leaves it running for 12s.
     arm(stages?.getDialStage() ?? null)
     unsubscribe = session.onStateChange((state) => {
+      if (abortIfSuperseded()) {
+        return
+      }
       if (state === 'connected') {
         finish()
         resolve()
@@ -48,7 +66,11 @@ export function waitForAuthenticated(session: RpcClient, timeoutMs: number): Pro
       unsubscribe()
       unsubscribe = null
     } else if (stages) {
-      unsubscribeStage = stages.onDialStageChange((stage) => arm(stage))
+      unsubscribeStage = stages.onDialStageChange((stage) => {
+        if (!abortIfSuperseded()) {
+          arm(stage)
+        }
+      })
     }
 
     function arm(stage: RelayDialStage | null): void {

@@ -219,7 +219,7 @@ export function createStableLogicalRpcClient(
         }
       })
       try {
-        await waitForAuthenticated(nextSession, timeoutMs)
+        await waitForAuthenticated(nextSession, timeoutMs, shouldAbort)
         if (closed) {
           throw new Error('Client closed')
         }
