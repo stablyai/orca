@@ -31594,5 +31594,10 @@
     "itemNeedsYou": "Sizi bekliyor",
     "accessContextExpires": "Erişim isteği · {{source}} · {{left}} içinde sona erer",
     "toDo": "Yapılacak"
+  },
+  "agentHookConsent": {
+    "settings": {
+      "description": "Hook’lar, Orca terminallerinde çalışan ajan CLI’ları için ayrıntılı durum güncellemelerini ve bildirimleri etkinleştirir. Orca’nın sohbet arayüzü bu hook’lar olmadan çalışır. Kaldır seçeneğinin bulunduğu yerlerde hook’ları Ayarlar › Ajanlar bölümünden kaldırabilirsiniz."
+    }
   }
 }

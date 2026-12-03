@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { Translate } from '@/i18n/use-translate'
 import type { AgentHookTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { formatAgentProductName } from '../../../../shared/agent-status/presentation/agent-type-label'
 
 function BreakablePath({ path }: { path: string }): React.JSX.Element {
   const parts = path.split(/([/\\])/)
@@ -21,7 +20,6 @@ function BreakablePath({ path }: { path: string }): React.JSX.Element {
 }
 
 export function AgentHookHelpPopover({
-  agent,
   configPath,
   t
 }: {
@@ -29,16 +27,13 @@ export function AgentHookHelpPopover({
   configPath: string
   t: Translate
 }): React.JSX.Element {
-  const name = formatAgentProductName(agent)
   const lines = [
     t(
       'agentHookConsent.safe.scope',
       'Hooks enable detailed status updates and notifications for agent CLIs running in Orca’s terminals. Orca’s chat UI works without these hooks.'
     ),
     t('agentHookConsent.safe.free', 'Free: no tokens or usage.'),
-    t('agentHookConsent.safe.asks', '{{agent}} still asks you before acting, just like today.', {
-      agent: name
-    }),
+    t('agentHookConsent.safe.approvals', 'Approval prompts stay the same.'),
     t('agentHookConsent.safe.turnOff', 'Turn off anytime in Settings › Agents.'),
     t(
       'agentHookConsent.safe.remove',

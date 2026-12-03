@@ -32152,7 +32152,7 @@
     "safe": {
       "scope": "Hooks enable detailed status updates and notifications for agent CLIs running in Orca’s terminals. Orca’s chat UI works without these hooks.",
       "free": "Free: no tokens or usage.",
-      "asks": "{{agent}} still asks you before acting, just like today.",
+      "approvals": "Approval prompts stay the same.",
       "turnOff": "Turn off anytime in Settings › Agents.",
       "remove": "Where Remove is available, you can remove hooks anytime in Settings › Agents.",
       "writes": "Adds Orca’s hooks to"

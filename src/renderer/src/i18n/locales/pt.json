@@ -32099,5 +32099,10 @@
     "itemNeedsYou": "Precisa de você",
     "accessContextExpires": "Solicitação de acesso · {{source}} · Expira em {{left}}",
     "toDo": "A fazer"
+  },
+  "agentHookConsent": {
+    "settings": {
+      "description": "Os hooks ativam atualizações detalhadas de status e notificações para CLIs de agentes executadas nos terminais do Orca. A interface de chat do Orca funciona sem esses hooks. Você pode removê-los em Configurações › Agentes onde a opção Remover estiver disponível."
+    }
   }
 }

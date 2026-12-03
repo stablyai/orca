@@ -30767,5 +30767,10 @@
     "itemNeedsYou": "需要你",
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",
     "toDo": "待辦"
+  },
+  "agentHookConsent": {
+    "settings": {
+      "description": "Hooks 可為在 Orca 終端機中執行的代理程式 CLI 提供詳細狀態更新和通知。Orca 的聊天介面無須這些 hooks 也能運作。可在「設定 › 代理程式」中使用「移除」的地方移除 hooks。"
+    }
   }
 }
