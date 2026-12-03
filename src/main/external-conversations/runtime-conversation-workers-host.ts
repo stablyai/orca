@@ -1,5 +1,6 @@
 // Connects ConversationWorkers to existing runtime worker, agent-status, chat, PTY-exit, and reconnect feeds.
 import type { AgentSessionStatusSummary } from '../../shared/agent-session/agent-session-wire'
+import { botChangeBotIds, botChangeConcerns } from '../../shared/bots/bot-change-scope'
 import {
   getStructuredAgentSessionHost,
   onStructuredAgentSessionHostChanged
@@ -33,6 +34,9 @@ export function runtimeConversationWorkersHost(
         (event) => {
           if (event.type === 'orchestrationSessionWorkersChanged') {
             h.onSessionWorkersChanged(event.sessionId)
+          } else if (event.type === 'botsChanged' && botChangeConcerns(event, { kinds: ['bot'] })) {
+            const ids = botChangeBotIds(event, ['bot'])
+            h.onBotChanged?.(ids ? new Set(ids) : null)
           } else if (event.type === 'sshStateChanged') {
             const up = event.state.status === 'connected'
             if (sshUp.get(event.targetId) !== up) {

@@ -1,4 +1,5 @@
 // Incremental one-shot deadline/staleness timers and scoped remote-fallback poll timer.
+import { BrowserGuestPriorityIndex as IndexedMinHeap } from '../../shared/browser/guest-lifecycle/browser-guest-priority-index'
 import type { ConversationEventsDeps } from './external-conversation-events'
 
 export const CONVERSATION_WORKERS_POLL_MS = 10_000
@@ -12,10 +13,11 @@ export type WorkerDeadlineEntry = {
   watch?: { statusExpiresAt?: number | null }
 }
 
-export const workerDeadlineExpired = (e: WorkerDeadlineEntry, now: number): boolean =>
-  now - e.since >= CONVERSATION_WORKERS_MAX_RUNNING_MS ||
-  (e.unverifiableSince !== null &&
-    now - e.unverifiableSince >= CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS)
+const workerDeadlineAt = (since: number, unverifiableSince: number | null): number =>
+  Math.min(
+    since + CONVERSATION_WORKERS_MAX_RUNNING_MS,
+    (unverifiableSince ?? Infinity) + CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS
+  )
 
 export function computeWorkerWindow(
   activity: 'working' | 'unverifiable' | 'idle' | 'none',
@@ -29,8 +31,7 @@ export function computeWorkerWindow(
   const since = restart ? now : prior.since
   const unverifiableSince =
     activity === 'unverifiable' ? (restart ? now : (prior?.unverifiableSince ?? now)) : null
-  const expired =
-    activity !== 'none' && workerDeadlineExpired({ open: true, since, unverifiableSince }, now)
+  const expired = activity !== 'none' && now >= workerDeadlineAt(since, unverifiableSince)
   const open = activity !== 'none' && !expired
   return {
     since,
@@ -44,64 +45,47 @@ export function computeWorkerWindow(
 type Clock = Pick<ConversationEventsDeps, 'setTimer' | 'now'>
 
 function createTimerQueue(clock: Clock) {
-  const items = new Map<string, number>()
-  let armed: { at: number; key: string; cancel: () => void } | null = null
-  const arm = (key: string, at: number, onFire: () => void) => {
-    const cancel = clock.setTimer(
-      () => {
-        armed = null
-        onFire()
-      },
-      Math.max(0, at - clock.now())
-    ).cancel
-    armed = { at, key, cancel }
-  }
-  const rearm = (onFire: () => void) => {
-    if (armed) {
-      return
-    }
-    let best: [string, number] | null = null
-    for (const p of items) {
-      if (!best || p[1] < best[1]) {
-        best = p
-      }
-    }
-    if (best) {
-      arm(best[0], best[1], onFire)
-    }
-  }
+  const items = new IndexedMinHeap<void>()
+  let armed: { at: number; cancel: () => void } | undefined
   return {
-    set(key: string, at: number | null, onFire: () => void) {
+    set(key: string, at: number | null) {
       if (at === null) {
         items.delete(key)
       } else {
-        items.set(key, at)
-      }
-      if (at !== null && (!armed || at < armed.at)) {
-        armed?.cancel()
-        arm(key, at, onFire)
-      } else if (armed?.key === key && (at === null || at > armed.at)) {
-        armed.cancel()
-        armed = null
-        rearm(onFire)
+        items.set(key, undefined, at)
       }
     },
-    rearm,
-    due(now: number, consume: boolean): string[] {
-      const out: string[] = []
-      for (const [k, at] of items) {
-        if (at <= now) {
-          if (consume) {
-            items.delete(k)
-          }
-          out.push(k)
-        }
+    sync(onFire: () => void) {
+      const at = items.peek()?.key
+      if (at === armed?.at) {
+        return
       }
-      return out
+      armed?.cancel()
+      armed =
+        at === undefined
+          ? undefined
+          : {
+              at,
+              ...clock.setTimer(
+                () => {
+                  armed = undefined
+                  onFire()
+                },
+                Math.max(0, at - clock.now())
+              )
+            }
+    },
+    takeDue(now: number): string[] {
+      const due: string[] = []
+      for (let next = items.peek(); next && next.key <= now; next = items.peek()) {
+        due.push(next.pageId)
+        items.pop()
+      }
+      return due
     },
     clear() {
       armed?.cancel()
-      armed = null
+      armed = undefined
       items.clear()
     }
   }
@@ -116,17 +100,14 @@ export class ConversationWorkerTimers {
     this.stalenesses = createTimerQueue(clock)
   }
 
-  setPane(k: string, e: WorkerDeadlineEntry | null, onExp: () => void, onStale: () => void): void {
-    const due = e?.open
-      ? Math.min(
-          e.since + CONVERSATION_WORKERS_MAX_RUNNING_MS,
-          e.unverifiableSince !== null
-            ? e.unverifiableSince + CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS
-            : Infinity
-        )
-      : null
-    this.deadlines.set(k, due, onExp)
-    this.stalenesses.set(k, e?.open ? (e.watch?.statusExpiresAt ?? null) : null, onStale)
+  setPane(k: string, e: WorkerDeadlineEntry | null): void {
+    this.deadlines.set(k, e?.open ? workerDeadlineAt(e.since, e.unverifiableSince) : null)
+    this.stalenesses.set(k, e?.open ? (e.watch?.statusExpiresAt ?? null) : null)
+  }
+
+  syncDeadlines(onExpired: () => void, onStale: () => void): void {
+    this.deadlines.sync(onExpired)
+    this.stalenesses.sync(onStale)
   }
 
   syncRemotePoll(hasRemote: boolean, onPoll: () => void): void {
@@ -140,12 +121,6 @@ export class ConversationWorkerTimers {
       }, CONVERSATION_WORKERS_POLL_MS)
     }
   }
-
-  dueDeadlines = (now: number, get: (k: string) => WorkerDeadlineEntry | undefined) =>
-    this.deadlines.due(now, false).filter((k) => {
-      const e = get(k)
-      return Boolean(e?.open && workerDeadlineExpired(e, now))
-    })
 
   clear(): void {
     this.deadlines.clear()

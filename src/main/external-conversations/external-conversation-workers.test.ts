@@ -13,6 +13,7 @@ import {
   type ConversationWorkersEventHandlers
 } from './external-conversation-workers'
 import type { ConversationEvent } from './external-conversation-events'
+import type { ConversationBots } from './external-conversation-bots'
 import { runtimeConversationWorkersHost } from './runtime-conversation-workers-host'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
@@ -81,7 +82,11 @@ async function flushMicrotasks(): Promise<void> {
   }
 }
 
-function createHarness(links: LinkedConversation[]) {
+function createHarness(
+  links: LinkedConversation[],
+  bots?: ConversationBots,
+  subscribe?: ReturnType<typeof runtimeConversationWorkersHost>['subscribe']
+) {
   const clock = new FakeClock()
   const byPane = new Map(links.map((entry) => [entry.link.paneKey, entry]))
   const bySession = new Map<string, LinkedConversation[]>()
@@ -101,6 +106,7 @@ function createHarness(links: LinkedConversation[]) {
   const events: ConversationEvent[] = []
 
   const host = {
+    bots,
     workers: {
       read: async (sessionIds: readonly string[]) => {
         readCalls.push([...sessionIds])
@@ -147,7 +153,7 @@ function createHarness(links: LinkedConversation[]) {
     workerActivities: (reqLinks) => conversationWorkerActivities(host, reqLinks),
     linkedFor: (paneKey) => byPane.get(paneKey) ?? null,
     linkedForSession: (sessionId) => bySession.get(sessionId) ?? [],
-    subscribeWorkers: (nextHandlers) => host.workers.subscribe(nextHandlers),
+    subscribe: subscribe ?? host.workers.subscribe,
     subscribePtyExit: (ptyId, onExit) => host.workers.subscribePtyExit(ptyId, onExit),
     emit: (event) => events.push(event)
   })
@@ -364,12 +370,10 @@ describe('ConversationWorkers (event-driven lifecycle, deadlines, and scoped rem
     await flushMicrotasks()
     expect(harness.workers.runningOf(conv.link.paneKey)).toBe(true)
 
-    const readsBeforeExpiry = harness.readCalls.length
     harness.clock.advance(CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS)
     await flushMicrotasks()
-    // Presence cleared at 15m without polling or settling the worker.
     expect(harness.events.at(-1)).toMatchObject({ kind: 'workers', running: false })
-    expect(harness.readCalls.length).toBe(readsBeforeExpiry)
+    expect(harness.clock.timers.size).toBe(0)
 
     // New turn-ended restarts the 6h overall cap.
     harness.setFailReads(false)
@@ -556,7 +560,7 @@ describe('ConversationWorkers (event-driven lifecycle, deadlines, and scoped rem
     expect(harness.clock.timers.size).toBe(0)
   })
 
-  it('does not spin a 0ms retry loop when a staleness read returns unread', async () => {
+  it.each([true, false])('backs off unread staleness reads (recovers: %s)', async (recovers) => {
     const conv = makeLinked('s-unread-stale')
     const harness = createHarness([conv])
     harness.workers.start()
@@ -581,15 +585,66 @@ describe('ConversationWorkers (event-driven lifecycle, deadlines, and scoped rem
     await flushMicrotasks()
     expect(harness.readCalls.length).toBe(1)
 
-    // Advancing 10 seconds should trigger 0 additional reads; only the 15m unverifiable deadline remains.
-    harness.clock.advance(10_000)
+    if (recovers) {
+      harness.setFailReads(false)
+      harness.workersBySession.set('s-unread-stale', [
+        { state: 'working', activity: 'working', pendingQuestion: false, paneKey: 'term:w-unread' }
+      ])
+    }
+    harness.clock.advance(9_999)
     await flushMicrotasks()
     expect(harness.readCalls.length).toBe(1)
+    harness.clock.advance(1)
+    await flushMicrotasks()
+    expect(harness.readCalls.length).toBe(2)
     expect(harness.workers.runningOf(conv.link.paneKey)).toBe(true)
 
     harness.clock.advance(CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS)
     await flushMicrotasks()
+    expect(harness.events.at(-1)).toMatchObject({ kind: 'workers', running: recovers })
+  })
+
+  it('clears the worker indicator when its bot is paused', async () => {
+    let onClientEvent: ((event: RuntimeClientEvent) => void) | undefined
+    const runtime = {
+      onClientEvent: (listener: (event: RuntimeClientEvent) => void) => {
+        onClientEvent = listener
+        return () => {
+          onClientEvent = undefined
+        }
+      },
+      onOrchestrationEnvironmentVerified: () => () => {},
+      subscribeAgentStatusRowChanges: () => () => {}
+    } satisfies Pick<
+      OrcaRuntimeService,
+      'onClientEvent' | 'onOrchestrationEnvironmentVerified' | 'subscribeAgentStatusRowChanges'
+    >
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the event subscriptions are exercised.
+    const subscribe = runtimeConversationWorkersHost(runtime as OrcaRuntimeService).subscribe
+    const conv = makeLinked('paused-bot')
+    conv.link.bot = { botId: 'bot-1', kind: 'bot' }
+    let paused = false
+    const harness = createHarness(
+      [conv],
+      {
+        refusal: () => (paused ? 'bot_paused' : null),
+        open: () => Promise.reject(new Error('unused')),
+        workLinks: async () => []
+      },
+      subscribe
+    )
+    const stop = harness.workers.start()
+    harness.workersBySession.set(conv.link.sessionId, [
+      { state: 'working', activity: 'working', pendingQuestion: false }
+    ])
+    await harness.workers.check(conv.link.paneKey, 'turn-ended')
+    expect(harness.workers.runningOf(conv.link.paneKey)).toBe(true)
+
+    paused = true
+    onClientEvent?.({ type: 'botsChanged', botIds: ['bot-1'], kinds: ['bot'] })
+    await flushMicrotasks()
     expect(harness.events.at(-1)).toMatchObject({ kind: 'workers', running: false })
+    stop()
   })
 })
 

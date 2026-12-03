@@ -4,6 +4,7 @@ import {
   sessionWorkerIsWorking,
   type OrchestrationSessionWorker
 } from '../../shared/orchestration-session-workers'
+import { CONVERSATION_WORKERS_POLL_MS } from './external-conversation-worker-timers'
 
 export type ConversationWorkerActivity = 'working' | 'unverifiable' | 'idle' | 'none'
 
@@ -25,6 +26,7 @@ export type ConversationWorkersEventHandlers = {
   onPaneChanged: (paneKey: string) => void
   onChatSessionChanged: (chatSessionId: string) => void
   onRemoteHostReconnected: (hostId: string) => void
+  onBotChanged?: (botIds: ReadonlySet<string> | null) => void
   noteDirtyPane?: (paneKey: string) => void
   noteDirtyChatSession?: (chatSessionId: string) => void
   isReading?: () => boolean
@@ -226,12 +228,21 @@ export class ConversationWorkerWatchIndex {
 
 export const resolveWorkerReading = (
   answer: ConversationWorkerAnswer,
-  prior: { running: boolean; open: boolean; watch: ConversationWorkerWatch } | undefined
+  prior: { running: boolean; open: boolean; watch: ConversationWorkerWatch } | undefined,
+  now: number
 ): { activity: ConversationWorkerActivity; watch: ConversationWorkerWatch } =>
   answer === 'unread'
     ? {
         activity: prior?.running ? 'unverifiable' : prior?.open ? 'idle' : 'none',
-        watch: prior ? { ...prior.watch, statusExpiresAt: null } : EMPTY_WORKER_WATCH
+        watch: prior
+          ? {
+              ...prior.watch,
+              statusExpiresAt:
+                prior.running && !prior.watch.needsRemotePoll
+                  ? now + CONVERSATION_WORKERS_POLL_MS
+                  : null
+            }
+          : EMPTY_WORKER_WATCH
       }
     : typeof answer === 'string'
       ? { activity: answer, watch: EMPTY_WORKER_WATCH }

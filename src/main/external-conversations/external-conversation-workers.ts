@@ -81,7 +81,6 @@ export type ConversationWorkersDeps = Pick<ConversationEventsDeps, 'setTimer' | 
   linkedFor: (paneKey: string) => LinkedConversation | null
   linkedForSession?: (sessionId: string) => readonly LinkedConversation[]
   subscribe?: (handlers: ConversationWorkersEventHandlers) => () => void
-  subscribeWorkers?: (handlers: ConversationWorkersEventHandlers) => () => void
   subscribePtyExit?: (ptyId: string, onExit: () => void) => () => void
   emit: (event: ConversationEvent) => void
 }
@@ -107,14 +106,20 @@ export class ConversationWorkers {
   }
 
   start(): () => void {
-    const sub = this.deps.subscribeWorkers ?? this.deps.subscribe
-    if (!this.releaseSubscription && sub) {
-      this.releaseSubscription = sub(
-        this.watches.handlers(
+    if (!this.releaseSubscription && this.deps.subscribe) {
+      this.releaseSubscription = this.deps.subscribe({
+        ...this.watches.handlers(
           (id) => this.handleSessionWorkersChanged(id),
           (p, r) => this.checkAffected(p, r)
-        )
-      )
+        ),
+        onBotChanged: (ids) =>
+          this.known.forEach((pane) => {
+            const bot = this.deps.linkedFor(pane)?.link.bot
+            if (bot && (!ids || ids.has(bot.botId))) {
+              void this.check(pane, 'event')
+            }
+          })
+      })
     }
     return () => this.stop()
   }
@@ -133,6 +138,7 @@ export class ConversationWorkers {
   check(paneKey: string, reason: ConversationWorkersRead): Promise<void> {
     if (!this.deps.linkedFor(paneKey)) {
       this.forget(paneKey)
+      this.syncTimers()
       return Promise.resolve()
     }
     this.known.add(paneKey)
@@ -214,7 +220,7 @@ export class ConversationWorkers {
         const answer =
           activities === undefined ? 'unread' : (activities?.get(current.link.sessionId) ?? null)
         if (answer !== null) {
-          const r = resolveWorkerReading(answer, this.tracked.get(paneKey))
+          const r = resolveWorkerReading(answer, this.tracked.get(paneKey), this.deps.now())
           this.apply(paneKey, current, r.activity, r.watch, entry.reasons)
           if (this.watches.touched(paneKey, dirty)) {
             void this.check(paneKey, 'event')
@@ -241,7 +247,7 @@ export class ConversationWorkers {
     this.watches.update(paneKey, nextWatch)
     const entry: Tracked = { pane, sessionId: linked.link.sessionId, ...state, watch: nextWatch }
     this.tracked.set(paneKey, entry)
-    this.timers.setPane(paneKey, entry, this.onDeadlineExpired, this.onStatusStale)
+    this.timers.setPane(paneKey, entry)
     const told = prior ? prior.running : reasons.has('watch') ? undefined : false
     if (state.running !== told) {
       this.deps.emit({ kind: 'workers', ...pane, running: state.running })
@@ -251,6 +257,7 @@ export class ConversationWorkers {
   drop(paneKey: string): void {
     this.known.delete(paneKey)
     this.forget(paneKey, false)
+    this.syncTimers()
   }
 
   private forget(paneKey: string, emitStop = true): void {
@@ -261,11 +268,10 @@ export class ConversationWorkers {
     this.watches.setSession(paneKey, tracked.sessionId, null)
     this.watches.update(paneKey, EMPTY_WATCH)
     this.tracked.delete(paneKey)
-    this.timers.setPane(paneKey, null, this.onDeadlineExpired, this.onStatusStale)
+    this.timers.setPane(paneKey, null)
     if (emitStop && tracked.running) {
       this.deps.emit({ kind: 'workers', ...tracked.pane, running: false })
     }
-    this.syncTimers()
   }
 
   watched(conversations: readonly { paneKey: string; activeAt: number }[]): void {
@@ -288,32 +294,29 @@ export class ConversationWorkers {
   }
 
   private readonly onDeadlineExpired = () => {
-    for (const paneKey of this.timers.dueDeadlines(this.deps.now(), (k) => this.tracked.get(k))) {
-      const t = this.tracked.get(paneKey)!
-      this.watches.update(paneKey, EMPTY_WATCH)
-      const next: Tracked = {
-        ...t,
-        open: false,
-        running: false,
-        timedOut: true,
-        watch: EMPTY_WATCH
+    for (const paneKey of this.timers.deadlines.takeDue(this.deps.now())) {
+      const t = this.tracked.get(paneKey)
+      if (!t?.open) {
+        continue
       }
+      this.watches.update(paneKey, EMPTY_WATCH)
+      const next = { ...t, open: false, running: false, timedOut: true, watch: EMPTY_WATCH }
       this.tracked.set(paneKey, next)
-      this.timers.setPane(paneKey, next, this.onDeadlineExpired, this.onStatusStale)
+      this.timers.setPane(paneKey, null)
       if (t.running) {
         this.deps.emit({ kind: 'workers', ...t.pane, running: false })
       }
     }
-    this.timers.deadlines.rearm(this.onDeadlineExpired)
     this.syncTimers()
   }
 
   private readonly onStatusStale = () => {
-    this.timers.stalenesses.due(this.deps.now(), true).forEach((p) => void this.check(p, 'event'))
-    this.timers.stalenesses.rearm(this.onStatusStale)
+    this.timers.stalenesses.takeDue(this.deps.now()).forEach((p) => void this.check(p, 'event'))
+    this.syncTimers()
   }
 
   private syncTimers(): void {
+    this.timers.syncDeadlines(this.onDeadlineExpired, this.onStatusStale)
     this.timers.syncRemotePoll(this.watches.remotePollPanes.size > 0, () =>
       this.checkAffected(this.watches.remotePollPanes, 'poll')
     )
