@@ -87,3 +87,75 @@ it('leaves the previous load’s partition order as it was when a reload falls b
   expect(load.refs!.rank).toBe(rank)
   expect([...load.refs!.rank]).toEqual(order)
 })
+
+it('matches a whole load across a multi-command sequence and preserves subsumed-row active tab redirection', () => {
+  let session = fleet()
+  // Seed partition-wide view and record maps plus a subsumed duplicate row redirected in activeTabIdByWorktree.
+  const canonicalRow = session.tabsByWorktree[key(1)]![0]!
+  const canonicalPty =
+    session.terminalLayoutsByTabId[canonicalRow.id]!.ptyIdsByLeafId?.[leaf(1)] ?? 'pty-subsumed'
+  session = {
+    ...session,
+    tabsByWorktree: {
+      ...session.tabsByWorktree,
+      [key(1)]: [
+        ...session.tabsByWorktree[key(1)]!,
+        { ...canonicalRow, id: 'stale-row-1', ptyId: canonicalPty }
+      ]
+    },
+    terminalLayoutsByTabId: {
+      ...session.terminalLayoutsByTabId,
+      [canonicalRow.id]: {
+        ...session.terminalLayoutsByTabId[canonicalRow.id]!,
+        ptyIdsByLeafId: { [leaf(1)]: canonicalPty }
+      },
+      'stale-row-1': {
+        root: { type: 'leaf', leafId: leaf(900) },
+        activeLeafId: leaf(900),
+        expandedLeafId: null,
+        ptyIdsByLeafId: { [leaf(900)]: canonicalPty }
+      }
+    },
+    activeTabId: 'stale-row-1',
+    activeTabIdByWorktree: { [key(1)]: 'stale-row-1', [key(3)]: 't3' },
+    activeFileIdByWorktree: { [key(1)]: null, [key(3)]: null },
+    lastVisitedAtByWorktreeId: { [key(1)]: 100, [key(3)]: 200 },
+    defaultTerminalTabsAppliedByWorktreeId: { [key(1)]: true, [key(3)]: true }
+  }
+  let current = whole(session)
+  const sequence: LayoutCommand[] = [
+    {
+      type: 'splitPane',
+      workspace: key(3),
+      tabId: 't3',
+      leafId: leaf(3),
+      newLeafId: leaf(950),
+      direction: 'vertical'
+    },
+    { type: 'renameTab', workspace: key(3), tabId: 't3', kind: 'custom', title: 'Renamed' },
+    { type: 'closePane', workspace: key(3), tabId: 't3', leafId: leaf(950) },
+    { type: 'createTerminalTab', workspace: key(4), tabId: 't4-new', leafId: leaf(951) }
+  ]
+  for (const command of sequence) {
+    const change = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, command)
+    expect(change.session).not.toBeNull()
+    session = change.session!
+    const reloaded = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      current,
+      session,
+      new Set(change.workspaces ?? []),
+      nameBasedLoadContext()
+    )
+    expect(reloaded).not.toBeNull()
+    current = reloaded!.load
+    const expected = whole(session).loaded
+    expect(Object.keys(current.loaded.layout.workspaces)).toEqual(
+      Object.keys(expected.layout.workspaces)
+    )
+    expect(current.loaded.layout.workspaces).toEqual(expected.layout.workspaces)
+    expect(current.loaded.desktopView).toEqual(expected.desktopView)
+    expect(current.loaded.desktopView.activeTabId).toBe(canonicalRow.id)
+    expect(current.loaded.desktopView.activeTabIdByWorktree?.[key(1)]).toBe(canonicalRow.id)
+  }
+})

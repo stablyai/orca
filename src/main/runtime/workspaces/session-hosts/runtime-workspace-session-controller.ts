@@ -84,6 +84,19 @@ export class RuntimeWorkspaceSessionController {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || !splitWorktreeId(worktreeId)) {
       return null
     }
+    if (!repos && store.getRepoRegistrations) {
+      const registrations = store.getRepoRegistrations(repoId)
+      if (registrations.length < 2) {
+        return null
+      }
+      return resolveTwinRepoSessionHostId(
+        store,
+        registrations,
+        repoId,
+        worktreeId,
+        this.deps.getCachedWorktrees?.() ?? null
+      )
+    }
     // Only registered repos can have twins; avoid hydrating the inventory on every routing lookup.
     const inventory = repos ?? (store.getRepo?.(repoId) ? store.getRepos?.() : undefined)
     return inventory

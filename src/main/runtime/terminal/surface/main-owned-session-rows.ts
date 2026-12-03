@@ -27,6 +27,9 @@ export class MainOwnedSessionRows {
   >()
   /** The worktreeIds set last checked for removed workspaces; an identical set means none left. */
   private checkedWorktrees: ReadonlySet<string> | null = null
+  private checkedRevision = -1
+  /** Workspaces holding browser rows, which live guests can update outside layout writes. */
+  private readonly browserRowWorktrees = new Set<string>()
 
   constructor(
     private readonly index: TerminalSurfaceIndex,
@@ -45,18 +48,34 @@ export class MainOwnedSessionRows {
       isMainLayoutCacheOracleEnabled()
         ? new Set(this.rowsFrom.keys())
         : null
+    const sameWorktrees = surfaces.worktreeIds === this.checkedWorktrees
     // Forget removed workspaces whenever the owned set was rebuilt (size alone misses replacements).
-    if (surfaces.worktreeIds !== this.checkedWorktrees) {
+    if (!sameWorktrees) {
       for (const gone of this.rowsFrom.keys()) {
         if (!surfaces.worktreeIds.has(gone)) {
           this.rowsFrom.delete(gone)
+          this.browserRowWorktrees.delete(gone)
           // Its last tab closed, so main holds no layout for it: no closed row may stay listed.
           this.write(gone, held.get(gone), emptyRows(gone))
         }
       }
       this.checkedWorktrees = surfaces.worktreeIds
     }
-    for (const worktreeId of targetOnly ?? surfaces.worktreeIds) {
+    const incrementalWorktrees =
+      !targetOnly && changedOnly && sameWorktrees
+        ? this.index.changedWorktreesSince(this.checkedRevision)
+        : null
+    const candidates: Iterable<string> = targetOnly
+      ? targetOnly
+      : incrementalWorktrees
+        ? this.browserRowWorktrees.size > 0
+          ? new Set([...incrementalWorktrees, ...this.browserRowWorktrees])
+          : incrementalWorktrees
+        : surfaces.worktreeIds
+    if (!targetOnly) {
+      this.checkedRevision = this.index.revisionNow()
+    }
+    for (const worktreeId of candidates) {
       if (!surfaces.worktreeIds.has(worktreeId)) {
         continue
       }
@@ -92,6 +111,11 @@ export class MainOwnedSessionRows {
       const hasBrowserRows =
         (this.index.lastOwnedProjectionOf(worktreeId)?.workspace.browserTabs?.length ?? 0) > 0 ||
         (nextHeld?.tabs.some((tab) => tab.type === 'browser') ?? false)
+      if (hasBrowserRows) {
+        this.browserRowWorktrees.add(worktreeId)
+      } else {
+        this.browserRowWorktrees.delete(worktreeId)
+      }
       this.rowsFrom.set(worktreeId, { inputs, held: nextHeld, unreported, hasBrowserRows })
     }
     if (

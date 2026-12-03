@@ -29,6 +29,8 @@ import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { applyPtyBinding } from '../../../persistence/loading-store/terminal-bindings/pty-binding-session-update'
 import { removeWorkspaceSessionOwner } from '../../../persistence/restoring-sessions/session-owner-removal'
+import { windowViewPatchForMain } from '../../../persistence/window-save-view'
+import { windowViewRecordOf } from '../../../../shared/workspace-layout/persistence/window-view-record'
 import { loadLayoutCommand } from '../../../persistence/terminal-topology/pane-admission/layout-command-slice'
 import {
   addEditor,
@@ -57,7 +59,15 @@ function seedLargeSession(count: number): WorkspaceSessionState {
     unifiedTabs: {},
     tabGroups: {},
     tabGroupLayouts: {},
-    activeGroupIdByWorktree: {}
+    activeTabIdByWorktree: {},
+    activeGroupIdByWorktree: {},
+    activeFileIdByWorktree: {},
+    activeBrowserTabIdByWorktree: {},
+    activeTabTypeByWorktree: {},
+    lastVisitedAtByWorktreeId: {},
+    defaultTerminalTabsAppliedByWorktreeId: {},
+    terminalTopologyRevisionByRepoId: { r: 1 },
+    markdownFrontmatterVisible: { '/fleet/w0/README.md': true }
   }
   for (let i = 0; i < count; i++) {
     const ws = key(i)
@@ -67,6 +77,13 @@ function seedLargeSession(count: number): WorkspaceSessionState {
     addTerminal(session, ws, tabId, secondLeaf ? [firstLeaf, secondLeaf] : [firstLeaf], {
       groupId: `grp-${i}-1`
     })
+    session.activeTabIdByWorktree![ws] = tabId
+    session.activeGroupIdByWorktree![ws] = `grp-${i}-1`
+    session.activeFileIdByWorktree![ws] = null
+    session.activeBrowserTabIdByWorktree![ws] = null
+    session.activeTabTypeByWorktree![ws] = 'terminal'
+    session.lastVisitedAtByWorktreeId![ws] = 1_700_000_000_000 + i
+    session.defaultTerminalTabsAppliedByWorktreeId![ws] = true
     if (i % 7 === 0) {
       addEditor(session, ws, `ed-${i}`, `/fleet/w${i}/index.ts`)
     }
@@ -151,6 +168,7 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
     const writeListeners = new Set<
       (hostId: ExecutionHostId, workspaces?: ReadonlySet<string>) => void
     >()
+    const stateListeners = new Set<(domains?: readonly string[]) => void>()
     const store = {
       getWorkspaceSession: (_hostId?: ExecutionHostId | null) => session,
       getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
@@ -160,6 +178,12 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
         writeListeners.add(listener)
         return () => {
           writeListeners.delete(listener)
+        }
+      },
+      onStateWritten: (listener: (domains?: readonly string[]) => void) => {
+        stateListeners.add(listener)
+        return () => {
+          stateListeners.delete(listener)
         }
       }
     }
@@ -172,7 +196,14 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
     })
 
     const clientCache = new Map<string, PublishedWorkspaceLayout>()
-    const { snapshot, unsubscribe } = stream.subscribe((event: WorkspaceLayoutStreamEvent) => {
+    let lastSeq = 0
+    const {
+      snapshot,
+      seq: initialSeq,
+      unsubscribe
+    } = stream.subscribe((event: WorkspaceLayoutStreamEvent) => {
+      expect(event.seq).toBe(lastSeq + 1)
+      lastSeq = event.seq ?? lastSeq
       if (event.type === 'records') {
         for (const change of event.workspaces) {
           const next = applyWorkspaceLayoutRecordChange(clientCache.get(change.key), change)
@@ -188,6 +219,7 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
         clientCache.delete(event.key)
       }
     })
+    lastSeq = initialSeq
     for (const entry of snapshot) {
       clientCache.set(entry.key, entry.layout)
     }
@@ -217,7 +249,8 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
         listener(LOCAL_EXECUTION_HOST_ID, written)
       }
       // Flush stream microtask so records frames are delivered and partition reloads run.
-      await stream.replyAfterCommit(async () => ({}))
+      const reply = await stream.replyAfterCommit(async () => ({}))
+      expect(reply.frameSeq).toBe(lastSeq)
       ownedRows.refresh(undefined, true)
 
       const fullLoaded = loadWorkspaceLayoutWithoutReport(
@@ -438,6 +471,41 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       leafId: splitLeaf,
       title: 'Right Split'
     })
+
+    // 4b. Window view patch (active pane focus + view selection) interleaved with commands
+    const viewRecord = windowViewRecordOf(
+      LOCAL_EXECUTION_HOST_ID,
+      session,
+      [key(12)],
+      new Set(['terminalLayoutsByTabId'])
+    )
+    viewRecord.panes = {
+      ...viewRecord.panes,
+      [newTabId]: { activeLeafId: splitLeaf, expandedLeafId: null }
+    }
+    const viewPatch = windowViewPatchForMain(
+      session,
+      {
+        activeTabIdByWorktree: { ...session.activeTabIdByWorktree, [key(12)]: newTabId },
+        lastVisitedAtByWorktreeId: {
+          ...session.lastVisitedAtByWorktreeId,
+          [key(12)]: 1_700_000_999_999
+        }
+      },
+      LOCAL_EXECUTION_HOST_ID,
+      viewRecord
+    )
+    expect(viewPatch.unkept).toBeUndefined()
+    await commitAndVerifyAllCaches(
+      'window-view-patch',
+      { ...session, ...viewPatch.patch },
+      new Set([key(12)])
+    )
+
+    // 4c. Catalog invalidation forces route recheck on next write without losing cached accuracy
+    for (const listener of stateListeners) {
+      listener(['repos'])
+    }
 
     // 5. Move tab (split into a new group, then move tab back across groups) and move pane
     await runCommand('split-group', {

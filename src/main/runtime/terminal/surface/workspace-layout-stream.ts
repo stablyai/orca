@@ -3,14 +3,11 @@
 
 import { randomUUID } from 'node:crypto'
 import { afterRequestWrites } from '../../../persistence/request-write-scope'
+import { savedWorkspaceCatalog } from '../../../persistence/profile-save-domains'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import {
-  diffPublishedLayouts,
-  type WorkspaceLayoutRecordChange
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import type {
   WorkspaceLayoutEvent,
   WorkspaceLayoutStreamEvent
@@ -18,9 +15,9 @@ import type {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type * as PaneStartStatuses from './pane-start-statuses'
 import {
+  diffShownWorkspaceChanges,
   laidLayout,
   shownLayouts,
-  shownRecordsOf,
   updateShownLayouts
 } from './shown-workspace-layouts'
 import {
@@ -46,7 +43,10 @@ export type WorkspaceLayoutReads = Pick<
 >
 
 type StreamStore = ProjectionStore &
-  Pick<RuntimeStore, 'onWorkspaceSessionWritten' | 'onWorkspaceSessionOperationEnded'>
+  Pick<
+    RuntimeStore,
+    'onWorkspaceSessionWritten' | 'onWorkspaceSessionOperationEnded' | 'onStateWritten'
+  >
 
 function addDirty(dirty: DirtyPartitions | null, hostId: ExecutionHostId | null): DirtyPartitions {
   if (hostId === null || dirty === 'all') {
@@ -61,6 +61,7 @@ export class WorkspaceLayoutStream {
   private readonly projection: WorkspaceLayoutProjection
   private readonly shown = shownLayouts()
   private stopWatching: (() => void) | null = null
+  private hasStateWatcher = false
   private projecting = false
   private dirty = false
   private touched: DirtyPartitions | null = null
@@ -174,16 +175,26 @@ export class WorkspaceLayoutStream {
       const stopOperations = ORCA_LAYOUT_OWNER_IS_MAIN
         ? store?.onWorkspaceSessionOperationEnded?.(() => this.flush())
         : undefined
+      const stopState = ORCA_LAYOUT_OWNER_IS_MAIN
+        ? store?.onStateWritten?.((domains) => {
+            if (savedWorkspaceCatalog(domains)) {
+              this.projection.invalidateRoutes()
+            }
+          })
+        : undefined
+      this.hasStateWatcher = stopState !== undefined
       this.stopWatching =
-        stopWrites || stopOperations
+        stopWrites || stopOperations || stopState
           ? () => {
               stopWrites?.()
               stopOperations?.()
+              stopState?.()
             }
           : null
     } else if (!wanted && this.stopWatching) {
       this.stopWatching()
       this.stopWatching = null
+      this.hasStateWatcher = false
       // Discard projections when unwatched writes can no longer invalidate them.
       this.projection.clear()
     }
@@ -255,7 +266,10 @@ export class WorkspaceLayoutStream {
   }
 
   private reconcile(reproject: boolean, liveRefs: ReadonlySet<string>): void {
-    const next = reproject ? this.projection.project() : this.projection.published
+    const projected = reproject
+      ? this.projection.projectChanged(this.hasStateWatcher)
+      : { published: this.projection.published, changedKeys: null }
+    const next = projected.published
     const recheckAll = this.recheckAll
     this.recheckAll = false
     const before = captureObservedShown(this.shown)
@@ -264,7 +278,8 @@ export class WorkspaceLayoutStream {
     const { removed, changed } = updateShownLayouts(this.shown, next, this.deps, {
       liveRefs,
       reprojected: reproject,
-      recheckAll
+      recheckAll,
+      changedKeys: projected.changedKeys
     })
     // Switch point: a window-owned build sends each workspace whole, one frame each.
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || !this.epoch) {
@@ -283,23 +298,7 @@ export class WorkspaceLayoutStream {
       notifyLayoutStreamState(this.shown, fresh, `${phase}-initial`)
       return
     }
-    const workspaces: WorkspaceLayoutRecordChange[] = removed.map((key) => ({
-      key,
-      change: 'removed'
-    }))
-    for (const [key, { previous, current }] of changed) {
-      const change = previous
-        ? diffPublishedLayouts(
-            key,
-            shownRecordsOf(previous),
-            shownRecordsOf(current),
-            current.layout
-          )
-        : { key, change: 'layout' as const, layout: current.layout }
-      if (change) {
-        workspaces.push(change)
-      }
-    }
+    const workspaces = diffShownWorkspaceChanges(removed, changed)
     if (workspaces.length === 0) {
       notifyLayoutStreamState(this.shown, fresh, `${phase}-empty`)
       return
