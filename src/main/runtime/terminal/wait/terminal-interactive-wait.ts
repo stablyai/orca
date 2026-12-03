@@ -152,7 +152,10 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
     this.pairedWorkspaceContexts = source
   }
 
-  /** The raw worktree id a paired server knows the row carrying `instanceId` by; null when unknown. */
+  /**
+   * The raw worktree id a paired server knows the row carrying `instanceId` by, with the pairing
+   * revision its rows were read under; null when unknown.
+   */
   readonly pairedWorktreeIdResolved = async (hostId: ExecutionHostId, instanceId: string) =>
     (await this.pairedWorkspaceContexts?.pairedWorktreeIdResolved?.(hostId, instanceId)) ?? null
 

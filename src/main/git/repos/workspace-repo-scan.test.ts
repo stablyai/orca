@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, symlink, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -131,6 +131,23 @@ describe('scanWorkspaceRepos', () => {
 
     expect(repo).toMatchObject({ relPath: 'repo', branch: null, head: null })
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'TC-005-11 正常：工作区根是指向仓库目录的符号链接时仍扫描到该仓库',
+    async () => {
+      const parent = await makeRoot()
+      const realRoot = join(parent, 'real-repo')
+      await makeRepo(realRoot, 'main', 'b'.repeat(40))
+      const link = join(parent, 'workspace-link')
+      await symlink(realRoot, link, 'dir')
+
+      const repos = await scanWorkspaceRepos(link)
+
+      expect(repos).toEqual([
+        { relPath: '', name: 'real-repo', branch: 'main', head: 'b'.repeat(40) }
+      ])
+    }
+  )
 
   it('TC-005-10 正常：结果按 relPath 排序，不随 readdir 顺序抖动', async () => {
     const root = await makeRoot()

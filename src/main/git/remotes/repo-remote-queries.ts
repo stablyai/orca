@@ -29,7 +29,9 @@ export async function getRemoteUrl(path: string): Promise<string | null> {
  * Why `git config --local --list` and not `git remote`: Git sorts `git remote` by name, so it
  * cannot say what the config says first. One read returns the name and the URL together, in
  * definition order. Why `--local`: a global `remote.<name>.url` would otherwise join the answer for
- * a repository that never configured it.
+ * a repository that never configured it. Why `--includes`: a single-location read drops
+ * `include.path` by default, so a remote the repository's own config pulls in would go missing;
+ * includes are still followed only from that file, never from the global or system config.
  *
  * @throws when Git cannot read the config, so an unreadable repository is not reported as one
  *   without remotes.
@@ -47,7 +49,7 @@ export async function listRemoteUrls(
       () =>
         // Why --null: a value may contain a newline, and a line-split parser would read the rest
         // of that value as another key. NUL terminates each record unambiguously.
-        gitExecFileAsync(['config', '--local', '--list', '--null'], {
+        gitExecFileAsync(['config', '--local', '--includes', '--list', '--null'], {
           ...gitExecOptions(repoPath, options),
           timeout: REMOTE_URL_PROBE_TIMEOUT_MS
         })
