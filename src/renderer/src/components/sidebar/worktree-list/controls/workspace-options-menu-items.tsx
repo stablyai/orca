@@ -185,7 +185,8 @@ const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps
   )
 }
 
-function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Element | null {
+/** A section's heading in the projects' options menu; the Bots options menu uses it too. */
+export function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Element | null {
   const t = useTranslate()
   switch (section) {
     case 'show':

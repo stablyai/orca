@@ -66,7 +66,8 @@ export async function execFileCaptureToTermination(
               spec,
               options.onWorkerLost,
               reportTerminated,
-              options.workerLossEndsLifetime === true || !options.onChildTerminated
+              options.workerLossEndsLifetime === true || !options.onChildTerminated,
+              options.workerRoute
             )
         }),
     ...(options.stdin === undefined ? {} : { input: options.stdin })

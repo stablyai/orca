@@ -194,7 +194,7 @@ export async function executeWorktreeRemoval(
     args,
     repo,
     repoId,
-    canonicalWorktreePath,
+    registeredWorktree,
     removalHostId,
     removedPushTarget,
     localWorktreeGitOptions,

@@ -141,6 +141,66 @@ describe('readWindowsManagedPolicy restricted child key and empty row handling',
   })
 })
 
+describe('readWindowsManagedPolicy native fallback when reg.exe is blocked or slow', () => {
+  const regExeBlocked = async (): Promise<WindowsRegQueryResult> => {
+    throw new Error('spawn blocked by AppLocker')
+  }
+  const regExeSlow = async (): Promise<WindowsRegQueryResult> => ({
+    code: null,
+    stdout: '',
+    timedOut: true
+  })
+
+  it('does not lock out an unmanaged host when reg.exe cannot be spawned', async () => {
+    const result = await readWindowsManagedPolicy(undefined, regExeBlocked, () => null)
+    expect(result).toEqual({ status: 'none' })
+  })
+
+  it('does not lock out an unmanaged host when reg.exe fails on every key including the Policies root', async () => {
+    const result = await readWindowsManagedPolicy(
+      undefined,
+      async () => ({ code: 1, stdout: '', timedOut: false }),
+      () => null
+    )
+    expect(result).toEqual({ status: 'none' })
+  })
+
+  it('still enforces a present policy through the native registry when reg.exe times out', async () => {
+    const result = await readWindowsManagedPolicy(undefined, regExeSlow, (path) => {
+      expect(path).toBe('SOFTWARE\\Policies\\StablyAI\\Orca')
+      return {
+        RequireSignIn: { name: 'RequireSignIn', type: 4, value: 1 },
+        AllowedOrgIds: { name: 'AllowedOrgIds', type: 7, value: ['org_acme'] },
+        SsoDomainHint: { name: 'SsoDomainHint', type: 1, value: 'acme.com' }
+      }
+    })
+    expect(result).toEqual({
+      status: 'active',
+      policy: {
+        requireSignIn: true,
+        allowedOrgIds: ['org_acme'],
+        ssoDomainHint: 'acme.com',
+        offlineGraceHours: 72,
+        source: 'windows-registry'
+      }
+    })
+  })
+
+  it('fails closed when a native policy value has an unsupported registry type', async () => {
+    const result = await readWindowsManagedPolicy(undefined, regExeBlocked, () => ({
+      RequireSignIn: { name: 'RequireSignIn', type: 3, value: [1] }
+    }))
+    expect(result.status).toBe('invalid')
+  })
+
+  it('fails closed when both reg.exe and the native registry are unavailable', async () => {
+    const result = await readWindowsManagedPolicy(undefined, regExeBlocked, () => {
+      throw new Error('addon missing')
+    })
+    expect(result.status).toBe('invalid')
+  })
+})
+
 describe('loadManagedPolicy dev override security boundary', () => {
   it('ignores ORCA_MANAGED_POLICY_JSON in packaged builds', async () => {
     const result = await loadManagedPolicy({

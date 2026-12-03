@@ -272,6 +272,7 @@ const FAILURE_SENTENCES = {
     }),
   previousExitUnverifiable: namingAgent('previousExitUnverifiable'),
   sessionNotRestored: namingAgent('sessionNotRestored'),
+  sessionRestoredWithHistory: namingAgent('sessionRestoredWithHistory'),
   sessionBackendChanged: (_context, _fact, _surface, say) => say('sessionBackendChanged')
 } satisfies Record<AgentSessionFailureKind, Sentence>
 
