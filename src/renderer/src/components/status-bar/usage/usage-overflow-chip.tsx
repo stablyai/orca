@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store'
 import React from 'react'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
@@ -18,8 +19,17 @@ export function UsageOverflowChip({
   hostLabel?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const weeklyOnly = useAppStore((state) => state.statusBarWeeklyOnly)
   const names = hidden
-    .map((p) => formatUsageChipTitle(p, getStatusBarUsageSections(p, 'compact', t)[0], display, t))
+    .map((p) =>
+      formatUsageChipTitle(
+        p,
+        getStatusBarUsageSections(p, 'compact', t, weeklyOnly)[0],
+        display,
+        t,
+        weeklyOnly
+      )
+    )
     .join(', ')
   return (
     <span

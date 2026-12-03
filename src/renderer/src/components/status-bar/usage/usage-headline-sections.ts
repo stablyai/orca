@@ -14,7 +14,10 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import {
+  getUsageWindowSections,
+  WEEKLY_WINDOW_MINUTES
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getWindowSections } from './provider-usage-panel'
 import { USAGE_URGENT_PERCENT } from './usage-health-tone'
 import { formatPoolRosterLabel } from './usage-pool-label'
@@ -46,6 +49,23 @@ export function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): n
     }
   }
   return max
+}
+
+export function getAccountWeeklySection(p: ProviderRateLimits, t: Translate): UsageSection | null {
+  // Antigravity projects its tightest model pool here; MiniMax projects the configured model.
+  if (p.provider === 'antigravity' || p.provider === 'minimax' || p.provider === 'copilot') {
+    return null
+  }
+  // Cursor stores its plan total in monthly even on a seven-day billing cycle.
+  const weekly = p.provider === 'cursor' ? p.monthly : p.weekly
+  // Codex can store a legacy secondary window here and tolerates one minute of duration drift.
+  if (
+    !weekly ||
+    Math.abs(weekly.windowMinutes - WEEKLY_WINDOW_MINUTES) > (p.provider === 'codex' ? 1 : 0)
+  ) {
+    return null
+  }
+  return { label: t('auto.components.status.bar.tooltip.252c096536', 'Weekly'), window: weekly }
 }
 
 export type ShortUsageLabelContext = {

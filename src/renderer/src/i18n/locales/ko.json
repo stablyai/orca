@@ -5652,6 +5652,8 @@
             "gotIt": "확인"
           },
           "UsageRosterPanel": {
+            "weeklyOnly": "계정 주간 할당량 표시",
+            "weeklyUnavailable": "주간 할당량 정보 없음",
             "wslUsageNotShown": "WSL 사용량은 아직 표시되지 않습니다",
             "title": "사용량",
             "openDetails": "사용량 세부 정보 열기",

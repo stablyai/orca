@@ -5745,6 +5745,8 @@
             "gotIt": "Got it"
           },
           "UsageRosterPanel": {
+            "weeklyOnly": "Mostrar la cuota semanal de la cuenta",
+            "weeklyUnavailable": "Cuota semanal no disponible",
             "wslUsageNotShown": "El uso de WSL aún no se muestra",
             "title": "Usage",
             "openDetails": "Open usage details",

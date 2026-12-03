@@ -8,7 +8,11 @@ import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatRateLimitWindowChipLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
-import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-headline-sections'
+import {
+  getAccountWeeklySection,
+  getUsageHeadlineSection,
+  isScopedUsageWindow
+} from '../usage/usage-headline-sections'
 
 export type StatusBarUsageSection = {
   key: string
@@ -20,10 +24,15 @@ export type StatusBarUsageSection = {
 export function getStatusBarUsageSections(
   p: ProviderRateLimits | null,
   mode: StatusBarUsageMode,
-  t: Translate = translate
+  t: Translate = translate,
+  weeklyOnly = false
 ): StatusBarUsageSection[] {
   if (!p || p.status === 'idle' || p.status === 'unavailable') {
     return []
+  }
+  if (weeklyOnly) {
+    const weekly = getAccountWeeklySection(p, t)
+    return weekly ? [{ key: 'weekly', ...weekly }] : []
   }
   if (mode === 'compact') {
     // Why 'all': the status bar keeps its original headline, Fable included.

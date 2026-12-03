@@ -27,7 +27,7 @@ import {
   isUsageStatusNotice,
   isUsageWaitingForCli
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
+import { getAccountWeeklySection, getTightestUsageSection } from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { formatUsageChipTitle } from './usage-chip-title'
 import { translate } from '@/i18n/i18n'
@@ -128,8 +128,10 @@ export function ProviderLetterBadge({ p }: { p: ProviderRateLimits }): React.JSX
  * A provider at 80%+ used keeps its chip when the status bar runs out of room, whatever % display
  * the user chose. Why 80: the status bar's original threshold; it drives collapsing, not color.
  */
-export function isUsageUrgent(p: ProviderRateLimits): boolean {
-  const tightest = getTightestUsageSection(p, undefined, 'all')
+export function isUsageUrgent(p: ProviderRateLimits, weeklyOnly = false): boolean {
+  const tightest = weeklyOnly
+    ? getAccountWeeklySection(p, translate)
+    : getTightestUsageSection(p, undefined, 'all')
   return tightest !== null && clampUsedPercent(tightest.window.usedPercent) >= USAGE_WARNING_PERCENT
 }
 
@@ -260,17 +262,15 @@ export function ProviderSegment({
   const t = useTranslate()
   const provider = p?.provider ?? 'claude'
   const usageFormat = useAppStore((state) => state.statusBarUsageFormat)
-  const template = resolveStatusBarUsageTemplate(usageFormat, provider)
+  const weeklyOnly = useAppStore((state) => state.statusBarWeeklyOnly)
+  const template = weeklyOnly ? null : resolveStatusBarUsageTemplate(usageFormat, provider)
   const statusLabel = p ? getProviderUsageStatusLabel(p, t) : ''
   // Why: not a problem; the CLI updates its own login the next time it runs.
   const calm = p ? isUsageWaitingForCli(p) : false
   const calmClock = useNow(60_000, calm && p?.status === 'error')
-  const tightest = p
-    ? mode === 'compact'
-      ? getUsageHeadlineSection(p, t, 'all')
-      : getTightestUsageSection(p, t, 'all')
-    : null
-  const sections = getStatusBarUsageSections(p, mode, t)
+  const sections = getStatusBarUsageSections(p, mode, t, weeklyOnly)
+  const headline =
+    mode === 'verbose' && !weeklyOnly && p ? getTightestUsageSection(p, t, 'all') : sections[0]
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
   const showLabels = mode === 'verbose' || !compact
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
@@ -342,7 +342,7 @@ export function ProviderSegment({
     p.status === 'error' &&
     !isUsageStatusNotice(p) &&
     (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS)
-  const showBalance = isExtraUsageActive(p)
+  const showBalance = !weeklyOnly && isExtraUsageActive(p)
   const showGroupedPools =
     mode === 'verbose' && groupedBuckets.length > 0 && groupedBuckets.length === sections.length
   const sectionPoolLabels =
@@ -352,8 +352,10 @@ export function ProviderSegment({
 
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
-    mode === 'compact' && (tightest || p.prepaidBalance) && !measuring
-      ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join('\n')
+    (weeklyOnly || (mode === 'compact' && (headline || p.prepaidBalance))) && !measuring
+      ? [formatUsageChipTitle(p, sections[0], display, t, weeklyOnly), hostLabel]
+          .filter(Boolean)
+          .join('\n')
       : undefined
 
   return (
@@ -364,11 +366,13 @@ export function ProviderSegment({
       title={compactTitle}
     >
       <ProviderIcon provider={provider} size={12} />
-      {!template && mode === 'verbose' && tightest && !compact ? (
-        <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
+      {!template && mode === 'verbose' && headline && !compact ? (
+        <MiniBar usedPct={clampUsedPercent(headline.window.usedPercent)} display={display} />
       ) : null}
       {template ? (
         <CustomUsageText template={template} limits={p} display={display} now={now} />
+      ) : weeklyOnly && !headline ? (
+        <span className="text-muted-foreground">--</span>
       ) : showGroupedPools ? (
         <GroupedPoolUsage
           visibleBuckets={groupedBuckets}

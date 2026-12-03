@@ -1,6 +1,7 @@
+import { useAppStore } from '@/store'
 import React from 'react'
 import { ChevronRight, RefreshCw } from 'lucide-react'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { DropdownMenuCheckboxItem, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
@@ -17,7 +18,12 @@ import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/dis
 import { formatPlanLabel } from './usage-roster-formatting'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { providerPrimaryMaxUsed, shortUsageLabel, usedSections } from './usage-headline-sections'
+import {
+  getAccountWeeklySection,
+  providerPrimaryMaxUsed,
+  shortUsageLabel,
+  usedSections
+} from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
 import { UsageDisplayToggle } from './usage-meter'
@@ -166,6 +172,8 @@ export function UsageRosterPanel({
   renderRow?: (p: ProviderRateLimits, row: React.ReactNode) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const weeklyOnly = useAppStore((state) => state.statusBarWeeklyOnly)
+  const setWeeklyOnly = useAppStore((state) => state.setStatusBarWeeklyOnly)
   const panelId = React.useId()
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
   const now = useResetCountdownClock(
@@ -177,7 +185,12 @@ export function UsageRosterPanel({
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
   const maxUsedByProvider = new Map(
-    providers.map((provider) => [provider, providerPrimaryMaxUsed(provider, t)])
+    providers.map((provider) => [
+      provider,
+      weeklyOnly && statusBarUsageMode === 'compact'
+        ? (getAccountWeeklySection(provider, t)?.window.usedPercent ?? -1)
+        : providerPrimaryMaxUsed(provider, t)
+    ])
   )
   const sorted = [...providers].sort(
     (a, b) => (maxUsedByProvider.get(b) ?? -1) - (maxUsedByProvider.get(a) ?? -1)
@@ -238,6 +251,13 @@ export function UsageRosterPanel({
           ]}
         />
       </div>
+      <DropdownMenuCheckboxItem
+        checked={weeklyOnly}
+        onCheckedChange={setWeeklyOnly}
+        onSelect={(event) => event.preventDefault()}
+      >
+        {t('auto.components.status.bar.UsageRosterPanel.weeklyOnly', 'Show account weekly quota')}
+      </DropdownMenuCheckboxItem>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
         const hasAnyWindow = hasUsageData(p)

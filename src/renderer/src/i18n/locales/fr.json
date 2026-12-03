@@ -6118,6 +6118,8 @@
             "gotIt": "Compris"
           },
           "UsageRosterPanel": {
+            "weeklyOnly": "Afficher le quota hebdomadaire du compte",
+            "weeklyUnavailable": "Quota hebdomadaire indisponible",
             "wslUsageNotShown": "L’utilisation de WSL n’est pas encore affichée",
             "title": "Utilisation",
             "openDetails": "Ouvrir les détails d'utilisation",

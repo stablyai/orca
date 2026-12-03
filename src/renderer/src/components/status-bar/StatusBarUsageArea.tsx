@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store'
 import React, { useId } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -43,6 +44,7 @@ export function StatusBarUsageArea({
   controller: StatusBarController
 }): React.JSX.Element {
   const t = useTranslate()
+  const weeklyOnly = useAppStore((state) => state.statusBarWeeklyOnly)
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
   const {
     anyFetching,
@@ -70,11 +72,11 @@ export function StatusBarUsageArea({
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
     provider: p.provider,
-    urgent: isUsageUrgent(p),
+    urgent: isUsageUrgent(p, weeklyOnly),
     percentage: [
-      usageChipShowsPercentage(p, levelMode(0), t),
-      usageChipShowsPercentage(p, levelMode(1), t),
-      usageChipShowsPercentage(p, levelMode(2), t)
+      usageChipShowsPercentage(p, levelMode(0), t, weeklyOnly),
+      usageChipShowsPercentage(p, levelMode(1), t, weeklyOnly),
+      usageChipShowsPercentage(p, levelMode(2), t, weeklyOnly)
     ]
   }))
   const usageLayout: UsageRowLayout = usageWidths
@@ -84,7 +86,9 @@ export function StatusBarUsageArea({
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  const showUnitLabel = shownProviders.some((p) =>
+    usageChipShowsPercentage(p, usageMode, t, weeklyOnly)
+  )
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders

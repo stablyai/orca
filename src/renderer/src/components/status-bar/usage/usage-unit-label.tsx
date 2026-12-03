@@ -8,9 +8,10 @@ import { getStatusBarUsageSections } from '../composition/status-bar-usage-secti
 export function usageChipShowsPercentage(
   p: ProviderRateLimits | null,
   mode: StatusBarUsageMode,
-  t?: Translate
+  t?: Translate,
+  weeklyOnly = false
 ): boolean {
-  return getStatusBarUsageSections(p, mode, t).length > 0
+  return getStatusBarUsageSections(p, mode, t, weeklyOnly).length > 0
 }
 
 export function UsageUnitLabel({

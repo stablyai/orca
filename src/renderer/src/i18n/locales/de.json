@@ -6422,6 +6422,8 @@
             "gotIt": "Verstanden"
           },
           "UsageRosterPanel": {
+            "weeklyOnly": "Wöchentliches Kontolimit anzeigen",
+            "weeklyUnavailable": "Wöchentliches Kontingent nicht verfügbar",
             "wslUsageNotShown": "WSL-Nutzung wird noch nicht angezeigt",
             "title": "Nutzung",
             "openDetails": "Nutzungsdetails öffnen",

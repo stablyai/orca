@@ -5613,6 +5613,8 @@
             "gotIt": "知道了"
           },
           "UsageRosterPanel": {
+            "weeklyOnly": "显示账户每周额度",
+            "weeklyUnavailable": "暂无每周额度数据",
             "wslUsageNotShown": "WSL 使用量暂不显示",
             "title": "使用量",
             "openDetails": "查看使用详情",

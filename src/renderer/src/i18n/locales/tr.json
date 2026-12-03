@@ -6422,6 +6422,8 @@
             "gotIt": "Anladım"
           },
           "UsageRosterPanel": {
+            "weeklyOnly": "Hesabın haftalık kotasını göster",
+            "weeklyUnavailable": "Haftalık kota bilgisi yok",
             "title": "Kullanım",
             "openDetails": "Kullanım ayrıntılarını aç",
             "notSignedIn": "oturum açılmadı",

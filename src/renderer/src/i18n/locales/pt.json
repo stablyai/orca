@@ -5162,6 +5162,8 @@
             "gotIt": "Entendi"
           },
           "UsageRosterPanel": {
+            "weeklyOnly": "Mostrar a cota semanal da conta",
+            "weeklyUnavailable": "Cota semanal indisponível",
             "wslUsageNotShown": "O uso do WSL ainda não é exibido",
             "title": "Uso",
             "openDetails": "Abrir detalhes de uso",
