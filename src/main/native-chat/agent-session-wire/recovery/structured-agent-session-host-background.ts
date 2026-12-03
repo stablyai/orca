@@ -5,6 +5,7 @@ import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-ses
 import {
   readMigratedSavedUsageLimitCut,
   readSavedUsageLimitCut,
+  usageLimitContinueIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import {
@@ -105,15 +106,15 @@ function beginAccountSwitch(
                   const read = await (context.sessions.has(trigger.id)
                     ? readLoadedCut(trigger.id)
                     : readSavedUsageLimitCut(journalDatabase, trigger.id))
-                  return read?.turnItemId === trigger.cut.turnItemId &&
-                    read.fence === trigger.cut.fence &&
-                    (provider !== 'antigravity' ||
-                      (read.turnEndedAt === trigger.cut.turnEndedAt &&
-                        read.resetsAt === trigger.cut.resetsAt &&
-                        read.chain === 0)) &&
-                    isCurrent(trigger)
-                    ? await run()
-                    : undefined
+                  if (!read || read.fence !== trigger.cut.fence || !isCurrent(trigger)) {
+                    return undefined
+                  }
+                  const currentCut = guard
+                    ? read.chain === 0 &&
+                      read.turnEndedAt === trigger.cut.turnEndedAt &&
+                      usageLimitContinueIdentity(read) === usageLimitContinueIdentity(trigger.cut)
+                    : read.turnItemId === trigger.cut.turnItemId
+                  return currentCut ? await run() : undefined
                 } finally {
                   guard?.end()
                   agyCommit = undefined

@@ -14,7 +14,6 @@ import { forgetAgyLogin } from './agy-login-change'
 import { answerAntigravityTerminalsAsk } from './antigravity-terminals-ask-answer'
 import type { AntigravityAccountService } from '../../../../antigravity/native-account-service'
 import type { AntigravitySelectionGuard } from '../../../../antigravity/native-account-selection-commit'
-
 type SelectionRuntime = Pick<
   OrcaRuntimeService,
   'getUsageRateLimits' | 'onAntigravityAccountSwitched'
@@ -40,7 +39,6 @@ export async function selectAntigravityAccount(
   const result = await applyAntigravityAccountSelection(runtime, service, params)
   return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
 }
-
 export async function applyAntigravityAccountSelection(
   runtime: SelectionRuntime,
   service: AntigravityAccountService,
@@ -50,33 +48,25 @@ export async function applyAntigravityAccountSelection(
   // Undefined until agy's login is written; then the selection it replaced, which agy already
   // running in a terminal still holds (read in the same serialized step).
   const switched: { previous?: string | null } = {}
-  // New chats use the account at once; running ones move at their next send (the selection
-  // noted by the host's vault drives that).
-  const state = await service
-    .selectAccount(
-      accountId,
-      (previous) => {
-        switched.previous = previous
-      },
-      guard
-    )
-    .catch((error: unknown) => {
-      const from = switched.previous
-      if (from !== undefined) {
-        if (target.runtime === 'host') {
-          forgetAgyLogin(runtime)
-          if (guard) {
-            void runtime.onAntigravityAccountSwitched({ from, to: null, keepRunning: true })
-          }
-        }
-        void runtime
-          .getUsageRateLimits?.()
-          ?.refreshForAntigravityAccountChange(target, { outgoingAccountId: from })
-          .catch(() => {})
-      }
-      throw error
-    })
+  const wrote = (previous: string | null) => {
+    switched.previous = previous
+  }
   const rateLimits = runtime.getUsageRateLimits?.()
+  const state = await service.selectAccount(accountId, wrote, guard).catch((error: unknown) => {
+    const from = switched.previous
+    if (from !== undefined) {
+      if (target.runtime === 'host') {
+        forgetAgyLogin(runtime)
+        if (guard) {
+          void runtime.onAntigravityAccountSwitched({ from, to: null, keepRunning: true })
+        }
+      }
+      void rateLimits
+        ?.refreshForAntigravityAccountChange(target, { outgoingAccountId: from })
+        .catch(() => {})
+    }
+    throw error
+  })
   // Clears stale active bars synchronously before background cache seed + fetch so terminal handling never waits on Keychain I/O.
   void (
     switched.previous !== undefined

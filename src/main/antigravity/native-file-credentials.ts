@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { lstat, mkdir, readFile, stat } from 'node:fs/promises'
+import { lstat, mkdir, readFile, rm, rmdir, stat } from 'node:fs/promises'
+import { runProcess } from '@orca/process-host'
+import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-file-async-write'
 import { inCredentialFileOrder, stageCredentialFile } from '../credentials/credential-file-io'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { writeCredentialFileAtomic } from '../credentials/integration-credential-file'
 import { readPrivateWindowsCredentialFile } from '../../shared/secure-storage/windows-credential-file-io'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
@@ -126,6 +128,44 @@ export async function readAntigravityCredentialFile(path: string): Promise<strin
     throw new Error('The Antigravity execution-host credential file could not be read safely.')
   }
 }
+async function exchangeAntigravityCredential(
+  path: string,
+  contents: string,
+  expected: string | null,
+  beforeWrite: () => void
+): Promise<void> {
+  const recovery = `${path}.orca-swap`
+  const staged = join(recovery, 'token')
+  await mkdir(recovery, { mode: 0o700 })
+  let keep = false
+  try {
+    await stageCredentialFile(staged, contents, { durable: true })
+    await bestEffortFsyncDirectory(dirname(path))
+    if ((await readAntigravityCredentialFile(path)) !== expected) {
+      throw new Error(CONFLICT)
+    }
+    beforeWrite()
+    // The exchange preserves the inode actually replaced, even if a standalone login won the race.
+    keep = true
+    const args = ['--exchange', '--no-copy', '-T', '--', staged, path]
+    const result = await runProcess({ program: '/usr/bin/mv', args, timeoutMs: 2_000 }).catch(
+      () => null
+    )
+    const [displaced, installed] = await Promise.all(
+      [staged, path].map(readAntigravityCredentialFile)
+    ).finally(() => Promise.all([dirname(path), recovery].map(bestEffortFsyncDirectory)))
+    const verified = result?.code === 0 && displaced === expected && installed === contents
+    keep = !verified && displaced !== contents
+    if (!verified) {
+      throw new Error(CONFLICT)
+    }
+  } finally {
+    if (!keep) {
+      await rm(staged, { force: true })
+      await rmdir(recovery)
+    }
+  }
+}
 
 export function createAntigravityFileCredentialBackend(
   path: string,
@@ -148,25 +188,12 @@ export function createAntigravityFileCredentialBackend(
         if ((await read())?.contents !== (expected ?? undefined)) {
           throw new Error(CONFLICT)
         }
+        if (beforeWrite) {
+          return exchangeAntigravityCredential(path, contents, expected, beforeWrite)
+        }
         try {
           await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-          const write = beforeWrite
-            ? () =>
-                inCredentialFileOrder(path, () =>
-                  stageCredentialFile(path, contents, {
-                    durable: true,
-                    requirePrivateWindowsFile: true,
-                    shouldPublish: async () => {
-                      if ((await read())?.contents !== (expected ?? undefined)) {
-                        throw new Error(CONFLICT)
-                      }
-                      beforeWrite()
-                      return true
-                    }
-                  })
-                )
-            : () => writeCredentialFileAtomic(path, Buffer.from(contents, 'utf8'), undefined, true)
-          await write()
+          await writeCredentialFileAtomic(path, Buffer.from(contents, 'utf8'), undefined, true)
         } catch (error) {
           if (process.platform === 'win32') {
             throw new Error(

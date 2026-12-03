@@ -207,7 +207,6 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   agyQuotaLaunch: NonNullable<Adapter['agyQuotaLaunch']> = (id, fence, turnItemId) =>
     this.liveOwnerOrNull(id)?.agyQuotaLaunch?.(id, fence, turnItemId)
-
   atRestCommands: StructuredAgentSessionAtRestCommands = {
     read: (record) =>
       this.agents.registration(record.provider)?.adapter.atRestCommands?.read(record),

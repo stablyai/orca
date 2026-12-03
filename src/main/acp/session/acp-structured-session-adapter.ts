@@ -287,7 +287,6 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   agyQuotaLaunch: NonNullable<SessionAdapter['agyQuotaLaunch']> = (id, fence, turnItemId) =>
     readAgyQuotaLaunch(this.children.sessions.get(id), fence, turnItemId)
-
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
     const session = this.children.sessions.get(sessionId)
     // One mail at a time: the host keeps later mail until a held steer settles.

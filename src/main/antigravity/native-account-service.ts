@@ -33,12 +33,11 @@ import {
   commitAntigravityAccountSelection,
   type AntigravityCredentialBackend,
   reconcilePendingAntigravitySelection,
-  requireVerifiedAntigravitySelection,
+  requireVerifiedLogin,
   type AntigravitySelectionGuard
 } from './native-account-selection-commit'
 
 export type { AntigravityLaunchRestore }
-
 export type { AntigravityCredentialBackend } from './native-account-selection-commit'
 
 export class AntigravityAccountService {
@@ -247,8 +246,7 @@ export class AntigravityAccountService {
         launchRestore: this.launchRestore,
         isPrompting: () => this.prompting > 0,
         matches: (account, current) => this.matches(account, current),
-        reconcile: (id, quiet) =>
-          this.reconcile(id, quiet).then(requireVerifiedAntigravitySelection),
+        reconcile: (id, quiet) => this.reconcile(id, quiet).then(requireVerifiedLogin),
         switchNative: (selected, current) => this.switchNative(selected, current),
         serialize: (operation, mayPrompt) => this.serialize(operation, mayPrompt)
       },
@@ -274,7 +272,7 @@ export class AntigravityAccountService {
         'Antigravity account switching could not be verified; refresh before retrying.'
       )
     }
-    return { readback, switching }
+    return readback
   }
 
   private matches(

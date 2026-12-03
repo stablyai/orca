@@ -23,9 +23,7 @@ export type AntigravityAccountLogin = {
   vault: AntigravityAccountVault
   current: AntigravityNativeCredential | null
 }
-export function requireVerifiedAntigravitySelection(
-  result: AntigravityAccountLogin
-): AntigravityAccountLogin {
+export function requireVerifiedLogin(result: AntigravityAccountLogin): AntigravityAccountLogin {
   if (result.vault.pendingAutomaticSelection) {
     throw new Error('Antigravity account switching could not be verified; refresh before retrying.')
   }
@@ -44,7 +42,7 @@ export async function commitAntigravityAccountSelection(
       current: AntigravityNativeCredential | null,
       wrote?: () => void,
       beforeWrite?: () => void
-    ) => Promise<{ readback: AntigravityNativeCredential }>
+    ) => Promise<AntigravityNativeCredential>
     updateSnapshot: (vault: AntigravityAccountVault, readback: AntigravityNativeCredential) => void
   }
 ): Promise<AntigravityAccountLogin> {
@@ -56,21 +54,13 @@ export async function commitAntigravityAccountSelection(
   let beforeWrite: (() => void) | undefined
   let publishing = false
   if (guard) {
-    if (
-      vault.pendingAutomaticSelection ||
-      !deps.stillIdle() ||
-      !current ||
-      deps.matches(selected, current)
-    ) {
+    const pending = vault.pendingAutomaticSelection || !current
+    if (pending || !deps.stillIdle() || deps.matches(selected, current)) {
       throw new AntigravitySelectionSuperseded()
     }
     deps.parseCredential(selected.credentials)
-    const evidence = await readStoredAntigravityQuotaEvidence(
-      deps,
-      guard.source,
-      guard.reading,
-      deps.now
-    )
+    const { source, reading } = guard
+    const evidence = await readStoredAntigravityQuotaEvidence(deps, source, reading, deps.now)
     const commit = evidence && deps.stillIdle() && (await guard.prepare(evidence))
     if (!commit) {
       throw new AntigravitySelectionSuperseded()
@@ -86,7 +76,7 @@ export async function commitAntigravityAccountSelection(
       wrote()
     }
   }
-  const { readback } = await deps
+  const readback = await deps
     .switchNative(selected, current, guard ? undefined : wrote, beforeWrite)
     .catch(async (error: unknown) => {
       if (guard && !publishing) {

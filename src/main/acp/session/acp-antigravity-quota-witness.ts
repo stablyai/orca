@@ -16,16 +16,10 @@ export function noteAgyQuotaLaunch(
   accountId: string | undefined
 ): void {
   const login = launch.preparedAccount
-  if (
-    launch.spec.agent !== 'antigravity' ||
-    connection.kept ||
-    !accountId ||
-    !login ||
-    'foreign' in login ||
-    login.key !== accountId ||
-    login.failure !== undefined ||
-    !savedChatAuthIsPersonal(launch.antigravityChatAuth)
-  ) {
+  const oauth = !connection.kept && savedChatAuthIsPersonal(launch.antigravityChatAuth)
+  const prepared =
+    login && !('foreign' in login) && login.key === accountId && login.failure === undefined
+  if (launch.spec.agent !== 'antigravity' || !oauth || !accountId || !prepared) {
     return
   }
   const env = resolveProviderChildEnv(launch, process.env)
@@ -44,11 +38,9 @@ export function witnessAgyQuotaPrompt(
     delete launch.prompt
   }
   dispatch()
-  if (launch && modelId) {
-    const turn = session.lane.promptTurnIdentity(clientMessageId)
-    if (turn) {
-      launch.prompt = { turnItemId: agentJournalItemKey(turn), modelId }
-    }
+  const turn = modelId && session.lane.promptTurnIdentity(clientMessageId)
+  if (launch && modelId && turn) {
+    launch.prompt = { turnItemId: agentJournalItemKey(turn), modelId }
   }
 }
 export function readAgyQuotaLaunch(
@@ -56,10 +48,9 @@ export function readAgyQuotaLaunch(
   fence: number,
   turnItemId: string
 ): AntigravityQuotaLaunch | undefined {
+  const active = isAcpReadySession(session) && session.fence === fence && !session.closeRequested
   if (
-    !isAcpReadySession(session) ||
-    session.fence !== fence ||
-    session.closeRequested ||
+    !active ||
     session.connection.closed ||
     session.turns.running ||
     session.turns.holdsSteers ||

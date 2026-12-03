@@ -1,4 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { renameSync } from 'node:fs'
+import { runProcess } from '@orca/process-host'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -48,6 +50,14 @@ const SOURCE = credential('a', 1)
 const DESTINATION = credential('b', 2)
 const THIRD = credential('c', 3)
 const TARGET = { runtime: 'host', wslDistro: null } as const
+const exchangeSupported =
+  process.platform === 'linux' &&
+  (await runProcess({ program: '/usr/bin/mv', args: ['--help'], timeoutMs: 2_000 })
+    .then(
+      ({ code, stdout }) =>
+        code === 0 && stdout.includes('--exchange') && stdout.includes('--no-copy')
+    )
+    .catch(() => false))
 let root: string
 
 beforeEach(async () => {
@@ -67,6 +77,27 @@ afterEach(async () => {
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
+
+it.runIf(exchangeSupported)(
+  'retains an external login published after the final compare and refuses another automatic write',
+  async () => {
+    const path = join(root, 'token')
+    const foreign = join(root, 'external')
+    const kept = join(`${path}.orca-swap`, 'token')
+    const backend = createAntigravityFileCredentialBackend(path)
+    await writeFile(path, SOURCE, { mode: 0o600 })
+    await writeFile(foreign, THIRD, { mode: 0o600 })
+    await expect(
+      backend.write(DESTINATION, SOURCE, () => renameSync(foreign, path))
+    ).rejects.toThrow()
+    expect(await readFile(path, 'utf8')).toBe(DESTINATION)
+    expect(await readFile(kept, 'utf8')).toBe(THIRD)
+    const publish = vi.fn()
+    await expect(backend.write(SOURCE, DESTINATION, publish)).rejects.toThrow()
+    expect(publish).not.toHaveBeenCalled()
+    expect(await readFile(kept, 'utf8')).toBe(THIRD)
+  }
+)
 
 function account(id: string, credentials: string, remainingFraction: number, updatedAt = NOW) {
   const quota = { pool: 'gemini-weekly', remainingFraction, resetsAt: RESET } as const
@@ -300,7 +331,7 @@ async function fixture(
   }
 }
 
-it.skipIf(process.platform === 'win32')(
+it.runIf(exchangeSupported)(
   'consumes simultaneous cuts once across restart and holds the displaced login until reset',
   async () => {
     const rig = await fixture()
@@ -326,7 +357,7 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it.skipIf(process.platform === 'win32')(
+it.runIf(exchangeSupported)(
   'resumes the same conversation and model through the host after a verified automatic selection',
   async () => {
     const accounts = await fixture()
@@ -532,7 +563,7 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it.skipIf(process.platform === 'win32').each(['unknown', 'stale', 'locked'] as const)(
+it.runIf(exchangeSupported).each(['unknown', 'stale', 'locked'] as const)(
   'declines a cut with %s evidence',
   async (gap) => {
     const rig = await fixture({ [gap]: true })
@@ -543,7 +574,7 @@ it.skipIf(process.platform === 'win32').each(['unknown', 'stale', 'locked'] as c
   }
 )
 
-it.skipIf(process.platform === 'win32').each([100, 1_000])(
+it.runIf(exchangeSupported).each([100, 1_000])(
   'bounds repeated preflight on the same quota reading across %i affected chats',
   async (count) => {
     const rig = await fixture({ unknown: true })
@@ -559,7 +590,7 @@ it.skipIf(process.platform === 'win32').each([100, 1_000])(
   }
 )
 
-it.skipIf(process.platform === 'win32')(
+it.runIf(exchangeSupported)(
   'advances a later cut when the first conversation has no transcript',
   async () => {
     const rig = await fixture()
@@ -571,7 +602,7 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it.skipIf(process.platform === 'win32')(
+it.runIf(exchangeSupported)(
   'keeps pending verification tied to the grant saved before the native write',
   async () => {
     const rig = await fixture({ failReadback: true })
@@ -584,7 +615,7 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it.skipIf(process.platform === 'win32').each(['stop', 'consent', 'usage', 'manual'] as const)(
+it.runIf(exchangeSupported).each(['stop', 'consent', 'usage', 'manual'] as const)(
   'rechecks %s after flushing the hold, before publishing the login',
   async (change) => {
     const rig = await fixture()
@@ -618,7 +649,7 @@ it.skipIf(process.platform === 'win32').each(['stop', 'consent', 'usage', 'manua
   }
 )
 
-it.skipIf(process.platform === 'win32')(
+it.runIf(exchangeSupported)(
   'keeps the durable hold when the native write lands and readback fails',
   async () => {
     const rig = await fixture({ failReadback: true })

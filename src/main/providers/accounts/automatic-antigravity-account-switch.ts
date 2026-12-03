@@ -94,11 +94,11 @@ export async function switchAntigravityAfterLimit(
     const quota = { hostId: input.hostId, record, cut, launch }
     const source = antigravityQuotaSource(quota, reading, now)
     const handle = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
-    const backend = readAgyConversationBackend(handle?.resumeCursor)
+    const resumable = handle?.agent === 'antigravity' && handle.transport === 'acp'
+    const backend = resumable ? readAgyConversationBackend(handle.resumeCursor) : undefined
     if (
       !source ||
-      handle?.agent !== 'antigravity' ||
-      handle.transport !== 'acp' ||
+      !resumable ||
       backend?.auth !== 'agy-login' ||
       backend.model !== launch.modelId ||
       !sameAccountHome(home, record.accountHome)
@@ -109,7 +109,6 @@ export async function switchAntigravityAfterLimit(
       deps.settings() === settings &&
       deps.rateLimits.antigravityAutomaticReading() === reading &&
       antigravityChatSignIn.get().revision === signIn &&
-      !antigravitySignInHoldsNativeLogin() &&
       hostShellEnvironmentRevision() === environmentRevision &&
       input.isCurrent(trigger) &&
       input.agyQuotaLaunch?.(trigger)?.modelId === launch.modelId &&
@@ -141,12 +140,8 @@ export async function switchAntigravityAfterLimit(
     const advances =
       previous?.advances.filter(({ spentUntil }) => spentUntil === null || spentUntil > now) ?? []
     const holds = new Map(advances.map(({ accountId, spentUntil }) => [accountId, spentUntil]))
-    const choose = (proof: AntigravityQuotaEvidence) => {
-      const time = deps.now()
-      return proof.candidates.find(
-        ({ accountId, validUntil }) => validUntil > time && !holds.has(accountId)
-      )
-    }
+    const choose = ({ candidates }: AntigravityQuotaEvidence, time = deps.now()) =>
+      candidates.find(({ accountId, validUntil }) => validUntil > time && !holds.has(accountId))
     const candidate = evidence?.accountId === source ? choose(evidence) : undefined
     if (!candidate || !current()) {
       if (!candidate) {

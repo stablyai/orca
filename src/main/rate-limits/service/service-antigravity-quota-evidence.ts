@@ -19,7 +19,6 @@ export abstract class RateLimitServiceAntigravityQuotaEvidence extends RateLimit
       ? reading
       : null
   }
-
   canReadAntigravityQuotaEvidence(): boolean {
     return (
       this.antigravityFetchTarget.runtime === 'host' &&

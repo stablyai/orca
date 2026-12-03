@@ -15,7 +15,6 @@ export type AntigravityQuotaLaunch = { fence: number; modelId: string } & (
   | { environment: NodeJS.ProcessEnv }
   | { hostCredential: true }
 )
-
 export type AntigravityQuotaCut = {
   hostId: string
   record: Pick<AgentSessionRecord, 'provider' | 'location' | 'launchedAccount'>
