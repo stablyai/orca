@@ -9,16 +9,19 @@ import {
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import { windowsLocalAppDataBinDirectories } from '../../../acp/launch/acp-windows-install-directories'
 import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
-import { withConfiguredProxyEnv } from '../../../network/configured-proxy-child-env'
+import { resolveConfiguredOrSystemProxyEnv } from '../../../network/system-proxy-child-env'
+import { shouldRetrySystemProxyConnectionFailure } from '../../../network/system-proxy-pac-rules'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
   ANTIGRAVITY_MIN_USAGE_VERSION,
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
+  ANTIGRAVITY_USAGE_PROXY_PROBE_URLS,
   ANTIGRAVITY_VERSION_ARGS,
   ANTIGRAVITY_VERSION_TIMEOUT_MS
 } from './antigravity-usage-command'
+import { ANTIGRAVITY_UNSUPPORTED_SYSTEM_PROXY_REASON } from './antigravity-usage-error'
 
 const MAX_CACHED_HOST_VERSIONS = 16
 
@@ -26,27 +29,17 @@ const MAX_CACHED_HOST_VERSIONS = 16
 const verifiedHostVersionsByRunner = new WeakMap<typeof runProcess, Map<string, string>>()
 
 function readEnvCaseInsensitive(env: NodeJS.ProcessEnv, key: string): string | undefined {
-  const direct = env[key]
-  if (direct !== undefined) {
-    return direct
+  if (env[key] !== undefined) {
+    return env[key]
   }
   const upperKey = key.toUpperCase()
-  for (const [envKey, value] of Object.entries(env)) {
-    if (envKey.toUpperCase() === upperKey) {
-      return value
-    }
-  }
-  return undefined
+  return Object.entries(env).find(([envKey]) => envKey.toUpperCase() === upperKey)?.[1]
 }
 
 function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
-  const defined: Record<string, string> = {}
-  for (const [key, value] of Object.entries(env)) {
-    if (value !== undefined) {
-      defined[key] = value
-    }
-  }
-  return defined
+  return Object.fromEntries(
+    Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+  )
 }
 
 export function resolveAntigravityHostHome(
@@ -162,6 +155,7 @@ export type AntigravityVersionProbeResult = {
   stdout: string
   stderr: string
   timedOut: boolean
+  proxyError?: string
 }
 
 /** Skip repeat `agy --version` spawns while the host binary stat fingerprint is unchanged. */
@@ -237,26 +231,64 @@ export async function prepareHostAntigravityRunner(
     return null
   }
   const homePath = resolveAntigravityHostHome(env, platform)
-  // agy is a Go CLI that reads only proxy env vars; WSL runs keep the guest's own proxy env.
-  const probeEnv = withConfiguredProxyEnv(env, options.networkProxySettings) ?? env
   const runCommand = options.runCommand ?? runProcess
-  const run: HostAntigravityRunner['run'] = (args, timeoutMs) =>
+  const runWithEnv = (
+    args: readonly string[],
+    timeoutMs: number,
+    runEnv: NodeJS.ProcessEnv
+  ): Promise<AntigravityVersionProbeResult> =>
     runCommand({
       program,
       args,
-      env: probeEnv,
+      env: runEnv,
       timeoutMs,
       maxOutputBytes: ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
       signal: options.signal
     })
+  // agy is a Go CLI that reads only proxy env vars; resolve Settings or OS system proxy only for /usage.
+  const run: HostAntigravityRunner['run'] = async (args, timeoutMs) => {
+    const resolved = await resolveConfiguredOrSystemProxyEnv(env, {
+      settings: options.networkProxySettings,
+      targetUrls: ANTIGRAVITY_USAGE_PROXY_PROBE_URLS,
+      platform,
+      signal: options.signal
+    })
+    if (options.signal?.aborted) {
+      return { code: null, signal: null, stdout: '', stderr: '', timedOut: false }
+    }
+    if (resolved.source === 'unsupported-system-proxy') {
+      return {
+        code: null,
+        signal: null,
+        stdout: '',
+        stderr: '',
+        timedOut: false,
+        proxyError: ANTIGRAVITY_UNSUPPORTED_SYSTEM_PROXY_REASON
+      }
+    }
+    const attempts = [resolved.env ?? env, ...resolved.fallbackEnvs]
+    let result = await runWithEnv(args, timeoutMs, attempts[0])
+    for (const fallbackEnv of attempts.slice(1)) {
+      if (
+        options.signal?.aborted ||
+        result.timedOut ||
+        result.code === 0 ||
+        !shouldRetrySystemProxyConnectionFailure(`${result.stdout}\n${result.stderr}`)
+      ) {
+        break
+      }
+      result = await runWithEnv(args, timeoutMs, fallbackEnv)
+    }
+    return result
+  }
   return {
     homePath,
-    env: probeEnv,
+    env,
     platform,
     run,
     verifyVersion: () =>
       verifyHostAntigravityVersion(program, runCommand, () =>
-        run(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS)
+        runWithEnv(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS, env)
       )
   }
 }

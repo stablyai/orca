@@ -39,9 +39,14 @@ describe('withConfiguredProxyEnv', () => {
     expect(env?.no_proxy).toBe(expectedNoProxy)
   })
 
-  it('applies the Settings proxy when nothing is inherited', () => {
+  it('applies the Settings proxy when nothing is inherited and scrubs stale mixed-case keys', () => {
     configureSettingsProxy()
-    const env = withConfiguredProxyEnv({ PATH: '/usr/bin', HTTPS_PROXY: '' })
+    const env = withConfiguredProxyEnv({
+      PATH: '/usr/bin',
+      HTTPS_PROXY: '',
+      Https_Proxy: '',
+      No_Proxy: 'corp.internal'
+    })
 
     expect(env).toMatchObject({
       PATH: '/usr/bin',
@@ -49,9 +54,11 @@ describe('withConfiguredProxyEnv', () => {
       HTTPS_PROXY: SETTINGS_PROXY,
       https_proxy: SETTINGS_PROXY,
       ALL_PROXY: SETTINGS_PROXY,
-      NO_PROXY: 'localhost,10.0.0.0/8',
-      no_proxy: 'localhost,10.0.0.0/8'
+      NO_PROXY: 'corp.internal,localhost,10.0.0.0/8',
+      no_proxy: 'corp.internal,localhost,10.0.0.0/8'
     })
+    expect(env && 'Https_Proxy' in env).toBe(false)
+    expect(env && 'No_Proxy' in env).toBe(false)
   })
 
   it('skips socks:// and socks4:// proxies that glab cannot use', () => {

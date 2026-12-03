@@ -1,10 +1,18 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { runProcess } from '@orca/process-host'
+import { setDefaultProxySessionResolver } from '../../../network/electron-default-proxy-session'
 import { fetchAntigravityRateLimits } from './antigravity-usage-fetcher'
-import { ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS } from './antigravity-usage-command'
+import {
+  ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
+  ANTIGRAVITY_USAGE_PROXY_PROBE_URLS
+} from './antigravity-usage-command'
+
+afterEach(() => {
+  setDefaultProxySessionResolver(null)
+})
 
 const hostProbe = {
   resolveEnvironment: async () => ({ PATH: '/usr/bin', NO_PROXY: 'corp.internal' }),
@@ -378,4 +386,164 @@ it('skips spawning agy when the host keyring is locked or a WSL distro has no st
     expect(unresolved.usageMetadata?.failureKind).toBe('cli-unavailable')
     expect(unresolved.error).toContain('login environment')
   }
+})
+
+it('resolves OS system proxy for agy /usage only and fails over through backup proxy then DIRECT on proxyconnect', async () => {
+  const resolveProxy = vi.fn(
+    async (_url: string) => 'PROXY 127.0.0.1:7890; PROXY 127.0.0.1:7891; DIRECT'
+  )
+  setDefaultProxySessionResolver(() => ({
+    resolveProxy,
+    setProxy: async () => {}
+  }))
+
+  const spawns: { args: readonly string[]; env?: NodeJS.ProcessEnv }[] = []
+  let usageAttempts = 0
+  const limits = await fetchAntigravityRateLimits({
+    ...hostProbe,
+    networkProxySettings: { httpProxyUrl: '', httpProxyBypassRules: '' },
+    resolveCommand: async () => '/usr/local/bin/agy',
+    runCommand: async (spec) => {
+      spawns.push({ args: spec.args ?? [], env: spec.env })
+      if (spec.args?.[0] === '--version') {
+        return { code: 0, signal: null, stdout: '1.5.15\n', stderr: '', timedOut: false }
+      }
+      usageAttempts += 1
+      if (usageAttempts <= 2) {
+        return {
+          code: 1,
+          signal: null,
+          stdout: '',
+          stderr: `proxyconnect tcp: dial tcp 127.0.0.1:${usageAttempts === 1 ? 7890 : 7891}: connect: connection refused`,
+          timedOut: false
+        }
+      }
+      return {
+        code: 0,
+        signal: null,
+        stdout: `${okUsageEnvelope(0.8)}\n`,
+        stderr: '',
+        timedOut: false
+      }
+    }
+  })
+
+  expect(limits.status).toBe('ok')
+  expect(limits.weekly?.usedPercent).toBe(20)
+  expect(resolveProxy.mock.calls.map(([url]) => url)).toEqual([
+    ...ANTIGRAVITY_USAGE_PROXY_PROBE_URLS
+  ])
+  // --version stays unproxied; /usage tries primary, then backup, then direct.
+  expect(spawns).toHaveLength(4)
+  expect(spawns[0].env?.HTTPS_PROXY).toBeUndefined()
+  expect(spawns[1].env?.HTTPS_PROXY).toBe('http://127.0.0.1:7890')
+  expect(spawns[1].env?.NO_PROXY).toBe('corp.internal,localhost,127.0.0.1,::1')
+  expect(spawns[2].env?.HTTPS_PROXY).toBe('http://127.0.0.1:7891')
+  expect(spawns[3].env?.HTTPS_PROXY).toBeUndefined()
+})
+
+it('surfaces HTTP 407 proxy auth errors without bypassing proxy or blaming Google sign-in, and fails closed on strict SOCKS4', async () => {
+  setDefaultProxySessionResolver(() => ({
+    resolveProxy: async () => 'PROXY corp.example:8080; DIRECT',
+    setProxy: async () => {}
+  }))
+
+  let usageAttempts = 0
+  const authFailed = await fetchAntigravityRateLimits({
+    ...hostProbe,
+    networkProxySettings: { httpProxyUrl: '', httpProxyBypassRules: '' },
+    resolveCommand: async () => '/usr/local/bin/agy',
+    runCommand: async (spec) => {
+      if (spec.args?.[0] === '--version') {
+        return { code: 0, signal: null, stdout: '1.5.15\n', stderr: '', timedOut: false }
+      }
+      usageAttempts += 1
+      return {
+        code: 1,
+        signal: null,
+        stdout: '',
+        stderr: 'proxyconnect tcp: HTTP 407 Proxy Authentication Required',
+        timedOut: false
+      }
+    }
+  })
+
+  expect(usageAttempts).toBe(1)
+  expect(authFailed.status).toBe('error')
+  expect(authFailed.usageMetadata?.failureKind).toBe('network')
+  expect(authFailed.error).toContain('407')
+  expect(authFailed.error).not.toContain('Sign in')
+
+  // Strict unsupported SOCKS4 system proxy fails closed without spawning agy /usage directly.
+  setDefaultProxySessionResolver(() => ({
+    resolveProxy: async () => 'SOCKS 127.0.0.1:1080',
+    setProxy: async () => {}
+  }))
+  const socksUsageSpawns: string[][] = []
+  const unsupported = await fetchAntigravityRateLimits({
+    ...hostProbe,
+    networkProxySettings: { httpProxyUrl: '', httpProxyBypassRules: '' },
+    resolveCommand: async () => '/usr/local/bin/agy',
+    runCommand: async (spec) => {
+      if (spec.args?.[0] === '--version') {
+        return { code: 0, signal: null, stdout: '1.5.15\n', stderr: '', timedOut: false }
+      }
+      socksUsageSpawns.push([...(spec.args ?? [])])
+      return { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
+    }
+  })
+
+  expect(socksUsageSpawns).toEqual([])
+  expect(unsupported.status).toBe('error')
+  expect(unsupported.usageMetadata?.failureKind).toBe('network')
+  expect(unsupported.error).toContain('SOCKS4/QUIC')
+})
+
+it('latches unsupported /usage on billed model-turn stdout even if cancelled concurrently', async () => {
+  const controller = new AbortController()
+  let usageSpawns = 0
+  const runCommand: typeof runProcess = async (spec) => {
+    if (spec.args?.[0] === '--version') {
+      return { code: 0, signal: null, stdout: '1.5.15\n', stderr: '', timedOut: false }
+    }
+    usageSpawns += 1
+    controller.abort()
+    return {
+      code: 0,
+      signal: null,
+      stdout: `${JSON.stringify({ status: 'SUCCESS', num_turns: 1 })}\n`,
+      stderr: '',
+      timedOut: false
+    }
+  }
+
+  // Use a dedicated WSL distro key so the process-lifetime latch stays isolated to this test.
+  const first = await fetchAntigravityRateLimits({
+    target: { runtime: 'wsl', wslDistro: 'AbortLatchTestDistro' },
+    signal: controller.signal,
+    isWslDistroRunning: async () => true,
+    runWslCommand: async (spec) => {
+      if (spec.script) {
+        return { environmentResolved: true, code: 0, stdout: '', stderr: '', timedOut: false }
+      }
+      const res = await runCommand({ program: 'agy', args: spec.args ?? [] })
+      return { ...res, environmentResolved: true }
+    },
+    now: () => 1_700_000_000_000
+  })
+
+  expect(first.status).toBe('unavailable')
+  expect(first.error).toContain('answers `/usage` as a prompt')
+
+  const second = await fetchAntigravityRateLimits({
+    target: { runtime: 'wsl', wslDistro: 'AbortLatchTestDistro' },
+    isWslDistroRunning: async () => true,
+    runWslCommand: async () => {
+      usageSpawns += 1
+      return { environmentResolved: true, code: 0, stdout: '', stderr: '', timedOut: false }
+    },
+    now: () => 1_700_000_000_000
+  })
+  expect(second.status).toBe('unavailable')
+  expect(usageSpawns).toBe(1)
 })
