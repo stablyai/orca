@@ -164,6 +164,10 @@ function reconcilePass(
   const hooksWritePath = resolveHooksJsonWritePath(hooksJsonPath)
   // Guard the exact bytes parsed so a concurrent save cannot be overwritten.
   const { raw: previousRaw, config } = readHooksJsonWithRaw(hooksJsonPath)
+  // Unreadable hooks.json must not be cached as settled; transient I/O errors should retry.
+  if (config === null && previousRaw === null) {
+    return 'settled-incomplete'
+  }
   if (!isAddableHooksFile(config)) {
     return 'settled-unchanged'
   }
