@@ -25642,7 +25642,6 @@
         "localOnlyOnly": "仅本地文件将被删除",
         "uncommittedShort": "{{count}} 未提交",
         "uncountedShort": "未提交",
-        "unsavedShort": "{{count}} 未保存",
         "uncommittedPlusShort_one": "{{count}}+ 未提交",
         "uncommittedPlusShort_other": "{{count}}+ 未提交"
       },

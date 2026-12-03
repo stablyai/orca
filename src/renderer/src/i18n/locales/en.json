@@ -26448,7 +26448,6 @@
         "localOnlyOnly": "Local-only files will be deleted",
         "uncommittedShort": "{{count}} uncommitted",
         "uncountedShort": "Uncommitted",
-        "unsavedShort": "{{count}} unsaved",
         "uncommittedPlusShort_one": "{{count}}+ uncommitted",
         "uncommittedPlusShort_other": "{{count}}+ uncommitted",
         "uncommittedPlusShort": "{{count}}+ uncommitted"
