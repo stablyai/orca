@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
-import { Check } from 'lucide-react'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
+import { AgentPickerModelRow } from './AgentPickerModelRow'
 import { agentLaunchSetupModelRows } from './agent-launch-setup-option-rows'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
@@ -21,8 +21,7 @@ import {
   CommandInput,
   CommandList,
   CommandEmpty,
-  CommandGroup,
-  CommandItem
+  CommandGroup
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
@@ -168,20 +167,14 @@ export function AgentLaunchSetupPanel({
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
     const current = model.unlisted || (currentModel === model.id && !modelInArguments)
     return (
-      <CommandItem
+      <AgentPickerModelRow
         key={model.id}
         value={model.id}
-        keywords={[model.label]}
-        selection="palette"
+        label={model.label}
+        current={current}
         disabled={state.modelDisabled}
-        data-current={current}
         onSelect={() => model.unlisted || pickModel({ kind: 'choice', patch: { model: model.id } })}
-      >
-        <span className="min-w-0 flex-1 truncate">{model.label}</span>
-        <span className="flex size-3.5 shrink-0 items-center justify-center">
-          {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
-        </span>
-      </CommandItem>
+      />
     )
   }
   const focusSearch = () =>

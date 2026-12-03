@@ -89,6 +89,25 @@ const bindAgentRailScroll = (rail: HTMLElement | null) => {
   }
 }
 
+/** Rail rows and padding and a footer row, in px, and the tallest model list cap (composer: search + 233px list). */
+const RAIL_ROW_HEIGHT = 30
+const RAIL_PADDING = 8
+const RAIL_DIVIDER_HEIGHT = 9
+const LIST_CAP_HEIGHT = '17rem'
+export const AGENT_PICKER_FOOTER_ROW_HEIGHT = 41
+
+/**
+ * The picker body's one height for every agent and state (full list, short list, loading, errors):
+ * the whole rail, or the list cap if taller, plus room for the rows under it.
+ */
+export function agentPickerBodyHeight(agents: number, blankTerminal: boolean, footerPx: number) {
+  const rail =
+    (agents + (blankTerminal ? 1 : 0)) * RAIL_ROW_HEIGHT +
+    RAIL_PADDING +
+    (blankTerminal ? RAIL_DIVIDER_HEIGHT : 0)
+  return `calc(max(${LIST_CAP_HEIGHT}, ${rail}px) + ${footerPx}px)`
+}
+
 const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true })
 
 export type AgentPickerAgentRailProps = {
@@ -135,17 +154,20 @@ export function AgentPickerAgentRail({
   ...rail
 }: AgentPickerAgentRailProps & { paneRef: (node: HTMLElement | null) => void }) {
   return (
-    // Why the pane sets the height: a short model list keeps the menu short, and the rail scrolls beside it.
-    <div className="flex min-h-28 shrink">
+    // The picker body holds one height (agentPickerBodyHeight); this row takes what its footers leave.
+    <div className="flex min-h-28 flex-1">
       <div className="relative w-10 shrink-0">
         <AgentPickerAgentList {...rail} />
       </div>
-      <div
-        ref={paneRef}
-        // The setup panel's surface marker, so portaled model rows keep its flat highlight.
-        data-agent-launch-setup=""
-        className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-border [&>[cmdk-root]]:overflow-y-auto [&>[cmdk-root]]:scrollbar-sleek"
-      />
+      <div className="relative min-w-0 flex-1 border-l border-border">
+        <div
+          ref={paneRef}
+          // The setup panel's surface marker, so portaled model rows keep its flat highlight.
+          data-agent-launch-setup=""
+          // The list fills the height below search; short lists, loading and errors sit at its top.
+          className="absolute inset-0 flex flex-col [&_[cmdk-list]]:h-auto [&_[cmdk-list]]:max-h-none [&_[cmdk-list]]:min-h-0! [&_[cmdk-list]]:flex-1 [&>[cmdk-root]]:overflow-y-auto [&>[cmdk-root]]:scrollbar-sleek"
+        />
+      </div>
     </div>
   )
 }
@@ -274,10 +296,10 @@ function AgentPickerRailTab({
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
       className={cn(
-        'relative grid h-[30px] w-full shrink-0 place-items-center outline-none transition-[color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
-        // The selected agent's only mark: a thin line on the rail's inner edge.
+        'relative mx-auto grid size-[30px] shrink-0 place-items-center rounded-md outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+        // The selected agent sits on a faint rounded square, the model rows' highlight tone.
         selected
-          ? 'text-foreground after:absolute after:inset-y-1.5 after:right-0 after:w-0.5 after:rounded-full after:bg-foreground'
+          ? 'bg-foreground/8 text-foreground'
           : 'text-muted-foreground hover:text-foreground',
         missing && (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70')
       )}

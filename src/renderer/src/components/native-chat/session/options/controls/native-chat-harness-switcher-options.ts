@@ -6,6 +6,8 @@ import type {
   AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../../../shared/agent-session/agent-session-wire'
+import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
+import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 
 export function switchOptionsFromChoices(
@@ -23,6 +25,52 @@ export function switchOptionsFromChoices(
     }
   }
   return Object.keys(result).length > 0 ? result : undefined
+}
+
+/**
+ * What picking an agent in the composer's rail does: another agent becomes the pending switch with
+ * its default model and effort, the active one cancels a pending switch, and the selected one is a no-op.
+ */
+export function harnessRailPick(
+  next: string,
+  activeAgent: string,
+  selectedAgent: string,
+  entry: AgentPickerEntry | undefined
+): { agent: string; options?: Record<string, string> } | null {
+  if (next === selectedAgent) {
+    return null
+  }
+  if (next === activeAgent) {
+    return { agent: activeAgent }
+  }
+  // An agent without chat is only browsed; its pane says why it can't be picked.
+  if (!entry?.surfaces.includes('chat')) {
+    return null
+  }
+  const draft: AgentPickerDraft = { agent: entry.agent, surface: 'chat', choices: {} }
+  return {
+    agent: next,
+    options: switchOptionsFromChoices(agentPickerEffectiveChoices(entry, draft))
+  }
+}
+
+/** Applies a rail pick: noted for focus return, then switched for the next message. */
+export function commitHarnessRailPick(
+  next: string,
+  harnessSwitch: Pick<NativeChatHarnessSwitchControl, 'activeAgent' | 'selectedAgent' | 'switchTo'>,
+  entries: readonly AgentPickerEntry[],
+  onNotePick: () => void
+): void {
+  const pick = harnessRailPick(
+    next,
+    harnessSwitch.activeAgent,
+    harnessSwitch.selectedAgent,
+    entries.find((entry) => entry.agent === next)
+  )
+  if (pick) {
+    onNotePick()
+    void harnessSwitch.switchTo(pick.agent, pick.options)
+  }
 }
 
 export function pendingDraftForEntry(
@@ -63,7 +111,9 @@ export function isInlineHarnessOptionRow(descriptor: SessionOptionDescriptor): b
 export function buildHarnessSwitcherChatEntries(
   entries: AgentPickerEntry[],
   activeAgent: string,
-  selectedAgent: string
+  selectedAgent: string,
+  /** Every agent in menu order, so the live agent keeps its place in the rail when picks switch it. */
+  agentOrder?: readonly string[]
 ): AgentPickerEntry[] {
   const filtered = entries.filter(
     (entry) =>
@@ -72,20 +122,25 @@ export function buildHarnessSwitcherChatEntries(
       entry.agent === selectedAgent
   )
   if (isTuiAgent(activeAgent) && !filtered.some((entry) => entry.agent === activeAgent)) {
-    return [
-      {
-        agent: activeAgent,
-        label: structuredAgentLabel(activeAgent),
-        rows: [],
-        surfaces: ['chat'],
-        defaultSurface: 'chat',
-        terminal: {},
-        structured: {},
-        catalog: { origin: 'unknown' },
-        catalogRead: 'settled'
-      },
-      ...filtered
-    ]
+    const active: AgentPickerEntry = {
+      agent: activeAgent,
+      label: structuredAgentLabel(activeAgent),
+      rows: [],
+      surfaces: ['chat'],
+      defaultSurface: 'chat',
+      terminal: {},
+      structured: {},
+      catalog: { origin: 'unknown' },
+      catalogRead: 'settled'
+    }
+    const rank = (agent: string) => agentOrder?.indexOf(agent) ?? -1
+    const at =
+      rank(activeAgent) < 0
+        ? 0
+        : filtered.findIndex((entry) => rank(entry.agent) > rank(activeAgent))
+    return at < 0
+      ? [...filtered, active]
+      : [...filtered.slice(0, at), active, ...filtered.slice(at)]
   }
   return filtered
 }

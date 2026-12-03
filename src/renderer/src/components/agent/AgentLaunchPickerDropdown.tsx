@@ -4,7 +4,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
 import { AgentLaunchSurfaceButtons } from './AgentLaunchSetupFooter'
 import {
+  AGENT_PICKER_FOOTER_ROW_HEIGHT,
   AgentPickerAgentRail,
+  agentPickerBodyHeight,
   AgentPickerBlankTerminalPane,
   returnToAgentRail,
   useAgentPickerRailPane,
@@ -131,6 +133,15 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     <div
       // Why: search and two model rows stay whole in a short window; the menu scrolls instead.
       className="scrollbar-sleek flex min-h-0 flex-col overflow-y-auto [&_[cmdk-list]]:min-h-18 [&_[cmdk-root]]:min-h-28"
+      // Room for the rows around the rail: leading and trailing choices, effort, permission, Open as.
+      style={{
+        height: agentPickerBodyHeight(
+          entries.length,
+          Boolean(blankTerminal),
+          AGENT_PICKER_FOOTER_ROW_HEIGHT *
+            (2 + (props.selectAgentOnTab ? 0 : 1.25) + (props.choices?.length ?? 0))
+        )
+      }}
       data-agent-launch-picker="true"
       onKeyDownCapture={returnToAgentRail}
     >
