@@ -7,6 +7,7 @@ export {
 export { withActivatedVersion } from './activation/orcad-activation-record'
 export {
   readOrcadActivationRecord,
+  readOrcadActivationRecordStrict,
   writeOrcadActivationRecord
 } from './activation/orcad-activation-record-store'
 export { recoverInterruptedOrcadActivation } from './activation/orcad-activation-recovery'
@@ -23,6 +24,7 @@ export {
 } from './activation/orcad-held-fence-tokens'
 export { orcadSnapshotPath, recoverOrcadIncumbent } from './activation/orcad-incumbent-recovery'
 export { resolveOrcadSlotIdentity } from './activation/orcad-recovery-slot'
+export { rollBackUnchangedOrcadActivation } from './activation/orcad-unchanged-state-rollback'
 export { orcadSnapshotsRoot } from './host-state/orcad-snapshot-room'
 export { execOrcadStateMutationOr } from './host-state/orcad-state-mutation-exec'
 export {

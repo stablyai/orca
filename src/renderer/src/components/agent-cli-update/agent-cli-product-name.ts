@@ -53,5 +53,7 @@ export function agentCliProductName(
       return t('agentCliUpdate.mistralVibeProduct', NAMES['mistral-vibe'])
     case 'antigravity':
       return t('agentCliUpdate.antigravityProduct', NAMES.antigravity)
+    case 'dsh':
+      return t('agentCliUpdate.dshProduct', NAMES.dsh)
   }
 }

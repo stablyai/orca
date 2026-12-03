@@ -22,6 +22,7 @@ import { parseKiroSessionFile } from '../scanners/kiro/session-scanner-kiro-pars
 import { parseVibeSessionFile } from '../scanners/mistral-vibe/session-scanner-vibe-parser'
 import { parseVibeUnifiedSessionFile } from '../scanners/mistral-vibe/session-scanner-vibe-unified-parser'
 import { isVibeUnifiedSessionPath } from '../../../shared/ai-vault/session-display/vibe-unified-session-path'
+import { parseDshSessionFile } from '../scanners/dsh/session-scanner-dsh-parser'
 import {
   isKiroV3SessionManifestPath,
   parseKiroV3SessionFile
@@ -182,5 +183,7 @@ export async function parseAgentSessionFile(
       return isVibeUnifiedSessionPath(candidate.file.path)
         ? parseVibeUnifiedSessionFile(candidate.file, platform, messages, signal)
         : parseVibeSessionFile(candidate.file, platform, messages, signal)
+    case 'dsh':
+      return parseDshSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
   }
 }

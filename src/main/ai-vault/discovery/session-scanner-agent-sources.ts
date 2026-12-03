@@ -17,6 +17,7 @@ import { resolveMuseSessionsDir } from '../../../shared/agent-hook-listener/prov
 import { KIRO_AGENT_SOURCE } from '../scanners/kiro/session-scanner-kiro-sources'
 
 import { OPENCLAW_AGENT_SOURCE } from '../scanners/openclaw/openclaw-session-layout'
+import { DSH_AGENT_SOURCE } from '../scanners/dsh/session-scanner-dsh-source'
 import { isOmpConversationDirectory } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
 import {
   claudeProjectsRootDirs,
@@ -28,7 +29,7 @@ import {
 import { isClaudeProjectBucketDirectory } from '../scanners/claude/claude-project-dir-encoding'
 import { SUBAGENT_DIR_NAME } from '../scanners/claude/session-scanner-subagent-transcripts'
 import { isVibeUnifiedSessionPath } from '../../../shared/ai-vault/session-display/vibe-unified-session-path'
-import type { AiVaultScanOptions } from '../session-scanner-types'
+import type { AiVaultScanOptions, FileWithMtime } from '../session-scanner-types'
 import { ANTIGRAVITY_SESSION_SOURCE } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import {
   normalizeAgentSessionsDir,
@@ -68,6 +69,7 @@ export type AiVaultAgentSource = {
   rootDirs: (options: AiVaultScanOptions, wslHomeDirs: readonly string[]) => string[]
   extensions: readonly string[]
   filePredicate?: (filePath: string) => boolean
+  selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   // Sidecar stats affect freshness and recency; async resolution supports non-derived paths.
   contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>
   // Return false to skip a directory; depth 0 is a child of the root.
@@ -296,7 +298,8 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     // generation a unified session saves.
     contentDependencyPath: (filePath) =>
       join(dirname(filePath), isVibeUnifiedSessionPath(filePath) ? 'CURRENT' : 'meta.json')
-  }
+  },
+  dsh: DSH_AGENT_SOURCE
 }
 
 export function sessionDeleteAgentSource(agent: AiVaultFileDeletableAgent): AiVaultAgentSource {

@@ -136,7 +136,9 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillSourceOwner: 'codebuddy'
   },
   // Mistral Vibe reports skills as commands once a session starts; Orca knows no skill folders yet.
-  'mistral-vibe': null
+  'mistral-vibe': null,
+  // DSH ACP exposes no slash command protocol; prompts go directly to the model.
+  dsh: null
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets

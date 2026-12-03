@@ -60,6 +60,10 @@ export type AcpModelVariantFamilies = {
     family: string,
     rawModels: readonly AcpListedModelChoice[]
   ): AcpAdvertisedEfforts | undefined
+  /** Pre-indexes variant efforts for all families in one pass when building a model menu. */
+  effortsByFamily?(
+    rawModels: readonly AcpListedModelChoice[]
+  ): ReadonlyMap<string, AcpAdvertisedEfforts>
 }
 
 export type AcpRequestPresentation = {
@@ -193,6 +197,10 @@ export type AcpDialect = {
   sessionSteering?: (initialized: InitializeResponse) => boolean
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
+  /** Model listing switches models on demand to learn model-specific effort menus. */
+  probesModelEfforts?: true
+  /** Reversible mapping between DSH-like empty wire effort values and Orca's nonempty option ids. */
+  wireEffortValue?: { toOrca(value: string): string; toWire(value: string): string }
   subagentStop?: {
     /** Probe without a target to establish support without cancelling a child. */
     probe: { method: string; params: unknown }
@@ -218,6 +226,12 @@ export type AcpDialect = {
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true
+  /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
+   *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
+  usageEndsModelStep?: true
+  /** An `in_progress` execute call still open when later planner output arrives in the same turn
+   *  was handed off to a background task while `session/prompt` remains open. */
+  inTurnBackgroundExecute?: true
   /** Resumes with its own explicit turn on background exit (guarded by Orca's fallback wake). */
   wakesOnBackgroundExit?: true
   /** Older releases than `version` run, but the chat warns with `notice`. */
@@ -242,8 +256,8 @@ export type AcpDialect = {
   modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
   /** Efforts a model select's own choice advertises, for models the session isn't running. */
   modelChoiceEfforts?(choice: SessionConfigSelectOption): AcpAdvertisedEfforts | undefined
-  /** Efforts of a listed model family that `models` advertises only as per-effort variants. */
-  familyEfforts?(family: string, models: readonly ModelInfo[]): AcpAdvertisedEfforts | undefined
+  /** Efforts of listed model families that `models` advertises only as per-effort variants. */
+  familyEfforts?(models: readonly ModelInfo[]): ReadonlyMap<string, AcpAdvertisedEfforts>
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
@@ -284,6 +298,8 @@ export type AcpDialect = {
   staleModelOptionError?(error: AcpAgentError, value: string): boolean
   /** The agent refused to reopen this session from `cwd` because it keeps it in another folder. */
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
+  /** Reopen refusal (such as an already-active session) that must fail instead of starting a replacement chat. */
+  reopenRefusedKeepSession?(error: AcpAgentError): boolean
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
   reopenMovesSession?: true
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */

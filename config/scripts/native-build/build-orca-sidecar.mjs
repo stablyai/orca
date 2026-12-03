@@ -17,6 +17,7 @@ import {
   readPeImportedDllNames
 } from './windows/windows-pe-imports.mjs'
 import glibcVerification from './linux/verify-linux-glibc-floor.cjs'
+import { ensureRustupTarget } from './rustup-target.mjs'
 
 const TARGETS = {
   darwin: { arm64: 'aarch64-apple-darwin', x64: 'x86_64-apple-darwin' },
@@ -44,23 +45,7 @@ const FINGERPRINT_FILES = [
 
 function resolveLinuxMuslTarget(arch) {
   const muslTarget = LINUX_MUSL_TARGETS[arch]
-  if (!muslTarget) {
-    return null
-  }
-  const installed = spawnSync('rustup', ['target', 'list', '--installed'], { encoding: 'utf8' })
-  if (installed.status !== 0) {
-    return null
-  }
-  if (
-    installed.stdout
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .includes(muslTarget)
-  ) {
-    return muslTarget
-  }
-  const add = spawnSync('rustup', ['target', 'add', muslTarget], { stdio: 'inherit' })
-  return add.status === 0 ? muslTarget : null
+  return muslTarget && ensureRustupTarget(muslTarget) ? muslTarget : null
 }
 
 export function orcaSidecarFingerprint(root, platform, arch) {
@@ -102,6 +87,10 @@ export function buildOrcaSidecar(
   const muslTarget =
     platform === 'linux' && arch === process.arch ? resolveLinuxMuslTarget(arch) : null
   const target = muslTarget ?? (arch === process.arch ? null : (TARGETS[platform]?.[arch] ?? null))
+  // Why: rustup installs only the host std, so x64 packaging on arm64 Mac runners failed with E0463.
+  if (target && platform === 'darwin') {
+    ensureRustupTarget(target, { cwd: crateRoot })
+  }
   const manifestPath = join(crateRoot, 'Cargo.toml')
   const targetDir = join(crateRoot, 'target')
   const env = {

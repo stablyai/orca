@@ -87,6 +87,9 @@ export async function reopenAcpSession<Opened>(input: {
       return { takeover: acpReplacement(resume.key, 'backend-changed', input.now()) }
     }
     withAcpStartupDiagnostic(error, connection, dialect)
+    if (error instanceof AcpAgentError && dialect.reopenRefusedKeepSession?.(error)) {
+      throw new AgentSessionStartFailure(error, 'never')
+    }
     return {
       takeover: await acpReopenTakeover(error, resume, {
         over: connection.closed || connection.exited || input.abandoned(),

@@ -315,7 +315,7 @@ export class AcpStructuredOptions {
 
   concreteModelId = (): string | undefined => {
     const { model, effort } = this.currentValues()
-    return acpConcreteModelId(model, effort, this.models, this.dialect)
+    return acpConcreteModelId(model, effort, this.models, this.dialect, this.configOptions)
   }
 
   // Only the running values, so config notifications don't project the whole catalog again.

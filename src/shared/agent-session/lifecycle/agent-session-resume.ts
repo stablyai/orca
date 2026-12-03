@@ -238,8 +238,8 @@ export function extractAgentProviderSession(
       return id ? { key: 'session_id', id } : null
     }
     case 'antigravity': {
-      const id = readSessionId(payload, ['conversationId'])
-      return id ? { key: 'conversation_id', id } : null
+      const id = readSessionId(payload, ['conversationId', 'conversation_id'])
+      return id ? withTranscriptPath({ key: 'conversation_id', id }, payload) : null
     }
     case 'opencode':
     case 'opencode2':

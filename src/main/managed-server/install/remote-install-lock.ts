@@ -23,6 +23,7 @@ import {
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { removeRemoteTreeCommand } from '../../ssh/remote-exec/ssh-remote-commands'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
+import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
 
 const INSTALL_LOCK_POLL_MS = 1_000
 // Fresh locks may become stale during our wait; infrequent rechecks permit recovery without an exec per poll.
@@ -130,7 +131,10 @@ export async function acquireInstallLock(
     if (!(await unlessUnconfirmed(isClaimed(), true)) && !options?.signal?.aborted) {
       return true
     }
-    await unlessUnconfirmed(execHostCommand(conn, host, removeRemoteTreeCommand(host, lockDir)), '')
+    const release = options?.owner
+      ? removeOwnedInstallLockCommand(host, lockDir, options.owner)
+      : removeRemoteTreeCommand(host, lockDir)
+    await unlessUnconfirmed(execHostCommand(conn, host, release), '')
     options?.signal?.throwIfAborted()
     return false
   }
