@@ -31,15 +31,11 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       // Before the window check: a headless host has no window, only remote streams.
       publishPtyEndpointLoss(payload.id)
       session.runtime?.notePtyEndpointLoss(payload.id)
-      if (
-        !session.mainWindow ||
-        session.mainWindow.isDestroyed() ||
-        (typeof session.mainWindow.webContents.isDestroyed === 'function' &&
-          session.mainWindow.webContents.isDestroyed())
-      ) {
+      const window = session.ptyWindowHolders.resolveLiveWindow(payload.id)
+      if (!window) {
         return
       }
-      session.mainWindow.webContents.send('pty:writeUnavailable', { id: payload.id })
+      window.webContents.send('pty:writeUnavailable', { id: payload.id })
     }) ?? null
   )
 

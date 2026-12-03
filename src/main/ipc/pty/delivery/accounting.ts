@@ -13,13 +13,23 @@ import {
 } from './constants'
 import type { PtyIpcSession } from '../session'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import { isPtyRendererWindowLive, type PtyWindowDeliverySlot } from './pty-window-holder'
 
-export function getRendererInFlightCharsForPty(session: PtyIpcSession, id: string): number {
-  const accounting = session.rendererDeliveryAccountingByPty.get(id)
+export function getRendererInFlightCharsForPty(
+  session: PtyIpcSession,
+  id: string,
+  resolvedSlot?: PtyWindowDeliverySlot | null
+): number {
+  const slot = resolvedSlot !== undefined ? resolvedSlot : session.ptyWindowHolders.resolveSlot(id)
+  const accounting = slot?.deliveryAccountingByPty.get(id)
   return accounting ? accounting.sentChars - accounting.ackedChars : 0
 }
 
-export function recordPtyRendererDeliveryPressure(session: PtyIpcSession, id: string): void {
+export function recordPtyRendererDeliveryPressure(
+  session: PtyIpcSession,
+  id: string,
+  resolvedSlot?: PtyWindowDeliverySlot | null
+): void {
   session.peakPendingChars = Math.max(
     session.peakPendingChars,
     session.pendingData.totalPendingChars
@@ -34,7 +44,7 @@ export function recordPtyRendererDeliveryPressure(session: PtyIpcSession, id: st
   )
   session.peakMaxRendererInFlightCharsByPty = Math.max(
     session.peakMaxRendererInFlightCharsByPty,
-    getRendererInFlightCharsForPty(session, id)
+    getRendererInFlightCharsForPty(session, id, resolvedSlot)
   )
 }
 
@@ -58,8 +68,14 @@ export function clearPendingPtyData(session: PtyIpcSession): void {
 export function canSendPtyDataToRenderer(
   session: PtyIpcSession,
   id: string,
-  options: { interactive?: boolean } = {}
+  options: { interactive?: boolean } = {},
+  resolvedSlot?: PtyWindowDeliverySlot | null
 ): boolean {
+  const slot =
+    resolvedSlot !== undefined ? resolvedSlot : session.ptyWindowHolders.resolveLiveSlot(id)
+  if (!slot) {
+    return false
+  }
   const totalLimit =
     PTY_RENDERER_TOTAL_IN_FLIGHT_HIGH_WATER_CHARS +
     (options.interactive === true ? PTY_RENDERER_INTERACTIVE_RESERVE_CHARS : 0)
@@ -68,18 +84,20 @@ export function canSendPtyDataToRenderer(
     PTY_RENDERER_IN_FLIGHT_HIGH_WATER_CHARS +
     (options.interactive === true ? PTY_RENDERER_ACTIVE_PTY_IN_FLIGHT_RESERVE_CHARS : 0)
   return (
-    getRendererInFlightCharsForPty(session, id) < ptyLimit &&
-    session.rendererInFlightTotalChars < totalLimit
+    getRendererInFlightCharsForPty(session, id, slot) < ptyLimit &&
+    slot.inFlightTotalChars < totalLimit
   )
 }
 
 export function applyCumulativeAck(
   session: PtyIpcSession,
   id: string,
-  processedChars: number
+  processedChars: number,
+  resolvedSlot?: PtyWindowDeliverySlot | null
 ): number {
-  const accounting = session.rendererDeliveryAccountingByPty.get(id)
-  if (!accounting) {
+  const slot = resolvedSlot !== undefined ? resolvedSlot : session.ptyWindowHolders.resolveSlot(id)
+  const accounting = slot?.deliveryAccountingByPty.get(id)
+  if (!slot || !accounting) {
     return 0
   }
   // Clamped to sentChars so a corrupt payload cannot drive in-flight negative.
@@ -92,6 +110,7 @@ export function applyCumulativeAck(
   if (acknowledged > 0) {
     accounting.lastAckAtMs = Date.now()
   }
+  slot.inFlightTotalChars = Math.max(0, slot.inFlightTotalChars - acknowledged)
   session.rendererInFlightTotalChars = Math.max(
     0,
     session.rendererInFlightTotalChars - acknowledged
@@ -111,51 +130,69 @@ export function schedulePendingDataAfterCreditReport(
   }
 }
 
-export function clearDeliveryResyncProbe(session: PtyIpcSession): void {
-  session.deliveryResyncOutstandingRequestId = null
-  if (session.deliveryResyncTimer) {
-    clearTimeout(session.deliveryResyncTimer)
-    session.deliveryResyncTimer = null
+export function clearDeliveryResyncProbeForSlot(slot: PtyWindowDeliverySlot): void {
+  slot.deliveryResyncOutstandingRequestId = null
+  if (slot.deliveryResyncTimer) {
+    clearTimeout(slot.deliveryResyncTimer)
+    slot.deliveryResyncTimer = null
   }
 }
 
-export function requestDeliveryResyncForGatedPty(session: PtyIpcSession): void {
+export function clearDeliveryResyncProbe(
+  session: PtyIpcSession,
+  slot?: PtyWindowDeliverySlot | null
+): void {
+  if (slot) {
+    clearDeliveryResyncProbeForSlot(slot)
+    return
+  }
+  session.ptyWindowHolders.forEachSlot(clearDeliveryResyncProbeForSlot)
+}
+
+export function requestDeliveryResyncForGatedPty(
+  session: PtyIpcSession,
+  slot: PtyWindowDeliverySlot | null
+): void {
   if (
-    session.deliveryResyncOutstandingRequestId !== null ||
-    !session.mainWindow ||
-    session.mainWindow.isDestroyed()
+    !slot ||
+    slot.deliveryResyncOutstandingRequestId !== null ||
+    !isPtyRendererWindowLive(slot.window)
   ) {
     return
   }
   session.deliveryResyncRequestSerial += 1
   const requestId = session.deliveryResyncRequestSerial
-  session.deliveryResyncOutstandingRequestId = requestId
-  session.deliveryResyncTimer = setTimeout(() => {
-    if (session.deliveryResyncOutstandingRequestId !== requestId) {
+  slot.deliveryResyncOutstandingRequestId = requestId
+  slot.deliveryResyncTimer = setTimeout(() => {
+    if (slot.deliveryResyncOutstandingRequestId !== requestId) {
       return
     }
-    clearDeliveryResyncProbe(session)
+    clearDeliveryResyncProbeForSlot(slot)
     // An unanswered probe does not justify resetting accounting; warn once per silent streak.
-    if (session.deliveryResyncUnansweredWarnLogged) {
+    if (slot.deliveryResyncUnansweredWarnLogged) {
       return
     }
-    session.deliveryResyncUnansweredWarnLogged = true
+    slot.deliveryResyncUnansweredWarnLogged = true
     console.warn('[pty] delivery resync probe unanswered — renderer IPC unresponsive', {
       msSinceLastAck:
-        session.lastAckReceivedAtMs === null ? null : Date.now() - session.lastAckReceivedAtMs,
+        slot.lastAckReceivedAtMs === null ? null : Date.now() - slot.lastAckReceivedAtMs,
       ...session.readCurrentPtyRendererDeliveryDebugSnapshot()
     })
   }, PTY_DELIVERY_RESYNC_TIMEOUT_MS)
-  session.deliveryResyncTimer.unref?.()
-  session.mainWindow.webContents.send('pty:requestDeliveryResync', { requestId })
+  slot.deliveryResyncTimer.unref?.()
+  slot.window.webContents.send('pty:requestDeliveryResync', { requestId })
 }
 
 export function writeOffLostRendererDelivery(
   session: PtyIpcSession,
+  slot: PtyWindowDeliverySlot,
   report: PtyRendererDeliveryStateReport
 ): PtyDeliveryWriteOff[] {
   const writtenOff: PtyDeliveryWriteOff[] = []
-  for (const [id, accounting] of session.rendererDeliveryAccountingByPty) {
+  for (const [id, accounting] of slot.deliveryAccountingByPty) {
+    if (session.ptyWindowHolders.resolveSlot(id) !== slot) {
+      continue
+    }
     if (accounting.sentChars - accounting.ackedChars <= 0) {
       continue
     }
@@ -166,7 +203,7 @@ export function writeOffLostRendererDelivery(
     if (receivedChars > accounting.ackedChars) {
       continue
     }
-    const acknowledged = applyCumulativeAck(session, id, accounting.sentChars)
+    const acknowledged = applyCumulativeAck(session, id, accounting.sentChars, slot)
     if (acknowledged <= 0) {
       continue
     }
@@ -187,8 +224,8 @@ export function writeOffLostRendererDelivery(
     })
   }
   if (writtenOff.length > 0) {
-    clearDeliveryResyncProbe(session)
-    session.deliveryResyncUnansweredWarnLogged = false
+    clearDeliveryResyncProbeForSlot(slot)
+    slot.deliveryResyncUnansweredWarnLogged = false
     mainDeliveryBreadcrumbs.record('delivery-heal-writeoff', {
       writtenOffPtyCount: writtenOff.length,
       writtenOffChars: writtenOff.reduce((sum, { writtenOffChars }) => sum + writtenOffChars, 0)
@@ -196,7 +233,7 @@ export function writeOffLostRendererDelivery(
     console.warn('[pty] delivery heal: wrote off renderer-bound bytes lost in push channel', {
       rendererPtyDataListenerCount: report.rendererPtyDataListenerCount ?? null,
       msSinceLastAck:
-        session.lastAckReceivedAtMs === null ? null : Date.now() - session.lastAckReceivedAtMs,
+        slot.lastAckReceivedAtMs === null ? null : Date.now() - slot.lastAckReceivedAtMs,
       writtenOffByPty: writtenOff.map(({ id, writtenOffChars }) => ({ id, writtenOffChars })),
       ...session.readCurrentPtyRendererDeliveryDebugSnapshot()
     })

@@ -6,10 +6,6 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
 import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/shell/launch/terminal-startup-cwd'
-import {
-  getHiddenRendererPtyDeliveryDebug,
-  resetRendererScopedHiddenPtyDeliveryState
-} from './delivery/pty-hidden-delivery-gate'
 import { localProvider } from './provider/registry'
 import { finishPtyShutdown } from './provider/liveness'
 import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from './host-env/types'
@@ -34,24 +30,19 @@ import {
 } from './host-env/spawn-cwd'
 import {
   setInvalidatePendingPtyDrainPolicy,
-  setInvalidatePendingPtyDrainPriority,
-  invalidatePendingPtyDrainPolicy
+  setInvalidatePendingPtyDrainPriority
 } from './delivery/visibility-state'
-import {
-  setRebindProviderListeners,
-  setDidFinishLoadHandler,
-  setRendererGateResetState
-} from './provider/listener-lifecycle'
+import { setRebindProviderListeners, setDidFinishLoadHandler } from './provider/listener-lifecycle'
 import {
   resetRendererDeliveryAccountingForLifecycleReset,
   setResetRendererDeliveryAccountingForLifecycleReset,
   clearRendererDispatcherReadyWatchdog
 } from './delivery/debug'
 import {
-  registerRendererLifecycleResetHandlers,
-  clearRendererGateResetHandlers,
-  clearDidFinishLoadHandler
+  clearDidFinishLoadHandler,
+  markRendererPtysHiddenForRendererLifecycleReset
 } from './delivery/lifecycle-reset'
+import { disposeActivePtyWindowHolders } from './delivery/pty-window-holder'
 import { createPtyIpcSession, type PtyIpcSessionOptions, type PtyRendererDelivery } from './session'
 import { wirePtyIpcSession } from './delivery/wire-session'
 import { configureLocalPtyProvider } from './provider/local-configure'
@@ -91,12 +82,13 @@ export function registerPtyHandlers(
   resetRendererDeliveryAccountingForLifecycleReset()
   // Cancel the old watchdog and neutralize its reset before new marks can touch the outgoing closure.
   clearRendererDispatcherReadyWatchdog()
+  disposeActivePtyWindowHolders()
   setResetRendererDeliveryAccountingForLifecycleReset(() => {})
   setInvalidatePendingPtyDrainPriority(() => {})
   setInvalidatePendingPtyDrainPolicy(() => {})
   // Provider replacement during registration must not reattach old delivery closures.
   setRebindProviderListeners(() => {})
-  registerRendererLifecycleResetHandlers(mainWindow?.webContents)
+  markRendererPtysHiddenForRendererLifecycleReset()
 
   const { getLocalPtyStartupPromise, getLocalPtyProviderStartupPromise } =
     createLocalPtyStartupPromises(options)
@@ -160,27 +152,6 @@ export function registerPtyHandlers(
   bindProviderListeners(session)
   setRebindProviderListeners(() => bindProviderListeners(session))
   installPtySerializeBufferIpc(session)
-
-  // Reload/crash abandons renderer marks/interest; reset them before fresh view sync.
-  clearRendererGateResetHandlers()
-  const resetRendererPtyDeliveryGateState = (): void => {
-    const gateDebug = getHiddenRendererPtyDeliveryDebug()
-    resetRendererScopedHiddenPtyDeliveryState()
-    if (gateDebug.hiddenDeliveryGatedPtyCount > 0 || gateDebug.deliveryInterestPtyCount > 0) {
-      invalidatePendingPtyDrainPolicy()
-    }
-    // Remove pacing derived from the dead page's hidden marks; fresh reports restore it.
-    session.resyncBackgroundedDeliveriesAfterGateReset()
-  }
-  if (mainWindow) {
-    setRendererGateResetState({
-      contents: mainWindow.webContents,
-      load: resetRendererPtyDeliveryGateState,
-      gone: resetRendererPtyDeliveryGateState
-    })
-    mainWindow.webContents.on('did-finish-load', resetRendererPtyDeliveryGateState)
-    mainWindow.webContents.on('render-process-gone', resetRendererPtyDeliveryGateState)
-  }
 
   // Only in-process PTYs are reload orphans; daemon sessions intentionally survive.
   clearDidFinishLoadHandler()
@@ -258,7 +229,7 @@ export function registerPtyHandlers(
     options,
     trustedTerminalHandleEnv: session.trustedTerminalHandleEnv,
     retiredRejectedPtyIds: session.retiredRejectedPtyIds,
-    mainWindow,
+    resolvePtyHolderWindow: (ptyId) => session.ptyWindowHolders.resolveLiveWindow(ptyId),
     transitionSpawnHiddenRendererPtyDeliveryState:
       session.transitionSpawnHiddenRendererPtyDeliveryState,
     syncPtyBackgroundedDelivery: session.syncPtyBackgroundedDelivery
@@ -297,7 +268,7 @@ export function registerPtyHandlers(
     syncPtyBackgroundedDelivery: session.syncPtyBackgroundedDelivery,
     stopReplacedPty: (id) => stopReplacedPanePty(killDeps, id)
   })
-  installPtyWriteIpcHandlers({ mainWindow, runtime })
+  installPtyWriteIpcHandlers({ ptyWindowHolders: session.ptyWindowHolders, runtime })
   installPtyResizeVisibilityIpc(session)
   installPtyInspectIpcHandlers({ getLocalPtyProviderStartupPromise })
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })

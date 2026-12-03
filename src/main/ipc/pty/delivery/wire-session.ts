@@ -52,26 +52,35 @@ import {
 } from './hidden-transition'
 import { requestSerializedBuffer } from '../ipc/serialize-buffer'
 import { shutdownProviderAndDetectExit } from '../provider/shutdown-detect'
+import {
+  handleWindowSlotDestroyed,
+  movePtyToWindow,
+  resetWindowDeliveryForLifecycleReset,
+  resetWindowDeliveryGateState
+} from './lifecycle-reset'
+import { setActivePtyWindowHolderBridges } from './pty-window-holder'
 import type { PtyIpcSession } from '../session'
 
 export function wirePtyIpcSession(session: PtyIpcSession): void {
-  session.canSendPtyDataToRenderer = (id, options) => canSendPtyDataToRenderer(session, id, options)
+  session.canSendPtyDataToRenderer = (id, options, slot) =>
+    canSendPtyDataToRenderer(session, id, options, slot)
   session.schedulePendingDataFlush = (delayMs) => schedulePendingDataFlush(session, delayMs)
   session.flushPendingData = () => flushPendingData(session)
-  session.sendPtyDataToRenderer = (id, payload) => sendPtyDataToRenderer(session, id, payload)
+  session.sendPtyDataToRenderer = (id, payload, slot) =>
+    sendPtyDataToRenderer(session, id, payload, slot)
   session.sendModelRestoreNeededMarker = (id, reason, markerSeq) =>
     sendModelRestoreNeededMarker(session, id, reason, markerSeq)
   session.updateProducerFlowControl = (id) => updateProducerFlowControl(session, id)
-  session.applyCumulativeAck = (id, processedChars) =>
-    applyCumulativeAck(session, id, processedChars)
+  session.applyCumulativeAck = (id, processedChars, slot) =>
+    applyCumulativeAck(session, id, processedChars, slot)
   session.readCurrentPtyRendererDeliveryDebugSnapshot = () =>
     readCurrentPtyRendererDeliveryDebugSnapshot(session)
-  session.clearDeliveryResyncProbe = () => clearDeliveryResyncProbe(session)
+  session.clearDeliveryResyncProbe = (slot) => clearDeliveryResyncProbe(session, slot)
   session.clearPendingPtyData = () => clearPendingPtyData(session)
   session.deletePendingPtyData = (id) => deletePendingPtyData(session, id)
   session.setPendingPtyData = (id, pending) => setPendingPtyData(session, id, pending)
-  session.clearDispatcherReadyWatchdog = () => clearDispatcherReadyWatchdog(session)
-  session.armDispatcherReadyWatchdog = () => armDispatcherReadyWatchdog(session)
+  session.clearDispatcherReadyWatchdog = (slot) => clearDispatcherReadyWatchdog(session, slot)
+  session.armDispatcherReadyWatchdog = (slot) => armDispatcherReadyWatchdog(session, slot)
   session.acceptPtyDataForRenderer = (payload, outputSeq) =>
     acceptPtyDataForRenderer(session, payload, outputSeq)
   session.sendPtyExitToRenderer = (payload) => sendPtyExitToRenderer(session, payload)
@@ -95,8 +104,30 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
   session.rendererPtyIsKnownHidden = rendererPtyIsKnownHidden
   session.schedulePendingDataAfterCreditReport = (creditedAny) =>
     schedulePendingDataAfterCreditReport(session, creditedAny)
-  session.writeOffLostRendererDelivery = (report) => writeOffLostRendererDelivery(session, report)
-  session.getRendererInFlightCharsForPty = (id) => getRendererInFlightCharsForPty(session, id)
+  session.writeOffLostRendererDelivery = (slot, report) =>
+    writeOffLostRendererDelivery(session, slot, report)
+  session.getRendererInFlightCharsForPty = (id, slot) =>
+    getRendererInFlightCharsForPty(session, id, slot)
+  session.movePtyToWindow = (ptyId, targetWindow) => movePtyToWindow(session, ptyId, targetWindow)
+
+  session.ptyWindowHolders.setLifecycleCallbacks({
+    onLifecycleReset: (slot) => resetWindowDeliveryForLifecycleReset(session, slot),
+    onGateReset: (slot) => resetWindowDeliveryGateState(session, slot),
+    onDestroyed: (slot) => handleWindowSlotDestroyed(session, slot)
+  })
+  const defaultSlot = session.ptyWindowHolders.getDefaultSlot()
+  if (defaultSlot && !defaultSlot.dispatcherReady) {
+    session.armDispatcherReadyWatchdog(defaultSlot)
+  }
+  setActivePtyWindowHolderBridges({
+    resolveHolderWindow: (ptyId) => session.ptyWindowHolders.resolveLiveWindow(ptyId),
+    movePtyToWindow: (ptyId, targetWindow) => session.movePtyToWindow(ptyId, targetWindow),
+    clearHolder: (ptyId) => session.ptyWindowHolders.clearHolder(ptyId),
+    setDefaultWindow: (window) => {
+      session.ptyWindowHolders.setDefaultWindow(window)
+    },
+    dispose: () => session.ptyWindowHolders.dispose()
+  })
 
   setClearBackgroundedDeliverySyncForPty((id: string) => {
     session.backgroundedDeliverySyncByPty.delete(id)
@@ -124,19 +155,20 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     // Resume producers before discarding the dead page's pending bytes and credits.
     session.producerFlowControl.releaseAll()
     session.clearDeliveryResyncProbe()
-    session.deliveryResyncUnansweredWarnLogged = false
-    session.rendererDeliveryAccountingByPty.clear()
+    session.ptyWindowHolders.forEachSlot((slot) => {
+      slot.deliveryResyncUnansweredWarnLogged = false
+      slot.deliveryAccountingByPty.clear()
+      slot.inFlightTotalChars = 0
+      slot.dispatcherReady = false
+      session.armDispatcherReadyWatchdog(slot)
+    })
     session.rendererInFlightTotalChars = 0
     session.clearPendingPtyData()
     session.pendingOverflowMarkedPtys.clear()
     session.rendererDeliveryRestoreNeededPtys.clear()
-    // Hold sends until the replacement dispatcher exists, or dropped sends recreate permanent debt.
-    session.rendererPtyDispatcherReady = false
-    // Recover if the readiness handshake never arrives; a real handshake cancels the watchdog.
-    session.armDispatcherReadyWatchdog()
   })
   // Re-registration must be able to cancel this closure's readiness watchdog.
-  setClearRendererDispatcherReadyWatchdog(session.clearDispatcherReadyWatchdog)
+  setClearRendererDispatcherReadyWatchdog(() => session.clearDispatcherReadyWatchdog())
   setInvalidatePendingPtyDrainPriority((id, schedule) =>
     invalidatePendingPtyDrainClassification(session, id, schedule)
   )
