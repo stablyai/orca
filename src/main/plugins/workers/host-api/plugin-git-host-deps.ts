@@ -22,8 +22,21 @@ export function pluginGitHostDeps(
             method: string,
             params: unknown,
             signal?: AbortSignal,
-            pairingRevision?: number
-          ) => relay.callRuntimeEnvironment(environmentId, method, params, signal, pairingRevision)
+            pairingRevision?: number,
+            plugin?: { key: string; name: string }
+          ) => {
+            // Addressing the workspace waits on the pairing lookup; the approval can lapse
+            // meanwhile, so the scope is checked again before the call leaves this machine.
+            ctx.scope.assertActive()
+            return relay.callRuntimeEnvironment(
+              environmentId,
+              method,
+              params,
+              signal,
+              pairingRevision,
+              plugin
+            )
+          }
         }
       : {})
   }
