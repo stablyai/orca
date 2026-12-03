@@ -207,9 +207,7 @@ export function planCommitMessageGeneration(
     prompt: argvPrompt,
     model: input.model,
     thinkingLevel: input.thinkingLevel,
-    strictMcp: options.strictMcp,
-    legacyToolPolicy: options.legacyToolPolicy,
-    omitSessionPersistence: options.omitSessionPersistence,
+    ...options,
     toolFree: input.toolFree,
     userArgs: [...prefixArgs, ...recipeArgs]
   })
