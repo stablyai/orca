@@ -17,7 +17,7 @@ import { fullLayoutFrameBuildPatch } from '../frames/workspace-layout-frame-buil
 import { frameRowLiveBindingsPatch } from '../frames/frame-row-live-bindings'
 import type { PendingWorkspaceChanges } from '../frames/workspace-layout-frame-pending'
 import type { LayoutFrameApplyObservation } from './workspace-layout-frame-apply-observer'
-import { withLiveTitlesShown } from './frame-apply-live-titles'
+import { shownFlushResult, shownFullBuild } from './frame-apply-live-titles'
 import {
   failRendererLayoutCacheOracle,
   isRendererLayoutCacheOracleEnabled
@@ -262,14 +262,15 @@ export function verifyRendererFrameApply(observation: LayoutFrameApplyObservatio
         (key, tabId) => isTabPaneTreeHeld(tabId) || held.isTabHeld(key, tabId)
       )
     : {}
-  const built = withLiveTitlesShown(
+  const built = shownFullBuild(
     selectTakenMovedTabs(Object.assign({}, builtState, boundPatch)),
     before,
     keys,
+    cache,
     liveTitles
   )
   // Compare pure flush output when available so synchronous store subscribers don't pollute the diff.
-  const actual = withLiveTitlesShown(applied ?? after, before, keys, liveTitles)
+  const actual = shownFlushResult(applied ?? after, before, keys, liveTitles, applied !== undefined)
   const whole = fullBuilt.length === 0
   const sharedIds = whole ? null : collectSharedChildIds([before, actual, built], keys)
   const expected = sharedIds ? recordsOf(built, keys, sharedIds) : null

@@ -9,7 +9,7 @@ import {
 import { fullLayoutFrameBuildPatch } from '../frames/workspace-layout-frame-builds'
 import type { LayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import type { AppState } from '@/store/types'
-import { withLiveTitlesShown } from './frame-apply-live-titles'
+import { shownFlushResult, shownFullBuild } from './frame-apply-live-titles'
 
 const FRAME_SLICES: readonly (keyof LayoutFrameSlices)[] = [
   'tabsByWorktree',
@@ -93,8 +93,8 @@ export function layoutFrameApplyErrors({
       held
     })
   })
-  const built = withLiveTitlesShown(shownBuild, before, keys, liveTitles)
-  const shownAfter = withLiveTitlesShown(after, before, keys, liveTitles)
+  const built = shownFullBuild(shownBuild, before, keys, cache, liveTitles)
+  const shownAfter = shownFlushResult(after, before, keys, liveTitles, false)
   const whole = fullBuilt.length === 0
   const expected: Record<string, unknown> = whole ? { ...built } : recordsOf(built, keys)
   const shown: Record<string, unknown> = whole ? { ...shownAfter } : recordsOf(shownAfter, keys)

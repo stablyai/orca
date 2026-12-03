@@ -16,6 +16,16 @@ import {
   type TabsDrawnFromMain
 } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { layoutApplyTestTransport } from './layout-apply-test-transport.test-fixture'
+import {
+  observeLayoutFrameApply,
+  type LayoutFrameApplyObservation
+} from './workspace-layout-frame-apply-observer'
+import {
+  layoutFrameApplyErrors,
+  throwLayoutFrameApplyErrors
+} from './workspace-layout-frame-apply-check.test-fixture'
+import type { LiveTitles } from './frame-apply-live-titles'
+import { isEntityOpenPending } from '../intents/layout-owner-pending-tabs'
 
 vi.mock('../../rpc/calls/runtime-rpc-call', async (importOriginal) =>
   (await import('./layout-apply-test-transport.test-fixture')).runtimeRpcClientWithLayoutApply({
@@ -47,6 +57,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('frame apply races', () => {
   const errors: string[] = []
   // A flush runs in a microtask: its oracle throw surfaces here, not in the test body.
   const onError = (error: unknown) => errors.push(String(error))
+  const observations: LayoutFrameApplyObservation[] = []
 
   beforeEach(() => {
     vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
@@ -55,12 +66,19 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('frame apply races', () => {
     process.on('uncaughtException', onError)
     store.setState(store.getInitialState(), true)
     store.setState({ activeWorktreeId: WT })
+    observations.length = 0
+    // Kept in place by the test stream, which installs its own check only when none is.
+    observeLayoutFrameApply((observation) => {
+      observations.push(observation)
+      throwLayoutFrameApplyErrors(observation)
+    })
   })
 
   afterEach(() => {
     process.off('uncaughtException', onError)
     main?.close()
     main = undefined
+    observeLayoutFrameApply(null)
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
   })
@@ -93,6 +111,25 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('frame apply races', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
 
+  const recolored = (tabId: string) =>
+    frame({
+      tabs: {
+        set: [
+          {
+            id: tabId,
+            kind: 'terminal',
+            entityId: tabId,
+            executionHostId: LOCAL_EXECUTION_HOST_ID,
+            createdAt: 1,
+            customTitle: null,
+            color: '#ff0000',
+            isPinned: false,
+            terminal: { defaultTitle: 'Terminal 1' }
+          }
+        ]
+      }
+    })
+
   const shellTitled = (tabId: string, leafId: string) =>
     frame({
       paneTrees: {
@@ -111,6 +148,8 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('frame apply races', () => {
     // store leaves the row as it was and the tab bar reads the live layer.
     expect(store.getState().tabsByWorktree[WT]?.[0]?.title).toBe('Terminal 1')
     expect(liveTabTitleStoreFor(store).terminalTitles.get(tabId)).toBe(SHELL_TITLE)
+    const entry = store.getState().unifiedTabsByWorktree[WT]?.find((tab) => tab.entityId === tabId)
+    expect(liveTabTitleStoreFor(store).tabLabels.get(entry!.id)).toBe(SHELL_TITLE)
     expect(errors).toEqual([])
   })
 
@@ -133,23 +172,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('frame apply races', () => {
     // A frame drawn without a build, then one the workspace rebuilds for.
     await shellTitled(tabId, leafId)
     expect(selected()).toEqual({ file: NOTES, type: 'editor' })
-    await frame({
-      tabs: {
-        set: [
-          {
-            id: tabId,
-            kind: 'terminal',
-            entityId: tabId,
-            executionHostId: LOCAL_EXECUTION_HOST_ID,
-            createdAt: 1,
-            customTitle: null,
-            color: '#ff0000',
-            isPinned: false,
-            terminal: { defaultTitle: 'Terminal 1' }
-          }
-        ]
-      }
-    })
+    await recolored(tabId)
     expect(selected()).toEqual({ file: NOTES, type: 'editor' })
 
     layoutApplyTestTransport.answerWith('apply')
@@ -157,5 +180,93 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('frame apply races', () => {
     await main!.settle()
     expect(selected()).toEqual({ file: NOTES, type: 'editor' })
     expect(errors).toEqual([])
+  })
+
+  it('a refused open leaves nothing pending and keeps no selection over a rebuild', async () => {
+    const { tabId } = await terminalInMain()
+    layoutApplyTestTransport.answerWith({ refuse: 'invalid_params' })
+    store.getState().openFile({
+      filePath: NOTES,
+      relativePath: 'notes.txt',
+      worktreeId: WT,
+      language: 'plaintext',
+      mode: 'edit'
+    })
+    await main!.settle()
+    await recolored(tabId)
+
+    expect(isEntityOpenPending(WT, NOTES)).toBe(false)
+    expect(store.getState().activeFileIdByWorktree[WT]).not.toBe(NOTES)
+    expect(errors).toEqual([])
+  })
+
+  describe('the oracle still fails a title the tab bar shows wrong', () => {
+    const only = (terminal: Record<string, string>, label: Record<string, string>): LiveTitles => ({
+      terminal: (id) => terminal[id],
+      label: (id) => label[id]
+    })
+
+    /** A rebuild's observation for a workspace whose frames publish no live title. */
+    async function rebuildObservation(): Promise<{
+      observation: LayoutFrameApplyObservation
+      tabId: string
+      entryId: string
+    }> {
+      const { tabId } = await terminalInMain()
+      await recolored(tabId)
+      const observation = observations.at(-1)!
+      expect(layoutFrameApplyErrors(observation)).toEqual([])
+      const entryId = store
+        .getState()
+        .unifiedTabsByWorktree[WT]!.find((tab) => tab.entityId === tabId)!.id
+      return { observation, tabId, entryId }
+    }
+
+    it('a wrong live title the flush wrote', async () => {
+      const { observation, tabId, entryId } = await rebuildObservation()
+      const wrong = only({ [tabId]: 'wrong@host' }, { [entryId]: 'wrong@host' })
+
+      const errors = layoutFrameApplyErrors({
+        ...observation,
+        liveTitles: { before: only({}, {}), after: wrong }
+      })
+
+      expect(errors.join('\n')).toContain('wrong@host')
+    })
+
+    it('a stale live title the flush left over a title the frames reverted', async () => {
+      const { observation, tabId, entryId } = await rebuildObservation()
+      const stale = only({ [tabId]: 'old@host' }, { [entryId]: 'old@host' })
+      const reverted = Object.fromEntries(
+        Object.entries(observation.cache).map(([key, layout]) => [
+          key,
+          {
+            ...layout,
+            tabs: layout.tabs.map((tab) =>
+              tab.entityId === tabId && tab.terminal
+                ? {
+                    ...tab,
+                    terminal: {
+                      ...tab.terminal,
+                      panes: tab.terminal.panes.map((pane) => ({
+                        ...pane,
+                        liveTitle: 'Terminal 1'
+                      }))
+                    }
+                  }
+                : tab
+            )
+          }
+        ])
+      )
+
+      const errors = layoutFrameApplyErrors({
+        ...observation,
+        cache: reverted,
+        liveTitles: { before: stale, after: stale }
+      })
+
+      expect(errors.join('\n')).toContain('old@host')
+    })
   })
 })

@@ -4,7 +4,7 @@ import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { LiveTabTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
+import type { FrameApplyLiveTitles } from './frame-apply-live-titles'
 import { verifyRendererFrameApply } from './renderer-layout-cache-oracle-harness'
 
 export type LayoutFrameApplyObservation = {
@@ -28,8 +28,8 @@ export type LayoutFrameApplyObservation = {
   /** `state` with the moved tabs selected whose selection the flush wrote with its frame (each
    *  intent is taken once), as the flush selected them. */
   selectTakenMovedTabs: (state: AppState) => AppState
-  /** The titles the tab bar shows over the store's rows. */
-  liveTitles?: LiveTabTitleStore
+  /** The titles the tab bar shows over the store's rows, before and after the flush. */
+  liveTitles?: FrameApplyLiveTitles
 }
 
 type LayoutFrameApplyObserver = (observation: LayoutFrameApplyObservation) => void
