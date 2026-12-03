@@ -196,6 +196,12 @@
   border-radius: calc(var(--radius-md) - 1px);
 }
 
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed])
+  .pane[data-terminal-attention]
+  .xterm-container::after {
+  border-radius: 0 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px);
+}
+
 @keyframes pane-focus-rim-flash {
   0% {
     opacity: 1;
@@ -227,7 +233,7 @@
   z-index: 9999;
   background: rgba(59, 130, 246, 0.2);
   border: 2px solid rgba(59, 130, 246, 0.5);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   pointer-events: none;
 }
 
@@ -579,7 +585,8 @@
   padding: 0 8px;
   margin: 0;
   border: 1px solid transparent;
-  border-radius: 0;
+  /* Follows a card header's rounded top corners. */
+  border-radius: inherit;
   background: var(--orca-pane-title-input-bg, rgb(255 255 255 / 0.04));
   outline: none;
   font-size: 12px;

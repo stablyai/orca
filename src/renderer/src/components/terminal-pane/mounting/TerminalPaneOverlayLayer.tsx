@@ -13,6 +13,7 @@ import { shouldMountBackgroundWorktreeTab } from '../../terminal/workspace-mount
 import { useNativeChatToggleShortcut } from '../../native-chat/pane/routing/use-native-chat-toggle-shortcut'
 import { RetainedPaneHost } from '../../tab-group/retained-pane/RetainedPaneHost'
 import { TerminalOverlaySlot } from './TerminalOverlaySlot'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { TerminalRestoringPlaceholder } from './TerminalRestoringPlaceholder'
 import { useTerminalTabColdParking } from '../parking/lifecycle/use-terminal-tab-cold-parking'
@@ -175,7 +176,8 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
             // Why not over a backdrop: group dimming also fades terminal and chat text.
             dimmed={groups.length > 1 && isVisible && !isActive && !backdropActive}
-            inFramedGroup={groups.length > 1}
+            // The floating terminal keeps its own window chrome and stays unframed.
+            inFramedGroup={groups.length > 1 && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}
             consumeSuppressedPtyExit={consumeSuppressedPtyExit}

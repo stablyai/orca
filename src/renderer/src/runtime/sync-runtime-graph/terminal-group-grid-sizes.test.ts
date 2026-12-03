@@ -33,7 +33,7 @@ vi.mock('@/lib/pane-manager/terminal-fit/pane-metric-options-deferral', () => ({
   hasDeferredPaneMetricOptions: (pane: FakeMeasurablePane) => deferredPanes.has(pane)
 }))
 
-type PaneChrome = { paddingY: number; headerHeight?: number }
+type PaneChrome = { paddingY: number; headerHeight?: number; cardBorder?: number }
 
 function mountMeasurablePane(
   fontSize = 14,
@@ -52,12 +52,16 @@ function mountMeasurablePane(
   const host = document.createElement('div')
   // Mirrors terminal.css: a header replaces the top padding with its own height.
   const top = chrome ? (chrome.headerHeight ?? chrome.paddingY) : 0
-  const hostHeight = chrome ? 600 - top - chrome.paddingY : 600
+  // A split pane's card border sits outside the host on every side.
+  const border = chrome?.cardBorder ?? 0
+  const hostHeight = (chrome ? 600 - top - chrome.paddingY : 600) - 2 * border
   if (chrome) {
     host.style.setProperty('--pane-padding-y', `${chrome.paddingY}px`)
     host.style.marginTop = `${top}px`
   }
-  host.getBoundingClientRect = () => new DOMRect(0, top, 800, hostHeight)
+  Object.defineProperty(container, 'clientLeft', { value: border })
+  Object.defineProperty(container, 'clientTop', { value: border })
+  host.getBoundingClientRect = () => new DOMRect(border, top + border, 800 - 2 * border, hostHeight)
   const termEl = document.createElement('div')
   host.appendChild(termEl)
   container.appendChild(host)
@@ -187,13 +191,14 @@ describe('getCachedTerminalGroupGridSizes', () => {
   })
 
   it.each([4, 40])(
-    'a split pane with a header gives the same new-tab grid as a bare pane (padding %ipx)',
+    'a bordered split card with a header gives the same new-tab grid as a bare pane (padding %ipx)',
     (paddingY) => {
       const bare = mountMeasurablePane(14, { paddingY })
       const bareGrid = getCachedTerminalGroupGridSizes(14)
       bare.cleanup()
       resetTerminalGroupGridSizesForTests()
-      const headed = mountMeasurablePane(14, { paddingY, headerHeight: 28 })
+      // Border exaggerated so a missed subtraction shifts the grid by whole cells.
+      const headed = mountMeasurablePane(14, { paddingY, headerHeight: 28, cardBorder: 8 })
       try {
         expect(bareGrid?.groups['group-1']).toBeDefined()
         expect(getCachedTerminalGroupGridSizes(14)).toEqual(bareGrid)
