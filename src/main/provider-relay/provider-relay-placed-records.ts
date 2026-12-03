@@ -1,4 +1,7 @@
-import type { AgentSessionRunPlacement } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
+import {
+  agentSessionRunPlacement,
+  type AgentSessionRunPlacement
+} from '../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { currentPlacement } from './provider-relay-run-liveness'
 
@@ -33,6 +36,24 @@ export function providerRelayPlacedRun(record: AgentSessionRecord): ProviderRela
 export function providerRelayPlacedRunOf(sessionId: string): ProviderRelayPlacedRun | null {
   const record = records?.get(sessionId) ?? null
   return record ? providerRelayPlacedRun(record) : null
+}
+
+/** Whether a retained relay has recorded work outside the parts already being stopped. */
+export function providerRelayHasOtherRunParts(
+  relayId: string,
+  stopping: (sessionId: string, workload: string) => boolean
+): boolean {
+  return (
+    !records ||
+    records.list().some((record) => {
+      const placement = agentSessionRunPlacement(record)
+      return (
+        placement?.kind === 'relayed' &&
+        placement.relayId === relayId &&
+        (!placement.workload || !stopping(record.sessionId, placement.workload))
+      )
+    })
+  )
 }
 
 /** A chat's close proved its part of a shared agent ended: its next open, even in a later app,

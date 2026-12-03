@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CODEX_SHARED_LEASE_MAX_QUEUED_FRAMES } from './codex-shared-server-lease'
+import {
+  CODEX_SHARED_LEASE_MAX_QUEUED_FRAMES,
+  CodexSharedServerLease
+} from './codex-shared-server-lease'
 import {
   codexConnectionOpener,
   opensSharedCodexServer
@@ -10,6 +13,8 @@ import {
   CodexSharedServerUncontainedError,
   CodexSharedServerWindowsJob
 } from './codex-shared-server-windows-job'
+import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
+import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 
 /** A Windows job over the fake server's tree: cmd.exe (the fake's pid) -> node -> codex.exe. */
 function fakeWindowsJob(holdsCodex = true) {
@@ -32,6 +37,7 @@ function fakeWindowsJob(holdsCodex = true) {
 
 afterEach(() => {
   vi.useRealTimers()
+  installProviderRelayRecords(null)
 })
 
 describe('shared Codex app-servers', () => {
@@ -214,6 +220,52 @@ describe('shared Codex app-servers', () => {
     expect(a.exits).toEqual([])
     expect(connB.closed).toBe(false)
     await connB.close()
+    expect(a.exits.map((exit) => exit.expected)).toEqual([true])
+  })
+
+  it('protects an unopened kept sibling before retiring a server with an unanswered request', async () => {
+    vi.useFakeTimers()
+    const { pool } = fakeCodex()
+    const a = chat()
+    const conn = await pool.open(launch(), a.handlers, { sessionId: 'a', skillRoots: [] })
+    if (!(conn instanceof CodexSharedServerLease)) {
+      throw new Error('Expected a shared connection')
+    }
+    const relayId = 'test-relay'
+    Object.assign(conn.host, { relayed: { attach: { info: { relayId } } } })
+    Object.assign(conn.host.connection, { relay: { reattached: true } })
+    const kept = (sessionId: string, workload: string) =>
+      agentSessionRecordFixture({
+        sessionId,
+        provider: 'codex',
+        lastRunPlacement: {
+          kind: 'relayed',
+          fence: 1,
+          relayId,
+          daemon: { instance: 'daemon-start', pid: 4000, startedAtMs: 1 },
+          agent: { hostId: 'local', pid: 5000, processStartTimeMs: 1, spawnToken: 'codex' },
+          workload
+        }
+      })
+    const records = new Map([
+      ['a', kept('a', conn.id)],
+      ['b', kept('b', 'unopened-workload')]
+    ])
+    installProviderRelayRecords({
+      get: (id) => records.get(id) ?? null,
+      list: () => [...records.values()]
+    })
+    const threadId = await startThread(conn)
+    await expect(conn.request('turn/start', { threadId, timesOut: true })).rejects.toThrow()
+    const closing = conn.close()
+    await vi.advanceTimersByTimeAsync(5_000)
+    await expect(closing).resolves.toBe(false)
+    expect(a.exits).toEqual([])
+
+    records.delete('b')
+    const retry = conn.close()
+    await vi.advanceTimersByTimeAsync(5_000)
+    await expect(retry).resolves.toBe(true)
     expect(a.exits.map((exit) => exit.expected)).toEqual([true])
   })
 
