@@ -25,6 +25,7 @@ export type AcpSharedServerHost = {
   readonly spawned: Promise<void>
   readonly closed: boolean
   readonly exited: boolean
+  readonly hasActiveLeases: boolean
   readonly spawnAbsence: ProviderSpawnAbsence | null
   readonly exitStatus: ProviderProcessExit | null
   readonly lastCloseResult: Readonly<ManagedProviderProcess['lastCloseResult']>

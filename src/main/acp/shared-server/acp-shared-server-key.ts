@@ -18,6 +18,7 @@ import {
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { acpRunFolder } from '../launch/acp-private-temp'
 import { resolveSharedServerTempRoot } from './acp-shared-server-process'
+import type { AcpSharedServerOpenInput } from './acp-shared-server-types'
 
 const PER_CHAT_ENV_KEYS: readonly string[] = [
   ...CALLER_IDENTITY_ENV,
@@ -160,6 +161,24 @@ export async function acpSharedServerSpec(input: {
       envToDelete
     }
   }
+}
+
+/** Resolves a pool open input into its deterministic shared-server spec and key. */
+export function resolveSharedServerOpenSpec(
+  input: AcpSharedServerOpenInput,
+  loginRevision: number | undefined
+): Promise<AcpSharedServerSpec> {
+  return acpSharedServerSpec({
+    launch: input.launch,
+    prefixArgs: input.prefixArgs,
+    stripArgs: input.stripArgs,
+    version: input.version,
+    accountKey: input.accountKey,
+    authSignature: input.authSignature,
+    loginRevision,
+    sharedToolProvider: input.sharedToolProvider,
+    resolveCwd: input.resolveCwd
+  })
 }
 
 /** Allocates a private temp folder for a shared server launch and returns its env overlay + cleanup. */

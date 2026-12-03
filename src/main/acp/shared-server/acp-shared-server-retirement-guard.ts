@@ -30,14 +30,16 @@ export class AcpSharedServerRetirementGuard {
 
   trackStopping(server: AcpSharedServer, done: Promise<boolean>): void {
     if (this.draining.has(server)) {
-      void done.then(
-        (exited) => {
-          if (exited || server.exited) {
-            this.draining.delete(server)
+      void done
+        .catch(() => false)
+        .then((exited) => {
+          this.draining.delete(server)
+          if (!exited && !server.exited) {
+            this.retired.add(server)
+            this.failedStops.add(server)
+            this.wakeWaiters(server)
           }
-        },
-        () => undefined
-      )
+        })
       return
     }
     this.markRetired(server)

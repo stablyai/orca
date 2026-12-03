@@ -121,8 +121,9 @@ export async function startAcpStructuredSession(
     const exitedOnItsOwn =
       connection?.exited === true && !attempt.signal.aborted && !connection.lostBeforeExit
     const cleaned = connection && (await connection.close().catch(() => false))
-    // Shared-server retirement guard serializes overlapping roots; never wedge the account spawn window.
-    if (!connection || cleaned || connection.shared) {
+    // Keep the account spawn window held if a solo root failed to prove exit; release only when
+    // cleaned or when a drained shared root stays open solely for live sibling leases.
+    if (!connection || cleaned || connection.sharedHasLiveSiblings) {
       releaseSpawnWindow?.()
     }
     // Read after cleanup, which may be what observes the refusal; it outranks generic errors.

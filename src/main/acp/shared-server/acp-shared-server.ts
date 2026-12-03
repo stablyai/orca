@@ -134,8 +134,15 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
     return Promise.resolve(this.exited || hadSiblings)
   }
 
-  waitForStop = (): Promise<boolean> =>
-    this.exited ? Promise.resolve(true) : (this.closeInFlight ?? Promise.resolve(false))
+  waitForStop(): Promise<boolean> {
+    if (this.exited) {
+      return Promise.resolve(true)
+    }
+    if (this.closeInFlight) {
+      return this.closeInFlight
+    }
+    return !this.hasActiveLeases ? this.close() : Promise.resolve(false)
+  }
 
   onLeaseDetached = (): void => {
     if ((this.retiredFlag || this.closed) && !this.hasActiveLeases) {

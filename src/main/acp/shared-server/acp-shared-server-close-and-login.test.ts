@@ -392,6 +392,7 @@ describe('STA-22445: unproven session/close retires shared ACP root and frees re
       spawned: Promise.resolve(),
       closed: false,
       exited: false,
+      hasActiveLeases: false,
       spawnAbsence: null,
       exitStatus: null,
       lastCloseResult: null,
@@ -545,8 +546,8 @@ describe('STA-22446: direct agy login change reopens Antigravity chats on a fres
 
     const acquire = (sessionId: string) => adapter.acquire(acquireInput(sessionId))
 
-    // 1. Within 60s idle grace: chat-1 opens on S0, closes (idle), direct agy login changes ->
-    // S0 stops immediately (does not linger 60s) and reopen starts fresh S1.
+    // 1. Within 60s idle grace: chat-1 opens on S0, closes (idle), noteAgyDirectLoginChanged() ALONE
+    // stops S0 immediately (does not linger 60s) and reopen starts fresh S1.
     const first = await acquire('chat-1')
     expect(spawned).toHaveLength(1)
     expect(first.process.pid).toBe(spawned[0]!.pid)
@@ -554,18 +555,16 @@ describe('STA-22446: direct agy login change reopens Antigravity chats on a fres
     expect(spawned[0]!.process.rootVerdict).toBe('live')
 
     noteAgyDirectLoginChanged()
-    restartIdleAgyChats({ runtime: 'host' })
 
     await vi.waitFor(() => expect(spawned[0]!.process.rootVerdict).toBe('exited'))
     const reopened = await acquire('chat-1')
     expect(spawned).toHaveLength(2)
     expect(reopened.process.pid).toBe(spawned[1]!.pid)
 
-    // 2. While busy sibling chat-1 keeps S1 alive, direct agy login changes ->
+    // 2. While busy sibling chat-1 keeps S1 alive, noteAgyDirectLoginChanged() ALONE drains S1:
     // chat-2 immediately opens on fresh S2 (never lands on old-login S1),
     // and once busy chat-1 finishes and closes, retired S1 exits immediately (no 60s linger).
     noteAgyDirectLoginChanged()
-    restartIdleAgyChats({ runtime: 'host' })
     expect(spawned[1]!.process.rootVerdict).toBe('live')
 
     const freshChat = await acquire('chat-2')
@@ -619,6 +618,169 @@ describe('STA-22446: direct agy login change reopens Antigravity chats on a fres
     await vi.waitFor(() => expect(spawned[4]!.process.rootVerdict).toBe('exited'))
     expect(await savedFresh.close()).toBe(true)
 
+    // 5. Pending saved-account start hit by restartIdleAgyChats mid-start must not be pooled or attached.
+    let retiredMidStart = false
+    const pendingLease = await pool.open({
+      agent: 'antigravity',
+      dataDirectory: home,
+      accountKey: 'acct-pending',
+      launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
+      options: {},
+      onServerSpawned: () => {
+        if (!retiredMidStart) {
+          retiredMidStart = true
+          restartIdleAgyChats({ runtime: 'host' })
+        }
+      }
+    })
+    expect(spawned).toHaveLength(8)
+    expect(spawned[6]!.process.rootVerdict).toBe('exited')
+    expect(pendingLease.pid).toBe(spawned[7]!.pid)
+    expect(await pendingLease.close()).toBe(true)
+
+    await adapter.closeAll()
+  })
+
+  it('keeps the account spawn window held when a solo shared root fails to prove exit, and retries failed draining stops', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-sta-22445-unproven-root-'))
+    dirs.push(home)
+    const spawned: ScriptedServer[] = []
+    const refuseCloseIds = new Set(['stuck-sess'])
+    let refuseRootExit = true
+
+    const gate = new AcpLaunchGate('Antigravity')
+    const accountHome = hostAccountHome(join(home, '.gemini'))
+    const pool = new AcpSharedServerPool({
+      idleStopMs: 60_000,
+      sessionCloseTimeoutMs: 25,
+      spawnProcess: (launch) => {
+        const entry = createScriptedProcess(launch, 54_000 + spawned.length, { asyncClose: true })
+        installAcpHandlers(entry.agent, { refuseCloseIds })
+        const realClose = entry.process.close
+        entry.process.close = async () =>
+          refuseRootExit ? { root: 'live' as const, tree: null } : realClose()
+        spawned.push(entry)
+        return entry.process
+      }
+    })
+    const spec = {
+      ...ANTIGRAVITY_LAUNCH_SPEC,
+      launchGate: gate,
+      account: {
+        ...ANTIGRAVITY_LAUNCH_SPEC.account,
+        prepare: async () => undefined
+      },
+      launchAccount: {
+        ...ANTIGRAVITY_LAUNCH_SPEC.launchAccount,
+        atLaunch: async () => '',
+        current: () => '',
+        target: () => ''
+      }
+    }
+    const buildLaunch = (): AcpStructuredLaunch => ({
+      spec,
+      accountHome,
+      command: 'agy',
+      prefixArgs: [],
+      args: ['acp'],
+      cwd: home,
+      env: { HOME: home },
+      envToDelete: [],
+      fullAccess: false,
+      resume: {
+        sessionId: 'stuck-sess',
+        key: 'stuck-sess',
+        mayBeUnsaved: async () => false,
+        lossKeys: []
+      }
+    })
+    const adapter = new AcpStructuredSessionAdapter({
+      spec,
+      dataDirectory: home,
+      resolveLaunch: async () => buildLaunch(),
+      readLaunch: async () => buildLaunch(),
+      connect: unusedConnect,
+      sharedServerPool: pool,
+      readProcessStartTime: async () => 1
+    })
+
+    // 1. Solo shared root whose session/close AND process.close() both fail MUST keep spawn window held!
+    const acq = await adapter.acquire(acquireInput('chat-stuck'))
+    let resumeFrame: Parameters<Parameters<AcpScriptedAgent['on']>[1]>[0] | null = null
+    spawned[0]!.agent.on('session/resume', (req) => {
+      resumeFrame = req
+    })
+    const openAbort = new AbortController()
+    const openPromise = adapter
+      .open({
+        sessionId: 'chat-stuck',
+        fence: 1,
+        acquisitionGeneration: acq.acquisitionGeneration,
+        signal: openAbort.signal
+      })
+      .catch(() => undefined)
+    await vi.waitFor(() => expect(resumeFrame).not.toBeNull())
+    openAbort.abort()
+
+    expect(await adapter.closeSession('chat-stuck')).toBe(false)
+    await openPromise
+    expect(spawned[0]!.process.rootVerdict).toBe('live')
+
+    const probeAbort = new AbortController()
+    const blockedProbe = await Promise.race([
+      gate
+        .enterSpawnWindow(acpSpawnWindowKey(accountHome), probeAbort.signal)
+        .catch(() => 'aborted' as const),
+      Promise.resolve('blocked' as const)
+    ])
+    expect(blockedProbe).toBe('blocked')
+    probeAbort.abort()
+
+    // Once root exit succeeds, closeSession proves exit and frees the spawn window.
+    refuseRootExit = false
+    expect(await adapter.closeSession('chat-stuck')).toBe(true)
+    expect(spawned[0]!.process.rootVerdict).toBe('exited')
+    const released = await Promise.race([
+      gate.enterSpawnWindow(acpSpawnWindowKey(accountHome)),
+      Promise.resolve('blocked' as const)
+    ])
+    expect(released).not.toBe('blocked')
+    if (typeof released === 'function') {
+      released()
+    }
+
+    // 2. Drained root whose final stop fails is promoted to failedStops so the next same-key open retries stopping it.
+    const sib = await pool.open({
+      agent: 'antigravity',
+      dataDirectory: home,
+      accountKey: 'acct-drain-fail',
+      launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
+      options: {}
+    })
+    restartIdleAgyChats({ runtime: 'host' })
+    refuseRootExit = true
+    expect(await sib.close()).toBe(true)
+    await vi.waitFor(() => expect(spawned[1]!.process.rootVerdict).toBe('live'))
+    // Next same-key open hits failedStops and retries stopping S1 (failing with 'did not exit' while still unkillable).
+    await expect(
+      pool.open({
+        agent: 'antigravity',
+        dataDirectory: home,
+        accountKey: 'acct-drain-fail',
+        launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
+        options: {}
+      })
+    ).rejects.toThrow(/did not exit/)
+    refuseRootExit = false
+    const recovered = await pool.open({
+      agent: 'antigravity',
+      dataDirectory: home,
+      accountKey: 'acct-drain-fail',
+      launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
+      options: {}
+    })
+    expect(spawned[1]!.process.rootVerdict).toBe('exited')
+    expect(await recovered.close()).toBe(true)
     await adapter.closeAll()
   })
 })

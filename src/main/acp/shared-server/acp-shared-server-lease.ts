@@ -54,6 +54,9 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   get closed() {
     return this.leaseClosed || this.host.closed
   }
+  get sharedHasLiveSiblings() {
+    return !this.host.closed && this.host.hasActiveLeases
+  }
   get spawned() {
     return this.host.spawned
   }
@@ -87,11 +90,10 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       ? Promise.reject(new AcpConnectionClosedError())
       : this.pending.track(this.host.initialize())
   authenticate: Conn['authenticate'] = async (methodId) => {
-    if (this.leaseClosed) {
-      throw new AcpConnectionClosedError()
-    }
     await this.initialize()
-    return this.pending.track(this.host.authenticate(methodId))
+    return this.leaseClosed
+      ? Promise.reject(new AcpConnectionClosedError())
+      : this.pending.track(this.host.authenticate(methodId))
   }
 
   requestSessionFreeExtension: Conn['requestSessionFreeExtension'] = (m, p, t = null) =>
