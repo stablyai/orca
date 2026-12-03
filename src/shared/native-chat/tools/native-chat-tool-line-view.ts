@@ -1,15 +1,16 @@
-import { agentJournalToolCallLifecycle } from '../../agent-journal-tool-call-lifecycle'
+import { agentJournalToolCallLifecycle } from '../../agent-session/journal/agent-journal-tool-call-lifecycle'
 import {
   isToolCallBlock,
   type NativeChatToolCallBlock,
   type NativeChatToolResultBlock
-} from '../../native-chat-types'
+} from '../native-chat-types'
 import { diffFromToolCall } from './native-chat-diff'
 import { toolWebSearchResults, type NativeChatWebSearchResult } from './native-chat-tool-identity'
 import {
   nativeChatToolLineLabel,
   type NativeChatToolLineLabel
 } from './native-chat-tool-line-label'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 export type NativeChatToolLineView = {
   call: NativeChatToolCallBlock | undefined
@@ -43,6 +44,10 @@ export function nativeChatToolLineView(
     label?.commandDetail != null ||
     results.length > 0 ||
     (call !== undefined && diffFromToolCall(call.name, call.input) !== null)
-  const resultPreview = call ? '' : (body?.output.split('\n')[0]?.slice(0, 80) ?? '')
+  let resultPreview = ''
+  if (!call && body) {
+    const firstLine = body.output.trimStart().split('\n')[0]
+    resultPreview = firstLine ? sliceAtCodeUnitLimit(firstLine, 80) : ''
+  }
   return { call, label, body, resultPreview, failed, results, hasDetail }
 }

@@ -1,25 +1,31 @@
 import { useCallback, useEffect } from 'react'
 import type React from 'react'
-import type { OpenFile } from '@/store/slices/editor'
-import type {
-  GitBranchChangeEntry,
-  GitDiffResult
-} from '../../../../../../shared/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git-status-types'
-import type { DiffSection } from '../../diff-section-types'
-import { getLargeDiffRenderLimit } from '../../large-diff-render-limit'
-import { getStoredTextDiffContent, getStoredTextDiffResult } from '../../large-diff-section-content'
-import { removeDiffSectionMeasuredHeight } from '../../diff-section-height-cache'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
+import {
+  getStoredTextDiffContent,
+  getStoredTextDiffResult
+} from '../../diff/large-files/large-diff-section-content'
+import { removeDiffSectionMeasuredHeight } from '../../diff/sections/diff-section-height-cache'
 import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import { fetchCombinedDiffSection } from './fetch-combined-diff-section'
 import { getDiffSectionLoadErrorMessage } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
 import { isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
+import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
+import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
+import { useAppStore } from '@/store'
+import { gitDiffEncodingKey } from '../../../../../../shared/git/diff/git-diff-encoding'
+import { gitDiffEncodingFromSettings } from '@/runtime/source-control/git/runtime-git-diff-client'
 
 export function useCombinedDiffSectionLoader({
   entrySet,
   file,
+  isVisible,
+  generation,
   registry,
   sectionCount,
   setSectionHeights,
@@ -27,6 +33,8 @@ export function useCombinedDiffSectionLoader({
 }: {
   entrySet: CombinedDiffEntrySet
   file: OpenFile
+  isVisible: boolean
+  generation: number
   registry: CombinedDiffSectionLoadRegistry
   sectionCount: number
   setSectionHeights: React.Dispatch<React.SetStateAction<Record<number, number>>>
@@ -36,16 +44,13 @@ export function useCombinedDiffSectionLoader({
   loadDeferredSection: (index: number) => void
 } {
   const {
-    allEntries,
     branchCompare,
     commitCompare,
-    commitEntries,
+    entries,
     entrySignature,
     isAllMode,
     isBranchMode,
-    isCommitMode,
-    renderableBranchEntries,
-    uncommittedEntries
+    isCommitMode
   } = entrySet
   const {
     deferredLoadRequestsRef,
@@ -59,6 +64,9 @@ export function useCombinedDiffSectionLoader({
     sectionsRef,
     supersededLoadIndicesRef
   } = registry
+  const encodingKey = useAppStore(({ settings }) =>
+    gitDiffEncodingKey(gitDiffEncodingFromSettings(settings))
+  )
 
   const loadSectionNow = useCallback(
     async (index: number) => {
@@ -66,20 +74,23 @@ export function useCombinedDiffSectionLoader({
         return
       }
       deferredLoadRequestsRef.current.delete(index)
-      if (loadedIndicesRef.current.has(index) || loadingIndicesRef.current.has(index)) {
+      const section = sectionsRef.current[index]
+      const { settings } = useAppStore.getState()
+      const expectedEncoding = gitDiffEncodingFromSettings(settings)
+      const readEncodingKey = gitDiffEncodingKey(expectedEncoding)
+      const encodingChanged = section?.encodingKey !== readEncodingKey
+      if (
+        section?.dirty ||
+        (section?.diffResult && encodingChanged && !isVisible) ||
+        (loadedIndicesRef.current.has(index) && !encodingChanged) ||
+        loadingIndicesRef.current.has(index)
+      ) {
         return
       }
       loadingIndicesRef.current.add(index)
 
       const gen = generationRef.current
       const loadToken = sectionLoadTokensRef.current.get(index) ?? 0
-      const entries: (GitStatusEntry | GitBranchChangeEntry)[] = isAllMode
-        ? allEntries
-        : isBranchMode
-          ? renderableBranchEntries
-          : isCommitMode
-            ? commitEntries
-            : uncommittedEntries
       const entry = entries[index]
       if (!entry) {
         loadingIndicesRef.current.delete(index)
@@ -87,17 +98,23 @@ export function useCombinedDiffSectionLoader({
       }
 
       let result: GitDiffResult
+      let operation: ReturnType<typeof acquireCombinedDiffSectionOperation> | undefined
       let error: string | undefined
       try {
-        result = await fetchCombinedDiffSection({
+        operation = acquireCombinedDiffSectionOperation(file, entry.path)
+        const loaded = await fetchCombinedDiffSection({
           branchCompare,
           commitCompare,
           entry,
           file,
           isAllMode,
           isBranchMode,
-          isCommitMode
+          isCommitMode,
+          encoding: expectedEncoding,
+          operation
         })
+        result = loaded.result
+        operation = loaded.operation
       } catch (err) {
         error = getDiffSectionLoadErrorMessage(err)
         result = {
@@ -114,6 +131,16 @@ export function useCombinedDiffSectionLoader({
         return
       }
       loadingIndicesRef.current.delete(index)
+      const nextSettings = useAppStore.getState().settings
+      if (readEncodingKey !== gitDiffEncodingKey(gitDiffEncodingFromSettings(nextSettings))) {
+        queueMicrotask(() => requestSectionReloadRef.current(index))
+        return
+      }
+      try {
+        operation?.assertCurrent()
+      } catch {
+        return
+      }
       const invalidatedMidFlight = (sectionLoadTokensRef.current.get(index) ?? 0) !== loadToken
       if (invalidatedMidFlight && !supersededLoadIndicesRef.current.has(index)) {
         // Refetch once at settlement after mid-flight invalidation rather than racing a duplicate load.
@@ -155,17 +182,42 @@ export function useCombinedDiffSectionLoader({
           modifiedContent: storedContent.modifiedContent
         })
       ) {
+        const metadataChanged =
+          current.encodingKey !== readEncodingKey ||
+          JSON.stringify(current.operation?.provenance) !== JSON.stringify(operation?.provenance)
+        // Persist the loaded index while retaining unchanged bodies and their models.
+        setSections((prev) => {
+          try {
+            operation?.assertCurrent()
+          } catch {
+            return prev
+          }
+          return metadataChanged
+            ? prev.map((section, i) =>
+                i === index && !section.dirty
+                  ? { ...section, operation, encodingKey: readEncodingKey }
+                  : section
+              )
+            : [...prev]
+        })
         return
       }
       if (wasShowingContent) {
         setSectionHeights((prev) => removeDiffSectionMeasuredHeight(prev, index))
       }
       setSections((prev) => {
+        try {
+          operation?.assertCurrent()
+        } catch {
+          return prev
+        }
         return prev.map((s, i) =>
           i === index && !s.dirty
             ? {
                 ...s,
                 diffResult: storedResult,
+                encodingKey: readEncodingKey,
+                operation,
                 originalContent: storedContent.originalContent,
                 modifiedContent: storedContent.modifiedContent,
                 loading: false,
@@ -185,29 +237,34 @@ export function useCombinedDiffSectionLoader({
       branchCompare?.baseOid,
       branchCompare?.headOid,
       branchCompare?.mergeBase,
-      allEntries,
+      entries,
       commitCompare?.commitOid,
       commitCompare?.parentOid,
-      commitEntries,
       file.filePath,
       file.runtimeEnvironmentId,
+      file.worktreeId,
       isAllMode,
       isBranchMode,
       isCommitMode,
-      renderableBranchEntries,
-      uncommittedEntries
+      isVisible
     ]
   )
   loadSectionRef.current = loadSectionNow
 
   const loadSection = useCallback(
-    (index: number) => {
+    (index: number, options: CombinedDiffLoadRequest = { viewportOnly: true }) => {
       if (sectionsRef.current[index]?.collapsed || sectionsRef.current[index]?.loadOnDemand) {
         return
       }
-      loadSchedulerRef.current.request(index)
+      if (sectionsRef.current[index]?.encodingKey !== encodingKey) {
+        if (!isVisible && sectionsRef.current[index]?.diffResult) {
+          return
+        }
+        loadedIndicesRef.current.delete(index)
+      }
+      loadSchedulerRef.current.request(index, options)
     },
-    [loadSchedulerRef, sectionsRef]
+    [encodingKey, isVisible, loadedIndicesRef, loadSchedulerRef, sectionsRef]
   )
 
   const loadDeferredSection = useCallback(
@@ -243,10 +300,10 @@ export function useCombinedDiffSectionLoader({
 
     for (const index of initialIndices) {
       if (!currentSections[index]?.collapsed) {
-        loadSection(index)
+        loadSection(index, { viewportOnly: false })
       }
     }
-  }, [entrySignature, loadSection, loadedIndicesRef, sectionCount, sectionsRef])
+  }, [entrySignature, generation, loadSection, loadedIndicesRef, sectionCount, sectionsRef])
 
   return { loadSection, loadDeferredSection }
 }

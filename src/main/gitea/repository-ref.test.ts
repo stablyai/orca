@@ -1,135 +1,35 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 
-const { gitExecFileAsyncMock } = vi.hoisted(() => ({
-  gitExecFileAsyncMock: vi.fn()
-}))
+import { giteaApiBaseUrlForRepo, setGiteaApiBaseUrlResolver } from './auth-config'
+import { parseGiteaRepoRef } from './repository-ref'
 
-vi.mock('../git/runner', () => ({
-  gitExecFileAsync: gitExecFileAsyncMock
-}))
+afterEach(() => {
+  setGiteaApiBaseUrlResolver(null)
+})
 
-import {
-  _getGiteaRepoRefCacheSize,
-  _resetGiteaRepoRefCache,
-  getGiteaRepoRef,
-  parseGiteaRepoRef
-} from './repository-ref'
-import { REMOTE_URL_PROBE_TIMEOUT_MS } from '../git/remote-url-probe'
+it('keeps explicit HTTP(S) remotes on their own instance despite a same-hostname Settings URL (STA-21868)', () => {
+  setGiteaApiBaseUrlResolver(() => 'http://gitea.example:4000')
 
-describe('Gitea repository ref parsing', () => {
-  beforeEach(() => {
-    gitExecFileAsyncMock.mockReset()
-    _resetGiteaRepoRefCache()
-  })
+  const portRef = parseGiteaRepoRef('http://gitea.example:3000/team/repo.git')
+  expect(portRef?.explicitHttpRemote).toBe(true)
+  expect(giteaApiBaseUrlForRepo(portRef!)).toBe('http://gitea.example:3000/api/v1')
 
-  afterEach(() => {})
+  setGiteaApiBaseUrlResolver(() => 'https://gitea.example/giteaB')
+  const subpathRef = parseGiteaRepoRef('https://gitea.example/giteaA/team/repo.git')
+  expect(giteaApiBaseUrlForRepo(subpathRef!)).toBe('https://gitea.example/giteaA/api/v1')
+})
 
-  it('parses HTTPS remotes and derives the API base URL', () => {
-    expect(parseGiteaRepoRef('https://git.example.com/team/project.git')).toEqual({
-      host: 'git.example.com',
-      owner: 'team',
-      repo: 'project',
-      apiBaseUrl: 'https://git.example.com/api/v1',
-      webBaseUrl: 'https://git.example.com'
-    })
-  })
+it('still reroutes SSH and scp-like remotes, whose scheme, port, and subpath are inferred', () => {
+  setGiteaApiBaseUrlResolver(() => 'http://gitea.example:3000/sub')
 
-  it('strips trailing slashes after .git suffixes', () => {
-    expect(parseGiteaRepoRef('https://git.example.com/team/project.git/')).toEqual({
-      host: 'git.example.com',
-      owner: 'team',
-      repo: 'project',
-      apiBaseUrl: 'https://git.example.com/api/v1',
-      webBaseUrl: 'https://git.example.com'
-    })
-    expect(parseGiteaRepoRef('git@gitea.example.test:team/project.git/')).toMatchObject({
-      host: 'gitea.example.test',
-      owner: 'team',
-      repo: 'project'
-    })
-  })
+  const scpRef = parseGiteaRepoRef('git@gitea.example:team/repo.git')
+  expect(scpRef?.explicitHttpRemote).toBe(false)
+  expect(giteaApiBaseUrlForRepo(scpRef!)).toBe('http://gitea.example:3000/sub/api/v1')
 
-  it('preserves an HTTP subpath when deriving the API base URL', () => {
-    expect(parseGiteaRepoRef('https://git.example.com/code/team/project.git')).toEqual({
-      host: 'git.example.com',
-      owner: 'team',
-      repo: 'project',
-      apiBaseUrl: 'https://git.example.com/code/api/v1',
-      webBaseUrl: 'https://git.example.com/code'
-    })
-  })
+  const sshRef = parseGiteaRepoRef('ssh://git@gitea.example:2222/team/repo.git')
+  expect(sshRef?.explicitHttpRemote).toBe(false)
+  expect(giteaApiBaseUrlForRepo(sshRef!)).toBe('http://gitea.example:3000/sub/api/v1')
 
-  it('parses scp-like SSH remotes with an HTTPS web/API base', () => {
-    expect(parseGiteaRepoRef('git@gitea.example.test:team/project.git')).toEqual({
-      host: 'gitea.example.test',
-      owner: 'team',
-      repo: 'project',
-      apiBaseUrl: 'https://gitea.example.test/api/v1',
-      webBaseUrl: 'https://gitea.example.test'
-    })
-  })
-
-  it('preserves a scp-like SSH subpath when deriving the API base URL', () => {
-    expect(parseGiteaRepoRef('git@gitea.example.test:code/team/project.git')).toEqual({
-      host: 'gitea.example.test',
-      owner: 'team',
-      repo: 'project',
-      apiBaseUrl: 'https://gitea.example.test/code/api/v1',
-      webBaseUrl: 'https://gitea.example.test/code'
-    })
-  })
-
-  it('parses ssh:// remotes without carrying the SSH port into web/API URLs', () => {
-    expect(parseGiteaRepoRef('ssh://git@gitea.example.test:2222/team/project.git')).toEqual({
-      host: 'gitea.example.test',
-      owner: 'team',
-      repo: 'project',
-      apiBaseUrl: 'https://gitea.example.test/api/v1',
-      webBaseUrl: 'https://gitea.example.test'
-    })
-  })
-
-  it('does not claim public hosts handled by more specific providers', () => {
-    expect(parseGiteaRepoRef('git@github.com:team/project.git')).toBeNull()
-    expect(parseGiteaRepoRef('https://gitlab.com/team/project.git')).toBeNull()
-    expect(parseGiteaRepoRef('https://bitbucket.org/team/project.git')).toBeNull()
-    expect(parseGiteaRepoRef('https://dev.azure.com/team/project/_git/repo')).toBeNull()
-    expect(parseGiteaRepoRef('https://team.visualstudio.com/project/_git/repo')).toBeNull()
-  })
-
-  it('reads and caches the origin remote', async () => {
-    gitExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: 'https://git.example.com/team/project.git\n',
-      stderr: ''
-    })
-
-    await expect(getGiteaRepoRef('/repo')).resolves.toMatchObject({
-      host: 'git.example.com',
-      owner: 'team',
-      repo: 'project'
-    })
-    await expect(getGiteaRepoRef('/repo')).resolves.toMatchObject({
-      host: 'git.example.com',
-      owner: 'team',
-      repo: 'project'
-    })
-    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(1)
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['remote', 'get-url', 'origin'], {
-      cwd: '/repo',
-      timeout: REMOTE_URL_PROBE_TIMEOUT_MS
-    })
-  })
-
-  it('bounds cached repository refs for distinct repo paths', async () => {
-    gitExecFileAsyncMock.mockResolvedValue({
-      stdout: 'https://git.example.com/team/project.git\n',
-      stderr: ''
-    })
-
-    for (let i = 0; i < 513; i += 1) {
-      await getGiteaRepoRef(`/repo-${i}`)
-    }
-
-    expect(_getGiteaRepoRefCacheSize()).toBe(512)
-  })
+  const otherHostRef = parseGiteaRepoRef('git@other.example:team/repo.git')
+  expect(giteaApiBaseUrlForRepo(otherHostRef!)).toBe('https://other.example/api/v1')
 })

@@ -3,10 +3,12 @@ import type {
   WorkerTerminalResourceRow,
   WorkerTerminalArchiveRow,
   WorkerTerminalArchiveStatus,
+  WorkerKeepOpenReason,
   WorkerTerminalRetainedReason
-} from '../../worker-terminal-ownership'
+} from '../../terminal-authority/release/worker-terminal-ownership'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
+import { retainTerminalResourceInTransaction } from './worker-terminal-retain'
 
 export function storeWorkerTerminalArchive(
   this: OrchestrationDb,
@@ -27,6 +29,38 @@ export function storeWorkerTerminalArchive(
     .run(params.dispatchId, params.resourceId, params.kind, params.content)
 }
 
+/** Stop closes the terminal; record where its output lives so a later release has a reference to settle with. */
+export function storeWorkerTerminalArchiveBeforeStop(
+  this: OrchestrationDb,
+  params: {
+    dispatchId: string
+    resourceId: string
+    kind: WorkerTerminalArchiveKind
+    content: string
+    archiveSource: 'transcript' | 'terminal'
+    archiveStatus: WorkerTerminalArchiveStatus
+  }
+): void {
+  this.db.exec('BEGIN IMMEDIATE')
+  try {
+    const { changes } = this.db
+      .prepare(
+        `UPDATE worker_terminal_resources
+         SET archive_source = ?, archive_status = ?, updated_at = datetime('now')
+         WHERE id = ? AND owner_dispatch_id = ? AND ownership_state = 'owned'
+           AND release_state IN ('not_requested', 'retained')`
+      )
+      .run(params.archiveSource, params.archiveStatus, params.resourceId, params.dispatchId)
+    if (changes > 0) {
+      this.storeWorkerTerminalArchive(params)
+    }
+    this.db.exec('COMMIT')
+  } catch (error) {
+    this.db.exec('ROLLBACK')
+    throw error
+  }
+}
+
 export function commitWorkerTerminalArchiveForRelease(
   this: OrchestrationDb,
   params: {
@@ -35,7 +69,7 @@ export function commitWorkerTerminalArchiveForRelease(
     kind?: WorkerTerminalArchiveKind
     content?: string
     archiveSource: 'transcript' | 'terminal'
-    archiveStatus: Extract<WorkerTerminalArchiveStatus, 'captured' | 'empty'>
+    archiveStatus: WorkerTerminalArchiveStatus
   }
 ): WorkerTerminalResourceRow {
   this.db.exec('BEGIN IMMEDIATE')
@@ -95,9 +129,18 @@ export function getWorkerTerminalArchive(
     .get(dispatchId) as WorkerTerminalArchiveRow | undefined
 }
 
+/** Existence only; rows written before references can still hold a saved copy until it is removed. */
+export function hasWorkerTerminalArchive(this: OrchestrationDb, dispatchId: string): boolean {
+  return Boolean(
+    this.db.prepare('SELECT 1 FROM worker_terminal_archives WHERE dispatch_id = ?').get(dispatchId)
+  )
+}
+
+/** `owner`, when given, fences the write to that dispatch's custody: a transferred row is left alone. */
 export function settleWorkerTerminalRelease(
   this: OrchestrationDb,
-  resourceId: string
+  resourceId: string,
+  owner?: string
 ): WorkerTerminalResourceRow {
   this.db
     .prepare(
@@ -105,126 +148,154 @@ export function settleWorkerTerminalRelease(
        SET release_state = 'released', ownership_state = 'released',
            release_completed_at = datetime('now'), release_error = NULL,
            updated_at = datetime('now')
-       WHERE id = ? AND release_state IN ('requested', 'releasing', 'unknown')`
+       WHERE id = ? AND release_state IN ('requested', 'releasing', 'unknown')
+         AND (? IS NULL OR owner_dispatch_id = ?)`
     )
-    .run(resourceId)
+    .run(resourceId, owner ?? null, owner ?? null)
   return this.getWorkerTerminalResource(resourceId) as WorkerTerminalResourceRow
 }
 
 export function markWorkerTerminalReleaseUnknown(
   this: OrchestrationDb,
   resourceId: string,
-  reason: string
+  reason: string,
+  owner?: string
 ): WorkerTerminalResourceRow {
   this.db
     .prepare(
       `UPDATE worker_terminal_resources
        SET release_state = 'unknown', release_error = ?, updated_at = datetime('now')
-       WHERE id = ? AND release_state IN ('requested', 'releasing')`
+       WHERE id = ? AND release_state IN ('requested', 'releasing')
+         AND (? IS NULL OR owner_dispatch_id = ?)`
     )
-    .run(reason, resourceId)
+    .run(reason, resourceId, owner ?? null, owner ?? null)
   return this.getWorkerTerminalResource(resourceId) as WorkerTerminalResourceRow
 }
 
 export function revertWorkerTerminalReleaseToRetained(
   this: OrchestrationDb,
   resourceId: string,
-  reason: WorkerTerminalRetainedReason
+  reason: WorkerTerminalRetainedReason,
+  owner?: string
 ): WorkerTerminalResourceRow {
   this.db
     .prepare(
       `UPDATE worker_terminal_resources
        SET release_state = 'retained', retained_reason = ?, updated_at = datetime('now')
-       WHERE id = ? AND release_state IN ('requested', 'releasing')`
+       WHERE id = ? AND release_state IN ('requested', 'releasing')
+         AND (? IS NULL OR owner_dispatch_id = ?)`
     )
-    .run(reason, resourceId)
+    .run(reason, resourceId, owner ?? null, owner ?? null)
   return this.getWorkerTerminalResource(resourceId) as WorkerTerminalResourceRow
 }
 
-/** Caller owns the transaction; retain must preserve committed release state and its output archive. */
-export function retainTerminalResourceInTransaction(
-  database: OrchestrationDb,
-  resourceId: string,
-  dispatchId: string
-): boolean {
-  const { changes } = database.db
-    .prepare(
-      `UPDATE worker_terminal_resources
-       SET release_state = 'retained', retained_reason = 'user_requested',
-           updated_at = datetime('now')
-       WHERE id = ? AND release_state IN ('not_requested', 'retained', 'requested')`
-    )
-    .run(resourceId)
-  if (changes > 0) {
-    database.db
-      .prepare('DELETE FROM worker_terminal_archives WHERE dispatch_id = ?')
-      .run(dispatchId)
-  }
-  return changes > 0
-}
-
-export function retainWorkerTerminalResource(
-  this: OrchestrationDb,
-  dispatchId: string
-):
+type WorkerTerminalRetainResult =
   | { disposition: 'retained'; resource: WorkerTerminalResourceRow }
   | { disposition: 'already_released'; resource: WorkerTerminalResourceRow }
   | { disposition: 'release_committed'; resource: WorkerTerminalResourceRow }
-  | { disposition: 'no_owned_resource'; resource: null } {
-  this.db.exec('BEGIN IMMEDIATE')
-  try {
-    const dispatch = this.getDispatchContextById(dispatchId)
-    if (!dispatch) {
-      throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
-    }
-    const worker = this.getWorkerDispatch(dispatchId)
-    if (!worker && !['completed', 'failed', 'circuit_broken'].includes(dispatch.status)) {
+  | { disposition: 'no_owned_resource'; resource: null }
+
+export function retainWorkerTerminalResource(
+  this: OrchestrationDb,
+  dispatchId: string,
+  reason?: WorkerKeepOpenReason
+): WorkerTerminalRetainResult {
+  return retainOwnedTerminalResource(
+    this,
+    dispatchId,
+    () => {
+      const dispatch = this.getDispatchContextById(dispatchId)
+      if (!dispatch) {
+        throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
+      }
+      const worker = this.getWorkerDispatch(dispatchId)
+      if (!worker && !['completed', 'failed', 'circuit_broken'].includes(dispatch.status)) {
+        throw new OrchestrationError(
+          'dispatch_inactive',
+          `Dispatch ${dispatchId} is ${dispatch.status}; only a settled dispatch can retain.`
+        )
+      }
+    },
+    reason
+  )
+}
+
+/** The execution host's half of a forwarded worker-keep-open. */
+export function retainRemoteAttachmentTerminalResource(
+  this: OrchestrationDb,
+  dispatchId: string
+): WorkerTerminalRetainResult {
+  return retainOwnedTerminalResource(this, dispatchId, () => {
+    if (!this.getRemoteDispatchAttachment(dispatchId)) {
       throw new OrchestrationError(
-        'dispatch_inactive',
-        `Dispatch ${dispatchId} is ${dispatch.status}; only a settled dispatch can retain.`
+        'dispatch_not_found',
+        `Remote Dispatch ${dispatchId} was not found.`
       )
     }
-    const resource = this.getWorkerTerminalResourceByOwner(dispatchId)
+  })
+}
+
+function retainOwnedTerminalResource(
+  database: OrchestrationDb,
+  dispatchId: string,
+  assertRetainable: () => void,
+  reason?: WorkerKeepOpenReason
+): WorkerTerminalRetainResult {
+  database.db.exec('BEGIN IMMEDIATE')
+  try {
+    assertRetainable()
+    const resource = database.getWorkerTerminalResourceByOwner(dispatchId)
     if (!resource) {
-      this.db.exec('COMMIT')
+      database.db.exec('COMMIT')
       return { disposition: 'no_owned_resource', resource: null }
     }
     if (resource.release_state === 'released') {
-      this.db.exec('COMMIT')
+      database.db.exec('COMMIT')
       return { disposition: 'already_released', resource }
     }
-    const retained = retainTerminalResourceInTransaction(this, resource.id, dispatchId)
-    const updated = this.getWorkerTerminalResource(resource.id) as WorkerTerminalResourceRow
-    if (!retained) {
-      this.db.exec('COMMIT')
-      return { disposition: 'release_committed', resource: updated }
-    }
-    this.db.exec('COMMIT')
-    return { disposition: 'retained', resource: updated }
+    const retained = retainTerminalResourceInTransaction(
+      database,
+      resource.id,
+      dispatchId,
+      undefined,
+      reason
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the row was read under this transaction's write lock, so it still exists.
+    const updated = database.getWorkerTerminalResource(resource.id) as WorkerTerminalResourceRow
+    database.db.exec('COMMIT')
+    return retained
+      ? { disposition: 'retained', resource: updated }
+      : { disposition: 'release_committed', resource: updated }
   } catch (error) {
-    this.db.exec('ROLLBACK')
+    database.db.exec('ROLLBACK')
     throw error
   }
 }
 
 export type WorkerTerminalArchiveMethods = {
   storeWorkerTerminalArchive: typeof storeWorkerTerminalArchive
+  storeWorkerTerminalArchiveBeforeStop: typeof storeWorkerTerminalArchiveBeforeStop
   commitWorkerTerminalArchiveForRelease: typeof commitWorkerTerminalArchiveForRelease
   getWorkerTerminalArchive: typeof getWorkerTerminalArchive
+  hasWorkerTerminalArchive: typeof hasWorkerTerminalArchive
   settleWorkerTerminalRelease: typeof settleWorkerTerminalRelease
   markWorkerTerminalReleaseUnknown: typeof markWorkerTerminalReleaseUnknown
   revertWorkerTerminalReleaseToRetained: typeof revertWorkerTerminalReleaseToRetained
   retainWorkerTerminalResource: typeof retainWorkerTerminalResource
+  retainRemoteAttachmentTerminalResource: typeof retainRemoteAttachmentTerminalResource
 }
 
 export function attachWorkerTerminalArchive(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     storeWorkerTerminalArchive,
+    storeWorkerTerminalArchiveBeforeStop,
     commitWorkerTerminalArchiveForRelease,
     getWorkerTerminalArchive,
+    hasWorkerTerminalArchive,
     settleWorkerTerminalRelease,
     markWorkerTerminalReleaseUnknown,
     revertWorkerTerminalReleaseToRetained,
-    retainWorkerTerminalResource
+    retainWorkerTerminalResource,
+    retainRemoteAttachmentTerminalResource
   })
 }

@@ -1,9 +1,11 @@
+import type { AppState } from '@/store/types'
+import { useOwnedDiffComments } from '../../../diff-comments/use-diff-comment-owner'
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { formatDiffComments } from '@/lib/diff-comments-format'
-import { describeClipboardWriteFailure } from '@/lib/clipboard-write-failure'
-import type { DiffCommentsClearOptions } from '@/store/slices/diffComments'
+import { useTranslate } from '@/i18n/use-translate'
+import { formatDiffComments } from '../../../../../../shared/file-review/diff-comments-format'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
 import {
   countPendingDiffCommentsClear,
@@ -12,22 +14,24 @@ import {
   type PendingDiffCommentsClear
 } from './diff-comments-clear-dialog-state'
 import { useCopyFeedbackState } from './copy-feedback'
+import { runWithFinally } from '@/lib/run-with-finally'
+import {
+  dismissClearNotesFailedToast,
+  showClearNotesFailedToast
+} from '@/store/slices/diff-comments/clear-notes-failed-toast'
 
 export function useSourceControlDiffCommentNotes({
   activeWorktreeId,
-  clearDiffComments,
-  clearDiffCommentsForFile
+  deleteDiffCommentsByIds
 }: {
   activeWorktreeId: string | null
-  clearDiffComments: (worktreeId: string, options?: DiffCommentsClearOptions) => Promise<boolean>
-  clearDiffCommentsForFile: (
-    worktreeId: string,
-    filePath: string,
-    options?: DiffCommentsClearOptions
-  ) => Promise<boolean>
+  deleteDiffCommentsByIds: AppState['deleteDiffCommentsByIds']
 }) {
-  const { comments: diffCommentsForActive, markdownReviewNotesEnabled } =
-    useVisibleWorktreeDiffComments(activeWorktreeId)
+  const t = useTranslate()
+  const { comments: diffCommentsForActive } = useVisibleWorktreeDiffComments(
+    activeWorktreeId,
+    'selection'
+  )
   const diffCommentCount = diffCommentsForActive.length
   // Index counts once so each row need not refilter every comment.
   const diffCommentCountByPath = useMemo(() => {
@@ -72,13 +76,17 @@ export function useSourceControlDiffCommentNotes({
     }
   }, [diffCommentsForActive, diffCommentsPrompt, showDiffCommentsCopied])
 
-  const pendingDiffCommentsClearCount = useMemo(() => {
-    return countPendingDiffCommentsClear(
-      pendingDiffCommentsClear,
-      activeWorktreeId,
-      diffCommentsForActive
-    )
-  }, [activeWorktreeId, diffCommentsForActive, pendingDiffCommentsClear])
+  // Count the captured notes on the captured copy, whichever twin is selected now; a copy gone since opening keeps its count so confirming reports the failure.
+  const ownedComments = useOwnedDiffComments(pendingDiffCommentsClear?.owner ?? null)
+  const pendingDiffCommentsClearCount = useMemo(
+    () =>
+      countPendingDiffCommentsClear(
+        pendingDiffCommentsClear,
+        activeWorktreeId,
+        ownedComments ?? null
+      ),
+    [activeWorktreeId, ownedComments, pendingDiffCommentsClear]
+  )
 
   const resolvedPendingDiffCommentsClear = resolvePendingDiffCommentsClear({
     activeWorktreeId,
@@ -93,7 +101,7 @@ export function useSourceControlDiffCommentNotes({
 
   const pendingDiffCommentsClearDescription = formatPendingDiffCommentsClearDescription(
     resolvedPendingDiffCommentsClear,
-    pendingDiffCommentsClearCount
+    t
   )
 
   const handleConfirmDiffCommentsClear = useCallback(async (): Promise<void> => {
@@ -106,31 +114,24 @@ export function useSourceControlDiffCommentNotes({
       return
     }
     setIsClearingDiffComments(true)
-    const clearOptions = { keepMarkdownNotes: !markdownReviewNotesEnabled }
-    try {
-      const ok =
-        pending.kind === 'all'
-          ? await clearDiffComments(pending.worktreeId, clearOptions)
-          : await clearDiffCommentsForFile(pending.worktreeId, pending.filePath, clearOptions)
-      if (ok) {
-        setPendingDiffCommentsClear(null)
-      } else {
-        toast.error(
-          translate(
-            'auto.components.right.sidebar.SourceControl.eae7a1da5f',
-            'Failed to clear notes.'
-          )
-        )
+    await runWithFinally(
+      async () => {
+        const ok = await deleteDiffCommentsByIds(pending.owner, pending.ids)
+        if (ok) {
+          dismissClearNotesFailedToast()
+          setPendingDiffCommentsClear(null)
+        } else {
+          showClearNotesFailedToast()
+        }
+      },
+      () => {
+        setIsClearingDiffComments(false)
       }
-    } finally {
-      setIsClearingDiffComments(false)
-    }
+    )
   }, [
     activeWorktreeId,
-    clearDiffComments,
-    clearDiffCommentsForFile,
+    deleteDiffCommentsByIds,
     isClearingDiffComments,
-    markdownReviewNotesEnabled,
     resolvedPendingDiffCommentsClear,
     pendingDiffCommentsClearCount
   ])

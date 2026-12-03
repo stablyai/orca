@@ -1,24 +1,22 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   defineBrowserExtensionMethod,
   registerBrowserExtensionNamespace,
   type BrowserExtensionCaller
-} from '../browser-extension-namespace-registry'
+} from '../api-runtime/browser-extension-namespace-registry'
 import {
   runBrowserExtensionContentScriptMethod,
   type ContentScriptMethod
-} from '../browser-extension-content-scripts'
+} from '../api-runtime/browser-extension-content-scripts'
 
-export {
-  forgetBrowserExtensionContentScriptRestore,
-  restoreBrowserExtensionContentScripts
-} from '../browser-extension-content-scripts'
-
-const scriptSchema = z.object({ id: z.string().min(1) }).loose()
-const filterSchema = z
-  .object({ ids: z.array(z.string()) })
-  .partial()
-  .loose()
+const scriptSchema = lazyZodSchema(() => z.object({ id: z.string().min(1) }).loose())
+const filterSchema = lazyZodSchema(() =>
+  z
+    .object({ ids: z.array(z.string()) })
+    .partial()
+    .loose()
+)
 
 function run(caller: BrowserExtensionCaller, method: ContentScriptMethod, args: unknown[]) {
   return runBrowserExtensionContentScriptMethod(

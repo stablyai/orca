@@ -11,6 +11,10 @@ export type AgentAttentionRequest = {
   settlesTurn: boolean
   /** Out-of-band proof the subject just produced work, used when no live session is visible. */
   hasFreshActivityEvidence: boolean
+  /** A dispatched worker finished: its coordinator gets the result, so the person gets nothing. */
+  coordinatorOnlyNews?: boolean | (() => boolean)
+  /** An agent started by a bot finished, asked a question or rang a bell: its bot handles it. */
+  botSpawnedNews?: boolean | (() => boolean)
 }
 
 export type AgentAttentionUnreadWrite = {
@@ -30,7 +34,13 @@ export type AgentAttentionDeliveryRequest = {
 export type AgentAttentionDecision =
   | {
       admitted: false
-      cause: 'muted-workspace' | 'no-live-session' | 'unknown-surface' | 'superseded-surface'
+      cause:
+        | 'muted-workspace'
+        | 'coordinator-only-news'
+        | 'bot-spawned-news'
+        | 'no-live-session'
+        | 'unknown-surface'
+        | 'superseded-surface'
     }
   | {
       admitted: true
@@ -53,6 +63,18 @@ export function resolveAgentAttention(
   // Muted workspaces get no unread, banner, sound or push.
   if (surface.isWorkspaceMuted(workspaceId)) {
     return { admitted: false, cause: 'muted-workspace' }
+  }
+  if (
+    typeof request.coordinatorOnlyNews === 'function'
+      ? request.coordinatorOnlyNews()
+      : request.coordinatorOnlyNews
+  ) {
+    return { admitted: false, cause: 'coordinator-only-news' }
+  }
+  if (
+    typeof request.botSpawnedNews === 'function' ? request.botSpawnedNews() : request.botSpawnedNews
+  ) {
+    return { admitted: false, cause: 'bot-spawned-news' }
   }
   const subjectKey = request.subject.surfaceKey ?? null
   const hasLiveSession = surface.hasLiveSession(request.subject)

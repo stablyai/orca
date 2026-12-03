@@ -10,18 +10,22 @@ export type CodexAppServerConnectionHandlers = {
   onUnhandledFrame?: (kind: string, payload: unknown) => void
   /** Root exit, reported once; expected if close began, including after an unproven close. */
   onExit?: (error: Error, exit?: { expected: boolean }) => void
+  /** No later request can run; process exit proof may still be pending. */
+  onClose?: (error: Error) => void
   /** Awaited once the child has a pid and before the handshake; a rejection reaps the child. */
   onSpawned?: (pid: number) => Promise<void>
 }
 
 export type CodexAppServerConnection = {
   readonly pid: number | undefined
+  /** The launcher's watcher process, when the launch reported one. */
+  readonly watcherPid?: number
   readonly closed: boolean
   request: (
     method: string,
     params?: Record<string, unknown>,
     /** `timeoutMs` null: no deadline; the caller bounds the wait. */
-    options?: { timeoutMs?: number | null; onReply?: () => void }
+    options?: { timeoutMs?: number | null; onReply?: (result?: unknown) => void }
   ) => Promise<unknown>
   notify: (method: string, params?: Record<string, unknown>) => void
   respond: (id: number | string, result: unknown) => void
@@ -36,5 +40,51 @@ export type CodexAppServerConnection = {
   readonly closeResult?: ProviderProcessCloseResult | null
   /** The root exited, but the forced kill of its process tree could not prove the tree gone. */
   readonly processTreeUnproven?: boolean
+  /** Present when the terminal daemon runs this app-server for the chat. */
+  readonly relay?: {
+    /** It kept running from before this app started; its thread is already loaded and live. */
+    readonly reattached: boolean
+    /** The app-server runs for this chat alone, so every thread it loads is one of the chat's. */
+    readonly ownServer: boolean
+    /** Lets the kept output through once the chat can route it. */
+    releaseOutput: () => void
+    /** Work the daemon saw end while no app was attached, keyed per marker group. */
+    endedWork: () => Record<string, string[][]> | undefined
+    /** Work the daemon carried open across the restart, keyed per marker group. */
+    openWork: () => Record<string, string[][]> | undefined
+    /** Reattach only: gives the agent back to the daemon, unread output kept, for a later open. */
+    keep?: () => Promise<void>
+    /** The daemon seq of the frame being handled now (read inside a handler); null when unknown. */
+    recordSeq?: () => number | null
+    /** A kept run rebuilt from Codex (a shared server's): history catch-up, then its running state. */
+    rebuilt?: boolean
+    /** A shared server's helper thread found at reopen goes to this chat, so its later frames reach
+     *  it; false while another chat owns it. */
+    claimHelper?: (threadId: string) => boolean
+    /** Whether another chat on the shared server owns this thread. */
+    heldByOther?: (threadId: string) => boolean
+    /** What each thread read here was spawned by (null: not a spawned agent), shared by every chat
+     *  on the server; it never changes once Codex starts the thread. */
+    spawnSources?: CodexThreadSpawnSources
+    /** The last seq of this attach's replay (lines the daemon spooled before it); 0 when none. */
+    replayThrough?: () => number
+    /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; present on a reattached app-server. */
+    launchOutgrown?: (
+      toolsOutdated: boolean,
+      owesWork: () => Promise<boolean>
+    ) => Promise<boolean | 'pending' | undefined>
+  }
 }
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
+
+export type CodexThreadSpawnSource = { parentThreadId: string; label: string | null } | null
+export type CodexThreadSpawnSources = {
+  get: (threadId: string) => CodexThreadSpawnSource | undefined
+  /** The known source, else the read in flight for it, else `load`'s (given the ms left before
+   *  `until`); undefined when that failed. */
+  read: (
+    threadId: string,
+    until: number,
+    load: (remainingMs: number) => Promise<CodexThreadSpawnSource>
+  ) => Promise<CodexThreadSpawnSource | undefined>
+}

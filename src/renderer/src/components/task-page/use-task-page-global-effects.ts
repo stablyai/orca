@@ -1,23 +1,44 @@
-import type { TaskPageJiraSummaryGenerationModel } from './jira/use-task-page-jira-summary-generation'
+import type { TaskPageJiraSummaryGenerationModel } from './jira/creation/use-task-page-jira-summary-generation'
 import { useEffect } from 'react'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { useTaskPagePreflightRetry } from './use-task-page-preflight-retry'
+
+function isTextEntryTarget(target: HTMLElement): boolean {
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement ||
+    target.isContentEditable
+  )
+}
+
+// Why: Esc on a focused control outside Tasks (e.g. a sidebar note button) must not leave the task page.
+function isTaskPageEscapeTarget(target: HTMLElement): boolean {
+  return (
+    target === document.body ||
+    target === document.documentElement ||
+    target.closest('[data-task-page]') !== null
+  )
+}
+
 export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationModel) {
   const {
     closeTaskPage,
+    closeTaskDetailPage,
+    taskSource,
     activeModal,
     linearStatusContextKey,
-    preflightStatusChecked,
-    preflightStatusContextKey,
     checkLinearConnection,
     refreshPreflightStatus,
+    preflightStatusLoading,
     expectedPreflightContextKey,
     jiraStatusContextKey,
     checkJiraConnection,
     providerRuntimeContextKey,
-    preflightStatusCurrent,
     linearStatusReady,
     jiraStatusReady,
-    tasksLoading,
+    githubListPending,
     tasksRefreshing,
     tasksFiltering,
     dialogWorkItem,
@@ -27,13 +48,15 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     newLinearIssueOpen,
     newJiraIssueOpen
   } = model
-  const githubTasksBusy = tasksLoading || tasksRefreshing || tasksFiltering
+  const githubTasksBusy = githubListPending || tasksRefreshing || tasksFiltering
+  // GitHub and Linear details replace the list in-page; the Jira detail is a Sheet that owns Esc.
+  const detailPageOpen =
+    (taskSource === 'github' && Boolean(dialogWorkItem)) ||
+    (taskSource === 'linear' && Boolean(selectedLinearIssue))
   useEffect(() => {
     // Why: when a modal is open, let it own Esc dismissal.
     if (
-      dialogWorkItem ||
       selectedJiraIssue ||
-      selectedLinearIssue ||
       newIssueOpen ||
       newLinearIssueOpen ||
       newJiraIssueOpen ||
@@ -46,26 +69,28 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
         return
       }
       const target = event.target
-      if (!(target instanceof HTMLElement)) {
+      if (!(target instanceof HTMLElement) || !isTaskPageEscapeTarget(target)) {
+        return
+      }
+
+      if (detailPageOpen) {
+        // Why: fields (reply, description, mentions) and overlays on the detail own Esc; the
+        // router runs first in capture, so blurring here would also trigger their cancel.
+        if (event.defaultPrevented || isTextEntryTarget(target) || hasVisibleOverlay()) {
+          return
+        }
+        event.preventDefault()
+        closeTaskDetailPage()
         return
       }
 
       // Why: open menus/popovers/selects own Esc; capture-phase leave would steal it from Radix.
-      if (
-        document.querySelector(
-          '[data-slot="dropdown-menu-content"], [data-slot="popover-content"], [data-slot="select-content"], [role="menu"]'
-        )
-      ) {
+      if (hasVisibleOverlay()) {
         return
       }
 
       // Esc first blurs input; leave the page only when focus is outside one.
-      if (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement ||
-        target.isContentEditable
-      ) {
+      if (isTextEntryTarget(target)) {
         event.preventDefault()
         target.blur()
         return
@@ -77,18 +102,26 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     return () => removeAppKeyListener('keydown', onKeyDown)
   }, [
     activeModal,
+    closeTaskDetailPage,
     closeTaskPage,
-    dialogWorkItem,
+    detailPageOpen,
     newIssueOpen,
     newLinearIssueOpen,
     newJiraIssueOpen,
-    selectedLinearIssue,
     selectedJiraIssue
   ])
   useEffect(() => {
-    if (!preflightStatusCurrent || !preflightStatusChecked) {
-      void refreshPreflightStatus()
-    }
+    // The host owns freshness. Reopening Tasks can pick up an external install or sign-in.
+    void refreshPreflightStatus()
+  }, [expectedPreflightContextKey, refreshPreflightStatus])
+  useTaskPagePreflightRetry(
+    model.taskSourceHostAvailability,
+    model.runtimeTaskSourceHostIds,
+    preflightStatusLoading,
+    refreshPreflightStatus,
+    model.retryRuntimePreflight
+  )
+  useEffect(() => {
     if (!linearStatusReady) {
       void checkLinearConnection()
     }
@@ -98,16 +131,11 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
   }, [
     checkJiraConnection,
     checkLinearConnection,
-    expectedPreflightContextKey,
     jiraStatusContextKey,
     jiraStatusReady,
     linearStatusContextKey,
     linearStatusReady,
-    providerRuntimeContextKey,
-    preflightStatusContextKey,
-    preflightStatusChecked,
-    preflightStatusCurrent,
-    refreshPreflightStatus
+    providerRuntimeContextKey
   ])
 
   const nextModel = model as typeof model & {

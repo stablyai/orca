@@ -1,24 +1,28 @@
-import { readAgentProcessPresence } from '../../../shared/agent-process-presence'
+import { readAgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import { createHash } from 'node:crypto'
 
-import { normalizeAgentProviderSession } from '../../../shared/agent-session-resume'
+import { normalizeAgentProviderSession } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   isTurnEndDisposition,
   normalizeAgentStatusPayload,
-  type AgentMainAgentStatus,
   type ParsedAgentStatusPayload
-} from '../../../shared/agent-status-types'
-import { isAgentHookSource } from '../../../shared/agent-hook-relay'
+} from '../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentMainAgentStatus } from '../../../shared/agent-status/lifecycle/main-agent-status'
+import { isAgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { HostTurnRecord } from '../../../shared/agent-hook-listener/listener-event'
-import { isTurnEndedAt } from '../../../shared/agent-hook-turn-end-timing'
-import { isRecord } from '../../../shared/agent-status-child-work-value-guards'
+import { isTurnEndedAt } from '../../../shared/agent-hook-listener/state/agent-hook-turn-end-timing'
+import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import {
   normalizeClaudePromptId,
   normalizeGrokPromptId
 } from '../../../shared/agent-hook-listener/listener-limits'
-import { parsePaneKey } from '../../../shared/stable-pane-id'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { AgentHookAuthorityEvidence, EnrichedAgentHookEventPayload } from './server-types'
 import { isValidPaneKey, isValidPiProviderSessionOnly } from './server-status-identity'
+import {
+  fromSavedAgentPresence,
+  withoutUncheckablePresenceProcess
+} from './windows-hook-agent-process'
 
 export function dropHydratedIdleClaudeSubagents(
   payload: ParsedAgentStatusPayload
@@ -153,7 +157,13 @@ export function sanitizeHydratedEntry(
   const hostTurn = readHostTurnRecord(record.hostTurn)
   return {
     paneKey,
-    agentPresence: readAgentProcessPresence(record.agentPresence),
+    // A sleep also settles a conversation that had no turn yet (a session boundary).
+    ...(payload.state === 'done' && !providerSessionOnly
+      ? { paneSleep: readPaneSleep(record.paneSleep) }
+      : {}),
+    agentPresence: withoutUncheckablePresenceProcess(
+      readAgentProcessPresence(fromSavedAgentPresence(record.agentPresence))
+    ),
     source,
     tabId: typeof tabId === 'string' ? tabId : undefined,
     worktreeId: typeof worktreeId === 'string' ? worktreeId : undefined,
@@ -263,3 +273,4 @@ export function authorityCommitmentsMatch(
     left.worktreeId === right.worktreeId
   )
 }
+import { readPaneSleep } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'

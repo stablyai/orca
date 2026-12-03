@@ -1,4 +1,5 @@
-import { isTerminalWaitWhitespace } from '../terminal-wait-tail-window'
+import { findAntigravityAnnouncementBannerIndex } from '../terminal/wait/antigravity-readiness-screen'
+import { isTerminalWaitWhitespace } from '../terminal/wait/terminal-wait-tail-window'
 
 /** agy 1.2.7 adds edit mode to the caret row; accept it without admitting >-prefixed menu choices. */
 function isComposerLine(value: string): boolean {
@@ -75,11 +76,13 @@ export function findAntigravityComposerIndex(normalized: string): number | null 
   if (composerStart === null) {
     return null
   }
-  // Menus also retain a caret; only the latest screen can prove readiness.
+  // Menus and startup splashes also retain a caret; only the latest screen can prove readiness.
+  const latestScreen = normalized.slice(contentStart)
   if (
-    /do you trust|sign in|select a model|collect usage|choose a theme|press enter to continue/.test(
-      normalized.slice(contentStart)
-    )
+    /do you trust|sign in|signing in|not signed in|select a model|collect usage|choose a theme|press enter to continue/.test(
+      latestScreen
+    ) ||
+    findAntigravityAnnouncementBannerIndex(latestScreen) !== null
   ) {
     return null
   }

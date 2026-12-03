@@ -1,253 +1,293 @@
-import { Pressable, Text, View } from 'react-native'
+import { useRef, useState } from 'react'
+import { Pressable, Text, type HostInstance } from 'react-native'
 import {
-  workspaceOptionsAccessibilityLabel,
-  WORKSPACE_OPTIONS_TITLE
-} from '../worktree/workspace-options-copy'
-import { WorkspaceOptionsCountBadge } from './workspace-options-count-badge'
-import {
+  CalendarClock,
   ChevronLeft,
+  Link,
   List,
+  MoreHorizontal,
   PanelLeftClose,
-  Search,
+  Server,
   SquareTerminal,
-  UserCircle,
-  X
+  UserCircle
 } from 'lucide-react-native'
-import { StatusDot } from '../components/StatusDot'
-import { isConnectionOutage, type ConnectionVerdict } from '../transport/connection-health'
-import { useCalmConnectionState } from '../transport/calm-connection-state'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { hostScreenStyles as styles } from './host-screen-styles'
-import { HostRailActions, hostListActions } from './host-rail-actions'
-import { useSideRailClaim, useSideRailEdge } from '../layout/side-rail'
+import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
+import { hostDiagnosticsAction, hostEditAction } from '../host-list-action-sheet-actions'
+import { NavBar, NavBarSubtitleText } from '../components/nav-bar/NavBar'
+import type { CollapsingTitle } from '../components/nav-bar/PageTitle'
+import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
+import { StatusDot } from '../components/feedback/StatusDot'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { useRefreshHint } from '../query/refresh-hint'
+import { pressedStyle, spacing, type } from '../theme/mobile-theme'
+import { triggerSelection } from '../platform/haptics/haptics'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
+import {
+  isConnectionOutage,
+  verdictDisplayLabel,
+  type ConnectionVerdict
+} from '../transport/connection/connection-health'
+import { useHostOfflineBanner } from '../components/host-connection/HostOfflineBanner'
+import { formatOfflineAsOfTime } from '../components/host-connection/offline-as-of-time'
 import type { HostScreenController } from './use-host-screen-controller'
+import { HostSharedLinksSheet } from './host-shared-links-sheet'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
+import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 
 function isErrorVerdict(v: ConnectionVerdict): boolean {
   return isConnectionOutage(v) || v.kind === 'auth-failed'
 }
 
-export function HostScreenHeader({ controller }: { controller: HostScreenController }) {
-  useMobileColorScheme()
+/** The computer's one status line: under the page title, and under the bar title once scrolled.
+ *  Offline, it says since when, and the page title's copy offers the one Reconnect. */
+export function HostConnectionStatus({
+  controller,
+  withReconnect = false
+}: {
+  controller: HostScreenController
+  /** The page title's line, which has room for Reconnect; the bar's stays one quiet line. */
+  withReconnect?: boolean
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const uiLocale = useMobileUiLocale()
+  const { client, catalog, connectionVerdict, connState, hostDisplay, lastConnectedAt } = controller
+  // Why: a drop healed in a few seconds must not flash the host dot amber.
+  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt)
+  const calmed = presentedConnState !== connState && !isErrorVerdict(connectionVerdict)
+  const outage = isConnectionOutage(connectionVerdict)
+  // When the shown rows were last live: the drop this document saw, else when they were read.
+  const offlineAsOf =
+    useHostOfflineBanner({
+      client,
+      connState,
+      lastConnectedAt,
+      outage,
+      forceReconnect: null,
+      hasData: true,
+      asOf: catalog.readAt
+    })?.asOf ?? null
+  // A relay's own reason (sign in, computer off) says more than a time.
+  const offlineSince =
+    outage && !connectionVerdict.detail && offlineAsOf !== null
+      ? t('hostScreen.hostScreenHeader.offlineSince', 'Offline since {{time}}', {
+          time: formatOfflineAsOfTime(offlineAsOf, t, uiLocale)
+        })
+      : null
+  const statusText =
+    offlineSince !== null
+      ? outage && connectionVerdict.hint
+        ? verdictDisplayLabel({ ...connectionVerdict, label: offlineSince }, t)
+        : offlineSince
+      : connectionVerdict.kind === 'auth-failed'
+        ? t('hostScreen.hostScreenHeader.notConnected', 'Not connected')
+        : isErrorVerdict(connectionVerdict)
+          ? verdictDisplayLabel(connectionVerdict, t)
+          : presentedConnState === 'connected'
+            ? (hostDisplay.machineLine ??
+              hostDisplay.descriptorLine ??
+              t('connection.connectionHealth.connected', 'Connected'))
+            : connectionVerdict.label
+  // A list with nothing to show offers Reconnect in its own body instead.
+  const shownRows = controller.feed
+    ? controller.sectionsResult.sections.length
+    : controller.displayWorktrees.length
+  const reconnect = withReconnect && outage && shownRows > 0 ? controller.reconnect : null
+  return (
+    <>
+      {calmed ? (
+        <StatusDot state={presentedConnState} />
+      ) : (
+        <StatusDot state={connState} verdict={connectionVerdict} />
+      )}
+      <NavBarSubtitleText>{statusText}</NavBarSubtitleText>
+      {reconnect ? (
+        <Pressable
+          style={({ pressed }) => [styles.reconnect, pressed && pressedStyle]}
+          onPress={() => {
+            triggerSelection()
+            reconnect()
+          }}
+          accessibilityRole="button"
+        >
+          <Text style={styles.reconnectText}>
+            {t('hostScreen.hostScreenHeader.reconnect', 'Reconnect')}
+          </Text>
+        </Pressable>
+      ) : null}
+    </>
+  )
+}
+
+// Reconnect is a 44 pt target around the subtitle's 16 pt line; the overhang keeps the title block's height.
+const RECONNECT_TARGET = 44
+const RECONNECT_OVERHANG = -(RECONNECT_TARGET - type.navSubtitle.lineHeight) / 2
+
+export function HostScreenHeader({
+  controller,
+  collapsingTitle
+}: {
+  controller: HostScreenController
+  /** Set when the list shows the host name as its PageTitle; the bar then shows it only once scrolled. */
+  collapsingTitle?: CollapsingTitle
+}) {
+  const t = useMobileTranslation()
   const {
     actions,
-    connectionVerdict,
     connState,
     embedded,
     floatingWorkspaceEnabled,
-    forceReconnectHost,
     hostId,
     hostDisplay,
-    lastConnectedAt,
     onHideSidebar,
-    state
+    router
   } = controller
-  // Why: a drop healed in a few seconds must not flash the host dot amber.
-  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt)
-  // The Duo's side rail takes the list's icons: on the cover always, beside the sidebar only while the detail pane is empty.
-  const railEdge = useSideRailEdge()
-  const railPlacement =
-    railEdge === null ? null : !embedded ? 'cover' : controller.actionsInRail ? 'split' : null
-  const railActions = railPlacement !== null
-  useSideRailClaim(
-    railPlacement ? <HostRailActions controller={controller} placement={railPlacement} /> : null
+  const moreRef = useRef<HostInstance>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [sharedLinksOpen, setSharedLinksOpen] = useState(false)
+  // The computer's own bot links, once it lists bots; a server's live under that server's account.
+  const listsBots = controller.bots.some(
+    (entry) => entry.kind === 'listed' && entry.hostId === LOCAL_EXECUTION_HOST_ID
   )
+  const showRefreshLine = useRefreshHint(controller.catalog.revalidating)
+  const disconnected = connState !== 'connected'
+  // Only on a host that serves MCP servers; a host that hasn't answered yet lists nothing.
+  const mcpServers = useRouteCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
+  const hostPath = `/h/${encodeURIComponent(hostId)}`
 
+  const navigationGroup: ActionSheetAction[] = [
+    {
+      id: 'tasks',
+      label: t('hostScreen.hostScreenHeader.tasks', 'Tasks'),
+      icon: List,
+      disabled: disconnected,
+      closeBeforePress: true,
+      onPress: () => actions.navigateFromHostList(`${hostPath}/tasks`)
+    },
+    {
+      id: 'automations',
+      label: t('hostScreen.hostScreenHeader.automations', 'Automations'),
+      icon: CalendarClock,
+      disabled: disconnected,
+      closeBeforePress: true,
+      onPress: () => actions.navigateFromHostList(`${hostPath}/automations`)
+    },
+    {
+      id: 'accounts',
+      label: t('hostScreen.hostScreenHeader.accounts', 'Accounts'),
+      icon: UserCircle,
+      disabled: disconnected,
+      closeBeforePress: true,
+      onPress: () => actions.navigateFromHostList(`${hostPath}/accounts`)
+    },
+    ...(mcpServers
+      ? [
+          {
+            id: 'mcp-servers',
+            label: t('hostScreen.hostScreenHeader.mcpServers', 'MCP servers'),
+            icon: Server,
+            disabled: disconnected,
+            closeBeforePress: true,
+            onPress: () => actions.navigateFromHostList(`${hostPath}/mcp`)
+          }
+        ]
+      : []),
+    ...(listsBots
+      ? [
+          {
+            id: 'shared-links',
+            label: t('hostScreen.hostScreenHeader.sharedLinks', 'Shared links'),
+            icon: Link,
+            disabled: disconnected,
+            closeBeforePress: true,
+            onPress: () => setSharedLinksOpen(true)
+          }
+        ]
+      : []),
+    ...(floatingWorkspaceEnabled
+      ? [
+          {
+            id: 'floating-workspace',
+            label: t('hostScreen.hostScreenHeader.floatingWorkspace', 'Floating workspace'),
+            icon: SquareTerminal,
+            disabled: disconnected,
+            closeBeforePress: true,
+            onPress: actions.openFloatingWorkspace
+          }
+        ]
+      : [])
+  ]
+  // Unlike the screens above, these work on the saved host, so they stay offered while disconnected.
+  const hostGroup: ActionSheetAction[] = [
+    hostEditAction(() => actions.navigateFromHostList(`${hostPath}/edit`), t),
+    hostDiagnosticsAction(() => router.push({ pathname: '/connection-log', params: { hostId } }), t)
+  ]
   return (
-    <View style={styles.topChrome}>
-      <View style={styles.statusBar}>
-        <Pressable
-          style={styles.backButton}
-          onPress={actions.leaveHost}
-          accessibilityRole="button"
-          accessibilityLabel="Back to hosts"
-          hitSlop={8}
-        >
-          <ChevronLeft size={22} color={colors.textPrimary} />
-        </Pressable>
-        <View style={styles.hostIdentity}>
-          <View style={styles.hostIdentityLine}>
-            {presentedConnState !== connState && !isErrorVerdict(connectionVerdict) ? (
-              <StatusDot state={presentedConnState} />
-            ) : (
-              <StatusDot state={connState} verdict={connectionVerdict} />
-            )}
-            <Text style={styles.hostNameText} numberOfLines={1}>
-              {hostDisplay.title}
-            </Text>
-          </View>
-          {hostDisplay.descriptorLine ? (
-            <Text style={styles.hostPlatformText} numberOfLines={1}>
-              {hostDisplay.descriptorLine}
-            </Text>
-          ) : null}
-        </View>
-        {/* auth-failed has its own banner; the page cannot re-dial the connection the shell owns. */}
-        {isConnectionOutage(connectionVerdict) && hostId && forceReconnectHost !== null ? (
-          <Pressable
-            style={styles.reconnectButton}
-            onPress={() => void forceReconnectHost(hostId)}
-            accessibilityRole="button"
-            accessibilityLabel="Reconnect"
-            hitSlop={8}
-          >
-            <Text style={styles.reconnectButtonText}>Reconnect</Text>
-          </Pressable>
-        ) : null}
-        {!embedded && floatingWorkspaceEnabled && !railActions ? (
-          <Pressable
-            style={[
-              styles.floatingWorkspaceHeaderButton,
-              connState !== 'connected' && styles.toolbarIconDisabled
-            ]}
-            onPress={actions.openFloatingWorkspace}
-            disabled={connState !== 'connected'}
-            accessibilityRole="button"
-            accessibilityLabel="Floating Workspace"
-            hitSlop={8}
-          >
-            <SquareTerminal
-              size={18}
-              color={connState === 'connected' ? colors.textPrimary : colors.textMuted}
+    <>
+      <NavBar
+        leading={
+          <>
+            <NavBarButton
+              icon={ChevronLeft}
+              accessibilityLabel={t('common.back', 'Back')}
+              onPress={actions.leaveHost}
             />
-          </Pressable>
-        ) : null}
-        {embedded && onHideSidebar ? (
-          <Pressable
-            style={styles.sidebarCollapseButton}
-            onPress={onHideSidebar}
-            accessibilityRole="button"
-            accessibilityLabel="Hide sidebar"
-            hitSlop={8}
-          >
-            <PanelLeftClose size={14} color={colors.textSecondary} />
-          </Pressable>
-        ) : null}
-      </View>
-
-      {embedded ? (
-        <View style={styles.embeddedToolbar}>
-          <View style={styles.embeddedToolbarRow}>
-            <Pressable
-              style={[
-                styles.filterChip,
-                styles.embeddedFilterChip,
-                controller.activeFilterCount > 0 && styles.filterChipActive
-              ]}
-              onPress={() => state.setShowWorkspaceOptions(true)}
-              accessibilityRole="button"
-              accessibilityLabel={workspaceOptionsAccessibilityLabel(controller.activeFilterCount)}
-            >
-              <Text
-                style={[
-                  styles.filterChipText,
-                  controller.activeFilterCount > 0 && styles.filterChipTextActive
-                ]}
-                numberOfLines={1}
-              >
-                {WORKSPACE_OPTIONS_TITLE}
-              </Text>
-              <WorkspaceOptionsCountBadge count={controller.activeFilterCount} />
-            </Pressable>
-          </View>
-
-          {railActions ? null : (
-            <View style={styles.embeddedToolbarRow}>
-              {hostListActions(controller).map((action) => (
-                <Pressable
-                  key={action.id}
-                  style={[
-                    styles.embeddedToolbarIconButton,
-                    action.disabled && styles.toolbarIconDisabled
-                  ]}
-                  onPress={action.onPress}
-                  disabled={action.disabled}
-                  accessibilityRole="button"
-                  accessibilityLabel={action.label}
-                >
-                  <action.icon
-                    size={action.id === 'floating' ? 18 : 16}
-                    color={
-                      action.disabled
-                        ? colors.textMuted
-                        : action.id === 'new'
-                          ? colors.textPrimary
-                          : colors.textSecondary
-                    }
-                  />
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </View>
-      ) : (
-        <View style={styles.toolbar}>
-          <Pressable
-            style={[styles.filterChip, controller.activeFilterCount > 0 && styles.filterChipActive]}
-            onPress={() => state.setShowWorkspaceOptions(true)}
-            accessibilityRole="button"
-            accessibilityLabel={workspaceOptionsAccessibilityLabel(controller.activeFilterCount)}
-          >
-            <Text
-              style={[
-                styles.filterChipText,
-                controller.activeFilterCount > 0 && styles.filterChipTextActive
-              ]}
-            >
-              {WORKSPACE_OPTIONS_TITLE}
-            </Text>
-            <WorkspaceOptionsCountBadge count={controller.activeFilterCount} />
-          </Pressable>
-
-          <View style={styles.toolbarSpacer} />
-          {railActions ? null : (
-            <>
-              <Pressable
-                style={styles.searchToggle}
-                onPress={() =>
-                  actions.navigateFromHostList(`/h/${encodeURIComponent(hostId)}/accounts`)
-                }
-                disabled={connState !== 'connected'}
-                accessibilityRole="button"
-                accessibilityLabel="Accounts"
-              >
-                <UserCircle
-                  size={16}
-                  color={connState === 'connected' ? colors.textSecondary : colors.textMuted}
-                />
-              </Pressable>
-
-              <Pressable
-                style={styles.searchToggle}
-                onPress={() =>
-                  actions.navigateFromHostList(`/h/${encodeURIComponent(hostId)}/tasks`)
-                }
-                disabled={connState !== 'connected'}
-                accessibilityRole="button"
-                accessibilityLabel="Tasks"
-              >
-                <List
-                  size={16}
-                  color={connState === 'connected' ? colors.textSecondary : colors.textMuted}
-                />
-              </Pressable>
-
-              <Pressable
-                style={styles.searchToggle}
-                onPress={() => state.setShowSearch((s) => !s)}
-                accessibilityRole="button"
-                accessibilityLabel={state.showSearch ? 'Close search' : 'Search workspaces'}
-              >
-                {state.showSearch ? (
-                  <X size={16} color={colors.textSecondary} />
-                ) : (
-                  <Search size={16} color={colors.textSecondary} />
-                )}
-              </Pressable>
-            </>
-          )}
-        </View>
-      )}
-    </View>
+            {embedded && onHideSidebar ? (
+              <NavBarButton
+                icon={PanelLeftClose}
+                accessibilityLabel={t('hostScreen.hostScreenHeader.hideSidebar', 'Hide sidebar')}
+                onPress={onHideSidebar}
+              />
+            ) : null}
+          </>
+        }
+        title={hostDisplay.title}
+        subtitle={<HostConnectionStatus controller={controller} />}
+        refreshing={showRefreshLine}
+        titleOpacity={collapsingTitle?.barTitleOpacity}
+        dividerOpacity={collapsingTitle?.barDividerOpacity}
+        trailing={
+          <NavBarButton
+            ref={moreRef}
+            icon={MoreHorizontal}
+            accessibilityLabel={t('hostScreen.hostScreenHeader.moreActions', 'More actions')}
+            onPress={() => setMenuOpen(true)}
+            active={menuOpen}
+          />
+        }
+      />
+      <PullDownMenu
+        visible={menuOpen}
+        anchorRef={moreRef}
+        groups={[navigationGroup, hostGroup]}
+        onClose={() => setMenuOpen(false)}
+      />
+      {listsBots ? (
+        <HostSharedLinksSheet
+          controller={controller}
+          visible={sharedLinksOpen}
+          onClose={() => setSharedLinksOpen(false)}
+        />
+      ) : null}
+    </>
   )
 }
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  // Right-aligned on the subtitle line, like a section's link.
+  reconnect: {
+    marginLeft: 'auto',
+    minHeight: RECONNECT_TARGET,
+    marginVertical: RECONNECT_OVERHANG,
+    paddingHorizontal: spacing.md,
+    marginRight: -spacing.md,
+    justifyContent: 'center'
+  },
+  reconnectText: {
+    ...type.buttonCompact,
+    color: colors.accentBlue
+  }
+}))

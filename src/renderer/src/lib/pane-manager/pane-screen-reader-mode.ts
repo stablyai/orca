@@ -1,5 +1,5 @@
 import type { Terminal } from '@xterm/xterm'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
 type ScreenReaderModePreference = GlobalSettings['terminalScreenReaderMode']
 
@@ -100,12 +100,12 @@ export function setScreenReaderModePreference(next: ScreenReaderModePreference |
  */
 export function watchScreenReaderMode(
   source: PaneSource,
-  ui: AccessibilitySupportApi | undefined
+  ui: Partial<AccessibilitySupportApi> | undefined
 ): () => void {
   sources.add(source)
   // A host that mounts after either input arrived catches up without another round trip.
   applyScreenReaderMode(source(), isScreenReaderModeEnabled())
-  if (!release && ui) {
+  if (!release && ui?.onAccessibilitySupportChanged && ui.isAccessibilitySupportEnabled) {
     let cancelled = false
     let pushed = false
     const unsubscribe = ui.onAccessibilitySupportChanged((enabled) => {
@@ -121,13 +121,18 @@ export function watchScreenReaderMode(
     // put the panes back to a value the platform has already left -- and with the flag no longer
     // moving there is no further event to correct it. The seed exists to cover the case where
     // nothing is pushed at all; once something is, it has nothing left to say.
-    void ui.isAccessibilitySupportEnabled().then((enabled) => {
-      if (cancelled || pushed) {
-        return
+    void ui.isAccessibilitySupportEnabled().then(
+      (enabled) => {
+        if (cancelled || pushed) {
+          return
+        }
+        accessibilitySupportEnabled = enabled
+        publish()
+      },
+      () => {
+        // The window may be closing. Later events and explicit preferences still apply.
       }
-      accessibilitySupportEnabled = enabled
-      publish()
-    })
+    )
     release = (): void => {
       cancelled = true
       unsubscribe()

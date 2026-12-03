@@ -1,33 +1,35 @@
-import { OrcaRuntimeWithAgentPromptRequestCorrelation } from '../../orca-runtime-agent-prompt-request-correlation'
-import type { RuntimeTerminalAgentStatusSnapshot } from '../../runtime-terminal-agent-status-query'
-import type { AgentStatus } from '../../../../shared/agent-detection'
-import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/runtime-terminal-contracts'
+import { OrcaRuntimeWithAgentPromptRequestCorrelation } from '../input/orca-runtime-agent-prompt-request-correlation'
+import type { RuntimeTerminalAgentStatusSnapshot } from '../query/runtime-terminal-agent-status-query'
+import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
+import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   detectExplicitIdleStatusFromTitle,
-  detectTerminalWaitBlockedReason
-} from '../../terminal-wait-detection'
-import { isOpenCodeNativeTitle } from '../../../../shared/agent-detection'
-import type { AgentStatusEntry, AgentStatusIpcPayload } from '../../../../shared/agent-status-types'
+  resolveAuthoritativeWaitPermission
+} from './terminal-wait-detection'
+import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   RuntimePtyWorktreeRecord,
   RuntimeVisibleTerminalState
-} from '../../runtime-terminal-state-records'
-import { renewRuntimeMobileAgentStatusFromPtyTitle } from '../../runtime-mobile-agent-status-projection'
-import { getDisplayPromptLifecycle } from '../../runtime-worktree-status-projection'
-import type { RuntimeTerminalWriteOptions } from '../../runtime-terminal-writer'
-import type { WriteSettlement } from '../../../../shared/pty-write-settlement'
+} from '../records/runtime-terminal-state-records'
+import { renewRuntimeMobileAgentStatusFromPtyTitle } from '../../session-lifecycle/projection/runtime-mobile-agent-status-projection'
+import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import { createTerminalInputReservation } from '../input/terminal-input-admission'
+import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
+import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { resolvePtyWriteHostPlatform } from '../input/pty-write-host-platform'
-import type { TuiAgent } from '../../../../shared/tui-agent'
-import type { TerminalAgent } from '../../../../shared/terminal-agent'
-import type { AgentPromptActivity } from '../../agent-prompt-submission-verification'
-import { hasExplicitIdleTitle } from '../../tui-idle-evidence'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { AgentPromptActivity } from '../input/agent-prompt-submission-verification'
+import { hasExplicitIdleTitle } from './tui-idle-evidence'
 import {
   readTuiIdleHookTurn,
   retainedTailIncludes,
   type TuiIdleHookTurn
-} from '../../tui-idle-hook-lane'
-import { selectFreshExplicitAgentStatusRow } from '../../runtime-hook-agent-row-selection'
-import { isClaudeDialogHoldingPane } from '../../claude-open-dialog-hold'
+} from './tui-idle-hook-lane'
+import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
+import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
 
 import type { OrcaRuntimeWithStopExactTerminalsForWorktree } from '../stop/worktree-terminal-stop-targets'
 
@@ -78,13 +80,24 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     ptyId: string,
     paneAgent: TerminalAgent | null = this.getPaneAgentForTuiIdle(ptyId)
   ): TerminalInteractiveWaitEvidence | Promise<TerminalInteractiveWaitEvidence | undefined> {
-    if (paneAgent !== 'claude' || !this.headlessTerminals.has(ptyId)) {
-      return this.buildTerminalInteractiveWaitEvidence(handle, ptyId, 'not-read')
+    const readScreen = paneAgent === 'claude' && this.headlessTerminals.has(ptyId)
+    const immediate = readScreen
+      ? null
+      : this.buildTerminalInteractiveWaitEvidence(handle, ptyId, 'not-read')
+    if (
+      immediate &&
+      (!immediate.promptReason ||
+        !isHeadlessScreenLagging(
+          this.headlessTerminals.get(ptyId),
+          this.getPtyOutputSequence(ptyId)
+        ))
+    ) {
+      return immediate
     }
     return this.readCurrentTerminalWaitScreen(ptyId).then((screen) =>
       this.getTerminalAgentStatusPtyId(handle) !== ptyId || screen === undefined
         ? undefined
-        : this.buildTerminalInteractiveWaitEvidence(handle, ptyId, screen)
+        : this.buildTerminalInteractiveWaitEvidence(handle, ptyId, readScreen ? screen : 'not-read')
     )
   }
 
@@ -100,7 +113,11 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
       ptyId,
       observed ? screen.lines.join('\n') : undefined
     )
-    const explicitStatus = this.getFreshExplicitAgentStatusForHandle(handle)
+    const explicitStatus = this.getFreshExplicitAgentStatusForHandle(handle, ptyId)
+    const confirmedNonPermissionTitle =
+      terminal.titleStatusIsLive &&
+      (terminal.titleStatus === 'working' ||
+        detectExplicitIdleStatusFromTitle(terminal.title ?? '') === 'idle')
     return {
       terminal,
       explicitStatus,
@@ -111,17 +128,8 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
         observed
       ),
       // A Claude dialog could not be ruled out: no screen, no hook status, no live working/idle title.
-      unconfirmed:
-        screen === null && !explicitStatus && !this.hasConfirmedNonPermissionTitle(terminal)
+      unconfirmed: screen === null && !explicitStatus && !confirmedNonPermissionTitle
     }
-  }
-
-  private hasConfirmedNonPermissionTitle(terminal: RuntimeTerminalAgentStatusSnapshot): boolean {
-    return (
-      terminal.titleStatusIsLive &&
-      (terminal.titleStatus === 'working' ||
-        detectExplicitIdleStatusFromTitle(terminal.title ?? '') === 'idle')
-    )
   }
 
   protected resolveAuthoritativeTerminalWaitPermission(
@@ -130,38 +138,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     lifecycle: { status: AgentStatus | null; updatedAt: number } | null | undefined,
     observedOnScreen = false
   ): RuntimeTerminalWaitBlockedReason | null {
-    const blockedByWaitText = detectTerminalWaitBlockedReason(terminal.waitText)
-    if (!blockedByWaitText) {
-      return null
-    }
-    const liveTitleClearsBlockedText =
-      terminal.titleStatusIsLive &&
-      terminal.titleStatus !== null &&
-      terminal.titleStatus !== 'permission' &&
-      (!observedOnScreen ||
-        terminal.titleStatus !== 'idle' ||
-        detectExplicitIdleStatusFromTitle(terminal.title ?? '') === 'idle') &&
-      !isOpenCodeNativeTitle(terminal.title) &&
-      blockedByWaitText !== 'agent-approval-prompt'
-    if (liveTitleClearsBlockedText && lifecycle?.status !== terminal.titleStatus) {
-      return null
-    }
-    if (blockedByWaitText === 'agent-approval-prompt') {
-      return blockedByWaitText
-    }
-    const newestPermissionAt = Math.max(
-      explicitStatus?.status === 'permission' ? explicitStatus.updatedAt : -1,
-      lifecycle?.status === 'permission' ? lifecycle.updatedAt : -1,
-      terminal.waitBlockedAt ?? -1
-    )
-    const newestClearAt = Math.max(
-      explicitStatus && explicitStatus.status !== 'permission' ? explicitStatus.updatedAt : -1,
-      lifecycle?.status && lifecycle.status !== 'permission' ? lifecycle.updatedAt : -1
-    )
-    return (observedOnScreen && newestClearAt < 0) ||
-      (newestPermissionAt >= 0 && newestPermissionAt >= newestClearAt)
-      ? blockedByWaitText
-      : null
+    return resolveAuthoritativeWaitPermission(terminal, explicitStatus, lifecycle, observedOnScreen)
   }
 
   /** Compare display-projected title and lifecycle together; mixing an echoed stale-working clear with native lifecycle can hide a later dialog. */
@@ -276,7 +253,10 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     payload: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
-    return this.terminalWriter.writeAction(ptyId, action, payload, options)
+    return this.terminalWriter.writeAction(ptyId, action, payload, {
+      ...options,
+      reserveWrite: createTerminalInputReservation(this, options.inputSource, options.reserveWrite)
+    })
   }
 
   protected writeTerminalInputChunks(
@@ -284,7 +264,10 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     text: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
-    return this.terminalWriter.writeChunks(ptyId, text, options)
+    return this.terminalWriter.writeChunks(ptyId, text, {
+      ...options,
+      reserveWrite: createTerminalInputReservation(this, options.inputSource, options.reserveWrite)
+    })
   }
 
   protected getPtyWriteHostPlatform(ptyId: string): NodeJS.Platform {

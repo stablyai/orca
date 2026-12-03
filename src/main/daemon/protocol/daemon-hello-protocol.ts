@@ -1,0 +1,45 @@
+export type HelloMessage = {
+  type: 'hello'
+  version: number
+  token: string
+  clientId: string
+  /** `tool-relay`: the app's connection for one held tool relay front connection (`frontConnectionId`). */
+  role: 'control' | 'stream' | 'tool-relay'
+  frontConnectionId?: string
+  /** Stream framing the client can read. Daemons that predate it ignore it and stay on NDJSON. */
+  streamFraming?: string
+  /** Sent on control hellos by apps that reattach Windows kept agents; an older one can't. */
+  windowsProviderRelay?: true
+}
+
+export type DaemonEndpointIdentity = {
+  pid: number
+  startedAtMs: number
+  launchNonce: string
+  /** Optional launch metadata. Absent from daemons that predate it; readers must fall back. */
+  entryPath?: string
+  appVersion?: string
+  spawnerExecPath?: string
+  providerSpawn?: true
+  /** Serves the relay RPCs (v63+); absent on Windows until agents can be tied to the daemon. */
+  providerRelay?: true
+  /** Honors `relaySpawn`'s `keep` and sends `relayKept` lines on attach. */
+  providerRelayKeep?: true
+  /** Takes several relays' acks in one `relayAcks`; without it the app sends `relayAck` each. */
+  providerRelayAcks?: true
+  /** Holds a loopback tool relay front for the agents it keeps (`toolRelayFrontOpen`). */
+  toolRelayFront?: true
+}
+
+export type HelloResponse = {
+  type: 'hello'
+  ok: boolean
+  error?: string
+  daemonIdentity?: DaemonEndpointIdentity
+  /** Echoed only when the daemon switches this stream socket to that framing after this line. */
+  streamFraming?: string
+  /** How this daemon's live emulators resize (daemon-history-replay-pty.ts); absent means xterm's. */
+  resizeModel?: string
+  /** Opt-in screen projection support, advertised on the authenticated control connection. */
+  visibleProjectionSnapshots?: true
+}

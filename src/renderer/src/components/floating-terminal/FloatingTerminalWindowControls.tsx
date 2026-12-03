@@ -1,20 +1,24 @@
 import { useCallback, useMemo } from 'react'
 import { Maximize2, Minimize2, Minus } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { getAgentCatalog, AgentIcon } from '@/lib/agent-catalog'
-import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
-import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
-import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
-import { useAppStore } from '@/store'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+
+import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import { useAppStore } from '@/store/index'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import {
   DEFAULT_DISABLED_TUI_AGENTS,
   isTuiAgentEnabled
-} from '../../../../shared/tui-agent-selection'
-import { translate } from '@/i18n/i18n'
-import { useOptionalShortcutLabel } from '@/hooks/useShortcutLabel'
+} from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { useTranslate } from '@/i18n/use-translate'
+import {
+  useFloatingWorkspaceShortcutLabel,
+  withShortcutHint
+} from '@/lib/keyboard/with-shortcut-hint'
 
 type FloatingTerminalWindowControlsProps = {
   maximized: boolean
@@ -25,20 +29,17 @@ type FloatingTerminalWindowControlsProps = {
 const controlButtonClassName =
   'border-border bg-secondary text-secondary-foreground shadow-xs hover:bg-accent hover:text-accent-foreground'
 
-function withShortcutHint(label: string, shortcutLabel: string | null): string {
-  return shortcutLabel ? `${label} (${shortcutLabel})` : label
-}
-
 export function FloatingTerminalWindowControls({
   maximized,
   onToggleMaximized,
   onMinimize
 }: FloatingTerminalWindowControlsProps): React.JSX.Element {
+  const t = useTranslate()
   const defaultTuiAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)
   const setActiveTabForWorktree = useAppStore((s) => s.setActiveTabForWorktree)
   const activateTab = useAppStore((s) => s.activateTab)
-  const maximizeShortcutLabel = useOptionalShortcutLabel('floatingWorkspace.maximize')
-  const minimizeShortcutLabel = useOptionalShortcutLabel('floatingWorkspace.minimize')
+  const maximizeShortcutLabel = useFloatingWorkspaceShortcutLabel('floatingWorkspace.maximize')
+  const minimizeShortcutLabel = useFloatingWorkspaceShortcutLabel('floatingWorkspace.minimize')
 
   const disabledTuiAgents = useAppStore(
     (s) => s.settings?.disabledTuiAgents ?? DEFAULT_DISABLED_TUI_AGENTS
@@ -61,22 +62,15 @@ export function FloatingTerminalWindowControls({
     if (!defaultAgent) {
       return
     }
-    const result = launchAgentInNewTab({
-      requestId: newAgentLaunchRequestId(),
+    const result = launchAgentInNewTabWithOutcome({
+      requestId: createNonSecureContextUuid(),
       agent: defaultAgent,
       worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       launchSource: 'shortcut',
       // Do not change global activeTabId or dismiss the main editor; select within the floating group below.
       activate: false
     })
-    if (!result) {
-      toast.error(
-        translate(
-          'auto.components.floating.terminal.FloatingTerminalWindowControls.82da3701e7',
-          'Could not build launch command for {{value0}}.',
-          { value0: defaultAgentLabel ?? defaultAgent }
-        )
-      )
+    if (!result || 'refused' in result) {
       return
     }
     if (result.surface.kind !== 'local-terminal') {
@@ -86,7 +80,7 @@ export function FloatingTerminalWindowControls({
     setActiveTabForWorktree(FLOATING_TERMINAL_WORKTREE_ID, result.surface.tabId)
     activateTab(result.surface.tabId)
     focusTerminalTabSurface(result.surface.tabId)
-  }, [activateTab, defaultAgent, defaultAgentLabel, setActiveTabForWorktree])
+  }, [activateTab, defaultAgent, setActiveTabForWorktree])
 
   return (
     <div className="flex items-center gap-1 px-2" data-floating-terminal-no-drag>
@@ -98,7 +92,7 @@ export function FloatingTerminalWindowControls({
               variant="outline"
               size="icon-xs"
               className={controlButtonClassName}
-              aria-label={translate(
+              aria-label={t(
                 'auto.components.floating.terminal.FloatingTerminalWindowControls.648352c51f',
                 'Open {{value0}} in floating workspace',
                 { value0: defaultAgentLabel ?? defaultAgent }
@@ -109,7 +103,7 @@ export function FloatingTerminalWindowControls({
             </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={6}>
-            {translate(
+            {t(
               'auto.components.floating.terminal.FloatingTerminalWindowControls.648352c51f',
               'Open {{value0}} in floating workspace',
               { value0: defaultAgentLabel ?? defaultAgent }
@@ -126,11 +120,11 @@ export function FloatingTerminalWindowControls({
             className={controlButtonClassName}
             aria-label={
               maximized
-                ? translate(
+                ? t(
                     'auto.components.floating.terminal.FloatingTerminalWindowControls.1c79cba25d',
                     'Restore floating workspace'
                   )
-                : translate(
+                : t(
                     'auto.components.floating.terminal.FloatingTerminalWindowControls.3f4ca29961',
                     'Maximize floating workspace'
                   )
@@ -144,14 +138,14 @@ export function FloatingTerminalWindowControls({
         <TooltipContent side="bottom" sideOffset={6}>
           {maximized
             ? withShortcutHint(
-                translate(
+                t(
                   'auto.components.floating.terminal.FloatingTerminalWindowControls.b5686fee1e',
                   'Restore'
                 ),
                 maximizeShortcutLabel
               )
             : withShortcutHint(
-                translate(
+                t(
                   'auto.components.floating.terminal.FloatingTerminalWindowControls.109870e023',
                   'Maximize'
                 ),
@@ -166,7 +160,7 @@ export function FloatingTerminalWindowControls({
             variant="outline"
             size="icon-xs"
             className={controlButtonClassName}
-            aria-label={translate(
+            aria-label={t(
               'auto.components.floating.terminal.FloatingTerminalWindowControls.1bbaa0302f',
               'Minimize floating workspace'
             )}
@@ -177,7 +171,7 @@ export function FloatingTerminalWindowControls({
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>
           {withShortcutHint(
-            translate(
+            t(
               'auto.components.floating.terminal.FloatingTerminalWindowControls.2f6054342c',
               'Minimize'
             ),

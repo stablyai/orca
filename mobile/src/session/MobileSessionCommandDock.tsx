@@ -1,190 +1,241 @@
-import { View, TextInput, Pressable } from 'react-native'
-import { hostOs } from '../platform/host-os'
-import { ArrowUp, Keyboard as KeyboardIcon } from 'lucide-react-native'
+import { useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Platform, View, useWindowDimensions, type HostInstance } from 'react-native'
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming
+} from 'react-native-reanimated'
+import { composerInputStylesSheet } from '../components/composer-input/composer-input-styles'
+import { TextField } from '../components/composer-input/TextField'
+import { MobileTerminalLiveInputStatus } from '../terminal/session/input-controls/MobileTerminalLiveInputStatus'
 import {
-  getTerminalCommandKeyboardType,
-  getTerminalLiveInputKeyboardType
-} from '../terminal/terminal-keyboard-type'
-import { MobileTerminalLiveInputStatus } from './MobileTerminalLiveInputStatus'
-import { MobileTerminalInputActions } from './MobileTerminalInputActions'
-import { MobileSessionAccessoryKeys } from './MobileSessionAccessoryKeys'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { styles } from './mobile-session-styles'
+  MobileTerminalInputActions,
+  MobileTerminalLeadingButton
+} from '../terminal/session/input-controls/MobileTerminalInputActions'
+import { MobileSessionAccessoryKeys } from '../terminal/session/accessory-keys/MobileSessionAccessoryKeys'
+import { MobileTerminalMoreKeysSheet } from '../terminal/session/accessory-keys/MobileTerminalMoreKeysSheet'
+import { sessionCommandDockShown } from './mobile-session-command-dock-shown'
+import { useSessionTerminalKeyRail } from '../terminal/session/accessory-keys/use-session-terminal-key-rail'
+import { terminalDockStylesSheet } from '../terminal/session/accessory-keys/terminal-dock-styles'
+import { useThemedStyles } from '../theme/themed-styles'
+import { SHEET_CURVE } from '../components/motion/sheet-motion-values'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileSessionController } from './use-mobile-session-controller'
+import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
+import { useLiveInputCaptureText } from '../terminal/session/input-controls/live-input-capture'
+import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
+import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
+import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
+import { useTerminalInInstalledApp } from '../terminal/session/accessory-keys/terminal-in-installed-app'
+import { usePhoneDockExpansion } from '../terminal/session/accessory-keys/use-phone-dock-expansion'
 
-// Markdown, file, browser and chat tabs bring their own input; only terminals get the dock and its keys.
-export function sessionCommandDockShown(controller: MobileSessionController): boolean {
-  return (
-    !controller.activeMarkdownTab &&
-    !controller.activeFileTab &&
-    !controller.activeBrowserTab &&
-    !controller.showNativeChat
-  )
-}
+// Native iOS reports the lift as the keyboard starts its 250 ms move; Android and the page (even on an iPhone) report it once it has landed.
+const IOS_KEYBOARD_MOTION_MS = 250
 
+// The key row above one live field in the chat composer's pill: every letter typed goes straight to the terminal, shell or agent.
 export function MobileSessionCommandDock({
   controller,
-  keysInRail
+  terminalHeight,
+  onOverlapChange
 }: {
   controller: MobileSessionController
-  keysInRail: boolean
+  terminalHeight: number
+  /** How far the open keys reach up over the terminal, which lifts its output like the keyboard. */
+  onOverlapChange?: (overlap: number) => void
 }) {
-  useMobileColorScheme()
+  const inputStyles = useThemedStyles(composerInputStylesSheet)
+  const dockStyles = useThemedStyles(terminalDockStylesSheet)
+  const rail = useSessionTerminalKeyRail(controller)
+  const live = useContext(MobileDictationLiveContext)
+  const keyboardLift = useMobileSessionKeyboardLift(controller.dockBottomInset)
+  // Ride the keyboard's curve instead of jumping to where it will stop.
+  const lift = useSharedValue(keyboardLift)
+  useEffect(() => {
+    lift.value = withTiming(keyboardLift, {
+      duration: Platform.OS === 'ios' ? IOS_KEYBOARD_MOTION_MS : 0,
+      easing: Easing.bezier(...SHEET_CURVE)
+    })
+  }, [keyboardLift, lift])
+  // The page build has no worklet plugin, so the style names what it reads.
+  const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value }] }), [lift])
+  // The field's ✕, which the held mic may be released over.
+  const dictationCancelRef = useRef<HostInstance>(null)
+  // The mic and attach buttons keep the field focused, like the key row: a closing keyboard ends a held mic.
+  const keepsKeyboard = useKeyboardPersistingTaps('always')
+  // The installed app on a phone-class window gets the fixed bar (its sessions run as the page in
+  // its WebView, so Platform.OS is 'web' there); tablets keep the scrolling row.
+  const windowSize = useWindowDimensions()
+  const phoneBar =
+    useTerminalInInstalledApp() &&
+    !getResponsiveLayoutMetrics(windowSize.width, windowSize.height).isTabletLayout
+  const { insets } = controller
+  const phoneDock = phoneBar && !rail.keysInRail
+  const expansion = usePhoneDockExpansion({
+    controller,
+    enabled: phoneDock,
+    terminalHeight,
+    width: windowSize.width - insets.left - insets.right,
+    keyboardLift
+  })
+  const overlap = expansion.height ?? 0
+  useLayoutEffect(() => {
+    onOverlapChange?.(overlap)
+  }, [onOverlapChange, overlap])
   const {
-    insets,
-    bufferedTerminalDraftState,
-    autocompleteEnabled,
-    liveInputCapture,
     dictationMode,
     dictationEnabled,
-    bindCommandField,
-    handleLiveInputChange,
-    handleLiveInputKeyPress,
-    bindLiveInputField,
-    submitLiveInput,
     canSend,
-    canCompose,
-    liveInputEnabled,
-    focusLiveInput,
     dictation,
+    liveDictationText,
     cancelDictation,
     handleDictationToggle,
     handleDictationPressIn,
     handleDictationPressOut,
-    handleSend,
     isAttaching,
-    attachImage,
-    keyboardLift
+    isAttachmentBusy,
+    attachImage
   } = controller
+  if (!sessionCommandDockShown(controller)) {
+    return null
+  }
   return (
-    sessionCommandDockShown(controller) && (
-      <View
-        style={[
-          styles.commandDock,
-          { paddingBottom: insets.bottom, transform: [{ translateY: -keyboardLift }] }
-        ]}
-      >
-        {}
-        {keysInRail ? null : <MobileSessionAccessoryKeys controller={controller} />}
-        {}
-        {liveInputEnabled ? (
-          <View style={[styles.inputBar, styles.liveInputBar]}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.liveInputFocusTarget,
-                pressed && styles.liveInputFocusTargetPressed,
-                !canSend && styles.liveInputFocusTargetDisabled
-              ]}
-              disabled={!canSend}
-              onPress={focusLiveInput}
-              accessibilityRole="button"
-              accessibilityLabel="Show keyboard for live terminal input"
-              accessibilityHint="Typed text is sent directly to the active terminal"
-            >
-              <KeyboardIcon size={16} color={colors.textSecondary} strokeWidth={2} />
-              <MobileTerminalLiveInputStatus
-                dictation={dictation}
-                isAttaching={isAttaching}
-                liveInputText={liveInputCapture}
-              />
-            </Pressable>
-            <MobileTerminalInputActions
-              canSend={canSend}
-              isAttaching={isAttaching}
+    <Animated.View
+      // The open keys sit in the dock but take no room from the terminal above it, so opening them
+      // never resizes the terminal; they cover its bottom rows, which lift into view like the keyboard.
+      style={[
+        dockStyles.dock,
+        { paddingBottom: insets.bottom, marginTop: -overlap },
+        phoneDock && { paddingLeft: insets.left, paddingRight: insets.right },
+        liftStyle
+      ]}
+    >
+      {(!phoneDock || expansion.sheetScope !== null) && (
+        <MobileTerminalMoreKeysSheet
+          key={phoneDock ? expansion.sheetScope : 'row-or-rail'}
+          controller={controller}
+          visible={phoneDock ? expansion.sheetVisible : rail.moreKeysVisible}
+          besideRail={rail.keysInRail}
+          phoneBar={phoneBar}
+          onClose={phoneDock ? expansion.collapse : rail.closeMoreKeys}
+        />
+      )}
+      {rail.keysInRail ? null : (
+        <MobileSessionAccessoryKeys
+          controller={controller}
+          variant={phoneBar ? 'phoneBar' : 'row'}
+          onMoreKeys={phoneBar ? expansion.toggle : rail.openMoreKeys}
+          dockHeight={expansion.height}
+          onCollapseDock={expansion.collapse}
+        />
+      )}
+      <View ref={keepsKeyboard} style={dockStyles.inputBar}>
+        <MobileTerminalLeadingButton
+          canSend={canSend && !isAttachmentBusy}
+          isAttaching={isAttaching}
+          keyboardUp={keyboardLift > 0}
+          dictating={
+            dictation.isStarting ||
+            dictation.isRecording ||
+            dictation.isProcessing ||
+            live?.failureReason != null
+          }
+          buttonStyle={inputStyles.controlButton}
+          disabledButtonStyle={inputStyles.disabled}
+          onAttachImage={() => void attachImage('library')}
+          onAttachFile={() => void attachImage('files')}
+          onDismissKeyboard={controller.dismissSoftwareKeyboard}
+        />
+        <LiveInputField
+          controller={controller}
+          onFocus={expansion.cancelAwait}
+          trailing={
+            <MobileTerminalLiveInputStatus
               dictation={dictation}
+              cancelRef={dictationCancelRef}
               dictationMode={dictationMode}
-              dictationEnabled={dictationEnabled}
-              buttonStyle={styles.dictationButton}
-              activeButtonStyle={styles.dictationButtonActive}
-              disabledButtonStyle={styles.sendButtonDisabled}
-              onAttachImage={() => void attachImage('library')}
-              onAttachFile={() => void attachImage('files')}
-              onDictationToggle={handleDictationToggle}
-              onDictationPressIn={handleDictationPressIn}
-              onDictationPressOut={handleDictationPressOut}
-              onDictationCancel={cancelDictation}
-            />
-            <TextInput
-              ref={bindLiveInputField}
-              style={styles.liveInputCapture}
-              value={liveInputCapture}
-              onChange={handleLiveInputChange}
-              onKeyPress={handleLiveInputKeyPress}
-              onSubmitEditing={submitLiveInput}
-              placeholder=""
-              showSoftInputOnFocus
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              smartInsertDelete={false}
-              // Why: iOS textContentType overrides autoComplete and can narrow the keyboard; keep IME switching available.
-              autoComplete="off"
-              keyboardType={getTerminalLiveInputKeyboardType(hostOs())}
-              returnKeyType="default"
-              blurOnSubmit={false}
-              editable={canSend}
-              importantForAutofill="no"
-            />
-          </View>
-        ) : (
-          <View style={styles.inputBar}>
-            <TextInput
-              ref={bindCommandField}
-              // Why: Android caches IME inputType at mount, so toggling autocomplete must remount there; iOS updates in place.
-              key={
-                hostOs() === 'android'
-                  ? autocompleteEnabled
-                    ? 'cmd-input-ac-on'
-                    : 'cmd-input-ac-off'
-                  : 'cmd-input'
-              }
-              style={styles.textInput}
-              value={bufferedTerminalDraftState.input}
-              // Why: iOS kills active dictation/IME if JS writes a value differing from native text; store raw, normalize at send.
-              onChangeText={bufferedTerminalDraftState.setInput}
-              placeholder="Type a command…"
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              autoCorrect={autocompleteEnabled}
-              spellCheck={autocompleteEnabled}
-              smartInsertDelete={false}
-              // Why: not autofill content, but keyboard must stay default so non-Latin IMEs remain selectable.
-              autoComplete="off"
-              keyboardType={getTerminalCommandKeyboardType(hostOs(), autocompleteEnabled)}
-              returnKeyType="send"
-              blurOnSubmit={false}
-              // Why: composing is local — an outage must not lock the field or discard typed text (#6713).
-              editable={canCompose}
-              onSubmitEditing={() => void handleSend()}
-            />
-            <MobileTerminalInputActions
-              canSend={canSend}
+              heard={liveDictationText}
               isAttaching={isAttaching}
-              dictation={dictation}
-              dictationMode={dictationMode}
-              dictationEnabled={dictationEnabled}
-              buttonStyle={styles.dictationButton}
-              activeButtonStyle={styles.dictationButtonActive}
-              disabledButtonStyle={styles.sendButtonDisabled}
-              onAttachImage={() => void attachImage('library')}
-              onAttachFile={() => void attachImage('files')}
-              onDictationToggle={handleDictationToggle}
-              onDictationPressIn={handleDictationPressIn}
-              onDictationPressOut={handleDictationPressOut}
-              onDictationCancel={cancelDictation}
             />
-            <Pressable
-              style={[styles.sendButton, !canSend && styles.sendButtonDisabled]}
-              disabled={!canSend}
-              onPress={() => void handleSend()}
-              accessibilityLabel="Send command"
-            >
-              <ArrowUp size={18} color={colors.textSecondary} strokeWidth={2.5} />
-            </Pressable>
-          </View>
-        )}
+          }
+        />
+        <MobileTerminalInputActions
+          canSend={canSend}
+          dictation={dictation}
+          dictationMode={dictationMode}
+          dictationEnabled={dictationEnabled}
+          buttonStyle={inputStyles.controlButton}
+          dictationCancelRef={dictationCancelRef}
+          disabledButtonStyle={inputStyles.disabled}
+          onDictationToggle={handleDictationToggle}
+          onDictationPressIn={handleDictationPressIn}
+          onDictationPressOut={handleDictationPressOut}
+          onDictationCancel={cancelDictation}
+        />
       </View>
-    )
+    </Animated.View>
+  )
+}
+
+// Only this field reads the typed text, so a keystroke re-renders it and not the dock or session.
+function LiveInputField({
+  controller,
+  onFocus,
+  trailing
+}: {
+  controller: MobileSessionController
+  onFocus: () => void
+  trailing: ReactNode
+}) {
+  const inputStyles = useThemedStyles(composerInputStylesSheet)
+  const t = useMobileTranslation()
+  const {
+    liveInputCapture,
+    handleLiveInputChange,
+    handleLiveInputKeyPress,
+    bindLiveInputField,
+    liveInputRef,
+    submitLiveInput,
+    canSend,
+    dockKeys
+  } = controller
+  const text = useLiveInputCaptureText(liveInputCapture)
+  return (
+    <TextField
+      inputRef={bindLiveInputField}
+      // The chat field's face for the placeholder and the line too: switching faces on the first
+      // character would land mid-composition for an IME.
+      style={inputStyles.pillField}
+      trailing={trailing}
+      value={text}
+      onFocus={onFocus}
+      onChange={(event) => {
+        // A held Shift, Ctrl or Alt on the key row or the Duo rail turns the next typed letter into a combo.
+        if (!dockKeys.interceptTypedCharacter(text, event.nativeEvent.text, liveInputRef)) {
+          handleLiveInputChange(event)
+        }
+      }}
+      onKeyPress={handleLiveInputKeyPress}
+      onSubmitEditing={submitLiveInput}
+      placeholder={t('session.commandDock.typeIntoTerminal', 'Type into terminal')}
+      accessibilityLabel={t('session.commandDock.liveInputLabel', 'Live terminal input')}
+      accessibilityHint={t(
+        'session.commandDock.liveInputHint',
+        'Typed text is sent directly to the active terminal'
+      )}
+      showSoftInputOnFocus
+      autoCapitalize="none"
+      autoCorrect={false}
+      spellCheck={false}
+      smartInsertDelete={false}
+      // Why: iOS textContentType overrides autoComplete and can narrow the keyboard; keep IME switching available.
+      autoComplete="off"
+      // Why: ASCII-only keyboard types hide non-Latin IMEs.
+      keyboardType="default"
+      returnKeyType="default"
+      blurOnSubmit={false}
+      editable={canSend}
+      importantForAutofill="no"
+    />
   )
 }

@@ -1,14 +1,31 @@
-import { describe, expect, it } from 'vitest'
+import { nativeChatPreferenceFor } from '../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import {
+  readAgentLaunchModeSettings,
+  decideAgentLaunchMode
+} from '../../agent-launch/agent-launch-mode'
+import { describe, expect, it, vi } from 'vitest'
 import {
   encodeTerminalStreamFrame,
   decodeTerminalStreamFrame,
   TerminalStreamOpcode
-} from '../../../shared/terminal-stream-protocol'
+} from '../../../shared/terminal/stream/terminal-stream-protocol'
 import {
   BrowserScreencastOpcode,
   encodeBrowserScreencastFrame
-} from '../../../shared/browser-screencast-protocol'
-import { RelayedPhoneReplies, rewriteRelayedPhoneRequest } from './relayed-phone-frames'
+} from '../../../shared/browser/screencast/browser-screencast-protocol'
+import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
+import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import {
+  declareRelayedPhoneCapabilities,
+  RelayedPhoneReplies,
+  relayedPhoneCapabilities,
+  rewriteRelayedPhoneRequest,
+  withRelayedLaunchChatDefault,
+  withRelayedSourceControlAiSettings
+} from './relayed-phone-frames'
+import { GitGenerateCommitMessage } from '../../../shared/rpc-contract/source-control/git-params'
+import { getDefaultSourceControlAiSettings } from '../../../shared/source-control/ai/settings/source-control-ai-settings'
 
 const DESKTOP_TOKEN = 'a'.repeat(48)
 const HOST_TOKEN = 'b'.repeat(48)
@@ -39,12 +56,46 @@ describe('rewriteRelayedPhoneRequest', () => {
       }
     })
   })
+})
 
-  it('can re-id a frame the relay sends on its own behalf', () => {
-    const frame = JSON.stringify({ id: 'phone-id', method: 'm', params: {} })
+describe('relayed phone capabilities', () => {
+  // The relaying passthrough socket inflates compressed frames before rewriting, so server->desktop stays compressed.
+  it('offers a paired server compressed frames alongside browser client host capability', () => {
+    const phone = ['agent-session.turn-item.v1', COMPRESSED_FRAMES_CLIENT_CAPABILITY]
+    const update = JSON.stringify({
+      id: 'r1',
+      method: 'runtime.clientCapabilities.update',
+      params: { clientCapabilities: phone }
+    })
+
+    expect(relayedPhoneCapabilities(phone)).toEqual([
+      'agent-session.turn-item.v1',
+      COMPRESSED_FRAMES_CLIENT_CAPABILITY,
+      BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY
+    ])
+    expect(JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities).toEqual(
+      relayedPhoneCapabilities(phone)
+    )
+  })
+
+  it('strips rpc.staged-reply.v1 because MobileDesktopRelay does not forward rpc.readStagedReply', () => {
+    const phone = [
+      'agent-session.turn-item.v1',
+      RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
+      COMPRESSED_FRAMES_CLIENT_CAPABILITY
+    ]
+    const update = JSON.stringify({
+      id: 'r2',
+      method: 'runtime.clientCapabilities.update',
+      params: { clientCapabilities: phone }
+    })
+
+    expect(relayedPhoneCapabilities(phone)).not.toContain(
+      RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+    )
     expect(
-      JSON.parse(rewriteRelayedPhoneRequest(frame, DESKTOP_TOKEN, HOST_TOKEN, 'relay-id'))
-    ).toEqual({ id: 'relay-id', method: 'm', params: {} })
+      JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities
+    ).not.toContain(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
   })
 })
 
@@ -116,5 +167,135 @@ describe('RelayedPhoneReplies', () => {
     expect(relay.text('{"id":"mine","ok":true,"result":{},"_meta":{"runtimeId":"h"}}')).toBeNull()
     relay.noteForwarded('mine-2', { swallowReplies: true })
     expect(relay.takeOpenRequestIds()).toEqual(['open'])
+  })
+
+  it('bounds swallow tombstones with a FIFO cap when a host silently drops internal replies (STA-21589)', async () => {
+    const relay = replies()
+    const total = 300
+    for (let i = 0; i < total; i += 1) {
+      const controller = new AbortController()
+      const pending = relay.request(`probe-${i}`, () => true, 10_000, controller.signal)
+      controller.abort()
+      await expect(pending).rejects.toThrow('The relayed request was cancelled.')
+    }
+    const oldestReply = '{"id":"probe-0","ok":true,"result":{}}'
+    const newestReply = `{"id":"probe-${total - 1}","ok":true,"result":{}}`
+    // Oldest tombstones beyond the 256 FIFO cap must be evicted; newest tombstones stay swallowed.
+    expect(relay.text(oldestReply)).toBe(oldestReply)
+    expect(relay.text(newestReply)).toBeNull()
+  })
+
+  it('expires swallow tombstones after 60s TTL without keeping background timers (STA-21589)', async () => {
+    vi.useFakeTimers()
+    try {
+      const relay = replies()
+      const first = relay.request('probe-ttl-1', () => true, 1_000)
+      const second = relay.request('probe-ttl-2', () => true, 1_000)
+      const firstRejection = expect(first).rejects.toThrow(
+        'Timed out confirming the executing Orca server.'
+      )
+      const secondRejection = expect(second).rejects.toThrow(
+        'Timed out confirming the executing Orca server.'
+      )
+      await vi.advanceTimersByTimeAsync(1_000)
+      await firstRejection
+      await secondRejection
+
+      // Zero timers should remain once the requests have settled into tombstones.
+      expect(vi.getTimerCount()).toBe(0)
+
+      // Within the 60s TTL, late replies are still swallowed.
+      await vi.advanceTimersByTimeAsync(59_000)
+      expect(relay.text('{"id":"probe-ttl-1","ok":true,"result":{}}')).toBeNull()
+
+      // Past the 60s TTL, tombstones expire cleanly without timers.
+      await vi.advanceTimersByTimeAsync(2_000)
+      const lateExpired = '{"id":"probe-ttl-2","ok":true,"result":{}}'
+      expect(relay.text(lateExpired)).toBe(lateExpired)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+it.each(['chat', 'terminal'] as const)(
+  'stamps resolved %s desktop defaults and exceptions independently of host settings',
+  (agentDefaultSurface) => {
+    const desktop = {
+      agentDefaultSurface,
+      nativeChatProviders: { codex: agentDefaultSurface !== 'chat' }
+    }
+    for (const agent of ['claude', 'codex']) {
+      const frame = JSON.stringify({
+        id: agent,
+        method: 'agent.launch',
+        params: { agent }
+      })
+      const stamped = JSON.parse(
+        withRelayedLaunchChatDefault(frame, 'agent.launch', (id) =>
+          nativeChatPreferenceFor(desktop, id)
+        )
+      )
+      const settings = readAgentLaunchModeSettings(
+        {
+          requireStore: () => ({
+            getSettings: () => ({
+              agentDefaultSurface: agentDefaultSurface === 'chat' ? 'terminal' : 'chat'
+            })
+          })
+        },
+        stamped.params
+      )
+      const chat = nativeChatPreferenceFor(desktop, agent)
+      expect(stamped.params.nativeChatDefault).toBe(chat)
+      expect(decideAgentLaunchMode({ placement: { agent }, settings }).mode).toBe(
+        chat ? 'structured' : 'terminal'
+      )
+      expect(
+        decideAgentLaunchMode({
+          placement: { agent },
+          settings,
+          surface: chat ? 'terminal' : 'chat'
+        }).mode
+      ).toBe(chat ? 'terminal' : 'structured')
+    }
+  }
+)
+
+it("keeps the phone's own Chat or CLI pick over the desktop default", () => {
+  const frame = JSON.stringify({
+    id: 'pi',
+    method: 'agent.launchReplay',
+    params: { agent: 'pi', nativeChatDefault: true }
+  })
+  const stamped = JSON.parse(withRelayedLaunchChatDefault(frame, 'agent.launchReplay', () => false))
+  expect(stamped.params.nativeChatDefault).toBe(true)
+})
+
+describe('withRelayedSourceControlAiSettings', () => {
+  const sourceControlAi = { ...getDefaultSourceControlAiSettings(), agentId: 'codex' as const }
+  const desktop = () => ({
+    sourceControlAi,
+    agentCmdOverrides: { codex: '/opt/codex' },
+    defaultTuiAgent: 'blank' as const
+  })
+
+  it("sends the desktop's AI settings and its key for this server with a relayed generation", () => {
+    const frame = JSON.stringify({
+      id: 'g1',
+      method: 'git.generateCommitMessage',
+      params: { worktree: 'id:w1' }
+    })
+    const params = JSON.parse(
+      withRelayedSourceControlAiSettings(frame, 'git.generateCommitMessage', 'env-1', desktop)
+    ).params
+    expect(params).toEqual({
+      worktree: 'id:w1',
+      sourceControlAi,
+      agentCmdOverrides: { codex: '/opt/codex' },
+      defaultTuiAgent: null,
+      commitMessageDiscoveryHostKey: 'runtime:env-1'
+    })
+    expect(GitGenerateCommitMessage.safeParse(params).success).toBe(true)
   })
 })

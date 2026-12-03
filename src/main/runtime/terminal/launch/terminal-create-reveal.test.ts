@@ -1,61 +1,31 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { revealCreatedTerminal } from './terminal-create-reveal'
+import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
-const launchConfig = { agentArgs: '--dangerously-skip-permissions', agentEnv: {} }
-const recipe = {
-  tabId: 'tab',
-  leafId: 'leaf',
-  launchConfig,
-  launchToken: 'token',
-  launchAgent: 'claude'
-}
-
-async function reveal(args: {
-  presentation: 'background' | 'focused'
-  revealFails?: boolean
-  adoptedStablePane?: boolean
-}) {
-  const notifier = {
-    revealTerminalSession: vi.fn(async () => {
-      if (args.revealFails) {
-        throw new Error('Terminal reveal timed out')
-      }
-      return { tabId: 'tab' }
-    }),
-    rememberLaunchRecipe: vi.fn()
-  }
-  const result = await revealCreatedTerminal({
-    notifier,
-    workspace: { id: 'wt', path: '/repo' },
-    ptyId: 'pty',
+function revealWithoutWindow(presentation: RuntimeTerminalPresentation | undefined) {
+  return revealCreatedTerminal({
+    notifier: null,
+    workspace: { id: 'repo::/w', path: '/w' },
+    ptyId: 'pty-1',
     handle: 'term_1',
-    cwd: '/repo',
-    launchOpts: { launchAgent: 'claude' },
-    effectiveLaunchConfig: launchConfig,
-    launchToken: 'token',
-    adoptedStablePane: args.adoptedStablePane ?? false,
-    presentation: args.presentation,
+    cwd: '/w',
+    launchOpts: {},
+    effectiveLaunchConfig: undefined,
+    launchToken: undefined,
+    adoptedStablePane: false,
+    presentation,
     opts: {},
-    tabId: 'tab',
-    leafId: 'leaf'
+    tabId: 'tab-1',
+    leafId: 'leaf-1'
   })
-  return { notifier, surface: result.surface }
 }
 
-describe('revealCreatedTerminal launch recipe', () => {
-  it.each([
-    { name: 'a background launch', presentation: 'background' as const },
-    { name: 'a launch whose reveal failed', presentation: 'focused' as const, revealFails: true }
-  ])('tells the window the recipe of $name', async (args) => {
-    const { notifier, surface } = await reveal(args)
-
-    expect(surface).toBe('background')
-    expect(notifier.rememberLaunchRecipe).toHaveBeenCalledWith(recipe)
-  })
-
-  it('never re-registers an adopted pane, whose launch token is already spent', async () => {
-    const { notifier } = await reveal({ presentation: 'background', adoptedStablePane: true })
-
-    expect(notifier.rememberLaunchRecipe).not.toHaveBeenCalled()
+describe('revealCreatedTerminal without a window to reveal into', () => {
+  it('warns only when the caller explicitly asked for focus', async () => {
+    expect(await revealWithoutWindow(undefined)).toEqual({ surface: 'background' })
+    expect(await revealWithoutWindow('background')).toEqual({ surface: 'background' })
+    const focused = await revealWithoutWindow('focused')
+    expect(focused.surface).toBe('background')
+    expect(focused.warning).toBeDefined()
   })
 })

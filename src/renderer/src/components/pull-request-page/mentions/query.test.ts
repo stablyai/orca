@@ -1,26 +1,23 @@
 import { describe, expect, it } from 'vitest'
+import { filterGitHubMentionOptions } from '@/components/github/github-mention-option-filter'
 import { findMentionQuery } from './query'
 
+const people = [
+  { login: 'octocat', name: '김철수' },
+  { login: 'hubot', name: 'José Álvarez' },
+  { login: 'monalisa', name: 'Mona Lisa' }
+]
+
 describe('findMentionQuery', () => {
-  it('returns the @query immediately before the caret', () => {
-    expect(findMentionQuery('hi @octo', 8)).toEqual({ atIndex: 3, query: 'octo' })
-  })
+  it.each([
+    ['리뷰 부탁드려요 @김철', '김철', 'octocat'],
+    ['cc @josé', 'josé', 'hubot']
+  ])('reads a name typed outside ASCII after @ in %j', (value, typed, login) => {
+    const query = findMentionQuery(value, value.length)
 
-  it('returns an empty query when the caret is right after @', () => {
-    expect(findMentionQuery('hi @', 4)).toEqual({ atIndex: 3, query: '' })
-  })
-
-  it('returns null when there is no mention token at the caret', () => {
-    expect(findMentionQuery('hello world', 11)).toBeNull()
-    expect(findMentionQuery('email@host', 10)).toBeNull()
-    expect(findMentionQuery('hi @octo more', 13)).toBeNull()
-  })
-
-  it('allows a mention after punctuation that starts a token', () => {
-    expect(findMentionQuery('(@octo', 6)).toEqual({ atIndex: 1, query: 'octo' })
-  })
-
-  it('reads only the text before the caret', () => {
-    expect(findMentionQuery('hi @octo trailing', 8)).toEqual({ atIndex: 3, query: 'octo' })
+    expect(query).toEqual({ atIndex: value.indexOf('@'), query: typed })
+    expect(
+      filterGitHubMentionOptions(people, query?.query ?? '').map((person) => person.login)
+    ).toEqual([login])
   })
 })

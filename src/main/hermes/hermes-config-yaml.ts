@@ -6,14 +6,17 @@ import { updateHermesPluginDocument } from './hermes-config-document'
 
 export type HermesConfig = Record<string, unknown>
 
-export type ConfigParseResult = { ok: true; config: HermesConfig } | { ok: false; detail: string }
+export type ConfigParseResult =
+  | { ok: true; config: HermesConfig }
+  | { ok: false; detail: string; failureKind?: 'parse' }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function asStringArray(value: unknown): string[] | null {
-  if (value === undefined) {
+  // Hermes reads a key with no value (YAML null) as unset, the same as a missing key.
+  if (value === undefined || value === null) {
     return []
   }
   if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
@@ -38,6 +41,7 @@ export function parseHermesConfig(content: string | null): ConfigParseResult {
   } catch (error) {
     return {
       ok: false,
+      failureKind: 'parse',
       detail: error instanceof Error ? error.message : String(error)
     }
   }
@@ -69,7 +73,7 @@ export function disablePlugin(config: HermesConfig): HermesConfig {
   }
   const plugins = { ...next.plugins }
   const enabled = asStringArray(plugins.enabled)
-  if (enabled !== null && plugins.enabled !== undefined) {
+  if (enabled !== null && Array.isArray(plugins.enabled)) {
     plugins.enabled = enabled.filter((name) => name !== HERMES_PLUGIN_NAME)
   }
   next.plugins = plugins
@@ -80,7 +84,7 @@ function updatePassthrough(
   config: HermesConfig,
   update: (names: string[]) => string[]
 ): HermesConfig {
-  const terminal = config.terminal === undefined ? {} : config.terminal
+  const terminal = config.terminal ?? {}
   // Hermes ignores a malformed section; leave it for the user rather than fail the plugin install.
   const names = isRecord(terminal) ? asStringArray(terminal.client_env_passthrough) : null
   if (names === null) {
@@ -165,14 +169,21 @@ export function getConfigEnablement(config: HermesConfig): {
   }
 }
 
-/** A named profile's passthrough, refreshed only while the user keeps orca-status enabled there; null skips the profile. */
-export function refreshProfileOrcaStatusContent(content: string | null): {
-  content: string | null
-} {
+/** A named profile's passthrough, refreshed only while the user keeps orca-status enabled there; the
+ *  profile Hermes runs (`active`) also gets it enabled unless the user disabled it. Null skips the profile. */
+export function refreshProfileOrcaStatusContent(
+  content: string | null,
+  active: boolean
+): { content: string | null } {
   const parsed = parseHermesConfig(content)
   if (!parsed.ok) {
     return { content: null }
   }
   const { enabled, disabled } = getConfigEnablement(parsed.config)
-  return enabled && !disabled ? updateConfigContent(content, addOrcaPassthrough) : { content: null }
+  if (disabled || (!enabled && !active)) {
+    return { content: null }
+  }
+  return active
+    ? installOrcaStatusContent(content)
+    : updateConfigContent(content, addOrcaPassthrough)
 }

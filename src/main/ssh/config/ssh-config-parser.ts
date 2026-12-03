@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import type { SshTarget } from '../../../shared/ssh-types'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { expandSshConfigIncludes } from './ssh-config-include-expander'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
+import { splitOpenSshArguments } from './ssh-config-arguments'
 
 export type SshConfigHost = {
   host: string
@@ -193,65 +194,24 @@ function splitHostPatterns(input: string): string[] {
   return splitOpenSshArguments(input)
 }
 
-function splitOpenSshArguments(input: string): string[] {
-  const args: string[] = []
-  let current = ''
-  let inQuotes = false
-  let escaped = false
-
-  for (const char of input) {
-    if (escaped) {
-      current += char
-      escaped = false
-      continue
-    }
-
-    if (inQuotes && char === '\\') {
-      escaped = true
-      continue
-    }
-
-    if (char === '"') {
-      inQuotes = !inQuotes
-      continue
-    }
-
-    // Inline comments must not become imported aliases.
-    if (!inQuotes && char === '#') {
-      break
-    }
-
-    if (!inQuotes && /\s/.test(char)) {
-      if (current) {
-        args.push(current)
-        current = ''
-      }
-      continue
-    }
-
-    current += char
-  }
-
-  if (current) {
-    args.push(current)
-  }
-
-  return args
-}
-
 /** Read and parse the user's ~/.ssh/config file. Returns empty array if not found. */
 export function loadUserSshConfig(): SshConfigHost[] {
+  return loadUserSshConfigWithText().hosts
+}
+
+/** The parsed hosts plus the Include-expanded text, which fingerprints the config for `ssh -G` caching. */
+export function loadUserSshConfigWithText(): { hosts: SshConfigHost[]; text: string } {
   const configPath = join(homedir(), '.ssh', 'config')
   if (!existsSync(configPath)) {
-    return []
+    return { hosts: [], text: '' }
   }
 
   try {
-    const content = expandSshConfigIncludes(configPath)
-    return parseSshConfig(content)
+    const text = expandSshConfigIncludes(configPath)
+    return { hosts: parseSshConfig(text), text }
   } catch {
     console.warn(`[ssh] Failed to read SSH config at ${configPath}`)
-    return []
+    return { hosts: [], text: '' }
   }
 }
 
@@ -283,10 +243,16 @@ export function sshConfigHostsToTargets(
       identityAgent: entry.identityAgent,
       identitiesOnly: entry.identitiesOnly,
       gssapiAuthentication: entry.gssapiAuthentication,
-      proxyCommand: entry.proxyCommand,
-      jumpHost: entry.proxyJump
+      proxyCommand: activeSshConfigProxy(entry.proxyCommand),
+      jumpHost: activeSshConfigProxy(entry.proxyJump)
     })
   }
 
   return targets
+}
+
+// OpenSSH treats `none` (any case) as no proxy. Filtered at conversion, not parse, so a stored `none` still
+// blocks later values (first value wins).
+export function activeSshConfigProxy(value: string | undefined): string | undefined {
+  return value && /^none$/i.test(value) ? undefined : value
 }

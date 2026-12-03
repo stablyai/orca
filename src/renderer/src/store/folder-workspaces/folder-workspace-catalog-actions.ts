@@ -1,23 +1,31 @@
+import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { retireWorkspaceActivityStamps } from '../slices/worktrees/session/workspace-activity-stamps'
+import { continueFolderLaunchDrafts } from '@/components/native-chat/drafts/native-chat-launch-draft-continuity'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
-import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
-import { runtimeTargetForOwnerEnvironment } from '../../runtime/runtime-client-target'
-import type { FetchedFolderWorkspaceCatalog } from './folder-workspace-catalog'
-import type { HostCatalogFence } from '../host-catalog-fencing'
-import type { RepoSlice } from '../repos/repo-state'
-import { arrayElementsUnchanged } from '../catalog-identity'
 import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
+
+import type { RepoSlice } from '../repos/repo-state'
+import { arrayElementsUnchanged } from '../../lib/catalog-reconciliation/catalog-identity'
+import {
+  type HostCatalogFence,
   claimHostCatalogFence,
   isHostCatalogFenceCurrent,
-  loadRuntimeHostCatalogs
-} from '../host-catalog-fencing'
+  loadRuntimeHostCatalogs,
+  withHostCatalogIdentity
+} from '../host-catalog/host-catalog-fence'
 import {
+  type FetchedFolderWorkspaceCatalog,
   clearRestoredFolderWorkspaceSessionOwners,
   fetchFolderWorkspaceCatalogForTarget,
   getFolderWorkspaceCatalogReplacementIdentities,
   mergeFetchedFolderWorkspaceCatalog
 } from './folder-workspace-catalog'
-import { reuseEqualRecordMap } from '../slices/repo-identity-reconcile'
+import { reuseEqualRecordMap } from '../../lib/catalog-reconciliation/catalog-record-reconciliation'
 import { getFolderWorkspaceUpdateCoordinator } from './folder-workspace-mutations'
 
 export function createFolderWorkspaceCatalogActions(
@@ -38,6 +46,7 @@ export function createFolderWorkspaceCatalogActions(
         return current
       }
       applied = true
+      continueFolderLaunchDrafts(catalog)
       getFolderWorkspaceUpdateCoordinator(get).recordCatalogReplacement(
         getFolderWorkspaceCatalogReplacementIdentities(
           catalog,
@@ -45,18 +54,33 @@ export function createFolderWorkspaceCatalogActions(
           current.projectGroups
         )
       )
-      const { folderWorkspaces } = mergeFetchedFolderWorkspaceCatalog(
+      const { folderWorkspaces, removedFolderWorkspaces } = mergeFetchedFolderWorkspaceCatalog(
         catalog,
         current.folderWorkspaces,
         current.projectGroups
       )
-      if (arrayElementsUnchanged(folderWorkspaces, current.folderWorkspaces)) {
-        return current
-      }
-      return {
-        folderWorkspaces,
-        folderWorkspacePathStatuses: {}
-      }
+      const folderWorkspaceCatalogByHost = withHostCatalogIdentity(
+        current.folderWorkspaceCatalogByHost,
+        catalog.hostId,
+        fence
+      )
+      const catalogPatch =
+        folderWorkspaceCatalogByHost === current.folderWorkspaceCatalogByHost
+          ? null
+          : { folderWorkspaceCatalogByHost }
+      const workspacePatch = arrayElementsUnchanged(folderWorkspaces, current.folderWorkspaces)
+        ? null
+        : {
+            folderWorkspaces,
+            folderWorkspacePathStatuses: {},
+            ...retireWorkspaceActivityStamps(
+              current,
+              removedFolderWorkspaces.map((folder) => ({
+                identity: getFolderWorkspaceHostIdentity(folder)
+              }))
+            )
+          }
+      return catalogPatch || workspacePatch ? { ...catalogPatch, ...workspacePatch } : current
     })
     return applied
   }
