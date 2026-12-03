@@ -9,8 +9,7 @@ function readOrThrow<T>(value: T | null): T {
   return value
 }
 
-it('creates a label named twice in one request once and applies it', async () => {
-  const labels = [{ id: 'Label_existing', name: 'Existing', type: 'user' }]
+function fakeGmail(labels: { id: string; name: string; type: string }[]) {
   const writes: { url: string; json?: unknown }[] = []
   const api: GoogleApi = {
     email: 'reader@example.com',
@@ -33,6 +32,11 @@ it('creates a label named twice in one request once and applies it', async () =>
     },
     bytes: async () => new Uint8Array()
   }
+  return { api, writes }
+}
+
+it('creates a label named twice in one request once and applies it', async () => {
+  const { api, writes } = fakeGmail([{ id: 'Label_existing', name: 'Existing', type: 'user' }])
 
   const result = await modifyGmail(api, {
     refs: ['gmail:msg:1234567890abcdef'],
@@ -44,5 +48,22 @@ it('creates a label named twice in one request once and applies it', async () =>
   expect(writes.filter((write) => write.url.endsWith('/labels'))).toHaveLength(1)
   expect(writes.at(-1)?.json).toMatchObject({
     addLabelIds: ['Label_1', 'Label_1', 'Label_existing']
+  })
+})
+
+it('resolves custom labels named after Object properties', async () => {
+  const { api, writes } = fakeGmail([
+    { id: 'Label_constructor', name: 'constructor', type: 'user' }
+  ])
+
+  const result = await modifyGmail(api, {
+    refs: ['gmail:msg:1234567890abcdef'],
+    add: ['constructor', '__proto__', 'Inbox'],
+    remove: []
+  })
+
+  expect(result.created).toEqual(['__proto__'])
+  expect(writes.at(-1)?.json).toMatchObject({
+    addLabelIds: ['Label_constructor', 'Label_1', 'INBOX']
   })
 })
