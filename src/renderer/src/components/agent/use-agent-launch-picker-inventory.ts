@@ -275,18 +275,18 @@ export function useAgentLaunchPickerInventorySource(
                   },
                   controller.signal
                 ).catch(() => null)
-                return defaults
-                  ? build(defaults.settings).map((entry) => ({
+                // A background picker can choose a model while the host defaults are unknown.
+                return !defaults && !background
+                  ? undefined
+                  : build(defaults?.settings ?? {}).map((entry) => ({
                       ...entry,
                       defaultsPending: false,
-                      // Without a workspace there are no workspace chat seeds to wait for.
                       structuredDefaultsPending:
                         entry.surfaces.includes('chat') &&
                         !background &&
-                        !defaults.structuredKnown &&
+                        !defaults?.structuredKnown &&
                         selector !== undefined
                     }))
-                  : undefined
               },
         ...reads,
         subscribeInvalidation: observesHostCatalog ? reads.subscribeInvalidation : undefined,
