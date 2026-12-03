@@ -1,65 +1,34 @@
 // Pools shared ACP servers by deterministic launch key so concurrent chats and workers multiplex
 // onto one server process per account/launch config instead of running crash-recovery on each other.
-import { join } from 'node:path'
-import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
-import type { ClientCapabilities, Implementation } from '../generated/acp-protocol.generated'
-import type { AcpLaunchGate } from '../launch/acp-launch-gate'
-import { acpRunFolder } from '../launch/acp-private-temp'
-import {
-  createAcpAgentConnection,
-  type AcpAgentConnectionOptions
-} from '../process/acp-agent-connection'
+import { createAcpAgentConnection } from '../process/acp-agent-connection'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
-import { acpSharedServerSpec } from './acp-shared-server-key'
+import * as serverKey from './acp-shared-server-key'
 import { AcpSharedServer } from './acp-shared-server'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
-import {
-  awaitWithAbort,
-  closeAdapterWithSharedServers,
-  resolveSharedServerTempRoot
-} from './acp-shared-server-process'
+import { awaitWithAbort, closeAdapterWithSharedServers } from './acp-shared-server-process'
 import { AcpSharedServerRetirementGuard } from './acp-shared-server-retirement-guard'
-import type { SpawnAcpSharedServerProcess } from './acp-shared-server-types'
+import type * as serverTypes from './acp-shared-server-types'
 
+export type AcpSharedServerOpenInput = serverTypes.AcpSharedServerOpenInput
 export { closeAdapterWithSharedServers }
 
 const DEFAULT_IDLE_STOP_MS = 60_000
 
-export type AcpSharedServerOpenInput = {
-  launch: ProviderProcessLaunch
-  prefixArgs?: readonly string[]
-  stripArgs?: readonly string[]
-  options: AcpAgentConnectionOptions
-  version?: string
-  accountKey?: string
-  authSignature?: string
-  sharedToolProvider?: string
-  privateTempDirectory?: boolean
-  agent: string
-  dataDirectory: string
-  launchGate?: AcpLaunchGate
-  clientInfo?: Implementation
-  clientCapabilities?: ClientCapabilities
-  signal?: AbortSignal
-  closedBeforeSpawn?: () => void
-  resolveCwd?: (input: {
-    cwd: string
-    env: Readonly<Record<string, string | undefined>>
-  }) => Promise<string> | string
-  logger?: StructuredAgentSessionLogger
-  onServerSpawned?: (server: AcpSharedServer) => void
+type PendingStart = {
+  promise: Promise<AcpSharedServer | null>
+  spec: serverKey.AcpSharedServerSpec
+  state: { waiters: number; retired: boolean }
 }
 
 export class AcpSharedServerPool {
   private readonly servers = new Map<string, AcpSharedServer>()
-  private readonly starting = new Map<
-    string,
-    { promise: Promise<AcpSharedServer>; state: { waiters: number } }
-  >()
+  private readonly starting = new Map<string, PendingStart>()
   private readonly idleTimers = new Map<AcpSharedServer, ReturnType<typeof setTimeout>>()
   private readonly guard = new AcpSharedServerRetirementGuard()
+  private readonly retireUnsubscribers = new Set<() => void>()
+  private readonly retiredStarts = new Set<Promise<unknown>>()
+  private readonly retireGen = { all: 0, direct: 0 }
   private closed = false
 
   constructor(
@@ -67,26 +36,24 @@ export class AcpSharedServerPool {
       idleStopMs?: number
       handshakeTimeoutMs?: number
       sessionCloseTimeoutMs?: number
-      spawnProcess?: SpawnAcpSharedServerProcess
+      spawnProcess?: serverTypes.SpawnAcpSharedServerProcess
     } = {}
   ) {}
 
   async open(input: AcpSharedServerOpenInput): Promise<AcpSharedServerLease> {
+    const readLoginRevision = (): number | undefined =>
+      typeof input.loginRevision === 'function' ? input.loginRevision() : input.loginRevision
     for (;;) {
       this.assertOpen(input.closedBeforeSpawn, input.signal)
+      const { all: startAll, direct: startDirect } = this.retireGen
       const spec = await awaitWithAbort(
-        acpSharedServerSpec({
-          launch: input.launch,
-          prefixArgs: input.prefixArgs,
-          stripArgs: input.stripArgs,
-          version: input.version,
-          accountKey: input.accountKey,
-          authSignature: input.authSignature,
-          sharedToolProvider: input.sharedToolProvider,
-          resolveCwd: input.resolveCwd
-        }),
+        serverKey.resolveSharedServerOpenSpec(input, readLoginRevision()),
         input.signal
       )
+      const retiredDuringOpen = (): boolean =>
+        spec.loginRevision !== undefined
+          ? this.retireGen.all !== startAll || this.retireGen.direct !== startDirect
+          : spec.accountKey !== undefined && this.retireGen.all !== startAll
       this.assertOpen(input.closedBeforeSpawn, input.signal)
       const waited = await this.guard.awaitForKey(
         spec.key,
@@ -95,12 +62,16 @@ export class AcpSharedServerPool {
         input.signal
       )
       this.assertOpen(input.closedBeforeSpawn, input.signal)
-      // Always recompute spec (including binaryGeneration) after waiting on a retired/stopping server.
-      if (waited || this.guard.hasLiveForKey(spec.key)) {
+      // Recompute spec after retirement waits or a matching login invalidation.
+      if (waited || this.guard.hasLiveForKey(spec.key) || retiredDuringOpen()) {
         continue
       }
       const existing = this.servers.get(spec.key)
       if (existing && !existing.closed && !existing.retired) {
+        if (readLoginRevision() !== spec.loginRevision) {
+          existing.drain()
+          continue
+        }
         this.cancelIdleStop(existing)
         return existing.attachLease(input.options)
       }
@@ -109,42 +80,55 @@ export class AcpSharedServerPool {
       if (entry) {
         entry.state.waiters += 1
       } else {
-        const state = { waiters: 1 }
+        const state = { waiters: 1, retired: false }
         const promise = this.startServer(spec, input, state).finally(() => {
           if (this.starting.get(spec.key)?.promise === promise) {
             this.starting.delete(spec.key)
           }
         })
-        entry = { promise, state }
+        entry = { promise, spec, state }
         this.starting.set(spec.key, entry)
       }
-      let server: AcpSharedServer
+      let server: AcpSharedServer | null
       try {
         server = await awaitWithAbort(entry.promise, input.signal)
       } catch (error) {
-        // Arm idle/retirement cleanup if this opener aborted before startServer settled.
         void entry.promise.then(
-          (spawned) => this.onServerFreed(spawned),
+          (s) => s && this.onServerFreed(s),
           () => undefined
         )
         throw error
       } finally {
         entry.state.waiters -= 1
-        // Evict an abandoned start synchronously before cleanupTemp awaits so new callers start fresh.
         if (entry.state.waiters <= 0 && this.starting.get(spec.key) === entry) {
-          this.starting.delete(spec.key)
+          this.evictStart(spec.key, entry)
         }
       }
       try {
         this.assertOpen(input.closedBeforeSpawn, input.signal)
       } catch (error) {
-        this.onServerFreed(server)
+        if (server) {
+          this.onServerFreed(server)
+        }
         throw error
       }
+      if (!server) {
+        continue
+      }
       if (
+        entry.state.retired ||
+        readLoginRevision() !== spec.loginRevision ||
+        retiredDuringOpen()
+      ) {
+        server.drain()
+        this.onServerFreed(server)
+        continue
+      }
+      const stale =
+        this.guard.isDraining(server) ||
         ((server.closed || server.retired) && joinedExistingStart) ||
         this.guard.hasLiveForKey(spec.key)
-      ) {
+      if (stale) {
         this.onServerFreed(server)
         continue
       }
@@ -153,23 +137,63 @@ export class AcpSharedServerPool {
     }
   }
 
-  /** Stops all active, idle, retired, and still-stopping shared servers on adapter shutdown. */
-  async closeAll(): Promise<boolean> {
-    this.closed = true
-    this.guard.wakeAll()
-    await Promise.allSettled([...this.starting.values()].map((entry) => entry.promise))
-    const all = new Set([...this.servers.values(), ...this.guard.allGuarded()])
-    for (const server of all) {
-      this.cancelIdleStop(server)
-      this.servers.delete(server.spec.key)
-    }
-    const results = await Promise.allSettled([...all].map((server) => server.close()))
-    for (const server of all) {
-      if (server.exited) {
-        this.guard.clearExited(server)
+  /** Drains matching pooled and pending starts: idle roots stop immediately, active siblings finish cleanly. */
+  retireMatching(
+    predicate: (spec: serverKey.AcpSharedServerSpec) => boolean,
+    scope: 'direct' | 'all' = 'all'
+  ): void {
+    this.retireGen[scope] += 1
+    for (const server of Array.from(this.servers.values())) {
+      if (predicate(server.spec)) {
+        server.drain()
       }
     }
+    for (const [key, entry] of Array.from(this.starting.entries())) {
+      if (!predicate(entry.spec)) {
+        continue
+      }
+      entry.state.retired = true
+      this.evictStart(key, entry)
+    }
+    this.guard.drainMatching(predicate)
+  }
+
+  /** Subscribes this pool to a login-invalidation source, auto-unsubscribed on `closeAll()`. */
+  watchRetire(subscribe?: (listener: (scope: 'direct' | 'all') => void) => () => void): void {
+    if (!subscribe || this.closed) {
+      return
+    }
+    const matcher = (scope: 'direct' | 'all') => (spec: serverKey.AcpSharedServerSpec) =>
+      scope === 'direct'
+        ? spec.loginRevision !== undefined
+        : spec.accountKey !== undefined || spec.loginRevision !== undefined
+    this.retireUnsubscribers.add(subscribe((scope) => this.retireMatching(matcher(scope), scope)))
+  }
+
+  /** Stops all active, idle, draining, retired, and still-stopping shared servers on adapter shutdown. */
+  async closeAll(): Promise<boolean> {
+    this.closed = true
+    this.retireUnsubscribers.forEach((unsub) => unsub())
+    this.retireUnsubscribers.clear()
+    this.guard.wakeAll()
+    await Promise.allSettled([
+      ...[...this.starting.values()].map((entry) => entry.promise),
+      ...this.retiredStarts
+    ])
+    const all = new Set([...this.servers.values(), ...this.guard.allGuarded()])
+    all.forEach((server) => this.remove(server))
+    const results = await Promise.allSettled([...all].map((server) => server.close()))
+    all.forEach((server) => server.exited && this.guard.clearExited(server))
     return results.every((result) => result.status === 'fulfilled' && result.value === true)
+  }
+
+  private evictStart(key: string, entry: PendingStart): void {
+    if (this.starting.get(key) === entry) {
+      this.starting.delete(key)
+    }
+    const pending = entry.promise.catch(() => null)
+    this.retiredStarts.add(pending)
+    void pending.finally(() => this.retiredStarts.delete(pending))
   }
 
   private assertOpen(closedBeforeSpawn?: () => void, signal?: AbortSignal): void {
@@ -183,60 +207,58 @@ export class AcpSharedServerPool {
   }
 
   private async startServer(
-    spec: Awaited<ReturnType<typeof acpSharedServerSpec>>,
+    spec: serverKey.AcpSharedServerSpec,
     input: AcpSharedServerOpenInput,
-    state: { waiters: number }
-  ): Promise<AcpSharedServer> {
-    let cleanupTemp: (() => Promise<void>) | undefined
-    let serverLaunch = spec.launch
-    if (input.privateTempDirectory && !this.config.spawnProcess) {
-      const root = await resolveSharedServerTempRoot(
-        join(input.dataDirectory, 'acp-temp', input.agent)
-      )
-      const folder = await acpRunFolder(root, input.logger)
-      cleanupTemp = folder.remove
-      serverLaunch = {
-        ...spec.launch,
-        env: { ...spec.launch.env, TMPDIR: folder.path, TEMP: folder.path, TMP: folder.path }
-      }
-    }
+    state: { waiters: number; retired: boolean }
+  ): Promise<AcpSharedServer | null> {
+    const { dataDirectory, agent, logger } = input
+    const temp =
+      input.privateTempDirectory && !this.config.spawnProcess
+        ? await serverKey.withSharedServerTempDirectory(spec.launch, dataDirectory, agent, logger)
+        : undefined
     try {
-      // Never couple a shared start to caller #1's AbortSignal; only abort if the pool closed or every waiter left.
       if (this.closed) {
         throw new AcpConnectionClosedError('ACP shared server pool is closed')
       }
       if (state.waiters <= 0) {
         throw new AcpConnectionClosedError('ACP shared server open aborted')
       }
+      if (state.retired) {
+        await temp?.cleanupTemp().catch(() => undefined)
+        return null
+      }
       const server = new AcpSharedServer(
-        { key: spec.key, launch: serverLaunch },
-        {
-          clientInfo: input.clientInfo,
-          clientCapabilities: input.clientCapabilities,
+        { ...spec, launch: temp?.launch ?? spec.launch },
+        serverKey.buildPooledSharedServerConfig(this.config, input, temp?.cleanupTemp, {
           onFreed: (ended) => this.onServerFreed(ended),
-          onRetired: (retired) => this.onServerRetired(retired),
-          onStopping: (stopping, done) => this.trackStopping(stopping, done),
-          onDiagnostic: input.options.onDiagnostic,
-          spawnProcess: this.config.spawnProcess,
-          handshakeTimeoutMs: this.config.handshakeTimeoutMs,
-          sessionCloseTimeoutMs: this.config.sessionCloseTimeoutMs,
-          cleanupTemp
-        }
+          onRetired: (retired, mode) => this.onServerRetired(retired, mode),
+          onStopping: (stopping, done) => this.trackStopping(stopping, done)
+        })
       )
       this.servers.set(spec.key, server)
       input.launchGate?.retain(server)
       input.onServerSpawned?.(server)
       return server
     } catch (error) {
-      await cleanupTemp?.().catch(() => undefined)
+      await temp?.cleanupTemp().catch(() => undefined)
       throw error
     }
   }
 
-  private onServerRetired(server: AcpSharedServer): void {
+  private onServerRetired(
+    server: AcpSharedServer,
+    mode: serverTypes.AcpSharedServerRetireMode
+  ): void {
     this.remove(server)
+    if (server.exited) {
+      return
+    }
+    if (mode === 'drain' && server.hasActiveLeases) {
+      this.guard.markDraining(server)
+      return
+    }
     this.guard.markRetired(server)
-    if (!server.exited && !server.hasActiveLeases) {
+    if (!server.hasActiveLeases) {
       this.stopServer(server)
     }
   }
@@ -251,20 +273,17 @@ export class AcpSharedServerPool {
       this.stopServer(server)
       return
     }
-    if (server.leases.size > 0) {
+    if (server.leases.size > 0 || this.idleTimers.has(server)) {
       return
     }
-    if (!this.idleTimers.has(server)) {
-      const delay = this.config.idleStopMs ?? DEFAULT_IDLE_STOP_MS
-      const timer = setTimeout(() => {
-        this.idleTimers.delete(server)
-        if (server.leases.size === 0 && !server.exited) {
-          this.stopServer(server)
-        }
-      }, delay)
-      timer.unref?.()
-      this.idleTimers.set(server, timer)
-    }
+    const timer = setTimeout(() => {
+      this.idleTimers.delete(server)
+      if (server.leases.size === 0 && !server.exited) {
+        this.stopServer(server)
+      }
+    }, this.config.idleStopMs ?? DEFAULT_IDLE_STOP_MS)
+    timer.unref?.()
+    this.idleTimers.set(server, timer)
   }
 
   private stopServer(server: AcpSharedServer): void {
@@ -278,11 +297,8 @@ export class AcpSharedServerPool {
   }
 
   private cancelIdleStop(server: AcpSharedServer): void {
-    const timer = this.idleTimers.get(server)
-    if (timer) {
-      clearTimeout(timer)
-      this.idleTimers.delete(server)
-    }
+    clearTimeout(this.idleTimers.get(server))
+    this.idleTimers.delete(server)
   }
 
   private remove(server: AcpSharedServer): void {
@@ -297,10 +313,11 @@ export class AcpSharedServerPool {
 export function resolveAcpSharedServerPool(
   deps: Pick<AcpStructuredSessionAdapterDeps, 'spec' | 'connect' | 'sharedServerPool'>
 ): AcpSharedServerPool | undefined {
-  return (
+  const pool =
     deps.sharedServerPool ??
     (deps.spec.sharedServer && deps.connect === createAcpAgentConnection
       ? new AcpSharedServerPool()
       : undefined)
-  )
+  pool?.watchRetire(deps.spec.launchAccount?.onSharedServersRetire)
+  return pool
 }

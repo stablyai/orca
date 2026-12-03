@@ -7,7 +7,8 @@ import type {
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   LOCKED_WORKTREE_REMOVAL_PREFIX,
-  RUNNING_AGENT_SESSION_REMOVAL_PREFIX
+  RUNNING_AGENT_SESSION_REMOVAL_PREFIX,
+  WORKTREE_TEARDOWN_FORCE_HINT
 } from '../../../../../../shared/worktree/removal/removal'
 import type { WorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree/removal/at-risk-local-files'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -264,7 +265,7 @@ export const scanPending = lineageFixture(
 export const runningAgentFailure = lineageFixture({
   deleteState: {
     isDeleting: false,
-    error: `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} session-42 (claude-code). Retry with force delete (--force) to remove it anyway.`,
+    error: `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} session-42 (claude-code). ${WORKTREE_TEARDOWN_FORCE_HINT}`,
     canForceDelete: true,
     forceDeleteReason: 'running-agent-session'
   },

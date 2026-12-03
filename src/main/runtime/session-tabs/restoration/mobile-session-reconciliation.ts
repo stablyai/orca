@@ -10,6 +10,7 @@ import {
   mobileSnapshotIdentityUnchanged
 } from '../publication/mobile-session-snapshot-equality'
 import {
+  acceptedSnapshotStillCurrent,
   buildRendererTitlePublisher,
   createPublishedSnapshotLookup,
   filterAcceptedMobileSessionSnapshots,
@@ -185,8 +186,13 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     for (const worktreeId of blockedRecreatedWorktreeIds) {
       tracker.markNext(worktreeId, this.mobileSessionTabsByWorktree.has(worktreeId))
     }
+    const mainWrites = this.captureMainOwnership()
+    tracker.markMainWritten(mainWrites)
     // Renderers omit unchanged snapshots; keep them live unless accepted state is missing or preserved runtime rows went stale, then request republish.
     for (const worktreeId of unchangedWorktreeIds ?? []) {
+      if (mainWrites(worktreeId)) {
+        continue
+      }
       const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
       const accepted = this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)
       if (existing) {
@@ -198,16 +204,9 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
         continue
       }
       if (
-        existing &&
-        accepted &&
-        (existing.publicationEpoch === accepted.publicationEpoch ||
-          existing.publicationEpoch.startsWith(`${accepted.publicationEpoch}:headless-merge:`)) &&
-        existing.tabs.length >= accepted.rendererTabCount &&
-        (existing.tabs.length === accepted.rendererTabCount ||
-          !this.storedMobileSnapshotHasStalePreservedTab(
-            existing,
-            accepted.rendererTabIdentityKeys
-          ))
+        acceptedSnapshotStillCurrent(existing, accepted, (stored, current) =>
+          this.storedMobileSnapshotHasStalePreservedTab(stored, current.rendererTabIdentityKeys)
+        )
       ) {
         continue
       }

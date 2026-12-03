@@ -182,6 +182,7 @@ export function SlugDialogBody({
             {editingTitle ? (
               <Input
                 autoFocus
+                data-project-item-title-editor
                 readOnly={titleSaving}
                 value={titleDraft}
                 onChange={(e) => setTitleDraft(e.target.value)}
@@ -192,7 +193,9 @@ export function SlugDialogBody({
                     void commitTitle()
                   } else if (e.key === 'Escape') {
                     e.preventDefault()
-                    setEditingTitle(false)
+                    if (!titleSaving) {
+                      setEditingTitle(false)
+                    }
                   }
                 }}
                 className="mt-1 h-8"
