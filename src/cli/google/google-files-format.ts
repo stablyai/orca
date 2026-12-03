@@ -50,8 +50,14 @@ const orcaFileLine = (file: DriveFileSummary) =>
 const names = (lines: string[]) => untrustedContent('names as Google has them', lines.join('\n'))
 
 export function formatDriveList(view: DriveListView, more: string): string {
+  const incomplete = view.incompleteSearch
+    ? ['[Orca: Google did not search every drive; some files may be missing.]']
+    : []
   if (view.files.length === 0) {
-    return `No files${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}.`
+    return [
+      `No files${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}.`,
+      ...incomplete
+    ].join('\n')
   }
   return [
     capToolOutput(
@@ -61,6 +67,7 @@ export function formatDriveList(view: DriveListView, more: string): string {
       ].join('\n'),
       'Pass --limit for fewer.'
     ),
+    ...incomplete,
     ...(view.nextPageToken
       ? [`Next page: ${more} --page ${view.nextPageToken}${accountFlag(view.account)}`]
       : [])
