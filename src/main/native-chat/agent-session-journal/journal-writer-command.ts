@@ -44,6 +44,9 @@ import type { AgentSessionRewindRecord } from '../../../shared/agent-session/lif
 import type { JournalRewindCut } from './journal-domain-rewind-cut'
 
 /** The writer chooses the projection epoch; callers identify only their live open handle. */
+/** A fence recovers the last run's obligations; `keptWriter`: its writer still runs, so nothing is settled. */
+export type JournalOpenRecovery = { fence: number } | 'keptWriter'
+
 export type JournalWriterTarget = { sessionId: string; epoch: string; ownerToken: string }
 
 export type JournalWriterCoreOperation =
@@ -136,6 +139,8 @@ export type JournalWriterInputOperation =
       fence: number
       /** The host's current-work answer, read on its lane just before this command. */
       liveTurnId: string | null
+      /** The connector's cloud tells a message this Stop takes back with its turn (stop_covered). */
+      coversConnectorFollowUps?: true
     }
   | { kind: 'goal-withdraw'; identity: AgentJournalItemIdentity; fence: number }
   | {
@@ -144,7 +149,7 @@ export type JournalWriterInputOperation =
       body: AgentJournalMessageItem
       options: JournalItemAppendOptions
     }
-  | { kind: 'open'; recover?: { fence: number } }
+  | { kind: 'open'; recover?: JournalOpenRecovery }
   | JournalWriterContextOperation
   | JournalWriterSettlementOperation
 

@@ -1,7 +1,18 @@
+import { CLI_GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
 import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 
 export const MCP_COMMAND_SPECS: CommandSpec[] = [
+  {
+    path: ['mcp', 'list'],
+    summary: 'List the MCP servers configured in Orca on the selected host',
+    usage: 'orca mcp list [--json]',
+    allowedFlags: [...CLI_GLOBAL_FLAGS],
+    notes: [
+      'JSON includes server IDs, names, transport, source plugin keys, agent exclusions and counts of explicit workspace assignments.'
+    ],
+    examples: ['orca mcp list --json']
+  },
   {
     path: ['mcp', 'connect'],
     summary: "Run one of this host's MCP servers over stdio for an agent's own MCP config",

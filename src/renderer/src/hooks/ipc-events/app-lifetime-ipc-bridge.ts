@@ -38,7 +38,11 @@ import { registerBotDeepLinkIpcBridge } from './bot-deep-link-ipc-bridge'
 import { registerProjectCatalogIpcBridge } from './workspace-catalog/project-catalog-ipc-bridge'
 import { registerRateLimitIpcBridge } from './native-app/rate-limit-ipc-bridge'
 import { registerClaudeAccountSwitchIpcBridge } from '../../lib/provider-accounts/claude-account-switch-ipc-bridge'
+import { registerAntigravityAccountSwitchIpcBridge } from '../../lib/provider-accounts/antigravity-account-switch-ipc-bridge'
 import { registerRuntimeClientIpcBridge } from './runtime-events/runtime-client-ipc-bridge'
+import { startActivityMarkHostSync } from '@/runtime/activity-marks/activity-mark-host-sync'
+import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
+import { startBotItemMarkHostSync } from '@/lib/bot-item-mark-host-sync'
 import { registerSessionTabIpcBridge } from './session-tabs/session-tab-ipc-bridge'
 import { registerSettingsAndSidebarIpcBridge } from '../app-commands/settings-sidebar-ipc-bridge'
 import { registerQuitAndStopAllSessionsIpcBridge } from './native-app/quit-and-stop-all-sessions-ipc-bridge'
@@ -122,7 +126,7 @@ export function installAppLifetimeIpcEvents(): () => void {
       if (snapshot.transport === 'ready' && snapshot.verification === 'verified') {
         if (!availableHosts.has(snapshot.environmentId)) {
           availableHosts.add(snapshot.environmentId)
-          window.api.ui.notifySleepingMailAvailability?.()
+          window.api.ui.notifySleepingMailAvailability?.(undefined, snapshot.environmentId)
         }
       } else {
         availableHosts.delete(snapshot.environmentId)
@@ -146,6 +150,8 @@ export function installAppLifetimeIpcEvents(): () => void {
       .catch((error) => console.error('Failed to read runtime status snapshots:', error))
   }
   const unsubscribeRuntimeEnvironmentStore = registerRuntimeClientIpcBridge(unsubs, worktreeRuntime)
+  // Marks for agents on a paired host go to that host, so every device sees the same read and cleared rows.
+  unsubs.push(startActivityMarkHostSync(noteRemoteActivityMarksChanged), startBotItemMarkHostSync())
   registerBackgroundWorktreeRemovalBridge(unsubs)
   registerWslHostIpcBridge(unsubs)
   registerRuntimePortForwardsIpcBridge(unsubs)
@@ -206,6 +212,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerRateLimitIpcBridge(unsubs)
   registerPluginViewIpcBridge(unsubs)
   registerClaudeAccountSwitchIpcBridge(unsubs)
+  registerAntigravityAccountSwitchIpcBridge(unsubs)
   const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)
   registerZoomIpcBridge(unsubs)
   const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)

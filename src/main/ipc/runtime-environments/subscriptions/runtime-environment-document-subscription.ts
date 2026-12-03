@@ -1,28 +1,23 @@
 import {
-  assertCrewSubscriptionInputs,
+  assertUniqueSubscriptionId,
   runtimeEnvironmentSubscriptionId,
-  assertSettledCrewSubscriptionCurrent,
-  assertCrewSubscriptionCurrent,
   resolveSubscriptionEnvironment,
-  crewSubscriptionSetupFailure,
   type RuntimeEnvironmentSubscribeArgs,
   type RuntimeEnvironmentSubscriptionHandlerDependencies,
   assertSubscriptionPairingCurrent
 } from './runtime-environment-subscription-setup'
-import type * as SubscriptionSetup from '../../../../shared/remote-runtime/host-catalog/runtime-environment-subscription-setup'
 import type { RemoteRuntimeTransportSubscription } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import type { DocumentDeliveryEndpoint } from '../../../../shared/backend/document-delivery-endpoint'
 import { getRuntimeEnvironmentTransportGeneration } from '../connections/runtime-environment-transport-generation'
 import { subscribeRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
+import { registerDocumentClientEventsStream } from './shared-runtime-client-events'
 
 /** Opens one runtime subscription owned by `document`; it retires with that document. */
 export async function subscribeRuntimeEnvironmentForDocument(
   deps: RuntimeEnvironmentSubscriptionHandlerDependencies,
   document: DocumentDeliveryEndpoint,
   args: RuntimeEnvironmentSubscribeArgs
-): Promise<
-  { subscriptionId: string; requestId: string } | SubscriptionSetup.CrewSubscriptionSetupResult
-> {
+): Promise<{ subscriptionId: string; requestId: string }> {
   const {
     getUserDataPath,
     remoteRuntimeSubscriptions,
@@ -31,10 +26,6 @@ export async function subscribeRuntimeEnvironmentForDocument(
     createAssociationObserver
   } = deps
   const subscriptionId = runtimeEnvironmentSubscriptionId(args)
-  const crewResult = args.setupResult === 'crew'
-  let failure: SubscriptionSetup.RuntimeEnvironmentSetupFailure | undefined
-  let setupSignal: AbortSignal | undefined
-  let operation: 'environment-resolution' | 'subscription' = 'environment-resolution'
   const setupController = new AbortController()
   const rendererLifetime = document.watchRetirement()
   let closeOperation = (): void => {}
@@ -53,15 +44,8 @@ export async function subscribeRuntimeEnvironmentForDocument(
   const abortSetup = (): void => pending.close()
   rendererLifetime.signal.addEventListener('abort', abortSetup, { once: true })
   try {
-    assertCrewSubscriptionInputs(
-      args,
-      crewResult,
-      subscriptionId,
-      remoteRuntimeSubscriptions,
-      pendingSubscriptions
-    )
+    assertUniqueSubscriptionId(subscriptionId, remoteRuntimeSubscriptions, pendingSubscriptions)
     pendingSubscriptions.set(subscriptionId, pending)
-    setupSignal = setupController.signal
     const { environment, pairingRevision } = await resolveSubscriptionEnvironment(
       getUserDataPath(),
       args
@@ -72,22 +56,6 @@ export async function subscribeRuntimeEnvironmentForDocument(
     const transportIsCurrent = (): boolean =>
       getRuntimeEnvironmentTransportGeneration(environment.id) === transportGeneration
     const ownerWebContentsId = document.hostId
-    const assertCrewCurrent = async (): Promise<void> =>
-      await assertCrewSubscriptionCurrent(
-        document,
-        getUserDataPath,
-        environment,
-        pairingRevision,
-        args,
-        transportIsCurrent,
-        setupController.signal,
-        (value) => {
-          failure = value
-        }
-      )
-    if (crewResult) {
-      await assertCrewCurrent()
-    }
     setupController.signal.throwIfAborted()
     if (!document.isCurrent()) {
       throw new Error('The window that started this subscription went away')
@@ -102,9 +70,14 @@ export async function subscribeRuntimeEnvironmentForDocument(
             ])
           )
         : undefined
+    const sharedClientEvents =
+      args.method === 'runtime.clientEvents.subscribe'
+        ? registerDocumentClientEventsStream(environment.id, transportGeneration)
+        : undefined
     let rendererGone = document.isGone()
     let subscription: RemoteRuntimeTransportSubscription | null = null
     const disposeRendererLifetime = (): void => {
+      sharedClientEvents?.unregister()
       associationObserver?.dispose()
       rendererLifetime.dispose()
       rendererLifetime.signal.removeEventListener('abort', abortSetup)
@@ -140,7 +113,6 @@ export async function subscribeRuntimeEnvironmentForDocument(
     }
     closeOperation = closeSubscription
     try {
-      operation = 'subscription'
       subscription = await subscribeRuntimeEnvironment(
         getUserDataPath(),
         environment.id,
@@ -175,12 +147,14 @@ export async function subscribeRuntimeEnvironmentForDocument(
               }
               // After the send, so recording never delays or changes what the window gets.
               if (payload.type === 'response') {
+                sharedClientEvents?.onResponse(payload.response)
                 recordLayoutFrame(environment.id, args.method, payload.response)
               }
             }
           },
           onClose: () => {
             transportClosed = true
+            sharedClientEvents?.onTransportClose()
             if (rendererGone) {
               return
             }
@@ -193,15 +167,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
         },
         () => transportIsCurrent() && !setupController.signal.aborted,
         setupController.signal,
-        args.background || args.wake ? { background: args.background, wake: args.wake } : undefined,
-        crewResult
-          ? {
-              assertCurrent: assertCrewCurrent,
-              observeFailure: (value) => {
-                failure = value
-              }
-            }
-          : undefined
+        args.background || args.wake ? { background: args.background, wake: args.wake } : undefined
       )
     } catch (error) {
       if (pendingSubscriptions.get(subscriptionId) === pending) {
@@ -211,29 +177,17 @@ export async function subscribeRuntimeEnvironmentForDocument(
       throw error
     }
     try {
-      await assertSettledCrewSubscriptionCurrent(
-        crewResult,
-        assertCrewCurrent,
-        disposeRendererLifetime,
-        subscription
-      )
       if (pendingSubscriptions.get(subscriptionId) !== pending || setupController.signal.aborted) {
         subscription.close()
-        return crewResult
-          ? { subscriptionId, ok: true as const }
-          : { subscriptionId, requestId: subscription.requestId }
+        return { subscriptionId, requestId: subscription.requestId }
       }
       await assertSubscriptionPairingCurrent(
         getUserDataPath,
         environment,
         pairingRevision,
         transportIsCurrent,
-        crewResult,
         disposeRendererLifetime,
-        subscription,
-        (value) => {
-          failure = value
-        }
+        subscription
       )
       if (
         pendingSubscriptions.get(subscriptionId) !== pending ||
@@ -244,9 +198,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
       ) {
         disposeRendererLifetime()
         subscription.close()
-        return crewResult
-          ? { subscriptionId, ok: true as const }
-          : { subscriptionId, requestId: subscription.requestId }
+        return { subscriptionId, requestId: subscription.requestId }
       }
       remoteRuntimeSubscriptions.set(subscriptionId, {
         setupController,
@@ -266,15 +218,10 @@ export async function subscribeRuntimeEnvironmentForDocument(
         pendingSubscriptions.delete(subscriptionId)
       }
     }
-    return crewResult
-      ? { subscriptionId, ok: true as const }
-      : { subscriptionId, requestId: subscription.requestId }
+    return { subscriptionId, requestId: subscription.requestId }
   } catch (error) {
     pending.close()
-    if (!crewResult) {
-      throw error
-    }
-    return crewSubscriptionSetupFailure(subscriptionId, error, failure, operation, setupSignal)
+    throw error
   } finally {
     if (pendingSubscriptions.get(subscriptionId) === pending) {
       pendingSubscriptions.delete(subscriptionId)

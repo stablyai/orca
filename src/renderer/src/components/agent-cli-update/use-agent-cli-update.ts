@@ -16,6 +16,8 @@ export type AgentCliUpdateView = {
   /** Set while the user's own CLI on this host is behind its latest release. */
   update: AgentCliUpdate | null
   run: AgentCliUpdateRun | null
+  /** True after an update for this CLI succeeded on this host during this app session. */
+  updated?: boolean
   /** The one update action every entry point shares; resolves true once the CLI is current. */
   start: () => Promise<boolean>
   /** Opens the failed run's dialog; its Try again calls `tryAgain`, else `start`. */
@@ -48,6 +50,7 @@ export function useAgentCliUpdate(
   return {
     update: (supported && host?.updates.find((entry) => entry.agent === supported)) || null,
     run: (supported && host?.runs[supported]) || null,
+    updated: Boolean(supported && host?.updated?.[supported]),
     start,
     openFailure
   }

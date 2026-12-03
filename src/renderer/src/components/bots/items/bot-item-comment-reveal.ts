@@ -1,5 +1,7 @@
 // Brings an Activity comment card into view: centred, so the sticky header never covers it. A quote's
 // jump focuses the card; the comment box's "Replying to" only lights it, so typing stays in the box.
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import type { BotItemViewRead } from './use-bot-item-view'
 
 /** Marks a card so a jump can find it. */
 export const BOT_ITEM_COMMENT_ATTRIBUTE = 'data-bot-item-comment-id'
@@ -50,4 +52,53 @@ export function revealBotItemComment(
     return
   }
   flash(target, still)
+}
+
+/** Loads earlier pages if needed and scrolls the active Needs you question card below the sticky header on open. */
+export function useScrollToInitialBotItemQuestion(
+  scrollRef: RefObject<HTMLDivElement | null>,
+  questionId: string | undefined,
+  view: BotItemViewRead,
+  activityMounted: boolean,
+  scrollMessageToTop: (element: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
+): void {
+  const { events, eventsRead, hasEarlier, loadEarlier } = view
+  const earliest = events[0]?.id
+  const questionUnread =
+    eventsRead && questionId !== undefined && !events.some((event) => event.id === questionId)
+  useEffect(() => {
+    if (questionUnread && hasEarlier) {
+      loadEarlier()
+    }
+  }, [questionUnread, hasEarlier, earliest, loadEarlier])
+
+  const settled = useRef(false)
+  useLayoutEffect(() => {
+    if (settled.current || !eventsRead || !activityMounted) {
+      return
+    }
+    if (!questionId) {
+      settled.current = true
+      return
+    }
+    const target = scrollRef.current?.querySelector<HTMLElement>(
+      `[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(questionId)}"]`
+    )
+    if (!target) {
+      if (!hasEarlier) {
+        settled.current = true
+      }
+      return
+    }
+    settled.current = true
+    scrollMessageToTop(target, undefined, 8)
+  }, [
+    questionId,
+    eventsRead,
+    activityMounted,
+    events.length,
+    hasEarlier,
+    scrollRef,
+    scrollMessageToTop
+  ])
 }

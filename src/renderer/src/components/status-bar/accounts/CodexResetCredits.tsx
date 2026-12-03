@@ -89,7 +89,12 @@ export function CodexResetConfirmation({
   const t = useTranslate()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[420px]" {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}>
+      {/* Why: it opens from inside the account switcher menu (z-[70]), which stays open beneath it. */}
+      <DialogContent
+        className="z-[80] sm:max-w-[420px]"
+        overlayClassName="z-[80]"
+        {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+      >
         <DialogHeader>
           <DialogTitle>
             {t('auto.components.status.bar.StatusBar.972a1ff497', 'Reset Codex limits?')}

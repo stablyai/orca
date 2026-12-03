@@ -28,13 +28,16 @@ import {
 } from '@/components/terminal-pane/parking/terminal-parking-input-events'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
+  captureTerminalParkingInputs,
+  sameTerminalParkingInputs,
   SEAM_PARKING_TAB_FIELDS,
-  SEAM_PARKING_WORKSPACE_FIELDS
+  SEAM_PARKING_WORKSPACE_FIELDS,
+  type TerminalParkingInputs
 } from './terminal-parking-input-fields'
 const tabIdsByPtyId = new Map<string, Set<string>>()
 const ptyIdsByTabId = new Map<string, Set<string>>()
 const tabIdsByEnvironmentId = new Map<string, Set<string>>()
-let accepted: AppState | null = null
+let accepted: TerminalParkingInputs | null = null
 let acceptedStatuses: RuntimeStatuses | null = null
 
 function diffUnknownParkingRecordKeys(
@@ -106,7 +109,8 @@ export function acceptTerminalParkingInputs(
   state: AppState,
   statuses: RuntimeStatuses
 ): ReadonlySet<string> {
-  if (accepted === state && acceptedStatuses === statuses) {
+  const inputsUnchanged = accepted !== null && sameTerminalParkingInputs(accepted, state)
+  if (inputsUnchanged && acceptedStatuses === statuses) {
     return new Set()
   }
   const previous = accepted
@@ -247,7 +251,9 @@ export function acceptTerminalParkingInputs(
       dirty.add(worktreeId)
     }
   }
-  accepted = state
+  if (!inputsUnchanged) {
+    accepted = captureTerminalParkingInputs(state)
+  }
   acceptedStatuses = statuses
   return dirty
 }
