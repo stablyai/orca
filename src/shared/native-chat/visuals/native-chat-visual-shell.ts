@@ -2,15 +2,11 @@
 
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
 import { NATIVE_CHAT_VISUAL_CSP, nativeChatVisualIsolatedCsp } from './native-chat-visual-csp'
+import * as openImage from './native-chat-visual-open-image'
 import { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
 export { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
 
-export {
-  NATIVE_CHAT_VISUAL_CDN_ORIGINS,
-  NATIVE_CHAT_VISUAL_CSP,
-  NATIVE_CHAT_VISUAL_HOST_CSP,
-  nativeChatVisualIsolatedCsp
-} from './native-chat-visual-csp'
+export * from './native-chat-visual-csp'
 
 // Set about:srcdoc base before CSP to keep #links inside the frame; subsequent base-uri none rejects visual-supplied overrides.
 const INERT_BASE = '<base href="about:srcdoc">'
@@ -116,6 +112,7 @@ document.addEventListener('click', function (event) {
   try { url = new URL(href, document.baseURI) } catch (_) { return }
   if (url.protocol === 'http:' || url.protocol === 'https:') send({ type: C.link, url: url.href })
 }, true)
+${openImage.NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT}
 document.addEventListener('submit', function (event) { event.preventDefault() }, true)
 // Only the host window may restyle the visual, or ask whether this document still runs the shell.
 var themeStyle = document.getElementById('orca-visual-theme')
@@ -228,6 +225,7 @@ export function buildNativeChatVisualDocument(args: {
     ? NATIVE_CHAT_VISUAL_CSP
     : nativeChatVisualIsolatedCsp(scriptNonce ?? undefined)
   const scriptOpen = scriptNonce ? `<script nonce="${scriptNonce}">` : '<script>'
+  // Only the fitted chat frame runs the shell that opens a clicked image.
   return `<!doctype html>
 <html class="${scheme}">
 <head>
@@ -236,7 +234,7 @@ ${INERT_BASE}
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
-<style>${BASE_CSS}</style>
+<style>${BASE_CSS}${openImage.NATIVE_CHAT_VISUAL_OPEN_IMAGE_CSS}</style>
 ${scriptOpen}${bootstrapScript(args.channel)}</script>
 </head>
 ${args.html}`
