@@ -34,4 +34,12 @@ it('keeps visible text and line breaks while consuming complete HTML tags', () =
       '<head><title>A <span>title</span></title><template><template><p>Hidden</p></template><span>Hidden</span></template><body>Visible</body>'
     )
   ).toBe('Visible')
+  expect(htmlToText('<head><noframes><p>Hidden</p></noframes></head><p>Visible</p>')).toBe(
+    'Visible'
+  )
+  expect(htmlToText('<head><meta charset="utf-8">Visible')).toBe('Visible')
+  expect(htmlToText('<head><meta charset="utf-8">Visible<!-- </head> -->Tail')).toBe('VisibleTail')
+  expect(htmlToText('<head><meta charset="utf-8">First<p>Second</p>')).toBe('FirstSecond')
+  expect(htmlToText('<head><template><p>Hidden</p>')).toBe('')
+  expect(htmlToText('<head><script>const body = "<p>Hidden</p>"')).toBe('')
 })
