@@ -121,7 +121,9 @@ describe('orchestration ask JSON result', () => {
             ? ['question', 'Which task?']
             : ['resume', 'q_42']
         ])
-        if (full) flags.set('full', true)
+        if (full) {
+          flags.set('full', true)
+        }
         await ORCHESTRATION_QUESTION_HANDLER['orchestration ask']({
           flags,
           client,
@@ -133,7 +135,9 @@ describe('orchestration ask JSON result', () => {
         expect(envelope.result.pending).toBe(pending)
         expect(envelope.result.messageId).toBe(result.messageId)
         expect(process.exitCode).toBe(exit)
-        if (full) expect(envelope.result).toMatchObject(result)
+        if (full) {
+          expect(envelope.result).toMatchObject(result)
+        }
       }
     }
   )
