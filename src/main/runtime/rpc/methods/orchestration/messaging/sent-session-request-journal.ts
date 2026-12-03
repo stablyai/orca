@@ -1,15 +1,9 @@
-import * as z from 'zod'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { agentMessageShownName } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
-import {
-  SENT_SESSION_REQUEST_PRESENTATION,
-  SentSessionRequestSchema,
-  sentSessionRequestBody
-} from '../../../../../../shared/native-chat/transcript/events/sent-session-request'
-import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
+import type { SentSessionRequest } from '../../../../../../shared/native-chat/transcript/events/sent-session-request'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
@@ -18,59 +12,19 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import {
-  attachMutationReplayNudge,
-  type MutationReplayNudge
-} from '../../../orchestration/mutations/orchestration-mutation-receipt'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
-import { messageReplayNudge } from './mutation-replay-nudge'
 import { planWorkerFollowUp } from './worker-follow-up'
+import type { AgentStartDestination } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-start-journal'
+import { logPublicationFailure } from './sent-session-request-recovery'
 
-export const SentSessionRequestPublicationSchema = lazyZodSchema(() =>
-  z.object({
-    destination: z.object({
-      sessionId: z.string(),
-      epoch: z.string(),
-      contextId: z.string().nullable()
-    }),
-    card: SentSessionRequestSchema,
-    messageId: z.string().min(1),
-    observedAt: z.number()
-  })
-)
-
-export type SentSessionRequestPublication = z.infer<typeof SentSessionRequestPublicationSchema>
-
-/** A replay can finish the journal write using the original sender's destination. */
-export function sentSessionRequestReplayNudge(
-  publication: SentSessionRequestPublication | undefined,
-  message: Pick<MessageRow, 'to_handle' | 'type'>
-): MutationReplayNudge | undefined {
-  return publication
-    ? {
-        kind: 'messages',
-        targets: [{ to: message.to_handle, type: message.type }],
-        sentSessionRequest: publication
-      }
-    : undefined
-}
-
-export function retainSentSessionRequest(
-  receipt: unknown,
-  publication: SentSessionRequestPublication
-): unknown {
-  const nudge = messageReplayNudge(receipt)
-  if (nudge?.kind !== 'messages') {
-    return receipt
-  }
-  return attachMutationReplayNudge(receipt, {
-    ...nudge,
-    mailNudged: true,
-    sentSessionRequest: publication
-  })
+export type SentSessionRequestPublication = {
+  destination: AgentStartDestination
+  card: SentSessionRequest
+  messageId: string
+  observedAt: number
 }
 
 type SentSessionRequestSource = {
@@ -105,16 +59,37 @@ function sentSessionRequestSource(
   }
 }
 
-type CapturedSentSessionRequest = {
+export type CapturedSentSessionRequest = {
   source: SentSessionRequestSource
   destination: SentSessionRequestPublication['destination']
 }
 
-export function captureSentSessionRequest(
+export function sentSessionRequestRouting(
   runtime: OrcaRuntimeService,
   to: string,
   caller: OrchestrationEntryCaller | undefined,
-  params: { type?: string; subject: string }
+  params: { type?: MessageRow['type']; subject: string; interrupt?: boolean }
+) {
+  const plan = (id: string) => planWorkerFollowUp(runtime.getOrchestrationDb(), id, params)
+  let preliminary: { id: string; result: ReturnType<typeof plan> } | undefined
+  const capture = captureSentSessionRequest(runtime, to, caller, params, (id) => {
+    const result = plan(id)
+    preliminary = { id, result }
+    return result
+  })
+  return {
+    capture,
+    planFollowUp: (id: string) =>
+      !capture && preliminary?.id === id ? preliminary.result : plan(id)
+  }
+}
+
+function captureSentSessionRequest(
+  runtime: OrcaRuntimeService,
+  to: string,
+  caller: OrchestrationEntryCaller | undefined,
+  params: { type?: string; subject: string },
+  planFollowUp: (dispatchId: string) => ReturnType<typeof planWorkerFollowUp>
 ): Promise<CapturedSentSessionRequest | null> | null {
   const source = sentSessionRequestSource(caller, params)
   if (!source || isGroupAddress(to)) {
@@ -123,7 +98,7 @@ export function captureSentSessionRequest(
   const { sessionId, contextId } = source
   try {
     const address = isOrcaSessionId(to) ? formatOrcaSessionAddress(to) : to
-    if (!mayReachAnotherLocalChat(runtime, address, source)) {
+    if (!mayReachAnotherLocalChat(runtime, address, sessionId, planFollowUp)) {
       return null
     }
     const host = getStructuredAgentSessionHost()
@@ -153,7 +128,8 @@ export function captureSentSessionRequest(
 function mayReachAnotherLocalChat(
   runtime: OrcaRuntimeService,
   address: string,
-  { sessionId, purpose }: SentSessionRequestSource
+  sessionId: string,
+  planFollowUp: (dispatchId: string) => ReturnType<typeof planWorkerFollowUp>
 ): boolean {
   const db = runtime.getOrchestrationDb()
   const dispatchId = address.startsWith('dispatch:') ? address.slice('dispatch:'.length) : null
@@ -163,7 +139,7 @@ function mayReachAnotherLocalChat(
   if (localRecipientSession(runtime, address, sessionId)) {
     return true
   }
-  const followUp = dispatchId && planWorkerFollowUp(db, dispatchId, purpose)
+  const followUp = dispatchId && planFollowUp(dispatchId)
   if (!followUp) {
     return false
   }
@@ -215,54 +191,5 @@ export function prepareSentSessionRequest(
   } catch (error) {
     logPublicationFailure(error)
     return undefined
-  }
-}
-
-export function finishSentSessionRequest(
-  publication: SentSessionRequestPublication | undefined,
-  durable: boolean
-): ((receipt: unknown) => Promise<unknown>) | undefined {
-  if (!publication) {
-    return undefined
-  }
-  const published = publishSentSessionRequest(publication)
-  return async (receipt) => {
-    const result = await receipt
-    return (await published) === 'retry' && durable
-      ? retainSentSessionRequest(result, publication)
-      : result
-  }
-}
-
-export async function publishSentSessionRequest(
-  publication: SentSessionRequestPublication
-): Promise<'settled' | 'retry'> {
-  const { destination, card, messageId, observedAt } = publication
-  try {
-    const host = getStructuredAgentSessionHost()
-    if (!host) {
-      return 'retry'
-    }
-    // A false result means this epoch or context is gone.
-    await host.appendAgentStart(
-      destination,
-      {
-        messageId: `${SENT_SESSION_REQUEST_PRESENTATION}:${messageId}`,
-        body: sentSessionRequestBody(card)
-      },
-      observedAt
-    )
-    return 'settled'
-  } catch (error) {
-    logPublicationFailure(error)
-    return 'retry'
-  }
-}
-
-function logPublicationFailure(error: unknown): void {
-  try {
-    console.warn('[orchestration] recording a sent session request failed', error)
-  } catch {
-    // Display bookkeeping cannot change the mail receipt.
   }
 }

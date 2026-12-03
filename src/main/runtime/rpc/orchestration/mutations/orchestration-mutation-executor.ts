@@ -137,12 +137,16 @@ export class OrchestrationMutationExecutor {
     const identity = { callerFingerprint, requestId, method: request.method, payloadHash }
     const replayReceipt = (result: unknown) =>
       attachMutationReceipt(stripMutationReplayNudge(result), requestId, true)
-    const completeReceipt = (result: unknown, replayed: boolean): unknown => {
+    const completeReceipt = (
+      result: unknown,
+      replayed: boolean,
+      previous?: string | null
+    ): unknown => {
       const receipted = attachMutationReceipt(result, requestId, replayed)
-      db.completeMutationReceipt({
-        ...identity,
-        receipt: JSON.stringify(receipted)
-      })
+      const receipt = JSON.stringify(receipted)
+      if (receipt !== previous) {
+        db.completeMutationReceipt({ ...identity, receipt })
+      }
       return stripMutationReplayNudge(receipted)
     }
     const atomicWorkerAcceptance =
@@ -207,7 +211,7 @@ export class OrchestrationMutationExecutor {
       )
       this.inFlight.set(key, { method: request.method, payloadHash, promise: replayObservation })
       try {
-        return completeReceipt(await replayObservation, true)
+        return completeReceipt(await replayObservation, true, begun.row.receipt)
       } catch {
         // Observation-only replay cannot reopen an already-durable mutation for retry or resend.
         return replayReceipt(receipt)

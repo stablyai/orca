@@ -26,12 +26,11 @@ import {
 } from '../../../../orchestration/workers/reports/worker-report-admission'
 import { interruptRunningChatWorkerTurnAndNudge } from './worker-turn-interrupt'
 import {
-  finishSentSessionRequest,
   prepareSentSessionRequest,
-  sentSessionRequestReplayNudge,
-  type SentSessionRequestPublication,
-  type captureSentSessionRequest
+  type CapturedSentSessionRequest
 } from './sent-session-request-journal'
+import { stageSentSessionRequest } from './sent-session-request-recovery'
+import type { SentSessionRequestReceiptKey } from '../../../../orchestration/db/mutation-receipts/sent-session-request-publication-store'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
@@ -51,9 +50,10 @@ export function sendPointToPointMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   markWorkerDoneMutationEffectFree: (() => void) | undefined
-  sentSessionRequest: Awaited<ReturnType<typeof captureSentSessionRequest>>
+  sentSessionRequest: CapturedSentSessionRequest | null
+  mutationReceiptKey: SentSessionRequestReceiptKey | undefined
   withSendWarnings: SendReceipt
-}): { receipt: unknown; finishPublication: ReturnType<typeof finishSentSessionRequest> } {
+}): { receipt: unknown; finishPublication?: (receipt: unknown) => Promise<unknown> } {
   const {
     params,
     runtime,
@@ -69,6 +69,7 @@ export function sendPointToPointMessage(args: {
     recordMutationReceipt,
     markWorkerDoneMutationEffectFree,
     sentSessionRequest,
+    mutationReceiptKey,
     withSendWarnings
   } = args
   revalidateLegacyCoordinator?.()
@@ -76,10 +77,11 @@ export function sendPointToPointMessage(args: {
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
     : undefined
+  let mailNudged = false
   const commitMessage = (): {
     receipt: unknown
     nudge: () => void
-    publication?: SentSessionRequestPublication
+    finish?: ReturnType<typeof stageSentSessionRequest>
   } => {
     const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
     const quotedTaskId = parseMessageTaskId(params.payload)
@@ -206,14 +208,13 @@ export function sendPointToPointMessage(args: {
     }
     const receipt = withReportWarnings({ message: exposeMessage(msg) })
     const publication = prepareSentSessionRequest(runtime, msg.to_handle, sentSessionRequest, msg)
+    const finish = stageSentSessionRequest(db, mutationReceiptKey, publication)
     return {
-      ...recordReceiptForPostCommitNudge(
-        recordMutationReceipt,
-        receipt,
-        () => runtime.notifyMessageArrived(msg.to_handle, msg.type),
-        sentSessionRequestReplayNudge(publication, msg)
-      ),
-      publication
+      ...recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () => {
+        runtime.notifyMessageArrived(msg.to_handle, msg.type)
+        mailNudged = true
+      }),
+      finish
     }
   }
   // Wake the Run only after worker_done mail, settlement and replay receipt commit atomically.
@@ -224,16 +225,16 @@ export function sendPointToPointMessage(args: {
     messageType === 'worker_done'
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
-  const finishPublication = finishSentSessionRequest(
-    committed.publication,
-    Boolean(recordMutationReceipt)
-  )
   if (params.interrupt) {
     interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge)
   } else {
     committed.nudge()
   }
-  return { receipt: committed.receipt, finishPublication }
+  const { receipt, finish } = committed
+  return {
+    receipt,
+    ...(finish ? { finishPublication: (result) => finish(result, mailNudged) } : {})
+  }
 }
 
 type LifecycleRefusal = {

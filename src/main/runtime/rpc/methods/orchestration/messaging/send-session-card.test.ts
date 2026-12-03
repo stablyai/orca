@@ -16,6 +16,7 @@ import {
   type QueuedMessageTestRig
 } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { readSentSessionRequestPublication } from '../../../../orchestration/db/mutation-receipts/sent-session-request-publication-store'
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
@@ -115,13 +116,18 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     result: { message: { to_handle: `run:${run.id}` } }
   })
   expect(handoffReceipt).not.toHaveProperty('result.__orcaReplayNudge')
-  const retryable = db.getMutationReceipt(db.getLocalMutationCallerFingerprint()!, 'parser_handoff')
-  expect(JSON.parse(retryable?.receipt ?? 'null')).toMatchObject({
-    __orcaReplayNudge: {
-      kind: 'messages',
-      targets: [{ to: `run:${run.id}`, type: 'handoff' }],
-      mailNudged: true
-    }
+  const receiptKey = {
+    callerFingerprint: db.getLocalMutationCallerFingerprint()!,
+    requestId: 'parser_handoff'
+  }
+  const retryable = db.getMutationReceipt(receiptKey.callerFingerprint, receiptKey.requestId)
+  expect(JSON.parse(retryable?.receipt ?? '{}').__orcaReplayNudge).toEqual({
+    kind: 'messages',
+    targets: [{ to: `run:${run.id}`, type: 'handoff' }]
+  })
+  expect(readSentSessionRequestPublication(db, receiptKey)).toMatchObject({
+    publication: expect.any(String),
+    mailNudged: true
   })
   expect((await readTestHostJournal(chat.host, HOST_TEST_SESSION)).items).toHaveLength(1)
   journalOffline.mockRestore()
@@ -155,6 +161,7 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     'parser_handoff'
   )
   expect(JSON.parse(handoffSaved?.receipt ?? 'null')).not.toHaveProperty('__orcaReplayNudge')
+  expect(readSentSessionRequestPublication(db, receiptKey)).toBeUndefined()
 
   const after = await readTestHostJournal(chat.host, HOST_TEST_SESSION)
   expect(after.items).toHaveLength(2)
