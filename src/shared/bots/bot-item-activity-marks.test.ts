@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { BotItemsOwnerMark } from '../rpc-contract/bots-items-params'
 import {
+  BOT_ITEM_ACTIVITY_MARKS_PER_BOT,
   BOT_ITEM_ACTIVITY_MARKS_PER_CALL,
   mergeBotItemActivityMarks,
   prunedBotItemActivityMark
@@ -47,4 +48,32 @@ it('decodes a mark call with or without prune asks, and bounds the asks', () => 
     (_, index) => `i${index}`
   )
   expect(BotItemsOwnerMark.safeParse({ botId: 'b', marks: {}, prune: many }).success).toBe(false)
+})
+
+it("past the per-bot cap drops reads only first, oldest first, and an owner's clears and unreads last", () => {
+  const stored: Record<string, { seen?: number; cleared?: number; unread?: number }> = {}
+  // Oldest first: a clear and an unread, then reads only.
+  stored.cleared = { cleared: 1 }
+  stored.unread = { seen: 1, unread: 1 }
+  for (let index = 0; index < BOT_ITEM_ACTIVITY_MARKS_PER_BOT - 2; index++) {
+    stored[`read-${index}`] = { seen: 1 }
+  }
+  const next = mergeBotItemActivityMarks(stored, { added: { cleared: 2 }, read: { seen: 2 } })
+  expect(Object.keys(next)).toHaveLength(BOT_ITEM_ACTIVITY_MARKS_PER_BOT)
+  expect(next).toMatchObject({ cleared: { cleared: 1 }, unread: { seen: 1, unread: 1 } })
+  expect(next['read-0']).toBeUndefined()
+  expect(next['read-1']).toBeUndefined()
+  expect(next['read-2']).toEqual({ seen: 1 })
+  expect(next).toMatchObject({ added: { cleared: 2 }, read: { seen: 2 } })
+  // With no read only left, the oldest clear or unread goes.
+  const choices = Object.fromEntries(
+    Array.from({ length: BOT_ITEM_ACTIVITY_MARKS_PER_BOT }, (_, index) => [
+      `choice-${index}`,
+      { cleared: 1 }
+    ])
+  )
+  const full = mergeBotItemActivityMarks(choices, { newest: { unread: 3 } })
+  expect(full['choice-0']).toBeUndefined()
+  expect(full.newest).toEqual({ unread: 3 })
+  expect(Object.keys(full)).toHaveLength(BOT_ITEM_ACTIVITY_MARKS_PER_BOT)
 })

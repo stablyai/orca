@@ -161,9 +161,20 @@ export function mergeBotItemActivityMarks(
         ? { ...normalized, seen: kept }
         : normalized
   }
-  const uids = Object.keys(next)
-  for (let index = 0; index < uids.length - BOT_ITEM_ACTIVITY_MARKS_PER_BOT; index++) {
-    delete next[uids[index]]
+  // Past the cap, oldest first: reads only once none is left, then clears and unreads, which the owner chose and
+  // a missing mark would undo (the row back, or its dot gone).
+  let over = Object.keys(next).length - BOT_ITEM_ACTIVITY_MARKS_PER_BOT
+  for (const readOnly of [true, false]) {
+    for (const uid of Object.keys(next)) {
+      if (over <= 0) {
+        return next
+      }
+      const mark = next[uid]
+      if ((mark.cleared === undefined && mark.unread === undefined) === readOnly) {
+        delete next[uid]
+        over--
+      }
+    }
   }
   return next
 }

@@ -5,9 +5,18 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BotItemActivityMark } from '../../../../shared/bots/bot-item-activity-marks'
 import type { BotItemStatus } from '../../../../shared/bots/bot-items'
 import { BotItemsStore } from '../../../bots/bot-items-store'
+import { ProducerRevision } from '../../sidebar-inputs/producer-revision'
 import type { RpcContext } from '../core'
-import { BOT_ITEM_MARK_FACTS_TIMEOUT_MS } from './bots-items-owner-mark-prune'
+import {
+  BOT_ITEM_MARK_FACTS_TIMEOUT_MS,
+  withBotItemMarkWrites
+} from './bots-items-owner-mark-prune'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
+
+const profile = vi.hoisted(() => ({ path: '/profiles/a' }))
+vi.mock('../../../orca-profiles/profile-storage-paths', () => ({
+  getProfileUserDataPath: () => profile.path
+}))
 
 const BOT = 'mark-bot'
 const NOW = 1_800_000_000_000
@@ -28,6 +37,11 @@ let itemsSeen: number
 let duringRead: (() => void) | null
 /** How the items read answers: its rows, a failure, or its rows once `until` settles. */
 let readAnswer: { kind: 'rows' } | { kind: 'fails' } | { kind: 'held'; until: Promise<void> }
+/** Items reads sent to the store. */
+let reads: number
+/** What the bot write waits on first: the controller's other writes queued ahead of it. */
+let beforeUpdate: (() => Promise<void>) | null
+let itemsHost: { store: () => unknown; itemWrites: ProducerRevision }
 
 function fact(uid: string, othersLast: number, overrides: Partial<Facts> = {}): Facts {
   return {
@@ -40,9 +54,16 @@ function fact(uid: string, othersLast: number, overrides: Partial<Facts> = {}): 
   }
 }
 
-function context(): RpcContext {
+/** The owner writes an item, as the items host sends it: counted before it reaches the store. */
+function writeItem(item: Facts): void {
+  itemsHost.itemWrites.bump()
+  items.set(item.uid, item)
+}
+
+function itemsHostFake(): typeof itemsHost {
   const store = {
     markFacts: async (_botId: string, uids: readonly string[]) => {
+      reads += 1
       // The rows as the read saw them, before anything another device does meanwhile.
       const rows = uids.flatMap((uid) => items.get(uid) ?? [])
       duringRead?.()
@@ -56,6 +77,10 @@ function context(): RpcContext {
       return rows
     }
   }
+  return { store: () => store, itemWrites: new ProducerRevision() }
+}
+
+function context(): RpcContext {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mark method reads only these runtime ports.
   return {
     caller: { kind: 'paired-device', deviceId: 'owner-phone' },
@@ -63,6 +88,7 @@ function context(): RpcContext {
     runtime: {
       bots: {
         assertEnabled: () => {},
+        list: () => [{ id: BOT, itemActivityMarks: hostMarks }],
         // No write queue of its own: the order of mark writes is the method's to keep.
         update: async (
           _id: string,
@@ -72,12 +98,13 @@ function context(): RpcContext {
             itemsSeen: number
           }) => { itemActivityMarks: typeof hostMarks } | null
         ) => {
+          await beforeUpdate?.()
           const patch = edit({ id: BOT, itemActivityMarks: hostMarks, itemsSeen })
           hostMarks = patch?.itemActivityMarks ?? hostMarks
           return { itemActivityMarks: hostMarks }
         }
       },
-      botItems: { store: () => store }
+      botItems: itemsHost
     }
   } as unknown as RpcContext
 }
@@ -89,6 +116,10 @@ beforeEach(() => {
   itemsSeen = 0
   duringRead = null
   readAnswer = { kind: 'rows' }
+  reads = 0
+  beforeUpdate = null
+  itemsHost = itemsHostFake()
+  profile.path = '/profiles/a'
 })
 
 afterEach(() => {
@@ -154,21 +185,103 @@ it('never prunes an item the same call writes, and lands the edits unverified wh
   expect(hostMarks).toEqual({ x: { cleared: 6 }, z: { seen: 1 } })
 })
 
-it("gives up on an items read past its bound, unverified, and the bot's next mark write goes on", async () => {
+it('gives up on an items read past its bound, and sends no other read for the bot until it answers', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW })
   items.set('x', fact('x', 5, { status: 'done' }))
   hostMarks = { x: { cleared: 2 } }
-  // A read that never answers.
-  readAnswer = { kind: 'held', until: new Promise<void>(() => {}) }
+  const stuck = Promise.withResolvers<void>()
+  readAnswer = { kind: 'held', until: stuck.promise }
   const slow = mark.handler({ botId: BOT, marks: { y: { seen: 3 } }, prune: ['x'] }, context())
   await vi.advanceTimersByTimeAsync(BOT_ITEM_MARK_FACTS_TIMEOUT_MS)
   expect(await slow).toEqual({
     marks: { x: { cleared: 2 }, y: { seen: 3 } },
     pruneUnverified: true
   })
+  // The worker still holds that read: asking again queues nothing behind it, and the bot's writes go on.
   readAnswer = { kind: 'rows' }
-  await mark.handler({ botId: BOT, marks: {}, prune: ['x'] }, context())
-  expect(hostMarks).toEqual({ y: { seen: 3 } })
+  expect(await mark.handler({ botId: BOT, marks: {}, prune: ['x'] }, context())).toEqual({
+    marks: { x: { cleared: 2 }, y: { seen: 3 } },
+    pruneUnverified: true
+  })
+  expect(reads).toBe(1)
+  stuck.resolve()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(await mark.handler({ botId: BOT, marks: {}, prune: ['x'] }, context())).toEqual({
+    marks: { y: { seen: 3 } }
+  })
+  expect(reads).toBe(2)
+})
+
+it('prunes nothing from rows an item write may have changed while the bot write waited', async () => {
+  // x is snoozed with an unread the owner set; this window asks to drop it. The read sees x snoozed, then the bot
+  // write waits behind another controller write while the owner un-snoozes x: the unread is valid again.
+  items.set('x', fact('x', 6, { snoozedUntil: NOW + 60_000 }))
+  hostMarks = { x: { unread: 6 } }
+  beforeUpdate = async () => {
+    beforeUpdate = null
+    writeItem(fact('x', 6))
+  }
+  expect(await mark.handler({ botId: BOT, marks: {}, prune: ['x'] }, context())).toEqual({
+    marks: { x: { unread: 6 } },
+    pruneUnverified: true
+  })
+  // Out of Needs you when read, back in it before the write: the mark is kept the same way.
+  items.set('y', fact('y', 6, { status: 'working' }))
+  hostMarks = { y: { cleared: 4 } }
+  beforeUpdate = async () => {
+    beforeUpdate = null
+    writeItem(fact('y', 6))
+  }
+  expect(await mark.handler({ botId: BOT, marks: {}, prune: ['y'] }, context())).toEqual({
+    marks: { y: { cleared: 4 } },
+    pruneUnverified: true
+  })
+  // A profile switch meanwhile: the rows were another profile's items.
+  beforeUpdate = async () => {
+    beforeUpdate = null
+    profile.path = '/profiles/b'
+  }
+  expect(await mark.handler({ botId: BOT, marks: {}, prune: ['y'] }, context())).toEqual({
+    marks: { y: { cleared: 4 } },
+    pruneUnverified: true
+  })
+  // An item write sent before the read is in the rows: y answered, nothing written meanwhile, so the ask prunes.
+  writeItem(fact('y', 6, { status: 'working' }))
+  expect(await mark.handler({ botId: BOT, marks: {}, prune: ['y'] }, context())).toEqual({
+    marks: {}
+  })
+})
+
+it('reads no items, and has nothing to verify, when no asked item has a mark', async () => {
+  readAnswer = { kind: 'fails' }
+  hostMarks = { x: { cleared: 2 } }
+  expect(
+    await mark.handler({ botId: BOT, marks: { y: { seen: 1 } }, prune: ['gone', 'z'] }, context())
+  ).toEqual({ marks: { x: { cleared: 2 }, y: { seen: 1 } } })
+  expect(reads).toBe(0)
+})
+
+it("runs a bot's mark writes in order, past one that failed", async () => {
+  const order: string[] = []
+  const first = Promise.withResolvers<void>()
+  const failed = withBotItemMarkWrites(BOT, async () => {
+    order.push('first start')
+    await first.promise
+    order.push('first end')
+    throw new Error('write failed')
+  })
+  const next = withBotItemMarkWrites(BOT, async () => {
+    order.push('next')
+    return 'landed'
+  })
+  // Another bot's writes never wait on this one.
+  expect(await withBotItemMarkWrites('other-bot', async () => 'other')).toBe('other')
+  await Promise.resolve()
+  expect(order).toEqual(['first start'])
+  first.resolve()
+  await expect(failed).rejects.toThrow('write failed')
+  expect(await next).toBe('landed')
+  expect(order).toEqual(['first start', 'first end', 'next'])
 })
 
 it('reads the clock for snoozes at the write, after the items read', async () => {
@@ -191,8 +304,7 @@ it('lands a mark another device writes during the items read after the prune, so
   let peer: Promise<unknown> | null = null
   duringRead = () => {
     duringRead = null
-    // Another device un-snoozes x and marks it unread again while this prune reads the items.
-    items.set('x', fact('x', 8))
+    // Another device marks x unread again while this prune reads the items.
     peer = mark.handler({ botId: BOT, marks: { x: { unread: 8 } } }, host)
   }
   await mark.handler({ botId: BOT, marks: {}, prune: ['x'] }, host)

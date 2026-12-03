@@ -21,16 +21,17 @@ afterEach(() => {
 
 type MarkCall = { marks: Record<string, BotItemActivityMark | null>; prune?: string[] }
 
-/** A host applying each call as `bots.items.owner.mark` does, with `facts` its items as they are now; while
- *  `unverified` is above 0 its items read fails, the prunes unchecked. */
+/** A host applying each call as `bots.items.owner.mark` does, with `facts` its items as they are now; a call
+ *  asking about an item with `unverified` left above 0 is answered unchecked, one count off each such item. */
 function fakeHost(
-  state: { marks: Record<string, BotItemActivityMark>; unverified?: number },
+  state: { marks: Record<string, BotItemActivityMark>; unverified?: Record<string, number> },
   facts: Record<string, BotItemMarkFacts | null>
 ) {
   rpc.mockImplementation(async (_bot, _method, params: MarkCall) => {
     const next = mergeBotItemActivityMarks(state.marks, params.marks)
-    if (params.prune && (state.unverified ?? 0) > 0) {
-      state.unverified! -= 1
+    const unchecked = (params.prune ?? []).filter((uid) => (state.unverified?.[uid] ?? 0) > 0)
+    if (unchecked.length > 0) {
+      unchecked.forEach((uid) => (state.unverified![uid] -= 1))
       state.marks = next
       return { marks: next, pruneUnverified: true }
     }
@@ -154,9 +155,9 @@ it('asks again, backing off, when the host could not check a prune, while edits 
   vi.useFakeTimers()
   const asked = 'local\u0000prune-bot-3\u0000x'
   const edited = 'local\u0000prune-bot-3\u0000y'
-  const host: { marks: Record<string, BotItemActivityMark>; unverified: number } = {
+  const host: { marks: Record<string, BotItemActivityMark>; unverified: Record<string, number> } = {
     marks: { x: { seen: 2, unread: 4 }, y: { seen: 1 } },
-    unverified: 2
+    unverified: { x: 2 }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
   const bot = { id: 'prune-bot-3', hostId: 'local', itemActivityMarks: host.marks } as Bot
@@ -184,6 +185,91 @@ it('asks again, backing off, when the host could not check a prune, while edits 
     await vi.advanceTimersByTimeAsync(100)
     expect(calls()).toEqual([ask, { botId: 'prune-bot-3', marks: { y: { seen: 3 } } }, ask, ask])
     expect(host.marks).toEqual({ x: { seen: 2 }, y: { seen: 3 } })
+  } finally {
+    stop()
+  }
+})
+
+it("backs each unchecked ask off on its own: another's answer leaves it, and its own verified answer resets it", async () => {
+  vi.useFakeTimers()
+  const x = 'local\u0000prune-bot-4\u0000x'
+  const y = 'local\u0000prune-bot-4\u0000y'
+  const host: { marks: Record<string, BotItemActivityMark>; unverified: Record<string, number> } = {
+    marks: { x: { seen: 2, unread: 4 }, y: { seen: 1, unread: 3 } },
+    unverified: { x: 2 }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
+  const bot = { id: 'prune-bot-4', hostId: 'local', itemActivityMarks: host.marks } as Bot
+  publishBots([bot])
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  // Both snoozed on the host: their unreads no longer decide anything.
+  fakeHost(host, {
+    x: { othersLast: 4, listed: false },
+    y: { othersLast: 3, listed: false }
+  })
+  const stop = startBotItemMarkHostSync()
+  const asks = () => rpc.mock.calls.map((call): MarkCall => call[2]).map((call) => call.prune)
+  try {
+    queueBotItemMarkPrunes(bot, { [x]: { seen: 2, unread: 4 } }, 1)
+    await vi.advanceTimersByTimeAsync(100)
+    // x unchecked at 0.1 s: held until 1.1 s. y, asked meanwhile, goes at once and is checked.
+    queueBotItemMarkPrunes(bot, { [y]: { seen: 1, unread: 3 } }, 1)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(asks()).toEqual([['x'], ['y']])
+    expect(host.marks.y).toEqual({ seen: 1 })
+    // y's checked answer leaves x's backoff: x goes at 1.1 s, unchecked again, then waits 2 s, until 3.1 s.
+    await vi.advanceTimersByTimeAsync(900)
+    expect(asks()).toEqual([['x'], ['y'], ['x']])
+    await vi.advanceTimersByTimeAsync(1_900)
+    expect(asks()).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(asks()).toHaveLength(4)
+    expect(host.marks.x).toEqual({ seen: 2 })
+    // Checked, its backoff is gone: x unchecked once more is retried after 1 s again, not 4 s.
+    host.marks.x = { seen: 2, unread: 5 }
+    host.unverified.x = 1
+    queueBotItemMarkPrunes(bot, { [x]: { seen: 2, unread: 5 } }, 2)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(asks()).toHaveLength(5)
+    await vi.advanceTimersByTimeAsync(900)
+    expect(asks()).toHaveLength(5)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(asks()).toHaveLength(6)
+    expect(host.marks.x).toEqual({ seen: 2 })
+  } finally {
+    stop()
+  }
+})
+
+it("forgets an unchecked ask's backoff once this window edits the item", async () => {
+  vi.useFakeTimers()
+  const x = 'local\u0000prune-bot-5\u0000x'
+  const host: { marks: Record<string, BotItemActivityMark>; unverified: Record<string, number> } = {
+    marks: { x: { seen: 2, unread: 4 } },
+    unverified: { x: 1 }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
+  const bot = { id: 'prune-bot-5', hostId: 'local', itemActivityMarks: host.marks } as Bot
+  publishBots([bot])
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  fakeHost(host, { x: { othersLast: 4, listed: false } })
+  const stop = startBotItemMarkHostSync()
+  const calls = () => rpc.mock.calls.map((call) => call[2])
+  try {
+    queueBotItemMarkPrunes(bot, { [x]: { seen: 2, unread: 4 } }, 1)
+    await vi.advanceTimersByTimeAsync(100)
+    // Unchecked, then replaced by this window's own edit: the ask is dropped with its backoff.
+    useAppStore.getState().applyBotItemActivityMarks({ [x]: { seen: 2, unread: 6 } })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(calls()).toEqual([
+      { botId: 'prune-bot-5', marks: {}, prune: ['x'] },
+      { botId: 'prune-bot-5', marks: { x: { seen: 2, unread: 6 } } }
+    ])
+    // A later list read's ask about the edited mark goes at once, not after the dropped ask's backoff.
+    queueBotItemMarkPrunes(bot, { [x]: { seen: 2, unread: 6 } }, 2)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(calls()).toHaveLength(3)
+    expect(host.marks).toEqual({ x: { seen: 2 } })
   } finally {
     stop()
   }

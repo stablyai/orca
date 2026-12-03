@@ -18,7 +18,6 @@ import {
   requeueBotItemMarkCall,
   botItemMarkQueueOf,
   splitBotItemMarkKey as splitKey,
-  type BotItemMarkCall,
   type BotItemMarkQueues
 } from './bot-item-mark-host-calls'
 import {
@@ -71,18 +70,13 @@ function queue(key: string, mark: BotItemActivityMark | null): void {
   entry.marks[parts.uid] = mark
   // An edit is newer than any prune ask about the same item.
   entry.prune.delete(parts.uid)
+  pruneRetries.forget(key)
   scheduleFlush(Date.now() + SEND_DEBOUNCE_MS)
 }
 
 /** A key stays this window's while an edit for it is queued or a send of it is unanswered. */
 function isProtected(key: string): boolean {
   return inFlight.has(key) || hasQueuedBotItemMarkEdit(pending, key)
-}
-
-/** A failed send goes back in the queue, unless a newer edit of the same item is already there. */
-function requeue(bot: BotOnHost, call: BotItemMarkCall): void {
-  requeueBotItemMarkCall(pendingEntry(bot.hostId, bot.id), call)
-  scheduleRetry(bot, retries.fail(bot.hostId))
 }
 
 function scheduleRetry(bot: BotOnHost, at: number | null): void {
@@ -123,6 +117,7 @@ function flush(): void {
     const keys = Object.keys(marks).map((uid) => botItemActivityMarkKey(bot.hostId, bot.id, uid))
     keys.forEach(inFlight.add)
     const sends: Promise<boolean>[] = []
+    const queueOf = () => pendingEntry(bot.hostId, bot.id)
     for (const call of botItemMarkCalls(bot.id, { marks, prune })) {
       sends.push(
         callBotRpc<unknown>(bot, MARK_METHOD, call, { background: true })
@@ -131,7 +126,6 @@ function flush(): void {
               return true
             }
             retries.succeed(bot.hostId)
-            const queueOf = () => pendingEntry(bot.hostId, bot.id)
             scheduleRetry(bot, pruneRetries.answered(bot, call, result, queueOf))
             return true
           })
@@ -139,17 +133,22 @@ function flush(): void {
             if (sentIn !== generation) {
               return false
             }
-            if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-              unsupportedHosts.add(bot.hostId)
-            } else if (error instanceof RuntimeRpcCallError) {
-              // The host answered (a deleted bot, a rejected mark): resending can't change that.
-              console.warn('[bots] items: the host refused Activity marks; dropped', error)
+            if (error instanceof RuntimeRpcCallError) {
+              // The host answered (no such method, a deleted bot, a rejected mark): resending can't change that.
+              pruneRetries.answered(bot, call, null, queueOf)
+              if (error.code === 'method_not_found') {
+                unsupportedHosts.add(bot.hostId)
+              } else {
+                console.warn('[bots] items: the host refused Activity marks; dropped', error)
+              }
             } else {
               console.warn(
                 '[bots] items: saving Activity marks on the host failed; retrying',
                 error
               )
-              requeue(bot, call)
+              // Back in the queue, unless a newer edit of the same item is already there.
+              requeueBotItemMarkCall(queueOf(), call)
+              scheduleRetry(bot, retries.fail(bot.hostId))
             }
             return false
           })

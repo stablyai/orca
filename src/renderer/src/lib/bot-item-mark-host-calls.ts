@@ -166,17 +166,24 @@ export function isBotItemMarkPruneUnverified(result: unknown): boolean {
 }
 
 /**
- * Prune asks the host answered without checking: per bot they go back in the queue and back off on their own, so
- * the bot's edits never wait on them, and aren't noted as tried, so the bot's next list read may ask again too.
+ * Prune asks the host answered without checking: each goes back in the queue and backs off on its own, so neither
+ * the bot's edits nor its other asks wait on it, and isn't noted as tried, so the bot's next list read may ask
+ * again too. A backoff is kept only while its ask is queued or on its way, and for at most the marks' own bound.
  */
 export function createBotItemMarkPruneRetries(
   tries: ReturnType<typeof createBotItemMarkPruneTries>
 ) {
   const backoff = createHostRetryBackoff()
+  /** Keys with a backoff, least recently failed first. */
+  const backingOff = new Set<string>()
+  const forget = (key: string): void => {
+    backoff.succeed(key)
+    backingOff.delete(key)
+  }
   return {
     /**
-     * Takes what of the bot's queue goes now: all of it, or its edits alone while its prune asks back off, those
-     * left queued until `heldUntil`. `send` is null when only held asks are queued.
+     * Takes what of the bot's queue goes now: its edits and each prune ask not backing off; the rest stay queued
+     * until `heldUntil`. `send` is null when only held asks are queued.
      */
     take(
       queues: BotItemMarkQueues,
@@ -184,16 +191,28 @@ export function createBotItemMarkPruneRetries(
       now: number
     ): { send: BotItemMarkQueue | null; heldUntil: number | null } {
       const entry = queues.get(botKey)
-      const heldUntil = entry && entry.prune.size > 0 ? backoff.dueAt(botKey) : 0
-      if (!entry || heldUntil <= now) {
+      if (!entry) {
+        return { send: null, heldUntil: null }
+      }
+      const prune = new Set<string>()
+      const held = new Set<string>()
+      let heldUntil: number | null = null
+      for (const uid of entry.prune) {
+        const at = backoff.dueAt(botItemActivityMarkKey(entry.bot.hostId, entry.bot.id, uid))
+        if (at > now) {
+          held.add(uid)
+          heldUntil = Math.min(heldUntil ?? at, at)
+        } else {
+          prune.add(uid)
+        }
+      }
+      if (held.size === 0) {
         queues.delete(botKey)
-        return { send: entry ?? null, heldUntil: null }
+        return { send: entry, heldUntil: null }
       }
-      if (Object.keys(entry.marks).length === 0) {
-        return { send: null, heldUntil }
-      }
-      queues.set(botKey, { ...entry, marks: {} })
-      return { send: { marks: entry.marks, prune: new Set() }, heldUntil }
+      queues.set(botKey, { ...entry, marks: {}, prune: held })
+      const send = { marks: entry.marks, prune }
+      return { send: Object.keys(send.marks).length + prune.size > 0 ? send : null, heldUntil }
     },
     /** Takes the host's answer to a call: when its prune asks were requeued unchecked, the time to retry them. */
     answered(
@@ -202,20 +221,33 @@ export function createBotItemMarkPruneRetries(
       result: unknown,
       queueOf: () => BotItemMarkQueue
     ): number | null {
-      const botKey = `${bot.hostId}\u0000${bot.id}`
-      if (!call.prune) {
+      const keys = (call.prune ?? []).map((uid) => botItemActivityMarkKey(bot.hostId, bot.id, uid))
+      if (keys.length === 0 || !isBotItemMarkPruneUnverified(result)) {
+        keys.forEach(forget)
         return null
       }
-      if (!isBotItemMarkPruneUnverified(result)) {
-        backoff.succeed(botKey)
-        return null
-      }
-      for (const uid of call.prune) {
-        tries.forget(botItemActivityMarkKey(bot.hostId, bot.id, uid))
+      let retryAt = Number.POSITIVE_INFINITY
+      for (const key of keys) {
+        tries.forget(key)
+        retryAt = Math.min(retryAt, backoff.fail(key))
+        backingOff.delete(key)
+        backingOff.add(key)
+        const oldest =
+          backingOff.size > BOT_ITEM_ACTIVITY_MARKS_MAX
+            ? backingOff.values().next().value
+            : undefined
+        if (oldest !== undefined) {
+          forget(oldest)
+        }
       }
       requeueBotItemMarkCall(queueOf(), { ...call, marks: {} })
-      return backoff.fail(botKey)
+      return retryAt
     },
-    clear: () => backoff.clear()
+    /** The ask left the queue unsent or unchecked for good: an edit replaced it, or the host refused the call. */
+    forget,
+    clear(): void {
+      backoff.clear()
+      backingOff.clear()
+    }
   }
 }

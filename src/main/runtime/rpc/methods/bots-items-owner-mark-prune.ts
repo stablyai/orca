@@ -8,9 +8,21 @@ import {
   type BotItemActivityMark
 } from '../../../../shared/bots/bot-item-activity-marks'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
+import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
+import type { ProducerRevision } from '../../sidebar-inputs/producer-revision'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
 export type BotItemMarkFactRow = Awaited<ReturnType<BotItemsRemote['markFacts']>>[number]
+/** The items host as a prune reads it: its store, and the count of item writes sent to it. */
+export type BotItemMarkFactsHost = { store: () => BotItemsRemote; itemWrites: ProducerRevision }
+/** A prune's items read, with what it was read against: any item write sent since, a profile switch, or another
+ *  items host leaves the rows unproven. */
+export type BotItemMarkFactsRead = {
+  facts: ReadonlyMap<string, BotItemMarkFactRow>
+  host: BotItemMarkFactsHost
+  itemWrites: number
+  profile: string
+}
 
 /** How long a prune waits on the items read: a cold store fails it (retried later) rather than holding the bot's
  *  other mark writes behind it. */
@@ -38,36 +50,72 @@ export function withBotItemMarkWrites<T>(botId: string, write: () => Promise<T>)
   return run
 }
 
-/** The named items' facts by uid, or null when the read failed or outlasted `timeoutMs`: nothing is verified. */
+/** Per bot, an items read that outlasted its prune and has not answered: the worker still holds it queued. */
+const unansweredReads = new Map<string, Promise<unknown>>()
+
+/**
+ * The named items' facts by uid, or null when nothing is verified: the read failed, outlasted `timeoutMs`, or the
+ * bot's last read is still unanswered (another would only queue behind it in the worker).
+ */
 export async function readBotItemMarkFacts(
-  store: () => BotItemsRemote,
+  host: BotItemMarkFactsHost,
   botId: string,
   uids: readonly string[],
   timeoutMs = BOT_ITEM_MARK_FACTS_TIMEOUT_MS
-): Promise<ReadonlyMap<string, BotItemMarkFactRow> | null> {
-  if (uids.length === 0) {
-    return new Map()
+): Promise<BotItemMarkFactsRead | null> {
+  if (unansweredReads.has(botId)) {
+    console.warn(
+      '[bots] items: an earlier read for Activity mark prunes is unanswered; pruned none'
+    )
+    return null
   }
+  // Writes sent before this read are answered before it in the worker queue; any sent after count against it.
+  const itemWrites = host.itemWrites.value
+  const profile = getProfileUserDataPath()
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
+    const read = host.store().markFacts(botId, uids)
     const rows = await Promise.race([
-      store().markFacts(botId, uids),
+      read,
       new Promise<null>((resolve) => {
         timer = setTimeout(() => resolve(null), timeoutMs)
         timer.unref?.()
       })
     ])
     if (!rows) {
+      const settled = read.then(
+        () => {},
+        () => {}
+      )
+      unansweredReads.set(botId, settled)
+      void settled.then(() => {
+        if (unansweredReads.get(botId) === settled) {
+          unansweredReads.delete(botId)
+        }
+      })
       console.warn('[bots] items: reading items for Activity mark prunes timed out; pruned none')
       return null
     }
-    return new Map(rows.map((row) => [row.uid, row]))
+    return { facts: new Map(rows.map((row) => [row.uid, row])), host, itemWrites, profile }
   } catch (error) {
     console.warn('[bots] items: reading items for Activity mark prunes failed; pruned none', error)
     return null
   } finally {
     clearTimeout(timer)
   }
+}
+
+/** The read's rows, while nothing has written the items since it was sent; null once they may be out of date. */
+export function currentBotItemMarkFacts(
+  read: BotItemMarkFactsRead | null,
+  host: BotItemMarkFactsHost
+): ReadonlyMap<string, BotItemMarkFactRow> | null {
+  return read &&
+    read.host === host &&
+    host.itemWrites.value === read.itemWrites &&
+    getProfileUserDataPath() === read.profile
+    ? read.facts
+    : null
 }
 
 /**

@@ -14,6 +14,7 @@ import { RuntimeProjectGroupController } from '../../../runtime/repositories/run
 import { BotController } from '../../../bots/bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from '../../../bots/bot-home'
 import type { BotItemStatus } from '../../../../shared/bots/bot-items'
+import { ProducerRevision } from '../../sidebar-inputs/producer-revision'
 import type { RpcContext } from '../core'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 
@@ -43,6 +44,9 @@ type Row = {
 let store: Store
 let bots: BotController
 let reads: PromiseWithResolvers<Row[]>[]
+let itemWrites: ProducerRevision
+/** Holds the controller's next bot create inside its queue until released. */
+let createGate: Promise<void> | null
 
 function context(): RpcContext {
   const items = {
@@ -56,7 +60,7 @@ function context(): RpcContext {
   return {
     caller: { kind: 'paired-device', deviceId: 'owner-phone' },
     pairedDeviceId: 'owner-phone',
-    runtime: { bots, botItems: { store: () => items } }
+    runtime: { bots, botItems: { store: () => items, itemWrites } }
   } as unknown as RpcContext
 }
 
@@ -67,6 +71,8 @@ beforeEach(() => {
   osHome.dir = mkdtempSync(join(tmpdir(), 'orca-bots-home-'))
   store = createStore()
   reads = []
+  itemWrites = new ProducerRevision()
+  createGate = null
   const projectGroups = new RuntimeProjectGroupController({
     getStore: () => store,
     resolveRepo: vi.fn(),
@@ -80,8 +86,10 @@ beforeEach(() => {
   bots = new BotController({
     getStore: () => store,
     notifyBotsWritten: vi.fn(),
-    createFolderWorkspace: async (input) =>
-      (await projectGroups.createFolderWorkspace(input)).folderWorkspace,
+    createFolderWorkspace: async (input) => {
+      await createGate
+      return (await projectGroups.createFolderWorkspace(input)).folderWorkspace
+    },
     deleteFolderWorkspace: vi.fn(async () => undefined),
     deleteBotAutomations: vi.fn(async () => undefined),
     leaveBotGroups: vi.fn(async () => {}),
@@ -136,4 +144,38 @@ it("lets the controller's other writes past a prune's items read, and lands the 
   const saved = store.getBots().find((entry) => entry.id === bot.id)
   expect(saved?.itemActivityMarks).toEqual({ x: { unread: 8 } })
   expect(saved?.name).toBe('Scout')
+})
+
+it('keeps an unread the owner made valid again while the prune write waited behind another controller write', async () => {
+  const bot = await bots.create({ name: 'Reviewer' })
+  const host = context()
+  await mark.handler({ botId: bot.id, marks: { x: { unread: 6 } } }, host)
+  const prune = mark.handler({ botId: bot.id, marks: {}, prune: ['x'] }, host)
+  await vi.waitFor(() => expect(reads).toHaveLength(1))
+  // Another bot write holds the controller queue.
+  const gate = Promise.withResolvers<void>()
+  createGate = gate.promise
+  const other = bots.create({ name: 'Other' })
+  // The read answers x snoozed, so the prune's bot write queues behind that one...
+  reads[0]!.resolve([
+    {
+      uid: 'x',
+      status: 'needs_you',
+      snoozedUntil: NOW + 3_600_000,
+      lastActivityAt: NOW,
+      othersLastEventId: 6
+    }
+  ])
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(store.getBots().find((entry) => entry.id === bot.id)?.itemActivityMarks).toEqual({
+    x: { unread: 6 }
+  })
+  // ...while the owner un-snoozes x: an item write, with no mark write. Its unread decides the row again.
+  itemWrites.bump()
+  gate.resolve()
+  await other
+  expect(await prune).toEqual({ marks: { x: { unread: 6 } }, pruneUnverified: true })
+  expect(store.getBots().find((entry) => entry.id === bot.id)?.itemActivityMarks).toEqual({
+    x: { unread: 6 }
+  })
 })
