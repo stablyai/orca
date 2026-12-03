@@ -2305,8 +2305,8 @@
     },
     "integrations": {
       "gitea": {
-        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> 已設定。請在下方輸入您的 Gitea 伺服器 URL（或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>），讓 Orca 只將您的權杖傳送至您的 Gitea 主機。",
-        "configureServerUrlMessage": "Orca 會透過 Git 遠端辨識公開存放庫。若要使用私人存放庫，請設定 <tokenEnv>{{tokenEnv}}</tokenEnv>，並在下方輸入您的 Gitea 伺服器 URL（或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>）。"
+        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> 已設定。請在下方輸入你的 Gitea 伺服器 URL（或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>），讓 Orca 只將你的權杖傳送至你的 Gitea 主機。",
+        "configureServerUrlMessage": "Orca 會透過 Git 遠端偵測公開存放庫。若要使用私人存放庫，請設定 <tokenEnv>{{tokenEnv}}</tokenEnv>，並在下方輸入你的 Gitea 伺服器 URL（或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>）。"
       }
     }
   },

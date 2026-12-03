@@ -2354,8 +2354,8 @@
     },
     "integrations": {
       "gitea": {
-        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> ist gesetzt. Geben Sie unten die URL Ihres Gitea-Servers ein (oder setzen Sie <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>), damit Orca Ihr Token nur an Ihren Gitea-Host sendet.",
-        "configureServerUrlMessage": "Öffentliche Repositorys werden anhand ihres Git-Remotes erkannt. Setzen Sie für private Repositorys <tokenEnv>{{tokenEnv}}</tokenEnv> und geben Sie unten die URL Ihres Gitea-Servers ein (oder setzen Sie <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> ist gesetzt. Gib unten die URL deines Gitea-Servers ein (oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>), damit Orca deinen Token nur an deinen Gitea-Host sendet.",
+        "configureServerUrlMessage": "Öffentliche Repositorys werden anhand ihres Git-Remotes erkannt. Setze für private Repositorys <tokenEnv>{{tokenEnv}}</tokenEnv> und gib unten die URL deines Gitea-Servers ein (oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
       }
     }
   },
