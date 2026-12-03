@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Check, SquareTerminal } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
@@ -284,28 +285,36 @@ function AgentPickerRailTab({
   children: ReactNode
 }) {
   return (
-    <button
-      // The context menu trigger above hands its handlers through here.
-      {...trigger}
-      type="button"
-      role="tab"
-      tabIndex={selected ? 0 : -1}
-      aria-selected={selected}
-      aria-label={label}
-      // Why: a click keeps focus, and typing, in the search field.
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onClick}
-      className={cn(
-        'relative mx-auto grid size-[30px] shrink-0 place-items-center rounded-md outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
-        // The selected agent sits on a faint rounded square, the model rows' highlight tone.
-        selected
-          ? 'bg-foreground/8 text-foreground'
-          : 'text-muted-foreground hover:text-foreground',
-        missing && (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70')
-      )}
-    >
-      {children}
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          // The context menu trigger above hands its handlers through here.
+          {...trigger}
+          type="button"
+          role="tab"
+          tabIndex={selected ? 0 : -1}
+          aria-selected={selected}
+          aria-label={label}
+          // Why: a click keeps focus, and typing, in the search field.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onClick}
+          className={cn(
+            'relative mx-auto grid size-[30px] shrink-0 place-items-center rounded-md outline-none transition-[color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+            // The selected agent sits on a faint rounded square, the model rows' highlight tone; hover a fainter one.
+            selected
+              ? 'bg-foreground/8 text-foreground'
+              : 'text-muted-foreground hover:bg-foreground/4 hover:text-foreground',
+            missing && (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70')
+          )}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      {/* Beside the rail, so the label never covers the list. */}
+      <TooltipContent side="left" sideOffset={6}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

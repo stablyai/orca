@@ -7,6 +7,7 @@ import {
   useAgentPickerRailPane,
   type AgentPickerAgentRailProps
 } from './AgentPickerAgentRail'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 afterEach(cleanup)
@@ -28,11 +29,15 @@ function RailWithSearch(props: AgentPickerAgentRailProps & { searchDisabled?: bo
   const { searchDisabled, ...rail } = props
   const railPane = useAgentPickerRailPane()
   return (
-    <div data-agent-launch-picker="">
-      <AgentPickerAgentRail {...rail} paneRef={railPane.paneRef} />
-      {railPane.frame(<input cmdk-input="" aria-label="Search models" disabled={searchDisabled} />)}
-      <button type="button">Switch</button>
-    </div>
+    <TooltipProvider delayDuration={0}>
+      <div data-agent-launch-picker="">
+        <AgentPickerAgentRail {...rail} paneRef={railPane.paneRef} />
+        {railPane.frame(
+          <input cmdk-input="" aria-label="Search models" disabled={searchDisabled} />
+        )}
+        <button type="button">Switch</button>
+      </div>
+    </TooltipProvider>
   )
 }
 
@@ -119,4 +124,18 @@ it('lets Tab move on when the pane has no usable search', () => {
   tab('Codex').focus()
   expect(fireEvent.keyDown(tab('Codex'), { key: 'Tab' })).toBe(true)
   expect(fireEvent.keyDown(tab('Codex'), { key: 'ArrowRight' })).toBe(false)
+})
+
+it('hovering an agent shows its name but leaves the selection alone', async () => {
+  const { onSelect } = renderRail()
+  fireEvent.pointerMove(tab('Grok'), { pointerType: 'mouse' })
+  fireEvent.mouseEnter(tab('Grok'))
+  expect(await screen.findByRole('tooltip', {}, { timeout: 2000 })).toHaveProperty(
+    'textContent',
+    'Grok'
+  )
+  fireEvent.pointerLeave(tab('Grok'), { pointerType: 'mouse' })
+  expect(onSelect).not.toHaveBeenCalled()
+  expect(tab('Codex').getAttribute('aria-selected')).toBe('true')
+  expect(tab('Grok').getAttribute('aria-selected')).toBe('false')
 })
