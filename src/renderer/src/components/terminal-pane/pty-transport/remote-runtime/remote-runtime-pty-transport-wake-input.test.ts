@@ -13,6 +13,9 @@ import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/re
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: vi.fn() } }))
+vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: true
+}))
 
 let subscriptionCallbacks: MultiplexSubscriptionCallbacks = null
 let resolvedPaneHandle = 'terminal-1'

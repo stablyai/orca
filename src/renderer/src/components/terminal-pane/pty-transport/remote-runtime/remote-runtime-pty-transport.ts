@@ -135,6 +135,7 @@ import {
   toHostSessionTabId,
   toWebTerminalSurfaceTabId
 } from '../../../../../../shared/workspace-layout/terminal-surface-id'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { listRemoteRuntimeSessionTabsAfterCurrentInFlight } from '@/runtime/web-session-tabs-sync/inventory/remote-runtime-session-tabs-inflight'
 import { subscribeAcceptedWebSessionTerminalHandle } from '@/runtime/web-session-tabs-sync/terminal-handles/web-session-terminal-handle-events'
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
@@ -1383,6 +1384,7 @@ export function createRemoteRuntimePtyTransport(
       return undefined
     }
     const keysFollowWake = Boolean(
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
       paneHandle &&
       hostHandle !== paneHandle &&
       (sleptBeforeWait || hostSleptPaneTerminal()) &&
@@ -2697,7 +2699,14 @@ export function createRemoteRuntimePtyTransport(
         nextIncarnationId !== null &&
         authoritativePtyIncarnationId !== nextIncarnationId)
     // A newly learned stamp is not evidence that held typing belongs to another process.
-    if (changed && wokeForUse && handle && handle === sleptWakeHandle && keepsTypingThroughWake()) {
+    if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      changed &&
+      wokeForUse &&
+      handle &&
+      handle === sleptWakeHandle &&
+      keepsTypingThroughWake()
+    ) {
       heldInputRelease = null
       inputJournal.discard()
       recoveryInputHold.retarget(handle, { handle: nextHandle, incarnationId: nextIncarnationId })
