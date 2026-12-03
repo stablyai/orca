@@ -1,13 +1,7 @@
 import { posix } from 'node:path'
-import {
-  DOUBAO_MODEL_LIST_ARGS,
-  parseDoubaoModelList
-} from '../../../../shared/agent-session/options/model-catalog/doubao-model-list-probe'
 import { getAgentModelProbeSpec } from '../../../../shared/agent-session/options/model-catalog/agent-model-probe-spec'
 import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
-import { quotePowerShellLiteral } from '../../../../shared/shell/launch/powershell-native-argument'
 import {
   getSshProviderAuthority,
   isCurrentSshProviderAuthority,
@@ -16,7 +10,7 @@ import {
 import { detectRemoteHostPlatform } from '../../../ssh/remote-host/ssh-remote-platform-detection'
 import { buildSshLoginShellCommand } from '../../../ssh/remote-exec/ssh-login-shell-command'
 import { wrapRemoteCommandForPosixShell } from '../../../ssh/remote-exec/ssh-posix-command-wrapper'
-import { powerShellCommand } from '../../../ssh/remote-exec/ssh-remote-powershell'
+import { buildDoubaoModelProbeCommand } from '../../../ssh/remote-exec/doubao-model-probe-command'
 import { execCommand, isSshCommandExitError } from '../../../ssh/remote-exec/remote-exec-command'
 import { fingerprintRuntimeSshTarget } from '../../../ssh/runtime-access/runtime-ssh-target-fingerprint'
 import {
@@ -28,32 +22,20 @@ import {
   isRuntimeOwnedSshTarget
 } from '../../../ssh/targets/ssh-target-runtime-ownership'
 import { MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES } from '../../../text-generation/execution/source-control-generation-limits'
-import { discoveredModelsResult } from '../../../text-generation/models/commit-message-model-discovery-policy'
+import {
+  finalizeModelDiscoveryOutput,
+  planModelDiscovery
+} from '../../../text-generation/models/commit-message-model-discovery-policy'
 import type { DiscoverCommitMessageModelsResult } from '../../../text-generation/source-control-text-generation-types'
 
 const inFlight = new InFlightPromiseDedupe<DiscoverCommitMessageModelsResult>()
-const args = DOUBAO_MODEL_LIST_ARGS.join(' ')
 const disconnected = 'Reconnect to the SSH host to discover its Doubao models.'
 
-function windowsModelList(cwd: string): string {
-  return powerShellCommand(
-    [
-      "$ErrorActionPreference = 'Stop'",
-      '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)',
-      '$cli = Get-Command doubao -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1',
-      'if (!$cli) { exit 127 }',
-      `Set-Location -LiteralPath ${quotePowerShellLiteral(cwd)}`,
-      "$env:DOUBAO_CLI_NO_UPDATE_CHECK = '1'",
-      `& $cli.Source ${args}`,
-      'exit $LASTEXITCODE'
-    ].join('\n')
-  )
-}
-
-/** The caller resolves both arguments from the registered workspace on this SSH host. */
 export async function discoverDoubaoSshModels(
   connectionId: string,
-  worktreePath: string
+  worktreePath: string,
+  commandOverride: string | undefined,
+  agentEnv: Record<string, string>
 ): Promise<DiscoverCommitMessageModelsResult> {
   const connection = getSshConnectionManager()?.getConnection(connectionId)
   if (!connection) {
@@ -88,7 +70,7 @@ export async function discoverDoubaoSshModels(
     return { success: false, error: disconnected }
   }
   return inFlight.run(
-    JSON.stringify([authority, registration, generation, worktreePath]),
+    JSON.stringify([authority, registration, generation, worktreePath, commandOverride, agentEnv]),
     async () => {
       if (!current()) {
         return { success: false, error: disconnected }
@@ -116,9 +98,22 @@ export async function discoverDoubaoSshModels(
         if (!current()) {
           return { success: false, error: disconnected }
         }
+        const spec = getAgentModelProbeSpec('doubao')!
+        const planned = planModelDiscovery(
+          spec,
+          os === 'win32' ? commandOverride?.trim().replace(/^&\s+/, '') : commandOverride,
+          os === 'win32' ? 'literal' : 'escape'
+        )
+        if (!planned.ok) {
+          return { success: false, error: planned.error }
+        }
+        const command = buildDoubaoModelProbeCommand(os, worktreePath, {
+          ...planned.plan,
+          env: { ...agentEnv, ...planned.plan.env, DOUBAO_CLI_NO_UPDATE_CHECK: '1' }
+        })
         let stdout: string
         if (os === 'win32') {
-          stdout = await execCommand(connection, windowsModelList(worktreePath), {
+          stdout = await execCommand(connection, command, {
             ...options,
             wrapCommand: false
           })
@@ -129,12 +124,6 @@ export async function discoverDoubaoSshModels(
           if (!current()) {
             return { success: false, error: disconnected }
           }
-          // Resolve before entering the workspace so a relative PATH entry cannot select its files.
-          const command = [
-            'cli=$(command -v doubao) || exit 127',
-            'case "$cli" in /*) ;; *) exit 127 ;; esac',
-            `cd ${quotePosixShell(worktreePath)} && DOUBAO_CLI_NO_UPDATE_CHECK=1 "$cli" ${args}`
-          ].join('\n')
           const probe = buildSshLoginShellCommand(
             shell,
             wrapRemoteCommandForPosixShell(command, { compress: false })
@@ -144,10 +133,7 @@ export async function discoverDoubaoSshModels(
         if (!current()) {
           return { success: false, error: disconnected }
         }
-        return discoveredModelsResult(
-          getAgentModelProbeSpec('doubao')!,
-          parseDoubaoModelList(stdout)
-        )
+        return finalizeModelDiscoveryOutput(spec, stdout, '', 0)
       } catch (error) {
         if (!current()) {
           return { success: false, error: disconnected }
@@ -156,7 +142,7 @@ export async function discoverDoubaoSshModels(
           return {
             success: false,
             unavailable: { reason: 'cliMissing' },
-            error: 'Doubao was not found on the SSH host’s PATH.'
+            error: 'The configured Doubao executable was not found on the SSH host.'
           }
         }
         return {

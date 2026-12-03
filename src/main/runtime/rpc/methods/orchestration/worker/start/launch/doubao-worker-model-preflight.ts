@@ -19,7 +19,7 @@ export async function assertDoubaoWorkerModel(
   if (matches.length !== 1) {
     throw new OrchestrationError(
       'invalid_argument',
-      `Choose a Doubao model ID or unique name from doubao model list --json on the worker host; got ${params.model}.`
+      `Doubao cannot apply the requested launch preferences. Choose a model ID or unique name from doubao model list --json on the worker host; got ${params.model}.`
     )
   }
   const model = matches[0]

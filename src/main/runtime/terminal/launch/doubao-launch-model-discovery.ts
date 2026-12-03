@@ -3,7 +3,9 @@ import {
   parseExecutionHostId,
   toSshExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { resolveWslDefaultDistro } from '../../../wsl/discovery/wsl-default-distro'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { discoverCommitMessageModelsLocal } from '../../../text-generation/commit-message-text-generation'
 import type { DiscoverCommitMessageModelsResult } from '../../../text-generation/source-control-text-generation-types'
@@ -42,29 +44,38 @@ export async function discoverDoubaoLaunchModels(
       error: 'Doubao model discovery requires a connection to the runtime serving this workspace.'
     }
   }
-  if (scope.connectionId) {
-    return discoverDoubaoSshModels(scope.connectionId, scope.path)
-  }
   const launch = resolveAgentLaunchRuntime(store, scope, undefined, 'doubao')
+  const agentEnv = {
+    ...resolveTuiAgentLaunchEnv('doubao', settings, launch.platform),
+    DOUBAO_CLI_NO_UPDATE_CHECK: '1'
+  }
+  const configuredCommand = settings.agentCmdOverrides?.doubao
+  if (scope.connectionId) {
+    return discoverDoubaoSshModels(scope.connectionId, scope.path, configuredCommand, agentEnv)
+  }
   const wslShell = isWslShellName(launch.pty.shellOverride)
-  const distro = wslDistroForCommand(
+  let distro = wslDistroForCommand(
     scope.path,
     wslShell ? (launch.pty.terminalWindowsWslDistro ?? undefined) : undefined
   )
   if (process.platform === 'win32' && !distro && (wslShell || launch.platform === 'linux')) {
-    return {
-      success: false,
-      error: 'Select a WSL distribution for this workspace to discover its Doubao models.'
+    const defaultDistro = await resolveWslDefaultDistro()
+    if (typeof defaultDistro !== 'string') {
+      return {
+        success: false,
+        error: 'Could not resolve the default WSL distribution for Doubao model discovery.'
+      }
     }
+    distro = defaultDistro
   }
   return discoverCommitMessageModelsLocal(
     'doubao',
     distro ? undefined : await resolveHostAgentBaseEnvironment(settings),
-    (host?.kind === 'runtime' ? undefined : commandOverride) ?? settings.agentCmdOverrides?.doubao,
+    (host?.kind === 'runtime' ? undefined : commandOverride) ?? configuredCommand,
     {
       cwd: scope.path,
       wslDistro: distro ?? undefined,
-      agentEnv: { ...settings.agentDefaultEnv?.doubao, DOUBAO_CLI_NO_UPDATE_CHECK: '1' }
+      agentEnv
     }
   )
 }
