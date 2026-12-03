@@ -1,4 +1,5 @@
 import {
+  DEFAULT_LAYOUT_OWNER,
   LAYOUT_OWNER_ENV,
   LAYOUT_OWNER_FLAG_FILE_NAME,
   LAYOUT_OWNER_RESOLVED_ENV,
@@ -26,14 +27,14 @@ export function resolveHostLayoutOwner(input: {
     source = LAYOUT_OWNER_FLAG_FILE_NAME
   }
   if (raw === undefined) {
-    return { owner: 'window', warning: null }
+    return { owner: DEFAULT_LAYOUT_OWNER, warning: null }
   }
   const owner = parseLayoutOwner(raw)
   return owner
     ? { owner, warning: null }
     : {
-        owner: 'window',
-        warning: `[layout-owner] unknown ${source} value ${JSON.stringify(raw)}; using the window path`
+        owner: DEFAULT_LAYOUT_OWNER,
+        warning: `[layout-owner] unknown ${source} value ${JSON.stringify(raw)}; using the ${DEFAULT_LAYOUT_OWNER} path`
       }
 }
 

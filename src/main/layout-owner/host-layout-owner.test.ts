@@ -54,7 +54,8 @@ describe('host layout owner', () => {
       { ORCA_LAYOUT_OWNER: '', ORCA_SERVER_LAYOUT_OWNER: '' },
       { ORCA_LAYOUT_OWNER: 'main', ORCA_SERVER_LAYOUT_OWNER: 'window' },
       // A parent's resolved value is never this host's.
-      { ORCA_LAYOUT_OWNER_RESOLVED: 'main' }
+      { ORCA_LAYOUT_OWNER_RESOLVED: 'main' },
+      { ORCA_LAYOUT_OWNER_RESOLVED: 'window' }
     ]
     for (const server of [false, true]) {
       for (const flag of [undefined, 'main\n', 'window', 'junk']) {
@@ -82,14 +83,19 @@ describe('host layout owner', () => {
         }
       }
     }
-    // A desktop that turned the new path on never flips the server it starts.
+    // Both desktop and servers default to main when unset.
+    expect(runBanner({ argv: ['orca'], env: {} }).ORCA_LAYOUT_OWNER_RESOLVED).toBe('main')
+    expect(runBanner({ argv: ['orca', '--serve'], env: {} }).ORCA_LAYOUT_OWNER_RESOLVED).toBe(
+      'main'
+    )
+    // A desktop that overrode its layout owner never flips the server it starts.
     expect(
       runBanner({
         argv: ['orca', '--serve'],
-        env: { ORCA_LAYOUT_OWNER: 'main', ORCA_LAYOUT_OWNER_RESOLVED: 'main' },
-        flag: 'main'
+        env: { ORCA_LAYOUT_OWNER: 'window', ORCA_LAYOUT_OWNER_RESOLVED: 'window' },
+        flag: 'window'
       }).ORCA_LAYOUT_OWNER_RESOLVED
-    ).toBe('window')
+    ).toBe('main')
   })
 
   it('resolves before index.js loads any chunk that could hold the switch module', () => {

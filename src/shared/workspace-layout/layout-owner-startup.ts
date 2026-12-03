@@ -3,6 +3,8 @@
 // Electron serve: the index.js banner; orcad: its first import); children inherit it, renderers copy their host.
 
 export type LayoutOwner = 'window' | 'main'
+/** Default on the multiwindow branch; pass 'window' via env or flag file to force off in tests. */
+export const DEFAULT_LAYOUT_OWNER: LayoutOwner = 'main'
 
 /** The desktop's override, either way; without it the desktop reads LAYOUT_OWNER_FLAG_FILE_NAME in userData. */
 export const LAYOUT_OWNER_ENV = 'ORCA_LAYOUT_OWNER'
@@ -35,19 +37,22 @@ export function formatLayoutOwnerArgument(owner: LayoutOwner): string {
   return `${ARGUMENT_PREFIX}${owner}`
 }
 
-/** A missing or unknown argument is the old path: a renderer must never guess main. */
+/** A missing or unknown argument falls back to the branch default. */
 export function readLayoutOwnerArgument(argv: readonly string[]): {
   owner: LayoutOwner
   problem: string | null
 } {
   const argument = argv.find((entry) => entry.startsWith(ARGUMENT_PREFIX))
   if (argument === undefined) {
-    return { owner: 'window', problem: 'main passed no layout owner' }
+    return { owner: DEFAULT_LAYOUT_OWNER, problem: 'main passed no layout owner' }
   }
   const owner = parseLayoutOwner(argument.slice(ARGUMENT_PREFIX.length))
   return owner
     ? { owner, problem: null }
-    : { owner: 'window', problem: `unknown layout owner ${JSON.stringify(argument)}` }
+    : {
+        owner: DEFAULT_LAYOUT_OWNER,
+        problem: `unknown layout owner ${JSON.stringify(argument)}`
+      }
 }
 
 export type LayoutOwnerStartupScope = {
@@ -66,13 +71,15 @@ export function readStartupLayoutOwner(
 ): LayoutOwner {
   const raw = readRawStartupLayoutOwner(scope)
   if (raw === undefined) {
-    return 'window'
+    return DEFAULT_LAYOUT_OWNER
   }
   const owner = parseLayoutOwner(raw)
   if (!owner) {
-    warn(`[layout-owner] unknown layout owner ${JSON.stringify(raw)}; using the window path`)
+    warn(
+      `[layout-owner] unknown layout owner ${JSON.stringify(raw)}; using the ${DEFAULT_LAYOUT_OWNER} path`
+    )
   }
-  return owner ?? 'window'
+  return owner ?? DEFAULT_LAYOUT_OWNER
 }
 
 function readRawStartupLayoutOwner(scope: LayoutOwnerStartupScope): unknown {
