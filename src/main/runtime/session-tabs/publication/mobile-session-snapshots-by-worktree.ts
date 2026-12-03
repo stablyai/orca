@@ -72,8 +72,50 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   private readonly contentRevisions = new Map<string, number>()
   private readonly agentSessionRevisions = new Map<string, number>()
   private readonly keysByIdentity = new Map<string, Set<string>>()
+  /** Worktrees whose stored snapshot reference changed since the last status-member drain. */
+  private statusMemberDirtyWorktrees = new Set<string>()
+  private statusMemberDirtyAll = false
+  /** Worktrees whose stored snapshot reference changed since the last main-row refresh drain. */
+  private rowRefreshDirtyWorktrees = new Set<string>()
+  private rowRefreshDirtyAll = false
+  /** Monotonic counter bumped only when the map's key set changes (insert, delete, clear). */
+  private _keyMembershipRevision = 0
   private deliveryMarkSequence = 0
   private payingWorktreeId: string | null = null
+
+  get keyMembershipRevision(): number {
+    return this._keyMembershipRevision
+  }
+
+  /** Returns worktrees written since the previous call, or 'all' after clear(). */
+  consumeStatusMemberDirtyWorktrees(): ReadonlySet<string> | 'all' {
+    if (this.statusMemberDirtyAll) {
+      this.statusMemberDirtyAll = false
+      this.statusMemberDirtyWorktrees.clear()
+      return 'all'
+    }
+    if (this.statusMemberDirtyWorktrees.size === 0) {
+      return EMPTY_WORKTREE_ID_SET
+    }
+    const dirty = this.statusMemberDirtyWorktrees
+    this.statusMemberDirtyWorktrees = new Set()
+    return dirty
+  }
+
+  /** Returns worktrees written since the previous main-row refresh drain, or 'all' after clear(). */
+  consumeRowRefreshDirtyWorktrees(): ReadonlySet<string> | 'all' {
+    if (this.rowRefreshDirtyAll) {
+      this.rowRefreshDirtyAll = false
+      this.rowRefreshDirtyWorktrees.clear()
+      return 'all'
+    }
+    if (this.rowRefreshDirtyWorktrees.size === 0) {
+      return EMPTY_WORKTREE_ID_SET
+    }
+    const dirty = this.rowRefreshDirtyWorktrees
+    this.rowRefreshDirtyWorktrees = new Set()
+    return dirty
+  }
 
   worktreeIdsForPty(ptyId: string): ReadonlySet<string> {
     return this.keysFor(ptyId)
@@ -174,6 +216,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
       }
     }
     if (previous === undefined) {
+      this._keyMembershipRevision += 1
       const identity = worktreeIdentityKey(key)
       let ids = this.keysByIdentity.get(identity)
       if (!ids) {
@@ -181,6 +224,14 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
         this.keysByIdentity.set(identity, ids)
       }
       ids.add(key)
+    }
+    if (previous !== value) {
+      if (!this.statusMemberDirtyAll) {
+        this.statusMemberDirtyWorktrees.add(key)
+      }
+      if (!this.rowRefreshDirtyAll) {
+        this.rowRefreshDirtyWorktrees.add(key)
+      }
     }
     return super.set(key, value)
   }
@@ -192,6 +243,13 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     this.agentSessionRevisions.delete(key)
     const deleted = super.delete(key)
     if (deleted) {
+      this._keyMembershipRevision += 1
+      if (!this.statusMemberDirtyAll) {
+        this.statusMemberDirtyWorktrees.add(key)
+      }
+      if (!this.rowRefreshDirtyAll) {
+        this.rowRefreshDirtyWorktrees.add(key)
+      }
       const identity = worktreeIdentityKey(key)
       const ids = this.keysByIdentity.get(identity)
       if (ids) {
@@ -210,6 +268,13 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     this.contentRevisions.clear()
     this.agentSessionRevisions.clear()
     this.keysByIdentity.clear()
+    this.statusMemberDirtyWorktrees.clear()
+    this.statusMemberDirtyAll = true
+    this.rowRefreshDirtyWorktrees.clear()
+    this.rowRefreshDirtyAll = true
+    if (this.size > 0) {
+      this._keyMembershipRevision += 1
+    }
     super.clear()
   }
 }

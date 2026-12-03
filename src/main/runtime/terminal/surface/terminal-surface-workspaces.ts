@@ -2,6 +2,7 @@
 // layout write re-projects only the workspaces it replaced (a partition reload keeps untouched workspaces' objects).
 
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { markImmutableSyncedTab } from '../identity/synced-tab-equality'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -93,7 +94,7 @@ export function projectWorkspaceSurfaces(
   )
   return {
     worktreeId: workspace.worktreeId,
-    tabs: [...projected.tabs.values()],
+    tabs: [...projected.tabs.values()].map(markImmutableSyncedTab),
     leaves: toRuntimeSyncedLeaves(projected),
     paneFacts
   }

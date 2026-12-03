@@ -21,6 +21,7 @@ import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as Publica
 import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { paneOfPty, type PtyPane, type PtyPaneSource, type PtyPaneOf } from './pty-pane-query'
+import { WORKTREE_METADATA_DOMAINS } from '../../../persistence/profile-save-domains'
 
 type BrowserTabLiveRowReader = (
   browserTabId: string,
@@ -44,7 +45,16 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       return graph
     }
+    const ownedBefore = this.activeScopedTitleAuthority
+      ? (startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null)
+      : null
     const composed = this.mainSurfaces().withMainSurfaces(windowId, graph)
+    if (ownedBefore && this.activeScopedTitleAuthority) {
+      this.activeScopedTitleAuthority.recordOwnershipChange(
+        ownedBefore,
+        this.mainSurfaces().ownedWorkspaces()
+      )
+    }
     if (windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
       const generation = 'rendererGeneration' in graph ? graph.rendererGeneration : null
       const { reset } = this.viewReports.recordWindow(
@@ -175,46 +185,80 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       throw new Error('layout_owner_disabled')
     }
-    const host = (): MainTerminalSurfacesHost => ({
-      store: () => this.store,
-      reads: () => this.workspaceLayoutReads,
-      homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
-      registered: (ptyId) => this.ptysById.get(ptyId) ?? null,
-      // Certified exit only: a dropped relay leaves records disconnected but unverifiable.
-      exited: (ptyId) => this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited',
-      paneStartFact: (paneKey, binding) => this.paneStartStatuses?.get(paneKey, binding) ?? null,
-      readyGraphPublisher: () => (this.graphStatus === 'ready' ? this.authoritativeWindowId : null),
-      publish: (publisher, next) => {
-        try {
-          this.installWindowGraph(publisher, next, MAIN_REPUBLISH)
-        } catch (error) {
-          // As when this ran as an unawaited sync: a refused install is reported, not thrown into the writer.
-          void Promise.reject(error)
-        }
-      },
-      heldRows: () => this.mobileSessionTabsByWorktree,
-      replaceHeldRows: (worktreeId, next) => {
-        const before = this.mobileSessionTabsByWorktree.get(worktreeId)
-        // A store that keeps the rows it holds has nothing new for clients.
-        if (this.storeMobileSessionSnapshot(worktreeId, next) !== before) {
-          this.scheduleMobileSessionTabsChanged(worktreeId)
-        }
-      },
-      fenceRows: (rows) => {
-        this.nativeChatDraftResolutions.reconcile(rows)
-        return this.applyMobileSessionRetirementFences(
-          this.nativeChatDraftResolutions.applyFence(rows)
-        )
-      },
-      fenceRowsReadOnly: (rows) =>
-        this.applyMobileSessionRetirementFences(this.nativeChatDraftResolutions.applyFence(rows)),
-      viewOf: (worktreeId) => this.viewReports.viewOf(worktreeId, this.hasHostWindow()),
-      publicationEpoch: (previous) => this.mainRowsEpoch(previous),
-      worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
-      keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row),
-      runtimePageIds: (worktreeId) => this.runtimeBrowserPageIds(worktreeId),
-      livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId)
-    })
+    const host = (): MainTerminalSurfacesHost => {
+      let metadataVersion = 0
+      const metadataDomains: ReadonlySet<string> = new Set(WORKTREE_METADATA_DOMAINS)
+      const hasMetaWatcher =
+        this.store?.onStateWritten?.((domains) => {
+          if (domains === undefined || domains.some((domain) => metadataDomains.has(domain))) {
+            metadataVersion += 1
+          }
+        }) !== undefined
+      return {
+        store: () => this.store,
+        reads: () => this.workspaceLayoutReads,
+        homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
+        routeListingToken: () => this.resolvedWorktrees.peek()?.worktrees,
+        registered: (ptyId) => this.ptysById.get(ptyId) ?? null,
+        // Certified exit only: a dropped relay leaves records disconnected but unverifiable.
+        exited: (ptyId) => this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited',
+        isLeafBoundToPty: (tabId, leafId, ptyId) => {
+          const leaf = this.leaves.get(this.getLeafKey(tabId, leafId))
+          return (
+            leaf !== undefined &&
+            leaf.ptyId === ptyId &&
+            leaf.connected &&
+            leaf.writable === (this.graphStatus === 'ready')
+          )
+        },
+        paneStartFact: (paneKey, binding) => this.paneStartStatuses?.get(paneKey, binding) ?? null,
+        readyGraphPublisher: () =>
+          this.graphStatus === 'ready' ? this.authoritativeWindowId : null,
+        publish: (publisher, next) => {
+          try {
+            this.installWindowGraph(publisher, next, MAIN_REPUBLISH)
+          } catch (error) {
+            // As when this ran as an unawaited sync: a refused install is reported, not thrown into the writer.
+            void Promise.reject(error)
+          }
+        },
+        heldRows: () => this.mobileSessionTabsByWorktree,
+        replaceHeldRows: (worktreeId, next, projectedOrder) => {
+          const before = this.mobileSessionTabsByWorktree.get(worktreeId)
+          // A store that keeps the rows it holds has nothing new for clients.
+          const changed =
+            this.storeMobileSessionSnapshot(worktreeId, next, projectedOrder) !== before
+          if (changed) {
+            this.scheduleMobileSessionTabsChanged(worktreeId)
+          }
+          return changed
+        },
+        fenceRows: (rows) => {
+          this.nativeChatDraftResolutions.reconcile(rows)
+          return this.applyMobileSessionRetirementFences(
+            this.nativeChatDraftResolutions.applyFence(rows)
+          )
+        },
+        fenceRowsReadOnly: (rows) =>
+          this.applyMobileSessionRetirementFences(this.nativeChatDraftResolutions.applyFence(rows)),
+        viewOf: (worktreeId) => this.viewReports.viewOf(worktreeId, this.hasHostWindow()),
+        rowRefreshState: () =>
+          hasMetaWatcher
+            ? {
+                viewRevision: this.viewReports.revision,
+                hasHostWindow: this.hasHostWindow(),
+                metadataVersion,
+                consumeDirtyHeldRows: () =>
+                  this.mobileSessionTabsByWorktree.consumeRowRefreshDirtyWorktrees()
+              }
+            : null,
+        publicationEpoch: (previous) => this.mainRowsEpoch(previous),
+        worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
+        keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row),
+        runtimePageIds: (worktreeId) => this.runtimeBrowserPageIds(worktreeId),
+        livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId)
+      }
+    }
     return mainTerminalSurfaces(this, host)
   }
 

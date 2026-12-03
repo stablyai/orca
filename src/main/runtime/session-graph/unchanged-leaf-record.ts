@@ -99,8 +99,30 @@ function keepsDerivedAndTail(existing: RuntimeLeafRecord, input: SyncLeafRecordI
   }
   // `?? default` would replace a missing value, or a null one where the default is not null.
   return (
-    NULL_DEFAULT_TAIL_FIELDS.every((key) => existing[key] !== undefined) &&
-    VALUE_DEFAULT_TAIL_FIELDS.every((key) => existing[key] !== undefined && existing[key] !== null)
+    existing.lastOutputAt !== undefined &&
+    existing.lastExitCode !== undefined &&
+    existing.lastExitCause !== undefined &&
+    existing.tailRedrawCursor !== undefined &&
+    existing.waitBlockedAt !== undefined &&
+    existing.lastAgentStatus !== undefined &&
+    existing.lastOscTitle !== undefined &&
+    existing.lastOscTitleAt !== undefined &&
+    existing.tailBuffer !== undefined &&
+    existing.tailBuffer !== null &&
+    existing.tailTranscriptBuffer !== undefined &&
+    existing.tailTranscriptBuffer !== null &&
+    existing.tailTranscriptChars !== undefined &&
+    existing.tailTranscriptChars !== null &&
+    existing.tailPartialLine !== undefined &&
+    existing.tailPartialLine !== null &&
+    existing.tailPendingAnsi !== undefined &&
+    existing.tailPendingAnsi !== null &&
+    existing.tailTruncated !== undefined &&
+    existing.tailTruncated !== null &&
+    existing.tailLinesTotal !== undefined &&
+    existing.tailLinesTotal !== null &&
+    existing.lastAgentStatusObservedLive !== undefined &&
+    existing.lastAgentStatusObservedLive !== null
   )
 }
 

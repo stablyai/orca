@@ -31,6 +31,11 @@ export class MainOwnedSessionRows {
   /** The worktreeIds set last checked for removed workspaces; an identical set means none left. */
   private checkedWorktrees: ReadonlySet<string> | null = null
   private checkedRevision = -1
+  private seededAll = false
+  private checkedViewRevision = -1
+  private checkedHasHostWindow: boolean | null = null
+  private checkedMetadataVersion = -1
+  private readonly browserRowWorktrees = new Set<string>()
 
   constructor(
     private readonly index: TerminalSurfaceIndex,
@@ -39,8 +44,10 @@ export class MainOwnedSessionRows {
 
   /** Main's rows for its workspaces (all, or those named): its layout under the winning client
    *  view, stamped in the held publication's epoch with the next version. `changedOnly`: skip a
-   *  workspace whose inputs and held rows are what its rows were last made from. */
-  refresh(only?: Iterable<string>, changedOnly = false): void {
+   *  workspace whose inputs and held rows are what its rows were last made from.
+   *  Returns true when any held snapshot changed. */
+  refresh(only?: Iterable<string>, changedOnly = false): boolean {
+    let anyChanged = false
     const surfaces = this.index.surfaces()
     const held = this.host.heldRows()
     const targetOnly = only ? [...only] : undefined
@@ -55,8 +62,11 @@ export class MainOwnedSessionRows {
       for (const gone of this.rowsFrom.keys()) {
         if (!surfaces.worktreeIds.has(gone)) {
           this.rowsFrom.delete(gone)
+          this.browserRowWorktrees.delete(gone)
           // Its last tab closed, so main holds no layout for it: no closed row may stay listed.
-          this.write(gone, held.get(gone), emptyRows(gone))
+          if (this.write(gone, held.get(gone), emptyRows(gone))) {
+            anyChanged = true
+          }
         }
       }
       this.checkedWorktrees = surfaces.worktreeIds
@@ -65,10 +75,40 @@ export class MainOwnedSessionRows {
       !targetOnly && changedOnly && sameWorktrees
         ? this.index.changedWorktreesSince(this.checkedRevision)
         : null
+    let scopedCandidates: Iterable<string> | null = null
     if (!targetOnly) {
       this.checkedRevision = this.index.revisionNow()
+      const state = this.host.rowRefreshState?.() ?? null
+      const dirtyHeld = state?.consumeDirtyHeldRows() ?? 'all'
+      if (
+        changedOnly &&
+        sameWorktrees &&
+        this.seededAll &&
+        incrementalWorktrees !== null &&
+        state !== null &&
+        dirtyHeld !== 'all' &&
+        state.viewRevision === this.checkedViewRevision &&
+        state.hasHostWindow === this.checkedHasHostWindow &&
+        state.metadataVersion === this.checkedMetadataVersion
+      ) {
+        const scoped = new Set<string>(incrementalWorktrees)
+        for (const worktreeId of dirtyHeld) {
+          scoped.add(worktreeId)
+        }
+        for (const worktreeId of this.browserRowWorktrees) {
+          scoped.add(worktreeId)
+        }
+        scopedCandidates = scoped
+      } else {
+        this.seededAll = true
+        if (state) {
+          this.checkedViewRevision = state.viewRevision
+          this.checkedHasHostWindow = state.hasHostWindow
+          this.checkedMetadataVersion = state.metadataVersion
+        }
+      }
     }
-    for (const worktreeId of targetOnly ?? surfaces.worktreeIds) {
+    for (const worktreeId of targetOnly ?? scopedCandidates ?? surfaces.worktreeIds) {
       if (!surfaces.worktreeIds.has(worktreeId)) {
         continue
       }
@@ -98,16 +138,28 @@ export class MainOwnedSessionRows {
       const unreported = !report
       // The host's own view keeps the tab it showed; a departed client's pick is not kept.
       const shown = unreported && last?.unreported ? previous : undefined
-      this.write(
-        worktreeId,
-        previous,
-        this.index.lastSessionTabsOf(worktreeId, report?.view, shown),
-        report
-      )
+      const projected = this.index.lastSessionTabsOf(worktreeId, report?.view, shown)
+      if (
+        this.write(
+          worktreeId,
+          previous,
+          projected,
+          report,
+          // When `shown` is absent, `projected` is already main's order projection for `report?.view`.
+          shown === undefined ? (projected ?? undefined) : undefined
+        )
+      ) {
+        anyChanged = true
+      }
       const nextHeld = held.get(worktreeId)
       const hasBrowserRows =
         (this.index.lastOwnedProjectionOf(worktreeId)?.workspace.browserTabs?.length ?? 0) > 0 ||
         (nextHeld?.tabs.some((tab) => tab.type === 'browser') ?? false)
+      if (hasBrowserRows) {
+        this.browserRowWorktrees.add(worktreeId)
+      } else {
+        this.browserRowWorktrees.delete(worktreeId)
+      }
       this.rowsFrom.set(worktreeId, {
         rowInputs,
         view: report?.view,
@@ -131,6 +183,7 @@ export class MainOwnedSessionRows {
         targetOnly ? 'refresh-subset' : changedOnly ? 'refresh-changed' : 'refresh-all'
       )
     }
+    return anyChanged
   }
 
   /** Verify every owned workspace against a full recompute. */
@@ -171,10 +224,11 @@ export class MainOwnedSessionRows {
     worktreeId: string,
     previous: RuntimeMobileSessionTabsSnapshot | undefined,
     projected: ReturnType<TerminalSurfaceIndex['lastSessionTabsOf']>,
-    report = this.host.viewOf(worktreeId)
-  ): void {
+    report = this.host.viewOf(worktreeId),
+    projectedOrder?: NonNullable<ReturnType<TerminalSurfaceIndex['lastSessionTabsOf']>>
+  ): boolean {
     if (!projected || (!previous && projected.tabs.length === 0)) {
-      return
+      return false
     }
     const rows = withMainRowFacts(projected, {
       windowView: report?.fromWindow ? report.view : null,
@@ -196,8 +250,9 @@ export class MainOwnedSessionRows {
     })
     // A new publisher (window attached, reloaded or closed) re-stamps rows whose content is the same.
     if (!previous || !mobileSnapshotUnchanged(previous, next)) {
-      this.host.replaceHeldRows(worktreeId, next)
+      return this.host.replaceHeldRows(worktreeId, next, projectedOrder) !== false
     }
+    return false
   }
 }
 

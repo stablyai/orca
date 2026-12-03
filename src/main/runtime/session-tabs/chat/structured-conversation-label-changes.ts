@@ -73,7 +73,7 @@ export class StructuredConversationLabelChanges {
     writtenHost: ExecutionHostId | null,
     routesDirty: boolean,
     writtenWorkspaces?: ReadonlySet<string>,
-    writtenRefs?: ReadonlySet<string>
+    _writtenRefs?: ReadonlySet<string>
   ): Map<string, Map<string, string | null>> {
     const changes = new Map<string, Map<string, string | null>>()
     if (this.workspaces.size === 0) {
@@ -92,11 +92,11 @@ export class StructuredConversationLabelChanges {
     ])
     const hosts = writtenHost === null ? allHosts : new Set([writtenHost])
     // On a single-partition store with a scoped write and clean routes, only the written workspaces can change.
+    // `writtenRefs` only names tab/pane/tombstone share refs, never worktree-keyed `unifiedTabs` or route claims.
     const scopedCandidates =
       writtenHost !== null &&
       !routesDirty &&
       writtenWorkspaces !== undefined &&
-      !writtenRefs?.size &&
       allHosts.size === 1 &&
       allHosts.has(writtenHost)
         ? writtenWorkspaces

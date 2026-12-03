@@ -23,6 +23,12 @@ export class WorkspaceViewReports {
   /** Paired desktop connection id → workspace key → its report. */
   private readonly fromClients = new Map<string, Map<string, ClientReport>>()
   private order = 0
+  private _revision = 0
+
+  /** Monotonic counter bumped whenever any window or client view report changes. */
+  get revision(): number {
+    return this._revision
+  }
 
   /** The window's changed workspaces, each whole; a new window generation starts from none. */
   recordWindow(
@@ -37,8 +43,12 @@ export class WorkspaceViewReports {
       this.windowGeneration = generation
       this.fromWindow = new Map()
     }
-    for (const [workspace, view] of Object.entries(views ?? {})) {
+    const entries = Object.entries(views ?? {})
+    for (const [workspace, view] of entries) {
       this.fromWindow.set(workspace, view)
+    }
+    if (reset || entries.length > 0) {
+      this._revision += 1
     }
     return { reset }
   }
@@ -77,6 +87,9 @@ export class WorkspaceViewReports {
           : { view, tier: refresh ? 'refresh' : 'live', order: ++this.order }
       )
     }
+    if (workspaces.size > 0) {
+      this._revision += 1
+    }
     return known === undefined
   }
 
@@ -95,6 +108,9 @@ export class WorkspaceViewReports {
     }
     const reported = [...(this.fromClients.get(connectionId)?.keys() ?? [])]
     this.fromClients.delete(connectionId)
+    if (reported.length > 0) {
+      this._revision += 1
+    }
     return reported
   }
 
