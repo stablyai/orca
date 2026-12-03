@@ -2,6 +2,7 @@ import { ipcMain } from 'electron'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
+import { mainWindow } from '../window/app-window-registry'
 import {
   consumeQuitAndStopAllSessionsRequest,
   quitAfterRendererStoppedAllSessions
@@ -34,14 +35,14 @@ export function registerMainProcessIpcHandlers(): void {
   // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
   ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
   onStructuredAgentSessionsHeldChanged((held) => {
-    const window = state.mainWindow
+    const window = mainWindow()
     if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
       window.webContents.send('app:structuredAgentSessionsHeldChanged', held)
     }
   })
   // Draft restore checks pastes only once; notify when a later sweep removes them.
   subscribeAgentSessionUploadRemoval((uploadDir) => {
-    const window = state.mainWindow
+    const window = mainWindow()
     if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
       window.webContents.send('app:agentSessionUploadRemoved', uploadDir)
     }

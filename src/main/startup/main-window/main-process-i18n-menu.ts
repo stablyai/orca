@@ -5,8 +5,8 @@ import {
   rebuildAppMenu,
   getNextDefaultOnAppearanceSettingValue
 } from '../../menu/register-app-menu'
-import { zoomDashboardPopoutIfFocused } from '../../window/dashboard-popout-window'
-import { zoomWorkspaceSpaceWindowIfFocused } from '../../window/workspace-space-window'
+import { zoomFocusedCompanionWindow } from '../../window/companion-window-zoom'
+import { mainWindow } from '../../window/app-window-registry'
 import { recordCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { mainProcessState as state } from '../main-process-state'
 import {
@@ -35,7 +35,7 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
       runUserInitiatedUpdateCheck(options)
     },
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
-      if (state.mainWindow?.webContents.id === webContentsId) {
+      if (mainWindow()?.webContents.id === webContentsId) {
         state.expectedRendererReload.mark(webContentsId)
       }
       recordCrashBreadcrumb('manual_reload_requested', { ignoreCache })
@@ -59,26 +59,26 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
     },
     // Zoom the focused popout rather than changing the main window behind it.
     onZoomIn: () => {
-      if (!zoomDashboardPopoutIfFocused('in') && !zoomWorkspaceSpaceWindowIfFocused('in')) {
-        state.mainWindow?.webContents.send('terminal:zoom', 'in')
+      if (!zoomFocusedCompanionWindow('in')) {
+        mainWindow()?.webContents.send('terminal:zoom', 'in')
       }
     },
     onZoomOut: () => {
-      if (!zoomDashboardPopoutIfFocused('out') && !zoomWorkspaceSpaceWindowIfFocused('out')) {
-        state.mainWindow?.webContents.send('terminal:zoom', 'out')
+      if (!zoomFocusedCompanionWindow('out')) {
+        mainWindow()?.webContents.send('terminal:zoom', 'out')
       }
     },
     onZoomReset: () => {
-      if (!zoomDashboardPopoutIfFocused('reset') && !zoomWorkspaceSpaceWindowIfFocused('reset')) {
-        state.mainWindow?.webContents.send('terminal:zoom', 'reset')
+      if (!zoomFocusedCompanionWindow('reset')) {
+        mainWindow()?.webContents.send('terminal:zoom', 'reset')
       }
     },
-    onToggleLeftSidebar: () => state.mainWindow?.webContents.send('ui:toggleLeftSidebar'),
-    onToggleRightSidebar: () => state.mainWindow?.webContents.send('ui:toggleRightSidebar'),
+    onToggleLeftSidebar: () => mainWindow()?.webContents.send('ui:toggleLeftSidebar'),
+    onToggleRightSidebar: () => mainWindow()?.webContents.send('ui:toggleRightSidebar'),
     onToggleAppearance: (key) => {
       if (key === 'statusBarVisible') {
         // Renderer owns this persisted UI-state toggle; forward it rather than write settings.
-        state.mainWindow?.webContents.send('ui:toggleStatusBar')
+        mainWindow()?.webContents.send('ui:toggleStatusBar')
         return
       }
       const current = store.getSettings()

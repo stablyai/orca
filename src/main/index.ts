@@ -15,6 +15,7 @@ import {
 } from './startup/main-window/main-window-actions'
 import { openMainWindow as openMainWindowController } from './startup/main-window/main-window-controller'
 import { mainProcessState as state } from './startup/main-process-state'
+import { mainWindow } from './window/app-window-registry'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
 import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
 import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
@@ -86,7 +87,7 @@ const requestDesktopHandoff = createDesktopHandoff({
 })
 
 function publishDeepLink(link: DeepLink): void {
-  const window = state.mainWindow
+  const window = mainWindow()
   if (!window || window.isDestroyed()) {
     return
   }
@@ -101,7 +102,7 @@ function publishDeepLink(link: DeepLink): void {
 function requestDesktopActivation(argv: readonly string[] = []): void {
   state.deepLinks.capture(argv, publishDeepLink)
   state.pluginInstallLinks.capture(argv, (link) => {
-    state.mainWindow?.webContents.send('ui:openPluginInstallLink', link)
+    mainWindow()?.webContents.send('ui:openPluginInstallLink', link)
   })
   state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
   // Duplicate serve launches must not activate a desktop on a headless server (#11935).
@@ -120,7 +121,7 @@ function requestDesktopActivation(argv: readonly string[] = []): void {
 
 /** Buffer documents until listener readiness; webContents.send silently drops unhandled messages. */
 function publishOsOpenedDocuments(): void {
-  const targetWindow = state.mainWindow
+  const targetWindow = mainWindow()
   if (!state.osDocumentOpenListenerReady || !targetWindow || targetWindow.isDestroyed()) {
     return
   }
@@ -146,7 +147,7 @@ function publishOsOpenedDocuments(): void {
 }
 
 const handleMacAppActivation = createMacAppActivationHandler({
-  getWindow: () => state.mainWindow,
+  getWindow: () => mainWindow(),
   requestActivation: requestDesktopActivation
 })
 

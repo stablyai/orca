@@ -28,9 +28,8 @@ import {
   safelyRevealWindow
 } from '../../window/activation/focus-existing-window'
 import { mainProcessState as state } from '../main-process-state'
+import { appWindowOfKind, mainWindow, windowOfSender } from '../../window/app-window-registry'
 import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
-import { getDashboardPopoutWindow } from '../../window/dashboard-popout-window'
-import { getWorkspaceSpaceWindow } from '../../window/workspace-space-window'
 import { markUserQuitWindowClose } from '../../window/main-window/user-quit-window-close'
 import { isBlockingInstallDirAclRepairInFlight } from '../windows-install-permissions/windows-install-dir-acl-recovery'
 import {
@@ -58,7 +57,7 @@ export function focusExistingWindow(request: DesktopActivationRequest = {}): voi
   focusExistingMainWindow({
     app,
     background: request.background === true,
-    getWindow: () => state.mainWindow,
+    getWindow: () => mainWindow(),
     openWindow,
     // Repair rewrites renderer DACLs; second-click activation during a blank launch must wait for the gated opener.
     // A window opened after committed quit teardown binds to dying services and hangs the exit (#37625).
@@ -72,8 +71,9 @@ export function showMainWindowFromTray(): void {
   if (isWindowRevealBlocked()) {
     return
   }
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-    safelyRevealWindow(state.mainWindow)
+  const window = mainWindow()
+  if (window) {
+    safelyRevealWindow(window)
     return
   }
   if (!isQuittingForUpdate()) {
@@ -93,7 +93,7 @@ function sendOneShotToMainWindow(
     return false
   }
   showMainWindowFromTray()
-  const targetWindow = state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : null
+  const targetWindow = mainWindow()
   if (!targetWindow) {
     return false
   }
@@ -114,9 +114,10 @@ export function openSettingsFromSystemMenu(): void {
 export function quitFromUserCommand(): void {
   if (state.isServeMode) {
     // Offscreen automation windows belong to the runtime and must survive desktop-window close.
-    for (const window of [state.mainWindow, getDashboardPopoutWindow()]) {
+    const main = mainWindow()
+    for (const window of [main, appWindowOfKind('dashboard')]) {
       if (window && !window.isDestroyed()) {
-        if (window === state.mainWindow) {
+        if (window === main) {
           markUserQuitWindowClose(window)
         }
         window.close()
@@ -129,7 +130,7 @@ export function quitFromUserCommand(): void {
 }
 
 export function quitFromSystemTray(): void {
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+  if (mainWindow()) {
     showMainWindowFromTray()
   }
   quitFromUserCommand()
@@ -144,7 +145,7 @@ let stoppingAllSessionsWebContentsId: number | null = null
 export function showMessageBoxOnMainWindow(
   options: MessageBoxOptions
 ): Promise<MessageBoxReturnValue> {
-  const window = state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : undefined
+  const window = mainWindow() ?? undefined
   return window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options)
 }
 
@@ -160,7 +161,7 @@ export function quitAndStopAllSessionsFromUserCommand(): void {
   }
   quitAndStopAllSessionsConfirming = true
   // Why reveal first: the dialog is a sheet on this window, invisible while it is minimized or hidden.
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+  if (mainWindow()) {
     showMainWindowFromTray()
   }
   // Why before asking: without a daemon provider (starting or failed) or with a newer version's daemon held,
@@ -295,18 +296,17 @@ function resolveMenuTargetRenderer(targetWindow?: BrowserWindow | null): WebCont
   }
   const invokingWindow = targetWindow && !targetWindow.isDestroyed() ? targetWindow : undefined
   const isCompanion =
-    invokingWindow &&
-    (invokingWindow === getDashboardPopoutWindow() || invokingWindow === getWorkspaceSpaceWindow())
+    invokingWindow && windowOfSender(invokingWindow.webContents)?.trust === 'companion'
   if (invokingWindow && !isCompanion && !isNativeBrowserPopupWindow(invokingWindow)) {
     return invokingWindow.webContents
   }
-  const mainWindow = state.mainWindow
-  if (!mainWindow || mainWindow.isDestroyed()) {
+  const main = mainWindow()
+  if (!main) {
     return undefined
   }
   // Why: companion windows, browser popups, and windowless menu clicks need the main window.
-  safelyRevealWindow(mainWindow)
-  return mainWindow.webContents
+  safelyRevealWindow(main)
+  return main.webContents
 }
 
 export function sendOpenFeatureTour(targetWindow?: BrowserWindow | null): void {
