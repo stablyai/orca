@@ -27,16 +27,6 @@ export class LoadedCohortMigrationOperations {
   /** Freezes each rollout's new-or-existing cohort on first load, before a save makes a fresh install look existing. */
   migrateCohortSeeds(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
     const existingProfile = fileExistedOnLoad && !isTelemetryOnlyProfile(state)
-    if (!fileExistedOnLoad) {
-      this.runtime.loadNeedsSave = true
-      state = {
-        ...state,
-        settings: {
-          ...state.settings,
-          agentHookAdmission: NEW_PROFILE_COHORT_SEEDS.agentHookAdmission
-        }
-      }
-    }
     for (const key of [
       'tabSwitchKeybindingSeed',
       'searchKeybindingSeed',

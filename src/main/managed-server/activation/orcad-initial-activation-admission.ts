@@ -63,7 +63,8 @@ export function initialOrcadActivationAdmissionCommand(
   // The subshell turns the selector's `exit 78` into silence, which parses as unverifiable.
   // BUN_BE_BUN=1 switches standalone Bun binaries into interpreter mode (harmlessly ignored by Node).
   return (
-    `(${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, legacyNodePath)}; ` +
+    `(cd ${quotePosixShell(remoteInstallDir)} >/dev/null 2>&1 || exit 1; unset BUN_OPTIONS; ` +
+    `${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, legacyNodePath)}; ` +
     `BUN_BE_BUN=1 "$orcad_runtime" -e ${quotePosixShell(script)} ${quotePosixShell(JSON.stringify(owners))})`
   )
 }

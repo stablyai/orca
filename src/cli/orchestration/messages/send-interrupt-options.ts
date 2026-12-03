@@ -5,17 +5,13 @@ import type { SendInterruptStatus } from '../../../shared/rpc-contract/orchestra
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeClient } from '../../runtime/client'
-import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
+import type { RuntimeCallOptions } from '../../runtime/connection/types'
 
 export async function resolveSendInterruptFlag(
   flags: Map<string, string | boolean>,
   client: RuntimeClient
 ): Promise<{ interrupt: true | undefined; runtimeId: string | undefined }> {
-  const interruptFlag = flags.get('interrupt')
-  if (typeof interruptFlag === 'string') {
-    throw new RuntimeClientError('invalid_argument', '--interrupt does not take a value.')
-  }
-  if (interruptFlag !== true) {
+  if (flags.get('interrupt') !== true) {
     return { interrupt: undefined, runtimeId: undefined }
   }
   const contract = await client.ensureOrchestrationContractCompatible()

@@ -27,12 +27,7 @@ import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-tu
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
-import {
-  assertFollowUpForItem,
-  planWorkerFollowUp,
-  splitForItem,
-  startWorkerFollowUp
-} from './worker-follow-up'
+import { assertFollowUpForItem, splitForItem, startWorkerFollowUp } from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
 import { relayedDeliveryUnknownWarning, withDeliveryHoldWarning } from './send-delivery-hold'
 import {
@@ -41,6 +36,7 @@ import {
   settledDispatchId
 } from './settled-worker-follow-through'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
+import { sentSessionRequestRouting } from './sent-session-request-journal'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -54,8 +50,8 @@ export const ORCHESTRATION_SEND_METHODS = [
     },
     permission: 'workspace',
     params: SendParams,
-    replay: (params, { runtime, replayedMutationReceipt }) =>
-      replayAcceptedSend(runtime, params, replayedMutationReceipt),
+    replay: (params, { runtime, replayedMutationReceipt, orchestrationMutation }) =>
+      replayAcceptedSend(runtime, params, replayedMutationReceipt, orchestrationMutation),
     handler: withPeerMailSend(async (params, context) => {
       const {
         runtime,
@@ -149,6 +145,13 @@ export const ORCHESTRATION_SEND_METHODS = [
 
       const sendWarnings: SendRecipientWarning[] = []
       let messageRunId = routing.run?.id
+      const { capture, planFollowUp } = sentSessionRequestRouting(
+        runtime,
+        to,
+        orchestrationCaller,
+        params
+      )
+      const sentSessionRequest = capture && (await capture)
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
@@ -202,7 +205,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertFollowUpForItem(forItem, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
-          const plan = planWorkerFollowUp(db, addressedDispatchId, params.type)
+          const plan = planFollowUp(addressedDispatchId)
           assertFollowUpForItem(forItem, plan?.kind === 'start')
           // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
           const followUp =
@@ -258,7 +261,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         }
         // Before storing, as arrival does: a waiter the nudge resolves is gone by the time the receipt reads.
         const takenByWaiter = runtime.hasMessageWaiterFor(to, params.type ?? 'status')
-        const pendingSend = sendPointToPointMessage({
+        const { receipt: sent, finishPublication } = sendPointToPointMessage({
           params,
           runtime,
           db,
@@ -273,19 +276,22 @@ export const ORCHESTRATION_SEND_METHODS = [
           recordMutationReceipt,
           markWorkerDoneMutationEffectFree: context.markWorkerDoneMutationEffectFree,
           takenByWaiter,
+          sentSessionRequest: federatedTarget ? null : sentSessionRequest,
+          mutationReceiptKey: context.orchestrationMutation,
           withSendWarnings: (sent) =>
             finished?.receipt(withSendWarnings(sent)) ?? withSendWarnings(sent)
         })
-        const sent = params.interrupt ? await pendingSend : pendingSend
         followThroughWorkerReport(
           runtime,
           db,
           params.type === 'worker_done' ? settledDispatchId(sent) : undefined
         )
         // Read only once the mail is stored: an await before it could let the worker settle and miss it.
-        return federatedTarget || params.type === 'worker_done' || params.type === 'heartbeat'
-          ? sent
-          : withDeliveryHoldWarning(sent, runtime, db, to, takenByWaiter)
+        const deliveryReceipt =
+          federatedTarget || params.type === 'worker_done' || params.type === 'heartbeat'
+            ? sent
+            : withDeliveryHoldWarning(sent, runtime, db, to, takenByWaiter)
+        return finishPublication ? finishPublication(deliveryReceipt) : deliveryReceipt
       }
       return sendGroupMessage({
         params,

@@ -94,8 +94,15 @@ async function makeProfile() {
       )
     },
     /** A real process serving a real socket, published the way a daemon publishes itself. */
-    async daemon(protocol: number, entryPath: string | null, pid?: number): Promise<ChildProcess> {
-      const socketPath = getDaemonSocketPath(runtimeDir, protocol)
+    async daemon(
+      protocol: number,
+      entryPath: string | null,
+      pid?: number,
+      /** The spelling of the data root the daemon's server was started with. */
+      startedUnder = userDataPath
+    ): Promise<ChildProcess> {
+      const spelled = daemonRuntimeDirFor(startedUnder)
+      const socketPath = getDaemonSocketPath(spelled, protocol)
       await mkdir(dirname(socketPath), { recursive: true })
       const child = spawn(
         process.execPath,
@@ -104,7 +111,7 @@ async function makeProfile() {
           '--socket',
           socketPath,
           '--token',
-          getDaemonTokenPath(runtimeDir, protocol)
+          getDaemonTokenPath(spelled, protocol)
         ],
         { stdio: ['ignore', 'pipe', 'inherit'] }
       )
@@ -201,6 +208,42 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     expect(existsSync(profile.slotDir(E))).toBe(false)
   })
 
+  it('still pins a daemon whose entry file is gone when it was recorded through a symlinked data root', async () => {
+    const profile = await profileAfterTwoUpdates()
+    const alias = join(await realpath(await mkdtemp(join(tmpdir(), 'orcad-alias-'))), 'data')
+    cleanups.push(() => rm(dirname(alias), { recursive: true, force: true }))
+    await symlink(profile.userDataPath, alias)
+    await profile.daemon(9001, join(alias, '.orca-remote', `orcad-${A}`, 'daemon-entry.js'))
+    await rm(join(profile.slotDir(A), 'daemon-entry.js'))
+
+    await profile.gc()
+
+    expect(existsSync(profile.slotDir(A))).toBe(true)
+    expect(existsSync(profile.slotDir(E))).toBe(false)
+  })
+
+  it('removes nothing while a daemon started under another spelling of a long data root is alive', async () => {
+    const profile = await profileAfterTwoUpdates()
+    // Long enough that the daemon's socket is relocated to a directory named after this spelling.
+    const alias = join(
+      await realpath(await mkdtemp(join(tmpdir(), 'orcad-alias-'))),
+      'a-data-root-spelled-long-enough-to-relocate-its-terminal-daemon-socket-somewhere-shorter'
+    )
+    cleanups.push(() => rm(dirname(alias), { recursive: true, force: true }))
+    await symlink(profile.userDataPath, alias)
+    const entry = join(profile.slotDir(A), 'daemon-entry.js')
+    const daemon = await profile.daemon(9001, entry, undefined, alias)
+    expect(getDaemonSocketPath(daemonRuntimeDirFor(alias), 9001)).not.toContain(alias)
+
+    const result = await profile.gc()
+
+    expect(result.state).toBe('blocked')
+    expect(daemon.exitCode).toBeNull()
+    for (const kept of [A, B, C, D, E]) {
+      expect(existsSync(profile.slotDir(kept)), kept).toBe(true)
+    }
+  })
+
   it('pins every live generation and ignores a record whose pid now belongs to another process', async () => {
     const profile = await profileAfterTwoUpdates()
     const stale = version('f')
@@ -221,6 +264,26 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     expect(existsSync(profile.slotDir(stale))).toBe(false)
     expect(existsSync(profile.slotDir(E))).toBe(false)
   })
+
+  // Signalling pid 1 is refused for anyone but root, which is what an unreadable process looks like.
+  it.skipIf(process.getuid?.() === 0)(
+    'removes nothing while a recorded pid is alive but cannot be inspected',
+    async () => {
+      const profile = await profileAfterTwoUpdates()
+      publishDaemonPidFile(getDaemonPidPath(profile.runtimeDir, 9001), {
+        pid: 1,
+        startedAtMs: null,
+        entryPath: join(profile.slotDir(A), 'daemon-entry.js')
+      })
+
+      const result = await profile.gc()
+
+      expect(result.state).toBe('blocked')
+      for (const kept of [A, B, C, D, E]) {
+        expect(existsSync(profile.slotDir(kept)), kept).toBe(true)
+      }
+    }
+  )
 
   it.each([
     ['its record is torn', 'torn'],
@@ -407,12 +470,14 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
       () => 'finished',
       (error: Error) => error.name
     )
-    const pid = await vi.waitFor(async () => {
-      const value = Number((await readFile(pidFile, 'utf8')).trim())
-      expect(value).toBeGreaterThan(0)
-      return value
-    })
-    controller.abort()
+    const pid = await vi
+      .waitFor(async () => {
+        const value = Number((await readFile(pidFile, 'utf8')).trim())
+        expect(value).toBeGreaterThan(0)
+        return value
+      })
+      // A failed wait must not leave the hung listing behind.
+      .finally(() => controller.abort())
 
     await expect(outcome).resolves.toBe('AbortError')
     expect(() => process.kill(pid, 0)).toThrow()
@@ -452,8 +517,12 @@ async function extractedRelease(
   }
 }
 
-const answer = (fullVersion: string): string =>
-  `printf '{"type":"orca_profile_state_ready","nonce":"%s","runtime":"node","runtimeVersion":"${NODE_VERSION}","artifactVersion":"${fullVersion}","sqliteVersion":"3.0.0","revision":1,"liveDaemonProtocols":[9001],"daemonProtocol":{"protocolVersion":9001,"previousProtocolVersions":[]}}\\n' "$3"`
+/** What a candidate prints; `commit` is the declaration a build makes only if it waits for its cutover's commit. */
+const answer = (
+  fullVersion: string,
+  commit = '"candidateCommit":{"supervisorIpc":"1","heldIngress":true},'
+): string =>
+  `printf '{"type":"orca_profile_state_ready","nonce":"%s","runtime":"node","runtimeVersion":"${NODE_VERSION}","artifactVersion":"${fullVersion}","sqliteVersion":"3.0.0","revision":1,${commit}"liveDaemonProtocols":[9001],"daemonProtocol":{"protocolVersion":9001,"previousProtocolVersions":[]}}\\n' "$3"`
 
 function stage(
   profile: Profile,
@@ -540,6 +609,30 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
       })
     ).rejects.toMatchObject({ name: 'AbortError' })
   })
+
+  it.each([
+    ['predates the commit protocol', ''],
+    [
+      'speaks another supervisor protocol',
+      '"candidateCommit":{"supervisorIpc":"0","heldIngress":true},'
+    ],
+    ['does not hold agent work', '"candidateCommit":{"supervisorIpc":"1","heldIngress":false},']
+  ])(
+    'refuses a healthy release that %s, before anything can ask for a restart',
+    async (_name, commit) => {
+      const profile = await makeProfile()
+      await profile.slot(C, sha('c'))
+      await profile.record(C, null)
+
+      await expect(
+        stage(profile, await extractedRelease(profile, D, answer(D, commit)))
+      ).rejects.toThrow(/does not support supervised updates/)
+
+      expect(existsSync(profile.slotDir(D))).toBe(false)
+      expect(existsSync(join(profile.remoteRoot, 'orcad-pending-activation.json'))).toBe(false)
+      expect(existsSync(profile.slotDir(C))).toBe(true)
+    }
+  )
 
   it('stops a blocked preflight on cancel, leaves no lock behind, and stages on retry', async () => {
     const profile = await makeProfile()

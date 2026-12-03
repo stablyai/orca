@@ -155,6 +155,9 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
       if (isCurrent()) {
         const groups = runtimeBotGroups(runtime)
         settleStoredRoomMail(groups)
+        void import('./bot-group-latest')
+          .then(({ resumeBotGroupReplies }) => resumeBotGroupReplies(groups, isCurrent))
+          .catch(warn)
         void migrateBotGroupHomes(groups)
           .catch(warn)
           .then(() => groups.resumePending())

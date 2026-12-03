@@ -2,6 +2,7 @@ import { BotMemoryUpdatedNoteSchema } from '../../../shared/bots/bot-memory-upda
 // What a bot's chat adds to a saved journal, declared so strict storage keeps it.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { SentSessionRequestSchema } from '../../../shared/native-chat/transcript/events/sent-session-request'
 import { storedRefusalReference } from './durable-rows/journal-storage-refusal-schema'
 
 const text = lazyZodSchema(() => z.string().optional())
@@ -266,8 +267,7 @@ export const storedBotItemNote = {
   )
 }
 
-/** On a status line: a bot's automation result, context note, tidy-up line, Connect card, new-bot offer,
- *  request to another bot, or setup card. */
+/** Structured notes that ride on a status line. */
 export const storedBotStatusNotes = {
   automationResult: lazyZodSchema(() => storedAutomationResultNote.optional()),
   botContext: lazyZodSchema(() => storedBotContextNote.optional()),
@@ -280,6 +280,7 @@ export const storedBotStatusNotes = {
   botImportPlan: lazyZodSchema(() => storedBotImportPlan.optional()),
   botImportDone: lazyZodSchema(() => storedBotImportDone.optional()),
   botRequest: lazyZodSchema(() => storedBotRequestCard.optional()),
+  sentSessionRequest: lazyZodSchema(() => SentSessionRequestSchema.optional()),
   googleSetup: lazyZodSchema(() =>
     z
       .object({

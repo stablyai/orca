@@ -142,7 +142,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       ctx
     )
 
-    expect(receipt).toMatchObject({ interrupt: 'stopped current turn' })
+    expect(receipt).toMatchObject({ interrupt: 'stop requested' })
 
     await eventually(() =>
       expect(rig!.interruptTurn).toHaveBeenCalledWith({
@@ -235,7 +235,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     )
 
     const dispatchedBefore = rig.dispatch.mock.calls.length
-    const receipt = harness.call(
+    const receipt = await harness.call(
       'orchestration.send',
       {
         from: 'term_coord',
@@ -246,6 +246,10 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       },
       ctx
     )
+    expect(receipt).toMatchObject({
+      message: { id: expect.any(String) },
+      interrupt: 'stop requested'
+    })
     await eventually(() => expect(rig!.interruptTurn).toHaveBeenCalledTimes(1))
     expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toMatchObject([
       { subject: 'After refused interrupt', body: 'Still must arrive.' }
@@ -260,10 +264,6 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(rig.dispatch.mock.calls.length).toBe(dispatchedBefore)
 
     refusal.resolve({ cancelled: false })
-    await expect(receipt).resolves.toMatchObject({
-      message: { id: expect.any(String) },
-      interrupt: 'not available for this agent (delivered as normal mail)'
-    })
 
     await eventually(() => {
       expect(rig!.dispatch.mock.calls.length).toBeGreaterThan(dispatchedBefore)
