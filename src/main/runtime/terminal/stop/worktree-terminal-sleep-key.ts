@@ -54,3 +54,25 @@ export function anySleepKeyNames(
   }
   return false
 }
+
+/** Tracks in-flight sleeps by normalized worktree id so ready-tab opens skip unrelated locks. */
+export class InFlightWorktreeSleeps {
+  private readonly counts = new Map<string, number>()
+
+  has(worktreeId: string): boolean {
+    return (this.counts.get(worktreeIdentityKey(worktreeId)) ?? 0) > 0
+  }
+
+  track<T>(worktreeId: string, run: () => Promise<T>): Promise<T> {
+    const key = worktreeIdentityKey(worktreeId)
+    this.counts.set(key, (this.counts.get(key) ?? 0) + 1)
+    return run().finally(() => {
+      const next = (this.counts.get(key) ?? 1) - 1
+      if (next > 0) {
+        this.counts.set(key, next)
+      } else {
+        this.counts.delete(key)
+      }
+    })
+  }
+}

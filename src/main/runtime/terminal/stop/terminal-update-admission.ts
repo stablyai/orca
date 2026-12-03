@@ -13,6 +13,7 @@ export type WorktreeTerminalSpawnLeaseOptions = {
   refuseSleptWorktree?: boolean
   reattachSessionId?: string
   requireAttachOnly?: () => void
+  signal?: AbortSignal
 }
 
 /** Live sessions the daemon vouches for; null when it could not answer. */

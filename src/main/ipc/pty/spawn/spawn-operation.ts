@@ -116,7 +116,8 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
           reattachSessionId: ctx.preAdoptedStablePane?.owner.ptyId ?? args.sessionId,
           requireAttachOnly: () => {
             ctx.spawnOptions = { ...ctx.spawnOptions, attachOnly: true }
-          }
+          },
+          ...(args.signal ? { signal: args.signal } : {})
         })
       : undefined
     const facts = adapter.facts()

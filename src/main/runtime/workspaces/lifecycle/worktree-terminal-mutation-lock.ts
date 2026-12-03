@@ -32,8 +32,12 @@ export class WorktreeTerminalMutationLock {
   async acquire(
     key: string,
     kind: WorktreeTerminalMutationKind,
-    deadline?: number
+    deadline?: number,
+    signal?: AbortSignal
   ): Promise<() => void> {
+    if (signal?.aborted) {
+      throw new Error('request_aborted')
+    }
     const entry = this.entries.get(key) ?? { activeSpawns: 0, activeSleep: false, queue: [] }
     this.entries.set(key, entry)
 
@@ -42,30 +46,51 @@ export class WorktreeTerminalMutationLock {
       return this.createRelease(key, entry, kind)
     }
 
+    let acquired = false
     let grant!: () => void
     const granted = new Promise<void>((resolve) => {
-      grant = resolve
+      grant = () => {
+        acquired = true
+        resolve()
+      }
     })
     const waiter: Waiter = { kind, grant }
     entry.queue.push(waiter)
 
+    let onAbort: (() => void) | undefined
+    const waitForGrant = signal
+      ? new Promise<void>((resolve, reject) => {
+          onAbort = () => reject(new Error('request_aborted'))
+          signal.addEventListener('abort', onAbort, { once: true })
+          void granted.then(resolve)
+        })
+      : granted
+
     try {
       await (deadline === undefined
-        ? granted
+        ? waitForGrant
         : settleBeforeDeadline(
-            () => granted,
+            () => waitForGrant,
             undefined,
             deadline,
             new Error(WORKTREE_TERMINAL_SLEEP_TIMEOUT_ERROR)
           ))
     } catch (error) {
-      // Remove timed-out waiters synchronously before draining so they can never acquire later and stop terminals after the caller abandoned them.
+      // Remove timed-out or aborted waiters synchronously before draining so they can never acquire later after the caller abandoned them.
       const index = entry.queue.indexOf(waiter)
       if (index !== -1) {
         entry.queue.splice(index, 1)
       }
-      this.drain(key, entry)
+      if (acquired) {
+        this.createRelease(key, entry, kind)()
+      } else {
+        this.drain(key, entry)
+      }
       throw error
+    } finally {
+      if (signal && onAbort) {
+        signal.removeEventListener('abort', onAbort)
+      }
     }
 
     return this.createRelease(key, entry, kind)

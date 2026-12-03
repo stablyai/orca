@@ -24,7 +24,13 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.activate',
     permission: 'workspace',
     params: BotLinkActivateTab,
-    handler: async (params, { runtime, clientKind, pairedDeviceId, clientCapabilities }) => {
+    handler: async (
+      params,
+      { runtime, clientKind, pairedDeviceId, clientCapabilities, signal }
+    ) => {
+      if (signal?.aborted) {
+        throw new Error('request_aborted')
+      }
       const botLinkTarget = params.botLinkTarget
       const inventory = await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
         includeAgentSenders: false
@@ -58,6 +64,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
         notifyClients: params.notifyClients !== false,
         clientNavigationId: pairedDeviceId,
         ...(params.intent ? { intent: params.intent } : {}),
+        ...(signal ? { signal } : {}),
         navigation: resolveRuntimeNavigationTarget({
           navigation: params.navigation,
           notifyClients: params.notifyClients,

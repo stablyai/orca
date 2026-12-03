@@ -217,8 +217,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       targetGroupId,
       sessionId,
       wslUserAct,
-      launchToken
-    }: RestoredPaneTrigger & { sessionId?: string }
+      launchToken,
+      signal
+    }: RestoredPaneTrigger & { sessionId?: string; signal?: AbortSignal }
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
     // Recover undelivered startup commands (#7587) or recorded agent sessions (#27147, #27777); live-session attach skips startup commands, preventing double launches.
     const resumeStartup = await this.resolvePaneOwnedResumeStartup(worktreeId, tab)
@@ -249,6 +250,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     }
     let dispatched = false
     try {
+      if (signal?.aborted) {
+        throw new Error('request_aborted')
+      }
       const startSessionId =
         sessionId ??
         (await claimMovedPaneHistorySession(
@@ -283,6 +287,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           launchRuntime: agentStartup.launchRuntime,
           targetGroupId,
           ...(wslUserAct ? { wslUserAct } : {}),
+          ...(signal ? { signal } : {}),
           onPtySpawnDispatched: () => {
             dispatched = true
           },
