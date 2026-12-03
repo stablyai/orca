@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { existsSync } from 'node:fs'
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
@@ -5,7 +6,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 
-const ENTRY_PATH = resolve('out/main/parcel-watcher-process-entry.js')
+const MAIN_BUNDLE_DIR = resolve('out/main')
+const ENTRY_PATH = join(MAIN_BUNDLE_DIR, 'parcel-watcher-process-entry.js')
 const SUPERVISOR_SOURCE = resolve(
   'src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts'
 )
@@ -44,8 +46,7 @@ function nextMatchingEvent(register, predicate, label) {
   )
 }
 
-async function loadSupervisor(bundleDir) {
-  const outfile = join(bundleDir, 'watcher-supervisor.cjs')
+async function loadSupervisor(outfile) {
   await build({
     entryPoints: [SUPERVISOR_SOURCE],
     bundle: true,
@@ -74,7 +75,7 @@ async function main() {
 
   // Start finally at first mkdtemp: realpath/bundle/construction may fail; remove original temp path if canonicalization never completes.
   let createdRootPath
-  let bundleDir
+  let supervisorBundlePath
   let rootPath
   let supervisor
   let subscription
@@ -89,10 +90,14 @@ async function main() {
 
   try {
     createdRootPath = await mkdtemp(join(tmpdir(), 'orca-runtime-watcher-fault-'))
-    bundleDir = await mkdtemp(join(tmpdir(), 'orca-runtime-watcher-harness-'))
+    // Why: the supervisor forks its entry from its own __dirname (#54378), so the bundle must sit in out/main.
+    supervisorBundlePath = join(
+      MAIN_BUNDLE_DIR,
+      `.runtime-watcher-fault-harness-${randomUUID()}.cjs`
+    )
     // Match Parcel’s canonical event paths; macOS tmpdir may use /var symlink spelling.
     rootPath = await realpath(createdRootPath)
-    const WatcherProcessSupervisor = await loadSupervisor(bundleDir)
+    const WatcherProcessSupervisor = await loadSupervisor(supervisorBundlePath)
     supervisor = new WatcherProcessSupervisor()
 
     let resolveInterruption
@@ -171,7 +176,7 @@ async function main() {
         rootPath && rootPath !== createdRootPath
           ? rm(rootPath, { recursive: true, force: true })
           : Promise.resolve(),
-        bundleDir ? rm(bundleDir, { recursive: true, force: true }) : Promise.resolve()
+        supervisorBundlePath ? rm(supervisorBundlePath, { force: true }) : Promise.resolve()
       ])
     }
   }
