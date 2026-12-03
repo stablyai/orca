@@ -51,8 +51,11 @@ const bindAgentRailScroll = (rail: HTMLElement | null) => {
   }
   // Once the user scrolls the rail themselves, layout changes stop pulling it back to an agent.
   let userScrolled = false
-  const onUserScroll = () => {
-    userScrolled = true
+  // A press on an agent picks it rather than scrolling; only the rail itself (its scrollbar) counts.
+  const onUserScroll = (event: Event) => {
+    if (event.type !== 'pointerdown' || event.target === rail) {
+      userScrolled = true
+    }
   }
   const settle = () => {
     // A keyboard-focused agent wins over the browsed one, so a resize never hides focus.
