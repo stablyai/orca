@@ -54,8 +54,10 @@ export type AcpSharedServerOpenInput = {
 
 export class AcpSharedServerPool {
   private readonly servers = new Map<string, AcpSharedServer>()
-  private readonly starting = new Map<string, Promise<AcpSharedServer>>()
-  private readonly startingWaiters = new Map<string, number>()
+  private readonly starting = new Map<
+    string,
+    { promise: Promise<AcpSharedServer>; state: { waiters: number } }
+  >()
   private readonly idleTimers = new Map<AcpSharedServer, ReturnType<typeof setTimeout>>()
   private readonly guard = new AcpSharedServerRetirementGuard()
   private closed = false
@@ -102,33 +104,35 @@ export class AcpSharedServerPool {
         this.cancelIdleStop(existing)
         return existing.attachLease(input.options)
       }
-      let start = this.starting.get(spec.key)
-      const joinedExistingStart = start !== undefined
-      this.startingWaiters.set(spec.key, (this.startingWaiters.get(spec.key) ?? 0) + 1)
-      if (!start) {
-        start = this.startServer(spec, input).finally(() => {
-          if (this.starting.get(spec.key) === start) {
+      let entry = this.starting.get(spec.key)
+      const joinedExistingStart = entry !== undefined
+      if (entry) {
+        entry.state.waiters += 1
+      } else {
+        const state = { waiters: 1 }
+        const promise = this.startServer(spec, input, state).finally(() => {
+          if (this.starting.get(spec.key)?.promise === promise) {
             this.starting.delete(spec.key)
           }
         })
-        this.starting.set(spec.key, start)
+        entry = { promise, state }
+        this.starting.set(spec.key, entry)
       }
       let server: AcpSharedServer
       try {
-        server = await awaitWithAbort(start, input.signal)
+        server = await awaitWithAbort(entry.promise, input.signal)
       } catch (error) {
         // Arm idle/retirement cleanup if this opener aborted before startServer settled.
-        void start.then(
+        void entry.promise.then(
           (spawned) => this.onServerFreed(spawned),
           () => undefined
         )
         throw error
       } finally {
-        const remaining = (this.startingWaiters.get(spec.key) ?? 1) - 1
-        if (remaining <= 0) {
-          this.startingWaiters.delete(spec.key)
-        } else {
-          this.startingWaiters.set(spec.key, remaining)
+        entry.state.waiters -= 1
+        // Evict an abandoned start synchronously before cleanupTemp awaits so new callers start fresh.
+        if (entry.state.waiters <= 0 && this.starting.get(spec.key) === entry) {
+          this.starting.delete(spec.key)
         }
       }
       try {
@@ -153,7 +157,7 @@ export class AcpSharedServerPool {
   async closeAll(): Promise<boolean> {
     this.closed = true
     this.guard.wakeAll()
-    await Promise.allSettled(this.starting.values())
+    await Promise.allSettled([...this.starting.values()].map((entry) => entry.promise))
     const all = new Set([...this.servers.values(), ...this.guard.allGuarded()])
     for (const server of all) {
       this.cancelIdleStop(server)
@@ -180,7 +184,8 @@ export class AcpSharedServerPool {
 
   private async startServer(
     spec: Awaited<ReturnType<typeof acpSharedServerSpec>>,
-    input: AcpSharedServerOpenInput
+    input: AcpSharedServerOpenInput,
+    state: { waiters: number }
   ): Promise<AcpSharedServer> {
     let cleanupTemp: (() => Promise<void>) | undefined
     let serverLaunch = spec.launch
@@ -200,7 +205,7 @@ export class AcpSharedServerPool {
       if (this.closed) {
         throw new AcpConnectionClosedError('ACP shared server pool is closed')
       }
-      if ((this.startingWaiters.get(spec.key) ?? 0) === 0) {
+      if (state.waiters <= 0) {
         throw new AcpConnectionClosedError('ACP shared server open aborted')
       }
       const server = new AcpSharedServer(

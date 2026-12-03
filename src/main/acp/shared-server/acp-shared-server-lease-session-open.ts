@@ -52,11 +52,12 @@ export function awaitBounded(promise: Promise<void>, timeoutMs: number): Promise
 }
 
 export class AcpLeaseSessionTracker {
-  private readonly unclosed = new Set<string>()
+  private readonly unclosed = new Map<string, number>()
   private readonly inFlight = new Map<string, Promise<boolean>>()
+  private nextGeneration = 0
 
   constructor(
-    private readonly onReserve?: (sessionId: string) => void,
+    private readonly onReserve?: (sessionId: string) => boolean,
     private readonly onRelease?: (sessionId: string) => void
   ) {}
 
@@ -68,11 +69,16 @@ export class AcpLeaseSessionTracker {
     return this.unclosed.has(sessionId)
   }
 
-  add(sessionId: string | null | undefined): void {
-    if (sessionId) {
-      this.unclosed.add(sessionId)
-      this.onReserve?.(sessionId)
+  add(sessionId: string | null | undefined): boolean {
+    if (!sessionId) {
+      return false
     }
+    if (this.onReserve && !this.onReserve(sessionId)) {
+      return false
+    }
+    this.nextGeneration += 1
+    this.unclosed.set(sessionId, this.nextGeneration)
+    return true
   }
 
   delete(sessionId: string): void {
@@ -82,7 +88,7 @@ export class AcpLeaseSessionTracker {
   }
 
   clear(): void {
-    for (const id of this.unclosed) {
+    for (const id of this.unclosed.keys()) {
       this.onRelease?.(id)
     }
     this.unclosed.clear()
@@ -93,11 +99,20 @@ export class AcpLeaseSessionTracker {
     if (existing) {
       return existing
     }
+    const generation = this.unclosed.get(sessionId)
     const run = closeSharedServerLeaseSession(host, sessionId, timeoutMs)
       .then((closed) => {
-        if (closed || host.exited) {
+        if (host.exited) {
           this.delete(sessionId)
           return true
+        }
+        if (closed) {
+          // Guard against a delayed ack erasing a newer re-open/resume of the same sessionId.
+          if (generation !== undefined && this.unclosed.get(sessionId) === generation) {
+            this.delete(sessionId)
+            return true
+          }
+          return false
         }
         return false
       })
@@ -111,7 +126,7 @@ export class AcpLeaseSessionTracker {
   }
 
   async closeAll(host: AcpSharedServerHost, timeoutMs: number): Promise<boolean> {
-    for (const sessionId of Array.from(this.unclosed)) {
+    for (const sessionId of Array.from(this.unclosed.keys())) {
       if (host.exited) {
         break
       }
@@ -214,8 +229,9 @@ export async function openSharedServerLeaseSession(input: {
             input.unbindSessionId()
             bound = false
           }
-          input.sessions.add(started.sessionId)
-          input.closeTrackedSession(started.sessionId)
+          if (input.sessions.add(started.sessionId)) {
+            input.closeTrackedSession(started.sessionId)
+          }
         }
         if (input.isClosed()) {
           rejectStarted()

@@ -131,6 +131,8 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
     this.markRetired()
   }
 
+  retireForOrphan = (): void => this.markRetired()
+
   onLeaseDetached = (): void => {
     if ((this.retiredFlag || this.closed) && !this.hasActiveLeases) {
       this.config.onFreed(this)
@@ -217,7 +219,7 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
     this.router.register(sessionId, lease)
   unregisterSession = (sessionId: string, lease: AcpSharedServerLease): void =>
     this.router.unregister(sessionId, lease)
-  reserveClosingSession = (sessionId: string, lease: AcpSharedServerLease): void =>
+  reserveClosingSession = (sessionId: string, lease: AcpSharedServerLease): boolean =>
     this.router.reserveClosing(sessionId, lease)
   releaseClosingSession = (sessionId: string, lease: AcpSharedServerLease): void =>
     this.router.releaseClosing(sessionId, lease)

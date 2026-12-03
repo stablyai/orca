@@ -551,25 +551,23 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
     expect(await lostCreateLease.close()).toBe(true)
     await Promise.all([s2Lease1.close(), s2Lease2.close()])
 
-    // 6. Aborting caller #1 while sharing a start never aborts healthy caller #2.
+    // 6. Aborting caller #1 while both opens are in flight never aborts healthy caller #2.
     const ac1 = new AbortController()
     const ac2 = new AbortController()
-    const [r1, r2] = await Promise.allSettled([
-      open({
-        signal: ac1.signal,
-        closedBeforeSpawn: () => {
-          if (ac1.signal.aborted) {
-            throw new Error('caller-1-aborted')
-          }
-        }
-      }),
-      open({ signal: ac2.signal })
-    ])
+    const cwdGate = deferred<string>()
+    const p1 = open({
+      signal: ac1.signal,
+      resolveCwd: () => cwdGate.promise
+    })
+    const p2 = open({
+      signal: ac2.signal,
+      resolveCwd: () => cwdGate.promise
+    })
     ac1.abort()
+    cwdGate.resolve(home)
+    const [r1, r2] = await Promise.allSettled([p1, p2])
+    expect(r1.status).toBe('rejected')
     expect(r2.status).toBe('fulfilled')
-    if (r1.status === 'fulfilled') {
-      await r1.value.close()
-    }
     if (r2.status === 'fulfilled') {
       await r2.value.close()
     }
@@ -595,6 +593,118 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
     }
     await Promise.all(starts)
     await vi.waitFor(() => expect(s3.process.rootVerdict).toBe('exited'))
+    await pool.closeAll()
+  })
+
+  it('guards delayed close acks by generation, clears local pre-wire rejects, retires on unrecoverable create, and blocks rival close', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-shared-acp-r6-'))
+    dirs.push(home)
+    const spawned: ScriptedServer[] = []
+    const closedIds: string[] = []
+    let heldGenClose: Parameters<Parameters<AcpScriptedAgent['on']>[1]>[0] | null = null
+    let nextCreateMode: 'normal' | 'empty-invalid' | 'steal-malformed' = 'normal'
+    let nextSess = 1
+    const heldListReqs: Parameters<Parameters<AcpScriptedAgent['on']>[1]>[0][] = []
+
+    const pool = new AcpSharedServerPool({
+      sessionCloseTimeoutMs: 20,
+      spawnProcess: (launch) => {
+        const entry = createScriptedProcess(launch, 49_000 + spawned.length)
+        entry.agent.on('initialize', (req) =>
+          entry.agent.reply(req, {
+            protocolVersion: ACP_PROTOCOL_VERSION,
+            agentCapabilities: { sessionCapabilities: { resume: {} } }
+          })
+        )
+        entry.agent.on('session/new', (req) => {
+          if (nextCreateMode === 'empty-invalid') {
+            nextCreateMode = 'normal'
+            entry.agent.reply(req, {})
+            return
+          }
+          if (nextCreateMode === 'steal-malformed') {
+            nextCreateMode = 'normal'
+            entry.agent.reply(req, { sessionId: 'owner-sess', models: 'invalid' })
+            return
+          }
+          entry.agent.reply(req, { sessionId: `r6-${nextSess++}` })
+        })
+        entry.agent.on('session/resume', (req) => entry.agent.reply(req, {}))
+        entry.agent.on('session/list', (req) => {
+          heldListReqs.push(req)
+        })
+        entry.agent.on('session/close', (req) => {
+          const sid = readSessionId(req.params)
+          closedIds.push(sid)
+          if (sid === 'gen-sess' && heldGenClose === null) {
+            heldGenClose = req
+            return
+          }
+          entry.agent.reply(req, {})
+        })
+        spawned.push(entry)
+        return entry.process
+      }
+    })
+    const open = () =>
+      pool.open({
+        agent: 'antigravity',
+        dataDirectory: home,
+        version: '1.5.22',
+        launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
+        options: {}
+      })
+
+    // 1. Delayed session/close ack from an earlier rejection must not erase a newer re-resume of the same ID.
+    const genLease = await open()
+    await expect(
+      genLease.start(
+        { cwd: home, mcpServers: [], sessionId: 'gen-sess', preferResume: true },
+        () => {
+          throw new Error('reject-first')
+        }
+      )
+    ).rejects.toThrow('reject-first')
+    await vi.waitFor(() => expect(heldGenClose).not.toBeNull())
+    await genLease.start({ cwd: home, mcpServers: [], sessionId: 'gen-sess', preferResume: true })
+    spawned[0]!.agent.reply(heldGenClose!, {})
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(await genLease.close()).toBe(true)
+    expect(closedIds.filter((id) => id === 'gen-sess')).toHaveLength(2)
+
+    // 2. Rival lease receiving an active owner's sessionId on malformed session/new never closes owner's session.
+    const owner = await open()
+    await owner.start({ cwd: home, mcpServers: [], sessionId: 'owner-sess', preferResume: true })
+    const rival = await open()
+    nextCreateMode = 'steal-malformed'
+    await expect(rival.start({ cwd: home, mcpServers: [] })).rejects.toThrow(/Invalid ACP response/)
+    expect(await rival.close()).toBe(true)
+    expect(closedIds).not.toContain('owner-sess')
+
+    // 3. Pre-wire local rejection (pending capacity exceeded) clears inFlightCreate so lease.close() succeeds.
+    const filler = await open()
+    const fillCalls: Promise<unknown>[] = []
+    for (let i = 0; i < 128; i += 1) {
+      fillCalls.push(filler.listSessions({}).catch(() => undefined))
+    }
+    await vi.waitFor(() => expect(heldListReqs).toHaveLength(128))
+    const capped = await open()
+    await expect(capped.start({ cwd: home, mcpServers: [] })).rejects.toThrow(/capacity exceeded/)
+    expect(await capped.close()).toBe(true)
+    expect(await filler.close()).toBe(true)
+    await Promise.all(fillCalls)
+
+    // 4. Unrecoverable session/new response ({}) retires root and keeps close() false until root exits.
+    const badCreate = await open()
+    nextCreateMode = 'empty-invalid'
+    await expect(badCreate.start({ cwd: home, mcpServers: [] })).rejects.toThrow(
+      /Invalid ACP response/
+    )
+    expect(await badCreate.close()).toBe(false)
+    expect(await owner.close()).toBe(true)
+    await vi.waitFor(() => expect(spawned[0]!.process.rootVerdict).toBe('exited'))
+    expect(await badCreate.close()).toBe(true)
     await pool.closeAll()
   })
 })

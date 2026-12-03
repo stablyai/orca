@@ -49,15 +49,15 @@ export function createInFlightSessionCreate(input: {
     clear: finish,
     onLateReply: (result, hasResult) => {
       const sid = hasResult ? extractSessionIdFromResult(result) : null
-      input.sessions.add(sid)
+      const owned = sid ? input.sessions.add(sid) : false
       finish()
-      if (sid && !input.isClosing() && !input.host.closed) {
+      if (owned && sid && !input.isClosing() && !input.host.closed) {
         void input.closeOrphanSession(sid).then((closed) => {
           if (closed) {
             input.onOrphanSettled()
           }
         })
-      } else if (!sid) {
+      } else if (!owned) {
         input.onOrphanSettled()
       }
     }
@@ -73,7 +73,7 @@ export function invokeOrderedLeaseCall<T>(input: {
   onOverflow: (err: Error) => void
   onAuthAnswered: ((signedIn: boolean) => void) | undefined
   beginCreate: () => ReturnType<typeof createInFlightSessionCreate>
-  onCreatedSessionId: (id: string) => void
+  onCreatedSessionId: (id: string) => boolean
   closeOrphanSession: (id: string) => void
   method: string
   params: unknown
@@ -87,8 +87,10 @@ export function invokeOrderedLeaseCall<T>(input: {
   }
   let untrack: (() => void) | undefined
   let settled = false
+  let wireSent = false
   const create = input.method === 'session/new' ? input.beginCreate() : null
   const onId = (id: number): void => {
+    wireSent = true
     untrack = input.pending.trackId(id, create?.onLateReply)
     input.options?.onId?.(id)
   }
@@ -129,13 +131,19 @@ export function invokeOrderedLeaseCall<T>(input: {
       settled = true
       untrack?.()
       if (create) {
-        if (err instanceof AcpInvalidResponseError) {
+        if (!wireSent) {
+          create.clear()
+        } else if (err instanceof AcpInvalidResponseError) {
           const sid = extractSessionIdFromResult(err.data)
           if (sid) {
-            input.onCreatedSessionId(sid)
-            input.closeOrphanSession(sid)
+            if (input.onCreatedSessionId(sid)) {
+              input.closeOrphanSession(sid)
+            }
+            create.clear()
+          } else {
+            // Unrecoverable session/new response may leave a live orphan; retire the root and keep close unproven.
+            input.host.retireForOrphan()
           }
-          create.clear()
         } else if (
           err instanceof AcpAgentError ||
           err instanceof AcpAuthRequiredError ||

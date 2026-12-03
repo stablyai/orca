@@ -51,9 +51,10 @@ export type AcpSharedServerHost = {
     lease: AcpSharedServerLease
   ): { method: string; params: unknown }[]
   unregisterSession(sessionId: string, lease: AcpSharedServerLease): void
-  reserveClosingSession(sessionId: string, lease: AcpSharedServerLease): void
+  reserveClosingSession(sessionId: string, lease: AcpSharedServerLease): boolean
   releaseClosingSession(sessionId: string, lease: AcpSharedServerLease): void
   retireIfSolo(lease: AcpSharedServerLease): void
+  retireForOrphan(): void
   onLeaseDetached(lease: AcpSharedServerLease): void
   releaseLease(lease: AcpSharedServerLease): void
 }

@@ -56,15 +56,17 @@ export class AcpSharedServerSessionRouter {
     }
   }
 
-  reserveClosing(sessionId: string, lease: AcpSharedServerLease): void {
+  reserveClosing(sessionId: string, lease: AcpSharedServerLease): boolean {
     const existing = this.sessions.get(sessionId)
     if (existing && existing !== lease) {
-      return
+      return false
     }
     const reserved = this.closingReservations.get(sessionId)
-    if (!reserved || reserved === lease) {
-      this.closingReservations.set(sessionId, lease)
+    if (reserved && reserved !== lease) {
+      return false
     }
+    this.closingReservations.set(sessionId, lease)
+    return true
   }
 
   releaseClosing(sessionId: string, lease: AcpSharedServerLease): void {
