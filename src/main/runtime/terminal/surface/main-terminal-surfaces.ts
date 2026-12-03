@@ -15,6 +15,9 @@ export function mainTerminalSurfaces(
   runtime: SurfacesOwner,
   host: () => MainTerminalSurfacesHost
 ): MainSurfacePublisher {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    throw new Error('layout_owner_disabled')
+  }
   let state = byRuntime.get(runtime)
   if (!state) {
     state = new MainSurfacePublisher(host())

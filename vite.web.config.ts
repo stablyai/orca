@@ -1,4 +1,3 @@
-import { createRequire } from 'node:module'
 import { markdownParserAliases } from './config/build-plugins/markdown-parser-exports'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
@@ -13,6 +12,10 @@ import {
   RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB
 } from './config/build-plugins/rollup-warning-filter'
 import { reactPluginOptions } from './config/build-plugins/react-compiler'
+import {
+  darkBuildDefinesWithFold,
+  layoutOwnerSwitchFoldPlugins
+} from './config/build-plugins/layout-owner-switch-fold'
 import { resolveBuildSourceCommit } from './config/scripts/build-identity/build-source-commit.mjs'
 
 export default defineConfig({
@@ -21,6 +24,7 @@ export default defineConfig({
   // Resolve assets relatively for reverse-proxy pairing prefixes such as /orca/web-index.html.
   base: './',
   plugins: [
+    ...layoutOwnerSwitchFoldPlugins(),
     react(reactPluginOptions()),
     tailwindcss(),
     createKatexWoff2OnlyPlugin(),
@@ -30,7 +34,7 @@ export default defineConfig({
   ],
   define: {
     ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit()),
-    ...createRequire(import.meta.url)('./config/dark-build-switches.cjs').darkBuildDefines()
+    ...darkBuildDefinesWithFold()
   },
   resolve: {
     alias: {

@@ -107,6 +107,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   private readExternalRowChanges: ReturnType<typeof createMainRowExternalChangeReader> | null = null
 
   private externalRowChanges(since: unknown) {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      throw new Error('layout_owner_disabled')
+    }
     this.readExternalRowChanges ??= createMainRowExternalChangeReader({
       store: () => this.store,
       viewReports: this.viewReports,
