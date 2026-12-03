@@ -14,7 +14,9 @@ const REPO = {
   path: '/v/view-mode',
   displayName: 'view-mode',
   badgeColor: '',
-  addedAt: 0
+  addedAt: 0,
+  // Known to have no upstream, so attaching the notifier does not start a gh lookup.
+  upstream: null
 }
 const WORKTREE = `${REPO.id}::${REPO.path}/task`
 const LEAF = '11111111-1111-4111-8111-111111111111'
