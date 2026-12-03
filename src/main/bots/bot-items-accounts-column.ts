@@ -1,43 +1,55 @@
 import type SyncDatabase from '../sqlite/sync-database'
+import type { SqliteMigration } from '../sqlite/sqlite-schema-write-floor'
 
 // Whose item it is: the teammates' Orca accounts (a JSON array) when a chat for them made it; NULL is
 // the owner's, which every older row and every older build's insert reads as. Added at open, not as a
 // step, so builds without write floors keep writing the file.
 const ITEMS_ACCOUNTS_COLUMN_SQL = 'ALTER TABLE items ADD COLUMN acts_for_accounts TEXT'
 
-/** Version 5 was a preview's step that only added the accounts column; builds without write floors
- *  open any file above 4 read-only. The column now comes at open, so such a file is a version-4 file. */
-const PREVIEW_ACCOUNTS_VERSION = 5
+/** Step 5 was a preview's, which only added the accounts column. It stays reserved: the next step
+ *  appends this no-op first, so a version-5 file is only ever a preview's or this no-op's. */
+export const RESERVED_PREVIEW_STEP: SqliteMigration = { raisesWriteFloor: false, sql: 'SELECT 1' }
+const PREVIEW_VERSION = 5
+
+function hasItemsAccountsColumn(db: SyncDatabase): boolean {
+  return !!db
+    .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'acts_for_accounts'")
+    .get()
+}
 
 /** Call once this build's steps have run. */
 export function ensureItemsAccountsColumn(db: SyncDatabase): void {
-  const has = db
-    .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'acts_for_accounts'")
-    .get()
-  if (!has) {
-    db.exec(ITEMS_ACCOUNTS_COLUMN_SQL)
+  if (!hasItemsAccountsColumn(db)) {
+    inWriteTransaction(db, () => {
+      // Another opener may have added it while this one waited for the lock.
+      if (!hasItemsAccountsColumn(db)) {
+        db.exec(ITEMS_ACCOUNTS_COLUMN_SQL)
+      }
+    })
   }
 }
 
-/** A preview's version-5 file goes back to 4, once; its column and rows stay. The next real step must
- *  skip 5 (a no-op step 5 before it), so a newer build's version 5 never reaches here. */
+/** Builds without write floors open any file above 4 read-only. A preview's version-5 file is a
+ *  version-4 file plus the column, so it goes back to 4, once; its column and rows stay. */
 export function returnPreviewAccountsStep(db: SyncDatabase, knownSteps: number): void {
-  if (knownSteps !== PREVIEW_ACCOUNTS_VERSION - 1) {
+  if (knownSteps !== PREVIEW_VERSION - 1) {
     return
   }
-  // The preview's step left the column last; a newer build's own step 5 would add after it.
   const isPreviewFile = (): boolean =>
-    Number(db.pragma('user_version', { simple: true })) === PREVIEW_ACCOUNTS_VERSION &&
-    db.prepare("SELECT name FROM pragma_table_info('items') ORDER BY cid DESC LIMIT 1").get()
-      ?.name === 'acts_for_accounts'
-  if (!isPreviewFile()) {
-    return
+    Number(db.pragma('user_version', { simple: true })) === PREVIEW_VERSION
+  if (isPreviewFile()) {
+    inWriteTransaction(db, () => {
+      if (isPreviewFile()) {
+        db.exec(`PRAGMA user_version = ${PREVIEW_VERSION - 1}`)
+      }
+    })
   }
+}
+
+function inWriteTransaction(db: SyncDatabase, write: () => void): void {
   db.exec('BEGIN IMMEDIATE')
   try {
-    if (isPreviewFile()) {
-      db.exec(`PRAGMA user_version = ${PREVIEW_ACCOUNTS_VERSION - 1}`)
-    }
+    write()
     db.exec('COMMIT')
   } catch (error) {
     if (db.isTransaction) {
