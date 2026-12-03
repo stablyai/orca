@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createGunzip } from 'node:zlib'
-import { extract, Parser, type EntryData, type ParserOptions } from 'tar'
+import { extract, Parser, zlibCodecs, type EntryData, type ParserOptions } from 'tar'
 import { writeAll } from '../../../shared/archives/archive-file-write'
 
 const TAR_BLOCK_BYTES = 512
@@ -12,6 +12,7 @@ const MAX_UNPACKED_BYTES = 1024 * 1024 * 1024
 const MAX_LISTING_BYTES = 4 * 1024 * 1024
 const MAX_METADATA_BYTES = 64 * 1024
 const TAR_OPTIONS = { strict: true, maxMetaEntrySize: MAX_METADATA_BYTES } satisfies ParserOptions
+const TAR_CODECS = zlibCodecs()
 
 function validateEntry(entry: EntryData, paths: Set<string>): number {
   const { path, type } = entry
@@ -58,6 +59,10 @@ function inspectTar(): Transform {
         const aligned = input.length - (input.length % TAR_BLOCK_BYTES)
         remainder = input.subarray(aligned)
         const start = bytes - input.length
+        // The extractor sniffs these signatures before it parses the inspected tar.
+        if (start === 0 && TAR_CODECS.some((codec) => codec.detect(input))) {
+          throw new Error('Unexpected compression in release tar.')
+        }
         if (!trailerBytes) {
           parser.push(input.subarray(0, aligned))
           for (let event = parser.next(); event; event = parser.next()) {

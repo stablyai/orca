@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Writable } from 'node:stream'
 import { setImmediate } from 'node:timers/promises'
-import { gunzipSync, gzipSync } from 'node:zlib'
+import { gunzipSync, gzipSync, zstdCompressSync } from 'node:zlib'
 import { create as createTar, Header, Pax } from 'tar'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -181,6 +181,19 @@ describe.skipIf(process.platform === 'win32')('orcad release archive', () => {
     await expect(fixture.stage({ sha256: '0'.repeat(64) })).rejects.toThrow(/SHA-256 mismatch/)
     expect(await readdir(fixture.remoteRoot)).toEqual([])
   })
+
+  it.each([
+    ['gzip', gzipSync],
+    ['zstd', zstdCompressSync]
+  ] as const)(
+    'refuses a second %s compression layer before inspecting tar entries',
+    async (_, compress) => {
+      const tar = gunzipSync(await buildSampleTarball('x64'))
+      const fixture = await stageFixture(gzipSync(compress(tar)))
+      await expect(fixture.stage()).rejects.toThrow(/unexpected compression in release tar/i)
+      expect(await readdir(fixture.remoteRoot)).toEqual([])
+    }
+  )
 
   it('refuses release metadata for a different app version or architecture', async () => {
     const bytes = await buildSampleTarball('x64')
