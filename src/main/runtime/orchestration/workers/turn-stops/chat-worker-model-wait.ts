@@ -234,6 +234,9 @@ export class ChatWorkerModelWait {
     const stretchKey = `${watch.turnKey}:${stretch}`
     // The same mail id lets us restore a cleared stall without waking the coordinator again.
     if (watch.reportedStretchKey !== stretchKey || watch.clearStalls.size === 0) {
+      if (tool && owners.some(({ dispatch }) => this.deps.isWaitingForQuestion?.(dispatch.id))) {
+        return this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
+      }
       this.clearWatchStalls(watch)
       const notice: Omit<WorkerModelWaitNotice, 'from'> = {
         kind: tool ? 'tool-quiet' : 'waiting',

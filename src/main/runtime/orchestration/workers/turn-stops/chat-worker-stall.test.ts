@@ -16,6 +16,11 @@ import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { readWorkerModelWaitStall, workerModelWaitStallCount } from './worker-model-wait-stalls'
 import { WORKER_MODEL_WAIT_MS } from './worker-model-wait-report'
+import { RuntimeMessageWaiters } from '../../mailbox/runtime-message-waiters'
+import {
+  deliverQuestionAnswer,
+  waitForQuestionAnswer
+} from '../../mailbox/questions/question-answer-delivery'
 import { createQueuedMessageTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_THREAD } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -33,6 +38,7 @@ afterEach(() => {
 /** One chat worker on an open Dispatch, with a journal the test writes rows into. */
 function chatWorker(useHostJournal = false) {
   const db = new OrchestrationDb(':memory:')
+  const waiters = new RuntimeMessageWaiters()
   const run = db.createRun({
     objective: 'ship',
     coordinatorHandle: 'term_coordinator',
@@ -57,10 +63,13 @@ function chatWorker(useHostJournal = false) {
       { itemId, body, revision: ++sequence, sequence, observedAt: Date.now(), ...linkage }
     ])
   const remove = (...ids: string[]) => feed.onItems?.([], ids)
-  const watch = new ChatWorkerModelWait(
-    { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
-    useHostJournal ? undefined : journal
-  )
+  const deps = {
+    getDb: () => db,
+    notify: () => {},
+    isWaitingForMail: () => false,
+    isWaitingForQuestion: (id: string) => waiters.hasQuestionAnswerWait(id)
+  }
+  const watch = new ChatWorkerModelWait(deps, useHostJournal ? undefined : journal)
   const dispatchId = openDispatch(db, run.id)
   onTestFinished(() => {
     watch.dispose()
@@ -69,6 +78,8 @@ function chatWorker(useHostJournal = false) {
   watch.observe(SESSION, 'working')
   return {
     db,
+    run,
+    waiters,
     dispatchId,
     write,
     remove,
@@ -99,6 +110,58 @@ const approval: AgentJournalItemBody = {
 }
 
 const output = { head: 'building', byteLength: 8, digest: 'digest', truncated: true }
+
+it('suppresses a quiet tool while ask waits on its question and resumes after the answer', async () => {
+  const worker = chatWorker()
+  const { db, run, dispatchId, waiters } = worker
+  const ask = () =>
+    db.createQuestion({
+      runId: run.id,
+      dispatchId,
+      askerHandle: formatOrcaSessionAddress(SESSION),
+      question: 'Continue?'
+    }).question
+  const passive = ask()
+  const { message_id: questionId } = ask()
+  const runtime = {
+    getOrchestrationDb: () => db,
+    waitForMessage: waiters.wait.bind(waiters),
+    notifyMessageWaiters: waiters.notify.bind(waiters),
+    notifyMessageArrived: () => {}
+  }
+  worker.write('tool', {
+    ...toolCall('running'),
+    input: { command: 'orca orchestration ask --wait' }
+  })
+  const answer = waitForQuestionAnswer({
+    runtime,
+    questionId,
+    readQuestion: () => db.getQuestion(questionId),
+    closedMessage: 'Question closed',
+    timeoutMs: 30 * MINUTE
+  })
+  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  expect(worker.mail()).toHaveLength(0)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+  expect(vi.getTimerCount()).toBe(2)
+
+  const result = db.answerQuestion({
+    messageId: questionId,
+    runId: run.id,
+    consumerGeneration: run.consumer_generation,
+    body: 'Continue.'
+  })
+  deliverQuestionAnswer(runtime, result.question)
+  await expect(answer).resolves.toMatchObject({ answer: 'Continue.' })
+  await vi.advanceTimersByTimeAsync(10 * MINUTE - 1)
+  expect(worker.mail()).toHaveLength(0)
+  expect(vi.getTimerCount()).toBe(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(db.getQuestion(passive.message_id)?.status).toBe('pending')
+  expect(worker.mail()).toHaveLength(1)
+  expect(worker.mail()[0]?.subject).toBe('Worker tool has gone quiet')
+  expect(readWorkerModelWaitStall(dispatchId)?.kind).toBe('tool-quiet')
+})
 
 it('shows the stall in worker status only while the silence lasts', async () => {
   const worker = chatWorker()

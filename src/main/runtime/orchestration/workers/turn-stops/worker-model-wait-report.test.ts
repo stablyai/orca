@@ -84,7 +84,7 @@ describe('the model-wait notice', () => {
     const body: AgentJournalItemBody = {
       kind: 'status',
       tone: 'warning',
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- Deliberately simulate unsanitized journal text.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This fixture injects unsanitized journal text to test redaction.
       text: words as AgentSessionFailureSentence,
       failure: { kind: 'providerRetrying' }
     }

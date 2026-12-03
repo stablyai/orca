@@ -109,6 +109,7 @@ export type WorkerTurnStopReportDeps = {
   getDb: () => OrchestrationDb | null
   /** `check --wait` holds a `dispatch:<id>` waiter: a deliberate wait. */
   isWaitingForMail: (mailbox: string) => boolean
+  isWaitingForQuestion?: (dispatchId: string) => boolean
   notify: (handle: string, messageType: string, committedEscalationId?: string) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
   isChatMailbox?: (mailbox: string) => boolean
