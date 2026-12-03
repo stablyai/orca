@@ -45,10 +45,14 @@ const diff = {
   modifiedIsBinary: false as const
 }
 
+/** Options every handler adds: the interactive tier plus the default encoding guess. */
+const readOptions = { admissionTier: 'interactive' as const, guessFileEncoding: true }
+
 beforeAll(async () => {
   worktreePath = await mkdtemp(join(tmpdir(), 'orca-fs-repo-path-'))
   // The named directory must be a repository root, not a plain subdirectory of the worktree.
-  await mkdir(join(worktreePath, 'pkg', 'sub', '.git'), { recursive: true })
+  await mkdir(join(worktreePath, 'pkg', 'sub', '.git', 'objects'), { recursive: true })
+  await mkdir(join(worktreePath, 'pkg', 'sub', '.git', 'refs'), { recursive: true })
   await writeFile(join(worktreePath, 'pkg', 'sub', '.git', 'HEAD'), 'ref: refs/heads/main\n')
   // The helper answers the resolved location, which differs from the temp root on macOS.
   nestedRepoPath = await realpath(join(worktreePath, 'pkg', 'sub'))
@@ -94,17 +98,25 @@ describe('git:diff repository scope', () => {
       staged: false
     })
 
-    expect(getDiff).toHaveBeenCalledWith(nestedRepoPath, 'src/a.ts', false, undefined, {
-      admissionTier: 'interactive'
-    })
+    expect(getDiff).toHaveBeenCalledWith(
+      nestedRepoPath,
+      join('src', 'a.ts'),
+      false,
+      undefined,
+      readOptions
+    )
   })
 
   it('TC-009-2 keeps a call without repoPath identical to the previous arguments', async () => {
     await invoke('git:diff', { worktreePath, filePath: 'src/a.ts', staged: true })
 
-    expect(getDiff).toHaveBeenCalledWith(worktreePath, 'src/a.ts', true, undefined, {
-      admissionTier: 'interactive'
-    })
+    expect(getDiff).toHaveBeenCalledWith(
+      worktreePath,
+      join('src', 'a.ts'),
+      true,
+      undefined,
+      readOptions
+    )
   })
 
   it('TC-009-3 refuses a file that only stays inside the workspace, not inside the repository', async () => {
@@ -142,8 +154,13 @@ describe('git:commitDiff repository scope', () => {
 
     expect(getCommitDiff).toHaveBeenCalledWith(
       nestedRepoPath,
-      { commitOid, parentOid: null, filePath: 'src/a.ts', oldPath: 'src/old.ts' },
-      { admissionTier: 'interactive' }
+      {
+        commitOid,
+        parentOid: null,
+        filePath: join('src', 'a.ts'),
+        oldPath: join('src', 'old.ts')
+      },
+      readOptions
     )
   })
 
@@ -152,8 +169,8 @@ describe('git:commitDiff repository scope', () => {
 
     expect(getCommitDiff).toHaveBeenCalledWith(
       worktreePath,
-      { commitOid, parentOid: null, filePath: 'src/a.ts', oldPath: undefined },
-      { admissionTier: 'interactive' }
+      { commitOid, parentOid: null, filePath: join('src', 'a.ts'), oldPath: undefined },
+      readOptions
     )
   })
 

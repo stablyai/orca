@@ -24,26 +24,31 @@ export async function getRemoteUrl(path: string): Promise<string | null> {
 }
 
 /**
- * Lists every configured remote with its URL, as `.git/config` orders them.
+ * Lists every remote this repository configures with its URL, as `.git/config` orders them.
  *
- * Why `git config --list` and not `git remote`: Git sorts `git remote` by name, so it cannot say
- * what the config says first. One read returns the name and the URL together, in definition order.
+ * Why `git config --local --list` and not `git remote`: Git sorts `git remote` by name, so it
+ * cannot say what the config says first. One read returns the name and the URL together, in
+ * definition order. Why `--local`: a global `remote.<name>.url` would otherwise join the answer for
+ * a repository that never configured it.
  *
  * @throws when Git cannot read the config, so an unreadable repository is not reported as one
  *   without remotes.
  */
-export async function listRemoteUrls(repoPath: string): Promise<{ name: string; url: string }[]> {
+export async function listRemoteUrls(
+  repoPath: string,
+  options: LocalGitExecOptions = {}
+): Promise<{ name: string; url: string }[]> {
   let stdout: string
   try {
     const answer = await withRepositoryGitCause(
       repoPath,
-      {},
+      options,
       { family: 'refs', reason: 'remote-probe', cache: 'miss' },
       () =>
         // Why --null: a value may contain a newline, and a line-split parser would read the rest
         // of that value as another key. NUL terminates each record unambiguously.
-        gitExecFileAsync(['config', '--list', '--null'], {
-          cwd: repoPath,
+        gitExecFileAsync(['config', '--local', '--list', '--null'], {
+          ...gitExecOptions(repoPath, options),
           timeout: REMOTE_URL_PROBE_TIMEOUT_MS
         })
     )
@@ -55,8 +60,9 @@ export async function listRemoteUrls(repoPath: string): Promise<{ name: string; 
 }
 
 /**
- * `remote.<name>.url` records in the order the config defines them; the last value of a name wins.
- * Records are NUL-terminated, and each is `key\nvalue`, so a newline inside a value stays inside it.
+ * `remote.<name>.url` records in the order the config defines them; the first value of a name wins,
+ * as Git fetch and `git remote get-url` read it. Records are NUL-terminated, and each is
+ * `key\nvalue`, so a newline inside a value stays inside it.
  */
 function parseConfiguredRemoteUrls(stdout: string): { name: string; url: string }[] {
   const urls = new Map<string, string>()
@@ -69,7 +75,7 @@ function parseConfiguredRemoteUrls(stdout: string): { name: string; url: string 
       continue
     }
     const match = /^remote\.(.+)\.url$/.exec(record.slice(0, newline))
-    if (match) {
+    if (match && !urls.has(match[1])) {
       urls.set(match[1], record.slice(newline + 1))
     }
   }

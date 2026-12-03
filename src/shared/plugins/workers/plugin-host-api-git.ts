@@ -104,7 +104,7 @@ const refsResult = lazyZodSchema(() =>
         name: z.string().min(1).max(1024),
         /** The commit it points at, when the host read one. */
         revision: z.string().max(128).nullable(),
-        /** `branch`, `remote` or `tag`: what kind of ref it is. */
+        /** `branches`, `remote branches` or `tags`: what kind of ref it is. */
         category: z.string().max(64).nullable(),
         /** Whether a worktree has this ref checked out. The path itself stays on the host. */
         worktree: z.boolean()
@@ -179,8 +179,8 @@ const diffParams = lazyZodSchema(() =>
     repo: repoPath,
     /** The commit to diff against its parent; `WIP` reads the working tree. */
     target: z.string().min(1).max(128),
-    /** One file of the change; absent reads the first file the host reports. */
-    path: z.string().max(PLUGIN_GIT_REPO_PATH_MAX_LENGTH).optional(),
+    /** The file of the change to read; the binding refuses a call without it. */
+    path: z.string().max(PLUGIN_GIT_REPO_PATH_MAX_LENGTH),
     /** With `WIP`: read the index instead of the working tree. */
     staged: z.boolean().optional()
   })

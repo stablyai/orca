@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { lstat, readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join, posix, relative, resolve, sep } from 'node:path'
 
 /**
@@ -64,10 +64,28 @@ async function readBranchAndHead(
   const text = head.trim()
   if (text.startsWith('ref: ')) {
     const ref = text.slice('ref: '.length)
+    // A HEAD naming anything but a ref inside this repository's refs/ is not a branch to report.
+    if (!isSafeRefName(ref)) {
+      return { branch: null, head: null }
+    }
     return { branch: ref.replace(/^refs\/heads\//, ''), head: await readRefValue(gitDir, ref) }
   }
   // Detached HEAD: the file is the commit itself.
   return { branch: null, head: text || null }
+}
+
+/** A HEAD `ref:` value that may be read below `refs/`: a relative ref name with no way out. */
+function isSafeRefName(ref: string): boolean {
+  if (!ref.startsWith('refs/') || ref.includes('..') || ref.includes('\\')) {
+    return false
+  }
+  for (let index = 0; index < ref.length; index += 1) {
+    const code = ref.charCodeAt(index)
+    if (code < 0x20 || code === 0x7f) {
+      return false
+    }
+  }
+  return true
 }
 
 /** Where a gitdir keeps its refs: its own when standalone, the common one for a linked worktree. */
@@ -76,10 +94,20 @@ async function refsGitDirOf(gitDir: string): Promise<string> {
   return common === null ? gitDir : resolve(gitDir, common.trim())
 }
 
-/** A loose ref value, else the packed-refs line for it. */
+/** A loose ref value, else the packed-refs line for it. Only a ref below `refs/` is read. */
 async function readRefValue(gitDir: string, ref: string): Promise<string | null> {
+  if (!isSafeRefName(ref)) {
+    return null
+  }
   const refsGitDir = await refsGitDirOf(gitDir)
-  const loose = await readFile(join(refsGitDir, ref), 'utf8').catch(() => null)
+  const refsRoot = join(refsGitDir, 'refs')
+  const refPath = resolve(refsGitDir, ref)
+  // The name check already rules out traversal; re-checking the resolved path keeps the read below
+  // refs/ even if the two checks ever drift apart.
+  if (!refPath.startsWith(`${refsRoot}${sep}`)) {
+    return null
+  }
+  const loose = await readFile(refPath, 'utf8').catch(() => null)
   if (loose !== null) {
     return loose.trim() || null
   }
@@ -124,8 +152,14 @@ export async function scanWorkspaceRepos(rootPath: string): Promise<ScannedWorks
   }
   const found: ScannedWorkspaceRepo[] = []
   const queue: { dir: string; depth: number }[] = [{ dir: rootPath, depth: 0 }]
-  while (queue.length > 0) {
-    const { dir, depth } = queue.shift()!
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    const { dir, depth } = queue[cursor]
+    // lstat, not stat: a path queued as a directory can be replaced with a symlink before it is
+    // read, and following that link would scan a directory outside the workspace.
+    const info = await lstat(dir).catch(() => null)
+    if (!info?.isDirectory()) {
+      continue
+    }
     if (await isGitDirectory(dir)) {
       const { branch, head } = await readRepoHead(dir)
       const relPath = toPosixRelative(rootPath, dir)
@@ -144,6 +178,10 @@ export async function scanWorkspaceRepos(rootPath: string): Promise<ScannedWorks
       queue.push({ dir: join(dir, entry.name), depth: depth + 1 })
     }
   }
+  // readdir order varies by platform and filesystem; sorting keeps the answer and its revision stable.
+  found.sort((left, right) =>
+    left.relPath < right.relPath ? -1 : left.relPath > right.relPath ? 1 : 0
+  )
   return found
 }
 

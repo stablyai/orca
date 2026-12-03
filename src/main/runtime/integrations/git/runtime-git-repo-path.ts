@@ -31,14 +31,16 @@ export async function gitRepoRootFor(
     throw new Error('invalid_repo_path')
   }
   const root = await canonicalWorktreePath(worktreePath)
+  // One trailing separator, so a filesystem root (`/`) still prefixes its own children.
+  const rootPrefix = root.endsWith(sep) ? root : `${root}${sep}`
   const joined = normalize(join(root, repoPath))
   // Containment, not prefix equality: `/work/app-2` must not pass for `/work/app`.
-  if (joined !== root && !joined.startsWith(`${root}${sep}`)) {
+  if (joined !== root && !joined.startsWith(rootPrefix)) {
     throw new Error('invalid_repo_path')
   }
   const real = await canonicalWorktreePath(joined)
   // A symlink whose target is outside the workspace passes the text check above but not this one.
-  if (real !== root && !real.startsWith(`${root}${sep}`)) {
+  if (real !== root && !real.startsWith(rootPrefix)) {
     throw new Error('invalid_repo_path')
   }
   if (!(await isRepositoryRoot(real))) {
@@ -57,33 +59,46 @@ async function canonicalWorktreePath(path: string): Promise<string> {
 }
 
 /**
- * Whether `dir` is the top level of its own repository: a `.git` directory holding HEAD, or a
- * `.git` file naming a linked worktree's or a submodule's gitdir that holds HEAD. An empty `.git`
- * directory is not a repository — Git walks up from it, which is the outcome this check prevents.
+ * Whether `dir` is the top level of its own repository: a `.git` directory, or a `.git` file naming
+ * a linked worktree's or a submodule's gitdir, that passes Git's `is_git_directory` rule (see
+ * {@link hasRepositoryLayout}). An empty `.git` directory is not a repository — Git walks up from
+ * it, which is the outcome this check prevents.
  */
 async function isRepositoryRoot(dir: string): Promise<boolean> {
   const dotGit = join(dir, '.git')
   try {
     const info = await stat(dotGit)
     if (info.isDirectory()) {
-      return await hasHeadFile(dotGit)
+      return await hasRepositoryLayout(dotGit)
     }
     if (!info.isFile()) {
       return false
     }
     const text = await readFile(dotGit, 'utf8')
     const match = /^gitdir:\s*(.+)$/m.exec(text.trim())
-    return match ? await hasHeadFile(resolve(dir, match[1].trim())) : false
+    return match ? await hasRepositoryLayout(resolve(dir, match[1].trim())) : false
   } catch {
     return false
   }
 }
 
-/** A gitdir that holds a HEAD ref; a directory without one is not a repository. */
-async function hasHeadFile(gitDir: string): Promise<boolean> {
+/**
+ * Whether `gitDir` is a Git directory by Git's `is_git_directory` rule: HEAD is a file, and the
+ * directory's common directory — its own, or the one `commondir` names for a linked worktree —
+ * holds `objects/` and `refs/`. HEAD alone would accept a hand-made `.git/HEAD`, which is how a
+ * plain subdirectory of an enclosing repository could pass for the top of its own.
+ */
+async function hasRepositoryLayout(gitDir: string): Promise<boolean> {
   try {
-    const info = await stat(join(gitDir, 'HEAD'))
-    return info.isFile()
+    const head = await stat(join(gitDir, 'HEAD'))
+    if (!head.isFile()) {
+      return false
+    }
+    const common = await readFile(join(gitDir, 'commondir'), 'utf8').catch(() => null)
+    const commonDir = common === null ? gitDir : resolve(gitDir, common.trim())
+    const objects = await stat(join(commonDir, 'objects'))
+    const refs = await stat(join(commonDir, 'refs'))
+    return objects.isDirectory() && refs.isDirectory()
   } catch {
     return false
   }

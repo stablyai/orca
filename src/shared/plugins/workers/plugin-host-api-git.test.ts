@@ -157,6 +157,16 @@ it('TC-011-1 git.refs reports a worktree flag and never the checkout path', () =
   expect(spec.result.safeParse({ refs: [ref] }).success).toBe(false)
 })
 
+it('TC-011-2 git.diff requires the file path its binding reads', () => {
+  const params = PLUGIN_GIT_API['git.diff'].params
+
+  // The binding refuses a call without a path; the schema must say the same instead of advertising one.
+  expect(
+    params.safeParse({ workspaceId: 'ws-1', repo: '', target: 'WIP', path: 'a.ts' }).success
+  ).toBe(true)
+  expect(params.safeParse({ workspaceId: 'ws-1', repo: '', target: 'WIP' }).success).toBe(false)
+})
+
 it('TC-012-1 the public history limit is the runtime cap, not a second number', () => {
   expect(PLUGIN_GIT_MAX_LIMIT).toBe(GIT_HISTORY_MAX_LIMIT)
 

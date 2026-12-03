@@ -33,20 +33,36 @@ export async function resolvePairedWorktreeId(
   environmentId: string,
   instanceId: string
 ): Promise<string | null> {
-  const indexed = deps.worktreeIndex.find(environmentId, instanceId)
+  // Even a hot index hit lists hosts first: an entry noted under an earlier pairing must not be
+  // forwarded to the server as it is paired now.
+  const initialListing = await deps.hosts.list()
+  const host = describeRelayHost(initialListing, environmentId)
+  if (!host) {
+    return null
+  }
+  const fence = relayHostFence(host.identity)
+  const indexed = deps.worktreeIndex.find(environmentId, fence, instanceId)
   if (indexed !== null) {
     return indexed
   }
-  const initialListing = await deps.hosts.list()
   await deps.serverRows.sync(initialListing)
-  const host = describeRelayHost(initialListing, environmentId)
-  if (host?.health !== 'available') {
+  if (host.health !== 'available') {
     return null
   }
   const now = (deps.now ?? Date.now)()
-  const missKey = `paired-worktree\0${environmentId}\0${relayHostFence(host.identity)}\0${instanceId}`
+  const missKey = `paired-worktree\0${environmentId}\0${fence}\0${instanceId}`
   const lastFetch = deps.missFetchedAt.get(missKey)
   if (lastFetch !== undefined && now - lastFetch < PAIRED_WORKTREE_LOOKUP_MISS_REFETCH_MS) {
+    // Rows read for this pairing may be newer than the index (a refresh can answer after the call
+    // that started it returned), and the throttle must not hide a workspace the server listed.
+    const listed = deps.serverRows.rows(environmentId, fence)
+    if (listed) {
+      deps.worktreeIndex.note(environmentId, fence, listed)
+      const found = deps.worktreeIndex.find(environmentId, fence, instanceId)
+      if (found !== null) {
+        return found
+      }
+    }
     return null
   }
   if (deps.missFetchedAt.size >= 64) {
@@ -63,12 +79,13 @@ export async function resolvePairedWorktreeId(
   if (!current || relayHostFence(current) !== relayHostFence(host.identity)) {
     return null
   }
-  const rows = deps.serverRows.rows(environmentId, relayHostFence(current))
+  const currentFence = relayHostFence(current)
+  const rows = deps.serverRows.rows(environmentId, currentFence)
   if (!rows) {
     return null
   }
-  deps.worktreeIndex.note(environmentId, rows)
-  const found = deps.worktreeIndex.find(environmentId, instanceId)
+  deps.worktreeIndex.note(environmentId, currentFence, rows)
+  const found = deps.worktreeIndex.find(environmentId, currentFence, instanceId)
   if (found !== null) {
     deps.missFetchedAt.delete(missKey)
   }

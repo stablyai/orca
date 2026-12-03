@@ -17,5 +17,12 @@ it('TC-007-2 lists the remotes of the worktree Git serves', async () => {
   listRemoteUrls.mockResolvedValue(remotes)
 
   await expect(createLocalGitProvider().listRemoteUrls('/ws')).resolves.toEqual(remotes)
-  expect(listRemoteUrls).toHaveBeenCalledWith('/ws')
+  expect(listRemoteUrls).toHaveBeenCalledWith('/ws', {})
+})
+
+it('TC-007-2 passes the WSL distro through to the remote read', async () => {
+  listRemoteUrls.mockResolvedValue([])
+
+  await createLocalGitProvider({ wslDistro: 'Ubuntu-24.04' }).listRemoteUrls('/ws')
+  expect(listRemoteUrls).toHaveBeenCalledWith('/ws', { wslDistro: 'Ubuntu-24.04' })
 })
