@@ -56,7 +56,7 @@ export async function fenceLocalInstall(
     }
   )
   // The gate file stays in the store, outside every replaceable slot generation.
-  const gate = lockLocalInstallGate(gateFile, undefined, true)
+  const gate = lockLocalInstallGate(gateFile, undefined, 'publication')
   const ownerFile = quotePosixShell(join(slot, RELAY_INSTALL_LOCK_NAME, owner.fileName))
   const check = `[ "$(cat ${ownerFile} 2>/dev/null)" = ${quotePosixShell(owner.token)} ] || exit ${INSTALL_LOCK_FENCE_EXIT_CODE};`
   if (!conn.withCommandFence) {
@@ -101,7 +101,13 @@ export async function referenceLocalNodeRuntime(options: {
       await execCommand(
         ownerConn,
         [
-          `if [ "$( ${probe} )" = OK ]; then [ "$(cat ${reference})" = ${digest} ] || exit 1; else rm -f -- ${complete} || exit 1; fi;`,
+          `if [ "$( ${probe} )" = OK ]; then`,
+          `stored=$(cat ${reference} 2>/dev/null) || stored=;`,
+          `if [ "$stored" != ${digest} ]; then`,
+          'case "$stored" in ""|*[!0-9a-f]*) stored=unreadable-or-invalid;; esac;',
+          '[ "${#stored}" -eq 64 ] || stored=unreadable-or-invalid;',
+          `printf 'Complete Orca slot %s pins Node digest %s rather than candidate %s.\\n' ${quotePosixShell(slot)} "$stored" ${digest} >&2; exit 1;`,
+          `fi; else rm -f -- ${complete} || exit 1; fi;`,
           `umask 077; printf '%s\\n' ${digest} > ${temporary} && mv -fT -- ${temporary} ${reference}`
         ].join(' '),
         { signal }

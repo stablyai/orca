@@ -122,6 +122,44 @@ async function stagedSources(standalone = true) {
 
 describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
   it.skipIf(process.platform !== 'linux')(
+    'waits through repeated gate contention without replaying the fenced work',
+    async () => {
+      const { root, slot } = await stagedSources()
+      const bin = join(root, 'bin')
+      const attempts = join(root, 'attempts')
+      const writes = join(root, 'writes')
+      await mkdir(bin)
+      await writeFile(attempts, '0')
+      await writeFile(join(bin, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+      const base = createLocalOrcadHostTransport()
+      const flock = quotePosixShell((await execCommand(base, 'command -v flock')).trim())
+      const counter = quotePosixShell(attempts)
+      await writeFile(
+        join(bin, 'flock'),
+        [
+          '#!/bin/sh',
+          `attempt=$(cat ${counter}); attempt=$((attempt + 1)); echo "$attempt" > ${counter}`,
+          '[ "$attempt" -gt 4 ] || exit 1',
+          `exec ${flock} "$@"`
+        ].join('\n'),
+        { mode: 0o755 }
+      )
+      const conn = {
+        ...base,
+        withCommandFence: (fence: string) =>
+          base.withCommandFence!(`PATH=${quotePosixShell(bin)}:"$PATH"; export PATH; ${fence}`)
+      }
+      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
+      const fenced = await fenceLocalInstall(conn, host, slot, owner)
+      await acquireInstallLock(base, slot, host, { owner, waitTimeoutMs: 0 })
+
+      await execCommand(fenced, `echo ran >> ${quotePosixShell(writes)}`, { timeoutMs: 10_000 })
+      expect((await readFile(attempts, 'utf8')).trim()).toBe('5')
+      expect(await readFile(writes, 'utf8')).toBe('ran\n')
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
     'reclaims a killed writer’s stage while another process owns a live stage',
     async () => {
       const { options, slot } = await stagedSources()
@@ -427,6 +465,32 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
         await first
       }
       expect(await first).toBe('uploaded')
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
+    'reports a conflicting complete slot without replacing its runtime reference',
+    async () => {
+      const { source, slot, options } = await stagedSources(false)
+      const candidate = 'a'.repeat(64)
+      const stored = 'b'.repeat(64)
+      await writeFile(join(source, '.runtime-node'), `${candidate}\n`)
+      await mkdir(slot, { recursive: true })
+      await writeFile(join(slot, '.runtime-node'), `${stored}\n`)
+      await writeFile(join(slot, '.version'), version)
+      await writeFile(join(slot, '.install-complete'), 'original')
+
+      await expect(
+        installOrcadBundle(
+          { ...options, expectedNodeSha256: candidate, requiredArtifacts: ['.version'] },
+          version,
+          slot
+        )
+      ).rejects.toThrow(
+        `Complete Orca slot ${slot} pins Node digest ${stored} rather than candidate ${candidate}.`
+      )
+      expect(await readFile(join(slot, '.runtime-node'), 'utf8')).toBe(`${stored}\n`)
+      expect(await readFile(join(slot, '.install-complete'), 'utf8')).toBe('original')
     }
   )
 
