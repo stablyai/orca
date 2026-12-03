@@ -4,6 +4,7 @@
 export type ParkedMailbox = {
   sessionId: string
   reservedTypes: ReadonlySet<string> | undefined
+  runningAgentOnly: boolean
 }
 
 export class StructuredMailboxParking {
@@ -21,12 +22,17 @@ export class StructuredMailboxParking {
     }
   ) {}
 
-  park(mailboxHandle: string, sessionId: string, reservedTypes?: ReadonlySet<string>): void {
+  park(
+    mailboxHandle: string,
+    sessionId: string,
+    reservedTypes?: ReadonlySet<string>,
+    runningAgentOnly = false
+  ): void {
     if (this.sessionOf.get(mailboxHandle) !== sessionId) {
       this.unpark(mailboxHandle)
     }
     const own = this.parked.get(sessionId) ?? new Map<string, ParkedMailbox>()
-    own.set(mailboxHandle, { sessionId, reservedTypes })
+    own.set(mailboxHandle, { sessionId, reservedTypes, runningAgentOnly })
     this.parked.set(sessionId, own)
     this.sessionOf.set(mailboxHandle, sessionId)
     if (!this.watches.has(sessionId)) {

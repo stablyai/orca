@@ -13,16 +13,16 @@ import {
   requestHostedReviewJson
 } from '../source-control/hosted-review-api-request'
 import { readHostedPullRequestTemplate } from '../source-control/pull-request-template'
-import { getGiteaAuthConfig, giteaAuthHeadersForBaseUrl } from './auth-config'
+import {
+  getGiteaAuthConfig,
+  giteaApiBaseUrlForRepo,
+  giteaAuthHeadersForBaseUrl
+} from './auth-config'
 import { getGiteaPullRequestForBranch, invalidateGiteaPullRequestScanForRepo } from './client'
 import { mapGiteaPullRequest, type RawGiteaPullRequest } from './pull-request-mappers'
 import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
 
 const CREATE_REQUEST_TIMEOUT_MS = 60_000
-
-function configuredApiBaseUrl(repo: GiteaRepoRef): string {
-  return getGiteaAuthConfig().apiBaseUrl ?? repo.apiBaseUrl
-}
 
 export function isGiteaReviewCreationAuthenticated(): boolean {
   const config = getGiteaAuthConfig()
@@ -32,8 +32,8 @@ export function isGiteaReviewCreationAuthenticated(): boolean {
   )
 }
 
-function apiUrl(repo: GiteaRepoRef, path: string): URL {
-  return new URL(`${configuredApiBaseUrl(repo).replace(/\/+$/, '')}${path}`)
+function apiUrl(baseUrl: string, path: string): URL {
+  return new URL(`${baseUrl.replace(/\/+$/, '')}${path}`)
 }
 
 function encodedRepoPath(repo: GiteaRepoRef): string {
@@ -151,7 +151,7 @@ export async function createGiteaPullRequest(
       reason: 'base_head_title_required'
     }
   }
-  if (head.toLowerCase() === base.toLowerCase()) {
+  if (head === base) {
     return {
       ok: false,
       code: 'validation',
@@ -173,9 +173,9 @@ export async function createGiteaPullRequest(
   }
 
   try {
-    const targetBaseUrl = configuredApiBaseUrl(repo)
+    const targetBaseUrl = giteaApiBaseUrlForRepo(repo)
     const raw = await requestHostedReviewJson<RawGiteaPullRequest>(
-      apiUrl(repo, `/repos/${encodedRepoPath(repo)}/pulls`),
+      apiUrl(targetBaseUrl, `/repos/${encodedRepoPath(repo)}/pulls`),
       {
         method: 'POST',
         headers: {
