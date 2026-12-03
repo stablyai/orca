@@ -22,6 +22,7 @@ export type CodeEditorColors = {
 export type CodeEditorThemeOverride = { base: ThemeBase; colors: CodeEditorColors }
 
 export type CodeEditorTheme = {
+  codepen?: 'original' | 'italics'
   /** Null keeps Monaco's built-in vs / vs-dark. */
   monaco: PluginMonacoTheme | null
   /** Null while the editor follows the app theme. */
@@ -114,8 +115,18 @@ export function resolveCodeEditorTheme(input: {
     (typeof selected === 'string'
       ? selected === appBase && !appTheme
       : selected.id === appTheme?.id)
+  const themeId = sameAsApp ? appTheme?.id : typeof selected === 'object' ? selected?.id : null
+  const codepenTheme = /^plugin:(?:local|ziqq)\.codepen-theme\/codepen-(original|italics)$/.exec(
+    themeId ?? ''
+  )
+  const codepen = codepenTheme
+    ? codepenTheme[1] === 'italics'
+      ? 'italics'
+      : 'original'
+    : undefined
   if (sameAsApp) {
     return {
+      codepen,
       // Why read the document: a followed editor matches what was painted, built-ins included.
       monaco: appTheme
         ? derivePluginMonacoTheme({
@@ -143,6 +154,7 @@ export function resolveCodeEditorTheme(input: {
     tokenColors: selected.tokenColors
   })
   return {
+    codepen,
     monaco,
     override: {
       base: selected.base,
