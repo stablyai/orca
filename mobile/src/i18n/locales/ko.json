@@ -898,9 +898,7 @@
       "pausedState": "일시 중지됨",
       "queuedState": "대기 중",
       "resume": "재개",
-      "resumeSending": "대기 중인 메시지 전송 재개",
-      "foldedNextFrom": "{{summary}}, 다음 보낸 사람 {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, 다음: {{message}}"
+      "resumeSending": "대기 중인 메시지 전송 재개"
     },
     "offlineQueue": {
       "failed": "보내지 못했습니다 — 보내기를 탭해 다시 시도하세요",
