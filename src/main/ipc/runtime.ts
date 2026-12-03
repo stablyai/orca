@@ -24,6 +24,7 @@ import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/
 import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
+import { windowOfSender } from '../window/app-window-registry'
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -76,6 +77,10 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       if (typeof graph.rendererGeneration !== 'string' || graph.rendererGeneration.length === 0) {
         throw new Error('Runtime graph sync requires a renderer generation')
       }
+      const registered = windowOfSender(event.sender)
+      if (registered && registered.trust !== 'full') {
+        throw new Error('Runtime graph sync requires a full app window')
+      }
       const frame = event.senderFrame
       const result = await runtime.syncWindowGraph(window.id, graph)
       if (window.isDestroyed() || frame !== event.sender.mainFrame) {
@@ -83,6 +88,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       }
       // Only the authoritative window's accepted graph may publish its project catalog.
       if (
+        window.id === result.authoritativeWindowId &&
         graph.projectSectionCatalog &&
         publishMobileProjectSections(graph.projectSectionCatalog)
       ) {
@@ -97,6 +103,10 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   ipcMain.handle('runtime:syncAgentStatus', (event, batch: RendererStatusPublication) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     if (!window || event.senderFrame !== event.sender.mainFrame) {
+      return { accepted: false, reason: 'superseded' }
+    }
+    const registered = windowOfSender(event.sender)
+    if (registered && registered.trust !== 'full') {
       return { accepted: false, reason: 'superseded' }
     }
     return runtime.syncRendererAgentStatus(window.id, batch)

@@ -19,11 +19,14 @@ import { TerminalSurfaceIndex, type MainTerminalSurfaces } from './terminal-surf
 import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
 import { MainOwnedSessionRows } from './main-owned-session-rows'
 import { verifyScheduledMainSurfaces } from './terminal-surface-oracle'
+import { WindowMountContributions } from './window-mount-contributions'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 class MainSurfacePublisher {
   private readonly index: TerminalSurfaceIndex
-  /** The window's last graph: its mount facts and the panes of workspaces main does not own. */
-  private lastWindowGraph: { windowId: number; graph: RuntimeSyncWindowGraph } | null = null
+  /** Per-window mount and non-main surface contributions, merged incrementally across N windows. */
+  private readonly contributions = new WindowMountContributions()
+  private hasPublishedGraph = false
   /** The main surfaces the last installed graph carried. */
   private installed: MainTerminalSurfaces | null = null
   private scheduled = false
@@ -45,16 +48,36 @@ class MainSurfacePublisher {
     this.ownedRows = new MainOwnedSessionRows(this.index, host)
   }
 
-  /** The graph a publisher installs: main's panes in place of the window's for what main owns. */
-  withMainSurfaces(windowId: number, graph: RuntimeSyncWindowGraph): RuntimeSyncWindowGraph {
+  /** The graph a publisher installs: main's panes merged with every live window's mount facts. */
+  withMainSurfaces(
+    windowId: number,
+    graph: RuntimeSyncWindowGraph,
+    republishedByMain = false
+  ): RuntimeSyncWindowGraph {
     this.index.start()
-    this.lastWindowGraph = { windowId, graph }
+    this.hasPublishedGraph = true
+    if (!republishedByMain) {
+      if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
+        this.contributions.clear()
+      } else {
+        this.contributions.recordWindow(windowId, graph)
+      }
+    }
     this.installed = this.index.surfaces()
+    const mergedInput =
+      windowId === HEADLESS_RUNTIME_WINDOW_ID
+        ? graph
+        : {
+            ...graph,
+            tabs: this.contributions.mergedTabs(),
+            leaves: this.contributions.mergedLeaves()
+          }
     const composed = composeMainTerminalSurfaces(
-      graph,
+      mergedInput,
       this.installed,
       this.host.registered,
-      this.host.exited
+      this.host.exited,
+      this.contributions.mergedMounted
     )
     // Main writes the rows of what it owns; a window frame for one is not read.
     const owned = this.installed.worktreeIds
@@ -64,6 +87,16 @@ class MainSurfacePublisher {
           mobileSessionTabs: graph.mobileSessionTabs.filter((rows) => !owned.has(rows.worktree))
         }
       : composed
+  }
+
+  /** Drops a closing or failed window's mount facts without touching other live windows. */
+  dropWindow(windowId: number): boolean {
+    return this.contributions.dropWindow(windowId)
+  }
+
+  /** Clears all desktop window contributions (e.g., when falling back to headless). */
+  clearWindowContributions(): void {
+    this.contributions.clear()
   }
 
   savedSessionTabsOf(worktreeId: string): ReturnType<TerminalSurfaceIndex['sessionTabsOf']> {
@@ -150,35 +183,27 @@ class MainSurfacePublisher {
       .map(({ leafId, ptyId }) => ({ leafId, ptyId }))
   }
 
-  /** Installs main's panes under the current authority, with that publisher's last mount facts. */
+  /** Installs main's panes under the current authority, keeping every live window's mount facts. */
   republish(opts: { force?: boolean } = {}): void {
     const windowId = this.host.readyGraphPublisher()
     if (windowId === null || (!opts.force && this.index.surfaces() === this.installed)) {
       return
     }
-    const last = this.lastWindowGraph?.windowId === windowId ? this.lastWindowGraph.graph : null
-    // Only the terminal list: the window's session rows and grid sizes were taken when it sent them.
+    // Main's publish path sets republishedByMain so withMainSurfaces keeps the merged contributions intact.
     this.host.publish(windowId, {
-      tabs: last?.tabs ?? [],
-      leaves: last?.leaves ?? [],
-      ...(last?.mountedLeaves ? { mountedLeaves: last.mountedLeaves } : {})
+      tabs: [],
+      leaves: []
     })
   }
 
-  /** Whether the window shows or parks the tab: what a reader of "the renderer lists it" asks. */
+  /** Whether any live window shows or parks the tab: what a reader of "the renderer lists it" asks. */
   windowListsTab(tabId: string): boolean {
-    const windowId = this.host.readyGraphPublisher()
-    const last = this.lastWindowGraph?.windowId === windowId ? this.lastWindowGraph.graph : null
-    return (
-      !!last &&
-      (last.tabs.some((tab) => tab.tabId === tabId) ||
-        (last.mountedLeaves ?? []).some((leaf) => leaf.tabId === tabId))
-    )
+    return this.host.readyGraphPublisher() !== null && this.contributions.listsTab(tabId)
   }
 
   /** Whether a graph was installed; before that the index only answers queries. */
   get started(): boolean {
-    return this.lastWindowGraph !== null
+    return this.hasPublishedGraph
   }
 
   /** A terminal registered: main's panes reflect it now, in the same push, not at a later sync. */

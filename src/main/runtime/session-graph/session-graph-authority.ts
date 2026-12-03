@@ -11,6 +11,7 @@ import { OrcaRuntimeWithHasTerminalsForWorktree } from './session-graph-reload-l
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
+import { windowStatusReplicaPool } from './window-status-replica-pool'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
   assertFolderWorkspacePathUsable,
@@ -45,8 +46,17 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   }
 
   protected getAvailableAuthoritativeWindowId(): number | null {
+    const surface = getRuntimeDesktopSurface()
     const windowId = this.authoritativeWindowId
-    return windowId !== null && getRuntimeDesktopSurface().hasWindow(windowId) ? windowId : null
+    if (windowId !== null && surface.hasWindow(windowId)) {
+      return windowId
+    }
+    for (const candidateId of this.windowPublishers.entries.keys()) {
+      if (candidateId !== HEADLESS_RUNTIME_WINDOW_ID && surface.hasWindow(candidateId)) {
+        return candidateId
+      }
+    }
+    return null
   }
 
   protected hasAuthoritativeWindow(): boolean {
@@ -87,6 +97,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
 
   protected restoreHeadlessGraphAuthority(): void {
     this.terminalIdentity.advanceRendererEpoch()
+    this.windowPublishers.clearForHeadless()
     this.authoritativeWindowId = HEADLESS_RUNTIME_WINDOW_ID
     this.graphStatus = 'ready'
     this.rendererGeneration = null
@@ -101,10 +112,12 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     this.refreshWritableFlags()
     this.markSessionTabsInventoryPublished()
     this.releaseUnseededPhoneFrames()
+    windowStatusReplicaPool(this).clear()
     this.releaseAgentSenderHistoryIfUnobserved()
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
       this.headlessGraphFallbackAvailable = true
       const surfaces = startedMainTerminalSurfaces(this)
+      surfaces?.clearWindowContributions()
       // The window's view no longer leads: every workspace falls back to clients or the saved view.
       surfaces?.refreshOwnedRows()
       surfaces?.republish({ force: true })

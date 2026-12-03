@@ -35,21 +35,31 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   abstract get workspaceLayoutReads(): WorkspaceLayoutReads
   declare protected readonly paneStartStatuses: PaneStartStatuses | null
 
-  /** Layout-owner builds: the window's graph with main's own panes for what main owns. */
+  /** Layout-owner builds: the window's graph with main's own panes merged across all live windows. */
   protected withMainSurfaces(
     windowId: number,
-    graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph
+    graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph,
+    republishedByMain = false
   ): RuntimeSyncWindowGraph {
-    const composed = this.mainSurfaces().withMainSurfaces(windowId, graph)
-    if (windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
-      const generation = 'rendererGeneration' in graph ? graph.rendererGeneration : null
-      const { reset } = this.viewReports.recordWindow(
-        generation ?? this.rendererGeneration,
+    const composed = this.mainSurfaces().withMainSurfaces(windowId, graph, republishedByMain)
+    if (!republishedByMain && windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
+      const generation =
+        'rendererGeneration' in graph && typeof graph.rendererGeneration === 'string'
+          ? graph.rendererGeneration
+          : (this.windowPublishers.get(windowId)?.rendererGeneration ??
+            (windowId === this.authoritativeWindowId ? this.rendererGeneration : null))
+      const { reset, changedWorkspaces } = this.windowPublishers.views.recordWindow(
+        windowId,
+        generation,
         graph.viewByWorkspace
       )
-      // Main writes the rows of what it owns; a window report changes them now, not at its next save.
-      // A new window generation drops the last one's views, so every workspace may fall back.
-      this.refreshMainOwnedRows(reset ? undefined : Object.keys(graph.viewByWorkspace ?? {}))
+      // Main writes the rows of what it owns; an authoritative generation change seeds/restamps all,
+      // while incremental reports and secondary windows touch only their changed workspaces.
+      if (reset && windowId === this.authoritativeWindowId) {
+        this.refreshMainOwnedRows(undefined)
+      } else if (changedWorkspaces.length > 0) {
+        this.refreshMainOwnedRows(changedWorkspaces)
+      }
     }
     return composed
   }
@@ -118,11 +128,12 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     return true
   }
 
-  /** The epoch main's rows go out under: the host window's generation, else a headless epoch
-   *  (headless activation reads that prefix), kept while the publisher stays the same. */
+  /** The epoch main's rows go out under: the authoritative window's generation, else a headless epoch
+   *  (headless activation reads that prefix), kept stable across N windows while authority stays the same. */
   private mainRowsEpoch(previous: string | undefined): string {
     const generation = this.hasHostWindow()
-      ? (this.viewReports.reportingWindowGeneration ?? this.rendererGeneration)
+      ? (this.windowPublishers.views.generationOf(this.authoritativeWindowId) ??
+        this.rendererGeneration)
       : null
     if (generation) {
       return generation
@@ -170,7 +181,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       },
       fenceRowsReadOnly: (rows) =>
         this.applyMobileSessionRetirementFences(this.nativeChatDraftResolutions.applyFence(rows)),
-      viewOf: (worktreeId) => this.viewReports.viewOf(worktreeId, this.hasHostWindow()),
+      viewOf: (worktreeId) => this.windowPublishers.views.viewOf(worktreeId, this.hasHostWindow()),
       publicationEpoch: (previous) => this.mainRowsEpoch(previous),
       worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
       keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row),
