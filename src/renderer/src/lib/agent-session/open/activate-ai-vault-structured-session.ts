@@ -13,9 +13,8 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { readBotGroups } from '../../bot-group-catalog-snapshot'
-import { openBotGroupRoom } from '../../bot-group-catalog'
-import { botGroupRoomOfRow } from '../../bot-group-room-history'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { openBotGroupMemberSession } from './open-bot-group-member-session'
 import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
   StructuredSessionOpenSource,
@@ -80,26 +79,30 @@ export async function activateAiVaultStructuredSession(
   options?: { deps?: StructuredSessionActivationDeps; retry: () => Promise<unknown> },
   target?: RuntimeClientTarget
 ): Promise<boolean> {
-  if (!session.structuredSession) {
+  const { structuredSession } = session
+  if (!structuredSession) {
     return false
   }
-  // A group member's session reopens the room it talks in, not the member's own chat.
-  const room = botGroupRoomOfRow(readBotGroups(), session)
-  if (room) {
-    if (!options?.deps?.signal) {
-      cancelPendingBotThreadOpen()
-    }
-    await openBotGroupRoom(room.group, room.roomId, room.label)
-    return true
+  const source: StructuredSessionOpenSource = {
+    kind: 'history',
+    structuredSession,
+    agent: session.agent
   }
-  await openDesktopStructuredSession(
-    { kind: 'history', structuredSession: session.structuredSession, agent: session.agent },
-    {
-      target,
-      deps: options?.deps,
-      retry: options?.retry ?? (() => activateAiVaultStructuredSession(session, undefined, target))
-    }
-  )
+  const retry =
+    options?.retry ?? (() => activateAiVaultStructuredSession(session, undefined, target))
+  if (isBotGroupMemberSession(structuredSession.sessionId)) {
+    return openBotGroupMemberSession(
+      { structuredSession, agent: session.agent },
+      {
+        hostId: () => openingPairedHostId(source, target) ?? LOCAL_EXECUTION_HOST_ID,
+        signal: options?.deps?.signal,
+        unavailable: (agent, context) =>
+          (options?.deps ?? structuredSessionOpenFeedback).unavailable(agent, context),
+        retry
+      }
+    )
+  }
+  await openDesktopStructuredSession(source, { target, deps: options?.deps, retry })
   return true
 }
 

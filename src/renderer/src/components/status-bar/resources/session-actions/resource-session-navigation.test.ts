@@ -1,59 +1,83 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const open = vi.hoisted(() => vi.fn(async () => true))
-const unavailable = vi.hoisted(() => vi.fn())
-const groupsListed = vi.hoisted(() => vi.fn(async () => true))
-const roomOf = vi.hoisted(() => vi.fn((): object | null => ({ roomId: 'g' })))
-vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => ({
-  activateAiVaultStructuredSession: open,
-  structuredSessionOpenFeedback: { unavailable }
+const mocks = vi.hoisted(() => ({
+  open: vi.fn(async () => true),
+  toastError: vi.fn()
 }))
-vi.mock('@/lib/bot-group-catalog', () => ({ BotGroupRoomUnavailableError: class extends Error {} }))
-vi.mock('@/lib/bot-group-list', () => ({ whenLocalBotGroupsListed: groupsListed }))
-vi.mock('@/lib/bot-group-catalog-snapshot', () => ({ readBotGroups: () => [] }))
-vi.mock('@/lib/bot-group-room-history', () => ({ botGroupRoomOfRow: roomOf }))
 
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
+vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => ({
+  activateAiVaultStructuredSession: mocks.open
+}))
+vi.mock('@/lib/bot-group-catalog', () => ({
+  BotGroupRoomUnavailableError: class extends Error {
+    constructor(
+      message: string,
+      readonly userNotified: boolean
+    ) {
+      super(message)
+    }
+  }
+}))
+
+import { BotGroupRoomUnavailableError } from '@/lib/bot-group-catalog'
 import { navigateResourceSessionToTab, openResourceChat } from './resource-session-navigation'
 
 describe('opening a chat row', () => {
-  it('opens an ordinary chat as a history click does, without reading the group list', async () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.open.mockResolvedValue(true)
+  })
+
+  it('opens an ordinary chat locally via activateAiVaultStructuredSession', async () => {
     await openResourceChat('repo::/w1', 'chat-1')
 
-    expect(groupsListed).not.toHaveBeenCalled()
-    expect(open).toHaveBeenCalledWith(
+    expect(mocks.open).toHaveBeenCalledWith(
       { structuredSession: { workspaceId: 'repo::/w1', sessionId: 'chat-1' } },
       undefined,
       { kind: 'local' }
     )
   })
 
-  it('opens a group member once the group list has its room', async () => {
-    open.mockClear()
+  it('delegates a group member session directly to activateAiVaultStructuredSession with the resolved host', async () => {
     await openResourceChat('home::/bots', 'bot-group-member-a')
+    await openResourceChat('home::/bots', 'bot-group-member-b', 'runtime:studio')
 
-    expect(groupsListed).toHaveBeenCalledTimes(1)
-    expect(open).toHaveBeenCalledTimes(1)
-  })
-
-  it("reports a group member whose room can't be found instead of opening it as a chat", async () => {
-    open.mockClear()
-    groupsListed.mockResolvedValueOnce(false)
-    await openResourceChat('home::/bots', 'bot-group-member-a')
-    roomOf.mockReturnValueOnce(null)
-    await openResourceChat('home::/bots', 'bot-group-member-a')
-
-    expect(open).not.toHaveBeenCalled()
-    expect(unavailable).toHaveBeenCalledTimes(2)
+    expect(mocks.open.mock.calls).toEqual([
+      [
+        { structuredSession: { workspaceId: 'home::/bots', sessionId: 'bot-group-member-a' } },
+        undefined,
+        { kind: 'local' }
+      ],
+      [
+        { structuredSession: { workspaceId: 'home::/bots', sessionId: 'bot-group-member-b' } },
+        undefined,
+        { kind: 'environment', environmentId: 'studio' }
+      ]
+    ])
   })
 
   it("opens a paired machine's chat on that machine", async () => {
     await openResourceChat('repo::/w1', 'chat-2', 'runtime:studio')
 
-    expect(open).toHaveBeenLastCalledWith(
+    expect(mocks.open).toHaveBeenCalledWith(
       { structuredSession: { workspaceId: 'repo::/w1', sessionId: 'chat-2' } },
       undefined,
       { kind: 'environment', environmentId: 'studio' }
     )
+  })
+
+  it('toasts BotGroupRoomUnavailableError only when the room home did not notify the user', async () => {
+    mocks.open.mockRejectedValueOnce(new BotGroupRoomUnavailableError('Home unavailable', false))
+    await openResourceChat('home::/bots', 'bot-group-member-a')
+
+    mocks.open.mockRejectedValueOnce(new BotGroupRoomUnavailableError('Blocked path', true))
+    await openResourceChat('home::/bots', 'bot-group-member-b')
+
+    mocks.open.mockRejectedValueOnce(new Error('Unexpected open error'))
+    await openResourceChat('repo::/w1', 'chat-3')
+
+    expect(mocks.toastError.mock.calls).toEqual([['Home unavailable'], ['Unexpected open error']])
   })
 })
 
