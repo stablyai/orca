@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
+import { inspectPtyProviderProcess } from '../../../../../providers/pty/process-inspection'
+import { getTerminalAgentStatusWithEvidence } from '../../../terminal/terminal-agent-absence'
 import { RpcDispatcher } from '../../../dispatcher'
 import { TERMINAL_QUERY_METHODS } from '../../terminal/terminal-query-methods'
 import { clientOnlyUnverifiableInspection } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
@@ -61,3 +63,54 @@ it('both dispatch injection and requested terminal status report failed inspecti
   })
   expect(db.getTask(task.id)?.status).toBe('ready')
 })
+
+it.each(['controller', 'provider'])(
+  'keeps a legacy %s shell when its optional child-process census never replies',
+  async (layer) => {
+    const { runtime } = harness.setup()
+    const handle = 'term_legacy'
+    vi.spyOn(runtime, 'resolveLiveLeafForHandle').mockReturnValue({ ptyId: 'pty-legacy' })
+    vi.spyOn(runtime, 'getTerminalAgentStatus').mockResolvedValue({
+      handle,
+      isRunningAgent: false,
+      status: null
+    })
+    const children = Promise.withResolvers<boolean>()
+    const reader = {
+      getForegroundProcess: async () => 'zsh',
+      hasChildProcesses: () => children.promise
+    }
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      ...reader,
+      ...(layer === 'provider'
+        ? {
+            inspectProcess: (id: string, options?: { foregroundOnly?: boolean }) =>
+              inspectPtyProviderProcess(reader, id, options)
+          }
+        : {})
+    })
+    vi.useFakeTimers()
+    try {
+      const status = getTerminalAgentStatusWithEvidence(runtime, handle)
+      await vi.advanceTimersByTimeAsync(1050)
+      await expect(status).resolves.toMatchObject({
+        isRunningAgent: false,
+        presenceEvidence: 'shell'
+      })
+      await expect(
+        runtime.inspectTerminalProcess(handle, { foregroundOnly: true })
+      ).resolves.toEqual({
+        foregroundProcess: 'zsh',
+        hasChildProcesses: true,
+        childProcessEvidence: 'unverifiable'
+      })
+      const full = runtime.inspectTerminalProcess(handle)
+      children.resolve(false)
+      await expect(full).resolves.toEqual({ foregroundProcess: 'zsh', hasChildProcesses: false })
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)
