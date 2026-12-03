@@ -53,7 +53,9 @@ export async function getGiteaAuthStatus(): Promise<GiteaAuthStatus> {
   }>(config.apiBaseUrl, '/user', {
     timeoutMs: 4000,
     onFailure: async (response) => {
-      authError = await readGiteaAuthDiagnostic(response)
+      if (response.status === 401 || response.status === 403) {
+        authError = await readGiteaAuthDiagnostic(response)
+      }
     }
   })
   return {
