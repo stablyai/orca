@@ -30768,5 +30768,10 @@
     "itemNeedsYou": "需要你",
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",
     "toDo": "待辦"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "新的檢出副本正在使用此資料夾，因此保留了該資料夾"
+    }
   }
 }

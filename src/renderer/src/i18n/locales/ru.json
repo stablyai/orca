@@ -32183,5 +32183,10 @@
     "itemNeedsYou": "Ждёт вас",
     "accessContextExpires": "Запрос доступа · {{source}} · Истекает через {{left}}",
     "toDo": "К действию"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "Папку сохранили, так как её теперь использует новая рабочая копия"
+    }
   }
 }

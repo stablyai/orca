@@ -31533,5 +31533,10 @@
     "itemNeedsYou": "확인 필요",
     "accessContextExpires": "액세스 요청 · {{source}} · {{left}} 후 만료",
     "toDo": "할 일"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "새 체크아웃이 이 폴더를 사용 중이므로 폴더를 그대로 두었습니다"
+    }
   }
 }
