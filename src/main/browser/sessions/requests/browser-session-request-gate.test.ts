@@ -6,8 +6,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Session } from 'electron'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  isCanonicalLocalFileLinkFromLocalPage,
-  isLocalFileLinkFromLocalPage
+  isLocalFileLinkFromLocalPage,
+  openLocalFileLinkAfterCheck
 } from '../../guest-lifecycle/manager/popups/browser-local-file-link-policy'
 import {
   attachGuestFileProtocolRequestGate,
@@ -141,18 +141,21 @@ describe('attachGuestFileProtocolRequestGate', () => {
   async function reportFixture(): Promise<Record<string, string>> {
     tempRoot = await mkdtemp(join(tmpdir(), 'orca-file-root-'))
     const reportDir = join(tempRoot, 'report')
-    const subDir = join(reportDir, 'sub')
-    await mkdir(subDir, { recursive: true })
+    await mkdir(join(reportDir, 'sub'), { recursive: true })
+    await mkdir(join(reportDir, 'assets'))
     const urls = {
+      rootPath: reportDir,
       root: `${pathToFileURL(reportDir).href}/`,
+      rootSlashless: pathToFileURL(reportDir).href,
       index: pathToFileURL(join(reportDir, 'index.html')).href,
-      page: pathToFileURL(join(subDir, 'page.html')).href,
-      other: pathToFileURL(join(subDir, 'other.html')).href,
+      page: pathToFileURL(join(reportDir, 'sub', 'page.html')).href,
+      other: pathToFileURL(join(reportDir, 'sub', 'other.html')).href,
+      style: pathToFileURL(join(reportDir, 'assets', 'style.css')).href,
       above: pathToFileURL(join(tempRoot, 'secret.html')).href,
       abovePng: pathToFileURL(join(tempRoot, 'private.png')).href
     }
     await Promise.all(
-      [urls.index, urls.page, urls.other, urls.above, urls.abovePng].map((url) =>
+      [urls.index, urls.page, urls.other, urls.style, urls.above, urls.abovePng].map((url) =>
         writeFile(new URL(url), '<html></html>')
       )
     )
@@ -161,40 +164,58 @@ describe('attachGuestFileProtocolRequestGate', () => {
 
   function driver(): {
     guest: FakeGuest
-    load: (url: string, initiatorOrigin?: string) => Promise<boolean>
-    loadImage: (url: string) => Promise<boolean>
+    load: (url: string, initiatorOrigin?: string, committedUrl?: string) => Promise<boolean>
+    loadAsset: (url: string) => Promise<boolean>
     linkAllowed: (url: string) => boolean
+    openAsTab: (url: string, whileChecking?: () => void) => Promise<string>
   } {
     const { guest, listener } = setup()
     const ask = (details: Partial<Electron.OnBeforeRequestListenerDetails>): Promise<boolean> =>
       new Promise<Electron.CallbackResponse>((resolve) =>
         listener()?.({ ...details, webContents: guest.asWebContents() }, resolve)
       ).then((response) => response.cancel !== true)
-    const load = async (url: string, initiatorOrigin?: string): Promise<boolean> => {
+    const load = async (
+      url: string,
+      initiatorOrigin?: string,
+      committedUrl = url
+    ): Promise<boolean> => {
       guest.startNavigation(url)
       const allowed = await ask({ url, resourceType: 'mainFrame', initiatorOrigin })
       if (allowed) {
-        guest.commit(url)
+        guest.commit(committedUrl)
       }
       guest.stopLoading()
       return allowed
     }
+    const openAsTab = async (url: string, whileChecking?: () => void): Promise<string> => {
+      let outcome = 'nothing'
+      const checked = openLocalFileLinkAfterCheck(guest.asWebContents(), url, {
+        open: (canonicalUrl) => (outcome = `open ${canonicalUrl}`),
+        reportBlocked: () => (outcome = 'blocked'),
+        isOwnerCurrent: () => true
+      })
+      whileChecking?.()
+      await checked
+      return outcome
+    }
     return {
       guest,
       load,
-      loadImage: (url) => ask({ url, resourceType: 'image', initiatorOrigin: 'file://' }),
-      linkAllowed: (url) => isLocalFileLinkFromLocalPage(guest.asWebContents(), url)
+      loadAsset: (url) => ask({ url, resourceType: 'stylesheet', initiatorOrigin: 'file://' }),
+      linkAllowed: (url) => isLocalFileLinkFromLocalPage(guest.asWebContents(), url),
+      openAsTab
     }
   }
 
   it('lets a file page move anywhere inside the folder the user opened, and nowhere above it', async () => {
     const urls = await reportFixture()
-    const { guest, load, linkAllowed } = driver()
+    const { guest, load, loadAsset, linkAllowed, openAsTab } = driver()
 
     // The user opens report/index.html: report/ becomes the tab's local root.
     expect(await load(urls.index)).toBe(true)
     expect(await load(urls.page, 'file://')).toBe(true)
-    // The breadcrumb back up to ../index.html, and the root folder itself, stay inside the root.
+    // A subfolder page's shared ../assets, its ../index.html breadcrumb and the root itself.
+    expect(await loadAsset(urls.style)).toBe(true)
     expect(linkAllowed(urls.index)).toBe(true)
     expect(linkAllowed(urls.root)).toBe(true)
     expect(await load(urls.index, 'file://')).toBe(true)
@@ -202,7 +223,11 @@ describe('attachGuestFileProtocolRequestGate', () => {
     // Above the root is blocked.
     expect(linkAllowed(urls.above)).toBe(false)
     expect(await load(urls.above, 'file://')).toBe(false)
-    expect(await isCanonicalLocalFileLinkFromLocalPage(guest.asWebContents(), urls.page)).toBe(true)
+    expect(await loadAsset(urls.abovePng)).toBe(false)
+    // A new tab opens the canonical URL, keeping search and hash.
+    expect(await openAsTab(`${urls.index}?q=1#top`)).toMatch(
+      /^open file:.*\/report\/index\.html\?q=1#top$/
+    )
 
     // A file the user opens resets the root to its folder; the page cannot widen it back.
     expect(await load(urls.other)).toBe(true)
@@ -216,29 +241,54 @@ describe('attachGuestFileProtocolRequestGate', () => {
     expect(linkAllowed(urls.page)).toBe(false)
   })
 
+  it('roots a slashless directory URL at the directory, committed as-is or with a slash', async () => {
+    const urls = await reportFixture()
+    const direct = driver()
+    expect(await direct.load(urls.rootSlashless)).toBe(true)
+    expect(direct.linkAllowed(urls.index)).toBe(true)
+    expect(direct.linkAllowed(urls.above)).toBe(false)
+
+    // A wider earlier root is replaced even when the commit gains a trailing slash.
+    const redirected = driver()
+    expect(await redirected.load(urls.above)).toBe(true)
+    expect(redirected.linkAllowed(urls.index)).toBe(true)
+    expect(await redirected.load(urls.rootSlashless, undefined, urls.root)).toBe(true)
+    expect(redirected.linkAllowed(urls.above)).toBe(false)
+  })
+
+  it('drops a new-tab link when the tab navigates while the check runs', async () => {
+    const urls = await reportFixture()
+    const { guest, load, openAsTab } = driver()
+    expect(await load(urls.index)).toBe(true)
+    expect(
+      await openAsTab(urls.page, () => {
+        guest.startNavigation('https://example.com/')
+        guest.commit('https://example.com/')
+      })
+    ).toBe('nothing')
+  })
+
   // Creating symlinks needs elevation or Developer Mode on Windows.
   it.skipIf(process.platform === 'win32')(
     'blocks symlinks that escape the local root, in either direction',
     async () => {
       const urls = await reportFixture()
-      const root = fileURLToPath(urls.root)
-      const escapePath = join(root, 'sub', 'escape.html')
+      const escapePath = join(urls.rootPath, 'sub', 'escape.html')
       await symlink(fileURLToPath(urls.above), escapePath)
       // An alias outside the root that points at a page inside it.
-      const aliasPath = join(root, '..', 'alias.html')
+      const aliasPath = join(urls.rootPath, '..', 'alias.html')
       await symlink(fileURLToPath(urls.page), aliasPath)
       const escapeUrl = pathToFileURL(escapePath).href
-      const { guest, load, loadImage } = driver()
+      const { load, loadAsset, openAsTab } = driver()
 
       expect(await load(urls.index)).toBe(true)
-      expect(await isCanonicalLocalFileLinkFromLocalPage(guest.asWebContents(), escapeUrl)).toBe(
-        false
-      )
+      // New tabs and downloads both act only through the checked open.
+      expect(await openAsTab(escapeUrl)).toBe('blocked')
       expect(await load(escapeUrl, 'file://')).toBe(false)
 
       // The alias resolves inside the root, but its page can't read beside the alias.
       expect(await load(pathToFileURL(aliasPath).href, 'file://')).toBe(true)
-      expect(await loadImage(urls.abovePng)).toBe(false)
+      expect(await loadAsset(urls.abovePng)).toBe(false)
     }
   )
 })

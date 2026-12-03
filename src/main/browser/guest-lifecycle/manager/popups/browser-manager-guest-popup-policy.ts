@@ -177,36 +177,38 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       this.forwardOrQueuePopupEvent(guest.id, { origin: safeOrigin(newTabUrl), action: 'blocked' })
       return true
     }
-    // A new tab's download would miss the agent's `download` claim, so save the link here.
-    if (this.isAwaitingDownloadFrom(guest.id, ownerContext.rootGuestWebContentsId)) {
-      guest.downloadURL(newTabUrl)
-      return true
-    }
     const agentOpened = observed?.byAgent !== false && this.isAgentLeadingGuest(guest.id)
-    const open = (): void => {
-      if (
+    const open = (url: string): void => {
+      // A new tab's download would miss the agent's `download` claim, so save the link here.
+      if (this.isAwaitingDownloadFrom(guest.id, ownerContext.rootGuestWebContentsId)) {
+        guest.downloadURL(url)
+      } else if (
         this.openLinkInOrcaTab(
           ownerContext.browserTabId,
-          newTabUrl,
+          url,
           request.disposition !== 'background-tab',
           agentOpened
         )
       ) {
         this.forwardOrQueuePopupEvent(guest.id, {
-          origin: safeOrigin(newTabUrl),
+          origin: safeOrigin(url),
           action: 'opened-in-orca'
         })
       }
     }
-    if (newTabUrl.startsWith('file:')) {
-      openLocalFileLinkAfterCheck(guest, newTabUrl, open, () =>
-        this.forwardOrQueuePopupEvent(guest.id, {
-          origin: safeOrigin(newTabUrl),
-          action: 'blocked'
-        })
-      )
+    if (/^file:/i.test(newTabUrl)) {
+      void openLocalFileLinkAfterCheck(guest, newTabUrl, {
+        open,
+        reportBlocked: () =>
+          this.forwardOrQueuePopupEvent(guest.id, {
+            origin: safeOrigin(newTabUrl),
+            action: 'blocked'
+          }),
+        isOwnerCurrent: () =>
+          this.resolvePopupOwnerContext(guest.id)?.browserTabId === ownerContext.browserTabId
+      })
     } else {
-      open()
+      open(newTabUrl)
     }
     // A vanished renderer must not turn new-tab intent into a native popup.
     return true

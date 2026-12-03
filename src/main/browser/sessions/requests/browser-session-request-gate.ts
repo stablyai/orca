@@ -8,7 +8,8 @@ import { onProxySessionReadinessChanged } from '../../../network/proxy-session-r
 import { answerBrowserSessionBeforeRequest } from './browser-session-request-decisions'
 import {
   fileUrlFolder,
-  isAllowedBrowserFileRequest
+  isAllowedBrowserFileRequest,
+  resolveLocalRootForFileUrl
 } from '../partition-policies/browser-session-file-protocol-guard'
 import { reportBrowserSessionWebRequest } from './browser-session-web-request-observer'
 import { holdBrowserSessionWebRequest } from './browser-session-web-request-owner'
@@ -27,12 +28,17 @@ const gateHoldsBySession = new Map<Session, number>()
 const committedUrlByGuest = new WeakMap<Electron.WebContents, string>()
 // Folder of the file the user or Orca last opened in the guest; set only when that load commits.
 const localRootByGuest = new WeakMap<Electron.WebContents, string>()
-// File URL of an in-flight load the user or Orca started (no initiator).
-const pendingUserFileUrlByGuest = new WeakMap<Electron.WebContents, string>()
+// In-flight load the user or Orca started (no initiator), with the root it sets once it commits.
+const pendingUserFileLoadByGuest = new WeakMap<
+  Electron.WebContents,
+  { key: string; root: string | null }
+>()
 
-function withoutFragment(url: string): string {
+// Matches a commit to its request across a fragment, a directory's trailing slash and Windows case.
+function fileLoadKey(url: string): string {
   const hash = url.indexOf('#')
-  return hash === -1 ? url : url.slice(0, hash)
+  const key = (hash === -1 ? url : url.slice(0, hash)).replace(/\/+$/, '')
+  return process.platform === 'win32' ? key.toLowerCase() : key
 }
 
 /** Folder a file page in this guest may link within; null when the guest is not on a file page. */
@@ -90,19 +96,28 @@ function listen(session: Session): () => void {
     }
     if (/^file:/i.test(details.url)) {
       const guest = details.webContents
-      if (guest && details.resourceType === 'mainFrame' && details.initiatorOrigin === undefined) {
-        pendingUserFileUrlByGuest.set(guest, withoutFragment(details.url))
-      }
-      void isAllowedBrowserFileRequest({
-        url: details.url,
-        resourceType: details.resourceType,
-        initiatorOrigin: details.initiatorOrigin,
-        pageUrl: (guest && committedUrlByGuest.get(guest)) ?? '',
-        localRoot: (guest && localRootByGuest.get(guest)) ?? undefined
-      }).then(
-        (allowed) => (allowed ? proceed() : callback({ cancel: true })),
-        () => callback({ cancel: true })
-      )
+      const userStarted =
+        guest && details.resourceType === 'mainFrame' && details.initiatorOrigin === undefined
+      // The request waits for this, so the root is known before the load can commit.
+      const rootReady = userStarted
+        ? resolveLocalRootForFileUrl(details.url).then((root) =>
+            pendingUserFileLoadByGuest.set(guest, { key: fileLoadKey(details.url), root })
+          )
+        : Promise.resolve()
+      void rootReady
+        .then(() =>
+          isAllowedBrowserFileRequest({
+            url: details.url,
+            resourceType: details.resourceType,
+            initiatorOrigin: details.initiatorOrigin,
+            pageUrl: (guest && committedUrlByGuest.get(guest)) ?? '',
+            localRoot: (guest && localRootByGuest.get(guest)) ?? undefined
+          })
+        )
+        .then(
+          (allowed) => (allowed ? proceed() : callback({ cancel: true })),
+          () => callback({ cancel: true })
+        )
       return
     }
     proceed()
@@ -203,11 +218,11 @@ export function attachGuestFileProtocolRequestGate(guest: Electron.WebContents):
       return
     }
     // Only a load the user or Orca started moves the root; a page can never widen its own.
-    if (pendingUserFileUrlByGuest.get(guest) === withoutFragment(url)) {
-      pendingUserFileUrlByGuest.delete(guest)
-      const root = fileUrlFolder(url)
-      if (root) {
-        localRootByGuest.set(guest, root)
+    const pending = pendingUserFileLoadByGuest.get(guest)
+    if (pending && pending.key === fileLoadKey(url)) {
+      pendingUserFileLoadByGuest.delete(guest)
+      if (pending.root) {
+        localRootByGuest.set(guest, pending.root)
       }
     }
     acquire()
@@ -218,8 +233,8 @@ export function attachGuestFileProtocolRequestGate(guest: Electron.WebContents):
       return
     }
     fileLoadPending = false
-    pendingUserFileUrlByGuest.delete(guest)
-    if (!/^file:/i.test(guest.getURL())) {
+    pendingUserFileLoadByGuest.delete(guest)
+    if (!/^file:/i.test(committedUrlByGuest.get(guest) ?? '')) {
       release()
     }
   }
@@ -228,6 +243,9 @@ export function attachGuestFileProtocolRequestGate(guest: Electron.WebContents):
   guest.on('did-stop-loading', onStopLoading)
   return () => {
     release()
+    committedUrlByGuest.delete(guest)
+    localRootByGuest.delete(guest)
+    pendingUserFileLoadByGuest.delete(guest)
     if (!guest.isDestroyed()) {
       guest.off('did-start-navigation', onStartNavigation)
       guest.off('did-navigate', onNavigate)

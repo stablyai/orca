@@ -144,4 +144,26 @@ describe('browser-session-file-protocol-guard', () => {
     expect(await stylesheet(pathToFileURL(dottedPath).href, directoryUrl)).toBe(true)
     expect(await stylesheet(pathToFileURL(siblingPath).href, directoryUrl)).toBe(false)
   })
+
+  it('rejects a file URL on another host before resolving it, so no SMB connection opens', async () => {
+    const resolved: string[] = []
+    const spy = async (filePath: string): Promise<string> => {
+      resolved.push(filePath)
+      return filePath
+    }
+    for (const resourceType of ['image', 'subFrame', 'mainFrame']) {
+      expect(
+        await isAllowedBrowserFileRequest(
+          {
+            url: 'file://attacker.example/share/x.png',
+            resourceType,
+            pageUrl: pathToFileURL(join(tmpdir(), 'report', 'index.html')).href,
+            initiatorOrigin: 'file://'
+          },
+          spy
+        )
+      ).toBe(false)
+    }
+    expect(resolved).toEqual([])
+  })
 })
