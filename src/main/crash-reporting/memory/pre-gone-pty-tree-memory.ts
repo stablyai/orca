@@ -8,13 +8,12 @@ import {
 } from '../../memory/pty-registry'
 import { getSystemMemoryDetails, SYSTEM_MEMORY_KEY_PREFIX } from './system-memory-details'
 import {
-  PTY_TREE_MEMORY_KEY_PREFIX,
   collectPtyProcesses,
-  ptyTopProcessDetails,
+  formatPtyTreeMemorySample,
   renamePtyTreeMemoryDetails,
   summarizePtyTreeMemory,
   type CrashReportDetails,
-  type PtyTopProcess
+  type PtyTreeMemorySample
 } from './pty-tree-memory-summary'
 
 export { renamePtyTreeMemoryDetails }
@@ -39,14 +38,6 @@ const PRESSURE_HEADROOM_FRACTION = 0.2
 // Below this, spawning PowerShell could itself tip the host over; keep the earlier sample.
 const MIN_HEADROOM_TO_SAMPLE_MB = 256
 const SWEEP_OVERALL_TIMEOUT_MS = 10_000
-
-type PtyTreeMemorySample = {
-  details: CrashReportDetails
-  sampledAtMs: number
-  top: PtyTopProcess[]
-  candidates: PtyTopProcess[]
-  windows: boolean
-}
 
 let sample: PtyTreeMemorySample | null = null
 type PressureEpisode = {
@@ -295,20 +286,6 @@ async function collectPtyTreeMemory(
   }
 }
 
-function formatIncidentSample(
-  entry: PtyTreeMemorySample | null,
-  nowMs: number
-): CrashReportDetails | null {
-  if (!entry) {
-    return null
-  }
-  return {
-    [`${PTY_TREE_MEMORY_KEY_PREFIX}SampleAgeMs`]: Math.max(0, nowMs - entry.sampledAtMs),
-    ...entry.details,
-    ...ptyTopProcessDetails(entry.top, entry.windows)
-  }
-}
-
 /** Share one bounded, headroom-gated sweep across pressure sampling and incident callers. */
 export function capturePtyTreeMemoryAtIncident({
   allowCachedFallback = false,
@@ -325,7 +302,7 @@ export function capturePtyTreeMemoryAtIncident({
 } = {}): Promise<CrashReportDetails | null> {
   if (activeSweep) {
     return activeSweep.then((captured) =>
-      formatIncidentSample(captured ?? (allowCachedFallback ? sample : null), nowMs)
+      formatPtyTreeMemorySample(captured ?? (allowCachedFallback ? sample : null), nowMs)
     )
   }
   if (!hasPtyProcessesToSample()) {
@@ -338,14 +315,14 @@ export function capturePtyTreeMemoryAtIncident({
     headroom.headroomMB < MIN_HEADROOM_TO_SAMPLE_MB ||
     !admitSweep(monotonicMs)
   ) {
-    return Promise.resolve(allowCachedFallback ? formatIncidentSample(sample, nowMs) : null)
+    return Promise.resolve(allowCachedFallback ? formatPtyTreeMemorySample(sample, nowMs) : null)
   }
   const ptys = listRegisteredPtys().filter((pty) => pty.pid != null)
   return startSharedSweep(ptys, getKnownLocalDaemonPid(), nowMs, platform).then((captured) =>
-    formatIncidentSample(captured ?? (allowCachedFallback ? sample : null), nowMs)
+    formatPtyTreeMemorySample(captured ?? (allowCachedFallback ? sample : null), nowMs)
   )
 }
 
 export function preGonePtyTreeMemoryDetails(nowMs: number): CrashReportDetails {
-  return formatIncidentSample(sample, nowMs) ?? {}
+  return formatPtyTreeMemorySample(sample, nowMs) ?? {}
 }

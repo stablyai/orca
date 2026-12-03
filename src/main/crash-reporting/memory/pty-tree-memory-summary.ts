@@ -62,10 +62,18 @@ function topByCommit(rows: readonly ProcRow[]): ProcRow[] {
   return top
 }
 
-export type PtyTopProcess = {
+type PtyTopProcess = {
   row: ProcRow
   owner?: { pty: PtyRegistration; ancestors: ProcRow[] }
   survivedExit?: true
+}
+
+export type PtyTreeMemorySample = {
+  details: CrashReportDetails
+  sampledAtMs: number
+  top: PtyTopProcess[]
+  candidates: PtyTopProcess[]
+  windows: boolean
 }
 
 export function collectPtyProcesses(
@@ -188,10 +196,7 @@ function knownAgent(row: ProcRow): string | undefined {
   return agent && !GENERIC_PROCESS_NAME_AGENTS.has(agent) ? agent : undefined
 }
 
-export function ptyTopProcessDetails(
-  top: readonly PtyTopProcess[],
-  windows: boolean
-): CrashReportDetails {
+function ptyTopProcessDetails(top: readonly PtyTopProcess[], windows: boolean): CrashReportDetails {
   const details: CrashReportDetails = {}
   if (windows) {
     details[`${PTY_TREE_MEMORY_KEY_PREFIX}Identity`] = top.some(({ owner }) => owner)
@@ -237,6 +242,20 @@ export function ptyTopProcessDetails(
     details[`${key}SurvivedPtyExit`] = survivedExit ?? false
   })
   return details
+}
+
+export function formatPtyTreeMemorySample(
+  entry: PtyTreeMemorySample | null,
+  nowMs: number
+): CrashReportDetails | null {
+  if (!entry) {
+    return null
+  }
+  return {
+    [`${PTY_TREE_MEMORY_KEY_PREFIX}SampleAgeMs`]: Math.max(0, nowMs - entry.sampledAtMs),
+    ...entry.details,
+    ...ptyTopProcessDetails(entry.top, entry.windows)
+  }
 }
 
 export function renamePtyTreeMemoryDetails(
