@@ -175,19 +175,26 @@ export function buildBotPreamble(input: {
   ].join('\n\n')
 }
 
-/** The build-owned sections, as launch renders them for this agent; a running chat is sent both
- *  again when they change. */
-export function botRulesSections(agent: BotAgent): { tools: string; rules: string } {
-  return {
-    tools: `## Tools\n\n${BOT_TOOLS.join('\n')}`,
-    rules: `## Rules\n\n${botRules(agent).join('\n')}`
+type BotRulesSections = Readonly<{ tools: string; rules: string; block: string }>
+
+const botRulesByAgent = new Map<BotAgent, BotRulesSections>()
+
+/** Share the build-owned text across sessions on the same provider. */
+export function botRulesSections(agent: BotAgent): BotRulesSections {
+  const cached = botRulesByAgent.get(agent)
+  if (cached) {
+    return cached
   }
+  const tools = `## Tools\n\n${BOT_TOOLS.join('\n')}`
+  const rules = `## Rules\n\n${botRules(agent).join('\n')}`
+  const sections = Object.freeze({ tools, rules, block: `${tools}\n\n${rules}` })
+  botRulesByAgent.set(agent, sections)
+  return sections
 }
 
 /** The Tools and Rules a running chat holds, as one block: what the update sends and its key hashes. */
 export function botRulesBlock(agent: BotAgent): string {
-  const { tools, rules } = botRulesSections(agent)
-  return `${tools}\n\n${rules}`
+  return botRulesSections(agent).block
 }
 
 export type BotHomeFiles = { soul: string | null; memory: string | null }
