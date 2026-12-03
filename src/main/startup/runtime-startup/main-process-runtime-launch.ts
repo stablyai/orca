@@ -25,7 +25,8 @@ import {
   installMainProcessConnectorCloud
 } from '../cloud-startup/main-process-connector-startup'
 import { mainProcessState as state } from '../main-process-state'
-import { mainWindow } from '../../window/app-window-registry'
+import { mainWindowWebContents } from '../../window/app-window-registry'
+import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
@@ -102,7 +103,7 @@ function installRuntimeRpc(
     getRelayStatus: getDesktopRelayStatus,
     consumePendingUnpairedDeviceAuthFailure: (webContentsId) => {
       if (
-        mainWindow()?.webContents.id !== webContentsId ||
+        mainWindowWebContents()?.id !== webContentsId ||
         !state.core.pendingUnpairedDeviceAuthFailure
       ) {
         return false
@@ -113,13 +114,13 @@ function installRuntimeRpc(
   })
   // Pairing and revocation complete in main with no renderer call, so push them to open lists.
   runtimeRpc.setOnPairedDevicesChanged(() => {
-    mainWindow()?.webContents.send('mobile:devicesChanged')
+    sendToAllFullWindows('mobile:devicesChanged')
   })
   // Repeated direct-auth failures need a re-pairing explanation rather than silent nonconnection.
   runtimeRpc.setOnUnpairedDeviceAuthFailure(() => {
     // Retain the one-shot across the runtime-start/renderer-mount race.
     state.core.pendingUnpairedDeviceAuthFailure = true
-    mainWindow()?.webContents.send('mobile:unpairedDeviceAuthFailure')
+    sendToMainWindow('mobile:unpairedDeviceAuthFailure')
   })
   return runtimeRpc
 }

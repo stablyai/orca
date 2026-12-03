@@ -29,7 +29,7 @@ import {
   installMainWindowAgentStatusListeners
 } from './main-window-agent-status'
 import { mainProcessState as state } from '../main-process-state'
-import { mainWindow } from '../../window/app-window-registry'
+import { isFullTrustWindowSender, mainWindow } from '../../window/app-window-registry'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import {
   clearExpectedRendererReload,
@@ -162,7 +162,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     getFloatingWorkspaceShortcutsActive: () =>
       keybindings.committedFloatingWorkspaceShortcutsActive(),
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
-      if (mainWindow()?.webContents.id === webContentsId) {
+      if (isFullTrustWindowSender({ id: webContentsId, isDestroyed: () => false })) {
         markExpectedRendererReload(webContentsId)
       }
       recordCrashBreadcrumb('manual_reload_requested', { ignoreCache })

@@ -16,6 +16,7 @@ import {
 import { openMainWindow as openMainWindowController } from './startup/main-window/main-window-controller'
 import { mainProcessState as state } from './startup/main-process-state'
 import { mainWindow } from './window/app-window-registry'
+import { sendToMainWindow } from './window/app-window-routing'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
 import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
 import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
@@ -87,22 +88,18 @@ const requestDesktopHandoff = createDesktopHandoff({
 })
 
 function publishDeepLink(link: DeepLink): void {
-  const window = mainWindow()
-  if (!window || window.isDestroyed()) {
-    return
-  }
   if (link.kind === 'skill-share') {
-    window.webContents.send('ui:openSkillShare', link.shareId)
+    sendToMainWindow('ui:openSkillShare', link.shareId)
   } else {
     // Only a doorbell: the renderer pulls the link, so it is delivered exactly once.
-    window.webContents.send('ui:botLinkPending')
+    sendToMainWindow('ui:botLinkPending')
   }
 }
 
 function requestDesktopActivation(argv: readonly string[] = []): void {
   state.deepLinks.capture(argv, publishDeepLink)
   state.pluginInstallLinks.capture(argv, (link) => {
-    mainWindow()?.webContents.send('ui:openPluginInstallLink', link)
+    sendToMainWindow('ui:openPluginInstallLink', link)
   })
   state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
   // Duplicate serve launches must not activate a desktop on a headless server (#11935).
@@ -122,7 +119,7 @@ function requestDesktopActivation(argv: readonly string[] = []): void {
 /** Buffer documents until listener readiness; webContents.send silently drops unhandled messages. */
 function publishOsOpenedDocuments(): void {
   const targetWindow = mainWindow()
-  if (!state.osDocumentOpenListenerReady || !targetWindow || targetWindow.isDestroyed()) {
+  if (!state.osDocumentOpenListenerReady || !targetWindow) {
     return
   }
   // Consume before awaiting to prevent duplicate renderer pulls; restore if delivery fails.

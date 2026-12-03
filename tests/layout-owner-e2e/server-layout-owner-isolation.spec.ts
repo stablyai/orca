@@ -7,15 +7,15 @@ import {
   type HeadlessHostKind
 } from './helpers/headless-layout-oracle-hosts'
 
-// What a desktop on the new layout path passes to every process it starts; an empty value is unset.
-const DESKTOP_ON_ENV = { ORCA_LAYOUT_OWNER: 'main', ORCA_LAYOUT_OWNER_RESOLVED: 'main' }
+// What a desktop forcing the old layout path passes to every process it starts; an empty value is unset.
+const DESKTOP_OVERRIDE_ENV = { ORCA_LAYOUT_OWNER: 'window', ORCA_LAYOUT_OWNER_RESOLVED: 'window' }
 
 async function advertisesLayoutIntents(
   kind: HeadlessHostKind,
   serverSetting: string
 ): Promise<boolean> {
   const host = await startHeadlessOracleHost(kind, {
-    extraEnv: { ...DESKTOP_ON_ENV, ORCA_SERVER_LAYOUT_OWNER: serverSetting }
+    extraEnv: { ...DESKTOP_OVERRIDE_ENV, ORCA_SERVER_LAYOUT_OWNER: serverSetting }
   })
   try {
     const status = await cliClient(host).call<{ capabilities?: string[] }>('status.get')
@@ -28,14 +28,14 @@ async function advertisesLayoutIntents(
 }
 
 for (const kind of ['orcad', 'electron'] as const) {
-  test(`a desktop on the new layout path never flips the ${kind} server it starts`, async () => {
+  test(`a desktop overriding its layout path never flips the ${kind} server it starts`, async () => {
     test.skip(
       kind === 'orcad' && !orcadNodeExecutable(),
       'out/orcad is not built (pnpm build:orcad)'
     )
     test.setTimeout(240_000)
-    expect(await advertisesLayoutIntents(kind, '')).toBe(false)
-    // The server's own setting still turns it on, so the absence above is the setting, not the probe.
-    expect(await advertisesLayoutIntents(kind, 'main')).toBe(true)
+    expect(await advertisesLayoutIntents(kind, '')).toBe(true)
+    // The server's own setting still forces it off, so the value above is the setting, not the probe.
+    expect(await advertisesLayoutIntents(kind, 'window')).toBe(false)
   })
 }

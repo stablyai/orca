@@ -5,6 +5,8 @@ export type FullAppWindowKind = 'main' | 'project' | 'workspace' | 'tab'
 export type CompanionAppWindowKind = 'dashboard' | 'space'
 export type AppWindowKind = FullAppWindowKind | CompanionAppWindowKind
 
+export type SingletonAppWindowKind = 'main' | 'dashboard' | 'space'
+
 // Full windows run the whole app renderer; companion windows get only their kind's channel allowlist.
 export type AppWindowTrust = 'full' | 'companion'
 
@@ -20,7 +22,7 @@ export type AppWindowEntry = {
   readonly window: BrowserWindow
 }
 
-export type AppWindowsChangedEvent = {
+export type AppWindowsChangeEvent = {
   readonly type: 'registered' | 'unregistered'
   readonly entry: AppWindowEntry
 }
@@ -45,24 +47,26 @@ export function isFullAppWindowKind(kind: unknown): kind is FullAppWindowKind {
 // Singletons key by kind so the key stays stable across launches without persistence.
 const SINGLETON_KINDS: ReadonlySet<AppWindowKind> = new Set(['main', 'dashboard', 'space'])
 
-export function isSingletonAppWindowKind(kind: AppWindowKind): boolean {
+export function isSingletonAppWindowKind(kind: AppWindowKind): kind is SingletonAppWindowKind {
   return SINGLETON_KINDS.has(kind)
 }
 
 const entriesByWebContentsId = new Map<number, AppWindowEntry>()
-const changeListeners = new Set<(event: AppWindowsChangedEvent) => void>()
+const entriesByWindowKey = new Map<string, AppWindowEntry>()
+const changeListeners = new Set<(event: AppWindowsChangeEvent) => void>()
+let lastFocusedFullWebContentsId: number | null = null
 
-function emitWindowsChanged(event: AppWindowsChangedEvent): void {
-  for (const listener of Array.from(changeListeners)) {
+function notifyAppWindowsChanged(event: AppWindowsChangeEvent): void {
+  for (const listener of changeListeners) {
     try {
       listener(event)
     } catch (error) {
-      console.warn('[window-registry] App window change listener failed:', error)
+      console.warn('[windows] app window change listener failed:', error)
     }
   }
 }
 
-export function onAppWindowsChanged(listener: (event: AppWindowsChangedEvent) => void): () => void {
+export function onAppWindowsChanged(listener: (event: AppWindowsChangeEvent) => void): () => void {
   changeListeners.add(listener)
   return () => {
     changeListeners.delete(listener)
@@ -97,16 +101,51 @@ export function registerAppWindow(
     window
   }
   entriesByWebContentsId.set(entry.webContentsId, entry)
+  entriesByWindowKey.set(entry.windowKey, entry)
+
+  const onFocus = (): void => {
+    if (entriesByWebContentsId.get(entry.webContentsId) === entry) {
+      lastFocusedFullWebContentsId = entry.webContentsId
+    }
+  }
+  if (entry.trust === 'full') {
+    if (typeof window.isFocused === 'function' && window.isFocused()) {
+      lastFocusedFullWebContentsId = entry.webContentsId
+    }
+    if (typeof window.on === 'function') {
+      window.on('focus', onFocus)
+    }
+  }
+
+  let unregistered = false
   // A crashed renderer reloads into the same WebContents, so only teardown unregisters.
   const unregister = (): void => {
+    if (unregistered) {
+      return
+    }
+    unregistered = true
+    if (entry.trust === 'full' && typeof window.off === 'function') {
+      window.off('focus', onFocus)
+    }
+    if (lastFocusedFullWebContentsId === entry.webContentsId) {
+      lastFocusedFullWebContentsId = null
+    }
     if (entriesByWebContentsId.get(entry.webContentsId) === entry) {
       entriesByWebContentsId.delete(entry.webContentsId)
-      emitWindowsChanged({ type: 'unregistered', entry })
     }
+    if (entriesByWindowKey.get(entry.windowKey) === entry) {
+      entriesByWindowKey.delete(entry.windowKey)
+      for (const remaining of entriesByWebContentsId.values()) {
+        if (remaining.windowKey === entry.windowKey && isLive(remaining)) {
+          entriesByWindowKey.set(entry.windowKey, remaining)
+        }
+      }
+    }
+    notifyAppWindowsChanged({ type: 'unregistered', entry })
   }
   window.once('closed', unregister)
   contents.once('destroyed', unregister)
-  emitWindowsChanged({ type: 'registered', entry })
+  notifyAppWindowsChanged({ type: 'registered', entry })
   return entry
 }
 
@@ -124,16 +163,20 @@ export function appWindows(): AppWindowEntry[] {
   return entries
 }
 
-export function appWindowByKey(windowKey: string): AppWindowEntry | null {
-  let matched: AppWindowEntry | null = null
+export function fullAppWindows(): AppWindowEntry[] {
+  const entries: AppWindowEntry[] = []
   for (const entry of entriesByWebContentsId.values()) {
-    if (entry.windowKey === windowKey && isLive(entry)) {
-      matched = entry
+    if (entry.trust === 'full' && isLive(entry)) {
+      entries.push(entry)
     }
   }
-  return matched
+  return entries
 }
 
+export function appWindowByKey(windowKey: string): AppWindowEntry | null {
+  const entry = entriesByWindowKey.get(windowKey)
+  return entry && isLive(entry) ? entry : null
+}
 export function appWindowsOfKind(kind: AppWindowKind): AppWindowEntry[] {
   const entries: AppWindowEntry[] = []
   for (const entry of entriesByWebContentsId.values()) {
@@ -145,12 +188,16 @@ export function appWindowsOfKind(kind: AppWindowKind): AppWindowEntry[] {
 }
 
 /** The live window of a singleton kind; the newest wins while a replaced one is still closing. */
-export function appWindowOfKind(kind: AppWindowKind): BrowserWindow | null {
+export function appWindowOfKind(kind: SingletonAppWindowKind): BrowserWindow | null {
   return appWindowsOfKind(kind).at(-1)?.window ?? null
 }
 
 export function mainWindow(): BrowserWindow | null {
   return appWindowOfKind('main')
+}
+
+export function mainWindowWebContents(): WebContents | null {
+  return mainWindow()?.webContents ?? null
 }
 
 export function windowOfSender(
@@ -170,9 +217,28 @@ export function senderIs(
   return windowOfSender(sender)?.kind === kind
 }
 
+export function isFullTrustWindowSender(sender: Pick<WebContents, 'id' | 'isDestroyed'>): boolean {
+  return windowOfSender(sender)?.trust === 'full'
+}
+
 export function focusedWindow(): AppWindowEntry | null {
   const focused = BrowserWindow.getFocusedWindow()
   return focused && !focused.isDestroyed() ? windowOfSender(focused.webContents) : null
+}
+
+/** Focused full window, else most-recently-focused full window, else main, else any live full window. */
+export function focusedFullWindow(): AppWindowEntry | null {
+  const focused = focusedWindow()
+  if (focused?.trust === 'full') {
+    return focused
+  }
+  if (lastFocusedFullWebContentsId !== null) {
+    const lastFocused = entriesByWebContentsId.get(lastFocusedFullWebContentsId)
+    if (lastFocused && lastFocused.trust === 'full' && isLive(lastFocused)) {
+      return lastFocused
+    }
+  }
+  return appWindowsOfKind('main').at(-1) ?? fullAppWindows().at(-1) ?? null
 }
 
 export function hasFullTrustWindow(): boolean {
@@ -186,5 +252,7 @@ export function hasFullTrustWindow(): boolean {
 
 export function resetAppWindowRegistryForTests(): void {
   entriesByWebContentsId.clear()
+  entriesByWindowKey.clear()
   changeListeners.clear()
+  lastFocusedFullWebContentsId = null
 }

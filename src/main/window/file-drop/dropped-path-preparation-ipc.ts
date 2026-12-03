@@ -1,9 +1,14 @@
-import { app, ipcMain, type BrowserWindow } from 'electron'
+import { app, ipcMain, type BrowserWindow, type WebContents } from 'electron'
 import type {
   PrepareDroppedPathsRequest,
   PreparedDroppedPaths
 } from '../../../shared/file-import/native-file-drop-preparation'
 import type { DroppedPathPreparationDeps } from './dropped-path-preparation'
+import {
+  hasFullTrustWindow,
+  isFullTrustWindowSender,
+  onAppWindowsChanged
+} from '../app-window-registry'
 
 type DroppedPathPreparer = (
   request: PrepareDroppedPathsRequest
@@ -17,10 +22,12 @@ export function registerDroppedPathPreparation(
   const mainWebContents = mainWindow.webContents
   const isWindowGone = (): boolean => mainWindow.isDestroyed() || mainWebContents.isDestroyed()
   ipcMain.removeHandler(prepareChannel)
-  let preparePromise: Promise<DroppedPathPreparer> | null = null
-  const getPreparer = (): Promise<DroppedPathPreparer> => {
-    if (!preparePromise) {
-      preparePromise = Promise.all([
+  let modulesPromise: Promise<{
+    createQueueForSender: (sender: WebContents) => DroppedPathPreparer
+  }> | null = null
+  const getModules = () => {
+    if (!modulesPromise) {
+      modulesPromise = Promise.all([
         import('./dropped-path-preparation'),
         import('./dragged-temp-file-copy'),
         import('./darwin-user-temp-dir'),
@@ -31,30 +38,33 @@ export function registerDroppedPathPreparation(
           { getDragTempCopyRoot },
           { getDarwinUserTempDir },
           { abortWhenRendererGone }
-        ]) =>
-          createDroppedPathPreparationQueue(
-            {
-              platform: process.platform,
-              localChatAttachmentStore,
-              getCopyEnvironment: async () => ({
+        ]) => ({
+          createQueueForSender: (sender: WebContents) =>
+            createDroppedPathPreparationQueue(
+              {
                 platform: process.platform,
-                sourceTempRoot: await getDarwinUserTempDir(),
-                copyRoot: getDragTempCopyRoot(app.getPath('temp'))
-              }),
-              watchRenderer: () => abortWhenRendererGone(mainWebContents)
-            },
-            windowDragTempCopyLane
-          )
+                localChatAttachmentStore,
+                getCopyEnvironment: async () => ({
+                  platform: process.platform,
+                  sourceTempRoot: await getDarwinUserTempDir(),
+                  copyRoot: getDragTempCopyRoot(app.getPath('temp'))
+                }),
+                watchRenderer: () => abortWhenRendererGone(sender)
+              },
+              windowDragTempCopyLane
+            )
+        })
       )
     }
-    return preparePromise
+    return modulesPromise
   }
   const prepareHandler = async (
     event: Electron.IpcMainInvokeEvent,
     args: unknown
   ): Promise<PreparedDroppedPaths> => {
-    if (isWindowGone() || event.sender !== mainWebContents) {
-      throw new Error('Dropped paths must come from the owning window')
+    const isMainFallback = !isWindowGone() && event.sender === mainWebContents
+    if (!isFullTrustWindowSender(event.sender) && !isMainFallback) {
+      throw new Error('Dropped paths must come from a full app window')
     }
     if (!isPrepareDroppedPathsRequest(args)) {
       throw new Error('Invalid dropped paths request')
@@ -68,21 +78,38 @@ export function registerDroppedPathPreparation(
         failures: [createRejectedNativeFileDropPayload(validation)]
       }
     }
-    const prepare = await getPreparer()
-    return prepare(args)
+    const { createQueueForSender } = await getModules()
+    return createQueueForSender(event.sender)(args)
   }
+  activePrepareUnsubscribe?.()
+  activePrepareUnsubscribe = null
   ipcMain.handle(prepareChannel, prepareHandler)
   activePrepareHandler = prepareHandler
-  mainWindow.on('closed', () => {
-    // Late old-window close must not remove the replacement handler.
-    if (activePrepareHandler === prepareHandler) {
-      ipcMain.removeHandler(prepareChannel)
-      activePrepareHandler = undefined
+  const cleanupIfNoFullWindows = (): void => {
+    // Late old-window close must not remove the replacement handler or retain its listener.
+    if (activePrepareHandler !== prepareHandler) {
+      unsubscribeWindowChange()
+      return
+    }
+    if (hasFullTrustWindow()) {
+      return
+    }
+    ipcMain.removeHandler(prepareChannel)
+    activePrepareHandler = undefined
+    activePrepareUnsubscribe = null
+    unsubscribeWindowChange()
+  }
+  const unsubscribeWindowChange = onAppWindowsChanged((change) => {
+    if (change.type === 'unregistered') {
+      cleanupIfNoFullWindows()
     }
   })
+  activePrepareUnsubscribe = unsubscribeWindowChange
+  mainWindow.on('closed', cleanupIfNoFullWindows)
 }
 
 let activePrepareHandler: unknown
+let activePrepareUnsubscribe: (() => void) | null = null
 
 function isPrepareDroppedPathsRequest(value: unknown): value is PrepareDroppedPathsRequest {
   return (

@@ -5,6 +5,7 @@ import { initTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-no
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/main-process-connector-startup'
 import { mainProcessState as state } from '../main-process-state'
 import { mainWindow } from '../../window/app-window-registry'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
 import {
   emitPluginWorktreeLifecycle,
   handleCodexHomePtySpawned,
@@ -188,5 +189,7 @@ async function installMainWindowCoreServices(
   }
   // Attach durable diagnostic pulls now, defer process launch past first paint.
   initTccPromptNotice(window, { deferWatchUntilReadyToShow: true })
-  rateLimits.attach(window)
+  rateLimits.attach(window, (rateLimitState) => {
+    sendToAllFullWindows('rateLimits:update', rateLimitState)
+  })
 }

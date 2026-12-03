@@ -19,6 +19,7 @@ import {
 } from './delivery/pty-hidden-delivery-gate'
 import type { CodexHomePtySpawnedLifecycleArgs, PrepareCodexSessionResume } from './host-env/types'
 import { tryGetProviderForPty } from './provider/registry'
+import { PtyWindowHolderRegistry, type PtyWindowDeliverySlot } from './delivery/pty-window-holder'
 
 export type PtyDataPayload = {
   id: string
@@ -68,7 +69,7 @@ export type PtyRendererDelivery = Pick<
 }
 
 export type PtyIpcSession = {
-  mainWindow?: PtyRendererDelivery
+  ptyWindowHolders: PtyWindowHolderRegistry
   runtime?: OrcaRuntimeService
   store?: Store
   getSettings?: () => GlobalSettings
@@ -78,7 +79,6 @@ export type PtyIpcSession = {
   rendererCreditBeforeExitByPty: Map<string, boolean>
   rendererDeliveryRestoreNeededPtys: Set<string>
   pendingOverflowMarkedPtys: Set<string>
-  rendererDeliveryAccountingByPty: Map<string, RendererPtyDeliveryAccounting>
   trustedTerminalHandleEnv: Set<string>
   flushTimer: ReturnType<typeof setTimeout> | null
   pendingDataFlushActive: boolean
@@ -86,9 +86,6 @@ export type PtyIpcSession = {
   rendererInFlightTotalChars: number
   pendingDroppedChars: number
   deliveryResyncRequestSerial: number
-  deliveryResyncOutstandingRequestId: number | null
-  deliveryResyncTimer: ReturnType<typeof setTimeout> | null
-  deliveryResyncUnansweredWarnLogged: boolean
   lastAckReceivedAtMs: number | null
   peakPendingChars: number
   peakMaxPendingCharsByPty: number
@@ -98,8 +95,6 @@ export type PtyIpcSession = {
   rendererLifecycleResetCount: number
   lastLifecycleResetClearedChars: number
   rendererDispatcherReadyForcedCount: number
-  rendererPtyDispatcherReady: boolean
-  dispatcherReadyWatchdogTimer: ReturnType<typeof setTimeout> | null
   lastHiddenDropContradictionWarnAtMs: number
   pendingDataDropWarnedPtys: Set<string>
   producerFlowControl: PtyProducerFlowController
@@ -111,26 +106,42 @@ export type PtyIpcSession = {
   retiredRejectedPtyIds: Map<string, NodeJS.Timeout>
   pendingSerializeRequests: Map<
     string,
-    { resolve: (result: SerializeResult) => void; timeout: NodeJS.Timeout }
+    {
+      resolve: (result: SerializeResult) => void
+      timeout: NodeJS.Timeout
+      expectedWebContents: PtyRendererDelivery['webContents']
+    }
   >
-  canSendPtyDataToRenderer: (id: string, options?: { interactive?: boolean }) => boolean
+  canSendPtyDataToRenderer: (
+    id: string,
+    options?: { interactive?: boolean },
+    slot?: PtyWindowDeliverySlot | null
+  ) => boolean
   schedulePendingDataFlush: (delayMs: number) => void
   flushPendingData: () => void
-  sendPtyDataToRenderer: (id: string, payload: PtyDataPayload) => boolean
+  sendPtyDataToRenderer: (
+    id: string,
+    payload: PtyDataPayload,
+    slot?: PtyWindowDeliverySlot | null
+  ) => boolean
   sendModelRestoreNeededMarker: (
     id: string,
     reason: PtyModelRestoreReason,
     markerSeq: number | undefined
   ) => boolean
   updateProducerFlowControl: (id: string) => void
-  applyCumulativeAck: (id: string, processedChars: number) => number
+  applyCumulativeAck: (
+    id: string,
+    processedChars: number,
+    slot?: PtyWindowDeliverySlot | null
+  ) => number
   readCurrentPtyRendererDeliveryDebugSnapshot: () => PtyRendererDeliveryDebugSnapshot
-  clearDeliveryResyncProbe: () => void
+  clearDeliveryResyncProbe: (slot?: PtyWindowDeliverySlot | null) => void
   clearPendingPtyData: () => void
   deletePendingPtyData: (id: string) => void
   setPendingPtyData: (id: string, pending: PendingPtyData) => void
-  clearDispatcherReadyWatchdog: () => void
-  armDispatcherReadyWatchdog: () => void
+  clearDispatcherReadyWatchdog: (slot?: PtyWindowDeliverySlot | null) => void
+  armDispatcherReadyWatchdog: (slot: PtyWindowDeliverySlot) => void
   acceptPtyDataForRenderer: (
     payload: {
       id: string
@@ -168,8 +179,12 @@ export type PtyIpcSession = {
   transitionSpawnHiddenRendererPtyDeliveryState: (id: string, hidden: boolean) => void
   rendererPtyIsKnownHidden: (id: string) => boolean
   schedulePendingDataAfterCreditReport: (creditedAny: boolean) => void
-  writeOffLostRendererDelivery: (report: PtyRendererDeliveryStateReport) => PtyDeliveryWriteOff[]
-  getRendererInFlightCharsForPty: (id: string) => number
+  writeOffLostRendererDelivery: (
+    slot: PtyWindowDeliverySlot,
+    report: PtyRendererDeliveryStateReport
+  ) => PtyDeliveryWriteOff[]
+  getRendererInFlightCharsForPty: (id: string, slot?: PtyWindowDeliverySlot | null) => number
+  movePtyToWindow: (ptyId: string, targetWindow: PtyRendererDelivery | null) => boolean
 }
 
 const unsetSessionFn = (): never => {
@@ -184,7 +199,7 @@ export function createPtyIpcSession(args: {
   options?: PtyIpcSessionOptions
 }): PtyIpcSession {
   const session: PtyIpcSession = {
-    mainWindow: args.mainWindow,
+    ptyWindowHolders: new PtyWindowHolderRegistry(args.mainWindow),
     runtime: args.runtime,
     store: args.store,
     getSettings: args.getSettings,
@@ -194,7 +209,6 @@ export function createPtyIpcSession(args: {
     rendererCreditBeforeExitByPty: new Map(),
     rendererDeliveryRestoreNeededPtys: new Set(),
     pendingOverflowMarkedPtys: new Set(),
-    rendererDeliveryAccountingByPty: new Map(),
     trustedTerminalHandleEnv: new Set(),
     flushTimer: null,
     pendingDataFlushActive: false,
@@ -202,9 +216,6 @@ export function createPtyIpcSession(args: {
     rendererInFlightTotalChars: 0,
     pendingDroppedChars: 0,
     deliveryResyncRequestSerial: 0,
-    deliveryResyncOutstandingRequestId: null,
-    deliveryResyncTimer: null,
-    deliveryResyncUnansweredWarnLogged: false,
     lastAckReceivedAtMs: null,
     peakPendingChars: 0,
     peakMaxPendingCharsByPty: 0,
@@ -214,8 +225,6 @@ export function createPtyIpcSession(args: {
     rendererLifecycleResetCount: 0,
     lastLifecycleResetClearedChars: 0,
     rendererDispatcherReadyForcedCount: 0,
-    rendererPtyDispatcherReady: false,
-    dispatcherReadyWatchdogTimer: null,
     lastHiddenDropContradictionWarnAtMs: 0,
     pendingDataDropWarnedPtys: new Set(),
     producerFlowControl: new PtyProducerFlowController({
@@ -255,7 +264,8 @@ export function createPtyIpcSession(args: {
     rendererPtyIsKnownHidden: unsetSessionFn,
     schedulePendingDataAfterCreditReport: unsetSessionFn,
     writeOffLostRendererDelivery: unsetSessionFn,
-    getRendererInFlightCharsForPty: unsetSessionFn
+    getRendererInFlightCharsForPty: unsetSessionFn,
+    movePtyToWindow: unsetSessionFn
   }
 
   session.pendingData = new PtyPendingDataDrainQueue(
@@ -265,9 +275,11 @@ export function createPtyIpcSession(args: {
       if (shouldDropHiddenRendererPtyData(id, session.getSettings?.())) {
         return runnableLane
       }
+      const slot = session.ptyWindowHolders.resolveLiveSlot(id)
       if (
-        !session.rendererPtyDispatcherReady ||
-        !session.canSendPtyDataToRenderer(id, { interactive: activeRendererPtys.has(id) })
+        !slot ||
+        !slot.dispatcherReady ||
+        !session.canSendPtyDataToRenderer(id, { interactive: activeRendererPtys.has(id) }, slot)
       ) {
         return 'blocked'
       }

@@ -64,7 +64,7 @@ export type GitHubIpcMocks = {
   prRefresh: MockedModule<typeof PR_REFRESH_EXPORTS>
   telemetry: { track: Mock }
   cohort: { getCohortAtEmit: Mock }
-  ui: { sendToTrustedUIRenderer: Mock }
+  ui: { sendToOtherFullWindows: Mock }
 }
 
 export function createGitHubIpcMocks(): GitHubIpcMocks {
@@ -78,7 +78,7 @@ export function createGitHubIpcMocks(): GitHubIpcMocks {
     prRefresh: mockedModule(PR_REFRESH_EXPORTS),
     telemetry: { track: vi.fn() },
     cohort: { getCohortAtEmit: vi.fn() },
-    ui: { sendToTrustedUIRenderer: vi.fn() }
+    ui: { sendToOtherFullWindows: vi.fn() }
   }
 }
 
@@ -91,6 +91,6 @@ export function listGitHubIpcMockFns(mocks: GitHubIpcMocks): Mock[] {
     ...Object.values<Mock>(mocks.prRefresh),
     mocks.telemetry.track,
     mocks.cohort.getCohortAtEmit,
-    mocks.ui.sendToTrustedUIRenderer
+    mocks.ui.sendToOtherFullWindows
   ]
 }

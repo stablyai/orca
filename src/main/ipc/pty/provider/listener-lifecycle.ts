@@ -9,12 +9,6 @@ export let localBackgroundStreamUnsub: (() => void) | null = null
 export let localWriteUnavailableUnsub: (() => void) | null = null
 export let didFinishLoadHandler: (() => void) | null = null
 export let didFinishLoadWebContents: PtyRendererDelivery['webContents'] | null = null
-export let rendererLifecycleResetWebContents: PtyRendererDelivery['webContents'] | null = null
-export let rendererLifecycleResetHandler: (() => void) | null = null
-// Renderer replacement resets abandoned marks/interest while preserving unrestored drop memory.
-export let rendererGateResetLoadHandler: (() => void) | null = null
-export let rendererGateResetGoneHandler: (() => void) | null = null
-export let rendererGateResetWebContents: PtyRendererDelivery['webContents'] | null = null
 // Module cleanup reaches closure-owned pacing state; null-initialized wrappers avoid Rolldown no-op folding (STA-5661).
 let clearBackgroundedDeliverySyncForPtyImpl: ((id: string) => void) | null = null
 
@@ -26,11 +20,6 @@ export type RendererNavigationDetails = {
   isMainFrame: boolean
   isSameDocument: boolean
 }
-
-// Use navigation frame details; aggregate load state can confuse overlapping subframes.
-export let rendererDidStartNavigationHandler:
-  | ((details: RendererNavigationDetails) => void)
-  | null = null
 
 // Provider replacement must rebind listeners or output stays attached to the disposed adapter.
 export let rebindProviderListeners: (() => void) | null = null
@@ -72,26 +61,6 @@ export function setDidFinishLoadHandler(
 ): void {
   didFinishLoadHandler = handler
   didFinishLoadWebContents = contents
-}
-
-export function setRendererLifecycleResetState(args: {
-  contents: PtyRendererDelivery['webContents'] | null
-  handler: (() => void) | null
-  navigation: ((details: RendererNavigationDetails) => void) | null
-}): void {
-  rendererLifecycleResetWebContents = args.contents
-  rendererLifecycleResetHandler = args.handler
-  rendererDidStartNavigationHandler = args.navigation
-}
-
-export function setRendererGateResetState(args: {
-  contents: PtyRendererDelivery['webContents'] | null
-  load: (() => void) | null
-  gone: (() => void) | null
-}): void {
-  rendererGateResetWebContents = args.contents
-  rendererGateResetLoadHandler = args.load
-  rendererGateResetGoneHandler = args.gone
 }
 
 // Detach after synthetic exits fan out and before replacing the adapter.

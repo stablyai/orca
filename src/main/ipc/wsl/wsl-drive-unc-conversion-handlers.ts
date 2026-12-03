@@ -25,7 +25,7 @@ import {
 } from '../../wsl/filesystem/wsl-drive-unc-conversion-startup'
 import { wslHostsGateOpen, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
-import { getTrustedUIRendererWebContents } from '../ui'
+import { mainWindowWebContents } from '../../window/app-window-registry'
 import {
   listPendingWslDriveUncRendererRewrites,
   recordWslDriveUncRendererStoreRewritten
@@ -108,7 +108,7 @@ export function registerWslDriveUncConversionHandlers(
         return { recorded: false, reason: 'gated-off' }
       }
       // The stores live in the main window's storage; another window's copy is not them.
-      if (getTrustedUIRendererWebContents()?.id !== event.sender.id) {
+      if (mainWindowWebContents()?.id !== event.sender.id) {
         return { recorded: false, reason: 'not-main-window' }
       }
       const record = typeof args === 'object' && args !== null ? args : {}

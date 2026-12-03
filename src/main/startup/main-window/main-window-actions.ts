@@ -28,7 +28,12 @@ import {
   safelyRevealWindow
 } from '../../window/activation/focus-existing-window'
 import { mainProcessState as state } from '../main-process-state'
-import { appWindowOfKind, mainWindow, windowOfSender } from '../../window/app-window-registry'
+import {
+  appWindows,
+  focusedFullWindow,
+  mainWindow,
+  windowOfSender
+} from '../../window/app-window-registry'
 import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
 import { markUserQuitWindowClose } from '../../window/main-window/user-quit-window-close'
 import { isBlockingInstallDirAclRepairInFlight } from '../windows-install-permissions/windows-install-dir-acl-recovery'
@@ -115,13 +120,11 @@ export function quitFromUserCommand(): void {
   if (state.isServeMode) {
     // Offscreen automation windows belong to the runtime and must survive desktop-window close.
     const main = mainWindow()
-    for (const window of [main, appWindowOfKind('dashboard')]) {
-      if (window && !window.isDestroyed()) {
-        if (window === main) {
-          markUserQuitWindowClose(window)
-        }
-        window.close()
+    for (const { window } of appWindows()) {
+      if (window === main) {
+        markUserQuitWindowClose(window)
       }
+      window.close()
     }
     return
   }
@@ -322,5 +325,21 @@ export function sendOpenCrashReport(targetWindow?: BrowserWindow | null): void {
 }
 
 export function sendOpenWorktreePalette(targetWindow?: BrowserWindow | null): void {
+  if (isWindowRevealBlocked()) {
+    return
+  }
+  const invokingWindow = targetWindow && !targetWindow.isDestroyed() ? targetWindow : null
+  const isFullInvoking =
+    invokingWindow && windowOfSender(invokingWindow.webContents)?.trust === 'full'
+  if (isFullInvoking) {
+    invokingWindow.webContents.send('ui:toggleWorktreePalette', { openOnly: true })
+    return
+  }
+  const focused = focusedFullWindow()?.window
+  if (focused) {
+    safelyRevealWindow(focused)
+    focused.webContents.send('ui:toggleWorktreePalette', { openOnly: true })
+    return
+  }
   resolveMenuTargetRenderer(targetWindow)?.send('ui:toggleWorktreePalette', { openOnly: true })
 }

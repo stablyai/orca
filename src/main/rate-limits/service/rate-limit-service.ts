@@ -189,9 +189,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()
   }
-  attach(mainWindow: BrowserWindow): void {
+  attach(mainWindow: BrowserWindow, publishToWindows?: (state: RateLimitState) => void): void {
     this.detachWindowListeners?.()
     this.mainWindow = mainWindow
+    this.publishStateToWindows = publishToWindows ?? null
     const refreshOnResume = (): void => {
       void this.refreshIfWatched()
     }

@@ -91,7 +91,7 @@ async function handleStaticRequest(
   }
 
   // The browser client draws with its serving host's layout path; it has no other way to learn it before its modules run.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && pathname === '/web-index.html') {
+  if (pathname === '/web-index.html') {
     await sendWebIndexForLayoutOwner(absolutePath, request, response)
     return
   }
@@ -148,7 +148,8 @@ async function sendWebIndexForLayoutOwner(
     writeHttpStatus(response, 500)
     return
   }
-  const meta = `<meta name="${LAYOUT_OWNER_META_NAME}" content="main" />`
+  const owner = ORCA_LAYOUT_OWNER_IS_MAIN ? 'main' : 'window'
+  const meta = `<meta name="${LAYOUT_OWNER_META_NAME}" content="${owner}" />`
   const body = Buffer.from(
     html.includes('<head>') ? html.replace('<head>', `<head>${meta}`) : meta + html
   )

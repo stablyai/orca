@@ -1,9 +1,9 @@
 import type { IpcMainInvokeEvent } from 'electron'
-import { isTrustedMainRendererSender } from '../../ipc/renderer-requests/main-renderer-sender-trust'
+import { isFullTrustRendererSender } from '../../ipc/renderer-requests/main-renderer-sender-trust'
 import { senderIs } from '../app-window-registry'
 
 export function isTrustedClipboardSender(event: IpcMainInvokeEvent): boolean {
-  return isTrustedMainRendererSender(event.sender)
+  return isFullTrustRendererSender(event.sender)
 }
 
 export function assertTrustedClipboardSender(event: IpcMainInvokeEvent): void {
