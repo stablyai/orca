@@ -33,6 +33,8 @@ export type RuntimeEmulatorCommandHost = {
   getAuthoritativeWindowId(): number
   getSettings(): EmulatorHostSettings
   updateEmulatorSettings?(updates: Pick<GlobalSettings, 'mobileEmulatorRecentDevices'>): void
+  /** Runs `cleanup` when that socket closes. */
+  onConnectionClosed?(key: string, cleanup: () => void, connectionId: string): void
 }
 
 type EmulatorTargetParams = { device?: string; emulator?: string; worktree?: string }
@@ -157,8 +159,8 @@ export class RuntimeEmulatorCommands {
     })
   }
 
-  emulatorAttach(params: RuntimeEmulatorAttachParams) {
-    return this.attachCommands.attach(params)
+  emulatorAttach(params: RuntimeEmulatorAttachParams, options?: { showsHostWindow?: boolean }) {
+    return this.attachCommands.attach(params, options)
   }
 
   async emulatorList(

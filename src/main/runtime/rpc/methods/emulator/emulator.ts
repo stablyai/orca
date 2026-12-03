@@ -23,6 +23,7 @@ import {
   TypeParams,
   WorktreeParam
 } from '../../../../../shared/rpc-contract/emulator/emulator-params'
+import { emulatorViewerOf } from '../../../emulator/emulator-viewers'
 
 const InstallParams = lazyZodSchema(() =>
   z.object({
@@ -49,7 +50,8 @@ export const EMULATOR_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AttachParams,
-    handler: async (params, { runtime }) => runtime.emulatorAttach(params)
+    handler: async (params, context) =>
+      context.runtime.emulatorAttach(params, emulatorViewerOf(context))
   }),
   defineMethod({
     name: 'emulator.tap',
@@ -119,7 +121,8 @@ export const EMULATOR_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ShutdownParams,
-    handler: async (params, { runtime }) => runtime.emulatorShutdown(params)
+    handler: async (params, context) =>
+      context.runtime.emulatorShutdown(params, emulatorViewerOf(context))
   }),
   defineMethod({
     name: 'emulator.listSimulators',

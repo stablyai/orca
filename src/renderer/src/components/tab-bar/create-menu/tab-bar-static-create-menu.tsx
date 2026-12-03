@@ -78,8 +78,8 @@ export function TabBarStaticCreateMenu({
     onOpenFileTab
   } = props
   const pluginNewFiles = usePluginNewFiles()
-  // The host refuses a teammate's emulator calls, so their menu never offers one.
-  const emulatorOffered = !terminalOnly && workspaceTabs === 'all' && mobileEmulatorCreationEnabled
+  // A teammate's emulator streams the host's simulator to their own tab, as a paired desktop's does.
+  const emulatorOffered = !terminalOnly && mobileEmulatorCreationEnabled
   const simulatorAvailable = emulatorOffered && mobileEmulatorEnabled
 
   // A teammate's terminal opens as Ctrl+T does, on the host's default shell.

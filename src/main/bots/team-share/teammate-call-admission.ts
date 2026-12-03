@@ -20,6 +20,7 @@ import {
 } from '../../runtime/rpc/dispatch/bot-share-call-admission'
 import { withTeammateLists } from './teammate-workspace-lists'
 import { withWireWorkspaces } from './teammate-wire-workspaces'
+import { withTeammateForwards } from './teammate-emulator-forwards'
 
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -131,6 +132,6 @@ export async function admitTeammateCall<A extends Admitted>(
   if (kind === 'refused' || (await writesHostTabsInOwnHome(context, scope, method.name, params))) {
     return { refusal: 'method_not_found' }
   }
-  const listed = kind === 'filtered' ? withTeammateLists(method) : method
+  const listed = kind === 'filtered' ? withTeammateLists(method) : withTeammateForwards(method)
   return { ...admitted, method: withWireWorkspaces(listed) }
 }

@@ -59,7 +59,13 @@ export class RuntimeEmulatorAttach {
     ) => void
   ) {}
 
-  async attach(params: RuntimeEmulatorAttachParams): Promise<Result> {
+  /** `showsHostWindow: false`: a caller whose pane is on another person's computer; the host's
+   *  window opens and focuses nothing for it. */
+  async attach(
+    params: RuntimeEmulatorAttachParams,
+    { showsHostWindow = true }: { showsHostWindow?: boolean } = {}
+  ): Promise<Result> {
+    const notify = showsHostWindow ? this.notify : () => {}
     const settings = this.host.getSettings()
     if (settings.mobileEmulatorEnabled === false) {
       throw new EmulatorError('emulator_disabled', emulatorFailureText('disabled'))
@@ -115,7 +121,7 @@ export class RuntimeEmulatorAttach {
         const active = await bridge.getReusableActiveForWorktree(worktreeId)
         assertCurrent()
         if (active) {
-          this.notify(worktreeId, active, params.focus)
+          notify(worktreeId, active, params.focus)
           return { attached: true, info: active }
         }
       }
@@ -183,7 +189,7 @@ export class RuntimeEmulatorAttach {
         assertCurrent()
         if (reusable) {
           remember()
-          this.notify(worktreeId, reusable, params.focus)
+          notify(worktreeId, reusable, params.focus)
           return { attached: true, info: reusable }
         }
         // An agent may have attached another backend since the check above; never switch it away.
@@ -220,7 +226,7 @@ export class RuntimeEmulatorAttach {
       assertCurrent()
       remember()
       if (worktreeId) {
-        this.notify(worktreeId, info, params.focus)
+        notify(worktreeId, info, params.focus)
       }
       return { attached: true, info }
     } finally {

@@ -72,9 +72,11 @@ describe('the workspace tier’s method table', () => {
         method.permission !== 'device-self'
     ).map((method) => method.name)
     // A teammate's own pages send their network through the host, bound to their own lease; the
-    // shared agent's connector links and sign-ins are held to that agent.
-    expect(admittedAdmin.filter((name) => !TEAMMATE_SHARED_AGENT_ONLY.has(name))).toEqual([
-      'network.browserTunnel'
+    // shared agent's connector links and sign-ins are held to that agent; their port forwards reach
+    // only the simulator ports their own attach answered (teammate-emulator-forwards.ts).
+    expect(admittedAdmin.filter((name) => !TEAMMATE_SHARED_AGENT_ONLY.has(name)).sort()).toEqual([
+      'network.browserTunnel',
+      'network.portForward'
     ])
   })
 

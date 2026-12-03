@@ -130,6 +130,7 @@ async function openMenu(hostId: ExecutionHostId) {
   const onNewBrowserTab = vi.fn()
   const onNewFileTab = vi.fn()
   const onOpenFileTab = vi.fn()
+  const onNewSimulatorTab = vi.fn()
   const noop = (): void => {}
   const view = render(
     <TooltipProvider>
@@ -153,6 +154,7 @@ async function openMenu(hostId: ExecutionHostId) {
             onNewBrowserTab={onNewBrowserTab}
             onNewFileTab={onNewFileTab}
             onOpenFileTab={onOpenFileTab}
+            onNewSimulatorTab={onNewSimulatorTab}
             onOpenEntry={async () => {}}
             onSetCustomTitle={noop}
             onSetTabColor={noop}
@@ -184,12 +186,22 @@ async function openMenu(hostId: ExecutionHostId) {
     }
     fireEvent.click(view.baseElement.querySelector(`[data-create-row-item="${id}"]`)!)
   }
-  return { rowIds, click, onNewTerminalTab, onNewBrowserTab, onNewFileTab, onOpenFileTab }
+  return {
+    rowIds,
+    click,
+    onNewTerminalTab,
+    onNewBrowserTab,
+    onNewFileTab,
+    onOpenFileTab,
+    onNewSimulatorTab
+  }
 }
 
-it('offers a teammate the owner’s terminal, browser and markdown, run as the owner’s are', async () => {
+const OWNER_ROW = ['terminal', 'browser', 'markdown', 'open-markdown', 'mobile-emulator']
+
+it('offers a teammate the owner’s terminal, browser, markdown and emulator, run as the owner’s are', async () => {
   const menu = await openMenu(toRuntimeExecutionHostId(SHARED_ENVIRONMENT))
-  expect(menu.rowIds).toEqual(['terminal', 'browser', 'markdown', 'open-markdown'])
+  expect(menu.rowIds).toEqual(OWNER_ROW)
   await menu.click('terminal')
   expect(menu.onNewTerminalTab).toHaveBeenCalledTimes(1)
   await menu.click('browser')
@@ -198,9 +210,11 @@ it('offers a teammate the owner’s terminal, browser and markdown, run as the o
   expect(menu.onNewFileTab).toHaveBeenCalledTimes(1)
   await menu.click('open-markdown')
   expect(menu.onOpenFileTab).toHaveBeenCalledTimes(1)
+  await menu.click('mobile-emulator')
+  expect(menu.onNewSimulatorTab).toHaveBeenCalledTimes(1)
 })
 
 it('keeps the owner’s create row as it was', async () => {
   const menu = await openMenu(LOCAL_EXECUTION_HOST_ID)
-  expect(menu.rowIds).toEqual(['terminal', 'browser', 'markdown', 'open-markdown'])
+  expect(menu.rowIds).toEqual(OWNER_ROW)
 })

@@ -74,7 +74,7 @@ function renderMenu(workspaceTabs: BotHomeOffers['workspaceTabs']) {
   return { props, ids, click }
 }
 
-it('offers a teammate the owner’s tabs but the emulator, with the default shell as Ctrl+T opens', () => {
+it('offers a teammate the owner’s tabs, with the default shell as Ctrl+T opens', () => {
   const owner = renderMenu('all')
   expect(owner.ids()).toEqual([
     'terminal',
@@ -89,7 +89,15 @@ it('offers a teammate the owner’s tabs but the emulator, with the default shel
   cleanup()
 
   const teammate = renderMenu('teammate')
-  expect(teammate.ids()).toEqual(['terminal', 'browser', 'markdown', 'open-markdown'])
+  expect(teammate.ids()).toEqual([
+    'terminal',
+    'browser',
+    'markdown',
+    'open-markdown',
+    'mobile-emulator'
+  ])
+  teammate.click('mobile-emulator')
+  expect(teammate.props.onNewSimulatorTab).toHaveBeenCalledTimes(1)
   teammate.click('markdown')
   expect(teammate.props.onNewFileTab).toHaveBeenCalledTimes(1)
   teammate.click('open-markdown')
