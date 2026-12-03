@@ -26,6 +26,7 @@ import { orcadWindowsBaseDir } from './orcad-remote-windows-node'
 import { uploadRemoteInstallDirectory, writeRemoteInstallFile } from './remote-install-transfers'
 import {
   executablePermissionsCommand,
+  sweepReusedLocalInstall,
   type OrcadLocalInstallOptions
 } from './orcad-install-artifacts'
 import {
@@ -70,6 +71,9 @@ export async function installOrcadBundle(
     !options.requiredArtifacts &&
     (await cachedOrcadSlotInstalled(options, remoteDir))
   ) {
+    if (cleanupConn) {
+      await sweepReusedLocalInstall(options.conn, options.host, remoteDir, operationSignal)
+    }
     return 'reused'
   }
   const isStandaloneSlot = await access(
@@ -111,6 +115,9 @@ export async function installOrcadBundle(
       signal: operationSignal
     }))
   ) {
+    if (cleanupConn) {
+      await sweepReusedLocalInstall(options.conn, options.host, remoteDir, operationSignal)
+    }
     return 'reused'
   }
   // Persist the token so a relaunch can prove ownership of an interrupted upload lock.
@@ -181,6 +188,9 @@ export async function installOrcadBundle(
         signal
       })
     ) {
+      if (localFence) {
+        await sweepReusedLocalInstall(options.conn, options.host, remoteDir, signal)
+      }
       return 'reused'
     }
     if (localFence) {

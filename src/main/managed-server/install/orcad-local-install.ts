@@ -49,7 +49,7 @@ export async function fenceLocalInstall(
       `umask 077; command -v flock >/dev/null && mkdir -p -- ${quotePosixShell(root)} || { ${unavailable}; };`,
       `probe=$(mktemp -- ${quotePosixShell(join(root, '.local-install-fence.XXXXXX'))}) || { ${unavailable}; };`,
       'trap \'rm -f -- "$probe" "$probe.moved"\' EXIT;',
-      `( ${lockLocalInstallGate('"$probe"')} mv -fT -- "$probe" "$probe.moved" && ln -T -- "$probe.moved" "$probe" && { [ -f ${gateFile} ] || ln -T -- "$probe" ${gateFile} 2>/dev/null || [ -f ${gateFile} ]; } ) || { ${unavailable}; };`
+      `( ${lockLocalInstallGate('"$probe"')} mv -nT -- "$probe" "$probe.moved" && ln -T -- "$probe.moved" "$probe" && { [ -f ${gateFile} ] || ln -T -- "$probe" ${gateFile} 2>/dev/null || [ -f ${gateFile} ]; } ) || { ${unavailable}; };`
     ].join(' '),
     {
       signal

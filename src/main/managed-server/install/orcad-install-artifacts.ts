@@ -17,6 +17,11 @@ import {
 import type { RemoteInstallTransport } from './remote-install-transport'
 import type { RemoteInstallModel } from './remote-install-model'
 import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
+import {
+  localInstallGateFile,
+  lockLocalInstallDescriptor,
+  lockLocalInstallGate
+} from './remote-install-local-gate'
 
 export const ORCAD_LOCAL_UPLOAD_DIR = '.local-uploads'
 
@@ -50,24 +55,48 @@ export async function clearLocalInstallMarker(
   }
   // A slot with missing artifacts may still have a marker from an earlier install.
   const staleMarker = joinRemotePath(host, destinationDir, marker)
-  const uploads = quotePosixShell(
-    joinRemotePath(host, remoteDirname(destinationDir, host), ORCAD_LOCAL_UPLOAD_DIR)
-  )
-  // The publication gate has drained commands from the retired stages before this runs.
   await execCommand(
     conn,
     [
       `rm -f -- ${quotePosixShell(staleMarker)} || exit 1;`,
-      `for retired in ${quotePosixShell(destinationDir)}/.local-upload-*.retired; do`,
-      '[ -f "$retired" ] || continue;',
-      'rm -rf -- "${retired%.retired}" && rm -f -- "$retired" || exit 1; done;',
-      `mkdir -p -m 700 -- ${uploads} && [ ! -L ${uploads} ] || exit 1;`,
-      `for owner in ${uploads}/.local-upload-*.owner; do`,
-      '[ -f "$owner" ] && [ ! -L "$owner" ] || continue;',
-      // A successful exclusive lock proves the writer is gone, even across hosts on shared storage.
-      '( { command exec 9<>"$owner"; } 2>/dev/null && flock -xn 9 2>/dev/null || exit 0;',
-      'rm -rf -- "${owner%.owner}" && rm -f -- "$owner" ) || exit 1; done'
+      sweepLocalInstallStagesCommand(host, destinationDir),
+      `mkdir -p -m 700 -- ${localUploadsPath(host, destinationDir)}`
     ].join(' '),
+    { signal }
+  )
+}
+
+function localUploadsPath(host: RemoteHostPlatform, slot: string): string {
+  return quotePosixShell(joinRemotePath(host, remoteDirname(slot, host), ORCAD_LOCAL_UPLOAD_DIR))
+}
+
+// The publication gate has drained commands from retired stages and excludes lease reservation.
+function sweepLocalInstallStagesCommand(host: RemoteHostPlatform, slot: string): string {
+  const uploads = localUploadsPath(host, slot)
+  const lockError = `printf 'Could not lock local Orca upload owner %s.\\n' "$owner" >&2; exit 1`
+  return [
+    `for retired in ${quotePosixShell(slot)}/.local-upload-*.retired; do`,
+    '[ -f "$retired" ] || continue;',
+    'rm -rf -- "${retired%.retired}" && rm -f -- "$retired" || exit 1; done;',
+    `[ ! -L ${uploads} ] || exit 1;`,
+    `for owner in ${uploads}/.local-upload-*.owner; do`,
+    '[ -f "$owner" ] && [ ! -L "$owner" ] || continue;',
+    `( { command exec 9<>"$owner"; } || { ${lockError}; };`,
+    lockLocalInstallDescriptor(9, lockError, 'exit 0', false),
+    'rm -rf -- "${owner%.owner}" && rm -f -- "$owner" ) || exit 1; done;'
+  ].join(' ')
+}
+
+export async function sweepReusedLocalInstall(
+  conn: RemoteInstallTransport,
+  host: RemoteHostPlatform,
+  slot: string,
+  signal?: AbortSignal
+): Promise<void> {
+  const gate = localInstallGateFile(host, slot)
+  await execCommand(
+    conn,
+    `[ -f ${gate} ] || exit 0; ${lockLocalInstallGate(gate, undefined, 'publication')} ${sweepLocalInstallStagesCommand(host, slot)}`,
     { signal }
   )
 }
