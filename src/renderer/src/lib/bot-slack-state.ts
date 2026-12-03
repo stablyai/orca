@@ -19,7 +19,8 @@ export type BotSlackView =
 export { slackTeamState }
 
 const awaitsInstall = (slack: ConnectorBotSlackState): boolean =>
-  slack.state === 'created' || (slack.state === 'installed' && slack.postAsPending !== undefined)
+  (slack.state === 'created' && slack.oauthFailure !== 'other_user') ||
+  (slack.state === 'installed' && slack.postAsPending !== undefined)
 
 const LOADING: BotSlackView = { status: 'loading' }
 // How often a shown bot whose app waits for its install asks whether Slack finished it, and for how

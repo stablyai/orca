@@ -150,14 +150,14 @@ describe('Slack setup approval polling under React Compiler', () => {
     }
   })
 
-  it('moves from waiting to other-user with the same agent object', async () => {
+  it('moves from waiting to other-user and stops polling with the same agent object', async () => {
     const agent = createAgent('slack-wait-other-user')
     let slackState: ConnectorBotSlackStateResponse = {
       state: 'created',
       teamId: 'T1',
       appId: 'A1'
     }
-    installSlackRuntimeMock(() => slackState)
+    const runtime = installSlackRuntimeMock(() => slackState)
 
     let setup!: ReturnType<typeof useBotSlackSetup>
     function Harness() {
@@ -188,6 +188,12 @@ describe('Slack setup approval polling under React Compiler', () => {
         kind: 'other-user',
         teamId: 'T1'
       })
+
+      const callsAfterOtherUser = runtime.getStateCalls()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000)
+      })
+      expect(runtime.getStateCalls()).toBe(callsAfterOtherUser)
     } finally {
       forgetOpenedSlackPages(agent)
     }
