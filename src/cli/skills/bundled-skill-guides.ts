@@ -3846,7 +3846,7 @@ const ORCA_PLUGIN_AUTHORING_HOST_API_REFERENCE_MARKDOWN = [
   "- `git.commitFiles` (capability `workspace:read`; worker; since 1.11): Lists the files one commit changed, on the host that owns the workspace.",
   "  `(params: { workspaceId: string; repo: string; sha: string }) => { entries: { path: string; status: string; oldPath: string | null; added: number | null; removed: number | null }[] }`",
   "- `git.diff` (capability `workspace:read`; worker; since 1.11): Reads one file of a commit or of the working tree as its two sides, on the host that owns the workspace.",
-  "  `(params: { workspaceId: string; repo: string; target: string; path?: string; staged?: boolean }) => { kind: \"text\" | \"binary\"; originalContent: string; modifiedContent: string; path: string }`",
+  "  `(params: { workspaceId: string; repo: string; target: string; path: string; staged?: boolean }) => { kind: \"text\" | \"binary\"; originalContent: string; modifiedContent: string; path: string }`",
   "- `project.setHidden` (capability `workspace:write`; worker; since 1.9): Hides a project from Orca's sidebar, or shows it again, as Hide Project in its menu does. View-only: its workspaces, terminals, agents and automations keep running, `workspace.list` still lists its workspaces, `project.list` marks it `hidden`, and Orca's Hidden projects list can show it again. It changes one host's copy of the project; on a paired Orca server it hides the project for everyone connected.",
   "  `(params: { projectId: string; hostId?: string; hidden: boolean }) => { hostId: string; hidden: boolean }`",
   "- `terminal.list` (capability `workspace:read`; worker; since 1.7): Lists a workspace's terminals, at most 50; `workspace.readContext` lists the focused one's.",
