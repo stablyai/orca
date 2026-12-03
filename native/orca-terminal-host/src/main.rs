@@ -9,6 +9,7 @@ mod protocol;
 mod server;
 mod session;
 mod spawn_admission;
+mod windows_pwsh;
 
 use crate::cli::DaemonArgs;
 use crate::endpoint::{write_pid_record, write_secret_file, DaemonListener, EndpointError};

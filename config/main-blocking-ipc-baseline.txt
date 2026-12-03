@@ -1,6 +1,6 @@
 # Legacy synchronous ipc uses per file; counts may only go DOWN.
 # Worker/utility entries and modules only they import are exempt; anything event-loop code imports stays guarded.
-3 src/main/host/native-chat-visual-guest-theme.ts
+2 src/main/host/native-chat-visual-guest-theme.ts
 1 src/main/ipc/browser/browser-guest-discard-ipc.ts
 1 src/main/ipc/renderer-shutdown-checkpoint.ts
 1 src/main/ipc/settings/settings.ts

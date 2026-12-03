@@ -167,7 +167,7 @@ export function orcadTemplatePackagedRipgrep(
   if (
     reference !== true ||
     (schemaVersion === 4 && target.startsWith('darwin-')) ||
-    (schemaVersion !== 4 && schemaVersion !== 5)
+    (schemaVersion !== 4 && schemaVersion !== 5 && schemaVersion !== 6)
   ) {
     throw new Error(`Invalid packaged ripgrep reference for ${target}`)
   }
@@ -282,8 +282,6 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: 'claude-profile-setup-worker-entry.js' },
   // Claude fork and rewind copy a transcript in a worker thread, off the event loop.
   { filename: 'claude-conversation-fork-worker-entry.js' },
-  // Opening a saved Claude chat reads its active branch in a worker thread.
-  { filename: 'journal-claude-import-worker-entry.js' },
   // Stats & Usage scans this host's agent transcripts in a worker thread, off the event loop.
   { filename: 'usage-scan-worker-entry.js' },
   // Dictation loads the recognizer named by orca serve (#31174).

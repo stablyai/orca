@@ -23,6 +23,7 @@ import {
   dismissHostAskToast
 } from './account-switch-toasts'
 import {
+  applySmartSwitchSessions,
   createAccountSwitchPromptStore,
   currentPtyIds,
   pickedSwitchSessions,
@@ -32,6 +33,7 @@ import {
   type AccountSwitchSessionCandidate
 } from './account-switch-prompt'
 
+const HELD_TOAST_ID = 'antigravity-account-switch-held'
 let switchGeneration = 0
 const promptStore = createAccountSwitchPromptStore<AccountSwitchPrompt>()
 export const getAntigravityAccountSwitchPrompt = promptStore.get
@@ -106,6 +108,7 @@ export function handleRunningAntigravityTerminalsAfterSwitch(
 ): 'show-confirmation' | 'handled' {
   const generation = ++switchGeneration
   promptStore.set(null)
+  dismissHostAskToast(HELD_TOAST_ID)
   dropRestartsOnSelectedAccount(change)
   const policy = readAntigravityRunningSessionsPolicy(madeElsewhere)
   if (policy === 'keep') {
@@ -150,33 +153,42 @@ export function handleRunningAntigravityTerminalsAfterSwitch(
   if (sessions.onAccount.length === 0) {
     return 'show-confirmation'
   }
+  const openReview =
+    sessions.elsewhere.length > 0
+      ? () => {
+          if (generation === switchGeneration) {
+            promptStore.set({
+              id: generation,
+              review: true,
+              sessions: { ...sessions, onAccount: [] },
+              previousAccountLabel,
+              nextAccountLabel
+            })
+          }
+        }
+      : undefined
   if (policy === 'restart') {
     queueAntigravityRestarts(sessions.onAccount.map((session) => session.ptyId))
-    const review =
-      sessions.elsewhere.length > 0
-        ? () => {
-            if (generation === switchGeneration) {
-              promptStore.set({
-                id: generation,
-                review: true,
-                sessions: { ...sessions, onAccount: [] },
-                previousAccountLabel,
-                nextAccountLabel
-              })
-            }
-          }
-        : undefined
     announceAccountRestart(
       antigravityAccountSwitchCopy(),
       sessions.onAccount.length,
       nextAccountLabel,
       sessions.elsewhere.length,
-      review,
+      openReview,
       sessions.onAccount.filter((session) => session.reason).length
     )
     return 'handled'
   }
-  promptStore.set({ id: generation, sessions, previousAccountLabel, nextAccountLabel })
+  applySmartSwitchSessions({
+    copy: antigravityAccountSwitchCopy(),
+    sessions: sessions.onAccount,
+    nextAccountLabel,
+    otherNotMoved: sessions.elsewhere.length,
+    review: openReview,
+    toastId: HELD_TOAST_ID,
+    isCurrent: () => generation === switchGeneration,
+    queueRestarts: queueAntigravityRestarts
+  })
   return 'handled'
 }
 

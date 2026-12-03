@@ -44,7 +44,6 @@ export function useMobileNativeChatController(args: {
     client,
     hostId,
     worktreeId,
-    activeSessionTab,
     activeSessionTabId,
     activeHandleRef,
     deviceTokenRef,
@@ -107,11 +106,11 @@ export function useMobileNativeChatController(args: {
     hostId,
     worktreeId,
     tabId: activeSessionTabId,
-    notificationTab: activeSessionTab,
+    notificationTab: args.activeSessionTab,
     sessionId: activeChatSessionId,
     messages: nativeChatSession.messages,
-    launchDraft: activeSessionTab?.launchDraft ?? null,
-    launchDraftCreatedAt: activeSessionTab?.launchDraftCreatedAt ?? null,
+    launchDraft: args.activeSessionTab?.launchDraft ?? null,
+    launchDraftCreatedAt: args.activeSessionTab?.launchDraftCreatedAt ?? null,
     // Off-chat null would look like host retraction and permanently decline launch prefill; preserve the draft plus visibility.
     chatActive: showNativeChat,
     transcriptLoading: nativeChatSession.transcriptLoading,
@@ -230,7 +229,7 @@ export function useMobileNativeChatController(args: {
       hostId,
       isTabChatView,
       isWorking: activeTurn.isWorking,
-      reportedStatus: activeSessionTab?.agentStatus,
+      reportedStatus: args.activeSessionTab?.agentStatus,
       structured: {
         optionPickerRequest: structuredNativeChat.optionPickerRequest,
         optionSurface: structuredNativeChat.optionSurface,
@@ -312,6 +311,8 @@ export function useMobileNativeChatController(args: {
     nativeChatSessionOptions,
     ...nativeChatLane.controllerFields,
     nativeChatAcceptsImages: !activeChatStructured || structuredNativeChat.acceptsImages,
+    // Unknown (an older host, or not yet read) keeps Steer.
+    nativeChatSteerInterrupts: activeChatStructured && structuredNativeChat.steering === 'queue',
     nativeChatForkSupport: activeChatStructured ? structuredNativeChat.forkSupport : undefined,
     nativeChatUsageLimit: activeChatStructured ? structuredNativeChat.usageLimit : null,
     nativeChatUnresolvedFailureRows: structuredNativeChat.unresolvedFailureRows
