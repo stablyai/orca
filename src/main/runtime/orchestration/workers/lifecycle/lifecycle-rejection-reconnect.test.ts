@@ -1,0 +1,82 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { OrchestrationDb } from '../../db/orchestration-db'
+import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
+import { reconcileLifecycleMessage } from './lifecycle-reconciliation'
+
+it('a reconnecting worker can read one rejection for its report after losing the send reply', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'orca-worker-rejection-'))
+  const path = join(directory, 'orchestration.db')
+  let db = new OrchestrationDb(path)
+  try {
+    const run = db.createRun({
+      objective: 'test recovery',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab_coord:11111111-1111-4111-8111-111111111111'
+    })
+    const task = db.createTask({ runId: run.id, spec: 'work' })
+    const dispatch = createRootDispatch(db, task.id, 'term_worker')
+    const message = db.insertMessage({
+      from: 'term_worker',
+      to: `run:${run.id}`,
+      type: 'worker_done',
+      subject: 'Work stopped',
+      payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id }),
+      runId: run.id,
+      senderDispatchId: dispatch.id
+    })
+    expect(reconcileLifecycleMessage(db, message)).toMatchObject({
+      action: 'rejected',
+      code: 'invalid_outcome'
+    })
+    db.close()
+    db = new OrchestrationDb(path)
+    // The coordinator's reread of an already committed report may follow the lost reply, too.
+    reconcileLifecycleMessage(db, db.getMessageById(message.id)!)
+    const inbox = db.getUnreadMessages(`dispatch:${dispatch.id}`)
+    expect(inbox).toMatchObject([
+      {
+        type: 'status',
+        priority: 'high',
+        run_id: run.id,
+        body: expect.stringContaining('worker_done requires outcome')
+      }
+    ])
+    expect(JSON.parse(inbox[0]!.payload!)).toMatchObject({
+      rejectedMessageId: message.id,
+      code: 'invalid_outcome'
+    })
+    expect(db.getTask(task.id)?.status).toBe('dispatched')
+  } finally {
+    db.close()
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+it('a report without recorded sender ownership cannot direct rejection mail using a quoted dispatch', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const run = db.createRun({
+      objective: 'test attribution',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab_coord:11111111-1111-4111-8111-111111111111'
+    })
+    const task = db.createTask({ runId: run.id, spec: 'work' })
+    const dispatch = createRootDispatch(db, task.id, 'term_worker')
+    const report = db.insertMessage({
+      from: 'term_worker',
+      to: `run:${run.id}`,
+      subject: 'Old report',
+      type: 'worker_done',
+      runId: run.id,
+      payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id })
+    })
+    expect(reconcileLifecycleMessage(db, report).action).toBe('rejected')
+    expect(db.getUnreadMessages(`dispatch:${dispatch.id}`)).toEqual([])
+    expect(db.getUnreadMessages('term_worker')).toEqual([])
+  } finally {
+    db.close()
+  }
+})
