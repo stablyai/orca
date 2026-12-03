@@ -3,8 +3,8 @@
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { botAnswerPassedOn, botAnswerView } from '../../../../../bots/requests/bot-answer-view'
 import {
-  botAnswerView,
   botRequestAnswerRef,
   botRequestSenderName
 } from '../../../../../bots/requests/bot-request-view'
@@ -24,10 +24,22 @@ export function botAnswerPayload(
   shownInRoom = false,
   mailbox?: { to: string; runId?: string }
 ): string | undefined {
-  const answer = botAnswerOf(db, original, shownInRoom, mailbox).botAnswer
-  return answer
-    ? JSON.stringify({ requestId: answer.requestId, botAnswer: answer.view })
-    : undefined
+  const { botAnswer, passedOn } = botAnswerOf(db, original, shownInRoom, mailbox)
+  return botAnswer ? botAnswerMailPayload({ ...botAnswer, passedOn }) : undefined
+}
+
+/** An answer's mail payload. `answerStaysInOrca` says the reader's final message carries it to no
+ *  one; mail without it (a paired computer's, an older build's) keeps the reader's reply check. */
+export function botAnswerMailPayload(answer: {
+  requestId: string
+  view: Record<string, string>
+  passedOn: boolean
+}): string {
+  return JSON.stringify({
+    requestId: answer.requestId,
+    botAnswer: answer.view,
+    ...(answer.passedOn ? {} : { answerStaysInOrca: true })
+  })
 }
 
 /** The answer a reply to a request is, recorded once; empty for a reply to other mail. */
@@ -36,10 +48,10 @@ export function botAnswerOf(
   original: MessageRow,
   shownInRoom = false,
   mailbox?: { to: string; runId?: string }
-): { botAnswer?: { requestId: string; view: Record<string, string> } } {
+): { botAnswer?: { requestId: string; view: Record<string, string> }; passedOn: boolean } {
   const record = botRequestRecord(db, original.id)
   if (!record) {
-    return {}
+    return { passedOn: false }
   }
   // A reply would wake the sender, who expects nothing back, and could start two bots replying in turn.
   if (!awaitsAnswer(record.purpose)) {
@@ -64,11 +76,15 @@ export function botAnswerOf(
   }
   // A later reply (the result after an acceptance) is an answer too: the asker reads it the same way,
   // and the card shows the newest. Only the first records the outcome.
-  const view = botAnswerView(record, answer?.posted ?? false, shownInRoom)
+  const posted = answer?.posted ?? false
+  const view = botAnswerView(record, posted, shownInRoom)
   if (answer?.supersededNotice) {
     view.correction = BOT_ANSWER_CORRECTION
   }
-  return { botAnswer: { requestId: original.id, view } }
+  return {
+    botAnswer: { requestId: original.id, view },
+    passedOn: botAnswerPassedOn(record, posted, shownInRoom)
+  }
 }
 
 /** The room turn a group member's answer to a request shows on, read before the reply is written;
