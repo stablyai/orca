@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   accountOwnerFor,
@@ -216,8 +217,14 @@ export function AllHostsUsagePanel({
   onManageAccounts: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const environments = useAppStore((s) => s.runtimeEnvironments)
-  const hostStatuses = useAppStore((s) => s.runtimeStatusByEnvironmentId)
+  const environments = useAppStore(
+    useShallow((s) =>
+      s.runtimeEnvironments.filter(
+        (environment) =>
+          !isRuntimeHostContactRevoked(s.runtimeStatusByEnvironmentId?.get(environment.id))
+      )
+    )
+  )
   const refreshLocal = useAppStore((s) => s.refreshRateLimits)
   const [localAccounts, setLocalAccounts] = useState<ProviderAccountsSnapshot | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -256,20 +263,18 @@ export function AllHostsUsagePanel({
           renderRow={renderRow}
           refreshers={refreshers}
         />
-        {environments
-          .filter((environment) => !isRuntimeHostContactRevoked(hostStatuses?.get(environment.id)))
-          .map((environment) => (
-            <HostUsageSection
-              key={environment.id}
-              environmentId={environment.id}
-              label={environment.name}
-              localAccounts={localAccounts}
-              display={display}
-              mode={statusBarUsageMode}
-              renderRow={renderRow}
-              refreshers={refreshers}
-            />
-          ))}
+        {environments.map((environment) => (
+          <HostUsageSection
+            key={environment.id}
+            environmentId={environment.id}
+            label={environment.name}
+            localAccounts={localAccounts}
+            display={display}
+            mode={statusBarUsageMode}
+            renderRow={renderRow}
+            refreshers={refreshers}
+          />
+        ))}
       </div>
       <UsagePopoverFooter
         actionsAvailable={actionsAvailable}
