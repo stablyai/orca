@@ -23,8 +23,9 @@ function chatTabIdFor(state: AppState, worktreeId: string, sessionId: string): s
 }
 
 /**
- * Files a chat launched from a task group under it. A chat row is addressed either by its tab's
- * own id or, for a legacy slot tab, by the id derived from its session, so both are filed.
+ * Files what a task-group launch opened once it settles: a terminal by the tab it reported, and a
+ * chat by its session. A chat row is addressed either by its tab's own id or, for a legacy slot
+ * tab, by the id derived from its session, so both are filed. Nothing is guessed from other tabs.
  */
 export function fileChatInTaskGroupWhenSettled(args: {
   settlement: Promise<StructuredAgentLaunchSettlement>
@@ -35,6 +36,12 @@ export function fileChatInTaskGroupWhenSettled(args: {
 }): void {
   void args.settlement.then(
     (settled) => {
+      if (settled.kind === 'terminal') {
+        if (settled.tabId && !args.filedElsewhere(settled.tabId)) {
+          args.assign(settled.tabId)
+        }
+        return
+      }
       if (settled.kind !== 'structured' && settled.kind !== 'visibility-unknown') {
         return
       }
@@ -65,34 +72,6 @@ export function fileChatInTaskGroupWhenSettled(args: {
     },
     () => {}
   )
-}
-
-/** Tabs a task-group launch already filed, so concurrent launches never take the same one. */
-const claimedNewTabs = new Set<string>()
-
-/**
- * A launch that waited for its host opens its tab once the host answers and reports no tab id, so
- * the first unclaimed tab that appears is taken as this launch's.
- */
-function fileNextNewTab(worktreeId: string, assign: (tabId: string) => void): void {
-  const known = new Set(
-    (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => tab.id)
-  )
-  const stop = (): void => {
-    clearTimeout(timer)
-    unsubscribe()
-  }
-  const unsubscribe = useAppStore.subscribe((state) => {
-    const added = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-      (tab) => !known.has(tab.id) && !claimedNewTabs.has(tab.id)
-    )
-    if (added) {
-      stop()
-      claimedNewTabs.add(added.id)
-      assign(added.id)
-    }
-  })
-  const timer = setTimeout(stop, CHAT_TAB_WAIT_MS)
 }
 
 /** A paired host reports the terminal tab it created for this launch; file exactly that tab. */
@@ -151,9 +130,8 @@ export function fileLaunchInTaskGroup(args: {
     assign(outcome.surface.tabId)
   } else if (outcome.terminalCompletion) {
     fileReportedHostTab(outcome.terminalCompletion, assign)
-  } else {
-    fileNextNewTab(args.worktreeId, assign)
   }
+  // A launch that waits for its host reports the chat or terminal it opened through its settlement.
   if (outcome.structuredSettlement) {
     fileChatInTaskGroupWhenSettled({
       settlement: outcome.structuredSettlement,
