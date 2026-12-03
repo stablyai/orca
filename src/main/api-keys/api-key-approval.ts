@@ -20,7 +20,10 @@ export type ApiKeyApproval =
   | {
       allowed: false
       approval: ApiKeyAuditRecord['approval']
-      /** `daily_limit_reached` and `failed` come only from a request through a grant. */
+      /**
+       * `daily_limit_reached` comes only from a request through a grant; `failed`, when Orca could
+       * not count a use.
+       */
       status: 'denied' | 'daily_limit_reached' | 'failed'
       detail: string
     }
@@ -58,11 +61,20 @@ export async function approveApiKeyUse(
         : `Orca could not count today's uses of ${entry.name}.`
   }
   const approved = await askPerson(deps, caller, what, overLimit)
-  if (approved.allowed) {
-    // A request the person allowed counts too, with no limit: today's count stays true.
-    await deps.store.countUse(entry.id, null)
+  if (!approved.allowed) {
+    return approved
   }
-  return approved
+  // A request the person allowed counts too, with no limit: today's count stays true. One that
+  // can't be counted isn't sent, or later allow-rule uses could pass the limit.
+  const counted = await deps.store.countUse(entry.id, null)
+  return counted.ok
+    ? approved
+    : {
+        allowed: false,
+        approval: approved.approval,
+        status: 'failed',
+        detail: `Orca could not count today's uses of ${entry.name}.`
+      }
 }
 
 /**

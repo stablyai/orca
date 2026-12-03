@@ -153,6 +153,18 @@ describe('callApiWithKey access', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('sends nothing when a use the person allowed cannot be counted', async () => {
+    const { deps, decide, fetch, audit } = setup()
+    deps.store.countUse = async () => ({ ok: false, reason: 'unavailable', message: 'disk full' })
+    expect(await callApiWithKey(deps, terminalAgent, http('ASK'))).toMatchObject({
+      status: 'failed',
+      detail: expect.stringMatching(/could not count/)
+    })
+    expect(decide).toHaveBeenCalledTimes(1)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(audit[0]).toMatchObject({ approval: 'touch-id', result: 'failed' })
+  })
+
   it('says no_key for an unknown name, and refuses a paired device', async () => {
     const { deps } = setup()
     expect(await callApiWithKey(deps, terminalAgent, http('MISSING'))).toMatchObject({
