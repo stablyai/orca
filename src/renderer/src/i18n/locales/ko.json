@@ -21960,7 +21960,9 @@
         "deleted": "생성 후 삭제됨",
         "does": "하는 일",
         "willPropose": "제안 예정",
-        "details": "{{name}} 세부 정보"
+        "details": "{{name}} 세부 정보",
+        "pairedComputer": "페어링된 컴퓨터",
+        "recover": "봇 생성 여부 확인"
       },
       "usage": {
         "description": "이 채팅의 Codex 계정 사용량 표시",
@@ -28906,7 +28908,7 @@
       "colorSlate": "슬레이트색",
       "colorGraphite": "흑연색",
       "colorInk": "잉크색",
-      "computer": "컴퓨터",
+      "computer": "호스트",
       "computerAccountHint": "Orca에 {{account}}(으)로 로그인한 상태에서 봇이 실행되는 위치입니다.",
       "useChatDefaults": "채팅 기본값 사용",
       "chatDefault": "채팅 기본값",
@@ -28979,7 +28981,9 @@
       },
       "hostSleeping": "절전 중 · 사용하면 깨어남",
       "wslWaking": "{{distro}}을(를) 깨우는 중…",
-      "hostWaking": "깨우는 중…"
+      "hostWaking": "깨우는 중…",
+      "offerUnavailable": "{{host}}에서 제안을 수락할 수 없습니다. 해당 호스트에서 이름, 에이전트, 계정을 확인하세요.",
+      "staysBehind": "제안한 호스트에 그대로 두기"
     },
     "googleSetup": {
       "receipt": {

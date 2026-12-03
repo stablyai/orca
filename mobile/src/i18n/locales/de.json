@@ -981,7 +981,9 @@
         "dismiss": "Verwerfen",
         "notSent": "Das konnte nicht an den Bot gesendet werden. Erneut versuchen.",
         "notNow": "Nicht jetzt",
-        "heading": "Neuer Bot"
+        "heading": "Neuer Bot",
+        "remoteDesktop": "Läuft auf {{host}}. Öffne diesen Chat in der Desktop-App, um zu antworten.",
+        "remoteUpdate": "Läuft auf {{host}}. Aktualisiere den Server, von dem der Vorschlag stammt, und öffne diesen Chat in der Desktop-App."
       },
       "toolAdded": {
         "added": "Hinzugefügt",

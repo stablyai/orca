@@ -21697,7 +21697,9 @@
         "deleted": "作成後に削除されました",
         "does": "実行内容",
         "willPropose": "提案内容",
-        "details": "{{name}} の詳細"
+        "details": "{{name}} の詳細",
+        "pairedComputer": "ペアリング済みのコンピュータ",
+        "recover": "Bot の作成結果を確認"
       },
       "usage": {
         "description": "このチャットの Codex アカウントの使用量を表示",
@@ -28226,7 +28228,7 @@
       "colorSlate": "スレート",
       "colorGraphite": "グラファイト",
       "colorInk": "インク",
-      "computer": "コンピュータ",
+      "computer": "ホスト",
       "computerAccountHint": "ボットの実行場所です。Orca には {{account}} としてサインインしています。",
       "useChatDefaults": "チャットのデフォルトを使用",
       "chatDefault": "チャット既定",
@@ -28299,7 +28301,9 @@
       },
       "hostSleeping": "スリープ中 · 使用時に復帰",
       "wslWaking": "{{distro}} を復帰中…",
-      "hostWaking": "復帰中…"
+      "hostWaking": "復帰中…",
+      "offerUnavailable": "{{host}} で提案を承認できません。ホスト側で名前、Agent、アカウントを確認してください。",
+      "staysBehind": "提案元のホストに残す"
     },
     "googleSetup": {
       "receipt": {

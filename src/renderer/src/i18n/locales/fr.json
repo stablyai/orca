@@ -22566,7 +22566,9 @@
         "deleted": "Créé, puis supprimé",
         "does": "Fait",
         "willPropose": "Proposera",
-        "details": "Détails de {{name}}"
+        "details": "Détails de {{name}}",
+        "pairedComputer": "Ordinateur appairé",
+        "recover": "Vérifier si le bot a été créé"
       },
       "usage": {
         "description": "Afficher l’utilisation du compte Codex de ce chat",
@@ -28783,7 +28785,7 @@
       "colorSlate": "Ardoise",
       "colorGraphite": "Graphite",
       "colorInk": "Encre",
-      "computer": "Ordinateur",
+      "computer": "Hôte",
       "computerAccountHint": "Où le bot s’exécute, connecté à Orca en tant que {{account}}.",
       "useChatDefaults": "Utiliser les réglages par défaut du chat",
       "chatDefault": "Du chat",
@@ -28877,7 +28879,9 @@
       },
       "hostSleeping": "En veille · se réveille à l’utilisation",
       "wslWaking": "{{distro}} : réveil…",
-      "hostWaking": "Réveil…"
+      "hostWaking": "Réveil…",
+      "offerUnavailable": "Impossible d’accepter la proposition sur {{host}}. Vérifiez le nom, l’agent et le compte sur cet hôte.",
+      "staysBehind": "Rester sur l’hôte à l’origine de la proposition"
     },
     "googleSetup": {
       "otherAccount": "Changer de compte",

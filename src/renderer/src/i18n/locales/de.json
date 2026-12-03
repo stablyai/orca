@@ -22659,7 +22659,9 @@
         "deleted": "Erstellt, dann gelöscht",
         "does": "Aufgaben",
         "willPropose": "Wird vorschlagen",
-        "details": "Details zu {{name}}"
+        "details": "Details zu {{name}}",
+        "pairedComputer": "Gekoppelter Computer",
+        "recover": "Prüfen, ob der Bot erstellt wurde"
       },
       "usage": {
         "description": "Nutzung für das Codex-Konto dieses Chats anzeigen",
@@ -28422,7 +28424,7 @@
       "colorSlate": "Schiefergrau",
       "colorGraphite": "Graphit",
       "colorInk": "Tinte",
-      "computer": "Computer",
+      "computer": "Host",
       "computerAccountHint": "Wo der Bot läuft, bei Orca angemeldet als {{account}}.",
       "useChatDefaults": "Chat-Standardeinstellungen verwenden",
       "chatDefault": "Wie im Chat",
@@ -28500,7 +28502,9 @@
       },
       "hostSleeping": "Ruht · wird bei Nutzung aufgeweckt",
       "wslWaking": "{{distro}} wird aufgeweckt…",
-      "hostWaking": "Wird aufgeweckt…"
+      "hostWaking": "Wird aufgeweckt…",
+      "offerUnavailable": "Das Angebot kann auf {{host}} nicht angenommen werden. Prüfe dort den Namen, den Agenten und das Konto.",
+      "staysBehind": "Auf dem Host bleiben, von dem der Vorschlag stammt"
     },
     "apps": {
       "close": "Schließen",

@@ -22685,7 +22685,9 @@
         "deleted": "Oluşturuldu, ardından silindi",
         "does": "Yapar",
         "willPropose": "Öneride bulunacak",
-        "details": "{{name}} için ayrıntılar"
+        "details": "{{name}} için ayrıntılar",
+        "pairedComputer": "Eşleştirilmiş bilgisayar",
+        "recover": "Botun oluşturulup oluşturulmadığını kontrol et"
       },
       "usage": {
         "description": "Bu sohbette kullanılan Codex hesabının kullanım bilgilerini göster",
@@ -28358,7 +28360,7 @@
       "colorSky": "Gök Mavisi",
       "colorSlate": "Arduvaz grisi",
       "colorWhite": "Beyaz",
-      "computer": "Bilgisayar",
+      "computer": "Sunucu",
       "computerAccountHint": "Botun çalıştığı yer; Orca oturumu {{account}} hesabıyla açık.",
       "hostNeedsServer": "Orca sunucusu gerekli",
       "hostNeedsServerHint": "Botları çalıştırmak için Ayarlar → Uzak Orca Sunucuları bölümünde {{host}} üzerinde bir Orca sunucusu kurun.",
@@ -28465,7 +28467,9 @@
       },
       "hostSleeping": "Uykuda · kullanıldığında uyanır",
       "wslWaking": "{{distro}} uyandırılıyor…",
-      "hostWaking": "Uyandırılıyor…"
+      "hostWaking": "Uyandırılıyor…",
+      "offerUnavailable": "Teklif {{host}} üzerinde kabul edilemiyor. Adı, ajanı ve hesabı o sunucuda kontrol edin.",
+      "staysBehind": "Teklifi yapan sunucuda kal"
     },
     "apps": {
       "paste": {

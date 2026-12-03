@@ -23750,7 +23750,9 @@
         "deleted": "Criado, depois excluído",
         "does": "Faz",
         "willPropose": "Vai propor",
-        "details": "Detalhes de {{name}}"
+        "details": "Detalhes de {{name}}",
+        "pairedComputer": "Computador pareado",
+        "recover": "Verificar se o bot foi criado"
       },
       "cardKindHidden": {
         "description": "Você pode alterar isso a qualquer momento em",
@@ -29125,7 +29127,7 @@
       "colorSky": "Céu",
       "colorSlate": "Ardósia",
       "colorWhite": "Branco",
-      "computer": "Computador",
+      "computer": "Host",
       "computerAccountHint": "Onde o bot é executado, conectado ao Orca como {{account}}.",
       "hostNeedsServer": "Precisa de um servidor Orca",
       "hostNeedsServerHint": "Configure um servidor Orca em {{host}} em Configurações → Servidores Orca Remotos para executar bots.",
@@ -29237,7 +29239,9 @@
         "needsApps_other": "Precisa de {{count}} apps",
         "needsApps_many": "Precisa de {{count}} apps",
         "setUpInFirstChat": "Configurar no primeiro chat"
-      }
+      },
+      "offerUnavailable": "Não foi possível aceitar a proposta em {{host}}. Confira o nome, o agente e a conta nesse host.",
+      "staysBehind": "Permanecer no host que fez a proposta"
     },
     "googleSetup": {
       "receipt": {

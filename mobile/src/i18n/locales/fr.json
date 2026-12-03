@@ -992,7 +992,9 @@
         "dismiss": "Ignorer",
         "notSent": "Impossible d’envoyer cela au bot. Réessayez.",
         "notNow": "Pas maintenant",
-        "heading": "Nouveau bot"
+        "heading": "Nouveau bot",
+        "remoteDesktop": "S’exécute sur {{host}}. Ouvrez ce chat dans l’application de bureau pour répondre.",
+        "remoteUpdate": "S’exécute sur {{host}}. Mettez à jour le serveur à l’origine de la proposition et ouvrez ce chat dans l’application de bureau."
       },
       "toolAdded": {
         "added": "Ajouté",

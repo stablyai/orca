@@ -22198,7 +22198,9 @@
         "deleted": "Creado y luego eliminado",
         "does": "Hace",
         "willPropose": "Propondrá",
-        "details": "Detalles de {{name}}"
+        "details": "Detalles de {{name}}",
+        "pairedComputer": "Equipo emparejado",
+        "recover": "Comprobar si se creó el bot"
       },
       "usage": {
         "description": "Mostrar el uso de la cuenta de Codex de este chat",
@@ -29036,7 +29038,7 @@
       "colorSlate": "Pizarra",
       "colorGraphite": "Grafito",
       "colorInk": "Tinta",
-      "computer": "Ordenador",
+      "computer": "Host",
       "computerAccountHint": "Dónde se ejecuta el bot, con la sesión de Orca iniciada como {{account}}.",
       "useChatDefaults": "Usar los valores predeterminados del chat",
       "chatDefault": "Del chat",
@@ -29119,7 +29121,9 @@
       },
       "hostSleeping": "En reposo · se activa al usarse",
       "wslWaking": "Activando {{distro}}…",
-      "hostWaking": "Activando…"
+      "hostWaking": "Activando…",
+      "offerUnavailable": "No se puede aceptar la propuesta en {{host}}. Comprueba allí el nombre, el agente y la cuenta.",
+      "staysBehind": "Permanecer en el host que hizo la propuesta"
     },
     "googleSetup": {
       "receipt": {

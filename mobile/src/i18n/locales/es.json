@@ -966,7 +966,9 @@
         "dismiss": "Descartar",
         "notSent": "No se pudo enviar eso al bot. Inténtalo de nuevo.",
         "notNow": "Ahora no",
-        "heading": "Nuevo bot"
+        "heading": "Nuevo bot",
+        "remoteDesktop": "Se ejecuta en {{host}}. Abre este chat en la aplicación de escritorio para responder.",
+        "remoteUpdate": "Se ejecuta en {{host}}. Actualiza el servidor que hizo la propuesta y abre este chat en la aplicación de escritorio."
       },
       "toolAdded": {
         "added": "Añadida",

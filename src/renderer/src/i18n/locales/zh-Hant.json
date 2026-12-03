@@ -22353,7 +22353,9 @@
         "deleted": "已建立，之後被刪除",
         "does": "負責",
         "willPropose": "將提議",
-        "details": "{{name}} 的詳細資料"
+        "details": "{{name}} 的詳細資料",
+        "pairedComputer": "已配對的電腦",
+        "recover": "確認 Bot 是否已建立"
       },
       "usage": {
         "description": "顯示此聊天所用 Codex 帳戶的用量",
@@ -28081,7 +28083,7 @@
       "colorSlate": "石板灰",
       "colorGraphite": "石墨灰",
       "colorInk": "墨黑",
-      "computer": "電腦",
+      "computer": "主機",
       "computerAccountHint": "機器人執行的位置，以 {{account}} 身分登入 Orca。",
       "useChatDefaults": "使用聊天預設設定",
       "chatDefault": "聊天預設",
@@ -28154,7 +28156,9 @@
       },
       "hostSleeping": "休眠中 · 使用時喚醒",
       "wslWaking": "正在喚醒 {{distro}}…",
-      "hostWaking": "正在喚醒…"
+      "hostWaking": "正在喚醒…",
+      "offerUnavailable": "無法在 {{host}} 接受這項提議。請在該主機上檢查名稱、代理程式和帳號。",
+      "staysBehind": "留在發出提議的主機上"
     },
     "apps": {
       "close": "關閉",

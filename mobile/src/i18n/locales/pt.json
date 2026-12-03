@@ -1022,7 +1022,9 @@
         "dismiss": "Dispensar",
         "notSent": "Não foi possível enviar isso ao bot. Tente novamente.",
         "notNow": "Agora não",
-        "heading": "Novo bot"
+        "heading": "Novo bot",
+        "remoteDesktop": "É executado em {{host}}. Abra este chat no aplicativo para computador para responder.",
+        "remoteUpdate": "É executado em {{host}}. Atualize o servidor que fez a proposta e abra este chat no aplicativo para computador."
       },
       "toolAdded": {
         "added": "Adicionado",

@@ -1034,7 +1034,9 @@
         "dismiss": "忽略",
         "notSent": "无法发送给 bot。请重试",
         "notNow": "暂不",
-        "heading": "新 bot"
+        "heading": "新 bot",
+        "remoteDesktop": "在 {{host}} 上运行。请在桌面应用中打开此对话以回复",
+        "remoteUpdate": "在 {{host}} 上运行。请更新发出提议的服务器，再在桌面应用中打开此对话"
       },
       "toolAdded": {
         "added": "已添加",

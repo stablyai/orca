@@ -977,7 +977,9 @@
         "dismiss": "忽略",
         "notSent": "無法將此內容傳送給機器人。請再試一次。",
         "notNow": "暫時不要",
-        "heading": "新機器人"
+        "heading": "新機器人",
+        "remoteDesktop": "在 {{host}} 上執行。請在桌面應用程式中開啟這個對話以回覆。",
+        "remoteUpdate": "在 {{host}} 上執行。請更新發出提議的伺服器，再在桌面應用程式中開啟這個對話。"
       },
       "toolAdded": {
         "added": "已新增",

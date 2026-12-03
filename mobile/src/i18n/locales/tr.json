@@ -1042,7 +1042,9 @@
         "dismiss": "Kapat",
         "notSent": "Bota gönderilemedi. Yeniden deneyin.",
         "notNow": "Şimdi değil",
-        "heading": "Yeni bot"
+        "heading": "Yeni bot",
+        "remoteDesktop": "{{host}} üzerinde çalışır. Yanıt vermek için bu sohbeti masaüstü uygulamasında açın.",
+        "remoteUpdate": "{{host}} üzerinde çalışır. Teklifi yapan sunucuyu güncelleyin ve bu sohbeti masaüstü uygulamasında açın."
       },
       "toolAdded": {
         "added": "Eklendi",
