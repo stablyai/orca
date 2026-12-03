@@ -118,7 +118,7 @@ export function BotItemQuickReply({
     }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
     const signal = request.current?.signal
     if (
@@ -135,41 +135,41 @@ export function BotItemQuickReply({
     busy.current = true
     setPending(true)
     setNotice(null)
-    try {
-      const verified = await locate(signal)
-      if (signal.aborted || currentScope() !== scope) {
-        return
-      }
-      if (typeof verified !== 'object' || !sameBotItemQuickReplyRecipient(recipient, verified)) {
-        setLookup(verified)
-        if (typeof verified === 'object') {
-          setNotice('changed')
+    void locate(signal)
+      .then(async (verified) => {
+        if (signal.aborted || currentScope() !== scope) {
+          return
         }
-        return
-      }
-      const sending = sendStructuredAgentSessionMessage({
-        target: verified.target,
-        sessionId: verified.sessionId,
-        text,
-        callerKeepsText: true,
-        delivery: 'queue-if-active'
+        if (typeof verified !== 'object' || !sameBotItemQuickReplyRecipient(recipient, verified)) {
+          setLookup(verified)
+          if (typeof verified === 'object') {
+            setNotice('changed')
+          }
+          return
+        }
+        const sending = sendStructuredAgentSessionMessage({
+          target: verified.target,
+          sessionId: verified.sessionId,
+          text,
+          callerKeepsText: true,
+          delivery: 'queue-if-active'
+        })
+        const outcome = await sending?.outcome
+        if (outcome === 'recorded') {
+          setDraft('')
+          close()
+          toast.success(t('bots.items.quickReply.accepted', 'Reply accepted'))
+        } else if (outcome === 'unconfirmed' || outcome === 'dropped') {
+          setUnconfirmed(true)
+        } else {
+          setNotice('failed')
+        }
       })
-      const outcome = await sending?.outcome
-      if (outcome === 'recorded') {
-        setDraft('')
-        close()
-        toast.success(t('bots.items.quickReply.accepted', 'Reply accepted'))
-      } else if (outcome === 'unconfirmed' || outcome === 'dropped') {
-        setUnconfirmed(true)
-      } else {
-        setNotice('failed')
-      }
-    } catch {
-      setUnconfirmed(true)
-    } finally {
-      busy.current = false
-      setPending(false)
-    }
+      .catch(() => setUnconfirmed(true))
+      .finally(() => {
+        busy.current = false
+        setPending(false)
+      })
   }
 
   if (!assignment && !open) {
