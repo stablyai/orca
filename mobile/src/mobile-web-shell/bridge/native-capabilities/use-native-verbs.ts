@@ -29,6 +29,11 @@ import {
 } from './bridge-native-verbs'
 import { imageResultSchema, type BridgeImageRunParams } from './bridge-image-verbs'
 import {
+  BRIDGE_SHARE_TAKE_VERB,
+  shareTakeResultSchema,
+  type BridgeShareTakeResult
+} from './bridge-share-verb'
+import {
   BRIDGE_SPEECH_VERB,
   speechCancelResultSchema,
   speechFinishResultSchema,
@@ -80,6 +85,9 @@ export type NativeVerbs = {
   canAnnounce: boolean
   // True when the shell spoke it.
   announce: (message: string) => Promise<boolean>
+  // Needs the media verbs too: shared files arrive as staged handles.
+  canTakeShare: boolean
+  takeShare: () => Promise<BridgeShareTakeResult>
 }
 
 // Expose stable reason codes, including local ungranted and frame refusals. Unknown newer-shell codes floor to unreported so caller switches remain exhaustive.
@@ -225,7 +233,9 @@ export function useNativeVerbs(): NativeVerbs {
       },
       canAnnounce: has('native.a11y.announce'),
       announce: async (message) =>
-        (await call('native.a11y.announce', { message }, a11yAnnounceResultSchema)).announced
+        (await call('native.a11y.announce', { message }, a11yAnnounceResultSchema)).announced,
+      canTakeShare: has(BRIDGE_SHARE_TAKE_VERB),
+      takeShare: () => call(BRIDGE_SHARE_TAKE_VERB, {}, shareTakeResultSchema)
     }
   }, [client])
 }

@@ -20,6 +20,19 @@ export type MobileSessionRouteParams = {
   standalone?: boolean
 }
 
+/** The pathname a session screen hands its page, which names that screen to the shell's verbs. */
+export function mobileSessionScreenPathname(hostId: string, worktreeId: string): string {
+  return `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}`
+}
+
+/** The pathname of a page's reported location, or '' when it names another host: the page reports
+ *  it unchecked, and another host's chat must not take a share aimed there. */
+export function pagePathnameOnHost(href: string, hostId: string): string {
+  const pathname = href.split(/[?#]/, 1)[0] ?? ''
+  const ownHost = `/h/${encodeURIComponent(hostId)}`
+  return pathname === ownHost || pathname.startsWith(`${ownHost}/`) ? pathname : ''
+}
+
 // Leave identities raw because the navigator owns parameter encoding.
 export function mobileSessionRouteTarget({
   hostId,

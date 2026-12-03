@@ -2540,6 +2540,13 @@
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"
+    },
+    "share": {
+      "sendToBot": "Bir bota gönder",
+      "openChat": "Eklemek için bir sohbet açın",
+      "cancel": "İptal",
+      "landsUnsent": "Seçtiğiniz sohbete gönderilmeden eklenir. Her sohbet olur.",
+      "landsUnsentNoBots": "Açtığınız sohbete gönderilmeden eklenir."
     }
   },
   "hooks": {

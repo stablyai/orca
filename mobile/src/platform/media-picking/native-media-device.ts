@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker'
 import { agentReadableLibraryImageOptions } from '../../files/attachments/mobile-image-source-picker'
 import type { MediaHandleRegistry } from '../../mobile-web-shell/native-capabilities/media-handle-registry'
 import type { NativeMediaDeps } from './native-media'
+import { incomingShareFor, takeIncomingShare } from '../../share/incoming-share'
 
 // Isolate native imports so handlers can be tested with injected device calls.
 // Android may return an uncopied content: URI; copy it into cache before minting a handle whose release deletes the file.
@@ -54,7 +55,11 @@ export function discardStagedMedia(uri: string): void {
   new FsFile(uri).delete()
 }
 
-export function nativeMediaDeviceDeps(registry: MediaHandleRegistry): NativeMediaDeps {
+export function nativeMediaDeviceDeps(
+  registry: MediaHandleRegistry,
+  // The screen the page shows: it takes only a share aimed at it.
+  readPagePathname: () => string
+): NativeMediaDeps {
   return {
     registry,
     // Use remaining capacity, never zero (unlimited), to bound copies before registry admission.
@@ -84,6 +89,15 @@ export function nativeMediaDeviceDeps(registry: MediaHandleRegistry): NativeMedi
     openFile: (uri) => new FsFile(uri),
     ownsStagedUri: ownsStagedMediaUri,
     copyIntoCache: copyPickedMediaIntoCache,
-    discard: discardStagedMedia
+    discard: discardStagedMedia,
+    incomingShare: {
+      peek: () => {
+        const share = incomingShareFor(readPagePathname())
+        return share === null ? null : { text: share.text, assets: share.files }
+      },
+      take: () => {
+        takeIncomingShare()
+      }
+    }
   }
 }

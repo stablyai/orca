@@ -5,6 +5,8 @@
 const DEVICE_STORE_GRANT = 'native.store.rows'
 // Every route lists relayed servers; with this a page hides those the phone pairs with directly.
 const DIRECT_PAIRINGS_GRANT = 'native.pairings.installations'
+// A share from another app reaches the chat the user opens for it; without it (an older shell) the page never asks.
+const SHARE_TAKE_GRANT = 'native.share.take'
 
 const DECLARED_PAGE_ROUTES = [
   // Home needs navigate/storage for session hops and app pins; shared protocol-wall Update action needs externalLink. Wide ownsHostArea permits sidebar.
@@ -159,7 +161,8 @@ const DECLARED_PAGE_ROUTES = [
       'native.a11y.announce',
       'native.link.open',
       'terminalKeyRail',
-      DEVICE_STORE_GRANT
+      DEVICE_STORE_GRANT,
+      SHARE_TAKE_GRANT
     ]
   }
 ]

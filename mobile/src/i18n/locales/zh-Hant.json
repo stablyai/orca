@@ -2531,6 +2531,13 @@
     },
     "computers": {
       "pairComputer": "配對電腦"
+    },
+    "share": {
+      "sendToBot": "傳送給機器人",
+      "openChat": "開啟一個聊天來新增",
+      "cancel": "取消",
+      "landsUnsent": "會以未傳送狀態放入你選擇的聊天。任何聊天都可以。",
+      "landsUnsentNoBots": "會以未傳送狀態放入你開啟的聊天。"
     }
   },
   "hooks": {

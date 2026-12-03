@@ -2540,6 +2540,13 @@
     },
     "computers": {
       "pairComputer": "Computer koppeln"
+    },
+    "share": {
+      "sendToBot": "An einen Bot senden",
+      "openChat": "Öffne einen Chat, um es hinzuzufügen",
+      "cancel": "Abbrechen",
+      "landsUnsent": "Es landet ungesendet im Chat, den du wählst. Jeder Chat geht.",
+      "landsUnsentNoBots": "Es landet ungesendet im Chat, den du öffnest."
     }
   },
   "hooks": {

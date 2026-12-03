@@ -2532,6 +2532,13 @@
     },
     "computers": {
       "pairComputer": "配对电脑"
+    },
+    "share": {
+      "sendToBot": "发送给 bot",
+      "openChat": "打开一个聊天来添加",
+      "cancel": "取消",
+      "landsUnsent": "会以未发送状态放入你选择的聊天。任何聊天都可以。",
+      "landsUnsentNoBots": "会以未发送状态放入你打开的聊天。"
     }
   },
   "hooks": {

@@ -22,6 +22,7 @@ import {
 import { MobileWebShellScreen } from '../../../../src/mobile-web-shell/MobileWebShellScreen'
 import type { BridgeClearableRouteParam } from '../../../../src/mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { PageRouteUnavailableScreen } from '../../../../src/mobile-web-shell/presentation/PageRouteUnavailableScreen'
+import { mobileSessionScreenPathname } from '../../../../src/session/mobile-session-route'
 
 // paneKey selects a tab within the current session, not a new identity; remounting on it reloads the page and loses repeated taps.
 // Deliver it as a route update via repeated init only to supporting pages, then clear the native param so later init cannot replay it (ruling 33.1).
@@ -86,7 +87,7 @@ export default withWorkspaceRoute(function MobileSessionScreen() {
   const route =
     hostId && worktreeId
       ? shellScreenRoute({
-          pathname: `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}`,
+          pathname: mobileSessionScreenPathname(hostId, worktreeId),
           ...(Object.keys(routeParams).length === 0 ? {} : { params: routeParams })
         })
       : null

@@ -2536,6 +2536,13 @@
     "activeAgents": {
       "heading": "활성",
       "seeAll": "모든 에이전트 보기"
+    },
+    "share": {
+      "sendToBot": "봇에게 보내기",
+      "openChat": "채팅을 열어 추가하세요",
+      "cancel": "취소",
+      "landsUnsent": "선택한 채팅에 보내지 않은 상태로 들어갑니다. 어떤 채팅이든 됩니다.",
+      "landsUnsentNoBots": "연 채팅에 보내지 않은 상태로 들어갑니다."
     }
   },
   "hooks": {

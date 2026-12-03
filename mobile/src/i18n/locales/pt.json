@@ -2607,6 +2607,13 @@
     },
     "computers": {
       "pairComputer": "Emparelhe um computador"
+    },
+    "share": {
+      "sendToBot": "Enviar para um bot",
+      "openChat": "Abra um chat para adicionar",
+      "cancel": "Cancelar",
+      "landsUnsent": "Vai para o chat que você escolher, sem enviar. Qualquer chat serve.",
+      "landsUnsentNoBots": "Vai para o chat que você abrir, sem enviar."
     }
   },
   "hooks": {

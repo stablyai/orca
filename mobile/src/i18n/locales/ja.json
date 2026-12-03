@@ -2531,6 +2531,13 @@
     },
     "computers": {
       "pairComputer": "コンピュータをペアリング"
+    },
+    "share": {
+      "sendToBot": "ボットに送信",
+      "openChat": "チャットを開いて追加",
+      "cancel": "キャンセル",
+      "landsUnsent": "選んだチャットに未送信のまま入ります。どのチャットでも使えます。",
+      "landsUnsentNoBots": "開いたチャットに未送信のまま入ります。"
     }
   },
   "hooks": {
