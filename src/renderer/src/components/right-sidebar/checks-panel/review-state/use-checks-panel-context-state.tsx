@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useNow } from '@/lib/window-activity/use-now'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
@@ -19,16 +19,26 @@ import { recordChecksPanelPRRefreshBreadcrumb } from '../refresh/checks-panel-pr
 import { isChecksPanelHardRefreshErrorType } from '../review-actions/checks-panel-review-creation'
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { PRRefreshErrorType } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { isChecksPanelPushTargetOnlyContextChange } from '../refresh/checks-panel-git-status-snapshot'
+import {
+  buildGitLabDetailReadOwnerKey,
+  createGitLabDetailReadOwner,
+  keepsGitLabDetailStateOnPushTargetOnlyChange
+} from '../refresh/gitlab-detail-read-owner'
 
 type ChecksPanelContextStateInput = Pick<
   ChecksPanelControllerState,
   | 'activeWorktree'
   | 'activeWorktreeId'
   | 'branch'
+  | 'checksLoading'
+  | 'commentsLoading'
   | 'claimedCommentResolutionRef'
   | 'commentResolutionLaunchAcceptedRef'
   | 'conflictSummaryRefreshKeyRef'
   | 'createPrInFlightRef'
+  | 'localExecutionScope'
+  | 'ownerCopyHostId'
   | 'panelContextKey'
   | 'panelContextKeyRef'
   | 'pendingCommentResolutionRef'
@@ -38,6 +48,7 @@ type ChecksPanelContextStateInput = Pick<
   | 'refreshInFlightRef'
   | 'refreshRequestKeyRef'
   | 'repo'
+  | 'runtimeEnvironmentId'
   | 'settings'
   | 'setAgentComposerState'
   | 'setChecksLoading'
@@ -66,10 +77,14 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     activeWorktree,
     activeWorktreeId,
     branch,
+    checksLoading,
+    commentsLoading,
     claimedCommentResolutionRef,
     commentResolutionLaunchAcceptedRef,
     conflictSummaryRefreshKeyRef,
     createPrInFlightRef,
+    localExecutionScope,
+    ownerCopyHostId,
     panelContextKey,
     panelContextKeyRef,
     pendingCommentResolutionRef,
@@ -79,6 +94,7 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     refreshInFlightRef,
     refreshRequestKeyRef,
     repo,
+    runtimeEnvironmentId,
     settings,
     setAgentComposerState,
     setChecksLoading,
@@ -122,16 +138,14 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
   const [prRefreshStateNow, setPrRefreshStateNow] = useState(() => Date.now())
   // Eligibility expires on wall time; tick separately from PR timers while this mounted panel is open.
   const panelClockNow = useNow(30_000)
-  if (panelContextKey !== prevPanelContextKey) {
+  const panelContextChanged = panelContextKey !== prevPanelContextKey
+  if (panelContextChanged) {
     setPrevPanelContextKey(panelContextKey)
     setEditingTitle(false)
     setTitleDraft('')
     setTitleSaving(false)
     clearTitleInputFocusTimer()
-    // Each section's own read owner resets its results when its read inputs change (checks timer,
-    // comments effect); a push-target-only change keeps them, since no read would settle a reset.
-    setChecksLoading(false)
-    setCommentsLoading(false)
+    // Section loading, backoff and signature reset below, once the GitLab read owner is known.
     setIsRefreshing(false)
     setEmptyRefreshing(false)
     setConflictDetailsRefreshing(false)
@@ -150,8 +164,6 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     setGitStatusSnapshot(null)
     setGitStatusProbeErrorContextKey(null)
     setGitStatusRefreshNonce((value) => value + 1)
-    pollIntervalRef.current = 30_000
-    prevChecksRef.current = ''
     conflictSummaryRefreshKeyRef.current = null
     refreshInFlightRef.current = false
     refreshRequestKeyRef.current = null
@@ -234,6 +246,50 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
   })
   const activeGitLabReview = isGitLabChecksPanelReview(activeReview) ? activeReview : null
   const isGitLabReviewContext = Boolean(activeGitLabReview || linkedGitLabMR !== null)
+  // The committed GitLab detail read owner; only layout effects and read callbacks touch it.
+  const gitLabDetailReadOwnerRef = useRef(createGitLabDetailReadOwner())
+  const gitLabDetailReadOwnerKey = buildGitLabDetailReadOwnerKey({
+    repoId: repo?.id,
+    repoPath: repo?.path,
+    repoExecutionHostId: repo?.executionHostId,
+    repoConnectionId: repo?.connectionId,
+    worktreeId: activeWorktreeId,
+    worktreeHostId: activeWorktree?.hostId,
+    worktreeRuntimeOwnerEnvironmentId: activeWorktree?.runtimeOwnerEnvironmentId,
+    copyHostId: ownerCopyHostId,
+    runtimeEnvironmentId,
+    localExecutionScope,
+    branch,
+    hostedReviewCacheKey,
+    review: activeReview
+  })
+  const [prevGitLabDetailReadOwnerKey, setPrevGitLabDetailReadOwnerKey] =
+    useState(gitLabDetailReadOwnerKey)
+  if (gitLabDetailReadOwnerKey !== prevGitLabDetailReadOwnerKey) {
+    setPrevGitLabDetailReadOwnerKey(gitLabDetailReadOwnerKey)
+  }
+  if (
+    panelContextChanged &&
+    // Each section's own read owner resets its results when its read inputs change (checks timer,
+    // comments effect). A push-target-only change under the same GitLab read owner also keeps that
+    // owner's loading, backoff and signature: no new read would settle a reset.
+    !(
+      isChecksPanelPushTargetOnlyContextChange(prevPanelContextKey, panelContextKey) &&
+      keepsGitLabDetailStateOnPushTargetOnlyChange({
+        previousOwnerKey: prevGitLabDetailReadOwnerKey,
+        ownerKey: gitLabDetailReadOwnerKey,
+        gitLabSelected: activeGitLabReview !== null,
+        noReviewSelected: activeReview === null,
+        checksLoading,
+        commentsLoading
+      })
+    )
+  ) {
+    setChecksLoading(false)
+    setCommentsLoading(false)
+    pollIntervalRef.current = 30_000
+    prevChecksRef.current = ''
+  }
   const activeConflictReview = activeReview?.mergeable === 'CONFLICTING' ? activeReview : null
   const prRefreshState = useAppStore((s) =>
     prCacheKey
@@ -344,6 +400,8 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     linkedGiteaPR,
     activeReview,
     activeGitLabReview,
+    gitLabDetailReadOwnerKey,
+    gitLabDetailReadOwnerRef,
     isGitLabReviewContext,
     activeConflictReview,
     prRefreshState,
