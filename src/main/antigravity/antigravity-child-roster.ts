@@ -6,7 +6,13 @@ import {
   isSafeAntigravityConversationId,
   type FileTail
 } from './antigravity-brain-paths'
-import { hasPendingChildEmit, type PendingChildEmit } from './antigravity-child-transcript-emitter'
+import {
+  hasPendingChildEmit,
+  isTerminalChildState,
+  type TrackedAntigravityChild
+} from './antigravity-child-state'
+
+export { isTerminalChildState, type TrackedAntigravityChild }
 
 const DEFAULT_MAX_TRACKED_CHILDREN = 64
 const MAX_RETIRED_CURSORS = 256
@@ -17,30 +23,6 @@ type RetiredCursor = {
   tokens: number
   label: string
 }
-
-export type TrackedAntigravityChild = {
-  id: string
-  kind: 'swarm' | 'subagent'
-  label: string
-  state: NativeChatSubagentState
-  tokens: number
-  reportedState?: NativeChatSubagentState
-  reportedLabel?: string
-  reportedTokens?: number
-  startedReported: boolean
-  repliedToParent: boolean
-  needsPostReplyDrain: boolean
-  turnEnded: boolean
-  needsFinalDrain: boolean
-  finalDrainFailures: number
-  pendingEmit?: PendingChildEmit
-  pendingForceStarted: boolean
-  tail: FileTail
-  stepCursor: number
-}
-
-export const isTerminalChildState = (state: NativeChatSubagentState): boolean =>
-  state !== 'working' && state !== 'idle'
 
 export class AntigravityChildRoster {
   private readonly children = new Map<string, TrackedAntigravityChild>()

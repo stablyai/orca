@@ -2,41 +2,19 @@
 
 import { ANTIGRAVITY_CHILD_UPDATE_METHOD } from '../acp/acp-dialects/antigravity-child-sessions'
 import { antigravityTranscriptPath } from './antigravity-brain-paths'
+import type { AntigravityChildRoster } from './antigravity-child-roster'
 import {
+  hasPendingChildEmit,
   isTerminalChildState,
-  type AntigravityChildRoster,
+  shouldCompleteRepliedSubagent,
+  type PendingChildEmit,
   type TrackedAntigravityChild
-} from './antigravity-child-roster'
+} from './antigravity-child-state'
 import { drainChildTranscript } from './antigravity-child-transcript-codec'
 
+export { hasPendingChildEmit, type PendingChildEmit }
+
 const MAX_FINAL_DRAIN_RETRIES = 5
-
-export type PendingChildEmit = {
-  updates: Record<string, unknown>[]
-  index: number
-  addedTokens: number
-  turnEnded?: boolean
-}
-
-const shouldCompleteRepliedSubagent = (child: TrackedAntigravityChild): boolean =>
-  child.kind === 'subagent' &&
-  child.state === 'working' &&
-  child.repliedToParent &&
-  child.turnEnded &&
-  !child.needsPostReplyDrain &&
-  child.tail.offset >= child.tail.size &&
-  child.tail.remainder.length === 0
-
-export function hasPendingChildEmit(child: TrackedAntigravityChild): boolean {
-  return (
-    child.pendingEmit !== undefined ||
-    child.pendingForceStarted ||
-    shouldCompleteRepliedSubagent(child) ||
-    child.reportedState !== child.state ||
-    child.reportedLabel !== child.label ||
-    (child.tokens > 0 && child.reportedTokens !== child.tokens)
-  )
-}
 
 export function createAntigravityChildTranscriptEmitter(deps: {
   brainDir: string
