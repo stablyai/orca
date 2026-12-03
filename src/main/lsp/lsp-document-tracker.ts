@@ -25,6 +25,10 @@ export class LspDocumentTracker {
     this.openDocuments.set(sessionKey, documents)
   }
 
+  get(sessionKey: string, filePath: string): TrackedDocument | undefined {
+    return this.openDocuments.get(sessionKey)?.get(filePath)
+  }
+
   updateContent(sessionKey: string, args: LspDocumentChange): TrackedDocument | undefined {
     const documents = this.openDocuments.get(sessionKey)
     const tracked = documents?.get(args.filePath)

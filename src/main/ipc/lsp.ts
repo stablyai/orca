@@ -11,8 +11,15 @@ import type {
   LspServerStatus
 } from '../../shared/lsp-types'
 import { lspService, type LspServiceStats } from '../lsp/lsp-service'
+import type { Store } from '../persistence/loading-store/store'
+import { resolveRegisteredWorktreePath } from './worktrees/removal/registered-worktree-roots-cache'
 
-export function registerLspHandlers(): void {
+export function registerLspHandlers(store: Store): void {
+  // Language servers run project code; only start one at the root of a registered repo or worktree.
+  lspService.setWorkspaceRootAuthorizer(async (worktreePath) => {
+    await resolveRegisteredWorktreePath(worktreePath, store)
+  })
+
   ipcMain.handle('lsp:getStatus', (_event, args: LspDocumentIdentity): Promise<LspServerStatus> => {
     return lspService.getStatus(args)
   })

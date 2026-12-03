@@ -26,6 +26,7 @@ export type ManagedSession = {
   runtimeEnvironmentId?: string
   session: LspProcessSession
   idleTimer: ReturnType<typeof setTimeout> | null
+  activeRequests: number
 }
 
 export type LspServiceStats = {
@@ -48,8 +49,14 @@ export class LspSessionPool {
   private readonly disposingSessions = new Map<SessionKey, Promise<void>>()
   private readonly startupFailures = new LspStartupFailureTracker()
   private disposed = false
+  private authorizeWorkspaceRoot: ((worktreePath: string) => Promise<void>) | null = null
 
   constructor(private readonly documents: LspDocumentTracker) {}
+
+  /** Main-process check that a renderer-supplied root is a workspace the user opened. */
+  setWorkspaceRootAuthorizer(authorize: (worktreePath: string) => Promise<void>): void {
+    this.authorizeWorkspaceRoot = authorize
+  }
 
   get(key: SessionKey): ManagedSession | undefined {
     return this.sessions.get(key)
@@ -100,7 +107,8 @@ export class LspSessionPool {
     this.cancelIdleDispose(entry)
     // Keep the server warm for quick tab switches, then tear down once no documents remain open.
     entry.idleTimer = setTimeout(() => {
-      if (entry.session.getOpenDocumentCount() > 0) {
+      entry.idleTimer = null
+      if (entry.session.getOpenDocumentCount() > 0 || entry.activeRequests > 0) {
         return
       }
       this.sessions.delete(entry.key)
@@ -117,10 +125,30 @@ export class LspSessionPool {
     entry.idleTimer.unref?.()
   }
 
-  async disposeBroken(entry: ManagedSession): Promise<void> {
-    this.sessions.delete(entry.key)
+  beginRequest(entry: ManagedSession): void {
+    entry.activeRequests++
     this.cancelIdleDispose(entry)
-    this.clearTrackedDiagnostics(entry.key, entry.connectionId)
+  }
+
+  /** A request can reach a server with no open documents; rearm teardown once it settles. */
+  endRequest(entry: ManagedSession): void {
+    entry.activeRequests--
+    if (
+      entry.activeRequests === 0 &&
+      this.sessions.get(entry.key) === entry &&
+      entry.session.getOpenDocumentCount() === 0
+    ) {
+      this.scheduleIdleDispose(entry)
+    }
+  }
+
+  async disposeBroken(entry: ManagedSession): Promise<void> {
+    this.cancelIdleDispose(entry)
+    // A late failure from a retired session must not evict the replacement stored under its key.
+    if (this.sessions.get(entry.key) === entry) {
+      this.sessions.delete(entry.key)
+      this.clearTrackedDiagnostics(entry.key, entry.connectionId)
+    }
     await entry.session.dispose().catch(() => undefined)
   }
 
@@ -180,6 +208,7 @@ export class LspSessionPool {
     if (this.disposed) {
       throw new Error('LSP service is shutting down')
     }
+    await this.authorizeWorkspaceRoot?.(args.worktreePath)
     const resolved = await resolveLanguageServerCommand(args.languageId)
     if (this.disposed) {
       throw new Error('LSP service is shutting down')
@@ -237,7 +266,8 @@ export class LspSessionPool {
           })
         }
       }),
-      idleTimer: null
+      idleTimer: null,
+      activeRequests: 0
     }
     this.initializingSessions.add(entry.session)
     try {

@@ -172,7 +172,119 @@ describe('LspService', () => {
     expect(mocks.instances).toHaveLength(0)
   })
 
-  it('delays shutdown after the last local document closes and cancels it on quick return', async () => {
+  it('keeps a language server alive while a request runs on it and rearms idle shutdown after', async () => {
+    const service = new LspService()
+    await service.openDocument(documentArgs())
+    const session = mocks.instances[0]
+    await service.closeDocument(documentArgs())
+    await vi.advanceTimersByTimeAsync(59_000)
+
+    const hover = deferred<LspHover | null>()
+    session.hover.mockImplementationOnce(() => hover.promise)
+    const pending = service.hover(requestArgs())
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(session.dispose).not.toHaveBeenCalled()
+
+    hover.resolve(null)
+    await pending
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(session.dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not let a late failure from a retired session evict its replacement', async () => {
+    const service = new LspService()
+    await service.openDocument(documentArgs({ content: 'int a;' }))
+    const retired = mocks.instances[0]
+    const lateHover = deferred<undefined>()
+    retired.hover.mockImplementationOnce(async () => {
+      await lateHover.promise
+      throw new Error('server exited')
+    })
+    const hover = service.hover(requestArgs()).catch((error: unknown) => error)
+    retired.changeDocument.mockImplementationOnce(async () => {
+      retired.disposed = true
+      throw new Error('server exited')
+    })
+    await service.changeDocument(documentArgs({ content: 'int b;' }))
+    expect(mocks.instances).toHaveLength(2)
+
+    lateHover.resolve(undefined)
+    await hover
+
+    expect(mocks.instances).toHaveLength(2)
+    expect(mocks.instances[1].disposed).toBe(false)
+    expect(service.getStats().activeSessions).toBe(1)
+    await service.disposeAll()
+  })
+
+  it('does not reopen a document whose last view closed while its server restarted', async () => {
+    const service = new LspService()
+    await service.openDocument(documentArgs({ content: 'int a;' }))
+    const crashed = mocks.instances[0]
+    crashed.changeDocument.mockImplementationOnce(async () => {
+      crashed.disposed = true
+      throw new Error('server exited')
+    })
+    const initializing = deferred<undefined>()
+    mocks.setOnCreateSession((session) => {
+      session.initialize.mockImplementationOnce(() => initializing.promise)
+    })
+
+    const change = service.changeDocument(documentArgs({ content: 'int b;' }))
+    await vi.advanceTimersByTimeAsync(0)
+    await service.closeDocument(documentArgs())
+    initializing.resolve(undefined)
+    await change
+
+    expect(mocks.instances[1].changeDocument).not.toHaveBeenCalled()
+    expect(mocks.instances[1].documents.size).toBe(0)
+    await service.disposeAll()
+  })
+
+  it('retries a request with the latest tracked text instead of its older snapshot', async () => {
+    const service = new LspService()
+    await service.openDocument(documentArgs({ content: 'int v1;' }))
+    const crashed = mocks.instances[0]
+    const inFlight = deferred<LspHover | null>()
+    crashed.hover.mockImplementationOnce(async () => {
+      await inFlight.promise
+      crashed.disposed = true
+      throw new Error('server exited')
+    })
+
+    const hover = service.hover(requestArgs({ content: 'int v1;' }))
+    await service.changeDocument(documentArgs({ content: 'int v2;' }))
+    inFlight.resolve(null)
+    await hover
+
+    expect(mocks.instances[1].openDocument).toHaveBeenCalledWith('/repo/main.c', 'c', 'int v2;')
+    expect(mocks.instances[1].hover).toHaveBeenCalledWith(
+      '/repo/main.c',
+      { line: 0, character: 4 },
+      undefined
+    )
+    await service.disposeAll()
+  })
+
+  it('refuses to start a language server outside an authorized workspace root', async () => {
+    const service = new LspService()
+    service.setWorkspaceRootAuthorizer(async (worktreePath) => {
+      if (worktreePath !== '/repo') {
+        throw new Error('Access denied')
+      }
+    })
+
+    await expect(
+      service.openDocument(documentArgs({ worktreePath: '/elsewhere', filePath: '/elsewhere/a.c' }))
+    ).rejects.toThrow('Access denied')
+    expect(mocks.instances).toHaveLength(0)
+
+    await service.openDocument(documentArgs())
+    expect(mocks.instances).toHaveLength(1)
+    await service.disposeAll()
+  })
+
+  it('delays shutdown after the last local document closes until every document is closed', async () => {
     const service = new LspService()
     await service.openDocument(documentArgs())
     const session = mocks.instances[0]
