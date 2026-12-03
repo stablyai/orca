@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../execution-host/execution-host'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { GitWorktreeInfo, Worktree } from '../types'
 import {
   ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX,
@@ -32,7 +32,7 @@ export const PARTIAL_WORKTREE_REMOVAL_WARNING =
 
 // Folder projects are removed with setup-delete; worktree rm cannot delete their root (#20539).
 export function projectRootWorkspaceRemovalError(hostId: ExecutionHostId): Error {
-  const hostFlag = hostId === LOCAL_EXECUTION_HOST_ID ? '' : ` --host ${hostId}`
+  const hostFlag = ` --host ${hostId}`
   return new Error(
     `Cannot delete the project root workspace. Remove the folder project with orca project setup-delete --setup <setup-id>${hostFlag}. List setups with orca project setups${hostFlag}.`
   )
