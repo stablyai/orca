@@ -4,7 +4,8 @@ import { BotCreate } from '../../../../shared/rpc-contract/bots-params'
 import { botFirstKickoff } from '../../../../shared/bots/bot-import'
 import { botMadeForWorkspacesKickoff } from '../../../../shared/bots/bot-made-for-workspaces'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
-import { ownerOnly } from './bots-caller-gates'
+import { botCreateCaller } from './bots-caller-gates'
+import { cliBotCreateOptedIn } from '../../../bots/bot-cli-create'
 import { createBotFromShare } from '../../../bots/sharing/bot-share-create'
 import { botTemplateCreation, createBotFromTemplate } from '../../../bots/bot-template-create'
 import { botShareCreateDeps } from './bots-share-create-deps'
@@ -14,17 +15,13 @@ export const BOT_CREATE_METHOD = defineMethod({
   name: 'bots.create',
   permission: 'workspace',
   params: BotCreate,
-  handler: async (
-    { handOff, takingOver, fromOffer, fromShare, fromTemplate, ...params },
-    context
-  ) => {
+  handler: async (create, context) => {
     const { runtime } = context
     runtime.bots.assertEnabled()
-    // A bot proposes new bots (`bot create --offer`); only its owner creates one, in Orca.
-    ownerOnly(
-      context,
-      'A bot can’t create a bot. Propose one with `orca bot create --offer`; your owner creates it from the card.'
-    )
+    // A bot proposes new bots (`bot create --offer`); only its owner creates one, in Orca — unless the
+    // owner opted this host's own CLI in, and then only with the fields a proposal may set.
+    botCreateCaller(context, create, cliBotCreateOptedIn(runtime.requireStore().getSettings()))
+    const { handOff, takingOver, fromOffer, fromShare, fromTemplate, ...params } = create
     let bot
     if (fromShare) {
       bot = await createBotFromShare(botShareCreateDeps(runtime), { ...params, fromShare })

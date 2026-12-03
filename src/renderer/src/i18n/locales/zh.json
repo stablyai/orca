@@ -1318,6 +1318,8 @@
       },
       "askNewHomeChat": "开始新的主聊天前询问",
       "askNewHomeChatDescription": "在“新的主聊天”替换 bot 当前的对话之前进行确认",
+      "allowCliBotCreate": "允许本机命令行创建 bot",
+      "allowCliBotCreateDescription": "允许在这台电脑的终端里用 `orca bot create` 直接创建 bot，无需在卡片上点创建。默认关闭：开启后，此机器终端里的任何智能体都可以自行创建 bot。",
       "notifyCouldNotFinishOnHostDescription": "当自动化运行或工作者失败时。只有与 {{host}} 配对的手机会收到通知",
       "group": {
         "noAccount": "Orca 账户",

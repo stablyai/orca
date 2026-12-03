@@ -16,6 +16,8 @@ export type ServeOptions = {
   refusePublic: boolean
   recipeJson: boolean
   projectRoot: string | null
+  /** This host's own CLI may create bots outright (`orca bot create` without --offer). */
+  allowCliBotCreate: boolean
 }
 
 function optionsBeforeTerminator(argv: readonly string[]): readonly string[] {
@@ -134,6 +136,10 @@ export function getServeOptions(argv: readonly string[]): ServeOptions {
     ]),
     allowPublic: lastBooleanValue(optionsArgv, ['--serve-allow-public', '--allow-public']),
     refusePublic: lastBooleanValue(optionsArgv, ['--serve-refuse-public', '--refuse-public']),
+    allowCliBotCreate: lastBooleanValue(optionsArgv, [
+      '--serve-allow-cli-bot-create',
+      '--allow-cli-bot-create'
+    ]),
     recipeJson: lastBooleanValue(optionsArgv, ['--serve-recipe-json', '--recipe-json']),
     projectRoot: valueAfter(
       optionsArgv,

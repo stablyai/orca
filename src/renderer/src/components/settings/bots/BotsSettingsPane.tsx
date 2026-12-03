@@ -58,17 +58,30 @@ export function BotsSettingsPane({
       <div>
         {enableRow}
         {enabled ? (
-          <SettingsSwitchRow
-            label={t('settings.bots.askNewHomeChat', 'Ask before a new Home Chat')}
-            description={t(
-              'settings.bots.askNewHomeChatDescription',
-              'Confirm before New Home Chat replaces the conversation a bot carries.'
-            )}
-            checked={!settings.skipNewHomeChatConfirm}
-            onChange={() =>
-              updateSettings({ skipNewHomeChatConfirm: !settings.skipNewHomeChatConfirm })
-            }
-          />
+          <>
+            <SettingsSwitchRow
+              label={t('settings.bots.askNewHomeChat', 'Ask before a new Home Chat')}
+              description={t(
+                'settings.bots.askNewHomeChatDescription',
+                'Confirm before New Home Chat replaces the conversation a bot carries.'
+              )}
+              checked={!settings.skipNewHomeChatConfirm}
+              onChange={() =>
+                updateSettings({ skipNewHomeChatConfirm: !settings.skipNewHomeChatConfirm })
+              }
+            />
+            <SettingsSwitchRow
+              label={t('settings.bots.allowCliBotCreate', 'Allow local CLI to create bots')}
+              description={t(
+                'settings.bots.allowCliBotCreateDescription',
+                'Lets `orca bot create` in a terminal on this computer create a bot outright, without a card to approve. Off by default: any agent running in a terminal here could then create bots on its own.'
+              )}
+              checked={settings.allowCliBotCreate === true}
+              onChange={() =>
+                updateSettings({ allowCliBotCreate: settings.allowCliBotCreate !== true })
+              }
+            />
+          </>
         ) : null}
       </div>
       {showCleanup ? (

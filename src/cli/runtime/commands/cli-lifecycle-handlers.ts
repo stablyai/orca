@@ -116,6 +116,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     const grantDesktopControl = flags.get('grant-desktop-control') === true
     const allowPublic = flags.get('allow-public') === true
     const refusePublic = flags.get('refuse-public') === true
+    const allowCliBotCreate = flags.get('allow-cli-bot-create') === true
     const recipeJson = flags.get('recipe-json') === true
     const force = flags.get('force') === true
     const supervise = flags.get('supervise') === true
@@ -152,6 +153,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       projectRoot,
       ...(allowPublic ? { allowPublic: true } : {}),
       ...(refusePublic ? { refusePublic: true } : {}),
+      ...(allowCliBotCreate ? { allowCliBotCreate: true } : {}),
       ...(force ? { force: true } : {}),
       ...(supervise ? { supervise: true } : {})
     })

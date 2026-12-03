@@ -15,6 +15,8 @@ export type ServeOrcaAppArgs = {
   force?: boolean
   /** Restart the server under a service manager instead of exiting with it; never inferred. */
   supervise?: boolean
+  /** This host's own CLI may create bots outright (`orca bot create` without --offer). Off by default. */
+  allowCliBotCreate?: boolean
 }
 
 /** Serialize optional serve flags for either the CLI or Electron's internal argv form. */
@@ -29,6 +31,7 @@ export function serveOptionArgs(args: ServeOrcaAppArgs, prefix: '--' | '--serve-
     ...(args.grantDesktopControl ? [`${prefix}grant-desktop-control`] : []),
     ...(args.allowPublic ? [`${prefix}allow-public`] : []),
     ...(args.refusePublic ? [`${prefix}refuse-public`] : []),
+    ...(args.allowCliBotCreate ? [`${prefix}allow-cli-bot-create`] : []),
     ...(args.recipeJson && args.projectRoot
       ? [`${prefix}recipe-json`, `${prefix}project-root`, args.projectRoot]
       : [])

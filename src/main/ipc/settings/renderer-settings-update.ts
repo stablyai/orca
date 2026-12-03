@@ -28,6 +28,14 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.agentHookAdmission
   delete sanitizedArgs.agentHookConsent
   delete sanitizedArgs.agentHookPrompt
+  // Who may create bots without a card is the owner's switch alone: a boolean from this window, never
+  // anything else a renderer could send.
+  if (
+    'allowCliBotCreate' in sanitizedArgs &&
+    typeof sanitizedArgs.allowCliBotCreate !== 'boolean'
+  ) {
+    delete sanitizedArgs.allowCliBotCreate
+  }
   // Telemetry identity, consent, and cohorts are main-owned.
   delete sanitizedArgs.telemetry
   if (

@@ -12,4 +12,10 @@ export type BotsGlobalSettings = {
   avatarGenerationAgent?: AvatarImageAgent
   /** The description that made a bot's saved picture, by `host|bot|avatar`; shown as its caption. */
   generatedAvatarDescriptions?: Record<string, string>
+  /**
+   * Settings › Bots: this machine's own terminal may create a bot outright with `orca bot create`,
+   * without the owner pressing Create on a card. Off unless the owner turns it on; written only from
+   * this window, never over RPC, so an agent cannot grant it to itself.
+   */
+  allowCliBotCreate?: boolean
 }
