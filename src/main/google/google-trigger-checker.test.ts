@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AutomationGoogleTrigger } from '../../shared/automation-google-triggers'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
 import { GoogleTriggerChecker, type GoogleTriggerCheckerDeps } from './google-trigger-checker'
@@ -30,11 +30,17 @@ function calendarApi(email: string): GoogleApi {
   }
 }
 
-const rule = (id: string, account: string, minutesBefore: number): AutomationGoogleTrigger => ({
+const rule = (
+  id: string,
+  account: string,
+  minutesBefore: number,
+  calendar?: string
+): AutomationGoogleTrigger => ({
   id,
   source: 'calendar',
   event: 'starting_soon',
   account,
+  calendar,
   minutesBefore
 })
 
@@ -345,5 +351,128 @@ describe('Calendar schedule refresh', () => {
     expect(delivered).toEqual([expect.stringContaining('calendar:primary:event:planning:a@x.com')])
     checker.stop()
     warn.mockRestore()
+  })
+})
+
+describe('Calendar failures on one calendar', () => {
+  const TEAM = 'team@group.calendar.google.com'
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  // a@x.com listens on its primary and on TEAM, b@x.com on TEAM; a@x.com's TEAM fails while unavailable.
+  function failingTeamCalendar(status: number, phase: 'sync' | 'schedule') {
+    let now = NOW
+    let available = false
+    const requests: string[] = []
+    const delivered: string[] = []
+    const checker = new GoogleTriggerChecker({
+      automations: () => [
+        {
+          id: 'auto',
+          enabled: true,
+          bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
+          // 11 minutes before a meeting 10 min 50 s away is already due, so a check fires it at once.
+          on: [
+            rule('team', 'a@x.com', 11, TEAM),
+            rule('primary', 'a@x.com', 11),
+            rule('other', 'b@x.com', 11, TEAM)
+          ]
+        }
+      ],
+      bots: () => [{ id: 'b1', google: true }],
+      accounts: () => ['a@x.com', 'b@x.com'],
+      defaultAccount: async () => ({ email: 'a@x.com' }),
+      api: (account) => {
+        const api = calendarApi(account)
+        return {
+          ...api,
+          get: async (service, url, read) => {
+            const address = new URL(url)
+            const calendar = decodeURIComponent(address.pathname.split('/')[4] ?? '')
+            const kind = address.searchParams.has('timeMin') ? 'schedule' : 'sync'
+            requests.push(`${(now - NOW) / 60_000} ${account} ${calendar} ${kind}`)
+            if (!available && account === 'a@x.com' && calendar === TEAM && kind === phase) {
+              throw new GoogleToolError('Calendar unavailable', status)
+            }
+            return api.get(service, url, read)
+          }
+        }
+      },
+      runForEvent: async (_automationId, event) => {
+        delivered.push(event.key)
+      },
+      readState: () => ({ accounts: {}, listeners: {} }),
+      writeState: () => {},
+      now: () => now,
+      tickMs: 60_000
+    })
+    return {
+      checker,
+      delivered,
+      // Minutes at which a request of this kind went to the calendar.
+      requested: (account: string, calendar: string, kind: 'sync' | 'schedule') =>
+        requests
+          .filter((line) => line.endsWith(` ${account} ${calendar} ${kind}`))
+          .map((line) => Number(line.split(' ')[0])),
+      tick: async (minute: number) => {
+        now = NOW + minute * 60_000
+        await checker.tick()
+      },
+      recover: () => {
+        available = true
+      }
+    }
+  }
+
+  it.each(['sync', 'schedule'] as const)(
+    'backs off only the missing calendar when its %s returns 404',
+    async (phase) => {
+      const run = failingTeamCalendar(404, phase)
+      for (const minute of [0, 1, 5, 6]) {
+        await run.tick(minute)
+      }
+      expect(run.requested('a@x.com', TEAM, phase)).toEqual([0, 5])
+      expect(run.requested('a@x.com', 'primary', 'sync')).toEqual([0, 1, 5, 6])
+      expect(run.delivered).toEqual([
+        expect.stringContaining('calendar:primary:event:standup:a@x.com'),
+        expect.stringContaining(`calendar:${TEAM}:event:standup:b@x.com`)
+      ])
+      run.checker.stop()
+    }
+  )
+
+  it('checks a missing calendar every tick again once it is back', async () => {
+    const run = failingTeamCalendar(404, 'sync')
+    await run.tick(0)
+    run.recover()
+    await run.tick(5)
+    await run.tick(6)
+    expect(run.requested('a@x.com', TEAM, 'sync')).toEqual([0, 5, 6])
+    expect(run.delivered).toContainEqual(
+      expect.stringContaining(`calendar:${TEAM}:event:standup:a@x.com`)
+    )
+    run.checker.stop()
+  })
+
+  it.each([401, 429, 503])('pauses every calendar on the account after a %s', async (status) => {
+    const run = failingTeamCalendar(status, 'sync')
+    await run.tick(0)
+    await run.tick(0.5)
+    expect(run.requested('a@x.com', TEAM, 'sync')).toEqual([0])
+    expect(run.requested('a@x.com', 'primary', 'sync')).toEqual([])
+    expect(run.delivered).toEqual([
+      expect.stringContaining(`calendar:${TEAM}:event:standup:b@x.com`)
+    ])
+    run.recover()
+    const retry = status === 429 ? 1 : 5
+    await run.tick(retry)
+    expect(run.requested('a@x.com', 'primary', 'sync')).toEqual([retry])
+    run.checker.stop()
   })
 })
