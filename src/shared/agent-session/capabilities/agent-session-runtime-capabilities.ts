@@ -11,6 +11,7 @@ import { AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES } from '../lifecycle/resume/a
 import { AGENT_SESSION_STOP_RUNTIME_CAPABILITIES } from '../lifecycle/stopping/agent-session-stop-capabilities'
 import { AGENT_SESSION_WORKSPACE_SLEEP_MARK_RUNTIME_CAPABILITY } from '../lifecycle/stopping/agent-session-workspace-sleep'
 import { STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES } from './structured-agent-session-surface-capabilities'
+import { isAgentSessionProviderSwitchReleased } from '../lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   AGENT_SESSION_DELETE_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_DELETE_RUNTIME_CAPABILITY
@@ -158,6 +159,9 @@ export const AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY =
 // The host appends CI result lines to chats that opened or pushed to a PR; older hosts write none.
 export const AGENT_SESSION_PR_EVENTS_RUNTIME_CAPABILITY = 'agent-session.pr-events.v1' as const
 
+// The host supports switching harnesses in place within an existing chat via agentSession.switchProvider.
+export const AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY = 'agent-session.switch-provider.v1' as const
+
 // Individual client flags must not retain the unused host capability aggregate.
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
   [
@@ -219,5 +223,6 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
+    ...(isAgentSessionProviderSwitchReleased() ? [AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY] : []),
     ...AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES
   ] as const)()

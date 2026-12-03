@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
 import { githubTaskKey, sameGitHubTask, requireGitHubTaskTarget } from './github-task-identity'
 import type { ProjectFileMergeActionsModel } from '../project-board/use-mobile-tasks-project-file-merge-actions'
@@ -79,6 +80,7 @@ export function useMobileTasksGitlabGithubStatusActions<
         setActionItem(null)
         refreshList()
       } catch (err) {
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to update GitLab item')
       } finally {
         finish()
@@ -199,6 +201,7 @@ export function useMobileTasksGitlabGithubStatusActions<
         if (!isCurrent()) {
           return
         }
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to update GitHub issue')
       } finally {
         finish()

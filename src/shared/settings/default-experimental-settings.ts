@@ -10,6 +10,7 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalSharedCodexServers: false,
   agentHibernationIdleMs: 30 * 60 * 1000,
   experimentalNewWorktreeCardStyle: true,
+  experimentalWorktreeCardV2: true,
   experimentalAppRail: false,
   experimentalActivityCenter: false,
   experimentalEphemeralVms: false,

@@ -9,10 +9,7 @@ import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { FOREGROUND_SYNCHRONIZED_FRAME_INTERACTIVE_WINDOW_MS } from './foreground-output-budgets'
 import { scanSynchronizedOutput } from '../../../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
-import {
-  containsCursorRestore,
-  containsCursorVisibilityToggle
-} from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
+import { containsCursorRestore } from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
 import { containsHiddenStartupRendererQuery } from './hidden-startup-renderer-query'
 import { collectDiscardedBacklogQueries } from './hidden-startup-renderer-query-write'
 import {
@@ -53,7 +50,8 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         ? scanSynchronizedOutput(
             data,
             session.synchronizedForegroundMarkerTail,
-            session.synchronizedForegroundOutputActive
+            session.synchronizedForegroundOutputActive,
+            session.synchronizedForegroundFrameTogglesCursor === true
           )
         : null
     const synchronizedOutputStarted = synchronizedForegroundScan?.started === true
@@ -64,18 +62,6 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         synchronizedOutputStarted ||
         synchronizedOutputEnded)
     const nextSynchronizedForegroundOutputActive = synchronizedForegroundScan?.active === true
-    const trailingFrameContentOffset = synchronizedOutputEnded
-      ? (synchronizedForegroundScan?.openFrameContentOffset ?? null)
-      : null
-    // Why: a delivery can close one frame and open the next, which has its own cursor state.
-    const synchronizedFrameTogglesCursor =
-      synchronizedForegroundOutput &&
-      ((session.synchronizedForegroundOutputActive &&
-        session.synchronizedForegroundFrameTogglesCursor) ||
-        containsCursorVisibilityToggle(
-          trailingFrameContentOffset === null ? data : data.slice(0, trailingFrameContentOffset),
-          session.synchronizedForegroundOutputActive ? session.synchronizedForegroundMarkerTail : ''
-        ))
     // Why: xterm's DOM renderer draws the cursor as row content, so Windows cursor-only restores need row invalidation even outside DEC 2026.
     const nativeWindowsCursorRestore =
       session.shouldProtectNativeWindowsSynchronizedOutput &&
@@ -114,10 +100,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
     }
     session.synchronizedForegroundOutputActive = nextSynchronizedForegroundOutputActive
     session.synchronizedForegroundFrameTogglesCursor =
-      nextSynchronizedForegroundOutputActive &&
-      (trailingFrameContentOffset === null
-        ? synchronizedFrameTogglesCursor
-        : containsCursorVisibilityToggle(data.slice(trailingFrameContentOffset)))
+      synchronizedForegroundScan?.activeFrameTogglesCursor === true
     session.synchronizedForegroundMarkerTail = synchronizedForegroundScan?.markerTail ?? ''
     const startupWrite =
       opts?.liveStartupBatch && data.length > 0 ? session.startupTiming?.firstWrite() : undefined
@@ -174,7 +157,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         synchronizedOutputEnded &&
         (latencySensitive ||
           synchronizedForegroundScan.unmatchedEnd ||
-          synchronizedFrameTogglesCursor),
+          synchronizedForegroundScan.endedFrameTogglesCursor),
       holdForeground: synchronizedForegroundOutput && nextSynchronizedForegroundOutputActive
     })
   }

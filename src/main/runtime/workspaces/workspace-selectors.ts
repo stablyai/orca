@@ -29,6 +29,7 @@ import {
 import { RuntimeProjectLaunchContext } from './startup/runtime-project-launch-context'
 import { folderIdOfSelector } from '../../../shared/workspace/identity/workspace-scope'
 import { storedNameMatcher } from '../../../shared/text/typed-name-normalization'
+import { worktreeMetaIdentityKey } from '../../../shared/worktree/identity'
 import {
   folderCandidate,
   folderCatalogOf,
@@ -113,7 +114,11 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
 
     if (selector.startsWith('identity:')) {
       const identityKey = selector.slice('identity:'.length)
-      candidates = worktrees.filter((worktree) => worktree.identity?.key === identityKey)
+      // Folder rows, and rows whose metadata lacked a stamped host, carry no identity; derive it as the reference catalog does
+      candidates = worktrees.filter(
+        (worktree) =>
+          (worktree.identity?.key ?? worktreeMetaIdentityKey(worktree.id, worktree)) === identityKey
+      )
     } else if (selector.startsWith('id:')) {
       const worktreeId = explicitWorktreeId ?? selector.slice(3)
       candidates = worktrees.filter((worktree) => worktree.id === worktreeId)

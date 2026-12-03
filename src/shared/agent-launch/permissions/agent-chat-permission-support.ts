@@ -53,7 +53,8 @@ export const NATIVE_CHAT_AGENTS = [
   'qwen-code',
   'cline',
   'devin',
-  'codebuddy'
+  'codebuddy',
+  'dsh'
 ] as const
 
 export type NativeChatAgent = (typeof NATIVE_CHAT_AGENTS)[number]
@@ -76,7 +77,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   droid: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   // Pi asks no approvals, so its chats run with every tool it has, as its terminal does.
   pi: null,
-  antigravity: EDIT_ACCEPTING_CHAT_PERMISSION_MODES,
+  // AGY offers native Accept edits and Auto modes; full access is a launch flag.
+  antigravity: CLAUDE_CHAT_PERMISSION_MODES,
   hermes: EDIT_ACCEPTING_CHAT_PERMISSION_MODES,
   // Auggie asks none unless its own tool permissions say so, as in its terminal.
   aug: null,
@@ -88,7 +90,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   // Devin's own modes: Code approves edits, and Smart has a model approve what is safe.
   devin: CLAUDE_CHAT_PERMISSION_MODES,
   // CodeBuddy's own modes, as Claude Code's: Accept Edits, and Auto has a model review each action.
-  codebuddy: CLAUDE_CHAT_PERMISSION_MODES
+  codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
+  dsh: ACP_CHAT_PERMISSION_MODES
 }
 
 export function isNativeChatAgent(agent: string): agent is NativeChatAgent {

@@ -8,8 +8,13 @@ import type { AgentSessionExecutionOptions } from '../../../../shared/agent-sess
 
 export type QueuedMessageState = 'waiting' | 'dispatched' | 'returned' | 'withdrawn'
 
+/** Pre-switch queued cards require explicit Send on the new harness; publish as a plain hold. */
+export const QUEUED_MESSAGE_HELD_PROVIDER_SWITCH = 'provider_switch' as const
+
 /** Per-card conversion hold; unknown reasons remain held, retired reasons derive from queue pauses. */
-export type QueuedMessageHoldReason = typeof QUEUED_MESSAGE_PAUSED_SEND_FAILED
+export type QueuedMessageHoldReason =
+  | typeof QUEUED_MESSAGE_PAUSED_SEND_FAILED
+  | typeof QUEUED_MESSAGE_HELD_PROVIDER_SWITCH
 
 /** Edited legacy uncertain deliveries require explicit Send; publish as a plain hold. */
 export const QUEUED_MESSAGE_HELD_DELIVERY_UNCONFIRMED = 'delivery_unconfirmed'

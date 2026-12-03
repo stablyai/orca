@@ -9,7 +9,14 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { callAntigravityAccounts } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import {
+  callAntigravityAccounts,
+  selectAntigravityAccount
+} from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import {
+  handleRunningAntigravityTerminalsAfterSelect,
+  readAntigravityRunningSessionsPolicy
+} from '@/lib/provider-accounts/antigravity-account-switch-sessions'
 import {
   announceAntigravityAccountSwitch,
   announceAntigravityAccountSwitchFailure
@@ -36,6 +43,7 @@ function chatAccountId(state: AntigravityAccountState): string | null {
 async function selectChatAccount(
   owner: ChatAccountAction['target'],
   chatAction: ChatAccountAction,
+  previous: AntigravityAccountState | null,
   accountId: string,
   t: ReturnType<typeof useTranslate>
 ): Promise<AntigravityAccountState | null | undefined> {
@@ -49,8 +57,23 @@ async function selectChatAccount(
       )
       return null
     }
-    const next = await callAntigravityAccounts(owner, HOST, 'Select', accountId)
-    announceAntigravityAccountSwitch(next, accountId)
+    const next = await selectAntigravityAccount(
+      owner,
+      HOST,
+      accountId,
+      readAntigravityRunningSessionsPolicy()
+    )
+    if (
+      handleRunningAntigravityTerminalsAfterSelect({
+        owner,
+        target: HOST,
+        previous,
+        next,
+        accountId
+      }) !== 'handled'
+    ) {
+      announceAntigravityAccountSwitch(next, accountId)
+    }
     return next
   } catch (cause) {
     console.error('Failed to switch the Antigravity account from the chat:', cause)
@@ -98,7 +121,7 @@ export function AntigravityChatSwitcherMenu({
       return
     }
     setSwitching(true)
-    const next = await selectChatAccount(owner, chatAction, accountId, t)
+    const next = await selectChatAccount(owner, chatAction, state, accountId, t)
     if (mounted.current) {
       if (next) {
         setState(next)

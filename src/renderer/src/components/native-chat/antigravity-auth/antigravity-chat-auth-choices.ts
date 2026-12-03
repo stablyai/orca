@@ -122,6 +122,7 @@ const GOOGLE_ONLY: ReadonlySet<AntigravityAuthFailureReason> = new Set([
   'ineligible',
   'signedOut'
 ])
+const GOOGLE_QUOTA = /Individual quota reached|upgrade your subscription/i
 const KEY_REJECTED = /API key not valid/i
 
 /** The failure came from a method the chat no longer uses, so offering a switch would undo a fix. */
@@ -133,6 +134,7 @@ export function antigravityAuthFailureOutlived(
   const onGoogle = current === 'oauth-personal' || current === 'oauth-business'
   return (
     (GOOGLE_ONLY.has(reason) && !onGoogle) ||
+    (reason === 'usageLimit' && GOOGLE_QUOTA.test(text) && !onGoogle) ||
     (reason === 'refused' && KEY_REJECTED.test(text) && current !== 'gemini-api-key')
   )
 }

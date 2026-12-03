@@ -5,7 +5,7 @@ import { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { botFirstKickoff } from '../../shared/bots/bot-import'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { Bot } from '../../shared/bot-types'
-import { botMessageBody } from './bot-chat-session'
+import { botMessageBody } from './bot-run-message-body'
 
 export function botKickoffFingerprint(sessionId: string, kickoff = BOT_CREATED_KICKOFF): string {
   return agentSessionSendBodyFingerprint(sessionId, {

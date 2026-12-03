@@ -6,31 +6,92 @@ type Paragraph = { start: number; end: number; heading?: number; list?: 'bullet'
 
 export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
 
-const INLINE =
-  /\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*([^*\s][^*]*?)\*|(?<![A-Za-z0-9])_([^_\s][^_]*?)_(?![A-Za-z0-9])/g
+// CommonMark's ASCII punctuation: the characters a backslash escapes.
+const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source
+const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
+const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
+const STYLED =
+  /\*\*((?:\\.|[^\\])+?)\*\*|(?<![\p{L}\p{M}\p{N}_])__((?:\\.|(?!__)[^\\])+?)__(?!_*[\p{L}\p{M}\p{N}])|\[((?:\\.|[^[\]\\])+)\]\((https?\\?:\\?\/\\?\/(?:(?:\\[^\s]|[^()\\\s]|\((?:\\[^\s]|[^()\\\s])*\))+|(?:\\[^\s]|[^)\\\s])+))(?:\s+"[^"]*")?\)|\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)_(?!_*[\p{L}\p{M}\p{N}])/u
+    .source
+const INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${STYLED}`, 'gu')
+
+/** Maps each backtick run's start to its code span's end: the next run of the same length. */
+function codeSpanEnds(text: string): Map<number, number> {
+  // Indexed up front so a run with no closer costs one step, not a rescan.
+  const ends = new Map<number, number>()
+  const nextRunByLength = new Map<number, number>()
+  for (const run of [...text.matchAll(/`+/g)].toReversed()) {
+    const length = run[0].length
+    const next = nextRunByLength.get(length)
+    if (next !== undefined) {
+      ends.set(run.index, next + length)
+    }
+    // Why: an escaped first backtick leaves the rest of the run to open a shorter span one index later.
+    const shorter = nextRunByLength.get(length - 1)
+    if (shorter !== undefined) {
+      ends.set(run.index + 1, shorter + length - 1)
+    }
+    nextRunByLength.set(length, run.index)
+  }
+  return ends
+}
+
+/** Decodes escapes in styled text, leaving code spans inside it as written. */
+function decodeInlineText(inner: string): string {
+  const codeEnds = codeSpanEnds(inner)
+  let text = ''
+  let last = 0
+  for (const { 0: whole, 1: escaped, index } of inner.matchAll(ESCAPE_OR_BACKTICKS)) {
+    if (index < last) {
+      continue
+    }
+    const end = escaped === undefined ? codeEnds.get(index) : index + whole.length
+    if (end === undefined) {
+      continue
+    }
+    text += inner.slice(last, index) + (escaped ?? inner.slice(index, end))
+    last = end
+  }
+  return text + inner.slice(last)
+}
 
 /** One line's inline marks: the text without them, and where each style goes. */
 function inline(line: string, offset: number): { text: string; spans: Span[] } {
+  const codeEnds = codeSpanEnds(line)
   let text = ''
   const spans: Span[] = []
   let last = 0
-  for (const match of line.matchAll(INLINE)) {
+  INLINE.lastIndex = 0
+  for (let match = INLINE.exec(line); match; match = INLINE.exec(line)) {
+    const [whole, escaped, ticks, bold1, bold2, linkText, url, italic1, italic2] = match
+    const codeEnd = ticks === undefined ? undefined : codeEnds.get(match.index)
+    if (ticks !== undefined && codeEnd === undefined) {
+      continue
+    }
     text += line.slice(last, match.index)
-    const [, bold1, bold2, code, linkText, url, italic1, italic2] = match
-    const inner = bold1 ?? bold2 ?? code ?? linkText ?? italic1 ?? italic2 ?? ''
+    last = codeEnd ?? match.index + whole.length
+    // Resume after a code span so nothing inside it is read as a mark.
+    INLINE.lastIndex = last
+    if (escaped !== undefined) {
+      text += escaped
+      continue
+    }
     const start = offset + text.length
-    text += inner
+    if (ticks !== undefined) {
+      // Code spans keep backslashes literally; other inline text uses Markdown escapes.
+      text += line.slice(match.index + ticks.length, last - ticks.length)
+      spans.push({ start, end: offset + text.length, code: true })
+      continue
+    }
+    text += decodeInlineText(bold1 ?? bold2 ?? linkText ?? italic1 ?? italic2 ?? '')
     const end = offset + text.length
     spans.push(
       bold1 !== undefined || bold2 !== undefined
         ? { start, end, bold: true }
-        : code !== undefined
-          ? { start, end, code: true }
-          : url !== undefined
-            ? { start, end, link: url }
-            : { start, end, italic: true }
+        : url !== undefined
+          ? { start, end, link: url.replace(ESCAPED_PUNCTUATION, '$1') }
+          : { start, end, italic: true }
     )
-    last = match.index + match[0].length
   }
   return { text: text + line.slice(last), spans }
 }
@@ -70,7 +131,7 @@ export function markdownToDocText(markdown: string): MarkdownText {
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
     if (
       !trimmed ||
-      /^(-{3,}|\*{3,}|_{3,})$/.test(trimmed) ||
+      /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) ||
       /^\|?[\s:|-]+\|[\s:|-]*$/.test(trimmed)
     ) {
       open = false

@@ -1,11 +1,13 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isAntigravityScreenInputVeto } from './antigravity-readiness-screen'
 import { isOmpOverlayScreen } from './omp-terminal-readiness'
 
 /** An agent's grid as painted on its own PTY, and whether that is the alternate screen. */
 export type RuledScreen = { lines: readonly string[]; alternateScreen: boolean }
 
-/** OMP paints idle before its setup wizard opens; screen vetoes must override title, hook and quiet evidence. */
+/** Screen vetoes override title, hook and quiet evidence when an overlay or startup splash owns input. */
 const SCREEN_INPUT_VETOES: Partial<Record<TuiAgent, (screen: RuledScreen) => boolean>> = {
+  antigravity: isAntigravityScreenInputVeto,
   omp: isOmpOverlayScreen
 }
 
