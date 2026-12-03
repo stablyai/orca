@@ -18,7 +18,10 @@ import { newerDaemonRelayClients } from '../../daemon/providers/routing/daemon-n
 import { DaemonPtyRouter } from '../../daemon/providers/routing/daemon-pty-router'
 import { DaemonPtyAdapter } from '../../daemon/providers/adapter/daemon-pty-adapter'
 import { getDaemonSocketPath } from '../../daemon/launch/daemon-spawner'
-import type { ListSessionsResult } from '../../daemon/protocol/daemon-rpc-contract'
+import type {
+  ListSessionsResult,
+  ShutdownIfIdleResult
+} from '../../daemon/protocol/daemon-rpc-contract'
 import {
   disconnectDaemon,
   replaceDaemonProvider
@@ -45,13 +48,24 @@ async function daemon(...options: Parameters<typeof createRelayCensusDaemon>) {
 }
 
 afterEach(async () => {
-  vi.restoreAllMocks()
-  installProviderRelayRoute(null)
-  await discoverNewerProtocolHolds('/no-orca-relay-census-test-endpoint')
-  newerDaemonRelayClients()
-  await disconnectDaemon()
-  for (const cleanup of cleanups.splice(0)) {
-    await cleanup()
+  const teardown = [
+    () => vi.restoreAllMocks(),
+    () => installProviderRelayRoute(null),
+    () => discoverNewerProtocolHolds('/no-orca-relay-census-test-endpoint'),
+    () => newerDaemonRelayClients(),
+    disconnectDaemon,
+    ...cleanups.splice(0)
+  ]
+  const failures: unknown[] = []
+  for (const cleanup of teardown) {
+    try {
+      await cleanup()
+    } catch (error) {
+      failures.push(error)
+    }
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(failures, 'Kept-chat census teardown failed')
   }
 })
 
@@ -161,14 +175,13 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
         [current.adapter, current.launchNonce],
         [legacy.adapter, legacy.launchNonce]
       ])
-      const accepted = Promise.withResolvers<void>()
+      const currentState = Promise.withResolvers<string>()
       const waiting = Promise.withResolvers<void>()
       const finish = Promise.withResolvers<void>()
       const retire = current.adapter.requestIdleRetirement.bind(current.adapter)
       vi.spyOn(current.adapter, 'requestIdleRetirement').mockImplementation(async (...args) => {
         const result = await retire(...args)
-        expect(result.state).toBe('retiring')
-        accepted.resolve()
+        currentState.resolve(result.state)
         return result
       })
       const request = legacy.client.request.bind(legacy.client)
@@ -185,7 +198,15 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
       const authority = () => authorized
       const first = router.requestIdleRetirement(expected, authority)
       try {
-        await Promise.all([accepted.promise, waiting.promise])
+        await Promise.race([
+          Promise.all([
+            currentState.promise.then((state) => expect(state).toBe('retiring')),
+            waiting.promise
+          ]),
+          first.then(({ state }) => {
+            throw new Error(`Router retirement settled early with state "${state}"`)
+          })
+        ])
         await expect(router.requestIdleRetirement()).resolves.toEqual({ state: 'unverifiable' })
         await expect(router.requestIdleRetirement(expected, () => true)).resolves.toEqual({
           state: 'unverifiable'
@@ -228,7 +249,7 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
         expect(router.retirement.admissionClosed).toBe(settlement.state === 'retiring')
       } finally {
         finish.resolve()
-        await first
+        await first.catch(() => {})
       }
     }
   )
@@ -400,11 +421,16 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     const original = await fixture.start()
     replaceDaemonProvider(original.adapter)
     const realRequest = original.client.request.bind(original.client)
+    let originalRetirement: ShutdownIfIdleResult | undefined
     let replacement: Awaited<ReturnType<typeof fixture.start>> | undefined
     vi.spyOn(original.client, 'request').mockImplementation(
       async (type, payload, timeout, signal) => {
-        const result = await realRequest(type, payload, timeout, signal)
-        if (type === 'shutdownIfIdle') {
+        if (type !== 'shutdownIfIdle' || originalRetirement) {
+          return realRequest(type, payload, timeout, signal)
+        }
+        const result = await realRequest<ShutdownIfIdleResult>(type, payload, timeout, signal)
+        originalRetirement = result
+        if (result.retiring) {
           await rename(original.client.socketPath, `${original.client.socketPath}.old`)
           original.client.disconnect()
           replacement = await fixture.start()
@@ -414,6 +440,7 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
       }
     )
     await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
+    expect(originalRetirement).toMatchObject({ retiring: true })
     expect(replacement).toBeDefined()
     await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
     expect(original.client.getDaemonIdentity()?.launchNonce).toBe(replacement?.launchNonce)
