@@ -75,7 +75,7 @@ export function clearProviderPtyState(
   // Reused IDs must not inherit ConPTY startup-query state.
   clearNativeWindowsConptyPty(id)
   // Stop memory snapshots from resolving dead PIDs; SSH PTYs may never have registered.
-  unregisterPty(id)
+  unregisterPty(id, opts.exitProven)
   // SSH reattach/shutdown and spawn failure can bypass runtime exit cleanup; unbind their URL watcher too.
   advertisedUrlWatcher.unbindPty(id)
   clearMigrationUnsupportedPty(id)

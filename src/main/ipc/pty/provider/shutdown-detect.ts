@@ -1,5 +1,6 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { ptyIncarnationById } from './ownership-state'
+import { notePtyShutdownRequested } from '../../../memory/pty-registry'
 
 export async function shutdownProviderAndDetectExit(
   provider: IPtyProvider,
@@ -17,6 +18,7 @@ export async function shutdownProviderAndDetectExit(
     }
   })
   try {
+    notePtyShutdownRequested(id)
     await provider.shutdown(id, opts)
   } finally {
     unsubscribe()

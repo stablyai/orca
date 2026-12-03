@@ -1,7 +1,6 @@
 import { performance } from 'node:perf_hooks'
 import { enumerateHostProcesses, readExecutableNames } from '../../memory/host-process-index'
 import { getKnownLocalDaemonPid } from '../../memory/local-daemon-pid'
-import { claimPtyProcessTrees } from '../../memory/pty-process-trees'
 import {
   hasRegisteredPtyWithPid,
   listRegisteredPtys,
@@ -10,10 +9,12 @@ import {
 import { getSystemMemoryDetails, SYSTEM_MEMORY_KEY_PREFIX } from './system-memory-details'
 import {
   PTY_TREE_MEMORY_KEY_PREFIX,
+  collectPtyProcesses,
+  ptyTopProcessDetails,
   renamePtyTreeMemoryDetails,
   summarizePtyTreeMemory,
-  topByCommit,
-  type CrashReportDetails
+  type CrashReportDetails,
+  type PtyTopProcess
 } from './pty-tree-memory-summary'
 
 export { renamePtyTreeMemoryDetails }
@@ -42,6 +43,7 @@ const SWEEP_OVERALL_TIMEOUT_MS = 10_000
 type PtyTreeMemorySample = {
   details: CrashReportDetails
   sampledAtMs: number
+  top: PtyTopProcess[]
 }
 
 let sample: PtyTreeMemorySample | null = null
@@ -68,6 +70,20 @@ const admission: {
 let episode: PressureEpisode | null = null
 let generation = 0
 let activeSweep: Promise<PtyTreeMemorySample | null> | null = null
+
+function hasPtyProcessesToSample(): boolean {
+  return (
+    hasRegisteredPtyWithPid() ||
+    (sample?.top.some(
+      ({ pty, row }) =>
+        pty.lifecycle?.exitedAtMs !== undefined &&
+        row.pid !== pty.pid &&
+        row.startTicks !== undefined &&
+        !row.relativeStart
+    ) ??
+      false)
+  )
+}
 
 function hostDetail(details: CrashReportDetails, suffix: string): number | undefined {
   const value = details[`${SYSTEM_MEMORY_KEY_PREFIX}${suffix}`]
@@ -175,20 +191,23 @@ function startSharedSweep(
   ptys: readonly PtyRegistration[],
   daemonPid: number | null,
   nowMs: number,
+  platform: NodeJS.Platform,
   onSuccess?: () => void
 ): Promise<PtyTreeMemorySample | null> {
   const startedGeneration = generation
   // Skip CPU: it would reset the resource view's CPU baseline.
-  const pending = withSweepTimeout(collectPtyTreeMemory(ptys, daemonPid), SWEEP_OVERALL_TIMEOUT_MS)
-    .then((details) => {
+  const pending = withSweepTimeout(
+    collectPtyTreeMemory(ptys, daemonPid, nowMs, platform),
+    SWEEP_OVERALL_TIMEOUT_MS
+  )
+    .then((next) => {
       if (startedGeneration !== generation) {
         return null
       }
-      if (!details) {
+      if (!next) {
         admission.consecutiveFailures += 1
         return null
       }
-      const next: PtyTreeMemorySample = { details, sampledAtMs: nowMs }
       sample = next
       admission.consecutiveFailures = 0
       onSuccess?.()
@@ -218,7 +237,7 @@ export function notePreGoneHostMemorySample(
     headroomMB === null ||
     !current ||
     !sweepUseful(current, headroomMB) ||
-    !hasRegisteredPtyWithPid() ||
+    !hasPtyProcessesToSample() ||
     !admitSweep(monotonicMs)
   ) {
     return
@@ -226,27 +245,35 @@ export function notePreGoneHostMemorySample(
   // Capture what to attribute now: a PTY closing mid-sweep must not erase its evidence.
   const ptys = listRegisteredPtys().filter((pty) => pty.pid != null)
   const daemonPid = getKnownLocalDaemonPid()
-  void startSharedSweep(ptys, daemonPid, nowMs, () => {
+  void startSharedSweep(ptys, daemonPid, nowMs, platform, () => {
     current.sweptLowMB = headroomMB
   })
 }
 
 async function collectPtyTreeMemory(
   ptys: readonly PtyRegistration[],
-  daemonPid: number | null
-): Promise<CrashReportDetails | null> {
+  daemonPid: number | null,
+  sampledAtMs: number,
+  platform: NodeJS.Platform
+): Promise<PtyTreeMemorySample | null> {
+  const windows = platform === 'win32'
+  const previous = windows ? (sample?.top ?? []) : []
   const index = await enumerateHostProcesses({
     trackCpu: false,
     withNames: true,
-    withStartTimes: true
+    withStartTimes: true,
+    withCommandRoles: windows
   })
   if (index.byPid.size === 0) {
     return null
   }
-  const rows = claimPtyProcessTrees(index, ptys).flatMap((tree) => tree.rows)
-  const top = topByCommit(rows)
-  await readExecutableNames(top)
-  return summarizePtyTreeMemory(index, ptys, daemonPid, rows, top)
+  const { rows, top } = collectPtyProcesses(index, ptys, previous, sampledAtMs, windows)
+  await readExecutableNames(top.map(({ row }) => row))
+  return {
+    sampledAtMs,
+    top,
+    details: summarizePtyTreeMemory(index, ptys, daemonPid, rows, windows)
+  }
 }
 
 function formatIncidentSample(
@@ -258,7 +285,8 @@ function formatIncidentSample(
   }
   return {
     [`${PTY_TREE_MEMORY_KEY_PREFIX}SampleAgeMs`]: Math.max(0, nowMs - entry.sampledAtMs),
-    ...entry.details
+    ...entry.details,
+    ...ptyTopProcessDetails(entry.top)
   }
 }
 
@@ -281,8 +309,8 @@ export function capturePtyTreeMemoryAtIncident({
       formatIncidentSample(captured ?? (allowCachedFallback ? sample : null), nowMs)
     )
   }
-  if (!hasRegisteredPtyWithPid()) {
-    return Promise.resolve(null)
+  if (!hasPtyProcessesToSample()) {
+    return Promise.resolve(allowCachedFallback ? formatIncidentSample(sample, nowMs) : null)
   }
   const currentHost = hostDetails ?? getSystemMemoryDetails(platform)
   const headroom = hostMemoryHeadroom(currentHost, platform)
@@ -294,20 +322,11 @@ export function capturePtyTreeMemoryAtIncident({
     return Promise.resolve(allowCachedFallback ? formatIncidentSample(sample, nowMs) : null)
   }
   const ptys = listRegisteredPtys().filter((pty) => pty.pid != null)
-  if (ptys.length === 0) {
-    return Promise.resolve(null)
-  }
-  return startSharedSweep(ptys, getKnownLocalDaemonPid(), nowMs).then((captured) =>
+  return startSharedSweep(ptys, getKnownLocalDaemonPid(), nowMs, platform).then((captured) =>
     formatIncidentSample(captured ?? (allowCachedFallback ? sample : null), nowMs)
   )
 }
 
 export function preGonePtyTreeMemoryDetails(nowMs: number): CrashReportDetails {
-  if (!sample) {
-    return {}
-  }
-  return {
-    [`${PTY_TREE_MEMORY_KEY_PREFIX}SampleAgeMs`]: Math.max(0, nowMs - sample.sampledAtMs),
-    ...sample.details
-  }
+  return formatIncidentSample(sample, nowMs) ?? {}
 }

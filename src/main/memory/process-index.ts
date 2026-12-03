@@ -1,4 +1,5 @@
 import type { ProcessMemoryMetric } from '../../shared/diagnostics/process-stats-types'
+import type { ProcessCommandRole } from './process-command-role'
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
@@ -15,8 +16,10 @@ export type ProcRow = {
   privateMemory?: number
   /** Executable basename; never a path or command line. */
   name?: string
-  /** Creation time in 100 ns ticks (Windows CIM only); orders a parent before its children. */
+  /** Windows creation ticks or sample-relative start order from typeperf. */
   startTicks?: bigint
+  relativeStart?: true
+  commandRole?: ProcessCommandRole
 }
 
 export type ProcIndex = {

@@ -36,11 +36,13 @@ let retryCimAtMs = 0
 export async function enumerateWindowsProcessResources({
   trackCpu = true,
   withNames = false,
-  withStartTimes = false
+  withStartTimes = false,
+  withCommandRoles = false
 }: {
   trackCpu?: boolean
   withNames?: boolean
   withStartTimes?: boolean
+  withCommandRoles?: boolean
 } = {}): Promise<WindowsProcessResourceRow[]> {
   // Reuse one CIM sweep for resources and identity instead of spawning PowerShell twice per poll.
   if (processBackend === 'typeperf') {
@@ -50,7 +52,7 @@ export async function enumerateWindowsProcessResources({
     processBackend = 'cim'
   }
 
-  const sample = await enumerateWindowsWithCim(withNames)
+  const sample = await enumerateWindowsWithCim(withNames, withCommandRoles)
   if (sample) {
     return trackCpu ? applyWindowsCpuSample(sample) : sample.rows
   }
@@ -99,20 +101,27 @@ function applyWindowsCpuSample(sample: WindowsProcessSample): WindowsProcessReso
   return sample.rows
 }
 
-async function enumerateWindowsWithCim(withNames: boolean): Promise<WindowsProcessSample | null> {
+async function enumerateWindowsWithCim(
+  withNames: boolean,
+  withCommandRoles: boolean
+): Promise<WindowsProcessSample | null> {
   // PageFileUsage includes committed memory hidden by working-set trimming.
-  const nameProperty = withNames ? ',Name' : ''
-  const nameField = withNames ? ', $_.Name' : ''
+  const nameProperty = withNames || withCommandRoles ? ',Name' : ''
+  const nameField = withNames || withCommandRoles ? ', $_.Name' : ''
+  const commandProperty = withCommandRoles ? ',CommandLine' : ''
+  const commandField = withCommandRoles
+    ? String.raw`, $(if ($_.Name -eq 'node.exe' -and $_.CommandLine) { $_.CommandLine.Substring(0, [Math]::Min(512, $_.CommandLine.Length)) -replace '[\r\n\t]', ' ' })`
+    : ''
   // Only names can be non-ASCII; the name-less polling sweep skips the encoding switch.
-  const outputEncoding = withNames ? POWERSHELL_UTF8_OUTPUT_PREAMBLE : ''
+  const outputEncoding = nameProperty ? POWERSHELL_UTF8_OUTPUT_PREAMBLE : ''
   const args = [
     '-NoLogo',
     '-NoProfile',
     '-NonInteractive',
     '-Command',
     `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; ${outputEncoding}` +
-      `Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime,CreationDate,PageFileUsage${nameProperty} | ` +
-      `ForEach-Object { try { [string]::Join([char]9, @($_.ProcessId, $_.ParentProcessId, $_.WorkingSetSize, [string]$_.KernelModeTime, [string]$_.UserModeTime, $_.CreationDate.ToUniversalTime().Ticks, $_.PageFileUsage${nameField})) } catch {} }`
+      `Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime,CreationDate,PageFileUsage${nameProperty}${commandProperty} | ` +
+      `ForEach-Object { try { [string]::Join([char]9, @($_.ProcessId, $_.ParentProcessId, $_.WorkingSetSize, [string]$_.KernelModeTime, [string]$_.UserModeTime, $_.CreationDate.ToUniversalTime().Ticks, $_.PageFileUsage${nameField}${commandField})) } catch {} }`
   ]
   try {
     const stdout = await execFileText(windowsPowerShellPath(), args)

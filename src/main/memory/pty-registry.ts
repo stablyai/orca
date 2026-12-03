@@ -9,6 +9,7 @@ export type PtyRegistration = {
   pid: number | null
   /** From startup restore, before any pane mounted; only this machine's Resource Manager reads it. */
   restoredPaneKey?: string
+  lifecycle?: { shutdownRequestedAtMs?: number; exitedAtMs?: number }
 }
 
 const registry = new Map<string, PtyRegistration>()
@@ -19,11 +20,22 @@ export function registerPty(entry: PtyRegistration): void {
   // Re-registering keeps the entry's place: attribution of overlapping trees follows that order.
   const previous = registry.get(entry.ptyId)
   registeredWithPid += (entry.pid != null ? 1 : 0) - (previous?.pid != null ? 1 : 0)
-  registry.set(entry.ptyId, entry)
+  const lifecycle = previous?.pid === entry.pid ? previous?.lifecycle : undefined
+  registry.set(entry.ptyId, { ...entry, lifecycle: lifecycle ?? {} })
 }
 
-export function unregisterPty(ptyId: string): void {
+export function notePtyShutdownRequested(ptyId: string): void {
+  const lifecycle = registry.get(ptyId)?.lifecycle
+  if (lifecycle) {
+    lifecycle.shutdownRequestedAtMs ??= Date.now()
+  }
+}
+
+export function unregisterPty(ptyId: string, exitProven = false): void {
   const existing = registry.get(ptyId)
+  if (exitProven && existing?.lifecycle) {
+    existing.lifecycle.exitedAtMs = Date.now()
+  }
   if (existing && registry.delete(ptyId) && existing.pid != null) {
     registeredWithPid -= 1
   }
