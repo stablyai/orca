@@ -84,7 +84,9 @@ export function formatDriveRead(view: DriveReadView): string {
     ),
     ...partLine(view.part),
     ...(view.nextOffset !== undefined
-      ? [`More: orca drive read ${view.file.id} --offset ${view.nextOffset}`]
+      ? [
+          `More: orca drive read ${view.file.id} --offset ${view.nextOffset} --account ${view.account}`
+        ]
       : [])
   ].join('\n')
 }
@@ -141,7 +143,7 @@ export function formatDocsRead(view: DocsReadView): string {
     ),
     ...partLine(view.part),
     ...(view.nextOffset !== undefined
-      ? [`More: orca docs read ${view.id} --offset ${view.nextOffset}`]
+      ? [`More: orca docs read ${view.id} --offset ${view.nextOffset} --account ${view.account}`]
       : [])
   ].join('\n')
 }
@@ -177,7 +179,7 @@ export function formatSheetsRead(view: SheetsReadView): string {
     ),
     ...(view.nextRange
       ? [
-          `More rows: orca sheets read ${view.id}${tab ? ` --tab ${JSON.stringify(inlineUntrusted(tab, 100))}` : ''} --range ${view.nextRange}`
+          `More rows: orca sheets read ${view.id}${tab ? ` --tab ${JSON.stringify(inlineUntrusted(tab, 100))}` : ''} --range ${view.nextRange} --account ${view.account}`
         ]
       : [])
   ].join('\n')

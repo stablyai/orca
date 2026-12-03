@@ -119,7 +119,9 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
       ...(query ? [JSON.stringify(query)] : []),
       ...(inFolder ? [`--in ${JSON.stringify(inFolder)}`] : [])
     ]
-    printResult(result, json, (view) => formatDriveList(view, again.join(' ')))
+    printResult(result, json, (view) =>
+      formatDriveList(view, `${again.join(' ')} --account ${view.account}`)
+    )
   },
   'drive list': async ({ flags, client, json }) => {
     const folder = getRequiredStringFlag(flags, 'folder')
@@ -131,7 +133,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
       ...(limit !== undefined ? { limit } : {})
     })
     printResult(result, json, (view) =>
-      formatDriveList(view, `orca drive list ${JSON.stringify(folder)}`)
+      formatDriveList(view, `orca drive list ${JSON.stringify(folder)} --account ${view.account}`)
     )
   },
   'drive read': async ({ flags, client, json, cwd }) => {
