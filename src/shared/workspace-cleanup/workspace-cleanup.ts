@@ -269,12 +269,17 @@ export function isWorkspaceCleanupHeadLanded(
   )
 }
 
-/** A workspace a worker start created, whose worker was released, and whose work already landed. */
+/** A workspace a worker start created, whose worker was released, and whose work already landed. A
+ *  clean checkout on no branch counts once a remote holds its HEAD: a `--on` worker's coordinator branch
+ *  lives on the coordinating host, so the execution host has no other proof to read. */
 export function getWorkspaceCleanupOrchestrationWorkerReasons(
   releasedWorker: boolean,
-  merge: WorkspaceCleanupMergeEvidence | undefined
+  merge: WorkspaceCleanupMergeEvidence | undefined,
+  detachedHeadOnRemote = false
 ): WorkspaceCleanupReason[] {
-  return releasedWorker && isWorkspaceCleanupHeadLanded(merge) ? ['orchestration-worker'] : []
+  return releasedWorker && (isWorkspaceCleanupHeadLanded(merge) || detachedHeadOnRemote)
+    ? ['orchestration-worker']
+    : []
 }
 
 export function getWorkspaceCleanupMergeReasons(

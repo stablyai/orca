@@ -40,6 +40,8 @@ export type WorkspaceCleanupGitEvidence = {
   merge?: WorkspaceCleanupMergeEvidence
   atRiskLocalFiles: WorktreeAtRiskLocalFiles | null
   blockers: WorkspaceCleanupBlocker[]
+  /** A clean checkout on no branch whose HEAD a remote-tracking ref already holds: removing it loses no commit. */
+  detachedHeadOnRemote?: boolean
 }
 
 /** Unique changed paths; null when the status read was capped, since the total is then unknown. */
@@ -135,6 +137,7 @@ export async function readWorkspaceCleanupGitEvidence(
   )
   // Commits already in the base, a merged review or the coordinator's branch are not at risk, even after a squash rewrote them.
   const headLanded = isWorkspaceCleanupHeadLanded(merge)
+  let detachedHeadOnRemote = false
   if (!headLanded && upstreamAhead !== null && upstreamAhead > 0) {
     blockers.push('unpushed-commits')
   } else if (!headLanded && clean) {
@@ -144,6 +147,8 @@ export async function readWorkspaceCleanupGitEvidence(
       blockers.push('unknown-base')
     } else if (unpushedCommitCount > 0) {
       blockers.push('unpushed-commits')
+    } else {
+      detachedHeadOnRemote = isDetachedWorktree(worktree)
     }
   }
 
@@ -160,8 +165,14 @@ export async function readWorkspaceCleanupGitEvidence(
     dirtyFileCount: countWorkspaceCleanupDirtyFiles(status),
     ...(merge ? { merge } : {}),
     atRiskLocalFiles,
-    blockers: uniqueWorkspaceCleanupGitBlockers(blockers)
+    blockers: uniqueWorkspaceCleanupGitBlockers(blockers),
+    ...(detachedHeadOnRemote ? { detachedHeadOnRemote } : {})
   }
+}
+
+/** No branch holds HEAD here, so no branch, review or coordinator proof can ever speak for it. */
+function isDetachedWorktree(worktree: Pick<Worktree, 'branch'>): boolean {
+  return (worktree.branch ?? '').replace(/^refs\/heads\//, '').trim() === ''
 }
 
 async function readCleanupAtRiskLocalFiles(
