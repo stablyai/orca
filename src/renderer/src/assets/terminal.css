@@ -109,11 +109,9 @@
   padding: var(--pane-card-inset);
 }
 
-.terminal-pane-root.has-multiple-panes .pane {
-  background: var(--orca-pane-surface);
-}
-
 .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane {
+  /* One paint per pixel: a translucent surface must not stack over the root's. */
+  background: var(--orca-pane-surface);
   border: 1px solid var(--orca-pane-title-border);
   border-radius: var(--radius-md);
 }
