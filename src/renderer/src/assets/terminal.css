@@ -201,11 +201,10 @@
 }
 
 /* Under a header the rim's top edge meets the header, not the card's corners. */
-.terminal-pane-root:not([data-pane-zoomed])
-  :is(
-    .pane[data-has-title],
-    .pane[data-has-recent-images],
-    .has-multiple-panes .pane
+:is(
+    .terminal-pane-root:not([data-pane-zoomed])
+      :is(.pane[data-has-title], .pane[data-has-recent-images]),
+    .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane
   )[data-terminal-attention]
   .xterm-container::after {
   border-radius: 0 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px);
