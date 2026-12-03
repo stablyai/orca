@@ -33,6 +33,7 @@ export type OpenOwnedWindowRequest = {
 export type WindowOwnershipWindowPort = {
   isLive(windowKey: string): boolean
   isReady(windowKey: string): boolean
+  openMainWindow?(): Promise<boolean> | boolean
   openWindow(request: OpenOwnedWindowRequest): Promise<boolean> | boolean
   waitUntilReady(windowKey: string, timeoutMs: number): Promise<boolean>
   destroyWindow(windowKey: string): void

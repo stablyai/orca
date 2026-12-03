@@ -1,0 +1,420 @@
+// Main-process tests for O1 follow-ups: R1/R5 IPC validation, R6 selection, N1/N2, F6 census, F10 short-circuit.
+import { EventEmitter } from 'node:events'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BrowserWindow, IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron'
+
+const electron = vi.hoisted(() => {
+  const ipcHandlers = new Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>()
+  const ipcListeners = new Map<string, Set<(event: IpcMainEvent, ...args: unknown[]) => void>>()
+  const webContentsById = new Map<number, FakeWebContentsLike>()
+  const windowByWebContents = new WeakMap<FakeWebContentsLike, FakeWindowLike>()
+  return {
+    ipcHandlers,
+    ipcListeners,
+    webContentsById,
+    windowByWebContents,
+    showSaveDialog: vi.fn(async (_win?: unknown, _opts?: unknown) => ({
+      canceled: true,
+      filePath: undefined
+    }))
+  }
+})
+
+type FakeWebContentsLike = EventEmitter & {
+  id: number
+  isDestroyed: () => boolean
+  isLoadingMainFrame: () => boolean
+  send: (channel: string, ...args: unknown[]) => void
+  sent: [string, ...unknown[]][]
+  mainFrame: object
+  getURL: () => string
+}
+
+type FakeWindowLike = EventEmitter & {
+  id: number
+  webContents: FakeWebContentsLike
+  isDestroyed: () => boolean
+  isFocused: () => boolean
+  isMinimized: () => boolean
+  isVisible: () => boolean
+  show: () => void
+  focus: () => void
+  restore: () => void
+  destroy: () => void
+}
+
+vi.mock('electron', () => ({
+  app: {
+    focus: vi.fn(),
+    getPath: () => '/tmp'
+  },
+  BrowserWindow: {
+    getFocusedWindow: () => null,
+    fromWebContents: (wc: FakeWebContentsLike) => electron.windowByWebContents.get(wc) ?? null
+  },
+  webContents: {
+    fromId: (id: number) => electron.webContentsById.get(id)
+  },
+  dialog: {
+    showSaveDialog: electron.showSaveDialog
+  },
+  shell: {
+    openExternal: vi.fn(async () => {})
+  },
+  ipcMain: {
+    handle: (
+      channel: string,
+      listener: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
+    ) => {
+      electron.ipcHandlers.set(channel, listener)
+    },
+    removeHandler: (channel: string) => {
+      electron.ipcHandlers.delete(channel)
+    },
+    on: (channel: string, listener: (event: IpcMainEvent, ...args: unknown[]) => void) => {
+      let set = electron.ipcListeners.get(channel)
+      if (!set) {
+        set = new Set()
+        electron.ipcListeners.set(channel, set)
+      }
+      set.add(listener)
+    },
+    off: (channel: string, listener: (event: IpcMainEvent, ...args: unknown[]) => void) => {
+      electron.ipcListeners.get(channel)?.delete(listener)
+    },
+    removeListener: (
+      channel: string,
+      listener: (event: IpcMainEvent, ...args: unknown[]) => void
+    ) => {
+      electron.ipcListeners.get(channel)?.delete(listener)
+    },
+    removeAllListeners: (channel: string) => {
+      electron.ipcListeners.delete(channel)
+    }
+  }
+}))
+
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import {
+  installPluginDesktopFrameServices,
+  getPluginDesktopFrameServices
+} from '../../plugins/panels/desktop-actions/plugin-frame-desktop-services'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
+import { hasLiveFullWindowOrFallback } from '../../host/full-window-broadcast-port'
+import {
+  registerAppWindow,
+  resetAppWindowRegistryForTests,
+  type AppWindowKind
+} from '../app-window-registry'
+import { ownerOf } from '../app-window-routing'
+import { createRuntimeNotifierTargets } from '../runtime-notifier/runtime-notifier-targets'
+import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
+import { selectWorkspace, setSelectWorkspaceMainWindowOpener } from './workspace-selection'
+
+let nextId = 1
+
+function makeWindow(kind?: AppWindowKind, windowKey?: string): FakeWindowLike {
+  const id = nextId++
+  let destroyed = false
+  const sent: [string, ...unknown[]][] = []
+  const wc: FakeWebContentsLike = Object.assign(new EventEmitter(), {
+    id: id * 100,
+    isDestroyed: () => destroyed,
+    isLoadingMainFrame: () => false,
+    send: (channel: string, ...args: unknown[]) => {
+      sent.push([channel, ...args])
+    },
+    sent,
+    mainFrame: {},
+    getURL: () => 'file:///index.html'
+  })
+  const win: FakeWindowLike = Object.assign(new EventEmitter(), {
+    id,
+    webContents: wc,
+    isDestroyed: () => destroyed,
+    isFocused: () => false,
+    isMinimized: () => false,
+    isVisible: () => true,
+    show: vi.fn(),
+    focus: vi.fn(),
+    restore: vi.fn(),
+    destroy: () => {
+      if (destroyed) {
+        return
+      }
+      destroyed = true
+      wc.emit('destroyed')
+      win.emit('closed')
+    }
+  })
+  electron.webContentsById.set(wc.id, wc)
+  electron.windowByWebContents.set(wc, win)
+  if (kind) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeWindowLike implements the registry surface.
+    registerAppWindow(win as unknown as BrowserWindow, { kind, restore: 'none', windowKey })
+  }
+  return win
+}
+
+function asBrowserWindow(win: FakeWindowLike): BrowserWindow {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeWindowLike implements the tested BrowserWindow surface.
+  return win as unknown as BrowserWindow
+}
+
+function invokeEvent(win: FakeWindowLike): IpcMainInvokeEvent {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers read only event.sender.
+  return { sender: win.webContents as unknown as WebContents } as IpcMainInvokeEvent
+}
+
+function emitReleased(win: FakeWindowLike, payload: unknown): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ipcMain listeners read only event.sender.
+  const event = { sender: win.webContents } as unknown as IpcMainEvent
+  for (const listener of electron.ipcListeners.get('ownership:released') ?? []) {
+    listener(event, payload)
+  }
+}
+
+function asRuntime(partial: unknown): OrcaRuntimeService {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each test supplies the runtime methods exercised by the unit under test.
+  return partial as OrcaRuntimeService
+}
+
+function asPluginRuntimeParam<T>(value: unknown): T {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements the subset of fields read by the unit under test.
+  return value as T
+}
+
+describe('O1 desktop follow-ups: R1/R5 IPC, R6 selection, N1/N2, F6, F10', () => {
+  beforeEach(() => {
+    resetAppWindowRegistryForTests()
+    setWindowOwnershipReader(null)
+    setSelectWorkspaceMainWindowOpener(null)
+    electron.ipcHandlers.clear()
+    electron.ipcListeners.clear()
+    electron.webContentsById.clear()
+    electron.showSaveDialog.mockClear()
+  })
+
+  afterEach(() => {
+    setSelectWorkspaceMainWindowOpener(null)
+    setWindowOwnershipReader(null)
+    resetAppWindowRegistryForTests()
+  })
+
+  it('N1. app-window-routing.ownerOf throws instead of silently returning main when unwired', () => {
+    const ws = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/a')
+    expect(() => ownerOf(ws)).toThrow('WindowOwnershipReader is not wired')
+  })
+
+  it('R6. selectWorkspace delivers ui:activateWorktree for folder workspaces and floating terminal, and returns false when unrecognized', async () => {
+    const main = makeWindow('main')
+    setWindowOwnershipReader({
+      ownerOf: () => MAIN_WINDOW_KEY,
+      claimsSnapshot: () => ({ claims: [], ownerByWorkspace: {} }),
+      hasNonMainOwners: () => false
+    })
+
+    const folderKey = folderWorkspaceKey('folder-1')
+    const folderId = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, folderKey)
+    expect(await selectWorkspace(folderId, { focus: false })).toBe(true)
+    expect(main.webContents.sent.at(-1)).toEqual([
+      'ui:activateWorktree',
+      { worktreeId: folderKey, executionHostId: LOCAL_EXECUTION_HOST_ID }
+    ])
+
+    const floatingId = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, FLOATING_TERMINAL_WORKTREE_ID)
+    expect(await selectWorkspace(floatingId, { focus: false })).toBe(true)
+    expect(main.webContents.sent.at(-1)).toEqual([
+      'ui:activateWorktree',
+      { worktreeId: FLOATING_TERMINAL_WORKTREE_ID, executionHostId: LOCAL_EXECUTION_HOST_ID }
+    ])
+
+    const sentBefore = main.webContents.sent.length
+    const unknownId = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'bare-unrecognized-key')
+    expect(await selectWorkspace(unknownId, { focus: false })).toBe(false)
+    expect(main.webContents.sent.length).toBe(sentBefore)
+  })
+
+  it('N2. ownership:select respects the canOpen gate registered by main-window-actions', async () => {
+    const secondary = makeWindow('workspace', 'win-2')
+    let allowOpen = false
+    const openedMain = makeWindow()
+    const open = vi.fn(() => {
+      registerAppWindow(asBrowserWindow(openedMain), { kind: 'main', restore: 'none' })
+      return asBrowserWindow(openedMain)
+    })
+    setSelectWorkspaceMainWindowOpener({
+      canOpen: () => allowOpen,
+      open
+    })
+    setWindowOwnershipReader({
+      ownerOf: () => MAIN_WINDOW_KEY,
+      claimsSnapshot: () => ({ claims: [], ownerByWorkspace: {} }),
+      hasNonMainOwners: () => false
+    })
+
+    const fakeRuntime = asRuntime({
+      windowOwnership: {
+        claimsSnapshot: () => ({ claims: [], ownerByWorkspace: {} })
+      }
+    })
+    const ipc = installDesktopWindowOwnershipIpc({ runtime: fakeRuntime })
+    try {
+      const handler = electron.ipcHandlers.get('ownership:select')!
+      // While canOpen() is false (e.g. quitting for update), ownership:select must refuse.
+      const blocked = await handler(invokeEvent(secondary), {
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        workspaceKey: 'repo::/ws1'
+      })
+      expect(blocked).toEqual({ ok: false })
+      expect(open).not.toHaveBeenCalled()
+
+      // Once canOpen() is true, ownership:select opens main and sends ui:activateWorktree.
+      allowOpen = true
+      const allowed = await handler(invokeEvent(secondary), {
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        workspaceKey: 'repo::/ws1'
+      })
+      expect(allowed).toEqual({ ok: true })
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(openedMain.webContents.sent.at(-1)).toEqual([
+        'ui:activateWorktree',
+        { repoId: 'repo', worktreeId: 'repo::/ws1', executionHostId: LOCAL_EXECUTION_HOST_ID }
+      ])
+    } finally {
+      ipc.dispose()
+    }
+  })
+
+  it('R1 + R5. release IPC delivers post-reply follow-up held input scoped strictly to requested workspaces', async () => {
+    const source = makeWindow('main')
+    const ws1 = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/ws1')
+    const lateCalls: { ptyId: string; text: string; allowed: Set<WorkspaceIdentity> }[] = []
+    const fakeRuntime = asRuntime({
+      windowOwnership: {
+        claimsSnapshot: () => ({ claims: [], ownerByWorkspace: {} })
+      }
+    })
+    const ipc = installDesktopWindowOwnershipIpc({
+      runtime: fakeRuntime,
+      onLateHeldInput: (ptyId, text, allowedWorkspaces) => {
+        lateCalls.push({ ptyId, text, allowed: new Set(allowedWorkspaces) })
+      }
+    })
+    try {
+      const releasePromise = ipc.requestWindowRelease(
+        MAIN_WINDOW_KEY,
+        { transferId: 'tx-1', workspaces: [ws1] },
+        5_000
+      )
+      emitReleased(source, { transferId: 'tx-1', heldInput: { 'pty-1': 'first' } })
+      expect(await releasePromise).toEqual({
+        transferId: 'tx-1',
+        heldInput: { 'pty-1': 'first' }
+      })
+
+      // Keys typed between ownership:released and pty:detached arrive in a follow-up message.
+      emitReleased(source, { transferId: 'tx-1', heldInput: { 'pty-1': 'after-reply' } })
+      expect(lateCalls).toEqual([{ ptyId: 'pty-1', text: 'after-reply', allowed: new Set([ws1]) }])
+    } finally {
+      ipc.dispose()
+    }
+  })
+
+  it('F10. single-window fast path skips tab/PTY/browserPage partition scans when no non-main owners exist', () => {
+    const main = makeWindow('main')
+    const secondary = makeWindow('workspace', 'win-2')
+    const ws2 = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/ws2')
+    let hasNonMain = false
+
+    const findWorkspaceForTab = vi.fn(() => ws2)
+    const findWorkspaceForPty = vi.fn(() => ws2)
+    const findWorkspaceForBrowserPage = vi.fn(() => ws2)
+    const fakeRuntime = asRuntime({
+      windowOwnership: {
+        ownerOf: (ws: WorkspaceIdentity) => (hasNonMain && ws === ws2 ? 'win-2' : MAIN_WINDOW_KEY),
+        hasNonMainOwners: () => hasNonMain
+      },
+      resolveWorkspaceIdentity: (id: string) => workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, id),
+      findWorkspaceForTab,
+      findWorkspaceForPty,
+      findWorkspaceForBrowserPage,
+      listPtyIdsForWorktree: () => [],
+      windowIdReportingWorkspace: () => null
+    })
+
+    const sent: { winId: number; channel: string }[] = []
+    const targets = createRuntimeNotifierTargets(fakeRuntime, {
+      trackedWindows: asPluginRuntimeParam({
+        sendToDeliveryWindow: (win: BrowserWindow, channel: string) => {
+          sent.push({ winId: win.id, channel })
+          return true
+        },
+        windowById: () => null,
+        fallbackFullWindow: () => null
+      }),
+      detachClientEvents: () => {}
+    })
+
+    // With one window (no non-main owners), none of the partition lookup scans run.
+    targets.sendToTabOwner('tab-2', 'ui:renameTerminal', {})
+    targets.sendToPtyOwner('pty-2', 'runtime:terminalDriverChanged', {})
+    targets.sendToBrowserPageOwner('page-2', 'runtime:browserDriverChanged', {})
+    expect(targets.resolveWindowForTab('tab-2')).toBe(asBrowserWindow(main))
+    expect(findWorkspaceForTab).not.toHaveBeenCalled()
+    expect(findWorkspaceForPty).not.toHaveBeenCalled()
+    expect(findWorkspaceForBrowserPage).not.toHaveBeenCalled()
+    expect(sent.every((s) => s.winId === main.id)).toBe(true)
+
+    // Once a non-main owner exists, lookups run and route to the secondary window.
+    hasNonMain = true
+    sent.length = 0
+    targets.sendToTabOwner('tab-2', 'ui:renameTerminal', {})
+    targets.sendToPtyOwner('pty-2', 'runtime:terminalDriverChanged', {})
+    expect(findWorkspaceForTab).toHaveBeenCalledTimes(1)
+    expect(findWorkspaceForPty).toHaveBeenCalledTimes(1)
+    expect(sent.every((s) => s.winId === secondary.id)).toBe(true)
+  })
+
+  it('F6. live full-window predicate and plugin frame services remain active for secondary full windows after main closes', async () => {
+    const main = makeWindow('main')
+    const secondary = makeWindow('workspace', 'win-2')
+    installPluginDesktopFrameServices(asBrowserWindow(main), {
+      getSettings: () => asPluginRuntimeParam({}),
+      updateSettings: () => asPluginRuntimeParam({})
+    })
+
+    // Close main while secondary stays open: watchers and plugin frame services must still see a live window.
+    main.destroy()
+    expect(hasLiveFullWindowOrFallback(main)).toBe(true)
+
+    const services = getPluginDesktopFrameServices()!
+    // saveFile calls callingWindow(scope) with the secondary full window's webContentsId; must not throw 'unavailable'.
+    const saved = await services.saveFile(
+      'plugin-a',
+      { suggestedName: 'note.txt', data: new Uint8Array([1]) },
+      asPluginRuntimeParam({
+        callerWebContentsId: secondary.webContents.id,
+        pluginName: 'Plugin A',
+        signal: new AbortController().signal,
+        assertActive: () => {},
+        log: () => {}
+      })
+    )
+    expect(saved).toBe(false)
+    expect(electron.showSaveDialog).toHaveBeenCalledTimes(1)
+    expect(electron.showSaveDialog.mock.calls[0]?.[0]).toBe(secondary)
+
+    // Once the secondary full window also closes, hasLiveFullWindowOrFallback returns false.
+    secondary.destroy()
+    expect(hasLiveFullWindowOrFallback(main)).toBe(false)
+  })
+})

@@ -236,8 +236,7 @@ export async function initializeMainProcessRuntimeLaunch(
     installDesktopWindowOwnershipAdapter({
       runtime,
       nativeSettings: state.nativeSettings,
-      isQuitting: () => state.isQuitting,
-      openMainWindow: () => options.openMainWindow()
+      isQuitting: () => state.isQuitting
     })
     // Subscribe synchronously and start the async read off the primary window's critical path.
     const windowListReady = appWindowList.initialize(state.activeOrcaProfile.profileDirectory)

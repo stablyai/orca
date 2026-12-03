@@ -3,7 +3,11 @@ import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { translate } from '@/i18n/i18n'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  currentWindowKey,
+  getWindowOwnershipSnapshot,
+  subscribeWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { useAppStore } from '@/store/index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -86,6 +90,32 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
     return
   }
 
+  // Tie Reopen strictly to the latest closed window so an older toast can never reopen a different one (F3).
+  let activeMovedBackToast: { readonly id: string; readonly fromWindowKey: string } | null = null
+  let knownClaimedWindowKeys = new Set(
+    getWindowOwnershipSnapshot().claims.map((entry) => entry.windowKey)
+  )
+
+  const dismissActiveMovedBackToast = (): void => {
+    if (!activeMovedBackToast) {
+      return
+    }
+    const id = activeMovedBackToast.id
+    activeMovedBackToast = null
+    toast.dismiss(id)
+  }
+
+  unsubs.push(
+    subscribeWindowOwnershipSnapshot(() => {
+      const nextKeys = new Set(getWindowOwnershipSnapshot().claims.map((entry) => entry.windowKey))
+      const openedNewWindow = [...nextKeys].some((key) => !knownClaimedWindowKeys.has(key))
+      knownClaimedWindowKeys = nextKeys
+      if (openedNewWindow) {
+        dismissActiveMovedBackToast()
+      }
+    })
+  )
+
   unsubs.push(
     ownership.onMoved((notice) => {
       const thisKey = currentWindowKey()
@@ -98,16 +128,35 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
       }
       const name = resolveMovedItemLabel(notice)
       const returnedWorkspace = resolveFirstReturnedWorkspace(notice)
+      const toastId = `window-moved-back:${notice.fromWindowKey}`
+      if (activeMovedBackToast && activeMovedBackToast.id !== toastId) {
+        toast.dismiss(activeMovedBackToast.id)
+      }
+      activeMovedBackToast = { id: toastId, fromWindowKey: notice.fromWindowKey }
       toast(translate('window.ownership.movedBackTitle', '{{name}} moved back', { name }), {
-        id: `window-moved-back:${notice.fromWindowKey}`,
+        id: toastId,
         description: translate(
           'window.ownership.movedBackDescription',
           'Its agents and terminals kept running.'
         ),
         classNames: TRAILING_ACTIONS_CLASS_NAMES,
+        onDismiss: () => {
+          if (activeMovedBackToast?.id === toastId) {
+            activeMovedBackToast = null
+          }
+        },
+        onAutoClose: () => {
+          if (activeMovedBackToast?.id === toastId) {
+            activeMovedBackToast = null
+          }
+        },
         action: {
           label: translate('window.ownership.reopenAction', 'Reopen'),
           onClick: () => {
+            if (activeMovedBackToast?.fromWindowKey !== notice.fromWindowKey) {
+              return
+            }
+            activeMovedBackToast = null
             void ownership.reopenLastClosed().catch((error: unknown) => {
               console.warn('[ownership] Reopen closed window failed:', error)
             })

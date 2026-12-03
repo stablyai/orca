@@ -63,7 +63,11 @@ function pruneClosedPaneCoordinators(): void {
   }
   lastPrunedLivenessSnapshot = livenessSnapshot
   for (const [paneKey, entry] of coordinatorsByPaneKey) {
-    if (!entry.ownerWindowClosed && !paneIsPlaced(paneKey)) {
+    if (entry.ownerWindowClosed) {
+      if (!state.agentStatusByPaneKey.has(paneKey)) {
+        disposeCoordinatorForPaneKey(paneKey)
+      }
+    } else if (!paneIsPlaced(paneKey)) {
       finishDrops.recordPrunedPendingFinish(entry.worktreeId, paneKey, entry.coordinator)
       disposeCoordinatorForPaneKey(paneKey)
     }
@@ -192,7 +196,9 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
     readCurrentAgentStatus: () => useAppStore.getState().agentStatusByPaneKey.get(paneKey),
     subscribeCurrentAgentStatus: (onChange) => subscribePaneAgentStatus(paneKey, onChange),
     isLive: () =>
-      coordinatorsByPaneKey.get(paneKey)?.ownerWindowClosed === true || paneIsPlaced(paneKey)
+      coordinatorsByPaneKey.get(paneKey)?.ownerWindowClosed === true
+        ? useAppStore.getState().agentStatusByPaneKey.has(paneKey)
+        : paneIsPlaced(paneKey)
   })
 }
 

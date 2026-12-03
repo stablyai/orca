@@ -2,8 +2,10 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { ClientWorkspaceView } from '../../../../shared/rpc-contract/client-ui/client-workspace-view-params'
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
-import { ownerOfWorkspace } from '../../window-ownership/window-ownership-reader'
+import {
+  MAIN_WINDOW_KEY,
+  type WorkspaceIdentity
+} from '../../../../shared/window-ownership/window-claims'
 import { workspaceIdentityFor } from '../../window-ownership/workspace-identity-resolution'
 
 type ClientView = {
@@ -25,7 +27,8 @@ export class WorkspaceViewers {
     private readonly resolveIdentity: (
       worktreeId: string,
       hostId?: ExecutionHostId | null
-    ) => WorkspaceIdentity = (worktreeId, hostId) => workspaceIdentityFor(worktreeId, hostId)
+    ) => WorkspaceIdentity = (worktreeId, hostId) => workspaceIdentityFor(worktreeId, hostId),
+    private readonly ownerOf: (ws: WorkspaceIdentity) => string = () => MAIN_WINDOW_KEY
   ) {}
 
   /** Replaces the client's view; true the first time, so the caller ties it to the connection. */
@@ -84,7 +87,7 @@ export class WorkspaceViewers {
         continue
       }
       if (view.ownerWindowKey !== undefined) {
-        resolvedOwnerKey ??= ownerOfWorkspace(this.resolveIdentity(worktreeId, hostId))
+        resolvedOwnerKey ??= this.ownerOf(this.resolveIdentity(worktreeId, hostId))
         if (view.ownerWindowKey !== resolvedOwnerKey) {
           continue
         }

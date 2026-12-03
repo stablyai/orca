@@ -7,7 +7,6 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/s
 import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { ActivateWorktreeContext } from '../../runtime/client/events/runtime-notifier-contract'
-import { ownerOf } from '../app-window-routing'
 import {
   getRuntimeTrackedWindowSet,
   type RuntimeTrackedWindowSet
@@ -40,7 +39,6 @@ export function ensureProcessRuntimeNotifier(
   }
   const state: ProcessRuntimeNotifierState = {
     trackedWindows,
-    unregisteredMainFallback: null,
     detachClientEvents: () => {}
   }
   notifierStateByRuntime.set(runtime, state)
@@ -90,7 +88,7 @@ export function ensureProcessRuntimeNotifier(
       context?: ActivateWorktreeContext
     ) => {
       const ws = runtime.resolveWorkspaceIdentity(worktreeId, context?.hostId)
-      const ownerKey = ownerOf(ws)
+      const ownerKey = runtime.windowOwnership.ownerOf(ws)
       if (context?.fromCreate) {
         const originWindowKey = context.creatorWindowKey ?? MAIN_WINDOW_KEY
         if (originWindowKey !== ownerKey) {
@@ -300,7 +298,6 @@ export function clearProcessRuntimeNotifier(runtime: OrcaRuntimeService): void {
     return
   }
   existing.detachClientEvents()
-  existing.unregisteredMainFallback = null
   notifierStateByRuntime.delete(runtime)
   runtime.setNotifier(null)
 }

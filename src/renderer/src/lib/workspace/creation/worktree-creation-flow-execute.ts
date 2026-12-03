@@ -36,6 +36,7 @@ import {
   showWorktreeCreationError
 } from '@/lib/workspace/creation/worktree-creation-surface'
 import { prepareCreatedWorktreeActivation } from '@/lib/workspace/creation/worktree-creation-initial-tabs'
+import { isCreatedWorkspaceOwnedElsewhere } from '@/lib/workspace/ownership/window-ownership-client'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 
 export async function executeWorktreeCreation(
@@ -158,13 +159,11 @@ export async function executeWorktreeCreation(
   const windowStartup = windowStartupAfterCreate(creationId, preparedRequest, result)
   const startupOpt = windowStartup.startup
 
-  // Hand off only if still viewing creation/new workspace; preserve later navigation and toast instead (#9944).
-  const shouldActivateOnCompletion = isCreatedWorkspaceInView(
-    useAppStore.getState(),
-    creationId,
-    worktree.id,
-    originView
-  )
+  const ownedElsewhere = isCreatedWorkspaceOwnedElsewhere(result.ownerWindowKey)
+  // Hand off only if this window owns the workspace and is still viewing creation/new workspace (#9944, §5.5).
+  const shouldActivateOnCompletion =
+    !ownedElsewhere &&
+    isCreatedWorkspaceInView(useAppStore.getState(), creationId, worktree.id, originView)
   const setupIsOnlySurface = preparedRequest.setupOnly === true && result.setup !== undefined
   const defaultTabs = setupIsOnlySurface ? undefined : result.defaultTabs
 
@@ -187,8 +186,7 @@ export async function executeWorktreeCreation(
     } catch (error) {
       console.error('worktree create: activate-and-reveal failed', worktree.id, error)
       // Activation can publish then throw; only freshly seeded/stamped startup tabs prove primary ownership, never default order.
-      const stateAfterActivationFailure = useAppStore.getState()
-      const existingTabs = stateAfterActivationFailure.tabsByWorktree[worktree.id] ?? []
+      const existingTabs = useAppStore.getState().tabsByWorktree[worktree.id] ?? []
       const launchAgent = startupOpt?.launchAgent ?? preparedRequest.agent
       const verifiedLaunchTabId =
         result.startupTerminal?.tabId ??
@@ -225,7 +223,7 @@ export async function executeWorktreeCreation(
         }
       }
     }
-  } else {
+  } else if (!ownedElsewhere) {
     // Why: backgrounded creates still need explicit setup/issue terminals, but must not activate them.
     const hasExplicitTerminalWork = Boolean(
       startupOpt || result.setup || preparedRequest.issueCommand || defaultTabs
@@ -273,7 +271,7 @@ export async function executeWorktreeCreation(
 
   let structuredLaunchAccepted = structuredLaunch
   const { agentLaunchRoute } = preparedRequest
-  if (agentLaunchRoute === 'structured-native-chat' && preparedRequest.agent) {
+  if (!ownedElsewhere && agentLaunchRoute === 'structured-native-chat' && preparedRequest.agent) {
     let structuredSession: WorktreeCreationStructuredSessionResult | null = null
     try {
       structuredSession = await launchStructuredWorktreeSession({
@@ -299,7 +297,11 @@ export async function executeWorktreeCreation(
     }
   }
 
-  if (!shouldActivateOnCompletion && useAppStore.getState().pendingWorktreeCreations[creationId]) {
+  if (
+    !ownedElsewhere &&
+    !shouldActivateOnCompletion &&
+    useAppStore.getState().pendingWorktreeCreations[creationId]
+  ) {
     showWorktreeCreationReadyToast(worktree, creationHostId)
   }
 

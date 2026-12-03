@@ -28,6 +28,9 @@ let installed = false
 let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentState'] | null = null
 // Pin one fallback window while main is closed so working and done land in the same completion coordinator.
 let closedMainEffectDelegateWebContentsId: number | null = null
+// Keep active main-owned working baselines so a newly pinned delegate announces turns that started before main closed (F4).
+const activeMainWorkingByPaneKey = new Map<string, Record<string, unknown>>()
+const seededDelegatePanes = new Set<string>()
 
 export function resolveClosedMainEffectDelegate(
   liveFullWindows: readonly AppWindowEntry[],
@@ -44,6 +47,7 @@ export function resolveClosedMainEffectDelegate(
       return pinned
     }
     closedMainEffectDelegateWebContentsId = null
+    seededDelegatePanes.clear()
   }
   const chosen =
     (preferredFallback &&
@@ -55,12 +59,23 @@ export function resolveClosedMainEffectDelegate(
       (entry) => !entry.window.isDestroyed() && !entry.window.webContents.isDestroyed()
     ) ??
     null
-  closedMainEffectDelegateWebContentsId = chosen?.webContentsId ?? null
+  const nextId = chosen?.webContentsId ?? null
+  if (nextId !== closedMainEffectDelegateWebContentsId) {
+    seededDelegatePanes.clear()
+  }
+  closedMainEffectDelegateWebContentsId = nextId
   return chosen
 }
 
 export function resetClosedMainEffectDelegateForTests(): void {
   closedMainEffectDelegateWebContentsId = null
+  activeMainWorkingByPaneKey.clear()
+  seededDelegatePanes.clear()
+}
+
+export function clearClosedMainWorkingBaselineForPane(paneKey: string): void {
+  activeMainWorkingByPaneKey.delete(paneKey)
+  seededDelegatePanes.delete(paneKey)
 }
 
 function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | null | undefined) {
@@ -78,9 +93,37 @@ export function sendAgentStatusToFullWindows(
 ): void {
   const ws = worktreeId ? resolveAgentStatusWorkspace(worktreeId, connectionId) : null
   const ownerKey = ws ? ownerOf(ws) : MAIN_WINDOW_KEY
+  const paneKey = typeof statusEvent.paneKey === 'string' ? statusEvent.paneKey : null
+  const isRealStateChange =
+    statusEvent.programStatusOnly !== true && statusEvent.identityOnly !== true
+  let baselineWorkingToSeed: Record<string, unknown> | null = null
+  if (paneKey) {
+    if (ownerKey !== MAIN_WINDOW_KEY) {
+      activeMainWorkingByPaneKey.delete(paneKey)
+      seededDelegatePanes.delete(paneKey)
+    } else if (isRealStateChange) {
+      const isPlainWorking =
+        statusEvent.state === 'working' && statusEvent.turnCompletedAt === undefined
+      if (isPlainWorking) {
+        activeMainWorkingByPaneKey.set(paneKey, statusEvent)
+      } else {
+        baselineWorkingToSeed = activeMainWorkingByPaneKey.get(paneKey) ?? null
+        if (
+          statusEvent.state === 'done' ||
+          statusEvent.state === 'idle' ||
+          statusEvent.state === 'stopped'
+        ) {
+          activeMainWorkingByPaneKey.delete(paneKey)
+        }
+      }
+    }
+  }
   const liveFullWindows = fullAppWindows()
   if (appWindowByKey(MAIN_WINDOW_KEY)) {
-    closedMainEffectDelegateWebContentsId = null
+    if (closedMainEffectDelegateWebContentsId !== null) {
+      closedMainEffectDelegateWebContentsId = null
+      seededDelegatePanes.clear()
+    }
   }
   let effectTarget = appWindowByKey(ownerKey)
   let ownerWindowClosed = false
@@ -88,6 +131,25 @@ export function sendAgentStatusToFullWindows(
   if (!effectTarget && ownerKey === MAIN_WINDOW_KEY) {
     effectTarget = resolveClosedMainEffectDelegate(liveFullWindows, focusedFullWindow())
     ownerWindowClosed = effectTarget !== null
+  }
+  if (ownerWindowClosed && effectTarget && paneKey) {
+    if (
+      statusEvent.state === 'working' &&
+      statusEvent.turnCompletedAt === undefined &&
+      isRealStateChange
+    ) {
+      seededDelegatePanes.add(paneKey)
+    } else if (baselineWorkingToSeed && !seededDelegatePanes.has(paneKey)) {
+      seededDelegatePanes.add(paneKey)
+      try {
+        effectTarget.window.webContents.send('agentStatus:set', {
+          ...baselineWorkingToSeed,
+          ownerWindowClosed: true
+        })
+      } catch {
+        // Ignore disposed renderers during teardown.
+      }
+    }
   }
   let observeOnlyEvent: Record<string, unknown> | null = null
   let closedOwnerEvent: Record<string, unknown> | null = null
@@ -235,6 +297,9 @@ export function installMainWindowAgentStatusListeners(
     }
   })
   agentHookServer.setPaneStatusClearListener((clear) => {
+    if ('paneKey' in clear && typeof clear.paneKey === 'string') {
+      clearClosedMainWorkingBaselineForPane(clear.paneKey)
+    }
     sendToAllFullWindows('agentStatus:clear', clear)
     appWindowOfKind('dashboard')?.webContents.send('agentStatus:clear', clear)
   })

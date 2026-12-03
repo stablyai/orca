@@ -59,7 +59,9 @@ export const WINDOW_OWNERSHIP_METHODS = [
     params: WindowFocusParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
-      return { focused: ctx.runtime.windowOwnership.focusWindow(params.windowKey) }
+      return {
+        focused: await ctx.runtime.windowOwnership.focusWindowOrReopenMain(params.windowKey)
+      }
     }
   })
 ] as const

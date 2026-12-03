@@ -11,12 +11,16 @@ import {
   type WorkspaceIdentity
 } from '../../../../../shared/window-ownership/window-claims'
 import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity,
   parseWorktreeHostIdentity
 } from '../../../../../shared/worktree/host-qualified-identity'
+
+const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 const EMPTY_SNAPSHOT: WindowOwnershipSnapshot = {
   claims: [],
@@ -81,6 +85,35 @@ export function isWorkspaceWindow(): boolean {
   return currentWindowKind() === 'workspace'
 }
 
+/** True when main assigned a newly created workspace to a different window than this creator (§5.5, F8). */
+export function isCreatedWorkspaceOwnedElsewhere(ownerWindowKey?: string | null): boolean {
+  return (
+    typeof ownerWindowKey === 'string' &&
+    ownerWindowKey.length > 0 &&
+    ownerWindowKey !== currentWindowKey()
+  )
+}
+
+export async function releaseWindowItem(windowKey: string, item?: WindowClaim): Promise<boolean> {
+  if (typeof window === 'undefined' || !window.api?.runtime?.call) {
+    return false
+  }
+  const result = await callRuntimeRpc<{ ok: boolean }>(LOCAL_TARGET, 'window.release', {
+    windowKey,
+    ...(item ? { item } : {})
+  })
+  return result.ok === true
+}
+
+export async function focusWindowByKey(windowKey: string): Promise<boolean> {
+  if (typeof window === 'undefined' || !window.api?.runtime?.call) {
+    return false
+  }
+  const result = await callRuntimeRpc<{ focused: boolean }>(LOCAL_TARGET, 'window.focus', {
+    windowKey
+  })
+  return result.focused === true
+}
 export function getWindowOwnershipSnapshot(): WindowOwnershipSnapshot {
   return currentSnapshot
 }

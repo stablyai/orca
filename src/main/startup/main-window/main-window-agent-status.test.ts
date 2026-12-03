@@ -16,7 +16,9 @@ import {
   type AppWindowKind
 } from '../../window/app-window-registry'
 import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import {
+  clearClosedMainWorkingBaselineForPane,
   resetClosedMainEffectDelegateForTests,
   sendAgentStatusToFullWindows
 } from './main-window-agent-status'
@@ -68,7 +70,11 @@ describe('closed-main agent status effect delegation (D10 / F4)', () => {
     electron.focused = null
     resetAppWindowRegistryForTests()
     resetClosedMainEffectDelegateForTests()
-    setWindowOwnershipReader(null)
+    setWindowOwnershipReader({
+      ownerOf: () => MAIN_WINDOW_KEY,
+      claimsSnapshot: () => ({ claims: [], ownerByWorkspace: {} }),
+      hasNonMainOwners: () => false
+    })
   })
 
   it('pins one pop-out delegate across focus changes while main is closed and clears the pin when main reopens', () => {
@@ -116,6 +122,95 @@ describe('closed-main agent status effect delegation (D10 / F4)', () => {
     expect(popoutB.webContents.sent.at(-1)).toEqual([
       'agentStatus:set',
       { state: 'done', paneKey: 't1:l1', observeOnly: true }
+    ])
+  })
+
+  it('seeds a newly pinned delegate with active main working baseline when main closes mid-turn (F4)', () => {
+    const main = open('main', 'main')
+    const popout = open('workspace', 'win-a')
+
+    // Agent starts working while main is open: main owns effects, pop-out only observes.
+    sendAgentStatusToFullWindows(
+      { state: 'working', paneKey: 't1:l1', receivedAt: 1000, agentType: 'claude' },
+      'repo::/a',
+      null
+    )
+    expect(main.webContents.sent).toEqual([
+      [
+        'agentStatus:set',
+        { state: 'working', paneKey: 't1:l1', receivedAt: 1000, agentType: 'claude' }
+      ]
+    ])
+    expect(popout.webContents.sent).toEqual([
+      [
+        'agentStatus:set',
+        {
+          state: 'working',
+          paneKey: 't1:l1',
+          receivedAt: 1000,
+          agentType: 'claude',
+          observeOnly: true
+        }
+      ]
+    ])
+
+    // User closes main mid-turn, then the agent finishes.
+    main.close()
+    popout.webContents.sent.length = 0
+    sendAgentStatusToFullWindows(
+      { state: 'done', paneKey: 't1:l1', receivedAt: 2000, agentType: 'claude' },
+      'repo::/a',
+      null
+    )
+
+    // Pop-out receives the cached working baseline with ownerWindowClosed: true before done.
+    expect(popout.webContents.sent).toEqual([
+      [
+        'agentStatus:set',
+        {
+          state: 'working',
+          paneKey: 't1:l1',
+          receivedAt: 1000,
+          agentType: 'claude',
+          ownerWindowClosed: true
+        }
+      ],
+      [
+        'agentStatus:set',
+        {
+          state: 'done',
+          paneKey: 't1:l1',
+          receivedAt: 2000,
+          agentType: 'claude',
+          ownerWindowClosed: true
+        }
+      ]
+    ])
+
+    // Clearing a pane's status before a stray done prevents stale baseline seeding.
+    sendAgentStatusToFullWindows(
+      { state: 'working', paneKey: 't2:l1', receivedAt: 3000, agentType: 'claude' },
+      'repo::/a',
+      null
+    )
+    clearClosedMainWorkingBaselineForPane('t2:l1')
+    popout.webContents.sent.length = 0
+    sendAgentStatusToFullWindows(
+      { state: 'done', paneKey: 't2:l1', receivedAt: 4000, agentType: 'claude' },
+      'repo::/a',
+      null
+    )
+    expect(popout.webContents.sent).toEqual([
+      [
+        'agentStatus:set',
+        {
+          state: 'done',
+          paneKey: 't2:l1',
+          receivedAt: 4000,
+          agentType: 'claude',
+          ownerWindowClosed: true
+        }
+      ]
     ])
   })
 })

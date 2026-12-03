@@ -13,6 +13,7 @@ import type {
   WorkspaceOwnerTransferBatch
 } from '../../../shared/window-ownership/window-owner-resolution'
 import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
+import { sendOwnershipMovedNotices } from './window-ownership-commit-notices'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
@@ -56,7 +57,10 @@ export function deliverHeldInputToCurrentOwners(
       continue
     }
     const ws = state.workspaceByPty.get(ptyId)
-    const owner = ws ? (state.applied.get(ws) ?? MAIN_WINDOW_KEY) : MAIN_WINDOW_KEY
+    if (!ws) {
+      continue
+    }
+    const owner = state.applied.get(ws) ?? MAIN_WINDOW_KEY
     ports.ptys.movePtyToWindow(ptyId, owner, heldInput)
   }
 }
@@ -112,10 +116,17 @@ export async function quiesceAffectedSources(params: {
           }
           return
         }
+        const allowedWorkspaces = new Set(workspaces)
         for (const [ptyId, text] of Object.entries(response.heldInput)) {
-          if (text.length > 0) {
-            heldInputByPty.set(ptyId, (heldInputByPty.get(ptyId) ?? '') + text)
+          if (text.length === 0) {
+            continue
           }
+          // Only accept held input for PTYs bound to the workspaces requested in this release (R5).
+          const ptyWorkspace = state.workspaceByPty.get(ptyId)
+          if (!ptyWorkspace || !allowedWorkspaces.has(ptyWorkspace)) {
+            continue
+          }
+          heldInputByPty.set(ptyId, (heldInputByPty.get(ptyId) ?? '') + text)
         }
       } catch {
         // A crashed/disposing source window skips quiesce cleanly.
@@ -124,6 +135,15 @@ export async function quiesceAffectedSources(params: {
   )
   return { heldInputByPty, quiescedSources }
 }
+
+export type CommitOwnershipTransferResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly code: 'target_failed' | 'commit_failed' }
+  | {
+      readonly ok: false
+      readonly code: 'needs_quiesce'
+      readonly unquiescedChanges: readonly WorkspaceOwnerChange[]
+    }
 
 /**
  * Step 3 (§4.3): re-applies `mutate` against the live claims table and commits in one synchronous
@@ -142,9 +162,10 @@ export function commitOwnershipTransferSync(params: {
   readonly skipCloseWindows?: boolean
   readonly closedItem?: WindowClaim
   readonly closingFromWindowKey?: string
-}):
-  | { readonly ok: true }
-  | { readonly ok: false; readonly code: 'target_failed' | 'commit_failed' } {
+  readonly quiescedWorkspacesBySource?: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
+  readonly skipQuiesceForWindows?: ReadonlySet<string>
+  readonly allowReQuiesce?: boolean
+}): CommitOwnershipTransferResult {
   const { state, ports } = params
   if (
     params.requiredLiveTargetWindowKey &&
@@ -162,6 +183,21 @@ export function commitOwnershipTransferSync(params: {
   const applicableChanges = plan.diff.changes.filter(
     (change) => change.toWindowKey === MAIN_WINDOW_KEY || ports.windows.isLive(change.toWindowKey)
   )
+  // If re-planning exposed a newly-affected live source, quiesce it before committing (R4).
+  if (params.allowReQuiesce && params.quiescedWorkspacesBySource) {
+    const unquiescedChanges = applicableChanges.filter((change) => {
+      if (
+        params.skipQuiesceForWindows?.has(change.fromWindowKey) ||
+        !ports.windows.isLive(change.fromWindowKey)
+      ) {
+        return false
+      }
+      return !params.quiescedWorkspacesBySource?.get(change.fromWindowKey)?.has(change.workspace)
+    })
+    if (unquiescedChanges.length > 0) {
+      return { ok: false, code: 'needs_quiesce', unquiescedChanges }
+    }
+  }
   const applicableBatches = buildTransferBatches(applicableChanges)
   const applicableDiff: WorkspaceOwnerDiff = {
     changes: applicableChanges,
@@ -270,43 +306,13 @@ export function commitOwnershipTransferSync(params: {
 
   // 6. Broadcast updated snapshot and send moved notices.
   ports.windows.broadcastChanged(state.claimsSnapshot())
-  const notifyReceivingWindow = params.reason === 'window-closed' || params.reason === 'release'
-  for (const batch of applicableBatches) {
-    const notice = {
-      workspaces: batch.workspaces,
-      fromWindowKey: batch.fromWindowKey,
-      toWindowKey: batch.toWindowKey,
-      reason: params.reason,
-      ...(params.closedItem ? { closedItem: cloneWindowClaim(params.closedItem) } : {})
-    }
-    if (ports.windows.isLive(batch.fromWindowKey)) {
-      ports.windows.sendMoved(batch.fromWindowKey, notice)
-    }
-    if (
-      notifyReceivingWindow &&
-      batch.toWindowKey !== batch.fromWindowKey &&
-      ports.windows.isLive(batch.toWindowKey)
-    ) {
-      ports.windows.sendMoved(batch.toWindowKey, notice)
-    }
-  }
-  // An empty project window closing has no workspace diffs; still notify main so the return toast fires.
-  if (
-    notifyReceivingWindow &&
-    applicableBatches.length === 0 &&
-    params.closedItem &&
-    params.closingFromWindowKey &&
-    params.closingFromWindowKey !== MAIN_WINDOW_KEY &&
-    ports.windows.isLive(MAIN_WINDOW_KEY)
-  ) {
-    ports.windows.sendMoved(MAIN_WINDOW_KEY, {
-      workspaces: [],
-      fromWindowKey: params.closingFromWindowKey,
-      toWindowKey: MAIN_WINDOW_KEY,
-      reason: params.reason,
-      closedItem: cloneWindowClaim(params.closedItem)
-    })
-  }
+  sendOwnershipMovedNotices({
+    ports,
+    batches: applicableBatches,
+    reason: params.reason,
+    closedItem: params.closedItem,
+    closingFromWindowKey: params.closingFromWindowKey
+  })
 
   return { ok: true }
 }

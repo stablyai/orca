@@ -18,6 +18,7 @@ import { minimumSizeForAppWindowKind } from '../window-list/window-list-types'
 import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
 import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
+import { openRegisteredMainWindow } from './workspace-selection'
 
 const DEFAULT_SECONDARY_SIZE: Record<'project' | 'workspace', { width: number; height: number }> = {
   project: { width: 1200, height: 800 },
@@ -28,7 +29,6 @@ export type DesktopWindowOwnershipAdapterDeps = {
   readonly runtime: OrcaRuntimeService
   readonly nativeSettings: NativeSettingsProjection | null
   readonly isQuitting: () => boolean
-  readonly openMainWindow: () => BrowserWindow | Promise<BrowserWindow>
 }
 
 export type DesktopWindowOwnershipAdapter = {
@@ -51,7 +51,7 @@ function safeBoundsOf(window: BrowserWindow): WindowBoundsRect | null {
 export function installDesktopWindowOwnershipAdapter(
   deps: DesktopWindowOwnershipAdapterDeps
 ): DesktopWindowOwnershipAdapter {
-  const { runtime, nativeSettings, isQuitting, openMainWindow } = deps
+  const { runtime, nativeSettings, isQuitting } = deps
   const bypassCloseKeys = new Set<string>()
   const wiredCloseWindows = new WeakSet<BrowserWindow>()
 
@@ -139,10 +139,12 @@ export function installDesktopWindowOwnershipAdapter(
 
   const ipc = installDesktopWindowOwnershipIpc({
     runtime,
-    openMainWindow,
-    onLateHeldInput: (ptyId, text) => {
+    onLateHeldInput: (ptyId, text, allowedWorkspaces) => {
       const ws = runtime.windowOwnership.workspaceOfPty(ptyId)
-      const ownerKey = ws ? runtime.windowOwnership.ownerOf(ws) : MAIN_WINDOW_KEY
+      if (!ws || !allowedWorkspaces.has(ws)) {
+        return
+      }
+      const ownerKey = runtime.windowOwnership.ownerOf(ws)
       movePtyToOwnerKey(ptyId, ownerKey, text)
     }
   })
@@ -152,6 +154,14 @@ export function installDesktopWindowOwnershipAdapter(
       isLive: (windowKey) => appWindowByKey(windowKey) !== null,
       isReady: (windowKey) =>
         appWindowByKey(windowKey) !== null && runtime.hasLayoutSubscription(windowKey),
+      openMainWindow: async () => {
+        try {
+          return await openRegisteredMainWindow()
+        } catch (error) {
+          console.warn('[window-ownership] Failed to reopen main window:', error)
+          return false
+        }
+      },
       openWindow: (request) => {
         try {
           openSecondaryFullWindow({

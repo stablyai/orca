@@ -231,6 +231,9 @@ export const uiClipboardAndWindowControlsApi = {
   popupMenu: (): void => {
     ipcRenderer.send('menu:popup')
   },
+  openSettings: (): void => {
+    ipcRenderer.send('ui:open-settings')
+  },
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

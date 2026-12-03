@@ -44,9 +44,7 @@ export const ownershipApi: WindowOwnershipApi = {
     return () => ipcRenderer.removeListener(OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, listener)
   },
   select: (workspace, options) => ipcRenderer.invoke('ownership:select', workspace, options),
-  release: () => ipcRenderer.invoke('ownership:release'),
   reopenLastClosed: () => ipcRenderer.invoke('ownership:reopenLastClosed'),
-  openMainWindow: (options) => ipcRenderer.invoke('ownership:openMainWindow', options),
   onRelease: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, request: OwnershipReleaseRequest): void =>
       callback(request)

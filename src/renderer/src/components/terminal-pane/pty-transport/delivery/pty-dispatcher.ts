@@ -147,7 +147,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
     clearProcessedPtyCharTotal(payload.id)
     clearReceivedPtyCharTotal(payload.id)
     clearPreHandlerPtyState(payload.id)
-    clearOwnershipReleaseHoldForPty(payload.id)
+    clearOwnershipReleaseHoldForPty(payload.id, { drainRemaining: true })
   })
   if (unsubscribeDetached) {
     unsubscribes.push(unsubscribeDetached)

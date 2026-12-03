@@ -11,17 +11,14 @@ import {
   claimItemIdentity,
   cloneWindowClaim,
   hasProjectClaim,
-  type WindowClaim,
   type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import {
   EMPTY_PROJECT_MEMBERSHIP_ROOTS,
   desiredOwners,
-  diffWorkspaceOwners,
-  parentWindowKeyOfClaim
+  diffWorkspaceOwners
 } from '../../../shared/window-ownership/window-owner-resolution'
-import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
@@ -58,24 +55,17 @@ export function applyRestoreReserveToState(
   state.syncHasClaims()
 }
 
-/**
- * Synchronous fast-path (F8): newly created workspaces in a live popped-out project that have no
- * prior `applied` owner and no bound PTYs commit immediately without a main-window quiesce await.
- */
-export function reconcileNewProjectWorkspacesSync(
+function commitImmediateNewProjectWorkspaces(
   state: WindowOwnershipState,
-  ports: WindowOwnershipPorts
-): boolean {
-  if (state.claimsByWindow.size === 0) {
-    return false
-  }
-  const windows = state.currentWindowClaims()
-  if (!hasProjectClaim(windows)) {
-    return false
-  }
-  const plan = state.planMutation(ports, windows)
+  ports: WindowOwnershipPorts,
+  changes: readonly {
+    readonly workspace: WorkspaceIdentity
+    readonly fromWindowKey: string
+    readonly toWindowKey: string
+  }[]
+): number {
   const immediate: { workspace: WorkspaceIdentity; toWindowKey: string }[] = []
-  for (const change of plan.diff.changes) {
+  for (const change of changes) {
     if (
       change.fromWindowKey === MAIN_WINDOW_KEY &&
       change.toWindowKey !== MAIN_WINDOW_KEY &&
@@ -88,14 +78,43 @@ export function reconcileNewProjectWorkspacesSync(
     }
   }
   if (immediate.length === 0) {
-    return plan.diff.changes.length > 0
+    return 0
   }
   for (const item of immediate) {
     state.applied.set(item.workspace, item.toWindowKey)
   }
   ports.layout.publishOwnerChange(immediate.map((item) => item.workspace))
   ports.windows.broadcastChanged(state.claimsSnapshot())
-  return plan.diff.changes.length > immediate.length
+  return immediate.length
+}
+
+/**
+ * Synchronous fast-path (F8): newly created workspaces in a live popped-out project that have no
+ * prior `applied` owner and no bound PTYs commit immediately without a main-window quiesce await.
+ * Returns true if any non-immediate changes or stale claims still need async reconciliation.
+ */
+export function reconcileNewProjectWorkspacesSync(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts
+): boolean {
+  if (state.claimsByWindow.size === 0 || !state.hasProjectClaims()) {
+    return false
+  }
+  const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
+  const pruned = pruneStaleClaimsForRows(state.currentWindowClaims(), rows)
+  const roots = hasProjectClaim(pruned.windows)
+    ? resolveProjectMembershipRoots(membershipInput)
+    : EMPTY_PROJECT_MEMBERSHIP_ROOTS
+  const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))
+  const committedCount = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
+  const hasRemainingLiveChange =
+    diff.changes.length > committedCount &&
+    diff.changes.some(
+      (c) =>
+        (c.toWindowKey === MAIN_WINDOW_KEY || ports.windows.isLive(c.toWindowKey)) &&
+        state.applied.get(c.workspace) !== c.toWindowKey
+    )
+  return pruned.affectedWindowKeys.length > 0 || hasRemainingLiveChange
 }
 
 export async function runFinishRestore(params: {
@@ -147,68 +166,6 @@ export async function runFinishRestore(params: {
   await runMembershipReconcile({ state, ports, quiesceTimeoutMs })
 }
 
-export async function runReleaseWindowClaims(params: {
-  readonly state: WindowOwnershipState
-  readonly ports: WindowOwnershipPorts
-  readonly windowKey: string
-  readonly item?: WindowClaim
-  readonly quiesceTimeoutMs: number
-}): Promise<void> {
-  const { state, ports, windowKey, item, quiesceTimeoutMs } = params
-  const claims = state.claimsByWindow.get(windowKey)
-  if (!claims || claims.length === 0) {
-    return
-  }
-  const preview = releaseWindowClaims(state.currentWindowClaims(), windowKey, item)
-  if (preview.affectedWindowKeys.length === 0) {
-    return
-  }
-  const closesWindow = preview.windowsToClose.includes(windowKey)
-  const closedItem = closesWindow ? cloneWindowClaim(claims[0]) : undefined
-  if (closesWindow && !state.frozenForQuit) {
-    state.rememberClosedWindow(claims, ports.windows.getBounds(windowKey))
-  }
-  await executeClaimMutationReconcile({
-    state,
-    ports,
-    mutate: (current) => releaseWindowClaims(current, windowKey, item),
-    reason: 'release',
-    quiesceTimeoutMs,
-    ...(closedItem ? { closedItem, closingFromWindowKey: windowKey } : {})
-  })
-}
-
-export async function runWindowClosedTransfer(params: {
-  readonly state: WindowOwnershipState
-  readonly ports: WindowOwnershipPorts
-  readonly windowKey: string
-  readonly bounds: WindowBoundsRect | null
-  readonly quiesceTimeoutMs: number
-  readonly skipQuiesce: boolean
-}): Promise<void> {
-  const { state, ports, windowKey, bounds, quiesceTimeoutMs, skipQuiesce } = params
-  const claims = state.claimsByWindow.get(windowKey)
-  if (state.frozenForQuit || !claims || claims.length === 0) {
-    return
-  }
-  const closedItem = cloneWindowClaim(claims[0])
-  state.rememberClosedWindow(
-    claims,
-    skipQuiesce ? bounds : (bounds ?? ports.windows.getBounds(windowKey))
-  )
-  await executeClaimMutationReconcile({
-    state,
-    ports,
-    mutate: (current) => releaseWindowClaims(current, windowKey),
-    reason: 'window-closed',
-    quiesceTimeoutMs,
-    ...(skipQuiesce ? { skipQuiesceForWindows: new Set([windowKey]) } : {}),
-    skipCloseWindows: true,
-    closedItem,
-    closingFromWindowKey: windowKey
-  })
-}
-
 export async function runItemGoneMutation(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
@@ -228,6 +185,35 @@ export async function runItemGoneMutation(params: {
   })
 }
 
+export function syncWindowPtyHolders(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  windowKey: string
+): void {
+  for (const [ws, ptyIds] of state.ptysByWorkspace) {
+    if ((state.applied.get(ws) ?? MAIN_WINDOW_KEY) !== windowKey) {
+      continue
+    }
+    for (const ptyId of ptyIds) {
+      ports.ptys.bindPtyToWindow(ptyId, windowKey)
+    }
+  }
+}
+
+export function listDeadClaimedWindowKeys(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts
+): string[] {
+  const registered = new Set(ports.windows.listRegisteredWindowKeys())
+  const dead: string[] = []
+  for (const windowKey of state.claimsByWindow.keys()) {
+    if (!registered.has(windowKey) && !ports.windows.isLive(windowKey)) {
+      dead.push(windowKey)
+    }
+  }
+  return dead
+}
+
 export async function runMembershipReconcile(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
@@ -243,10 +229,16 @@ export async function runMembershipReconcile(params: {
     ? resolveProjectMembershipRoots(membershipInput)
     : EMPTY_PROJECT_MEMBERSHIP_ROOTS
   const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))
-  const hasLiveChange = diff.changes.some(
-    (c) => c.toWindowKey === MAIN_WINDOW_KEY || ports.windows.isLive(c.toWindowKey)
-  )
-  if (pruned.affectedWindowKeys.length === 0 && !hasLiveChange) {
+  // Commit brand-new PTY-less workspaces in a live popped-out project synchronously without quiesce (F8/R3).
+  const committedImmediate = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
+  const hasRemainingLiveChange =
+    diff.changes.length > committedImmediate &&
+    diff.changes.some(
+      (c) =>
+        (c.toWindowKey === MAIN_WINDOW_KEY || ports.windows.isLive(c.toWindowKey)) &&
+        state.applied.get(c.workspace) !== c.toWindowKey
+    )
+  if (pruned.affectedWindowKeys.length === 0 && !hasRemainingLiveChange) {
     return
   }
   await executeClaimMutationReconcile({
@@ -259,33 +251,4 @@ export async function runMembershipReconcile(params: {
     reason: 'reparent',
     quiesceTimeoutMs
   })
-}
-
-export function resolveParentWindowKeyOfWindow(
-  state: WindowOwnershipState,
-  ports: WindowOwnershipPorts,
-  windowKey: string
-): string {
-  const primary = state.claimsByWindow.get(windowKey)?.[0]
-  if (!primary) {
-    return MAIN_WINDOW_KEY
-  }
-  const windows = state.currentWindowClaims()
-  const roots = state.computeRootsForClaims(ports, windows)
-  return parentWindowKeyOfClaim(primary, windows, roots, windowKey) ?? MAIN_WINDOW_KEY
-}
-
-export function syncWindowPtyHoldersToState(
-  state: WindowOwnershipState,
-  ports: WindowOwnershipPorts,
-  windowKey: string
-): void {
-  for (const [ws, ptyIds] of state.ptysByWorkspace) {
-    if ((state.applied.get(ws) ?? MAIN_WINDOW_KEY) !== windowKey) {
-      continue
-    }
-    for (const ptyId of ptyIds) {
-      ports.ptys.bindPtyToWindow(ptyId, windowKey)
-    }
-  }
 }

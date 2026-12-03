@@ -1,9 +1,7 @@
 import { ipcMain, type BrowserWindow } from 'electron'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import type { AgentListVerdictUpdate } from '../../shared/agent-status/presentation/agent-list-status'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { addFanoutListener } from '../runtime/events/event-listener-fanout'
-import { appWindowByKey } from './app-window-registry'
 import { registerSleepingMailAvailability } from './renderer-relays/sleeping-mail-window-relay'
 import {
   clearProcessRuntimeNotifier,
@@ -29,10 +27,7 @@ export function registerRuntimeWindowLifecycle(
       activeRuntimeNotifierToken = null
     }
   })
-  const notifierState = ensureProcessRuntimeNotifier(runtime, trackedWindows)
-  if (!appWindowByKey(MAIN_WINDOW_KEY)) {
-    notifierState.unregisteredMainFallback = mainWindow
-  }
+  ensureProcessRuntimeNotifier(runtime, trackedWindows)
 
   const mainWebContents = mainWindow.webContents
   const rendererNotifications = main.notifications
@@ -73,9 +68,6 @@ export function registerRuntimeWindowLifecycle(
     releaseSleepingMailAvailability()
     runtime.setAgentListPublication(null)
     rendererNotifications.close()
-    if (notifierState.unregisteredMainFallback === mainWindow) {
-      notifierState.unregisteredMainFallback = null
-    }
     runtime.markGraphUnavailable(mainWindow.id)
     trackedWindows.removeMainWindow(mainWindow.id)
   })

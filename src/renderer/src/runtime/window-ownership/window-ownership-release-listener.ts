@@ -1,6 +1,7 @@
 import {
   flushClosingEditorBuffers,
-  flushEditorFrames
+  flushEditorFrames,
+  hasEditorFrameFlush
 } from '@/components/editor/save/flush/editor-pending-flush'
 import {
   flushNativeChatComposerDrafts,
@@ -12,66 +13,121 @@ import {
   abortOwnershipReleaseHold,
   beginOwnershipReleaseHold,
   clearOwnershipReleaseHoldForPty,
+  clearOwnershipReleaseHoldsForWorkspaces,
+  setOwnershipReleasePostReplyDrain,
   takeOwnershipHeldInput
 } from './pty-ownership-release-hold'
 
 // Bound renderer flush inside main's 1 s quiesce timeout so ownership:released still delivers heldInput.
-const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
+export const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
 
-function collectPtyIdsForWorkspaces(workspaceKeys: ReadonlySet<string>): Set<string> {
+function collectPtyWorkspaceMap(workspaceKeys: ReadonlySet<string>): Map<string, string> {
   const state = useAppStore.getState()
-  const ptyIds = new Set<string>()
+  const workspaceByPtyId = new Map<string, string>()
   for (const wsKey of workspaceKeys) {
     const tabs = state.tabsByWorktree[wsKey] ?? []
     for (const tab of tabs) {
       if (tab.ptyId) {
-        ptyIds.add(tab.ptyId)
+        workspaceByPtyId.set(tab.ptyId, wsKey)
       }
       const layout = state.terminalLayoutsByTabId[tab.id]
       if (layout?.ptyIdsByLeafId) {
         for (const ptyId of Object.values(layout.ptyIdsByLeafId)) {
           if (ptyId) {
-            ptyIds.add(ptyId)
+            workspaceByPtyId.set(ptyId, wsKey)
           }
         }
       }
     }
   }
-  return ptyIds
+  return workspaceByPtyId
 }
 
-async function flushDraftsForWorkspaces(workspaceKeys: ReadonlySet<string>): Promise<void> {
+/**
+ * Flush drafts for departing workspaces without letting a slow async lane starve the session write (F2):
+ * 1. Flush synchronous editor buffers and start the session write immediately.
+ * 2. In parallel, flush any async editor frames (followed by a follow-up session write) and settle chat drafts.
+ */
+function flushDraftsAndSessionForWorkspaces(
+  workspaceKeys: ReadonlySet<string>,
+  flushPendingSessionWrite: () => Promise<void>
+): { readonly promise: Promise<void>; readonly pendingLabels: () => string[] } {
+  const pending = new Set<string>()
+  const track = (label: string, work: Promise<unknown>): Promise<void> => {
+    pending.add(label)
+    return work.then(
+      () => {
+        pending.delete(label)
+      },
+      () => {
+        pending.delete(label)
+      }
+    )
+  }
+
   const state = useAppStore.getState()
   const fileIds = state.openFiles
     .filter((file) => workspaceKeys.has(file.worktreeId))
     .map((file) => file.id)
   if (fileIds.length > 0) {
-    await Promise.allSettled(
-      fileIds.map((fileId) => flushEditorFrames(useAppStore.getState(), fileId))
-    )
-    flushClosingEditorBuffers(useAppStore.getState(), fileIds)
+    flushClosingEditorBuffers(state, fileIds)
   }
   try {
     flushNativeChatComposerDrafts()
-    await nativeChatComposerDraftWritesSettled()
   } catch {
-    // Don't let a draft storage failure block release completion.
+    // Never let a chat draft storage error prevent session persistence.
+  }
+
+  const lanes: Promise<void>[] = [track('session-write', flushPendingSessionWrite())]
+
+  const frameFileIds = fileIds.filter((fileId) =>
+    hasEditorFrameFlush(useAppStore.getState(), fileId)
+  )
+  if (frameFileIds.length > 0) {
+    lanes.push(
+      track(
+        'editor-frames',
+        Promise.allSettled(
+          frameFileIds.map((fileId) => flushEditorFrames(useAppStore.getState(), fileId))
+        ).then(() => {
+          flushClosingEditorBuffers(useAppStore.getState(), frameFileIds)
+          return flushPendingSessionWrite()
+        })
+      )
+    )
+  }
+
+  lanes.push(track('chat-drafts', nativeChatComposerDraftWritesSettled()))
+
+  return {
+    promise: Promise.allSettled(lanes).then(() => {}),
+    pendingLabels: () => [...pending]
   }
 }
 
-function waitWithBudget(work: Promise<unknown>, budgetMs: number): Promise<void> {
+function waitWithBudget(
+  work: Promise<unknown>,
+  budgetMs: number,
+  onExpired: () => void
+): Promise<void> {
   return new Promise<void>((resolve) => {
     let settled = false
-    const finish = (): void => {
+    const finish = (expired: boolean): void => {
       if (settled) {
         return
       }
       settled = true
       clearTimeout(timer)
+      if (expired) {
+        onExpired()
+      }
       resolve()
     }
-    const timer = setTimeout(finish, budgetMs)
-    void work.then(finish, finish)
+    const timer = setTimeout(() => finish(true), budgetMs)
+    void work.then(
+      () => finish(false),
+      () => finish(false)
+    )
   })
 }
 
@@ -81,24 +137,38 @@ function waitWithBudget(work: Promise<unknown>, budgetMs: number): Promise<void>
  */
 export function installWindowOwnershipReleaseListener(deps: {
   readonly flushPendingSessionWrite: () => Promise<void>
+  readonly flushBudgetMs?: number
 }): () => void {
   const ownership = window.api.ownership
   if (!ownership) {
     return () => {}
   }
+  const budgetMs = deps.flushBudgetMs ?? RENDERER_DRAFT_FLUSH_BUDGET_MS
+
+  setOwnershipReleasePostReplyDrain((transferId, heldInput) => {
+    ownership.replyReleased({ transferId, heldInput })
+  })
 
   const unsubRelease = ownership.onRelease((request) => {
     const workspaceKeys = new Set(
       request.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
     )
-    const ptyIds = collectPtyIdsForWorkspaces(workspaceKeys)
-    beginOwnershipReleaseHold(request.transferId, ptyIds)
+    const workspaceByPtyId = collectPtyWorkspaceMap(workspaceKeys)
+    beginOwnershipReleaseHold(request.transferId, workspaceByPtyId.keys(), workspaceByPtyId)
 
-    const flushWork = flushDraftsForWorkspaces(workspaceKeys)
-      .catch(() => {})
-      .then(() => deps.flushPendingSessionWrite().catch(() => {}))
+    const { promise: flushWork, pendingLabels } = flushDraftsAndSessionForWorkspaces(
+      workspaceKeys,
+      deps.flushPendingSessionWrite
+    )
 
-    void waitWithBudget(flushWork, RENDERER_DRAFT_FLUSH_BUDGET_MS).finally(() => {
+    void waitWithBudget(flushWork, budgetMs, () => {
+      const stillPending = pendingLabels()
+      if (stillPending.length > 0) {
+        console.warn(
+          `[window-ownership] release flush exceeded ${budgetMs}ms budget with pending work: ${stillPending.join(', ')}`
+        )
+      }
+    }).finally(() => {
       const heldInput = takeOwnershipHeldInput(request.transferId)
       ownership.replyReleased({ transferId: request.transferId, heldInput })
     })
@@ -110,7 +180,7 @@ export function installWindowOwnershipReleaseListener(deps: {
     })
   })
 
-  // Clear any lingering release holds when a move commits, even if pty:detached was skipped (F5).
+  // Clear and drain any lingering release holds when a move commits, even if removed already emptied tabs (R1).
   const unsubMoved = ownership.onMoved?.((notice) => {
     if (notice.fromWindowKey === notice.toWindowKey) {
       return
@@ -118,12 +188,14 @@ export function installWindowOwnershipReleaseListener(deps: {
     const workspaceKeys = new Set(
       notice.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
     )
-    for (const ptyId of collectPtyIdsForWorkspaces(workspaceKeys)) {
-      clearOwnershipReleaseHoldForPty(ptyId)
+    clearOwnershipReleaseHoldsForWorkspaces(workspaceKeys, { drainRemaining: true })
+    for (const ptyId of collectPtyWorkspaceMap(workspaceKeys).keys()) {
+      clearOwnershipReleaseHoldForPty(ptyId, { drainRemaining: true })
     }
   })
 
   return () => {
+    setOwnershipReleasePostReplyDrain(null)
     unsubRelease()
     unsubAborted()
     unsubMoved?.()

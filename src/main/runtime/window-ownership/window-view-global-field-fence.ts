@@ -11,7 +11,12 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
-import { mergeOwnedRecord } from './window-view-record-fence'
+import {
+  createMarkdownFileOwnershipClassifier,
+  mergeCloseIntentsByEnvironment,
+  mergeMarkdownFrontmatterVisible
+} from './window-view-close-intent-frontmatter-fence'
+import { mergeOwnedRecord, type WorkspaceOwnerLookup } from './window-view-record-fence'
 
 const MAX_BROWSER_URL_HISTORY_ENTRIES = 200
 
@@ -21,8 +26,6 @@ const MAX_BROWSER_URL_HISTORY_ENTRIES = 200
  */
 const SECONDARY_PRESERVED_GLOBAL_FIELDS: readonly (keyof WorkspaceSessionPatch)[] = [
   'activeConnectionIdsAtShutdown',
-  'clientHostedBrowserCloseIntentsByEnvironment',
-  'pairedTerminalTabCloseIntentsByEnvironment',
   'remoteSessionIdsByTabId',
   'desktopRelayOwnerByTabId',
   'desktopRelayAdoptionVersion',
@@ -38,7 +41,7 @@ export const SECONDARY_PRESERVED_GLOBAL_FIELD_SET: ReadonlySet<string> = new Set
   SECONDARY_PRESERVED_GLOBAL_FIELDS
 )
 
-export const RUNTIME_LAYOUT_WORKSPACE_FIELD_SET: ReadonlySet<string> = new Set([
+const RUNTIME_LAYOUT_WORKSPACE_FIELDS = [
   'tabsByWorktree',
   'openFilesByWorktree',
   'browserTabsByWorktree',
@@ -47,7 +50,11 @@ export const RUNTIME_LAYOUT_WORKSPACE_FIELD_SET: ReadonlySet<string> = new Set([
   'tabGroups',
   'tabGroupLayouts',
   'defaultTerminalTabsAppliedByWorktreeId'
-])
+] as const
+
+export const RUNTIME_LAYOUT_WORKSPACE_FIELD_SET: ReadonlySet<string> = new Set(
+  RUNTIME_LAYOUT_WORKSPACE_FIELDS
+)
 
 function mergeBrowserUrlHistory(
   stored: readonly BrowserHistoryEntry[] | undefined,
@@ -131,11 +138,11 @@ function mergeActiveWorktreeIdsOnShutdown(
   return [...merged]
 }
 
-function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch, V>(
+function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch>(
   next: WorkspaceSessionPatch,
   field: K,
-  storedMap: Readonly<Record<string, V>> | undefined,
-  incomingMap: Readonly<Record<string, V>> | undefined,
+  storedMap: Readonly<Record<string, unknown>> | undefined,
+  incomingMap: Readonly<Record<string, unknown>> | undefined,
   isOwned: (key: string) => boolean
 ): void {
   if (incomingMap === undefined) {
@@ -145,28 +152,48 @@ function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch, V>(
 }
 
 /**
- * Fence non-main global/history fields on full saves and patches, plus layout maps on paired-server
- * (`runtime:`) partitions where `windowViewSaveForMain` passes the save through unchanged (F4).
+ * Merge shared multi-window fields (history, frontmatter, shutdown worktrees, close intents, and
+ * paired-server `runtime:` layout maps) for every sender while secondary claims exist (R2).
  */
-export function fenceSecondaryGlobalAndRuntimeFields(params: {
+export function fenceSharedGlobalAndRuntimeFields(params: {
   readonly stored: WorkspaceSessionState
   readonly incoming: WorkspaceSessionPatch
   readonly next: WorkspaceSessionPatch
   readonly partition: ExecutionHostId
+  readonly senderWindowKey: string
+  readonly ownerOf: WorkspaceOwnerLookup
   readonly ownsWorkspace: (key: string) => boolean
   readonly ownsTab: (tabId: string) => boolean
   readonly isPatch: boolean
 }): void {
-  const { stored, incoming, next, partition, ownsWorkspace, ownsTab, isPatch } = params
+  const {
+    stored,
+    incoming,
+    next,
+    partition,
+    senderWindowKey,
+    ownerOf,
+    ownsWorkspace,
+    ownsTab,
+    isPatch
+  } = params
   const has = (key: keyof WorkspaceSessionPatch): boolean =>
     !isPatch || Object.hasOwn(incoming, key)
 
   if (has('markdownFrontmatterVisible') && incoming.markdownFrontmatterVisible !== undefined) {
+    const classify = createMarkdownFileOwnershipClassifier(
+      stored,
+      incoming,
+      ownerOf,
+      senderWindowKey,
+      partition
+    )
     Object.assign(next, {
-      markdownFrontmatterVisible: {
-        ...stored.markdownFrontmatterVisible,
-        ...incoming.markdownFrontmatterVisible
-      }
+      markdownFrontmatterVisible: mergeMarkdownFrontmatterVisible(
+        stored.markdownFrontmatterVisible,
+        incoming.markdownFrontmatterVisible,
+        classify
+      )
     })
   }
   if (has('browserUrlHistory') && incoming.browserUrlHistory !== undefined) {
@@ -194,6 +221,55 @@ export function fenceSecondaryGlobalAndRuntimeFields(params: {
       )
     })
   }
+  if (
+    has('clientHostedBrowserCloseIntentsByEnvironment') &&
+    incoming.clientHostedBrowserCloseIntentsByEnvironment !== undefined
+  ) {
+    Object.assign(next, {
+      clientHostedBrowserCloseIntentsByEnvironment: mergeCloseIntentsByEnvironment(
+        stored.clientHostedBrowserCloseIntentsByEnvironment,
+        incoming.clientHostedBrowserCloseIntentsByEnvironment,
+        ownerOf,
+        senderWindowKey
+      )
+    })
+  }
+  if (
+    has('pairedTerminalTabCloseIntentsByEnvironment') &&
+    incoming.pairedTerminalTabCloseIntentsByEnvironment !== undefined
+  ) {
+    Object.assign(next, {
+      pairedTerminalTabCloseIntentsByEnvironment: mergeCloseIntentsByEnvironment(
+        stored.pairedTerminalTabCloseIntentsByEnvironment,
+        incoming.pairedTerminalTabCloseIntentsByEnvironment,
+        ownerOf,
+        senderWindowKey
+      )
+    })
+  }
+
+  // Paired-server (`runtime:`) partitions pass layout fields through windowViewSaveForMain (F4).
+  if (parseExecutionHostId(partition)?.kind === 'runtime') {
+    for (const field of RUNTIME_LAYOUT_WORKSPACE_FIELDS) {
+      mergeRuntimeLayoutField(next, field, stored[field], incoming[field], ownsWorkspace)
+    }
+    mergeRuntimeLayoutField(
+      next,
+      'terminalLayoutsByTabId',
+      stored.terminalLayoutsByTabId,
+      incoming.terminalLayoutsByTabId,
+      ownsTab
+    )
+  }
+}
+
+/** Preserve runtime-owned global fields that a non-main window must never overwrite (F4). */
+export function fenceSecondaryPreservedGlobalFields(params: {
+  readonly stored: WorkspaceSessionState
+  readonly next: WorkspaceSessionPatch
+  readonly isPatch: boolean
+}): void {
+  const { stored, next, isPatch } = params
   for (const key of SECONDARY_PRESERVED_GLOBAL_FIELDS) {
     if (isPatch) {
       Reflect.deleteProperty(next, key)
@@ -202,66 +278,5 @@ export function fenceSecondaryGlobalAndRuntimeFields(params: {
     } else {
       Reflect.deleteProperty(next, key)
     }
-  }
-
-  // Paired-server (`runtime:`) partitions pass layout fields through windowViewSaveForMain (F4).
-  if (parseExecutionHostId(partition)?.kind === 'runtime') {
-    mergeRuntimeLayoutField(
-      next,
-      'tabsByWorktree',
-      stored.tabsByWorktree,
-      incoming.tabsByWorktree,
-      ownsWorkspace
-    )
-    mergeRuntimeLayoutField(
-      next,
-      'openFilesByWorktree',
-      stored.openFilesByWorktree,
-      incoming.openFilesByWorktree,
-      ownsWorkspace
-    )
-    mergeRuntimeLayoutField(
-      next,
-      'browserTabsByWorktree',
-      stored.browserTabsByWorktree,
-      incoming.browserTabsByWorktree,
-      ownsWorkspace
-    )
-    mergeRuntimeLayoutField(
-      next,
-      'clientHostedBrowserPagesByWorktree',
-      stored.clientHostedBrowserPagesByWorktree,
-      incoming.clientHostedBrowserPagesByWorktree,
-      ownsWorkspace
-    )
-    mergeRuntimeLayoutField(
-      next,
-      'unifiedTabs',
-      stored.unifiedTabs,
-      incoming.unifiedTabs,
-      ownsWorkspace
-    )
-    mergeRuntimeLayoutField(next, 'tabGroups', stored.tabGroups, incoming.tabGroups, ownsWorkspace)
-    mergeRuntimeLayoutField(
-      next,
-      'tabGroupLayouts',
-      stored.tabGroupLayouts,
-      incoming.tabGroupLayouts,
-      ownsWorkspace
-    )
-    mergeRuntimeLayoutField(
-      next,
-      'defaultTerminalTabsAppliedByWorktreeId',
-      stored.defaultTerminalTabsAppliedByWorktreeId,
-      incoming.defaultTerminalTabsAppliedByWorktreeId,
-      ownsWorkspace
-    )
-    mergeRuntimeLayoutField(
-      next,
-      'terminalLayoutsByTabId',
-      stored.terminalLayoutsByTabId,
-      incoming.terminalLayoutsByTabId,
-      ownsTab
-    )
   }
 }

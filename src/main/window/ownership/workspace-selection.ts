@@ -10,6 +10,7 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
@@ -32,8 +33,6 @@ export type SelectWorkspaceOptions = {
   deliver?: (window: BrowserWindow) => void
   /** Optional follow-up sent to the same resolved owner window right after `ui:activateWorktree`. */
   afterSelect?: (window: BrowserWindow) => void
-  /** Optional fallback opener for tests or adapters that supply their own main-window opener. */
-  openMainWindow?: () => BrowserWindow | Promise<BrowserWindow>
 }
 
 let mainWindowOpener: SelectWorkspaceMainWindowOpener | null = null
@@ -42,6 +41,17 @@ export function setSelectWorkspaceMainWindowOpener(
   opener: SelectWorkspaceMainWindowOpener | null
 ): void {
   mainWindowOpener = opener
+}
+
+export async function openRegisteredMainWindow(): Promise<boolean> {
+  if (appWindowByKey(MAIN_WINDOW_KEY)) {
+    return true
+  }
+  if (!mainWindowOpener || !mainWindowOpener.canOpen()) {
+    return false
+  }
+  await Promise.resolve(mainWindowOpener.open())
+  return appWindowByKey(MAIN_WINDOW_KEY) !== null
 }
 
 function waitForMainFrameLoaded(window: BrowserWindow): Promise<boolean> {
@@ -71,10 +81,7 @@ function waitForMainFrameLoaded(window: BrowserWindow): Promise<boolean> {
   })
 }
 
-async function resolveOrCreateOwnerWindow(
-  ownerKey: string,
-  openMainWindowOverride?: () => BrowserWindow | Promise<BrowserWindow>
-): Promise<{
+async function resolveOrCreateOwnerWindow(ownerKey: string): Promise<{
   window: BrowserWindow
   created: boolean
 } | null> {
@@ -85,13 +92,10 @@ async function resolveOrCreateOwnerWindow(
   if (ownerKey !== MAIN_WINDOW_KEY) {
     return null
   }
-  const open =
-    openMainWindowOverride ??
-    (mainWindowOpener && mainWindowOpener.canOpen() ? () => mainWindowOpener!.open() : null)
-  if (!open) {
+  if (!mainWindowOpener || !mainWindowOpener.canOpen()) {
     return null
   }
-  const opened = await open()
+  const opened = await mainWindowOpener.open()
   if (opened.isDestroyed() || opened.webContents.isDestroyed()) {
     return null
   }
@@ -104,7 +108,7 @@ export async function selectWorkspace(
   options: SelectWorkspaceOptions = {}
 ): Promise<boolean> {
   const ownerKey = ownerOf(ws)
-  const resolved = await resolveOrCreateOwnerWindow(ownerKey, options.openMainWindow)
+  const resolved = await resolveOrCreateOwnerWindow(ownerKey)
   if (!resolved) {
     return false
   }
@@ -131,10 +135,13 @@ export async function selectWorkspace(
     const worktreeId = getWorktreeIdFromHostIdentity(ws)
     const executionHostId = getExecutionHostIdFromWorktreeHostIdentity(ws)
     const isFolder = parseWorkspaceKey(worktreeId)?.type === 'folder'
+    const isFloating = isFloatingWorkspaceId(worktreeId)
     const repoId =
       options.repoId ??
-      (!isFolder && worktreeId.includes('::') ? getRepoIdFromWorktreeId(worktreeId) : undefined)
-    if (repoId !== undefined || isFolder) {
+      (!isFolder && !isFloating && worktreeId.includes('::')
+        ? getRepoIdFromWorktreeId(worktreeId)
+        : undefined)
+    if (repoId !== undefined || isFolder || isFloating) {
       window.webContents.send('ui:activateWorktree', {
         ...(repoId !== undefined ? { repoId } : {}),
         worktreeId,
@@ -144,6 +151,8 @@ export async function selectWorkspace(
         ...(options.defaultTabs ? { defaultTabs: options.defaultTabs } : {}),
         ...(options.providesInitialSurface ? { providesInitialSurface: true } : {})
       })
+    } else if (!options.afterSelect) {
+      return false
     }
   }
   options.afterSelect?.(window)

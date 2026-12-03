@@ -18,13 +18,13 @@ import {
   isAgentStatusForRecentlyClosedTab,
   isInheritedFromActivePane,
   isSeenHostReplay,
+  resolveFallbackAgentStatusOwnership,
   resolveHookPayloadAgentType,
   shouldApplyResolvedAgentTerminalTitleToTab
 } from './agent-status-routing'
 import {
   createAgentStatusPaneRoutingIndex,
-  resolvePaneKeyFromRoutingIndex,
-  resolveWorktreeConnectionFromRoutingIndex
+  resolvePaneKeyFromRoutingIndex
 } from './agent-status-pane-routing-index'
 import {
   normalizeAgentStatusEvent,
@@ -89,28 +89,12 @@ export function createAgentStatusEventApplicator(
       identityTitle = projectedTitles.identityTitle
     }
     tabTitle = options?.batch?.tabTitlesByTabId.get(ownerTabId ?? '') ?? tabTitle
-    if (
-      !exists &&
-      !authorityRestartId &&
-      data.worktreeId &&
-      (hasRuntimeBackedWorktreeAttribution(data) || data.ownerWindowClosed === true)
-    ) {
-      const fallbackOwnership = resolveWorktreeConnectionFromRoutingIndex(
-        routingIndex,
-        data.worktreeId
-      )
-      if (fallbackOwnership.worktreeExists) {
-        owningWorktreeId = data.worktreeId
-        repoConnectionId = fallbackOwnership.repoConnectionId
-        repoConnectionResolved = fallbackOwnership.repoConnectionResolved
-        exists = true
-      } else if (data.ownerWindowClosed === true) {
-        // Delegated closed-main workspace (e.g. folder workspace or unhydrated worktree): main already validated the hook.
-        owningWorktreeId = data.worktreeId
-        repoConnectionId = isWslHookRelayConnectionId(data.connectionId)
-          ? null
-          : (data.connectionId ?? null)
-        repoConnectionResolved = true
+    if (!exists) {
+      const fallback = resolveFallbackAgentStatusOwnership(data, authorityRestartId, routingIndex)
+      if (fallback) {
+        owningWorktreeId = fallback.owningWorktreeId
+        repoConnectionId = fallback.repoConnectionId
+        repoConnectionResolved = fallback.repoConnectionResolved
         exists = true
       }
     }
@@ -207,9 +191,11 @@ export function createAgentStatusEventApplicator(
       })
     }
     const resolvedPayload = resolveHookPayloadAgentType(payload, identityTitle ?? title)
+    const statusPayload = data.orchestration
+      ? { ...resolvedPayload, orchestration: data.orchestration }
+      : resolvedPayload
     const statusPayloadWithProgramStatus = {
-      ...resolvedPayload,
-      ...(data.orchestration ? { orchestration: data.orchestration } : {}),
+      ...statusPayload,
       ...(data.promptInteractionKey ? { promptInteractionKey: data.promptInteractionKey } : {}),
       ...(data.restoredUnconfirmed === true ? { restoredUnconfirmed: true } : {}),
       ...(data.observation ? { observation: data.observation } : {}),
@@ -219,14 +205,14 @@ export function createAgentStatusEventApplicator(
     }
     if (
       existingStatus &&
-      isInheritedFromActivePane(existingStatus, data, resolvedPayload.agentType, {
+      isInheritedFromActivePane(existingStatus, data, statusPayload.agentType, {
         connectionId: ownershipConnectionId,
         worktreeId: owningWorktreeId
       })
     ) {
       return 'dropped'
     }
-    const terminalTitle = resolveAgentStatusTerminalTitle(statusPayloadWithProgramStatus, title)
+    const terminalTitle = resolveAgentStatusTerminalTitle(statusPayload, title)
     const statusWorktreeId = data.worktreeId ?? owningWorktreeId
     const update: AgentStatusUpdate = {
       paneKey,
@@ -272,6 +258,11 @@ export function createAgentStatusEventApplicator(
     }
     if (options?.batch) {
       if (!options.batch.transaction.apply(update)) {
+        // Closed-main baseline seed may already match an earlier observeOnly working row; still seed the coordinator (F4).
+        if (data.ownerWindowClosed === true && resolvedPayload.state === 'working') {
+          options.batch.notificationEffects.push(applyPostCommitNotification)
+          return 'applied'
+        }
         return 'dropped'
       }
       options.batch.notificationEffects.push(applyPostCommitNotification)

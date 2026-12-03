@@ -13,10 +13,29 @@ export type FullWindowBroadcaster = (
   ...args: unknown[]
 ) => number
 
+export type FullWindowLiveChecker = (
+  fallbackWindow: Pick<BroadcastableWindow, 'isDestroyed'> | null | undefined
+) => boolean
+
 let broadcaster: FullWindowBroadcaster | null = null
+let liveChecker: FullWindowLiveChecker | null = null
 
 export function setFullWindowBroadcaster(next: FullWindowBroadcaster | null): void {
   broadcaster = next
+}
+
+export function setFullWindowLiveChecker(next: FullWindowLiveChecker | null): void {
+  liveChecker = next
+}
+
+/** True while any registered full desktop window is live, or the passed fallback window is live. */
+export function hasLiveFullWindowOrFallback(
+  fallbackWindow: Pick<BroadcastableWindow, 'isDestroyed'> | null | undefined
+): boolean {
+  if (liveChecker) {
+    return liveChecker(fallbackWindow)
+  }
+  return Boolean(fallbackWindow && !fallbackWindow.isDestroyed())
 }
 
 /** Broadcasts to every registered full desktop window when running in Electron, else falls back to the passed window. */

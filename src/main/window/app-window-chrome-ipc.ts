@@ -1,5 +1,6 @@
 import { ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { openSettingsFromSystemMenu } from '../startup/main-window/main-window-actions'
 import { windowOfSender, type AppWindowEntry } from './app-window-registry'
 import { syncTrafficLightPosition } from './main-window/main-window-visual-lifecycle'
 
@@ -80,6 +81,12 @@ export function ensureAppWindowChromeIpcInstalled(): void {
     const entry = fullSenderWindow(event)
     if (entry) {
       Menu.getApplicationMenu()?.popup({ window: entry.window })
+    }
+  })
+
+  ipcMain.on('ui:open-settings', (event) => {
+    if (fullSenderWindow(event)) {
+      openSettingsFromSystemMenu()
     }
   })
 

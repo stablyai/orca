@@ -53,7 +53,6 @@ import { isPluginFramePermissionRequest } from './security/host-frame-permission
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { hasFullTrustWindow, isFullTrustWindowSender } from './app-window-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../shared/window-ownership/window-claims'
 import { registerAppReloadHandler } from './app-reload-ipc'
 
 let tccPromptHandlerTokenCounter = 0
@@ -152,7 +151,7 @@ export async function attachMainWindowServices(
       hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
         runtime.windowOwnership.bindPty(
           ptyId,
-          workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId)
+          runtime.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
         )
       )
     )

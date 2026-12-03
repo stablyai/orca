@@ -8,7 +8,7 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
     openSettingsPage: () => {
       if (isWorkspaceWindow()) {
         // Settings opens in the main window (plan §1.3), re-creating main if closed.
-        void window.api.ownership?.openMainWindow({ openSettings: true })
+        window.api.ui.openSettings()
         return
       }
       // Why: settings search is a transient filter; opening Settings shouldn't inherit hidden sections from last visit.

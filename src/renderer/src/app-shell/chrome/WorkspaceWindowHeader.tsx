@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, Folder, GitBranch, MoreHorizontal, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,8 +17,10 @@ import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presenta
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import {
   currentWindowKey,
+  focusWindowByKey,
   getWindowOwnershipSnapshot,
   primaryClaimForCurrentWindow,
+  releaseWindowItem,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useTranslate } from '@/i18n/use-translate'
@@ -27,9 +29,15 @@ import { agentRowDisplayDotState } from '../../../../shared/agent-row-dot-state'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { resolveProjectMembershipRoots } from '../../../../shared/window-ownership/project-membership-roots'
+import { hasProjectClaim, MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
+import { parentWindowKeyOfClaim } from '../../../../shared/window-ownership/window-owner-resolution'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import logo from '../../../../../resources/logo.svg'
 import { hasCustomTitleBar, hasMacTrafficLights } from './app-window-chrome'
 import { RightSidebarToggle } from './RightSidebarToggle'
@@ -62,17 +70,14 @@ function WorkspaceHeaderAgentChips({
     <Tooltip>
       <TooltipTrigger asChild>
         <div
-          className="titlebar-no-drag flex items-center gap-1 shrink-0 ml-1"
+          className="titlebar-no-drag flex items-center gap-1.5 shrink-0 ml-1.5"
           data-testid="workspace-window-agent-status"
         >
           {shown.map((row) => {
             const { dotStateOverride } = resolveRowProgramStatus(row)
             const dotState = dotStateOverride ?? agentRowDisplayDotState(row)
             return (
-              <span
-                key={row.paneKey}
-                className="inline-flex items-center gap-1 h-5 rounded px-1.5 bg-muted/60 border border-border/60"
-              >
+              <span key={row.paneKey} className="inline-flex items-center gap-1">
                 <AgentStateDot state={dotState} size="sm" title={null} />
                 <AgentTypeIcon agentType={row.agentType} size={12} />
               </span>
@@ -94,6 +99,7 @@ function WorkspaceHeaderAgentChips({
 export function WorkspaceWindowHeader({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const t = useTranslate()
   const [movingBack, setMovingBack] = useState(false)
+  const movingBackRef = useRef(false)
   const snapshot = useSyncExternalStore(
     subscribeWindowOwnershipSnapshot,
     getWindowOwnershipSnapshot,
@@ -104,6 +110,7 @@ export function WorkspaceWindowHeader({ layout }: { layout: AppChromeLayout }): 
   const activeExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
   const repos = useAppStore((s) => s.repos)
   const folderWorkspaces = useAppStore(selectFolderWorkspaces)
+  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
 
   const workspaceKey = (claim?.kind === 'workspace' ? claim.workspaceKey : null) ?? activeWorktreeId
   const hostId = (claim?.kind === 'workspace' ? claim.hostId : null) ?? activeExecutionHostId
@@ -153,22 +160,16 @@ export function WorkspaceWindowHeader({ layout }: { layout: AppChromeLayout }): 
   }, [hostId, isFolder, repos, workspaceKey, worktree?.repoId])
 
   const returnsToProjectWindow = useMemo(() => {
-    if (!repo) {
+    if (!claim || !hasProjectClaim(snapshot.claims)) {
       return false
     }
     const thisKey = currentWindowKey()
-    const repoHostId = getRepoExecutionHostId(repo)
-    return snapshot.claims.some(
-      (entry) =>
-        entry.windowKey !== thisKey &&
-        entry.claims.some(
-          (candidate) =>
-            candidate.kind === 'project' &&
-            candidate.repoId === repo.id &&
-            candidate.hostId === repoHostId
-        )
-    )
-  }, [repo, snapshot])
+    const roots = resolveProjectMembershipRoots({
+      rows: Object.values(worktreesByRepo).flat()
+    })
+    const parentKey = parentWindowKeyOfClaim(claim, snapshot.claims, roots, thisKey)
+    return parentKey !== undefined && parentKey !== MAIN_WINDOW_KEY
+  }, [claim, snapshot, worktreesByRepo])
 
   const moveBackDestinationLabel = returnsToProjectWindow
     ? t('window.workspaceHeader.moveBackToProject', 'Move back to project window')
@@ -179,19 +180,20 @@ export function WorkspaceWindowHeader({ layout }: { layout: AppChromeLayout }): 
     : (worktree ? resolveWorktreeDisplayName(worktree) : '') || workspaceKey || ''
 
   const handleMoveBack = useCallback(() => {
-    if (movingBack) {
+    if (movingBackRef.current) {
       return
     }
+    movingBackRef.current = true
     setMovingBack(true)
-    void window.api.ownership
-      ?.release()
+    void releaseWindowItem(currentWindowKey())
       .catch((error: unknown) => {
         console.warn('[ownership] Move back failed:', error)
       })
       .finally(() => {
+        movingBackRef.current = false
         setMovingBack(false)
       })
-  }, [movingBack])
+  }, [])
 
   return (
     <header className="titlebar w-full shrink-0 pr-2" data-testid="workspace-window-header">
@@ -225,7 +227,7 @@ export function WorkspaceWindowHeader({ layout }: { layout: AppChromeLayout }): 
           {isFolder ? (
             <>
               <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="truncate text-[12.5px] font-semibold text-foreground">
+              <span className="truncate text-xs font-semibold text-foreground">
                 {workspaceLabel}
               </span>
             </>
@@ -233,12 +235,12 @@ export function WorkspaceWindowHeader({ layout }: { layout: AppChromeLayout }): 
             <>
               {repo ? <RepoMark repo={repo} size="sm" /> : null}
               {repo ? (
-                <span className="truncate max-w-[160px] text-[12.5px] font-semibold text-foreground">
+                <span className="truncate max-w-40 text-xs font-semibold text-foreground">
                   {repo.displayName}
                 </span>
               ) : null}
               {workspaceLabel ? (
-                <span className="inline-flex min-w-0 items-center gap-1 text-[12.5px] text-muted-foreground">
+                <span className="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
                   <GitBranch className="size-3 shrink-0" aria-hidden />
                   <span className="truncate">{workspaceLabel}</span>
                 </span>
@@ -289,7 +291,7 @@ export function WorkspaceWindowHeader({ layout }: { layout: AppChromeLayout }): 
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => {
-                void window.api.ownership?.openMainWindow()
+                void focusWindowByKey(MAIN_WINDOW_KEY)
               }}
             >
               {t('window.workspaceHeader.showMainWindow', 'Show Main Window')}
@@ -297,7 +299,7 @@ export function WorkspaceWindowHeader({ layout }: { layout: AppChromeLayout }): 
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onSelect={() => {
-                void window.api.ownership?.openMainWindow({ openSettings: true })
+                window.api.ui.openSettings()
               }}
             >
               <Settings className="size-3.5" aria-hidden />

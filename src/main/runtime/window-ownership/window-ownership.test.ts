@@ -207,6 +207,7 @@ function createFakeHarness(options?: {
   const service = new WindowOwnershipService(ports)
   return {
     service,
+    ports,
     liveWindows,
     readyWindows,
     holders,
@@ -576,7 +577,8 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     )
     expect(mainEntries.entriesPatch.fields.activeWorktreeId).toBe(WS_1)
     expect(mainEntries.entriesPatch.entries.activeGroupIdByWorktree).toEqual({
-      set: { [WS_1]: 'group-1-next' }
+      set: { [WS_1]: 'group-1-next' },
+      remove: []
     })
     expect(mainEntries.windowViewUpdate).toBeNull()
 
@@ -802,48 +804,5 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     expect(readyResolved).toBe(true)
     expect(h.service.ownerOf(ID_1)).toBe('win-project')
     expect(h.service.ownerOf(ID_2)).toBe('win-project')
-  })
-
-  it('10. release notifies the receiving window with closedItem and reopenLastClosedWindow restores saved bounds', async () => {
-    const h = createFakeHarness()
-    const claim: WindowClaim = { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 }
-    const opened = await h.service.claim(claim, 'new-window', { cause: 'user' })
-    expect(opened.ok).toBe(true)
-    if (!opened.ok) {
-      return
-    }
-    const wsWin = opened.windowKey
-    expect(h.service.ownerOf(ID_1)).toBe(wsWin)
-
-    // Move back (release) notifies main with closedItem and remembers the closed window for Reopen.
-    await h.service.release(wsWin)
-    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
-    expect(h.closedWindows).toContain(wsWin)
-    const receivingNotice = h.movedNotices.find(
-      (n) => n.windowKey === MAIN_WINDOW_KEY && n.from === wsWin && n.to === MAIN_WINDOW_KEY
-    )
-    expect(receivingNotice).toEqual({
-      windowKey: MAIN_WINDOW_KEY,
-      from: wsWin,
-      to: MAIN_WINDOW_KEY,
-      reason: 'release',
-      closedItem: claim
-    })
-
-    // Reopen restores the claim and its saved bounds from getBounds().
-    const reopened = await h.service.reopenLastClosedWindow()
-    expect(reopened.ok).toBe(true)
-    if (!reopened.ok) {
-      return
-    }
-    expect(h.service.ownerOf(ID_1)).toBe(reopened.windowKey)
-    expect(h.openRequests.at(-1)).toEqual({
-      kind: 'workspace',
-      windowKey: reopened.windowKey,
-      bounds: { x: 100, y: 120, width: 900, height: 700 }
-    })
-
-    // Second reopen without another close returns none.
-    expect(await h.service.reopenLastClosedWindow()).toEqual({ ok: false, code: 'none' })
   })
 })

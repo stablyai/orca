@@ -67,6 +67,19 @@ export function createNoopWindowOwnershipPorts(): WindowOwnershipPorts {
   }
 }
 
+export function mergeWindowOwnershipPorts(
+  base: WindowOwnershipPorts,
+  overrides: Partial<WindowOwnershipPorts>
+): WindowOwnershipPorts {
+  return {
+    windows: overrides.windows ?? base.windows,
+    ptys: overrides.ptys ?? base.ptys,
+    layout: overrides.layout ?? base.layout,
+    persistence: overrides.persistence ?? base.persistence,
+    catalog: overrides.catalog ?? base.catalog
+  }
+}
+
 export function normalizeMembershipInput(input: ProjectMembershipInput): {
   readonly membershipInput: ProjectMembershipInput
   readonly rows: readonly Worktree[]

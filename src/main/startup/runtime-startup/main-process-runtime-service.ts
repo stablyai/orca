@@ -17,6 +17,7 @@ import { sessionSearchScopeCatalogFromStore } from '../../ai-vault-search/scope/
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { translateMain } from '../../i18n/main-i18n'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
 import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
 import { clearProviderPtyState } from '../../ipc/pty/provider/state-cleanup'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
@@ -149,6 +150,9 @@ export function initializeMainProcessRuntime(
   deps.registerCleanup(disposeIssueLinkTitleFill)
   bindTerminalPaneStatusLifecycle(runtime, store)
   core.runtime = runtime
+  // Wire the single ownership reader at runtime creation so desktop, serve, and no-profile paths never run unwired (N1).
+  setWindowOwnershipReader(runtime.windowOwnership)
+  deps.registerCleanup(() => setWindowOwnershipReader(null))
   providePairedDesktopComputerName(() => runtime.readMachineName())
   installDesktopWorkspaceVmWaker(runtime, () => userDataPath)
   runtime.attachAgentStatusStore(agentHookServer)

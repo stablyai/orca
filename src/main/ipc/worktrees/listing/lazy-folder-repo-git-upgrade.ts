@@ -10,6 +10,7 @@ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { setFolderRepoGitUpgradeWakeListener } from './folder-repo-git-upgrade-wake'
 import type * as FolderRepoGitUpgradeModule from './folder-repo-git-upgrade'
+import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
 
 const INITIAL_PROBE_DELAY_MS = 2_000
 const IDLE_BACKSTOP_MS = 30_000
@@ -50,7 +51,7 @@ function probeForCandidates(): void {
   if (loadedModule || pendingLoad || !activeContext) {
     return
   }
-  if (activeContext.mainWindow.isDestroyed()) {
+  if (!hasLiveFullWindowOrFallback(activeContext.mainWindow)) {
     return
   }
   if (!activeContext.store.getRepos().some(isFolderRepoGitUpgradeCandidate)) {
@@ -62,7 +63,7 @@ function probeForCandidates(): void {
     .then((mod) => {
       loadedModule = mod
       pendingLoad = null
-      if (!activeContext || activeContext.mainWindow.isDestroyed()) {
+      if (!activeContext || !hasLiveFullWindowOrFallback(activeContext.mainWindow)) {
         return
       }
       mod.startFolderRepoGitUpgradeWatch(activeContext.store, activeContext.mainWindow)
@@ -70,14 +71,14 @@ function probeForCandidates(): void {
     .catch((error) => {
       pendingLoad = null
       console.warn('[folder-repo-git-upgrade] failed to load watch:', error)
-      if (activeContext && !activeContext.mainWindow.isDestroyed()) {
+      if (activeContext && hasLiveFullWindowOrFallback(activeContext.mainWindow)) {
         scheduleProbe(IDLE_BACKSTOP_MS)
       }
     })
 }
 
 export function startLazyFolderRepoGitUpgradeWatch(store: Store, mainWindow: BrowserWindow): void {
-  if (mainWindow.isDestroyed()) {
+  if (!hasLiveFullWindowOrFallback(mainWindow)) {
     return
   }
   activeContext = { store, mainWindow }

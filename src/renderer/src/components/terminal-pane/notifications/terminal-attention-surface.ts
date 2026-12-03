@@ -60,8 +60,9 @@ export function createTerminalAttentionSurface(
   return {
     // Shutdown clears PTY IDs before async kills; checking liveness here rejects every late timer/closure source.
     hasLiveSession: (subject: AgentAttentionSubject) =>
-      ownerWindowClosed ||
-      hasLivePtyForNotification(state, subject.workspaceId, subject.surfaceKey),
+      ownerWindowClosed
+        ? Boolean(subject.surfaceKey && state.agentStatusByPaneKey.has(subject.surfaceKey))
+        : hasLivePtyForNotification(state, subject.workspaceId, subject.surfaceKey),
     admitSurface: (subject, liveness) => {
       if (ownerWindowClosed) {
         // Delegated closed-main workspaces hold no local tabs under D7; main already verified the hook.
