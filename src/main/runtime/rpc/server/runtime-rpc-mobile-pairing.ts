@@ -6,7 +6,7 @@ import {
 import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
 import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './pairing/network/network-exposure-guidance'
-import { createOwnerPairingOffer } from './pairing/pairing-offer-requests'
+import { createOwnerPairingAdminContext } from './pairing/pairing-offer-requests'
 import { createDelegatedPhoneServerOffer } from './pairing/delegated-phone-server-offers'
 import type { DeviceEntry } from './pairing/device-entry'
 import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
@@ -26,17 +26,14 @@ const RELAY_PROVIDER_INSTALL_WAIT_MS = 15_000
 
 export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
   protected override ownerPairingAdmin(): PairingAdminRpcContext {
-    return {
+    return createOwnerPairingAdminContext({
+      server: this,
       listDevices: () => this.listPairingDevices(),
       revokeDevice: (deviceId) => this.revokePairingDevice(deviceId),
-      create: async (params, createdByDeviceId, createdByClientInstanceId) => {
-        const offer = await createOwnerPairingOffer(this, params, undefined, createdByDeviceId)
-        if (offer.available && createdByClientInstanceId) {
-          this.deviceRegistry?.setOriginClientInstance(offer.deviceId, createdByClientInstanceId)
-        }
-        return offer
-      }
-    }
+      setOriginClientInstance: (deviceId, id) =>
+        this.deviceRegistry?.setOriginClientInstance(deviceId, id),
+      onOfferCreated: (notification) => this.emitDesktopPairingNotification(notification)
+    })
   }
 
   protected override delegatedPhoneServerOffers(
