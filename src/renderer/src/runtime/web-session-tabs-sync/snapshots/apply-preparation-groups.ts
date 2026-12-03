@@ -16,7 +16,7 @@ import { sanitizeRecentTabIds, pushRecentTabId } from './state-equality-core'
 import { pruneTabGroupLayout } from '../placement/tab-group-layout-tree'
 import type { WebSessionTabsSyncState } from '../state'
 import { isSplitLandingGroup } from '../../../store/slices/tabs/split-landing-groups'
-import { buildMergedBrowserGroupRekeys } from '../tab-projection/mirrored-browser-tab-dedupe'
+import { prepareMergedBrowserGroupUpdates } from '../tab-projection/mirrored-browser-tab-dedupe'
 
 export function prepareWebSessionTabsSnapshotGroups(
   base: ReturnType<typeof prepareWebSessionTabsSnapshotUnified>
@@ -51,10 +51,12 @@ export function prepareWebSessionTabsSnapshotGroups(
     reservedEmptyPreviewFallbackTabId
   } = base
   const currentGroups = state.groupsByWorktree[worktreeId] ?? []
-  const mergedBrowserRekeyedTabIds = buildMergedBrowserGroupRekeys(
-    currentGroups,
-    mergedBrowserUnifiedTabIds
-  )
+  const { rekeys: mergedBrowserRekeyedTabIds, crossGroupFocusTabId } =
+    prepareMergedBrowserGroupUpdates(
+      currentGroups,
+      state.activeGroupIdByWorktree[worktreeId],
+      mergedBrowserUnifiedTabIds
+    )
   const clientGroupIdByLocalTabId = new Map(
     mirroredBrowserTabs.flatMap((entry) =>
       entry.clientGroupId ? [[entry.unifiedTab.id, entry.clientGroupId]] : []
@@ -148,7 +150,8 @@ export function prepareWebSessionTabsSnapshotGroups(
       adoptedTabs,
       placementMoves,
       rekeyedTabIds,
-      intentTabId: honorSnapshotActiveFocus ? (intentUnifiedTabId ?? null) : null,
+      intentTabId:
+        (honorSnapshotActiveFocus ? (intentUnifiedTabId ?? null) : null) ?? crossGroupFocusTabId,
       reservedEmptyGroupFallbackTabId: reservedEmptyPreviewFallbackTabId,
       currentActiveGroupId: state.activeGroupIdByWorktree[worktreeId] ?? null,
       currentLayout: state.layoutByWorktree[worktreeId] ?? null,

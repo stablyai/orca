@@ -1,103 +1,7 @@
-import type {
-  BrowserPage,
-  BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isBrowserPageOfAnotherHost } from '../identity/mirror-row-ownership'
 import type { MirroredBrowserTab, WebSessionTabsSyncState } from '../state'
-
-export function findBrowserWorkspaceForRemotePage(
-  state: WebSessionTabsSyncState,
-  worktreeId: string,
-  environmentId: string,
-  remotePageId: string,
-  preferredWorkspaceId?: string
-): { workspace: BrowserWorkspace; page: BrowserPage; unifiedTab: Tab | null } | null {
-  const workspaces = state.browserTabsByWorktree[worktreeId] ?? []
-  let firstMatch: { workspace: BrowserWorkspace; page: BrowserPage } | null = null
-  for (const workspace of workspaces) {
-    for (const page of state.browserPagesByWorkspace[workspace.id] ?? []) {
-      const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-      // A relaunch restores streamed pages without a handle; their saved server page id still names this row.
-      const identity = handle ?? {
-        environmentId: page.browserRuntimeEnvironmentId,
-        remotePageId: page.remoteBrowserPageId
-      }
-      if (identity.environmentId === environmentId && identity.remotePageId === remotePageId) {
-        if (preferredWorkspaceId !== undefined && workspace.id === preferredWorkspaceId) {
-          firstMatch = { workspace, page }
-          break
-        }
-        firstMatch ??= { workspace, page }
-      }
-    }
-    if (
-      firstMatch &&
-      preferredWorkspaceId !== undefined &&
-      firstMatch.workspace.id === preferredWorkspaceId
-    ) {
-      break
-    }
-  }
-  if (!firstMatch) {
-    return null
-  }
-  return {
-    ...firstMatch,
-    unifiedTab:
-      (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-        (tab) => tab.contentType === 'browser' && tab.entityId === firstMatch.workspace.id
-      ) ?? null
-  }
-}
-
-/** Reclaims a stale row from a retired environment that still holds this page id, keeping its local slot. */
-export function findReclaimableBrowserWorkspaceForRemotePage(
-  state: WebSessionTabsSyncState,
-  worktreeId: string,
-  environmentId: string,
-  remotePageId: string,
-  preferredWorkspaceId: string,
-  claimedWorkspaceIds: ReadonlySet<string>
-): { workspace: BrowserWorkspace; page: BrowserPage; unifiedTab: Tab | null } | null {
-  const workspaces = state.browserTabsByWorktree[worktreeId] ?? []
-  let firstMatch: { workspace: BrowserWorkspace; page: BrowserPage } | null = null
-  for (const workspace of workspaces) {
-    if (claimedWorkspaceIds.has(workspace.id)) {
-      continue
-    }
-    const pages = state.browserPagesByWorkspace[workspace.id] ?? []
-    for (const page of pages) {
-      if (page.id !== remotePageId && page.remoteBrowserPageId !== remotePageId) {
-        continue
-      }
-      if (isBrowserPageOfAnotherHost(state, page, environmentId)) {
-        continue
-      }
-      if (workspace.id === preferredWorkspaceId) {
-        return {
-          workspace,
-          page,
-          unifiedTab:
-            (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-              (tab) => tab.contentType === 'browser' && tab.entityId === workspace.id
-            ) ?? null
-        }
-      }
-      firstMatch ??= { workspace, page }
-    }
-  }
-  if (!firstMatch) {
-    return null
-  }
-  return {
-    ...firstMatch,
-    unifiedTab:
-      (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-        (tab) => tab.contentType === 'browser' && tab.entityId === firstMatch.workspace.id
-      ) ?? null
-  }
-}
 
 /** Returns the surviving mirrored entry when every page of a non-mirrored workspace is already adopted by this snapshot. */
 export function findMergedMirroredBrowserEntry(
@@ -189,13 +93,14 @@ export function resolveMergedVisibleUnifiedTabId(
   return remapped && validUnifiedTabIds.has(remapped) ? remapped : null
 }
 
-export function buildMergedBrowserGroupRekeys(
+export function prepareMergedBrowserGroupUpdates(
   currentGroups: readonly TabGroup[],
+  activeGroupId: string | null | undefined,
   mergedBrowserUnifiedTabIds: ReadonlyMap<string, string>
-): Map<string, string> {
-  const result = new Map<string, string>()
+): { rekeys: Map<string, string>; crossGroupFocusTabId: string | null } {
+  const rekeys = new Map<string, string>()
   if (mergedBrowserUnifiedTabIds.size === 0) {
-    return result
+    return { rekeys, crossGroupFocusTabId: null }
   }
   const groupIdByTabId = new Map<string, string>()
   for (const group of currentGroups) {
@@ -210,8 +115,16 @@ export function buildMergedBrowserGroupRekeys(
     const targetGroupId = groupIdByTabId.get(targetTabId)
     // Rekey within the same group or before the surviving tab is placed; cross-group duplicates drop cleanly.
     if (!targetGroupId || targetGroupId === mergedGroupId) {
-      result.set(mergedTabId, targetTabId)
+      rekeys.set(mergedTabId, targetTabId)
     }
   }
-  return result
+  const activeGroup =
+    (activeGroupId ? currentGroups.find((group) => group.id === activeGroupId) : null) ??
+    currentGroups[0]
+  const activeTabId = activeGroup?.activeTabId
+  const crossGroupFocusTabId =
+    activeTabId && !rekeys.has(activeTabId)
+      ? (mergedBrowserUnifiedTabIds.get(activeTabId) ?? null)
+      : null
+  return { rekeys, crossGroupFocusTabId }
 }

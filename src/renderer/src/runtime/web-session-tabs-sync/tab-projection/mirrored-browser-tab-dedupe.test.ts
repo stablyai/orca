@@ -71,8 +71,9 @@ function makeDuplicateState(activeUnifiedTabId: string, tabOrder: string[]) {
   return makeState({
     browserTabsByWorktree: {
       [WT]: [
-        { ...hostPage, id: PAGE_ID, activePageId: PAGE_ID, pageIds: [PAGE_ID] },
-        { ...stalePage, id: STALE_WORKSPACE_ID, activePageId: PAGE_ID, pageIds: [PAGE_ID] }
+        // Stale row listed first to verify preferredWorkspaceId deterministically picks the host-named row.
+        { ...stalePage, id: STALE_WORKSPACE_ID, activePageId: PAGE_ID, pageIds: [PAGE_ID] },
+        { ...hostPage, id: PAGE_ID, activePageId: PAGE_ID, pageIds: [PAGE_ID] }
       ]
     },
     browserPagesByWorkspace: {
@@ -182,7 +183,7 @@ describe('mirrored browser tab deduplication', () => {
     expect(next.activeBrowserTabId).toBe(PAGE_ID)
   })
 
-  it('adopts a stale row from a retired environment in place instead of adding a duplicate', () => {
+  it('merges a stale row from a retired environment into the host row and keeps position and focus', () => {
     const stalePage = makeBrowserPage({
       id: PAGE_ID,
       workspaceId: STALE_WORKSPACE_ID,
@@ -259,21 +260,78 @@ describe('mirrored browser tab deduplication', () => {
       )
     }
 
-    expect(next.browserTabsByWorktree[WT]?.map((workspace) => workspace.id)).toEqual([
-      STALE_WORKSPACE_ID
-    ])
+    expect(next.browserTabsByWorktree[WT]?.map((workspace) => workspace.id)).toEqual([PAGE_ID])
+    expect(next.browserPagesByWorkspace[STALE_WORKSPACE_ID]).toBeUndefined()
     const browserTabs = (next.unifiedTabsByWorktree[WT] ?? []).filter(
       (tab) => tab.contentType === 'browser'
     )
-    expect(browserTabs.map((tab) => [tab.id, tab.entityId])).toEqual([
-      [STALE_UNIFIED_TAB_ID, STALE_WORKSPACE_ID]
-    ])
-    expect(next.groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([TERM_TAB, STALE_UNIFIED_TAB_ID])
-    expect(next.groupsByWorktree[WT]?.[0]?.activeTabId).toBe(STALE_UNIFIED_TAB_ID)
+    expect(browserTabs.map((tab) => [tab.id, tab.entityId])).toEqual([[PAGE_ID, PAGE_ID]])
+    expect(next.groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([TERM_TAB, PAGE_ID])
+    expect(next.groupsByWorktree[WT]?.[0]?.activeTabId).toBe(PAGE_ID)
+    expect(next.tabBarOrderByWorktree[WT]).toEqual([TERM_TAB, PAGE_ID])
+    expect(next.activeBrowserTabIdByWorktree[WT]).toBe(PAGE_ID)
     expect(next.remoteBrowserPageHandlesByPageId[PAGE_ID]).toMatchObject({
       environmentId: ENV,
       remotePageId: PAGE_ID
     })
+  })
+
+  it('keeps focus on the surviving row when a focused stale row in another split is merged', () => {
+    const SECOND_GROUP = 'group-2'
+    const base = makeDuplicateState(STALE_UNIFIED_TAB_ID, [TERM_TAB, PAGE_ID, STALE_UNIFIED_TAB_ID])
+    const state = {
+      ...base,
+      unifiedTabsByWorktree: {
+        [WT]: (base.unifiedTabsByWorktree[WT] ?? []).map((tab) =>
+          tab.id === STALE_UNIFIED_TAB_ID ? { ...tab, groupId: SECOND_GROUP } : tab
+        )
+      },
+      groupsByWorktree: {
+        [WT]: [
+          {
+            id: GROUP,
+            worktreeId: WT,
+            activeTabId: TERM_TAB,
+            tabOrder: [TERM_TAB, PAGE_ID],
+            recentTabIds: [TERM_TAB, PAGE_ID]
+          },
+          {
+            id: SECOND_GROUP,
+            worktreeId: WT,
+            activeTabId: STALE_UNIFIED_TAB_ID,
+            tabOrder: [STALE_UNIFIED_TAB_ID],
+            recentTabIds: [STALE_UNIFIED_TAB_ID]
+          }
+        ]
+      },
+      layoutByWorktree: {
+        [WT]: {
+          type: 'split' as const,
+          direction: 'horizontal' as const,
+          first: { type: 'leaf' as const, groupId: GROUP },
+          second: { type: 'leaf' as const, groupId: SECOND_GROUP }
+        }
+      },
+      activeGroupIdByWorktree: { [WT]: SECOND_GROUP }
+    }
+
+    const next = {
+      ...state,
+      ...applyWebSessionTabsSnapshot(
+        state,
+        makeSnapshot([makeHostBrowserTab()], { activeTabType: 'terminal', activeTabId: TERM_TAB }),
+        ENV,
+        NOW + 20
+      )
+    }
+
+    expect(next.browserTabsByWorktree[WT]?.map((workspace) => workspace.id)).toEqual([PAGE_ID])
+    expect(next.groupsByWorktree[WT]?.map((group) => group.id)).toEqual([GROUP])
+    expect(next.groupsByWorktree[WT]?.[0]?.activeTabId).toBe(PAGE_ID)
+    expect(next.activeGroupIdByWorktree[WT]).toBe(GROUP)
+    expect(next.activeBrowserTabIdByWorktree[WT]).toBe(PAGE_ID)
+    expect(next.activeBrowserTabId).toBe(PAGE_ID)
+    expect(next.activeTabType).toBe('browser')
   })
 
   it('stays on the activated tab across repeated snapshots and focus intents with no flip-back', () => {
@@ -430,5 +488,8 @@ describe('mirrored browser tab deduplication', () => {
     expect(next.browserPagesByWorkspace[PAGE_ID]).toEqual([ownerPage])
     expect(next.remoteBrowserPageHandlesByPageId[PAGE_ID]).toBeUndefined()
     expect(next.groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([PAGE_ID])
+    expect(next.groupsByWorktree[WT]?.[0]?.activeTabId).toBe(PAGE_ID)
+    expect(next.activeBrowserTabId).toBe(PAGE_ID)
+    expect(next.activeTabType).toBe('browser')
   })
 })

@@ -147,17 +147,35 @@ describe('the agents kept on this computer', () => {
     expect(await service.endedAnswer(initialEnvironmentId, 'bots.list')).toBeNull()
   })
 
-  it('keep legacy random environment ids on load without renaming them', async () => {
+  it('keep legacy random environment ids across load and refresh without renaming them', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'shared-bot-legacy-env-'))
     dirs.push(dir)
     const legacyEnvironmentId = '7c730a7f-1111-4222-8333-444444444444'
     const store = new SharedBotHostStore(dir)
     await store.load()
-    store.put({ ...newSharedBotHostEntry(accepted), environmentId: legacyEnvironmentId })
+    store.put({
+      ...newSharedBotHostEntry(accepted),
+      environmentId: legacyEnvironmentId,
+      acceptedAt: 500
+    })
     await store.flushed()
 
-    const reloaded = new SharedBotHostStore(dir)
-    await reloaded.load()
-    expect(reloaded.get(accepted.shareId)?.environmentId).toBe(legacyEnvironmentId)
+    const cloud: SharedBotsCloud = {
+      mine: async () => ({ ok: true, value: { v: 1, shares: [accepted] } }),
+      accept: async () => ({ ok: true, value: { status: 'queued' } }),
+      decline: async () => ({ ok: true, value: { status: 'declined' } }),
+      hold: async () => ({ ok: true, value: { status: 'held' } })
+    }
+    const service = new SharedBotHosts({
+      userDataPath: dir,
+      account: () => 'ada',
+      cloud: () => cloud,
+      publish: () => {},
+      now: () => 1_000
+    })
+    await service.refresh()
+    service.stop()
+    await service.flushed()
+    expect(service.store.get(accepted.shareId)?.environmentId).toBe(legacyEnvironmentId)
   })
 })

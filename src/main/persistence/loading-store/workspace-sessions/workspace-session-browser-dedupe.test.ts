@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { BrowserWorkspace } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
 } from '../../../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../shared/workspace-session/workspace-session-browser-dedupe'
+import type {
+  PersistedBrowserPage,
+  WorkspaceSessionState
+} from '../../../../shared/workspace-session/workspace-session-state-types'
 import { normalizeLoadedLocalSession } from '../profile-loading/normalize-loaded-state-collections'
 import { parseWorkspaceSessionsByHostId } from './workspace-session-partitions'
 
@@ -247,5 +253,199 @@ describe('saved workspace session browser deduplication on load', () => {
     ])
     expect(loaded.tabGroups?.[WT]?.[0]?.tabOrder).toEqual(['tab-a', 'tab-b'])
     expect(loaded.activeBrowserTabIdByWorktree?.[WT]).toBe('local-ws-b')
+  })
+
+  it('keeps focus on the surviving row when a focused stale row in another split collapses on load', () => {
+    const SECOND_GROUP = 'group-2'
+    const defaults = getDefaultWorkspaceSession()
+    const base = makeOldDuplicatedSession(STALE_UNIFIED_TAB_ID, STALE_WORKSPACE_ID)
+    const splitSession: WorkspaceSessionState = {
+      ...base,
+      unifiedTabs: {
+        [WT]: (base.unifiedTabs?.[WT] ?? []).map((tab) =>
+          tab.id === STALE_UNIFIED_TAB_ID ? { ...tab, groupId: SECOND_GROUP } : tab
+        )
+      },
+      tabGroups: {
+        [WT]: [
+          {
+            id: GROUP,
+            worktreeId: WT,
+            activeTabId: TERM_TAB,
+            tabOrder: [TERM_TAB, PAGE_ID],
+            recentTabIds: [TERM_TAB, PAGE_ID]
+          },
+          {
+            id: SECOND_GROUP,
+            worktreeId: WT,
+            activeTabId: STALE_UNIFIED_TAB_ID,
+            tabOrder: [STALE_UNIFIED_TAB_ID],
+            recentTabIds: [STALE_UNIFIED_TAB_ID]
+          }
+        ]
+      },
+      tabGroupLayouts: {
+        [WT]: {
+          type: 'split',
+          direction: 'horizontal',
+          first: { type: 'leaf', groupId: GROUP },
+          second: { type: 'leaf', groupId: SECOND_GROUP }
+        }
+      },
+      activeGroupIdByWorktree: { [WT]: SECOND_GROUP }
+    }
+
+    const { partitions, repaired } = parseWorkspaceSessionsByHostId(
+      { [HOST_ID]: splitSession },
+      defaults,
+      defaults
+    )
+
+    expect(repaired).toBe(true)
+    const loaded = partitions[HOST_ID]!
+    expect(loaded.tabGroups?.[WT]?.map((group) => group.id)).toEqual([GROUP])
+    expect(loaded.tabGroups?.[WT]?.[0]?.activeTabId).toBe(PAGE_ID)
+    expect(loaded.activeGroupIdByWorktree?.[WT]).toBe(GROUP)
+    expect(loaded.activeBrowserTabIdByWorktree?.[WT]).toBe(PAGE_ID)
+  })
+
+  it('is idempotent and never drops a unique page record across 4,000 fuzzed sessions including record-less rows', () => {
+    let seed = 0x51a7_c0de
+    const nextInt = (max: number): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return seed % max
+    }
+    const pagePool = ['p0', 'p1', 'p2', 'p3', 'p4']
+    const defaults = getDefaultWorkspaceSession()
+
+    for (let trial = 0; trial < 4_000; trial++) {
+      const wsCount = 1 + nextInt(5)
+      const workspaces: BrowserWorkspace[] = []
+      const pagesByWorkspace: Record<string, PersistedBrowserPage[]> = {}
+      const unifiedTabs: Tab[] = []
+      const groupOrders: [string[], string[]] = [[], []]
+      const expectedPageIds = new Set<string>()
+
+      for (let i = 0; i < wsCount; i++) {
+        const wsId = nextInt(4) === 0 ? pagePool[nextInt(pagePool.length)]! : `ws-${i}`
+        if (workspaces.some((ws) => ws.id === wsId)) {
+          continue
+        }
+        const pageCount = 1 + nextInt(3)
+        const picked = new Set<string>()
+        for (let j = 0; j < pageCount; j++) {
+          picked.add(pagePool[nextInt(pagePool.length)]!)
+        }
+        const pageIds = [...picked]
+        const hasRecords = nextInt(4) !== 0
+        const hasEnv = nextInt(2) === 0
+        workspaces.push({
+          id: wsId,
+          worktreeId: WT,
+          url: 'https://example.com/',
+          title: wsId,
+          loading: false,
+          faviconUrl: null,
+          canGoBack: false,
+          canGoForward: false,
+          loadError: null,
+          createdAt: NOW + i,
+          activePageId: pageIds[0]!,
+          pageIds
+        })
+        if (hasRecords) {
+          pagesByWorkspace[wsId] = pageIds.map((pageId, idx) => {
+            expectedPageIds.add(pageId)
+            return {
+              id: pageId,
+              workspaceId: wsId,
+              worktreeId: WT,
+              url: 'https://example.com/',
+              title: pageId,
+              loading: false,
+              faviconUrl: null,
+              canGoBack: false,
+              canGoForward: false,
+              loadError: null,
+              createdAt: NOW + i * 10 + idx,
+              ...(hasEnv ? { browserRuntimeEnvironmentId: ENV, remoteBrowserPageId: pageId } : {})
+            }
+          })
+        }
+        const tabId = `tab-${wsId}`
+        const groupIdx = nextInt(2)
+        unifiedTabs.push({
+          id: tabId,
+          entityId: wsId,
+          groupId: groupIdx === 0 ? GROUP : 'group-2',
+          worktreeId: WT,
+          contentType: 'browser',
+          label: wsId,
+          customLabel: null,
+          color: null,
+          sortOrder: i,
+          createdAt: NOW + i
+        })
+        groupOrders[groupIdx]!.push(tabId)
+      }
+
+      const tabGroups: TabGroup[] = groupOrders.flatMap((order, idx) =>
+        order.length > 0
+          ? [
+              {
+                id: idx === 0 ? GROUP : 'group-2',
+                worktreeId: WT,
+                activeTabId: order[nextInt(order.length)]!,
+                tabOrder: order,
+                recentTabIds: [...order]
+              }
+            ]
+          : []
+      )
+      const session: WorkspaceSessionState = {
+        ...defaults,
+        browserTabsByWorktree: { [WT]: workspaces },
+        browserPagesByWorkspace: pagesByWorkspace,
+        activeBrowserTabIdByWorktree: {
+          [WT]: workspaces[nextInt(workspaces.length)]?.id ?? null
+        },
+        unifiedTabs: { [WT]: unifiedTabs },
+        tabGroups: { [WT]: tabGroups },
+        activeGroupIdByWorktree:
+          tabGroups.length > 0 ? { [WT]: tabGroups[nextInt(tabGroups.length)]!.id } : {}
+      }
+
+      const once = dedupeWorkspaceSessionBrowserWorkspaces(session)
+      const twice = dedupeWorkspaceSessionBrowserWorkspaces(once)
+      expect(twice).toBe(once)
+
+      const survivingWsIds = new Set((once.browserTabsByWorktree?.[WT] ?? []).map((ws) => ws.id))
+      const survivingPageIds = new Set<string>()
+      for (const wsId of survivingWsIds) {
+        for (const page of once.browserPagesByWorkspace?.[wsId] ?? []) {
+          survivingPageIds.add(page.id)
+        }
+      }
+      expect(survivingPageIds).toEqual(expectedPageIds)
+
+      const activeBrowser = once.activeBrowserTabIdByWorktree?.[WT]
+      if (activeBrowser) {
+        expect(survivingWsIds.has(activeBrowser)).toBe(true)
+      }
+      const survivingTabIds = new Set(
+        (once.unifiedTabs?.[WT] ?? []).map((tab) => {
+          expect(survivingWsIds.has(tab.entityId)).toBe(true)
+          return tab.id
+        })
+      )
+      for (const group of once.tabGroups?.[WT] ?? []) {
+        for (const tabId of group.tabOrder) {
+          expect(survivingTabIds.has(tabId)).toBe(true)
+        }
+        if (group.activeTabId) {
+          expect(group.tabOrder.includes(group.activeTabId)).toBe(true)
+        }
+      }
+    }
   })
 })

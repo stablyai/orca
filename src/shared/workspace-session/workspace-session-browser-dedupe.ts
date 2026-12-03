@@ -2,36 +2,6 @@ import type { BrowserWorkspace } from '../browser/workspaces/browser-workspace-t
 import type { Tab, TabGroup, TabGroupLayoutNode } from '../workspace-layout/tab-groups/tab-types'
 import type { PersistedBrowserPage, WorkspaceSessionState } from './workspace-session-state-types'
 
-function workspacePageSummary(
-  workspace: BrowserWorkspace,
-  pagesByWorkspace: Record<string, PersistedBrowserPage[]> | undefined
-): { primaryIds: string[]; matchKeys: string[]; hasRemoteEnv: boolean } {
-  const pages = pagesByWorkspace?.[workspace.id] ?? []
-  if (pages.length > 0) {
-    const matchKeys = new Set<string>()
-    let hasRemoteEnv = false
-    for (const page of pages) {
-      matchKeys.add(page.id)
-      const remoteId = page.remoteBrowserPageId?.trim()
-      if (remoteId) {
-        matchKeys.add(remoteId)
-      }
-      if (page.browserRuntimeEnvironmentId?.trim()) {
-        hasRemoteEnv = true
-      }
-    }
-    return { primaryIds: pages.map((p) => p.id), matchKeys: [...matchKeys], hasRemoteEnv }
-  }
-  const primaryIds = [
-    ...new Set(
-      [workspace.activePageId, ...(workspace.pageIds ?? [])].filter((id): id is string =>
-        Boolean(id)
-      )
-    )
-  ]
-  return { primaryIds, matchKeys: primaryIds, hasRemoteEnv: false }
-}
-
 function pruneLayoutToGroupIds(
   layout: TabGroupLayoutNode | undefined,
   validGroupIds: ReadonlySet<string>
@@ -47,68 +17,113 @@ function pruneLayoutToGroupIds(
   return first && second ? { ...layout, first, second } : (first ?? second)
 }
 
+function isSubsetOf(subset: ReadonlySet<string>, superset: ReadonlySet<string>): boolean {
+  if (subset.size > superset.size) {
+    return false
+  }
+  for (const id of subset) {
+    if (!superset.has(id)) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
+ * Finds duplicate workspaces whose saved page records are a subset of a surviving workspace's
+ * page records. Rows without page records are left untouched so no record is ever dropped.
+ */
 function findDroppedDuplicateWorkspaces(
   workspaces: readonly BrowserWorkspace[],
   pagesByWorkspace: Record<string, PersistedBrowserPage[]> | undefined
 ): Map<string, string> {
-  const infoById = new Map(
-    workspaces.map((ws) => [ws.id, workspacePageSummary(ws, pagesByWorkspace)])
-  )
-  const workspacesByPageKey = new Map<string, BrowserWorkspace[]>()
-  for (const ws of workspaces) {
-    for (const key of infoById.get(ws.id)!.matchKeys) {
-      const list = workspacesByPageKey.get(key)
-      if (list) {
-        list.push(ws)
-      } else {
-        workspacesByPageKey.set(key, [ws])
-      }
-    }
-  }
   const droppedToWinner = new Map<string, string>()
-  for (const [pageKey, group] of workspacesByPageKey) {
-    const candidates = group.filter((ws) => !droppedToWinner.has(ws.id))
-    if (candidates.length < 2) {
-      continue
+  if (!pagesByWorkspace) {
+    return droppedToWinner
+  }
+  const seenPageIds = new Set<string>()
+  let hasOverlap = false
+  const entries = workspaces.flatMap((ws, index) => {
+    const pages = pagesByWorkspace[ws.id]
+    if (!pages?.length) {
+      return []
     }
-    // Never drop a workspace with extra pages; otherwise prefer the host-named id, then remote-stamped, then first.
-    const winner = [...candidates].sort((a, b) => {
-      const infoA = infoById.get(a.id)!
-      const infoB = infoById.get(b.id)!
-      return (
-        infoB.primaryIds.length - infoA.primaryIds.length ||
-        Number(b.id === pageKey) - Number(a.id === pageKey) ||
-        Number(infoB.hasRemoteEnv) - Number(infoA.hasRemoteEnv)
-      )
-    })[0]!
-    const winnerKeys = new Set(infoById.get(winner.id)!.matchKeys)
-    for (const candidate of candidates) {
-      if (candidate.id === winner.id) {
-        continue
+    const pageIds = new Set(pages.map((page) => page.id))
+    for (const id of pageIds) {
+      hasOverlap ||= seenPageIds.has(id)
+      seenPageIds.add(id)
+    }
+    return [
+      {
+        ws,
+        pageIds,
+        hostNamed: pageIds.has(ws.id),
+        hasRemoteEnv: pages.some((page) => Boolean(page.browserRuntimeEnvironmentId?.trim())),
+        index
       }
-      const keys = infoById.get(candidate.id)!.matchKeys
-      if (keys.length > 0 && keys.every((key) => winnerKeys.has(key))) {
-        droppedToWinner.set(candidate.id, winner.id)
-      }
+    ]
+  })
+  if (!hasOverlap || entries.length < 2) {
+    return droppedToWinner
+  }
+  entries.sort(
+    (a, b) =>
+      b.pageIds.size - a.pageIds.size ||
+      Number(b.hostNamed) - Number(a.hostNamed) ||
+      Number(b.hasRemoteEnv) - Number(a.hasRemoteEnv) ||
+      a.index - b.index
+  )
+  const kept: typeof entries = []
+  for (const entry of entries) {
+    const winner = kept.find((candidate) => isSubsetOf(entry.pageIds, candidate.pageIds))
+    if (winner) {
+      droppedToWinner.set(entry.ws.id, winner.ws.id)
+    } else {
+      kept.push(entry)
     }
   }
   return droppedToWinner
 }
 
-function resolveWinner(map: ReadonlyMap<string, string>, id: string): string {
-  let current = id
-  const visited = new Set<string>()
-  while (map.has(current) && !visited.has(current)) {
-    visited.add(current)
-    current = map.get(current)!
+function dedupeWorktreeUnifiedTabs(
+  tabs: readonly Tab[],
+  droppedToWinner: ReadonlyMap<string, string>
+): { tabs: Tab[]; changed: boolean; droppedTabToWinner: Map<string, string> } {
+  const droppedTabToWinner = new Map<string, string>()
+  const winnerTabIdByWorkspaceId = new Map<string, string>()
+  for (const tab of tabs) {
+    if (tab.contentType === 'browser' && !droppedToWinner.has(tab.entityId)) {
+      winnerTabIdByWorkspaceId.set(
+        tab.entityId,
+        winnerTabIdByWorkspaceId.get(tab.entityId) ?? tab.id
+      )
+    }
   }
-  return current
+  const next: Tab[] = []
+  let changed = false
+  for (const tab of tabs) {
+    if (tab.contentType !== 'browser' || !droppedToWinner.has(tab.entityId)) {
+      next.push(tab)
+      continue
+    }
+    changed = true
+    const winnerId = droppedToWinner.get(tab.entityId)!
+    const winnerTabId = winnerTabIdByWorkspaceId.get(winnerId)
+    if (winnerTabId) {
+      droppedTabToWinner.set(tab.id, winnerTabId)
+    } else {
+      winnerTabIdByWorkspaceId.set(winnerId, tab.id)
+      next.push({ ...tab, entityId: winnerId })
+    }
+  }
+  return { tabs: next, changed, droppedTabToWinner }
 }
 
 function dedupeWorktreeTabGroups(
   groups: readonly TabGroup[],
-  droppedTabToWinner: ReadonlyMap<string, string>
-): { groups: TabGroup[]; changed: boolean; emptiedGroupIds: Set<string> } {
+  droppedTabToWinner: ReadonlyMap<string, string>,
+  activeGroupId: string | undefined
+): { groups: TabGroup[]; changed: boolean; nextActiveGroupId: string | null } {
   const ownerGroupIdByTabId = new Map<string, string>()
   for (const group of groups) {
     for (const tabId of group.tabOrder) {
@@ -117,6 +132,17 @@ function dedupeWorktreeTabGroups(
       }
     }
   }
+  const activeGroup =
+    (activeGroupId ? groups.find((group) => group.id === activeGroupId) : null) ?? groups[0]
+  const promotedFocusTabId =
+    activeGroup?.activeTabId && droppedTabToWinner.has(activeGroup.activeTabId)
+      ? droppedTabToWinner.get(activeGroup.activeTabId)!
+      : null
+  const promotedActiveGroupId =
+    promotedFocusTabId && ownerGroupIdByTabId.get(promotedFocusTabId) !== activeGroup?.id
+      ? (ownerGroupIdByTabId.get(promotedFocusTabId) ?? null)
+      : null
+
   const remap = (tabId: string): string => droppedTabToWinner.get(tabId) ?? tabId
   let changed = false
   const updated: TabGroup[] = []
@@ -142,22 +168,29 @@ function dedupeWorktreeTabGroups(
         changed = true
       }
     }
-    const nextRecent = group.recentTabIds
+    const baseRecent = group.recentTabIds
       ? [...new Set(group.recentTabIds.map(remap).filter((id) => seen.has(id)))]
       : undefined
+    const promoteHere =
+      promotedFocusTabId !== null &&
+      promotedActiveGroupId === group.id &&
+      seen.has(promotedFocusTabId)
     const mappedActive = group.activeTabId ? remap(group.activeTabId) : null
-    const nextActive =
-      mappedActive && seen.has(mappedActive)
+    const nextActive = promoteHere
+      ? promotedFocusTabId
+      : mappedActive && seen.has(mappedActive)
         ? mappedActive
-        : (nextRecent?.[0] ?? nextOrder[0] ?? null)
-    if (
+        : (baseRecent?.[0] ?? nextOrder[0] ?? null)
+    const nextRecent = baseRecent
+      ? promoteHere
+        ? [promotedFocusTabId, ...baseRecent.filter((id) => id !== promotedFocusTabId)]
+        : baseRecent
+      : undefined
+    changed ||=
       nextActive !== group.activeTabId ||
       (group.recentTabIds !== undefined &&
         (nextRecent?.length !== group.recentTabIds.length ||
           nextRecent.some((id, idx) => id !== group.recentTabIds?.[idx])))
-    ) {
-      changed = true
-    }
     if (nextOrder.length === 0 && group.tabOrder.length > 0) {
       emptiedGroupIds.add(group.id)
     }
@@ -168,13 +201,22 @@ function dedupeWorktreeTabGroups(
       ...(nextRecent !== undefined ? { recentTabIds: nextRecent } : {})
     })
   }
-  return { groups: updated, changed, emptiedGroupIds }
+  const nonEmpty = updated.filter((group) => !emptiedGroupIds.has(group.id))
+  const surviving = nonEmpty.length > 0 ? nonEmpty : updated
+  const survivingIds = new Set(surviving.map((group) => group.id))
+  const nextActiveGroupId =
+    promotedActiveGroupId && survivingIds.has(promotedActiveGroupId)
+      ? promotedActiveGroupId
+      : activeGroupId && !survivingIds.has(activeGroupId)
+        ? surviving[0]!.id
+        : null
+  return { groups: surviving, changed, nextActiveGroupId }
 }
 
 /**
- * Collapses saved duplicate browser workspaces that share a page id within a worktree,
+ * Collapses saved duplicate browser workspaces that share page records within a worktree,
  * remapping unified tabs, groups, active pointers and page records onto the surviving workspace.
- * Returns the original session reference when nothing needed collapsing.
+ * Idempotent and lossless: returns the original session reference when nothing needed collapsing.
  */
 export function dedupeWorkspaceSessionBrowserWorkspaces(
   session: WorkspaceSessionState
@@ -183,14 +225,13 @@ export function dedupeWorkspaceSessionBrowserWorkspaces(
   if (!tabsByWorktree) {
     return session
   }
-
-  let nextBrowserTabsByWorktree: Record<string, BrowserWorkspace[]> | undefined
-  let nextBrowserPagesByWorkspace: Record<string, PersistedBrowserPage[]> | undefined
-  let nextActiveBrowserTabIdByWorktree: Record<string, string | null> | undefined
-  let nextUnifiedTabs: Record<string, Tab[]> | undefined
-  let nextTabGroups: Record<string, TabGroup[]> | undefined
-  let nextTabGroupLayouts: Record<string, TabGroupLayoutNode> | undefined
-  let nextActiveGroupIdByWorktree: Record<string, string> | undefined
+  let nextTabs: Record<string, BrowserWorkspace[]> | undefined
+  let nextPages: Record<string, PersistedBrowserPage[]> | undefined
+  let nextActiveBrowser: Record<string, string | null> | undefined
+  let nextUnified: Record<string, Tab[]> | undefined
+  let nextGroups: Record<string, TabGroup[]> | undefined
+  let nextLayouts: Record<string, TabGroupLayoutNode> | undefined
+  let nextActiveGroup: Record<string, string> | undefined
 
   for (const [worktreeId, workspaces] of Object.entries(tabsByWorktree)) {
     if (!Array.isArray(workspaces) || workspaces.length < 2) {
@@ -203,116 +244,70 @@ export function dedupeWorkspaceSessionBrowserWorkspaces(
     if (droppedToWinner.size === 0) {
       continue
     }
-
-    nextBrowserTabsByWorktree ??= { ...tabsByWorktree }
-    nextBrowserTabsByWorktree[worktreeId] = workspaces.filter((ws) => !droppedToWinner.has(ws.id))
-
-    if (session.browserPagesByWorkspace) {
-      for (const droppedId of droppedToWinner.keys()) {
-        const winnerId = resolveWinner(droppedToWinner, droppedId)
-        const currentPages = nextBrowserPagesByWorkspace ?? session.browserPagesByWorkspace
-        const droppedPages = currentPages[droppedId]
-        if (droppedPages && !currentPages[winnerId]?.length) {
-          nextBrowserPagesByWorkspace ??= { ...session.browserPagesByWorkspace }
-          nextBrowserPagesByWorkspace[winnerId] = droppedPages.map((page) => ({
-            ...page,
-            workspaceId: winnerId
-          }))
-        }
-        if (droppedId in currentPages) {
-          nextBrowserPagesByWorkspace ??= { ...session.browserPagesByWorkspace }
-          delete nextBrowserPagesByWorkspace[droppedId]
-        }
+    nextTabs ??= { ...tabsByWorktree }
+    nextTabs[worktreeId] = workspaces.filter((ws) => !droppedToWinner.has(ws.id))
+    for (const droppedId of droppedToWinner.keys()) {
+      if (
+        session.browserPagesByWorkspace &&
+        droppedId in (nextPages ?? session.browserPagesByWorkspace)
+      ) {
+        nextPages ??= { ...session.browserPagesByWorkspace }
+        delete nextPages[droppedId]
       }
     }
-
     const activeBrowserId = session.activeBrowserTabIdByWorktree?.[worktreeId]
     if (activeBrowserId && droppedToWinner.has(activeBrowserId)) {
-      nextActiveBrowserTabIdByWorktree ??= { ...session.activeBrowserTabIdByWorktree }
-      nextActiveBrowserTabIdByWorktree[worktreeId] = resolveWinner(droppedToWinner, activeBrowserId)
+      nextActiveBrowser ??= { ...session.activeBrowserTabIdByWorktree }
+      nextActiveBrowser[worktreeId] = droppedToWinner.get(activeBrowserId)!
     }
-
-    const droppedUnifiedTabToWinner = new Map<string, string>()
-    const worktreeUnifiedTabs = session.unifiedTabs?.[worktreeId]
-    if (worktreeUnifiedTabs) {
-      const winnerTabIdByWorkspaceId = new Map<string, string>()
-      for (const tab of worktreeUnifiedTabs) {
-        if (
-          tab.contentType === 'browser' &&
-          !droppedToWinner.has(tab.entityId) &&
-          !winnerTabIdByWorkspaceId.has(tab.entityId)
-        ) {
-          winnerTabIdByWorkspaceId.set(tab.entityId, tab.id)
-        }
-      }
-      const dedupedTabs: Tab[] = []
-      let unifiedChanged = false
-      for (const tab of worktreeUnifiedTabs) {
-        if (tab.contentType !== 'browser' || !droppedToWinner.has(tab.entityId)) {
-          dedupedTabs.push(tab)
-          continue
-        }
-        unifiedChanged = true
-        const winnerId = resolveWinner(droppedToWinner, tab.entityId)
-        const winnerTabId = winnerTabIdByWorkspaceId.get(winnerId)
-        if (winnerTabId) {
-          droppedUnifiedTabToWinner.set(tab.id, winnerTabId)
-        } else {
-          winnerTabIdByWorkspaceId.set(winnerId, tab.id)
-          dedupedTabs.push({ ...tab, entityId: winnerId })
-        }
-      }
-      if (unifiedChanged) {
-        nextUnifiedTabs ??= { ...session.unifiedTabs }
-        nextUnifiedTabs[worktreeId] = dedupedTabs
-      }
+    const worktreeUnified = session.unifiedTabs?.[worktreeId]
+    const unified = worktreeUnified
+      ? dedupeWorktreeUnifiedTabs(worktreeUnified, droppedToWinner)
+      : null
+    if (unified?.changed) {
+      nextUnified ??= { ...session.unifiedTabs }
+      nextUnified[worktreeId] = unified.tabs
     }
-
     const worktreeGroups = session.tabGroups?.[worktreeId]
-    if (worktreeGroups && droppedUnifiedTabToWinner.size > 0) {
-      const {
-        groups: updated,
-        changed,
-        emptiedGroupIds
-      } = dedupeWorktreeTabGroups(worktreeGroups, droppedUnifiedTabToWinner)
-      if (changed) {
-        const nonEmpty = updated.filter((group) => !emptiedGroupIds.has(group.id))
-        const surviving = nonEmpty.length > 0 ? nonEmpty : updated
-        nextTabGroups ??= { ...session.tabGroups }
-        nextTabGroups[worktreeId] = surviving
-        if (surviving.length < updated.length) {
-          const survivingIds = new Set(surviving.map((g) => g.id))
+    if (worktreeGroups && unified && unified.droppedTabToWinner.size > 0) {
+      const currentActiveGroup = session.activeGroupIdByWorktree?.[worktreeId]
+      const groupsResult = dedupeWorktreeTabGroups(
+        worktreeGroups,
+        unified.droppedTabToWinner,
+        currentActiveGroup
+      )
+      if (groupsResult.changed) {
+        nextGroups ??= { ...session.tabGroups }
+        nextGroups[worktreeId] = groupsResult.groups
+        if (groupsResult.groups.length < worktreeGroups.length) {
+          const survivingIds = new Set(groupsResult.groups.map((g) => g.id))
           const currentLayout = session.tabGroupLayouts?.[worktreeId]
           const pruned = pruneLayoutToGroupIds(currentLayout, survivingIds)
           if (pruned && pruned !== currentLayout) {
-            nextTabGroupLayouts ??= { ...session.tabGroupLayouts }
-            nextTabGroupLayouts[worktreeId] = pruned
+            nextLayouts ??= { ...session.tabGroupLayouts }
+            nextLayouts[worktreeId] = pruned
           }
-          const currentActiveGroup = session.activeGroupIdByWorktree?.[worktreeId]
-          if (currentActiveGroup && !survivingIds.has(currentActiveGroup)) {
-            nextActiveGroupIdByWorktree ??= { ...session.activeGroupIdByWorktree }
-            nextActiveGroupIdByWorktree[worktreeId] = surviving[0]!.id
-          }
+        }
+        if (
+          groupsResult.nextActiveGroupId &&
+          groupsResult.nextActiveGroupId !== currentActiveGroup
+        ) {
+          nextActiveGroup ??= { ...session.activeGroupIdByWorktree }
+          nextActiveGroup[worktreeId] = groupsResult.nextActiveGroupId
         }
       }
     }
   }
-
-  if (!nextBrowserTabsByWorktree) {
-    return session
-  }
-  return {
-    ...session,
-    browserTabsByWorktree: nextBrowserTabsByWorktree,
-    ...(nextBrowserPagesByWorkspace
-      ? { browserPagesByWorkspace: nextBrowserPagesByWorkspace }
-      : {}),
-    ...(nextActiveBrowserTabIdByWorktree
-      ? { activeBrowserTabIdByWorktree: nextActiveBrowserTabIdByWorktree }
-      : {}),
-    ...(nextUnifiedTabs ? { unifiedTabs: nextUnifiedTabs } : {}),
-    ...(nextTabGroups ? { tabGroups: nextTabGroups } : {}),
-    ...(nextTabGroupLayouts ? { tabGroupLayouts: nextTabGroupLayouts } : {}),
-    ...(nextActiveGroupIdByWorktree ? { activeGroupIdByWorktree: nextActiveGroupIdByWorktree } : {})
-  }
+  return nextTabs
+    ? {
+        ...session,
+        browserTabsByWorktree: nextTabs,
+        ...(nextPages ? { browserPagesByWorkspace: nextPages } : {}),
+        ...(nextActiveBrowser ? { activeBrowserTabIdByWorktree: nextActiveBrowser } : {}),
+        ...(nextUnified ? { unifiedTabs: nextUnified } : {}),
+        ...(nextGroups ? { tabGroups: nextGroups } : {}),
+        ...(nextLayouts ? { tabGroupLayouts: nextLayouts } : {}),
+        ...(nextActiveGroup ? { activeGroupIdByWorktree: nextActiveGroup } : {})
+      }
+    : session
 }
