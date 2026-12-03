@@ -11,7 +11,10 @@ import {
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import type { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
-import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
+import {
+  durableWriteTempPath,
+  writeFileDurableIfCurrent
+} from '../../filesystem/durable-file-write'
 import type { OrcadShutdownTrigger } from '../host-lifecycle/orcad-lifecycle'
 import type { leaseOrcadTerminalAdmissionClosed } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import type { downloadAndExtractOrcadRelease } from './orcad-release-archive'
@@ -199,14 +202,20 @@ export async function readInitialOrcadUpdateStatus(userDataPath: string): Promis
 /** Durable before the reply: the supervisor acts on this file once this server has stopped. */
 export async function writePendingOrcadActivationIntent(
   userDataPath: string,
-  intent: OrcadPendingActivationIntent
+  intent: OrcadPendingActivationIntent,
+  /** A stop that lands while the file syncs must not publish it: the supervisor would restart into the update. */
+  signal?: AbortSignal
 ): Promise<void> {
   const target = orcadPendingActivationPath(userDataPath)
   await mkdir(dirname(target), { recursive: true, mode: 0o700 })
-  await writeFileDurable(
+  const published = await writeFileDurableIfCurrent(
     durableWriteTempPath(target),
     target,
     `${JSON.stringify(intent, null, 2)}\n`,
+    () => !signal?.aborted,
     0o600
   )
+  if (!published) {
+    signal?.throwIfAborted()
+  }
 }

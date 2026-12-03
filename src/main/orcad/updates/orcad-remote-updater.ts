@@ -85,6 +85,7 @@ export async function createOrcadRemoteUpdaterController(
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
   let checkedRelease: OrcadReleaseTarget | null = null
   let stagedCandidate: StagedOrcadCandidate | null = null
+  let stagedSha256: string | null = null
   let operation: Operation | null = null
   let intentAccepted = false
 
@@ -145,7 +146,12 @@ export async function createOrcadRemoteUpdaterController(
         return
       }
       checkedRelease = resolved.release
-      if (stagedCandidate && stagedCandidate.appVersion !== resolved.release.version) {
+      // The same release again: the staged build stands, and a download must not stage it twice.
+      if (stagedCandidate && stagedSha256 === resolved.release.expectedSha256) {
+        status = { state: 'downloaded', version: stagedCandidate.appVersion }
+        return
+      }
+      if (stagedCandidate) {
         stagedCandidate = null
         await collectSuperseded([])
       }
@@ -178,6 +184,7 @@ export async function createOrcadRemoteUpdaterController(
       })
       signal.throwIfAborted()
       stagedCandidate = staged
+      stagedSha256 = release.expectedSha256
       await collectSuperseded([staged.remoteDir])
       status = { state: 'downloaded', version: staged.appVersion }
     } catch (error) {
@@ -208,21 +215,26 @@ export async function createOrcadRemoteUpdaterController(
         targetVersion: candidate.appVersion,
         candidateDaemonProtocol: candidate.daemonProtocol,
         userDataPath,
+        signal,
         collectTerminalCensus: options.collectTerminalCensus,
         listDaemonGenerations: options.listDaemonGenerations,
         leaseTerminalAdmission: options.leaseTerminalAdmission
       })
       signal.throwIfAborted()
       status = { state: 'downloaded', version: candidate.appVersion, installing: true }
-      await writeIntent(userDataPath, {
-        schemaVersion: 1,
-        candidateVersion: candidate.fullVersion,
-        candidateAppVersion: candidate.appVersion,
-        buildHash: candidate.buildHash,
-        fromVersion,
-        requestedAt: new Date().toISOString(),
-        incumbentPid: process.pid
-      })
+      await writeIntent(
+        userDataPath,
+        {
+          schemaVersion: 1,
+          candidateVersion: candidate.fullVersion,
+          candidateAppVersion: candidate.appVersion,
+          buildHash: candidate.buildHash,
+          fromVersion,
+          requestedAt: new Date().toISOString(),
+          incumbentPid: process.pid
+        },
+        signal
+      )
       intentAccepted = true
     } catch (error) {
       admission?.release()

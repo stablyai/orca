@@ -1,6 +1,6 @@
 import { startOrcad } from '../host-runtime/orcad-entry'
 import process from 'node:process'
-import { resolveOrcadInstallRoot, resolveUserDataPath } from '../host-runtime/orcad-app-paths'
+import { resolveOrcadInstallRoot } from '../host-runtime/orcad-app-paths'
 import { ORCAD_USAGE, parseArgs } from './orcad-command-arguments'
 import {
   installOrcadShutdownSignals,
@@ -13,8 +13,23 @@ import { ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS } from '../host-lifecycle/manage
 import { stopOrcadAfterStartup } from '../host-lifecycle/orcad-stop-after-startup'
 import { takeOrcadSupervisorChannel } from '../host-lifecycle/orcad-supervisor-channel'
 import { bindOrcadIdleShutdown } from '../host-lifecycle/idle-exit/orcad-managed-idle-exit-host'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
-import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+
+export type OrcadLaunch = {
+  /** A supervisor that performs cutovers holds this server's IPC channel. */
+  supervisorOwned: boolean
+  installRoot: string
+  getShutdownTrigger: () => OrcadShutdownTrigger | null
+}
+
+let beforeStart: ((launch: OrcadLaunch) => Promise<unknown>) | null = null
+
+/**
+ * Runs once before the runtime starts, so RPC never serves without it. Nothing registers one in
+ * production: the server entry must not reach the updater's code until it is enabled.
+ */
+export function setOrcadBeforeStartHook(hook: typeof beforeStart): void {
+  beforeStart = hook
+}
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const options = parseArgs(argv)
@@ -34,30 +49,13 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   })
   const installRoot = resolveOrcadInstallRoot()
   let shutdownTrigger: OrcadShutdownTrigger | null = null
-  // Only a supervisor that holds this channel performs cutovers; every other launch loads no updater code.
-  if (supervisor.owned && process.platform === 'linux') {
-    // Before RPC starts, so the first status read already carries a failed install's notice.
-    await import('../updates/orcad-remote-updater-eligibility')
-      .then(({ configureOrcadRemoteUpdaterForLaunch }) =>
-        configureOrcadRemoteUpdaterForLaunch(
-          {
-            platform: process.platform,
-            arch: process.arch,
-            supervisorOwned: supervisor.owned,
-            managed: Boolean(process.env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]),
-            appImage: Boolean(process.env[ORCA_SERVE_APPIMAGE_ENV])
-          },
-          {
-            userDataPath: resolveUserDataPath(),
-            installRoot,
-            getShutdownTrigger: () => shutdownTrigger
-          }
-        )
-      )
-      .catch((error: unknown) => {
-        console.warn('[orcad] Automatic updates are unavailable for this launch', error)
-      })
-  }
+  await beforeStart?.({
+    supervisorOwned: supervisor.owned,
+    installRoot,
+    getShutdownTrigger: () => shutdownTrigger
+  }).catch((error: unknown) => {
+    console.warn('[orcad] A launch hook failed; starting without it', error)
+  })
   // Fire-and-forget startup work can reject before its first await completes.
   installOrcadProcessErrorGuards(() => shutdownTrigger)
   const startup = startOrcad(options)

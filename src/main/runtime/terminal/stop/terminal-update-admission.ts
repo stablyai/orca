@@ -30,6 +30,8 @@ export class TerminalUpdateAdmission {
   private fenceId: string | undefined
   private heldUntilExit = false
   private closeLeases = 0
+  /** One inventory serves every reattachment under a lease: nothing new can start while it holds. */
+  private leasedInventory: Promise<readonly string[] | null> | null = null
   private spawnsInFlight = 0
   private settledWaiters: (() => void)[] = []
 
@@ -76,6 +78,9 @@ export class TerminalUpdateAdmission {
       if (!released) {
         released = true
         this.closeLeases -= 1
+        if (this.closeLeases === 0) {
+          this.leasedInventory = null
+        }
       }
     }
   }
@@ -110,12 +115,29 @@ export class TerminalUpdateAdmission {
       return { release, attachOnly: false }
     }
     // An unanswered daemon never vouches a session alive, so that reattach is refused too.
-    const live = reattachSessionId ? await this.listLiveSessionIds().catch(() => null) : null
+    const live = reattachSessionId ? await this.liveSessionIdsWhileClosed() : null
     if (!reattachSessionId || !live?.includes(reattachSessionId)) {
       release()
       throw new TerminalUpdateAdmissionClosedError()
     }
     return { release, attachOnly: true }
+  }
+
+  /**
+   * Under a lease the live set can only shrink, so the first answer is reused: a session that has
+   * since exited is still admitted attach-only, and the attach finds it gone. An unanswered daemon
+   * is asked again.
+   */
+  private async liveSessionIdsWhileClosed(): Promise<readonly string[] | null> {
+    if (this.closeLeases === 0) {
+      return this.listLiveSessionIds().catch(() => null)
+    }
+    const asked = (this.leasedInventory ??= this.listLiveSessionIds().catch(() => null))
+    const live = await asked
+    if (live === null && this.leasedInventory === asked) {
+      this.leasedInventory = null
+    }
+    return live
   }
 
   /**

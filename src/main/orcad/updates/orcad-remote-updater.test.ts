@@ -50,7 +50,8 @@ async function makeServer(overrides: Partial<OrcadRemoteUpdaterSetupOptions> = {
     generations: LiveDaemonGeneration[] | null
     stops: string[]
     censusCount: number
-  } = { census: NO_TERMINALS, generations: [], stops: [], censusCount: 0 }
+    generationScans: number
+  } = { census: NO_TERMINALS, generations: [], stops: [], censusCount: 0, generationScans: 0 }
   const updater = await createOrcadRemoteUpdaterController({
     arch: 'x64',
     userDataPath,
@@ -74,7 +75,10 @@ async function makeServer(overrides: Partial<OrcadRemoteUpdaterSetupOptions> = {
       host.censusCount += 1
       return host.census
     },
-    listDaemonGenerations: async () => host.generations,
+    listDaemonGenerations: async () => {
+      host.generationScans += 1
+      return host.generations
+    },
     shutdownDelayMs: 0,
     ...overrides
   })
@@ -196,6 +200,75 @@ describe('terminal admission across an install', () => {
   })
 })
 
+describe('a host stop during an install', () => {
+  it('starts no daemon scan and no terminal count once it has stopped waiting for a starting terminal', async () => {
+    const server = await makeServer()
+    await server.download()
+    const starting = await server.admission.admit(undefined)
+    const refused = expect(server.updater.install('runtime')).rejects.toThrow(/stopping/)
+    await vi.waitFor(() => expect(server.admission.isClosed()).toBe(true))
+
+    // The terminal is still starting; the stop does not wait for it.
+    await server.updater.close()
+    await refused
+    starting.release()
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect([server.host.generationScans, server.host.censusCount]).toEqual([0, 0])
+    expect(existsSync(server.intentPath)).toBe(false)
+  })
+
+  it.each(['daemon scan', 'terminal count'] as const)(
+    'starts no %s when the stop lands just before it',
+    async (next) => {
+      const stopped = Promise.withResolvers<void>()
+      const server = await makeServer(
+        next === 'daemon scan'
+          ? {
+              leaseTerminalAdmission: () => ({
+                release: () => {},
+                spawnsSettled: async () => {
+                  void server.updater.close().then(stopped.resolve)
+                  return true
+                }
+              })
+            }
+          : {
+              listDaemonGenerations: async () => {
+                void server.updater.close().then(stopped.resolve)
+                return []
+              }
+            }
+      )
+      await server.download()
+
+      await expect(server.updater.install('runtime')).rejects.toThrow(/stopping/)
+      await stopped.promise
+
+      expect([server.host.generationScans, server.host.censusCount]).toEqual([0, 0])
+      expect(existsSync(server.intentPath)).toBe(false)
+    }
+  )
+
+  it('does not wait for a terminal count the daemon never answers', async () => {
+    let asked = 0
+    const server = await makeServer({
+      collectTerminalCensus: () => {
+        asked += 1
+        return new Promise(() => {})
+      }
+    })
+    await server.download()
+    const refused = expect(server.updater.install('runtime')).rejects.toThrow(/stopping/)
+    await vi.waitFor(() => expect(asked).toBe(1))
+
+    await server.updater.close()
+    await refused
+
+    expect(existsSync(server.intentPath)).toBe(false)
+  })
+})
+
 describe('version pins', () => {
   it('installs only the version the caller named, and leaves everything as it was on a mismatch', async () => {
     const server = await makeServer()
@@ -233,6 +306,39 @@ describe('version pins', () => {
 })
 
 describe('operation ownership', () => {
+  it('stages a release once however often it is checked, and again when its checksum changes', async () => {
+    const published = { sha: 'a'.repeat(64) }
+    let staged = 0
+    const server = await makeServer({
+      resolveRelease: async () => ({
+        available: true,
+        release: {
+          tag: 'v1.4.301',
+          version: '1.4.301',
+          assetName: 'orca-server-linux-x64.tar.gz',
+          tarballUrl: 'https://example.invalid/orca-server-linux-x64.tar.gz',
+          expectedSha256: published.sha
+        }
+      }),
+      stageRelease: async ({ release }) => {
+        staged += 1
+        return { ...CANDIDATE, appVersion: release.version }
+      }
+    })
+    await server.download()
+
+    server.updater.check('runtime')
+    await vi.waitFor(() => expect(server.state()).toBe('downloaded'))
+    server.updater.download('runtime')
+    expect(server.state()).toBe('downloaded')
+    expect(staged).toBe(1)
+
+    // The same version republished with other bytes is a different build.
+    published.sha = 'b'.repeat(64)
+    await server.download()
+    expect(staged).toBe(2)
+  })
+
   it('accepts one of two installs sent together and writes one intent', async () => {
     let writes = 0
     const server = await makeServer({
