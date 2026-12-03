@@ -14,7 +14,8 @@ async function guardResult(
     handle: 'term_current',
     isRunningAgent: false,
     status: null
-  })
+  }),
+  advance: () => Promise<unknown> = () => vi.advanceTimersByTimeAsync(1050)
 ) {
   vi.useFakeTimers()
   const runtime = {
@@ -30,7 +31,7 @@ async function guardResult(
     () => 'sent',
     (error: Error) => getTerminalSendGuardRefusedReason(error) ?? error.message
   )
-  await vi.advanceTimersByTimeAsync(1050)
+  await advance()
   return Promise.race([observed, Promise.resolve('still waiting')])
 }
 
@@ -103,15 +104,43 @@ it.each([true, false])(
   }
 )
 
-it('reserves time for the status response itself when an agent appears during the last inspection', async () => {
-  let firstRead: number | undefined
+it('reserves time to receive the late status reply while the foreground inspection is stalled', async () => {
+  const negative = { handle: 'term_current', isRunningAgent: false, status: null }
+  const reply = Promise.withResolvers<typeof negative>()
+  let agentStarted = false
+  let waitingForStatus = false
   const status = async () => {
-    firstRead ??= Date.now()
-    const running = Date.now() - firstRead >= 950
-    if (running) {
-      await new Promise((resolve) => setTimeout(resolve, 30))
+    if (!agentStarted) {
+      return negative
     }
-    return { handle: 'term_current', isRunningAgent: running, status: null }
+    waitingForStatus = true
+    return reply.promise
   }
-  await expect(guardResult(() => new Promise(() => {}), status)).resolves.toBe('sent')
+  const advance = async () => {
+    await vi.advanceTimersByTimeAsync(950)
+    agentStarted = true
+    await vi.advanceTimersByTimeAsync(55)
+    if (waitingForStatus) {
+      reply.resolve({ ...negative, isRunningAgent: true })
+    }
+    await vi.advanceTimersByTimeAsync(45)
+  }
+  await expect(guardResult(() => new Promise(() => {}), status, advance)).resolves.toBe('sent')
 })
+
+it.each([950, 1050])(
+  'uses verified shell evidence when a later status read would stall at %s ms',
+  async (unresponsiveAt) => {
+    let firstRead: number | undefined
+    const status = async () => {
+      firstRead ??= Date.now()
+      if (Date.now() - firstRead >= unresponsiveAt) {
+        return new Promise<never>(() => {})
+      }
+      return { handle: 'term_current', isRunningAgent: false, status: null }
+    }
+    await expect(
+      guardResult(async () => ({ foregroundProcess: 'zsh', hasChildProcesses: false }), status)
+    ).resolves.toBe('no-agent')
+  }
+)

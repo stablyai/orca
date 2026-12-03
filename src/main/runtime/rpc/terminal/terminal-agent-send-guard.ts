@@ -23,17 +23,24 @@ export async function assertTerminalAgentSendable(
 ): Promise<void> {
   const deadline = agentObservationDeadline()
   let inspection: Promise<{ absence: TerminalAgentAbsence } | { error: unknown }> | undefined
-  while (true) {
+  while (performance.now() < deadline) {
     options.assertWritable()
     let agentStatus
     try {
       agentStatus = await readAgentStatusBefore(
-        options.runtime.getTerminalAgentStatus(options.handle),
+        () => options.runtime.getTerminalAgentStatus(options.handle),
         deadline
       )
     } catch (error) {
       if (isTerminalAgentStatusNotWritable(error)) {
         throw new Error('terminal_guard_not_writable')
+      }
+      if (
+        error instanceof Error &&
+        error.message === 'terminal_guard_status_unavailable' &&
+        performance.now() >= deadline
+      ) {
+        break
       }
       throw error
     }
@@ -44,7 +51,7 @@ export async function assertTerminalAgentSendable(
       }
       if (
         await readAgentStatusBefore(
-          options.runtime.isTerminalAgentApprovalUnseen(options.handle),
+          () => options.runtime.isTerminalAgentApprovalUnseen(options.handle),
           deadline
         )
       ) {
@@ -53,8 +60,11 @@ export async function assertTerminalAgentSendable(
       options.assertWritable()
       return
     }
-    const remainingMs = deadline - Date.now()
-    let recheckInMs = Math.min(AGENT_STATUS_RECHECK_INTERVAL_MS, remainingMs)
+    const remainingMs = deadline - performance.now()
+    if (remainingMs <= 0) {
+      break
+    }
+    let recheckInMs = Math.ceil(Math.min(AGENT_STATUS_RECHECK_INTERVAL_MS, remainingMs))
     if (!inspection && remainingMs <= AGENT_STATUS_RECHECK_INTERVAL_MS) {
       // Start the last status retry with time for its reply, while foreground inspection is still in flight.
       recheckInMs = Math.ceil(remainingMs / 2)
@@ -63,24 +73,20 @@ export async function assertTerminalAgentSendable(
         (error: unknown) => ({ error })
       )
     }
-    if (remainingMs <= 0) {
-      const result = await inspection
-      options.assertWritable()
-      if (result && 'error' in result) {
-        throw result.error
-      }
-      if (result?.absence === 'gone') {
-        throw new Error('terminal_guard_not_writable')
-      }
-      throw new Error(
-        result?.absence === 'no-agent'
-          ? 'terminal_guard_no_agent'
-          : 'terminal_guard_status_unavailable'
-      )
-    }
-    // Title/foreground caches update asynchronously; require fresh positive evidence within one wall-clock bound, including slow SSH reads.
     await new Promise((resolve) => setTimeout(resolve, recheckInMs))
   }
+
+  const result = await inspection
+  options.assertWritable()
+  if (result && 'error' in result) {
+    throw result.error
+  }
+  if (result?.absence === 'gone') {
+    throw new Error('terminal_guard_not_writable')
+  }
+  throw new Error(
+    result?.absence === 'no-agent' ? 'terminal_guard_no_agent' : 'terminal_guard_status_unavailable'
+  )
 }
 
 function isTerminalAgentStatusNotWritable(error: unknown): boolean {

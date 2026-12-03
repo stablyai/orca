@@ -9,27 +9,27 @@ import { isShellProcess } from '../../../../shared/agent-status/process/shell-pr
 export type TerminalAgentAbsence = 'no-agent' | 'status-unavailable' | 'gone'
 
 export function agentObservationDeadline(): number {
-  return Date.now() + 1_050
+  return performance.now() + 1_050
 }
 
 /** An unresponsive provider may not extend the caller's observation window. */
-export async function readAgentStatusBefore<T>(read: Promise<T>, deadline: number): Promise<T> {
+export async function readAgentStatusBefore<T>(
+  read: () => Promise<T>,
+  deadline: number
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const remaining = deadline - Date.now()
-    // At the deadline an already available status can win; a pending request gets no extra timer turn.
+    const remaining = deadline - performance.now()
     if (remaining <= 0) {
-      return await Promise.race([
-        read,
-        Promise.resolve().then(() => {
-          throw new Error('terminal_guard_status_unavailable')
-        })
-      ])
+      throw new Error('terminal_guard_status_unavailable')
     }
     return await Promise.race([
-      read,
+      read(),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('terminal_guard_status_unavailable')), remaining)
+        timer = setTimeout(
+          () => reject(new Error('terminal_guard_status_unavailable')),
+          Math.ceil(remaining)
+        )
       })
     ])
   } catch (error) {
@@ -51,12 +51,12 @@ export async function inspectTerminalAgentAbsence(
   handle: string,
   deadline: number
 ): Promise<TerminalAgentAbsence> {
-  if (Date.now() >= deadline) {
+  if (performance.now() >= deadline) {
     return 'status-unavailable'
   }
   try {
     const inspection = await readAgentStatusBefore(
-      runtime.inspectTerminalProcess(handle, { foregroundOnly: true }),
+      () => runtime.inspectTerminalProcess(handle, { foregroundOnly: true }),
       deadline
     )
     if (isClientOnlyUnverifiableInspection(inspection)) {
@@ -94,7 +94,10 @@ export async function getTerminalAgentStatusWithEvidence(
 ): Promise<RuntimeTerminalAgentStatus> {
   const deadline = agentObservationDeadline()
   try {
-    const status = await readAgentStatusBefore(runtime.getTerminalAgentStatus(handle), deadline)
+    const status = await readAgentStatusBefore(
+      () => runtime.getTerminalAgentStatus(handle),
+      deadline
+    )
     if (status.isRunningAgent) {
       return status
     }
