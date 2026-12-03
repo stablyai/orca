@@ -1,19 +1,11 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { useCallback, useMemo, useState } from 'react'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { useTranslate } from '@/i18n/use-translate'
-import { structuredSessionOperationId } from '../../structured/writes/structured-agent-session-operation-id'
-import { structuredAgentSessionPayloadFingerprint } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type {
-  AgentSessionMutationResult,
-  AgentSessionPendingProviderSwitchSummary,
-  AgentSessionSwitchProviderResult
-} from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
@@ -22,7 +14,7 @@ export type NativeChatHarnessSwitchControl = {
   pendingSwitch: AgentSessionPendingProviderSwitchSummary | null
   /** Effective harness displayed in the composer switcher pill. */
   selectedAgent: string
-  /** True while a switchProvider RPC is in flight. */
+  /** True while a composer selection is being applied. */
   switching: boolean
   /** Worktree owning this chat; used to load multi-agent inventory only when the popover opens. */
   worktreeId?: string
@@ -30,51 +22,15 @@ export type NativeChatHarnessSwitchControl = {
   target?: RuntimeClientTarget
   /** Supplied entries for fixtures/tests; production loads lazily on popover open. */
   entries?: AgentPickerEntry[]
-  /** Requests an in-chat harness switch (immediate if idle, staged if a turn is running). */
-  switchTo: (agent: string, options?: Readonly<Record<string, string>>) => Promise<boolean>
-}
-
-async function requestHarnessSwitch(args: {
-  sessionId: string
-  target: RuntimeClientTarget
-  fence: number | null
-  agent: string
-  options?: Readonly<Record<string, string>>
-  fallbackError: string
-}): Promise<boolean> {
-  try {
-    const cleanOptions =
-      args.options && Object.keys(args.options).length > 0 ? args.options : undefined
-    const fields: Record<string, unknown> = {
-      agent: args.agent,
-      ...(cleanOptions ? { options: cleanOptions } : {})
-    }
-    const payloadFingerprint = structuredAgentSessionPayloadFingerprint({
-      method: 'agentSession.switchProvider',
-      sessionId: args.sessionId,
-      fields
-    })
-    const result = await callRuntimeRpc<
-      AgentSessionMutationResult<AgentSessionSwitchProviderResult>
-    >(args.target, 'agentSession.switchProvider', {
-      envelope: {
-        sessionId: args.sessionId,
-        clientOperationId: structuredSessionOperationId(),
-        expectedRuntimeFence: args.fence,
-        payloadFingerprint
-      },
-      agent: args.agent,
-      ...(cleanOptions ? { options: cleanOptions } : {})
-    })
-    if (!result.ok) {
-      toast.error(result.refusal.message || args.fallbackError)
-      return false
-    }
-    return true
-  } catch (error) {
-    toast.error(error instanceof Error && error.message ? error.message : args.fallbackError)
-    return false
-  }
+  /** Picks a composer-only target for the next queued message. */
+  switchTo: (
+    agent: string,
+    options?: Readonly<Record<string, string>>,
+    modelLabel?: string
+  ) => Promise<boolean>
+  targetSelection?: StructuredAgentSessionTargetSelection
+  targetModelLabel?: string
+  clearTargetSelection?: () => void
 }
 
 export function useNativeChatHarnessSwitch(args: {
@@ -88,16 +44,11 @@ export function useNativeChatHarnessSwitch(args: {
   onSwitched?: () => void
 }): NativeChatHarnessSwitchControl | null {
   const {
-    sessionId,
     target,
     activeAgent,
-    pendingSwitch,
-    fence,
     worktreeId,
-    transportEnabled,
-    onSwitched
+    transportEnabled
   } = args
-  const t = useTranslate()
   // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
   const remoteSupported =
     useStructuredAgentSessionHostCapabilityState(
@@ -106,33 +57,24 @@ export function useNativeChatHarnessSwitch(args: {
       true
     ) === 'supported'
   const supported = target.kind === 'local' || remoteSupported
-  const [switching, setSwitching] = useState(false)
-  const inFlightRef = useRef(0)
+  const [targetSelection, setTargetSelection] = useState<StructuredAgentSessionTargetSelection>()
+  const [targetModelLabel, setTargetModelLabel] = useState<string>()
 
   const switchTo = useCallback(
-    async (agent: string, options?: Readonly<Record<string, string>>): Promise<boolean> => {
+    async (agent: string, options?: Readonly<Record<string, string>>, modelLabel?: string): Promise<boolean> => {
       if (!transportEnabled || !isAgentSessionProviderSwitchReleased()) {
         return false
       }
-      const token = ++inFlightRef.current
-      setSwitching(true)
-      const ok = await requestHarnessSwitch({
-        sessionId,
-        target,
-        fence,
-        agent,
-        options,
-        fallbackError: t('components.native-chat.harnessSwitch.failed', 'Could not switch agent')
-      })
-      if (inFlightRef.current === token) {
-        setSwitching(false)
+      if (agent === activeAgent) {
+        setTargetSelection(undefined)
+        setTargetModelLabel(undefined)
+      } else {
+        setTargetSelection({ agent, ...(options ? { options } : {}) })
+        setTargetModelLabel(modelLabel)
       }
-      if (ok) {
-        onSwitched?.()
-      }
-      return ok
+      return true
     },
-    [sessionId, target, fence, transportEnabled, onSwitched, t]
+    [activeAgent, transportEnabled]
   )
 
   return useMemo(() => {
@@ -141,12 +83,17 @@ export function useNativeChatHarnessSwitch(args: {
     }
     return {
       activeAgent,
-      pendingSwitch,
-      selectedAgent: pendingSwitch?.agent ?? activeAgent,
-      switching,
+      pendingSwitch: null,
+      selectedAgent: targetSelection?.agent ?? activeAgent,
+      switching: false,
       target,
       ...(worktreeId ? { worktreeId } : {}),
-      switchTo
+      switchTo,
+      ...(targetSelection ? { targetSelection, targetModelLabel } : {}),
+      clearTargetSelection: () => {
+        setTargetSelection(undefined)
+        setTargetModelLabel(undefined)
+      }
     }
-  }, [supported, activeAgent, pendingSwitch, switching, target, worktreeId, switchTo])
+  }, [supported, activeAgent, targetSelection, targetModelLabel, target, worktreeId, switchTo])
 }

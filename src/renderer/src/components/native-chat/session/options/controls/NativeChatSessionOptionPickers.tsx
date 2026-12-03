@@ -143,13 +143,16 @@ function SessionOptionPopover(props: {
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
+  const targetSelection = harnessSwitch?.targetSelection
   const shownAgent = harnessSwitch ? harnessSwitch.selectedAgent : null
   const shownAgentLabel = shownAgent ? structuredAgentLabel(shownAgent) : null
-  const modelLabel = pendingSwitch
+  const modelLabel = harnessSwitch?.targetModelLabel ?? targetSelection?.options?.model ?? (pendingSwitch
     ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel)
-    : liveModelLabel
+    : liveModelLabel)
   const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
-  const optionsLabel = pendingSwitch
+  const optionsLabel = targetSelection
+    ? targetSelection.options?.effort ?? ''
+    : pendingSwitch
     ? pendingSwitch.effort
       ? nativeChatSessionChoiceShortLabel(
           { value: pendingSwitch.effort, label: pendingSwitch.effort },
