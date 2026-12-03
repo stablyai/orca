@@ -76,7 +76,10 @@ export async function admitStructuredAgentSessionSend(
   const record = context.deps.store.getRecord?.(ctx.sessionId)
   const pendingSwitch = record?.pendingProviderSwitch
   let targetSelection = params.targetSelection
-  if (targetSelection && !isAgentSessionProviderSwitchReleased()) {
+  if (
+    targetSelection &&
+    !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+  ) {
     ctx.logger.warn('dropping send target selection while provider switching is disabled', {
       scope: 'send-target-selection',
       sessionId: ctx.sessionId,

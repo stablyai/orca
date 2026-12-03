@@ -19,7 +19,7 @@ export async function commitQueuedStructuredAgentSessionTarget(
   if (!record || !session || target.agent === record.provider) {
     return false
   }
-  if (!isAgentSessionProviderSwitchReleased()) {
+  if (!(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())) {
     context.deps.logger.warn(
       'dropping queued target selection while provider switching is disabled',
       {

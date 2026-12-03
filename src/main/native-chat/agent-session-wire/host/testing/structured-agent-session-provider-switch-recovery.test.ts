@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
@@ -99,11 +100,54 @@ function dispatchedText(call: Parameters<QueuedMessageTestRig['dispatch']>): str
 }
 
 describe('in-chat harness switching recovery & boundary guards', () => {
+  it('holds a queued target when its account cannot resolve without switching or writing a divider', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveAgentAccountHome: async () => {
+          throw new Error('not signed in')
+        }
+      }
+    })
+    rig = current
+
+    const running = await current.workingSend()
+    const failed = current.send('Use unavailable Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex' }
+    })
+    const accepted = await failed.result
+    expect(accepted).toMatchObject({ ok: true })
+    if (!accepted.ok || !('queued' in accepted.value)) {
+      throw new Error('expected target selection to queue')
+    }
+    const messageId = accepted.value.queued.messageId
+    await current.settleAccepted(running, 'running')
+    await eventually(async () =>
+      expect(
+        await current.host
+          .collaboratorsForTests()
+          .sessions.get(SESSION)!
+          .journal.queuedMessages.get(messageId)
+      ).toMatchObject({
+        state: 'waiting',
+        holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED,
+        targetSelection: { agent: 'codex' }
+      })
+    )
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  })
+
   it('commits an idle target immediately before its user message', async () => {
     const current = await createQueuedMessageTestRig({
       agent: 'claude',
       restartable: true,
-      hostDeps: { resolveAgentAccountHome: async () => codexHome }
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveAgentAccountHome: async () => codexHome
+      }
     })
     rig = current
 
@@ -133,7 +177,10 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     const current = await createQueuedMessageTestRig({
       agent: 'claude',
       restartable: true,
-      hostDeps: { resolveAgentAccountHome: async () => codexHome }
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveAgentAccountHome: async () => codexHome
+      }
     })
     rig = current
 
@@ -148,7 +195,11 @@ describe('in-chat harness switching recovery & boundary guards', () => {
 
   it('drops a stray target while the gate is off and sends on the current agent', async () => {
     release.on = false
-    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: { isProviderSwitchReleased: () => false }
+    })
     rig = current
 
     const sent = current.send('Gate-off target', undefined, { targetSelection: { agent: 'codex' } })
@@ -159,7 +210,11 @@ describe('in-chat harness switching recovery & boundary guards', () => {
   })
 
   it('sends a target matching the current agent without a divider', async () => {
-    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: { isProviderSwitchReleased: () => true }
+    })
     rig = current
 
     const sent = current.send('Stay on Claude', undefined, { targetSelection: { agent: 'claude' } })
@@ -170,7 +225,11 @@ describe('in-chat harness switching recovery & boundary guards', () => {
   })
 
   it('keeps an unsent target out of a running turn settlement', async () => {
-    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: { isProviderSwitchReleased: () => true }
+    })
     rig = current
 
     const running = await current.workingSend()
@@ -181,7 +240,11 @@ describe('in-chat harness switching recovery & boundary guards', () => {
   })
 
   it('keeps legacy sends without a target on its existing dispatch path', async () => {
-    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: { isProviderSwitchReleased: () => true }
+    })
     rig = current
 
     const sent = current.send('Old client send')
@@ -192,7 +255,11 @@ describe('in-chat harness switching recovery & boundary guards', () => {
   })
 
   it('steers through the running agent and ignores its target selection', async () => {
-    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: { isProviderSwitchReleased: () => true }
+    })
     rig = current
 
     await current.workingSend()

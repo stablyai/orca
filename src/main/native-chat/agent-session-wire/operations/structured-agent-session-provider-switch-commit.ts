@@ -205,7 +205,7 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
   }
   // Unreleased, a switch staged by an earlier build is dropped and the chat stays on its agent.
   if (
-    !isAgentSessionProviderSwitchReleased() ||
+    !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()) ||
     !hostSupportsTargetAgent(context.deps, record, record.pendingProviderSwitch.provider)
   ) {
     await context.deps.store.updateRecord(sessionId, {
