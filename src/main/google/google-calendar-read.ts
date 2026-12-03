@@ -219,7 +219,9 @@ export async function listCalendarEvents(
     return parsed
   }
   const from = bound(args.from, false, zonedMidnight(today, timeZone))
-  const to = bound(args.to, true, zonedMidnight(addDays(today, 2), timeZone))
+  // A future start moves the default window; a past start still reads through tomorrow.
+  const endDay = zonedDate(Math.max(args.now, Date.parse(from)), timeZone)
+  const to = bound(args.to, true, zonedMidnight(addDays(endDay, 2), timeZone))
   const url = new URL(`${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events`)
   url.searchParams.set('timeMin', from)
   url.searchParams.set('timeMax', to)
