@@ -377,7 +377,7 @@
 1 src/main/daemon/admission/legacy-restore-records.ts
 13 src/main/daemon/daemon-entry.ts
 9 src/main/daemon/daemon-relay-entry.ts # standalone relay daemon entry one-shot startup calls
-8 src/main/daemon/endpoint/identity/daemon-pid-identity.ts # update-collection only: pidMayServeDaemonGeneration reads one command line for a record whose path-exact identity check failed
+7 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 1 src/main/daemon/endpoint/identity/daemon-process-inspection.ts
 4 src/main/daemon/endpoint/identity/daemon-process-start-time.ts
 6 src/main/daemon/endpoint/publication/daemon-endpoint-lifecycle.ts

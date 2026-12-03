@@ -9,10 +9,7 @@ import {
   parseDaemonPidFile,
   type ParsedDaemonPid
 } from '../endpoint/identity/daemon-pid-file-parse'
-import {
-  inspectDaemonProcessIdentity,
-  pidMayServeDaemonGeneration
-} from '../endpoint/identity/daemon-pid-identity'
+import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
 import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { shortDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
@@ -93,7 +90,10 @@ async function inspectDaemonGeneration(
   if (identity === 'match') {
     return { status: 'live', record: parsed }
   }
-  return identity === 'mismatch' ? { status: 'exited', record: parsed } : byEndpoint()
+  // The record is kept either way: a pid that cannot be read may still be this daemon.
+  return identity === 'mismatch'
+    ? { status: 'exited', record: parsed }
+    : { ...(await byEndpoint()), record: parsed }
 }
 
 /** Inspect one daemon generation's PID and endpoint without mutating its files. */
@@ -140,12 +140,16 @@ export async function listLiveDaemonGenerations(
     const { status, record } = await inspectDaemonGeneration(runtimeDir, protocolVersion)
     if (status === 'live' && record) {
       live.push({ protocolVersion, entryPath: record.entryPath })
-    } else if (
-      status !== 'exited' ||
-      !endpointIsProvenDead(endpoint) ||
-      // Probed under another spelling of this dir, a live daemon fails the path-exact identity check.
-      (record && (await pidMayServeDaemonGeneration(record.pid, protocolVersion)))
-    ) {
+      continue
+    }
+    // Probed under another spelling of this dir, a live daemon fails the path-exact check, so a
+    // recorded pid is re-read by generation file names and start time; an unreadable one may serve.
+    const files = `daemon-v${protocolVersion}.`
+    const aliased =
+      record &&
+      (await inspectDaemonProcessIdentity(record.pid, files, files, record.startedAtMs)) !==
+        'mismatch'
+    if (status !== 'exited' || !endpointIsProvenDead(endpoint) || aliased) {
       // An answering endpoint without a matching record is a daemon running from an unknown bundle.
       return null
     }

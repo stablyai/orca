@@ -51,7 +51,7 @@ describe('classifyStandaloneOrcadInstall', () => {
 
     // The server sees its own root with links resolved while the data root keeps its configured spelling.
     const alias = join(data, '..', 'data-alias')
-    await symlink(data, alias)
+    await symlink(data, alias, 'junction')
     await expect(classifyStandaloneOrcadInstall(await realpath(slot), alias)).resolves.toBe(
       'activated-slot'
     )

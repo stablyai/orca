@@ -265,6 +265,46 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     expect(existsSync(profile.slotDir(E))).toBe(false)
   })
 
+  it("is not blocked by a stale record whose pid another profile's daemon of the same generation now has", async () => {
+    const profile = await profileAfterTwoUpdates()
+    const other = await makeProfile()
+    const neighbour = await other.daemon(
+      9001,
+      await other.slot(A, sha('a')).then((dir) => join(dir, 'daemon-entry.js'))
+    )
+    publishDaemonPidFile(getDaemonPidPath(profile.runtimeDir, 9001), {
+      pid: neighbour.pid!,
+      // The daemon that wrote this record started long before the process that has its pid now.
+      startedAtMs: 1_000,
+      entryPath: join(profile.slotDir(A), 'daemon-entry.js')
+    })
+
+    await expect(profile.gc()).resolves.toEqual({ state: 'collected' })
+
+    expect(existsSync(profile.slotDir(A))).toBe(false)
+    expect(neighbour.exitCode).toBeNull()
+  })
+
+  // Signalling pid 1 is refused for anyone but root, which is what an unreadable process looks like.
+  it.skipIf(process.getuid?.() === 0)(
+    'removes nothing while a recorded pid is alive but cannot be inspected',
+    async () => {
+      const profile = await profileAfterTwoUpdates()
+      publishDaemonPidFile(getDaemonPidPath(profile.runtimeDir, 9001), {
+        pid: 1,
+        startedAtMs: null,
+        entryPath: join(profile.slotDir(A), 'daemon-entry.js')
+      })
+
+      const result = await profile.gc()
+
+      expect(result.state).toBe('blocked')
+      for (const kept of [A, B, C, D, E]) {
+        expect(existsSync(profile.slotDir(kept)), kept).toBe(true)
+      }
+    }
+  )
+
   it.each([
     ['its record is torn', 'torn'],
     ['its record names another process', 'foreign'],
