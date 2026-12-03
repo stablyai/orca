@@ -5,6 +5,7 @@ import {
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { agentMessageShownName } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import {
+  SENT_SESSION_REQUEST_PRESENTATION,
   SentSessionRequestSchema,
   sentSessionRequestBody
 } from '../../../../../../shared/native-chat/transcript/events/sent-session-request'
@@ -17,8 +18,10 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
-import type { MutationReplayNudge } from '../../../orchestration/mutations/orchestration-mutation-receipt'
+import {
+  attachMutationReplayNudge,
+  type MutationReplayNudge
+} from '../../../orchestration/mutations/orchestration-mutation-receipt'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 
 export const SentSessionRequestPublicationSchema = lazyZodSchema(() =>
@@ -50,31 +53,43 @@ export function sentSessionRequestReplayNudge(
     : undefined
 }
 
-type SentSessionRequestDraft = {
-  destination: SentSessionRequestPublication['destination']
+export function retainSentSessionRequest(
+  receipt: unknown,
+  publication: SentSessionRequestPublication
+): unknown {
+  return attachMutationReplayNudge(receipt, {
+    kind: 'messages',
+    targets: [],
+    sentSessionRequest: publication
+  })
+}
+
+type SentSessionRequestSource = {
+  sessionId: string
+  contextId: string | null
   purpose: SentSessionRequestPublication['card']['purpose']
   subject: string
 }
 
-export function captureSentSessionRequest(
+export function sentSessionRequestSource(
   caller: OrchestrationEntryCaller | undefined,
-  to: string,
   { type, subject }: { type?: string; subject: string }
-): Promise<SentSessionRequestDraft | null> | null {
+): SentSessionRequestSource | null {
   const session = sessionCallerOf(caller)
-  if (!session || isGroupAddress(to) || (type !== 'question' && type !== 'handoff')) {
+  if (!session || (type !== 'question' && type !== 'handoff')) {
     return null
   }
-  return captureSentSessionRequestDestination(session.sessionId).then((destination) =>
-    destination ? { destination, purpose: type, subject } : null
-  )
-}
-
-async function captureSentSessionRequestDestination(
-  sessionId: string
-): Promise<SentSessionRequestPublication['destination'] | null> {
   try {
-    return (await getStructuredAgentSessionHost()?.captureAgentStartDestination(sessionId)) ?? null
+    const { sessionId } = session
+    const record = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
+    return record
+      ? {
+          sessionId,
+          contextId: record.providerContextBoundary?.operationId ?? null,
+          purpose: type,
+          subject
+        }
+      : null
   } catch (error) {
     logPublicationFailure(error)
     return null
@@ -84,29 +99,45 @@ async function captureSentSessionRequestDestination(
 export function prepareSentSessionRequest(
   runtime: OrcaRuntimeService,
   recipientMailbox: string,
-  draft: SentSessionRequestDraft
-): Pick<SentSessionRequestPublication, 'destination' | 'card'> | null {
-  const { destination, purpose, subject } = draft
+  source: SentSessionRequestSource | null
+): Promise<Pick<SentSessionRequestPublication, 'destination' | 'card'> | null> | null {
+  if (!source) {
+    return null
+  }
+  const { sessionId, contextId, purpose, subject } = source
   try {
     const target = structuredMailboxCustody(recipientMailbox, runtime.getOrchestrationDb())
     if (
       typeof target !== 'object' ||
-      target.sessionId === destination.sessionId ||
+      target.sessionId === sessionId ||
       !isOrcaSessionId(target.sessionId)
     ) {
       return null
     }
     const targetAddress = formatOrcaSessionAddress(target.sessionId)
     const recipient = agentMessageShownName(runtime.orchestrationSenderNames.sender(targetAddress))
-    return recipient
-      ? {
-          destination,
-          card: {
-            purpose,
-            recipient: sliceAtCodeUnitLimit(recipient, 200),
-            subject: sliceAtCodeUnitLimit(subject, 300)
-          }
-        }
+    if (!recipient) {
+      return null
+    }
+    const captured = getStructuredAgentSessionHost()?.captureAgentStartDestination(sessionId)
+    return captured
+      ? captured
+          .then((destination) =>
+            destination?.contextId === contextId
+              ? {
+                  destination,
+                  card: {
+                    purpose,
+                    recipient: sliceAtCodeUnitLimit(recipient, 200),
+                    subject: sliceAtCodeUnitLimit(subject, 300)
+                  }
+                }
+              : null
+          )
+          .catch((error: unknown) => {
+            logPublicationFailure(error)
+            return null
+          })
       : null
   } catch (error) {
     logPublicationFailure(error)
@@ -114,18 +145,44 @@ export function prepareSentSessionRequest(
   }
 }
 
+export function finishSentSessionRequest(
+  publication: SentSessionRequestPublication | undefined,
+  durable: boolean
+): ((receipt: unknown) => Promise<unknown>) | undefined {
+  if (!publication) {
+    return undefined
+  }
+  const published = publishSentSessionRequest(publication)
+  return async (receipt) => {
+    const result = await receipt
+    return (await published) === 'retry' && durable
+      ? retainSentSessionRequest(result, publication)
+      : result
+  }
+}
+
 export async function publishSentSessionRequest(
   publication: SentSessionRequestPublication
-): Promise<void> {
+): Promise<'settled' | 'retry'> {
   const { destination, card, messageId, observedAt } = publication
   try {
-    await getStructuredAgentSessionHost()?.appendAgentStart(
+    const host = getStructuredAgentSessionHost()
+    if (!host) {
+      return 'retry'
+    }
+    // A false result means this epoch or context is gone.
+    await host.appendAgentStart(
       destination,
-      { messageId: `sent-session-request:${messageId}`, body: sentSessionRequestBody(card) },
+      {
+        messageId: `${SENT_SESSION_REQUEST_PRESENTATION}:${messageId}`,
+        body: sentSessionRequestBody(card)
+      },
       observedAt
     )
+    return 'settled'
   } catch (error) {
     logPublicationFailure(error)
+    return 'retry'
   }
 }
 

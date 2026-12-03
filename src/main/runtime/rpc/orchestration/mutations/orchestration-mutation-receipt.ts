@@ -168,25 +168,12 @@ export function readMutationReplayNudge(receipt: unknown): MutationReplayNudge |
 }
 
 export function stripMutationReplayNudge(receipt: unknown): unknown {
-  if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) {
+  if (!receipt || typeof receipt !== 'object' || !(REPLAY_NUDGE_KEY in receipt)) {
     return receipt
   }
   const result = { ...(receipt as Record<string, unknown>) }
   delete result[REPLAY_NUDGE_KEY]
   return result
-}
-
-/** A completed local chat send can still need its journal write after returning its public receipt. */
-export function serializeMutationReceipt(receipt: unknown, checkpoint?: unknown): string {
-  const nudge =
-    replayNudgeValue(checkpoint)?.sentSessionRequest === undefined
-      ? undefined
-      : readMutationReplayNudge(checkpoint)
-  return JSON.stringify(
-    nudge?.kind === 'messages' && nudge.sentSessionRequest !== undefined
-      ? attachMutationReplayNudge(receipt, { ...nudge, targets: [] })
-      : receipt
-  )
 }
 
 export function isResumablePendingWorkerDone(

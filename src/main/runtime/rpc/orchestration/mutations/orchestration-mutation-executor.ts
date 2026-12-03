@@ -27,7 +27,6 @@ import {
   readPendingCheckpoint,
   readPromptBindingPayloadHash,
   replayStableCallerParams,
-  serializeMutationReceipt,
   shouldObserveCompletedMutation,
   stripMutationReplayNudge
 } from './orchestration-mutation-receipt'
@@ -136,13 +135,15 @@ export class OrchestrationMutationExecutor {
           )}`
         : basePayloadHash
     const identity = { callerFingerprint, requestId, method: request.method, payloadHash }
-    const completeReceipt = (result: unknown, replayed: boolean, checkpoint?: unknown): unknown => {
+    const replayReceipt = (result: unknown) =>
+      attachMutationReceipt(stripMutationReplayNudge(result), requestId, true)
+    const completeReceipt = (result: unknown, replayed: boolean): unknown => {
       const receipted = attachMutationReceipt(result, requestId, replayed)
       db.completeMutationReceipt({
         ...identity,
-        receipt: serializeMutationReceipt(receipted, checkpoint)
+        receipt: JSON.stringify(receipted)
       })
-      return receipted
+      return stripMutationReplayNudge(receipted)
     }
     const atomicWorkerAcceptance =
       request.method === 'orchestration.workerStart' ||
@@ -157,7 +158,7 @@ export class OrchestrationMutationExecutor {
             `Mutation request ${requestId} was already used with different input.`
           )
         }
-        return attachMutationReceipt(await active.promise, requestId, true)
+        return replayReceipt(await active.promise)
       }
     }
     const begun = existingPromptReceipt
@@ -182,15 +183,15 @@ export class OrchestrationMutationExecutor {
     if (begun.disposition === 'completed') {
       const active = this.inFlight.get(key)
       if (active) {
-        return attachMutationReceipt(await active.promise, requestId, true)
+        return replayReceipt(await active.promise)
       }
       const receipt = JSON.parse(begun.row.receipt ?? 'null')
       if (promptBindingChanged) {
         const replaced = markReplayedPromptIncarnationReplaced(receipt)
-        return attachMutationReceipt(replaced, requestId, true)
+        return replayReceipt(replaced)
       }
       if (!shouldObserveCompletedMutation(request.method, params, receipt)) {
-        return attachMutationReceipt(receipt, requestId, true)
+        return replayReceipt(receipt)
       }
       const replayObservation = Promise.resolve().then(() =>
         invoke({
@@ -206,10 +207,10 @@ export class OrchestrationMutationExecutor {
       )
       this.inFlight.set(key, { method: request.method, payloadHash, promise: replayObservation })
       try {
-        return completeReceipt(await replayObservation, true, receipt)
+        return completeReceipt(await replayObservation, true)
       } catch {
         // Observation-only replay cannot reopen an already-durable mutation for retry or resend.
-        return attachMutationReceipt(stripMutationReplayNudge(receipt), requestId, true)
+        return replayReceipt(receipt)
       } finally {
         this.inFlight.delete(key)
       }
@@ -217,7 +218,7 @@ export class OrchestrationMutationExecutor {
     if (begun.disposition === 'pending') {
       const active = this.inFlight.get(key)
       if (active) {
-        return attachMutationReceipt(await active.promise, requestId, true)
+        return replayReceipt(await active.promise)
       }
       if (isTerminalPromptMutation(request.method, params)) {
         throw new OrchestrationError(
@@ -278,7 +279,7 @@ export class OrchestrationMutationExecutor {
       if (recordedResult && Object.is(recordedResult.value, result)) {
         return recordedResult.receipted
       }
-      return completeReceipt(result, resumedPendingMutation, recordedResult?.value)
+      return completeReceipt(result, resumedPendingMutation)
     } catch (error) {
       if (
         (!(isPromptMutation || CHECKPOINT_RESUMED_METHODS.has(request.method)) ||

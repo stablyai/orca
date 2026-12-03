@@ -1,5 +1,8 @@
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
+import {
+  isDisplayOnlySentRequest,
+  type JournalWriterCommit
+} from '../../agent-session-journal/journal-writer-changes'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
@@ -87,17 +90,19 @@ export class StructuredAgentSessionConversations extends Map<
       if (!current()) {
         return
       }
-      this.publish(sessionId, 'commit', commit)
-      session.workChanged?.()
-      this.settledTurns.deliver(sessionId, journal, commit)
-      try {
-        this.delivery.observe?.(sessionId, journal, commit)
-      } catch (error) {
-        this.delivery.logger.warn('observing committed requests failed', {
-          scope: 'request-outcomes',
-          sessionId,
-          error
-        })
+      if (!isDisplayOnlySentRequest(commit)) {
+        this.publish(sessionId, 'commit', commit)
+        session.workChanged?.()
+        this.settledTurns.deliver(sessionId, journal, commit)
+        try {
+          this.delivery.observe?.(sessionId, journal, commit)
+        } catch (error) {
+          this.delivery.logger.warn('observing committed requests failed', {
+            scope: 'request-outcomes',
+            sessionId,
+            error
+          })
+        }
       }
       inputChanged ||= commit.inputChanged
       if (queued) {

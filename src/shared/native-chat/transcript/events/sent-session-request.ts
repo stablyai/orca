@@ -3,6 +3,8 @@ import { BOT_REQUEST_CARD_COPY, sentRequestHeading } from '../../../bots/bot-req
 import { lazyZodSchema } from '../../../schema/lazy-zod-schema'
 import type { AgentJournalPlainStatusItem } from '../../../agent-session/journal/agent-session-journal-types'
 
+export const SENT_SESSION_REQUEST_PRESENTATION = 'sent-session-request'
+
 export const SentSessionRequestSchema = lazyZodSchema(() =>
   z.object({
     purpose: z.enum(['question', 'handoff']),
@@ -20,7 +22,7 @@ export function sentSessionRequestBody(
   const heading = BOT_REQUEST_CARD_COPY[sentRequestHeading(purpose)]
   return {
     kind: 'status',
-    presentation: 'sent-session-request',
+    presentation: SENT_SESSION_REQUEST_PRESENTATION,
     text: [`${heading} ${recipient}`, subject].filter(Boolean).join(' · '),
     sentSessionRequest
   }

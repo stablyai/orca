@@ -107,7 +107,9 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     body: 'Please finish my changes.',
     type: 'handoff'
   }
-  const journalOffline = vi.spyOn(chat.host, 'appendAgentStart').mockResolvedValueOnce(false)
+  const journalOffline = vi
+    .spyOn(chat.host, 'appendAgentStart')
+    .mockRejectedValueOnce(new Error('Journal temporarily unavailable'))
   const handoffReceipt = await send('parser_handoff', handoff)
   expect(handoffReceipt).toMatchObject({
     ok: true,
@@ -119,7 +121,9 @@ it('keeps one passive sender row per accepted question or handoff across replay 
 
   await chat.restartHostProcess()
   setStructuredAgentSessionHost(chat.host)
-  const replayOffline = vi.spyOn(chat.host, 'appendAgentStart').mockResolvedValueOnce(false)
+  const replayOffline = vi
+    .spyOn(chat.host, 'appendAgentStart')
+    .mockRejectedValueOnce(new Error('Journal temporarily unavailable'))
   await expect(send('parser_handoff', handoff)).resolves.toMatchObject({ ok: true })
   expect((await readTestHostJournal(chat.host, HOST_TEST_SESSION)).items).toHaveLength(1)
   replayOffline.mockRestore()
@@ -136,6 +140,11 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     expect(replayed).not.toHaveProperty('result.__orcaReplayNudge')
   }
   expect(db.getInbox(10)).toHaveLength(3)
+  const handoffSaved = db.getMutationReceipt(
+    db.getLocalMutationCallerFingerprint()!,
+    'parser_handoff'
+  )
+  expect(JSON.parse(handoffSaved?.receipt ?? 'null')).not.toHaveProperty('__orcaReplayNudge')
 
   const after = await readTestHostJournal(chat.host, HOST_TEST_SESSION)
   expect(after.items).toHaveLength(2)

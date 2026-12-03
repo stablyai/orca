@@ -26,11 +26,10 @@ import {
 } from '../../../../orchestration/workers/reports/worker-report-admission'
 import { interruptRunningChatWorkerTurnAndNudge } from './worker-turn-interrupt'
 import {
-  prepareSentSessionRequest,
-  publishSentSessionRequest,
+  finishSentSessionRequest,
   sentSessionRequestReplayNudge,
   type SentSessionRequestPublication,
-  type captureSentSessionRequest
+  type prepareSentSessionRequest
 } from './sent-session-request-journal'
 import type { z } from 'zod'
 
@@ -51,9 +50,9 @@ export function sendPointToPointMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   markWorkerDoneMutationEffectFree: (() => void) | undefined
-  sentSessionRequest: Awaited<ReturnType<typeof captureSentSessionRequest>>
+  sentSessionRequest: Awaited<ReturnType<typeof prepareSentSessionRequest>>
   withSendWarnings: SendReceipt
-}): { receipt: unknown; published: Promise<void> | undefined } {
+}): { receipt: unknown; finishPublication: ReturnType<typeof finishSentSessionRequest> } {
   const {
     params,
     runtime,
@@ -205,10 +204,8 @@ export function sendPointToPointMessage(args: {
       )
     }
     const receipt = withReportWarnings({ message: exposeMessage(msg) })
-    const prepared =
-      sentSessionRequest && prepareSentSessionRequest(runtime, to, sentSessionRequest)
-    const publication = prepared
-      ? { ...prepared, messageId: msg.id, observedAt: Date.parse(msg.created_at) }
+    const publication = sentSessionRequest
+      ? { ...sentSessionRequest, messageId: msg.id, observedAt: Date.parse(msg.created_at) }
       : undefined
     return {
       ...recordReceiptForPostCommitNudge(
@@ -228,13 +225,16 @@ export function sendPointToPointMessage(args: {
     messageType === 'worker_done'
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
-  const published = committed.publication && publishSentSessionRequest(committed.publication)
+  const finishPublication = finishSentSessionRequest(
+    committed.publication,
+    Boolean(recordMutationReceipt)
+  )
   if (params.interrupt) {
     interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge)
   } else {
     committed.nudge()
   }
-  return { receipt: committed.receipt, published }
+  return { receipt: committed.receipt, finishPublication }
 }
 
 type LifecycleRefusal = {
