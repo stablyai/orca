@@ -195,6 +195,7 @@ function ProjectSearchInput({
             event.preventDefault()
             apply(value)
           } else if (event.key === 'Escape') {
+            event.preventDefault()
             // Why: blur() runs onBlur at once; without the flush it saves the edit.
             flushSync(() => setValue(applied))
             event.currentTarget.blur()
