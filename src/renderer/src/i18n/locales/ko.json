@@ -21254,7 +21254,8 @@
         "antigravityOutdated": "Antigravity CLI가 1.5.15보다 오래된 버전입니다. 이 채팅이 유휴 상태가 되면 백그라운드 하위 에이전트가 중지될 수 있고, 완료된 백그라운드 명령은 다음 메시지를 보낸 후에야 표시될 수 있습니다. \"agy update\"를 실행한 다음 새 채팅을 시작하세요.",
         "antigravityUpdated": "Antigravity CLI가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
         "orcaStopReboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
-        "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다."
+        "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
+        "harnessSwitched": "전환 완료: {{from}} 대신 {{to}}"
       },
       "providerFrame": {
         "byteCount_one": "{{count}}바이트",
@@ -22457,6 +22458,11 @@
           "session": "세션"
         },
         "stillFailing": "다시 연결한 후에도 실패합니다."
+      },
+      "harnessSwitch": {
+        "switchTo": "전환하기: {{agent}}",
+        "pendingNextTurn": "다음 메시지에서 전환: {{agent}}",
+        "failed": "에이전트를 전환하지 못했습니다"
       }
     },
     "tab": {

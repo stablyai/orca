@@ -22253,7 +22253,8 @@
         "antigravityOutdated": "Версия Antigravity CLI ниже 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
         "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
         "orcaStopReboot": "{{machine}} перезагрузился во время этого ответа.",
-        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа."
+        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа.",
+        "harnessSwitched": "Переход с {{from}} на {{to}} выполнен"
       },
       "composer": {
         "planMode": "Планирование",
@@ -23993,7 +23994,12 @@
         "reviewChanges_many": "Проверить {{count}} изменений",
         "reviewChanges_other": "Проверить {{count}} изменения"
       },
-      "tookOver": "Взял на себя {{workspace}}"
+      "tookOver": "Взял на себя {{workspace}}",
+      "harnessSwitch": {
+        "switchTo": "Перейти на {{agent}}",
+        "pendingNextTurn": "Для следующего сообщения — переход на {{agent}}",
+        "failed": "Не удалось сменить агента"
+      }
     },
     "tab": {
       "bar": {

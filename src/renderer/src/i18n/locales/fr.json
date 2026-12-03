@@ -21849,7 +21849,8 @@
         "antigravityOutdated": "Votre Antigravity CLI est antérieure à la version 1.5.15. Un sous-agent en arrière-plan peut être arrêté lorsque cette discussion devient inactive, et une commande en arrière-plan terminée peut ne s’afficher qu’après votre prochain message. Exécutez \"agy update\", puis démarrez une nouvelle discussion.",
         "antigravityUpdated": "Antigravity CLI mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version.",
         "orcaStopReboot": "{{machine}} a redémarré pendant cette réponse.",
-        "orcaStopRebootUnnamed": "Le serveur distant a redémarré pendant cette réponse."
+        "orcaStopRebootUnnamed": "Le serveur distant a redémarré pendant cette réponse.",
+        "harnessSwitched": "Passage de {{from}} à {{to}} effectué"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} octet",
@@ -23079,6 +23080,11 @@
           "session": "Session"
         },
         "stillFailing": "Échoue toujours après la reconnexion."
+      },
+      "harnessSwitch": {
+        "switchTo": "Passer à {{agent}}",
+        "pendingNextTurn": "Passage à {{agent}} pour votre prochain message",
+        "failed": "Impossible de changer d’agent"
       }
     },
     "tab": {
