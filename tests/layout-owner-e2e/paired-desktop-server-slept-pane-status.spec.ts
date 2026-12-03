@@ -202,11 +202,6 @@ for (const [switchName, owner] of SWITCH_SETTINGS) {
           })
           .toContain('WOKE_PANE')
       } finally {
-        // TEMP(oracle-flake)
-        const fob = await client.page
-          .evaluate(() => JSON.stringify((globalThis as { __fob?: unknown }).__fob ?? []))
-          .catch(() => '[]')
-        console.log(`FOB ${switchName} ${sleptBy} ${fob}`)
         await client.dispose()
         await host.dispose()
       }

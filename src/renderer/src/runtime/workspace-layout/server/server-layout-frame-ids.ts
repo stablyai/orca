@@ -1,6 +1,5 @@
 // Translate server layout IDs into existing mirror IDs without remount; layout.apply uses the inverse rules. Frames lack handles, so bind each (host tab, leaf) from session.tabs.
 
-import { oracleFlakeLog } from '../../../../../shared/temp-oracle-flake-log'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import { withoutOtherDesktopsOwnTabs } from '../frames/other-desktop-browser-tabs'
 import {
@@ -83,13 +82,6 @@ function desktopPane(
     return rest
   }
   const handle = handleOf(hostTabId, pane.leafId)
-  // TEMP(oracle-flake)
-  oracleFlakeLog({
-    k: handle ? 'handle' : 'await',
-    hostTabId,
-    leaf: pane.leafId,
-    status: rest.status
-  })
   // Why starting: the server's terminal exists, so the pane waits for its handle (holding typed keys) instead of
   // creating one. The server's own status (a sleeping pane whose terminal died) wins: it says how the pane starts.
   // The wait is bounded so a terminal that died without a status cannot hold the pane forever.

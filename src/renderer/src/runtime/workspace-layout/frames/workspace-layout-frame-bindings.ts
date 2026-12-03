@@ -1,7 +1,6 @@
 // Apply binding-only changes directly to pane trees and resolve focus like full builds; fall back when direct binding cannot reproduce a build.
 // Every tab is compared, not only those the frame rebound: a pane's own binding write can run ahead of the frames, and a build replaces it.
 
-import { oracleFlakeLog } from '../../../../../shared/temp-oracle-flake-log'
 import { resolvePtyBoundActiveLeafId } from '../../../components/terminal-pane/layout/ownership/terminal-layout-active-leaf'
 import type { AppState } from '@/store/types'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
@@ -60,13 +59,6 @@ export function terminalLayoutsWithFrameBindings(
       root: current.root,
       activeLeafId: current.activeLeafId,
       ptyIdsByLeafId
-    })
-    // TEMP(oracle-flake)
-    oracleFlakeLog({
-      k: 'rebind',
-      tab: tab.entityId,
-      before: current.ptyIdsByLeafId,
-      after: ptyIdsByLeafId
     })
     next.set(tab.entityId, { ...current, ptyIdsByLeafId, activeLeafId })
   }
