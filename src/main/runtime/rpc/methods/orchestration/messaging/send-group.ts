@@ -23,7 +23,11 @@ import {
   isLegacyAttachmentRefusal,
   legacyAttachmentError
 } from './legacy-attachment-recipient-refusal'
-import { unreadableGroupRecipientWarning } from './send-delivery-hold'
+import {
+  armStrandedDispatchMailCheck,
+  assertGroupRecipientsReachable,
+  filterReadableGroupRecipients
+} from './send-delivery-hold'
 
 import type { SendParams } from './send-params'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
@@ -256,16 +260,10 @@ export async function sendGroupMessage(args: {
   const senderMailboxKey = senderRecipient.ok
     ? `${senderRecipient.runId ?? ''}\u0000${senderRecipient.to}`
     : undefined
-  const seenMailboxes = new Set<string>()
-  const uniqueRecipients = deliverableRecipients.filter((resolution) => {
-    const mailboxKey = `${resolution.runId ?? ''}\u0000${resolution.to}`
-    if (mailboxKey === senderMailboxKey || seenMailboxes.has(mailboxKey)) {
-      return false
-    }
-    seenMailboxes.add(mailboxKey)
-    const unreadable = unreadableGroupRecipientWarning(runtime, db, resolution.to, params.type)
-    return unreadable ? (groupWarnings.push(unreadable), false) : true
-  })
+  const uniqueRecipients = filterReadableGroupRecipients(
+    { runtime, db, senderMailboxKey, warnings: groupWarnings, messageType: params.type },
+    deliverableRecipients
+  )
   if (uniqueRecipients.length === 0) {
     // A member another Orca's Task holds names where its mail goes; say that instead of no recipient.
     const legacy = resolvedRecipients.flatMap((resolution) =>
@@ -275,6 +273,7 @@ export async function sendGroupMessage(args: {
       const message = legacy.map((resolution) => resolution.message).join(' ')
       throw legacyAttachmentError({ code: legacy[0].code, message }, 'Nothing was sent.')
     }
+    assertGroupRecipientsReachable(groupWarnings)
     throw new OrchestrationError(
       'terminal_not_found',
       `No recipient of ${groupAddress} resolved to a live terminal or durable Run/Dispatch mailbox.`
@@ -318,6 +317,7 @@ export async function sendGroupMessage(args: {
   return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () => {
     for (const message of messages) {
       runtime.notifyMessageArrived(message.to_handle, message.type)
+      armStrandedDispatchMailCheck(runtime, db, message.to_handle)
     }
   })
 }

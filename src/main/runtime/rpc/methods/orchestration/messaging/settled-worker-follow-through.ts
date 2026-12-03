@@ -20,6 +20,7 @@ import { readStructuredAgentSessionRecord } from '../../../../orchestration/term
 import { createHash } from 'node:crypto'
 import { escalateWorkerFailure } from '../../../../orchestration/workers/reports/worker-failure-escalation'
 import { bounceStoppedWorkerUnreadMail } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
+import { armRestoredHeldDispatchMail } from './send-delivery-hold'
 import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import {
   planWorkerFollowUp,
@@ -307,6 +308,7 @@ export function continueAllUnreadWorkerMail(
     for (const dispatchId of listDispatchesWithFollowUpMail(db)) {
       continueUnreadWorkerMail(runtime, db, dispatchId)
     }
+    armRestoredHeldDispatchMail(runtime, db)
   } catch (error) {
     // A database closed before this ran (shutdown, tests) has nothing left to continue.
     console.warn('[orchestration] restored worker mail was not scanned', error)

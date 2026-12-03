@@ -160,8 +160,10 @@ export type PermanentlyUnreadableMailboxHold = Extract<
   MailboxDeliveryHold,
   { kind: 'unreachable' | 'not-read' }
 >
-
-export type ImmediateDeliveryHold = MailboxDeliveryHold | { kind: 'busy' }
+export type ImmediateDeliveryHold =
+  | MailboxDeliveryHold
+  | { kind: 'busy' }
+  | { kind: 'unreadable-chat' }
 
 export function isPermanentlyUnreadableHold(
   hold: ImmediateDeliveryHold | null | undefined
@@ -181,25 +183,40 @@ export function describeUnreadableMailboxRefusal(
     : `${recipient} can't be read in ${hold.terminal}, so Orca won't notify it. Tell the user instead. No message was sent.`
 }
 
+const STATIC_IMMEDIATE_HOLD_REASONS = {
+  busy: 'it is busy with an active turn',
+  'unreadable-chat': 'its chat session state could not be verified as idle',
+  prompt: 'it is waiting at a prompt that needs a person',
+  draft: 'its terminal has unsent typed text',
+  restoring: 'its terminal is still restoring',
+  'busy-program': 'its terminal is running another program',
+  overlay: 'its screen shows a dialog or menu refusing input',
+  unsettled: 'it has not settled at its prompt',
+  unverified: 'Orca cannot verify that its agent is idle and taking input',
+  'behind-prompt': 'it is waiting behind an open prompt',
+  detached: 'it is not attached to a live session or terminal',
+  'failed-turn': 'its last turn failed or hit a usage limit'
+} as const
+
 export function describeImmediateDeliveryRefusal(
   recipient: string,
-  hold: ImmediateDeliveryHold,
-  receiverCli: OrchestrationCliCommand = 'orca'
+  hold: ImmediateDeliveryHold
 ): string {
   if (isPermanentlyUnreadableHold(hold)) {
     return describeUnreadableMailboxRefusal(recipient, hold)
   }
-  if (hold.kind === 'busy') {
-    return `${recipient} is busy with an active turn; immediate delivery was refused. Use default queued delivery, --interrupt for a supported chat worker, or wait until it finishes. No message was sent.`
-  }
-  const held = describeMailboxDeliveryHold(recipient, hold, receiverCli).replace(
-    /^Queued(?:\.\s*|\s+)/,
-    ''
-  )
-  return `Immediate delivery to ${recipient} was refused: ${held} No message was sent.`
+  const why =
+    hold.kind === 'asleep'
+      ? `${hold.agentName} is asleep`
+      : hold.kind === 'blocked'
+        ? `it is blocked (${hold.reason})`
+        : hold.kind === 'refused'
+          ? `its chat refuses new messages (${hold.reason})`
+          : STATIC_IMMEDIATE_HOLD_REASONS[hold.kind]
+  return `Immediate delivery to ${recipient} was refused because ${why}. Use default queued delivery, --interrupt for a supported chat worker, or wait until it is idle. No message was sent.`
 }
 
-const CORROBORATED_TERMINAL_HOLDS: ReadonlySet<MailboxDeliveryHold['kind']> = new Set([
+const CORROBORATED_TERMINAL_HOLDS = new Set<MailboxDeliveryHold['kind']>([
   'prompt',
   'draft',
   'blocked',

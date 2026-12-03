@@ -29,7 +29,11 @@ import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { assertFollowUpForItem, splitForItem, startWorkerFollowUp } from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
-import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-delivery-hold'
+import {
+  admitImmediateDispatchDelivery,
+  admitQueuedTerminalDelivery,
+  finishPointToPointReceipt
+} from './send-delivery-hold'
 import { passHeldWorkerMail } from './settled-worker-follow-through'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
@@ -251,13 +255,12 @@ export const ORCHESTRATION_SEND_METHODS = [
           return federatedControl
         }
         const federated = Boolean(federatedTarget)
-        const takenByWaiter = await admitPointToPointDelivery(
-          context,
-          to,
-          params,
-          federated,
-          addressedDispatchId
-        )
+        const messageType = params.type ?? 'status'
+        // Queued sends stay synchronous before insert so a racing worker_done cannot settle first.
+        const takenByWaiter =
+          !federated && params.delivery === 'immediate'
+            ? await admitImmediateDispatchDelivery(context, to, messageType, addressedDispatchId)
+            : admitQueuedTerminalDelivery(runtime, db, to, messageType, federated)
         const delivered = sendPointToPointMessage({
           params,
           runtime,

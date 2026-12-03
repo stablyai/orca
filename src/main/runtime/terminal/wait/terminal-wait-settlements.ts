@@ -28,8 +28,7 @@ import {
   classifyTerminalMailboxHold,
   isPermanentlyUnreadableHold,
   type ImmediateDeliveryHold,
-  type MailboxDeliveryHold,
-  type PermanentlyUnreadableMailboxHold
+  type MailboxDeliveryHold
 } from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
@@ -229,39 +228,34 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     return this.deliveryRefusal(ptyId) === null
   }
 
-  /** Whether the resolved live terminal for this mailbox can never read it (O(1) ownership read, no PTY scan). */
-  readTerminalMailboxOwnershipHold(mailbox: string): PermanentlyUnreadableMailboxHold | null {
-    const terminal = this.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
-    const hold =
-      terminal && this._orchestrationDb
-        ? receiptMailboxOwnershipHold(this._orchestrationDb, terminal, mailbox)
-        : null
-    return isPermanentlyUnreadableHold(hold) ? hold : null
-  }
-
-  /** Why delivery would not type a note for this mailbox now (or, with `immediate`, why live-only delivery must refuse). */
   readTerminalMailHold(mailbox: string): MailboxDeliveryHold | null
-  readTerminalMailHold(mailbox: string, options: { immediate: true }): ImmediateDeliveryHold | null
   readTerminalMailHold(
     mailbox: string,
-    options?: { immediate?: boolean }
+    options: { immediate?: boolean; ownershipOnly?: boolean }
+  ): ImmediateDeliveryHold | null
+  readTerminalMailHold(
+    mailbox: string,
+    opts?: { immediate?: boolean; ownershipOnly?: boolean }
   ): ImmediateDeliveryHold | null {
-    const terminal = this.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
-    const pty = terminal ? this.ptysById.get(terminal.ptyId) : undefined
+    const t = this.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
+    const raw =
+      t && this._orchestrationDb
+        ? receiptMailboxOwnershipHold(this._orchestrationDb, t, mailbox)
+        : null
+    const notRead = isPermanentlyUnreadableHold(raw) ? raw : null
+    if (opts?.ownershipOnly) {
+      return notRead
+    }
+    const pty = t ? this.ptysById.get(t.ptyId) : undefined
     const takingInput = Boolean(
-      terminal &&
-      (isMailboxTerminalTakingInput(terminal) ||
+      t &&
+      (isMailboxTerminalTakingInput(t) ||
         (pty &&
           isStatuslessPty(pty) &&
           hasQuietAntigravityComposer(pty, this.antigravityMailAdmissionDeps())))
     )
-    return classifyTerminalMailboxHold(
-      terminal,
-      this.readTerminalMailboxOwnershipHold(mailbox),
-      terminal ? this.deliveryRefusal(terminal.ptyId) : null,
-      options?.immediate === true,
-      takingInput
-    )
+    const refusal = t ? this.deliveryRefusal(t.ptyId) : null
+    return classifyTerminalMailboxHold(t, notRead, refusal, opts?.immediate === true, takingInput)
   }
 
   /** Whether a waiting `check --wait` takes mail of this type stored for this mailbox, as arrival would. */
