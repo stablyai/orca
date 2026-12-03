@@ -24,19 +24,8 @@ export function handleRepoHeaderCollapseAffordancePointerDown(
   event.stopPropagation()
 }
 
-export const OPEN_REPO_HEADER_MENU_EVENT = 'orca:open-repo-header-menu'
-
 export function stopRepoHeaderMenuEvent(event: React.SyntheticEvent<HTMLElement>): void {
   event.stopPropagation()
-}
-
-export function handleRepoHeaderContextMenu(event: React.MouseEvent<HTMLElement>): void {
-  event.preventDefault()
-  event.stopPropagation()
-  const trigger = event.currentTarget.querySelector<HTMLButtonElement>(
-    '[data-repo-header-actions-menu-trigger]'
-  )
-  trigger?.dispatchEvent(new Event(OPEN_REPO_HEADER_MENU_EVENT))
 }
 
 export function shouldIgnoreRepoHeaderToggle(event: React.SyntheticEvent<HTMLElement>): boolean {

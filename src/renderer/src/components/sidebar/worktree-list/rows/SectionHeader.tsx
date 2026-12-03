@@ -39,13 +39,9 @@ import {
   ProjectGroupCreateWorkspaceButton,
   ProjectGroupHeaderMenu
 } from './project-group-header-actions'
-import {
-  RepoHeaderCreateWorkspaceButton,
-  RepoHeaderProjectActionsMenu
-} from './repo-header-project-actions'
+import { RepoHeaderMenuScope, RepoHeaderRepoButtons } from './repo-header-project-actions'
 import {
   handleRepoHeaderCollapseAffordancePointerDown,
-  handleRepoHeaderContextMenu,
   shouldIgnoreRepoHeaderToggle,
   toggleSectionHeaderCollapse
 } from './header-event-guards'
@@ -198,217 +194,220 @@ export function renderWorktreeSectionHeaderRow(
       style={isActiveStickyHeader ? undefined : { transform: getVirtualRowTransform(vItem.start) }}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
-        <div
-          id={getWorktreeOptionId(row.key)}
-          role="button"
-          tabIndex={0}
-          aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
-          aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
-          data-root-project-header-key={rootProjectHeaderKey}
-          data-root-project-header-host={rootProjectHeaderKey ? (row.hostId ?? '') : undefined}
-          data-root-project-header-section-end={
-            rootProjectHeaderKey
-              ? headerDrag.rootProjectHeaderSectionEndByKey.get(
-                  getRootProjectHeaderOccurrenceKey(rootProjectHeaderKey, row.hostId)
-                )
-              : undefined
-          }
-          data-repo-header-id={projectIdForHeader}
-          data-repo-header-index={repoHeaderIndex}
-          data-repo-header-bucket={repoHeaderBucketKey}
-          data-repo-header-section-end={
-            projectIdForHeader
-              ? headerDrag.repoHeaderSectionEndByRepoId.get(projectIdForHeader)
-              : undefined
-          }
-          // Padding remains a drag handle; only the title shows grab so action buttons never inherit it.
-          data-repo-header-drag-handle={isDraggableRepoHeader ? '' : undefined}
-          data-project-group-header-id={projectGroupDragIdForHeader}
-          data-project-group-header-index={projectGroupHeaderIndex}
-          data-project-group-header-bucket={projectGroupHeaderBucketKey}
-          data-project-group-header-section-end={
-            projectGroupDragIdForHeader
-              ? headerDrag.projectGroupHeaderSectionEndByGroupId.get(projectGroupDragIdForHeader)
-              : undefined
-          }
-          data-project-group-header-drag-handle={isDraggableProjectGroupHeader ? '' : undefined}
-          data-workspace-status-drop-target={headerWorkspaceStatus ? '' : undefined}
-          data-workspace-status={headerWorkspaceStatus ?? undefined}
-          data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
-          className={cn(
-            'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
-            canToggle &&
-              !(isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
-              'cursor-pointer',
-            ctx.highlightedRevealRowKey === row.key &&
-              'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/50',
-            (isDraggingThis || isDraggingThisProjectGroup) &&
-              'bg-accent/80 ring-1 ring-ring/40 shadow-md rounded-md scale-[1.01]',
-            headerWorkspaceStatus &&
-              ctx.dragOverStatus === headerWorkspaceStatus &&
-              'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
-            isPinnedHeader &&
-              ctx.pinDragOver &&
-              'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
-            row.repo && 'overflow-hidden'
-          )}
-          style={{
-            // Why: non-project headers like "All" are flat-list labels; don't reserve project hierarchy indent.
-            paddingLeft:
-              isRepoHeader || isProjectGroupHeader
-                ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
-                : WORKTREE_SECTION_HEADER_PADDING_LEFT
-          }}
-          onDragOver={
-            isPinnedHeader
-              ? ctx.onWorkspacePinDragOver
-              : headerWorkspaceStatus
-                ? (event) => ctx.onWorkspaceStatusDragOver(event, headerWorkspaceStatus)
-                : undefined
-          }
-          onDragLeave={
-            isPinnedHeader
-              ? ctx.onWorkspacePinDragLeave
-              : headerWorkspaceStatus
-                ? ctx.onWorkspaceStatusDragLeave
-                : undefined
-          }
-          onDrop={
-            headerWorkspaceStatus
-              ? (event) => ctx.onWorkspaceStatusDrop(event, headerWorkspaceStatus)
-              : undefined
-          }
-          onPointerDown={
-            isDraggableRepoHeader && headerRepo
-              ? (event) => headerDrag.repoDrag.onHandlePointerDown(event, headerRepo)
-              : isDraggableProjectGroupHeader && projectGroupDragIdForHeader
-                ? (event) =>
-                    headerDrag.projectGroupDrag.onHandlePointerDown(
-                      event,
-                      projectGroupDragIdForHeader
-                    )
-                : undefined
-          }
-          onClick={(event) => {
-            if (!shouldIgnoreRepoHeaderToggle(event)) {
-              toggleHeader(event)
-            }
-          }}
-          onContextMenu={isRepoHeader ? handleRepoHeaderContextMenu : undefined}
-          onKeyDown={(e) => {
-            if (shouldIgnoreRepoHeaderToggle(e)) {
-              return
-            }
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              toggleHeader(e)
-            }
-          }}
+        <RepoHeaderMenuScope
+          repo={row.repo && ctx.groupBy === 'repo' ? row.repo : null}
+          hostRepos={row.hostRepos}
+          label={label}
+          projectGroups={ctx.projectGroups}
+          actions={ctx.projectActions}
         >
-          {/* Stretch the title’s grab area to row height; action attributes exclude buttons while padding still arms drag. */}
           <div
+            id={getWorktreeOptionId(row.key)}
+            role="button"
+            tabIndex={0}
+            aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
+            aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
+            data-root-project-header-key={rootProjectHeaderKey}
+            data-root-project-header-host={rootProjectHeaderKey ? (row.hostId ?? '') : undefined}
+            data-root-project-header-section-end={
+              rootProjectHeaderKey
+                ? headerDrag.rootProjectHeaderSectionEndByKey.get(
+                    getRootProjectHeaderOccurrenceKey(rootProjectHeaderKey, row.hostId)
+                  )
+                : undefined
+            }
+            data-repo-header-id={projectIdForHeader}
+            data-repo-header-index={repoHeaderIndex}
+            data-repo-header-bucket={repoHeaderBucketKey}
+            data-repo-header-section-end={
+              projectIdForHeader
+                ? headerDrag.repoHeaderSectionEndByRepoId.get(projectIdForHeader)
+                : undefined
+            }
+            // Padding remains a drag handle; only the title shows grab so action buttons never inherit it.
             data-repo-header-drag-handle={isDraggableRepoHeader ? '' : undefined}
+            data-project-group-header-id={projectGroupDragIdForHeader}
+            data-project-group-header-index={projectGroupHeaderIndex}
+            data-project-group-header-bucket={projectGroupHeaderBucketKey}
+            data-project-group-header-section-end={
+              projectGroupDragIdForHeader
+                ? headerDrag.projectGroupHeaderSectionEndByGroupId.get(projectGroupDragIdForHeader)
+                : undefined
+            }
             data-project-group-header-drag-handle={isDraggableProjectGroupHeader ? '' : undefined}
+            data-workspace-status-drop-target={headerWorkspaceStatus ? '' : undefined}
+            data-workspace-status={headerWorkspaceStatus ?? undefined}
+            data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
             className={cn(
-              'flex min-w-0 flex-1 items-center gap-1.5 self-stretch',
-              hostContext && 'can-hover:pr-18',
-              (isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
-                'cursor-grab active:cursor-grabbing'
+              'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
+              canToggle &&
+                !(isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
+                'cursor-pointer',
+              ctx.highlightedRevealRowKey === row.key &&
+                'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/50',
+              (isDraggingThis || isDraggingThisProjectGroup) &&
+                'bg-accent/80 ring-1 ring-ring/40 shadow-md rounded-md scale-[1.01]',
+              headerWorkspaceStatus &&
+                ctx.dragOverStatus === headerWorkspaceStatus &&
+                'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
+              isPinnedHeader &&
+                ctx.pinDragOver &&
+                'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
+              row.repo && 'overflow-hidden'
             )}
+            style={{
+              // Why: non-project headers like "All" are flat-list labels; don't reserve project hierarchy indent.
+              paddingLeft:
+                isRepoHeader || isProjectGroupHeader
+                  ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
+                  : WORKTREE_SECTION_HEADER_PADDING_LEFT
+            }}
+            onDragOver={
+              isPinnedHeader
+                ? ctx.onWorkspacePinDragOver
+                : headerWorkspaceStatus
+                  ? (event) => ctx.onWorkspaceStatusDragOver(event, headerWorkspaceStatus)
+                  : undefined
+            }
+            onDragLeave={
+              isPinnedHeader
+                ? ctx.onWorkspacePinDragLeave
+                : headerWorkspaceStatus
+                  ? ctx.onWorkspaceStatusDragLeave
+                  : undefined
+            }
+            onDrop={
+              headerWorkspaceStatus
+                ? (event) => ctx.onWorkspaceStatusDrop(event, headerWorkspaceStatus)
+                : undefined
+            }
+            onPointerDown={
+              isDraggableRepoHeader && headerRepo
+                ? (event) => headerDrag.repoDrag.onHandlePointerDown(event, headerRepo)
+                : isDraggableProjectGroupHeader && projectGroupDragIdForHeader
+                  ? (event) =>
+                      headerDrag.projectGroupDrag.onHandlePointerDown(
+                        event,
+                        projectGroupDragIdForHeader
+                      )
+                  : undefined
+            }
+            onClick={(event) => {
+              if (!shouldIgnoreRepoHeaderToggle(event)) {
+                toggleHeader(event)
+              }
+            }}
+            onKeyDown={(e) => {
+              if (shouldIgnoreRepoHeaderToggle(e)) {
+                return
+              }
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                toggleHeader(e)
+              }
+            }}
           >
+            {/* Stretch the title’s grab area to row height; action attributes exclude buttons while padding still arms drag. */}
             <div
+              data-repo-header-drag-handle={isDraggableRepoHeader ? '' : undefined}
+              data-project-group-header-drag-handle={isDraggableProjectGroupHeader ? '' : undefined}
               className={cn(
-                'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
-                repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
+                'flex min-w-0 flex-1 items-center gap-1.5 self-stretch',
+                hostContext && 'can-hover:pr-18',
+                (isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
+                  'cursor-grab active:cursor-grabbing'
               )}
             >
-              {row.repo && repoHeaderColor ? (
-                // Same resolved mark as the workspace cards, so auto colors and clash boxes match.
-                <RepoMark repo={row.repo} size="md" />
-              ) : row.repo ? (
-                <RepoIconGlyph
-                  repoIcon={row.repo.repoIcon}
-                  className="size-4"
-                  iconClassName="size-3.5"
-                />
-              ) : (
-                <headerVisual.icon className="size-3" />
-              )}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <div className="min-w-0 truncate text-[13px] font-semibold leading-4">{label}</div>
-                {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
-                <RepoForkIndicator upstream={row.repo?.upstream} />
-                <FolderPathStatusIndicator status={projectGroupPathStatus} />
-                {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
-              </div>
-            </div>
-          </div>
-
-          <ProjectHeaderActions>
-            {showHeaderCollapseAffordance ? (
               <div
-                className="flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
-                data-repo-header-collapse-affordance=""
-                aria-hidden
-                onPointerDown={handleRepoHeaderCollapseAffordancePointerDown}
-                onClick={(event) => {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  toggleHeader(event)
-                }}
+                className={cn(
+                  'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
+                  repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
+                )}
               >
-                <ChevronDown
-                  className={cn('size-3.5 transition-transform', isHeaderCollapsed && '-rotate-90')}
-                />
+                {row.repo && repoHeaderColor ? (
+                  // Same resolved mark as the workspace cards, so auto colors and clash boxes match.
+                  <RepoMark repo={row.repo} size="md" />
+                ) : row.repo ? (
+                  <RepoIconGlyph
+                    repoIcon={row.repo.repoIcon}
+                    className="size-4"
+                    iconClassName="size-3.5"
+                  />
+                ) : (
+                  <headerVisual.icon className="size-3" />
+                )}
               </div>
-            ) : null}
 
-            {isProjectGroupHeader && !row.repo && projectGroupIdForHeader ? (
-              <ProjectGroupHeaderMenu
-                groupId={projectGroupIdForHeader}
-                hostId={projectGroupHostIdForHeader}
-                label={label}
-                projectGroup={folderBackedProjectGroup}
-                onRefreshProjectGroup={ctx.onRefreshProjectGroup}
-                onRename={ctx.onRenameProjectGroup}
-                onDelete={ctx.onDeleteProjectGroup}
-              />
-            ) : null}
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <div className="min-w-0 truncate text-[13px] font-semibold leading-4">
+                    {label}
+                  </div>
+                  {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
+                  <RepoForkIndicator upstream={row.repo?.upstream} />
+                  <FolderPathStatusIndicator status={projectGroupPathStatus} />
+                  {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
+                </div>
+              </div>
+            </div>
 
-            {folderBackedProjectGroup ? (
-              <ProjectGroupCreateWorkspaceButton
-                projectGroup={folderBackedProjectGroup}
-                label={label}
-                pathStatus={projectGroupPathStatus}
-                disabled={isFolderWorkspaceCreateDisabled(projectGroupPathStatus)}
-                onCreate={ctx.onCreateFolderWorkspace}
-              />
-            ) : null}
+            <ProjectHeaderActions>
+              {showHeaderCollapseAffordance ? (
+                <div
+                  className="flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
+                  data-repo-header-collapse-affordance=""
+                  aria-hidden
+                  onPointerDown={handleRepoHeaderCollapseAffordancePointerDown}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    toggleHeader(event)
+                  }}
+                >
+                  <ChevronDown
+                    className={cn(
+                      'size-3.5 transition-transform',
+                      isHeaderCollapsed && '-rotate-90'
+                    )}
+                  />
+                </div>
+              ) : null}
 
-            {row.repo && ctx.groupBy === 'repo' ? (
-              <RepoHeaderProjectActionsMenu
-                repo={row.repo}
-                hostRepos={row.hostRepos}
-                label={label}
-                projectGroups={ctx.projectGroups}
-                actions={ctx.projectActions}
-              />
-            ) : null}
+              {isProjectGroupHeader && !row.repo && projectGroupIdForHeader ? (
+                <ProjectGroupHeaderMenu
+                  groupId={projectGroupIdForHeader}
+                  hostId={projectGroupHostIdForHeader}
+                  label={label}
+                  projectGroup={folderBackedProjectGroup}
+                  onRefreshProjectGroup={ctx.onRefreshProjectGroup}
+                  onRename={ctx.onRenameProjectGroup}
+                  onDelete={ctx.onDeleteProjectGroup}
+                />
+              ) : null}
 
-            {row.repo && ctx.groupBy === 'repo' ? (
-              <RepoHeaderCreateWorkspaceButton
-                key={`${row.repo.executionHostId ?? 'local'}:${row.repo.connectionId ?? ''}`}
-                repo={row.repo}
-                label={label}
-                pinHost={isSingleHostProjectHeader(row)}
-                onCreateForRepo={ctx.projectActions.onCreateForRepo}
-              />
-            ) : null}
-          </ProjectHeaderActions>
-        </div>
+              {folderBackedProjectGroup ? (
+                <ProjectGroupCreateWorkspaceButton
+                  projectGroup={folderBackedProjectGroup}
+                  label={label}
+                  pathStatus={projectGroupPathStatus}
+                  disabled={isFolderWorkspaceCreateDisabled(projectGroupPathStatus)}
+                  onCreate={ctx.onCreateFolderWorkspace}
+                />
+              ) : null}
+
+              {row.repo && ctx.groupBy === 'repo' ? (
+                <RepoHeaderRepoButtons
+                  repo={row.repo}
+                  hostRepos={row.hostRepos}
+                  label={label}
+                  pinHost={isSingleHostProjectHeader(row)}
+                  projectGroups={ctx.projectGroups}
+                  actions={ctx.projectActions}
+                />
+              ) : null}
+            </ProjectHeaderActions>
+          </div>
+        </RepoHeaderMenuScope>
       </ProjectHeaderHostTooltip>
     </div>
   )

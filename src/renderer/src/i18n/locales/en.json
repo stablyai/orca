@@ -303,10 +303,12 @@
       "openProjectInNewWindow": "Open Project in New Window",
       "moveToWindow": "Move to Window",
       "showWindow": "Show Window",
-      "newWindow": "New Window",
       "mainWindow": "Main Window",
       "moveBackToMainWindow": "Move Back to Main Window",
       "showHostWindow": "{{host}} (Show Window)",
+      "moveHostBackToMain": "{{host}} (Move Back to Main)",
+      "floatingTerminal": "Floating Terminal",
+      "destinationsFailed": "Could not load window actions.",
       "busy": "Workspace is already moving between windows.",
       "archived": "Archived workspaces cannot be opened in a new window.",
       "notFound": "Workspace is no longer available.",
@@ -2649,7 +2651,8 @@
     "mainWindow": "Main Window",
     "moveWorkspaceToNewWindow": "Move Workspace to New Window",
     "moveBackToMainWindow": "Move Back to Main Window",
-    "reopenClosedWindow": "Reopen Closed Window"
+    "reopenClosedWindow": "Reopen Closed Window",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "Open Orca",

@@ -10,6 +10,7 @@ export function ignoresRemoteSelection(commandPath: readonly string[]): boolean 
     // Removes ids that `host list` printed from this runtime; an ambient selection must not retarget it.
     commandPath.join(' ') === 'host rm' ||
     commandPath[0] === 'serve' ||
+    commandPath[0] === 'open' ||
     // `agent hooks` configures this machine; launch and the ID commands act on the selected host.
     (commandPath[0] === 'agent' && commandPath[1] === 'hooks') ||
     // The bridge reaches the Orca its entry pins; an agent's inherited selection must not reroute it.

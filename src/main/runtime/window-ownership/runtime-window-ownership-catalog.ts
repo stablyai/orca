@@ -31,7 +31,7 @@ import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/
 import type { WorkspaceRowsProducer } from '../sidebar-inputs/workspace-rows/workspace-rows-producer'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 import type { WindowOwnershipCatalogPort } from './window-ownership-ports'
-import { describeWindowClaimTitle } from './window-claim-title'
+import { describeWindowClaimTitle, describeWindowClaimTitles } from './window-claim-title'
 import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
 
 export type RuntimeWindowOwnershipCatalogDeps = {
@@ -275,12 +275,23 @@ export function createRuntimeWindowOwnershipCatalog(
       return deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.activeRepoId ?? null
     },
 
-    describeClaimTitle(claim) {
+    describeClaimTitle(claim, options) {
       return describeWindowClaimTitle({
         claim,
         store: deps.getStore(),
         pairedServerRows: deps.getPairedServerRows(),
-        collectRows: () => collectUnfilteredRows().rows
+        collectRows: () => collectUnfilteredRows().rows,
+        options
+      })
+    },
+
+    describeClaimTitles(claims, options) {
+      return describeWindowClaimTitles({
+        claims,
+        store: deps.getStore(),
+        pairedServerRows: deps.getPairedServerRows(),
+        collectRows: () => collectUnfilteredRows().rows,
+        options
       })
     },
 

@@ -1,6 +1,6 @@
-import type { BrowserWindow } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
+import { translateMain } from '../../i18n/main-i18n'
 import { clearPtyWindowHolder, movePtyToWindow } from '../../ipc/pty/delivery/pty-window-holder'
 import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -19,12 +19,12 @@ import {
 } from './desktop-window-ownership-ipc'
 import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
 import { createSecondaryFullWindowOpener, safeWindowBoundsOf } from './secondary-full-window-opener'
+import { openMainWindowIfAvailable } from './workspace-selection'
 
 export type DesktopWindowOwnershipAdapterDeps = {
   readonly runtime: OrcaRuntimeService
   readonly nativeSettings: NativeSettingsProjection | null
   readonly isQuitting: () => boolean
-  readonly openMainWindow: () => BrowserWindow | Promise<BrowserWindow>
 }
 
 export type DesktopWindowOwnershipAdapter = {
@@ -34,7 +34,7 @@ export type DesktopWindowOwnershipAdapter = {
 export function installDesktopWindowOwnershipAdapter(
   deps: DesktopWindowOwnershipAdapterDeps
 ): DesktopWindowOwnershipAdapter {
-  const { runtime, nativeSettings, isQuitting, openMainWindow } = deps
+  const { runtime, nativeSettings, isQuitting } = deps
   const bypassCloseKeys = new Set<string>()
   const openSecondaryFullWindow = createSecondaryFullWindowOpener({
     runtime,
@@ -68,10 +68,12 @@ export function installDesktopWindowOwnershipAdapter(
 
   const ipc = installDesktopWindowOwnershipIpc({
     runtime,
-    openMainWindow,
-    onLateHeldInput: (ptyId, text) => {
+    onLateHeldInput: (ptyId, text, allowedWorkspaces) => {
       const ws = runtime.windowOwnership.workspaceOfPty(ptyId)
-      const ownerKey = ws ? runtime.windowOwnership.ownerOf(ws) : MAIN_WINDOW_KEY
+      if (!ws || !allowedWorkspaces.has(ws)) {
+        return
+      }
+      const ownerKey = runtime.windowOwnership.ownerOf(ws)
       movePtyToOwnerKey(ptyId, ownerKey, text)
     }
   })
@@ -87,13 +89,16 @@ export function installDesktopWindowOwnershipAdapter(
       },
       openMainWindow: async () => {
         try {
-          const opened = await openMainWindow()
-          return !opened.isDestroyed() && !opened.webContents.isDestroyed()
+          return await openMainWindowIfAvailable()
         } catch (error) {
           console.warn('[window-ownership] Failed to reopen main window:', error)
           return false
         }
       },
+      translateLabel: (key) =>
+        key === 'mainWindow'
+          ? translateMain('menu.mainWindow', 'Main Window')
+          : translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
       openWindow: (request) => {
         try {
           const label = runtime.windowOwnership.describeClaimTitle(request.primaryClaim)

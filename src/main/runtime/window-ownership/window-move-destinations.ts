@@ -4,20 +4,16 @@ import {
   claimItemIdentity,
   isStage1WindowClaim,
   parseWindowClaim,
-  workspaceIdentityOf,
-  type WindowClaim
+  workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
 import type {
   WindowMoveDestination,
   WindowMoveDestinationsResult
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
-import { describeOwnedWindowTitle } from './window-ownership-listing'
+import { describeOwnedWindowTitle, mainWindowLabelFor } from './window-ownership-listing'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { validateWindowClaimRequest } from './window-ownership-validation'
-
-export const MAIN_WINDOW_LABEL = 'Main Window'
-export const NEW_WINDOW_LABEL = 'New Window'
 
 /**
  * Compute accepted Move-to-Window destinations directly from O1's claim validator and ownership
@@ -26,7 +22,7 @@ export const NEW_WINDOW_LABEL = 'New Window'
 export function computeWindowMoveDestinations(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
-  rawItem: WindowClaim
+  rawItem: unknown
 ): WindowMoveDestinationsResult {
   const parsed = parseWindowClaim(rawItem)
   if (!parsed || !isStage1WindowClaim(parsed)) {
@@ -62,17 +58,9 @@ export function computeWindowMoveDestinations(
 
   const canOpenInNewWindow = !alreadySoleClaimOfOwnWindow
   const destinations: WindowMoveDestination[] = []
-  const listedWindowKeys = new Set<string>()
 
-  if (canOpenInNewWindow) {
-    destinations.push({
-      kind: 'new-window',
-      label: NEW_WINDOW_LABEL,
-      action: 'claim',
-      target: 'new-window'
-    })
-  }
-
+  // Stage 1 only accepts releasing a popped-out claim back to Main or to its enclosing project window;
+  // existing secondary windows holding another item are refused by validateWindowClaimRequest.
   if (directClaimWindowKey !== undefined && directClaimWindowKey !== MAIN_WINDOW_KEY) {
     const existingClaim = directClaims?.find((entry) => claimItemIdentity(entry) === itemId)
     if (existingClaim) {
@@ -91,56 +79,25 @@ export function computeWindowMoveDestinations(
       }
 
       if (postReleaseOwner === MAIN_WINDOW_KEY) {
-        listedWindowKeys.add(MAIN_WINDOW_KEY)
         destinations.push({
           kind: 'main',
           windowKey: MAIN_WINDOW_KEY,
-          label: MAIN_WINDOW_LABEL,
+          label: mainWindowLabelFor(ports),
           action: 'release',
           releaseWindowKey: directClaimWindowKey
         })
       } else if (ports.windows.isLive(postReleaseOwner)) {
         const targetPrimary = state.claimsByWindow.get(postReleaseOwner)?.[0]
-        const targetKind =
-          targetPrimary?.kind === 'project' || targetPrimary?.kind === 'workspace'
-            ? targetPrimary.kind
-            : 'project'
-        listedWindowKeys.add(postReleaseOwner)
-        destinations.push({
-          kind: targetKind,
-          windowKey: postReleaseOwner,
-          label: describeOwnedWindowTitle(state, ports, postReleaseOwner),
-          action: 'release',
-          releaseWindowKey: directClaimWindowKey
-        })
+        if (targetPrimary?.kind === 'project' || targetPrimary?.kind === 'workspace') {
+          destinations.push({
+            kind: targetPrimary.kind,
+            windowKey: postReleaseOwner,
+            label: describeOwnedWindowTitle(state, ports, postReleaseOwner),
+            action: 'release',
+            releaseWindowKey: directClaimWindowKey
+          })
+        }
       }
-    }
-  }
-
-  for (const [windowKey, claims] of state.claimsByWindow) {
-    if (
-      windowKey === MAIN_WINDOW_KEY ||
-      windowKey === currentOwnerWindowKey ||
-      listedWindowKeys.has(windowKey) ||
-      !ports.windows.isLive(windowKey)
-    ) {
-      continue
-    }
-    const primary = claims[0]
-    if (!primary || (primary.kind !== 'project' && primary.kind !== 'workspace')) {
-      continue
-    }
-    if (
-      validateWindowClaimRequest(state.claimsByWindow, ports, normalizedClaim, { windowKey }).ok
-    ) {
-      listedWindowKeys.add(windowKey)
-      destinations.push({
-        kind: primary.kind,
-        windowKey,
-        label: describeOwnedWindowTitle(state, ports, windowKey),
-        action: 'claim',
-        target: { windowKey }
-      })
     }
   }
 

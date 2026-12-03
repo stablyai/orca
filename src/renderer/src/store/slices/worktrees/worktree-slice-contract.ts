@@ -276,6 +276,8 @@ export type WorktreeSlice = {
       stateTransition?: ActiveWorktreeStateTransition
       /** Tabs the caller just created there: their first spawn is new work, not a wake. */
       createdTabIds?: readonly string[]
+      /** Set when main already resolved and delivered this activation to the owning window (F7). */
+      fromOwnerRouting?: boolean
     }
   ) => boolean
   /** Recovery remount detaches live PTY then reattaches/replays in fresh xterm. Update generation and row-owned admission ledger atomically; omitted request means external lifecycle remount without admission/ledger. */
@@ -292,7 +294,8 @@ export type WorktreeSlice = {
   ) => void
   setActiveFolderWorkspace: (
     folderWorkspaceId: string,
-    executionHostId?: ExecutionHostId
+    executionHostId?: ExecutionHostId,
+    options?: { fromOwnerRouting?: boolean }
   ) => boolean
   setRenamingWorktreeId: (request: string | WorktreeRenameRequest | null) => void
   allWorktrees: () => Worktree[]

@@ -96,27 +96,13 @@ export type WindowOwnershipListResult = {
   readonly ownerByWorkspace: Readonly<Record<string, string>>
 }
 
-export type WindowMoveDestination =
-  | {
-      readonly kind: 'new-window'
-      readonly label: string
-      readonly action: 'claim'
-      readonly target: 'new-window'
-    }
-  | {
-      readonly kind: 'main' | 'project' | 'workspace'
-      readonly windowKey: string
-      readonly label: string
-      readonly action: 'release'
-      readonly releaseWindowKey: string
-    }
-  | {
-      readonly kind: 'project' | 'workspace'
-      readonly windowKey: string
-      readonly label: string
-      readonly action: 'claim'
-      readonly target: { readonly windowKey: string }
-    }
+export type WindowMoveDestination = {
+  readonly kind: 'main' | 'project' | 'workspace'
+  readonly windowKey: string
+  readonly label: string
+  readonly action: 'release'
+  readonly releaseWindowKey: string
+}
 
 export type WindowMoveDestinationsResult = {
   readonly currentOwnerWindowKey: string

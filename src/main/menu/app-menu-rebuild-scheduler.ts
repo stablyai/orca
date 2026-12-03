@@ -2,7 +2,7 @@ import { rebuildAppMenu } from './register-app-menu'
 
 let rebuildScheduled = false
 
-/** Coalesce bursty window focus and ownership claim events into one menu rebuild per turn. */
+/** Coalesce bursty window registration and ownership claim events into one menu rebuild per turn. */
 export function scheduleRebuildAppMenu(): void {
   if (rebuildScheduled) {
     return

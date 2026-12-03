@@ -76,16 +76,15 @@ export function activateAndRevealWorktreeWithOutcome(
     state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
     state.activeView === 'terminal'
 
-  const activated = state.setActiveWorktree(
-    worktreeId,
-    opts?.executionHostId,
-    buildActivationStateTransition(state, worktreeId, {
+  const activated = state.setActiveWorktree(worktreeId, opts?.executionHostId, {
+    ...buildActivationStateTransition(state, worktreeId, {
       repoId: wt.repoId,
       // Why: Cmd+J focus recency (docs/cmd-j-empty-query-ordering.md); a plain reselect must not restamp it.
       stampsVisit: !isPlainAlreadyActiveTerminal,
       nextHostId: opts?.executionHostId ?? null
-    })
-  )
+    }),
+    ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {})
+  })
   if (activated === false) {
     return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
   }

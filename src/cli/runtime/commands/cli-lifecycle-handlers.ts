@@ -87,7 +87,8 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
   },
   open: async ({ flags, client, cwd, json }) => {
     const newWindow = flags.get('new-window') === true
-    const hasTarget = flags.has('target') || flags.has('project') || flags.has('worktree')
+    const hasTarget =
+      flags.has('target') || flags.has('project') || flags.has('worktree') || flags.has('host')
     if (!newWindow) {
       if (hasTarget) {
         throw new RuntimeClientError(
@@ -99,7 +100,10 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       printResult(result, json, formatCliStatus)
       return
     }
-    await client.openOrca()
+    const status = await client.getCliStatus()
+    if (!status.result.runtime.reachable) {
+      await client.openOrca()
+    }
     const { claim, label } = await resolveOpenNewWindowClaim({ flags, client, cwd })
     const claimed = await client.call<ClaimResult>('window.claim', {
       item: claim,

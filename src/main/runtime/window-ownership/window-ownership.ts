@@ -24,15 +24,16 @@ import type { PersistedRestoreSource, WindowOwnershipPorts } from './window-owne
 import { computeWindowMoveDestinations } from './window-move-destinations'
 import { buildWindowOwnershipList } from './window-ownership-listing'
 import {
+  listDeadClaimedWindowKeys,
   reconcileNewProjectWorkspacesSync,
   runFinishRestore,
-  runFocusWindowOrReopenMain,
   runItemGoneMutation,
   runMembershipReconcile,
   runReleaseWindowClaims,
-  runReopenLastClosedWindow,
-  runWindowClosedTransfer
+  runWindowClosedTransfer,
+  syncWindowPtyHolders
 } from './window-ownership-lifecycle'
+import { runFocusWindowOrReopenMain, runReopenLastClosedWindow } from './window-ownership-reopen'
 import { runBeginRestore } from './window-ownership-restore'
 import { EMPTY_VIEW, WindowOwnershipState } from './window-ownership-state'
 import { executeWindowClaim } from './window-ownership-transfer'
@@ -56,6 +57,8 @@ export class WindowOwnershipService {
   private readonly state = new WindowOwnershipState()
 
   private membershipReconcileQueued = false
+  private membershipDirtyVersion = 0
+  private lastReconciledMembershipVersion = 0
   private readyPromise: Promise<void> = Promise.resolve()
   private mutationQueue: Promise<void> = Promise.resolve()
 
@@ -84,6 +87,10 @@ export class WindowOwnershipService {
     return this.state.hasSecondaryClaims()
   }
 
+  hasNonMainOwners(): boolean {
+    return this.state.hasNonMainOwners()
+  }
+
   /** One Map.get; absent means the main window. */
   ownerOf(ws: WorkspaceIdentity): string {
     return this.state.applied.get(ws) ?? MAIN_WINDOW_KEY
@@ -97,12 +104,13 @@ export class WindowOwnershipService {
     return buildWindowOwnershipList(this.state, this.ports)
   }
 
-  listMoveDestinations(item: WindowClaim): WindowMoveDestinationsResult {
+  listMoveDestinations(item: unknown): WindowMoveDestinationsResult {
     return computeWindowMoveDestinations(this.state, this.ports, item)
   }
 
   describeClaimTitle(claim: WindowClaim): string | null {
-    return this.ports.catalog.describeClaimTitle?.(claim) ?? null
+    const floatingTerminalLabel = this.ports.windows.translateLabel?.('floatingTerminal')
+    return this.ports.catalog.describeClaimTitle?.(claim, { floatingTerminalLabel }) ?? null
   }
 
   onStateChanged(listener: () => void): () => void {
@@ -151,12 +159,19 @@ export class WindowOwnershipService {
   reopenLastClosedWindow(): Promise<ClaimResult | null> {
     return runReopenLastClosedWindow({
       state: this.state,
-      claim: (primary, bounds) =>
-        this.claim(primary, 'new-window', { cause: 'user', select: true, bounds })
+      claim: (item, target, bounds) =>
+        this.claim(item, target, {
+          cause: 'user',
+          select: true,
+          ...(bounds !== undefined ? { bounds } : {})
+        })
     })
   }
 
   bindPty(ptyId: string, ws: WorkspaceIdentity): void {
+    if (!this.state.applied.has(ws)) {
+      this.reconcileNewProjectWorkspacesIfDirty()
+    }
     this.state.bindPty(this.ports, ptyId, ws)
   }
 
@@ -174,7 +189,7 @@ export class WindowOwnershipService {
 
   /** Rebind every bound PTY belonging to `windowKey` once that window opens (F9). */
   syncWindowPtyHolders(windowKey: string): void {
-    this.state.syncWindowPtyHolders(this.ports, windowKey)
+    syncWindowPtyHolders(this.state, this.ports, windowKey)
   }
 
   beginRestore(loadRecordsPromise: PersistedRestoreSource): Promise<PrunedRestoreClaimsResult> {
@@ -192,25 +207,16 @@ export class WindowOwnershipService {
 
   async finishRestore(registeredWindowKeys?: ReadonlySet<string>): Promise<void> {
     await this.readyPromise
-    await this.enqueueMutation(() =>
-      runFinishRestore({
-        state: this.state,
-        ports: this.ports,
-        quiesceTimeoutMs: this.quiesceTimeoutMs,
-        registeredWindowKeys
-      })
-    )
+    await this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
   }
 
   claim(item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> {
     return executeWindowClaim({
-      state: this.state,
-      ports: this.ports,
+      ...this.baseCtx(),
       item,
       target,
       opts,
-      targetReadyTimeoutMs: this.targetReadyTimeoutMs,
-      quiesceTimeoutMs: this.quiesceTimeoutMs
+      targetReadyTimeoutMs: this.targetReadyTimeoutMs
     })
   }
 
@@ -218,15 +224,7 @@ export class WindowOwnershipService {
     if (windowKey === MAIN_WINDOW_KEY) {
       return
     }
-    await this.enqueueMutation(() =>
-      runReleaseWindowClaims({
-        state: this.state,
-        ports: this.ports,
-        windowKey,
-        item,
-        quiesceTimeoutMs: this.quiesceTimeoutMs
-      })
-    )
+    await this.enqueueMutation(() => runReleaseWindowClaims({ ...this.baseCtx(), windowKey, item }))
   }
 
   async handleWindowClosing(windowKey: string, bounds: WindowBoundsRect | null): Promise<void> {
@@ -240,14 +238,7 @@ export class WindowOwnershipService {
     this.state.closingWindows.add(windowKey)
     try {
       await this.enqueueMutation(() =>
-        runWindowClosedTransfer({
-          state: this.state,
-          ports: this.ports,
-          windowKey,
-          bounds,
-          quiesceTimeoutMs: this.quiesceTimeoutMs,
-          skipQuiesce: false
-        })
+        runWindowClosedTransfer({ ...this.baseCtx(), windowKey, bounds, skipQuiesce: false })
       )
     } finally {
       this.state.closingWindows.delete(windowKey)
@@ -262,14 +253,7 @@ export class WindowOwnershipService {
       return
     }
     await this.enqueueMutation(() =>
-      runWindowClosedTransfer({
-        state: this.state,
-        ports: this.ports,
-        windowKey,
-        bounds,
-        quiesceTimeoutMs: this.quiesceTimeoutMs,
-        skipQuiesce: true
-      })
+      runWindowClosedTransfer({ ...this.baseCtx(), windowKey, bounds, skipQuiesce: true })
     )
   }
 
@@ -277,29 +261,39 @@ export class WindowOwnershipService {
     if (this.state.claimsByWindow.size === 0) {
       return
     }
-    void this.enqueueMutation(() =>
-      runItemGoneMutation({
-        state: this.state,
-        ports: this.ports,
-        item,
-        quiesceTimeoutMs: this.quiesceTimeoutMs
-      })
-    )
+    void this.enqueueMutation(() => runItemGoneMutation({ ...this.baseCtx(), item }))
+  }
+
+  /** Synchronously flush pending new-project workspace placement only when rows are dirty (F8/R3). */
+  reconcileNewProjectWorkspacesIfDirty(): void {
+    if (
+      this.membershipDirtyVersion === this.lastReconciledMembershipVersion ||
+      this.state.claimsByWindow.size === 0 ||
+      !this.state.hasProjectClaims()
+    ) {
+      return
+    }
+    const version = this.membershipDirtyVersion
+    if (!reconcileNewProjectWorkspacesSync(this.state, this.ports)) {
+      this.lastReconciledMembershipVersion = version
+    }
   }
 
   scheduleMembershipReconcile(): void {
     if (this.state.claimsByWindow.size === 0) {
       return
     }
-    // Commit brand-new PTY-less workspaces in a live popped-out project synchronously (F8).
-    reconcileNewProjectWorkspacesSync(this.state, this.ports)
+    // Coalesce O(rows) lineage/membership planning to once per task (R3).
+    this.membershipDirtyVersion += 1
     if (this.membershipReconcileQueued) {
       return
     }
     this.membershipReconcileQueued = true
     queueMicrotask(() => {
       this.membershipReconcileQueued = false
-      void this.reconcileMembershipNow()
+      if (this.lastReconciledMembershipVersion !== this.membershipDirtyVersion) {
+        void this.reconcileMembershipNow()
+      }
     })
   }
 
@@ -307,13 +301,11 @@ export class WindowOwnershipService {
     if (this.state.claimsByWindow.size === 0) {
       return
     }
-    await this.enqueueMutation(() =>
-      runMembershipReconcile({
-        state: this.state,
-        ports: this.ports,
-        quiesceTimeoutMs: this.quiesceTimeoutMs
-      })
-    )
+    await this.enqueueMutation(async () => {
+      const version = this.membershipDirtyVersion
+      await runMembershipReconcile(this.baseCtx())
+      this.lastReconciledMembershipVersion = version
+    })
   }
 
   freezeForQuit(): void {
@@ -325,9 +317,13 @@ export class WindowOwnershipService {
       return
     }
     this.state.frozenForQuit = false
-    for (const windowKey of this.state.listOrphanedClaimedWindows(this.ports)) {
+    for (const windowKey of listDeadClaimedWindowKeys(this.state, this.ports)) {
       void this.handleWindowUnregistered(windowKey)
     }
+  }
+
+  private baseCtx() {
+    return { state: this.state, ports: this.ports, quiesceTimeoutMs: this.quiesceTimeoutMs }
   }
 
   private enqueueMutation(task: () => Promise<void>): Promise<void> {

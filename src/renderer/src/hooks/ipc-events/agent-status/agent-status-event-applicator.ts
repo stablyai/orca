@@ -199,9 +199,11 @@ export function createAgentStatusEventApplicator(
       })
     }
     const resolvedPayload = resolveHookPayloadAgentType(payload, identityTitle ?? title)
+    const statusPayload = data.orchestration
+      ? { ...resolvedPayload, orchestration: data.orchestration }
+      : resolvedPayload
     const statusPayloadWithProgramStatus = {
-      ...resolvedPayload,
-      ...(data.orchestration ? { orchestration: data.orchestration } : {}),
+      ...statusPayload,
       ...(data.promptInteractionKey ? { promptInteractionKey: data.promptInteractionKey } : {}),
       ...(data.restoredUnconfirmed === true ? { restoredUnconfirmed: true } : {}),
       ...(data.observation ? { observation: data.observation } : {}),
@@ -211,14 +213,14 @@ export function createAgentStatusEventApplicator(
     }
     if (
       existingStatus &&
-      isInheritedFromActivePane(existingStatus, data, resolvedPayload.agentType, {
+      isInheritedFromActivePane(existingStatus, data, statusPayload.agentType, {
         connectionId: ownershipConnectionId,
         worktreeId: owningWorktreeId
       })
     ) {
       return 'dropped'
     }
-    const terminalTitle = resolveAgentStatusTerminalTitle(statusPayloadWithProgramStatus, title)
+    const terminalTitle = resolveAgentStatusTerminalTitle(statusPayload, title)
     const statusWorktreeId = data.worktreeId ?? owningWorktreeId
     const update: AgentStatusUpdate = {
       paneKey,

@@ -1,6 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
+import { translateMain } from '../../i18n/main-i18n'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { openAppWindow } from '../app-window-factory'
 import { minimumSizeForAppWindowKind } from '../window-list/window-list-types'
@@ -70,7 +71,10 @@ export function createSecondaryFullWindowOpener(deps: {
   }): BrowserWindow => {
     const minimum = minimumSizeForAppWindowKind(params.kind)
     const defaults = DEFAULT_SECONDARY_SIZE[params.kind]
-    const resolvedTitle = params.title?.trim() ? `${params.title.trim()} — Orca` : 'Orca'
+    const trimmedTitle = params.title?.trim()
+    const resolvedTitle = trimmedTitle
+      ? translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: trimmedTitle })
+      : 'Orca'
     const win = openAppWindow({
       kind: params.kind,
       windowKey: params.windowKey,

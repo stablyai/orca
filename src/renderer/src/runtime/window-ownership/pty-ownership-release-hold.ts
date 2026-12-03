@@ -2,14 +2,27 @@ import type { TerminalInputKind } from '../../../../shared/terminal/input/termin
 
 type ActiveHoldEntry = {
   readonly transferId: string
+  readonly workspaceKey?: string
   buffer: string
 }
 
+type PostReplyDrainHandler = (transferId: string, heldInput: Record<string, string>) => void
+
 const heldByPtyId = new Map<string, ActiveHoldEntry>()
 const ptyIdsByTransferId = new Map<string, Set<string>>()
+let postReplyDrainHandler: PostReplyDrainHandler | null = null
+
+/** Register the IPC sender used to flush keys typed between ownership:released and detach/move (R1). */
+export function setOwnershipReleasePostReplyDrain(handler: PostReplyDrainHandler | null): void {
+  postReplyDrainHandler = handler
+}
 
 /** Stop forwarding pty:write for panes moving out of this window, queueing typed keys instead (§4.2). */
-export function beginOwnershipReleaseHold(transferId: string, ptyIds: Iterable<string>): void {
+export function beginOwnershipReleaseHold(
+  transferId: string,
+  ptyIds: Iterable<string>,
+  workspaceByPtyId?: ReadonlyMap<string, string>
+): void {
   const tracked = new Set<string>()
   for (const ptyId of ptyIds) {
     if (!ptyId) {
@@ -21,6 +34,7 @@ export function beginOwnershipReleaseHold(transferId: string, ptyIds: Iterable<s
     }
     heldByPtyId.set(ptyId, {
       transferId,
+      workspaceKey: workspaceByPtyId?.get(ptyId) ?? existing?.workspaceKey,
       buffer: existing?.buffer ?? ''
     })
     tracked.add(ptyId)
@@ -105,8 +119,11 @@ export function writeAcceptedPtyOrHoldDuringRelease(
   return window.api.pty.writeAccepted(ptyId, data, inputKind)
 }
 
-/** Clear hold state once the PTY detaches or exits. */
-export function clearOwnershipReleaseHoldForPty(ptyId: string): void {
+/** Clear hold state once the PTY detaches or exits; optionally drain keys typed after reply (R1). */
+export function clearOwnershipReleaseHoldForPty(
+  ptyId: string,
+  options?: { readonly drainRemaining?: boolean }
+): void {
   const entry = heldByPtyId.get(ptyId)
   if (!entry) {
     return
@@ -116,5 +133,47 @@ export function clearOwnershipReleaseHoldForPty(ptyId: string): void {
   set?.delete(ptyId)
   if (set && set.size === 0) {
     ptyIdsByTransferId.delete(entry.transferId)
+  }
+  if (options?.drainRemaining && entry.buffer.length > 0) {
+    postReplyDrainHandler?.(entry.transferId, { [ptyId]: entry.buffer })
+  }
+}
+
+/** Clear holds recorded for moved workspaces without relying on the renderer tab store (R1). */
+export function clearOwnershipReleaseHoldsForWorkspaces(
+  workspaceKeys: ReadonlySet<string>,
+  options?: { readonly drainRemaining?: boolean }
+): void {
+  if (workspaceKeys.size === 0 || heldByPtyId.size === 0) {
+    return
+  }
+  const matched: { ptyId: string; entry: ActiveHoldEntry }[] = []
+  for (const [ptyId, entry] of heldByPtyId) {
+    if (entry.workspaceKey !== undefined && workspaceKeys.has(entry.workspaceKey)) {
+      matched.push({ ptyId, entry })
+    }
+  }
+  if (matched.length === 0) {
+    return
+  }
+  const drainedByTransfer = new Map<string, Record<string, string>>()
+  for (const { ptyId, entry } of matched) {
+    heldByPtyId.delete(ptyId)
+    const set = ptyIdsByTransferId.get(entry.transferId)
+    set?.delete(ptyId)
+    if (set && set.size === 0) {
+      ptyIdsByTransferId.delete(entry.transferId)
+    }
+    if (options?.drainRemaining && entry.buffer.length > 0) {
+      let bucket = drainedByTransfer.get(entry.transferId)
+      if (!bucket) {
+        bucket = {}
+        drainedByTransfer.set(entry.transferId, bucket)
+      }
+      bucket[ptyId] = entry.buffer
+    }
+  }
+  for (const [transferId, heldInput] of drainedByTransfer) {
+    postReplyDrainHandler?.(transferId, heldInput)
   }
 }

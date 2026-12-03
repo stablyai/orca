@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React from 'react'
 import { AppWindow, ArrowUpRight, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -8,13 +8,6 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  getRepoExecutionHostId,
-  normalizeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   MAIN_WINDOW_KEY,
   type WorkspaceWindowClaim
@@ -24,15 +17,10 @@ import type {
   WindowMoveDestination,
   WindowMoveDestinationsResult
 } from '../../../../../../shared/window-ownership/window-ownership-contracts'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
   claimWindowItem,
   currentWindowKey,
-  fetchWindowMoveDestinations,
-  ownerWindowKeyOfWorkspace,
-  releaseWindowItem,
-  useWindowOwnershipSnapshot
+  releaseWindowItem
 } from '@/lib/workspace/ownership/window-ownership-client'
 
 function formatClaimRefusal(code: ClaimRefusalCode, t: ReturnType<typeof useTranslate>): string {
@@ -56,69 +44,23 @@ function formatClaimRefusal(code: ClaimRefusalCode, t: ReturnType<typeof useTran
 }
 
 export function WorktreeWindowMenuItems({
-  worktree,
-  repo,
-  menuOpen,
+  claim,
+  resolved,
   disabled
 }: {
-  worktree: Worktree
-  repo: Repo | null | undefined
-  menuOpen: boolean
+  claim: WorkspaceWindowClaim
+  resolved: WindowMoveDestinationsResult | null
   disabled?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const snapshot = useWindowOwnershipSnapshot()
-  const resolvedWorktreeHostId = useAppStore((state) =>
-    getResolvedExecutionHostIdForWorktree(state, worktree.id)
-  )
-  const hostId =
-    normalizeExecutionHostId(worktree.hostId) ??
-    (repo ? getRepoExecutionHostId(repo) : null) ??
-    resolvedWorktreeHostId ??
-    LOCAL_EXECUTION_HOST_ID
-  const claim = useMemo<WorkspaceWindowClaim>(
-    () => ({
-      kind: 'workspace',
-      hostId,
-      workspaceKey: worktree.id,
-      ...(worktree.instanceId ? { instanceId: worktree.instanceId } : {})
-    }),
-    [hostId, worktree.id, worktree.instanceId]
-  )
-  const [resolved, setResolved] = useState<WindowMoveDestinationsResult | null>(null)
-
-  useEffect(() => {
-    if (!menuOpen || worktree.isArchived) {
-      setResolved(null)
-      return
-    }
-    let cancelled = false
-    void fetchWindowMoveDestinations(claim)
-      .then((result) => {
-        if (!cancelled) {
-          setResolved(result)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setResolved(null)
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [claim, menuOpen, snapshot, worktree.isArchived])
-
-  if (worktree.isArchived) {
+  if (!resolved) {
     return null
   }
 
   const thisWindowKey = currentWindowKey()
-  const currentOwnerKey =
-    resolved?.currentOwnerWindowKey ?? ownerWindowKeyOfWorkspace(worktree.id, hostId)
-  const showShowWindow = currentOwnerKey !== thisWindowKey
-  const canOpenInNewWindow = resolved ? resolved.canOpenInNewWindow : false
-  const destinations = resolved?.destinations ?? []
+  const showShowWindow = resolved.currentOwnerWindowKey !== thisWindowKey
+  const canOpenInNewWindow = resolved.canOpenInNewWindow
+  const destinations = resolved.destinations
 
   if (!showShowWindow && !canOpenInNewWindow && destinations.length === 0) {
     return null
@@ -129,9 +71,11 @@ export function WorktreeWindowMenuItems({
     if (!select) {
       return
     }
-    void select({ hostId, workspaceKey: worktree.id }, { focus: true }).catch((error: unknown) => {
-      console.warn('[ownership] Show Window failed:', error)
-    })
+    void select({ hostId: claim.hostId, workspaceKey: claim.workspaceKey }, { focus: true }).catch(
+      (error: unknown) => {
+        console.warn('[ownership] Show Window failed:', error)
+      }
+    )
   }
 
   const handleOpenInNewWindow = (): void => {
@@ -151,35 +95,16 @@ export function WorktreeWindowMenuItems({
   }
 
   const handleMoveToDestination = (destination: WindowMoveDestination): void => {
-    if (destination.action === 'release') {
-      void releaseWindowItem(destination.releaseWindowKey, claim).catch((error: unknown) => {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t('sidebar.windowMenu.failed', 'Could not move workspace to window.')
-        )
-      })
-      return
-    }
-    void claimWindowItem(claim, destination.target)
-      .then((result) => {
-        if (!result.ok) {
-          toast.error(formatClaimRefusal(result.code, t))
-        }
-      })
-      .catch((error: unknown) => {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t('sidebar.windowMenu.failed', 'Could not move workspace to window.')
-        )
-      })
+    void releaseWindowItem(destination.releaseWindowKey, claim).catch((error: unknown) => {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t('sidebar.windowMenu.failed', 'Could not move workspace to window.')
+      )
+    })
   }
 
   const destinationLabel = (destination: WindowMoveDestination): string => {
-    if (destination.kind === 'new-window') {
-      return t('sidebar.windowMenu.newWindow', 'New Window')
-    }
     if (destination.kind === 'main' && destination.windowKey === MAIN_WINDOW_KEY) {
       return t('sidebar.windowMenu.mainWindow', 'Main Window')
     }
@@ -209,13 +134,7 @@ export function WorktreeWindowMenuItems({
           <DropdownMenuSubContent>
             {destinations.map((destination) => (
               <DropdownMenuItem
-                key={
-                  destination.action === 'claim'
-                    ? destination.target === 'new-window'
-                      ? 'claim:new-window'
-                      : `claim:${destination.target.windowKey}`
-                    : `release:${destination.releaseWindowKey}:${destination.windowKey}`
-                }
+                key={`release:${destination.releaseWindowKey}:${destination.windowKey}`}
                 disabled={disabled}
                 onSelect={() => handleMoveToDestination(destination)}
               >

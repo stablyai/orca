@@ -7,7 +7,11 @@ import {
   getNextDefaultOnAppearanceSettingValue
 } from '../../menu/register-app-menu'
 import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
-import type { AppWindowMenuItemState, AppWindowMenuState } from '../../menu/app-menu-window'
+import {
+  syncAppWindowMenuFocusState,
+  type AppWindowMenuItemState,
+  type AppWindowMenuState
+} from '../../menu/app-menu-window'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import {
   appWindows,
@@ -38,12 +42,45 @@ import { browserManager } from '../../browser/guest-lifecycle/manager/browser-ma
 let windowMenuRegistryWired = false
 const focusListenersByWebContentsId = new Map<number, () => void>()
 
+function canMoveFocusedWorkspaceToNewWindow(): boolean {
+  const ownership = state.core.runtime?.windowOwnership
+  const focusedFull = focusedFullWindow()
+  return ownership !== undefined && focusedFull !== null && focusedFull.kind !== 'workspace'
+}
+
+function canMoveFocusedWindowBackToMain(): boolean {
+  const ownership = state.core.runtime?.windowOwnership
+  const focusedFull = focusedFullWindow()
+  return (
+    ownership !== undefined && focusedFull !== null && focusedFull.windowKey !== MAIN_WINDOW_KEY
+  )
+}
+
+function syncWindowMenuFocusInPlace(): void {
+  const windows = appWindows()
+  const focusedEntry = windows.find(
+    (entry) => !entry.window.isDestroyed() && entry.window.isFocused()
+  )
+  const keys = [MAIN_WINDOW_KEY]
+  for (const entry of windows) {
+    if (entry.windowKey !== MAIN_WINDOW_KEY) {
+      keys.push(entry.windowKey)
+    }
+  }
+  syncAppWindowMenuFocusState({
+    focusedWindowKey: focusedEntry?.windowKey ?? null,
+    allWindowKeys: keys,
+    canMoveWorkspaceToNewWindow: canMoveFocusedWorkspaceToNewWindow(),
+    canMoveBackToMainWindow: canMoveFocusedWindowBackToMain()
+  })
+}
+
 function attachWindowMenuFocusListeners(entry: AppWindowEntry): void {
   if (focusListenersByWebContentsId.has(entry.webContentsId)) {
     return
   }
   const onFocusOrBlur = (): void => {
-    scheduleRebuildAppMenu()
+    syncWindowMenuFocusInPlace()
   }
   entry.window.on('focus', onFocusOrBlur)
   entry.window.on('blur', onFocusOrBlur)
@@ -75,24 +112,9 @@ function wireWindowMenuRegistrySync(): void {
 }
 
 function buildWindowMenuState(): AppWindowMenuState {
-  const runtime = state.core.runtime
-  const ownership = runtime?.windowOwnership
-  const focusedFull = focusedFullWindow()
-  const activeWorkspace =
-    ownership && focusedFull ? ownership.activeWorkspaceOf(focusedFull.windowKey) : null
-  const activeWorkspaceClaim = activeWorkspace
-    ? {
-        kind: 'workspace' as const,
-        hostId: activeWorkspace.hostId,
-        workspaceKey: activeWorkspace.workspaceKey
-      }
-    : null
-  const canMoveWorkspaceToNewWindow =
-    ownership !== undefined &&
-    activeWorkspaceClaim !== null &&
-    ownership.listMoveDestinations(activeWorkspaceClaim).canOpenInNewWindow
-  const canMoveBackToMainWindow =
-    ownership !== undefined && focusedFull !== null && focusedFull.windowKey !== MAIN_WINDOW_KEY
+  const ownership = state.core.runtime?.windowOwnership
+  const canMoveWorkspaceToNewWindow = canMoveFocusedWorkspaceToNewWindow()
+  const canMoveBackToMainWindow = canMoveFocusedWindowBackToMain()
   const canReopenClosedWindow = ownership?.hasLastClosedWindow() === true
 
   const listResult = ownership?.listWindows()
@@ -111,7 +133,7 @@ function buildWindowMenuState(): AppWindowMenuState {
         label: win.title,
         checked: win.focused,
         onFocus: () => {
-          ownership.focusWindow(win.windowKey)
+          state.core.runtime?.windowOwnership.focusWindow(win.windowKey)
         }
       })
     }
@@ -135,26 +157,44 @@ function buildWindowMenuState(): AppWindowMenuState {
   return {
     canMoveWorkspaceToNewWindow,
     onMoveWorkspaceToNewWindow: () => {
-      if (!ownership || !activeWorkspaceClaim) {
+      // Resolve focused window and active workspace at click time so sidebar switches never act on a stale target.
+      const currentOwnership = state.core.runtime?.windowOwnership
+      const currentFocused = focusedFullWindow()
+      if (!currentOwnership || !currentFocused || currentFocused.kind === 'workspace') {
         return
       }
-      void ownership.claim(activeWorkspaceClaim, 'new-window', { cause: 'user', select: true })
+      const activeWorkspace = currentOwnership.activeWorkspaceOf(currentFocused.windowKey)
+      if (!activeWorkspace) {
+        return
+      }
+      void currentOwnership.claim(
+        {
+          kind: 'workspace',
+          hostId: activeWorkspace.hostId,
+          workspaceKey: activeWorkspace.workspaceKey
+        },
+        'new-window',
+        { cause: 'user', select: true }
+      )
     },
     canMoveBackToMainWindow,
     onMoveBackToMainWindow: () => {
-      if (!ownership || !focusedFull || focusedFull.windowKey === MAIN_WINDOW_KEY) {
+      const currentOwnership = state.core.runtime?.windowOwnership
+      const currentFocused = focusedFullWindow()
+      if (!currentOwnership || !currentFocused || currentFocused.windowKey === MAIN_WINDOW_KEY) {
         return
       }
-      void ownership.release(focusedFull.windowKey)
+      void currentOwnership.release(currentFocused.windowKey)
     },
     canReopenClosedWindow,
     onReopenClosedWindow: () => {
-      void ownership?.reopenLastClosedWindow()
+      void state.core.runtime?.windowOwnership.reopenLastClosedWindow()
     },
     mainWindowFocused,
     onFocusMainWindow: () => {
-      if (ownership) {
-        void ownership.focusWindowOrReopenMain(MAIN_WINDOW_KEY)
+      const currentOwnership = state.core.runtime?.windowOwnership
+      if (currentOwnership) {
+        void currentOwnership.focusWindowOrReopenMain(MAIN_WINDOW_KEY)
         return
       }
       const win = mainWindow()

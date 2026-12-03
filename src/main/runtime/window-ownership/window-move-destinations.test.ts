@@ -3,6 +3,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { folderWorkspaceRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
@@ -13,6 +14,8 @@ import {
 import type { Worktree } from '../../../shared/worktree/types'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
+import { runReopenLastClosedWindow } from './window-ownership-reopen'
+import { WindowOwnershipState } from './window-ownership-state'
 
 const HOST: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 const REPO_A = 'repo-a'
@@ -54,6 +57,7 @@ function createHarness(rows: Worktree[], projects: readonly string[] = [REPO_A, 
   const readyWindows = new Set<string>([MAIN_WINDOW_KEY])
   const persisted = new Map<string, WindowOwnershipPayload>()
   const openedBounds: { windowKey: string; bounds?: unknown }[] = []
+  let batchTitleCalls = 0
 
   const ports: WindowOwnershipPorts = {
     windows: {
@@ -117,15 +121,24 @@ function createHarness(rows: Worktree[], projects: readonly string[] = [REPO_A, 
           : { exists: false, isArchived: false }
       },
       getMainActiveWorkspace: () => ({ hostId: HOST, workspaceKey: WS_1 }),
-      getMainActiveRepoId: () => REPO_A
+      getMainActiveRepoId: () => REPO_A,
+      describeClaimTitles: (claims) => {
+        batchTitleCalls += 1
+        return claims.map((claim) => (claim.kind === 'project' ? claim.repoId : claim.workspaceKey))
+      }
     }
   }
 
-  return { service: new WindowOwnershipService(ports), liveWindows, openedBounds }
+  return {
+    service: new WindowOwnershipService(ports),
+    liveWindows,
+    openedBounds,
+    getBatchTitleCalls: () => batchTitleCalls
+  }
 }
 
 describe('WindowOwnershipService Move-to-Window destinations and reopen invariants', () => {
-  it('lists only destinations accepted by O1 across main, popped-out, nested, and multi-window states', async () => {
+  it('lists only destinations accepted by O1 across main, popped-out, nested, and project states', async () => {
     const h = createHarness([
       makeRow(WS_1, { repoId: REPO_A }),
       makeRow(WS_2, { repoId: REPO_A }),
@@ -142,14 +155,24 @@ describe('WindowOwnershipService Move-to-Window destinations and reopen invarian
       hostId: HOST,
       workspaceKey: `${REPO_A}::/tmp/missing`
     }
+    const folderProjectClaim = {
+      kind: 'project' as const,
+      hostId: HOST,
+      repoId: folderWorkspaceRepoId('folder-group-1')
+    }
 
-    // Archived and nonexistent workspaces offer no move destinations.
+    // Archived, nonexistent, and folder-project claims offer no window actions.
     expect(h.service.listMoveDestinations(archivedClaim)).toEqual({
       currentOwnerWindowKey: MAIN_WINDOW_KEY,
       canOpenInNewWindow: false,
       destinations: []
     })
     expect(h.service.listMoveDestinations(missingClaim)).toEqual({
+      currentOwnerWindowKey: MAIN_WINDOW_KEY,
+      canOpenInNewWindow: false,
+      destinations: []
+    })
+    expect(h.service.listMoveDestinations(folderProjectClaim)).toEqual({
       currentOwnerWindowKey: MAIN_WINDOW_KEY,
       canOpenInNewWindow: false,
       destinations: []
@@ -174,19 +197,13 @@ describe('WindowOwnershipService Move-to-Window destinations and reopen invarian
     }
     const repoBWin = repoBPop.windowKey
 
-    // 1) WS_1 in Main: only New Window is accepted (ws3Win and repoBWin would be refused and stay hidden).
+    // 1) WS_1 in Main: canOpenInNewWindow is true, destinations is empty (no duplicate New Window, refused windows hidden).
     const inMain = h.service.listMoveDestinations(ws1Claim)
     expect(inMain.currentOwnerWindowKey).toBe(MAIN_WINDOW_KEY)
     expect(inMain.canOpenInNewWindow).toBe(true)
-    expect(inMain.destinations).toEqual([
-      { kind: 'new-window', label: 'New Window', action: 'claim', target: 'new-window' }
-    ])
-    for (const dest of inMain.destinations) {
-      if (dest.action === 'claim') {
-        const res = await h.service.claim(ws1Claim, dest.target, { cause: 'user', select: true })
-        expect(res.ok).toBe(true)
-      }
-    }
+    expect(inMain.destinations).toEqual([])
+    const ws1Pop = await h.service.claim(ws1Claim, 'new-window', { cause: 'user', select: true })
+    expect(ws1Pop.ok).toBe(true)
     const ws1Win = h.service.ownerOf(ID_1)
     expect(ws1Win).not.toBe(MAIN_WINDOW_KEY)
 
@@ -204,14 +221,12 @@ describe('WindowOwnershipService Move-to-Window destinations and reopen invarian
       }
     ])
     for (const dest of inOwnWindow.destinations) {
-      if (dest.action === 'release') {
-        await h.service.release(dest.releaseWindowKey, ws1Claim)
-        expect(h.service.ownerOf(ID_1)).toBe(dest.windowKey)
-      }
+      await h.service.release(dest.releaseWindowKey, ws1Claim)
+      expect(h.service.ownerOf(ID_1)).toBe(dest.windowKey)
     }
     expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
 
-    // 3) Pop out REPO_A: WS_2 belongs to REPO_A's project window; only New Window is accepted (no pin-to-main).
+    // 3) Pop out REPO_A: WS_2 belongs to REPO_A's project window; canOpenInNewWindow is true and no duplicate destinations.
     const repoAPop = await h.service.claim(
       { kind: 'project', hostId: HOST, repoId: REPO_A },
       'new-window',
@@ -227,9 +242,7 @@ describe('WindowOwnershipService Move-to-Window destinations and reopen invarian
     const inProjectWin = h.service.listMoveDestinations(ws2Claim)
     expect(inProjectWin.currentOwnerWindowKey).toBe(repoAWin)
     expect(inProjectWin.canOpenInNewWindow).toBe(true)
-    expect(inProjectWin.destinations).toEqual([
-      { kind: 'new-window', label: 'New Window', action: 'claim', target: 'new-window' }
-    ])
+    expect(inProjectWin.destinations).toEqual([])
     const nestedPop = await h.service.claim(ws2Claim, 'new-window', { cause: 'user', select: true })
     expect(nestedPop.ok).toBe(true)
     if (!nestedPop.ok) {
@@ -252,29 +265,57 @@ describe('WindowOwnershipService Move-to-Window destinations and reopen invarian
     ])
     expect(
       nestedDestinations.destinations.some(
-        (d) => 'windowKey' in d && (d.windowKey === ws3Win || d.windowKey === repoBWin)
+        (d) => d.windowKey === ws3Win || d.windowKey === repoBWin
       )
     ).toBe(false)
     for (const dest of nestedDestinations.destinations) {
-      if (dest.action === 'release') {
-        await h.service.release(dest.releaseWindowKey, ws2Claim)
-        expect(h.service.ownerOf(ID_2)).toBe(dest.windowKey)
-      }
+      await h.service.release(dest.releaseWindowKey, ws2Claim)
+      expect(h.service.ownerOf(ID_2)).toBe(dest.windowKey)
     }
     expect(h.service.ownerOf(ID_2)).toBe(repoAWin)
     expect(h.service.ownerOf(ID_3)).toBe(ws3Win)
   })
 
-  it('reopenLastClosedWindow restores the closed claim with saved bounds and clears the slot', async () => {
+  it('resolves open window titles in one batch scan and ignores view updates for structural state changes', async () => {
     const h = createHarness([makeRow(WS_1), makeRow(WS_2)])
     const ws1Claim = { kind: 'workspace' as const, hostId: HOST, workspaceKey: WS_1 }
+    const repoPop = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user', select: true }
+    )
+    const wsPop = await h.service.claim(ws1Claim, 'new-window', { cause: 'user', select: true })
+    expect(repoPop.ok && wsPop.ok).toBe(true)
+
+    const beforeCalls = h.getBatchTitleCalls()
+    const listed = h.service.listWindows()
+    expect(listed.windows.length).toBe(3)
+    expect(h.getBatchTitleCalls() - beforeCalls).toBe(1)
+
+    let structuralChanges = 0
+    const unsub = h.service.onStateChanged(() => {
+      structuralChanges += 1
+    })
+    if (repoPop.ok) {
+      h.service.updateWindowView(repoPop.windowKey, {
+        activeWorkspace: { hostId: HOST, workspaceKey: WS_2 },
+        activeRepoId: REPO_A
+      })
+    }
+    unsub()
+    expect(structuralChanges).toBe(0)
+  })
+
+  it('reopenLastClosedWindow restores every claim of the closed window with saved bounds', async () => {
+    const h = createHarness([makeRow(WS_1), makeRow(WS_2)])
+    const ws1Claim = { kind: 'workspace' as const, hostId: HOST, workspaceKey: WS_1 }
+    const ws2Claim = { kind: 'workspace' as const, hostId: HOST, workspaceKey: WS_2 }
+
     const opened = await h.service.claim(ws1Claim, 'new-window', { cause: 'user', select: true })
     expect(opened.ok).toBe(true)
     if (!opened.ok) {
       throw new Error('expected pop-out to succeed')
     }
-    expect(h.service.hasLastClosedWindow()).toBe(false)
-
     const savedBounds = { x: 140, y: 160, width: 960, height: 700 }
     await h.service.handleWindowClosing(opened.windowKey, savedBounds)
     expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
@@ -285,7 +326,27 @@ describe('WindowOwnershipService Move-to-Window destinations and reopen invarian
     expect(h.service.hasLastClosedWindow()).toBe(false)
     if (reopened?.ok) {
       expect(h.service.ownerOf(ID_1)).toBe(reopened.windowKey)
-      expect(h.openedBounds.at(-1)).toEqual({ windowKey: reopened.windowKey, bounds: savedBounds })
+      expect(
+        h.openedBounds.find((entry) => entry.windowKey === reopened.windowKey)?.bounds
+      ).toEqual(savedBounds)
     }
+
+    // Prove multi-claim closed window records restore every claim, not only claims[0].
+    const multiState = new WindowOwnershipState()
+    multiState.rememberClosedWindow([ws1Claim, ws2Claim], savedBounds)
+    const hMulti = createHarness([makeRow(WS_1), makeRow(WS_2)])
+    const reopenedMulti = await runReopenLastClosedWindow({
+      state: multiState,
+      claim: (item, target, bounds) =>
+        hMulti.service.claim(item, target, {
+          cause: 'user',
+          select: true,
+          ...(bounds !== undefined ? { bounds } : {})
+        })
+    })
+    expect(reopenedMulti?.ok).toBe(true)
+    expect(multiState.lastClosedWindow).toBeNull()
+    expect(hMulti.service.ownerOf(ID_1)).not.toBe(MAIN_WINDOW_KEY)
+    expect(hMulti.service.ownerOf(ID_2)).not.toBe(MAIN_WINDOW_KEY)
   })
 })

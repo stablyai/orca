@@ -56,7 +56,10 @@ export function deliverHeldInputToCurrentOwners(
       continue
     }
     const ws = state.workspaceByPty.get(ptyId)
-    const owner = ws ? (state.applied.get(ws) ?? MAIN_WINDOW_KEY) : MAIN_WINDOW_KEY
+    if (!ws) {
+      continue
+    }
+    const owner = state.applied.get(ws) ?? MAIN_WINDOW_KEY
     ports.ptys.movePtyToWindow(ptyId, owner, heldInput)
   }
 }
@@ -112,10 +115,17 @@ export async function quiesceAffectedSources(params: {
           }
           return
         }
+        const allowedWorkspaces = new Set(workspaces)
         for (const [ptyId, text] of Object.entries(response.heldInput)) {
-          if (text.length > 0) {
-            heldInputByPty.set(ptyId, (heldInputByPty.get(ptyId) ?? '') + text)
+          if (text.length === 0) {
+            continue
           }
+          // Only accept held input for PTYs bound to the workspaces requested in this release (R5).
+          const ptyWorkspace = state.workspaceByPty.get(ptyId)
+          if (!ptyWorkspace || !allowedWorkspaces.has(ptyWorkspace)) {
+            continue
+          }
+          heldInputByPty.set(ptyId, (heldInputByPty.get(ptyId) ?? '') + text)
         }
       } catch {
         // A crashed/disposing source window skips quiesce cleanly.
@@ -124,6 +134,15 @@ export async function quiesceAffectedSources(params: {
   )
   return { heldInputByPty, quiescedSources }
 }
+
+export type CommitOwnershipTransferResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly code: 'target_failed' | 'commit_failed' }
+  | {
+      readonly ok: false
+      readonly code: 'needs_quiesce'
+      readonly unquiescedChanges: readonly WorkspaceOwnerChange[]
+    }
 
 /**
  * Step 3 (§4.3): re-applies `mutate` against the live claims table and commits in one synchronous
@@ -140,9 +159,10 @@ export function commitOwnershipTransferSync(params: {
     diff: WorkspaceOwnerDiff
   ) => { readonly windowKey: string; readonly view: WindowOwnershipView } | undefined
   readonly skipCloseWindows?: boolean
-}):
-  | { readonly ok: true }
-  | { readonly ok: false; readonly code: 'target_failed' | 'commit_failed' } {
+  readonly quiescedWorkspacesBySource?: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
+  readonly skipQuiesceForWindows?: ReadonlySet<string>
+  readonly allowReQuiesce?: boolean
+}): CommitOwnershipTransferResult {
   const { state, ports } = params
   if (
     params.requiredLiveTargetWindowKey &&
@@ -160,6 +180,21 @@ export function commitOwnershipTransferSync(params: {
   const applicableChanges = plan.diff.changes.filter(
     (change) => change.toWindowKey === MAIN_WINDOW_KEY || ports.windows.isLive(change.toWindowKey)
   )
+  // If re-planning exposed a newly-affected live source, quiesce it before committing (R4).
+  if (params.allowReQuiesce && params.quiescedWorkspacesBySource) {
+    const unquiescedChanges = applicableChanges.filter((change) => {
+      if (
+        params.skipQuiesceForWindows?.has(change.fromWindowKey) ||
+        !ports.windows.isLive(change.fromWindowKey)
+      ) {
+        return false
+      }
+      return !params.quiescedWorkspacesBySource?.get(change.fromWindowKey)?.has(change.workspace)
+    })
+    if (unquiescedChanges.length > 0) {
+      return { ok: false, code: 'needs_quiesce', unquiescedChanges }
+    }
+  }
   const applicableBatches = buildTransferBatches(applicableChanges)
   const applicableDiff: WorkspaceOwnerDiff = {
     changes: applicableChanges,

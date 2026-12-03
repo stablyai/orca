@@ -16,20 +16,43 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { projectGroupIdFromRepoId } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   MAIN_WINDOW_KEY,
   type ProjectWindowClaim
 } from '../../../../../../shared/window-ownership/window-claims'
+import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import {
   claimWindowItem,
   currentWindowKey,
+  fetchWindowMoveDestinations,
   focusWindowByKey,
-  ownerWindowKeyOfProject,
-  releaseWindowItem,
-  useWindowOwnershipSnapshot
+  releaseWindowItem
 } from '@/lib/workspace/ownership/window-ownership-client'
+
+export type ResolvedProjectWindowEntry = {
+  readonly hostId: ExecutionHostId
+  readonly repoId: string
+  readonly claim: ProjectWindowClaim
+  readonly resolved: WindowMoveDestinationsResult
+}
+
+export async function fetchProjectHeaderWindowEntries(
+  repo: Repo,
+  hostRepos?: ReadonlyMap<string, Repo>
+): Promise<readonly ResolvedProjectWindowEntry[]> {
+  const candidates: readonly Repo[] =
+    hostRepos && hostRepos.size > 1 ? [...hostRepos.values()] : [repo]
+  const rawEntries = await Promise.all(
+    candidates.map(async (hostRepo) => {
+      const hostId = getRepoExecutionHostId(hostRepo)
+      const claim: ProjectWindowClaim = { kind: 'project', hostId, repoId: hostRepo.id }
+      const resolved = await fetchWindowMoveDestinations(claim)
+      return resolved ? { hostId, repoId: hostRepo.id, claim, resolved } : null
+    })
+  )
+  return rawEntries.filter((entry): entry is ResolvedProjectWindowEntry => entry !== null)
+}
 
 function useHostLabelResolver(): (hostId: ExecutionHostId) => string {
   const t = useTranslate()
@@ -52,17 +75,24 @@ function useHostLabelResolver(): (hostId: ExecutionHostId) => string {
 }
 
 export function RepoHeaderWindowMenuItems({
-  repo,
-  hostRepos
+  resolvedEntries
 }: {
-  repo: Repo
-  hostRepos?: ReadonlyMap<string, Repo>
+  resolvedEntries: readonly ResolvedProjectWindowEntry[] | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const snapshot = useWindowOwnershipSnapshot()
   const resolveHostLabel = useHostLabelResolver()
 
-  if (projectGroupIdFromRepoId(repo.id) !== null) {
+  if (!resolvedEntries || resolvedEntries.length === 0) {
+    return null
+  }
+
+  const actionable = resolvedEntries.filter(
+    ({ resolved }) =>
+      resolved.canOpenInNewWindow ||
+      resolved.currentOwnerWindowKey !== MAIN_WINDOW_KEY ||
+      resolved.destinations.length > 0
+  )
+  if (actionable.length === 0) {
     return null
   }
 
@@ -101,44 +131,37 @@ export function RepoHeaderWindowMenuItems({
     })
   }
 
-  const hostEntries: { hostId: ExecutionHostId; hostRepo: Repo }[] =
-    hostRepos && hostRepos.size > 1
-      ? [...hostRepos.values()]
-          .filter((entry) => projectGroupIdFromRepoId(entry.id) === null)
-          .map((hostRepo) => ({ hostId: getRepoExecutionHostId(hostRepo), hostRepo }))
-      : [{ hostId: getRepoExecutionHostId(repo), hostRepo: repo }]
-
-  if (hostEntries.length === 0) {
-    return null
-  }
-
-  if (hostEntries.length === 1) {
-    const { hostId, hostRepo } = hostEntries[0]
-    const claim: ProjectWindowClaim = { kind: 'project', hostId, repoId: hostRepo.id }
-    const ownerKey = ownerWindowKeyOfProject(hostId, hostRepo.id, snapshot)
-    const isPoppedOut = ownerKey !== MAIN_WINDOW_KEY
+  if (actionable.length === 1) {
+    const { claim, resolved } = actionable[0]
+    const ownerKey = resolved.currentOwnerWindowKey
+    const showShowWindow = ownerKey !== MAIN_WINDOW_KEY && ownerKey !== thisWindowKey
+    const releaseDestination = resolved.destinations.find(
+      (destination) => destination.action === 'release'
+    )
+    if (!showShowWindow && !resolved.canOpenInNewWindow && !releaseDestination) {
+      return null
+    }
     return (
       <>
         <DropdownMenuSeparator />
-        {isPoppedOut ? (
-          <>
-            {ownerKey !== thisWindowKey ? (
-              <DropdownMenuItem onSelect={() => focusProjectWindow(ownerKey)}>
-                <ArrowUpRight className="size-3.5" />
-                {t('sidebar.windowMenu.showWindow', 'Show Window')}
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuItem onSelect={() => moveProjectBack(ownerKey)}>
-              <ArrowLeft className="size-3.5" />
-              {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
-            </DropdownMenuItem>
-          </>
-        ) : (
+        {showShowWindow ? (
+          <DropdownMenuItem onSelect={() => focusProjectWindow(ownerKey)}>
+            <ArrowUpRight className="size-3.5" />
+            {t('sidebar.windowMenu.showWindow', 'Show Window')}
+          </DropdownMenuItem>
+        ) : null}
+        {resolved.canOpenInNewWindow ? (
           <DropdownMenuItem onSelect={() => openProjectWindow(claim)}>
             <ExternalLink className="size-3.5" />
             {t('sidebar.windowMenu.openProjectInNewWindow', 'Open Project in New Window')}
           </DropdownMenuItem>
-        )}
+        ) : null}
+        {releaseDestination ? (
+          <DropdownMenuItem onSelect={() => moveProjectBack(releaseDestination.releaseWindowKey)}>
+            <ArrowLeft className="size-3.5" />
+            {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
+          </DropdownMenuItem>
+        ) : null}
       </>
     )
   }
@@ -152,28 +175,52 @@ export function RepoHeaderWindowMenuItems({
           {t('sidebar.windowMenu.openProjectInNewWindow', 'Open Project in New Window')}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
-          {hostEntries.map(({ hostId, hostRepo }) => {
-            const ownerKey = ownerWindowKeyOfProject(hostId, hostRepo.id, snapshot)
+          {actionable.map(({ hostId, repoId, claim, resolved }) => {
+            const ownerKey = resolved.currentOwnerWindowKey
             const hostLabel = resolveHostLabel(hostId)
-            const claim: ProjectWindowClaim = { kind: 'project', hostId, repoId: hostRepo.id }
+            const releaseDestination = resolved.destinations.find(
+              (destination) => destination.action === 'release'
+            )
+            const keyBase = `${hostId}:${repoId}`
+            if (ownerKey !== MAIN_WINDOW_KEY) {
+              return (
+                <React.Fragment key={keyBase}>
+                  {ownerKey !== thisWindowKey ? (
+                    <DropdownMenuItem onSelect={() => focusProjectWindow(ownerKey)}>
+                      <ArrowUpRight className="size-3.5" />
+                      <span className="max-w-48 truncate">
+                        {t('sidebar.windowMenu.showHostWindow', '{{host}} (Show Window)', {
+                          host: hostLabel
+                        })}
+                      </span>
+                    </DropdownMenuItem>
+                  ) : null}
+                  {releaseDestination ? (
+                    <DropdownMenuItem
+                      onSelect={() => moveProjectBack(releaseDestination.releaseWindowKey)}
+                    >
+                      <ArrowLeft className="size-3.5" />
+                      <span className="max-w-48 truncate">
+                        {t(
+                          'sidebar.windowMenu.moveHostBackToMain',
+                          '{{host}} (Move Back to Main)',
+                          {
+                            host: hostLabel
+                          }
+                        )}
+                      </span>
+                    </DropdownMenuItem>
+                  ) : null}
+                </React.Fragment>
+              )
+            }
+            if (!resolved.canOpenInNewWindow) {
+              return null
+            }
             return (
-              <DropdownMenuItem
-                key={`${hostId}:${hostRepo.id}`}
-                onSelect={() => {
-                  if (ownerKey !== MAIN_WINDOW_KEY) {
-                    focusProjectWindow(ownerKey)
-                  } else {
-                    openProjectWindow(claim)
-                  }
-                }}
-              >
-                <span className="max-w-48 truncate">
-                  {ownerKey !== MAIN_WINDOW_KEY
-                    ? t('sidebar.windowMenu.showHostWindow', '{{host}} (Show Window)', {
-                        host: hostLabel
-                      })
-                    : hostLabel}
-                </span>
+              <DropdownMenuItem key={keyBase} onSelect={() => openProjectWindow(claim)}>
+                <ExternalLink className="size-3.5" />
+                <span className="max-w-48 truncate">{hostLabel}</span>
               </DropdownMenuItem>
             )
           })}

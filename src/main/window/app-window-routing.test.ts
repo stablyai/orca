@@ -61,7 +61,7 @@ import { registerRepoFolderPickerHandlers } from '../ipc/repos/repo-folder-picke
 import { emitCloneProgressFromText } from '../ipc/repos/repo-clone-progress'
 import { registerDashboardPopoutHandlers } from '../ipc/dashboard/dashboard-popout'
 import { broadcastGitHubWorkItemMutation } from '../ipc/source-control/github-work-item-mutation-events'
-import { registerAppReloadHandler, resetAppReloadHandlerForTests } from './app-reload-ipc'
+import { registerAppReloadHandler } from './app-reload-ipc'
 import type { Store } from '../persistence/loading-store/store'
 
 let nextWebContentsId = 100
@@ -273,7 +273,6 @@ describe('app window IPC routing', () => {
   })
 
   it('keeps process-scoped app:reload registered across main replacement and window closes', () => {
-    resetAppReloadHandlerForTests()
     const oldMain = open('main')
     const workspace = open('workspace', 'ws-reload')
     registerAppReloadHandler()
@@ -289,7 +288,6 @@ describe('app window IPC routing', () => {
     expect(electron.ipcHandlers.has('app:reload')).toBe(true)
     workspace.close()
     expect(electron.ipcHandlers.has('app:reload')).toBe(true)
-    resetAppReloadHandlerForTests()
   })
 
   it('all-window class: broadcasts to all full windows, excludes companions and optional sender', () => {

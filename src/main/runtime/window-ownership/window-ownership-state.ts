@@ -84,6 +84,19 @@ export class WindowOwnershipState {
     return this.claimsByWindow.size > 0
   }
 
+  hasNonMainOwners(): boolean {
+    return this.applied.size > 0
+  }
+
+  hasProjectClaims(): boolean {
+    for (const claims of this.claimsByWindow.values()) {
+      if (claims.some((claim) => claim.kind === 'project')) {
+        return true
+      }
+    }
+    return false
+  }
+
   isTransferring(ws: WorkspaceIdentity): boolean {
     return (this.transferLockCounts.get(ws) ?? 0) > 0
   }
@@ -245,7 +258,6 @@ export class WindowOwnershipState {
       return
     }
     this.viewsByWindow.set(windowKey, next)
-    this.notifyStateChanged()
     if (!this.frozenForQuit) {
       this.persistWindowPayload(
         ports,
@@ -288,27 +300,5 @@ export class WindowOwnershipState {
       }
     }
     ports.ptys.clearPtyHolder(ptyId)
-  }
-
-  syncWindowPtyHolders(ports: WindowOwnershipPorts, windowKey: string): void {
-    for (const [ws, ptyIds] of this.ptysByWorkspace) {
-      if ((this.applied.get(ws) ?? MAIN_WINDOW_KEY) !== windowKey) {
-        continue
-      }
-      for (const ptyId of ptyIds) {
-        ports.ptys.bindPtyToWindow(ptyId, windowKey)
-      }
-    }
-  }
-
-  listOrphanedClaimedWindows(ports: WindowOwnershipPorts): string[] {
-    const registered = new Set(ports.windows.listRegisteredWindowKeys())
-    const orphaned: string[] = []
-    for (const windowKey of this.claimsByWindow.keys()) {
-      if (!registered.has(windowKey) && !ports.windows.isLive(windowKey)) {
-        orphaned.push(windowKey)
-      }
-    }
-    return orphaned
   }
 }
