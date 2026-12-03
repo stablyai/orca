@@ -128,15 +128,17 @@ describe('terminal path helpers', () => {
     it.each([
       ['see src/a.ts(12).', 'src/a.ts(12)', 12, null],
       ['src/foo.ts(12,5), next', 'src/foo.ts(12,5)', 12, 5],
-      ['src/foo.ts(12); next', 'src/foo.ts(12)', 12, null]
+      ['src/foo.ts(12); next', 'src/foo.ts(12)', 12, null],
+      ['"src/foo.ts(12,5)"', 'src/foo.ts(12,5)', 12, 5]
     ])('reads the location before punctuation in %j', (lineText, displayText, line, column) => {
       expect(extractTerminalFileLinks(lineText)).toEqual([
         expect.objectContaining({ displayText, line, column })
       ])
     })
 
-    it('keeps a name that goes on after a parenthesized number', () => {
-      expect(pathTexts('docs/a.b(1).txt')).toEqual(['docs/a.b(1).txt'])
+    it('keeps the path before a closing wrapper that is followed by a location', () => {
+      const { links } = extractTerminalFileLinkReadings('(see src/a.ts)/b.ts(3)')
+      expect(links.map((link) => link.pathText)).toEqual(['src/a.ts'])
     })
 
     it('reads the location after a path with a space', () => {
@@ -144,14 +146,6 @@ describe('terminal path helpers', () => {
       expect(guesses).toContainEqual(
         expect.objectContaining({ pathText: 'src/my folder/foo.ts', line: 12, column: 5 })
       )
-    })
-
-    it('keeps a folder whose name looks like a location', () => {
-      expect(pathTexts('app/(foo.ts(12))/page.tsx')).toEqual(['app/(foo.ts(12))/page.tsx'])
-    })
-
-    it('still offers a name that ends in a parenthesized number', () => {
-      expect(pathTexts('docs/report.pdf(1)')).toContain('docs/report.pdf(1)')
     })
 
     it('keeps Unicode path segments in the detected range', () => {

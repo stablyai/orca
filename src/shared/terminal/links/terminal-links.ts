@@ -78,20 +78,11 @@ function detectLocalPathLinks(lineText: string): {
     if (!range || !hasPathSeparator(range.text) || isInsideUriScheme(lineText, range)) {
       continue
     }
-    const link = toParsedTerminalFileLink(range)
-    const locationPath = cutBeforeParenthesizedLocation(match[0], rawStart)
-    const locationLink = locationPath && readParenthesizedLocationLink(lineText, locationPath)
-    if (locationLink) {
-      paths.push(locationLink)
-      // A guess: `a.ts(12)` may be the real name, so the host settles which reading exists.
-      const wholeLink = toParsedTerminalFileLink({
-        ...locationLink,
-        text: locationLink.displayText
-      })
-      if (wholeLink) {
-        spacedPaths.push(wholeLink)
-      }
-    } else if (link) {
+    const locationPath = cutBeforeParenthesizedLocation(range)
+    const link =
+      (locationPath && readParenthesizedLocationLink(lineText, locationPath)) ??
+      toParsedTerminalFileLink(range)
+    if (link) {
       paths.push(link)
     }
     // A guess: `docs/v2메모` may be the real name, so the host settles which reading exists.
