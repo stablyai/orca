@@ -19,9 +19,8 @@ import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecy
 import { WORKER_DONE_BLANK_BODY_ERROR } from '../../../shared/rpc-contract/orchestration/orchestration-params'
 import { requireWorkerDoneSettlement } from '../workers/orchestration-worker-settlement'
 import { reportReplay, workerReportCallOptions } from './worker-report-file'
-import { readRetryRequestFlag } from '../recovery/retry-request-flag'
 import { getOptionalStructuredMessagePayload } from './message-payload'
-import { callOrchestrationMutation } from '../recovery/mutation-request'
+import { callOrchestrationMutation, orchestrationRetryWindow } from '../recovery/mutation-request'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { refuseAgentServerRoute, requirePeerMailCarrier } from '../identity/agent-server-route'
 import {
@@ -145,8 +144,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       ? declared
       : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
     const captureReport = type === 'worker_done' && flags.has('report-path')
-    const retryReport = captureReport ? readRetryRequestFlag(flags) : undefined
-    const originalReport = retryReport ? await reportReplay(client, retryReport) : undefined
+    const retryAfterOutage =
+      type === 'worker_done' ? orchestrationRetryWindow(WORKER_DONE_RETRY_MS) : undefined
+    const originalReport = captureReport
+      ? await reportReplay(client, flags, retryAfterOutage)
+      : undefined
     const sendParams = {
       from,
       to,
@@ -191,7 +193,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       // it is still open after the backoff. Each attempt can then wait out the send's own inactivity
       // timeout (110 s, refreshed by keepalives) plus connection setup, so the whole send can run past
       // 120 s. After a timeout, a possibly delivered report gets exactly one replay, never a fresh send.
-      type === 'worker_done' ? WORKER_DONE_RETRY_MS : 0
+      retryAfterOutage
     )
     await requireWorkerDoneSettlement(client, type, sendParams.payload, result.result)
     if ('lifecycle' in result.result && result.result.lifecycle?.action === 'rejected') {

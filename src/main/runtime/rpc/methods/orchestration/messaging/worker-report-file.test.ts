@@ -92,6 +92,42 @@ it('reopens the bytes of each submitted report by message after the worker folde
     })
     expect(uncaptured).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
     expect(rowCounts.get()).toEqual(before)
+    const latePayload = JSON.stringify({
+      dispatchId: a.dispatchId,
+      outcome: 'succeeded',
+      reportPath: 'late.bin',
+      reportContentBase64: 'bGF0ZQ=='
+    })
+    const lateMail = (subject: string, type: string | undefined, payload: string) =>
+      dispatcher.dispatch({
+        ...a.request,
+        orchestrationRequestId: `request_${subject}`,
+        params: { ...a.request.params, subject, type, payload }
+      })
+    for (const type of ['status', undefined]) {
+      expect(await lateMail(`ordinary_${type}`, type, latePayload)).toMatchObject({
+        ok: false,
+        error: { code: 'invalid_argument' }
+      })
+    }
+    expect(rowCounts.get()).toEqual(before)
+    for (const [subject, payload] of [
+      ['opaque', 'plain text'],
+      ['nested', '{"metadata":{"reportContentBase64":"tag"}}']
+    ]) {
+      expect(await lateMail(subject, 'status', payload)).toMatchObject({
+        ok: true,
+        result: { message: { type: 'status', payload } }
+      })
+    }
+    expect(await lateMail('late_file', 'worker_done', latePayload)).toMatchObject({
+      ok: true,
+      result: { message: { type: 'status' }, lifecycle: { action: 'settled' } }
+    })
+    const late = db.db.prepare('SELECT id FROM messages WHERE subject = ?').get('late_file')
+    expect(await harness.call('orchestration.inbox', { report: late?.id }, ctx)).toMatchObject({
+      reportFile: { dispatchId: a.dispatchId, reportPath: 'late.bin', contentBase64: 'bGF0ZQ==' }
+    })
     const b = await submit('second', Buffer.from('B\r\n'))
     const body = await submit('plain')
     await rm(folder, { recursive: true })

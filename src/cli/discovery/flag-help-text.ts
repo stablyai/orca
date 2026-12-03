@@ -30,6 +30,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--wait-submit <seconds> Wait up to this long to see the prompt start a turn; never resends',
   'retry-request':
     '--retry-request <id>  Reissue an earlier request by its ID; replays its result instead of repeating it',
+  'retry-unsent-report':
+    '--retry-unsent-report <id>  Use the command printed for a confirmed unsent worker report, with its original file and request ID',
   force:
     '--force                Force worktree removal when supported; does not force branch deletion',
   focus: '--focus                Reveal the created terminal session in Orca',

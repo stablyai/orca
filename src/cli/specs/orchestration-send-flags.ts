@@ -19,6 +19,7 @@ export const ORCHESTRATION_SEND_FLAGS = [
   'dispatch-id',
   'dispatch-capability',
   'retry-request',
+  'retry-unsent-report',
   'outcome',
   'files-modified',
   'report-path',

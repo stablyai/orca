@@ -5,6 +5,12 @@ import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/conne
 import { WORKER_REPORT_FILES_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRequestSelection } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { WorkerReportFile } from '../../../shared/orchestration/workers/worker-report-file'
+import type { RetryAfterOutage } from '../recovery/mutation-request'
+import { readRetryRequestFlag } from '../recovery/retry-request-flag'
+
+export type WorkerReportReplay =
+  | { state: 'completed'; contentBase64?: string }
+  | { state: 'pending' }
 
 export async function readWorkerReport(
   client: RuntimeClient,
@@ -39,20 +45,53 @@ const SendReceipt = z.union([
   z.object({ relay: z.object({ reportContentBase64: z.string().optional() }) })
 ])
 
+async function retryReportRead<T>(
+  read: () => Promise<T>,
+  retryAfterOutage?: RetryAfterOutage
+): Promise<T> {
+  for (;;) {
+    try {
+      return await read()
+    } catch (error) {
+      if (!(await retryAfterOutage?.(error))) {
+        throw error
+      }
+    }
+  }
+}
+
 /** Rebuild the original keyed request from its receipt, even if the worker folder is gone. */
-export async function reportReplay(client: RuntimeClient, request: string) {
-  const shown = await client.call<{ state: string; receipt?: unknown }>(
-    'orchestration.requestShow',
-    { request }
+export async function reportReplay(
+  client: RuntimeClient,
+  flags: Map<string, string | boolean>,
+  retryAfterOutage?: RetryAfterOutage
+): Promise<WorkerReportReplay | undefined> {
+  const request = readRetryRequestFlag(flags)
+  if (!request) {
+    return undefined
+  }
+  const shown = await retryReportRead(
+    () =>
+      client.call<{ state: string; receipt?: unknown }>('orchestration.requestShow', { request }),
+    retryAfterOutage
   )
   if (shown.result.state === 'absent') {
+    if (flags.has('retry-unsent-report')) {
+      return undefined
+    }
     throw new RuntimeClientError(
       'retry_not_replayable',
-      'This report has no retained receipt. Inspect the Dispatch before submitting another report.'
+      'This report has no retained receipt. Inspect the Dispatch and its inbox. If a new report is still needed, submit it without --retry-request.'
     )
   }
+  if (shown.result.state === 'pending') {
+    return { state: 'pending' }
+  }
   if (shown.result.state !== 'completed') {
-    return
+    throw new RuntimeClientError(
+      'invalid_runtime_response',
+      'Unrecognized worker report receipt state.'
+    )
   }
   const receipt = SendReceipt.safeParse(shown.result.receipt)
   if (!receipt.success) {
@@ -60,28 +99,32 @@ export async function reportReplay(client: RuntimeClient, request: string) {
   }
   const sent = receipt.data
   if ('relay' in sent) {
-    return { contentBase64: sent.relay.reportContentBase64 }
+    return { state: 'completed', contentBase64: sent.relay.reportContentBase64 }
   }
   const payload = z
     .object({ reportSha256: z.string().optional() })
     .parse(JSON.parse(sent.message.payload ?? '{}'))
   // Replay a receipt from before file capture with its original path-only payload.
   if (!payload.reportSha256) {
-    return {}
+    return { state: 'completed' }
   }
-  return { contentBase64: (await readWorkerReport(client, sent.message.id)).result.contentBase64 }
+  const file = await retryReportRead(
+    () => readWorkerReport(client, sent.message.id),
+    retryAfterOutage
+  )
+  return { state: 'completed', contentBase64: file.result.contentBase64 }
 }
 
 export function workerReportCallOptions(
   params: unknown,
-  replay: { contentBase64?: string } | undefined,
+  replay: WorkerReportReplay | undefined,
   options?: RuntimeCallOptions
 ): RuntimeCallOptions {
   const reportOptions: RuntimeCallOptions = { ...options }
   if (replay) {
     reportOptions.orchestrationReplayOnly = true
   }
-  if (!replay || replay.contentBase64 !== undefined) {
+  if (replay?.state !== 'completed' || replay.contentBase64 !== undefined) {
     reportOptions.requestSelection = reportFileRecipient(params, options?.requestSelection)
   }
   return reportOptions

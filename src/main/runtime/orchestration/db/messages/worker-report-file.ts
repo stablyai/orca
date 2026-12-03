@@ -6,8 +6,8 @@ import {
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 
-/** Extract bytes supplied by the sender. reportPath only describes the original file. */
-export function unpackWorkerReport(payload: string | undefined) {
+/** Ordinary mail may be opaque text. Only an object's top-level field carries report bytes. */
+export function parseWorkerReportPayload(payload: string | undefined) {
   if (!payload) {
     return
   }
@@ -18,6 +18,15 @@ export function unpackWorkerReport(payload: string | undefined) {
     return
   }
   if (!parsed || typeof parsed !== 'object' || !('reportContentBase64' in parsed)) {
+    return
+  }
+  return parsed
+}
+
+/** Extract bytes supplied by the sender. reportPath only describes the original file. */
+export function unpackWorkerReport(payload: string | undefined) {
+  const parsed = parseWorkerReportPayload(payload)
+  if (!parsed) {
     return
   }
   const { reportContentBase64, ...fields } = parsed

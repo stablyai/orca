@@ -8,11 +8,12 @@ import {
   getPresentStringFlag
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
+import type { WorkerReportReplay } from './worker-report-file'
 
 export async function getOptionalStructuredMessagePayload(
   flags: Map<string, string | boolean>,
   cwd: string,
-  replay?: { contentBase64?: string }
+  replay?: WorkerReportReplay
 ): Promise<string | undefined> {
   const rawPayload = getOptionalJsonFlag(flags, 'payload')
   const taskId = getOptionalStringFlag(flags, 'task-id')
@@ -63,7 +64,10 @@ export async function getOptionalStructuredMessagePayload(
   if (reportPath) {
     payload.reportPath = reportPath
     if (flags.get('type') === 'worker_done') {
-      const content = replay ? replay.contentBase64 : await captureReportFile(cwd, reportPath)
+      const content =
+        replay?.state === 'completed'
+          ? replay.contentBase64
+          : await captureReportFile(cwd, reportPath)
       if (content !== undefined) {
         payload.reportContentBase64 = content
       }
