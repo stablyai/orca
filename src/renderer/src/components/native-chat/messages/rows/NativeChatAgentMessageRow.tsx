@@ -51,8 +51,7 @@ function hiddenWidth(part: HTMLElement | null): number {
     : cut
 }
 
-/** Whether the first line is cut now, or would be once the actions show on hover or focus: the line
- *  fits only if the room between its chevron and the row's end holds their hidden width. */
+/** Whether the first line is cut now, or would be once the actions show on hover or focus. */
 function previewCutShort(
   preview: HTMLElement,
   chevron: HTMLElement,
@@ -72,11 +71,12 @@ function previewCutShort(
   }
   const rowStyle = getComputedStyle(end.parentElement ?? end)
   const gap = Number.parseFloat(rowStyle.columnGap) || 0
-  // The chevron follows the words, so the free room is between it and the end, on whichever side
-  // the row reads toward; any room the line's own box holds past its words counts too.
   const chevronBox = chevron.getBoundingClientRect()
-  const room =
-    rowStyle.direction === 'rtl' ? chevronBox.left - endBox.right : endBox.left - chevronBox.right
+  const rtl = rowStyle.direction === 'rtl'
+  // A folded row puts its chevron after the end controls, outside the preview's available room.
+  const chevronAfterEnd = rtl ? chevronBox.right <= endBox.left : chevronBox.left >= endBox.right
+  const beforeEnd = chevronAfterEnd ? line : chevronBox
+  const room = rtl ? beforeEnd.left - endBox.right : endBox.left - beforeEnd.right
   return hidden > -overflow + room - gap + 0.01
 }
 
@@ -281,21 +281,23 @@ export function NativeChatAgentMessageRow({
         ) : null}
         {!toggles && time ? <span className="sr-only">{`, ${time}`}</span> : null}
         {expandable ? (
-          // Right after the words, which stop at their cap, so it never drifts to a wide row's edge. Its
-          // slot is kept, unseen, on a line that shows whole, so whether the line fits never depends
-          // on whether the chevron was drawn when it was measured. A narrow row ends its first line
-          // with it, after the actions.
+          // Keep the chevron's slot when invisible so the preview's measurement stays stable.
           <span
             ref={chevronRef}
             className={cn(
-              'flex min-h-lh shrink-0 items-center @max-[400px]/agent-row:order-1',
-              !action && !countLabel && '@max-[400px]/agent-row:ms-auto'
+              'flex min-h-lh shrink-0 items-center @max-[400px]/agent-row:order-1 [[data-native-chat-bot-fold-member]_&]:order-1',
+              !action &&
+                !countLabel &&
+                cn(
+                  '@max-[400px]/agent-row:ms-auto',
+                  timestamp === null && '[[data-native-chat-bot-fold-member]_&]:ms-auto'
+                )
             )}
           >
             <ChevronRight
               aria-hidden
               className={cn(
-                'relative pointer-events-none size-3.5 shrink-0 transition-transform dark:opacity-70',
+                'relative pointer-events-none size-3.5 shrink-0 transition-transform dark:opacity-70 [[data-native-chat-bot-fold-member]_&]:translate-x-1.25',
                 !toggles && 'invisible',
                 shown && 'rotate-90'
               )}

@@ -13,6 +13,7 @@ export type NativeChatRailJump = {
 }
 
 const MAX_FOLD_LANDING_FRAMES = 12
+const FOLDED_RAIL_TOP_CLEARANCE_PX = 4
 
 /** Keep the target pinned through both the transcript and the expanded fold's measurements. */
 function settleFoldLanding(
@@ -29,7 +30,7 @@ function settleFoldLanding(
     if (target) {
       const top = target.getBoundingClientRect().top - root.getBoundingClientRect().top
       const end = Math.max(0, root.scrollHeight - root.clientHeight)
-      const goal = Math.min(Math.max(0, root.scrollTop + top), end)
+      const goal = Math.min(Math.max(0, root.scrollTop + top - FOLDED_RAIL_TOP_CLEARANCE_PX), end)
       if (alignedFrames >= 0 && Math.abs(root.scrollTop - goal) <= 1) {
         alignedFrames += 1
       } else {
@@ -127,7 +128,11 @@ export function useNativeChatRailJumpLanding({
     }
     let cancelFoldLanding: (() => void) | undefined
     const align = (target: HTMLElement): void =>
-      scrollMessageToTop(target, 'start', railJump.offset)
+      scrollMessageToTop(
+        target,
+        'start',
+        memberId ? -FOLDED_RAIL_TOP_CLEARANCE_PX : railJump.offset
+      )
     const land = (): boolean => {
       const target = targetOf()
       if (!target) {

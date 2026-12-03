@@ -41,7 +41,7 @@ function land(
   slots: NativeChatTranscriptSlot[],
   messageId: string,
   root: HTMLDivElement,
-  align?: (element: HTMLElement) => void
+  align?: (element: HTMLElement, edge?: 'start', inset?: number) => void
 ) {
   const scrollMessageToTop = vi.fn(align)
   const onActivate = vi.fn<(id: string) => void>()
@@ -99,10 +99,15 @@ describe('useNativeChatRailJumpLanding', () => {
       clientHeight: { value: 240 }
     })
     let memberTop = 70
-    const { scrollMessageToTop, onActivate, release } = land(slots, target.id, root, () => {
-      root.scrollTop = memberTop
-      memberTop = 190
-    })
+    const { scrollMessageToTop, onActivate, release } = land(
+      slots,
+      target.id,
+      root,
+      (_element, _edge, inset) => {
+        root.scrollTop = memberTop + (inset ?? 0)
+        memberTop = 190
+      }
+    )
     expect(release).not.toHaveBeenCalled()
 
     const member = document.createElement('div')
@@ -111,9 +116,9 @@ describe('useNativeChatRailJumpLanding', () => {
     member.getBoundingClientRect = () => new DOMRect(0, memberTop - root.scrollTop, 300, 28)
     outer.get(0)!.append(member)
     await waitFor(() => expect(document.activeElement).toBe(member))
-    expect(root.scrollTop).toBe(190)
+    expect(root.scrollTop).toBe(186)
     expect(scrollMessageToTop).toHaveBeenCalledTimes(2)
-    expect(scrollMessageToTop).toHaveBeenLastCalledWith(member, 'start', undefined)
+    expect(scrollMessageToTop).toHaveBeenLastCalledWith(member, 'start', -4)
     expect(onActivate).toHaveBeenCalledExactlyOnceWith(target.id)
     expect(release).toHaveBeenCalledExactlyOnceWith(null)
   })
