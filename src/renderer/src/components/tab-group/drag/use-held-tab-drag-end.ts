@@ -9,8 +9,8 @@ import type { TabDragItemData } from './tab-drag-data'
 import { resolveSourceGroupRestoreOnDrop } from './tab-drag-preview-target'
 import { tryHoldMainOwnedTabDragDrop } from './tab-drag-drop-commit'
 
-/** Bound how long a held drag-end waits for main's move frame if main is stalled. */
-const HELD_DRAG_END_TIMEOUT_MS = 500
+/** Safety cap if main's RPC neither replies nor rejects and the user does not interrupt. */
+const HELD_DRAG_END_SAFETY_CAP_MS = 10_000
 
 export type SettledHeldTabDrop = {
   restoreSnapshot: boolean
@@ -135,7 +135,7 @@ export function useHeldTabDragEnd({
             abort()
           }
         }
-        const timer = window.setTimeout(abort, HELD_DRAG_END_TIMEOUT_MS)
+        const timer = window.setTimeout(abort, HELD_DRAG_END_SAFETY_CAP_MS)
         window.addEventListener('pointerdown', abort, { capture: true })
         window.addEventListener('blur', abort)
         window.addEventListener('keydown', onKeydown, { capture: true })
