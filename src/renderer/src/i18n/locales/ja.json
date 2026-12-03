@@ -24122,20 +24122,10 @@
       "expand": "{{title}} を展開"
     },
     "worktreeCardsIntroNotice": {
-      "title": "新しいカードスタイルを利用できます",
       "dismiss": "後で",
-      "body": "サイドバーでライブプレビュー中です。",
       "switchLabel": "カードのスタイル",
-      "classic": "クラシック",
-      "current": "現在",
-      "new": "新しい",
-      "keep": "新しいものを使う",
-      "keepCurrent": "現在のままにする",
-      "useClassic": "クラシックを使う",
       "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも新しいカードを試せます",
-      "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。",
-      "keptTitle": "新しいカードを使用中です",
-      "keptBody": "ここの カードのスタイル で変更できます。"
+      "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。"
     },
     "revealFiltered": {
       "title": "隠されたワークスペースを明らかにしますか?",

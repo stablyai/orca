@@ -40,7 +40,7 @@ type AppearanceWindowSidebarSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   tilingWindowModeEntry?: SettingsSearchEntry
-  worktreeCardStyleEntry: SettingsSearchEntry
+  worktreeCardStyleEntry?: SettingsSearchEntry
   /** Absent when the drawn cards ignore the layout. */
   workspaceCardLayoutEntry?: SettingsSearchEntry
   forceVisiblePrimary?: boolean
@@ -128,12 +128,14 @@ export function AppearanceWindowSidebarSection({
         <LeftSidebarAppearanceSetting settings={settings} updateSettings={updateSettings} />
       </SearchableSetting>
 
-      <WorktreeCardStyleSetting
-        entry={worktreeCardStyleEntry}
-        settings={settings}
-        updateSettings={updateSettings}
-        forceVisible={forceVisiblePrimary}
-      />
+      {worktreeCardStyleEntry ? (
+        <WorktreeCardStyleSetting
+          entry={worktreeCardStyleEntry}
+          settings={settings}
+          updateSettings={updateSettings}
+          forceVisible={forceVisiblePrimary}
+        />
+      ) : null}
 
       <SearchableSetting
         title={statusBarTitle}

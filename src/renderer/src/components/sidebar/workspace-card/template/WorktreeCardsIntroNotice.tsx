@@ -138,6 +138,13 @@ function useWorktreeCardsIntroNotice(): IntroNoticeState | null {
     }
   }, [savedStyle, choice])
 
+  useEffect(() => {
+    // Why: moving off Minimal while the display note is open answers it; switching back must not reopen it.
+    if (minimalDisplayOpen && savedStyle !== null && (savedStyle !== 'v2' || canSwitchCardStyle)) {
+      useAppStore.getState().setWorktreeCardsMinimalDisplayIntroOpen(false)
+    }
+  }, [minimalDisplayOpen, savedStyle, canSwitchCardStyle])
+
   if (savedStyle === null) {
     return null
   }

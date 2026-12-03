@@ -3,6 +3,6 @@ export type WorktreeCardDisplaySettings = {
   worktreeCardDetailsRow?: boolean
   /** Minimal (v2) worktree card layout (when experimentalNewWorktreeCardStyle is on). */
   experimentalWorktreeCardV2?: boolean
-  /** Main-owned cohort flag. The Card style switcher no longer reads it; kept for older paired clients that still gate on it. */
+  /** Main-owned cohort flag: existing profiles keep the Card style switcher; new profiles stay on Minimal (v2). */
   worktreeCardStyleInSettings?: boolean
 }

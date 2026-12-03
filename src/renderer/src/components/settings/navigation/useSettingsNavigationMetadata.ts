@@ -18,7 +18,10 @@ import {
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store/index'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import {
+  isWorktreeCardStyleInSettings,
+  selectDrawsNewWorktreeCards
+} from '@/store/appearance/worktree-card-style'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import {
   useChatSettingsOwnPermissions,
@@ -70,6 +73,7 @@ export function buildSettingsNavigationMetadata(
     managedBrowserCreationEnabled = !isWebClient,
     mobileEmulatorCreationEnabled = !isWebClient,
     showWorkspaceCardLayout = true,
+    worktreeCardStyleInSettings = false,
     floatingWorkspaceInSettings = false,
     floatingWorkspaceShortcutsActive = false,
     isDev = import.meta.env.DEV,
@@ -94,6 +98,7 @@ export function buildSettingsNavigationMetadata(
     managedBrowserCreationEnabled?: boolean
     mobileEmulatorCreationEnabled?: boolean
     showWorkspaceCardLayout?: boolean
+    worktreeCardStyleInSettings?: boolean
     floatingWorkspaceInSettings?: boolean
     floatingWorkspaceShortcutsActive?: boolean
     isDev?: boolean
@@ -134,6 +139,7 @@ export function buildSettingsNavigationMetadata(
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
     showWorkspaceCardLayout,
+    worktreeCardStyleInSettings,
     floatingWorkspaceInSettings,
     floatingWorkspaceShortcutsActive,
     isDev,
@@ -191,6 +197,7 @@ export function useSettingsNavigationMetadata(
       ] as const
     }, shallow)
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
+  const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const typedChatPermissions = useChatSettingsOwnPermissions()
@@ -250,6 +257,7 @@ export function useSettingsNavigationMetadata(
               managedBrowserCreationEnabled,
               mobileEmulatorCreationEnabled,
               showWorkspaceCardLayout,
+              worktreeCardStyleInSettings,
               floatingWorkspaceInSettings,
               floatingWorkspaceShortcutsActive,
               isDev: import.meta.env.DEV,
@@ -282,6 +290,7 @@ export function useSettingsNavigationMetadata(
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
       showWorkspaceCardLayout,
+      worktreeCardStyleInSettings,
       floatingWorkspaceInSettings,
       floatingWorkspaceShortcutsActive,
       optInOnlyExperiments.agentDashboard,

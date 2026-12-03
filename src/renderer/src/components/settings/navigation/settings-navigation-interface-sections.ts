@@ -27,6 +27,7 @@ export function buildInterfaceSettingsSections(
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
     showWorkspaceCardLayout,
+    worktreeCardStyleInSettings,
     floatingWorkspaceShortcutsActive
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
@@ -49,7 +50,7 @@ export function buildInterfaceSettingsSections(
           showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
           showWorkspaceCardLayout
         }),
-        getWorktreeCardStyleEntry()
+        ...(worktreeCardStyleInSettings ? [getWorktreeCardStyleEntry()] : [])
       ],
       group: 'interface'
     },

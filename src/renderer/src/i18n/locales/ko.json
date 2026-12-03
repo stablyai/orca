@@ -24418,20 +24418,10 @@
       "expand": "{{title}} 확장"
     },
     "worktreeCardsIntroNotice": {
-      "title": "새 카드 스타일을 사용할 수 있습니다",
       "dismiss": "나중에",
-      "body": "사이드바에서 실시간으로 미리 보는 중입니다.",
       "switchLabel": "카드 스타일",
-      "classic": "클래식",
-      "current": "현재",
-      "new": "새 카드",
-      "keep": "새 카드 유지",
-      "keepCurrent": "현재 스타일 유지",
-      "useClassic": "클래식 사용",
       "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 새 카드를 사용해 볼 수 있습니다",
-      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요.",
-      "keptTitle": "새 카드가 켜졌습니다",
-      "keptBody": "여기 카드 스타일에서 변경하세요."
+      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요."
     },
     "revealFiltered": {
       "title": "숨겨진 워크스페이스를 표시하시겠습니까?",

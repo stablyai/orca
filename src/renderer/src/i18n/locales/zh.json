@@ -24137,20 +24137,10 @@
   },
   "sidebar": {
     "worktreeCardsIntroNotice": {
-      "title": "有新的卡片样式可用",
       "dismiss": "暂不",
-      "body": "正在侧边栏中实时预览。",
       "switchLabel": "卡片样式",
-      "classic": "经典",
-      "current": "当前",
-      "new": "新样式",
-      "keep": "保留新样式",
-      "keepCurrent": "保留当前样式",
-      "useClassic": "使用经典",
       "laterToast": "可随时在 工作区选项 › 卡片样式 中试用新卡片",
-      "saveFailedToast": "无法保存卡片样式。请重试",
-      "keptTitle": "已启用新卡片",
-      "keptBody": "可在这里的“卡片样式”中更改"
+      "saveFailedToast": "无法保存卡片样式。请重试"
     },
     "botsSplit": {
       "resize": "调整 bots 和项目区域的大小"

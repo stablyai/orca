@@ -62,7 +62,7 @@ export function useWorktreeCardSecondaryDetails({
   const hoverLinearIssue = linearIssueDisplay
   const hoverJiraIssue = jiraIssueDisplay
   const hoverReview = prDisplay
-  const statusLaneReview = showPR ? (statusPrDisplay ?? hoverReview) : null
+  const statusLaneReview = statusPrDisplay ?? hoverReview
   const hoverComment = worktree.comment
   const metaIssue = showIssue ? hoverIssue : null
   const metaLinearIssue = showLinearIssue ? hoverLinearIssue : null

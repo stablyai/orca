@@ -112,6 +112,7 @@ function ActivityThreadHoverCardContent({
     worktree,
     repo: repo ?? undefined,
     settings: foundation.settings,
+    hasProjectGroups: foundation.hasProjectGroups,
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
   })

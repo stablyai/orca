@@ -503,20 +503,10 @@
       "expand": "Expandir {{title}}"
     },
     "worktreeCardsIntroNotice": {
-      "title": "Novo estilo de cartão disponível",
       "dismiss": "Agora não",
-      "body": "Pré-visualização ao vivo na sua barra lateral.",
       "switchLabel": "Estilo dos cartões",
-      "classic": "Clássico",
-      "current": "Atual",
-      "new": "Novo",
-      "keep": "Manter novo",
-      "keepCurrent": "Manter atual",
-      "useClassic": "Usar clássico",
       "laterToast": "Experimente os novos cartões quando quiser em Opções do espaço de trabalho › Estilo dos cartões",
-      "saveFailedToast": "Não foi possível salvar o estilo dos cartões. Tente novamente.",
-      "keptTitle": "Os novos cartões estão ativados",
-      "keptBody": "Altere aqui, em Estilo dos cartões."
+      "saveFailedToast": "Não foi possível salvar o estilo dos cartões. Tente novamente."
     },
     "revealFiltered": {
       "title": "Exibir espaço de trabalho oculto?",
