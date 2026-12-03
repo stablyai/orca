@@ -124,7 +124,7 @@ export async function enrichSnapshotWithDomInteractiveFallback(
   wc: WebContents,
   snapshot: BrowserSnapshotResult['snapshot'],
   options: BrowserSnapshotOptions,
-  { skip = false }: { skip?: boolean } = {}
+  { skip = false, isStale }: { skip?: boolean; isStale?: () => boolean } = {}
 ): Promise<{ snapshot: BrowserSnapshotResult['snapshot']; domFallback?: string }> {
   if (skip || !supportsDomFallback(snapshot, options)) {
     return { snapshot }
@@ -157,8 +157,8 @@ export async function enrichSnapshotWithDomInteractiveFallback(
     }
     return { snapshot }
   }
-  // Discard DOM probe if the page navigated while reading, so refs and selectors never mix two documents.
-  if (wc.isDestroyed() || wc.getURL() !== urlBefore) {
+  // Discard DOM probe if the document reloaded or navigated while reading, so refs and selectors never mix two documents.
+  if (wc.isDestroyed() || wc.getURL() !== urlBefore || isStale?.()) {
     return { snapshot }
   }
   return applySnapshotDomFallback(snapshot, raw, options)
