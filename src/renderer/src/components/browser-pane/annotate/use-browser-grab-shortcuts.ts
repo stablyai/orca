@@ -180,6 +180,10 @@ export function useBrowserGrabShortcuts({
       }
       e.preventDefault()
       e.stopPropagation()
+      // Why: held arrow autorepeats would flood the serial remote browser input queue ahead of page input.
+      if (e.repeat) {
+        return
+      }
       onNavigateSelection(direction)
     }
     addAppKeyListener('keydown', handleKeyDown)

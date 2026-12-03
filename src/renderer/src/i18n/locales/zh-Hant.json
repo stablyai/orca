@@ -22189,6 +22189,15 @@
         "timelineTerminal": "在終端機中瀏覽工作階段時間軸",
         "exportTerminal": "在終端機中匯出工作階段"
       },
+      "modelDescriptions": {
+        "fable": "能力最強，適合最困難、耗時最長的任務",
+        "grok_4_5": "xAI 較早期的尖端模型",
+        "grok_4_6": "xAI 上一代的尖端模型",
+        "grok_4_7": "xAI 最新的尖端模型",
+        "haiku": "速度最快，適合快速回答",
+        "opus": "最適合處理日常的複雜任務",
+        "sonnet": "高效處理例行任務"
+      },
       "transcript": {
         "imageFallback": "圖片"
       },

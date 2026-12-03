@@ -10,6 +10,7 @@ import {
   QueuedMessageActionParams,
   QueuedMessagesResumeParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { QueuedMessagesSendAllParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 import {
@@ -57,6 +58,16 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     params: QueuedMessageActionParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queuedMessageSend(callerFor(ctx), params)
+  }),
+  defineMethod({
+    name: 'agentSession.queuedMessagesSendAll',
+    permission: 'workspace',
+    params: QueuedMessagesSendAllParams,
+    handler: async (params, ctx) =>
+      requireSessionHost(ctx, params.envelope.sessionId).queuedMessagesSendAll(
+        callerFor(ctx),
+        params
+      )
   }),
   defineMethod({
     name: 'agentSession.queuedMessageDelete',

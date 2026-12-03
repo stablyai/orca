@@ -9,8 +9,9 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
+  queueBatchRevision,
   queuePauseLiftOnItsWay,
-  resumableQueuePause,
+  visibleResumableQueuePause,
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import { structuredQueuePauses } from './structured-agent-session-queued-pause'
@@ -150,6 +151,9 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
   const rows = await journal.queuedMessages.list()
   const pauses = await structuredQueuePauses(journal)
   const list = computePublishedQueuedMessages(rows)
+  if (list.length >= 2) {
+    list[0]!.batchRevision = queueBatchRevision(journal.physicalCursor().epoch, rows, pauses)
+  }
   const serialized = JSON.stringify(list)
   const next = {
     key,
@@ -180,21 +184,8 @@ export async function readQueuePublication(
 ): Promise<QueuePublication | null> {
   const read = async () => {
     const { rows: cardRows, list: queuedMessages, pauses } = await publishedQueueRows(journal)
-    // Show pauses only when Resume can send a card; hide old pauses after clear/reopen.
-    const visible = Math.max(
-      0,
-      ...pauses
-        .filter((pause) => pause.reason === 'stopped' || pause.reason === 'failed')
-        .map((pause) => pause.since?.sequence ?? 0)
-    )
-    const silent = pauses.some(
-      (pause) =>
-        pause.reason === 'cleared' ||
-        (pause.reason === 'restarted' &&
-          (!visible || !pause.since || visible < pause.since.sequence))
-    )
     const personal = { queue: { cards: new Map(cardRows.map((row) => [row.messageId, row])) } }
-    const resumable = silent ? null : resumableQueuePause(pauses, cardRows)
+    const resumable = visibleResumableQueuePause(pauses, cardRows)
     // The input order indexes pending sends, so a held queue never rescans history.
     const input = await gate(journal, cardRows)
     if (!input) {
