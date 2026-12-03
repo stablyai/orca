@@ -47,6 +47,7 @@ const When = lazyZodSchema(() =>
 export const EventSchema = lazyZodSchema(() =>
   z.object({
     id: z.string(),
+    etag: z.string().optional(),
     status: z.string().optional(),
     summary: z.string().optional(),
     description: z.string().optional(),
