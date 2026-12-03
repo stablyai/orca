@@ -23,13 +23,9 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   getConnectionExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
-import {
-  CLIENT_LOCAL_FILE_TARGET,
-  hostGrantedEditorFields,
-  resolveHostWorkspaceFile
-} from '../../host-files/terminal-host-workspace-file'
-import type { HostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { resolveLinkFileLocation } from '../../host-files/terminal-link-file-location'
+import type { ResolvedLinkFile } from '../../host-files/terminal-link-file-location'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
@@ -39,6 +35,8 @@ import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-ed
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { httpLinkDirectClickDestination } from '@/lib/browser/navigation/http-link-destinations'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
+import { prefersExternalAppForFile } from '../../../../../../shared/file-access/external-app-file-preference'
+import { fileHasDefaultPluginEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { openDetectedFolder } from './terminal-folder-open'
 import type { TerminalFileOpenDeps } from './terminal-file-open-deps'
 
@@ -88,8 +86,8 @@ export function openDetectedFilePath(
       terminalFileSourceHost(useAppStore.getState(), fileContext) ??
       getConnectionExecutionHostId(fileContext.connectionId)
     const sourceRuntimeOwnerId = runtimeTargetEnvironmentId(fileContext.target)
-    let hostWorkspaceFile: HostWorkspaceFile | null = null
-    let hostGrant: ReturnType<typeof hostGrantedEditorFields> | null = null
+    let hostWorkspaceFile: ResolvedLinkFile['hostWorkspaceFile'] = null
+    let hostGrant: ResolvedLinkFile['hostGrant'] = null
     let clientLocal = false
     if (!fileContext.sourceHostResolved) {
       if (refuseExplicitNonEditorRoute()) {
@@ -125,31 +123,21 @@ export function openDetectedFilePath(
     }
 
     try {
-      const linkOwner = await resolveHostWorkspaceFile(fileContext, mappedFilePath, {
+      ;({
+        fileContext,
+        mappedFilePath,
+        worktreeId,
+        worktreePath,
+        hostWorkspaceFile,
+        hostGrant,
+        clientLocal,
+        statResult
+      } = await resolveLinkFileLocation(fileContext, mappedFilePath, {
         ...deps,
-        openWithSystemDefault
-      })
-      if (linkOwner?.kind === 'grant') {
-        hostGrant = hostGrantedEditorFields(linkOwner)
-        mappedFilePath = linkOwner.absolutePath
-        statResult = { isDirectory: false, escapesWorktree: true }
-      } else if (linkOwner?.kind === 'client') {
-        clientLocal = true
-        fileContext = {
-          ...fileContext,
-          target: CLIENT_LOCAL_FILE_TARGET,
-          connectionId: undefined
-        }
-        statResult = { isDirectory: linkOwner.isDirectory, escapesWorktree: false }
-      } else if (linkOwner) {
-        hostWorkspaceFile = linkOwner
-        // Why: the host already stat'ed the path inside the workspace that holds it; open it there.
-        ;({ worktreeId, worktreePath, absolutePath: mappedFilePath } = hostWorkspaceFile)
-        fileContext = { ...fileContext, worktreeId, worktreePath }
-        statResult = { isDirectory: hostWorkspaceFile.isDirectory, escapesWorktree: false }
-      } else {
-        statResult = await statUserOpenedPath(fileContext, mappedFilePath)
-      }
+        // Why: the host's path description never falls back to this computer, so an opted-in type
+        // cannot reroute a workspace file or launch a host's file in the OS.
+        openWithSystemDefault: openWithSystemDefault || isOptedInToExternalApp(mappedFilePath)
+      }))
     } catch (error) {
       if (isCurrentRequest() && deps.onOpenFailure) {
         // Why: loss of contact with the host is not evidence the file is gone.
@@ -190,9 +178,21 @@ export function openDetectedFilePath(
           : (deps.browserDestination ??
             httpLinkDirectClickDestination(localHtmlFileDestinations(), openWithSystemDefault))
         : null
+    // A remembered opt-in routes like Shift only after resolution proves the file is this
+    // computer's; a client-local fallback or a host swap re-decides from the resolved context.
+    // An installed plugin editor that claims the file wins over the remembered external app.
+    const rememberedExternalOpen =
+      clientLocal &&
+      !openWithSystemDefault &&
+      !explicitGroupRequest &&
+      !explicitEditor &&
+      !explicitBrowser &&
+      !isPairedWebClientWindow() &&
+      isOptedInToExternalApp(mappedFilePath) &&
+      !fileHasDefaultPluginEditor(mappedFilePath)
     const opensWithSystemDefault = pageDestination
       ? pageDestination === 'system'
-      : openWithSystemDefault
+      : openWithSystemDefault || rememberedExternalOpen
     // Why folders skip this: the folder branch opens them with the OS too, and reports a failed open.
     if (opensWithSystemDefault && canOpenWithSystemDefault && !statResult.isDirectory) {
       // Shift+Cmd/Ctrl follows URL-link behavior and OS file associations without new editor settings.
@@ -224,6 +224,7 @@ export function openDetectedFilePath(
     }
 
     // Shift+Cmd/Ctrl must match popover’s Download & open with default app; OS cannot directly launch remote paths.
+    // The remembered opt-in stays off this branch: a remote download-and-launch needs an explicit choice per click.
     if (openWithSystemDefault && !canOpenWithSystemDefault) {
       const download = { grant: hostGrant, isCurrent: isCurrentRequest }
       if (await downloadAndOpenRemoteTerminalFile(fileContext, mappedFilePath, download)) {
@@ -326,4 +327,9 @@ export function openDetectedFilePath(
       refuseExplicitNonEditorRoute()
     }
   })()
+}
+
+/** The user's remembered opt-in for this file's type; untrusted link text never opts itself in. */
+function isOptedInToExternalApp(filePath: string): boolean {
+  return prefersExternalAppForFile(filePath, useAppStore.getState().settings?.externalAppFileTypes)
 }
