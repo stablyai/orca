@@ -131,7 +131,8 @@ export function reconcileHostWorktreeRemovals(store: AppStoreApi = useAppStore):
       if (!row.removing || hostMarkedDeleteStates.has(key)) {
         continue
       }
-      if (current?.isDeleting && current.phase !== 'queued') {
+      // A stale removing listing must not overwrite an attempt's row, live or finished with its refusal.
+      if (current?.attemptId !== undefined || (current?.isDeleting && current.phase !== 'queued')) {
         continue
       }
       hostMarkedDeleteStates.set(key, { id: row.id, hostId: row.hostId })

@@ -112,6 +112,20 @@ describe('host reconciliation never settles an attempt-owned row', () => {
     expect(row(target.key)).toBe(owned)
   })
 
+  it('keeps a finished owned refusal through a stale removing listing', () => {
+    const target = ids('stale-removing')
+    holder.store = createTestStore()
+    seedStore(holder.store, {})
+    const owned = finishedOwned(14)
+    setRow(target.key, owned)
+    listing([{ id: target.id, path: target.path, removing: true }])
+    reconcileHostWorktreeRemovals(holder.store)
+    expect(row(target.key)).toBe(owned)
+    listing([{ id: target.id, path: target.path }])
+    reconcileHostWorktreeRemovals(holder.store)
+    expect(row(target.key)).toBe(owned)
+  })
+
   it('still clears a tokenless marked row once the host stops listing it', () => {
     const target = trackRemoving('tokenless')
     listing([])
