@@ -4,6 +4,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
 import { migrateSqliteSchema } from '../sqlite/sqlite-schema-write-floor'
+import { botItemEventId } from '../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
+import { eventViewOf } from './bot-items-rows'
 import { BOT_ITEMS_OWNER_METHODS } from '../runtime/rpc/methods/bots-items-owner-methods'
 import type { RpcContext } from '../runtime/rpc/core'
 import type { BotItemBotActor } from './bot-items-input'
@@ -204,6 +207,99 @@ describe('bot items priority', () => {
       expect(mixed.items[1]?.eventId).not.toBeNull()
       expect(changed).toHaveBeenCalledTimes(1)
       expect(changed.mock.calls[0]?.[0].map((item: { uid: string }) => item.uid)).toEqual([b.uid])
+    } finally {
+      store.dispose()
+    }
+  })
+
+  it('avoids replaying trailing hidden priority edits on repeated older-client refreshes while still delivering later visible events', async () => {
+    const store = BotItemsStore.open(':memory:')
+    const showMethod = BOT_ITEMS_OWNER_METHODS.find(
+      (method) => method.name === 'bots.items.owner.show'
+    )!
+    const readEvents = vi.fn(async (uid: string, afterId: number, limit: number) =>
+      store.events(uid, afterId, limit).map(eventViewOf)
+    )
+    const readEventsBefore = vi.fn(async (uid: string, beforeId: number, limit: number) =>
+      store.eventsBefore(uid, beforeId, limit).map(eventViewOf)
+    )
+    const olderContext = {
+      clientKind: 'mobile' as const,
+      clientCapabilities: [],
+      runtime: {
+        bots: { assertEnabled: () => {} },
+        botItems: {
+          store: () => ({
+            get: async (uid: string) => store.get(uid),
+            byNumber: async (number: number) => store.byNumber(number)
+          }),
+          views: async () => [makeTestBotItem(1)],
+          events: readEvents,
+          eventsBefore: readEventsBefore
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: show handler reads only these fields.
+    } as unknown as RpcContext
+
+    try {
+      const added = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: BOT.chatId,
+          source: { kind: 'home', title: null },
+          title: 'Trail check',
+          status: 'working',
+          links: []
+        },
+        BOT,
+        1000
+      )
+      const firstVisible = botItemEventId(added.eventId!)
+
+      // Append 100 trailing priority-only edits.
+      const cycle = ['urgent', 'high', 'medium', 'low'] as const
+      for (let i = 0; i < 100; i++) {
+        store.set(added.uid, { priority: cycle[i % 4] }, { kind: 'owner' }, 2000 + i)
+      }
+
+      // Initial open (`newest: true`) skips the 100 trailing hidden events and returns the made event.
+      const opened = await showMethod.handler({ item: added.uid, newest: true }, olderContext)
+      expect(opened.events.map((event) => event.id)).toEqual([firstVisible])
+
+      // Two successive incremental refreshes from the last displayed event perform ZERO event-table reads.
+      readEvents.mockClear()
+      const refresh1 = await showMethod.handler(
+        { item: added.uid, after: firstVisible },
+        olderContext
+      )
+      const refresh2 = await showMethod.handler(
+        { item: added.uid, after: firstVisible },
+        olderContext
+      )
+      expect(refresh1).toMatchObject({ events: [] })
+      expect('nextCursor' in refresh1 ? refresh1.nextCursor : undefined).toBeUndefined()
+      expect(refresh2).toMatchObject({ events: [] })
+      expect('nextCursor' in refresh2 ? refresh2.nextCursor : undefined).toBeUndefined()
+      expect(readEvents).not.toHaveBeenCalled()
+
+      // A later visible comment still arrives cleanly and advances the client's saved cursor.
+      const comment = store.comment(added.uid, 'Follow-up update', BOT, [], 5000)
+      const commentId = botItemEventId(comment.eventId!)
+      let cursor: string | undefined = firstVisible
+      const seen: string[] = []
+      while (cursor) {
+        const page = await showMethod.handler({ item: added.uid, after: cursor }, olderContext)
+        seen.push(...page.events.map((event) => event.id))
+        cursor = 'nextCursor' in page ? page.nextCursor : undefined
+      }
+      expect(seen).toEqual([commentId])
+
+      // Subsequent refresh from the new cursor performs ZERO event-table reads again.
+      readEvents.mockClear()
+      const refresh3 = await showMethod.handler({ item: added.uid, after: commentId }, olderContext)
+      expect(refresh3).toMatchObject({ events: [] })
+      expect('nextCursor' in refresh3 ? refresh3.nextCursor : undefined).toBeUndefined()
+      expect(readEvents).not.toHaveBeenCalled()
     } finally {
       store.dispose()
     }

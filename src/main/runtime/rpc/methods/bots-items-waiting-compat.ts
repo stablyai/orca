@@ -50,7 +50,7 @@ function readsWaitEnded(ctx: WaitingReader): boolean {
 }
 
 /** Whether the client labels `fields.priority` on `edited` events; older clients fall back to "title". */
-function readsPriority(ctx: WaitingReader): boolean {
+export function readsPriority(ctx: WaitingReader): boolean {
   return (
     ctx.clientKind === undefined ||
     ctx.clientCapabilities?.includes(BOTS_ITEM_PRIORITY_CAPABILITY) === true

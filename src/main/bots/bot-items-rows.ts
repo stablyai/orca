@@ -115,6 +115,7 @@ export function itemRecordOf(row: SqliteRow): BotItemRecord {
     snoozedUntil: optionalInteger(row, 'snoozed_until'),
     version: integer(row, 'version'),
     lastEventId: integer(row, 'last_event_id'),
+    lastNonPriorityEventId: optionalInteger(row, 'last_non_priority_event_id'),
     lastActivityAt: integer(row, 'last_activity_at'),
     createdAt: integer(row, 'created_at'),
     updatedAt: integer(row, 'updated_at'),

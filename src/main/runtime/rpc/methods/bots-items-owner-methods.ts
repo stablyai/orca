@@ -30,7 +30,8 @@ import { parseCursor, resolveItem } from './bots-items-write-support'
 import {
   botItemCountsForClient,
   botItemEventsForClient,
-  botItemsForClient
+  botItemsForClient,
+  readsPriority
 } from './bots-items-waiting-compat'
 
 /** Every open item of the bot (or its chats), however many, read a page at a time. */
@@ -135,9 +136,14 @@ const SHOW = defineMethod({
     }
     const limit = BOT_ITEM_LIMITS.eventsPage
     const [item] = botItemsForClient(await botItems.views([record], false, true), context)
+    const hidesPriority = !readsPriority(context)
+    const visibleLast = record.lastNonPriorityEventId ?? record.lastEventId
     if (params.newest) {
+      // Older clients skip trailing hidden priority-only events so initial open shows visible history.
+      const effectiveBefore =
+        hidesPriority && before === 0 && visibleLast < record.lastEventId ? visibleLast + 1 : before
       // The newest page; `earlierCursor` pages back from its oldest event.
-      const events = await botItems.eventsBefore(record.uid, before, limit + 1)
+      const events = await botItems.eventsBefore(record.uid, effectiveBefore, limit + 1)
       const page = events.slice(-limit)
       const first = page[0]
       return {
@@ -146,13 +152,19 @@ const SHOW = defineMethod({
         ...(events.length > limit && first ? { earlierCursor: first.id } : {})
       }
     }
+    if (hidesPriority && after >= visibleLast) {
+      return { item: item!, events: [] }
+    }
     const events = await botItems.events(record.uid, after, limit + 1)
     const page = events.slice(0, limit)
     const last = page.at(-1)
+    const lastId = last ? (parseBotItemEventId(last.id) ?? 0) : 0
+    const hasMore =
+      events.length > limit && last !== undefined && (!hidesPriority || lastId < visibleLast)
     return {
       item: item!,
       events: botItemEventsForClient(page, context),
-      ...(events.length > limit && last ? { nextCursor: last.id } : {})
+      ...(hasMore ? { nextCursor: last.id } : {})
     }
   }
 })

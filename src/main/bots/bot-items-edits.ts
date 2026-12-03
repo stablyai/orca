@@ -179,7 +179,17 @@ export class BotItemsEdits extends BotItemsReads {
       this.writeFields(item, fields)
       const note =
         changes.note && status !== 'done' && waitNote === undefined ? { note: changes.note } : {}
-      eventId = this.appendEvent(uid, 'edited', actor, { fields, ...note }, mail, now)
+      const fieldKeys = Object.keys(fields)
+      const priorityOnly =
+        fieldKeys.length === 1 && fieldKeys[0] === 'priority' ? { priorityOnly: true } : {}
+      eventId = this.appendEvent(
+        uid,
+        'edited',
+        actor,
+        { fields, ...priorityOnly, ...note },
+        mail,
+        now
+      )
     }
     const comment =
       commentData === undefined

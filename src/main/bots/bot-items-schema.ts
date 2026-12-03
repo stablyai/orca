@@ -148,24 +148,26 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
   `
   },
-  // Optional 4-level priority; plain nullable column avoids an O(N) table scan on upgrade while
-  // triggers validate future writes, and older builds keep writing NULL untouched.
+  // Optional 4-level priority; plain nullable columns avoid an O(N) table scan on upgrade while
+  // triggers validate future writes and track the latest non-priority event for older clients.
   {
     raisesWriteFloor: false,
     sql: `
   ALTER TABLE items ADD COLUMN priority TEXT;
-  CREATE TRIGGER trg_items_priority_insert
-  BEFORE INSERT ON items
-  WHEN NEW.priority IS NOT NULL AND NEW.priority NOT IN ('urgent','high','medium','low')
-  BEGIN
-    SELECT RAISE(ABORT, 'CHECK constraint failed: priority');
-  END;
-  CREATE TRIGGER trg_items_priority_update
-  BEFORE UPDATE OF priority ON items
-  WHEN NEW.priority IS NOT NULL AND NEW.priority NOT IN ('urgent','high','medium','low')
-  BEGIN
-    SELECT RAISE(ABORT, 'CHECK constraint failed: priority');
-  END;
+  ALTER TABLE items ADD COLUMN last_non_priority_event_id INTEGER;
+  CREATE TRIGGER trg_items_priority_insert BEFORE INSERT ON items
+    WHEN NEW.priority IS NOT NULL AND NEW.priority NOT IN ('urgent','high','medium','low')
+    BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: priority'); END;
+  CREATE TRIGGER trg_items_priority_update BEFORE UPDATE OF priority ON items
+    WHEN NEW.priority IS NOT NULL AND NEW.priority NOT IN ('urgent','high','medium','low')
+    BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: priority'); END;
+  CREATE TRIGGER trg_item_events_priority_only_before BEFORE INSERT ON item_events
+    WHEN NEW.kind = 'edited' AND json_extract(NEW.data, '$.priorityOnly') = 1
+    BEGIN UPDATE items SET last_non_priority_event_id = COALESCE(last_non_priority_event_id, last_event_id)
+      WHERE uid = NEW.item_uid AND last_non_priority_event_id IS NULL; END;
+  CREATE TRIGGER trg_item_events_visible_after AFTER INSERT ON item_events
+    WHEN NOT (NEW.kind = 'edited' AND json_extract(NEW.data, '$.priorityOnly') = 1)
+    BEGIN UPDATE items SET last_non_priority_event_id = NEW.id WHERE uid = NEW.item_uid; END;
   `
   }
 ]
@@ -300,6 +302,8 @@ export type BotItemRecord = {
   snoozedUntil: number | null
   version: number
   lastEventId: number
+  /** Latest non-priority-only event id; null when none has differed from lastEventId. */
+  lastNonPriorityEventId: number | null
   lastActivityAt: number
   createdAt: number
   updatedAt: number
