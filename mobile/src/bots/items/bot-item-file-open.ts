@@ -1,4 +1,9 @@
 import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
+import { workspaceRouteParams } from '../../navigation/workspace-execution-host'
+import {
   isChatAttachmentStorePath,
   isCommittedChatAttachmentCandidate
 } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
@@ -15,21 +20,27 @@ export function openBotItemFile(input: {
   path: string
   router: MobileFilePreviewRouter
   hostId: string
+  executionHost?: ExecutionHostId
   worktreeId: string
-  /** Set for a relayed bot. Omitted for the paired computer, which the preview already assumes. */
-  executionHost?: string
   t: ReturnType<typeof useMobileTranslation>
   toast: (message: string) => void
   /** Closes a sheet once the preview is up; a page stays under it, for Back. */
   onRequestClose?: () => void
 }): void {
-  const { path, router, hostId, worktreeId, executionHost, t, toast, onRequestClose } = input
-  const relayedHost = executionHost ? { executionHost } : {}
+  const { path, router, hostId, executionHost, worktreeId, t, toast, onRequestClose } = input
+  const relayed =
+    executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID ? executionHost : undefined
   // A comment's text file opens from the bot host's attachment store, as in chat.
   if (isCommittedChatAttachmentCandidate(path)) {
     navigateToMobileFilePreview(
       router,
-      { hostId, worktreeId, source: 'chatAttachment', absolutePath: path, ...relayedHost },
+      {
+        hostId,
+        ...workspaceRouteParams(relayed),
+        worktreeId,
+        source: 'chatAttachment',
+        absolutePath: path
+      },
       { embedded: true, onRequestClose }
     )
     return
@@ -51,8 +62,8 @@ export function openBotItemFile(input: {
     router,
     {
       hostId,
+      ...workspaceRouteParams(relayed),
       worktreeId,
-      ...relayedHost,
       relativePath: filePath.replace(/^\.\//, ''),
       name: filePath.split('/').at(-1) ?? filePath,
       ...(line !== null ? { line: String(line) } : {}),

@@ -132,36 +132,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.reconcileProviderUsage()
   }
 
-  reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
-    const { nextState, stateChanged, reEnabled, configuredOnlyChanged } =
-      this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (provider) => {
-        this.activeFailureStreakByProvider[provider] = 0
-        if (provider === 'antigravity') {
-          this.antigravityFetchQueued = null
-        }
-      })
-
-    if (stateChanged) {
-      this.updateState(nextState)
-    }
-    if (
-      options.triggerRefresh !== false &&
-      (reEnabled || configuredOnlyChanged) &&
-      this.shouldBackgroundPoll()
-    ) {
-      if (this.isFetching) {
-        if (configuredOnlyChanged || this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none') {
-          this.fullFetchQueued ??= { force: false }
-        }
-      } else if (configuredOnlyChanged) {
-        void this.fetchAll().catch(() => {})
-      } else {
-        void this.refreshIfWatched()
-      }
-    }
-    return reEnabled
-  }
-
   setAntigravityFetchTarget(target: LocalAccountRuntimeTarget): void {
     const changed =
       localAccountRuntimeTargetKey(this.antigravityFetchTarget) !==
@@ -242,11 +212,21 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.usageViewers += 1
     if (!hadViewer) {
       // Queue a follow-up cycle only if connecting this viewer actually re-enabled a provider.
-      const reEnabled = this.reconcileProviderUsage({ triggerRefresh: false })
+      const { sharedReEnabled } = this.reconcileProviderUsageInternal({
+        triggerRefresh: false
+      })
+      const now = Date.now()
+      const unwindingAbortedAntigravity =
+        this.isAntigravityFetching && this.antigravityInFlightAborted
+      if (this.isFetching) {
+        this.triggerAntigravityLaneRefresh(now)
+      } else if (unwindingAbortedAntigravity && this.shouldRefreshAntigravityNow(now)) {
+        this.antigravityFetchQueued ??= { force: false }
+      }
       if (
-        reEnabled &&
+        sharedReEnabled &&
         this.isFetching &&
-        this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none'
+        this.getActiveWindowRefreshPlan(now).kind !== 'none'
       ) {
         this.fullFetchQueued ??= { force: false }
       }

@@ -14,18 +14,43 @@ export const blobUrlCache = new Map<string, string>()
 const blobUrlCacheBytes = new Map<string, number>()
 export const inFlightBlobUrlLoads = new Map<string, Promise<string | null>>()
 
+const BLOB_URL_REVOCATION_GRACE_MS = 30_000
+
 let cacheGeneration = 0
 const cacheListeners = new Set<() => void>()
-const pendingBlobUrlRevocations = new Set<string>()
+const keyListeners = new Map<string, Set<() => void>>()
+const pendingBlobUrlRevocations = new Map<string, { key: string; revokeAt: number }>()
 let pendingBlobUrlRevocationTimer: ReturnType<typeof setTimeout> | null = null
 
+function monotonicNow(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now()
+}
+
+function notifyKeyListeners(key: string): void {
+  const listeners = keyListeners.get(key)
+  if (!listeners) {
+    return
+  }
+  for (const listener of listeners) {
+    listener()
+  }
+}
+
+function notifyKeysListeners(keys: Iterable<string>): void {
+  for (const key of keys) {
+    notifyKeyListeners(key)
+  }
+}
+
 function pruneImageCache(): void {
+  const evictedKeys: string[] = []
   prunePinnedLocalImageCache(blobUrlCache, BLOB_URL_CACHE_MAX_SIZE, (url) => {
     URL.revokeObjectURL(url)
   })
   for (const key of blobUrlCacheBytes.keys()) {
     if (!blobUrlCache.has(key)) {
       blobUrlCacheBytes.delete(key)
+      evictedKeys.push(key)
     }
   }
   let retainedBytes = 0
@@ -37,15 +62,19 @@ function pruneImageCache(): void {
       (candidate) => !isLocalImageCacheKeyPinned(candidate)
     )
     if (key === undefined) {
-      return
+      break
     }
     const url = blobUrlCache.get(key)
     blobUrlCache.delete(key)
     retainedBytes -= blobUrlCacheBytes.get(key) ?? 0
     blobUrlCacheBytes.delete(key)
+    evictedKeys.push(key)
     if (url) {
       URL.revokeObjectURL(url)
     }
+  }
+  if (evictedKeys.length > 0) {
+    notifyKeysListeners(evictedKeys)
   }
 }
 
@@ -83,6 +112,7 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
   let projectedEntries = blobUrlCache.size + (previousUrl === undefined ? 1 : 0)
   let projectedBytes = retainedBytes - previousBytes + byteLength
 
+  const evictedKeys: string[] = []
   // Active displays share the strict byte budget; the entry target bounds reusable, unleased images.
   while (projectedEntries > BLOB_URL_CACHE_MAX_SIZE || projectedBytes > BLOB_URL_CACHE_MAX_BYTES) {
     const candidate = Array.from(blobUrlCache.keys()).find(
@@ -93,12 +123,16 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
         break
       }
       URL.revokeObjectURL(url)
+      if (evictedKeys.length > 0) {
+        notifyKeysListeners(evictedKeys)
+      }
       return false
     }
     const candidateUrl = blobUrlCache.get(candidate)
     const candidateBytes = blobUrlCacheBytes.get(candidate) ?? 0
     blobUrlCache.delete(candidate)
     blobUrlCacheBytes.delete(candidate)
+    evictedKeys.push(candidate)
     projectedEntries -= 1
     projectedBytes -= candidateBytes
     if (candidateUrl) {
@@ -111,6 +145,10 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
   blobUrlCacheBytes.delete(key)
   blobUrlCacheBytes.set(key, byteLength)
   blobUrlCache.set(key, url)
+  if (evictedKeys.length > 0) {
+    notifyKeysListeners(evictedKeys)
+  }
+  notifyKeyListeners(key)
   return true
 }
 
@@ -128,22 +166,68 @@ export function subscribeToLocalImageCacheInvalidation(listener: () => void): ()
   return () => cacheListeners.delete(listener)
 }
 
-function revokePendingBlobUrls(): void {
-  pendingBlobUrlRevocationTimer = null
-  for (const url of pendingBlobUrlRevocations) {
-    URL.revokeObjectURL(url)
+/** Notifies only subscribers of `key` on insertion, eviction, invalidation, or grace-window expiry. */
+export function subscribeToLocalImageCacheKey(key: string, listener: () => void): () => void {
+  let listeners = keyListeners.get(key)
+  if (!listeners) {
+    listeners = new Set()
+    keyListeners.set(key, listeners)
   }
-  pendingBlobUrlRevocations.clear()
+  listeners.add(listener)
+  return () => {
+    const current = keyListeners.get(key)
+    if (!current) {
+      return
+    }
+    current.delete(listener)
+    if (current.size === 0) {
+      keyListeners.delete(key)
+    }
+  }
 }
 
-function scheduleBlobUrlRevocation(urls: string[]): void {
-  for (const url of urls) {
-    pendingBlobUrlRevocations.add(url)
+function revokePendingBlobUrls(forceAll = false): void {
+  pendingBlobUrlRevocationTimer = null
+  const now = monotonicNow()
+  let nextRevokeAt = Number.POSITIVE_INFINITY
+  const revokedKeys: string[] = []
+  for (const [url, entry] of pendingBlobUrlRevocations) {
+    if (forceAll || entry.revokeAt <= now) {
+      pendingBlobUrlRevocations.delete(url)
+      URL.revokeObjectURL(url)
+      revokedKeys.push(entry.key)
+    } else if (entry.revokeAt < nextRevokeAt) {
+      nextRevokeAt = entry.revokeAt
+    }
+  }
+  if (!forceAll && nextRevokeAt < Number.POSITIVE_INFINITY) {
+    pendingBlobUrlRevocationTimer = setTimeout(
+      () => revokePendingBlobUrls(false),
+      Math.max(1, nextRevokeAt - now)
+    )
+  }
+  if (!forceAll && revokedKeys.length > 0) {
+    notifyKeysListeners(revokedKeys)
+  }
+}
+
+function scheduleBlobUrlRevocation(entries: [string, string][]): void {
+  const revokeAt = monotonicNow() + BLOB_URL_REVOCATION_GRACE_MS
+  for (const [key, url] of entries) {
+    pendingBlobUrlRevocations.set(url, { key, revokeAt })
   }
   if (pendingBlobUrlRevocationTimer !== null || pendingBlobUrlRevocations.size === 0) {
     return
   }
-  pendingBlobUrlRevocationTimer = setTimeout(revokePendingBlobUrls, 30_000)
+  pendingBlobUrlRevocationTimer = setTimeout(
+    () => revokePendingBlobUrls(false),
+    BLOB_URL_REVOCATION_GRACE_MS
+  )
+}
+
+/** True while an invalidated blob URL is still inside its revocation grace window and safe to display. */
+export function isPendingLocalImageRevocation(url: string): boolean {
+  return pendingBlobUrlRevocations.has(url)
 }
 
 /** Committed chat attachments never change, so a re-read on focus would only download them again. */
@@ -152,10 +236,10 @@ export function isImmutableLocalImageCacheKey(key: string): boolean {
 }
 
 export function invalidateLocalImageCache(): void {
-  const staleUrls: string[] = []
+  const staleEntries: [string, string][] = []
   for (const [key, url] of blobUrlCache) {
     if (!isImmutableLocalImageCacheKey(key)) {
-      staleUrls.push(url)
+      staleEntries.push([key, url])
       blobUrlCache.delete(key)
       blobUrlCacheBytes.delete(key)
     }
@@ -165,12 +249,15 @@ export function invalidateLocalImageCache(): void {
       inFlightBlobUrlLoads.delete(key)
     }
   }
+  if (staleEntries.length > 0) {
+    scheduleBlobUrlRevocation(staleEntries)
+  }
   cacheGeneration += 1
   for (const listener of cacheListeners) {
     listener()
   }
-  if (staleUrls.length > 0) {
-    scheduleBlobUrlRevocation(staleUrls)
+  for (const [key] of staleEntries) {
+    notifyKeyListeners(key)
   }
 }
 
@@ -179,7 +266,7 @@ export function resetLocalImageCacheState(): void {
     clearTimeout(pendingBlobUrlRevocationTimer)
     pendingBlobUrlRevocationTimer = null
   }
-  revokePendingBlobUrls()
+  revokePendingBlobUrls(true)
   for (const url of blobUrlCache.values()) {
     URL.revokeObjectURL(url)
   }
@@ -190,6 +277,7 @@ export function resetLocalImageCacheState(): void {
   cacheGeneration = 0
   pendingBlobUrlRevocations.clear()
   cacheListeners.clear()
+  keyListeners.clear()
 }
 
 /** A window shown again without focus (uncovered, restored behind another) gets no focus event. */
