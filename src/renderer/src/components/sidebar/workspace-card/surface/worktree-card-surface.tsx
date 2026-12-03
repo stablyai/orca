@@ -160,19 +160,20 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     </div>
   )
 
-  const cardTrigger = affiliateListMode ? (
-    cardBody
-  ) : (
-    <WorktreeContextMenu
-      worktree={worktree}
-      selectedWorktrees={selectedWorktrees}
-      onContextMenuSelect={handleContextMenuSelect}
-      onAssignWorkspaceStatus={onAssignWorkspaceStatus}
-      onOpenChange={card.detailsHoverControl.setContextMenuOpen}
-    >
-      {cardBody}
-    </WorktreeContextMenu>
-  )
+  const cardTrigger =
+    affiliateListMode || isWindowMarker ? (
+      cardBody
+    ) : (
+      <WorktreeContextMenu
+        worktree={worktree}
+        selectedWorktrees={selectedWorktrees}
+        onContextMenuSelect={handleContextMenuSelect}
+        onAssignWorkspaceStatus={onAssignWorkspaceStatus}
+        onOpenChange={card.detailsHoverControl.setContextMenuOpen}
+      >
+        {cardBody}
+      </WorktreeContextMenu>
+    )
 
   const parentPaddingLeft = cardStyle?.paddingLeft ?? 0
   const childMarginLeft = lineageChildrenStyle?.marginLeft ?? 0

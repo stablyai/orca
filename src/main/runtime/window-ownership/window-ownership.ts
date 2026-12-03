@@ -30,12 +30,17 @@ import {
   runWindowClosedTransfer
 } from './window-ownership-close-release'
 import {
+  bindWindowPty,
   listDeadClaimedWindowKeys,
   runFinishRestore,
   runItemGoneMutation,
-  syncWindowPtyHolders
+  syncWindowPtyHolders,
+  unbindWindowPty
 } from './window-ownership-lifecycle'
-import { WindowMembershipReconciler } from './window-ownership-created-worktree'
+import {
+  WindowMembershipReconciler,
+  waitForInitialRowsBounded
+} from './window-ownership-created-worktree'
 import { runFocusWindowOrReopenMain, runReopenLastClosedWindow } from './window-ownership-reopen'
 import { runBeginRestore } from './window-ownership-restore'
 import { EMPTY_VIEW, WindowOwnershipState } from './window-ownership-state'
@@ -47,16 +52,19 @@ import {
 
 export const TARGET_READY_TIMEOUT_MS = 10_000
 export const QUIESCE_RELEASE_TIMEOUT_MS = 1_000
+export const INITIAL_ROWS_WAIT_TIMEOUT_MS = 300
 
 export type WindowOwnershipServiceOptions = {
   readonly targetReadyTimeoutMs?: number
   readonly quiesceTimeoutMs?: number
+  readonly initialRowsWaitTimeoutMs?: number
 }
 
 export class WindowOwnershipService {
   private ports: WindowOwnershipPorts
   private readonly targetReadyTimeoutMs: number
   private readonly quiesceTimeoutMs: number
+  private readonly initialRowsWaitTimeoutMs: number
   private readonly state = new WindowOwnershipState()
   private readonly reconciler: WindowMembershipReconciler
 
@@ -70,6 +78,7 @@ export class WindowOwnershipService {
     this.ports = mergeWindowOwnershipPorts(createNoopWindowOwnershipPorts(), ports)
     this.targetReadyTimeoutMs = options.targetReadyTimeoutMs ?? TARGET_READY_TIMEOUT_MS
     this.quiesceTimeoutMs = options.quiesceTimeoutMs ?? QUIESCE_RELEASE_TIMEOUT_MS
+    this.initialRowsWaitTimeoutMs = options.initialRowsWaitTimeoutMs ?? INITIAL_ROWS_WAIT_TIMEOUT_MS
     this.reconciler = new WindowMembershipReconciler(this.state, {
       getPorts: () => this.ports,
       getQuiesceTimeoutMs: () => this.quiesceTimeoutMs,
@@ -178,11 +187,11 @@ export class WindowOwnershipService {
     if (!this.state.applied.has(ws)) {
       this.reconcileNewProjectWorkspacesIfDirty()
     }
-    this.state.bindPty(this.ports, ptyId, ws)
+    bindWindowPty(this.state, this.ports, ptyId, ws)
   }
 
   unbindPty(ptyId: string): void {
-    this.state.unbindPty(this.ports, ptyId)
+    unbindWindowPty(this.state, this.ports, ptyId)
   }
 
   hasPtyBinding(ptyId: string): boolean {
@@ -218,7 +227,7 @@ export class WindowOwnershipService {
 
   async claim(item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> {
     if (item.kind === 'project') {
-      await this.ports.catalog.waitForInitialRows?.()
+      await waitForInitialRowsBounded(this.ports, this.initialRowsWaitTimeoutMs)
     }
     return executeWindowClaim({
       ...this.baseCtx(),

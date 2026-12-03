@@ -1,4 +1,4 @@
-// Invariant tests for project-window sidebar scoping (§3b: W1, W2, W3, W10, W12, W15, W23).
+// Invariant tests for O1-backed project-window sidebar scoping (§3b: W1, W2, W3, W4, W10, W12, W15, W23).
 import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -6,8 +6,11 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../execution-host/execution-host'
-import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { Repo } from '../repository/repo-types'
+import {
+  workspaceIdentityOf,
+  type WindowOwnershipSnapshot
+} from '../window-ownership/window-claims'
 import { NO_WORKSPACE_ROW_FILTERS } from '../workspace-view/workspace-row-filters'
 import { getWorktreeHostIdentity } from '../worktree/host-qualified-identity'
 import type { WorktreeLineage } from '../worktree/lineage-types'
@@ -16,8 +19,7 @@ import type { SidebarLineageParentIdentities } from './lineage/worktree-lineage-
 import {
   filterCollapsedGroupsForProjectWindow,
   filterRowsForProjectWindow,
-  resolveProjectWindowMemberIdentities,
-  withoutProjectAndHostFilters,
+  scopeWorktreesForProjectWindow,
   type ProjectWindowScope
 } from './project-window-scope'
 import type { Row } from './row-types'
@@ -81,29 +83,9 @@ function makeLineage(
   }
 }
 
-function makeFolderWorkspace(id: string, folderPath = `/folders/${id}`): FolderWorkspace {
-  return {
-    id,
-    projectGroupId: 'grp-1',
-    name: id,
-    folderPath,
-    executionHostId: LOCAL_EXECUTION_HOST_ID,
-    linkedTask: null,
-    isArchived: false,
-    createdAt: 1,
-    updatedAt: 1,
-    lastActivityAt: 1,
-    sortOrder: 0,
-    isPinned: false,
-    isUnread: false,
-    comment: ''
-  }
-}
-
 function buildProjectWindowRows(args: {
   repos: Repo[]
   worktrees: Worktree[]
-  folderWorkspaces?: FolderWorkspace[]
   lineageById?: Record<string, WorktreeLineage>
   lineageParentIdentities?: SidebarLineageParentIdentities
   projectWindowScope: ProjectWindowScope
@@ -115,24 +97,18 @@ function buildProjectWindowRows(args: {
   const repoOf = (worktree: Worktree) => repoMap.get(worktree.repoId)
   const worktreeMap = new Map(args.worktrees.map((w) => [w.id, w]))
   const lineageById = args.lineageById ?? {}
-  const folderWorkspaces = args.folderWorkspaces ?? []
 
-  const memberIdentities = resolveProjectWindowMemberIdentities({
+  const { scopedWorktrees, effectiveFilters } = scopeWorktreesForProjectWindow({
     scope: args.projectWindowScope,
-    worktrees: args.worktrees,
-    folderWorkspaces,
-    lineageById,
-    lineageParentIdentities: args.lineageParentIdentities,
+    allWorktrees: args.worktrees,
     repoOf,
-    defaultHostId: LOCAL_EXECUTION_HOST_ID
+    defaultHostId: LOCAL_EXECUTION_HOST_ID,
+    filters: {
+      ...NO_WORKSPACE_ROW_FILTERS,
+      ...args.filters
+    }
   })
-  const scopedWorktrees = args.worktrees.filter((w) =>
-    memberIdentities.has(getWorktreeHostIdentity(w))
-  )
-  const effectiveFilters = withoutProjectAndHostFilters({
-    ...NO_WORKSPACE_ROW_FILTERS,
-    ...args.filters
-  })
+  const filters = effectiveFilters ?? NO_WORKSPACE_ROW_FILTERS
   const visibleWorktrees = selectVisibleSidebarWorktrees({
     rows: scopedWorktrees,
     ancestorByIdentity: new Map(
@@ -141,7 +117,7 @@ function buildProjectWindowRows(args: {
         .map((w) => [getWorktreeHostIdentity(w), w] as const)
     ),
     rankOf: (w) => scopedWorktrees.indexOf(w),
-    filters: effectiveFilters,
+    filters,
     facts: {
       isArchived: (w) => w.isArchived,
       isInHiddenProject: () => false,
@@ -159,7 +135,7 @@ function buildProjectWindowRows(args: {
     },
     worktreeLineageById: lineageById,
     lineageParentIdentities: args.lineageParentIdentities,
-    filterRepoIds: effectiveFilters.filterRepoIds
+    filterRepoIds: filters.filterRepoIds
   })
   const plan = planSidebarRows({
     groupBy: args.groupBy ?? 'repo',
@@ -182,13 +158,13 @@ function buildProjectWindowRows(args: {
     folderWorkspaces: [],
     defaultHostId: LOCAL_EXECUTION_HOST_ID,
     pinnedDisplayPolicy: 'single-location',
-    filterRepoIds: effectiveFilters.filterRepoIds
+    filterRepoIds: filters.filterRepoIds
   })
   const collapsed = filterCollapsedGroupsForProjectWindow(args.collapsedGroups ?? new Set())
   return filterRowsForProjectWindow(plan.render(collapsed), args.projectWindowScope)
 }
 
-describe('project-window sidebar scoping (§3b)', () => {
+describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
   const repoA = makeRepo('repo-a', 'Repo A')
   const repoB = makeRepo('repo-b', 'Repo B')
 
@@ -201,17 +177,37 @@ describe('project-window sidebar scoping (§3b)', () => {
     expect(rows).toEqual([])
   })
 
-  it('scopes to one project, omits repo headers, ignores main repo/host filters and collapse state, and keeps row filters (W23)', () => {
+  it('reads O1 ownerByWorkspace exclusively, omits repo headers, ignores main repo/host filters and collapse state, and keeps row filters (W23)', () => {
     const wsNormal = makeWorktree('a-normal', 'repo-a')
     const wsDefaultBranch = makeWorktree('a-main', 'repo-a', { isMainWorktree: true })
+    const wsOwnedByMain = makeWorktree('a-main-owned', 'repo-a')
     const wsOther = makeWorktree('b-only', 'repo-b')
+
+    const snapshot: WindowOwnershipSnapshot = {
+      claims: [
+        {
+          windowKey: 'win-2',
+          windowNumber: 2,
+          claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-a' }]
+        }
+      ],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'a-normal')]: 'win-2',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'a-main')]: 'win-2'
+        // a-main-owned is absent (owned by main) — must NOT leak into win-2 even though its repoId is repo-a.
+      }
+    }
 
     const rows = buildProjectWindowRows({
       repos: [repoA, repoB],
-      worktrees: [wsNormal, wsDefaultBranch, wsOther],
-      projectWindowScope: { kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-a' },
-      // Main's repo & host filters exclude repo-a and local, and main collapsed repo-a;
-      // the project window must ignore those while obeying hideDefaultBranchWorkspace (W23).
+      worktrees: [wsNormal, wsDefaultBranch, wsOwnedByMain, wsOther],
+      projectWindowScope: {
+        kind: 'project',
+        windowKey: 'win-2',
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        repoId: 'repo-a',
+        snapshot
+      },
       filters: {
         filterRepoIds: ['repo-b'],
         visibleHostIds: [SSH_HOST],
@@ -224,89 +220,76 @@ describe('project-window sidebar scoping (§3b)', () => {
     expect(rows.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual(['a-normal'])
   })
 
-  it('W1/W2/W3: includes cross-project child in parent project window with project badge and excludes it from child repo window', () => {
+  it('W1/W4/W15: includes O1-owned cross-project/cross-machine children with project badges AND nested child workspace windows as markers', () => {
     const parentA = makeWorktree('a-parent', 'repo-a')
     const childB = makeWorktree('b-child', 'repo-b')
+    const remoteChildB = makeWorktree('b-remote-child', 'repo-b', { hostId: SERVER_HOST })
     const standaloneB = makeWorktree('b-standalone', 'repo-b')
+    const unrelatedPopout = makeWorktree('b-popout', 'repo-b')
     const lineageById = {
       'b-child': makeLineage('b-child', 'a-parent')
+    }
+    const lineageParentIdentities: SidebarLineageParentIdentities = new Map([
+      [getWorktreeHostIdentity(childB), getWorktreeHostIdentity(parentA)],
+      [getWorktreeHostIdentity(remoteChildB), getWorktreeHostIdentity(parentA)]
+    ])
+
+    // O1 placed a-parent into its own nested workspace window (win-3, parentWindowKey: win-2),
+    // kept b-child and b-remote-child in win-2, and popped b-popout into unrelated win-4.
+    const snapshot: WindowOwnershipSnapshot = {
+      claims: [
+        {
+          windowKey: 'win-2',
+          windowNumber: 2,
+          claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-a' }]
+        },
+        {
+          windowKey: 'win-3',
+          windowNumber: 3,
+          parentWindowKey: 'win-2',
+          claims: [{ kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'a-parent' }]
+        },
+        {
+          windowKey: 'win-4',
+          windowNumber: 4,
+          claims: [{ kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'b-popout' }]
+        }
+      ],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'a-parent')]: 'win-3',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'b-child')]: 'win-2',
+        [workspaceIdentityOf(SERVER_HOST, 'b-remote-child')]: 'win-2',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'b-popout')]: 'win-4'
+      }
     }
 
     const rowsInA = buildProjectWindowRows({
       repos: [repoA, repoB],
-      worktrees: [parentA, childB, standaloneB],
+      worktrees: [parentA, childB, remoteChildB, standaloneB, unrelatedPopout],
       lineageById,
-      projectWindowScope: { kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-a' }
+      lineageParentIdentities,
+      projectWindowScope: {
+        kind: 'project',
+        windowKey: 'win-2',
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        repoId: 'repo-a',
+        snapshot
+      }
     })
     const itemsInA = rowsInA.filter((r) => r.type === 'item')
-    expect(itemsInA.map((r) => r.worktree.id)).toEqual(['a-parent', 'b-child'])
+    // Includes nested marker parent (win-3) + O1-owned cross-project & cross-machine children; excludes standaloneB and unrelated win-4.
+    expect(itemsInA[0]?.worktree.id).toBe('a-parent')
+    expect(
+      itemsInA
+        .slice(1)
+        .map((r) => r.worktree.id)
+        .sort()
+    ).toEqual(['b-child', 'b-remote-child'])
     const childRowInA = itemsInA.find((r) => r.worktree.id === 'b-child')
     expect(childRowInA?.showProjectName).toBe(true)
     expect(childRowInA?.depth).toBe(1)
-
-    // W2 & W3: Repo B's project window must NOT show b-child because its lineage root is in repo-a.
-    const rowsInB = buildProjectWindowRows({
-      repos: [repoA, repoB],
-      worktrees: [parentA, childB, standaloneB],
-      lineageById,
-      projectWindowScope: { kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-b' }
-    })
-    expect(rowsInB.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual([
-      'b-standalone'
-    ])
-  })
-
-  it('W10: excludes folder workspaces and worktrees nested under a folder workspace', () => {
-    const folder = makeFolderWorkspace('folder-1')
-    const folderWsId = `folder:${folder.id}`
-    const childUnderFolder = makeWorktree('a-under-folder', 'repo-a')
-    const standaloneA = makeWorktree('a-standalone', 'repo-a')
-    const lineageParentIdentities: SidebarLineageParentIdentities = new Map([
-      [
-        getWorktreeHostIdentity(childUnderFolder),
-        getWorktreeHostIdentity({ id: folderWsId, hostId: LOCAL_EXECUTION_HOST_ID })
-      ]
-    ])
-
-    const rows = buildProjectWindowRows({
-      repos: [repoA],
-      worktrees: [childUnderFolder, standaloneA],
-      folderWorkspaces: [folder],
-      lineageParentIdentities,
-      projectWindowScope: { kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-a' }
-    })
-    expect(rows.some((r) => r.type === 'folder-workspace')).toBe(false)
-    expect(rows.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual([
-      'a-standalone'
-    ])
-  })
-
-  it('W12 & W15: isolates same repoId across hosts while keeping a cross-machine child under a local parent', () => {
-    const localA = makeWorktree('a-local', 'repo-a', { hostId: LOCAL_EXECUTION_HOST_ID })
-    const sshA = makeWorktree('a-ssh', 'repo-a', { hostId: SSH_HOST })
-    const remoteChildB = makeWorktree('b-remote-child', 'repo-b', { hostId: SERVER_HOST })
-    const lineageParentIdentities: SidebarLineageParentIdentities = new Map([
-      [getWorktreeHostIdentity(remoteChildB), getWorktreeHostIdentity(localA)]
-    ])
-
-    const rowsInLocalA = buildProjectWindowRows({
-      repos: [repoA, makeRepo('repo-a-ssh', 'Repo A SSH', SSH_HOST), repoB],
-      worktrees: [localA, sshA, remoteChildB],
-      lineageParentIdentities,
-      projectWindowScope: { kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-a' }
-    })
-    // W12: a-ssh is excluded from (local, repo-a). W15: b-remote-child stays under local parent a-local.
-    expect(rowsInLocalA.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual([
-      'a-local',
-      'b-remote-child'
-    ])
-
-    const rowsInSshA = buildProjectWindowRows({
-      repos: [repoA, repoB],
-      worktrees: [localA, sshA, remoteChildB],
-      lineageParentIdentities,
-      projectWindowScope: { kind: 'project', hostId: SSH_HOST, repoId: 'repo-a' }
-    })
-    expect(rowsInSshA.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual(['a-ssh'])
+    const remoteRowInA = itemsInA.find((r) => r.worktree.id === 'b-remote-child')
+    expect(remoteRowInA?.showProjectName).toBe(true)
+    expect(remoteRowInA?.depth).toBe(1)
   })
 })

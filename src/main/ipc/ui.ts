@@ -6,7 +6,7 @@ import { resolveSenderWindow, sendToAllFullWindows } from '../window/app-window-
 import {
   consumePendingOpenMainView,
   openAppViewInMainWindow
-} from '../window/ownership/main-window-view-routing'
+} from '../startup/main-window/main-window-actions'
 import type { Store } from '../persistence/loading-store/store'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import { isFeatureInteractionId } from '../../shared/feature-education/interactions/feature-interactions'
@@ -33,14 +33,7 @@ export function registerUIHandlers(store: Store): void {
     const { registerUiJiraFilterHandlers } = await import('./ui-jira-filters-ipc')
     registerUiJiraFilterHandlers(store, ipc)
   })
-  ipcMain.handle('ui:get', (event) => {
-    const ui = store.getUI()
-    // Project windows stay in their workspace workbench rather than hydrating main-only pages (Tasks/Automations/Settings).
-    if (windowOfSender(event.sender)?.kind === 'project') {
-      return { ...ui, activeView: 'terminal' as const }
-    }
-    return ui
-  })
+  ipcMain.handle('ui:get', () => store.getUI())
 
   ipcMain.handle('ui:set', (event, args: Partial<PersistedUIState>) => {
     // A window a WSL move rewrote under is stale until main reloads it.

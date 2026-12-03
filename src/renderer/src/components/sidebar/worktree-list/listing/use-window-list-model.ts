@@ -1,12 +1,11 @@
 import { useMemo } from 'react'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import {
   filterCollapsedGroupsForProjectWindow,
+  filterReposForProjectWindow,
   filterRowsForProjectWindow,
-  resolveProjectWindowMemberIdentities
+  scopeWorktreesForProjectWindow
 } from '../../../../../../shared/sidebar-list/project-window-scope'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useSidebarHostVisibleScope } from './use-host-visible-scope'
@@ -57,48 +56,25 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     defaultHostId,
     agentSendTargetWorktreeId: args.agentSendTargetWorktreeId
   })
-  const projectMemberIdentities = useMemo(() => {
-    if (!projectWindowScope) {
-      return null
-    }
-    return resolveProjectWindowMemberIdentities({
-      scope: projectWindowScope,
-      worktrees: args.allWorktrees,
-      folderWorkspaces,
-      lineageById: args.worktreeLineageById,
-      repoOf: createHostScopedRepoOf(repos, repoMap),
-      defaultHostId
-    })
-  }, [
-    projectWindowScope,
-    args.allWorktrees,
-    folderWorkspaces,
-    args.worktreeLineageById,
-    repos,
-    repoMap,
-    defaultHostId
-  ])
+  const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   const visibleWorktrees = useMemo(
     () =>
-      projectMemberIdentities
-        ? rawVisibleWorktrees.filter((worktree) =>
-            projectMemberIdentities.has(getWorktreeHostIdentity(worktree))
-          )
-        : rawVisibleWorktrees,
-    [projectMemberIdentities, rawVisibleWorktrees]
+      scopeWorktreesForProjectWindow({
+        scope: projectWindowScope,
+        allWorktrees: rawVisibleWorktrees,
+        repoOf,
+        defaultHostId
+      }).scopedWorktrees,
+    [projectWindowScope, rawVisibleWorktrees, repoOf, defaultHostId]
+  )
+  const scopedRepos = useMemo(
+    () => (projectWindowScope ? filterReposForProjectWindow(repos, projectWindowScope) : repos),
+    [projectWindowScope, repos]
   )
   const visibleScope = useSidebarHostVisibleScope({
     filterState: effectiveFilterState,
     defaultHostId,
-    repos: projectWindowScope
-      ? projectWindowScope.kind === 'project'
-        ? repos.filter(
-            (repo) =>
-              repo.id === projectWindowScope.repoId &&
-              getRepoExecutionHostId(repo) === projectWindowScope.hostId
-          )
-        : []
-      : repos,
+    repos: scopedRepos,
     projectGroups: projectWindowScope ? EMPTY_PROJECT_GROUPS : args.projectGroups,
     folderWorkspaces: projectWindowScope ? EMPTY_FOLDER_WORKSPACES : folderWorkspaces,
     pairedDeviceIdsByEnvironment,

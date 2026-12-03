@@ -14,7 +14,7 @@ import { useAppStore } from '@/store'
 
 export type ProjectWindowClaimRef = NonNullable<ReturnType<typeof useCurrentWindowProjectClaim>>
 
-/** Find the repository registration owned by a project window claim, preferring exact host match. */
+/** Find the repository registration owned by a project window claim, matching the exact host only (W12). */
 export function findProjectWindowRepo(
   repos: readonly Repo[],
   claim: { readonly hostId: ExecutionHostId; readonly repoId: string } | null
@@ -22,10 +22,8 @@ export function findProjectWindowRepo(
   if (!claim) {
     return undefined
   }
-  return (
-    repos.find(
-      (repo) => repo.id === claim.repoId && getRepoExecutionHostId(repo) === claim.hostId
-    ) ?? repos.find((repo) => repo.id === claim.repoId)
+  return repos.find(
+    (repo) => repo.id === claim.repoId && getRepoExecutionHostId(repo) === claim.hostId
   )
 }
 

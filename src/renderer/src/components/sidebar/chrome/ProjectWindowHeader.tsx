@@ -24,33 +24,9 @@ import {
   findProjectWindowRepo,
   openProjectWindowCreateComposer
 } from '@/lib/workspace/creation/project-window-create-target'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
-
-function resolveRemoteHostLabel(
-  hostId: ExecutionHostId,
-  sshTargetLabels: ReadonlyMap<string, string>,
-  runtimeEnvironments: readonly { readonly id: string; readonly name?: string | null }[]
-): string | null {
-  if (hostId === LOCAL_EXECUTION_HOST_ID) {
-    return null
-  }
-  const parsed = parseExecutionHostId(hostId)
-  if (parsed?.kind === 'ssh') {
-    return sshTargetLabels.get(parsed.targetId)?.trim() || parsed.targetId
-  }
-  if (parsed?.kind === 'runtime') {
-    return (
-      runtimeEnvironments.find((entry) => entry.id === parsed.environmentId)?.name?.trim() ||
-      parsed.environmentId
-    )
-  }
-  return hostId
-}
 
 /** Top header inside a project window's sidebar naming the claimed project and its window actions. */
 export const ProjectWindowHeader = React.memo(
@@ -58,8 +34,11 @@ export const ProjectWindowHeader = React.memo(
     const t = useTranslate()
     const projectClaim = useCurrentWindowProjectClaim()
     const repos = useAppStore((s) => s.repos)
-    const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-    const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+    const remoteHostLabel = useAppStore((s) =>
+      projectClaim && projectClaim.hostId !== LOCAL_EXECUTION_HOST_ID
+        ? selectExecutionHostDisplayLabel(s, projectClaim.hostId)
+        : null
+    )
     const openModal = useAppStore((s) => s.openModal)
     const openSettingsPage = useAppStore((s) => s.openSettingsPage)
     const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
@@ -67,13 +46,6 @@ export const ProjectWindowHeader = React.memo(
     const projectRepo = useMemo(
       () => findProjectWindowRepo(repos, projectClaim),
       [repos, projectClaim]
-    )
-    const remoteHostLabel = useMemo(
-      () =>
-        projectClaim
-          ? resolveRemoteHostLabel(projectClaim.hostId, sshTargetLabels, runtimeEnvironments)
-          : null,
-      [projectClaim, sshTargetLabels, runtimeEnvironments]
     )
 
     if (!projectClaim) {

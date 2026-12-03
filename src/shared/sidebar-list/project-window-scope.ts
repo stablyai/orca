@@ -1,106 +1,76 @@
 import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId,
-  parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../execution-host/execution-host'
-import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
-import { folderWorkspaceToWorktree } from '../folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '../repository/repo-types'
 import {
-  projectOfWorkspaceRow,
-  resolveLineageRootsFromParents
-} from '../window-ownership/project-membership-roots'
-import { workspaceIdentityOf } from '../window-ownership/window-claims'
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf,
+  type WindowOwnershipSnapshot,
+  type WorkspaceIdentity
+} from '../window-ownership/window-claims'
 import type { WorkspaceRowFilters } from '../workspace-view/workspace-row-filters'
-import { getWorktreeHostIdentity } from '../worktree/host-qualified-identity'
-import type { WorktreeLineage } from '../worktree/lineage-types'
 import type { Worktree } from '../worktree/types'
 import type { HostSectionRow } from './hosts/host-section-rows'
-import {
-  getSidebarLineageParentsByIdentity,
-  type SidebarLineageParentIdentities
-} from './lineage/worktree-lineage-projection'
 import type { RepoOfWorktree, Row } from './row-types'
 import { ALL_GROUP_KEY, isProjectSectionGroupKey } from './sections/group-keys'
 
 export type ProjectWindowScope =
   | { readonly kind: 'pending' }
-  | { readonly kind: 'project'; readonly hostId: ExecutionHostId; readonly repoId: string }
+  | {
+      readonly kind: 'project'
+      readonly windowKey: string
+      readonly hostId: ExecutionHostId
+      readonly repoId: string
+      readonly snapshot: WindowOwnershipSnapshot
+    }
+
+const EMPTY_ANCESTOR_MAP: ReadonlyMap<string, Worktree> = new Map()
+
+/** Collect every secondary workspace window nested under `parentWindowKey` according to O1's snapshot. */
+export function childWorkspaceWindowKeysOf(
+  snapshot: WindowOwnershipSnapshot,
+  parentWindowKey: string
+): Set<string> {
+  const children = new Set<string>()
+  for (const entry of snapshot.claims) {
+    if (entry.parentWindowKey === parentWindowKey && entry.windowKey !== parentWindowKey) {
+      children.add(entry.windowKey)
+    }
+  }
+  return children
+}
 
 /**
- * Resolve every workspace belonging to a project window using O1's unfiltered lineage-root rule (§3b rule 1):
- * a workspace belongs iff its topmost ancestor in the unfiltered lineage graph is a worktree in (hostId, repoId).
+ * True when `identity` belongs in `scope` according to O1's snapshot alone:
+ * either O1 assigns it directly to this project window (`ownerByWorkspace[identity] === windowKey`)
+ * or to a child workspace window nested under this project window (`parentWindowKey === windowKey`).
  */
-export function resolveProjectWindowMemberIdentities(args: {
-  readonly scope: ProjectWindowScope
-  readonly worktrees: readonly Worktree[]
-  readonly folderWorkspaces: readonly FolderWorkspace[]
-  readonly lineageById: Readonly<Record<string, WorktreeLineage>>
-  readonly lineageParentIdentities?: SidebarLineageParentIdentities
-  readonly repoOf: RepoOfWorktree
-  readonly defaultHostId: ExecutionHostId
-}): ReadonlySet<string> {
-  if (args.scope.kind === 'pending') {
-    return new Set()
+export function isWorkspaceInProjectWindow(
+  identity: WorkspaceIdentity,
+  scope: ProjectWindowScope,
+  childWindowKeys?: ReadonlySet<string>
+): boolean {
+  if (scope.kind === 'pending') {
+    return false
   }
-  const { hostId: targetHostId, repoId: targetRepoId } = args.scope
-  const rowsByIdentity = new Map<string, Worktree>()
-  const originalIdentityByLookupKey = new Map<string, string>()
-
-  for (const worktree of args.worktrees) {
-    const resolvedHostId = getWorktreeExecutionHostId(
-      worktree,
-      args.repoOf(worktree),
-      args.defaultHostId
-    )
-    const normalizedRow =
-      worktree.hostId === resolvedHostId ? worktree : { ...worktree, hostId: resolvedHostId }
-    const normalizedKey = getWorktreeHostIdentity(normalizedRow)
-    rowsByIdentity.set(normalizedKey, normalizedRow)
-    originalIdentityByLookupKey.set(normalizedKey, getWorktreeHostIdentity(worktree))
+  const ownerWindowKey = scope.snapshot.ownerByWorkspace[identity] ?? MAIN_WINDOW_KEY
+  if (ownerWindowKey === scope.windowKey) {
+    return true
   }
+  const children = childWindowKeys ?? childWorkspaceWindowKeysOf(scope.snapshot, scope.windowKey)
+  return children.has(ownerWindowKey)
+}
 
-  for (const folder of args.folderWorkspaces) {
-    const folderRow = folderWorkspaceToWorktree(folder)
-    const folderKey = getWorktreeHostIdentity(folderRow)
-    if (!rowsByIdentity.has(folderKey)) {
-      rowsByIdentity.set(folderKey, folderRow)
-    }
-  }
-
-  if (rowsByIdentity.size === 0) {
-    return new Set()
-  }
-
-  const parentByIdentity = getSidebarLineageParentsByIdentity(
-    args.lineageById,
-    rowsByIdentity,
-    args.lineageParentIdentities
-  )
-  const rootsByIdentity = resolveLineageRootsFromParents(rowsByIdentity, parentByIdentity)
-
-  const members = new Set<string>()
-  for (const [lookupKey, normalizedRow] of rowsByIdentity) {
-    const originalKey = originalIdentityByLookupKey.get(lookupKey)
-    if (!originalKey) {
-      continue
-    }
-    const routableHost = parseRoutableExecutionHostId(normalizedRow.hostId)
-    const rootRow =
-      (routableHost
-        ? rootsByIdentity.get(workspaceIdentityOf(routableHost.id, normalizedRow.id))
-        : undefined) ?? normalizedRow
-    const rootProject = projectOfWorkspaceRow(rootRow)
-    if (
-      rootProject !== null &&
-      rootProject.hostId === targetHostId &&
-      rootProject.repoId === targetRepoId
-    ) {
-      members.add(originalKey)
-    }
-  }
-  return members
+/** Resolve a worktree row's canonical O1 workspace identity using its resolved execution host. */
+export function worktreeOwnershipIdentity(
+  worktree: Worktree,
+  repoOf: RepoOfWorktree,
+  defaultHostId: ExecutionHostId
+): WorkspaceIdentity {
+  const resolvedHostId = getWorktreeExecutionHostId(worktree, repoOf(worktree), defaultHostId)
+  return workspaceIdentityOf(resolvedHostId, worktree.id)
 }
 
 /** Fixed project scope replaces main's repo and host filters while keeping row-level filters (W23). */
@@ -187,57 +157,69 @@ export function filterReposForProjectWindow(
   )
 }
 
-/** Scope worktrees, ancestors, filters, and forced IDs for a project-window sidebar feed. */
+/** Scope worktrees, ancestors, filters, and forced IDs for a project-window sidebar from O1's ownership map alone. */
 export function scopeWorktreesForProjectWindow(args: {
   readonly scope: ProjectWindowScope | undefined
   readonly allWorktrees: readonly Worktree[]
-  readonly ancestorByIdentity: ReadonlyMap<string, Worktree>
-  readonly folderWorkspaces: readonly FolderWorkspace[]
-  readonly lineageById: Readonly<Record<string, WorktreeLineage>>
-  readonly lineageParentIdentities?: SidebarLineageParentIdentities
+  readonly ancestorByIdentity?: ReadonlyMap<string, Worktree>
   readonly repoOf: RepoOfWorktree
   readonly defaultHostId: ExecutionHostId
-  readonly filters: WorkspaceRowFilters
+  readonly filters?: WorkspaceRowFilters
   readonly forcedVisibleWorktreeIds?: readonly string[]
 }): {
-  readonly scopedWorktrees: readonly Worktree[]
+  readonly scopedWorktrees: Worktree[]
   readonly scopedAncestorByIdentity: ReadonlyMap<string, Worktree>
-  readonly effectiveFilters: WorkspaceRowFilters
+  readonly effectiveFilters?: WorkspaceRowFilters
   readonly forcedVisibleWorktreeIds?: readonly string[]
 } {
-  const { scope, allWorktrees, ancestorByIdentity, filters, forcedVisibleWorktreeIds } = args
+  const { scope, allWorktrees, ancestorByIdentity, repoOf, defaultHostId, filters } = args
   if (!scope) {
     return {
-      scopedWorktrees: allWorktrees,
-      scopedAncestorByIdentity: ancestorByIdentity,
+      scopedWorktrees: [...allWorktrees],
+      scopedAncestorByIdentity: ancestorByIdentity ?? EMPTY_ANCESTOR_MAP,
       effectiveFilters: filters,
-      forcedVisibleWorktreeIds
+      forcedVisibleWorktreeIds: args.forcedVisibleWorktreeIds
     }
   }
-  const memberIdentities = resolveProjectWindowMemberIdentities({
-    scope,
-    worktrees: allWorktrees,
-    folderWorkspaces: args.folderWorkspaces,
-    lineageById: args.lineageById,
-    lineageParentIdentities: args.lineageParentIdentities,
-    repoOf: args.repoOf,
-    defaultHostId: args.defaultHostId
-  })
+  if (scope.kind === 'pending') {
+    return {
+      scopedWorktrees: [],
+      scopedAncestorByIdentity: EMPTY_ANCESTOR_MAP,
+      effectiveFilters: filters ? withoutProjectAndHostFilters(filters) : undefined,
+      forcedVisibleWorktreeIds: args.forcedVisibleWorktreeIds ? [] : undefined
+    }
+  }
+  const childWindowKeys = childWorkspaceWindowKeysOf(scope.snapshot, scope.windowKey)
   const scopedWorktrees = allWorktrees.filter((worktree) =>
-    memberIdentities.has(getWorktreeHostIdentity(worktree))
+    isWorkspaceInProjectWindow(
+      worktreeOwnershipIdentity(worktree, repoOf, defaultHostId),
+      scope,
+      childWindowKeys
+    )
   )
   const scopedAncestorByIdentity = new Map<string, Worktree>()
-  for (const [identity, row] of ancestorByIdentity) {
-    if (memberIdentities.has(identity)) {
-      scopedAncestorByIdentity.set(identity, row)
+  if (ancestorByIdentity) {
+    for (const [key, row] of ancestorByIdentity) {
+      if (
+        isWorkspaceInProjectWindow(
+          worktreeOwnershipIdentity(row, repoOf, defaultHostId),
+          scope,
+          childWindowKeys
+        )
+      ) {
+        scopedAncestorByIdentity.set(key, row)
+      }
     }
   }
+  const scopedIds = args.forcedVisibleWorktreeIds
+    ? new Set(scopedWorktrees.map((worktree) => worktree.id))
+    : null
   return {
     scopedWorktrees,
     scopedAncestorByIdentity,
-    effectiveFilters: withoutProjectAndHostFilters(filters),
-    forcedVisibleWorktreeIds: forcedVisibleWorktreeIds?.filter((id) =>
-      scopedWorktrees.some((worktree) => worktree.id === id)
-    )
+    effectiveFilters: filters ? withoutProjectAndHostFilters(filters) : undefined,
+    forcedVisibleWorktreeIds: scopedIds
+      ? args.forcedVisibleWorktreeIds?.filter((id) => scopedIds.has(id))
+      : undefined
   }
 }

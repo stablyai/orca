@@ -41,6 +41,10 @@ export type WindowClaims = {
   readonly windowKey: string
   /** claims[0] is the primary claim; dropping it closes the window. */
   readonly claims: readonly WindowClaim[]
+  /** Stable monotonic display number assigned once on open (Main = 1, secondary >= 2). */
+  readonly windowNumber?: number
+  /** Project window owning this nested workspace window according to O1, if any. */
+  readonly parentWindowKey?: string
 }
 
 export type WindowWorkspaceRef = {

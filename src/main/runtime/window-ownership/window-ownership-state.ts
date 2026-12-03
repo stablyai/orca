@@ -41,6 +41,8 @@ export class WindowOwnershipState {
   claimByItem = new Map<ClaimItemIdentity, string>()
   applied = new Map<WorkspaceIdentity, string>()
   viewsByWindow = new Map<string, WindowOwnershipView>()
+  windowNumberByKey = new Map<string, number>()
+  parentWindowKeyByWindow = new Map<string, string>()
 
   readonly workspaceByPty = new Map<string, WorkspaceIdentity>()
   readonly ptysByWorkspace = new Map<WorkspaceIdentity, Set<string>>()
@@ -52,6 +54,7 @@ export class WindowOwnershipState {
   frozenForQuit = false
   quiesceTimeoutLogged = false
 
+  private nextWindowNumber = 2
   private hadClaims = false
   private onHasClaimsChanged: ((hasClaims: boolean) => void) | null = null
   private readonly stateChangeListeners = new Set<() => void>()
@@ -135,6 +138,17 @@ export class WindowOwnershipState {
     return list
   }
 
+  assignWindowNumber(windowKey: string): number {
+    const existing = this.windowNumberByKey.get(windowKey)
+    if (existing !== undefined) {
+      return existing
+    }
+    const assigned = this.nextWindowNumber
+    this.nextWindowNumber += 1
+    this.windowNumberByKey.set(windowKey, assigned)
+    return assigned
+  }
+
   replaceClaimsTable(windows: readonly WindowClaims[]): void {
     this.claimsByWindow.clear()
     this.claimByItem.clear()
@@ -144,20 +158,58 @@ export class WindowOwnershipState {
       }
       const cloned = entry.claims.map(cloneWindowClaim)
       this.claimsByWindow.set(entry.windowKey, cloned)
+      this.assignWindowNumber(entry.windowKey)
       for (const claim of cloned) {
         this.claimByItem.set(claimItemIdentity(claim), entry.windowKey)
+      }
+    }
+    for (const key of this.windowNumberByKey.keys()) {
+      if (!this.claimsByWindow.has(key)) {
+        this.windowNumberByKey.delete(key)
+        this.parentWindowKeyByWindow.delete(key)
       }
     }
     this.syncHasClaims()
     this.notifyStateChanged()
   }
 
+  /** Recompute each secondary window's nesting parent project window from O1's roots; returns true if changed. */
+  syncParentWindowKeys(roots: ProjectRootLookup): boolean {
+    const windows = this.currentWindowClaims()
+    let changed = false
+    const next = new Map<string, string>()
+    for (const entry of windows) {
+      const parent = entry.claims[0]
+        ? parentWindowKeyOfClaim(entry.claims[0], windows, roots, entry.windowKey)
+        : undefined
+      if (parent) {
+        next.set(entry.windowKey, parent)
+      }
+      if (this.parentWindowKeyByWindow.get(entry.windowKey) !== parent) {
+        changed = true
+      }
+    }
+    if (next.size !== this.parentWindowKeyByWindow.size) {
+      changed = true
+    }
+    if (changed) {
+      this.parentWindowKeyByWindow = next
+    }
+    return changed
+  }
+
   claimsSnapshot(): WindowOwnershipSnapshot {
     return {
-      claims: this.currentWindowClaims().map((entry) => ({
-        windowKey: entry.windowKey,
-        claims: entry.claims.map(cloneWindowClaim)
-      })),
+      claims: this.currentWindowClaims().map((entry) => {
+        const windowNumber = this.assignWindowNumber(entry.windowKey)
+        const parentWindowKey = this.parentWindowKeyByWindow.get(entry.windowKey)
+        return {
+          windowKey: entry.windowKey,
+          claims: entry.claims.map(cloneWindowClaim),
+          windowNumber,
+          ...(parentWindowKey !== undefined ? { parentWindowKey } : {})
+        }
+      }),
       ownerByWorkspace: ownerByWorkspaceRecord(this.applied)
     }
   }
@@ -265,40 +317,5 @@ export class WindowOwnershipState {
         this.computeRootsForClaims(ports, this.currentWindowClaims())
       )
     }
-  }
-
-  bindPty(ports: WindowOwnershipPorts, ptyId: string, ws: WorkspaceIdentity): void {
-    if (!ptyId) {
-      return
-    }
-    const previous = this.workspaceByPty.get(ptyId)
-    if (previous && previous !== ws) {
-      const prevSet = this.ptysByWorkspace.get(previous)
-      prevSet?.delete(ptyId)
-      if (prevSet && prevSet.size === 0) {
-        this.ptysByWorkspace.delete(previous)
-      }
-    }
-    this.workspaceByPty.set(ptyId, ws)
-    let set = this.ptysByWorkspace.get(ws)
-    if (!set) {
-      set = new Set()
-      this.ptysByWorkspace.set(ws, set)
-    }
-    set.add(ptyId)
-    ports.ptys.bindPtyToWindow(ptyId, this.applied.get(ws) ?? MAIN_WINDOW_KEY)
-  }
-
-  unbindPty(ports: WindowOwnershipPorts, ptyId: string): void {
-    const ws = this.workspaceByPty.get(ptyId)
-    if (ws !== undefined) {
-      this.workspaceByPty.delete(ptyId)
-      const set = this.ptysByWorkspace.get(ws)
-      set?.delete(ptyId)
-      if (set && set.size === 0) {
-        this.ptysByWorkspace.delete(ws)
-      }
-    }
-    ports.ptys.clearPtyHolder(ptyId)
   }
 }

@@ -1,13 +1,13 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
+import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
 import {
   getWindowOwnershipSnapshot,
-  windowNumberForWindowKey,
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
@@ -17,30 +17,18 @@ function describeTargetWindowLabel(windowKey: string): {
   readonly windowLabel: string
   readonly projectName: string | null
 } {
-  if (windowKey === MAIN_WINDOW_KEY) {
-    return {
-      windowLabel: translate('sidebar.windowMenu.mainWindow', 'Main Window'),
-      projectName: null
-    }
-  }
   const snapshot = getWindowOwnershipSnapshot()
+  const windowLabel = formatWindowLabel(windowKey, snapshot)
+  if (windowKey === MAIN_WINDOW_KEY) {
+    return { windowLabel, projectName: null }
+  }
   const entry = snapshot.claims.find((item) => item.windowKey === windowKey)
   const primary = entry?.claims[0]
   let projectName: string | null = null
   if (primary?.kind === 'project') {
-    const repos = useAppStore.getState().repos
-    const repo =
-      repos.find((r) => r.id === primary.repoId && getRepoExecutionHostId(r) === primary.hostId) ??
-      repos.find((r) => r.id === primary.repoId)
+    const repo = findProjectWindowRepo(useAppStore.getState().repos, primary)
     projectName = repo?.displayName ?? primary.repoId
   }
-  const windowNumber = windowNumberForWindowKey(windowKey, snapshot)
-  const windowLabel =
-    windowNumber !== null
-      ? translate('sidebar.projectWindow.markerWindow', 'Window {{number}}', {
-          number: windowNumber
-        })
-      : (projectName ?? translate('sidebar.projectWindow.markerOtherWindow', 'Other window'))
   return { windowLabel, projectName }
 }
 

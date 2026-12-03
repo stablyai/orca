@@ -15,7 +15,7 @@ import type { LineageToggleHandler } from '../../workspace-card/identity/worktre
 import type { LineageRowFrame } from '../listing/lineage-row-projection'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
 import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-dom'
-import { resolveProjectWindowNestedMarker } from './project-window-marker'
+import { resolveWorkspaceWindowMarker } from './workspace-window-marker'
 import type { WorktreeRowDragState } from '../drag/row-state'
 
 export type WorktreeItemRowContext = {
@@ -71,7 +71,7 @@ export function renderWorktreeItemRow(
     ctx.worktreeDragState.draggingWorktreeId &&
     (ctx.worktreeDragState.lineageDropTargetIdentity === worktreeIdentity ||
       ctx.nativeLineageDropTargetIdentity === worktreeIdentity)
-  const windowMarker = resolveProjectWindowNestedMarker({
+  const windowMarker = resolveWorkspaceWindowMarker({
     worktree: itemRow.worktree,
     repo: itemRow.repo,
     defaultHostId: ctx.defaultHostId,

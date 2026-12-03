@@ -124,7 +124,13 @@ export function currentWindowProjectScope(
   }
   const claim = currentWindowProjectClaim(snapshot)
   return claim
-    ? { kind: 'project', hostId: claim.hostId, repoId: claim.repoId }
+    ? {
+        kind: 'project',
+        windowKey: currentWindowKey(),
+        hostId: claim.hostId,
+        repoId: claim.repoId,
+        snapshot
+      }
     : { kind: 'pending' }
 }
 
@@ -133,17 +139,6 @@ export function useCurrentWindowProjectScope(): ProjectWindowScope | undefined {
   return useMemo(() => currentWindowProjectScope(snapshot), [snapshot])
 }
 
-/** Stable display number for a window key (Main = 1, secondary windows = 2, 3, ... in claims order). */
-export function windowNumberForWindowKey(
-  windowKey: string,
-  snapshot: WindowOwnershipSnapshot = currentSnapshot
-): number | null {
-  if (windowKey === MAIN_WINDOW_KEY) {
-    return 1
-  }
-  const index = snapshot.claims.findIndex((entry) => entry.windowKey === windowKey)
-  return index !== -1 ? index + 2 : null
-}
 /** True when main assigned a newly created workspace to a different window than this creator (§5.5, F8). */
 export function isCreatedWorkspaceOwnedElsewhere(ownerWindowKey?: string | null): boolean {
   return (

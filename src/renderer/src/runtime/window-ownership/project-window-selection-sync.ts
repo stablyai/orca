@@ -51,9 +51,7 @@ function pickOwnedProjectWorkspace(
 }
 
 /**
- * Keep a project window in its workspace workbench and pointed at a workspace it owns:
- * - forces activeView to 'terminal' even if main syncs a main-only view;
- * - switches to an owned project workspace on boot or when the active workspace moves out / is deleted.
+ * Keep a project window pointed at a workspace it owns on boot or when the active workspace moves out / is deleted.
  */
 export function installProjectWindowSelectionSync(unsubs: (() => void)[]): void {
   if (!isProjectWindow()) {
@@ -65,14 +63,11 @@ export function installProjectWindowSelectionSync(unsubs: (() => void)[]): void 
       return
     }
     const state = useAppStore.getState()
+    if (!state.workspaceSessionReady) {
+      return
+    }
     syncing = true
     try {
-      if (state.activeView !== 'terminal') {
-        state.setActiveView('terminal')
-      }
-      if (!state.workspaceSessionReady) {
-        return
-      }
       const activeId = state.activeWorktreeId
       const activeOwned =
         activeId !== null &&
@@ -97,11 +92,10 @@ export function installProjectWindowSelectionSync(unsubs: (() => void)[]): void 
   const unsubSnapshot = subscribeWindowOwnershipSnapshot(reconcile)
   const unsubStore = useAppStore.subscribe((next, prev) => {
     if (
-      next.activeView !== 'terminal' ||
-      (next.workspaceSessionReady &&
-        (!prev.workspaceSessionReady ||
-          next.activeWorktreeId !== prev.activeWorktreeId ||
-          selectWorktreesByRepo(next) !== selectWorktreesByRepo(prev)))
+      next.workspaceSessionReady &&
+      (!prev.workspaceSessionReady ||
+        next.activeWorktreeId !== prev.activeWorktreeId ||
+        selectWorktreesByRepo(next) !== selectWorktreesByRepo(prev))
     ) {
       reconcile()
     }

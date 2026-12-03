@@ -9,6 +9,7 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type { Worktree } from '../../../shared/worktree/types'
+import { savedWorkspaceMembershipState } from '../../persistence/profile-save-domains'
 import { onOwnershipItemGone } from '../../persistence/window-ownership-item-gone'
 import { OrcaRuntimeWithClosedTabReopen } from '../session-tabs/reopen/closed-tab-reopen-runtime'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
@@ -110,8 +111,10 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           },
           { consumesTerminalSideEffects: false }
         )
-        const unsubStore = this.store?.onStateWritten?.(() => {
-          this.windowOwnership.scheduleMembershipReconcile()
+        const unsubStore = this.store?.onStateWritten?.((domains, options) => {
+          if (savedWorkspaceMembershipState(domains, options)) {
+            this.windowOwnership.scheduleMembershipReconcile()
+          }
         })
         if (!this.resolvedWorktrees.peek()) {
           refreshFallbackRows()

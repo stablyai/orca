@@ -64,16 +64,25 @@ export function createRuntimeWindowOwnershipCatalog(
       return true
     }
 
-    // Overlay recently created/re-created worktrees first so placement sees fresh rows and new instanceIds before the async git scan finishes.
-    for (const [identity, wt] of deps.getPendingCreatedWorktrees?.() ?? []) {
-      pushUnique(identity, wt)
-    }
-
     const localWorktrees =
       deps.getWorkspaceRows()?.resolvedWorktrees() ?? deps.getCachedResolvedWorktrees() ?? []
+    const pendingCreated = deps.getPendingCreatedWorktrees?.()
     for (const wt of localWorktrees) {
       const hostId = rowHostOf(wt.hostId)
-      pushUnique(workspaceIdentityOf(hostId, wt.id), wt.hostId === hostId ? wt : { ...wt, hostId })
+      const identity = workspaceIdentityOf(hostId, wt.id)
+      const pending = pendingCreated?.get(identity)
+      // Scan rows stay authoritative once they carry the fresh instanceId; only supersede when a stale scan predates a re-create (Decision 5).
+      const row =
+        pending && pending.instanceId !== undefined && wt.instanceId !== pending.instanceId
+          ? pending
+          : wt.hostId === hostId
+            ? wt
+            : { ...wt, hostId }
+      pushUnique(identity, row)
+    }
+
+    for (const [identity, wt] of pendingCreated ?? []) {
+      pushUnique(identity, wt)
     }
 
     for (const folder of store?.getFolderWorkspaces?.() ?? []) {
@@ -119,6 +128,12 @@ export function createRuntimeWindowOwnershipCatalog(
 
     return { store, rows, installationIdByStoreKey, pairedMetaByIdentity }
   }
+
+  const titleContext = () => ({
+    store: deps.getStore(),
+    pairedServerRows: deps.getPairedServerRows(),
+    collectRows: () => collectUnfilteredRows().rows
+  })
 
   return {
     getMembershipInput() {
@@ -212,23 +227,22 @@ export function createRuntimeWindowOwnershipCatalog(
     },
 
     hasProject(hostId, repoId) {
-      const store = deps.getStore()
       if (
-        store
+        deps
+          .getStore()
           ?.getRepos()
           .some((repo) => repo.id === repoId && getRepoExecutionHostId(repo) === hostId)
       ) {
         return true
       }
-      const pairedSnapshot = deps.getPairedServerRows()?.peekSnapshot()
-      if (pairedSnapshot) {
-        for (const server of pairedSnapshot.servers) {
-          if (server.hostId === hostId && server.rows.some((row) => row.repoId === repoId)) {
-            return true
-          }
-        }
-      }
-      return false
+      return (
+        deps
+          .getPairedServerRows()
+          ?.peekSnapshot()
+          ?.servers.some(
+            (server) => server.hostId === hostId && server.rows.some((row) => row.repoId === repoId)
+          ) ?? false
+      )
     },
 
     findWorkspaceRow(hostId, workspaceKey) {
@@ -239,24 +253,19 @@ export function createRuntimeWindowOwnershipCatalog(
       const parsedScope = parseWorkspaceKey(workspaceKey)
       if (parsedScope?.type === 'folder') {
         const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
-        if (
-          folder &&
-          (normalizeExecutionHostId(folder.executionHostId) ?? LOCAL_EXECUTION_HOST_ID) === hostId
-        ) {
+        if (folder && rowHostOf(folder.executionHostId) === hostId) {
           return { exists: true, isArchived: folder.isArchived === true, isFolder: true }
         }
       }
       for (const row of collectUnfilteredRows().rows) {
-        const rowHost = normalizeExecutionHostId(row.hostId) ?? LOCAL_EXECUTION_HOST_ID
-        if (rowHost === hostId && row.id === workspaceKey) {
+        if (rowHostOf(row.hostId) === hostId && row.id === workspaceKey) {
           return { exists: true, isArchived: row.isArchived === true, instanceId: row.instanceId }
         }
       }
       const meta = store?.getWorktreeMetaForHost?.(workspaceKey, hostId)
-      if (meta) {
-        return { exists: true, isArchived: meta.isArchived === true, instanceId: meta.instanceId }
-      }
-      return { exists: false, isArchived: false }
+      return meta
+        ? { exists: true, isArchived: meta.isArchived === true, instanceId: meta.instanceId }
+        : { exists: false, isArchived: false }
     },
 
     getMainActiveWorkspace() {
@@ -265,12 +274,9 @@ export function createRuntimeWindowOwnershipCatalog(
         session?.activeWorkspaceKey ?? null,
         session?.activeWorktreeId ?? null
       )
-      if (!workspaceKey) {
-        return null
-      }
-      const hostId =
-        normalizeExecutionHostId(session?.activeWorkspaceExecutionHostId) ?? LOCAL_EXECUTION_HOST_ID
-      return { hostId, workspaceKey }
+      return workspaceKey
+        ? { hostId: rowHostOf(session?.activeWorkspaceExecutionHostId), workspaceKey }
+        : null
     },
 
     getMainActiveRepoId() {
@@ -284,30 +290,28 @@ export function createRuntimeWindowOwnershipCatalog(
     describeClaimTitle(claim, options) {
       return describeWindowClaimTitle({
         claim,
-        store: deps.getStore(),
-        pairedServerRows: deps.getPairedServerRows(),
-        collectRows: () => collectUnfilteredRows().rows,
+        ...titleContext(),
         options
       })
     },
-
     describeClaimTitles(claims, options) {
       return describeWindowClaimTitles({
         claims,
-        store: deps.getStore(),
-        pairedServerRows: deps.getPairedServerRows(),
-        collectRows: () => collectUnfilteredRows().rows,
+        ...titleContext(),
         options
       })
     },
     async waitForInitialRows() {
       const producer = deps.getWorkspaceRows()
       if (producer) {
-        // ready() is a no-op when already fresh and triggers one scan when unprimed or stale.
-        await producer.ready()
+        if (producer.resolvedWorktrees() === null) {
+          await producer.ready()
+        }
         return
       }
-      await deps.refreshResolvedWorktrees?.()
+      if (deps.getCachedResolvedWorktrees() === undefined) {
+        await deps.refreshResolvedWorktrees?.()
+      }
     }
   }
 }

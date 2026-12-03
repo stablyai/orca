@@ -1,4 +1,4 @@
-import { isProjectWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { findPrevLiveNonTaskStackHistoryIndex } from './workspace-navigation-history'
@@ -35,7 +35,7 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     githubTaskDrawerWorkItem: null,
     newWorkspaceDraft: null,
     openTaskPage: (data = {}, options = {}) => {
-      if (isProjectWindow()) {
+      if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'tasks' })
         return
       }

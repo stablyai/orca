@@ -74,10 +74,8 @@ export function registerMainProcessIpcHandlers(): void {
       }
     })
   })
-  // Renderer pulls after listener mount so early Settings requests survive.
-  ipcMain.handle('ui:consumePendingOpenSettings', (event) =>
-    state.pendingOpenSettings.matches(event.sender.id, { consume: true })
-  )
+  // Legacy Settings pull now rides the unified pendingOpenMainView queue.
+  ipcMain.handle('ui:consumePendingOpenSettings', () => false)
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
   ipcMain.handle('ui:consumePendingBotLink', async () => {
     // Bots off: the link only brings Orca forward.

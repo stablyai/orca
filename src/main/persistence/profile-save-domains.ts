@@ -70,6 +70,20 @@ export function savedWorkspaceCatalog(dirtyDomains: readonly string[] | undefine
   )
 }
 
+/** True when a store write touches workspace catalog or worktree metadata (excluding external conversation links). */
+export function savedWorkspaceMembershipState(
+  dirtyDomains: readonly string[] | undefined,
+  options?: { readonly onlyExternalConversationLinks?: boolean }
+): boolean {
+  if (options?.onlyExternalConversationLinks) {
+    return false
+  }
+  return (
+    savedWorkspaceCatalog(dirtyDomains) ||
+    WORKTREE_METADATA_DOMAINS.some((domain) => dirtyDomains?.includes(domain))
+  )
+}
+
 /** Repo writes also re-derive the project catalog compatibility rows. */
 export const REPO_CATALOG_DOMAINS: readonly string[] = ['repos', 'projects', 'projectHostSetups']
 

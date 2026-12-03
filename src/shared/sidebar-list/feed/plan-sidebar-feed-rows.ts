@@ -142,19 +142,20 @@ export function planSidebarFeedRows(
   const hiddenProjects = indexHiddenProjects(repos, defaultHostId)
 
   const projectWindowScope = extras.projectWindowScope
-  const { scopedWorktrees, scopedAncestorByIdentity, effectiveFilters, forcedVisibleWorktreeIds } =
-    scopeWorktreesForProjectWindow({
-      scope: projectWindowScope,
-      allWorktrees,
-      ancestorByIdentity,
-      folderWorkspaces,
-      lineageById,
-      lineageParentIdentities: index.lineageParentIdentities,
-      repoOf: index.repoOf,
-      defaultHostId,
-      filters: view.filters,
-      forcedVisibleWorktreeIds: extras.forcedVisibleWorktreeIds
-    })
+  const {
+    scopedWorktrees,
+    scopedAncestorByIdentity,
+    effectiveFilters = view.filters,
+    forcedVisibleWorktreeIds
+  } = scopeWorktreesForProjectWindow({
+    scope: projectWindowScope,
+    allWorktrees,
+    ancestorByIdentity,
+    repoOf: index.repoOf,
+    defaultHostId,
+    filters: view.filters,
+    forcedVisibleWorktreeIds: extras.forcedVisibleWorktreeIds
+  })
 
   const visibleWorktrees = selectVisibleSidebarWorktrees({
     rows: withoutBotListedWorktrees(scopedWorktrees, extras.botListedWorktreeIdentities),

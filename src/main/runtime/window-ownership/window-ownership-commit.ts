@@ -179,9 +179,11 @@ export function commitOwnershipTransferSync(params: {
   // Re-compute next claims and diff synchronously against the live table (F1).
   const mutation = params.mutate(state.currentWindowClaims())
   const plan = state.planMutation(ports, mutation.windows)
-  // Per-batch live check (F1/F2): skip changes targeting not-yet-open windows instead of failing unrelated batches.
+  // Per-batch live check (F1/F2): skip changes targeting not-yet-open or closing windows instead of failing unrelated batches.
   const applicableChanges = plan.diff.changes.filter(
-    (change) => change.toWindowKey === MAIN_WINDOW_KEY || ports.windows.isLive(change.toWindowKey)
+    (change) =>
+      change.toWindowKey === MAIN_WINDOW_KEY ||
+      (ports.windows.isLive(change.toWindowKey) && !state.closingWindows.has(change.toWindowKey))
   )
   // If re-planning exposed a newly-affected live source, quiesce it before committing (R4).
   if (params.allowReQuiesce && params.quiescedWorkspacesBySource) {
@@ -221,9 +223,12 @@ export function commitOwnershipTransferSync(params: {
   const prevClaimByItem = new Map(state.claimByItem)
   const prevApplied = new Map(state.applied)
   const prevViews = new Map(state.viewsByWindow)
+  const prevWindowNumbers = new Map(state.windowNumberByKey)
+  const prevParentWindows = new Map(state.parentWindowKeyByWindow)
 
-  // 1. Update claims, index, applied owners, and views.
+  // 1. Update claims, index, applied owners, parent nesting, and views.
   state.replaceClaimsTable(mutation.windows)
+  state.syncParentWindowKeys(plan.roots)
   for (const change of applicableChanges) {
     if (change.toWindowKey === MAIN_WINDOW_KEY) {
       state.applied.delete(change.workspace)
@@ -259,6 +264,8 @@ export function commitOwnershipTransferSync(params: {
         state.claimByItem = prevClaimByItem
         state.applied = prevApplied
         state.viewsByWindow = prevViews
+        state.windowNumberByKey = prevWindowNumbers
+        state.parentWindowKeyByWindow = prevParentWindows
         state.syncHasClaims()
         deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
         const failureTarget = params.requiredLiveTargetWindowKey ?? change.toWindowKey
