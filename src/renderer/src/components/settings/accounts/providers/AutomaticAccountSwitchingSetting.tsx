@@ -84,7 +84,7 @@ export function AutomaticAccountSwitchingSetting({
             <DialogDescription>
               {t(
                 'accounts.automaticSwitch.risk',
-                'When Claude or Codex runs out of included usage, Orca can switch to the next eligible account for that provider on this host. Anthropic or OpenAI may restrict or suspend your accounts if they treat automatic switching as bypassing usage limits.'
+                'When a supported agent runs out of included usage, Orca can switch to the next eligible saved account for that agent on this host. Providers may restrict or suspend your accounts if they treat automatic switching as bypassing usage limits. Automatic switching depends on verified usage for both accounts.'
               )}
             </DialogDescription>
           </DialogHeader>
