@@ -34,7 +34,7 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
-import { AgentHookConsentRows, HostAgentHookConsentRows } from './behavior/AgentHookConsentRows'
+import { AgentHookConsentRows } from './behavior/AgentHookConsentRows'
 
 type AgentSettingProps = {
   settings: GlobalSettings
@@ -81,9 +81,6 @@ export function AgentsPane({
           <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />
         ) : null}
       </SettingsGroup>
-      {hostScope.target.kind === 'environment' && hostScope.available ? (
-        <HostAgentHookConsentRows environmentId={hostScope.target.environmentId} />
-      ) : null}
       <SettingsGroup title={translateLocalExecutionHostLabel()}>
         <AgentRuntimeSetting
           settings={settings}
