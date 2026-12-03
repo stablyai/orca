@@ -1,5 +1,5 @@
 import { readFile, realpath, rm } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
@@ -55,9 +55,16 @@ function cancellableTransport(
     : conn
 }
 
-function canonicalPath(path: string): Promise<string> {
-  // A symlinked data root must not make a slot look like it lives elsewhere.
-  return realpath(path).catch(() => resolve(path))
+/** Resolves links through the nearest ancestor that still exists: a deleted file under a symlinked data root must not look like it lives elsewhere. */
+async function canonicalPath(path: string): Promise<string> {
+  const absolute = resolve(path)
+  let existing = absolute
+  let real = await realpath(existing).catch(() => null)
+  while (real === null && dirname(existing) !== existing) {
+    existing = dirname(existing)
+    real = await realpath(existing).catch(() => null)
+  }
+  return real === null ? absolute : join(real, relative(existing, absolute))
 }
 
 type SlotOwner = { version: string } | 'unknown' | 'outside'

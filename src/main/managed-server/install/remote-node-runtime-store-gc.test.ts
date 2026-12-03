@@ -239,6 +239,26 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
     expect(existsSync(join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME))).toBe(false)
   })
 
+  it('cannot be cancelled into a lock nobody owns', async () => {
+    runtime('a')
+    const lockPath = join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME)
+    let killedCreate = false
+    // A cancel on the work transport kills the create after its mkdir and before its owner write.
+    mockExec.mockImplementation(async (via, command) => {
+      if (via === cancellable && command.includes('mkdir') && command.includes(lockPath)) {
+        killedCreate = true
+        mkdirSync(lockPath)
+        throw cancelledError()
+      }
+      return execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
+    })
+
+    await gcRemoteNodeRuntimeStore(cancellable, host, home, { currentPins: [] })
+
+    expect(killedCreate).toBe(false)
+    expect(existsSync(lockPath)).toBe(false)
+  })
+
   it('sweeps only upload stages nothing has written to within the stale rule', async () => {
     runtime('a')
     const old = Date.now() / 1000 - 21 * 60

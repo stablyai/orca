@@ -94,13 +94,13 @@ async function tryAcquireRuntimeStoreLock(
 ): Promise<boolean> {
   const lock = lockDir(host, storeDir)
   try {
+    // Uncancellable where it can be: killed between its mkdir and owner write, the create would
+    // leave a lock no owner check can release.
     const created = await execHostCommand(
-      conn,
+      conn.cleanupTransport ?? conn,
       host,
       tryCreateInstallLockCommand(host, lock, owner),
-      {
-        signal
-      }
+      conn.cleanupTransport ? {} : { signal }
     )
     if (created.trim().endsWith('OK')) {
       return true

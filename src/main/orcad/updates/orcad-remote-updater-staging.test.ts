@@ -94,8 +94,15 @@ async function makeProfile() {
       )
     },
     /** A real process serving a real socket, published the way a daemon publishes itself. */
-    async daemon(protocol: number, entryPath: string | null, pid?: number): Promise<ChildProcess> {
-      const socketPath = getDaemonSocketPath(runtimeDir, protocol)
+    async daemon(
+      protocol: number,
+      entryPath: string | null,
+      pid?: number,
+      /** The spelling of the data root the daemon's server was started with. */
+      startedUnder = userDataPath
+    ): Promise<ChildProcess> {
+      const spelled = daemonRuntimeDirFor(startedUnder)
+      const socketPath = getDaemonSocketPath(spelled, protocol)
       await mkdir(dirname(socketPath), { recursive: true })
       const child = spawn(
         process.execPath,
@@ -104,7 +111,7 @@ async function makeProfile() {
           '--socket',
           socketPath,
           '--token',
-          getDaemonTokenPath(runtimeDir, protocol)
+          getDaemonTokenPath(spelled, protocol)
         ],
         { stdio: ['ignore', 'pipe', 'inherit'] }
       )
@@ -199,6 +206,42 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
 
     expect(existsSync(profile.slotDir(A))).toBe(true)
     expect(existsSync(profile.slotDir(E))).toBe(false)
+  })
+
+  it('still pins a daemon whose entry file is gone when it was recorded through a symlinked data root', async () => {
+    const profile = await profileAfterTwoUpdates()
+    const alias = join(await realpath(await mkdtemp(join(tmpdir(), 'orcad-alias-'))), 'data')
+    cleanups.push(() => rm(dirname(alias), { recursive: true, force: true }))
+    await symlink(profile.userDataPath, alias)
+    await profile.daemon(9001, join(alias, '.orca-remote', `orcad-${A}`, 'daemon-entry.js'))
+    await rm(join(profile.slotDir(A), 'daemon-entry.js'))
+
+    await profile.gc()
+
+    expect(existsSync(profile.slotDir(A))).toBe(true)
+    expect(existsSync(profile.slotDir(E))).toBe(false)
+  })
+
+  it('removes nothing while a daemon started under another spelling of a long data root is alive', async () => {
+    const profile = await profileAfterTwoUpdates()
+    // Long enough that the daemon's socket is relocated to a directory named after this spelling.
+    const alias = join(
+      await realpath(await mkdtemp(join(tmpdir(), 'orcad-alias-'))),
+      'a-data-root-spelled-long-enough-to-relocate-its-terminal-daemon-socket-somewhere-shorter'
+    )
+    cleanups.push(() => rm(dirname(alias), { recursive: true, force: true }))
+    await symlink(profile.userDataPath, alias)
+    const entry = join(profile.slotDir(A), 'daemon-entry.js')
+    const daemon = await profile.daemon(9001, entry, undefined, alias)
+    expect(getDaemonSocketPath(daemonRuntimeDirFor(alias), 9001)).not.toContain(alias)
+
+    const result = await profile.gc()
+
+    expect(result.state).toBe('blocked')
+    expect(daemon.exitCode).toBeNull()
+    for (const kept of [A, B, C, D, E]) {
+      expect(existsSync(profile.slotDir(kept)), kept).toBe(true)
+    }
   })
 
   it('pins every live generation and ignores a record whose pid now belongs to another process', async () => {
@@ -407,12 +450,14 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
       () => 'finished',
       (error: Error) => error.name
     )
-    const pid = await vi.waitFor(async () => {
-      const value = Number((await readFile(pidFile, 'utf8')).trim())
-      expect(value).toBeGreaterThan(0)
-      return value
-    })
-    controller.abort()
+    const pid = await vi
+      .waitFor(async () => {
+        const value = Number((await readFile(pidFile, 'utf8')).trim())
+        expect(value).toBeGreaterThan(0)
+        return value
+      })
+      // A failed wait must not leave the hung listing behind.
+      .finally(() => controller.abort())
 
     await expect(outcome).resolves.toBe('AbortError')
     expect(() => process.kill(pid, 0)).toThrow()

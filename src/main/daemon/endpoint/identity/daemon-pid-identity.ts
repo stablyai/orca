@@ -111,6 +111,27 @@ async function getDaemonCommandLine(pid: number): Promise<string | null> {
   }
 }
 
+/**
+ * True when a live pid runs a daemon for this generation's socket and token names under any
+ * spelling of the runtime dir, or cannot be read: an identity mismatch may only be a path alias.
+ */
+export async function pidMayServeDaemonGeneration(
+  pid: number,
+  protocolVersion: number
+): Promise<boolean> {
+  try {
+    process.kill(pid, 0)
+  } catch (error) {
+    return !isNoSuchProcessError(error)
+  }
+  const commandLine = await getDaemonCommandLine(pid)
+  return (
+    commandLine === null ||
+    ((commandLine.includes('daemon-entry') || commandLine.includes('orca-terminal-host')) &&
+      commandLine.includes(`daemon-v${protocolVersion}.`))
+  )
+}
+
 export type DaemonLaunchIdentity = 'match' | 'mismatch' | 'unknown'
 
 export async function getDaemonLaunchIdentity(

@@ -9,7 +9,10 @@ import {
   parseDaemonPidFile,
   type ParsedDaemonPid
 } from '../endpoint/identity/daemon-pid-file-parse'
-import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
+import {
+  inspectDaemonProcessIdentity,
+  pidMayServeDaemonGeneration
+} from '../endpoint/identity/daemon-pid-identity'
 import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { shortDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
@@ -57,7 +60,7 @@ async function probeDaemonEndpoint(
 
 type DaemonGenerationInspection = {
   status: ProcessLivenessVerdict['status']
-  /** The record whose process identity matched; set only when live. */
+  /** The record that named a pid, whatever the verdict on that pid. */
   record: ParsedDaemonPid | null
 }
 
@@ -90,7 +93,7 @@ async function inspectDaemonGeneration(
   if (identity === 'match') {
     return { status: 'live', record: parsed }
   }
-  return identity === 'mismatch' ? { status: 'exited', record: null } : byEndpoint()
+  return identity === 'mismatch' ? { status: 'exited', record: parsed } : byEndpoint()
 }
 
 /** Inspect one daemon generation's PID and endpoint without mutating its files. */
@@ -137,7 +140,12 @@ export async function listLiveDaemonGenerations(
     const { status, record } = await inspectDaemonGeneration(runtimeDir, protocolVersion)
     if (status === 'live' && record) {
       live.push({ protocolVersion, entryPath: record.entryPath })
-    } else if (status !== 'exited' || !endpointIsProvenDead(endpoint)) {
+    } else if (
+      status !== 'exited' ||
+      !endpointIsProvenDead(endpoint) ||
+      // Probed under another spelling of this dir, a live daemon fails the path-exact identity check.
+      (record && (await pidMayServeDaemonGeneration(record.pid, protocolVersion)))
+    ) {
       // An answering endpoint without a matching record is a daemon running from an unknown bundle.
       return null
     }
