@@ -43,6 +43,8 @@ export class AcpPendingSteers {
       cancel: () => void
       canPromptSteer?: () => boolean
       launchPromptSteer?: (send: AcpTurnSend) => void
+      /** Remaining ms to defer a promptRequired cancel while the active turn still has live work. */
+      liveWorkWaitMs?: () => number
       onSettled: () => void
     }
   ) {}
@@ -209,15 +211,22 @@ export class AcpPendingSteers {
     this.turns.onSettled()
   }
 
-  private armPromptRequiredCancel(entry: Steer): void {
+  private armPromptRequiredCancel(entry: Steer, delay = ACP_PROMPT_REQUIRED_GRACE_MS): void {
     this.clearPromptRequiredTimer()
     this.promptRequiredTimer = setTimeout(() => {
       this.promptRequiredTimer = null
-      if (!this.ended && this.queue[0] === entry) {
-        entry.mode = 'cancel'
-        this.advance()
+      if (this.ended || this.queue[0] !== entry) {
+        return
       }
-    }, ACP_PROMPT_REQUIRED_GRACE_MS)
+      // Defer cancel while an open tool call or recent session/update proves the turn is still live.
+      const waitMs = this.turns.liveWorkWaitMs?.() ?? 0
+      if (waitMs > 0) {
+        this.armPromptRequiredCancel(entry, waitMs)
+        return
+      }
+      entry.mode = 'cancel'
+      this.advance()
+    }, delay)
   }
 
   private clearPromptRequiredTimer(): void {
