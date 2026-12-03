@@ -28,6 +28,10 @@ const STATUS_LINE_CARDS = {
     block.botImportDone ? ({ kind: 'importDone', value: block.botImportDone } as const) : null,
   botRequest: (block: NativeChatBotCardFields) =>
     block.botRequest ? ({ kind: 'botRequest', value: block.botRequest } as const) : null,
+  sentSessionRequest: (block: NativeChatBotCardFields) =>
+    block.sentSessionRequest
+      ? ({ kind: 'sentSessionRequest', value: block.sentSessionRequest } as const)
+      : null,
   googleSetup: (block: NativeChatBotCardFields) =>
     block.googleSetup ? ({ kind: 'googleSetup', value: block.googleSetup } as const) : null,
   composioSetup: (block: NativeChatBotCardFields) =>
