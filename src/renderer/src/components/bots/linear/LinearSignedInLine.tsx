@@ -1,7 +1,8 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { graphemes } from '../../../../../shared/text/middle-ellipsis'
 import { linearWorkspaceLabel } from './bot-linear-copy'
 
 // The gap between the name and " · Not you?" (gap-1).
@@ -28,15 +29,17 @@ function longestFitting(
   return best
 }
 
-const cut = (text: string, count: number): string =>
-  `${Array.from(text).slice(0, count).join('').trimEnd()}…`
+// Cut between graphemes, so an accent, emoji or conjunct is never split.
+const cut = (letters: readonly string[], count: number): string =>
+  `${letters.slice(0, count).join('').trimEnd()}…`
 
 /** The longest "<name> in <workspace>" that fits: the URL goes first, then the name shortens, and
  *  only once one letter of the name is left does the workspace shorten. */
 function fitWho(
   compose: (name: string, workspace: string) => string,
   parts: { name: string; workspace: string; workspaceWithUrl: string },
-  fits: (text: string) => boolean
+  fits: (text: string) => boolean,
+  locale: string | undefined
 ): string {
   for (const text of [
     compose(parts.name, parts.workspaceWithUrl),
@@ -46,20 +49,18 @@ function fitWho(
       return text
     }
   }
+  const name = graphemes(parts.name, locale)
+  const place = graphemes(parts.workspace, locale)
   const person = longestFitting(
-    Array.from(parts.name).length - 1,
-    (count) => compose(cut(parts.name, count), parts.workspace),
+    name.length - 1,
+    (count) => compose(cut(name, count), parts.workspace),
     fits
   )
   if (fits(person)) {
     return person
   }
-  const initial = cut(parts.name, 1)
-  return longestFitting(
-    Array.from(parts.workspace).length - 1,
-    (count) => compose(initial, cut(parts.workspace, count)),
-    fits
-  )
+  const initial = cut(name, 1)
+  return longestFitting(place.length - 1, (count) => compose(initial, cut(place, count)), fits)
 }
 
 /** "<name> in <workspace> · Not you?" on one line. The workspace says where the bot turns on, so the
@@ -78,6 +79,7 @@ export function LinearSignedInLine({
   onNotYou: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const workspaceWithUrl = linearWorkspaceLabel(workspace, urlKey)
   const full = t('bots.linear.connect.who', '{{name}} in {{workspace}}', {
     name,
@@ -107,10 +109,15 @@ export function LinearSignedInLine({
           workspace: place
         })
       setShown(
-        fitWho(compose, { name, workspace, workspaceWithUrl }, (text) => {
-          measure.textContent = text
-          return measure.getBoundingClientRect().width <= room
-        })
+        fitWho(
+          compose,
+          { name, workspace, workspaceWithUrl },
+          (text) => {
+            measure.textContent = text
+            return measure.getBoundingClientRect().width <= room
+          },
+          locale
+        )
       )
     }
     fit()
@@ -122,7 +129,7 @@ export function LinearSignedInLine({
       live = false
       observer.disconnect()
     }
-  }, [t, name, workspace, workspaceWithUrl])
+  }, [t, locale, name, workspace, workspaceWithUrl])
   return (
     <span ref={lineRef} className="flex min-w-0 items-center gap-1 whitespace-nowrap">
       <Tooltip>

@@ -5,7 +5,8 @@ const ELLIPSIS = '…'
 // One per UI locale: a handful at most.
 const segmenters = new Map<string, Intl.Segmenter>()
 
-function graphemes(text: string, locale: string | undefined): string[] {
+/** `text` split into what a reader sees as single characters. */
+export function graphemes(text: string, locale: string | undefined): string[] {
   // Without Intl.Segmenter, cut between code points: never inside a surrogate pair, though a joined emoji may part.
   if (typeof Intl.Segmenter !== 'function') {
     return Array.from(text)
