@@ -124,13 +124,11 @@ describe('Calendar timers follow their rule', () => {
     await checker.tick()
     expect(runs).toHaveLength(1)
     bot = { ...bot, googleAccounts: ['b@x.com'] }
-    runs[0]?.()
-    await Promise.resolve()
+    await runs[0]?.()
     expect(runForEvent).not.toHaveBeenCalled()
     // Given back before the timer fires, the account starts its run.
     bot = { ...bot, googleAccounts: ['A@x.com'] }
-    runs[0]?.()
-    await Promise.resolve()
+    await runs[0]?.()
     expect(runForEvent).toHaveBeenCalledTimes(1)
     checker.stop()
   })

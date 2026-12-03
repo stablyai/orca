@@ -3,11 +3,13 @@
 // hands each match to the same event path the cloud's Slack, GitHub and Linear deliveries take, which
 // drops repeats.
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { Bot } from '../../shared/bot-types'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
-import type { GoogleDefaultAccount } from './google-credential-store'
 import { calendarChangedSince, upcomingEvents, type UpcomingEvent } from './google-calendar-changes'
+import {
+  runCurrentCalendarTimer,
+  timerTarget,
+  type GoogleTimerSources
+} from './google-calendar-timers'
 import { gmailChangesSince, gmailHistoryNow, gmailLabelIds } from './google-gmail-changes'
 import {
   accountlessRulesPausedBy,
@@ -33,13 +35,7 @@ const MAX_REMEMBERED_FIRES = 500
 
 type Timer = ReturnType<typeof setTimeout>
 
-export type GoogleTriggerCheckerDeps = {
-  automations(): readonly Pick<Automation, 'id' | 'enabled' | 'bot' | 'on'>[]
-  bots(): readonly Pick<Bot, 'id' | 'google' | 'googleAccounts'>[]
-  /** Accounts signed in here that Google still accepts. */
-  accounts(): string[] | Promise<string[]>
-  /** Where a rule without an account listens. */
-  defaultAccount(): Promise<GoogleDefaultAccount>
+export type GoogleTriggerCheckerDeps = GoogleTimerSources & {
   api(account: string): GoogleApi | Promise<GoogleApi>
   runForEvent(automationId: string, event: AutomationRunEvent): Promise<unknown>
   readState(): GoogleTriggerState
@@ -304,12 +300,15 @@ export class GoogleTriggerChecker {
     if (this.stopped || dueAt - now > this.deps.tickMs || this.timers.has(id)) {
       return
     }
+    const expected = timerTarget(target)
     const timer = (this.deps.setTimer ?? setTimeout)(() => {
       this.timers.delete(id)
-      void this.fire(target, runEvent)
+      return runCurrentCalendarTimer(this.deps, expected, () =>
+        this.stopped ? undefined : this.fire(target, runEvent)
+      )
     }, dueAt - now)
     timer.unref?.()
-    this.timers.set(id, { timer, target: timerTarget(target) })
+    this.timers.set(id, { timer, target: expected })
   }
 
   /** False when the run path failed, so the caller keeps its cursor and the next check retries. */
@@ -333,6 +332,3 @@ export class GoogleTriggerChecker {
     }
   }
 }
-
-// Per rule: one automation's rules can listen on different accounts.
-const timerTarget = (t: GoogleRuleTarget): string => `${t.automationId} ${t.rule.id} ${t.account}`
