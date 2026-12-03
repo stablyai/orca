@@ -23,6 +23,7 @@ export const API_KEY_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Only keys the user allowed for programs. Per key, <ENV> holds a placeholder and <ENV>_BASE_URL a local Orca address (see `orca keys list` for the env name).',
       'Point the program at <ENV>_BASE_URL and send the placeholder as the key; Orca puts the real key in and sends the request on to the API.',
+      "Each request counts toward the key's daily limit; past it, requests get 429 daily_limit_reached until midnight.",
       "The address works until the program exits. The command's exit code is passed through. Prefer `orca http --key` for single API calls."
     ],
     examples: ['orca keys run --key KALODATA_API_KEY -- python3 fetch_report.py']

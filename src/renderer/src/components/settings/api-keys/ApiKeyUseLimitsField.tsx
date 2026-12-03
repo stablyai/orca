@@ -45,7 +45,7 @@ export function ApiKeyUseLimitsField({
         <p className="text-2xs text-muted-foreground">
           {t(
             'settings.apiKeys.form.methodsHint',
-            'For `orca http --key`. A request with any other method is refused before you are asked. PUT, PATCH and DELETE change or remove data.'
+            "For `orca http --key` and programs' requests through Orca. Orca refuses any other method without asking you. PUT, PATCH and DELETE change or remove data."
           )}
         </p>
       </div>
@@ -75,7 +75,7 @@ export function ApiKeyUseLimitsField({
         <p className="text-2xs text-muted-foreground">
           {t(
             'settings.apiKeys.form.dailyLimitHint',
-            'Bots allowed without asking use the key up to this many times a day. After that, Orca asks you before each use until midnight.'
+            "Every use of the key counts. Up to this many a day, bots allowed below and programs using the key through Orca go without asking you. Past it, Orca asks you before each `orca http --key` request and refuses programs' requests until midnight."
           )}
           {usedToday !== null
             ? ` ${t('settings.apiKeys.form.usedToday', 'Used today: {{count}}.', { count: usedToday })}`

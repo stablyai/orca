@@ -74,8 +74,8 @@ export function ApiKeyAuditList({ entryId }: { entryId: string }): React.JSX.Ele
       return `${record.method ?? ''} ${record.host ?? ''}`.trim()
     }
     return record.launch === 'bot-launch'
-      ? t('settings.apiKeys.log.botLaunch', 'Env at bot start')
-      : t('settings.apiKeys.log.keysRun', 'Env for {{program}}', {
+      ? t('settings.apiKeys.log.botLaunch', 'Granted at bot start')
+      : t('settings.apiKeys.log.keysRun', 'Granted to {{program}}', {
           program: record.program ?? ''
         })
   }

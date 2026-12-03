@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -208,7 +207,10 @@ export function ApiKeyDialog({
               checked={draft.envAllowed}
               onCheckedChange={(checked) => set('envAllowed')(checked === true)}
             />
-            {t('settings.apiKeys.form.env', 'Let scripts read it from an environment variable')}
+            {t(
+              'settings.apiKeys.form.env',
+              'Let programs use it through Orca (`orca keys run`, bots)'
+            )}
           </label>
           {draft.envAllowed ? (
             <Input
@@ -221,21 +223,10 @@ export function ApiKeyDialog({
               onChange={(event) => set('envName')(event.target.value)}
             />
           ) : null}
-          {draft.envAllowed ? (
-            <div className="flex items-start gap-1 text-xs text-status-warning-text">
-              <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-              <span>
-                {t(
-                  'settings.apiKeys.form.envWarning',
-                  'A program that gets this key can read and print it. Use `orca http --key` when you can.'
-                )}
-              </span>
-            </div>
-          ) : null}
           <p className="text-2xs text-muted-foreground">
             {t(
-              'settings.apiKeys.form.envUse',
-              'For `orca keys run` and bots allowed below. Turn this on only for code you trust.'
+              'settings.apiKeys.form.envHint',
+              "The program gets a placeholder and a local Orca address, never the key; Orca adds the key to its requests to the hosts above. Programs that can't change their API address, or that sign requests with the key themselves, can't use this."
             )}
           </p>
         </div>
