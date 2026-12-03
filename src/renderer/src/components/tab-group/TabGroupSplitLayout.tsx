@@ -5,9 +5,9 @@ import { BotHomeChat } from '../bots/BotHomeChat'
 import { isFramedTabGroupWorkspace } from './panel/tab-group-frame'
 
 // Strip spacers that reserve window-control room shrink by the card's offset from the window edge.
-const FRAMED_ROOT_STYLE = {
+const FRAMED_ROOT_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
   '--group-frame-edge-inset': 'calc(var(--card-gutter) + 1px)'
-} as React.CSSProperties
+}
 
 /** Compose main-window chrome around the shared drag scope/tree; other hosts supply their own chrome. */
 export default function TabGroupSplitLayout({
