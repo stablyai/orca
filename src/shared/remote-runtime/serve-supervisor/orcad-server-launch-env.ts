@@ -13,11 +13,6 @@ export const ORCA_SERVE_APPIMAGE_ENV = 'ORCA_SERVE_APPIMAGE'
 /** Set by local `orca serve`: this server shares the desktop's profile, so it asks like the desktop. */
 export const ORCA_SERVE_DESKTOP_PROFILE_ENV = 'ORCA_SERVE_DESKTOP_PROFILE'
 
-/** Remote and WSL servers have no card, so they keep installing every agent; local serve never grants. */
-export function orcadGrantsUnaskedAgentHooks(env: NodeJS.ProcessEnv): boolean {
-  return env[ORCA_SERVE_DESKTOP_PROFILE_ENV] !== '1'
-}
-
 /**
  * What a client puts in a server's launch env. A user's own `orcad` started from one of the
  * server's shells is not that server, so every pane scrubs these.

@@ -6314,7 +6314,6 @@
       "connect": "连接 {{service}}"
     },
     "workspaces": {
-      "heading": "工作区 · {{total}}",
       "show": "显示 {{name}} 的工作区",
       "hide": "隐藏 {{name}} 的工作区"
     },
