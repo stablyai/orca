@@ -194,9 +194,10 @@ export function pruneBotItemMarks(
     // Only a current list decides: a kept, behind or failed one may miss an item another device has marked since.
     const state = bot && currentBotItems(itemsByBot, bot)
     if (bot && state?.source) {
-      // The older of the visit's cursor and the bot's: a row read only by its mark must not flip mid-visit.
+      // The older of the visit's cursor and the bot's: a row read only by its mark must not flip mid-visit. A
+      // host's marks keep such reads: another device's visit may hold an older cursor than this one knows.
       const seen = state.seen === null ? null : Math.min(state.seen, readBotItemsSeen(bot))
-      const view = { listed: state.items, seen }
+      const view = { listed: state.items, seen: bot.itemActivityMarks === undefined ? seen : null }
       const found = pruneBotItemMarksPatch(marks, bot, state.open, keys, view)
       if (found && !pruneOnHost(bot, state.source, marks, found)) {
         Object.assign(patch, found)

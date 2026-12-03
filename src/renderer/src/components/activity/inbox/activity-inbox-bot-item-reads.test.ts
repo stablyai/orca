@@ -13,13 +13,15 @@ const fake = vi.hoisted(
     canPrune: boolean
     liveCurrent: boolean
     seenSent: string[]
+    botSeen: number
   } => ({
     applied: [],
     queued: [],
     hostTakes: true,
     canPrune: true,
     liveCurrent: true,
-    seenSent: []
+    seenSent: [],
+    botSeen: 0
   })
 )
 
@@ -33,7 +35,7 @@ vi.mock('@/store', () => ({
 }))
 vi.mock('@/lib/bot-items-seen', () => ({
   markBotItemsSeen: (_bot: unknown, upTo: string) => fake.seenSent.push(upTo),
-  readBotItemsSeen: () => 0
+  readBotItemsSeen: () => fake.botSeen
 }))
 vi.mock('@/lib/bot-item-mark-host-sync', () => ({
   queueBotItemMarkPrunes: (
@@ -88,6 +90,7 @@ beforeEach(() => {
   fake.canPrune = true
   fake.liveCurrent = true
   fake.seenSent = []
+  fake.botSeen = 0
 })
 
 describe('withBotItemsNeedingYou', () => {
@@ -150,6 +153,18 @@ describe('pruneBotItemMarks', () => {
     fake.hostTakes = false
     pruneBotItemMarks(new Map([[botKey, state()]]), counted(syncedBot), marks, true)
     expect(fake.applied).toEqual([{ [missingKey]: null, [listedKey]: { seen: 12 } }])
+  })
+
+  it("never asks a host to drop a read its cursor covers: another device's visit may hold an older cursor", () => {
+    fake.botSeen = 12
+    const covered = { [listedKey]: { seen: 12 } }
+    const report = new Map([[botKey, state({ seen: 12 })]])
+    pruneBotItemMarks(report, counted(syncedBot), covered, true)
+    expect(fake.queued).toEqual([])
+    expect(fake.applied).toEqual([])
+    // Kept on this device only, the mark goes once both cursors here cover it.
+    pruneBotItemMarks(report, counted(localBot), covered, true)
+    expect(fake.applied).toEqual([{ [listedKey]: null }])
   })
 })
 

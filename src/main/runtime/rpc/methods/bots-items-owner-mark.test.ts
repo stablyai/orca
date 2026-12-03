@@ -6,6 +6,7 @@ import type { BotItemActivityMark } from '../../../../shared/bots/bot-item-activ
 import type { BotItemStatus } from '../../../../shared/bots/bot-items'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import type { RpcContext } from '../core'
+import { BOT_ITEM_MARK_FACTS_TIMEOUT_MS } from './bots-items-owner-mark-prune'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 
 const BOT = 'mark-bot'
@@ -22,9 +23,11 @@ type Facts = {
 
 let hostMarks: Record<string, BotItemActivityMark>
 let items: Map<string, Facts>
+let itemsSeen: number
 /** Runs while a prune reads the items: what another device does then. */
 let duringRead: (() => void) | null
-let readFails: boolean
+/** How the items read answers: its rows, a failure, or its rows once `until` settles. */
+let readAnswer: { kind: 'rows' } | { kind: 'fails' } | { kind: 'held'; until: Promise<void> }
 
 function fact(uid: string, othersLast: number, overrides: Partial<Facts> = {}): Facts {
   return {
@@ -38,15 +41,19 @@ function fact(uid: string, othersLast: number, overrides: Partial<Facts> = {}): 
 }
 
 function context(): RpcContext {
-  // The bot write queue, as the controller keeps it: one edit at a time, an async one included.
-  let queue: Promise<unknown> = Promise.resolve()
   const store = {
     markFacts: async (_botId: string, uids: readonly string[]) => {
+      // The rows as the read saw them, before anything another device does meanwhile.
+      const rows = uids.flatMap((uid) => items.get(uid) ?? [])
       duringRead?.()
-      if (readFails) {
+      await Promise.resolve()
+      if (readAnswer.kind === 'fails') {
         throw new Error('items store gone')
       }
-      return uids.flatMap((uid) => items.get(uid) ?? [])
+      if (readAnswer.kind === 'held') {
+        await readAnswer.until
+      }
+      return rows
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mark method reads only these runtime ports.
@@ -56,21 +63,18 @@ function context(): RpcContext {
     runtime: {
       bots: {
         assertEnabled: () => {},
-        update: (
+        // No write queue of its own: the order of mark writes is the method's to keep.
+        update: async (
           _id: string,
           edit: (bot: {
             id: string
             itemActivityMarks: typeof hostMarks
             itemsSeen: number
-          }) => Promise<{ itemActivityMarks: typeof hostMarks } | null>
+          }) => { itemActivityMarks: typeof hostMarks } | null
         ) => {
-          const run = queue.then(async () => {
-            const patch = await edit({ id: BOT, itemActivityMarks: hostMarks, itemsSeen: 0 })
-            hostMarks = patch?.itemActivityMarks ?? hostMarks
-            return { itemActivityMarks: hostMarks }
-          })
-          queue = run
-          return run
+          const patch = edit({ id: BOT, itemActivityMarks: hostMarks, itemsSeen })
+          hostMarks = patch?.itemActivityMarks ?? hostMarks
+          return { itemActivityMarks: hostMarks }
         }
       },
       botItems: { store: () => store }
@@ -82,8 +86,9 @@ beforeEach(() => {
   // Snoozes and staleness read the clock: a fixed one, with timers left real for the stores.
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   items = new Map()
+  itemsSeen = 0
   duringRead = null
-  readFails = false
+  readAnswer = { kind: 'rows' }
 })
 
 afterEach(() => {
@@ -124,15 +129,59 @@ it('keeps an unread mark on an item another device un-snoozed, which a stale win
   expect(hostMarks).toEqual({ x: { unread: 6 } })
 })
 
-it('never prunes an item the same call writes, and lands the edits when the items read fails', async () => {
+it("keeps a read the bot's cursor covers while its item still needs you", async () => {
+  // B's open visit holds cursor e3 and shows x read by its mark at e5; A's visit, on the bot's cursor e5, asks to
+  // drop the mark as covered. B's row must not flip back to unread.
+  items.set('x', fact('x', 5))
+  itemsSeen = 5
+  hostMarks = { x: { seen: 5 } }
+  const result = await mark.handler({ botId: BOT, marks: {}, prune: ['x'] }, context())
+  expect(hostMarks).toEqual({ x: { seen: 5 } })
+  expect(result).toEqual({ marks: { x: { seen: 5 } } })
+})
+
+it('never prunes an item the same call writes, and lands the edits unverified when the items read fails', async () => {
   items.set('x', fact('x', 5, { status: 'done' }))
   hostMarks = { x: { cleared: 2 }, z: { seen: 1 } }
-  await mark.handler({ botId: BOT, marks: { x: { cleared: 5 } }, prune: ['x', 'z'] }, context())
-  expect(hostMarks).toEqual({ x: { cleared: 5 } })
-  readFails = true
+  expect(
+    await mark.handler({ botId: BOT, marks: { x: { cleared: 5 } }, prune: ['x', 'z'] }, context())
+  ).toEqual({ marks: { x: { cleared: 5 } } })
+  readAnswer = { kind: 'fails' }
   hostMarks = { x: { cleared: 2 }, z: { seen: 1 } }
-  await mark.handler({ botId: BOT, marks: { x: { cleared: 6 } }, prune: ['z'] }, context())
+  expect(
+    await mark.handler({ botId: BOT, marks: { x: { cleared: 6 } }, prune: ['z'] }, context())
+  ).toEqual({ marks: { x: { cleared: 6 }, z: { seen: 1 } }, pruneUnverified: true })
   expect(hostMarks).toEqual({ x: { cleared: 6 }, z: { seen: 1 } })
+})
+
+it("gives up on an items read past its bound, unverified, and the bot's next mark write goes on", async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW })
+  items.set('x', fact('x', 5, { status: 'done' }))
+  hostMarks = { x: { cleared: 2 } }
+  // A read that never answers.
+  readAnswer = { kind: 'held', until: new Promise<void>(() => {}) }
+  const slow = mark.handler({ botId: BOT, marks: { y: { seen: 3 } }, prune: ['x'] }, context())
+  await vi.advanceTimersByTimeAsync(BOT_ITEM_MARK_FACTS_TIMEOUT_MS)
+  expect(await slow).toEqual({
+    marks: { x: { cleared: 2 }, y: { seen: 3 } },
+    pruneUnverified: true
+  })
+  readAnswer = { kind: 'rows' }
+  await mark.handler({ botId: BOT, marks: {}, prune: ['x'] }, context())
+  expect(hostMarks).toEqual({ y: { seen: 3 } })
+})
+
+it('reads the clock for snoozes at the write, after the items read', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW })
+  // x's snooze ends while the read is under way: at the write it is listed again, so its unread stays.
+  items.set('x', fact('x', 6, { snoozedUntil: NOW + 300 }))
+  hostMarks = { x: { unread: 6 } }
+  const read = Promise.withResolvers<void>()
+  readAnswer = { kind: 'held', until: read.promise }
+  const pruning = mark.handler({ botId: BOT, marks: {}, prune: ['x'] }, context())
+  await vi.advanceTimersByTimeAsync(500)
+  read.resolve()
+  expect(await pruning).toEqual({ marks: { x: { unread: 6 } } })
 })
 
 it('lands a mark another device writes during the items read after the prune, so it survives', async () => {

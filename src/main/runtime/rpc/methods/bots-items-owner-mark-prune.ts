@@ -5,49 +5,103 @@ import { botItemStaleDays } from '../../../../shared/bots/bot-item-groups'
 import { isBotItemSnoozed, isBotItemStale } from '../../../../shared/bots/bot-items'
 import {
   prunedBotItemActivityMark,
-  type BotItemActivityMark,
-  type BotItemMarkFacts
+  type BotItemActivityMark
 } from '../../../../shared/bots/bot-item-activity-marks'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
+export type BotItemMarkFactRow = Awaited<ReturnType<BotItemsRemote['markFacts']>>[number]
+
+/** How long a prune waits on the items read: a cold store fails it (retried later) rather than holding the bot's
+ *  other mark writes behind it. */
+export const BOT_ITEM_MARK_FACTS_TIMEOUT_MS = 1_000
+
+const markWrites = new Map<string, Promise<void>>()
 
 /**
- * `marks` with each named item's mark reduced to what still decides something, read from the items as they are
- * now. Run inside the bot's write queue, so no other mark write lands between this read and its write. An items
- * read that fails prunes nothing: the call's own edits still land.
+ * Runs `write` after the bot's earlier mark writes. Every write of a bot's marks goes through here, so a prune's
+ * items read and its write have no other mark write between them; other bots, and the bot's other settings, never
+ * wait on it.
  */
-export async function prunedBotItemActivityMarks(
-  marks: Marks,
-  uids: readonly string[],
-  bot: Pick<Bot, 'id' | 'itemsSeen' | 'itemsStale'>,
+export function withBotItemMarkWrites<T>(botId: string, write: () => Promise<T>): Promise<T> {
+  const run = (markWrites.get(botId) ?? Promise.resolve()).then(write)
+  const tail = run.then(
+    () => {},
+    () => {}
+  )
+  markWrites.set(botId, tail)
+  void tail.then(() => {
+    if (markWrites.get(botId) === tail) {
+      markWrites.delete(botId)
+    }
+  })
+  return run
+}
+
+/** The named items' facts by uid, or null when the read failed or outlasted `timeoutMs`: nothing is verified. */
+export async function readBotItemMarkFacts(
   store: () => BotItemsRemote,
-  now = Date.now()
-): Promise<Marks> {
-  const marked = uids.filter((uid) => Object.hasOwn(marks, uid))
-  if (marked.length === 0) {
-    return marks
+  botId: string,
+  uids: readonly string[],
+  timeoutMs = BOT_ITEM_MARK_FACTS_TIMEOUT_MS
+): Promise<ReadonlyMap<string, BotItemMarkFactRow> | null> {
+  if (uids.length === 0) {
+    return new Map()
   }
-  let rows: Awaited<ReturnType<BotItemsRemote['markFacts']>>
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    rows = await store().markFacts(bot.id, marked)
+    const rows = await Promise.race([
+      store().markFacts(botId, uids),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs)
+        timer.unref?.()
+      })
+    ])
+    if (!rows) {
+      console.warn('[bots] items: reading items for Activity mark prunes timed out; pruned none')
+      return null
+    }
+    return new Map(rows.map((row) => [row.uid, row]))
   } catch (error) {
     console.warn('[bots] items: reading items for Activity mark prunes failed; pruned none', error)
-    return marks
+    return null
+  } finally {
+    clearTimeout(timer)
   }
+}
+
+/**
+ * `marks` with each named item's mark reduced to what its item, as `facts` read it, says still decides something:
+ * all of it once the item left Needs you, and an unread a newer event passed or on an item with no row (snoozed or
+ * stale at `now`). A read the bot's cursor covers is kept while the item is in Needs you: a device whose open visit
+ * holds an older cursor still reads the row by that mark.
+ */
+export function prunedBotItemActivityMarks(
+  marks: Marks,
+  uids: readonly string[],
+  facts: ReadonlyMap<string, BotItemMarkFactRow>,
+  bot: Pick<Bot, 'itemsStale'>,
+  now: number
+): Marks {
   const staleDays = botItemStaleDays(bot.itemsStale)
-  const facts = new Map<string, BotItemMarkFacts>()
-  for (const row of rows) {
-    if (row.status === 'needs_you') {
-      const item = { ...row, links: [] }
-      const listed = !isBotItemSnoozed(item, now) && !isBotItemStale(item, staleDays, now)
-      facts.set(row.uid, { othersLast: row.othersLastEventId, listed })
-    }
-  }
   let next: Record<string, BotItemActivityMark> | null = null
-  for (const uid of marked) {
-    // An item missing from the rows has left Needs you, been deleted, or is another bot's.
-    const pruned = prunedBotItemActivityMark(marks[uid], facts.get(uid) ?? null, bot.itemsSeen ?? 0)
+  for (const uid of uids) {
+    if (!Object.hasOwn(marks, uid)) {
+      continue
+    }
+    // An item missing from the rows has been deleted or is another bot's.
+    const row = facts.get(uid)
+    const item = row ? { ...row, links: [] } : null
+    const pruned = prunedBotItemActivityMark(
+      marks[uid],
+      item?.status === 'needs_you'
+        ? {
+            othersLast: item.othersLastEventId,
+            listed: !isBotItemSnoozed(item, now) && !isBotItemStale(item, staleDays, now)
+          }
+        : null,
+      null
+    )
     if (pruned === marks[uid]) {
       continue
     }

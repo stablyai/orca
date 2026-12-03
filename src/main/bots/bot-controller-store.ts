@@ -2,11 +2,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
-/** The updates, or a function of the bot as saved; an async one runs inside the bot write queue, so no other
- *  write of the bot lands between what it reads and what it writes. */
-export type BotEdit =
-  | BotHostUpdates
-  | ((bot: Bot) => BotHostUpdates | null | Promise<BotHostUpdates | null>)
+export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
 type OfferStorage = Pick<
   RuntimeStore,

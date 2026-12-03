@@ -23,7 +23,11 @@ import {
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import { defineMethod } from '../core'
-import { prunedBotItemActivityMarks } from './bots-items-owner-mark-prune'
+import {
+  prunedBotItemActivityMarks,
+  readBotItemMarkFacts,
+  withBotItemMarkWrites
+} from './bots-items-owner-mark-prune'
 import { botItemOwnerActor } from './bots-caller-gates'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
 import { parseCursor, resolveItem } from './bots-items-write-support'
@@ -255,21 +259,31 @@ const MARK = defineMethod({
     botItemOwnerActor(context)
     // An item this call writes is the caller's to decide: never pruned in the same call.
     const prune = (params.prune ?? []).filter((uid) => !Object.hasOwn(params.marks, uid))
-    const bot = await context.runtime.bots.update(params.botId, async (current) => {
-      const merged = mergeBotItemActivityMarks(
-        current.itemActivityMarks,
-        params.marks,
-        current.itemsSeen ?? 0
+    return withBotItemMarkWrites(params.botId, async () => {
+      // No other write of this bot's marks lands between this read and the write below.
+      const facts = await readBotItemMarkFacts(
+        () => context.runtime.botItems.store(),
+        params.botId,
+        prune
       )
-      const marks = await prunedBotItemActivityMarks(merged, prune, current, () =>
-        context.runtime.botItems.store()
-      )
-      // Nothing changed: no bot write, and no bot notice making every client re-read the list.
-      return sameBotItemActivityMarks(current.itemActivityMarks ?? {}, marks)
-        ? null
-        : { itemActivityMarks: marks }
+      const bot = await context.runtime.bots.update(params.botId, (current) => {
+        const merged = mergeBotItemActivityMarks(
+          current.itemActivityMarks,
+          params.marks,
+          current.itemsSeen ?? 0
+        )
+        // Snoozes are told at the write, after the read.
+        const marks = facts
+          ? prunedBotItemActivityMarks(merged, prune, facts, current, Date.now())
+          : merged
+        // Nothing changed: no bot write, and no bot notice making every client re-read the list.
+        return sameBotItemActivityMarks(current.itemActivityMarks ?? {}, marks)
+          ? null
+          : { itemActivityMarks: marks }
+      })
+      // The edits landed either way; an unread items read leaves the prune for the device to ask again.
+      return { marks: bot.itemActivityMarks ?? {}, ...(facts ? {} : { pruneUnverified: true }) }
     })
-    return { marks: bot.itemActivityMarks ?? {} }
   }
 })
 

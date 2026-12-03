@@ -1,9 +1,11 @@
 // The queue behind bot-item-mark-host-sync: each bot's edits and prune asks, as `bots.items.owner.mark` calls, a
 // failed call put back, and which prune asks were already sent from which list read.
+import { createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import type { Bot } from '../../../shared/bot-types'
 import {
   BOT_ITEM_ACTIVITY_MARKS_MAX,
   BOT_ITEM_ACTIVITY_MARKS_PER_CALL,
+  botItemActivityMarkKey,
   sameBotItemActivityMark,
   type BotItemActivityMark
 } from '../../../shared/bots/bot-item-activity-marks'
@@ -43,6 +45,31 @@ export function botItemMarkQueueOf(queues: BotItemMarkQueues, hostId: string, bo
   return entry
 }
 
+/** True while an edit of the key's item is queued. */
+export function hasQueuedBotItemMarkEdit(queues: BotItemMarkQueues, key: string): boolean {
+  const parts = splitBotItemMarkKey(key)
+  const entry = parts && queues.get(`${parts.hostId}\u0000${parts.botId}`)
+  return Boolean(parts && entry && Object.hasOwn(entry.marks, parts.uid))
+}
+
+/** Per key, how many sends of it are unanswered. */
+export function createBotItemMarkSendCounts() {
+  const counts = new Map<string, number>()
+  return {
+    add: (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1),
+    release(key: string): void {
+      const count = counts.get(key) ?? 0
+      if (count <= 1) {
+        counts.delete(key)
+      } else {
+        counts.set(key, count - 1)
+      }
+    },
+    has: (key: string) => counts.has(key),
+    clear: () => counts.clear()
+  }
+}
+
 /**
  * The queue as calls of at most a call's worth each: edits first, prune asks in calls of their own, so a host that
  * can't check a prune never holds back an edit.
@@ -79,8 +106,8 @@ export function requeueBotItemMarkCall(queue: BotItemMarkQueue, call: BotItemMar
   }
 }
 
-/** Per key, the list read (`token`) and mark a prune ask was last sent for: one the host refused isn't sent again
- *  until either moves. The least recently asked key goes first past the marks' own bound. */
+/** Per key, the list read (`token`) and mark a prune ask was last sent for: one the host checked and kept isn't
+ *  sent again until either moves. The least recently asked key goes first past the marks' own bound. */
 export function createBotItemMarkPruneTries() {
   const tried = new Map<string, { token: number; mark: BotItemActivityMark }>()
   return {
@@ -99,6 +126,8 @@ export function createBotItemMarkPruneTries() {
       }
       return true
     },
+    /** Forgets the key's last ask: one the host couldn't check is asked again by the next list read too. */
+    forget: (key: string) => tried.delete(key),
     clear: () => tried.clear()
   }
 }
@@ -124,4 +153,69 @@ export function addBotItemMarkPrunes(
     queued = true
   }
   return queued
+}
+
+/** True when the host answered a prune call without checking it (`pruneUnverified`): its asks are to be retried. */
+export function isBotItemMarkPruneUnverified(result: unknown): boolean {
+  return (
+    typeof result === 'object' &&
+    result !== null &&
+    'pruneUnverified' in result &&
+    result.pruneUnverified === true
+  )
+}
+
+/**
+ * Prune asks the host answered without checking: per bot they go back in the queue and back off on their own, so
+ * the bot's edits never wait on them, and aren't noted as tried, so the bot's next list read may ask again too.
+ */
+export function createBotItemMarkPruneRetries(
+  tries: ReturnType<typeof createBotItemMarkPruneTries>
+) {
+  const backoff = createHostRetryBackoff()
+  return {
+    /**
+     * Takes what of the bot's queue goes now: all of it, or its edits alone while its prune asks back off, those
+     * left queued until `heldUntil`. `send` is null when only held asks are queued.
+     */
+    take(
+      queues: BotItemMarkQueues,
+      botKey: string,
+      now: number
+    ): { send: BotItemMarkQueue | null; heldUntil: number | null } {
+      const entry = queues.get(botKey)
+      const heldUntil = entry && entry.prune.size > 0 ? backoff.dueAt(botKey) : 0
+      if (!entry || heldUntil <= now) {
+        queues.delete(botKey)
+        return { send: entry ?? null, heldUntil: null }
+      }
+      if (Object.keys(entry.marks).length === 0) {
+        return { send: null, heldUntil }
+      }
+      queues.set(botKey, { ...entry, marks: {} })
+      return { send: { marks: entry.marks, prune: new Set() }, heldUntil }
+    },
+    /** Takes the host's answer to a call: when its prune asks were requeued unchecked, the time to retry them. */
+    answered(
+      bot: Pick<Bot, 'id' | 'hostId'>,
+      call: BotItemMarkCall,
+      result: unknown,
+      queueOf: () => BotItemMarkQueue
+    ): number | null {
+      const botKey = `${bot.hostId}\u0000${bot.id}`
+      if (!call.prune) {
+        return null
+      }
+      if (!isBotItemMarkPruneUnverified(result)) {
+        backoff.succeed(botKey)
+        return null
+      }
+      for (const uid of call.prune) {
+        tries.forget(botItemActivityMarkKey(bot.hostId, bot.id, uid))
+      }
+      requeueBotItemMarkCall(queueOf(), { ...call, marks: {} })
+      return backoff.fail(botKey)
+    },
+    clear: () => backoff.clear()
+  }
 }

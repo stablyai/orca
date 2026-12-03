@@ -11,7 +11,10 @@ import type { Bot } from '../../../shared/bot-types'
 import {
   addBotItemMarkPrunes,
   botItemMarkCalls,
+  createBotItemMarkPruneRetries,
   createBotItemMarkPruneTries,
+  createBotItemMarkSendCounts,
+  hasQueuedBotItemMarkEdit,
   requeueBotItemMarkCall,
   botItemMarkQueueOf,
   splitBotItemMarkKey as splitKey,
@@ -36,7 +39,7 @@ const MARK_METHOD = 'bots.items.owner.mark'
 /** The marks this window last sent or adopted, so an adopted change is never sent back. */
 let synced: Marks | null = null
 /** Sends per key not yet answered: a bot list read from before the send must not undo them. */
-const inFlight = new Map<string, number>()
+const inFlight = createBotItemMarkSendCounts()
 const sendingBots = new Set<string>()
 /** True while host marks are being adopted, so the store change they cause is not sent back. */
 let adopting = false
@@ -45,6 +48,7 @@ const retries = createHostRetryBackoff()
 let generation = 0
 const pending: BotItemMarkQueues = new Map()
 const pruneTries = createBotItemMarkPruneTries()
+const pruneRetries = createBotItemMarkPruneRetries(pruneTries)
 /** Bot hosts that answered method_not_found; they keep marks on each device as before. */
 const unsupportedHosts = new Set<string>()
 const sendTimer = createDeadlineTimer(() => flush())
@@ -72,32 +76,18 @@ function queue(key: string, mark: BotItemActivityMark | null): void {
 
 /** A key stays this window's while an edit for it is queued or a send of it is unanswered. */
 function isProtected(key: string): boolean {
-  if (inFlight.has(key)) {
-    return true
-  }
-  const parts = splitKey(key)
-  if (!parts) {
-    return false
-  }
-  const entry = pending.get(`${parts.hostId}\u0000${parts.botId}`)
-  return entry !== undefined && Object.hasOwn(entry.marks, parts.uid)
-}
-
-function release(key: string): void {
-  const count = inFlight.get(key) ?? 0
-  if (count <= 1) {
-    inFlight.delete(key)
-  } else {
-    inFlight.set(key, count - 1)
-  }
+  return inFlight.has(key) || hasQueuedBotItemMarkEdit(pending, key)
 }
 
 /** A failed send goes back in the queue, unless a newer edit of the same item is already there. */
 function requeue(bot: BotOnHost, call: BotItemMarkCall): void {
   requeueBotItemMarkCall(pendingEntry(bot.hostId, bot.id), call)
-  const at = retries.fail(bot.hostId)
+  scheduleRetry(bot, retries.fail(bot.hostId))
+}
+
+function scheduleRetry(bot: BotOnHost, at: number | null): void {
   // An offline host is retried when its bots are next read (adoptHostMarks), not on a timer.
-  if (readBotHostState(bot.hostId) !== 'offline') {
+  if (at !== null && readBotHostState(bot.hostId) !== 'offline') {
     scheduleFlush(at)
   }
 }
@@ -105,7 +95,7 @@ function requeue(bot: BotOnHost, call: BotItemMarkCall): void {
 function flush(): void {
   const now = Date.now()
   let nextRetryAt: number | null = null
-  for (const [botKey, { bot, marks, prune }] of pending) {
+  for (const [botKey, { bot }] of pending) {
     // An offline host's marks wait in the queue for its next read.
     if (sendingBots.has(botKey) || readBotHostState(bot.hostId) === 'offline') {
       continue
@@ -116,25 +106,33 @@ function flush(): void {
       nextRetryAt = Math.min(nextRetryAt ?? retryAt, retryAt)
       continue
     }
-    pending.delete(botKey)
-    if (unsupportedHosts.has(bot.hostId)) {
+    // Prune asks the host couldn't check wait for their own deadline; the bot's edits don't wait on them.
+    const { send, heldUntil } = pruneRetries.take(pending, botKey, now)
+    if (heldUntil !== null) {
+      nextRetryAt = Math.min(nextRetryAt ?? heldUntil, heldUntil)
+    }
+    if (!send || unsupportedHosts.has(bot.hostId)) {
       continue
     }
+    const { marks, prune } = send
     sendingBots.add(botKey)
     const sentIn = generation
     // Bot list reads begun before this send are dropped, and the host is read again once it lands, so a
     // mark another device moved meanwhile is adopted from fresh state rather than a list older than the send.
     const endUpdate = beginBotHostUpdate(bot.hostId)
     const keys = Object.keys(marks).map((uid) => botItemActivityMarkKey(bot.hostId, bot.id, uid))
-    keys.forEach((key) => inFlight.set(key, (inFlight.get(key) ?? 0) + 1))
+    keys.forEach(inFlight.add)
     const sends: Promise<boolean>[] = []
     for (const call of botItemMarkCalls(bot.id, { marks, prune })) {
       sends.push(
-        callBotRpc(bot, MARK_METHOD, call, { background: true })
-          .then(() => {
-            if (sentIn === generation) {
-              retries.succeed(bot.hostId)
+        callBotRpc<unknown>(bot, MARK_METHOD, call, { background: true })
+          .then((result) => {
+            if (sentIn !== generation) {
+              return true
             }
+            retries.succeed(bot.hostId)
+            const queueOf = () => pendingEntry(bot.hostId, bot.id)
+            scheduleRetry(bot, pruneRetries.answered(bot, call, result, queueOf))
             return true
           })
           .catch((error: unknown) => {
@@ -163,7 +161,7 @@ function flush(): void {
           seedingBots.delete(botKey)
           useAppStore.getState().addActivityMarkSeed(activityMarkSeedKey('bot', botKey))
         }
-        keys.forEach(release)
+        keys.forEach(inFlight.release)
         sendingBots.delete(botKey)
         if (pending.size > 0) {
           scheduleFlush(Date.now() + SEND_DEBOUNCE_MS)
@@ -343,6 +341,7 @@ export function startBotItemMarkHostSync(): () => void {
     seedingBots.clear()
     settledBots.clear()
     retries.clear()
+    pruneRetries.clear()
     sendTimer.cancel()
   }
 }
