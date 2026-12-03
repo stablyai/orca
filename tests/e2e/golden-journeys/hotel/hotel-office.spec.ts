@@ -19,6 +19,7 @@ import {
   evidenceDir,
   HOTEL,
   mail,
+  mailLiveEverywhere,
   openHotelFromMenu,
   quietIsolatedProfile,
   residentCount,
@@ -70,6 +71,8 @@ test.describe('Hotel', () => {
       await mail(orcaPage, parser, tests, 'Sent before the Hotel opened', 'old news')
 
       await openHotelFromMenu(orcaPage)
+      // Mail stored before this computer's stream is live is history; the burst waits for it.
+      await mailLiveEverywhere(orcaPage)
       await expect(chip(orcaPage, 'Working')).toHaveText(/Working\s*2/)
       await expect(chip(orcaPage, 'Needs you')).toHaveText(/Needs you\s*0/)
       await declineThemeOffer(orcaPage)
@@ -126,6 +129,9 @@ test.describe('Hotel', () => {
       await expect.poll(() => getActiveTabId(orcaPage)).toBe(tests.tabId)
       await expect(orcaPage.locator('[data-testid="sortable-tab"]')).toHaveCount(tabCount)
       await expect(orcaPage.locator(HOTEL)).toHaveCount(0)
+      // The existing terminal is what shows: that tab's own terminal screen is visible.
+      const surface = orcaPage.locator(`[data-terminal-tab-id="${tests.tabId}"]`)
+      await expect(surface.locator('.xterm-screen').first()).toBeVisible()
 
       // While hidden the Hotel observes nothing; on return it shows the present, no backlog.
       await mail(orcaPage, parser, tests, 'Sent while the Hotel was hidden', 'should never appear')
@@ -136,6 +142,15 @@ test.describe('Hotel', () => {
       await expect(chip(orcaPage, 'Idle')).toHaveText(/Idle\s*1/)
       await selectBySearch(orcaPage, 'claude')
       await expect(card.locator('[data-hotel-card-mail]')).toHaveCount(0)
+      // A fresh message on the same route arrives once the stream has moved past the hidden one;
+      // only then does the hidden one's absence show it is never replayed.
+      await mailLiveEverywhere(orcaPage)
+      await mail(orcaPage, parser, tests, 'Back on the same route', 'live after the return')
+      await expect(card.locator('[data-hotel-mail-route]')).toHaveText(/^claude → codex$/, {
+        timeout: 20_000
+      })
+      await expect(card.locator('[data-hotel-mail-message]')).toHaveCount(1)
+      await expect(card).toContainText('live after the return')
       await expect(orcaPage.locator(HOTEL)).not.toContainText('Sent while the Hotel was hidden')
       await declineThemeOffer(orcaPage)
       await shot('real-04-after-return-current-truth.png')

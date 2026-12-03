@@ -25,6 +25,8 @@ export type HotelCanvasCursor = {
 
 type CursorDeps = {
   hits: Box<HotelHitBox[]>
+  /** The camera the hits were drawn with; the camera can move again before the next draw. */
+  hitsCamera: Box<HotelCamera>
   size: Box<{ width: number; height: number }>
   camera: Box<HotelCamera>
   selectedKey: () => string | null
@@ -38,9 +40,39 @@ export function useHotelCanvasCursor(deps: CursorDeps): HotelCanvasCursor {
   return useState(() => createCursor(deps))[0]
 }
 
+/** Where a resident's hit box is under the current camera, from where it was last drawn. */
+function boxNow(deps: CursorDeps, key: string): HotelHitBox | null {
+  const hit = deps.hits.current.find((entry) => entry.key === key)
+  if (!hit) {
+    return null
+  }
+  const drawn = deps.hitsCamera.current
+  const camera = deps.camera.current
+  const k = camera.scale / drawn.scale
+  return {
+    ...hit,
+    x: (hit.x - drawn.ox) * k + camera.ox,
+    y: (hit.y - drawn.oy) * k + camera.oy,
+    w: hit.w * k,
+    h: hit.h * k
+  }
+}
+
 function createCursor(deps: CursorDeps): HotelCanvasCursor {
   const cursorRef: Box<string | null> = { current: null }
   const keyboardRef: Box<boolean> = { current: false }
+  // Move the camera only as far as needed to show the resident.
+  const follow = (key: string | null): void => {
+    const box = key ? boxNow(deps, key) : null
+    if (!box) {
+      return
+    }
+    const shown = hotelCameraShowing(deps.camera.current, box, deps.size.current)
+    if (shown !== deps.camera.current) {
+      deps.camera.current = shown
+      deps.changed(true)
+    }
+  }
   const place = (key: string | null): void => {
     cursorRef.current = key
     deps.changed(false)
@@ -61,6 +93,8 @@ function createCursor(deps: CursorDeps): HotelCanvasCursor {
           ? selected
           : hotelResidentNearest(deps.hits.current, width / 2, height / 2)
     )
+    // The view may have moved since the cursor was last shown: bring it back into view.
+    follow(cursorRef.current)
   }
   return {
     drawnKey: () => (keyboardRef.current ? cursorRef.current : null),
@@ -78,16 +112,11 @@ function createCursor(deps: CursorDeps): HotelCanvasCursor {
         return
       }
       const next = hotelResidentInDirection(deps.hits.current, cursorRef.current, dx, dy)
-      const box = deps.hits.current.find((hit) => hit.key === next)
-      if (!next || !box) {
+      if (!next) {
         return
       }
       place(next)
-      const shown = hotelCameraShowing(deps.camera.current, box, deps.size.current)
-      if (shown !== deps.camera.current) {
-        deps.camera.current = shown
-        deps.changed(true)
-      }
+      follow(next)
     }
   }
 }

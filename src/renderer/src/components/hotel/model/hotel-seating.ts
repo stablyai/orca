@@ -1,9 +1,8 @@
 // Stable desks: a seated resident keeps its desk across arrivals, departures and reopening; newcomers take
 // free or vacated desks beside their worktree (or their parent) and nobody already seated is moved.
 import type { HotelSeat, HotelSeatingState } from '../../../../../shared/hotel/hotel-seating-state'
+import { firstFreshRowSlot, nearestFreeSlot } from './hotel-desk-slots'
 
-/** Desks per row in a project's desk area. */
-export const HOTEL_ZONE_COLUMNS = 4
 /** Departed residents' desks are remembered this long, so a returning session sits where it sat. */
 const DEPARTED_SEAT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 /** Bounds the bookkeeping for departed residents only; everyone present always has a desk. */
@@ -19,16 +18,6 @@ export type HotelSeatRequest = {
   cluster: string
   /** A subagent sits beside its parent. */
   parentKey?: string
-}
-
-function slotDistance(a: number, b: number): number {
-  const dx = (a % HOTEL_ZONE_COLUMNS) - (b % HOTEL_ZONE_COLUMNS)
-  const dy = Math.floor(a / HOTEL_ZONE_COLUMNS) - Math.floor(b / HOTEL_ZONE_COLUMNS)
-  return Math.abs(dx) + Math.abs(dy) * 2
-}
-
-function rowOf(slot: number): number {
-  return Math.floor(slot / HOTEL_ZONE_COLUMNS)
 }
 
 function compareKeys(a: string, b: string): number {
@@ -69,7 +58,16 @@ export function assignHotelSeats(
       newcomers.push(request)
     }
   }
-  const usedZoneIndexes = new Set(Object.values(zones))
+  // Two zones remembered at one position (corrupt or merged state) would draw on top of each other:
+  // the first by key keeps it, the others take free positions below.
+  const usedZoneIndexes = new Set<number>()
+  for (const zone of Object.keys(zones).sort(compareKeys)) {
+    if (usedZoneIndexes.has(zones[zone])) {
+      delete zones[zone]
+    } else {
+      usedZoneIndexes.add(zones[zone])
+    }
+  }
   for (const request of ordered) {
     if (zones[request.zone] === undefined) {
       let index = 0
@@ -128,33 +126,6 @@ function sameEntries<T>(
     keys.length === Object.keys(b).length &&
     keys.every((key) => Object.hasOwn(b, key) && same(a[key], b[key]))
   )
-}
-
-function nearestFreeSlot(taken: ReadonlyMap<number, string>, anchors: readonly number[]): number {
-  const limit = Math.max(...anchors, ...taken.keys(), 0) + HOTEL_ZONE_COLUMNS * 2
-  let best = -1
-  let bestDistance = Number.POSITIVE_INFINITY
-  for (let slot = 0; slot <= limit; slot += 1) {
-    if (taken.has(slot)) {
-      continue
-    }
-    const distance = Math.min(...anchors.map((anchor) => slotDistance(slot, anchor)))
-    if (distance < bestDistance) {
-      best = slot
-      bestDistance = distance
-    }
-  }
-  return best
-}
-
-/** A new worktree starts on a row of its own. */
-function firstFreshRowSlot(taken: ReadonlyMap<number, string>): number {
-  const occupiedRows = new Set([...taken.keys()].map(rowOf))
-  let row = 0
-  while (occupiedRows.has(row)) {
-    row += 1
-  }
-  return row * HOTEL_ZONE_COLUMNS
 }
 
 function pruneDepartedSeats(

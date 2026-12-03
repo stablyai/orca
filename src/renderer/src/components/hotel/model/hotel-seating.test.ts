@@ -87,4 +87,51 @@ describe('assignHotelSeats', () => {
     const b: HotelSeatRequest = { key: 'b', zone: 'orca', cluster: 'main' }
     expect(assignHotelSeats(first, [a, b], 15_000)).not.toBe(first)
   })
+
+  it('keeps a large office’s remembered positions across a reopen, whatever their size', () => {
+    // 300 project positions, and desks far down a lane whose earlier sitters have long gone: all
+    // legitimate, and none may move because the numbers are large.
+    const zones: Record<string, number> = {}
+    const seats: Record<string, { zone: string; slot: number; seenAt: number }> = {}
+    const present: HotelSeatRequest[] = []
+    for (let i = 0; i < 300; i += 1) {
+      zones[`p${i}`] = i
+      seats[`r${i}`] = { zone: `p${i}`, slot: i * 17, seenAt: 0 }
+      present.push({ key: `r${i}`, zone: `p${i}`, cluster: 'main' })
+    }
+    seats.deep = { zone: 'p0', slot: 5_000, seenAt: 0 }
+    seats.deeper = { zone: 'p299', slot: 1_000_000_000, seenAt: 0 }
+    present.push({ key: 'deep', zone: 'p0', cluster: 'main' })
+    present.push({ key: 'deeper', zone: 'p299', cluster: 'far' })
+    const stored = normalizeHotelSeating(JSON.parse(JSON.stringify({ zones, seats })))
+    expect(stored).toEqual({ zones, seats })
+    // Reopening seats everyone where they were: the stored seating is returned unchanged.
+    expect(assignHotelSeats(stored, present, 1000)).toBe(stored)
+    // A newcomer beside the deepest desk sits next to it, found without scanning a billion desks.
+    const next = assignHotelSeats(
+      stored,
+      [...present, { key: 'beside', zone: 'p299', cluster: 'far' }],
+      1000
+    )
+    expect(next.seats.beside).toEqual({ zone: 'p299', slot: 1_000_000_001, seenAt: 1000 })
+    expect(next.seats.deeper).toEqual(seats.deeper)
+  })
+
+  it('repairs two zones remembered at one position, keeping every desk', () => {
+    const stored = normalizeHotelSeating({
+      zones: { orca: 0, web: 0 },
+      seats: { a: { zone: 'orca', slot: 0, seenAt: 0 }, b: { zone: 'web', slot: 0, seenAt: 0 } }
+    })
+    const state = assignHotelSeats(
+      stored,
+      [
+        { key: 'a', zone: 'orca', cluster: 'main' },
+        { key: 'b', zone: 'web', cluster: 'main' }
+      ],
+      0
+    )
+    // The first zone by key keeps its position; the other moves to a free one, desks unchanged.
+    expect(state.zones).toEqual({ orca: 0, web: 1 })
+    expect(seatsOf(state)).toEqual({ a: 'orca#0', b: 'web#0' })
+  })
 })

@@ -35,10 +35,15 @@ import {
 import { addFolderProjects } from './hotel-projects'
 import { isProcessAlive } from './hotel-host-truth'
 
+/** The scripted program's own process id, from its ready line; a missing or malformed one fails. */
 function programPid(agent: Agent): number {
-  return Number(
+  const pid = Number(
     /HOTEL_PROGRAM_READY handle=\S+ pid=(\d+)/.exec(readFileSync(agent.log, 'utf8'))?.[1]
   )
+  if (!Number.isInteger(pid) || pid <= 0) {
+    throw new Error(`No valid process id in ${agent.log}`)
+  }
+  return pid
 }
 
 /** Residents the project filter offers for `project` (none once nobody there is shown). */
@@ -144,10 +149,14 @@ test.describe('Hotel and sleeping workspaces', () => {
       // The owner sleeps the workspace from the sidebar. Its agent's process is stopped (checked
       // independently of the app), and the Hotel hides it and counts it rather than showing an
       // unknown resident in its place. The control is untouched.
+      const sleeperPid = programPid(sleeper)
+      const controlPid = programPid(control)
+      expect(isProcessAlive(sleeperPid)).toBe(true)
+      expect(isProcessAlive(controlPid)).toBe(true)
       await showHotelAlone(page, false)
       await sleepWorkspaceViaSidebar(page, sleepy!.worktreeId)
-      await expect.poll(() => isProcessAlive(programPid(sleeper)), { timeout: 30_000 }).toBe(false)
-      expect(isProcessAlive(programPid(control))).toBe(true)
+      await expect.poll(() => isProcessAlive(sleeperPid), { timeout: 30_000 }).toBe(false)
+      expect(isProcessAlive(controlPid)).toBe(true)
       await expect(asleep).toHaveText('1 asleep, hidden', { timeout: 30_000 })
       await expect.poll(() => residentCount(page)).toBe(1)
       await expect(chip(page, 'Working').locator('b')).toHaveText('1')
@@ -162,7 +171,7 @@ test.describe('Hotel and sleeping workspaces', () => {
       await ensureTerminalVisible(page)
       await backToHotel()
       await expect(chip(page, 'Working').locator('b')).toHaveText('1')
-      expect(isProcessAlive(programPid(sleeper))).toBe(false)
+      expect(isProcessAlive(sleeperPid)).toBe(false)
       await enterSleepy()
       const woken = await startAgent(page, path.join(testInfo.outputDir, 'woken.log'), 'codex')
       await tell(page, woken, 'working Back at it', 'HOTEL_PROGRAM_REPORTED working')

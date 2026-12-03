@@ -55,13 +55,16 @@ test('a paired host: never seen, retained as unknown while down, fresh when it r
   const port = await freeLoopbackPort()
   let serve = await startHotelServeHost(env, port)
   let host = new RuntimeClient(userDataDir, 15_000)
-  const client = await launchPairedElectronClient(
-    { pairingUrl: serve.pairingUrl },
-    testInfo,
-    'Hotel Host',
-    { profileSettings: HOTEL_CLIENT_PROFILE_SETTINGS }
-  )
+  // Cleanup covers the host from here, even if the client never launches.
+  let launched: { dispose: () => Promise<void> } | undefined
   try {
+    const client = await launchPairedElectronClient(
+      { pairingUrl: serve.pairingUrl },
+      testInfo,
+      'Hotel Host',
+      { profileSettings: HOTEL_CLIENT_PROFILE_SETTINGS }
+    )
+    launched = client
     const worktreeOf = async (folder: string): Promise<string> => {
       const added = await host.call<{ repo: { id: string } }>('repo.add', {
         path: folder,
@@ -284,7 +287,7 @@ test('a paired host: never seen, retained as unknown while down, fresh when it r
       await stopCapture()
     }
   } finally {
-    await client.dispose()
+    await launched?.dispose()
     await serve.stop()
     await cleanupE2EDaemons(userDataDir)
     rmSync(parent, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })

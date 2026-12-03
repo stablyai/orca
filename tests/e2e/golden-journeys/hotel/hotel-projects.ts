@@ -6,6 +6,14 @@ import { mkdirSync } from 'node:fs'
 import type { Page } from '@stablyai/playwright-test'
 import { expect } from '@stablyai/playwright-test'
 
+declare global {
+  // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging requires interface
+  interface Window {
+    /** Name → canvas pixels kept by keepCanvasPicture in this renderer. */
+    __hotelPictures?: Record<string, Uint8ClampedArray>
+  }
+}
+
 export type HotelProject = { name: string; repoId: string; worktreeId: string; tabId: string }
 
 /** Add each folder as a project and give its workspace one terminal tab, left in the background. */
@@ -174,4 +182,101 @@ export async function observeFrames(
       longestTask: Math.round(Math.max(0, ...longTasks))
     }
   }, milliseconds)
+}
+
+/** The office canvas's own pixels at every frame drawn for `milliseconds`: how many frames passed and
+ *  how many distinct pictures they held (a checksum of each frame's pixels). */
+export async function canvasPicturesAcross(
+  page: Page,
+  milliseconds: number
+): Promise<{ frames: number; distinct: number }> {
+  return page.evaluate(async (span) => {
+    const canvas = document.querySelector<HTMLCanvasElement>(
+      '[data-hotel] [data-hotel-office-canvas]'
+    )
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) {
+      throw new Error('The Hotel office canvas is missing')
+    }
+    const pictures = new Set<string>()
+    let frames = 0
+    const sample = (): void => {
+      const pixels = new Uint32Array(
+        ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer
+      )
+      let a = 0
+      let b = 0
+      for (let i = 0; i < pixels.length; i += 1) {
+        a = (a + pixels[i]!) >>> 0
+        b = (b * 31 + pixels[i]!) >>> 0
+      }
+      pictures.add(`${a}:${b}`)
+      frames += 1
+    }
+    await new Promise<void>((resolve) => {
+      const start = performance.now()
+      const step = (at: number): void => {
+        sample()
+        if (at - start < span) {
+          requestAnimationFrame(step)
+        } else {
+          resolve()
+        }
+      }
+      requestAnimationFrame(step)
+    })
+    return { frames, distinct: pictures.size }
+  }, milliseconds)
+}
+
+/** Keep the office canvas's pixels in the page under `name`, for canvasPixelsChanged, once two
+ *  frames have passed so the picture reflects what was just changed. */
+export async function keepCanvasPicture(page: Page, name: string): Promise<void> {
+  await page.evaluate(async (key) => {
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    )
+    const canvas = document.querySelector<HTMLCanvasElement>(
+      '[data-hotel] [data-hotel-office-canvas]'
+    )
+    const data = canvas?.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data
+    if (!data) {
+      throw new Error('The Hotel office canvas is missing')
+    }
+    const kept = window.__hotelPictures ?? {}
+    kept[key] = data
+    window.__hotelPictures = kept
+  }, name)
+}
+
+/** Pixels that, against the kept `base` picture, changed in every picture of `changedIn` and in
+ *  none of `unchangedIn`. */
+export async function canvasPixelsChanged(
+  page: Page,
+  base: string,
+  changedIn: readonly string[],
+  unchangedIn: readonly string[] = []
+): Promise<number> {
+  return page.evaluate(
+    ({ base, changedIn, unchangedIn }) => {
+      const kept = window.__hotelPictures
+      const p0 = kept?.[base]
+      if (!kept || !p0) {
+        throw new Error(`No kept Hotel picture named ${base}`)
+      }
+      const differs = (p: Uint8ClampedArray, i: number): boolean =>
+        p[i] !== p0[i] || p[i + 1] !== p0[i + 1] || p[i + 2] !== p0[i + 2] || p[i + 3] !== p0[i + 3]
+      let count = 0
+      for (let i = 0; i < p0.length; i += 4) {
+        if (
+          changedIn.every((name) => differs(kept[name]!, i)) &&
+          !unchangedIn.some((name) => differs(kept[name]!, i))
+        ) {
+          count += 1
+        }
+      }
+      return count
+    },
+    { base, changedIn, unchangedIn }
+  )
 }

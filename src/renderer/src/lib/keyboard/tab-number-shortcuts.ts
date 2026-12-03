@@ -1,5 +1,6 @@
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { useAppStore } from '@/store/index'
+import { surfaceHotelTab } from '@/lib/hotel/hotel-tab'
 import type { AppState } from '@/store/types'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { dedupeTabOrder } from '../../../../shared/workspace-layout/tab-groups/tab-order'
@@ -105,9 +106,14 @@ export function activateTabNumberShortcut(index: number): boolean {
     return true
   }
 
-  if (target.contentType === 'simulator' || target.contentType === 'hotel') {
+  if (target.contentType === 'hotel') {
+    surfaceHotelTab(worktreeId, target.id)
+    return true
+  }
+
+  if (target.contentType === 'simulator') {
     store.setActiveTab(target.id)
-    store.setActiveTabType(target.contentType, worktreeId)
+    store.setActiveTabType('simulator', worktreeId)
     return true
   }
 

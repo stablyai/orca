@@ -120,4 +120,63 @@ describe('subscribeHotelMailTraffic', () => {
     expect(subjects).toHaveLength(450)
     expect(subjects.at(-1)).toBe('m449')
   })
+
+  it('places a Run mailbox at its coordinator and a paired coordinator on its own computer', () => {
+    const run = db.createRun({
+      objective: 'relay',
+      coordinatorHandle: 'term_old_coordinator',
+      coordinatorPaneKey: 'tab-c:leaf-c'
+    })
+    const frames: HotelMailTrafficFrame[] = []
+    subscribeHotelMailTraffic(
+      {
+        getOrchestrationDb: () => db,
+        orchestrationDbChanges: {
+          subscribe: (listener) => {
+            notify = listener
+            return () => {}
+          }
+        },
+        getTerminalPaneKey: () => null,
+        // The coordinator's pane now runs under a new handle.
+        getTerminalHandleForPaneKey: (paneKey) =>
+          paneKey === 'tab-c:leaf-c' ? 'term_coordinator' : null
+      },
+      (frame) => frames.push(frame)
+    )
+    db.insertMessage({ from: 'term_remote', to: `run:${run.id}`, subject: 'imported', body: '' })
+    db.insertMessage({ from: 'peer:peerconv_x', to: 'term_remote', subject: 'from peer', body: '' })
+    db.insertMessage({ from: 'term_remote', to: 'run:run_missing', subject: 'no run', body: '' })
+    notify(new Set(['traffic']))
+    vi.runAllTimers()
+    const messages = frames.flatMap((frame) => (frame.type === 'message' ? [frame.message] : []))
+    expect(messages.map((message) => message.to)).toEqual([
+      {
+        address: `run:${run.id}`,
+        location: { kind: 'terminal', handle: 'term_coordinator', paneKey: 'tab-c:leaf-c' }
+      },
+      { address: 'term_remote' },
+      { address: 'run:run_missing' }
+    ])
+    expect(messages[1]?.from).toEqual({ address: 'peer:peerconv_x', elsewhere: true })
+  })
+
+  it('leaves nothing listening when its first read fails', () => {
+    const unsubscribe = vi.fn()
+    vi.spyOn(db.db, 'prepare').mockImplementation(() => {
+      throw new Error('disk I/O error')
+    })
+    expect(() =>
+      subscribeHotelMailTraffic(
+        {
+          getOrchestrationDb: () => db,
+          orchestrationDbChanges: { subscribe: () => unsubscribe },
+          getTerminalPaneKey: () => null,
+          getTerminalHandleForPaneKey: () => null
+        },
+        () => {}
+      )
+    ).toThrow('disk I/O error')
+    expect(unsubscribe).toHaveBeenCalledTimes(1)
+  })
 })

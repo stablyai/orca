@@ -290,4 +290,89 @@ describe('hotel mail', () => {
     })
     expect(after.exchanges).toEqual([])
   })
+
+  it('places a complementary copy among the newest five by when it was first seen', () => {
+    const sender = { residentKey: 'sender', address: 'term_a', hostId: 'local' }
+    const recipient = { residentKey: 'recipient', address: 'term_b', hostId: 'runtime:env-2' }
+    // m0 is first seen with only its sender placed, then five newer messages fill the exchange.
+    let state = addHotelMail(EMPTY_HOTEL_MAIL, {
+      hostId: 'local',
+      message: message('m0', 'a', 'b'),
+      from: sender,
+      to: { address: 'term_b', elsewhere: true },
+      now: 0
+    })
+    for (let i = 1; i <= 5; i += 1) {
+      state = addHotelMail(state, {
+        hostId: 'local',
+        message: message(`m${i}`, 'a', 'b'),
+        from: sender,
+        to: recipient,
+        now: i * 100
+      })
+    }
+    // m0's second copy places its recipient, joining the same exchange: it is the oldest, so it is
+    // the one left out, and the five newest stay shown.
+    state = addHotelMail(state, {
+      hostId: 'runtime:env-2',
+      message: message('m0', 'a', 'b'),
+      from: { address: 'term_a', elsewhere: true },
+      to: recipient,
+      now: 700
+    })
+    expect(state.exchanges).toHaveLength(1)
+    expect(state.exchanges[0]?.count).toBe(6)
+    expect(state.exchanges[0]?.messages.map((item) => item.id)).toEqual([
+      'm5',
+      'm4',
+      'm3',
+      'm2',
+      'm1'
+    ])
+  })
+
+  it('never moves an expired message into a live exchange, nor counts a held message twice', () => {
+    const sender = { residentKey: 'sender', address: 'term_a', hostId: 'local' }
+    const recipient = { residentKey: 'recipient', address: 'term_b', hostId: 'runtime:env-2' }
+    let state = addHotelMail(EMPTY_HOTEL_MAIL, {
+      hostId: 'local',
+      message: message('old', 'a', 'b'),
+      from: sender,
+      to: { address: 'term_b', elsewhere: true },
+      now: 0
+    })
+    // A newer message keeps the holding exchange live past old's own time.
+    state = addHotelMail(state, {
+      hostId: 'local',
+      message: message('newer', 'a', 'b'),
+      from: sender,
+      to: { address: 'term_b', elsewhere: true },
+      now: HOTEL_MAIL_EXCHANGE_TTL_MS - 1
+    })
+    state = addHotelMail(state, {
+      hostId: 'local',
+      message: message('live', 'a', 'b'),
+      from: sender,
+      to: recipient,
+      now: HOTEL_MAIL_EXCHANGE_TTL_MS
+    })
+    const late = addHotelMail(state, {
+      hostId: 'runtime:env-2',
+      message: message('old', 'a', 'b'),
+      from: { address: 'term_a', elsewhere: true },
+      to: recipient,
+      now: HOTEL_MAIL_EXCHANGE_TTL_MS + 1
+    })
+    expect(late).toBe(state)
+    // The id history forgot a message a live exchange still holds: the exchange still knows it.
+    const forgetful = { ...state, seenIds: state.seenIds.filter((id) => id !== 'live') }
+    const repeated = addHotelMail(forgetful, {
+      hostId: 'runtime:env-2',
+      message: message('live', 'a', 'b'),
+      from: sender,
+      to: recipient,
+      now: HOTEL_MAIL_EXCHANGE_TTL_MS + 2
+    })
+    expect(repeated).toBe(forgetful)
+  })
 })

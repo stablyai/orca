@@ -4,7 +4,7 @@ import { useAppStore } from '../../../store/index'
 import { selectActiveTabForWorktree } from '../../../store/slices/tabs/active-tab-selection'
 import TabBar from '../../tab-bar/TabBar'
 import type { TerminalController } from './use-terminal-controller'
-import { openHotelTab } from '@/lib/hotel/hotel-tab'
+import { openHotelTab, surfaceHotelTab } from '@/lib/hotel/hotel-tab'
 
 const EMPTY_TERMINAL_TABS: TerminalTab[] = []
 
@@ -102,9 +102,13 @@ export function TerminalTitlebarTabs({
         const unifiedTabs =
           useAppStore.getState().unifiedTabsByWorktree[renderedActiveWorktreeId ?? ''] ?? []
         const unifiedTab = unifiedTabs.find((tab) => tab.id === fileId)
-        if (unifiedTab?.contentType === 'simulator' || unifiedTab?.contentType === 'hotel') {
+        if (unifiedTab?.contentType === 'hotel' && renderedActiveWorktreeId) {
+          surfaceHotelTab(renderedActiveWorktreeId, fileId)
+          return
+        }
+        if (unifiedTab?.contentType === 'simulator') {
           setActiveTab(fileId)
-          setActiveTabType(unifiedTab.contentType, renderedActiveWorktreeId)
+          setActiveTabType('simulator', renderedActiveWorktreeId)
           return
         }
         setActiveFile(fileId)

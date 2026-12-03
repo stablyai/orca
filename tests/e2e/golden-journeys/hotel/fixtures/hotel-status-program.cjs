@@ -5,7 +5,9 @@
 // `blocked permission`; `mail <to> <type> <subject> | <body>` sends orchestration mail as this
 // terminal with the Orca CLI, as an agent would (a body `<char>*<n>` is that character n times, and
 // inside a body `{<char>*<n>}` is a run of n and `\n` a line break, since a terminal line cannot
-// carry a long or multi-line body); `quit` exits.
+// carry a long or multi-line body); `start <server> <worktree> <display name> | <spec>` starts one
+// codex worker, kept open, on that paired server with `orca orchestration worker-start --on`;
+// `cli <args...>` runs `orca <args...> --json` (e.g. worker-show, worker-release); `quit` exits.
 const { spawn } = require('node:child_process')
 const { appendFileSync } = require('node:fs')
 
@@ -24,6 +26,25 @@ function b64(text) {
   return Buffer.from(text, 'utf8').toString('base64')
 }
 
+function oneLine(text) {
+  return text.replace(/\s+/g, ' ').slice(0, 300)
+}
+
+/** Run the profile's own `orca` CLI as this terminal, as an agent would. */
+function runOrca(args, onExit) {
+  const child = spawn('orca', [...args, '--json'], { stdio: ['ignore', 'pipe', 'pipe'] })
+  let stdout = ''
+  let stderr = ''
+  child.stdout.on('data', (data) => {
+    stdout += String(data)
+  })
+  child.stderr.on('data', (data) => {
+    stderr += String(data)
+  })
+  child.on('error', (error) => onExit('spawn-error', stdout, error.message))
+  child.on('exit', (code) => onExit(code, stdout, stderr))
+}
+
 function report(line) {
   const [state, ...rest] = line.trim().split(/\s+/)
   if (!state) {
@@ -38,33 +59,48 @@ function report(line) {
       : written
           .replace(/\{(.)\*(\d+)\}/g, (_, char, count) => char.repeat(Number(count)))
           .replace(/\\n/g, '\n')
-    const child = spawn(
-      'orca',
+    runOrca(
+      ['orchestration', 'send', '--to', to, '--type', type, '--subject', subject, '--body', body],
+      (code, _stdout, stderr) => say(`HOTEL_PROGRAM_MAILED code=${code} ${oneLine(stderr)}`)
+    )
+    return
+  }
+  if (state === 'start') {
+    const [server, worktree, ...words] = rest
+    const [displayName, spec = ''] = words.join(' ').split(' | ')
+    runOrca(
       [
         'orchestration',
-        'send',
-        '--to',
-        to,
-        '--type',
-        type,
-        '--subject',
-        subject,
-        '--body',
-        body,
-        '--json'
+        'worker-start',
+        '--spec',
+        spec,
+        '--on',
+        server,
+        '--worktree',
+        worktree,
+        '--agent',
+        'codex',
+        '--keep-open',
+        '--display-name',
+        displayName
       ],
-      {
-        stdio: ['ignore', 'ignore', 'pipe']
+      (code, stdout, stderr) => {
+        const dispatch = /"dispatchId"\s*:\s*"([^"]+)"/.exec(stdout)?.[1] ?? ''
+        const task = /"taskId"\s*:\s*"([^"]+)"/.exec(stdout)?.[1] ?? ''
+        say(`HOTEL_PROGRAM_START_RECEIPT ${stdout.replace(/\s+/g, ' ').slice(0, 1500)}`)
+        say(
+          `HOTEL_PROGRAM_STARTED code=${code} dispatch=${dispatch} task=${task} ${oneLine(stderr)}`
+        )
       }
     )
-    let stderr = ''
-    child.stderr.on('data', (data) => {
-      stderr += String(data)
-    })
-    child.on('error', (error) => say(`HOTEL_PROGRAM_MAILED code=spawn-error ${error.message}`))
-    child.on('exit', (code) => {
-      say(`HOTEL_PROGRAM_MAILED code=${code} ${stderr.replace(/\s+/g, ' ').slice(0, 300)}`)
-    })
+    return
+  }
+  if (state === 'cli') {
+    runOrca(rest, (code, stdout, stderr) =>
+      say(
+        `HOTEL_PROGRAM_CLI code=${code} ${oneLine(stderr)} ${stdout.replace(/\s+/g, ' ').slice(0, 1500)}`
+      )
+    )
     return
   }
   if (state === 'quit') {

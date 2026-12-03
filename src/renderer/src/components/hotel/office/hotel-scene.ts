@@ -148,6 +148,8 @@ export function drawHotelFrame(
     }
     const placed = input.motion.place(resident.key, target, now, !reducedMotion)
     if (placed.walking) {
+      // A walk that starts in this frame needs the frames after it too.
+      animating = true
       placements.walking += 1
     } else if (placed.at === 'stroll') {
       placements.stroll += 1

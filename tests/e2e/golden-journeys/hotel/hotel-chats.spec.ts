@@ -30,6 +30,7 @@ import {
   chatsBeside,
   createBot,
   createStructuredChat,
+  expectChatShown,
   startBotSideChat,
   useClaudeStub
 } from './hotel-chats'
@@ -238,6 +239,7 @@ test.describe('Hotel with structured chats and bots', () => {
         await selectAtlasChat(chat)
         await card.getByRole('button', { name: 'Open conversation' }).click()
         await expect.poll(() => activeTab(page)).toBe(`agent-session:${chat}`)
+        await expectChatShown(page, chat)
         expect(await tabCensus(page)).toEqual(census)
         await backToHotel()
         expect(await tabCensus(page)).toEqual(census)
@@ -280,10 +282,14 @@ test.describe('Hotel with structured chats and bots', () => {
       })
       expect(active.some((entity) => entity.includes(sessionId))).toBe(true)
       expect(await tabCensus(page)).toEqual(before)
-      // The chat's own transcript is showing (its tab title is the other match).
-      await expect
-        .poll(() => page.getByText('stream-load the parser plan').count(), { timeout: 20_000 })
-        .toBeGreaterThan(1)
+      // The chat's own transcript is what shows.
+      await expectChatShown(page, sessionId)
+      await expect(
+        page
+          .locator('[data-native-chat-root="true"]:visible')
+          .getByText('stream-load the parser plan')
+          .first()
+      ).toBeVisible({ timeout: 20_000 })
       await shot('chats-03-opened-existing-chat.png')
     } finally {
       await stopCapture()

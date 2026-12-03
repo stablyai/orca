@@ -37,13 +37,47 @@ function vouchedState(
   return status === 'permission' ? 'needs-you' : status
 }
 
-/** The host's answer for each pane of one host, or null if its inventory cannot settle the question.
+type HostCall = { timeoutMs: number; background: true; signal: AbortSignal }
+
+/** What the host vouches for in one listed, live pane. */
+async function askPane(
+  target: { kind: 'environment'; environmentId: string },
+  handle: string,
+  call: HostCall
+): Promise<HotelHostVerdict> {
+  const { agentStatus } = await callRuntimeRpc<{ agentStatus: RuntimeTerminalAgentStatus }>(
+    target,
+    'terminal.agentStatus',
+    { terminal: handle },
+    call
+  )
+  const state = agentStatus.isRunningAgent ? vouchedState(agentStatus.status) : null
+  if (state) {
+    return { kind: 'running', state, at: Date.now() }
+  }
+  if (agentStatus.isRunningAgent) {
+    // An agent, but no current state the host can vouch for: an old claim is not confirmed.
+    return { kind: 'unconfirmed', at: Date.now() }
+  }
+  // A restarted host has lost what the pane's output told it, and may not recognise every agent by
+  // its process: no agent running is proof of departure only with the shell idle in front.
+  const { process } = await callRuntimeRpc<{ process: HostProcessInspection }>(
+    target,
+    'terminal.inspectProcess',
+    { terminal: handle },
+    call
+  )
+  return { kind: process.idleShellProven === true ? 'ended' : 'unconfirmed', at: Date.now() }
+}
+
+/** The host's answer for each pane it could answer for, and whether any pane went unanswered; null
+ *  when its inventory cannot settle the question (only a complete census can show a pane is gone).
  *  Once `signal` aborts (the Hotel closed, or the question changed) no further call is sent. */
 async function askHost(
   environmentId: string,
   paneKeys: readonly string[],
   signal: AbortSignal
-): Promise<Map<string, HotelHostVerdict> | null> {
+): Promise<{ verdicts: Map<string, HotelHostVerdict>; unanswered: boolean } | null> {
   const target = { kind: 'environment', environmentId } as const
   const call = { ...CALL, signal }
   const listed = await callRuntimeRpc<RuntimeTerminalListResultWithoutPreview>(
@@ -52,11 +86,11 @@ async function askHost(
     { limit: 10_000, includePreview: false, includeVisualLayouts: false },
     call
   )
-  // Only a complete census can show that a pane is gone.
   if (listed.truncated || !hostScopeCensusIsComplete(listed.hostScope)) {
     return null
   }
   const verdicts = new Map<string, HotelHostVerdict>()
+  let unanswered = false
   for (const paneKey of paneKeys) {
     const hostPaneKey = toHostSessionPaneKey(paneKey)
     const terminal = listed.terminals.find(
@@ -66,47 +100,30 @@ async function askHost(
       verdicts.set(paneKey, { kind: 'ended', at: Date.now() })
       continue
     }
-    const { agentStatus } = await callRuntimeRpc<{ agentStatus: RuntimeTerminalAgentStatus }>(
-      target,
-      'terminal.agentStatus',
-      { terminal: terminal.handle },
-      call
-    )
-    const state = agentStatus.isRunningAgent ? vouchedState(agentStatus.status) : null
-    if (state) {
-      verdicts.set(paneKey, { kind: 'running', state, at: Date.now() })
-      continue
+    try {
+      verdicts.set(paneKey, await askPane(target, terminal.handle, call))
+    } catch (error) {
+      if (signal.aborted) {
+        throw error
+      }
+      // One pane's failed question settles nothing about it, and nothing about the others.
+      unanswered = true
     }
-    if (agentStatus.isRunningAgent) {
-      // An agent, but no current state the host can vouch for: an old claim is not confirmed.
-      verdicts.set(paneKey, { kind: 'unconfirmed', at: Date.now() })
-      continue
-    }
-    // A restarted host has lost what the pane's output told it, and may not recognise every agent by
-    // its process: no agent running is proof of departure only with the shell idle in front.
-    const { process } = await callRuntimeRpc<{ process: HostProcessInspection }>(
-      target,
-      'terminal.inspectProcess',
-      { terminal: terminal.handle },
-      call
-    )
-    verdicts.set(paneKey, {
-      kind: process.idleShellProven === true ? 'ended' : 'unconfirmed',
-      at: Date.now()
-    })
   }
-  return verdicts
+  return { verdicts, unanswered }
 }
 
 /**
  * Sources as their paired hosts have confirmed them since contact with each host began again.
  * `contactIds` holds the contact id (hotelHostContactId) of each answering paired host; `now` is the
- * Hotel's freshness clock.
+ * Hotel's freshness clock. Hosts are asked only while `active` (the Hotel is showing in a visible
+ * window); contact is still noted meanwhile, so what is pending is asked once it shows again.
  */
 export function useHotelHostReconfirmation(
   sources: readonly HotelSourceSession[],
   contactIds: ReadonlyMap<string, string>,
-  now: number
+  now: number,
+  active: boolean
 ): HotelSourceSession[] {
   const [contacts, setContacts] = useState(knownContacts)
   const [verdicts, setVerdicts] = useState<ReadonlyMap<string, HotelHostVerdict>>(
@@ -134,7 +151,7 @@ export function useHotelHostReconfirmation(
   const [attempt, setAttempt] = useState(0)
   const [unsettled, setUnsettled] = useState(false)
   useEffect(() => {
-    if (!pendingKey) {
+    if (!pendingKey || !active) {
       return
     }
     const stop = new AbortController()
@@ -161,8 +178,9 @@ export function useHotelHostReconfirmation(
           missed = true
           continue
         }
+        missed = missed || answers.unanswered
         for (const key of keys) {
-          const verdict = answers.get(paneOf(key))
+          const verdict = answers.verdicts.get(paneOf(key))
           if (verdict) {
             knownVerdicts.set(key, verdict)
           }
@@ -177,9 +195,9 @@ export function useHotelHostReconfirmation(
       }
     })
     return () => stop.abort()
-  }, [pendingKey, attempt])
+  }, [pendingKey, attempt, active])
   useEffect(() => {
-    if (!unsettled) {
+    if (!unsettled || !active) {
       return
     }
     const retry = setTimeout(() => {
@@ -187,7 +205,7 @@ export function useHotelHostReconfirmation(
       setAttempt((count) => count + 1)
     }, RETRY_MS)
     return () => clearTimeout(retry)
-  }, [unsettled])
+  }, [unsettled, active])
 
   return useMemo(
     () => applyHotelHostVerdicts(sources, contacts, verdicts, now),

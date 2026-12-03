@@ -173,19 +173,24 @@ export function addHotelMail(
   let exchanges = live
   let isRepeat = false
   let observedAt = now
-  if (state.seenIds.includes(message.id)) {
-    const holder = live.find((exchange) => exchange.seen.some((entry) => entry.id === message.id))
-    if (!holder) {
-      return state
-    }
+  // A live exchange holding the message is the surest record of it; the bounded id history covers
+  // messages no live exchange holds any more.
+  const holder = live.find((exchange) => exchange.seen.some((entry) => entry.id === message.id))
+  if (holder) {
     from = betterEnd(holder.from, args.from)
     to = betterEnd(holder.to, args.to)
     if (from === holder.from && to === holder.to) {
       return state
     }
-    isRepeat = true
     observedAt = holder.seen.find((entry) => entry.id === message.id)?.at ?? holder.firstSeenAt
+    // A copy of a message whose own time has passed changes nothing: it is not shown anywhere anew.
+    if (now - observedAt >= HOTEL_MAIL_EXCHANGE_TTL_MS) {
+      return state
+    }
+    isRepeat = true
     exchanges = withoutMessage(live, holder, message.id)
+  } else if (state.seenIds.includes(message.id)) {
+    return state
   }
   const id = `${endId(from, args.hostId)}\u0000${endId(to, args.hostId)}`
   const item: HotelMailItem = {
@@ -197,14 +202,21 @@ export function addHotelMail(
     storedAt: message.storedAt
   }
   const existing = exchanges.find((exchange) => exchange.id === id)
+  const seen = existing
+    ? [{ id: message.id, at: observedAt }, ...existing.seen].slice(0, EXCHANGE_ID_LIMIT)
+    : []
+  // The latest few by first observation: a moved older message never pushes out a newer one.
+  const firstSeen = new Map(seen.map((entry) => [entry.id, entry.at]))
   const exchange: HotelMailExchange = existing
     ? {
         ...existing,
         from: betterEnd(existing.from, from),
         to: betterEnd(existing.to, to),
         count: existing.count + 1,
-        messages: [item, ...existing.messages].slice(0, EXCHANGE_MESSAGE_LIMIT),
-        seen: [{ id: message.id, at: observedAt }, ...existing.seen].slice(0, EXCHANGE_ID_LIMIT),
+        messages: [item, ...existing.messages]
+          .sort((a, b) => (firstSeen.get(b.id) ?? 0) - (firstSeen.get(a.id) ?? 0))
+          .slice(0, EXCHANGE_MESSAGE_LIMIT),
+        seen,
         firstSeenAt: Math.min(existing.firstSeenAt, observedAt),
         lastSeenAt: Math.max(existing.lastSeenAt, observedAt)
       }

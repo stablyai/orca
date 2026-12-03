@@ -12,6 +12,8 @@ import { getMessagesByIds } from '../db/messages/messages-by-id'
 import { locateOrchestrationParty } from '../addressing/orchestration-party-location'
 import { readAgentSessionRecordStore } from '../addressing/session-lineage/structured-session-lineage'
 import type { CrewChanges } from '../crew/crew-changes'
+import { mailboxOwnerPane } from '../mailbox/routing/mailbox-owner-pane'
+import { isPeerCoordinatorAddress } from '../addressing/orchestration-caller-identity'
 
 /** Per wake: a burst past this is read on the next wake, never dropped. */
 const MESSAGES_PER_READ = 200
@@ -67,6 +69,18 @@ function partyOf(
   host: HotelMailTrafficHost,
   records: ReturnType<typeof readAgentSessionRecordStore>
 ): HotelMailParty {
+  // A paired Orca coordinating a Run here is on that other computer, never on this one.
+  if (isPeerCoordinatorAddress(address)) {
+    return { address, elsewhere: true }
+  }
+  // A Run's mailbox is its coordinator's: the pane it was recorded under, where that pane still runs.
+  if (address.startsWith('run:')) {
+    const paneKey = mailboxOwnerPane(db, address)
+    const handle = paneKey ? host.getTerminalHandleForPaneKey(paneKey) : null
+    return paneKey && handle
+      ? { address, location: { kind: 'terminal', handle, paneKey } }
+      : { address }
+  }
   try {
     const located = locateOrchestrationParty(
       address,
@@ -175,12 +189,19 @@ export function subscribeHotelMailTraffic(
       schedule()
     }
   })
-  read()
-  return () => {
+  const stop = (): void => {
     stopped = true
     if (retry) {
       clearTimeout(retry)
     }
     unsubscribe()
   }
+  try {
+    read()
+  } catch (error) {
+    // A stream that failed to start leaves nothing listening.
+    stop()
+    throw error
+  }
+  return stop
 }

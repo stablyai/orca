@@ -4,7 +4,7 @@
 // provider is synthetic; the chat sessions, tabs, bots and Hotel are the real app.
 import path from 'node:path'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
-import type { Page } from '@stablyai/playwright-test'
+import { expect, type Page } from '@stablyai/playwright-test'
 
 /** A `claude` wrapper that runs the stub, logging each launch, and point Orca's chats at it. */
 export async function useClaudeStub(page: Page, dir: string): Promise<string> {
@@ -137,4 +137,23 @@ export async function chatsBeside(page: Page, sessionId: string): Promise<string
       .map((tab) => tab.entityId)
       .sort()
   }, sessionId)
+}
+
+/** The chat is what the window shows: its tab is the active one in the tab strip, a chat surface is
+ *  visible, and the Hotel is gone. The tab's id is looked up in the store; the rest is the DOM. */
+export async function expectChatShown(page: Page, sessionId: string): Promise<void> {
+  const tabId = await page.evaluate(
+    (id) =>
+      Object.values(window.__store!.getState().unifiedTabsByWorktree)
+        .flat()
+        .find((tab) => tab.contentType === 'agent-session' && tab.entityId.includes(id))?.id ?? '',
+    sessionId
+  )
+  expect(tabId).not.toBe('')
+  await expect(page.locator('[data-testid="sortable-tab"][data-active="true"]')).toHaveAttribute(
+    'data-tab-id',
+    tabId
+  )
+  await expect(page.locator('[data-native-chat-root="true"]:visible')).toHaveCount(1)
+  await expect(page.locator('[data-hotel]')).toHaveCount(0)
 }

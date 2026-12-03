@@ -35,6 +35,11 @@ function openWindowDrawnTab(
     return drawn
   }
   const workspace = model.workspaces[key]
+  // One Hotel per workspace (hotel-tab.ts): an open that raced another gets the one already placed.
+  const hotel = kind === 'hotel' ? workspace?.tabs.find((tab) => tab.kind === 'hotel') : undefined
+  if (hotel) {
+    return applied(model, { tabId: hotel.id })
+  }
   if (
     command.groupId &&
     workspace?.groups.length &&

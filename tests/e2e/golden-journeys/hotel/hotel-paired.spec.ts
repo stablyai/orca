@@ -97,8 +97,10 @@ test.describe('Hotel across a pairing', () => {
       const stopCapture = await startHiddenRendererFrameCapture(client.page)
       try {
         await openHotelFromMenu(client.page)
-        await expect(chip(client.page, 'Working')).toHaveText(/1/, { timeout: 60_000 })
-        await expect(chip(client.page, 'Needs you')).toHaveText(/1/, { timeout: 60_000 })
+        await expect(chip(client.page, 'Working').locator('b')).toHaveText('1', { timeout: 60_000 })
+        await expect(chip(client.page, 'Needs you').locator('b')).toHaveText('1', {
+          timeout: 60_000
+        })
         await selectBySearch(client.page, 'claude')
         const card = client.page.locator(`${HOTEL} [data-hotel-card]`)
         await expect(card).toContainText('Hotel Host')

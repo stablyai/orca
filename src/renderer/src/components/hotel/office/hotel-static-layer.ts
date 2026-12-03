@@ -26,6 +26,12 @@ export function officeBounds(layout: HotelOfficeLayout): {
   return { x: left, y: top, w: right - left, h: bottom - top }
 }
 
+/** The zoom that shows the whole office in a `width` × `height` view, with a margin. */
+export function hotelFitScale(layout: HotelOfficeLayout, width: number, height: number): number {
+  const bounds = officeBounds(layout)
+  return Math.min(width / bounds.w, height / bounds.h) * 0.94
+}
+
 export function mailSlotTile(layout: HotelOfficeLayout): { tx: number; ty: number } {
   return { tx: layout.width - 1.2, ty: 0.6 }
 }

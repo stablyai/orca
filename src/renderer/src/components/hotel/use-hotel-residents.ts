@@ -73,7 +73,8 @@ export type HotelPopulation = {
   asleep: number
 }
 
-export function useHotelPopulation(): HotelPopulation {
+/** `active`: the Hotel is showing in a visible window; paired hosts are re-asked only then. */
+export function useHotelPopulation(active: boolean): HotelPopulation {
   const t = useTranslate()
   const botHomesLabel = t('hotel.zone.botHomes', 'Bots')
   const snapshot = useLiveDashboardSnapshot()
@@ -219,7 +220,7 @@ export function useHotelPopulation(): HotelPopulation {
       ).length,
     [sources, now]
   )
-  const confirmed = useHotelHostReconfirmation(awake, contactIds, now)
+  const confirmed = useHotelHostReconfirmation(awake, contactIds, now, active)
   const live = useMemo(() => buildHotelResidents(confirmed, now), [confirmed, now])
 
   const retention = useMemo(() => {

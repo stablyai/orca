@@ -1,5 +1,6 @@
 // Live mail in the Hotel: one stream per computer while the tab is visible. Only mail stored after a
-// stream opens is shown; hiding the tab drops the streams and everything shown, so nothing replays.
+// computer's stream opens is shown; hiding the tab drops the streams and everything shown, so nothing
+// replays. Another computer coming or going never reopens a healthy computer's stream.
 import { useEffect, useRef, useState } from 'react'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
@@ -65,7 +66,10 @@ export function useHotelMail(args: {
     .map((host) => host.id)
     .sort()
   const streamKey = args.active ? streamHosts.join('\n') : ''
+  const reconcileRef = useRef<((hostIds: readonly string[]) => void) | null>(null)
 
+  // One set of streams per visit: hosts coming and going open and close only their own stream, so a
+  // healthy host's cursor is never reset by another host's availability.
   useEffect(() => {
     if (!args.active) {
       // Leaving drops what was shown; the next visit starts from fresh mail only.
@@ -73,18 +77,23 @@ export function useHotelMail(args: {
       setStatus(new Map())
       return
     }
-    const hostIds = streamKey ? streamKey.split('\n') : []
     let disposed = false
     const closers = new Map<string, () => void>()
     const retries = new Map<string, ReturnType<typeof setTimeout>>()
-    const report = (hostId: string, next: HotelMailHostStatus): void => {
+    // The current stream of each host; a replaced or closed one is ignored from then on.
+    const streams = new Map<string, object>()
+    const report = (hostId: string, next: HotelMailHostStatus | null): void => {
       if (!disposed) {
         setStatus((previous) => {
-          if (previous.get(hostId) === next) {
+          if ((previous.get(hostId) ?? null) === next) {
             return previous
           }
           const updated = new Map(previous)
-          updated.set(hostId, next)
+          if (next === null) {
+            updated.delete(hostId)
+          } else {
+            updated.set(hostId, next)
+          }
           return updated
         })
       }
@@ -99,20 +108,27 @@ export function useHotelMail(args: {
       indexRef.current = { residents: current, index }
       return index
     }
+    const close = (hostId: string): void => {
+      streams.delete(hostId)
+      clearTimeout(retries.get(hostId))
+      retries.delete(hostId)
+      closers.get(hostId)?.()
+      closers.delete(hostId)
+    }
     const open = (hostId: string): void => {
       const target = mailTargetOf(hostId)
       if (disposed || !target) {
         return
       }
       report(hostId, 'connecting')
-      let generation = true
+      const stream = {}
+      streams.set(hostId, stream)
+      const current = (): boolean => !disposed && streams.get(hostId) === stream
       const lose = (error?: unknown): void => {
-        if (disposed || !generation) {
+        if (!current()) {
           return
         }
-        generation = false
-        closers.get(hostId)?.()
-        closers.delete(hostId)
+        close(hostId)
         if (error !== undefined && hasRuntimeRpcErrorCode(error, 'method_not_found')) {
           report(hostId, 'unsupported')
           return
@@ -138,7 +154,7 @@ export function useHotelMail(args: {
         {
           onEvent: (frame) => {
             const parsed = HotelMailTrafficFrame.safeParse(frame)
-            if (disposed || !generation || !parsed.success) {
+            if (!current() || !parsed.success) {
               return
             }
             const data = parsed.data
@@ -166,25 +182,41 @@ export function useHotelMail(args: {
           onClose: () => lose()
         }
       ).then((handle) => {
-        if (disposed || !generation) {
-          handle.unsubscribe()
-        } else {
+        if (current()) {
           closers.set(hostId, handle.unsubscribe)
+        } else {
+          handle.unsubscribe()
         }
       }, lose)
     }
-    for (const hostId of hostIds) {
-      open(hostId)
+    const wanted = new Set<string>()
+    reconcileRef.current = (hostIds) => {
+      const next = new Set(hostIds)
+      for (const hostId of wanted) {
+        if (!next.has(hostId)) {
+          wanted.delete(hostId)
+          close(hostId)
+          report(hostId, null)
+        }
+      }
+      for (const hostId of next) {
+        if (!wanted.has(hostId)) {
+          wanted.add(hostId)
+          open(hostId)
+        }
+      }
     }
     return () => {
       disposed = true
-      for (const timer of retries.values()) {
-        clearTimeout(timer)
-      }
-      for (const close of closers.values()) {
-        close()
+      reconcileRef.current = null
+      for (const hostId of [...streams.keys(), ...retries.keys()]) {
+        close(hostId)
       }
     }
+  }, [args.active])
+
+  useEffect(() => {
+    reconcileRef.current?.(streamKey ? streamKey.split('\n') : [])
   }, [args.active, streamKey])
 
   // One timer for the next exchange to expire; any change to the mail reschedules it.

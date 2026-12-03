@@ -31,6 +31,9 @@ import { cursorCaption, invisibleTabStops, tabIntoOffice } from './hotel-keyboar
 import {
   addFolderProjects,
   idlePlacements,
+  canvasPicturesAcross,
+  canvasPixelsChanged,
+  keepCanvasPicture,
   observeFrames,
   residentsInView,
   seedProjectResidents
@@ -72,7 +75,6 @@ test.describe('Hotel with many projects', () => {
       }
       await openHotelFromMenu(page)
       const hotel = page.locator(HOTEL)
-      const canvas = hotel.locator('[data-hotel-office-canvas]')
       await expect.poll(() => residentCount(page), { timeout: 20_000 }).toBe(96)
       const laneChoices = await hotelMenuChoices(page, 'Project')
       for (const lane of LANES) {
@@ -81,10 +83,10 @@ test.describe('Hotel with many projects', () => {
 
       // OS reduced motion: the control says so and working residents are drawn still.
       await expect(hotel.getByRole('button', { name: 'Motion: reduced' })).toBeVisible()
-      const still = await canvas.screenshot()
-      // Frames the renderer draws across more than two typing flips (260 ms each) change nothing.
-      expect((await observeFrames(page, 700)).frames).toBeGreaterThan(1)
-      expect((await canvas.screenshot()).equals(still)).toBe(true)
+      // Every frame across more than two typing flips (260 ms each) holds the same picture.
+      const stillFrames = await canvasPicturesAcross(page, 700)
+      expect(stillFrames.frames).toBeGreaterThan(10)
+      expect(stillFrames.distinct).toBe(1)
 
       // Fit everyone: all 96 residents of 24 project lanes are inside the view.
       await hotel.getByRole('button', { name: 'Fit everyone' }).click()
@@ -96,13 +98,32 @@ test.describe('Hotel with many projects', () => {
       }
       await expect.poll(() => residentsInView(page)).toBe(96)
 
-      // Dimming: one project matches; the others stay in the office and in view.
+      // Dimming: one project matches; the others stay in the office and in view, drawn dimmed.
+      await keepCanvasPicture(page, 'all')
       expect(await pickHotelMenu(page, 'Project', 'lane-07')).toBe(true)
       await expect(hotel.locator('[data-hotel-match-count]')).toHaveText('Matches: 4')
       expect(await residentCount(page)).toBe(96)
       await expect.poll(() => residentsInView(page)).toBe(96)
       await shot('many-02-dimmed-one-project.png')
+      await keepCanvasPicture(page, 'lane-07')
+      for (const lane of ['lane-08', 'lane-20']) {
+        expect(await pickHotelMenu(page, 'Project', lane)).toBe(true)
+        await expect(hotel.locator('[data-hotel-match-count]')).toHaveText('Matches: 4')
+        await keepCanvasPicture(page, lane)
+      }
+      // Against the unfiltered picture: lane-07's residents are drawn differently whenever another
+      // project is chosen and exactly as before when lane-07 is (dimming everyone would leave none),
+      // and the 21 projects never chosen are dimmed under every choice.
+      expect(
+        await canvasPixelsChanged(page, 'all', ['lane-08', 'lane-20'], ['lane-07'])
+      ).toBeGreaterThan(0)
+      expect(
+        await canvasPixelsChanged(page, 'all', ['lane-07', 'lane-08', 'lane-20'])
+      ).toBeGreaterThan(0)
       await pickHotelMenu(page, 'Project', '')
+      // No filter: the very same picture as before.
+      await keepCanvasPicture(page, 'cleared')
+      expect(await canvasPixelsChanged(page, 'all', ['cleared'])).toBe(0)
 
       // A project arrives: nobody already seated moves.
       const before = await storedSeats(page)
@@ -142,8 +163,10 @@ test.describe('Hotel with many projects', () => {
       // The OS preference lifted: motion resumes, and the frame loop is observed for 5 s.
       await page.emulateMedia({ reducedMotion: 'no-preference' })
       await expect(hotel.getByRole('button', { name: 'Motion: on' })).toBeVisible()
-      const moving = await canvas.screenshot()
-      await expect.poll(async () => (await canvas.screenshot()).equals(moving)).toBe(false)
+      // The same per-frame check sees the motion, so its stillness above is meaningful.
+      await expect
+        .poll(async () => (await canvasPicturesAcross(page, 700)).distinct)
+        .toBeGreaterThan(1)
       const frames = await observeFrames(page, 5000)
       writeFileSync(
         path.join(out, 'many-frame-observation.json'),
@@ -190,9 +213,9 @@ test.describe('Hotel with many projects', () => {
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await expect(hotel.getByRole('button', { name: 'Motion: reduced' })).toBeVisible()
       await expect.poll(() => idlePlacements(page)).toEqual({ amenity: 12, stroll: 8, walking: 0 })
-      const stillIdle = await canvas.screenshot()
-      expect((await observeFrames(page, 700)).frames).toBeGreaterThan(1)
-      expect((await canvas.screenshot()).equals(stillIdle)).toBe(true)
+      const stillIdle = await canvasPicturesAcross(page, 700)
+      expect(stillIdle.frames).toBeGreaterThan(10)
+      expect(stillIdle.distinct).toBe(1)
       await shot('many-05-idle-overflow-strolling.png')
       // With motion, strollers move on within their own station, each on its own period.
       await page.emulateMedia({ reducedMotion: 'no-preference' })

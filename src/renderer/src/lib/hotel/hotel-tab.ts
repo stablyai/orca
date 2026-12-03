@@ -18,7 +18,9 @@ export function getHotelTabForWorktree(worktreeId: string): { id: string; groupI
   return tab ? { id: tab.id, groupId: tab.groupId } : null
 }
 
-function surfaceHotelTab(worktreeId: string, tabId: string): void {
+/** Show a Hotel tab the way every tab is activated: its group's active tab moves to it, so the tab
+ *  strip's highlight and the shown tab agree. */
+export function surfaceHotelTab(worktreeId: string, tabId: string): void {
   const store = useAppStore.getState()
   store.activateTab(tabId)
   store.setActiveTabType('hotel', worktreeId)

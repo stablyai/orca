@@ -12,7 +12,7 @@ import type { HotelResident } from './model/hotel-residents'
 export default function HotelPane({ isActive }: { isActive: boolean }): React.JSX.Element {
   const windowVisible = useWindowStreamVisible()
   const running = isActive && windowVisible
-  const population = useHotelPopulation()
+  const population = useHotelPopulation(running)
   const { mail, status } = useHotelMail({
     active: running,
     hosts: population.hosts,

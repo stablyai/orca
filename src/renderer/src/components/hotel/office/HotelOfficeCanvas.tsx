@@ -6,14 +6,13 @@ import { isoToWorld } from './hotel-pixels'
 import { drawHotelFrame, HOTEL_FONT, type HotelCamera, type HotelHitBox } from './hotel-scene'
 import { HotelMotion } from './hotel-motion'
 import { HotelBubbleButtons, type HotelBubbleButtonsHandle } from './HotelBubbleButtons'
-import { hotelOfficeShapeKey, officeBounds } from './hotel-static-layer'
+import { hotelFitScale, hotelOfficeShapeKey, officeBounds } from './hotel-static-layer'
 import { useHotelCanvasCursor } from './use-hotel-canvas-cursor'
 import { publishHotelFrameFacts } from './hotel-canvas-keys'
 
 /** Zooming out stops here, or at the zoom that fits the whole office if that is smaller. */
 const MIN_SCALE = 0.5
 const MAX_SCALE = 6
-const FIT_MARGIN = 0.94
 const DRAG_THRESHOLD_PX = 4
 /** Width the resident card covers at the right edge, with its margin. */
 const CARD_SPACE = 324
@@ -44,11 +43,6 @@ type Props = {
   label: string
 }
 
-function fitScale(layout: HotelOfficeLayout, width: number, height: number): number {
-  const bounds = officeBounds(layout)
-  return Math.min(width / bounds.w, height / bounds.h) * FIT_MARGIN
-}
-
 export const HotelOfficeCanvas = forwardRef<HotelOfficeHandle, Props>(
   function HotelOfficeCanvas(props, ref): React.JSX.Element {
     const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -59,6 +53,8 @@ export const HotelOfficeCanvas = forwardRef<HotelOfficeHandle, Props>(
       propsRef.current = props
     })
     const cameraRef = useRef<HotelCamera>({ scale: 2, ox: 0, oy: 0 })
+    // The camera the hit boxes were drawn under; set with them on each draw.
+    const hitsCameraRef = useRef<HotelCamera>({ scale: 2, ox: 0, oy: 0 })
     const sizeRef = useRef({ width: 0, height: 0, dpr: 1 })
     const userMovedRef = useRef(false)
     const hitBoxesRef = useRef<HotelHitBox[]>([])
@@ -74,7 +70,7 @@ export const HotelOfficeCanvas = forwardRef<HotelOfficeHandle, Props>(
     // However many projects there are, zooming out can always reach the view that fits them all.
     const clampScale = (scale: number): number => {
       const { width, height } = sizeRef.current
-      const floor = Math.min(MIN_SCALE, fitScale(propsRef.current.layout, width, height))
+      const floor = Math.min(MIN_SCALE, hotelFitScale(propsRef.current.layout, width, height))
       return Math.min(MAX_SCALE, Math.max(floor, scale))
     }
 
@@ -84,7 +80,7 @@ export const HotelOfficeCanvas = forwardRef<HotelOfficeHandle, Props>(
         return
       }
       const bounds = officeBounds(propsRef.current.layout)
-      const scale = clampScale(fitScale(propsRef.current.layout, width, height))
+      const scale = clampScale(hotelFitScale(propsRef.current.layout, width, height))
       cameraRef.current = {
         scale,
         ox: (width - bounds.w * scale) / 2 - bounds.x * scale,
@@ -171,6 +167,7 @@ export const HotelOfficeCanvas = forwardRef<HotelOfficeHandle, Props>(
 
     const cursor = useHotelCanvasCursor({
       hits: hitBoxesRef,
+      hitsCamera: hitsCameraRef,
       size: sizeRef,
       camera: cameraRef,
       selectedKey: () => propsRef.current.selectedKey,
@@ -229,6 +226,7 @@ export const HotelOfficeCanvas = forwardRef<HotelOfficeHandle, Props>(
             motion: motionRef.current
           })
           hitBoxesRef.current = result.hitBoxes
+          hitsCameraRef.current = cameraRef.current
           bubblesRef.current?.place(result.hitBoxes, sizeRef.current)
           if (wrapRef.current) {
             publishHotelFrameFacts(wrapRef.current, result, sizeRef.current)

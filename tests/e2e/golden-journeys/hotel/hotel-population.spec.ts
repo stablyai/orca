@@ -119,13 +119,17 @@ test.describe('Hotel with a synthetic crowd', () => {
       const seatsBefore = await storedSeats(page)
       await settleSyntheticChild(page, lead.tabId, 0, 'reviewer')
       await expect.poll(() => residentCount(page)).toBe(127)
+      // Exactly the settled child is gone; its sibling stays.
+      await search.fill('reviewer of Agent 00')
+      await expect(matchCount).toHaveText('Matches: 0')
+      await search.fill('tester of Agent 00')
+      await expect(matchCount).toHaveText('Matches: 1')
+      await search.fill('')
+      // Every desk remembered before is unchanged (the departed child's is remembered too).
       const seatsAfter = await storedSeats(page)
-      for (const [key, seat] of Object.entries(seatsAfter)) {
-        if (key in seatsBefore) {
-          expect(seat).toBe(seatsBefore[key])
-        }
+      for (const [key, seat] of Object.entries(seatsBefore)) {
+        expect(seatsAfter[key]).toBe(seat)
       }
-      expect(Object.keys(seatsAfter).length).toBeGreaterThanOrEqual(127)
 
       // Dimming filter: one project is chosen and the count says how many match.
       await search.fill('')
@@ -239,8 +243,13 @@ test.describe('Hotel with a synthetic crowd', () => {
       // exited it is no longer claimed present and idle.
       await tell(page, worker, 'done', 'HOTEL_PROGRAM_REPORTED done')
       await expect(chip(page, 'Idle').locator('b')).toHaveText('2')
+      await search.fill('codex')
+      await expect(matchCount).toHaveText('Matches: 1')
       await tell(page, worker, 'quit', 'HOTEL_PROGRAM_EXITED')
       await expect(chip(page, 'Idle').locator('b')).toHaveText('1', { timeout: 20_000 })
+      // It left the office, not just its idle count: nobody by its identity remains.
+      await expect(matchCount).toHaveText('Matches: 0')
+      await search.fill('')
 
       // A narrow pane (a small window with the right panel open) keeps the toolbar, sources and
       // cards inside the tab.
@@ -259,13 +268,17 @@ test.describe('Hotel with a synthetic crowd', () => {
         const detail = document.querySelector('[data-hotel-card]')
         const rootBox = root?.getBoundingClientRect()
         const cardBox = detail?.getBoundingClientRect()
-        return {
-          toolbar: toolbar ? toolbar.scrollWidth - toolbar.clientWidth : -1,
-          card: rootBox && cardBox ? cardBox.right - rootBox.right : -1
-        }
+        return rootBox && toolbar && cardBox
+          ? {
+              toolbar: toolbar.scrollWidth - toolbar.clientWidth,
+              card: Math.max(rootBox.left - cardBox.left, cardBox.right - rootBox.right)
+            }
+          : null
       })
-      expect(overflow.toolbar).toBeLessThanOrEqual(0)
-      expect(overflow.card).toBeLessThanOrEqual(0)
+      // Every measured element exists; none sticks out past either side.
+      expect(overflow).not.toBeNull()
+      expect(overflow!.toolbar).toBeLessThanOrEqual(0)
+      expect(overflow!.card).toBeLessThanOrEqual(0)
       await declineThemeOffer(page)
       await shot('native-05-narrow.png')
       await card.getByRole('button', { name: 'Close details' }).click()
@@ -274,9 +287,10 @@ test.describe('Hotel with a synthetic crowd', () => {
         const root = document.querySelector('[data-hotel-root]')?.getBoundingClientRect()
         const menu = document.querySelector('[data-hotel-menus] [role="listbox"]')
         const box = menu?.getBoundingClientRect()
-        return root && box ? Math.max(root.left - box.left, box.right - root.right) : -1
+        return root && box ? Math.max(root.left - box.left, box.right - root.right) : null
       })
-      expect(menuOverflow).toBeLessThanOrEqual(0)
+      expect(menuOverflow).not.toBeNull()
+      expect(menuOverflow!).toBeLessThanOrEqual(0)
       await shot('native-08-narrow-open-project-menu.png')
       await closeHotelMenu(page)
     } finally {

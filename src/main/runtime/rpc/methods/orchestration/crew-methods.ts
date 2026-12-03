@@ -84,8 +84,10 @@ async function streamUntilClosed(
   })
 }
 
-/** Every mailbox's new mail: only a person's Orca window may watch it; agents, the CLI and peers keep
- *  their scoped reads. */
+/** Every mailbox's new mail, for a person's Orca window; agents, the CLI and peers keep their scoped
+ *  reads. The authority is the host's `workspace` grant, which a paired client holds by pairing and
+ *  which already runs commands as this host's user (rpc-method-permission.ts). isPersonCaller only
+ *  keeps that stream out of agent and forwarded calls; it is not a boundary against a paired client. */
 export function hotelMailTrafficAccess({
   ctx
 }: {

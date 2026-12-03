@@ -70,10 +70,16 @@ export async function startAgent(page: Page, log: string, app: string): Promise<
 }
 
 /** Send one program line and wait until the program acknowledges it. */
-export async function tell(page: Page, agent: Agent, line: string, marker: string): Promise<void> {
+export async function tell(
+  page: Page,
+  agent: Agent,
+  line: string,
+  marker: string,
+  timeout = 20_000
+): Promise<void> {
   const before = countInLog(agent, marker)
   await sendToTerminal(page, agent.ptyId, `${line}\r`)
-  await expect.poll(() => countInLog(agent, marker), { timeout: 20_000 }).toBeGreaterThan(before)
+  await expect.poll(() => countInLog(agent, marker), { timeout }).toBeGreaterThan(before)
 }
 
 export async function mail(
@@ -170,11 +176,16 @@ export async function pickHotelMenu(page: Page, menu: HotelMenu, choice: string)
 }
 
 /** The desks main has persisted for this profile, read back through the same ui.get a restart uses. */
+/** Each remembered desk's office position: its project's lane position and its slot there (the
+ *  layout places a desk from exactly these). */
 export async function storedSeats(page: Page): Promise<Record<string, string>> {
   const raw = await page.evaluate(async () => (await window.api.ui.get()).hotelSeating)
-  const { seats } = normalizeHotelSeating(raw)
+  const { zones, seats } = normalizeHotelSeating(raw)
   return Object.fromEntries(
-    Object.entries(seats).map(([key, seat]) => [key, `${seat.zone}#${seat.slot}`])
+    Object.entries(seats).map(([key, seat]) => [
+      key,
+      `${seat.zone}@${zones[seat.zone] ?? 'none'}#${seat.slot}`
+    ])
   )
 }
 
@@ -280,4 +291,18 @@ export async function showHotelAlone(page: Page, alone: boolean): Promise<void> 
     state.setSidebarOpen(open)
     state.setRightSidebarOpen(open)
   }, !alone)
+}
+
+/** Every computer's mail stream is live: the Hotel names none as connecting or unobservable. Mail
+ *  stored before a stream is live is history and never shown, so traffic waits for this. */
+export async function mailLiveEverywhere(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () => document.querySelector('[data-hotel] [data-hotel-sources]')?.textContent ?? ''
+        ),
+      { timeout: 60_000 }
+    )
+    .not.toMatch(/Mail on|does not share its mail/)
 }

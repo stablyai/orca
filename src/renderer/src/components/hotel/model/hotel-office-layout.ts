@@ -4,7 +4,7 @@
 // a desk from its slot, so nobody's desk moves when other projects arrive, leave or grow.
 import type { HotelResident } from './hotel-residents'
 import type { HotelSeatingState } from '../../../../../shared/hotel/hotel-seating-state'
-import { HOTEL_ZONE_COLUMNS } from './hotel-seating'
+import { HOTEL_ZONE_COLUMNS } from './hotel-desk-slots'
 
 /** Tiles per desk station (desk plus walking room). */
 const STATION_TILES = 2
