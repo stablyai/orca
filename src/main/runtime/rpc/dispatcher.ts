@@ -24,6 +24,11 @@ import { runWithActiveRpcCaller } from './callers/active-call'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
+import { routeBrowserRpc } from './dispatch/browser-rpc-routing'
+import {
+  LayoutWriteArrivalOrder,
+  type LayoutWriteTurn
+} from './dispatch/layout-write-arrival-order'
 
 export type DispatcherOptions = {
   runtime: OrcaRuntimeService
@@ -39,6 +44,8 @@ type AdmittedUnaryCall = {
   method: RpcMethod
   params: unknown
   caller: OrchestrationEntryCaller | undefined
+  /** A layout write's place among the layout writes that arrived before it. */
+  turn?: LayoutWriteTurn | null
 }
 
 export class RpcDispatcher {
@@ -46,6 +53,7 @@ export class RpcDispatcher {
   private readonly lazyLoader: LazyRpcMethodLoader
   private readonly orchestrationRouting: OrchestrationDispatchRouting
   private readonly pinnedCallerScope: RpcCallerScope | undefined
+  private readonly layoutWrites = new LayoutWriteArrivalOrder()
 
   constructor({ runtime, methods, lazyGroups = [], callerScope }: DispatcherOptions) {
     this.runtime = runtime
@@ -84,11 +92,17 @@ export class RpcDispatcher {
         [options?.signal, options?.connectionSignal]
       )
       if (featureWait) {
+        // A write waiting on a feature holds no later write for as long as that can take.
+        admission.turn?.leave()
         await featureWait
       }
       options?.beforeInvoke?.()
-      return successResponse(request.id, meta, await this.invokeUnary(admission, options))
+      const result = await this.invokeUnary(admission, options).finally(() =>
+        admission.turn?.leave()
+      )
+      return successResponse(request.id, meta, result)
     } catch (error) {
+      admission.turn?.leave()
       options?.onHandlerError?.(error)
       if (probeEmulator) {
         emulatorProbeError(`rpc ${request.method}`, error, {
@@ -130,12 +144,13 @@ export class RpcDispatcher {
       reply(admission.rejected)
       return
     }
-    const { method, request, params, caller } = admission
+    const { method, request, params, caller, turn } = admission
     const featureWait = rpcMethodFeatureWait(
       resolveOrcadFeatureRequirement(method.requires, params),
       [options?.signal, options?.connectionSignal]
     )
     if (featureWait) {
+      turn?.leave()
       try {
         await featureWait
       } catch (error) {
@@ -146,7 +161,10 @@ export class RpcDispatcher {
 
     if (!isStreamingMethod(method)) {
       try {
-        const result = await this.invokeUnary({ method, request, params, caller }, options)
+        const result = await this.invokeUnary(
+          { method, request, params, caller, turn },
+          options
+        ).finally(() => turn?.leave())
         reply(successResponse(request.id, meta, result))
       } catch (error) {
         reply(mapDispatcherError(request, meta, error))
@@ -184,51 +202,27 @@ export class RpcDispatcher {
     meta: RpcEnvelopeMeta,
     isTransportSupported: (method: RpcMethod | RpcStreamingMethod) => method is M
   ) {
-    const loadPending = this.lazyLoader.ensureMethodLoaded(request.method)
-    const runAdmit = () =>
+    const deps = { runtime: this.runtime, registry: this.lazyLoader.registry, meta }
+    return this.layoutWrites.admit(this.lazyLoader, request.method, () =>
       admitRpcRequest(
-        {
-          runtime: this.runtime,
-          registry: this.lazyLoader.registry,
-          meta,
-          pinnedCallerScope: this.pinnedCallerScope
-        },
+        { ...deps, pinnedCallerScope: this.pinnedCallerScope },
         request,
         options,
         isTransportSupported
       )
-    return loadPending ? loadPending.then(runAdmit) : runAdmit()
+    )
   }
 
   private async invokeUnary(
-    { request, method, params, caller }: AdmittedUnaryCall,
+    { request, method, params, caller, turn }: AdmittedUnaryCall,
     options: RpcDispatchStreamingOptions | undefined
   ): Promise<unknown> {
+    await turn?.ready
     const { runtime, pinnedCallerScope: scope } = this
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
-    // Runtime test fakes may omit client-hosted browser routing.
-    const clientHostedBrowser = await (runtime.routeClientHostedBrowserRpc?.(
-      request.method,
-      params,
-      context.caller
-    ) ?? { handled: false as const })
-    if (clientHostedBrowser.handled) {
-      recordRuntimeFeatureInteraction(
-        runtime,
-        request.method,
-        clientHostedBrowser.result,
-        undefined,
-        request.params
-      )
-      return clientHostedBrowser.result
-    }
-    const desktopBrowser = await (runtime.routeDesktopBrowserBridgeRpc?.(
-      request.method,
-      params,
-      context
-    ) ?? { handled: false as const })
-    if (desktopBrowser.handled) {
-      return desktopBrowser.result
+    const browser = await routeBrowserRpc(runtime, request, params, context)
+    if (browser.handled) {
+      return browser.result
     }
 
     const { compatibility, legacyCoordinator } = await this.orchestrationRouting.resolveLegacy(
@@ -274,8 +268,10 @@ export class RpcDispatcher {
         return runWithActiveRpcCaller(
           context.caller,
           () =>
-            answer(() =>
-              method.handler(effectiveParams, {
+            answer(() => {
+              // Before the handler's write queues: a later write's turn resumes only after it.
+              turn?.leave()
+              return method.handler(effectiveParams, {
                 ...context,
                 authenticatedCallerFingerprint:
                   mutation?.identity.callerFingerprint ?? callerFingerprint,
@@ -293,7 +289,7 @@ export class RpcDispatcher {
                   compatibility.orchestrationCompatibilityCallerAuthority,
                 orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
               })
-            ),
+            }),
           request.orchestrationCompatibilityEvidence?.agentSessionId,
           context.deviceSelf?.clientInstanceId()
         )
