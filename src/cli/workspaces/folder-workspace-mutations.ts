@@ -20,7 +20,8 @@ import { formatWorktreeShow } from './workspace-format'
 import { printWorktreeRemovalResult } from './worktree-removal-warnings'
 import {
   childWorkerGuardForHost,
-  readWorktreeRemovalCapabilities
+  readWorktreeRemovalCapabilities,
+  type WorktreeRemovalReceipt
 } from './worktree-removal-request'
 import { printResult } from '../output/command-result-output'
 import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'

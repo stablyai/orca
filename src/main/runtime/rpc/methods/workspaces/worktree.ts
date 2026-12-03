@@ -36,7 +36,7 @@ import { WORKTREE_CATALOG_METHODS } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-removal-marker-projection'
 import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
-import { guardedWorkspaceRemoval } from './guarded-workspace-removal'
+import { guardedGitWorkspaceRemoval } from './guarded-workspace-removal'
 import { WORKTREE_SLEEP_METHOD } from './worktree-sleep-method'
 import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
@@ -258,17 +258,12 @@ export const WORKTREE_METHODS = [
             : runtime.removeManagedWorktree(selector, options)
         })
       const result = params.guardChildWorkers
-        ? await guardedWorkspaceRemoval(
+        ? await guardedGitWorkspaceRemoval(
             context,
             params.worktree,
             resolvedHostId,
             params.force === true,
-            async (target) => {
-              const removed = await remove(`id:${target.id}`, target.hostId ?? undefined)
-              return params.force && !removed.removing && !removed.replacementCheckoutAtPath
-                ? { ...removed, detachedChildWorktreeIds: target.childWorktreeIds }
-                : removed
-            }
+            remove
           )
         : await remove()
       return {

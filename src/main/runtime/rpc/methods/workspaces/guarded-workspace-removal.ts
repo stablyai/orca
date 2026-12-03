@@ -1,3 +1,4 @@
+import type { RemoveWorktreeResult } from '../../../../../shared/worktree/create-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -63,6 +64,21 @@ export async function guardedWorkspaceRemoval<T>(
   } finally {
     release()
   }
+}
+
+export function guardedGitWorkspaceRemoval<T extends RemoveWorktreeResult>(
+  context: RpcContext,
+  selector: string,
+  hostId: ExecutionHostId | undefined,
+  force: boolean,
+  remove: (target: string, hostId: ExecutionHostId | undefined) => Promise<T>
+) {
+  return guardedWorkspaceRemoval(context, selector, hostId, force, async (target) => {
+    const removed = await remove(`id:${target.id}`, target.hostId ?? undefined)
+    return force && !removed.removing && !removed.replacementCheckoutAtPath
+      ? { ...removed, detachedChildWorktreeIds: target.childWorktreeIds }
+      : removed
+  })
 }
 
 function locateWorker(
