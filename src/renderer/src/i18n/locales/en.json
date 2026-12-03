@@ -32242,5 +32242,12 @@
     "removal": {
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
     }
+  },
+  "remoteAgentHookNotice": {
+    "settings": "Settings",
+    "added": "Hooks added on {{host}}",
+    "description": "Agent status hooks are on for this computer.",
+    "undo": "Undo",
+    "undoFailed": "Couldn’t undo hooks on {{host}}"
   }
 }

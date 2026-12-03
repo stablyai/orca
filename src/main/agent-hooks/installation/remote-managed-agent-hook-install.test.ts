@@ -15,6 +15,7 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import { startOrcadManagedAgentHooks } from '../../orcad/host-runtime/orcad-managed-agent-hooks'
 import { createOrcadRuntimeRpcServer } from '../../orcad/host-runtime/orcad-runtime-rpc'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { WebSocketTransport } from '../../runtime/rpc/transports/websocket/ws-transport'
@@ -89,11 +90,7 @@ it.each([
       },
       onSettingsChanged: () => () => {}
     }
-    const runtime = new OrcaRuntimeService()
-    vi.spyOn(runtime, 'getClientSettings').mockReturnValue({
-      nativeChatQueueFollowUps: settings.nativeChatQueueFollowUps,
-      nativeChatCiResultLines: settings.nativeChatCiResultLines
-    } as ReturnType<typeof runtime.getClientSettings>)
+    const runtime = new OrcaRuntimeService(partialRuntimeStore(store))
     let server: OrcaRuntimeRpcServer
     if (mode === 'orcad serve') {
       vi.stubEnv(ORCA_SERVE_DESKTOP_PROFILE_ENV, '1')
@@ -197,9 +194,6 @@ it.each([
     expect(notices[0].agents).toEqual(['claude'])
 
     if (mode === 'desktop') {
-      vi.spyOn(runtime, 'requireStore').mockReturnValue(
-        store as unknown as ReturnType<typeof runtime.requireStore>
-      )
       const decline = await remote.request(
         'agentHooks.decide',
         { agent: 'claude', decision: 'declined', undoInstallId: notices[0].installId },
