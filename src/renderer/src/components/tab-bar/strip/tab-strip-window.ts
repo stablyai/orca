@@ -1,11 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { TAB_STRIP_GAP_PX, TAB_STRIP_INSET_PX } from './tab-strip-pill-metrics'
 import { findTabStripSlot } from './tab-strip-slot-geometry'
 
 /** Overflowing tabs sit at their 144px minimum (tab-width-rules.ts), so unmounted runs need no measuring. */
 export const TAB_STRIP_WINDOW_SLOT_PX = 144
-// Match --tab-strip-gap and --tab-strip-inset in main.css.
-const TAB_STRIP_GAP_PX = 6
-const TAB_STRIP_INSET_PX = 6
 const TAB_STRIP_WINDOW_STRIDE_PX = TAB_STRIP_WINDOW_SLOT_PX + TAB_STRIP_GAP_PX
 /** Below this every tab renders; at this count the minimum widths alone overflow any pane. */
 export const TAB_STRIP_WINDOW_MIN_TABS = 100

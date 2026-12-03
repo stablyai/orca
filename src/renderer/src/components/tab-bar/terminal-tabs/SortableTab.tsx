@@ -196,7 +196,7 @@ export default function SortableTab({
       aria-label={identityDetail ? `${tabTitle}, ${identityDetail}` : undefined}
       {...attributes}
       {...dragListeners}
-      className={`${fork ? '@container/tab ' : ''}w-full group relative flex items-center h-pill-height px-2 text-xs cursor-pointer select-none outline-none focus:outline-none focus-visible:outline-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
+      className={`${fork ? '@container/tab ' : ''}w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none outline-none focus:outline-none focus-visible:outline-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
       onDoubleClick={(e) => {
         if (isEditing) {
           return
@@ -232,7 +232,7 @@ export default function SortableTab({
         // Why: a real DOM child keeps both drop-indicator pseudo-elements free and pointer events reaching the tab.
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-[calc(var(--pill-radius)-1px)] bg-annotation-highlight/10"
+          className="pointer-events-none absolute inset-0 rounded-[calc(var(--radius-md)-1px)] bg-annotation-highlight/10"
         />
       )}
       <TerminalTabLeadingIcon

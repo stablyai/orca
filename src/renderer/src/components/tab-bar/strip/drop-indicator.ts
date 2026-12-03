@@ -13,6 +13,6 @@ export function getDropIndicatorClasses(dropIndicator: DropIndicator): string {
 
 export function getTabRootStateClasses(isActive: boolean): string {
   return isActive
-    ? 'rounded-pill border border-pill-active-border bg-pill-active-bg text-tab-active-foreground [[data-unfocused-split-group]_&]:border-transparent [[data-unfocused-split-group]_&]:bg-pill-active-bg-unfocused-group [[data-unfocused-split-group]_&]:text-pill-active-fg-unfocused-group'
-    : 'rounded-pill border border-transparent bg-pill-bg text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground'
+    ? 'rounded-md border border-pill-active-border bg-pill-active-bg text-tab-active-foreground [[data-unfocused-split-group]_&]:border-transparent [[data-unfocused-split-group]_&]:bg-pill-active-bg-unfocused-group [[data-unfocused-split-group]_&]:text-pill-active-fg-unfocused-group'
+    : 'rounded-md border border-transparent bg-pill-bg text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground'
 }

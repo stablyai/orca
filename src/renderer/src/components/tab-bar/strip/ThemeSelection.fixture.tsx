@@ -65,12 +65,12 @@ function SelectionPreview({ palette }: { palette?: ThemeVariables }): React.JSX.
         <div className="mb-4 flex items-center justify-between border-b border-strip-border">
           <div className="flex h-(--workspace-tab-row-height) items-center gap-tab-strip-gap bg-tab-bar px-tab-strip-inset">
             <div
-              className={`relative flex h-pill-height items-center px-3 text-xs ${getTabRootStateClasses(true)}`}
+              className={`relative flex h-pill items-center px-3 text-xs ${getTabRootStateClasses(true)}`}
             >
               Greeting
             </div>
             <div
-              className={`flex h-pill-height items-center px-3 text-xs ${getTabRootStateClasses(false)}`}
+              className={`flex h-pill items-center px-3 text-xs ${getTabRootStateClasses(false)}`}
             >
               main.go
             </div>

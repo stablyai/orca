@@ -30,28 +30,6 @@ const PLUGIN_APP_THEME_CSS_FALLBACKS: Record<
   '--tab-active-indicator': ['--tab-active-foreground'],
   '--tab-inactive': { light: { mixForeground: 4, into: '--tab-bar' }, dark: ['--tab-bar'] },
   '--tab-inactive-foreground': ['--muted-foreground'],
-  '--card-frame-border': tint('--foreground', 12, 10),
-  '--card-frame-border-focused': tint('--foreground', 32, 26),
-  '--pill-hover-bg': tint('--foreground', 5, 6),
-  // Light follows --tab-contrast-mix (8% default, lowered per theme by tab-contrast-mix.ts).
-  '--pill-active-bg': tint('--foreground', 8, 14),
-  '--pill-active-border': tint('--foreground', 14, 18),
-  '--pill-active-bg-unfocused-group': tint('--foreground', 4, 6),
-  '--pill-active-fg-unfocused-group': {
-    light: { tint: '--tab-active-foreground', percent: 78 },
-    dark: { tint: '--tab-active-foreground', percent: 82 }
-  },
-  '--strip-bg-unfocused-group': {
-    light: { mixForeground: 4, into: '--tab-bar' },
-    dark: { tint: '--tab-bar', percent: 55, into: '--background' }
-  },
-  '--strip-border': tint('--foreground', 8, 6),
-  '--pane-card-border': tint('--foreground', 12, 8),
-  '--pane-card-border-active': tint('--foreground', 32, 26),
-  '--pane-card-header-fg': tint('--foreground', 64, 60),
-  '--pane-card-header-active-fg': ['--foreground'],
-  '--pane-card-sub-label-fg': tint('--foreground', 48, 38),
-  '--pane-card-header-border': tint('--foreground', 10, 6),
   '--worktree-sidebar-active': tint('--worktree-sidebar-foreground', 8, 10),
   '--host-badge': { light: ['--accent'], dark: { tint: '--accent', percent: 80 } },
   '--host-badge-foreground': ['--muted-foreground'],
