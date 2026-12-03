@@ -23,8 +23,8 @@ export type PendingWorkspaceChanges = {
   rebuild: boolean
   /** Terminal entity id → the tab as the store last showed it, for tabs whose live titles changed. */
   titled: Map<string, PublishedTab>
-  /** Terminal entity ids whose panes' bindings changed. */
-  rebound: Set<string>
+  /** Whether any pane's binding changed. */
+  rebound: boolean
 }
 
 export function pendingWorkspaceChanges(
@@ -33,7 +33,7 @@ export function pendingWorkspaceChanges(
 ): PendingWorkspaceChanges {
   let changes = pending.get(key)
   if (!changes) {
-    changes = { rebuild: false, titled: new Map(), rebound: new Set() }
+    changes = { rebuild: false, titled: new Map(), rebound: false }
     pending.set(key, changes)
   }
   return changes
@@ -57,19 +57,10 @@ function sameUnboundPaneTree(
   )
 }
 
-function tabOwningLeaf(
-  layouts: readonly PublishedWorkspaceLayout[],
-  leafId: string
-): PublishedTab | undefined {
-  for (const layout of layouts) {
-    const tab = layout.tabs.find((candidate) =>
-      candidate.terminal?.panes.some((pane) => pane.leafId === leafId)
-    )
-    if (tab) {
-      return tab
-    }
-  }
-  return undefined
+function holdsLeaf(layouts: readonly PublishedWorkspaceLayout[], leafId: string): boolean {
+  return layouts.some((layout) =>
+    layout.tabs.some((tab) => tab.terminal?.panes.some((pane) => pane.leafId === leafId))
+  )
 }
 
 /** Adds one records change to what `pending` holds; `before` is the cache's copy it applied to. */
@@ -97,9 +88,8 @@ function notePendingRecordChange(
     ...(change.bindings?.set ?? []).map((binding) => binding.leafId),
     ...(change.bindings?.removed ?? [])
   ]) {
-    const tab = tabOwningLeaf([after, before], leafId)
-    if (tab) {
-      pending.rebound.add(tab.entityId)
+    if (holdsLeaf([after, before], leafId)) {
+      pending.rebound = true
     } else {
       pending.rebuild = true
     }

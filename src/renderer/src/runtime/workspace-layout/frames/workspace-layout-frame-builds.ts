@@ -132,11 +132,11 @@ export function workspaceLayoutFrameBuildPatch(
   return patchFromSlices(state, cache, keys, layoutViewAndFactsOfStore(state, keys), holds)
 }
 
-/** What one flush builds; `rebound` tabs whose bindings only a build shows join `workspaceBuilt`. */
+/** What one flush builds; a `rebound` workspace whose bindings only a build shows joins `workspaceBuilt`. */
 export type LayoutFrameFlushBuilds = {
   fullBuilt: readonly string[]
   workspaceBuilt: string[]
-  rebound: ReadonlyMap<string, ReadonlySet<string>>
+  rebound: readonly string[]
 }
 
 /** One flush's builds as one store patch: each build reads the store as the one before left it. */
@@ -148,11 +148,11 @@ export function layoutFrameFlushPatch(
 ): LayoutFrameBuildPatch {
   let patch: LayoutFrameBuildPatch =
     fullBuilt.length > 0 ? fullLayoutFrameBuildPatch(state, cache, fullBuilt, holds) : {}
-  if (rebound.size > 0) {
+  if (rebound.length > 0) {
     let layouts = { ...state, ...patch }.terminalLayoutsByTabId
-    for (const [key, tabIds] of rebound) {
+    for (const key of rebound) {
       const layout = cache[key]
-      const next = layout && terminalLayoutsWithFrameBindings(layouts, key, layout, tabIds)
+      const next = layout && terminalLayoutsWithFrameBindings(layouts, key, layout)
       if (next) {
         layouts = next
       } else {
@@ -168,7 +168,7 @@ export function layoutFrameFlushPatch(
     }
   }
   if (holds.bindsRows) {
-    const keys = [...fullBuilt, ...workspaceBuilt, ...rebound.keys()]
+    const keys = [...fullBuilt, ...workspaceBuilt, ...rebound]
     const isHeld = (key: string, tabId: string): boolean =>
       holds.keepsTerminalLayout(tabId) || holds.held.isTabHeld(key, tabId)
     patch = { ...patch, ...frameRowLiveBindingsPatch({ ...state, ...patch }, cache, keys, isHeld) }
