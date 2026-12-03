@@ -1,4 +1,7 @@
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 export type MobileFilePreviewParamValue = string | string[] | undefined
@@ -20,8 +23,6 @@ export type MobileFilePreviewRouteParams = {
   column?: string
   name?: string
   worktreeName?: string
-  /** The server a relayed bot runs on. Absent for the paired computer. */
-  executionHost?: string
 }
 
 export type MobileFilePreviewRouteState =
@@ -76,7 +77,7 @@ export function normalizeMobileFilePreviewRouteParams(
       message: 'Unable to load preview'
     }
   }
-  const executionHost = optionalSingleParam(params.executionHost)
+  const executionHost = parseExecutionHostId(optionalSingleParam(params.executionHost))?.id
   const relayedHost = executionHost ? { executionHost } : {}
   if (source === 'chatAttachment') {
     return absolutePath
