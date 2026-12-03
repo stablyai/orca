@@ -64,6 +64,28 @@ export class ColdRestorePayloadCache {
     return entry.payload
   }
 
+  resolveSpawn(
+    sessionId: string,
+    result: Pick<DaemonCreateOrAttachResult, 'historySeedShellPosition' | 'isNew'>,
+    awaitingReplacement: boolean
+  ): { kind: 'cold'; payload: ColdRestorePayload } | { kind: 'live' } | null {
+    const cached = this.get(sessionId)
+    if (!cached) {
+      return null
+    }
+    if (!result.isNew) {
+      // A failed sleep can leave a checkpoint for a shell that never stopped.
+      if (awaitingReplacement) {
+        this.delete(sessionId)
+        return { kind: 'live' }
+      }
+      return { kind: 'cold', payload: cached }
+    }
+    const payload = coldRestoreWithShellPosition(cached, result.historySeedShellPosition)
+    this.set(sessionId, payload)
+    return { kind: 'cold', payload }
+  }
+
   has(sessionId: string): boolean {
     return this.entries.has(sessionId)
   }
@@ -102,9 +124,8 @@ export class ColdRestorePayloadCache {
 
 export function coldRestoreWithShellPosition(
   payload: ColdRestorePayload,
-  result: Pick<DaemonCreateOrAttachResult, 'historySeedShellPosition' | 'isNew'>
+  shellPositionAnsi: string | undefined
 ): ColdRestorePayload {
-  const { shellPositionAnsi: cachedPosition, ...history } = payload
-  const position = result.historySeedShellPosition ?? (result.isNew ? undefined : cachedPosition)
-  return position ? { ...history, shellPositionAnsi: position } : history
+  const { shellPositionAnsi: _prior, ...history } = payload
+  return shellPositionAnsi ? { ...history, shellPositionAnsi } : history
 }

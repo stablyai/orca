@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { Terminal } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { HeadlessEmulator } from '../headless-emulator'
+import { ColdRestorePayloadCache } from '../../history/restoration/cold-restore-payload-cache'
 import { SessionOutputPlane } from '../../sessions/session-output-plane'
 import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 import {
@@ -276,6 +277,30 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
     )
     expect(trimmedText(restored)).toEqual(['', '', '', 'KEEP', '', '', '', '0123456789'])
   })
+})
+
+it('keeps a surviving shell independent of a cold history image prepared before a failed sleep', () => {
+  const cache = new ColdRestorePayloadCache()
+  const payload = { cols: 10, rows: 5, cwd: '/fixture', scrollback: 'old prompt\r\nlater output' }
+  const originalPosition = '\x1b[2;1H'
+  cache.set('shell', payload)
+  expect(
+    cache.resolveSpawn('shell', { isNew: false, historySeedShellPosition: originalPosition }, true)
+  ).toEqual({ kind: 'live' })
+  expect(cache.get('shell')).toBeUndefined()
+
+  cache.set('shell', payload)
+  const replacementPosition = '\x1b[3;1H'
+  const cold = cache.resolveSpawn(
+    'shell',
+    { isNew: true, historySeedShellPosition: replacementPosition },
+    true
+  )
+  expect(cold).toEqual({
+    kind: 'cold',
+    payload: { ...payload, shellPositionAnsi: replacementPosition }
+  })
+  expect(cache.resolveSpawn('shell', { isNew: false }, false)).toEqual(cold)
 })
 
 describe('cold history prompt placement', () => {
