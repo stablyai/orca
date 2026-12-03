@@ -90,13 +90,19 @@ export async function confirmDiscoveredAgentForRouting(args: {
     }
     return
   }
-  if (confirmedRead.processName !== null && isShellProcess(confirmedRead.processName)) {
+  const isConfirmedConcreteNonAgent =
+    confirmedRead.processName !== null &&
+    (confirmedRead.remoteEvidenceVerdict === null ||
+      confirmedRead.remoteEvidenceVerdict === 'live') &&
+    (isShellProcess(confirmedRead.processName) ||
+      !isAgentForegroundWrapperProcess(confirmedRead.processName))
+  if (isConfirmedConcreteNonAgent) {
     if (args.reason === 'command' && args.retryDelay !== undefined) {
       args.scheduleRetry(args.retryDelay)
       return
     }
     args.clearAgentExpectation()
-    // Fresh shell proof must veto stale explicit agent titles without latching shellForeground on unseeded panes.
+    // Fresh non-agent proof must veto stale explicit agent titles without latching shellForeground on unseeded panes.
     args.deps.publish({ agent: null, routingRevoked: true, shellForeground: false })
     if (args.reason === 'visible-pty') {
       args.deps.onVisibleForegroundSettled?.('inconclusive')

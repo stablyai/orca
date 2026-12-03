@@ -386,6 +386,42 @@ describe('Windows ConPTY CSI-u foreground routing confirmation tracker', () => {
       )
     ).toBe(false)
 
+    // 1b. Last-retry discovery (node.exe, node.exe, claude -> fresh vim.exe) must revoke instead of republishing Claude.
+    let lastRetryPublished: PaneForegroundAgentEntry | undefined
+    const readForegroundProcess = vi.fn<() => Promise<string | null>>()
+    for (let i = 0; i < FOREGROUND_COMMAND_READS.retryDelaysMs.length; i += 1) {
+      readForegroundProcess.mockResolvedValueOnce('node.exe')
+    }
+    readForegroundProcess.mockResolvedValueOnce('claude')
+    const lastRetryTracker = createPaneForegroundAgentTracker({
+      getPtyId: () => 'pty-1',
+      isTrackablePtyId: () => true,
+      readForegroundProcess,
+      confirmForegroundProcess: async () => 'vim.exe',
+      publish: (entry) => {
+        lastRetryPublished = entry
+      },
+      needsRoutingConfirmationForAgent: (agent) => agentUsesWindowsConptyCsiURouting(agent)
+    })
+
+    lastRetryTracker.onCommandStarted(null)
+    await vi.advanceTimersByTimeAsync(
+      FOREGROUND_COMMAND_READS.settleMs +
+        FOREGROUND_COMMAND_READS.retryDelaysMs.reduce((a, b) => a + b, 0)
+    )
+    expect(lastRetryPublished).toEqual({
+      agent: null,
+      routingRevoked: true,
+      shellForeground: false
+    })
+    expect(
+      hasCtrlEnterCsiUAuthorityForPane(
+        { paneForegroundAgentByPaneKey: { 'tab:leaf': lastRetryPublished } },
+        'tab:leaf',
+        '✳ Claude Code'
+      )
+    ).toBe(false)
+
     // 2. Cold pane with unseeded Claude confirmation interrupted by nested 133;D returning Vim must not fake shell exit.
     let resolveConfirm: (value: string | null) => void = () => {}
     let coldPublished: PaneForegroundAgentEntry | undefined
