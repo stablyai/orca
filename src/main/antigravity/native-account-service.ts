@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
-import {
-  isCompleteProviderAccountOrder,
-  normalizeProviderAccountOrder
-} from '../../shared/agent-accounts/provider-account-order'
+import { orderedAntigravityVault, reorderAntigravityVault } from './native-account-order'
 import {
   parseAntigravityNativeCredential,
   type AntigravityNativeCredential
@@ -89,7 +86,7 @@ export class AntigravityAccountService {
     const vault = await this.store.read()
     const login = await this.logins.listed(vault, fingerprint, persist)
     return antigravityAccountState(
-      this.orderForDisplay(vault),
+      orderedAntigravityVault(vault, this.accountSwitchingEnabled()),
       login,
       Boolean(this.launchRestore),
       this.now()
@@ -106,31 +103,10 @@ export class AntigravityAccountService {
   }
 
   reorderAccounts(accountIds: readonly string[]): Promise<void> {
-    return this.serialize(async () => {
-      if (!this.accountSwitchingEnabled()) {
-        throw new Error('Account switching experiment is disabled')
-      }
-      const vault = await this.store.read()
-      if (!this.accountSwitchingEnabled()) {
-        throw new Error('Account switching experiment is disabled')
-      }
-      if (!isCompleteProviderAccountOrder(vault.accounts, accountIds)) {
-        throw new Error('Saved Antigravity accounts changed. Refresh before reordering again.')
-      }
-      if (this.orderForDisplay(vault).accounts.some(({ id }, index) => id !== accountIds[index])) {
-        vault.accountOrder = [...accountIds]
-        await this.store.write(vault)
-      }
-    }, false)
-  }
-
-  private orderForDisplay(vault: AntigravityAccountVault): AntigravityAccountVault {
-    return this.accountSwitchingEnabled() && vault.accountOrder
-      ? {
-          ...vault,
-          accounts: [...normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)]
-        }
-      : vault
+    return this.serialize(
+      () => reorderAntigravityVault(this.store, accountIds, this.accountSwitchingEnabled),
+      false
+    )
   }
 
   /** Runs a prompt-free usage read/cache operation inside this service's non-prompting queue. */
@@ -345,7 +321,7 @@ export class AntigravityAccountService {
   }): AntigravityAccountState {
     const login = current ? this.logins.view(vault, current) : null
     return antigravityAccountState(
-      this.orderForDisplay(vault),
+      orderedAntigravityVault(vault, this.accountSwitchingEnabled()),
       login,
       Boolean(this.launchRestore),
       this.now()

@@ -46,7 +46,13 @@ export function refreshedWithoutIdToken(generation: number, refreshToken = 'refr
  *  its fingerprint changes with every write. */
 export function harness(
   initial: string | null = credential('a'),
-  { keychain = false, accountSwitchingEnabled = () => false } = {}
+  {
+    keychain = false,
+    accountSwitchingEnabled = () => false
+  }: {
+    keychain?: boolean
+    accountSwitchingEnabled?: () => boolean
+  } = {}
 ) {
   let native = initial
   let revision = 0
