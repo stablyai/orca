@@ -8,7 +8,7 @@ vi.mock('./repository-ref', () => ({
   })
 }))
 
-import { setGiteaApiBaseUrlResolver } from './auth-config'
+import { giteaApiBaseUrlForRepo, setGiteaApiBaseUrlResolver } from './auth-config'
 import { giteaAuthHeadersForBaseUrl } from './client'
 import { createGiteaPullRequest, isGiteaReviewCreationAuthenticated } from './pull-request-creation'
 
@@ -81,6 +81,58 @@ it('only attaches ORCA_GITEA_TOKEN when ORCA_GITEA_API_BASE_URL matches the requ
     Authorization: 'token secret-token'
   })
   expect(isGiteaReviewCreationAuthenticated()).toBe(true)
+})
+
+it('only reroutes a repo through the Settings server URL when it is on that host', () => {
+  const repo = { apiBaseUrl: 'https://gitea.example/api/v1' }
+  vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
+
+  setGiteaApiBaseUrlResolver(() => 'https://other.example')
+  expect(giteaApiBaseUrlForRepo(repo)).toBe('https://gitea.example/api/v1')
+
+  // Same host may correct protocol, port, or subpath inferred from an SSH remote.
+  setGiteaApiBaseUrlResolver(() => 'http://gitea.example:3000/sub')
+  expect(giteaApiBaseUrlForRepo(repo)).toBe('http://gitea.example:3000/sub/api/v1')
+
+  // An explicit HTTP(S) remote already fixed those; never redirect it (STA-21868).
+  expect(giteaApiBaseUrlForRepo({ ...repo, explicitHttpRemote: true })).toBe(
+    'https://gitea.example/api/v1'
+  )
+
+  // The env override keeps its documented process-wide reach for uninferable remotes.
+  vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://env.gitea.example')
+  expect(giteaApiBaseUrlForRepo(repo)).toBe('https://env.gitea.example/api/v1')
+})
+
+it('creates the PR on the repository host, not a Settings server on another host', async () => {
+  vi.stubEnv('ORCA_GITEA_TOKEN', 'secret-token')
+  vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
+  setGiteaApiBaseUrlResolver(() => 'https://settings.example')
+  const requested: string[] = []
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    requested.push(String(input))
+    return init?.method === 'POST'
+      ? Response.json(
+          {
+            number: 23,
+            title: 'A change',
+            state: 'open',
+            html_url: 'https://gitea.example/team/repo/pulls/23',
+            head: { ref: 'feature' }
+          },
+          { status: 201 }
+        )
+      : Response.json([])
+  })
+
+  expect(await createGiteaPullRequest('/repo', input, 'local')).toMatchObject({
+    ok: true,
+    number: 23
+  })
+  expect(requested.length).toBeGreaterThan(0)
+  for (const url of requested) {
+    expect(new URL(url).origin).toBe('https://gitea.example')
+  }
 })
 
 it('uses persisted giteaApiBaseUrl setting when ORCA_GITEA_API_BASE_URL is unset and lets env override it', () => {

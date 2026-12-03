@@ -29,12 +29,7 @@ function readEnvCaseInsensitive(env: NodeJS.ProcessEnv, key: string): string | u
     return direct
   }
   const lowerKey = key.toLowerCase()
-  for (const [envKey, value] of Object.entries(env)) {
-    if (envKey.toLowerCase() === lowerKey) {
-      return value
-    }
-  }
-  return undefined
+  return Object.entries(env).find(([envKey]) => envKey.toLowerCase() === lowerKey)?.[1]
 }
 
 function getWindowsPathSearchExtensions(env: NodeJS.ProcessEnv, command: string): string[] {
@@ -138,6 +133,11 @@ export function beginLocalCommandSelection(
 /** Whether a probe selected a binary for this command; no filesystem check. */
 export function hasLocalCommandSelection(command: string): boolean {
   return localCommandSelections.get(command)?.selected !== undefined
+}
+
+export function isCliSelectionStale(command: string): boolean {
+  const selection = localCommandSelections.get(command)
+  return selection !== undefined && selection.scope !== selectionScope({})
 }
 
 /** Native execution reuses preflight's selection without probing or replaying the operation. */

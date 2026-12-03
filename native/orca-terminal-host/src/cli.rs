@@ -9,6 +9,7 @@ pub struct DaemonArgs {
     pub entry_path: Option<String>,
     pub app_version: Option<String>,
     pub spawner_exec_path: Option<String>,
+    pub spawn_admission_enforce: bool,
     pub login_session_watch: bool,
     pub fresh_daemon_scope: bool,
 }
@@ -27,6 +28,7 @@ impl DaemonArgs {
         let mut entry_path = None;
         let mut app_version = None;
         let mut spawner_exec_path = None;
+        let mut spawn_admission_enforce = false;
         let mut login_session_watch = false;
         let mut fresh_daemon_scope = false;
 
@@ -55,6 +57,7 @@ impl DaemonArgs {
                         "--entry-path" => entry_path = Some(val),
                         "--app-version" => app_version = Some(val),
                         "--spawner-exec-path" => spawner_exec_path = Some(val),
+                        "--spawn-admission" => spawn_admission_enforce = val == "enforce",
                         _ => {}
                     }
                     i += 2;
@@ -93,6 +96,7 @@ impl DaemonArgs {
             entry_path,
             app_version,
             spawner_exec_path,
+            spawn_admission_enforce,
             login_session_watch,
             fresh_daemon_scope,
         })

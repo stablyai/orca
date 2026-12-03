@@ -317,4 +317,238 @@ describe('offscreen screencast capture and metrics commit invariants (STA-21638,
     expect(commands).not.toContain('Page.startScreencast')
     expect(commands).toContain('Emulation.clearDeviceMetricsOverride')
   })
+
+  it('bounds offscreen capture pre-wait plus multi-attempt viewport retries and best-effort visibleSize inside the 10s viewer confirm timeout (STA-21756)', async () => {
+    vi.useFakeTimers()
+    try {
+      // Case 1: 4s pre-wait + 1s gate + hung best-effort setVisibleSize must still confirm under 10s.
+      const hungCapture1 = createDeferred<unknown>()
+      const hungVisibleSize = createDeferred<unknown>()
+      let stallVisibleSize = false
+      const first = await setupPageWithBinaryControl({
+        isOffscreen: true,
+        onCapturePage: () => hungCapture1.promise,
+        onSendCommand: (method) => {
+          if (method === 'Emulation.setVisibleSize' && stallVisibleSize) {
+            return hungVisibleSize.promise
+          }
+          return undefined
+        }
+      })
+
+      await vi.advanceTimersByTimeAsync(0)
+      stallVisibleSize = true
+      first.sendUpdateViewport({ viewportWidth: 1200, viewportHeight: 800, requestId: 71 })
+      await vi.advanceTimersByTimeAsync(8_500)
+      expect(first.emitted).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 1200,
+        viewportHeight: 800,
+        deviceScaleFactor: 1,
+        mobile: false,
+        requestId: 71
+      })
+      hungCapture1.resolve(null)
+      hungVisibleSize.resolve({})
+      leaveScreencastPage(first.page, 'sub-desktop', first.session)
+      await vi.advanceTimersByTimeAsync(5_500)
+      await first.session.done
+
+      // Case 2: 4s pre-wait + 1s gate + slow contended retry attempts must fail closed inside the 8s shared budget (< 10s confirm timeout).
+      const hungCapture2 = createDeferred<unknown>()
+      let delayMetrics = false
+      let targetGuest: Parameters<typeof bumpGuestDeviceMetricsEpoch>[0] | null = null
+      const second = await setupPageWithBinaryControl({
+        isOffscreen: true,
+        onCapturePage: () => hungCapture2.promise,
+        onSendCommand: (method) => {
+          if (method === 'Emulation.setDeviceMetricsOverride' && delayMetrics) {
+            return new Promise((resolve) => {
+              setTimeout(() => {
+                if (targetGuest) {
+                  bumpGuestDeviceMetricsEpoch(targetGuest)
+                }
+                resolve({})
+              }, 2_500)
+            })
+          }
+          return undefined
+        }
+      })
+      targetGuest = second.webContents
+
+      await vi.advanceTimersByTimeAsync(0)
+      delayMetrics = true
+      second.sendUpdateViewport({ viewportWidth: 1200, viewportHeight: 800, requestId: 72 })
+      await vi.advanceTimersByTimeAsync(8_500)
+      expect(second.emitted).toContainEqual(
+        expect.objectContaining({ type: 'viewportUpdateFailed', requestId: 72 })
+      )
+      expect(second.emitted.some((event) => event.type === 'viewportUpdated')).toBe(false)
+
+      hungCapture2.resolve(null)
+      leaveScreencastPage(second.page, 'sub-desktop', second.session)
+      await vi.advanceTimersByTimeAsync(5_500)
+      await second.session.done
+
+      // Case 3: A coalesced reemulate (e.g. a later resize/clamp while queued behind an exclusive job) must not extend the first caller's 8s budget past 10s.
+      const slowScreenshot = createDeferred<unknown>()
+      const stalledMetrics = createDeferred<unknown>()
+      let blockScreenshot = false
+      let blockMetrics = false
+      const third = await setupPageWithBinaryControl({
+        isOffscreen: false,
+        onSendCommand: (method) => {
+          if (method === 'Page.captureScreenshot' && blockScreenshot) {
+            return slowScreenshot.promise
+          }
+          if (method === 'Emulation.setDeviceMetricsOverride' && blockMetrics) {
+            return stalledMetrics.promise
+          }
+          return undefined
+        }
+      })
+
+      blockScreenshot = true
+      third.session.emitCleanFrame(91)
+      await vi.advanceTimersByTimeAsync(0)
+      blockMetrics = true
+      third.sendUpdateViewport({ viewportWidth: 1100, viewportHeight: 750, requestId: 73 })
+      // Coalesce a second queued update at t+3s while Page.captureScreenshot holds the queue.
+      await vi.advanceTimersByTimeAsync(3_000)
+      third.sendUpdateViewport({ viewportWidth: 1120, viewportHeight: 760, requestId: 74 })
+      // Release the screenshot at t+4s; the coalesced update must still time out at t+8s (not t+11s).
+      await vi.advanceTimersByTimeAsync(1_000)
+      slowScreenshot.resolve({ data: createJpegBase64(800, 600) })
+      await vi.advanceTimersByTimeAsync(4_500)
+      expect(third.emitted).toContainEqual(
+        expect.objectContaining({ type: 'viewportUpdateFailed', requestId: 74 })
+      )
+
+      stalledMetrics.resolve({})
+      leaveScreencastPage(third.page, 'sub-desktop', third.session)
+      await vi.advanceTimersByTimeAsync(0)
+      await third.session.done
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rejects or retries viewport confirmation when main-frame navigation or renderer loss invalidates metrics mid-apply (STA-21763)', async () => {
+    let remainingNavInvalidations = 0
+    let remainingRendererGone = 0
+    let emitInPlaceNav = false
+    let fireGuestEvent: ((event: string, ...args: unknown[]) => void) | null = null
+    const {
+      page,
+      session,
+      commands,
+      emitted,
+      sentFrames,
+      emitDebuggerMessage,
+      emitGuestEvent,
+      sendUpdateViewport
+    } = await setupPageWithBinaryControl({
+      isOffscreen: true,
+      onSendCommand: (method) => {
+        if (method === 'Emulation.setDeviceMetricsOverride') {
+          if (remainingNavInvalidations > 0) {
+            remainingNavInvalidations -= 1
+            fireGuestEvent?.('did-start-navigation', {}, 'https://example.com/nav', false, true)
+          } else if (remainingRendererGone > 0) {
+            remainingRendererGone -= 1
+            fireGuestEvent?.('render-process-gone', {}, { reason: 'crashed' })
+          } else if (emitInPlaceNav) {
+            emitInPlaceNav = false
+            fireGuestEvent?.('did-start-navigation', {}, 'https://example.com/#hash', true, true)
+          }
+        }
+        return undefined
+      }
+    })
+    fireGuestEvent = emitGuestEvent
+
+    // Persistent main-frame navigation mid-apply must fail closed without committing lanes or emitting viewportUpdated.
+    remainingNavInvalidations = 10
+    sendUpdateViewport({ viewportWidth: 900, viewportHeight: 700, requestId: 81 })
+    await vi.waitFor(() => {
+      expect(emitted).toContainEqual(
+        expect.objectContaining({ type: 'viewportUpdateFailed', requestId: 81 })
+      )
+    })
+    expect(emitted.some((event) => event.type === 'viewportUpdated')).toBe(false)
+    expect(page.appliedViewport).toBeNull()
+
+    // Live frame at prior 800x600 size must not be relabeled to the unconfirmed 900x700 target.
+    const framesBefore = sentFrames.length
+    emitDebuggerMessage('Page.screencastFrame', {
+      data: createJpegBase64(800, 600),
+      sessionId: 301,
+      metadata: { deviceWidth: 800, deviceHeight: 600, pageScaleFactor: 1, offsetTop: 0 }
+    })
+    await vi.waitFor(() => {
+      expect(sentFrames.length).toBeGreaterThan(framesBefore)
+    })
+    expect(decodeBrowserScreencastFrame(sentFrames.at(-1)!)?.metadata).toMatchObject({
+      deviceWidth: 800,
+      deviceHeight: 600
+    })
+
+    // Persistent render-process-gone mid-apply must also fail closed without confirming.
+    remainingNavInvalidations = 0
+    remainingRendererGone = 10
+    sendUpdateViewport({ viewportWidth: 920, viewportHeight: 720, requestId: 82 })
+    await vi.waitFor(() => {
+      expect(emitted).toContainEqual(
+        expect.objectContaining({ type: 'viewportUpdateFailed', requestId: 82 })
+      )
+    })
+    expect(emitted.some((event) => event.type === 'viewportUpdated')).toBe(false)
+
+    // A single transient navigation mid-apply retries and confirms on the next attempt.
+    remainingRendererGone = 0
+    remainingNavInvalidations = 1
+    const metricsBeforeTransient = commands.filter(
+      (cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride'
+    ).length
+    sendUpdateViewport({ viewportWidth: 960, viewportHeight: 740, requestId: 83 })
+    await vi.waitFor(() => {
+      expect(emitted).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 960,
+        viewportHeight: 740,
+        deviceScaleFactor: 1,
+        mobile: false,
+        requestId: 83
+      })
+    })
+    expect(
+      commands.filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride').length -
+        metricsBeforeTransient
+    ).toBe(2)
+
+    // In-place (hash) navigation mid-apply must not invalidate or force a retry.
+    emitInPlaceNav = true
+    const metricsBeforeInPlace = commands.filter(
+      (cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride'
+    ).length
+    sendUpdateViewport({ viewportWidth: 1024, viewportHeight: 768, requestId: 84 })
+    await vi.waitFor(() => {
+      expect(emitted).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 1024,
+        viewportHeight: 768,
+        deviceScaleFactor: 1,
+        mobile: false,
+        requestId: 84
+      })
+    })
+    expect(
+      commands.filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride').length -
+        metricsBeforeInPlace
+    ).toBe(1)
+
+    leaveScreencastPage(page, 'sub-desktop', session)
+    await session.done
+  })
 })

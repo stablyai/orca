@@ -71,6 +71,17 @@ export function installBrowserPasskeyRequestWatch(
   const credentials = CredentialsContainer.prototype
   credentials.get = watch(credentials.get)
   credentials.create = watch(credentials.create)
+  // A removed iframe's pending promise may never settle; clear its pending report on teardown.
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', () => {
+      if (pending.size === 0) {
+        return
+      }
+      pending.clear()
+      held.clear()
+      report(false)
+    })
+  }
   return () => {
     for (const controller of pending) {
       controller.abort(cancelled())

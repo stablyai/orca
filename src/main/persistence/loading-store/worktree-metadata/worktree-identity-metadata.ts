@@ -60,12 +60,16 @@ function migrateLegacyWorktreeMetadata(
   state.worktreeIdentityAliases ??= {}
   let changed = false
   const instanceId = meta.instanceId ?? randomUUID()
-  if (!meta.instanceId) {
-    meta.instanceId = instanceId
-    changed = true
-  }
-  if (!meta.hostId) {
-    meta.hostId = executionHostId
+  // Replace immutably and share the row reference with worktreeMetaByIdentity so alias projection
+  // can use reference equality instead of isDeepStrictEqual on every save.
+  let migratedMeta = meta
+  if (!meta.instanceId || !meta.hostId) {
+    migratedMeta = {
+      ...meta,
+      instanceId,
+      hostId: meta.hostId ?? executionHostId
+    }
+    state.worktreeMeta[worktreeId] = migratedMeta
     changed = true
   }
   const identityKey = canonicalWorktreeIdentity({
@@ -74,11 +78,7 @@ function migrateLegacyWorktreeMetadata(
     instanceId
   })
   if (!state.worktreeMetaByIdentity[identityKey]) {
-    state.worktreeMetaByIdentity[identityKey] = {
-      ...meta,
-      instanceId,
-      hostId: executionHostId
-    }
+    state.worktreeMetaByIdentity[identityKey] = migratedMeta
     changed = true
   }
   const alias = composeWorktreeHostIdentity(executionHostId, worktreeId)

@@ -34,6 +34,7 @@ import {
 
 let installing: Promise<InstalledRuntime> | null = null
 let stopping: Promise<void> | null = null
+const backgroundCreations = new Set<Promise<unknown>>()
 
 export const CLAUDE_STRUCTURED_AUTH_POLICY_REQUIRED =
   'structured agent-session host requires a Claude auth policy resolver'
@@ -55,16 +56,32 @@ const INSTALL_ABANDONED = 'structured agent-session host install was abandoned'
  *  never installed for it, even after waiting out a stop; it cancels instead. */
 export type StructuredAgentSessionHostRequest = { refuseDuringShutdown?: boolean }
 
+function structuredSessionsShuttingDown(): Error {
+  return Object.assign(new Error('structured_sessions_shutting_down'), { name: 'AbortError' })
+}
+
+export function assertBackgroundChatCreateActive(): void {
+  if (stopping || isHostShuttingDown()) {
+    throw structuredSessionsShuttingDown()
+  }
+}
+
+/** Include preparation before the installed host can track the create. */
+export function trackBackgroundChatCreate<T>(create: () => Promise<T>): Promise<T> {
+  assertBackgroundChatCreateActive()
+  const pending = Promise.resolve().then(create)
+  backgroundCreations.add(pending)
+  return pending.finally(() => backgroundCreations.delete(pending))
+}
+
 /** A factory runs only when this call installs: building deps has side effects (e.g. the bot tool-secret sweep). */
 export function ensureStructuredAgentSessionHost(
   deps: StructuredAgentSessionRuntimeDeps | (() => StructuredAgentSessionRuntimeDeps),
   request: StructuredAgentSessionHostRequest = {}
 ): Promise<StructuredAgentSessionHost> {
   // Checked here, after every await its caller made and again after a stop it waited out.
-  if (request.refuseDuringShutdown && isHostShuttingDown()) {
-    return Promise.reject(
-      Object.assign(new Error('structured_sessions_shutting_down'), { name: 'AbortError' })
-    )
+  if (request.refuseDuringShutdown && (stopping || isHostShuttingDown())) {
+    return Promise.reject(structuredSessionsShuttingDown())
   }
   if (stopping) {
     return stopping.then(() => ensureStructuredAgentSessionHost(deps, request))
@@ -116,6 +133,9 @@ export function stopStructuredAgentSessionRuntime(options?: {
 }
 
 async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
+  if (backgroundCreations.size > 0) {
+    await Promise.allSettled(backgroundCreations)
+  }
   stopPRWatchRuntime()
   const pending = installing
   installing = null
