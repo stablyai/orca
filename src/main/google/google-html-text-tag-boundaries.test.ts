@@ -10,4 +10,8 @@ it('keeps visible text and line breaks while consuming complete HTML tags', () =
   expect(htmlToText('<header>Visible</header><head><title>Hidden</title></head><p>Tail</p>')).toBe(
     'VisibleTail'
   )
+  expect(htmlToText('<span title="<!--">Visible</span><!-- comment -->Tail')).toBe('VisibleTail')
+  expect(htmlToText('<span title="<head>">Visible</span><head>Hidden</head>Tail')).toBe(
+    'VisibleTail'
+  )
 })
