@@ -17,17 +17,19 @@ import {
 } from './hook-events'
 import {
   activeEntryField,
+  activeHooksArray,
   indexRawAntigravityBundleFields,
-  isManagedNestedHook,
+  isManagedCommandEntry,
   preserveRecordKeyOrder,
-  resolveManagedHookTimeout,
   type RawBundleFieldIndex,
   type RawEntryActiveFields
-} from './hook-timeout-policy'
+} from './hook-raw-json-fields'
+import { resolveManagedHookTimeout } from './hook-timeout-policy'
 
+export { indexRawAntigravityBundleFields } from './hook-raw-json-fields'
+export { bundleHasStaleManagedCommand, hasManagedCommand } from './hooks-json-status'
 export {
   getAntigravityDefaultTimeoutSeconds,
-  indexRawAntigravityBundleFields,
   isValidAntigravityHookTimeoutSeconds,
   MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS,
   resolveAntigravityManagedTimeoutSeconds,
@@ -39,105 +41,11 @@ export function getBundle(config: HooksConfig): Record<string, unknown> {
   return isPlainObject(existing) ? { ...existing } : {}
 }
 
-export function hasManagedCommand(
-  definitions: HookDefinition[],
-  command: string,
-  rawEvent?: Map<number, RawEntryActiveFields>
-): boolean {
-  return definitions.some((definition, defIndex) => {
-    if (!isPlainObject(definition)) {
-      return false
-    }
-    const rawEntry = rawEvent?.get(defIndex)
-    const directCommand = activeEntryField(definition, rawEntry?.command, 'command')
-    if (directCommand?.key === 'command' && directCommand.value === command) {
-      return true
-    }
-    if (!Array.isArray(definition.hooks)) {
-      return false
-    }
-    return definition.hooks.some((hook, hookIndex) => {
-      if (!isPlainObject(hook)) {
-        return false
-      }
-      const rawHook = rawEntry?.hooks.get(hookIndex)
-      const nestedCommand = activeEntryField(hook, rawHook?.command, 'command')
-      const nestedArgs = activeEntryField(hook, rawHook?.args, 'args')?.value
-      return (
-        nestedCommand?.key === 'command' &&
-        nestedCommand.value === command &&
-        (nestedArgs === undefined || (Array.isArray(nestedArgs) && nestedArgs.length === 0))
-      )
-    })
-  })
-}
-
 export function createAntigravityManagedCommandMatcher(): (command: string | undefined) => boolean {
   const matchers = ANTIGRAVITY_MANAGED_SCRIPT_FILE_NAMES.map((scriptFileName) =>
     createManagedCommandMatcher(scriptFileName)
   )
   return (command) => matchers.some((matcher) => matcher(command))
-}
-
-export function bundleHasStaleManagedCommand(
-  bundle: Record<string, unknown>,
-  isManagedCommand: ManagedCommandPredicate,
-  currentCommands: ReadonlySet<string>,
-  raw?: string | null
-): boolean {
-  const rawIndex = indexRawAntigravityBundleFields(raw)
-  for (const [eventName, definitions] of Object.entries(bundle)) {
-    if (!Array.isArray(definitions)) {
-      continue
-    }
-    const rawEvent = rawIndex?.get(eventName)
-    for (let defIndex = 0; defIndex < definitions.length; defIndex++) {
-      const definition = definitions[defIndex]
-      if (!isPlainObject(definition)) {
-        continue
-      }
-      const rawEntry = rawEvent?.get(defIndex)
-      const directCommand = activeEntryField(definition, rawEntry?.command, 'command')
-      if (
-        directCommand &&
-        typeof directCommand.value === 'string' &&
-        isManagedCommand(directCommand.value) &&
-        (directCommand.key !== 'command' || !currentCommands.has(directCommand.value))
-      ) {
-        return true
-      }
-      for (const altKey of ['bash', 'powershell'] as const) {
-        const alt = definition[altKey]
-        if (typeof alt === 'string' && isManagedCommand(alt) && !currentCommands.has(alt)) {
-          return true
-        }
-      }
-      if (!Array.isArray(definition.hooks)) {
-        continue
-      }
-      for (let hookIndex = 0; hookIndex < definition.hooks.length; hookIndex++) {
-        const hook = definition.hooks[hookIndex]
-        if (!isPlainObject(hook)) {
-          continue
-        }
-        const rawHook = rawEntry?.hooks.get(hookIndex)
-        const nestedCommand = activeEntryField(hook, rawHook?.command, 'command')
-        const nestedArgs = activeEntryField(hook, rawHook?.args, 'args')
-        if (!isManagedNestedHook(hook, nestedCommand, nestedArgs, isManagedCommand)) {
-          continue
-        }
-        const hasArgs = Array.isArray(nestedArgs?.value) && nestedArgs.value.length > 0
-        if (
-          nestedCommand.key !== 'command' ||
-          hasArgs ||
-          !currentCommands.has(nestedCommand.value)
-        ) {
-          return true
-        }
-      }
-    }
-  }
-  return false
 }
 
 function cleanEventDefinitions(
@@ -157,15 +65,21 @@ function cleanEventDefinitions(
     }
     const rawEntry = rawEvent?.get(defIndex)
     const directCommand = activeEntryField(definition, rawEntry?.command, 'command')
-    const directCommandManaged =
-      typeof directCommand?.value === 'string' && isManagedCommand(directCommand.value)
+    const directArgs = activeEntryField(definition, rawEntry?.args, 'args')
+    const directCommandManaged = isManagedCommandEntry(
+      definition,
+      directCommand,
+      directArgs,
+      isManagedCommand
+    )
 
+    const activeHooks = activeHooksArray(definition, rawEntry)
     let nextHooks: unknown[] | undefined
     let nestedRemoved = false
-    if (Array.isArray(definition.hooks)) {
+    if (activeHooks) {
       nextHooks = []
-      for (let hookIndex = 0; hookIndex < definition.hooks.length; hookIndex++) {
-        const hook = definition.hooks[hookIndex]
+      for (let hookIndex = 0; hookIndex < activeHooks.hooks.length; hookIndex++) {
+        const hook = activeHooks.hooks[hookIndex]
         if (!isPlainObject(hook)) {
           nextHooks.push(hook)
           continue
@@ -173,7 +87,7 @@ function cleanEventDefinitions(
         const rawHook = rawEntry?.hooks.get(hookIndex)
         const nestedCommand = activeEntryField(hook, rawHook?.command, 'command')
         const nestedArgs = activeEntryField(hook, rawHook?.args, 'args')
-        if (isManagedNestedHook(hook, nestedCommand, nestedArgs, isManagedCommand)) {
+        if (isManagedCommandEntry(hook, nestedCommand, nestedArgs, isManagedCommand)) {
           nestedRemoved = true
           continue
         }
@@ -189,9 +103,16 @@ function cleanEventDefinitions(
 
     const base = directCommandManaged
       ? Object.fromEntries(
-          Object.entries(definition).filter(([key]) => key.toLowerCase() !== 'command')
+          Object.entries(definition).filter(
+            ([key]) => key.toLowerCase() !== 'command' && key.toLowerCase() !== 'args'
+          )
         )
-      : preserveRecordKeyOrder(definition, { command: directCommand, timeout: rawEntry?.timeout })
+      : preserveRecordKeyOrder(definition, {
+          command: directCommand,
+          timeout: rawEntry?.timeout,
+          args: directArgs,
+          hooks: rawEntry?.hooksField
+        })
     const nextDefinition: Record<string, unknown> = { ...base }
     let altRemoved = false
     for (const altKey of ['bash', 'powershell'] as const) {
@@ -200,12 +121,17 @@ function cleanEventDefinitions(
         altRemoved = true
       }
     }
-    if (nextHooks !== undefined) {
-      if (nextHooks.length > 0 || !nestedRemoved) {
-        nextDefinition.hooks = nextHooks
-      } else {
-        delete nextDefinition.hooks
+    if (activeHooks && nextHooks !== undefined && nestedRemoved) {
+      for (const key of Object.keys(nextDefinition)) {
+        if (key.toLowerCase() === 'hooks') {
+          delete nextDefinition[key]
+        }
       }
+      if (nextHooks.length > 0) {
+        nextDefinition[activeHooks.key] = nextHooks
+      }
+    } else if (activeHooks && nextHooks !== undefined) {
+      nextDefinition[activeHooks.key] = nextHooks
     }
 
     const entryRemoved = directCommandManaged || altRemoved || nestedRemoved
@@ -214,11 +140,12 @@ function cleanEventDefinitions(
       continue
     }
     removed = true
+    const remainingHooks = activeHooksArray(nextDefinition)?.hooks
     const hasRemainingCommand =
       typeof activeEntryField(nextDefinition, undefined, 'command')?.value === 'string' ||
       typeof nextDefinition.bash === 'string' ||
       typeof nextDefinition.powershell === 'string' ||
-      (Array.isArray(nextDefinition.hooks) && nextDefinition.hooks.length > 0)
+      (Array.isArray(remainingHooks) && remainingHooks.length > 0)
     if (hasRemainingCommand) {
       cleaned.push(nextDefinition)
     }

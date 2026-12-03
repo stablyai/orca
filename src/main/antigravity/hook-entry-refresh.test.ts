@@ -659,4 +659,70 @@ describe('Antigravity startup hook refresh', () => {
       { bash: 'echo mine' }
     ])
   })
+
+  it('protects direct entries with custom Args, preserves later Hooks arrays, and ignores null command/timeout overrides', async () => {
+    const service = new AntigravityHookService()
+    seedWindowsLaunchers()
+
+    // 1. Direct Stop entry with custom Args must be protected identically to nested hooks.
+    const directArgsRaw = `{"orca-status":{"Stop":[{"Command":${JSON.stringify(oldCommand)},"Args":["--custom"]}]}}\n`
+    seed(directArgsRaw)
+    expect(service.getStatus()).toMatchObject({
+      state: 'not_installed',
+      managedHooksPresent: false
+    })
+    await service.refreshManagedScripts()
+    expect(readFileSync(configPath(), 'utf8')).toBe(directArgsRaw)
+    expect((await service.remove()).state).toBe('not_installed')
+    expect(readFileSync(configPath(), 'utf8')).toBe(directArgsRaw)
+    expect((await service.install()).state).toBe('installed')
+    expect(JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status'].Stop[0]).toEqual({
+      Command: oldCommand,
+      Args: ['--custom']
+    })
+
+    // 2. Later case-insensitive "Hooks" array overrides earlier "hooks" and preserves user hooks.
+    const laterHooksRaw = `{"orca-status":{"PreToolUse":[{"matcher":"*","hooks":[{"command":"echo earlier","Command":${JSON.stringify(oldCommand)}}],"Hooks":[{"command":"echo mine"}]}]}}\n`
+    seed(laterHooksRaw)
+    expect(service.getStatus()).toMatchObject({
+      state: 'not_installed',
+      managedHooksPresent: false
+    })
+    await service.refreshManagedScripts()
+    expect(readFileSync(configPath(), 'utf8')).toBe(laterHooksRaw)
+    expect((await service.remove()).state).toBe('not_installed')
+    expect(readFileSync(configPath(), 'utf8')).toBe(laterHooksRaw)
+    expect((await service.install()).state).toBe('installed')
+    expect(JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status'].PreToolUse[0]).toEqual({
+      matcher: '*',
+      hooks: [{ command: 'echo earlier', Command: oldCommand }],
+      Hooks: [{ command: 'echo mine' }]
+    })
+
+    // 3. JSON null on Command / Timeout is a Go encoding/json no-op (does not hide stale command or wipe timeout).
+    const nullOverrideRaw = `{"orca-status":{"Stop":[{"type":"command","command":${JSON.stringify(oldCommand)},"Command":null,"timeout":65,"Timeout":null}]}}\n`
+    seed(nullOverrideRaw)
+    expect(service.getStatus()).toMatchObject({ state: 'partial', managedHooksPresent: true })
+    await service.refreshManagedScripts()
+    const afterNullOverrideRefresh = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      .Stop[0]
+    expect(afterNullOverrideRefresh.command).not.toBe(oldCommand)
+    expect(afterNullOverrideRefresh).not.toHaveProperty('Command')
+    expect(afterNullOverrideRefresh.timeout).toBe(65)
+    expect(afterNullOverrideRefresh).not.toHaveProperty('Timeout')
+
+    seed(nullOverrideRaw)
+    expect(await service.remove()).toMatchObject({
+      state: 'not_installed',
+      managedHooksPresent: false
+    })
+    expect(JSON.parse(readFileSync(configPath(), 'utf8'))).toEqual({})
+
+    seed(nullOverrideRaw)
+    expect((await service.install()).state).toBe('installed')
+    const afterNullOverrideInstall = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      .Stop
+    expect(afterNullOverrideInstall).toHaveLength(1)
+    expect(afterNullOverrideInstall[0].timeout).toBe(65)
+  })
 })

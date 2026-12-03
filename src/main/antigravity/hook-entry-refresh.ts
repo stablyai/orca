@@ -58,13 +58,55 @@ function removeProperties(
 }
 
 function selectActiveProperty(node: Node, lowerName: string): Node | undefined {
+  const skipNull = lowerName === 'command' || lowerName === 'timeout'
   let last: Node | undefined
   for (const property of node.children ?? []) {
-    if (isCaseInsensitiveProperty(property, lowerName)) {
-      last = property
+    if (!isCaseInsensitiveProperty(property, lowerName)) {
+      continue
     }
+    if (skipNull && property.children?.[1]?.type === 'null') {
+      continue
+    }
+    last = property
   }
   return last
+}
+
+function isManagedEntryNode(
+  entryNode: Node,
+  rawEntry: Record<string, unknown>,
+  isManaged: ReturnType<typeof createAntigravityManagedCommandMatcher>
+): { activeProp: Node } | undefined {
+  const activeCommandProp = selectActiveProperty(entryNode, 'command')
+  const activeCommandVal = activeCommandProp?.children?.[1]?.value
+  if (!activeCommandProp || typeof activeCommandVal !== 'string') {
+    return undefined
+  }
+  const activeArgsProp = selectActiveProperty(entryNode, 'args')
+  const rawArgs = activeArgsProp?.children?.[1]
+    ? getNodeValue(activeArgsProp.children[1])
+    : undefined
+  const args = rawArgs === null ? undefined : rawArgs
+  if (
+    args !== undefined &&
+    (!Array.isArray(args) || !args.every((arg) => typeof arg === 'string'))
+  ) {
+    return undefined
+  }
+  const { args: _ignoredArgs, ...entryRest } = rawEntry
+  const candidate: HookDefinition = {
+    hooks: [
+      {
+        ...entryRest,
+        type: 'command',
+        command: activeCommandVal,
+        ...(args !== undefined ? { args } : {})
+      }
+    ]
+  }
+  return hookDefinitionHasManagedCommand(candidate, isManaged)
+    ? { activeProp: activeCommandProp }
+    : undefined
 }
 
 function reconcileEntryProperties(
@@ -173,12 +215,10 @@ export function refreshAntigravityHookEntries(
       if (!isPlainObject(definition)) {
         continue
       }
-      const directCommandProp = selectActiveProperty(node, 'command')
-      const directCommandValue = directCommandProp?.children?.[1]?.value
-      const managedDirectCommand =
-        directCommandProp && typeof directCommandValue === 'string' && isManaged(directCommandValue)
-          ? { activeProp: directCommandProp, replacement: command }
-          : undefined
+      const managedDirectMatch = isManagedEntryNode(node, definition, isManaged)
+      const managedDirectCommand = managedDirectMatch
+        ? { activeProp: managedDirectMatch.activeProp, replacement: command }
+        : undefined
       let directManaged = managedDirectCommand !== undefined
       for (const key of ['bash', 'powershell'] as const) {
         const keyValue = definition[key]
@@ -189,12 +229,12 @@ export function refreshAntigravityHookEntries(
       }
       if (directManaged) {
         reconcileEntryProperties(node, content, edits, {
-          removeArgs: false,
+          removeArgs: managedDirectCommand !== undefined,
           managedCommand: managedDirectCommand,
           defaultTimeoutSeconds
         })
       }
-      const hooks = findActiveJsonNode(node, ['hooks'])
+      const hooks = selectActiveProperty(node, 'hooks')?.children?.[1]
       if (hooks?.type !== 'array') {
         continue
       }
@@ -206,37 +246,13 @@ export function refreshAntigravityHookEntries(
         if (!isPlainObject(rawHook)) {
           continue
         }
-        const activeCommandProp = selectActiveProperty(hookNode, 'command')
-        const activeCommandVal = activeCommandProp?.children?.[1]?.value
-        const activeArgsProp = selectActiveProperty(hookNode, 'args')
-        const args = activeArgsProp?.children?.[1]
-          ? getNodeValue(activeArgsProp.children[1])
-          : undefined
-        const validArgs =
-          args === undefined ||
-          (Array.isArray(args) && args.every((arg) => typeof arg === 'string'))
-        if (typeof activeCommandVal !== 'string' || !validArgs) {
-          continue
-        }
-        const { args: _ignoredArgs, ...hookRest } = rawHook
-        const hookCandidate: HookDefinition = {
-          hooks: [
-            {
-              ...hookRest,
-              type: 'command',
-              command: activeCommandVal,
-              ...(args !== undefined ? { args } : {})
-            }
-          ]
-        }
-        if (!hookDefinitionHasManagedCommand(hookCandidate, isManaged)) {
+        const managedNestedMatch = isManagedEntryNode(hookNode, rawHook, isManaged)
+        if (!managedNestedMatch) {
           continue
         }
         reconcileEntryProperties(hookNode, content, edits, {
           removeArgs: true,
-          managedCommand: activeCommandProp
-            ? { activeProp: activeCommandProp, replacement: command }
-            : undefined,
+          managedCommand: { activeProp: managedNestedMatch.activeProp, replacement: command },
           defaultTimeoutSeconds
         })
       }
