@@ -43,7 +43,9 @@ export type EmptyTurnRetry = {
   hold: (
     turn: EndedTurnReplies,
     own: readonly JournalConnectorReplyRow[],
-    acknowledgement: boolean
+    acknowledgement: boolean,
+    /** A directed request still owed an answer: its empty-turn ask must not offer silence. */
+    directed?: boolean
   ) => Promise<boolean>
   /** The chat tried a post of its own during the live turn: its earlier words aren't its answer.
    *  `conversation`: only posts into that thread (its external id) count; else any. */
@@ -80,7 +82,7 @@ export function emptyTurnRetry(deps: {
   return {
     posted,
     sending: (row) => sending.has(keyOf(row)),
-    hold: async (turn, own, acknowledgement) => {
+    hold: async (turn, own, acknowledgement, directed) => {
       const store = deps.journal()
       if (
         !store ||
@@ -121,7 +123,12 @@ export function emptyTurnRetry(deps: {
       const body: AgentJournalMessageItem = {
         kind: 'message',
         role: 'user',
-        blocks: [{ type: 'text', text: acknowledgement ? ACKNOWLEDGEMENT_PROMPT : RETRY_PROMPT }],
+        blocks: [
+          {
+            type: 'text',
+            text: acknowledgement || directed ? ACKNOWLEDGEMENT_PROMPT : RETRY_PROMPT
+          }
+        ],
         // Orca's own ask in the conversation the turn answered, naming no one.
         ...turn.askedBy,
         connectorClaim: {

@@ -15,6 +15,7 @@ import { connectorReplyTurnStamps } from '../../shared/agent-session/journal/jou
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { updateJournalConnectorAcknowledgement } from '../native-chat/agent-session-journal/connector-replies/journal-connector-acknowledgement'
+import { repointJournalConnectorClaim } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
 import { deliverToChat } from './external-conversation-chat-send'
 import type { ConversationChat } from './external-conversation-chat'
 import type { ExternalConversationSeam } from './external-conversation-seam'
@@ -154,10 +155,11 @@ describe('directed human Slack requests', () => {
     [DM, 'owner', {}, 'NO_REPLY', true],
     [DM, 'member', {}, '', true],
     [DM_THREAD, 'owner', {}, '', true],
-    [DM_THREAD, 'member', {}, 'NO_REPLY', false]
+    [DM_THREAD, 'member', {}, 'NO_REPLY', false],
+    [DM, 'member', {}, 'NO_REPLY', false, '']
   ] as const)(
     'asks once for %s (%s, %j) and recovers one notice if the retry says %j',
-    async (externalId, role, flags, retryProse, toolsRan) => {
+    async (externalId, role, flags, retryProse, toolsRan, initialProse: string = 'NO_REPLY') => {
       const initial = start({
         bot: true,
         retry: {
@@ -178,7 +180,7 @@ describe('directed human Slack requests', () => {
       ).resolves.toMatchObject({ outcome: 'accepted' })
       initial.show([
         initial.message('request'),
-        ...initial.turn('initial', 'request', 'completed', 'NO_REPLY')
+        ...initial.turn('initial', 'request', 'completed', initialProse)
       ])
       await liveEnd(initial, 'request', 'initial', { toolsRan })
       expect(initial.outcomes()).toEqual({ request: { outcome: null } })
@@ -227,18 +229,28 @@ describe('directed human Slack requests', () => {
     })
   })
 
-  it.each([false, true])(
+  it.each(['none', 'current', 'upgraded', 'rehanded'] as const)(
     'settles a steered mention under its original answer key (reacted: %s)',
-    async (reacted) => {
+    async (reaction) => {
+      const reacted = reaction !== 'none'
       const p = start({ bot: true })
       const input = ingress(p)
       await input.send(request('ordinary'))
       await input.send(request('tagged', CHANNEL, 'member', { mentioned: true }))
       if (reacted) {
+        const sent = reaction === 'rehanded' ? 'second-send' : 'tagged'
+        if (reaction === 'upgraded') {
+          p.db.prepare('UPDATE journal_connector_replies SET ack_message_id=NULL').run()
+        }
+        if (reaction === 'rehanded') {
+          // The first handover was refused and the card returned; the second one was steered.
+          repointJournalConnectorClaim(p.db, target, 'tagged', 'first-send')
+          repointJournalConnectorClaim(p.db, target, 'tagged', sent)
+        }
         p.db
-          .prepare(`UPDATE journal_submission_attempts SET steer_turn_item_id='turn'
+          .prepare(`UPDATE journal_submission_attempts SET steer_turn_item_id='turn', message_id=?
         WHERE session_id=? AND epoch=? AND message_id='tagged' AND current=1`)
-          .run(target.sessionId, target.epoch)
+          .run(sent, target.sessionId, target.epoch)
         updateJournalConnectorAcknowledgement(p.db, {
           ...target,
           externalId: CHANNEL,
@@ -333,7 +345,7 @@ describe('directed human Slack requests', () => {
     }
   )
 
-  it.each(['reaction', 'attachment', 'aborted'] as const)(
+  it.each(['reaction', 'attachment', 'aborted', 'removed'] as const)(
     'settles explicit actions by actual Slack delivery evidence (%s)',
     async (action) => {
       const p = start({ bot: true })
@@ -408,7 +420,14 @@ describe('directed human Slack requests', () => {
               ref: 'slack:T1:C1:1800000000.000001',
               args: { file: { name: 'check.txt', data: 'b2s=' } }
             }
-          : { verb: 'react' as const, ref: REF, args: { emoji: 'thumbsup' } }
+          : {
+              verb: 'react' as const,
+              ref: REF,
+              args:
+                action === 'removed'
+                  ? { emoji: 'thumbsup', remove: true as const }
+                  : { emoji: 'thumbsup' }
+            }
       try {
         const acted = actAsBot(
           { ...input, sessionId: target.sessionId },
@@ -425,7 +444,10 @@ describe('directed human Slack requests', () => {
       restarted.show([opener, ...restarted.turn(turnItemId, 'ask', 'completed', 'NO_REPLY')])
       await restarted.recovery.boot()
       expect(restarted.outcomes()).toEqual({
-        ask: { outcome: action === 'aborted' ? 'no_answer' : 'quiet', head: 'ask' }
+        ask: {
+          outcome: action === 'aborted' || action === 'removed' ? 'no_answer' : 'quiet',
+          head: 'ask'
+        }
       })
     }
   )

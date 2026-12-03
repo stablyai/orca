@@ -35,7 +35,7 @@ export function updateJournalConnectorAcknowledgement(
           JOIN journal_items AS message
             ON message.session_id=send.session_id AND message.epoch=send.epoch AND message.item_id=send.item_id
           WHERE send.session_id=reply.session_id AND send.epoch=reply.epoch
-            AND send.message_id=reply.ack_message_id AND send.current=1 AND send.steer_turn_item_id=?
+            AND send.message_id=COALESCE(reply.ack_message_id,reply.message_id) AND send.current=1 AND send.steer_turn_item_id=?
             AND message.hidden=0 AND message.root=1
         ))) RETURNING account,delivery_id`)
     .all(

@@ -175,10 +175,10 @@ export function conversationReplyFill(
         }
       }
     }
-    const acknowledgement =
-      isQuietBotResult(turn.prose) && own.some((row) => directed.get(groupOf(row)) === false)
+    const owed = own.some((row) => directed.get(groupOf(row)) === false)
+    const acknowledgement = isQuietBotResult(turn.prose) && owed
     const alreadyAcknowledged = own.some((row) => directed.get(groupOf(row)) === true)
-    if (!alreadyAcknowledged && (await retry?.hold(turn, own, acknowledgement))) {
+    if (!alreadyAcknowledged && (await retry?.hold(turn, own, acknowledgement, owed))) {
       return { covered, paused: false }
     }
     // No retry asks again: words before the last tool answer, except where the chat posted its own,
