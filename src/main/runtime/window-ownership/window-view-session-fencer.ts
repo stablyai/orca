@@ -1,0 +1,78 @@
+import {
+  MAIN_WINDOW_KEY,
+  type WindowOwnershipView
+} from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceSessionEntriesPatch } from '../../../shared/workspace-session/workspace-session-entries-patch'
+import type {
+  WorkspaceSessionPatch,
+  WorkspaceSessionState
+} from '../../../shared/workspace-session/workspace-session-state-types'
+import { fenceWindowViewRecord, type WorkspaceOwnerLookup } from './window-view-record-fence'
+import {
+  fenceWindowSessionEntriesPatch,
+  fenceWindowSessionPatch,
+  fenceWindowSessionStateSave,
+  type FencedWindowViewUpdate
+} from './window-view-save-fence'
+
+export type WindowSessionOwnershipAdapter = {
+  readonly ownerOf: WorkspaceOwnerLookup
+  readonly hasSecondaryClaims: () => boolean
+  readonly updateWindowView: (windowKey: string, update: Partial<WindowOwnershipView>) => void
+}
+
+/** Bound view-save fence helpers that also forward non-main selection updates to windowOwnership. */
+export function createWindowSessionFencer(ownership: WindowSessionOwnershipAdapter) {
+  const apply = (key: string, update: FencedWindowViewUpdate | null): void => {
+    if (update && key !== MAIN_WINDOW_KEY) {
+      ownership.updateWindowView(key, update)
+    }
+  }
+  const ownerOf: WorkspaceOwnerLookup = (ws) => ownership.ownerOf(ws)
+  const hasSecondary = (): boolean => ownership.hasSecondaryClaims()
+  return {
+    fenceState: (
+      stored: WorkspaceSessionState,
+      incoming: WorkspaceSessionState,
+      hostId: string | null | undefined,
+      key: string
+    ): WorkspaceSessionState => {
+      const r = fenceWindowSessionStateSave(stored, incoming, hostId, key, ownerOf, hasSecondary())
+      apply(key, r.windowViewUpdate)
+      return r.state
+    },
+    fencePatch: (
+      stored: WorkspaceSessionState,
+      incoming: WorkspaceSessionPatch,
+      hostId: string | null | undefined,
+      key: string
+    ): WorkspaceSessionPatch => {
+      const r = fenceWindowSessionPatch(stored, incoming, hostId, key, ownerOf, hasSecondary())
+      apply(key, r.windowViewUpdate)
+      return r.patch
+    },
+    fenceEntriesPatch: (
+      stored: WorkspaceSessionState,
+      incoming: WorkspaceSessionEntriesPatch,
+      hostId: string | null | undefined,
+      key: string
+    ): WorkspaceSessionEntriesPatch => {
+      const r = fenceWindowSessionEntriesPatch(
+        stored,
+        incoming,
+        hostId,
+        key,
+        ownerOf,
+        hasSecondary()
+      )
+      apply(key, r.windowViewUpdate)
+      return r.entriesPatch
+    },
+    fenceView: (
+      stored: WorkspaceSessionState,
+      record: Parameters<typeof fenceWindowViewRecord>[1],
+      hostId: string | null | undefined,
+      key: string
+    ) => fenceWindowViewRecord(stored, record, hostId, key, ownerOf, hasSecondary())
+  }
+}

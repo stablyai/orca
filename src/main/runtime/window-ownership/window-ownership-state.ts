@@ -68,6 +68,19 @@ export class WindowOwnershipState {
     return this.claimsByWindow.size > 0
   }
 
+  hasNonMainOwners(): boolean {
+    return this.applied.size > 0
+  }
+
+  hasProjectClaims(): boolean {
+    for (const claims of this.claimsByWindow.values()) {
+      if (claims.some((claim) => claim.kind === 'project')) {
+        return true
+      }
+    }
+    return false
+  }
+
   isTransferring(ws: WorkspaceIdentity): boolean {
     return (this.transferLockCounts.get(ws) ?? 0) > 0
   }

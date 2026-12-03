@@ -40,6 +40,7 @@ import {
   notifyGitStatusChangedForRemoteClients,
   notifyWatchedWorktreeCatalogChanged
 } from '../listing/watched-worktree-catalog-notification'
+import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
 
 const activeWatches = new Map<string, ActiveWatch>()
 let syncGeneration = 0
@@ -165,7 +166,7 @@ async function replaceWatch(
           notifyGitStatusChangedForRemoteClients(repoId, null)
         }
         latestSyncContext?.rewatchMountedPaths?.(paths)
-        if (!watch.mainWindow.isDestroyed()) {
+        if (hasLiveFullWindowOrFallback(watch.mainWindow)) {
           scheduleWorktreeBaseDirectoryWatcherSync(store, watch.mainWindow)
         }
       }
@@ -251,10 +252,13 @@ export function setWorktreeBaseDirectoryWatcherSyncContext(
   rewatchMountedPaths?: (paths: ReadonlySet<string>) => void
 ): void {
   latestSyncContext = { store, mainWindow, rewatchMountedPaths }
-  // Real windows release retained sync context on close; lean test windows may lack event methods.
+  // Real windows release retained sync context when the last full window closes (F6).
   if (typeof mainWindow.once === 'function') {
     mainWindow.once('closed', () => {
-      if (latestSyncContext?.mainWindow === mainWindow) {
+      if (
+        latestSyncContext?.mainWindow === mainWindow &&
+        !hasLiveFullWindowOrFallback(mainWindow)
+      ) {
         latestSyncContext = null
       }
     })
@@ -270,7 +274,7 @@ export function scheduleWorktreeBaseDirectoryWatcherSync(
   }
   scheduledSync = setTimeout(() => {
     scheduledSync = null
-    if (mainWindow.isDestroyed()) {
+    if (!hasLiveFullWindowOrFallback(mainWindow)) {
       return
     }
     void syncWorktreeBaseDirectoryWatchers(store, mainWindow)
@@ -278,7 +282,7 @@ export function scheduleWorktreeBaseDirectoryWatcherSync(
 }
 
 export function scheduleCurrentWorktreeBaseDirectoryWatcherSync(): void {
-  if (!latestSyncContext || latestSyncContext.mainWindow.isDestroyed()) {
+  if (!latestSyncContext || !hasLiveFullWindowOrFallback(latestSyncContext.mainWindow)) {
     return
   }
   scheduleWorktreeBaseDirectoryWatcherSync(latestSyncContext.store, latestSyncContext.mainWindow)

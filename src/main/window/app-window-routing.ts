@@ -3,15 +3,20 @@ import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom
 import type { WorkspaceIdentity } from '../../shared/window-ownership/window-claims'
 import {
   setFullWindowBroadcaster,
+  setFullWindowLiveChecker,
   type BroadcastableWindow
 } from '../host/full-window-broadcast-port'
-import { ownerOfWorkspace } from '../runtime/window-ownership/window-ownership-reader'
+import {
+  hasNonMainWorkspaceOwners,
+  ownerOfWorkspace
+} from '../runtime/window-ownership/window-ownership-reader'
 import {
   appWindowByKey,
   appWindows,
   focusedFullWindow,
   focusedWindow,
   fullAppWindows,
+  hasLiveFullWindowOrFallback as hasLiveRegisteredFullWindowOrFallback,
   mainWindowWebContents,
   windowOfSender,
   type AppWindowEntry
@@ -61,9 +66,14 @@ export function sendToMainWindow(channel: string, ...args: unknown[]): boolean {
   return safeSend(mainWindowWebContents(), channel, args)
 }
 
-/** Workspace-owner: resolve the window key that currently owns a workspace. */
+/** Workspace-owner: resolve the window key that currently owns a workspace (throws if unwired; N1). */
 export function ownerOf(ws: WorkspaceIdentity): string {
   return ownerOfWorkspace(ws)
+}
+
+/** O(1) check whether any workspace is currently owned by a non-main window (F10). */
+export function hasNonMainWorkspaceOwner(): boolean {
+  return hasNonMainWorkspaceOwners()
 }
 
 /** Workspace-owner: resolve the live window entry that owns a workspace, or null if closed. */
@@ -146,6 +156,7 @@ export function sendToAllFullWindowsOrFallback(
 }
 
 setFullWindowBroadcaster(sendToAllFullWindowsOrFallback)
+setFullWindowLiveChecker(hasLiveRegisteredFullWindowOrFallback)
 
 /** All-window (full + companion): broadcast to every live registered app window. */
 export function sendToAllAppWindows(channel: string, ...args: unknown[]): number {

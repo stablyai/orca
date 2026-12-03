@@ -250,6 +250,13 @@ export function hasFullTrustWindow(): boolean {
   return false
 }
 
+/** True while any registered full window is live, or an unregistered fallback window is live. */
+export function hasLiveFullWindowOrFallback(
+  fallbackWindow: { isDestroyed(): boolean } | null | undefined
+): boolean {
+  return hasFullTrustWindow() || Boolean(fallbackWindow && !fallbackWindow.isDestroyed())
+}
+
 export function resetAppWindowRegistryForTests(): void {
   entriesByWebContentsId.clear()
   entriesByWindowKey.clear()

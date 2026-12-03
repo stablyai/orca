@@ -1,40 +1,45 @@
-import {
-  MAIN_WINDOW_KEY,
-  type WindowOwnershipSnapshot,
-  type WorkspaceIdentity
+import type {
+  WindowOwnershipSnapshot,
+  WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 
-/** Read slice of the §9 WindowOwnership service used by routing and per-window viewers. */
+/** Read slice of the §9 WindowOwnership service used by routing. */
 export type WindowOwnershipReader = {
   ownerOf(ws: WorkspaceIdentity): string
   claimsSnapshot(): WindowOwnershipSnapshot
+  hasNonMainOwners?(): boolean
 }
 
-const DEFAULT_SNAPSHOT: WindowOwnershipSnapshot = {
-  claims: [],
-  ownerByWorkspace: {}
-}
+let activeReader: WindowOwnershipReader | null = null
 
-const DEFAULT_WINDOW_OWNERSHIP_READER: WindowOwnershipReader = {
-  ownerOf: () => MAIN_WINDOW_KEY,
-  claimsSnapshot: () => DEFAULT_SNAPSHOT
-}
-
-let activeReader: WindowOwnershipReader = DEFAULT_WINDOW_OWNERSHIP_READER
-
-/** Wire the live §9 ownership service when installed; pass null to restore the single-window default. */
+/** Wire the live §9 ownership service when installed; pass null on dispose. */
 export function setWindowOwnershipReader(reader: WindowOwnershipReader | null): void {
-  activeReader = reader ?? DEFAULT_WINDOW_OWNERSHIP_READER
+  activeReader = reader
 }
 
-export function getWindowOwnershipReader(): WindowOwnershipReader {
+export function getWindowOwnershipReader(): WindowOwnershipReader | null {
+  return activeReader
+}
+
+function requireWindowOwnershipReader(): WindowOwnershipReader {
+  if (!activeReader) {
+    throw new Error('WindowOwnershipReader is not wired')
+  }
   return activeReader
 }
 
 export function ownerOfWorkspace(ws: WorkspaceIdentity): string {
-  return activeReader.ownerOf(ws)
+  return requireWindowOwnershipReader().ownerOf(ws)
 }
 
 export function windowOwnershipSnapshot(): WindowOwnershipSnapshot {
-  return activeReader.claimsSnapshot()
+  return requireWindowOwnershipReader().claimsSnapshot()
+}
+
+export function hasNonMainWorkspaceOwners(): boolean {
+  const reader = requireWindowOwnershipReader()
+  if (typeof reader.hasNonMainOwners === 'function') {
+    return reader.hasNonMainOwners()
+  }
+  return Object.keys(reader.claimsSnapshot().ownerByWorkspace).length > 0
 }

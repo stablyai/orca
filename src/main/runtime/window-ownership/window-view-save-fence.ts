@@ -15,13 +15,18 @@ import type {
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
 import {
-  fenceSecondaryGlobalAndRuntimeFields,
+  CLOSE_INTENT_FIELD_SET,
+  createMarkdownFileOwnershipClassifier,
+  fenceCloseIntentEntriesDiff
+} from './window-view-close-intent-frontmatter-fence'
+import {
+  fenceSecondaryPreservedGlobalFields,
+  fenceSharedGlobalAndRuntimeFields,
   RUNTIME_LAYOUT_WORKSPACE_FIELD_SET,
   SECONDARY_PRESERVED_GLOBAL_FIELD_SET
 } from './window-view-global-field-fence'
 import {
   collectOwnedTabAndLeafIds,
-  fenceWindowViewRecord,
   filterRecordByKeys,
   isOwnedBySender,
   mergeOwnedWorkspaceMaps,
@@ -112,6 +117,17 @@ export function fenceWindowSessionStateSave(
   const ownsTab = (id: string): boolean => ownedTabIds.has(id)
   const next: WorkspaceSessionState = { ...incoming }
   mergeOwnedWorkspaceMaps(stored, incoming, next, ownsWorkspace, ownsTab, false)
+  fenceSharedGlobalAndRuntimeFields({
+    stored,
+    incoming,
+    next,
+    partition,
+    senderWindowKey,
+    ownerOf,
+    ownsWorkspace,
+    ownsTab,
+    isPatch: false
+  })
 
   let windowViewUpdate: FencedWindowViewUpdate | null = null
   if (senderWindowKey !== MAIN_WINDOW_KEY) {
@@ -119,15 +135,7 @@ export function fenceWindowSessionStateSave(
     for (const key of UNKEYED_SELECTION_KEYS) {
       Object.assign(next, { [key]: stored[key] })
     }
-    fenceSecondaryGlobalAndRuntimeFields({
-      stored,
-      incoming,
-      next,
-      partition,
-      ownsWorkspace,
-      ownsTab,
-      isPatch: false
-    })
+    fenceSecondaryPreservedGlobalFields({ stored, next, isPatch: false })
   }
   return { state: next, windowViewUpdate }
 }
@@ -154,6 +162,17 @@ export function fenceWindowSessionPatch(
   const ownsTab = (id: string): boolean => ownedTabIds.has(id)
   const next: WorkspaceSessionPatch = { ...incoming }
   mergeOwnedWorkspaceMaps(stored, incoming, next, ownsWorkspace, ownsTab, true)
+  fenceSharedGlobalAndRuntimeFields({
+    stored,
+    incoming,
+    next,
+    partition,
+    senderWindowKey,
+    ownerOf,
+    ownsWorkspace,
+    ownsTab,
+    isPatch: true
+  })
 
   let windowViewUpdate: FencedWindowViewUpdate | null = null
   if (senderWindowKey !== MAIN_WINDOW_KEY) {
@@ -161,15 +180,7 @@ export function fenceWindowSessionPatch(
     for (const key of UNKEYED_SELECTION_KEYS) {
       Reflect.deleteProperty(next, key)
     }
-    fenceSecondaryGlobalAndRuntimeFields({
-      stored,
-      incoming,
-      next,
-      partition,
-      ownsWorkspace,
-      ownsTab,
-      isPatch: true
-    })
+    fenceSecondaryPreservedGlobalFields({ stored, next, isPatch: true })
   }
   return { patch: next, windowViewUpdate }
 }
@@ -199,6 +210,13 @@ export function fenceWindowSessionEntriesPatch(
     isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
   const { ownedTabIds } = collectOwnedTabAndLeafIds(stored, ownerOf, senderWindowKey, partition)
   const ownsTab = (tabId: string): boolean => ownedTabIds.has(tabId)
+  const classifyMarkdownFile = createMarkdownFileOwnershipClassifier(
+    stored,
+    incoming.fields,
+    ownerOf,
+    senderWindowKey,
+    partition
+  )
 
   const { patch: fencedFields, windowViewUpdate } = fenceWindowSessionPatch(
     stored,
@@ -216,6 +234,19 @@ export function fenceWindowSessionEntriesPatch(
     if (senderWindowKey !== MAIN_WINDOW_KEY && SECONDARY_PRESERVED_GLOBAL_FIELD_SET.has(field)) {
       continue
     }
+    if (CLOSE_INTENT_FIELD_SET.has(field)) {
+      const merged = fenceCloseIntentEntriesDiff({
+        stored,
+        field,
+        diff,
+        ownerOf,
+        senderWindowKey
+      })
+      if (merged) {
+        Object.assign(fencedEntries, { [field]: merged })
+      }
+      continue
+    }
     const keepKey =
       WORKSPACE_KEYED_FIELD_SET.has(field) ||
       (isRuntimePartition && RUNTIME_LAYOUT_WORKSPACE_FIELD_SET.has(field))
@@ -223,7 +254,9 @@ export function fenceWindowSessionEntriesPatch(
         : field === 'localOnlyScrollbackByTabId' ||
             (isRuntimePartition && field === 'terminalLayoutsByTabId')
           ? ownsTab
-          : null
+          : field === 'markdownFrontmatterVisible'
+            ? (fileId: string) => classifyMarkdownFile(fileId) !== 'foreign'
+            : null
     if (!keepKey) {
       Object.assign(fencedEntries, { [field]: diff })
       continue
@@ -236,8 +269,8 @@ export function fenceWindowSessionEntriesPatch(
     if (hasSet || hasRemove) {
       Object.assign(fencedEntries, {
         [field]: {
-          ...(hasSet ? { set: filteredSet } : {}),
-          ...(hasRemove ? { remove: filteredRemove } : {})
+          set: filteredSet ?? {},
+          remove: filteredRemove ?? []
         }
       })
     }
@@ -245,67 +278,5 @@ export function fenceWindowSessionEntriesPatch(
   return {
     entriesPatch: { fields: fencedFields, entries: fencedEntries },
     windowViewUpdate
-  }
-}
-
-export type WindowSessionOwnershipAdapter = {
-  readonly ownerOf: WorkspaceOwnerLookup
-  readonly hasSecondaryClaims: () => boolean
-  readonly updateWindowView: (windowKey: string, update: Partial<WindowOwnershipView>) => void
-}
-
-/** Bound view-save fence helpers that also forward non-main selection updates to windowOwnership. */
-export function createWindowSessionFencer(ownership: WindowSessionOwnershipAdapter) {
-  const apply = (key: string, update: FencedWindowViewUpdate | null): void => {
-    if (update && key !== MAIN_WINDOW_KEY) {
-      ownership.updateWindowView(key, update)
-    }
-  }
-  const ownerOf: WorkspaceOwnerLookup = (ws) => ownership.ownerOf(ws)
-  const hasSecondary = (): boolean => ownership.hasSecondaryClaims()
-  return {
-    fenceState: (
-      stored: WorkspaceSessionState,
-      incoming: WorkspaceSessionState,
-      hostId: string | null | undefined,
-      key: string
-    ): WorkspaceSessionState => {
-      const r = fenceWindowSessionStateSave(stored, incoming, hostId, key, ownerOf, hasSecondary())
-      apply(key, r.windowViewUpdate)
-      return r.state
-    },
-    fencePatch: (
-      stored: WorkspaceSessionState,
-      incoming: WorkspaceSessionPatch,
-      hostId: string | null | undefined,
-      key: string
-    ): WorkspaceSessionPatch => {
-      const r = fenceWindowSessionPatch(stored, incoming, hostId, key, ownerOf, hasSecondary())
-      apply(key, r.windowViewUpdate)
-      return r.patch
-    },
-    fenceEntriesPatch: (
-      stored: WorkspaceSessionState,
-      incoming: WorkspaceSessionEntriesPatch,
-      hostId: string | null | undefined,
-      key: string
-    ): WorkspaceSessionEntriesPatch => {
-      const r = fenceWindowSessionEntriesPatch(
-        stored,
-        incoming,
-        hostId,
-        key,
-        ownerOf,
-        hasSecondary()
-      )
-      apply(key, r.windowViewUpdate)
-      return r.entriesPatch
-    },
-    fenceView: (
-      stored: WorkspaceSessionState,
-      record: Parameters<typeof fenceWindowViewRecord>[1],
-      hostId: string | null | undefined,
-      key: string
-    ) => fenceWindowViewRecord(stored, record, hostId, key, ownerOf, hasSecondary())
   }
 }

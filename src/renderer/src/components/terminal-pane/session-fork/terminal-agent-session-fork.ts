@@ -5,6 +5,7 @@ import { newAgentPromptOutcome } from '@/lib/agent-session/launch/prompt/new-age
 import { buildAgentSessionForkPrompt } from '../../../../../shared/agent-session/conversation-context/agent-session-fork-context'
 import { readTerminalContextText } from '@/lib/agent-session/context/terminal-context-text'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { isCreatedWorkspaceOwnedElsewhere } from '@/lib/workspace/ownership/window-ownership-client'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -216,6 +217,9 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     return false
   }
   const forkWorktreeId = created.worktree.id
+  if (isCreatedWorkspaceOwnedElsewhere(created.ownerWindowKey)) {
+    return true
+  }
 
   if (!fork.agent) {
     activateAndRevealWorktree(forkWorktreeId, { sidebarRevealBehavior: 'auto' })

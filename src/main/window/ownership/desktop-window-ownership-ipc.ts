@@ -1,7 +1,8 @@
-import { ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron'
+import { ipcMain, type IpcMainEvent } from 'electron'
 import {
   workspaceIdentityOf,
-  type WindowWorkspaceRef
+  type WindowWorkspaceRef,
+  type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type {
   OwnershipReleaseRequest,
@@ -11,16 +12,18 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isFullTrustWindowSender } from '../app-window-registry'
 import { selectWorkspace } from './workspace-selection'
 
-const TIMED_OUT_RELEASE_TTL_MS = 10_000
+const FOLLOW_UP_RELEASE_TTL_MS = 10_000
 
 type PendingRelease = {
   readonly webContentsId: number
+  readonly workspaces: ReadonlySet<WorkspaceIdentity>
   readonly resolve: (response: OwnershipReleaseResponse | null) => void
   readonly cleanup: () => void
 }
 
-type TimedOutRelease = {
+type FollowUpRelease = {
   readonly webContentsId: number
+  readonly workspaces: ReadonlySet<WorkspaceIdentity>
   readonly timer: ReturnType<typeof setTimeout>
 }
 
@@ -108,8 +111,11 @@ export function waitUntilDesktopWindowReady(
 
 export function installDesktopWindowOwnershipIpc(deps: {
   readonly runtime: OrcaRuntimeService
-  readonly openMainWindow: () => BrowserWindow | Promise<BrowserWindow>
-  readonly onLateHeldInput?: (ptyId: string, text: string) => void
+  readonly onLateHeldInput?: (
+    ptyId: string,
+    text: string,
+    allowedWorkspaces: ReadonlySet<WorkspaceIdentity>
+  ) => void
 }): {
   readonly requestWindowRelease: (
     windowKey: string,
@@ -118,20 +124,24 @@ export function installDesktopWindowOwnershipIpc(deps: {
   ) => Promise<OwnershipReleaseResponse | null>
   readonly dispose: () => void
 } {
-  const { runtime, openMainWindow, onLateHeldInput } = deps
+  const { runtime, onLateHeldInput } = deps
   const pendingReleases = new Map<string, PendingRelease>()
-  const timedOutReleases = new Map<string, TimedOutRelease>()
+  const followUpReleases = new Map<string, FollowUpRelease>()
 
-  const rememberTimedOutRelease = (transferId: string, webContentsId: number): void => {
-    const existing = timedOutReleases.get(transferId)
+  const rememberFollowUpRelease = (
+    transferId: string,
+    webContentsId: number,
+    workspaces: ReadonlySet<WorkspaceIdentity>
+  ): void => {
+    const existing = followUpReleases.get(transferId)
     if (existing) {
       clearTimeout(existing.timer)
     }
     const expiry = setTimeout(() => {
-      timedOutReleases.delete(transferId)
-    }, TIMED_OUT_RELEASE_TTL_MS)
+      followUpReleases.delete(transferId)
+    }, FOLLOW_UP_RELEASE_TTL_MS)
     expiry.unref?.()
-    timedOutReleases.set(transferId, { webContentsId, timer: expiry })
+    followUpReleases.set(transferId, { webContentsId, workspaces, timer: expiry })
   }
 
   const requestWindowRelease = (
@@ -143,6 +153,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     if (!entry) {
       return Promise.resolve(null)
     }
+    const allowedWorkspaces = new Set<WorkspaceIdentity>(request.workspaces)
     return new Promise<OwnershipReleaseResponse | null>((resolve) => {
       let settled = false
       const win = entry.window
@@ -165,12 +176,13 @@ export function installDesktopWindowOwnershipIpc(deps: {
       const onGone = (): void => settle(null)
       const timer = setTimeout(() => {
         // Keep transferId briefly so late replies still deliver held keys to current owners (F5).
-        rememberTimedOutRelease(request.transferId, entry.webContentsId)
+        rememberFollowUpRelease(request.transferId, entry.webContentsId, allowedWorkspaces)
         settle(null)
       }, timeoutMs)
       timer.unref?.()
       pendingReleases.set(request.transferId, {
         webContentsId: entry.webContentsId,
+        workspaces: allowedWorkspaces,
         resolve: settle,
         cleanup
       })
@@ -213,9 +225,9 @@ export function installDesktopWindowOwnershipIpc(deps: {
         return { ok: false }
       }
       const identity = workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
+      // Use the gated main-window opener registered by main-window-actions (N2).
       const ok = await selectWorkspace(identity, {
-        focus: options?.focus !== false,
-        openMainWindow
+        focus: options?.focus !== false
       })
       return { ok }
     }
@@ -229,16 +241,16 @@ export function installDesktopWindowOwnershipIpc(deps: {
     const pending = pendingReleases.get(response.transferId)
     if (pending) {
       if (pending.webContentsId === event.sender.id) {
+        // Keep transferId briefly so post-reply keys drained on detach/moved still deliver (R1).
+        rememberFollowUpRelease(response.transferId, pending.webContentsId, pending.workspaces)
         pending.resolve(response)
       }
       return
     }
-    const timedOut = timedOutReleases.get(response.transferId)
-    if (timedOut && timedOut.webContentsId === event.sender.id) {
-      clearTimeout(timedOut.timer)
-      timedOutReleases.delete(response.transferId)
+    const followUp = followUpReleases.get(response.transferId)
+    if (followUp && followUp.webContentsId === event.sender.id) {
       for (const [ptyId, text] of Object.entries(response.heldInput)) {
-        onLateHeldInput?.(ptyId, text)
+        onLateHeldInput?.(ptyId, text, followUp.workspaces)
       }
     }
   }
@@ -252,10 +264,10 @@ export function installDesktopWindowOwnershipIpc(deps: {
         pending.resolve(null)
       }
       pendingReleases.clear()
-      for (const entry of timedOutReleases.values()) {
+      for (const entry of followUpReleases.values()) {
         clearTimeout(entry.timer)
       }
-      timedOutReleases.clear()
+      followUpReleases.clear()
       ipcMain.removeHandler('ownership:get')
       ipcMain.removeHandler('ownership:select')
       ipcMain.removeListener('ownership:released', onReleased)
