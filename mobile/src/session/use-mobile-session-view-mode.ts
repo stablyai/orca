@@ -1,4 +1,5 @@
 import { settleSessionPreferenceRead } from './session-preference-read'
+import { useHostPendingViews } from './use-host-pending-views'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import {
@@ -57,28 +58,13 @@ export function useMobileSessionViewMode(args: {
   onViewChosen?: (tabId: string, view: MobileSessionView) => Promise<boolean>
 }): MobileSessionViewModeController {
   const { hostId, worktreeId, hostViews = NO_HOST_VIEWS, onViewChosen } = args
-  // A pick shows at once and holds until the host's snapshot reports it back.
-  const [pendingViews, setPendingViews] = useState<ReadonlyMap<string, MobileSessionView>>(
-    () => new Map()
+  const { pendingViews, pendingViewsRef, hostViewsRef, hold, settle } = useHostPendingViews(
+    hostId,
+    worktreeId,
+    hostViews
   )
   const onViewChosenRef = useRef(onViewChosen)
   onViewChosenRef.current = onViewChosen
-  useEffect(() => {
-    setPendingViews(new Map())
-  }, [hostId, worktreeId])
-  useEffect(() => {
-    setPendingViews((current) => {
-      const settled = [...current].filter(([tabId, view]) => hostViews.get(tabId) === view)
-      if (settled.length === 0) {
-        return current
-      }
-      const next = new Map(current)
-      for (const [tabId] of settled) {
-        next.delete(tabId)
-      }
-      return next
-    })
-  }, [hostViews])
   const scope = useMemo(() => ({ hostId, worktreeId }), [hostId, worktreeId])
   const [settledScope, setSettledScope] = useState<typeof scope | null>(null)
   const [defaultViewReady, setDefaultViewReady] = useState(false)
@@ -173,10 +159,6 @@ export function useMobileSessionViewMode(args: {
     },
     [defaultView, hostId, hostViews, pendingViews, viewOverridesState, worktreeId]
   )
-  const hostViewsRef = useRef(hostViews)
-  hostViewsRef.current = hostViews
-  const pendingViewsRef = useRef(pendingViews)
-  pendingViewsRef.current = pendingViews
 
   const setTabView = useCallback(
     (tabId: string, nextView: MobileSessionView) => {
@@ -191,19 +173,7 @@ export function useMobileSessionViewMode(args: {
           }
       const overrides = new Map(currentScope.overrides)
       overrides.set(tabId, nextView)
-      // A pick the host already shows needs no hold: nothing would clear it.
-      if (hostViewsRef.current.get(tabId) !== nextView) {
-        setPendingViews((pending) => new Map(pending).set(tabId, nextView))
-      } else {
-        setPendingViews((pending) => {
-          if (!pending.has(tabId)) {
-            return pending
-          }
-          const next = new Map(pending)
-          next.delete(tabId)
-          return next
-        })
-      }
+      hold(tabId, nextView)
       const next = { ...currentScope, overrides }
       viewOverridesStateRef.current = next
       setViewOverridesState(next)
@@ -215,21 +185,12 @@ export function useMobileSessionViewMode(args: {
       void onViewChosenRef.current?.(tabId, nextView).then((stored) => {
         // Only the latest pick in this scope settles; an older refusal leaves a newer pick pending.
         if (
-          stored ||
-          !mountedRef.current ||
-          viewOverridesRuntimeRef.current !== runtime ||
-          runtime.mutationRevisions.get(tabId) !== revision
+          mountedRef.current &&
+          viewOverridesRuntimeRef.current === runtime &&
+          runtime.mutationRevisions.get(tabId) === revision
         ) {
-          return
+          settle(tabId, nextView, stored)
         }
-        setPendingViews((pending) => {
-          if (!pending.has(tabId)) {
-            return pending
-          }
-          const next = new Map(pending)
-          next.delete(tabId)
-          return next
-        })
       })
       // Enqueue individual writes immediately so remounts cannot reorder them or overwrite unrelated overrides.
       void updateSessionViewOverride(hostId, worktreeId, tabId, nextView).catch(async () => {
@@ -265,7 +226,7 @@ export function useMobileSessionViewMode(args: {
         setViewOverridesState(reconciledState)
       })
     },
-    [ensureViewOverridesRuntime, hostId, worktreeId]
+    [ensureViewOverridesRuntime, hold, hostId, settle, worktreeId]
   )
 
   const toggleTabChatView = useCallback(

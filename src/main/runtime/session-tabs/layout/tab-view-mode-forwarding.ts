@@ -16,3 +16,32 @@ export function forwardTabViewModeToWindow(
     })
   }
 }
+
+/** While a desktop window owns the layout it takes a view switch only on its own; color and pin edits not at all. */
+export function refuseTabPropsTheWindowCannotTake(
+  notifier: Pick<RuntimeNotifier, 'setTabViewMode'> | null | undefined,
+  args: { color?: unknown; isPinned?: unknown; viewMode?: unknown; customTitle?: unknown }
+): void {
+  const message = windowRefusalOf(notifier, args)
+  if (message) {
+    throw Object.assign(new Error(message), { code: 'capability_unsupported' })
+  }
+}
+
+function windowRefusalOf(
+  notifier: Pick<RuntimeNotifier, 'setTabViewMode'> | null | undefined,
+  args: { color?: unknown; isPinned?: unknown; viewMode?: unknown; customTitle?: unknown }
+): string | null {
+  if (args.color !== undefined || args.isPinned !== undefined) {
+    return 'Tab color and pin edits are unavailable while a desktop window owns the layout'
+  }
+  if (args.viewMode === undefined) {
+    return null
+  }
+  if (!notifier?.setTabViewMode) {
+    return 'View mode edits are unavailable while a desktop window owns the layout'
+  }
+  return args.customTitle === undefined
+    ? null
+    : 'Send the view switch on its own, without a rename, while a desktop window owns the layout'
+}

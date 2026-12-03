@@ -20,6 +20,8 @@ export function setWebRuntimeTabProps(args: {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   customTitle?: string | null
+  /** Called once the host answers: whether it stored the change. */
+  onSettled?: (stored: boolean, environmentId: string) => void
 }): boolean {
   const environmentId = runtimeEnvironmentIdUnlessTwin(
     useAppStore.getState(),
@@ -54,8 +56,10 @@ export function setWebRuntimeTabProps(args: {
     })
     .then((response) => {
       unwrapRuntimeRpcResult(response as RuntimeRpcResponse<{ updated: true }>)
+      args.onSettled?.(true, environmentId)
     })
     .catch((error) => {
+      args.onSettled?.(false, environmentId)
       console.warn(
         '[web-runtime-session] failed to set tab props:',
         error instanceof Error ? error.message : String(error)

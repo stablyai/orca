@@ -1,4 +1,5 @@
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { hostAnswersViewModePick } from './accepted-view-mode-picks'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
@@ -184,8 +185,9 @@ export function buildMirroredTerminalTabs(
       : surfaces.some((surface) => surface.isPinned)
     // Why: a switch made on another client moves the host's value; an unchanged one is this client's echo window, so its own pick stays.
     const hostViewMode = surfaces.find((surface) => surface.viewMode)?.viewMode
+    const answered = hostAnswersViewModePick(localTabId, snapshot)
     const viewMode =
-      existing && hostViewMode === existing.hostViewMode
+      existing && hostViewMode === existing.hostViewMode && !answered
         ? existing.viewMode
         : (hostViewMode ?? existing?.viewMode)
     return {
