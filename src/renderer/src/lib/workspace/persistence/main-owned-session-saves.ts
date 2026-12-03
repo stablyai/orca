@@ -197,6 +197,7 @@ export function entriesWithMainOwnedView(
       : (buildWindowViewRecordFromCopy(windowState, workspaces, changed, index) ??
         windowViewRecordOf(hostId, windowState, workspaces && [...workspaces], changed))
   if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
     isRendererLayoutCacheOracleEnabled() &&
     Object.keys(windowState.tabsByWorktree ?? {}).length <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
   ) {
