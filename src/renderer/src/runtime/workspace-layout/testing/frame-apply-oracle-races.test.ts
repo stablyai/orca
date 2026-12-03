@@ -1,0 +1,151 @@
+// Frames that land in the gaps the e2e lanes hit: a shell title kept off the store's rows, and a
+// workspace frame before main draws the tab of a file the window just opened. Each flush must equal
+// the full build, and the window must keep showing what it showed.
+import type * as RuntimeRpcCallModule from '../../rpc/calls/runtime-rpc-call'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import type { WorkspaceLayoutRecordChanges } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { liveTabTitleStoreFor } from '@/store/keyed-subscriptions/live-tab-title-store'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
+import { layoutApplyTestTransport } from './layout-apply-test-transport.test-fixture'
+
+vi.mock('../../rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (await import('./layout-apply-test-transport.test-fixture')).runtimeRpcClientWithLayoutApply({
+    ...(await importOriginal<typeof RuntimeRpcCallModule>()),
+    callRuntimeRpc: vi.fn().mockResolvedValue({ ok: true })
+  })
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (await import('./layout-apply-test-transport.test-fixture')).runtimeLayoutClientWithTestFrames(
+    await importOriginal()
+  )
+)
+vi.mock('@/store/index', async () => {
+  const { createTestStore } = await import('@/store/testing/app-store-test-fixture')
+  return { useAppStore: createTestStore() }
+})
+
+const { useAppStore: store } = await import('@/store/index')
+
+const WT = 'repo-1::/work/feature'
+const NOTES = '/work/feature/notes.txt'
+const SHELL_TITLE = 'user@host: /work/feature'
+
+describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('frame apply races', () => {
+  let main: TabsDrawnFromMain | undefined
+  let seq = 1000
+  const errors: string[] = []
+  // A flush runs in a microtask: its oracle throw surfaces here, not in the test body.
+  const onError = (error: unknown) => errors.push(String(error))
+
+  beforeEach(() => {
+    vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+    vi.stubGlobal('window', { api: { worktrees: { updateMeta: vi.fn() }, ui: { set: vi.fn() } } })
+    errors.length = 0
+    process.on('uncaughtException', onError)
+    store.setState(store.getInitialState(), true)
+    store.setState({ activeWorktreeId: WT })
+  })
+
+  afterEach(() => {
+    process.off('uncaughtException', onError)
+    main?.close()
+    main = undefined
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  /** A workspace with one terminal tab main holds. */
+  async function terminalInMain(): Promise<{ tabId: string; leafId: string }> {
+    const tab = store.getState().createTab(WT)
+    main = await drawTabsFromMain(store)
+    await main.settle()
+    const root = store.getState().terminalLayoutsByTabId[tab.id]?.root
+    if (root?.type !== 'leaf') {
+      throw new Error('expected a single-pane terminal')
+    }
+    return { tabId: tab.id, leafId: root.leafId }
+  }
+
+  async function frame(changes: WorkspaceLayoutRecordChanges): Promise<void> {
+    seq += 1
+    layoutApplyTestTransport.emitFrame({
+      type: 'records',
+      epoch: 'layout-apply-test-epoch',
+      seq,
+      workspaces: [{ key: WT, change: 'records', ...changes }]
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+
+  const shellTitled = (tabId: string, leafId: string) =>
+    frame({
+      paneTrees: {
+        set: [
+          { tabId, root: { type: 'leaf', leafId }, panes: [{ leafId, liveTitle: SHELL_TITLE }] }
+        ]
+      }
+    })
+
+  it('a shell title the tab bar shows from its live layer equals the full build', async () => {
+    const { tabId, leafId } = await terminalInMain()
+
+    await shellTitled(tabId, leafId)
+
+    // The title differs from "Terminal 1" in nothing that sorts or classifies the tab, so the
+    // store leaves the row as it was and the tab bar reads the live layer.
+    expect(store.getState().tabsByWorktree[WT]?.[0]?.title).toBe('Terminal 1')
+    expect(liveTabTitleStoreFor(store).terminalTitles.get(tabId)).toBe(SHELL_TITLE)
+    expect(errors).toEqual([])
+  })
+
+  it('a file selected on open stays selected through frames that land before its tab', async () => {
+    const { tabId, leafId } = await terminalInMain()
+    layoutApplyTestTransport.answerWith('pending')
+    store.getState().openFile({
+      filePath: NOTES,
+      relativePath: 'notes.txt',
+      worktreeId: WT,
+      language: 'plaintext',
+      mode: 'edit'
+    })
+    const selected = () => ({
+      file: store.getState().activeFileIdByWorktree[WT],
+      type: store.getState().activeTabTypeByWorktree[WT]
+    })
+    expect(selected()).toEqual({ file: NOTES, type: 'editor' })
+
+    // A frame drawn without a build, then one the workspace rebuilds for.
+    await shellTitled(tabId, leafId)
+    expect(selected()).toEqual({ file: NOTES, type: 'editor' })
+    await frame({
+      tabs: {
+        set: [
+          {
+            id: tabId,
+            kind: 'terminal',
+            entityId: tabId,
+            executionHostId: LOCAL_EXECUTION_HOST_ID,
+            createdAt: 1,
+            customTitle: null,
+            color: '#ff0000',
+            isPinned: false,
+            terminal: { defaultTitle: 'Terminal 1' }
+          }
+        ]
+      }
+    })
+    expect(selected()).toEqual({ file: NOTES, type: 'editor' })
+
+    layoutApplyTestTransport.answerWith('apply')
+    layoutApplyTestTransport.answerPending()
+    await main!.settle()
+    expect(selected()).toEqual({ file: NOTES, type: 'editor' })
+    expect(errors).toEqual([])
+  })
+})

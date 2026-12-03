@@ -2,6 +2,7 @@
 
 import { showFramePatch, withMovedTabsSelected } from '@/store/slices/tabs/moved-tab-selection'
 import { useAppStore } from '@/store/index'
+import { liveTabTitleStoreFor } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
@@ -205,7 +206,8 @@ export function openWorkspaceLayoutFrameSync(
         held: holds.held,
         hidesHosted: holds.hidesHosted,
         bindsRows: holds.bindsRows,
-        selectTakenMovedTabs
+        selectTakenMovedTabs,
+        liveTitles: liveTabTitleStoreFor(store)
       })
     }
     followHeldTabs()
