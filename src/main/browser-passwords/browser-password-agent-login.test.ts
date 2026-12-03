@@ -27,6 +27,7 @@ import {
 import {
   BROWSER_PASSWORD_FILLED_PAGE_CODE,
   assertBrowserPasswordAgentMayRead,
+  browserPasswordAgentDocumentChanged,
   claimBrowserPasswordAgentScript,
   resetBrowserPasswordAgentPageGuardsForTests
 } from './browser-password-agent-page-guard'
@@ -301,6 +302,46 @@ describe('loginWithBrowserPasswordForAgent', () => {
       expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
     )
     expect(() => assertBrowserPasswordAgentMayRead(GUEST_ID, '`get value`')).toThrow()
+  })
+
+  it("keeps an overlapping login's password protected when the other login wrote none", async () => {
+    // The first login's fill answers only after a second login on the same tab has filled.
+    const first = setup({ fill: 'challenge' })
+    let answerFirst: () => void = () => {}
+    const firstAnswered = new Promise<void>((resolve) => (answerFirst = resolve))
+    first.deps.request = async (_guest, _channel, req) => {
+      await firstAnswered
+      return { requestId: req.requestId, outcome: 'challenge', submitted: false }
+    }
+    const firstLogin = loginWithBrowserPasswordForAgent(first.input({ submit: false }), first.deps)
+    await vi.waitFor(() => expect(first.vault.getPassword).toHaveBeenCalled())
+    const second = setup()
+    expect(
+      (await loginWithBrowserPasswordForAgent(second.input({ submit: false }), second.deps)).status
+    ).toBe('filled')
+    answerFirst()
+    expect((await firstLogin).status).toBe('needs_human')
+    expect(() => claimBrowserPasswordAgentScript(GUEST_ID, 'eval')).toThrow(
+      expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+    )
+    expect(() => assertBrowserPasswordAgentMayRead(GUEST_ID, '`get value`')).toThrow()
+  })
+
+  it('frees the page once its document check says no, after a login there that wrote nothing', async () => {
+    let answerCheck: (vaultFilled: boolean | null) => void = () => {}
+    resetBrowserPasswordAgentPageGuardsForTests(
+      () => new Promise<boolean | null>((resolve) => (answerCheck = resolve))
+    )
+    const earlier = setup({ verdict: 'failed' })
+    await loginWithBrowserPasswordForAgent(earlier.input(), earlier.deps)
+    // The tab left the filled page; Orca is asking the new document whether it is that one.
+    browserPasswordAgentDocumentChanged(GUEST_ID)
+    const t = setup({ fill: 'challenge' })
+    expect((await loginWithBrowserPasswordForAgent(t.input(), t.deps)).status).toBe('needs_human')
+    answerCheck(false)
+    await vi.waitFor(() =>
+      expect(() => claimBrowserPasswordAgentScript(GUEST_ID, 'eval')).not.toThrow()
+    )
   })
 
   it('needs_human when a code or passkey screen follows the submit', async () => {

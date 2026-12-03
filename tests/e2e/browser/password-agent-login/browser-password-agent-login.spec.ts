@@ -102,6 +102,17 @@ test('orca browser login signs in from the vault without the password reaching t
       '--json'
     ])
     expect(errorCodeOf(getRun)).toBe('browser_password_filled')
+    const getTextRun = await cli([
+      'get',
+      '--page',
+      pageA2,
+      '--what',
+      'text',
+      '--element',
+      passwordRef,
+      '--json'
+    ])
+    expect(errorCodeOf(getTextRun)).toBe('browser_password_filled')
     const waitFnRun = await cli(['wait', '--page', pageA2, '--fn', 'true', '--json'])
     expect(errorCodeOf(waitFnRun)).toBe('browser_password_filled')
     const captureRun = await cli(['capture', 'start', '--page', pageA2, '--json'])
