@@ -282,15 +282,15 @@ function parseTomlBasicStringEscape(
       return { value: '\f', nextIndex: slashIndex + 2 }
     case 'r':
       return { value: '\r', nextIndex: slashIndex + 2 }
+    case 'e':
+      return { value: '\u001b', nextIndex: slashIndex + 2 }
     case '"':
     case '\\':
       return { value: escaped, nextIndex: slashIndex + 2 }
     case 'x':
-      return parseTomlUnicodeEscape(line, slashIndex + 2, 2)
     case 'u':
-      return parseTomlUnicodeEscape(line, slashIndex + 2, 4)
     case 'U':
-      return parseTomlUnicodeEscape(line, slashIndex + 2, 8)
+      return parseTomlUnicodeEscape(line, slashIndex + 2, { x: 2, u: 4, U: 8 }[escaped])
     default:
       return null
   }

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
+import { parseTomlKeyPath } from '../toml/config-toml-key-path'
 import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
 import { prepareSystemConfigForRuntimeMirror } from './codex-config-mirror-source'
@@ -34,7 +35,7 @@ async function mirrorOnDisk(config: string): Promise<string> {
 
 describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
   it('keeps settings under an undecoded header until the next table', async () => {
-    const header = '[profiles."dev\\e"]'
+    const header = '[profiles."dev\\q"]'
     const profileSetting =
       'sandbox_workspace_write = { notify = ["profile"], writable_roots = ["/work"] }'
     const profileApps =
@@ -52,9 +53,8 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
     )
 
     expect(output).toContain([header, profileSetting, profileApps].join('\n'))
-    const config = parseToml(output)
-    expect(config.sandbox_workspace_write).toEqual({ writable_roots: ['/project'] })
-    expect(config.computer_use).toEqual({ windows: { enabled: true } })
+    expect(output).toContain('sandbox_workspace_write = { writable_roots = ["/project"] }')
+    expect(output).toContain('[computer_use.windows]\nenabled = true')
   })
 
   it('preserves closing-brace line endings and comments when dropping the last inline member', async () => {
@@ -73,7 +73,7 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
 
   it('keeps the entire inline value of an undecoded dotted key before filtering the next root setting', async () => {
     const profile = [
-      'profiles."dev\\e" = {',
+      'profiles."dev\\q" = {',
       '  label = """',
       '  }',
       '  """,',
@@ -90,7 +90,23 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
     const output = await mirrorOnDisk([profile, root].join('\r\n'))
 
     expect(output).toContain(profile)
-    expect(parseToml(output).sandbox_workspace_write).toEqual({ writable_roots: ['/work'] })
+    expect(output).toContain('sandbox_workspace_write = { writable_roots = ["/work"] }')
+  })
+
+  it('filters an ESC-escaped desktop app ID and keeps an ESC-escaped profile', async () => {
+    const profile = '[profiles."dev\\e"]\nsandbox_workspace_write = { notify = ["profile"] }'
+    const appId = 'always_allowed_app_ids."dev\\e"'
+    const output = await mirrorOnDisk(
+      [profile, '[computer_use.windows]', `${appId} = true`, 'enabled = true'].join('\n')
+    )
+
+    const config = parseToml(output)
+    expect(parseTomlKeyPath(appId)?.segments).toEqual(['always_allowed_app_ids', 'dev\u001b'])
+    expect(config.computer_use).toEqual({ windows: { enabled: true } })
+    expect(config.profiles).toEqual({
+      'dev\u001b': { sandbox_workspace_write: { notify: ['profile'] } }
+    })
+    expect(output).toContain(profile)
   })
 
   it('removes desktop settings inside inline parents while preserving the other entries', () => {
