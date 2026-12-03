@@ -185,16 +185,29 @@
   --color-workspace-status-done: var(--workspace-status-done);
   --color-workspace-status-review: var(--workspace-status-review);
   --color-workspace-status-progress: var(--workspace-status-progress);
-  --color-tab-active: var(--tab-active);
-  --color-tab-inactive: var(--tab-inactive);
   --color-card-frame-border: var(--card-frame-border);
   --color-card-frame-border-focused: var(--card-frame-border-focused);
-  --color-pill-bg: var(--pill-bg);
-  --color-pill-hover-bg: var(--pill-hover-bg);
-  --color-pill-active-bg: var(--pill-active-bg);
-  --color-pill-active-border: var(--pill-active-border);
-  --color-pill-active-bg-unfocused-group: var(--pill-active-bg-unfocused-group);
-  --color-pill-active-fg-unfocused-group: var(--pill-active-fg-unfocused-group);
+  --color-pill-bg: var(--tab-inactive, transparent);
+  --color-pill-hover-bg: color-mix(
+    in srgb,
+    var(--foreground) var(--pill-hover-mix),
+    var(--tab-inactive, transparent)
+  );
+  --color-pill-active-bg: var(--tab-active);
+  --color-pill-active-border: color-mix(
+    in srgb,
+    var(--foreground) var(--pill-active-border-mix),
+    transparent
+  );
+  --color-pill-active-bg-unfocused-group: color-mix(
+    in srgb,
+    var(--tab-active) var(--pill-active-unfocused-mix),
+    var(--strip-bg-unfocused-group)
+  );
+  --color-pill-active-fg-unfocused-group: var(
+    --tab-unfocused-active-foreground,
+    color-mix(in srgb, var(--tab-active-foreground, var(--foreground)) 82%, transparent)
+  );
   --color-strip-bg-unfocused-group: var(--strip-bg-unfocused-group);
   --color-strip-border: var(--strip-border);
   --color-pane-card-border: var(--orca-pane-title-border);
@@ -206,14 +219,6 @@
   /* Public tokens a theme may omit; resolved per element so unthemed tabs paint exactly as before. */
   --color-tab-bar: var(--tab-bar, var(--card));
   --color-tab-active-foreground: var(--tab-active-foreground, var(--foreground));
-  --color-tab-unfocused-active-foreground: var(
-    --tab-unfocused-active-foreground,
-    color-mix(in srgb, var(--tab-active-foreground, var(--foreground)) 70%, var(--tab-active) 30%)
-  );
-  --color-tab-active-indicator: var(
-    --tab-active-indicator,
-    var(--tab-active-foreground, var(--foreground))
-  );
   /* --tab-inactive-label is set only in a light unfocused split group (below). */
   --color-tab-inactive-foreground: var(
     --tab-inactive-foreground,
@@ -453,30 +458,25 @@
   --split-divider-hover: #71717a;
   --split-divider-hover-line-mix: 85%;
   --split-divider-hover-band-mix: 6%;
-  /* `--tab-bar` is set only by themes; keep in sync with PLUGIN_APP_THEME_CSS_FALLBACKS. */
-  /* White --card can't be lifted, so light mode recesses inactive tabs to keep the active one lighter.
-     Why 8%: 4% left tabs ~2% apart on tinted bars; past 8% muted tab text drops under 4.5:1.
-     An app theme lowers the mix where its tab text would read worse (tab-contrast-mix.ts). */
+  /* `--tab-bar` and `--tab-inactive` are set only by themes; keep in sync with PLUGIN_APP_THEME_CSS_FALLBACKS. */
+  /* Active tab pills mix `--foreground` into `--tab-bar`; app themes lower the mix when needed (tab-contrast-mix.ts). */
   --tab-contrast-mix: 8%;
-  --tab-active: var(--tab-bar, var(--card));
-  --tab-inactive: color-mix(
+  --tab-active: color-mix(
     in srgb,
     var(--foreground) var(--tab-contrast-mix),
     var(--tab-bar, var(--card))
   );
   --card-frame-border: color-mix(in srgb, var(--foreground) 12%, transparent);
   --card-frame-border-focused: color-mix(in srgb, var(--foreground) 32%, transparent);
-  --pill-bg: transparent;
-  --pill-hover-bg: color-mix(in srgb, var(--foreground) 5%, transparent);
-  --pill-active-bg: color-mix(in srgb, var(--foreground) var(--tab-contrast-mix), transparent);
-  --pill-active-border: color-mix(in srgb, var(--foreground) 14%, transparent);
-  --pill-active-bg-unfocused-group: color-mix(in srgb, var(--foreground) 4%, transparent);
-  --pill-active-fg-unfocused-group: color-mix(
+  --pill-hover-mix: 5%;
+  --pill-active-border-mix: 14%;
+  --pill-active-unfocused-mix: 65%;
+  --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-bar, var(--card)));
+  --pill-active-bg-unfocused-group: color-mix(
     in srgb,
-    var(--tab-active-foreground, var(--foreground)) 78%,
-    transparent
+    var(--tab-active) var(--pill-active-unfocused-mix),
+    var(--strip-bg-unfocused-group)
   );
-  --strip-bg-unfocused-group: color-mix(in srgb, var(--foreground) 4%, var(--tab-bar, var(--card)));
   --strip-border: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
@@ -488,14 +488,23 @@
 
 /* The split's 95% opacity can take the muted label under 4.5:1. Themes check their actual fill. */
 .light [data-unfocused-split-group] {
+  --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-bar, var(--card)));
   --tab-inactive-label: var(
     --tab-unfocused-inactive-label,
     color-mix(in srgb, black 10%, var(--muted-foreground))
   );
 }
 
-.light .bg-tab-inactive,
-.dark .bg-tab-active {
+.dark [data-unfocused-split-group] {
+  --strip-bg-unfocused-group: color-mix(
+    in srgb,
+    var(--tab-bar, var(--card)) 55%,
+    var(--background)
+  );
+}
+
+.light .bg-pill-active-bg,
+.dark .bg-pill-active-bg {
   --tab-status-ink: var(--tab-status-mixed-ink);
 }
 
@@ -631,29 +640,27 @@
   --split-divider-hover: #a1a1aa;
   --split-divider-hover-line-mix: 100%;
   --split-divider-hover-band-mix: 14%;
-  --tab-contrast-mix: 11%;
+  --tab-contrast-mix: 14%;
   --tab-active: color-mix(
     in srgb,
     var(--foreground) var(--tab-contrast-mix),
     var(--tab-bar, var(--card))
   );
-  --tab-inactive: var(--tab-bar, var(--card));
   --tab-decoration-deleted: color-mix(in srgb, white 35%, var(--git-decoration-deleted));
   --card-frame-border: color-mix(in srgb, var(--foreground) 10%, transparent);
   --card-frame-border-focused: color-mix(in srgb, var(--foreground) 26%, transparent);
-  --pill-hover-bg: color-mix(in srgb, var(--foreground) 6%, transparent);
-  --pill-active-bg: color-mix(in srgb, var(--foreground) 14%, transparent);
-  --pill-active-border: color-mix(in srgb, var(--foreground) 18%, transparent);
-  --pill-active-bg-unfocused-group: color-mix(in srgb, var(--foreground) 6%, transparent);
-  --pill-active-fg-unfocused-group: color-mix(
-    in srgb,
-    var(--tab-active-foreground, var(--foreground)) 82%,
-    transparent
-  );
+  --pill-hover-mix: 6%;
+  --pill-active-border-mix: 18%;
+  --pill-active-unfocused-mix: 40%;
   --strip-bg-unfocused-group: color-mix(
     in srgb,
     var(--tab-bar, var(--card)) 55%,
     var(--background)
+  );
+  --pill-active-bg-unfocused-group: color-mix(
+    in srgb,
+    var(--tab-active) var(--pill-active-unfocused-mix),
+    var(--strip-bg-unfocused-group)
   );
   --strip-border: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
@@ -1565,17 +1572,6 @@ body[data-modal-overlay-open]
 .terminal-tab-strip[data-active-tab-dock-disabled] > [data-active-tab-dock] {
   position: relative;
   z-index: auto;
-}
-
-/* Why: tabs only draw a right border, so a tab docked at the end has no seam against the tab it covers. */
-.terminal-tab-strip[data-active-tab-docked-at-end] > [data-active-tab-dock]::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: 1px;
-  background: var(--border);
-  z-index: 30;
 }
 
 /* SortableTab renders activity as a DOM child, reserving ::before/::after for drop-indicator feedback. */
