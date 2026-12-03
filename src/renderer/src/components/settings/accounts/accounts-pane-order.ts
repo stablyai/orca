@@ -23,8 +23,10 @@ export type AccountsPaneOrder = {
 }
 
 const EMPTY_ORDER: ProviderAccountOrder = {}
-const readAccountOrder = (settings: HostSettingsReply) =>
-  readHostOwnedSetting(settings, 'providerAccountOrder')
+const readAccountOrder = (settings: HostSettingsReply) => ({
+  enabled: readHostOwnedSetting(settings, 'experimentalAccountSwitching') === true,
+  order: readHostOwnedSetting(settings, 'providerAccountOrder')
+})
 
 export function useAccountsPaneOrder(
   environmentId: string | null,
@@ -46,26 +48,15 @@ export function useAccountsPaneOrder(
         : undefined,
     [environmentId, retry]
   )
-  const loadFailedMessage = t('accounts.order.loadFailed', 'Could not load account order')
-  const retryLabel = t('accounts.order.retry', 'Retry')
-  useEffect(() => {
-    if (!environmentId || setting.state !== 'error') {
-      return
-    }
-    const id = `account-order-load:${environmentId}`
-    toast.error(loadFailedMessage, {
-      id,
-      action: { label: retryLabel, onClick: retry }
-    })
-    return () => {
-      toast.dismiss(id)
-    }
-  }, [environmentId, setting.state, loadFailedMessage, retryLabel, retry])
   const saved = environmentId
     ? setting.state === 'ready'
-      ? setting.value
+      ? setting.value.enabled
+        ? setting.value.order
+        : undefined
       : undefined
-    : (settings.providerAccountOrder ?? EMPTY_ORDER)
+    : settings.experimentalAccountSwitching === true
+      ? (settings.providerAccountOrder ?? EMPTY_ORDER)
+      : undefined
   const [saving, startTransition] = useTransition()
   const [value, showOrder] = useOptimistic(
     saved ?? EMPTY_ORDER,
@@ -105,15 +96,16 @@ export function orderedAccountList<
   visible: readonly T[],
   disabled: boolean
 ): { accounts: readonly T[]; reorder?: SavedAccountReorder<T> } {
-  const ids = ordering?.value[provider]
+  if (!ordering) {
+    return { accounts: visible }
+  }
+  const ids = ordering.value[provider]
   return {
     accounts: normalizeProviderAccountOrder(visible, ids),
-    reorder: ordering
-      ? {
-          label: getManagedAccountPrimaryLabel,
-          saving: disabled || ordering.saving,
-          move: (next) => ordering.save(provider, applyProviderAccountViewOrder(roster, ids, next))
-        }
-      : undefined
+    reorder: {
+      label: getManagedAccountPrimaryLabel,
+      saving: disabled || ordering.saving,
+      move: (next) => ordering.save(provider, applyProviderAccountViewOrder(roster, ids, next))
+    }
   }
 }
