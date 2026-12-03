@@ -1,4 +1,5 @@
 import {
+  exactRunSessionDurationPart,
   runSessionDurationPart,
   type AutomationRunSessionClose,
   type AutomationRunSessionState,
@@ -13,6 +14,11 @@ export function formatRunSessionDuration(ms: number, intlLocale?: string): strin
   return formatUiNarrowDuration(part.value, part.unit, intlLocale)
 }
 
+function formatRunSessionLimit(ms: number, intlLocale?: string): string {
+  const part = exactRunSessionDurationPart(ms)
+  return formatUiNarrowDuration(part.value, part.unit, intlLocale)
+}
+
 /** A timeout choice; 0 is Never. */
 export function formatRunSessionMinutes(
   minutes: number,
@@ -21,7 +27,7 @@ export function formatRunSessionMinutes(
 ): string {
   return minutes === 0
     ? t('auto.components.automations.runSession.never', 'Never')
-    : formatRunSessionDuration(minutes * 60_000, intlLocale)
+    : formatRunSessionLimit(minutes * 60_000, intlLocale)
 }
 
 /** e.g. "Idle 14h / 24h" or "Waiting for you 2d / 5d". */
@@ -43,7 +49,7 @@ export function formatRunSessionTimer(
     limit:
       view.limitMs === null
         ? t('auto.components.automations.runSession.never', 'Never')
-        : formatRunSessionDuration(view.limitMs, intlLocale)
+        : formatRunSessionLimit(view.limitMs, intlLocale)
   }
   return view.phase === 'idle'
     ? t('auto.components.automations.runSession.idleTimer', 'Idle {{elapsed}} / {{limit}}', values)
@@ -99,7 +105,10 @@ export function formatRunSessionPolicy(
   ]
   if (close?.keepPreviousRunSession) {
     parts.push(
-      t('auto.components.automations.runSession.keepsPrevious', 'keeps the previous run’s terminal')
+      t(
+        'auto.components.automations.runSession.keepsPrevious',
+        'keeps the previous run’s terminal or chat'
+      )
     )
   }
   return parts.join(' · ')

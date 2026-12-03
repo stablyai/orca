@@ -14050,7 +14050,7 @@
           "d92f253d2d": "Schaltfläche „Automatisierungen“ anzeigen",
           "9cb6e73d53": "Automatisierungen öffnen",
           "runSessionsTitle": "Laufsitzungen",
-          "runSessionsDescription": "Wann das Terminal eines beendeten Laufs geschlossen wird, sofern die Automatisierung keine eigenen Zeiten festlegt. Jeder neue Lauf schließt außerdem zuerst das Terminal des vorherigen, daher wirkt eine Zeit länger als der Abstand zwischen Läufen nicht. Der Verlauf behält die Ausgabe.",
+          "runSessionsDescription": "Wann das Terminal oder der Chat eines beendeten Laufs geschlossen wird, sofern die Automatisierung keine eigenen Zeiten festlegt. Sofern die Automatisierung es nicht behält, schließt jeder neue Lauf außerdem zuerst das Terminal oder den Chat des vorherigen, daher wirkt dort eine Zeit länger als der Abstand zwischen Läufen nicht. Der Verlauf behält die Ausgabe.",
           "idleCloseTitle": "Schließen nach Untätigkeit von",
           "idleCloseDescription": "Der Agent hat seinen Zug beendet und nichts steht aus.",
           "waitingCloseTitle": "Schließen nach Warten auf dich von",
@@ -20047,11 +20047,11 @@
           "settingsDefault": "Standard aus Einstellungen",
           "idlePolicy": "Untätig: {{value}}",
           "waitingPolicy": "Wartet auf dich: {{value}}",
-          "keepsPrevious": "behält das Terminal des vorherigen Laufs",
+          "keepsPrevious": "behält das Terminal oder den Chat des vorherigen Laufs",
           "fieldLabel": "Laufsitzung schließen",
           "idleLabel": "Nach Untätigkeit",
           "waitingLabel": "Nach Warten auf dich",
-          "keepPrevious": "Terminal des vorherigen Laufs behalten, wenn ein neuer Lauf startet",
+          "keepPrevious": "Terminal oder Chat des vorherigen Laufs behalten, wenn ein neuer Lauf startet",
           "keepPreviousHint": "Sitzungen früherer Läufe bleiben offen, bis ihre Untätigkeits- oder Wartezeit abläuft.",
           "closePreviousHint": "Jeder neue Lauf schließt zuerst die Sitzung des vorherigen, daher wirkt eine Zeit länger als der Abstand zwischen Läufen nicht."
         }

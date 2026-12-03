@@ -157,7 +157,8 @@ export function AutomationRunDetailsPage({
               {formatAutomationRunLabel(run, t, intlLocale)}
             </AutomationsPageTitle>
             <AutomationRunStatusLabel status={run.status} pill />
-            <RunSessionStatus session={run.session} className="min-w-0" />
+            {/* The listed row carries session updates; the fetched full row is cached. */}
+            <RunSessionStatus session={listedRun.session} className="min-w-0" />
             <span className="flex-1" />
             {canRerun && automation ? (
               <AutomationRunRerunButton pending={isRerunPending} onRerun={onRerun} />

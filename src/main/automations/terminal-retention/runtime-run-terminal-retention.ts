@@ -73,6 +73,14 @@ export function createRuntimeRunTerminalRetention(
           outputSnapshot
         })
       }
+      // A person may have opened or typed in it while the snapshot was read.
+      if (
+        runOwnHandle(runtime, run) !== handle ||
+        observeRunSession(runtime, run).typedByUser ||
+        Boolean(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId))
+      ) {
+        return false
+      }
       await runtime.closeTerminalTab(handle)
       return true
     },

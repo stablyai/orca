@@ -12,12 +12,13 @@ import {
 } from './structured-agent-session-close'
 
 /** Only provider and in-memory state close; the record and journal stay for a later reopen. A
- *  bot's thread or run keeps working without its tab and waits in the bot's Activity. */
+ *  bot's thread or run keeps working without its tab and waits in the bot's Activity. False when
+ *  the tab was replaced before it could go. */
 export async function closeChatTab(
   runtime: OrcaRuntimeService,
   sessionId: string,
   requireHost: () => StructuredAgentSessionHost
-): Promise<void> {
+): Promise<boolean> {
   const keepRunning = runsForBot(runtime.bots, sessionId)
   // Record close before requiring host so even failed closes fence racing creates.
   if (ORCA_LAYOUT_OWNER_IS_MAIN && !keepRunning) {
@@ -39,6 +40,7 @@ export async function closeChatTab(
     if (result.error !== undefined) {
       throw result.error
     }
+    return result.committed
   } finally {
     if (!keepRunning) {
       await host.close(sessionId, 'user-close')

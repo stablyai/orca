@@ -2,6 +2,8 @@ import { buildAutomationRrule } from '../../../../../shared/automations/scheduli
 import { automationLaunchInputs } from '../../../../../shared/automations/launch/automation-launch-choices'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import type {
+  Automation,
+  AutomationCreateInput,
   AutomationPrecheck,
   AutomationUpdateInput
 } from '../../../../../shared/automations/automation-definition'
@@ -104,14 +106,29 @@ export function draftExtraAgentArgsNeedFreshSession(
   return consumed && draft.workspaceMode === 'existing' && draft.reuseSession
 }
 
-/** The missed-run grace and run-session close the user changed. */
-export function editedRunPolicy(
+type RunPolicyKey = 'missedRunGraceMinutes' | 'runSessionClose'
+
+/** The missed-run grace and run-session close the user changed (`edited`), and the ones a new
+ *  automation or a move to another host starts from (`base`: the current automation's). */
+export function runPolicy(
   draft: Pick<AutomationDraft, 'runSessionClose'>,
-  edited: (key: 'missedRunGraceMinutes' | 'runSessionClose') => boolean,
-  missedRunGraceMinutes: number
-): Pick<AutomationUpdateInput, 'missedRunGraceMinutes' | 'runSessionClose'> {
+  edited: (key: RunPolicyKey) => boolean,
+  missedRunGraceMinutes: number,
+  current: Pick<Automation, RunPolicyKey> | null | undefined
+): {
+  edited: Pick<AutomationUpdateInput, RunPolicyKey>
+  base: Pick<AutomationCreateInput, RunPolicyKey>
+} {
   return {
-    ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {}),
-    ...(edited('runSessionClose') ? { runSessionClose: draft.runSessionClose } : {})
+    edited: {
+      ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {}),
+      ...(edited('runSessionClose') ? { runSessionClose: draft.runSessionClose } : {})
+    },
+    base: current
+      ? {
+          missedRunGraceMinutes: current.missedRunGraceMinutes,
+          ...(current.runSessionClose ? { runSessionClose: current.runSessionClose } : {})
+        }
+      : { missedRunGraceMinutes }
   }
 }

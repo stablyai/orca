@@ -5971,7 +5971,7 @@
         "settingsDefault": "Padrão das Configurações",
         "idlePolicy": "Ociosa: {{value}}",
         "waitingPolicy": "Aguardando você: {{value}}",
-        "keepsPrevious": "mantém o terminal da execução anterior",
+        "keepsPrevious": "mantém o terminal ou o chat da execução anterior",
         "row": "Sessão",
         "policyRow": "Fechar sessão da execução"
       }

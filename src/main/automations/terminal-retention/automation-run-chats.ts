@@ -58,17 +58,18 @@ function liveSession(sessionId: string): string {
   return (records && lineageLiveSession(records, sessionId)?.sessionId) ?? sessionId
 }
 
-// Messages the chat took since this process first saw the run: the run's own prompt came before.
-const sendsAtFirstSight = new Map<string, number>()
+// Messages this process saw the chat take before the sweep first looked: at most the run's own
+// prompt, so a message a person sent before that look still counts as theirs.
+const runOwnSends = new Map<string, number>()
 
 function typedSinceFirstSight(sessionId: string): boolean {
   const count = getStructuredAgentSessionHost()?.deps.store.admittedSendCount(sessionId) ?? 0
-  const first = sendsAtFirstSight.get(sessionId)
-  if (first === undefined) {
-    sendsAtFirstSight.set(sessionId, count)
-    return false
+  let own = runOwnSends.get(sessionId)
+  if (own === undefined) {
+    own = Math.min(count, 1)
+    runOwnSends.set(sessionId, own)
   }
-  return count > first
+  return count > own
 }
 
 /** Working, waiting on a prompt for you, or idle; a message a person sent makes it theirs. */
@@ -89,13 +90,13 @@ export function runChatViewedNow(run: RunChat): boolean {
   return getStructuredAgentSessionHost()?.sessionViewed(liveSession(run.chatSessionId)) === true
 }
 
+/** False once its tab is closed; without a host or records Orca can't tell, so it stays tracked. */
 export function runChatOpen(run: RunChat): boolean {
   const records = readAgentSessionRecordStore()
-  return Boolean(
-    getStructuredAgentSessionHost() &&
-    records &&
-    !sessionTabClosedCheck(records)(liveSession(run.chatSessionId))
-  )
+  if (!getStructuredAgentSessionHost() || !records) {
+    return true
+  }
+  return !sessionTabClosedCheck(records)(liveSession(run.chatSessionId))
 }
 
 /** Plain automation run chats, closed as `orca chat close` closes them. */
@@ -114,9 +115,12 @@ export function automationRunChats(
         return false
       }
       const live = liveSession(run.chatSessionId)
-      await closeChatTab(runtime, live, () => host)
-      sendsAtFirstSight.delete(live)
-      return true
+      // A tab replaced meanwhile is not this run's to close: its session stays tracked.
+      const committed = await closeChatTab(runtime, live, () => host)
+      if (committed) {
+        runOwnSends.delete(live)
+      }
+      return committed
     },
     closedReason: () => undefined
   }

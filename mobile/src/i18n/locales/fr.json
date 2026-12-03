@@ -5971,7 +5971,7 @@
         "settingsDefault": "Valeur par défaut des réglages",
         "idlePolicy": "Inactive : {{value}}",
         "waitingPolicy": "Vous attend : {{value}}",
-        "keepsPrevious": "garde le terminal de l’exécution précédente",
+        "keepsPrevious": "garde le terminal ou le chat de l’exécution précédente",
         "row": "Session",
         "policyRow": "Fermer la session d’exécution"
       }

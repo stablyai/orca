@@ -5812,7 +5812,7 @@
         "settingsDefault": "Standard aus Einstellungen",
         "idlePolicy": "Untätig: {{value}}",
         "waitingPolicy": "Wartet auf dich: {{value}}",
-        "keepsPrevious": "behält das Terminal des vorherigen Laufs",
+        "keepsPrevious": "behält das Terminal oder den Chat des vorherigen Laufs",
         "row": "Sitzung",
         "policyRow": "Laufsitzung schließen"
       }

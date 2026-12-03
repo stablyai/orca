@@ -95,7 +95,10 @@ export function nextRunSessionState(
   }
   const phase = observed.phase ?? previous?.phase ?? 'working'
   if (previous?.phase === phase) {
-    return previous
+    // The agent left and re-entered the phase between two checks: its timer starts again.
+    const restarted =
+      observed.phase === phase && observed.since !== null && observed.since > previous.since
+    return restarted ? { ...previous, since: Math.min(now, observed.since) } : previous
   }
   const since = Math.min(now, Math.max(observed.since ?? now, previous?.since ?? 0))
   return { phase, since }
@@ -173,6 +176,18 @@ export function runSessionDurationPart(ms: number): RunSessionDurationPart {
   return hours < 48
     ? { value: hours, unit: 'hour' }
     : { value: Math.floor(hours / 24), unit: 'day' }
+}
+
+/** A configured limit in the largest unit that holds it exactly, so 90 minutes never reads 1h. */
+export function exactRunSessionDurationPart(ms: number): RunSessionDurationPart {
+  const minutes = Math.round(Math.max(0, ms) / 60_000)
+  if (minutes < 60 || minutes % 60 !== 0) {
+    return { value: minutes, unit: 'minute' }
+  }
+  const hours = minutes / 60
+  return hours < 48 || hours % 24 !== 0
+    ? { value: hours, unit: 'hour' }
+    : { value: hours / 24, unit: 'day' }
 }
 
 /** Choices offered in settings and the editor, in minutes; 0 is Never. */

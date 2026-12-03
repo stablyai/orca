@@ -5805,7 +5805,7 @@
         "settingsDefault": "设置中的默认值",
         "idlePolicy": "空闲：{{value}}",
         "waitingPolicy": "等待你：{{value}}",
-        "keepsPrevious": "保留上一次运行的终端",
+        "keepsPrevious": "保留上一次运行的终端或聊天",
         "row": "会话",
         "policyRow": "关闭运行会话"
       }

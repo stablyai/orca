@@ -5812,7 +5812,7 @@
         "settingsDefault": "Ayarlar varsayılanı",
         "idlePolicy": "Boşta: {{value}}",
         "waitingPolicy": "Sizi bekliyor: {{value}}",
-        "keepsPrevious": "önceki çalıştırmanın terminalini tutar",
+        "keepsPrevious": "önceki çalıştırmanın terminalini veya sohbetini tutar",
         "row": "Oturum",
         "policyRow": "Çalıştırma oturumunu kapat"
       }

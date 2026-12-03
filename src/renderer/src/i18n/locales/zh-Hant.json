@@ -13889,7 +13889,7 @@
           "d92f253d2d": "顯示自動化按鈕",
           "9cb6e73d53": "開啟自動化",
           "runSessionsTitle": "執行工作階段",
-          "runSessionsDescription": "自動化未設定自己的時間時，已結束執行的終端機何時關閉。每次新執行也會先關閉上一次執行的終端機，因此長於兩次執行間隔的時間不起作用。執行歷史會保留輸出。",
+          "runSessionsDescription": "自動化未設定自己的時間時，已結束執行的終端機或聊天何時關閉。除非自動化設定保留，每次新執行也會先關閉上一次執行的終端機或聊天，因此此時長於兩次執行間隔的時間不起作用。執行歷史會保留輸出。",
           "idleCloseTitle": "閒置多久後關閉",
           "idleCloseDescription": "代理已結束本輪，且沒有待處理內容。",
           "waitingCloseTitle": "等待你多久後關閉",
@@ -19822,11 +19822,11 @@
           "settingsDefault": "設定中的預設值",
           "idlePolicy": "閒置：{{value}}",
           "waitingPolicy": "等待你：{{value}}",
-          "keepsPrevious": "保留上一次執行的終端機",
+          "keepsPrevious": "保留上一次執行的終端機或聊天",
           "fieldLabel": "關閉執行工作階段",
           "idleLabel": "閒置後",
           "waitingLabel": "等待你之後",
-          "keepPrevious": "新執行開始時保留上一次執行的終端機",
+          "keepPrevious": "新執行開始時保留上一次執行的終端機或聊天",
           "keepPreviousHint": "之前執行的工作階段會保持開啟，直到其閒置或等待時間用盡。",
           "closePreviousHint": "每次新執行都會先關閉上一次執行的工作階段，因此長於兩次執行間隔的時間不起作用。"
         }

@@ -5828,7 +5828,7 @@
         "settingsDefault": "설정 기본값",
         "idlePolicy": "유휴: {{value}}",
         "waitingPolicy": "응답 대기: {{value}}",
-        "keepsPrevious": "이전 실행의 터미널 유지",
+        "keepsPrevious": "이전 실행의 터미널 또는 채팅 유지",
         "row": "세션",
         "policyRow": "실행 세션 닫기"
       }

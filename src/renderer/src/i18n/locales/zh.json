@@ -13263,7 +13263,7 @@
           "d92f253d2d": "显示自动化按钮",
           "9cb6e73d53": "开放式自动化",
           "runSessionsTitle": "运行会话",
-          "runSessionsDescription": "自动化未设置自己的时间时，已结束运行的终端何时关闭。每次新运行也会先关闭上一次运行的终端，因此长于两次运行间隔的时间不起作用。运行历史会保留输出。",
+          "runSessionsDescription": "自动化未设置自己的时间时，已结束运行的终端或聊天何时关闭。除非自动化设置保留，每次新运行也会先关闭上一次运行的终端或聊天，因此此时长于两次运行间隔的时间不起作用。运行历史会保留输出。",
           "idleCloseTitle": "空闲多久后关闭",
           "idleCloseDescription": "代理已结束本轮，且没有待处理内容。",
           "waitingCloseTitle": "等待你多久后关闭",
@@ -19108,11 +19108,11 @@
           "settingsDefault": "设置中的默认值",
           "idlePolicy": "空闲：{{value}}",
           "waitingPolicy": "等待你：{{value}}",
-          "keepsPrevious": "保留上一次运行的终端",
+          "keepsPrevious": "保留上一次运行的终端或聊天",
           "fieldLabel": "关闭运行会话",
           "idleLabel": "空闲后",
           "waitingLabel": "等待你之后",
-          "keepPrevious": "新运行开始时保留上一次运行的终端",
+          "keepPrevious": "新运行开始时保留上一次运行的终端或聊天",
           "keepPreviousHint": "之前运行的会话会保持打开，直到其空闲或等待时间用尽。",
           "closePreviousHint": "每次新运行都会先关闭上一次运行的会话，因此长于两次运行间隔的时间不起作用。"
         }

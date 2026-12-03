@@ -5795,7 +5795,7 @@
         "settingsDefault": "設定中的預設值",
         "idlePolicy": "閒置：{{value}}",
         "waitingPolicy": "等待你：{{value}}",
-        "keepsPrevious": "保留上一次執行的終端機",
+        "keepsPrevious": "保留上一次執行的終端機或聊天",
         "row": "工作階段",
         "policyRow": "關閉執行工作階段"
       }

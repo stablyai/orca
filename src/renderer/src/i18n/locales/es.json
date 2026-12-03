@@ -13543,7 +13543,7 @@
           "d92f253d2d": "Botón Mostrar automatizaciones",
           "9cb6e73d53": "Automatizaciones abiertas",
           "runSessionsTitle": "Sesiones de ejecución",
-          "runSessionsDescription": "Cuándo se cierra la terminal de una ejecución terminada, salvo que la automatización fije sus propios tiempos. Cada ejecución nueva también cierra primero la terminal de la anterior, así que un tiempo mayor que el intervalo entre ejecuciones no tiene efecto. El historial conserva la salida.",
+          "runSessionsDescription": "Cuándo se cierra la terminal o el chat de una ejecución terminada, salvo que la automatización fije sus propios tiempos. Salvo que la automatización lo conserve, cada ejecución nueva también cierra primero la terminal o el chat de la anterior, así que ahí un tiempo mayor que el intervalo entre ejecuciones no tiene efecto. El historial conserva la salida.",
           "idleCloseTitle": "Cerrar tras inactividad de",
           "idleCloseDescription": "El agente terminó su turno y no hay nada pendiente.",
           "waitingCloseTitle": "Cerrar tras esperarte durante",
@@ -19555,11 +19555,11 @@
           "settingsDefault": "Predeterminado de Ajustes",
           "idlePolicy": "Inactiva: {{value}}",
           "waitingPolicy": "Esperándote: {{value}}",
-          "keepsPrevious": "conserva la terminal de la ejecución anterior",
+          "keepsPrevious": "conserva la terminal o el chat de la ejecución anterior",
           "fieldLabel": "Cerrar sesión de ejecución",
           "idleLabel": "Tras inactividad",
           "waitingLabel": "Tras esperarte",
-          "keepPrevious": "Conservar la terminal de la ejecución anterior al iniciar una nueva",
+          "keepPrevious": "Conservar la terminal o el chat de la ejecución anterior al iniciar una nueva",
           "keepPreviousHint": "Las sesiones de ejecuciones anteriores siguen abiertas hasta que se agota su tiempo de inactividad o de espera.",
           "closePreviousHint": "Cada ejecución nueva cierra primero la sesión de la anterior, así que un tiempo mayor que el intervalo entre ejecuciones no tiene efecto."
         }

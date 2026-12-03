@@ -5795,7 +5795,7 @@
         "settingsDefault": "設定の既定値",
         "idlePolicy": "アイドル：{{value}}",
         "waitingPolicy": "あなたを待機中：{{value}}",
-        "keepsPrevious": "前回の実行のターミナルを残す",
+        "keepsPrevious": "前回の実行のターミナルまたはチャットを残す",
         "row": "セッション",
         "policyRow": "実行セッションを閉じる"
       }

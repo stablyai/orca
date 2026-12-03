@@ -3,13 +3,14 @@ import type {
   AutomationRunSessionState
 } from '../../../src/shared/automations/history/automation-run-session'
 import {
+  exactRunSessionDurationPart,
   runSessionDurationPart,
   runSessionTimerView
 } from '../../../src/shared/automations/history/automation-run-session'
 import type { Translate } from '../i18n/mobile-i18n'
 
-function duration(ms: number, intlLocale: string): string {
-  const part = runSessionDurationPart(ms)
+function duration(ms: number, intlLocale: string, exact = false): string {
+  const part = exact ? exactRunSessionDurationPart(ms) : runSessionDurationPart(ms)
   return new Intl.NumberFormat(intlLocale, {
     style: 'unit',
     unit: part.unit,
@@ -23,7 +24,7 @@ function minutesLabel(minutes: number | undefined, t: Translate, intlLocale: str
   }
   return minutes === 0
     ? t('automations.mobile.runSession.never', 'Never')
-    : duration(minutes * 60_000, intlLocale)
+    : duration(minutes * 60_000, intlLocale, true)
 }
 
 /** The same words as desktop: "Idle 14h / 24h", "Waiting for you 2d / 5d", or why it closed. */
@@ -48,7 +49,7 @@ export function mobileRunSessionText(
       limit:
         view.limitMs === null
           ? t('automations.mobile.runSession.never', 'Never')
-          : duration(view.limitMs, intlLocale)
+          : duration(view.limitMs, intlLocale, true)
     }
     return view.phase === 'idle'
       ? t('automations.mobile.runSession.idleTimer', 'Idle {{elapsed}} / {{limit}}', values)
@@ -91,7 +92,7 @@ export function mobileRunSessionPolicyText(
   ]
   if (close?.keepPreviousRunSession) {
     parts.push(
-      t('automations.mobile.runSession.keepsPrevious', 'keeps the previous run’s terminal')
+      t('automations.mobile.runSession.keepsPrevious', 'keeps the previous run’s terminal or chat')
     )
   }
   return parts.join(' · ')

@@ -61,7 +61,13 @@ export function AutomationRunDetails(props: {
   const run = full.run
   const runError = automationRunErrorText(run, t)
   const now = useNow(60_000)
-  const sessionText = mobileRunSessionText(run.session, now, t, intlLocale)
+  // The history row carries session updates; the fetched full run is cached.
+  const sessionText = mobileRunSessionText(
+    (history.selected ?? props.run).session,
+    now,
+    t,
+    intlLocale
+  )
   const [opening, setOpening] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
   const [error, setError] = useState<string | null>(null)

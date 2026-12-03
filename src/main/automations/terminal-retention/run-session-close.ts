@@ -93,7 +93,8 @@ export async function closePreviousRunSessions(
   let closed = 0
   for (const run of previousRuns) {
     const session = nextRunSessionState(run.session, deps.observeRunSession(run), deps.now())
-    if (!closesPreviousRunSessions(automation, session)) {
+    // One on screen waits for its own timer, which closes it once nobody watches.
+    if (!closesPreviousRunSessions(automation, session) || deps.viewedNow(run)) {
       if (session.phase === 'interactive' && !sameSession(run.session, session)) {
         await deps.recordRunSession(run, session, false).catch((error: unknown) => {
           console.warn('[automations] could not save a run session state:', error)

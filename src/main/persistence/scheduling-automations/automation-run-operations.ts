@@ -277,7 +277,13 @@ export function updateAutomationRun(
     // Final runs stop pinning workspace metadata (#17775).
     invalidateLocalWorktreeMetadataPruneInputs()
   }
-  touchAutomation(operations.state, updated.automationId, now)
+  // A finished run's session timer moving on is not a run: the automation's last run time stays.
+  const sessionOnly =
+    isFinalAutomationRunStatus(previous.status) &&
+    isDeepStrictEqual({ ...previous, session: undefined }, { ...updated, session: undefined })
+  if (!sessionOnly) {
+    touchAutomation(operations.state, updated.automationId, now)
+  }
   operations.flush()
   return updated
 }

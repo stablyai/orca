@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   decideRunSessionClose,
+  exactRunSessionDurationPart,
   nextRunSessionState,
   resolveRunSessionClose
 } from './automation-run-session'
@@ -30,6 +31,13 @@ describe('run session close decision', () => {
       reason: 'idle'
     })
     expect(decideRunSessionClose(restored, policy, 3 * HOUR, true).close).toBe(false)
+    // Idle again after a turn between two checks: the timer counts from the new idle start.
+    const reentered = nextRunSessionState(
+      idle,
+      { phase: 'idle', since: 2.5 * HOUR, typedByUser: false },
+      2.5 * HOUR
+    )
+    expect(decideRunSessionClose(reentered, policy, 3 * HOUR, false).close).toBe(false)
 
     const waiting = nextRunSessionState(
       restored,
@@ -54,6 +62,9 @@ describe('run session close decision', () => {
     )
     expect(later.phase).toBe('interactive')
     expect(decideRunSessionClose(later, policy, 1000 * HOUR, false).close).toBe(false)
+
+    expect(exactRunSessionDurationPart(1.5 * HOUR)).toEqual({ value: 90, unit: 'minute' })
+    expect(exactRunSessionDurationPart(120 * HOUR)).toEqual({ value: 5, unit: 'day' })
 
     const never = resolveRunSessionClose({ idleMinutes: 0 }, undefined)
     expect(decideRunSessionClose(idle, never, 1000 * HOUR, false).close).toBe(false)

@@ -99,7 +99,7 @@ export function AutomationRunSessionCloseField({
           <Label htmlFor={keepId} variant="control">
             {t(
               'auto.components.automations.runSession.keepPrevious',
-              'Keep the previous run’s terminal when a new run starts'
+              'Keep the previous run’s terminal or chat when a new run starts'
             )}
           </Label>
         </div>
