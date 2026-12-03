@@ -156,16 +156,26 @@ export function getLocalPreflightContext(
   if (host.kind === 'environment') {
     return { runtimeContextKey: getEnvironmentRuntimeContextKey(host.environmentId) }
   }
+  return getLocalWorkspacePreflightContext(state, undefined, appPlatform, wslContext)
+}
+
+/** The local preflight context of `worktreeId` (default: the focused workspace) on this machine. */
+export function getLocalWorkspacePreflightContext(
+  state: LocalProjectRuntimeState,
+  worktreeId?: string | null,
+  appPlatform: NodeJS.Platform = getRendererAppPlatform(),
+  wslContext: LocalProjectRuntimeWslContext = getCachedLocalProjectRuntimeWslContext()
+): LocalPreflightContext {
   const projectRuntime = getLocalProjectExecutionRuntimeContext(
     state,
-    undefined,
+    worktreeId,
     appPlatform,
     wslContext
   )
   if (projectRuntime) {
     return getProjectRuntimePreflightContext(projectRuntime)
   }
-  const wslDistro = getLocalPreflightWslDistro(state)
+  const wslDistro = getLocalPreflightWslDistro(state, worktreeId)
   return wslDistro ? getWslPreflightContext(wslDistro) : undefined
 }
 

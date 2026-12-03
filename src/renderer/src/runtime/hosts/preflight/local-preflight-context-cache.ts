@@ -13,6 +13,16 @@ export type LocalPreflightContext =
     }
   | undefined
 
+/** Whether a local context runs inside a WSL distro, whose own gh the host's gh sign-in does not reach. */
+export function isWslPreflightContext(context: LocalPreflightContext): boolean {
+  return (
+    Boolean(context?.wslDistro) ||
+    context?.wslDefault === true ||
+    (context?.projectRuntime?.status === 'resolved' &&
+      context.projectRuntime.runtime.kind === 'wsl')
+  )
+}
+
 // Bound reference-stable selector snapshots as project/runtime IDs churn over a long renderer session.
 const WSL_PREFLIGHT_CONTEXT_CACHE_MAX = 128
 const PROJECT_RUNTIME_PREFLIGHT_CONTEXT_CACHE_MAX = 2048

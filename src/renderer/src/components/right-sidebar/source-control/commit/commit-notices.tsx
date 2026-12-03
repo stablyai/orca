@@ -7,32 +7,8 @@ import { SourceControlRecoveryNotice } from './recovery-notice'
 import type { CommitNoticesProps } from './commit-area-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
-import { tryResolveGitOperationTarget } from '@/store/slices/editor/git/git-operation-target'
 import { GitHubHostSignInButton } from '../../../integrations/source-control/github-host-sign-in-button'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-
-/** The host whose gh runs this workspace's git; none for direct SSH, where Orca runs no gh login. */
-function useWorkspaceGitHostTarget(
-  worktreeId: string | null,
-  connectionId: string | null | undefined
-): RuntimeClientTarget | null {
-  const key = useAppStore((s) => {
-    const target = worktreeId ? tryResolveGitOperationTarget(s, worktreeId) : null
-    if (!target) {
-      return null
-    }
-    return target.kind === 'environment' ? `env:${target.environmentId}` : 'local'
-  })
-  return React.useMemo(() => {
-    if (!key || (key === 'local' && connectionId)) {
-      return null
-    }
-    return key === 'local'
-      ? { kind: 'local' }
-      : { kind: 'environment', environmentId: key.slice(4) }
-  }, [key, connectionId])
-}
+import { useWorkspaceGitHostTarget } from '../../../integrations/source-control/use-workspace-git-host-target'
 
 export function CommitNotices({
   worktreeId,

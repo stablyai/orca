@@ -77,6 +77,8 @@ export type CreateHostedReviewComposerProps = {
   generateDisabledReason?: string
   generateError: string | null
   createError: string | null
+  /** A recovery control shown under `createError`, such as signing the host's gh in. */
+  createErrorAction?: React.ReactNode
   isCreating: boolean
   pushBeforeCreate?: boolean
   primaryAction: CreateHostedReviewComposerPrimaryAction
@@ -116,6 +118,7 @@ export function CreateHostedReviewComposer({
   generateDisabledReason,
   generateError,
   createError,
+  createErrorAction,
   isCreating,
   pushBeforeCreate = false,
   primaryAction,
@@ -276,6 +279,7 @@ export function CreateHostedReviewComposer({
           baseSearchError={baseSearchError}
           generateError={generateError}
           createError={createError}
+          createErrorAction={createErrorAction}
           fieldsLocked={fieldsLocked}
           generating={generating}
           normalizedBase={normalizedBase}

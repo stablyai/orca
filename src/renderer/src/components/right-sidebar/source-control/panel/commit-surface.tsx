@@ -1,6 +1,8 @@
 import { githubCreationImageUploadAddress } from '@/components/github/github-creation-image-upload-address'
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import { CommitArea } from '../commit/commit-area'
+import { GitHubHostSignInButton } from '../../../integrations/source-control/github-host-sign-in-button'
+import { useWorkspaceGitHostTarget } from '../../../integrations/source-control/use-workspace-git-host-target'
 import type { SourceControlPanelReadyProps } from './panel-props'
 import { GIT_AUTHENTICATION_FAILED_MESSAGE } from '../../../../../../shared/git/remotes/git-remote-error'
 
@@ -81,6 +83,7 @@ export function SourceControlCommitSurface({
     unresolvedConflicts,
     updateCommitDraft
   } = model
+  const gitHostTarget = useWorkspaceGitHostTarget(activeWorktreeId, activeConnectionId)
 
   if (directCreatePrAction) {
     return (
@@ -119,6 +122,11 @@ export function SourceControlCommitSurface({
         generateError={prGenerateError}
         createError={
           createPrIntentNotice?.tone === 'destructive' ? createPrIntentNotice.message : null
+        }
+        createErrorAction={
+          createPrIntentNotice?.action === 'githubHostSignIn' ? (
+            <GitHubHostSignInButton target={gitHostTarget} variant="link" />
+          ) : null
         }
         isCreating={isCreatingPr}
         primaryAction={directCreatePrAction}

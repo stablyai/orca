@@ -9,7 +9,10 @@ import type {
   PreflightStatus
 } from '../../../../../preload/api/preflight/preflight-api'
 import type { AppState } from '../../types'
-import type { LocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context-cache'
+import {
+  isWslPreflightContext,
+  type LocalPreflightContext
+} from '@/runtime/hosts/preflight/local-preflight-context-cache'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** The host a preflight answer came from, so a card can save to the host it shows. */
@@ -70,12 +73,7 @@ function ghSignInTarget(
   if (target.kind === 'environment') {
     return target
   }
-  const wsl =
-    Boolean(context?.wslDistro) ||
-    context?.wslDefault === true ||
-    (context?.projectRuntime?.status === 'resolved' &&
-      context.projectRuntime.runtime.kind === 'wsl')
-  return wsl ? null : target
+  return isWslPreflightContext(context) ? null : target
 }
 
 export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice> = (set, get) => ({

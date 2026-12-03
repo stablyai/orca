@@ -98,7 +98,11 @@ export function useSourceControlHostedReviewCreation({
         if (message) {
           setCreatePrIntentNotice(operationStore, {
             tone: 'destructive',
-            message
+            message,
+            ...(hostedReviewCreateProvider === 'github' &&
+            hostedReviewCreation.blockedReason === 'auth_required'
+              ? { action: 'githubHostSignIn' as const }
+              : {})
           })
         }
         return
