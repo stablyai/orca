@@ -206,7 +206,8 @@ export async function openTerminalForDeclinedChat(
     showReplacement()
   }
   notifyHostDeclined(args.plan.agent)
-  return { kind: 'terminal' }
+  // The caller finds the terminal that replaced its chat by this tab.
+  return { kind: 'terminal', ...(completed.tabId ? { tabId: completed.tabId } : {}) }
 }
 
 /** The terminal goes right after the declined chat, pinned as the chat is. */

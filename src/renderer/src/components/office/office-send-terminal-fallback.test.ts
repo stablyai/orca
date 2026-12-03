@@ -29,22 +29,11 @@ const office: Office = {
 }
 
 /** A launch that waited for its host, which declined the chat and opened a terminal instead. */
-function hostFellBackToTerminal(
-  settled: { kind: 'terminal'; tabId?: string },
-  completionTabId?: string
-): void {
+function hostFellBackToTerminal(settled: { kind: 'terminal'; tabId?: string }): void {
   mocks.launch.mockReturnValue({
     surface: { kind: 'host-published' },
     pasteDraftAfterLaunch: false,
-    structuredSettlement: Promise.resolve(settled),
-    ...(completionTabId
-      ? {
-          terminalCompletion: Promise.resolve({
-            outcome: { status: 'created' },
-            tabId: completionTabId
-          })
-        }
-      : {})
+    structuredSettlement: Promise.resolve(settled)
   })
 }
 
@@ -75,15 +64,11 @@ describe('an office launch that falls back to a terminal', () => {
     )
   })
 
-  it('records the tab the terminal completion names when the settlement reports none', async () => {
-    hostFellBackToTerminal({ kind: 'terminal' }, 'completed-tab')
+  it('records no session when the settlement names no terminal tab', async () => {
+    hostFellBackToTerminal({ kind: 'terminal' })
     sendOfficePost({ officeId: 'office-1', text: 'hello', to: null })
     await flush()
 
-    expect(mocks.state.addOfficePostSession).toHaveBeenCalledWith(
-      'office-1',
-      'post-1',
-      expect.objectContaining({ terminalTabId: 'completed-tab' })
-    )
+    expect(mocks.state.addOfficePostSession).not.toHaveBeenCalled()
   })
 })

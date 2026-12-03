@@ -71,8 +71,12 @@ export async function terminalLaunchOpened(terminal: StructuredLaunchTerminal): 
 export async function reportedTerminalTab(
   terminal: StructuredLaunchTerminal
 ): Promise<{ tabId?: string }> {
+  const done = terminal.tabId || !terminal.completion ? undefined : await terminal.completion
+  // A host-created tab may be known here only by the id this client mirrored it under.
   const tabId =
-    terminal.tabId ?? (terminal.completion ? (await terminal.completion).tabId : undefined)
+    terminal.tabId ??
+    done?.tabId ??
+    (done?.outcome.status === 'created' ? done.outcome.mirroredTabId : undefined)
   return tabId ? { tabId } : {}
 }
 

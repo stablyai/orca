@@ -28,6 +28,16 @@ describe('settleAgentTabLaunch', () => {
     ).resolves.toEqual({ kind: 'terminal', tabId: 'host-tab' })
   })
 
+  it('reports the tab this client mirrored a host-created terminal under', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only the outcome's status and the tab ids.
+    const mirrored = {
+      outcome: { status: 'created', mirroredTabId: 'mirrored-tab' }
+    } as AgentTerminalLaunchCompletion
+    await expect(
+      reportedTerminalTab({ opened: true, completion: Promise.resolve(mirrored) })
+    ).resolves.toEqual({ tabId: 'mirrored-tab' })
+  })
+
   it('reports no tab when the launch named none', async () => {
     await expect(reportedTerminalTab({ opened: true })).resolves.toEqual({})
   })

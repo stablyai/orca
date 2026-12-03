@@ -184,14 +184,10 @@ function startOfficeSession(args: {
       (settled) => {
         if (settled.kind === 'structured' || settled.kind === 'visibility-unknown') {
           record(settled.sessionId)
-        } else if (settled.kind === 'terminal') {
+        } else if (settled.kind === 'terminal' && settled.tabId) {
           // The host declined the chat and opened a terminal instead; its reply belongs here too.
-          // Without a reported tab, the terminal's own completion is the only thing that names it.
-          if (settled.tabId) {
-            recordTerminal(settled.tabId)
-          } else {
-            recordCompletedTerminal()
-          }
+          // The settlement names that tab, read from the terminal's completion when a host made it.
+          recordTerminal(settled.tabId)
         }
       },
       () => {}
