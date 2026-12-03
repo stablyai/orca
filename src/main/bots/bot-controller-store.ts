@@ -1,8 +1,15 @@
 import type { Bot } from '../../shared/bot-types'
-import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
+import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/bots-params'
+import { assertBotHandleFree } from '../../shared/bots/bot-handle'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
+
+export function updatedBotRecord(store: BotStore, bot: Bot, updates: BotHostUpdates): Bot {
+  const updated = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+  assertBotHandleFree(store.getBots(), updated)
+  return updated
+}
 
 export type BotStore = Required<
   Pick<

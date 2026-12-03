@@ -1,3 +1,4 @@
+import { botHandle } from '../../../../src/shared/bots/bot-handle'
 // One Linear workspace's page in Connectors: the desktop's BotLinearCard with the workspace's part of
 // LinearAccountSettings. How to ask, who the host is linked as and its default bot, Who can ask, Remove.
 import { saveRemovingMembers } from '../bot-sheet-operations'
@@ -218,7 +219,7 @@ export function MobileBotLinearPage(props: {
         {t(
           'bots.linear.howToAskPlain',
           'Mention @Orca {{handle}} on an issue, or add the label bot:{{handle}}.',
-          { handle: bot.folder }
+          { handle: botHandle(bot) }
         )}
       </SettingsNote>
       {fix ? (

@@ -1,3 +1,4 @@
+import { botHandle } from '../../../../../shared/bots/bot-handle'
 import { translate } from '@/i18n/i18n'
 import {
   BOT_GITHUB_OFF,
@@ -56,7 +57,7 @@ export function gitHubHowToAsk(bot: Bot): string {
   return translate(
     'bots.github.howToAsk',
     'Mention <code>{{mention}} {{handle}} …</code> on an issue or pull request.',
-    { mention: GITHUB_BOT_MENTION, handle: bot.folder, ...HOW_TO_ASK_ESCAPED }
+    { mention: GITHUB_BOT_MENTION, handle: botHandle(bot), ...HOW_TO_ASK_ESCAPED }
   )
 }
 
@@ -88,8 +89,8 @@ export function gitHubPushesAs(bot: Pick<Bot, 'name'>, hostName: string | null):
 }
 
 /** What to type on an issue or pull request to ask the bot. */
-export function gitHubMention(bot: Pick<Bot, 'folder'>): string {
-  return `${GITHUB_BOT_MENTION} ${bot.folder}`
+export function gitHubMention(bot: Pick<Bot, 'folder' | 'handle'>): string {
+  return `${GITHUB_BOT_MENTION} ${botHandle(bot)}`
 }
 
 /** One line for the installs, e.g. "3 repositories in stablyai"; the full list is gitHubInstallationLabel. */

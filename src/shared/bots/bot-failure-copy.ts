@@ -3,6 +3,10 @@
 import type { BotChatTranslate } from './bot-chat-tree'
 
 export const BOT_FAILURE_COPY = {
+  handleInvalid:
+    'Use lowercase letters a-z and digits, separated by single hyphens, up to 64 characters.',
+  handleTaken:
+    'Another bot on this computer already uses the handle {{handle}}. Choose another handle.',
   lookUnfinished: "The last look didn't finish.",
   lookTimedOut: 'The last look was stopped after {{minutes}} min.',
   lookInterrupted: 'Orca stopped during the last look.',

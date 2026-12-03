@@ -1,3 +1,4 @@
+import { botHandle } from '../../../../../shared/bots/bot-handle'
 import { translate } from '@/i18n/i18n'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_LINEAR_OFF } from '../../../../../shared/connector-bot-linear-contract'
@@ -62,7 +63,7 @@ export function linearHowToAsk(bot: Bot): string {
   return translate(
     'bots.linear.howToAsk',
     'Mention <code>@Orca {{handle}}</code> on an issue, or add the label <code>bot:{{handle}}</code>.',
-    { handle: bot.folder, ...HOW_TO_ASK_ESCAPED }
+    { handle: botHandle(bot), ...HOW_TO_ASK_ESCAPED }
   )
 }
 
@@ -86,11 +87,11 @@ export function linearActsAs(hostName: string | null): string {
 }
 
 /** What to type on a Linear issue to ask the bot. */
-export function linearMention(bot: Pick<Bot, 'folder'>): string {
-  return `@Orca ${bot.folder}`
+export function linearMention(bot: Pick<Bot, 'folder' | 'handle'>): string {
+  return `@Orca ${botHandle(bot)}`
 }
 
 /** The label that asks the bot when added to a Linear issue. */
-export function linearLabel(bot: Pick<Bot, 'folder'>): string {
-  return `bot:${bot.folder}`
+export function linearLabel(bot: Pick<Bot, 'folder' | 'handle'>): string {
+  return `bot:${botHandle(bot)}`
 }

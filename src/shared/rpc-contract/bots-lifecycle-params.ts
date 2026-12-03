@@ -1,4 +1,5 @@
 import { TIDY_UP_EVERY_CHOICES } from '../bots/bot-tidy-up'
+import { BotHandleSchema } from '../bots/bot-handle'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/bot-import'
@@ -129,6 +130,8 @@ export const BotUpdate = lazyZodSchema(() =>
     updates: z
       .object({
         name: BotNameSchema.optional(),
+        /** null restores the immutable folder as the connector handle. */
+        handle: BotHandleSchema.nullable().optional(),
         agent: z.enum(BOT_AGENTS).optional(),
         avatar: SettableBotAvatar.optional(),
         /** The mascot revision visible when its color or outfit was picked. */

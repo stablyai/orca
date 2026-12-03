@@ -2,6 +2,7 @@ import {
   type BotEdit,
   type BotStore,
   persistBotStore,
+  updatedBotRecord,
   requireBotStore,
   requireStoredBot
 } from './bot-controller-store'
@@ -13,11 +14,7 @@ import { type Bot, botFolderName } from '../../shared/bot-types'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
 import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
-import {
-  applyBotUpdates,
-  type BotCreateParams,
-  type BotDeleteParams
-} from '../../shared/rpc-contract/bots-params'
+import type { BotCreateParams, BotDeleteParams } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { proposalSoul } from '../../shared/bots/bot-proposal'
 import { botTemplate } from '../../shared/bots/bot-templates'
@@ -34,7 +31,7 @@ import {
   writeBotAvatarImage
 } from './bot-avatar-revision'
 import { makeBotsHome } from './bot-home-workspace'
-import { newBotRecord } from './bot-new-record'
+import { newBotRecord, withDefaultBotHandle } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 
 /** Where a new bot came from, kept on its record. */
@@ -201,7 +198,7 @@ export class BotController {
       await this.deps.filesystem.makeDirectory(join(home, 'import'))
       await this.deps.filesystem.writeText(join(home, BOT_IMPORT_REPLY_FILE), `${reply}\n`)
     }
-    return bot
+    return withDefaultBotHandle(bot, store.getBots())
   }
 
   /** A hidden home for a bot group, made as a bot's is: `<bots root>/group-<slug>` in Bots. */
@@ -238,7 +235,7 @@ export class BotController {
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBots(), updates.name, botId)
       }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      const updated = updatedBotRecord(store, bot, updates)
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
       // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
       const revision = bot.avatarRevision ?? 0

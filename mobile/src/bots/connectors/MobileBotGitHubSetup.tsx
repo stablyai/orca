@@ -1,3 +1,4 @@
+import { botHandle } from '../../../../src/shared/bots/bot-handle'
 // Connect GitHub as a page inside the bot's settings: the desktop's BotGitHubSetupDialog. The account link
 // returns to 127.0.0.1 on the host, so it opens in Orca's browser there (shown here as that tab) and the
 // phone waits; GitHub's install page works in any browser, so it opens in the phone's, and the host
@@ -112,7 +113,7 @@ export function MobileBotGitHubSetup(props: {
   })
 
   if (done) {
-    const command = `${GITHUB_BOT_MENTION} ${bot.folder}`
+    const command = `${GITHUB_BOT_MENTION} ${botHandle(bot)}`
     return (
       <MobileConnectorTryIt
         connector="github"

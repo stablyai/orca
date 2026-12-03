@@ -1,3 +1,4 @@
+import { botHandle } from '../../../../src/shared/bots/bot-handle'
 // One GitHub org's page in Connectors (or GitHub as a whole until it is linked and installed): the
 // desktop's BotGitHubCard with GitHubAccountSettings' default bot. Adding repositories opens GitHub's
 // install page in the phone's browser, and the host notices the change itself.
@@ -300,7 +301,7 @@ export function MobileBotGitHubPage(props: {
         {t(
           'bots.github.howToAskPlain',
           'Mention {{mention}} {{handle}} … on an issue or pull request.',
-          { mention: GITHUB_BOT_MENTION, handle: bot.folder }
+          { mention: GITHUB_BOT_MENTION, handle: botHandle(bot) }
         )}
       </SettingsNote>
       {ghSignedOut(state) ? <MobileGhSignedOutLine host={hostName} /> : null}

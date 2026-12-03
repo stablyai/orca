@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { BotImportedFromSchema } from './bot-import'
+import { BotHandleSchema } from './bot-handle'
 import { BotSharedFromSchema } from './bot-shared-from'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import { optionalConnectorAvatarUrl } from '../connector-message-asker'
@@ -149,6 +150,7 @@ export const BotSchema = lazyZodSchema(() =>
     hostId: z.literal(LOCAL_EXECUTION_HOST_ID),
     /** The home's name in ~/.orca/bots, reserved at create; never a path, so it cannot point outside. */
     folder: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+    handle: BotHandleSchema.optional().catch(undefined),
     /** The bot's home folder workspace, in the hidden Bots project group. */
     folderWorkspaceId: z.string().min(1),
     agent: z.enum(BOT_AGENTS),
