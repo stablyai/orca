@@ -22,6 +22,10 @@ export function SidebarActivityBody({
     return <SidebarAgentsList {...props} />
   }
   return props.active && !hiddenByRailPage ? (
-    <ActivityInbox actionsTarget={props.optionsTarget} />
+    <ActivityInbox
+      actionsTarget={props.optionsTarget}
+      readFilter={props.readFilter}
+      setReadFilter={props.setReadFilter}
+    />
   ) : null
 }

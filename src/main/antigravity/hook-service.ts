@@ -7,7 +7,10 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  readHooksJson,
+  readHooksJsonWithRaw
+} from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeHooksJsonAsync } from '../agent-hooks/installation/configuration/hooks-json-write-async'
@@ -197,13 +200,14 @@ export class AntigravityHookService {
     }
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, failureKind } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return {
         agent: 'antigravity',
         state: 'error',
         configPath,
         managedHooksPresent: false,
+        failureKind,
         detail: 'Could not parse Antigravity hooks.json'
       }
     }

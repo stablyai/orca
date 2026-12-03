@@ -83,18 +83,23 @@ export class UsageLimitAccountHolds {
     const record = host.store.getRecord(id)
     const cutLaunch = usageLimitCutLaunch(record?.launchedAccount, limited.fence)
     const hit = { cut: switchFreeIdentity(limited), ...cutLaunch }
-    const read = host.usageLimitAutoContinue?.accountUsage
+    const auto = host.usageLimitAutoContinue
+    const read = auto?.accountUsage
     const binding = {
-      witness: record ? host.usageLimitAutoContinue?.accountWitness?.(record.provider) : undefined,
+      witness: record ? auto?.accountWitness?.(record.provider) : undefined,
       launchFence: record?.launchedAccount?.fence,
       runtimeFence: record?.lease?.runtimeFence
     }
-    let scope: UsageLimitAccountScope | undefined
-    let movedTo: AgentSessionAccountHome | null = null
-    let savedMove: UsageLimitSavedAccountMove | null = null
-    let relaunchedOn: AgentSessionAccountHome | null = null
+    let scope: UsageLimitAccountScope | undefined,
+      movedTo: AgentSessionAccountHome | null = null,
+      savedMove: UsageLimitSavedAccountMove | null = null,
+      relaunchedOn: AgentSessionAccountHome | null = null
+    const normalizedHitAccountId =
+      record && hit.accountId !== undefined
+        ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
+        : hit.accountId
     if (record) {
-      this.savedAccounts.note(record.provider, hit.accountId, limited.resetsAt)
+      this.savedAccounts.note(record.provider, normalizedHitAccountId, limited.resetsAt)
     }
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
@@ -109,9 +114,8 @@ export class UsageLimitAccountHolds {
         let home = (await launch) ?? record.accountHome
         movedTo = hit.home && !sameAccountHome(home, hit.home) ? home : null
         // In the same home, the selected account or sign-in method may differ from the cut's.
-        const auto = host.usageLimitAutoContinue
         const hitAccount =
-          hit.accountId ??
+          normalizedHitAccountId ??
           (hit.relaunched
             ? undefined
             : auto?.legacyHitAccountId?.(record, hit.home ?? record.accountHome))
@@ -137,9 +141,8 @@ export class UsageLimitAccountHolds {
           const key = JSON.stringify([binding.witness, record.provider, path])
           let reading = this.readings.get(key)
           if (!reading) {
-            const pending = read(record.provider, home)
-            this.readings.set(key, pending)
-            reading = pending
+            reading = read(record.provider, home)
+            this.readings.set(key, reading)
           }
           scope = await reading
         }
@@ -163,7 +166,7 @@ export class UsageLimitAccountHolds {
         : null,
       () =>
         record && savedMove?.limitedUntil !== undefined
-          ? (host.usageLimitAutoContinue?.accountLabel?.(record.provider, savedMove.account) ?? '')
+          ? (auto?.accountLabel?.(record.provider, savedMove.account) ?? '')
           : undefined
     )
     this.relaunched.note(id, hit.cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)

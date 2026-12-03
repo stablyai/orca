@@ -87,7 +87,9 @@ function installRuntimeRpc(
   })
   state.core.runtimeRpc = runtimeRpc
   runtime.setAgentSenderPeerKey(() => runtimeRpc.getE2EEPublicKey())
-  runtimeRpc.setMobileDesktopRelayHosts(createRuntimeEnvironmentMobileRelayHosts())
+  runtimeRpc.setMobileDesktopRelayHosts(
+    createRuntimeEnvironmentMobileRelayHosts(() => state.nativeSettings ?? state.store)
+  )
   registerLazyMobileHandlers(runtimeRpc, {
     getRelayStatus: getDesktopRelayStatus,
     consumePendingUnpairedDeviceAuthFailure: (webContentsId) => {

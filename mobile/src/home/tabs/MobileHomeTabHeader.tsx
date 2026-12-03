@@ -88,6 +88,7 @@ export function MobileHomeTabHeader(props: {
   const folded = useSyncExternalStore(tabTitle.fold.subscribe, tabTitle.fold.get)
   return (
     <NavBar
+      grouped
       title={props.title}
       subtitle={computer ? computer.label : undefined}
       center={

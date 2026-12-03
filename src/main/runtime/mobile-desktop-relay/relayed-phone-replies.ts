@@ -22,6 +22,7 @@ export class RelayedPhoneReplies {
       hostStreamIds: number[]
       swallow: boolean
       browserScreencast?: () => boolean
+      rewriteStatusResult?: (result: Record<string, unknown>) => boolean
       settle?: (reply: unknown) => void
       cancel?: () => void
     }
@@ -34,7 +35,11 @@ export class RelayedPhoneReplies {
 
   noteForwarded(
     requestId: string,
-    options: { swallowReplies?: boolean; browserScreencast?: () => boolean } = {}
+    options: {
+      swallowReplies?: boolean
+      browserScreencast?: () => boolean
+      rewriteStatusResult?: (result: Record<string, unknown>) => boolean
+    } = {}
   ): void {
     if (options.swallowReplies === true) {
       this.openRequests.delete(requestId)
@@ -46,7 +51,8 @@ export class RelayedPhoneReplies {
     this.openRequests.set(requestId, {
       hostStreamIds: [],
       swallow: false,
-      browserScreencast: options.browserScreencast
+      browserScreencast: options.browserScreencast,
+      rewriteStatusResult: options.rewriteStatusResult
     })
   }
 
@@ -163,6 +169,9 @@ export class RelayedPhoneReplies {
       !result.capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
     ) {
       result.capabilities = [...result.capabilities, BROWSER_SCREENCAST_RUNTIME_CAPABILITY]
+      rewritten = true
+    }
+    if (parsed.ok === true && isRecord(result) && open.rewriteStatusResult?.(result)) {
       rewritten = true
     }
     if (isRecord(result) && typeof result.streamId === 'number') {
