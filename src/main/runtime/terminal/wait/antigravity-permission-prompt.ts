@@ -9,6 +9,8 @@ const IDLE_COMPOSER_HINT_RE = /^\? for shortcuts|^>$/i
 const REASON_LINE_RE = /^Reason:\s*(.+)$/i
 const LEAD_IN_LINE_RE =
   /^(?:Requesting permission for:|Requested Permission(?:\s*\(Editable\))?:)$/i
+const OPENING_BODY_LINE_RE =
+  /^(?:Requesting permission for:|Requested Permission(?:\s*\(Editable\))?:|(?:Edit|New file):\s+\S)/i
 const TOOL_HEADER_SKIP_RE = new RegExp(String.raw`^[\u25CF\u25CB\u2514\u23BF>\u276F]`)
 const LEADING_NON_ASCII_RE = /^[^\x20-\x7e]+\s*/
 const DECLINED_LINE_RE = /User declined the tool call/i
@@ -69,15 +71,21 @@ export type AntigravityPermissionPrompt = {
 
 type ParsedOption = AntigravityPermissionOption & { cursored: boolean }
 
-function nonBlankTrimmed(lines: readonly string[]): string[] {
-  const result: string[] = []
+function nonBlankRows(lines: readonly string[]): { raw: string[]; trimmed: string[] } {
+  const raw: string[] = []
+  const trimmed: string[] = []
   for (const line of lines) {
-    const trimmed = line.trim()
-    if (trimmed.length > 0) {
-      result.push(trimmed)
+    const clean = line.trim()
+    if (clean.length > 0) {
+      raw.push(line)
+      trimmed.push(clean)
     }
   }
-  return result
+  return { raw, trimmed }
+}
+
+function isUnindented(rawLine: string | undefined): boolean {
+  return rawLine !== undefined && !/^\s/.test(rawLine)
 }
 
 function normalizeLabel(text: string): string {
@@ -156,6 +164,7 @@ function parseOptionBlock(
 
 function extractContext(
   rows: readonly string[],
+  rawRows: readonly string[],
   questionIndex: number
 ): {
   tool?: string
@@ -176,13 +185,30 @@ function extractContext(
   )
   const ruleIndex = openingIndex !== -1 ? openingIndex : lastRuleIndex
   const overScanWindow = ruleIndex !== -1 && questionIndex - ruleIndex > MAX_SCAN_LINES
-  const bodyStart =
-    ruleIndex !== -1 && !overScanWindow
-      ? ruleIndex + 1
-      : Math.max(0, questionIndex - MAX_DETAIL_LINES_WITHOUT_RULE)
-  const clippedStart = (ruleIndex === -1 || overScanWindow) && bodyStart > 0
+  const headerCandidate = ruleIndex > 0 && !overScanWindow ? rows[ruleIndex - 1] : undefined
+  const tool =
+    headerCandidate &&
+    headerCandidate.length <= 40 &&
+    !TOOL_HEADER_SKIP_RE.test(headerCandidate) &&
+    !HORIZONTAL_RULE_RE.test(headerCandidate)
+      ? headerCandidate
+      : undefined
+  // An embedded rule inside a clipped command cannot establish where the prompt began.
+  const hasVerifiedOpening =
+    ruleIndex > 0 &&
+    !overScanWindow &&
+    tool !== undefined &&
+    ruleIndex + 1 < questionIndex &&
+    OPENING_BODY_LINE_RE.test(rows[ruleIndex + 1]) &&
+    isUnindented(rawRows[ruleIndex - 1]) &&
+    isUnindented(rawRows[ruleIndex]) &&
+    isUnindented(rawRows[ruleIndex + 1])
+  const bodyStart = hasVerifiedOpening
+    ? ruleIndex + 1
+    : Math.max(0, questionIndex - MAX_DETAIL_LINES_WITHOUT_RULE)
+  const clippedStart = !hasVerifiedOpening && bodyStart > 0
   const bodyLines = rows.slice(bodyStart, questionIndex)
-  const fullContext = rows.slice(ruleIndex !== -1 ? ruleIndex + 1 : 0, questionIndex).join('\n')
+  const fullContext = rows.slice(hasVerifiedOpening ? ruleIndex + 1 : 0, questionIndex).join('\n')
   let reason: string | null = null
   const detailLines: string[] = []
   for (const line of bodyLines) {
@@ -205,15 +231,7 @@ function extractContext(
         ? `${rawDetail.slice(0, SUMMARY_DETAIL_MAX_CHARS)}\u2026`
         : rawDetail
   const detail = boundedDetail && clippedStart ? `\u2026\n${boundedDetail}` : boundedDetail
-  const headerCandidate = ruleIndex > 0 && !overScanWindow ? rows[ruleIndex - 1] : undefined
-  const tool =
-    headerCandidate &&
-    headerCandidate.length <= 40 &&
-    !TOOL_HEADER_SKIP_RE.test(headerCandidate) &&
-    !HORIZONTAL_RULE_RE.test(headerCandidate)
-      ? headerCandidate
-      : undefined
-  const startUnsure = openingIndex !== -1 || ruleIndex === -1 || overScanWindow || truncatedChars
+  const startUnsure = openingIndex !== -1 || !hasVerifiedOpening || truncatedChars
   return { ...(tool ? { tool } : {}), detail, fullContext, reason, startUnsure }
 }
 
@@ -221,7 +239,7 @@ function extractContext(
 export function parseAntigravityPermissionPrompt(
   lines: readonly string[]
 ): AntigravityPermissionPrompt | null {
-  const rows = nonBlankTrimmed(lines)
+  const { raw: rawRows, trimmed: rows } = nonBlankRows(lines)
   if (rows.length < 4) {
     return null
   }
@@ -256,7 +274,11 @@ export function parseAntigravityPermissionPrompt(
   if (!PERMISSION_QUESTION_RE.test(title)) {
     return null
   }
-  const { tool, detail, fullContext, reason, startUnsure } = extractContext(rows, questionIndex)
+  const { tool, detail, fullContext, reason, startUnsure } = extractContext(
+    rows,
+    rawRows,
+    questionIndex
+  )
   // Allowing a request Orca cannot show whole is a person's call, in the worker's terminal.
   const allow =
     startUnsure || ELEVATION_QUESTION_RE.test(title)
@@ -293,7 +315,7 @@ export function showsAntigravityPermissionPrompt(lines: readonly string[]): bool
 
 /** True when agy's decline notice sits near the bottom of an idle screen. */
 export function antigravityScreenShowsDeclined(lines: readonly string[]): boolean {
-  return nonBlankTrimmed(lines)
-    .slice(-DECLINED_TAIL_LINES)
+  return nonBlankRows(lines)
+    .trimmed.slice(-DECLINED_TAIL_LINES)
     .some((line) => DECLINED_LINE_RE.test(line))
 }
