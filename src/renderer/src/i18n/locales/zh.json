@@ -31477,14 +31477,14 @@
       "onlyOrca": "仅在 Orca 中生效。在 Orca 之外，{{agent}} 的表现与之前完全相同",
       "free": "免费：不消耗 Token 或用量",
       "asks": "{{agent}} 在执行操作前仍会征求你的同意，和现在一样",
-      "turnOff": "可随时在“设置 › 智能体”中关闭",
+      "turnOff": "可随时在“设置 › 代理”中关闭",
       "writes": "将 Orca 的钩子添加到"
     },
     "whatHooksDo": "钩子的作用",
     "declineFailed": "无法保存你的选择",
     "declined": {
       "title": "未为 {{agent}} 安装钩子",
-      "description": "可随时在“设置 › 智能体”中安装"
+      "description": "可随时在“设置 › 代理”中安装"
     },
     "close": "关闭",
     "title": "配合钩子使用，Orca 效果最佳",
