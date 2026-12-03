@@ -2,6 +2,19 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type * as OpenDirectory from '../../../shared/open-directory'
+
+const openedFolders = vi.hoisted((): string[] => [])
+vi.mock('../../../shared/open-directory', async (importOriginal) => {
+  const real = await importOriginal<typeof OpenDirectory>()
+  return {
+    ...real,
+    openDirectorySync: (path: string) => {
+      openedFolders.push(path)
+      return real.openDirectorySync(path)
+    }
+  }
+})
 
 const homes: string[] = []
 
@@ -56,6 +69,23 @@ it.skipIf(process.platform === 'win32')(
     homes.push(elsewhere)
     mkdirSync(join(elsewhere, 'Orca', 'logs'), { recursive: true })
     expect(await traceAfterEntry(() => {}, { XDG_DATA_HOME: elsewhere })).toBe('present')
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'opens no folder for a server that already has a saved profile',
+  async () => {
+    openedFolders.length = 0
+    expect(await traceAfterEntry(() => {})).toBe('absent')
+    expect(openedFolders.length).toBeGreaterThan(0)
+    openedFolders.length = 0
+    expect(
+      await traceAfterEntry((_home, data) => {
+        mkdirSync(data, { recursive: true })
+        writeFileSync(join(data, 'orca-profile-index.json'), '{}')
+      })
+    ).toBe('present')
+    expect(openedFolders).toEqual([])
   }
 )
 
