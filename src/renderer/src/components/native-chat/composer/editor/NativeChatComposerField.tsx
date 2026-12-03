@@ -71,12 +71,14 @@ export function NativeChatComposerField({
   onDictationHoldEnd,
   onSend,
   steerPreview = null,
+  steerInterrupts,
   onSteerPreview,
   onStop,
   sessionOptionsSurface,
   sessionOptionsSnapshot,
   contextUsage,
   sessionOptionsPickerRequest,
+  harnessSwitch,
   goalMode,
   agent,
   launchPrompt,
@@ -261,7 +263,6 @@ export function NativeChatComposerField({
               </div>
             ) : null}
             <NativeChatPromptEditor
-              key={draftScopeKey}
               scopeKey={draftScopeKey}
               positionTarget={positionTarget}
               imageRow={imageRow}
@@ -345,12 +346,14 @@ export function NativeChatComposerField({
                 onDictationHoldEnd={dictationHoldEnd}
                 onSend={send}
                 steerPreview={steerPreview}
+                steerInterrupts={steerInterrupts}
                 onSteerPreview={runSteerPreview}
                 onStop={onStop ? stop : undefined}
                 sessionOptionsSurface={sessionOptionsSurface}
                 sessionOptionsSnapshot={sessionOptionsSnapshot}
                 contextUsage={contextUsage}
                 sessionOptionsPickerRequest={sessionOptionsPickerRequest}
+                harnessSwitch={harnessSwitch}
                 focusComposer={focusComposer}
                 onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                 launchPrompt={launch}

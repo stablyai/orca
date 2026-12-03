@@ -158,3 +158,24 @@ export const agentHookUnattributedSchema = lazyZodSchema(() =>
 export const agentHookTransportBlockedSchema = lazyZodSchema(() =>
   z.object({ count: z.number().int().nonnegative() }).strict()
 )
+
+// Tracks Rust native daemon launches and Node fallback reasons so Node fallbacks can be retired safely.
+export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
+  z
+    .object({
+      daemon: z.enum(['terminal_host', 'file_watcher']),
+      outcome: z.enum(['launched', 'handover_succeeded', 'fallback_node']),
+      reason: z.enum([
+        'ok',
+        'disabled_env',
+        'binary_missing',
+        'windows_relocation_failed',
+        'relocation_failed',
+        'spawn_error',
+        'startup_timeout',
+        'handover_failed',
+        'disabled_after_failure'
+      ])
+    })
+    .strict()
+)

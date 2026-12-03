@@ -18,6 +18,8 @@ export type NativeChatTranscriptScrollOptions = {
   reconcileReaderScroll: (isTakingOver: boolean) => void
   onLeaveEnd?: () => void
   onReturnToEnd?: (reason?: 'send') => void
+  /** Identifies the transcript shown; changing it resets scroll/follow refs for the incoming chat. */
+  transcriptKey?: string
 }
 
 export type NativeChatTranscriptScroll = {

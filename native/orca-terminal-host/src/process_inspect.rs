@@ -121,6 +121,98 @@ pub fn has_child_processes(_pid: u32) -> bool {
     false
 }
 
+#[cfg(target_os = "macos")]
+pub fn process_start_identity(pid: u32) -> Option<u64> {
+    if pid == 0 || pid > i32::MAX as u32 {
+        return None;
+    }
+    // SAFETY: proc_bsdinfo is a plain C struct valid when zero-initialized.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+    // SAFETY: proc_pidinfo writes at most `size` bytes into `info` for PROC_PIDTBSDINFO.
+    let rc = unsafe {
+        libc::proc_pidinfo(
+            pid as libc::c_int,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            (&mut info as *mut libc::proc_bsdinfo).cast::<libc::c_void>(),
+            size,
+        )
+    };
+    if rc < size {
+        return None;
+    }
+    Some(
+        info.pbi_start_tvsec
+            .wrapping_mul(1_000_000)
+            .wrapping_add(info.pbi_start_tvusec),
+    )
+}
+
+#[cfg(target_os = "linux")]
+pub fn process_start_identity(pid: u32) -> Option<u64> {
+    if pid == 0 {
+        return None;
+    }
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let after_comm = stat.rsplit_once(')')?.1;
+    // Field 22 (starttime) is index 19 (0-based) in the whitespace-separated fields after ')'.
+    after_comm.split_whitespace().nth(19)?.parse::<u64>().ok()
+}
+
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
+pub fn process_start_identity(_pid: u32) -> Option<u64> {
+    None
+}
+
+#[cfg(unix)]
+fn normalize_tty_name(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let stripped = trimmed.strip_prefix("/dev/").unwrap_or(trimmed);
+    if stripped.is_empty()
+        || matches!(stripped, "?" | "??" | "-" | "0" | "console")
+        || stripped.len() > 256
+    {
+        return None;
+    }
+    Some(stripped.to_string())
+}
+
+#[cfg(target_os = "macos")]
+pub fn tty_name(master_fd: Option<RawFd>) -> Option<String> {
+    let fd = master_fd?;
+    let mut buf = [0u8; 128];
+    // SAFETY: TIOCPTYGNAME writes a NUL-terminated slave PTY path (at most 128 bytes) into buf.
+    let rc = unsafe { libc::ioctl(fd, libc::TIOCPTYGNAME as libc::c_ulong, buf.as_mut_ptr()) };
+    if rc != 0 {
+        return None;
+    }
+    let nul = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+    normalize_tty_name(&String::from_utf8_lossy(&buf[..nul]))
+}
+
+#[cfg(target_os = "linux")]
+pub fn tty_name(master_fd: Option<RawFd>) -> Option<String> {
+    let fd = master_fd?;
+    let mut buf = [0 as libc::c_char; 128];
+    // SAFETY: ptsname_r writes a NUL-terminated slave PTY path into buf up to buf.len() bytes.
+    let rc = unsafe { libc::ptsname_r(fd, buf.as_mut_ptr(), buf.len()) };
+    if rc != 0 {
+        return None;
+    }
+    let bytes: Vec<u8> = buf
+        .iter()
+        .take_while(|&&c| c != 0)
+        .map(|&c| c as u8)
+        .collect();
+    normalize_tty_name(&String::from_utf8_lossy(&bytes))
+}
+
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
+pub fn tty_name(_master_fd: Option<RawFd>) -> Option<String> {
+    None
+}
+
 #[cfg(unix)]
 pub fn foreground_pgrp(master_fd: Option<RawFd>) -> Option<i32> {
     let fd = master_fd?;
@@ -134,11 +226,11 @@ pub fn foreground_pgrp(master_fd: Option<RawFd>) -> Option<i32> {
 }
 
 #[cfg(unix)]
-pub fn foreground_process_name(
-    master_fd: Option<RawFd>,
+pub fn foreground_process_name_from_pgrp(
+    pgrp: Option<i32>,
     shell_pid: Option<u32>,
 ) -> Option<String> {
-    if let Some(pgrp) = foreground_pgrp(master_fd) {
+    if let Some(pgrp) = pgrp {
         if let Some(name) = process_name_for_pid(pgrp as u32) {
             return Some(name);
         }
@@ -169,10 +261,26 @@ mod tests {
         assert!(!is_known_shell_name("vim"));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn normalizes_posix_tty_names() {
+        assert_eq!(normalize_tty_name("/dev/ttys004").as_deref(), Some("ttys004"));
+        assert_eq!(normalize_tty_name("/dev/pts/3").as_deref(), Some("pts/3"));
+        assert_eq!(normalize_tty_name("ttys012").as_deref(), Some("ttys012"));
+        assert_eq!(normalize_tty_name(""), None);
+        assert_eq!(normalize_tty_name("?"), None);
+        assert_eq!(normalize_tty_name("??"), None);
+        assert_eq!(normalize_tty_name("-"), None);
+        assert_eq!(normalize_tty_name("console"), None);
+    }
+
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn inspects_current_process() {
         let pid = std::process::id();
         assert!(process_name_for_pid(pid).is_some());
+        let start = process_start_identity(pid);
+        assert!(start.is_some());
+        assert_eq!(start, process_start_identity(pid));
     }
 }

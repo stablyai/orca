@@ -11,7 +11,7 @@ import type { ReviewSheet, ReviewSheetIntents } from './mobile-diff-review-sheet
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import type { MobileDiffReviewNoteDraft } from '../review-notes/use-mobile-diff-review-note-draft'
 import { sourceFileDiffOpenRun } from '../../../files/session-documents/mobile-source-file-open-operations'
-import { selectOpenedSessionDiff } from '../diff-state/select-opened-session-diff'
+import { selectOpenedSessionFileTab } from '../diff-state/select-opened-session-file-tab'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import { useMobileDiffReviewCommentActions } from '../review-notes/use-mobile-diff-review-comment-actions'
 import { useMobileDiffReviewGitActions } from './use-mobile-diff-review-git-actions'
@@ -206,7 +206,15 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
         }
         const isCurrent = () => mountedRef.current
         // Best effort: the session still opens, on this phone's previous tab, if selecting the diff fails.
-        await selectOpenedSessionDiff(client, target, isCurrent).catch(() => {})
+        await selectOpenedSessionFileTab(
+          client,
+          {
+            worktreeId: target.worktreeId,
+            relativePath: target.relativePath,
+            diffSource: target.staged ? 'staged' : 'unstaged'
+          },
+          isCurrent
+        ).catch(() => {})
         if (isCurrent()) {
           onOpenSession()
         }

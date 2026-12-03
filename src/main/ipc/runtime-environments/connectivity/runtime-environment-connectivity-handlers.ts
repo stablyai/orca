@@ -53,6 +53,8 @@ import {
   isHostSpawnFencedForWslMoveUndo,
   wslMoveUndoSpawnFencedResponse
 } from '../../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-spawn-fence'
+import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
+import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
 export function registerRuntimeEnvironmentConnectivityHandlers({
   store,
@@ -139,10 +141,11 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
 
 export function registerRuntimeEnvironmentPassiveHandlers(
   getUserDataPath: () => string,
-  recordAnswer?: RecordRuntimeEnvironmentAnswer
+  recordAnswer?: RecordRuntimeEnvironmentAnswer,
+  settingsReader?: RemoteServerPolicySettingsReader
 ): void {
   registerPassiveStatusHandler(getUserDataPath)
-  registerPassiveCallHandler(getUserDataPath, recordAnswer)
+  registerPassiveCallHandler(getUserDataPath, recordAnswer, settingsReader)
 }
 
 function registerPassiveStatusHandler(getUserDataPath: () => string): void {
@@ -163,9 +166,19 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
         { observeOnly: args.observeOnly, force: args.force }
       )
       observeWslOrcadHostResponse(environment.id, 'status.get', response)
-      return isRuntimeEnvironmentManuallyDisconnected(environment.id)
-        ? manuallyDisconnectedResponse(environment)
-        : response
+      if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+        return manuallyDisconnectedResponse(environment)
+      }
+      if (
+        response.ok &&
+        response.result.remoteUpdateSupport?.automatic &&
+        getActiveTeamCapabilities()?.teamPolicy !== undefined
+      ) {
+        const { gateStatusResponseWithClientPolicy } =
+          await import('../../../updater/releases/remote-server-release-policy')
+        return gateStatusResponseWithClientPolicy(response)
+      }
+      return response
     }
   )
 }
@@ -178,7 +191,8 @@ type RecordRuntimeEnvironmentAnswer = (
 
 function registerPassiveCallHandler(
   getUserDataPath: () => string,
-  recordAnswer?: RecordRuntimeEnvironmentAnswer
+  recordAnswer?: RecordRuntimeEnvironmentAnswer,
+  settingsReader?: RemoteServerPolicySettingsReader
 ): void {
   ipcMain.handle(
     'runtimeEnvironments:call',
@@ -204,16 +218,41 @@ function registerPassiveCallHandler(
       if (isHostSpawnFencedForWslMoveUndo(environment.id, args.method)) {
         return wslMoveUndoSpawnFencedResponse(environment, args.method)
       }
+      let callParams = args.params
+      let expectedPairingRevision = args.expectedEnvironmentPairingRevision
+      let expectedRuntimeId = args.expectedEnvironmentRuntimeId
+      if (
+        args.method === 'updater.check' ||
+        args.method === 'updater.download' ||
+        args.method === 'updater.install'
+      ) {
+        const { gateDesktopUpdaterCall } = await import('./remote-server-updater-policy-gate')
+        const decision = await gateDesktopUpdaterCall(
+          getUserDataPath(),
+          environment,
+          { ...args, method: args.method },
+          settingsReader
+        )
+        if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+          return manuallyDisconnectedResponse(environment)
+        }
+        if (decision.kind === 'respond') {
+          return decision.response
+        }
+        callParams = decision.params
+        expectedPairingRevision ??= environment.pairingRevision ?? environment.createdAt
+        expectedRuntimeId ??= decision.validatedRuntimeId
+      }
       void desktopChatCreationHistory(getUserDataPath()).recordCreate(
         environment.id,
         args.method,
-        args.params
+        callParams
       )
       // Every renderer request to a paired host passes this account environment boundary.
       const accounts = await withWslOrcadAccountEnv({
         environmentId: environment.id,
         method: args.method,
-        params: args.params,
+        params: callParams,
         hostSupports: (capability) =>
           wslOrcadHostSupports(environment.id, capability, () =>
             callRuntimeEnvironment(
@@ -244,10 +283,10 @@ function registerPassiveCallHandler(
           args.method,
           accounts.params,
           args.timeoutMs,
-          args.expectedEnvironmentPairingRevision,
+          expectedPairingRevision,
           rendererOrchestrationEnvelope(args.method, accounts.params, args.orchestrationRequestId),
           {
-            expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
+            expectedEnvironmentRuntimeId: expectedRuntimeId,
             background: args.background === true,
             wake: args.wake === true
           }
