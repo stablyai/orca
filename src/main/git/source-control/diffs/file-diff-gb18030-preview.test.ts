@@ -179,6 +179,25 @@ it.each([
   }
 )
 
+it('keeps UTF-8 checkout bytes when only CRLF filtering remains', async () => {
+  const { repo, git } = createRepo()
+  const attributes = join(repo, '.gitattributes')
+  const file = join(repo, 'sample.c')
+  writeFileSync(attributes, 'sample.c working-tree-encoding=GB18030 diff=legacy eol=crlf\n')
+  git('config', 'diff.legacy.textconv', 'unused-in-checkout')
+  writeFileSync(file, Buffer.from('c2a90d0a', 'hex'))
+  git('add', '.gitattributes', 'sample.c')
+  writeFileSync(attributes, 'sample.c -working-tree-encoding diff=legacy eol=crlf\n')
+  writeFileSync(file, Buffer.from('c2a9210d0a', 'hex'))
+
+  expect(
+    await getDiff(repo, 'sample.c', false, false, { previewEncoding: 'gb18030' })
+  ).toMatchObject({
+    originalContent: '漏\r\n',
+    modifiedContent: '漏!\r\n'
+  })
+})
+
 it('decodes each committed side using the attributes that normalized its blob', async ({
   skip
 }) => {

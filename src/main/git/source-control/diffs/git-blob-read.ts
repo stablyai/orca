@@ -147,9 +147,11 @@ async function readGitBlob(
       if (stdout.equals(raw)) {
         return await bufferToBlob(raw, filePath, rawOptions, retainUtf8DiskSignature)
       }
-      if (mode === 'textconv' && !isBinaryBuffer(stdout) && isUtf8(stdout)) {
+      // Checkout can add CRLF to a UTF-8 blob after its encoding attribute is removed.
+      const mayKeepUtf8 = mode === 'textconv' || (rawIsUtf8 && !storesUtf8)
+      if (mayKeepUtf8 && !isBinaryBuffer(stdout) && isUtf8(stdout)) {
         return {
-          content: decodeChangedTextconvOutput(raw, stdout, rawIsUtf8),
+          content: decodeChangedFilterOutput(raw, stdout, rawIsUtf8),
           isBinary: false,
           exists: true
         }
@@ -165,7 +167,7 @@ async function readGitBlob(
   }
 }
 
-function decodeChangedTextconvOutput(raw: Buffer, output: Buffer, rawIsUtf8: boolean): string {
+function decodeChangedFilterOutput(raw: Buffer, output: Buffer, rawIsUtf8: boolean): string {
   const utf8 = output.toString('utf8')
   const gb18030 = tryDecodeGb18030(output)
   if (gb18030 === undefined || gb18030 === utf8) {
