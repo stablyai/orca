@@ -67,13 +67,18 @@ function decode(part: Part): string {
   }
   const bytes = Buffer.from(data, 'base64url')
   const contentType = part.headers?.find((entry) => entry.name.toLowerCase() === 'content-type')
-  const charset = /(?:^|;)\s*charset\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(contentType?.value ?? '')
-  const label = charset?.[1] ?? charset?.[2]
-  if (label) {
+  // Consume complete parameters so semicolons in another quoted value cannot declare a charset.
+  const parameters = /(?:^|;)\s*([^=;\s]+)\s*=\s*(?:"((?:\\[\s\S]|[^"\\])*)"|([^;\s]+))/g
+  for (const [, name, quoted, token] of (contentType?.value ?? '').matchAll(parameters)) {
+    if (name?.toLowerCase() !== 'charset') {
+      continue
+    }
+    const label = quoted === undefined ? token : quoted.replace(/\\([\s\S])/g, '$1')
     try {
       return new TextDecoder(label).decode(bytes)
     } catch {
       // Unknown labels must not prevent reading the rest of a thread.
+      break
     }
   }
   return bytes.toString('utf-8')

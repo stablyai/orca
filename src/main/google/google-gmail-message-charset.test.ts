@@ -29,4 +29,23 @@ it('decodes each MIME text part with its declared charset before extracting its 
       body: { data: 'Y2Fmw6k' }
     })
   ).toBe('café')
+  expect(
+    bodyText({
+      mimeType: 'text/plain',
+      headers: [
+        {
+          name: 'Content-Type',
+          value: 'text/plain; x-note="a; charset=windows-1252 "; charset=utf-8'
+        }
+      ],
+      body: { data: 'Y2Fmw6k' }
+    })
+  ).toBe('café')
+  expect(
+    bodyText({
+      mimeType: 'text/plain',
+      headers: [{ name: 'Content-Type', value: 'text/plain; charset="iso\\-8859-1"' }],
+      body: { data: 'Y2Fm6Q' }
+    })
+  ).toBe('café')
 })
