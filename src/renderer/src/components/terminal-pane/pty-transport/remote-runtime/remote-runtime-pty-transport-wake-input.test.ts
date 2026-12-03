@@ -225,6 +225,18 @@ describe("a server pane's wake", () => {
     ;(await import('./attachment/host-slept-terminals')).resetHostSleptTerminalsForTests()
   })
 
+  async function commitHostSleep(handle = 'terminal-1'): Promise<void> {
+    const { applyHostSleptTerminals } = await import('./attachment/host-slept-terminals')
+    applyHostSleptTerminals('env-1', {
+      type: 'worktreeTerminalSleepState',
+      worktreeId: 'wt-1',
+      generation: 1,
+      phase: 'committed',
+      ptyIds: ['pty-1'],
+      terminalHandles: [handle]
+    })
+  }
+
   async function connectedPane() {
     const transport = await createServerPaneTransport()
     transport.attach({
@@ -240,6 +252,7 @@ describe("a server pane's wake", () => {
 
   it('ends with the terminal a published handle binds, so the next sleep is not woken', async () => {
     const transport = await connectedPane()
+    await commitHostSleep('terminal-1')
     const { intents, state } = recordActivations()
     let release = (): void => {}
     state.gate = new Promise<void>((resolve) => {
@@ -285,6 +298,7 @@ describe("a server pane's wake", () => {
 
   it('asks for one retry per wake, not one per key', async () => {
     const transport = await connectedPane()
+    await commitHostSleep('terminal-1')
     const { state } = recordActivations()
     state.gate = new Promise<void>(() => {})
     const { RemoteRuntimePtyRecoveryState } =
@@ -300,6 +314,7 @@ describe("a server pane's wake", () => {
 
   it('asks the next reconnect as automatic once the key-started attempt fails', async () => {
     const transport = await connectedPane()
+    await commitHostSleep('terminal-1')
     const intents: string[] = []
     const answer = runtimeCall.getMockImplementation()!
     runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
@@ -457,5 +472,289 @@ describe('a server pane against a host that sleeps it', () => {
     await advanceUntil(() => fake.received('terminal-2').length >= 7, 5_000)
     await vi.advanceTimersByTimeAsync(1_000)
     expect(fake.received('terminal-2')).toBe('echo B\r')
+  })
+})
+
+describe('typing during remote recovery backoff (STA-22535)', () => {
+  const UNAVAILABLE_RPC = {
+    ok: false,
+    error: {
+      code: 'remote_runtime_unavailable',
+      message: 'Remote Orca runtime is not connected.'
+    }
+  }
+
+  beforeEach(async () => {
+    resetRemoteRuntimeTransport()
+    ;(await import('./attachment/host-slept-terminals')).resetHostSleptTerminalsForTests()
+    resolvedPaneHandle = 'terminal-1'
+    vi.restoreAllMocks()
+  })
+
+  function emitStreamError(message: string): void {
+    const streamId = latestSubscribePayload().streamId
+    subscriptionCallbacks?.onResponse({
+      ok: true,
+      result: { type: 'error', streamId, message }
+    })
+  }
+
+  async function connectedPaneWithFakeTimers() {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const transport = await createServerPaneTransport()
+    transport.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    await vi.advanceTimersByTimeAsync(50)
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+    return transport
+  }
+
+  it('honors backoff while typing against a down host without sleep proof', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { RemoteRuntimePtyRecoveryState } =
+      await import('./recovery/remote-runtime-pty-recovery-state')
+    const retryNow = vi.spyOn(RemoteRuntimePtyRecoveryState.prototype, 'retryNow')
+
+    let activateCalls = 0
+    const baseImpl = runtimeCall.getMockImplementation()!
+    runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
+      if (request.method === 'session.tabs.activate' || request.method === 'terminal.resolvePane') {
+        if (request.method === 'session.tabs.activate') {
+          activateCalls += 1
+        }
+        return UNAVAILABLE_RPC
+      }
+      return baseImpl(request)
+    })
+
+    const transport = await createServerPaneTransport()
+    transport.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    await vi.advanceTimersByTimeAsync(50)
+    expect(transport.getRecoveryState?.().phase).toBe('backoff')
+    const baseline = activateCalls
+
+    for (let i = 0; i < 20; i++) {
+      if (i % 2 === 0) {
+        transport.sendInput('a', 'driving')
+      } else {
+        void transport.sendInputAccepted?.('b', 'driving')
+      }
+      await vi.advanceTimersByTimeAsync(200)
+    }
+
+    expect(retryNow).not.toHaveBeenCalled()
+    expect(activateCalls - baseline).toBe(4)
+  })
+
+  it('honors runtime_rpc_queue_overloaded backoff while typing', async () => {
+    const transport = await connectedPaneWithFakeTimers()
+    const { RemoteRuntimePtyRecoveryState } =
+      await import('./recovery/remote-runtime-pty-recovery-state')
+    const retryNow = vi.spyOn(RemoteRuntimePtyRecoveryState.prototype, 'retryNow')
+
+    let activateCalls = 0
+    const baseImpl = runtimeCall.getMockImplementation()!
+    runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
+      if (request.method === 'session.tabs.activate') {
+        activateCalls += 1
+      }
+      return baseImpl(request)
+    })
+
+    const subBefore = subscribeFrameCount()
+    emitStreamError('remote runtime call queue is full')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(transport.getRecoveryState?.().phase).toBe('backoff')
+
+    let seenSubs = 0
+    for (let i = 0; i < 20; i++) {
+      transport.sendInput('k', 'driving')
+      await vi.advanceTimersByTimeAsync(20)
+      while (subscribeFrameCount() - subBefore > seenSubs) {
+        seenSubs = subscribeFrameCount() - subBefore
+        emitStreamError('remote runtime call queue is full')
+        await vi.advanceTimersByTimeAsync(10)
+      }
+      await vi.advanceTimersByTimeAsync(170)
+    }
+
+    expect(retryNow).not.toHaveBeenCalled()
+    expect(activateCalls).toBe(3)
+  })
+
+  it('does not re-arm a post-deadline disconnected pane on keystrokes', async () => {
+    const transport = await connectedPaneWithFakeTimers()
+    let activateCalls = 0
+    const baseImpl = runtimeCall.getMockImplementation()!
+    runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
+      if (request.method === 'session.tabs.activate') {
+        activateCalls += 1
+        return UNAVAILABLE_RPC
+      }
+      if (request.method === 'session.tabs.list') {
+        return UNAVAILABLE_RPC
+      }
+      return baseImpl(request)
+    })
+
+    subscriptionCallbacks?.onClose?.()
+    await vi.advanceTimersByTimeAsync(200_000)
+    expect(transport.getRecoveryState?.().phase).toBe('disconnected')
+    const beforeTyping = activateCalls
+
+    for (const key of 'abcde') {
+      transport.sendInput(key, 'driving')
+      await vi.advanceTimersByTimeAsync(200)
+    }
+
+    expect(transport.getRecoveryState?.().phase).toBe('disconnected')
+    expect(activateCalls).toBe(beforeTyping)
+  })
+
+  it('spends at most one wake retry per outage even with host sleep proof, resetting on retryRecovery', async () => {
+    const transport = await connectedPaneWithFakeTimers()
+    const { applyHostSleptTerminals } = await import('./attachment/host-slept-terminals')
+    applyHostSleptTerminals('env-1', {
+      type: 'worktreeTerminalSleepState',
+      worktreeId: 'wt-1',
+      generation: 1,
+      phase: 'committed',
+      ptyIds: ['pty-1'],
+      terminalHandles: ['terminal-1']
+    })
+    const { RemoteRuntimePtyRecoveryState } =
+      await import('./recovery/remote-runtime-pty-recovery-state')
+    const retryNow = vi.spyOn(RemoteRuntimePtyRecoveryState.prototype, 'retryNow')
+
+    const baseImpl = runtimeCall.getMockImplementation()!
+    runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
+      if (request.method === 'session.tabs.activate' || request.method === 'session.tabs.list') {
+        return UNAVAILABLE_RPC
+      }
+      return baseImpl(request)
+    })
+
+    const untilBackoff = async (): Promise<void> => {
+      for (let elapsed = 0; elapsed < 20_000; elapsed += 50) {
+        if (transport.getRecoveryState?.().phase === 'backoff') {
+          return
+        }
+        await vi.advanceTimersByTimeAsync(50)
+      }
+    }
+
+    emitStreamError('remote runtime call queue is full')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(transport.getRecoveryState?.().phase).toBe('backoff')
+
+    // First key spends the single outage-scoped wake retry; later keys across backoff and disconnected do not.
+    transport.sendInput('a', 'driving')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(transport.getRecoveryState?.().phase).toBe('recovering')
+    expect(retryNow).toHaveBeenCalledTimes(1)
+
+    await untilBackoff()
+    expect(transport.getRecoveryState?.().phase).toBe('backoff')
+
+    for (let i = 0; i < 5; i++) {
+      transport.sendInput('b', 'driving')
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    expect(retryNow).toHaveBeenCalledTimes(1)
+
+    // After the deadline latches disconnected, typing still does not re-arm another epoch.
+    await vi.advanceTimersByTimeAsync(200_000)
+    expect(transport.getRecoveryState?.().phase).toBe('disconnected')
+    transport.sendInput('c', 'driving')
+    await vi.advanceTimersByTimeAsync(50)
+    expect(transport.getRecoveryState?.().phase).toBe('disconnected')
+    expect(retryNow).toHaveBeenCalledTimes(1)
+
+    // Explicit Reconnect clears the outage latch so a key can wake the fresh outage once.
+    expect(transport.retryRecovery?.()).toBe(true)
+    const retryCountAfterReconnect = retryNow.mock.calls.length
+    await untilBackoff()
+    expect(transport.getRecoveryState?.().phase).toBe('backoff')
+    transport.sendInput('d', 'driving')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(retryNow).toHaveBeenCalledTimes(retryCountAfterReconnect + 1)
+  })
+
+  it('delivers held keys once when the same handle recovers after outage backoff (no data loss)', async () => {
+    const transport = await connectedPaneWithFakeTimers()
+    let failMode = true
+    const baseImpl = runtimeCall.getMockImplementation()!
+    runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
+      if (
+        failMode &&
+        (request.method === 'session.tabs.activate' || request.method === 'session.tabs.list')
+      ) {
+        return UNAVAILABLE_RPC
+      }
+      return baseImpl(request)
+    })
+
+    emitStreamError('remote runtime call queue is full')
+    await vi.advanceTimersByTimeAsync(10)
+    for (const ch of 'hello') {
+      transport.sendInput(ch, 'driving')
+      await vi.advanceTimersByTimeAsync(200)
+    }
+    failMode = false
+    for (let elapsed = 0; elapsed < 20_000 && subscribeFrameCount() < 2; elapsed += 100) {
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    await completeSubscribe(2)
+    await vi.advanceTimersByTimeAsync(50)
+    transport.sendInput('!', 'driving')
+    await vi.advanceTimersByTimeAsync(50)
+    expect(sentText()).toBe('hello!')
+  })
+
+  it('drops held keys when a replacement handle binds without sleep proof (no wrong-process input)', async () => {
+    const transport = await connectedPaneWithFakeTimers()
+    let failMode = true
+    const baseImpl = runtimeCall.getMockImplementation()!
+    runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
+      if (
+        failMode &&
+        (request.method === 'session.tabs.activate' || request.method === 'session.tabs.list')
+      ) {
+        return UNAVAILABLE_RPC
+      }
+      return baseImpl(request)
+    })
+
+    emitStreamError('remote runtime call queue is full')
+    await vi.advanceTimersByTimeAsync(10)
+    for (const ch of 'rm -rf\r') {
+      transport.sendInput(ch, 'driving')
+      await vi.advanceTimersByTimeAsync(200)
+    }
+    failMode = false
+    resolvedPaneHandle = 'terminal-2'
+    for (let elapsed = 0; elapsed < 20_000 && subscribeFrameCount() < 2; elapsed += 100) {
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    await completeSubscribe(2)
+    await vi.advanceTimersByTimeAsync(50)
+    expect(sentText()).toBe('')
+    expect(transport.hasUndeliveredInput?.()).toBe(false)
   })
 })

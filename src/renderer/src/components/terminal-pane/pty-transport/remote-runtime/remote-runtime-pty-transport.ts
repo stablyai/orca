@@ -388,6 +388,8 @@ export function createRemoteRuntimePtyTransport(
   // A reveal or key on a pane whose terminal is gone is the user's wake; recovery alone never wakes a slept one.
   let userWakeRequested = false
   let resubscribeWokeForUse = false
+  // Outage-scoped: at most one user-wake retryNow per recovery outage; persists across backoff/parked/disconnected.
+  let userWakeRetrySpent = false
   // The terminal the user's wake started from, when the host slept it: only its successor gets held keys.
   let sleptWakeHandle: string | null = null
   // Why: a wake is spent once a terminal binds or recovery settles; a leftover one would wake the next sleep.
@@ -479,6 +481,7 @@ export function createRemoteRuntimePtyTransport(
       closeMultiplexedStream()
     }
     if (recovery.currentPhase === 'idle' || recovery.currentPhase === 'disposed') {
+      userWakeRetrySpent = false
       awaitingSshSignIn = false
       // Why: a healthy recovery settled it first with the bound terminal; anything else gave up.
       settleSignInConnectWait()
@@ -2066,7 +2069,7 @@ export function createRemoteRuntimePtyTransport(
     return opts.bufferInputUntilConnect === true && opts.releasePreconnectInput?.() !== false
   }
 
-  function requestUserWake(): void {
+  function requestUserWake(source: 'input' | 'reveal'): void {
     if (
       destroyed ||
       terminalEnded ||
@@ -2075,19 +2078,35 @@ export function createRemoteRuntimePtyTransport(
     ) {
       return
     }
-    // Why the edge only: one wake per gesture; a retry per key would cancel backoff and flap the banner.
-    if (userWakeRequested) {
+    const wakeHandle =
+      handle ??
+      (lastAttachOptions?.existingPtyId
+        ? getRemoteRuntimeTerminalHandle(lastAttachOptions.existingPtyId)
+        : null)
+    const slept = Boolean(
+      wakeHandle && isHostSleptTerminal(currentRuntimeEnvironmentId, wakeHandle)
+    )
+    const sleepProven = slept || opts.keepTypeAheadThroughWake?.() === true
+    // Why: typing against an ordinary host outage must respect backoff, never wake without sleep proof.
+    if (source === 'input' && !sleepProven) {
+      return
+    }
+    // Why the edge only: one wake per outage; a retry per key would cancel backoff and flap the banner.
+    if (userWakeRequested || userWakeRetrySpent) {
       return
     }
     userWakeRequested = true
-    if (handle && isHostSleptTerminal(currentRuntimeEnvironmentId, handle)) {
+    if (handle && slept) {
       sleptWakeHandle = handle
     }
+    if (recovery.retryNow()) {
+      if (recovery.isActive || recovery.currentPhase === 'disconnected') {
+        userWakeRetrySpent = true
+      }
+      return
+    }
     // Why: with no attempt to carry it, a wake would linger until some reconnect much later.
-    if (
-      !recovery.retryNow() &&
-      (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger)
-    ) {
+    if (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger) {
       clearUserWake()
     }
   }
@@ -4183,6 +4202,7 @@ export function createRemoteRuntimePtyTransport(
       settleSignInConnectWait()
       bindExpectation = null
       clearUserWake()
+      userWakeRetrySpent = false
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()
@@ -4222,6 +4242,7 @@ export function createRemoteRuntimePtyTransport(
       settleSignInConnectWait()
       bindExpectation = null
       clearUserWake()
+      userWakeRetrySpent = false
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()
@@ -4247,7 +4268,7 @@ export function createRemoteRuntimePtyTransport(
     // Why: the kind only gates the local hold; terminal.send gets no kind, so the host classifies desktop bytes itself.
     sendInput(data, inputKind): boolean {
       if (inputKind === 'driving') {
-        requestUserWake()
+        requestUserWake('input')
       }
       if (releaseThenShouldHold(inputKind)) {
         if (!data) {
@@ -4268,7 +4289,7 @@ export function createRemoteRuntimePtyTransport(
 
     sendInputAccepted(data, inputKind, options) {
       if (inputKind === 'driving') {
-        requestUserWake()
+        requestUserWake('input')
       }
       if (releaseThenShouldHold(inputKind) && data) {
         if (inputBatcher.hasPendingValidation()) {
@@ -4369,7 +4390,7 @@ export function createRemoteRuntimePtyTransport(
       surfacedErrorMessages.clear()
     },
 
-    wakeForUse: requestUserWake,
+    wakeForUse: () => requestUserWake('reveal'),
 
     reopenAfterHostReturned() {
       // Why only an idle pane: one already retrying or connected owns its own path back.
@@ -4380,6 +4401,7 @@ export function createRemoteRuntimePtyTransport(
     },
 
     retryRecovery() {
+      userWakeRetrySpent = false
       if (recovery.hasOwnerRefresh || surfacedErrorMessages.has(ownerChanged)) {
         return recovery.retryNow()
       }
