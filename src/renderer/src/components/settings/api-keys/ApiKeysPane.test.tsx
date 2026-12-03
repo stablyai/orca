@@ -26,7 +26,11 @@ it('keeps a newer form open when a save from a closed one finishes', async () =>
   })
   render(<ApiKeysPane />)
   const type = (id: string, value: string): void => {
-    fireEvent.change(document.getElementById(id) as HTMLInputElement, { target: { value } })
+    const field = document.getElementById(id)
+    if (!field) {
+      throw new Error(`no field #${id}`)
+    }
+    fireEvent.change(field, { target: { value } })
   }
 
   fireEvent.click(await screen.findByRole('button', { name: 'Add key' }))
@@ -56,7 +60,6 @@ it('keeps a newer form open when a save from a closed one finishes', async () =>
   }
   await act(async () => finishAdd({ ok: true, entry: saved }))
 
-  expect((document.getElementById('api-key-name') as HTMLInputElement | null)?.value).toBe(
-    'SECOND_DRAFT'
-  )
+  const name = document.getElementById('api-key-name')
+  expect(name instanceof HTMLInputElement && name.value).toBe('SECOND_DRAFT')
 })

@@ -5,10 +5,10 @@ import {
   decideBrowserPasswordAgentUse
 } from './browser-password-agent-approval'
 
-const { asked, keysOnly } = vi.hoisted(() => ({
-  asked: [] as AgentSecretPrompt[],
-  keysOnly: { on: false }
-}))
+const { asked, keysOnly } = vi.hoisted(() => {
+  const prompts: AgentSecretPrompt[] = []
+  return { asked: prompts, keysOnly: { on: false } }
+})
 
 vi.mock('../i18n/main-i18n', () => ({
   translateMain: (key: string, text: string, named?: Record<string, string>) =>

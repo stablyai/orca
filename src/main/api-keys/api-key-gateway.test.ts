@@ -163,10 +163,13 @@ describe('apiKeyEnvForRun', () => {
     const fake = setup()
     const gateway = gatewayFor(fake.deps)
     const realAdd = gateway.grants.add.bind(gateway.grants)
-    // Assigned in the mock below; the cast keeps TS from narrowing it to null here.
-    let first = null as ReturnType<typeof realAdd>
+    const made: ReturnType<typeof realAdd>[] = []
     vi.spyOn(gateway.grants, 'add')
-      .mockImplementationOnce((fields, leaseMs) => (first = realAdd(fields, leaseMs)))
+      .mockImplementationOnce((fields, leaseMs) => {
+        const grant = realAdd(fields, leaseMs)
+        made.push(grant)
+        return grant
+      })
       .mockReturnValueOnce(null)
     const run = await apiKeyEnvForRun(fake.deps, gateway, terminalAgent, {
       keys: ['ASK', 'ALLOW'],
@@ -174,6 +177,8 @@ describe('apiKeyEnvForRun', () => {
     })
     expect(run.status).toBe('failed')
     expect(fake.audit.map((line) => [line.keyName, line.result])).toEqual([['ALLOW', 'failed']])
+    const first = made[0]
+    expect(first).not.toBeNull()
     expect(first && gateway.grants.live(first.token)).toBeNull()
   })
 
