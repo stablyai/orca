@@ -33,6 +33,7 @@ export function restoreExpandedLayoutFrom(
   for (const [el, prev] of snapshots.entries()) {
     el.style.display = prev.display
     el.style.flex = prev.flex
+    el.removeAttribute('data-pane-zoomed')
   }
   snapshots.clear()
 }
@@ -78,6 +79,8 @@ export function applyExpandedLayoutTo(
     }
     current = parent
   }
+  // A zoomed pane reads as a single pane, so it drops the split header reservation.
+  targetPane.container.setAttribute('data-pane-zoomed', '')
   return true
 }
 
