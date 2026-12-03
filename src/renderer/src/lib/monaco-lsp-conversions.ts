@@ -113,16 +113,22 @@ export function completionKind(
   }
 }
 
+/** Plaintext must render literally inside Monaco's markdown hover. */
+function plaintextToMarkdown(value: string): string {
+  return value.replace(/[\\`*_{}[\]()#+\-.!|<>~]/g, '\\$&').replace(/\n/g, '\n\n')
+}
+
 export function documentationToMarkdown(
   documentation: LspCompletionItem['documentation'] | undefined
-): string | undefined {
+): string | monacoTypes.IMarkdownString | undefined {
   if (!documentation) {
     return undefined
   }
   if (typeof documentation === 'string') {
     return documentation
   }
-  return documentation.value
+  // Monaco renders plain string documentation as text, so markdown needs the markdown shape.
+  return documentation.kind === 'markdown' ? { value: documentation.value } : documentation.value
 }
 
 export function hoverContents(hover: LspHover | null): monacoTypes.IMarkdownString[] {
@@ -137,7 +143,10 @@ export function hoverContents(hover: LspHover | null): monacoTypes.IMarkdownStri
     if ('language' in entry) {
       return [{ value: `\`\`\`${entry.language}\n${entry.value}\n\`\`\`` }]
     }
-    return entry.value ? [{ value: entry.value }] : []
+    if (!entry.value) {
+      return []
+    }
+    return [{ value: entry.kind === 'plaintext' ? plaintextToMarkdown(entry.value) : entry.value }]
   })
 }
 

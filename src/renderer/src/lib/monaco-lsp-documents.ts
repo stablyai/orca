@@ -8,7 +8,12 @@ import { editorBufferPathKey } from '@/store/slices/editor/buffers/editor-buffer
 
 export type LspModelContext = LspDocumentContext & {
   modelUri: string
+  /** Ready for requests; a failed request clears it to force a status retry. */
   opened: boolean
+  /** The main process holds this document id, so teardown must close it even after a failed request. */
+  backendOpen: boolean
+  /** The last view released this context; no new open may start. */
+  released: boolean
   status: LspServerStatus | null
   lastSyncedContent: string
   changeTimer: ReturnType<typeof setTimeout> | null
@@ -119,9 +124,8 @@ function queueDocumentChange(context: LspModelContext, content: string): Promise
     }
     await window.api.lsp.changeDocument(documentPayload(context, content))
     markLspServerStarted(context)
-    if (context.content === content) {
-      context.lastSyncedContent = content
-    }
+    // Track what the server holds, even if the editor has moved on (e.g. an undo back to older text).
+    context.lastSyncedContent = content
   })
   const queued = run.catch(() => undefined)
   context.changePromise = queued
@@ -147,6 +151,7 @@ async function openContext(context: LspModelContext): Promise<void> {
     }
     const openedContent = context.content
     await window.api.lsp.openDocument(documentPayload(context, openedContent))
+    context.backendOpen = true
     markLspServerStarted(context)
     context.opened = true
     context.nextOpenRetryAt = 0
@@ -162,11 +167,16 @@ async function openContext(context: LspModelContext): Promise<void> {
 }
 
 async function ensureContextOpen(context: LspModelContext): Promise<boolean> {
-  await context.openPromise
+  const previousOpen = context.openPromise
+  await previousOpen
+  // Another request may have started a reopen while this one waited; join it instead of racing it.
+  if (context.openPromise !== previousOpen) {
+    return ensureContextOpen(context)
+  }
   if (context.status?.state === 'available' && context.opened) {
     return true
   }
-  if (Date.now() < context.nextOpenRetryAt) {
+  if (context.released || Date.now() < context.nextOpenRetryAt) {
     return false
   }
   // Why: SSH reconnects and late server installs can turn an unavailable LSP
@@ -184,6 +194,8 @@ export async function ensureLatestLspDocumentContent(context: LspModelContext): 
   if (!(await ensureContextOpen(context))) {
     return false
   }
+  // Compare against what the server acknowledged, so wait for an in-flight write first.
+  await context.changePromise
   // Why: Monaco already gives us full-document content through onChange.
   // Reading the model again on completion/hover would copy large files on the
   // interactive request path even when no edit is pending.
@@ -194,8 +206,6 @@ export async function ensureLatestLspDocumentContent(context: LspModelContext): 
       context.changeTimer = null
     }
     await queueDocumentChange(context, content)
-  } else if (context.changePromise) {
-    await context.changePromise
   }
   return true
 }
@@ -237,6 +247,7 @@ function releaseEntry(monaco: Monaco, modelUri: string, entry: LspModelEntry): v
   }
 
   entry.disposed = true
+  entry.context.released = true
   const isCurrentEntry = entriesByModelUri.get(modelUri) === entry
   if (isCurrentEntry) {
     entriesByModelUri.delete(modelUri)
@@ -260,7 +271,8 @@ function releaseEntry(monaco: Monaco, modelUri: string, entry: LspModelEntry): v
       if (currentEntry && sameDocumentIdentity(currentEntry.context, entry.context)) {
         return
       }
-      if (entry.context.opened && hasLspApi()) {
+      if (entry.context.backendOpen && hasLspApi()) {
+        entry.context.backendOpen = false
         await window.api.lsp.closeDocument(documentIdentityPayload(entry.context))
       }
     })
@@ -296,6 +308,8 @@ export function registerLspDocumentEntry(
   const context: LspModelContext = {
     ...args,
     opened: false,
+    backendOpen: false,
+    released: false,
     status: null,
     lastSyncedContent: args.content,
     changeTimer: null,

@@ -5,7 +5,7 @@ import { detectLanguage } from '../../../shared/editor-language/editor-language-
 import { editorBufferPathKey } from '@/store/slices/editor/buffers/editor-buffer-identity'
 
 type Preview = { model: monacoTypes.editor.ITextModel; owner: LspDocumentContext }
-const requests = new Map<string, object>()
+const requests = new Map<string, LspNavigationRequest>()
 const previews = new Map<string, Preview[]>()
 const MAX_PREVIEW_FILES = 50
 const MAX_PREVIEW_CHARACTERS = 5_000_000
@@ -35,15 +35,23 @@ export function getLspNavigationModelContext(
   return undefined
 }
 
+export type LspNavigationRequest = { readonly modelUri: string }
+
+/** Claim the model's preview slot when a request starts, so an older reply cannot replace a newer one. */
+export function beginLspNavigationRequest(modelUri: string): LspNavigationRequest {
+  const request = { modelUri }
+  requests.set(modelUri, request)
+  return request
+}
+
 export async function prepareLspNavigationModels(
   monaco: Pick<typeof monacoTypes, 'Range' | 'Uri' | 'editor'>,
   context: LspDocumentContext & { modelUri: string },
   locations: LspLocation[],
   isOwnerCurrent: () => boolean,
-  openModelForFile?: (filePath: string) => monacoTypes.editor.ITextModel | undefined
+  openModelForFile?: (filePath: string) => monacoTypes.editor.ITextModel | undefined,
+  request: LspNavigationRequest = beginLspNavigationRequest(context.modelUri)
 ): Promise<monacoTypes.languages.Location[]> {
-  const request = {}
-  requests.set(context.modelUri, request)
   const isCurrent = (): boolean => isOwnerCurrent() && requests.get(context.modelUri) === request
   type ResolvedNavigationTarget = {
     location: LspLocation
