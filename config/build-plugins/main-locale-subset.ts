@@ -131,7 +131,9 @@ export function createMainLocaleSubsetPlugin(): Plugin {
     },
     async load(id) {
       if (isEnglishCatalogEntries(id)) {
-        const english: Catalog = JSON.parse(await readFile(join(LOCALES_DIR, 'en.json'), 'utf8'))
+        const englishPath = join(LOCALES_DIR, 'en.json')
+        this.addWatchFile(englishPath)
+        const english: Catalog = JSON.parse(await readFile(englishPath, 'utf8'))
         return `export default ${JSON.stringify(flattenEnglishCatalog(english))}`
       }
       if (!evidence || !isLocaleCatalog(id)) {

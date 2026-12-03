@@ -88,7 +88,7 @@ describe('main locale subset', () => {
     if (!buildStart || !load) {
       throw new Error('locale subset plugin is missing buildStart or load')
     }
-    const context = { meta: { watchMode: false } }
+    const context = { meta: { watchMode: false }, addWatchFile() {} }
     await buildStart.call(context)
 
     const subsetCode = await load.call(context, ENGLISH_CATALOG)
