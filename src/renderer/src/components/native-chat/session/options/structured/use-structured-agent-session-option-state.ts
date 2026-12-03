@@ -169,6 +169,7 @@ export function useStructuredAgentSessionOptionState(args: {
         coherentCatalog,
         authority: () => structuredSessionSelectionAuthority(target),
         isCurrent: () => isCurrentContext() && controller.isCurrent(),
+        accepted: () => setStaleAccountSupport(null),
         request: () =>
           controller.request((options) =>
             callStructuredAgentSession<AgentSessionOptionsResult>(
