@@ -1,3 +1,4 @@
+import { workspaceKeyOfRow } from '../../../../shared/workspace/identity/workspace-scope'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { OrchestrationDb } from './orchestration-db'
@@ -92,6 +93,11 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     return this._orchestrationDb || existsSync(this.orchestrationDbPath())
       ? this.getOrchestrationDb()
       : null
+  }
+
+  readWorkerAdmissionParent(workspaceId: string, instanceId: string | undefined) {
+    const link = this.store?.getWorkspaceLineage?.(workspaceKeyOfRow(workspaceId))
+    return link?.childInstanceId === instanceId ? link?.parentWorkspaceKey : undefined
   }
 
   async readLiveWorkerWorktrees(worktreeIds?: readonly string[], signal?: AbortSignal) {

@@ -1,7 +1,6 @@
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeWorktreeRecord,
-  RuntimeWorktreeRemoveResult,
   RuntimeWorktreeSetResult
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
@@ -154,7 +153,7 @@ export async function removeIfFolderWorkspace(
   printWorktreeRemovalResult(
     result,
     json,
-    result.result.detachedChildWorktreeIds,
+    flags.get('force') === true,
     'Orca no longer lists this folder workspace; the folder stays on disk.'
   )
   return true
@@ -164,9 +163,7 @@ async function removeFolderWorkspace(
   client: RuntimeClient,
   flags: Flags,
   folderId: string
-): Promise<
-  RuntimeRpcSuccess<RuntimeWorktreeRemoveResult & { detachedChildWorktreeIds?: string[] }>
-> {
+): Promise<RuntimeRpcSuccess<WorktreeRemovalReceipt>> {
   refuseFolderFlags(flags, [['delete-branch', 'does not apply: a folder workspace has no branch.']])
   const runHooks = flags.get('run-hooks') === true
   const allowFailedArchiveHook = flags.get('allow-failed-archive-hook') === true
@@ -208,25 +205,7 @@ async function removeFolderWorkspace(
   if (!removal.result.deleted) {
     throw folderGone(folderId)
   }
-  const detachedChildren = removal.result.detachedChildWorktreeIds
-  return {
-    ...removal,
-    result: {
-      removed: true,
-      ...(force && Array.isArray(detachedChildren) && detachedChildren.length
-        ? { detachedChildWorktreeIds: detachedChildren }
-        : {}),
-      ...(force && !Array.isArray(detachedChildren)
-        ? {
-            warning:
-              'The host did not report which children were detached. Inspect the remaining workspaces and update Orca on that host for detachment reports.'
-          }
-        : {}),
-      ...(removal.result.archiveHookOverride
-        ? { archiveHookOverride: removal.result.archiveHookOverride }
-        : {})
-    }
-  }
+  return { ...removal, result: { ...removal.result, removed: true } }
 }
 
 export function refuseFolderWorkspaceActivation(folderId: string): never {

@@ -165,50 +165,51 @@ export async function createWorkerWorktree(args: {
   )
   let terminalCreation: RuntimeTerminalCreate | undefined
   const parentId = target.parentWorktreeId ?? target.parentFolderWorkspace
+  const createArgs: Parameters<OrcaRuntimeService['createManagedWorktree']>[0] = {
+    onStartupTerminalCreated: (terminal) => {
+      terminalCreation = terminal
+    },
+    repoSelector: target.repoSelector,
+    ...(await resolveWorkerWorktreeName(runtime, target.repoSelector, params.name)),
+    baseBranch: params.baseBranch,
+    displayName: params.displayName,
+    ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
+    comment: params.comment,
+    // setupDecision runs setup without the legacy runHooks activation side effect.
+    runHooks: false,
+    setupDecision,
+    awaitTerminalProvisioning: true,
+    observeSetupCompletion: true,
+    createdWithAgent: args.agent,
+    ...(args.promisedAgentChat ? { promisedAgentChat: true } : {}),
+    ...(args.onWorkspaceCreated ? { onWorkspaceCreated: args.onWorkspaceCreated } : {}),
+    ...(args.withAgentTerminal
+      ? {
+          startupAgent: args.agent,
+          startupLaunchSource: 'orchestration',
+          startupSuppressUpdatePrompt: true,
+          ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})
+        }
+      : {}),
+    activate: false,
+    lineage: target.crossStoreParent
+      ? {
+          crossStoreParent: target.crossStoreParent,
+          crossStoreParentInferredFrom: 'orchestration-context'
+        }
+      : {
+          parentWorktree: target.parentWorktreeId,
+          ...(target.parentFolderWorkspace
+            ? { parentWorkspace: target.parentFolderWorkspace }
+            : {}),
+          noParent: requestedWorktree === 'new-top-level',
+          callerTerminalHandle: params.from,
+          orchestrationContext: args.orchestrationContext
+        }
+  }
   const place = async () => {
     db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
-    const created = await runtime.createManagedWorktree({
-      onStartupTerminalCreated: (terminal) => {
-        terminalCreation = terminal
-      },
-      repoSelector: target.repoSelector,
-      ...(await resolveWorkerWorktreeName(runtime, target.repoSelector, params.name)),
-      baseBranch: params.baseBranch,
-      displayName: params.displayName,
-      ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
-      comment: params.comment,
-      // setupDecision runs setup without the legacy runHooks activation side effect.
-      runHooks: false,
-      setupDecision,
-      awaitTerminalProvisioning: true,
-      observeSetupCompletion: true,
-      createdWithAgent: args.agent,
-      ...(args.promisedAgentChat ? { promisedAgentChat: true } : {}),
-      ...(args.onWorkspaceCreated ? { onWorkspaceCreated: args.onWorkspaceCreated } : {}),
-      ...(args.withAgentTerminal
-        ? {
-            startupAgent: args.agent,
-            startupLaunchSource: 'orchestration',
-            startupSuppressUpdatePrompt: true,
-            ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})
-          }
-        : {}),
-      activate: false,
-      lineage: target.crossStoreParent
-        ? {
-            crossStoreParent: target.crossStoreParent,
-            crossStoreParentInferredFrom: 'orchestration-context'
-          }
-        : {
-            parentWorktree: target.parentWorktreeId,
-            ...(target.parentFolderWorkspace
-              ? { parentWorkspace: target.parentFolderWorkspace }
-              : {}),
-            noParent: requestedWorktree === 'new-top-level',
-            callerTerminalHandle: params.from,
-            orchestrationContext: args.orchestrationContext
-          }
-    })
+    const created = await runtime.createManagedWorktree(createArgs)
     effects.push({
       kind: 'worktree',
       action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',

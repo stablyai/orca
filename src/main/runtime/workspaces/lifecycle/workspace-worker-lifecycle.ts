@@ -2,15 +2,11 @@ import { WorktreeTerminalMutationLock } from './worktree-terminal-mutation-lock'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { pendingWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 
-const locks = new WeakMap<OrcaRuntimeService, WorktreeTerminalMutationLock>()
-const removing = new WeakMap<OrcaRuntimeService, Set<string>>()
+const locks = new WeakMap<object, WorktreeTerminalMutationLock>()
+const removing = new WeakMap<object, Set<string>>()
 
-export function assertWorkspaceWorkerAdmission(
-  runtime: OrcaRuntimeService,
-  workspaceId?: string
-): void {
+export function assertWorkspaceWorkerAdmission(runtime: object, workspaceId?: string): void {
   const entries = removing.get(runtime)
   if (
     workspaceId
@@ -25,10 +21,7 @@ export function assertWorkspaceWorkerAdmission(
   }
 }
 
-export function markWorkspaceWorkerRemoval(
-  runtime: OrcaRuntimeService,
-  workspaceId: string
-): () => void {
+export function markWorkspaceWorkerRemoval(runtime: object, workspaceId: string): () => void {
   assertWorkspaceWorkerAdmission(runtime, workspaceId)
   const entries = removing.get(runtime) ?? new Set<string>()
   removing.set(runtime, entries)
@@ -38,7 +31,7 @@ export function markWorkspaceWorkerRemoval(
 
 /** This is separate from PTY mutation permits: placement and deletion both use those internally. */
 export async function withWorkspaceWorkerLifecycle<T>(
-  runtime: OrcaRuntimeService,
+  runtime: object,
   workspace: string | readonly string[] | undefined,
   operation: () => T | Promise<T>
 ): Promise<T> {

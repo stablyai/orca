@@ -31,6 +31,7 @@ import { OrchestrationDb } from '../../../src/main/runtime/orchestration/db/orch
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
 import { WORKTREE_METHODS } from '../../../src/main/runtime/rpc/methods/workspaces/worktree'
 import { FOLDER_WORKSPACE_METHODS } from '../../../src/main/runtime/rpc/methods/workspaces/folder-workspace'
+import { dispatchTaskToWorker } from '../../../src/main/runtime/orchestration/coordinator/dispatch/coordinator-task-dispatch'
 import { admitLocalWorkspaceWorker } from '../../../src/main/runtime/rpc/methods/orchestration/worker/start/local-worker-start-dispatch'
 import { createWorkerLaunchReceipt } from '../../../src/main/runtime/rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import type { AgentLaunchModeReceipt } from '../../../src/shared/agent-launch/contracts/agent-launch-intent'
@@ -205,10 +206,27 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
     expect(existsSync(parent.path)).toBe(true)
     legacyHost = false
 
+    const showWorktree = runtime.showManagedWorktree.bind(runtime)
+    let lateChild: ReturnType<typeof addWorktree> | undefined
+    const showForForce = vi
+      .spyOn(runtime, 'showManagedWorktree')
+      .mockImplementation(async (...args) => {
+        const row = await showWorktree(...args)
+        if (row.id === parent.id && !lateChild) {
+          lateChild = addWorktree('late-child', parent)
+          runtime.invalidateWorktreeScanCacheForRepo(repo.id)
+        }
+        return row
+      })
     await remove(parent.id, true)
+    showForForce.mockRestore()
     expect(JSON.parse(output.mock.lastCall?.[0])).toMatchObject({
-      result: { removed: true, detachedChildWorktreeIds: [liveChild.id] }
+      result: {
+        removed: true,
+        detachedChildWorktreeIds: expect.arrayContaining([liveChild.id, lateChild?.id])
+      }
     })
+    expect(lateChild && existsSync(lateChild.path)).toBe(true)
     expect(existsSync(parent.path)).toBe(false)
     expect(existsSync(liveChild.path)).toBe(true)
     expect((await runtime.showManagedWorktree(`id:${liveChild.id}`)).parentWorktreeId).toBeNull()
@@ -250,7 +268,33 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
       message: expect.stringContaining(settledChild.id)
     })
     db.failDispatch(injected.id, 'Fixture finished the dispatch')
+    const removeOnHost = runtime.removeManagedWorktree.bind(runtime)
+    const blockDelete = vi
+      .spyOn(runtime, 'removeManagedWorktree')
+      .mockImplementationOnce(async (...args) => {
+        const task = db.createTask({
+          runId: 'run_legacy_local',
+          spec: 'Coordinator dispatch during removal'
+        })
+        await expect(
+          dispatchTaskToWorker({
+            db,
+            runtime,
+            task,
+            targetHandle: 'term_injected',
+            baseDrift: null,
+            coordinatorHandle: 'term_coordinator',
+            worktree: undefined,
+            onLog: () => {},
+            onCircuitBroken: () => {},
+            nestedWorkerMaxDepth: 1
+          })
+        ).rejects.toThrow('This workspace is being removed')
+        expect(db.getTask(task.id)?.status).toBe('ready')
+        return removeOnHost(...args)
+      })
     await remove(settledParent.id)
+    blockDelete.mockRestore()
     expect(existsSync(settledParent.path)).toBe(false)
     expect(existsSync(settledChild.path)).toBe(true)
 

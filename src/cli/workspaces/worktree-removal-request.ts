@@ -9,6 +9,10 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
+export type WorktreeRemovalReceipt = RuntimeWorktreeRemoveResult & {
+  detachedChildWorktreeIds?: readonly string[]
+}
+
 export type WorktreeRemovalRequest = {
   worktree: string
   hostId: string
@@ -38,7 +42,7 @@ export function childWorkerGuardForHost(
 export async function requestWorktreeRemoval(
   client: RuntimeClient,
   request: WorktreeRemovalRequest
-): Promise<RuntimeRpcSuccess<RuntimeWorktreeRemoveResult>> {
+): Promise<RuntimeRpcSuccess<WorktreeRemovalReceipt>> {
   let dispatched = false
   const { deleteBranch, ...legacyRequest } = request
   const legacy = {
@@ -48,7 +52,7 @@ export async function requestWorktreeRemoval(
     waitForBackgroundRemoval: true
   }
   try {
-    return await client.call<RuntimeWorktreeRemoveResult>('worktree.rm', legacy, {
+    return await client.call<WorktreeRemovalReceipt>('worktree.rm', legacy, {
       timeoutMs: worktreeRemovalReplyTimeoutMs(request.runHooks),
       requestSelection: {
         paramsForStatus: (raw) => {

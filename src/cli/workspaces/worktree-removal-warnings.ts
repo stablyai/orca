@@ -1,9 +1,9 @@
+import type { WorktreeRemovalReceipt } from './worktree-removal-request'
 import {
   formatArchiveHookOverride,
   type ArchiveHookOverride
 } from '../../shared/worktree/removal/archive-hook-removal-gate'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { printResult } from '../output/command-result-output'
 
 type HookWarningResult = {
@@ -39,21 +39,27 @@ export function printPreservedBranchWarning(result: PreservedBranchResult, json:
 }
 
 export function printWorktreeRemovalResult(
-  response: RuntimeRpcSuccess<RuntimeWorktreeRemoveResult>,
+  response: RuntimeRpcSuccess<WorktreeRemovalReceipt>,
   json: boolean,
-  childWorktreeIds: readonly string[] | undefined,
+  force: boolean,
   description?: string
 ): void {
   const { result } = response
   printHookWarning(result, json)
   printPreservedBranchWarning(result, json)
-  const detached =
-    result.removed === true && !result.removing && childWorktreeIds?.length
-      ? childWorktreeIds
+  const children = Array.isArray(result.detachedChildWorktreeIds)
+    ? result.detachedChildWorktreeIds
+    : undefined
+  const warning =
+    force && result.removed && !result.removing && !children
+      ? 'The host did not report which children were detached. Inspect the remaining workspaces and update Orca for detachment reports.'
       : undefined
-  printResult<RuntimeWorktreeRemoveResult & { detachedChildWorktreeIds?: readonly string[] }>(
-    detached
-      ? { ...response, result: { ...result, detachedChildWorktreeIds: detached } }
+  printResult(
+    warning
+      ? {
+          ...response,
+          result: { ...result, warning: [result.warning, warning].filter(Boolean).join(' ') }
+        }
       : response,
     json,
     (value) =>
@@ -63,7 +69,8 @@ export function printWorktreeRemovalResult(
           ? [
               'removed: true',
               ...(description ? [description] : []),
-              ...(detached ? ['Detached child worktrees', ...detached] : [])
+              ...(children?.length ? ['Detached child worktrees', ...children] : []),
+              ...(warning ? [`warning: ${warning}`] : [])
             ].join('\n')
           : 'Removal is not confirmed.'
   )

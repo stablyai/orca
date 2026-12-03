@@ -290,10 +290,6 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
       allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
     })
-    printWorktreeRemovalResult(
-      result,
-      json,
-      force ? resolved.result.worktree.childWorktreeIds : undefined
-    )
+    printWorktreeRemovalResult(result, json, force)
   }
 }

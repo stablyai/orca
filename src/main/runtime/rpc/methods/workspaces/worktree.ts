@@ -263,7 +263,12 @@ export const WORKTREE_METHODS = [
             params.worktree,
             resolvedHostId,
             params.force === true,
-            (target) => remove(`id:${target.id}`, target.hostId ?? undefined)
+            async (target) => {
+              const removed = await remove(`id:${target.id}`, target.hostId ?? undefined)
+              return params.force && !removed.removing && !removed.replacementCheckoutAtPath
+                ? { ...removed, detachedChildWorktreeIds: target.childWorktreeIds }
+                : removed
+            }
           )
         : await remove()
       return {

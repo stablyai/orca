@@ -33,7 +33,7 @@ export async function guardedWorkspaceRemoval<T>(
   const { runtime } = context
   const show = () => runtime.showManagedWorktree(selector, hostId, { matchFolders: true })
   const initial = await show()
-  const release = await withWorkspaceWorkerLifecycle(runtime, initial.id, async () => {
+  const { parent, release } = await withWorkspaceWorkerLifecycle(runtime, initial.id, async () => {
     const parent = await show()
     if (
       parent.id !== initial.id ||
@@ -56,10 +56,10 @@ export async function guardedWorkspaceRemoval<T>(
         )
       }
     }
-    return markWorkspaceWorkerRemoval(runtime, parent.id)
+    return { parent, release: markWorkspaceWorkerRemoval(runtime, parent.id) }
   })
   try {
-    return await remove(initial)
+    return await remove(parent)
   } finally {
     release()
   }

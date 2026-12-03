@@ -13,16 +13,8 @@ import type {
   WorktreeLineage
 } from '../../../../shared/worktree/lineage-types'
 import type { WorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { workspaceKeyOfRow } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Repo } from '../../../../shared/repository/repo-types'
 export abstract class RuntimeWorktreeLineageOperations extends OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree {
-  readWorkerAdmissionParent(
-    workspaceId: string,
-    instanceId: string | undefined
-  ): WorkspaceKey | undefined {
-    const link = this.store?.getWorkspaceLineage?.(workspaceKeyOfRow(workspaceId))
-    return link?.childInstanceId === instanceId ? link?.parentWorkspaceKey : undefined
-  }
   /** `childRepo` scopes the parent to the new worktree's execution host (#12757). */
   resolveLineageForWorktreeCreate(
     input?: WorktreeLineageInput,
