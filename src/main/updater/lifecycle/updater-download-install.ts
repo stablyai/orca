@@ -68,9 +68,15 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
   }
 
   protected publishUpdateOffer(
-    status: UpdateStatus,
+    checkedStatus: UpdateStatus,
     { eligible, backgroundCheck }: { eligible: boolean; backgroundCheck: boolean }
   ): void {
+    const status: UpdateStatus =
+      checkedStatus.state === 'available' &&
+      !checkedStatus.externallyManaged &&
+      this.updateInstallMode === 'unsupported-headless-serve'
+        ? { ...checkedStatus, externallyManaged: 'unsupervised-serve' }
+        : checkedStatus
     if (status.state === 'available' && this.holdUpdateForTeamPolicy(status.version)) {
       return
     }
@@ -80,7 +86,9 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
       this.autoUpdater.autoInstallOnAppQuit = !required && !this.macTeamDownloadDeferred
     }
     this.automaticDownloadOfferVersion =
-      eligible && backgroundCheck && status.state === 'available' ? status.version : null
+      eligible && backgroundCheck && status.state === 'available' && !status.externallyManaged
+        ? status.version
+        : null
     const autoDownload =
       backgroundCheck &&
       this.pendingUserInitiatedCheckAfterInFlight === null &&
@@ -194,7 +202,8 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     }
     // Retain availableVersion after errors so Retry Download still works.
     const canStart =
-      this.currentStatus.state === 'available' ||
+      (this.currentStatus.state === 'available' &&
+        this.currentStatus.externallyManaged !== 'unsupervised-serve') ||
       (this.currentStatus.state === 'error' && this.hasInstallableDownloadedVersion())
     if (!canStart) {
       return

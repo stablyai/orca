@@ -164,6 +164,7 @@ export function UpdateCardStateContent({
   return changelog?.release ? (
     <UpdateAvailableRichContent
       release={changelog.release}
+      releaseUrl={releaseUrl}
       releasesBehind={changelog.releasesBehind}
       prefersReducedMotion={prefersReducedMotion}
       mediaFailed={mediaFailed}

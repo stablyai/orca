@@ -64,3 +64,32 @@ describe('scheduleMainWindowAutoUpdaterSetup', () => {
     expect(loadUpdaterService).not.toHaveBeenCalled()
   })
 })
+
+it('keeps an unsupervised serve release available for manual installation', async () => {
+  const { UpdaterSetup } = await import('./updater-setup')
+
+  class ServeUpdater extends UpdaterSetup {
+    offerRelease(): void {
+      this.updateInstallMode = 'unsupported-headless-serve'
+      this.publishUpdateOffer(
+        { state: 'available', version: '2.0.0', changelog: null },
+        { eligible: true, backgroundCheck: false }
+      )
+    }
+
+    protected override getAutoUpdater(): never {
+      throw new Error('An unsupervised serve must not start a native download')
+    }
+  }
+
+  const updater = new ServeUpdater()
+  updater.offerRelease()
+  const offered = updater.getUpdateStatus()
+  expect(offered).toMatchObject({
+    state: 'available',
+    version: '2.0.0',
+    externallyManaged: 'unsupervised-serve'
+  })
+  updater.downloadUpdate()
+  expect(updater.getUpdateStatus()).toEqual(offered)
+})
