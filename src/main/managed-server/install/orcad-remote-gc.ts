@@ -86,7 +86,8 @@ export async function gcOldOrcadVersions(options: OrcadGcOptions): Promise<boole
             }
           : {}),
       isDirLive: (dir) => isOrcadInstallDirLive(options, dir),
-      ...(options.removeIncomplete ? { removeIncomplete: true } : {})
+      ...(options.removeIncomplete ? { removeIncomplete: true } : {}),
+      signal: options.signal
     }
   )
   // Remove slots before runtimes so their references are released first.

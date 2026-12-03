@@ -49,6 +49,8 @@ type RemoteInstallGcOptions = {
   resolveExtraPinnedDirNames?: (candidates: readonly string[]) => Promise<readonly string[] | null>
   /** Also collect partial directories no installer holds; a locked one stays for install recovery. */
   removeIncomplete?: boolean
+  /** A cancelled collection starts no further removal. */
+  signal?: AbortSignal
 }
 
 export async function gcOldRemoteInstallVersions(
@@ -104,6 +106,10 @@ export async function gcOldRemoteInstallVersions(
   const removed: string[] = []
   const kept: string[] = []
   for (const name of survivors) {
+    if (options.signal?.aborted) {
+      kept.push(name)
+      continue
+    }
     const dir = joinRemotePath(host, baseDir, name)
     try {
       if (await removeRemoteInstallVersionDir(conn, model, dir, host, options)) {
@@ -137,7 +143,7 @@ export async function removeRemoteInstallVersionDir(
   model: RemoteInstallModel,
   dir: string,
   host: RemoteHostPlatform,
-  options: Pick<RemoteInstallGcOptions, 'isDirLive' | 'removeIncomplete'>
+  options: Pick<RemoteInstallGcOptions, 'isDirLive' | 'removeIncomplete' | 'signal'>
 ): Promise<boolean> {
   if (!(await isCandidateSafeToRemove(conn, model, dir, host, options))) {
     return false
@@ -157,6 +163,10 @@ export async function removeRemoteInstallVersionDir(
       return false
     }
     if (!(await isRelayGcClaimOwned(claimConn, dir, gcClaimToken, host))) {
+      return false
+    }
+    // The last probe can outlast a cancel; nothing is renamed after one.
+    if (options.signal?.aborted) {
       return false
     }
     const tombstone = `${dir}.gc-tombstone.${process.pid}.${Date.now()}`

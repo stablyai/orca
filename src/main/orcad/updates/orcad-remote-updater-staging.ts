@@ -42,6 +42,19 @@ export type StagedOrcadCandidate = {
   liveDaemonProtocols?: readonly number[] | null
 }
 
+/** Every work command must observe the cancel, including on a transport the caller built without it. */
+function cancellableTransport(
+  conn: OrcadHostTransport | undefined,
+  signal: AbortSignal | undefined
+): OrcadHostTransport {
+  if (!conn) {
+    return createLocalOrcadHostTransport({ signal })
+  }
+  return signal && conn.operationSignal !== signal
+    ? (conn.withOperationSignal?.(signal) ?? conn)
+    : conn
+}
+
 function canonicalPath(path: string): Promise<string> {
   // A symlinked data root must not make a slot look like it lives elsewhere.
   return realpath(path).catch(() => resolve(path))
@@ -110,7 +123,7 @@ export async function gcStandaloneOrcadSlots(options: {
 }): Promise<StandaloneOrcadGcResult> {
   const { userDataPath, host, signal } = options
   signal?.throwIfAborted()
-  const conn = options.conn ?? createLocalOrcadHostTransport({ signal })
+  const conn = cancellableTransport(options.conn, signal)
   const remoteRoot = await canonicalPath(join(userDataPath, ORCAD_REMOTE_DIRNAME))
   const listGenerations = options.listDaemonGenerations ?? listLiveDaemonGenerations
   const generations = await listGenerations(daemonRuntimeDirFor(userDataPath))
@@ -209,7 +222,7 @@ export async function stageAndPreflightOrcadRelease(options: {
   const preflightSlot = options.preflight ?? preflightInstalledOrcad
   const readBuildHash = options.readBuildHash ?? readRemoteOrcadBuildHash
   const gcSlots = options.gcUnpinnedSlots ?? gcStandaloneOrcadSlots
-  const conn = options.conn ?? createLocalOrcadHostTransport({ signal })
+  const conn = cancellableTransport(options.conn, signal)
   let stagingDir: string | null = null
   let installedSlotDir: string | null = null
 

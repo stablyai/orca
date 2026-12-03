@@ -125,6 +125,39 @@ async function makeProfile() {
   }
 }
 
+type Exec = NonNullable<OrcadHostTransport['execWithClosedStdin']>
+
+/** Watches, or rewrites, each host command: `work` ones can be cancelled, `cleanup` ones cannot. */
+function observedTransport(
+  inner: OrcadHostTransport,
+  hooks: {
+    work?: (command: string) => void
+    cleanup?: (command: string) => void
+    rewrite?: (command: string) => string
+  },
+  channel: 'work' | 'cleanup' = 'work'
+): OrcadHostTransport {
+  const run =
+    (exec: Exec): Exec =>
+    (command, options) => {
+      hooks[channel]?.(command)
+      return exec(channel === 'work' ? (hooks.rewrite?.(command) ?? command) : command, options)
+    }
+  return {
+    ...inner,
+    exec: run(inner.exec),
+    execWithClosedStdin: run(inner.execWithClosedStdin!),
+    operationSignal: inner.operationSignal,
+    withOperationSignal: (signal) =>
+      observedTransport(inner.withOperationSignal!(signal), hooks, channel),
+    get cleanupTransport() {
+      return channel === 'work'
+        ? observedTransport(inner.cleanupTransport!, hooks, 'cleanup')
+        : undefined
+    }
+  }
+}
+
 /** A is three updates old: B then C replaced it, and D is staged. */
 async function profileAfterTwoUpdates(): Promise<Profile> {
   const profile = await makeProfile()
@@ -257,38 +290,129 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
   it('releases its slot claim when cancelled after taking it, so the next pass collects', async () => {
     const profile = await profileAfterTwoUpdates()
     const controller = new AbortController()
-    const local = createLocalOrcadHostTransport({ signal: controller.signal })
     let claimed = false
     // Cancel at the first work command after the claim's owner token is written.
-    const watch = (inner: OrcadHostTransport, work: boolean): OrcadHostTransport => {
-      const run =
-        (exec: NonNullable<OrcadHostTransport['execWithClosedStdin']>) =>
-        (command: string, options?: Parameters<OrcadHostTransport['exec']>[1]) => {
-          if (work && claimed) {
-            controller.abort()
-          }
-          claimed ||= !work && command.includes('.gc-owner') && command.includes('printf')
-          return exec(command, options)
-        }
-      return {
-        ...inner,
-        exec: run(inner.exec),
-        execWithClosedStdin: run(inner.execWithClosedStdin!),
-        get cleanupTransport() {
-          return work ? watch(inner.cleanupTransport!, false) : undefined
-        }
+    const conn = observedTransport(createLocalOrcadHostTransport({ signal: controller.signal }), {
+      work: () => claimed && controller.abort(),
+      cleanup: (command) => {
+        claimed ||= command.includes('.gc-owner') && command.includes('printf')
       }
-    }
+    })
 
-    await expect(
-      profile.gc({ conn: watch(local, true), signal: controller.signal })
-    ).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(profile.gc({ conn, signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError'
+    })
 
     expect(claimed).toBe(true)
     expect(existsSync(profile.slotDir(E))).toBe(true)
     expect(existsSync(`${profile.slotDir(E)}.gc-claim`)).toBe(false)
     await profile.gc()
     expect(existsSync(profile.slotDir(E))).toBe(false)
+  })
+
+  it('stops at every step when cancelled through a signal the supplied transport was not built with', async () => {
+    // One uncancelled pass names every work command a collection of E runs, in order.
+    const steps: string[] = []
+    const dry = await profileAfterTwoUpdates()
+    await dry.gc({
+      conn: observedTransport(createLocalOrcadHostTransport(), { work: (c) => void steps.push(c) }),
+      keepSlotDirs: [dry.slotDir(A), dry.slotDir(D)]
+    })
+    const rename = steps.findIndex((command) => command.includes('.gc-tombstone.'))
+    expect(rename).toBeGreaterThan(0)
+
+    // Cancel just before the listing, each probe, the rename and each later command.
+    for (let cancelAt = 0; cancelAt < steps.length; cancelAt++) {
+      const profile = await profileAfterTwoUpdates()
+      const controller = new AbortController()
+      let seen = 0
+      let releasedClaim = false
+      const conn = observedTransport(createLocalOrcadHostTransport(), {
+        work: () => seen++ === cancelAt && controller.abort(),
+        cleanup: (command) => {
+          releasedClaim ||= command.includes('.gc-claim') && command.includes('RELEASED')
+        }
+      })
+
+      await expect(
+        profile.gc({
+          conn,
+          signal: controller.signal,
+          keepSlotDirs: [profile.slotDir(A), profile.slotDir(D)]
+        }),
+        `cancel before step ${cancelAt}`
+      ).rejects.toMatchObject({ name: 'AbortError' })
+
+      // No command starts after the cancel, so a cancel up to the rename leaves E whole.
+      expect(seen, `cancel before step ${cancelAt}`).toBe(cancelAt + 1)
+      expect(existsSync(join(profile.slotDir(E), 'daemon-entry.js'))).toBe(cancelAt <= rename)
+      expect(existsSync(`${profile.slotDir(E)}.gc-claim`)).toBe(false)
+      expect(existsSync(join(profile.remoteRoot, 'runtimes', '.store-lock'))).toBe(false)
+      if (cancelAt === rename) {
+        // The claim was taken before the rename and is still given back.
+        expect(releasedClaim).toBe(true)
+      }
+    }
+  })
+
+  it('renames nothing after a cancel that lands past the last liveness probe, even on a transport it cannot bind', async () => {
+    const profile = await profileAfterTwoUpdates()
+    const controller = new AbortController()
+    let ownershipChecks = 0
+    const conn = {
+      ...observedTransport(createLocalOrcadHostTransport(), {
+        // The claim's ownership check is the last step between the final probe and the rename.
+        cleanup: (command) => {
+          if (command.includes('OWNED')) {
+            ownershipChecks += 1
+            controller.abort()
+          }
+        }
+      }),
+      withOperationSignal: undefined
+    }
+
+    await expect(
+      profile.gc({
+        conn,
+        signal: controller.signal,
+        keepSlotDirs: [profile.slotDir(A), profile.slotDir(D)]
+      })
+    ).rejects.toMatchObject({ name: 'AbortError' })
+
+    expect(ownershipChecks).toBe(1)
+    expect(existsSync(join(profile.slotDir(E), 'daemon-entry.js'))).toBe(true)
+    expect(existsSync(`${profile.slotDir(E)}.gc-claim`)).toBe(false)
+  })
+
+  it('kills a running host command when cancelled through a separate signal', async () => {
+    const profile = await profileAfterTwoUpdates()
+    const controller = new AbortController()
+    const pidFile = join(profile.userDataPath, 'listing-pid')
+    let first = true
+    // The first work command hangs the way a stuck filesystem would.
+    const conn = observedTransport(createLocalOrcadHostTransport(), {
+      rewrite: (command) => {
+        const hang = first ? `echo $$ > '${pidFile}'; sleep 600; ` : ''
+        first = false
+        return `${hang}${command}`
+      }
+    })
+
+    const outcome = profile.gc({ conn, signal: controller.signal }).then(
+      () => 'finished',
+      (error: Error) => error.name
+    )
+    const pid = await vi.waitFor(async () => {
+      const value = Number((await readFile(pidFile, 'utf8')).trim())
+      expect(value).toBeGreaterThan(0)
+      return value
+    })
+    controller.abort()
+
+    await expect(outcome).resolves.toBe('AbortError')
+    expect(() => process.kill(pid, 0)).toThrow()
+    expect(existsSync(profile.slotDir(E))).toBe(true)
   })
 })
 
