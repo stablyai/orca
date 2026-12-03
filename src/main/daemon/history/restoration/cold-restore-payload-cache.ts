@@ -66,7 +66,10 @@ export class ColdRestorePayloadCache {
 
   resolveSpawn(
     sessionId: string,
-    result: Pick<DaemonCreateOrAttachResult, 'historySeedShellPosition' | 'historySeeded' | 'isNew'>,
+    result: Pick<
+      DaemonCreateOrAttachResult,
+      'historySeedShellPosition' | 'historySeeded' | 'isNew'
+    >,
     awaitingReplacement: boolean
   ): { kind: 'cold'; payload: ColdRestorePayload } | { kind: 'live' } | null {
     const cached = this.get(sessionId)
