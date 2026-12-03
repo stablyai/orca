@@ -1,4 +1,5 @@
 import { DESKTOP_AWAY_SECONDS } from '../../shared/app-lifecycle/presence/desktop-away-threshold'
+import { isLinuxSessionLocked } from './linux-session-lock'
 
 type IdleMonitor = {
   getSystemIdleState(threshold: number): string
@@ -6,6 +7,9 @@ type IdleMonitor = {
 }
 
 export function readDesktopAwayState(monitor: IdleMonitor): boolean | undefined {
+  if (isLinuxSessionLocked()) {
+    return true
+  }
   try {
     const state = monitor.getSystemIdleState(DESKTOP_AWAY_SECONDS)
     if (state === 'locked' || state === 'idle') {
