@@ -1,4 +1,5 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { useAppStore } from '@/store'
 import { takeSleepingAgentWakeRequest } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import {
   holdPaneResumeUntilShown,
@@ -18,6 +19,10 @@ export type HiddenAgentResumeDeferral = {
   hiddenAgentResumeHeldTarget?: HibernatedWakeTarget | null
   hiddenAgentResumeHold?: () => boolean
   hiddenAgentResumeHoldKey?: string
+  agentResumeAttemptHold?: (() => boolean) | null
+  agentResumeAttemptHoldPaneKey?: string | null
+  /** Main's start pane request is dispatched and has not published a start status yet. */
+  mainPaneStartRequestInFlight?: boolean
 }
 
 export type DeferHiddenAgentResumeSession = PaneSessionBase &
@@ -31,6 +36,47 @@ export type DeferHiddenAgentResumeSession = PaneSessionBase &
     | 'pendingSpawnKey'
   >
 
+// Mirrors waitsForMainPaneStart: main's start-to-attach window has no renderer connect in flight.
+const mainPaneStartInFlight = (paneKey: string): boolean => {
+  const status = useAppStore.getState().terminalPaneStartsByPaneKey[paneKey]?.status
+  return status === 'starting' || status === 'resuming' || status === 'failed'
+}
+
+/** The pane is running its own resume and has not bound a PTY yet, so it owns its record meanwhile. */
+const paneResumeAttemptInFlight = (session: DeferHiddenAgentResumeSession): boolean =>
+  !session.disposed &&
+  session.transport.getPtyId() === null &&
+  (session.transportConnectInFlightSince !== null ||
+    pendingSpawnByPaneKey.has(session.pendingSpawnKey) ||
+    // The flag covers dispatch before any status; cacheKey is the stable key main publishes under.
+    session.mainPaneStartRequestInFlight === true ||
+    mainPaneStartInFlight(session.cacheKey))
+
+/** Holds the record until this pane's attempt settles, so the sweep cannot fork a duplicate tab. */
+const holdPaneResumeAttempt = (session: DeferHiddenAgentResumeSession, paneKey: string): void => {
+  if (session.agentResumeAttemptHold && session.agentResumeAttemptHoldPaneKey === paneKey) {
+    return
+  }
+  if (session.agentResumeAttemptHold && session.agentResumeAttemptHoldPaneKey) {
+    releasePaneResumeHold(session.agentResumeAttemptHoldPaneKey, session.agentResumeAttemptHold)
+  }
+  const hold = (): boolean => {
+    const inFlight = paneResumeAttemptInFlight(session)
+    if (!inFlight) {
+      releasePaneResumeHold(paneKey, hold)
+      // A self-released hold must stop matching, or this pane's next attempt never re-registers.
+      if (session.agentResumeAttemptHold === hold) {
+        session.agentResumeAttemptHold = null
+        session.agentResumeAttemptHoldPaneKey = null
+      }
+    }
+    return inFlight
+  }
+  session.agentResumeAttemptHold = hold
+  session.agentResumeAttemptHoldPaneKey = paneKey
+  holdPaneResumeUntilShown(paneKey, hold)
+}
+
 /** Defer hidden restores through the hibernation wake until reveal; visible panes and explicit background wakes run immediately (#7145). */
 export function deferHiddenAgentResume(
   session: DeferHiddenAgentResumeSession,
@@ -39,15 +85,23 @@ export function deferHiddenAgentResume(
 ): boolean | 'requested' {
   const recordEntry = startup?.sleepingRecordEntry
   if (!recordEntry || session.disposed || session.hiddenAgentResumeReleased) {
+    if (recordEntry && session.disposed) {
+      // No restore will spend this request; drop it so it cannot read as ownership.
+      takeSleepingAgentWakeRequest(recordEntry.record, false, session.executionHostId)
+    }
     return false
   }
   const requested = takeSleepingAgentWakeRequest(recordEntry.record, false, session.executionHostId)
   if (requested) {
     // Why: later fallbacks in this same connect must not hold what the background wake released.
     session.hiddenAgentResumeReleased = true
+    // The restore starts async through main; until a PTY binds, the sweep would fork a duplicate.
+    holdPaneResumeAttempt(session, recordEntry.paneKey)
     return requested === 'sweep' ? false : 'requested'
   }
   if (session.deps.isVisibleRef.current) {
+    // A visible pane resumes now; hold its attempt until a PTY binds so the sweep cannot fork meanwhile.
+    holdPaneResumeAttempt(session, recordEntry.paneKey)
     return false
   }
   // Only the deferred connect omits `wake`, after it has installed this one.
@@ -100,6 +154,11 @@ export function releaseHiddenAgentResumeHold(session: HiddenAgentResumeDeferral)
   session.hiddenAgentResumeHeldTarget = null
   if (session.hiddenAgentResumeHold && session.hiddenAgentResumeHoldKey) {
     releasePaneResumeHold(session.hiddenAgentResumeHoldKey, session.hiddenAgentResumeHold)
+  }
+  // The hidden flow can't see the attempt's own hold; left in place it pins the session graph.
+  if (session.agentResumeAttemptHold && session.agentResumeAttemptHoldPaneKey) {
+    releasePaneResumeHold(session.agentResumeAttemptHoldPaneKey, session.agentResumeAttemptHold)
+    session.agentResumeAttemptHold = null
   }
 }
 

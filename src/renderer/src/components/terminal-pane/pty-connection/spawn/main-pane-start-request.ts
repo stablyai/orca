@@ -29,24 +29,10 @@ import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-ow
 import type { PaneOwnerRetryOutcome } from '../../pty-transport/pty-transport-types'
 import { settlePaneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
 import type {
+  MainPaneStartHandlers,
   MainPaneStartThenAttachSession,
   MainPaneStartSession
 } from './main-pane-start-request-session'
-
-type MainPaneStartHandlers = {
-  restoring?: boolean
-  requested?: ReturnType<typeof takeRequestedPaneWake>
-  /** Runs once main's start for the pane ends: the pane is bound to its terminal. */
-  attach: () => void
-  /** Main handed a twin's start back: start it as today. */
-  today?: () => void
-  /** Main refused the start, or showed it failed. */
-  refused?: (reason?: string) => void
-  /** Main started nothing: the pane's start ran its course and its terminal ended. */
-  exited?: () => void
-  /** The start waits for its sleeping recipe VM or idle-stopped host, or no longer does. */
-  hostWait?: (waiting: boolean) => void
-}
 
 /** Ask main and attach after its start; false preserves paired-server ownership for the caller. */
 export function startPaneThroughMain(
@@ -209,6 +195,8 @@ export function startPaneThroughMainThenAttach(
     return Promise.resolve(null)
   }
   return new Promise((resolve) => {
+    // Until main publishes a start status nothing else is pending, and holds must not read idle.
+    session.mainPaneStartRequestInFlight = true
     let resolved = false
     let timedOut = false
     let attached = false
@@ -226,6 +214,7 @@ export function startPaneThroughMainThenAttach(
         return
       }
       resolved = true
+      session.mainPaneStartRequestInFlight = false
       clearTimer()
       stopStartWatch?.()
       stopStartWatch = null

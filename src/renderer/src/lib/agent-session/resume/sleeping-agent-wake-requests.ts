@@ -16,6 +16,16 @@ import {
   hasClosedTerminalTabRecord,
   type ClosedTerminalTabTombstonesByTabId
 } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
+import { isWorkspaceSleepRecord } from '#shared/workspace/lifecycle/workspace-sleep'
+import {
+  clearSleepingAgentWakeRequest,
+  hasSleepingAgentWakeRequest,
+  markSleepingAgentWakeRequest,
+  takeSleepingAgentWakeMark
+} from './sleeping-agent-wake-marks'
+
+export { hasSleepingAgentWakeRequest, markSleepingAgentWakeRequest }
 
 export type RetainedWake = {
   host?: hosts.ExecutionHostId
@@ -24,7 +34,6 @@ export type RetainedWake = {
 }
 type TargetedWake = RetainedWake & { claim?: symbol }
 const requestedRecords = new WeakMap<SleepingAgentSessionRecord, TargetedWake | 'sweep'>()
-
 export function getSleepingRecordTabId(record: SleepingAgentSessionRecord): string | null {
   return (
     record.tabId ??
@@ -49,18 +58,34 @@ export function recordTabWasClosed(
 }
 
 /** Asks the named tabs' sleeping agents to start when their panes mount hidden. */
+
+type RequestSleepingAgentWakeOnMountOptions = {
+  paneKey?: string
+  skipClaimKeys?: ReadonlySet<string>
+}
+
+/** Skips claim keys the host still holds live: waking them adds a second writer (STA-3859). */
 export function requestSleepingAgentWakeOnMount(
   worktreeId: string,
   tabIds: readonly string[],
-  paneKey?: string
+  options?: RequestSleepingAgentWakeOnMountOptions | string
 ): void {
+  const normalized = typeof options === 'string' ? { paneKey: options } : options
+  const paneKey = normalized?.paneKey
+  const skipClaimKeys = normalized?.skipClaimKeys
   const wanted = new Set(tabIds)
   if (paneKey) {
-    // A targeted wake authorizes its one record, not the workspace's.
+    // A targeted wake authorizes its one record, not the workspace's, while still honoring host claims (STA-3859).
     const record = useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]
     const tabId = record ? getSleepingRecordTabId(record) : null
-    if (record?.worktreeId === worktreeId && tabId !== null && wanted.has(tabId)) {
+    if (
+      record?.worktreeId === worktreeId &&
+      tabId !== null &&
+      wanted.has(tabId) &&
+      skipClaimKeys?.has(getProviderSessionClaimKey(record)) !== true
+    ) {
       requestPaneWake(record, paneKey)
+      markSleepingAgentWakeRequest(record)
     }
     return
   }
@@ -68,6 +93,14 @@ export function requestSleepingAgentWakeOnMount(
     useAppStore.getState().sleepingAgentSessionsByPaneKey,
     worktreeId
   )) {
+    // Never mark explicit sleep (#11598), host-claimed (reattach) or main-owned workspace sleep.
+    if (
+      record.restoreOnTabOpenOnly === true ||
+      isWorkspaceSleepRecord(record) ||
+      skipClaimKeys?.has(getProviderSessionClaimKey(record)) === true
+    ) {
+      continue
+    }
     const tabId = getSleepingRecordTabId(record)
     if (
       record.worktreeId === worktreeId &&
@@ -76,6 +109,7 @@ export function requestSleepingAgentWakeOnMount(
       !requestedRecords.has(record)
     ) {
       requestedRecords.set(record, 'sweep')
+      markSleepingAgentWakeRequest(record)
     }
   }
 }
@@ -155,6 +189,7 @@ export function retainSleepingAgentWake(
     return
   }
   const clear = clearRunning ?? (() => requestedRecords.delete(record))
+  const markedRecord = record
   const unsubscribe = subscribeAppStoreKeys(
     ['deleteStateByWorktreeId', 'sleepingAgentSessionsByPaneKey'],
     () => {
@@ -184,6 +219,8 @@ export function retainSleepingAgentWake(
       unsubscribe()
       active = false
       clear()
+      clearSleepingAgentWakeRequest(markedRecord)
+      clearSleepingAgentWakeRequest(record)
       const pending = retry && requestedRecords.get(retry)
       if (retry && (!pending || pending === 'sweep')) {
         requestPaneWake(retry, paneKey, host)
@@ -248,9 +285,11 @@ export function takeSleepingAgentWakeRequest(
 ): boolean | 'sweep' {
   if (!targetedOnly && requestedRecords.get(record) === 'sweep') {
     requestedRecords.delete(record)
+    clearSleepingAgentWakeRequest(record)
     return 'sweep'
   }
+  const marked = takeSleepingAgentWakeMark(record)
   const wake = claimPaneWake(record, host)
   wake?.release()
-  return !!wake
+  return !!wake || (!targetedOnly && marked)
 }
