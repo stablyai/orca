@@ -103,9 +103,12 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     if (
       previous &&
       payload.payload.sessionBoundary === true &&
-      !rootContext.acquired &&
       this.sameTerminalOwner(previous, payload) &&
-      this.preservesStoppingAgent(previous.paneKey)
+      // An at-rest pane restates itself after a host restart, but only while nothing else owns the
+      // run (#45906). A boundary onto an announced completion carries no new turn: merging it would
+      // erase the completion evidence the unread/mail gate reads (#45906 review finding 2).
+      (previous.payload.state === 'done' ||
+        (!rootContext.acquired && this.preservesStoppingAgent(previous.paneKey)))
     ) {
       return previous
     }
