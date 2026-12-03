@@ -39,8 +39,8 @@
    paint beneath it so neighboring terminals keep their background. */
 :root:is([data-theme-background], [data-window-material])
   [data-terminal-chat-pane]:not(.has-multiple-panes) {
-  /* Beats the pane manager's inline split paint (pane-divider.ts applyRootBackground). */
-  background: transparent !important;
+  /* Beats the pane root's terminal surface paint (.terminal-pane-root in terminal.css). */
+  background: transparent;
 }
 
 :root:is([data-theme-background], [data-window-material])
