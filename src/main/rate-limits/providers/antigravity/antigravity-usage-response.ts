@@ -1,4 +1,5 @@
 import type {
+  AntigravityQuotaReading,
   RateLimitBucket,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -21,6 +22,7 @@ export type AntigravityUsageReading = {
   weekly: RateLimitWindow | null
   buckets: AntigravityUsageBucket[]
   description: string | null
+  quota?: AntigravityQuotaReading
 }
 
 type RawBucket = {
@@ -123,6 +125,39 @@ function parseGroups(groups: unknown[]): AntigravityUsageBucket[] {
   return parsed
 }
 
+function readIncludedGeminiQuota(groups: unknown[]): AntigravityQuotaReading | undefined {
+  let quota: AntigravityQuotaReading | undefined
+  for (const group of groups) {
+    if (!isRecord(group) || !Array.isArray(group.buckets) || group.buckets.length === 0) {
+      return undefined
+    }
+    for (const bucket of group.buckets) {
+      if (!isRecord(bucket)) {
+        return undefined
+      }
+      if (group.name !== 'Gemini models' && (bucket.id === '3p-5h' || bucket.id === '3p-weekly')) {
+        continue
+      }
+      const fraction = bucket.remaining_fraction
+      const resetsAt = parseResetsAt(bucket.reset_time)
+      if (
+        quota ||
+        group.name !== 'Gemini models' ||
+        bucket.id !== 'gemini-weekly' ||
+        bucket.window !== 'weekly' ||
+        bucket.disabled !== false ||
+        typeof fraction !== 'number' ||
+        !(fraction >= 0 && fraction <= 1) ||
+        resetsAt === null
+      ) {
+        return undefined
+      }
+      quota = { pool: 'gemini-weekly', remainingFraction: fraction, resetsAt }
+    }
+  }
+  return quota
+}
+
 /** Null means no valid usage reply, distinct from a successful empty quota payload. */
 export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageReading | null {
   if (!isRecord(value)) {
@@ -153,7 +188,8 @@ export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageR
     session: deriveMostConstrainedWindow(windowsOf(SESSION_WINDOW_MINUTES)),
     weekly: deriveMostConstrainedWindow(windowsOf(WEEKLY_WINDOW_MINUTES)),
     buckets,
-    description: readString(data.description)
+    description: readString(data.description),
+    quota: readIncludedGeminiQuota(data.groups)
   }
 }
 

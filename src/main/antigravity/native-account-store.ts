@@ -26,6 +26,8 @@ export type VerifiedAntigravityLogin = {
   subject: string | null
   authMethod: string
   accountId: string | null
+  /** Digest of the checked OAuth grant, retained only in the encrypted vault. */
+  oauthGrant?: string
   /** When the login's access token expires; absent where agy saved none, and in older vaults. */
   expiresAt?: number
   /** The login has no refresh token, so agy can't renew it once its access token expires. */
@@ -74,6 +76,8 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
     nullableString(value.subject) &&
     typeof value.authMethod === 'string' &&
     nullableString(value.accountId) &&
+    (value.oauthGrant === undefined ||
+      (typeof value.oauthGrant === 'string' && /^[a-f0-9]{64}$/.test(value.oauthGrant))) &&
     (value.expiresAt === undefined || Number.isFinite(value.expiresAt)) &&
     (value.cannotRefresh === undefined || value.cannotRefresh === true) &&
     (value.expiryRead === undefined || value.expiryRead === true)
@@ -170,6 +174,9 @@ export function createEncryptedAntigravityAccountStore(
                     subject: value.verifiedLogin.subject,
                     authMethod: value.verifiedLogin.authMethod,
                     accountId: value.verifiedLogin.accountId,
+                    ...(value.verifiedLogin.oauthGrant
+                      ? { oauthGrant: value.verifiedLogin.oauthGrant }
+                      : {}),
                     ...(value.verifiedLogin.expiresAt === undefined
                       ? {}
                       : { expiresAt: value.verifiedLogin.expiresAt }),

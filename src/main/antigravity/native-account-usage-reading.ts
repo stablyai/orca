@@ -12,8 +12,10 @@ import type { AntigravityNativeCredential } from './native-credential-codec'
 import type { AntigravityLoginReader, AntigravityQuietRead } from './native-account-login-view'
 import {
   antigravityCredentialLoginKey,
+  antigravityOAuthGrant,
   buildAntigravityAccountUsageList,
   isSameAntigravityLogin,
+  isSameAntigravityUsageTarget,
   withStoredAntigravityReading
 } from './native-account-usage-schema'
 
@@ -23,7 +25,7 @@ export {
   type StoredAntigravityUsage
 } from './native-account-usage-schema'
 
-export type AntigravityUsageLoginToken =
+export type AntigravityUsageLoginToken = (
   | {
       kind: 'keychain'
       fingerprint: string
@@ -37,6 +39,7 @@ export type AntigravityUsageLoginToken =
       accountId: string | null
       email: string | null
     }
+) & { oauthGrant?: string }
 
 export type AntigravityUsageSnapshot = {
   accounts: AntigravityAccountUsage[]
@@ -56,10 +59,11 @@ export type AntigravityUsageReadDeps = {
     readWithoutPrompt?(): Promise<AntigravityQuietRead>
   }
   logins: AntigravityLoginReader
+  parseCredential: (contents: string) => AntigravityNativeCredential
   matches: (account: StoredAntigravityAccount, current: AntigravityNativeCredential) => boolean
 }
 
-async function resolvePromptFreeLogin(
+export async function resolvePromptFreeLogin(
   deps: AntigravityUsageReadDeps,
   vault: AntigravityAccountVault,
   persistVerified: boolean
@@ -75,6 +79,7 @@ async function resolvePromptFreeLogin(
       login: {
         kind: 'credential',
         credential,
+        oauthGrant: antigravityOAuthGrant(credential),
         key: antigravityCredentialLoginKey(matched, credential),
         accountId: matched?.id ?? null,
         email: credential.identity?.email ?? matched?.email ?? null
@@ -103,6 +108,7 @@ async function resolvePromptFreeLogin(
       login: {
         kind: 'keychain',
         fingerprint: quiet.fingerprint,
+        oauthGrant: quiet.settled ? known?.oauthGrant : undefined,
         accountId: activeAccountId,
         email: known?.email ?? matched?.email ?? null
       },
@@ -183,10 +189,26 @@ export async function recordAntigravityUsageReading(
   if (account?.id && limits.status === 'ok') {
     const saved = vault.accounts.find((entry) => entry.id === account.id)
     if (saved) {
-      saved.usage = withStoredAntigravityReading(saved, target, {
-        ...limits,
-        usageMetadata: { ...limits.usageMetadata, account }
-      })
+      const quota = limits.usageMetadata?.antigravityQuota
+      const grant = before.oauthGrant
+      const trusted =
+        quota &&
+        grant &&
+        target.runtime === 'host' &&
+        target.wslDistro === null &&
+        limits.usageMetadata?.authProvenance === 'host' &&
+        limits.error === null &&
+        !limits.extraUsage &&
+        before.accountId === saved.id &&
+        after.login.accountId === saved.id &&
+        after.login.oauthGrant === grant &&
+        antigravityOAuthGrant(deps.parseCredential(saved.credentials)) === grant
+      saved.usage = withStoredAntigravityReading(
+        saved,
+        target,
+        { ...limits, usageMetadata: { ...limits.usageMetadata, account } },
+        trusted ? { ...quota, grant, accountId: saved.id } : undefined
+      )
       await deps.store.write(vault)
     }
   }
@@ -206,7 +228,10 @@ export async function seedAntigravityCachedUsage(
   const vault = await deps.store.read()
   if (limits.status === 'ok') {
     const saved = vault.accounts.find((entry) => entry.id === accountId)
-    if (saved) {
+    const recorded = saved?.usage?.find((entry) =>
+      isSameAntigravityUsageTarget(entry.target, target)
+    )
+    if (saved && !(recorded?.quotaEvidence && recorded.rateLimits.updatedAt >= limits.updatedAt)) {
       saved.usage = withStoredAntigravityReading(saved, target, {
         ...limits,
         usageMetadata: {

@@ -35,10 +35,14 @@ import {
   antigravityUsageUnavailable as unavailable,
   checkHostAntigravityUsageCredentials,
   checkWslAntigravityUsageCredentials,
+  ownsAntigravityQuotaCredential,
   type AntigravityCredentialPresenceCheck,
   type WslAntigravityRunner
 } from './antigravity-usage-credential-gate'
-import { prepareHostAntigravityRunner } from './antigravity-usage-host-program'
+import {
+  prepareHostAntigravityRunner,
+  type HostAntigravityRunner
+} from './antigravity-usage-host-program'
 import {
   parseAntigravityUsageStdout,
   readAntigravityErrorEnvelope,
@@ -135,11 +139,8 @@ async function readAntigravityUsage(
     )
 
   let run: AgyRun
-  let verifyVersion:
-    | (() => Promise<
-        { supported: true; version: string } | { supported: false; version: string | null }
-      >)
-    | null = null
+  let ownsQuotaCredential = false
+  let verifyVersion: HostAntigravityRunner['verifyVersion'] | null = null
   const wslDistro = wsl?.wslDistro
   if (wsl) {
     const checkWslDistroRunning = options.isWslDistroRunning ?? isWslDistroRunningForBackgroundWork
@@ -192,6 +193,11 @@ async function readAntigravityUsage(
     if (hostBlocked) {
       return hostBlocked
     }
+    ownsQuotaCredential = ownsAntigravityQuotaCredential(
+      hostRunner.env,
+      hostRunner.homePath,
+      hostRunner.platform
+    )
     run = hostRunner.run
     verifyVersion = hostRunner.verifyVersion
   }
@@ -317,7 +323,8 @@ async function readAntigravityUsage(
       source: 'cli',
       attemptedSources: ['cli'],
       lastSuccessfulSource: 'cli',
-      credentialSource: 'antigravity-cli'
+      credentialSource: 'antigravity-cli',
+      ...(reading.quota && ownsQuotaCredential ? { antigravityQuota: reading.quota } : {})
     }
   }
 }

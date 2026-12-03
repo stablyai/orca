@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
+  isCompleteProviderAccountOrder,
+  normalizeProviderAccountOrder
+} from '../../shared/agent-accounts/provider-account-order'
+import {
   parseAntigravityNativeCredential,
   type AntigravityNativeCredential
 } from './native-credential-codec'
@@ -92,6 +96,19 @@ export class AntigravityAccountService {
     }
   }
 
+  reorderAccounts(accountIds: readonly string[]): Promise<void> {
+    return this.serialize(async () => {
+      const vault = await this.store.read()
+      if (!isCompleteProviderAccountOrder(vault.accounts, accountIds)) {
+        throw new Error('Saved Antigravity accounts changed. Refresh before reordering again.')
+      }
+      if (vault.accounts.some(({ id }, index) => id !== accountIds[index])) {
+        vault.accounts = [...normalizeProviderAccountOrder(vault.accounts, accountIds)]
+        await this.store.write(vault)
+      }
+    }, false)
+  }
+
   /** Runs a prompt-free usage read/cache operation inside this service's non-prompting queue. */
   runPromptFreeUsageOp<T>(
     operation: (deps: AntigravityUsageReadDeps, persistVerified: boolean) => Promise<T>,
@@ -111,6 +128,7 @@ export class AntigravityAccountService {
       store: this.store,
       backend: this.backend,
       logins: this.logins,
+      parseCredential: this.backend.parse ?? parseAntigravityNativeCredential,
       matches: (account, current) => this.matches(account, current)
     }
   }
