@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -6,6 +6,13 @@ import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../..
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  readNativeChatComposerDraft,
+  setNativeChatComposerTargetSelection,
+  subscribeToNativeChatComposerDraft
+} from '../../../drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
+import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
 
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
@@ -30,7 +37,6 @@ export type NativeChatHarnessSwitchControl = {
   ) => Promise<boolean>
   targetSelection?: StructuredAgentSessionTargetSelection
   targetModelLabel?: string
-  clearTargetSelection?: () => void
 }
 
 export function useNativeChatHarnessSwitch(args: {
@@ -43,7 +49,7 @@ export function useNativeChatHarnessSwitch(args: {
   transportEnabled: boolean
   onSwitched?: () => void
 }): NativeChatHarnessSwitchControl | null {
-  const { target, activeAgent, worktreeId, transportEnabled } = args
+  const { sessionId, target, activeAgent, worktreeId, transportEnabled } = args
   // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
   const remoteSupported =
     useStructuredAgentSessionHostCapabilityState(
@@ -52,8 +58,16 @@ export function useNativeChatHarnessSwitch(args: {
       true
     ) === 'supported'
   const supported = target.kind === 'local' || remoteSupported
-  const [targetSelection, setTargetSelection] = useState<StructuredAgentSessionTargetSelection>()
-  const [targetModelLabel, setTargetModelLabel] = useState<string>()
+  // Why the draft: the pick must outlive remounts and restarts until a send carries it.
+  const scopeKey = structuredAgentSessionDraftScopeKey(sessionId)
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeToNativeChatComposerDraft(scopeKey, listener),
+    [scopeKey]
+  )
+  const picked = useSyncExternalStore(
+    subscribe,
+    () => readNativeChatComposerDraft(scopeKey).targetSelection
+  )
 
   const switchTo = useCallback(
     async (
@@ -64,35 +78,47 @@ export function useNativeChatHarnessSwitch(args: {
       if (!transportEnabled || !isAgentSessionProviderSwitchReleased()) {
         return false
       }
-      if (agent === activeAgent) {
-        setTargetSelection(undefined)
-        setTargetModelLabel(undefined)
-      } else {
-        setTargetSelection({ agent, ...(options ? { options } : {}) })
-        setTargetModelLabel(modelLabel)
-      }
+      setNativeChatComposerTargetSelection(
+        scopeKey,
+        agent === activeAgent
+          ? undefined
+          : { agent, ...(options ? { options } : {}), ...(modelLabel ? { modelLabel } : {}) }
+      )
       return true
     },
-    [activeAgent, transportEnabled]
+    [activeAgent, scopeKey, transportEnabled]
   )
 
   return useMemo(() => {
     if (!supported) {
       return null
     }
+    // The chat already runs the picked agent once its switch commits.
+    const current = picked && picked.agent !== activeAgent ? picked : undefined
     return {
       activeAgent,
       pendingSwitch: null,
-      selectedAgent: targetSelection?.agent ?? activeAgent,
+      selectedAgent: current?.agent ?? activeAgent,
       switching: false,
       target,
       ...(worktreeId ? { worktreeId } : {}),
       switchTo,
-      ...(targetSelection ? { targetSelection, targetModelLabel } : {}),
-      clearTargetSelection: () => {
-        setTargetSelection(undefined)
-        setTargetModelLabel(undefined)
-      }
+      ...(current
+        ? {
+            targetSelection: sendableTargetSelection(current),
+            targetModelLabel: current.modelLabel
+          }
+        : {})
     }
-  }, [supported, activeAgent, targetSelection, targetModelLabel, target, worktreeId, switchTo])
+  }, [supported, activeAgent, picked, target, worktreeId, switchTo])
+}
+
+function sendableTargetSelection(
+  picked: NativeChatComposerTargetSelection
+): StructuredAgentSessionTargetSelection {
+  return {
+    agent: picked.agent,
+    ...(picked.options ? { options: picked.options } : {}),
+    ...(picked.permissionMode ? { permissionMode: picked.permissionMode } : {})
+  }
 }

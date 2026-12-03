@@ -2,8 +2,10 @@ import type {
   NativeChatComposerDraft,
   StoredNativeChatComposerDraft,
   NativeChatComposerDraftChange,
-  NativeChatComposerDraftOwner
+  NativeChatComposerDraftOwner,
+  NativeChatComposerTargetSelection
 } from './native-chat-composer-draft-storage'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   ephemeralDrafts,
   scopeListeners,
@@ -132,8 +134,11 @@ export function updateNativeChatComposerDraft(
   )
   const images = change.images ?? current.images
   const unsavedText = change.unsavedText ?? current.unsavedText
+  const targetSelection =
+    'targetSelection' in change ? change.targetSelection : current.targetSelection
   if (
     !position &&
+    targetSelection === current.targetSelection &&
     JSON.stringify(pastedTextFiles) === JSON.stringify(current.pastedTextFiles ?? {}) &&
     text === current.text &&
     sameNativeChatComposerDraftDocument(document, current.document) &&
@@ -145,7 +150,7 @@ export function updateNativeChatComposerDraft(
     }
     return
   }
-  if (text === '' && images.length === 0) {
+  if (text === '' && images.length === 0 && !targetSelection) {
     installNativeChatDraftRecord(scopeKey)
     reconcileRestoredImageChecks(scopeKey, [])
     notifyScope(scopeKey)
@@ -168,6 +173,7 @@ export function updateNativeChatComposerDraft(
       : [...images],
     savedAt: nextSavedAt(),
     ...(owner ? { owner } : {}),
+    ...(targetSelection ? { targetSelection } : {}),
     ...(unsavedText === undefined ? {} : { unsavedText })
   }
   installNativeChatDraftRecord(scopeKey, record, position)
@@ -250,4 +256,28 @@ export function clearNativeChatComposerDraftIfUnchanged(
   }
   updateNativeChatComposerDraft(scopeKey, { text: '', images: [] }, 'immediate')
   return true
+}
+
+/** Picks another agent for the chat's next send; a pick of the chat's own agent drops it. */
+export function setNativeChatComposerTargetSelection(
+  scopeKey: string,
+  targetSelection: NativeChatComposerTargetSelection | undefined
+): void {
+  updateNativeChatComposerDraft(scopeKey, { targetSelection }, 'immediate')
+}
+
+/** Drop the pick a send carried once the host took it, unless the user picked again since. */
+export function clearNativeChatComposerTargetSelectionIfUnchanged(
+  scopeKey: string,
+  sent: StructuredAgentSessionTargetSelection
+): void {
+  const current = readNativeChatComposerDraft(scopeKey).targetSelection
+  if (
+    current &&
+    current.agent === sent.agent &&
+    JSON.stringify(current.options ?? {}) === JSON.stringify(sent.options ?? {}) &&
+    current.permissionMode === sent.permissionMode
+  ) {
+    setNativeChatComposerTargetSelection(scopeKey, undefined)
+  }
 }

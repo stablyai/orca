@@ -45,7 +45,7 @@ export async function dispatchNativeChatStructuredComposerText(
     | 'onSettled'
     | 'replyCustody'
     | 'targetSelection'
-    | 'onTargetSelectionSent'
+    | 'onTargetSelectionAccepted'
   > = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {

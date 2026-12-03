@@ -29,7 +29,7 @@ type SendRuntime = {
   target: RuntimeClientTarget
   abort: AbortController
   deadline: ReturnType<typeof setTimeout>
-  resolve: (outcome: StructuredAgentSessionSendOutcome) => void
+  resolve: (outcome: StructuredAgentSessionSendOutcome, queued: boolean) => void
 }
 
 export const runtimes = new Map<string, SendRuntime>()
@@ -37,14 +37,15 @@ export const runtimes = new Map<string, SendRuntime>()
 export function finish(
   entry: StructuredAgentSessionPendingSend,
   outcome: StructuredAgentSessionSendOutcome,
-  keep?: Partial<StructuredAgentSessionPendingSend>
+  keep?: Partial<StructuredAgentSessionPendingSend>,
+  queued = false
 ): void {
   const runtime = runtimes.get(entry.clientMessageId)
   if (runtime) {
     runtime.activity.settle(false)
     clearTimeout(runtime.deadline)
     runtimes.delete(entry.clientMessageId)
-    runtime.resolve(outcome)
+    runtime.resolve(outcome, queued)
   }
   updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, keep ?? null)
 }
@@ -104,7 +105,8 @@ export function settleRecorded(
   entry: StructuredAgentSessionPendingSend,
   submission: AgentJournalSubmission | null,
   from: 'reply' | 'journal',
-  cursor?: AgentJournalCursor | null
+  cursor?: AgentJournalCursor | null,
+  queued = false
 ): void {
   // Stop-withdrawn messages stay in host history; otherwise retain recorded echoes until rows catch up with replies.
   const keep =
@@ -116,7 +118,8 @@ export function settleRecorded(
     'recorded',
     keep
       ? { phase: 'recorded', issued: true, ...(cursor ? { recordedCursor: cursor } : {}) }
-      : undefined
+      : undefined,
+    queued
   )
 }
 
@@ -162,6 +165,8 @@ function onDeadline(sessionId: string, clientMessageId: string): void {
 export type StructuredAgentSessionSent = {
   clientMessageId: string
   outcome: Promise<StructuredAgentSessionSendOutcome>
+  /** True once the host holds the message as a queued card, which is where a picked agent switch rides. */
+  queued: Promise<boolean>
 }
 
 export function beginSend(
@@ -174,14 +179,21 @@ export function beginSend(
   updateStructuredAgentSessionPendingSend(sessionId, clientMessageId, {
     afterSequence: owner.getSnapshot().state.cursor?.sequence
   })
+  let resolveQueued: (queued: boolean) => void = () => {}
+  const queued = new Promise<boolean>((resolve) => {
+    resolveQueued = resolve
+  })
   const outcome = new Promise<StructuredAgentSessionSendOutcome>((resolve) => {
     runtimes.set(clientMessageId, {
       activity: owner.trackSend(clientMessageId),
       target,
       abort: new AbortController(),
       deadline: setTimeout(() => onDeadline(sessionId, clientMessageId), budgetMs),
-      resolve
+      resolve: (settled, isQueued) => {
+        resolveQueued(settled === 'recorded' && isQueued)
+        resolve(settled)
+      }
     })
   })
-  return { clientMessageId, outcome }
+  return { clientMessageId, outcome, queued }
 }
