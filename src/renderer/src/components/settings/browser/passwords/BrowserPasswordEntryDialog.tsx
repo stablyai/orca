@@ -18,6 +18,15 @@ import type {
   BrowserPasswordEntryEditResult,
   BrowserPasswordEntryInput
 } from '../../../../../../shared/browser/passwords/browser-passwords-types'
+import type {
+  BrowserPasswordAgentAccess,
+  BrowserPasswordAgentAccessResult
+} from '../../../../../../shared/browser/passwords/browser-password-agent-access'
+import {
+  BrowserPasswordAgentAccessField,
+  savedBrowserPasswordAgentAccess
+} from './BrowserPasswordAgentAccessField'
+import { BrowserPasswordAgentAuditList } from './BrowserPasswordAgentAuditList'
 
 /** Editing starts from what the user unlocked with Touch ID; adding starts empty. */
 export type BrowserPasswordEntryFormStart =
@@ -29,6 +38,7 @@ export type BrowserPasswordEntryFormStart =
       username: string
       password: string
       note: string
+      agentAccess: BrowserPasswordAgentAccess
     }
 
 function failureText(
@@ -55,6 +65,17 @@ function failureText(
   }
 }
 
+function accessFailureText(
+  reason: Exclude<BrowserPasswordAgentAccessResult, { ok: true }>['reason']
+): string {
+  return reason === 'auth-failed'
+    ? translate(
+        'settings.browser.passwords.agent.authFailed',
+        'Agent access was not changed: Orca could not confirm it is you.'
+      )
+    : translate('settings.browser.passwords.agent.saveFailed', 'Could not change agent access.')
+}
+
 export function BrowserPasswordEntryDialog({
   browserProfileId,
   start,
@@ -66,7 +87,7 @@ export function BrowserPasswordEntryDialog({
 }): React.JSX.Element {
   return (
     <Dialog open={start !== null} onOpenChange={(open) => !open && onDone(false)}>
-      <DialogContent surface="security" className="sm:max-w-md">
+      <DialogContent surface="security" scrollable className="sm:max-w-md">
         {start ? (
           <BrowserPasswordEntryForm
             key={start.mode === 'edit' ? start.entryId : 'add'}
@@ -98,6 +119,9 @@ function BrowserPasswordEntryForm({
   const [showPassword, setShowPassword] = useState(false)
   const startsWithNote = start.mode === 'edit' && start.note !== ''
   const [showNote, setShowNote] = useState(startsWithNote)
+  const startAccess: BrowserPasswordAgentAccess =
+    start.mode === 'edit' ? start.agentAccess : { mode: 'ask' }
+  const [access, setAccess] = useState(startAccess)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const set = (field: keyof BrowserPasswordEntryInput) => (value: string) =>
@@ -117,12 +141,23 @@ function BrowserPasswordEntryForm({
             note: draft.note
           })
         : await api.addEntry({ browserProfileId, ...draft })
-    setSaving(false)
-    if (result.ok) {
-      onDone(true)
-    } else {
+    if (!result.ok) {
+      setSaving(false)
       setError(failureText(result.reason))
+      return
     }
+    const nextAccess = savedBrowserPasswordAgentAccess(access)
+    // Asks for Touch ID again unless it was given moments ago, as showing a password does.
+    const changed =
+      start.mode === 'edit' && JSON.stringify(nextAccess) !== JSON.stringify(startAccess)
+        ? await api.setAgentAccess({ browserProfileId, entryId: start.entryId, access: nextAccess })
+        : null
+    setSaving(false)
+    if (changed && !changed.ok) {
+      setError(accessFailureText(changed.reason))
+      return
+    }
+    onDone(true)
   }
 
   return (
@@ -229,6 +264,15 @@ function BrowserPasswordEntryForm({
             {t('settings.browser.passwords.form.addNote', 'Add a note')}
           </Button>
         )}
+        {start.mode === 'edit' ? (
+          <>
+            <BrowserPasswordAgentAccessField value={access} onChange={setAccess} />
+            <BrowserPasswordAgentAuditList
+              browserProfileId={browserProfileId}
+              entryId={start.entryId}
+            />
+          </>
+        ) : null}
         {error ? <p className="text-xs text-destructive">{error}</p> : null}
       </div>
       <DialogFooter>
