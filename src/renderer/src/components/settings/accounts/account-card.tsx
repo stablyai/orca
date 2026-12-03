@@ -112,6 +112,7 @@ export function AccountCard({
     <div
       className={cn(
         '@container relative rounded-md border px-3 py-2.5 transition-colors',
+        orderHandle && 'pl-8',
         attention
           ? 'border-destructive/50 bg-destructive/5'
           : active
