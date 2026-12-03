@@ -1,9 +1,7 @@
 import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
-import {
-  pruneRestoredWindowClaims,
-  type PersistedOwnershipWindowRecord,
-  type PrunedRestoreClaimsResult,
-  type RestoredWindowClaimRecord
+import type {
+  PrunedRestoreClaimsResult,
+  RestoredWindowClaimRecord
 } from '../../../shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
@@ -23,19 +21,20 @@ import type {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { PersistedRestoreSource, WindowOwnershipPorts } from './window-ownership-ports'
 import {
-  applyRestoreReserveToState,
+  reconcileNewProjectWorkspacesSync,
   runFinishRestore,
   runItemGoneMutation,
   runMembershipReconcile,
   runReleaseWindowClaims,
   runWindowClosedTransfer
 } from './window-ownership-lifecycle'
+import { runBeginRestore } from './window-ownership-restore'
 import { EMPTY_VIEW, WindowOwnershipState } from './window-ownership-state'
 import { executeWindowClaim } from './window-ownership-transfer'
 import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
 
 export const TARGET_READY_TIMEOUT_MS = 10_000
-export const QUIESCE_RELEASE_TIMEOUT_MS = 500
+export const QUIESCE_RELEASE_TIMEOUT_MS = 1_000
 
 export type WindowOwnershipServiceOptions = {
   readonly targetReadyTimeoutMs?: number
@@ -84,6 +83,10 @@ export class WindowOwnershipService {
 
   setOnHasClaimsChanged(listener: ((hasClaims: boolean) => void) | null): void {
     this.state.setOnHasClaimsChanged(listener)
+  }
+
+  hasSecondaryClaims(): boolean {
+    return this.state.hasSecondaryClaims()
   }
 
   /** One Map.get; absent means the main window. */
@@ -148,32 +151,25 @@ export class WindowOwnershipService {
     return this.state.workspaceByPty.get(ptyId)
   }
 
-  beginRestore(loadRecordsPromise: PersistedRestoreSource): Promise<PrunedRestoreClaimsResult> {
-    let prunedResult: PrunedRestoreClaimsResult = {
-      restorable: [],
-      windowClaims: [],
-      prunedWindowKeys: []
+  /** Rebind every bound PTY belonging to `windowKey` once that window opens (F9). */
+  syncWindowPtyHolders(windowKey: string): void {
+    for (const [ws, ptyIds] of this.state.ptysByWorkspace) {
+      if (this.ownerOf(ws) !== windowKey) {
+        continue
+      }
+      for (const ptyId of ptyIds) {
+        this.ports.ptys.bindPtyToWindow(ptyId, windowKey)
+      }
     }
-    const run = loadRecordsPromise
-      .catch((): readonly PersistedOwnershipWindowRecord[] => [])
-      .then((records) => {
-        const pruned = pruneRestoredWindowClaims(
-          records,
-          this.ports.catalog.getRestoreCatalogSnapshot()
-        )
-        prunedResult = pruned
-        this.state.restoredRecordsByKey.clear()
-        for (const record of pruned.restorable) {
-          this.state.restoredRecordsByKey.set(record.windowKey, record)
-        }
-        applyRestoreReserveToState(this.state, this.ports, pruned.restorable)
-        return pruned
-      })
+  }
+
+  beginRestore(loadRecordsPromise: PersistedRestoreSource): Promise<PrunedRestoreClaimsResult> {
+    const run = runBeginRestore(this.state, this.ports, loadRecordsPromise)
     this.readyPromise = run.then(
       () => {},
       () => {}
     )
-    return run.then(() => prunedResult)
+    return run
   }
 
   getRestoredWindowRecord(windowKey: string): RestoredWindowClaimRecord | undefined {
@@ -278,7 +274,12 @@ export class WindowOwnershipService {
   }
 
   scheduleMembershipReconcile(): void {
-    if (this.state.claimsByWindow.size === 0 || this.membershipReconcileQueued) {
+    if (this.state.claimsByWindow.size === 0) {
+      return
+    }
+    // Commit brand-new PTY-less workspaces in a live popped-out project synchronously (F8).
+    reconcileNewProjectWorkspacesSync(this.state, this.ports)
+    if (this.membershipReconcileQueued) {
       return
     }
     this.membershipReconcileQueued = true

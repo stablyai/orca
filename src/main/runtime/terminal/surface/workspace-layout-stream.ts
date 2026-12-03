@@ -180,6 +180,7 @@ export class WorkspaceLayoutStream {
     if (this.projecting && !this.recheckAll) {
       notifyLayoutStreamState(this.shown, () => this.freshLayouts(), 'replyAfterCommit')
     }
+    // Fall back to the global sequence only when no per-window subscription is attached (e.g. headless/RPC).
     const windowSeq =
       windowKey !== undefined ? this.windowPool.readSeqForWindow(windowKey) : undefined
     return { ...result, frameSeq: windowSeq ?? this.seq }

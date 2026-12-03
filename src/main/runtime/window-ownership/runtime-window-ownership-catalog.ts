@@ -300,6 +300,14 @@ export function createRuntimeWindowOwnershipCatalog(
 
     getMainActiveRepoId() {
       return deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.activeRepoId ?? null
+    },
+
+    async waitForInitialRows() {
+      const producer = deps.getWorkspaceRows()
+      if (!producer || producer.resolvedWorktrees() !== null) {
+        return
+      }
+      await producer.ready()
     }
   }
 }

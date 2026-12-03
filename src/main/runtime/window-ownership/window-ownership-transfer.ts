@@ -5,45 +5,27 @@ import {
   claimItemIdentity,
   encodeWindowOwnershipPayload,
   type WindowClaim,
-  type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import {
-  parentWindowKeyOfClaim,
-  type WorkspaceOwnerDiff
-} from '../../../shared/window-ownership/window-owner-resolution'
+import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
 import type {
   ClaimOptions,
   ClaimResult,
   ClaimTarget,
   TransferReason
 } from '../../../shared/window-ownership/window-ownership-contracts'
-import { commitOwnershipTransferSync, quiesceAffectedSources } from './window-ownership-commit'
+import {
+  commitOwnershipTransferSync,
+  quiesceAffectedSources,
+  type CommitMutationFn
+} from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
-import type { ProjectRootLookup, WindowOwnershipState } from './window-ownership-state'
+import type { WindowOwnershipState } from './window-ownership-state'
 import {
   initialViewForClaim,
   validateWindowClaimRequest,
   workspacesInDiff
 } from './window-ownership-validation'
-
-function lockWorkspaces(
-  state: WindowOwnershipState,
-  workspaces: Iterable<WorkspaceIdentity>
-): void {
-  for (const ws of workspaces) {
-    state.transferringWorkspaces.add(ws)
-  }
-}
-
-function unlockWorkspaces(
-  state: WindowOwnershipState,
-  workspaces: Iterable<WorkspaceIdentity>
-): void {
-  for (const ws of workspaces) {
-    state.transferringWorkspaces.delete(ws)
-  }
-}
 
 export async function executeWindowClaim(params: {
   readonly state: WindowOwnershipState
@@ -63,7 +45,9 @@ export async function executeWindowClaim(params: {
 
   const existingOwner = state.claimByItem.get(claimItemIdentity(claim))
   if (target !== 'new-window' && existingOwner === target.windowKey) {
-    ports.windows.focusWindow(target.windowKey, opts.cause === 'user' ? 'focus' : 'show-inactive')
+    if (!state.frozenForQuit) {
+      ports.windows.focusWindow(target.windowKey, opts.cause === 'user' ? 'focus' : 'show-inactive')
+    }
     return { ok: true, windowKey: target.windowKey }
   }
 
@@ -74,11 +58,11 @@ export async function executeWindowClaim(params: {
     assignWindowClaim(state.currentWindowClaims(), targetWindowKey, claim).windows
   )
   const initialWorkspaces = workspacesInDiff(preview.diff, claim)
-  if (initialWorkspaces.some((ws) => state.transferringWorkspaces.has(ws))) {
+  if (initialWorkspaces.some((ws) => state.isTransferring(ws))) {
     return { ok: false, code: 'busy' }
   }
   const locked = new Set<WorkspaceIdentity>(initialWorkspaces)
-  lockWorkspaces(state, locked)
+  state.lockWorkspaces(locked)
 
   let createdWindow = false
   try {
@@ -122,12 +106,12 @@ export async function executeWindowClaim(params: {
       }
     }
 
-    // Recompute plan after awaiting target readiness in case rows/claims moved while booting.
-    const finalMutation = assignWindowClaim(state.currentWindowClaims(), targetWindowKey, claim)
-    const finalPlan = state.planMutation(ports, finalMutation.windows)
-    for (const ws of workspacesInDiff(finalPlan.diff, claim)) {
+    // Recompute quiesce plan after awaiting target readiness in case rows/claims moved while booting.
+    const quiesceMutation = assignWindowClaim(state.currentWindowClaims(), targetWindowKey, claim)
+    const quiescePlan = state.planMutation(ports, quiesceMutation.windows)
+    for (const ws of workspacesInDiff(quiescePlan.diff, claim)) {
       if (!locked.has(ws)) {
-        if (state.transferringWorkspaces.has(ws)) {
+        if (state.isTransferring(ws)) {
           if (createdWindow) {
             ports.persistence.clearWindowPayload(targetWindowKey)
             ports.windows.destroyWindow(targetWindowKey)
@@ -135,7 +119,7 @@ export async function executeWindowClaim(params: {
           return { ok: false, code: 'busy' }
         }
         locked.add(ws)
-        state.transferringWorkspaces.add(ws)
+        state.lockWorkspaces([ws])
       }
     }
 
@@ -144,28 +128,26 @@ export async function executeWindowClaim(params: {
     const { heldInputByPty, quiescedSources } = await quiesceAffectedSources({
       state,
       ports,
-      diff: finalPlan.diff,
+      diff: quiescePlan.diff,
       transferId,
       quiesceTimeoutMs
     })
 
-    // Step 3: synchronous atomic commit.
-    const targetView =
-      isNewWindow || opts.select === true
-        ? initialViewForClaim(claim, finalPlan.diff, targetWindowKey)
-        : undefined
+    // Step 3: synchronous atomic commit re-planned against live state (F1).
     const committed = commitOwnershipTransferSync({
       state,
       ports,
-      nextWindows: finalMutation.windows,
-      windowsToClose: finalMutation.windowsToClose,
-      affectedWindowKeys: finalMutation.affectedWindowKeys,
-      diff: finalPlan.diff,
-      roots: finalPlan.roots,
+      mutate: (current) => assignWindowClaim(current, targetWindowKey, claim),
       heldInputByPty,
       reason: 'claim',
       requiredLiveTargetWindowKey: targetWindowKey,
-      targetViewUpdate: targetView ? { windowKey: targetWindowKey, view: targetView } : undefined
+      resolveTargetView:
+        isNewWindow || opts.select === true
+          ? (diff) => ({
+              windowKey: targetWindowKey,
+              view: initialViewForClaim(claim, diff, targetWindowKey)
+            })
+          : undefined
     })
 
     if (!committed.ok) {
@@ -179,35 +161,36 @@ export async function executeWindowClaim(params: {
       return committed
     }
 
-    // Step 5: focus policy (§4.5).
-    ports.windows.focusWindow(targetWindowKey, opts.cause === 'user' ? 'focus' : 'show-inactive')
+    // Step 5: focus policy (§4.5); never steal focus if quit began mid-move.
+    if (!state.frozenForQuit) {
+      ports.windows.focusWindow(targetWindowKey, opts.cause === 'user' ? 'focus' : 'show-inactive')
+    }
     return { ok: true, windowKey: targetWindowKey }
   } finally {
-    unlockWorkspaces(state, locked)
+    state.unlockWorkspaces(locked)
   }
 }
 
 export async function executeClaimMutationReconcile(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
-  readonly nextWindows: readonly WindowClaims[]
-  readonly windowsToClose: readonly string[]
-  readonly affectedWindowKeys: readonly string[]
+  readonly mutate: CommitMutationFn
   readonly reason: TransferReason
   readonly quiesceTimeoutMs: number
   readonly skipQuiesceForWindows?: ReadonlySet<string>
-  readonly precomputed?: { readonly roots: ProjectRootLookup; readonly diff: WorkspaceOwnerDiff }
+  readonly skipCloseWindows?: boolean
 }): Promise<void> {
-  const { state, ports, quiesceTimeoutMs } = params
-  const plan = params.precomputed ?? state.planMutation(ports, params.nextWindows)
-  const locked = new Set<WorkspaceIdentity>(plan.diff.changes.map((c) => c.workspace))
-  lockWorkspaces(state, locked)
+  const { state, ports, mutate, quiesceTimeoutMs } = params
+  const previewMutation = mutate(state.currentWindowClaims())
+  const previewPlan = state.planMutation(ports, previewMutation.windows)
+  const locked = new Set<WorkspaceIdentity>(previewPlan.diff.changes.map((c) => c.workspace))
+  state.lockWorkspaces(locked)
   try {
     const transferId = randomUUID()
     const { heldInputByPty, quiescedSources } = await quiesceAffectedSources({
       state,
       ports,
-      diff: plan.diff,
+      diff: previewPlan.diff,
       transferId,
       quiesceTimeoutMs,
       skipWindows: params.skipQuiesceForWindows
@@ -215,13 +198,10 @@ export async function executeClaimMutationReconcile(params: {
     const committed = commitOwnershipTransferSync({
       state,
       ports,
-      nextWindows: params.nextWindows,
-      windowsToClose: params.windowsToClose,
-      affectedWindowKeys: params.affectedWindowKeys,
-      diff: plan.diff,
-      roots: plan.roots,
+      mutate,
       heldInputByPty,
-      reason: params.reason
+      reason: params.reason,
+      skipCloseWindows: params.skipCloseWindows
     })
     if (!committed.ok) {
       for (const sourceKey of quiescedSources) {
@@ -229,6 +209,6 @@ export async function executeClaimMutationReconcile(params: {
       }
     }
   } finally {
-    unlockWorkspaces(state, locked)
+    state.unlockWorkspaces(locked)
   }
 }

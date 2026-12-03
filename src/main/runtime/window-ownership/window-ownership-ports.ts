@@ -93,6 +93,8 @@ export type WindowOwnershipCatalogPort = {
   }
   getMainActiveWorkspace(): WindowWorkspaceRef | null
   getMainActiveRepoId(): string | null
+  /** Await initial worktree rows when restoring a project window before the first scan completes (F2). */
+  waitForInitialRows?: () => Promise<void>
 }
 
 export type WindowOwnershipPorts = {

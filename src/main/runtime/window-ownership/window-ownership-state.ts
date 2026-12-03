@@ -1,7 +1,4 @@
-import {
-  resolveProjectMembershipRoots,
-  type ProjectRef
-} from '../../../shared/window-ownership/project-membership-roots'
+import { resolveProjectMembershipRoots } from '../../../shared/window-ownership/project-membership-roots'
 import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
@@ -27,15 +24,13 @@ import {
   type OwnershipWorkspaceRow,
   type WorkspaceOwnerDiff
 } from '../../../shared/window-ownership/window-owner-resolution'
-
-export type ProjectRootLookup = ReadonlyMap<WorkspaceIdentity, ProjectRef | null>
 import type {
   ClosedWindowRecord,
   WindowBoundsRect,
   WindowListEntry,
   WindowOwnershipListResult
 } from '../../../shared/window-ownership/window-ownership-contracts'
-import type { WindowOwnershipPorts } from './window-ownership-ports'
+import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
 import { normalizeMembershipInput } from './window-ownership-validation'
 
 export const EMPTY_VIEW: WindowOwnershipView = {
@@ -51,7 +46,7 @@ export class WindowOwnershipState {
 
   readonly workspaceByPty = new Map<string, WorkspaceIdentity>()
   readonly ptysByWorkspace = new Map<WorkspaceIdentity, Set<string>>()
-  readonly transferringWorkspaces = new Set<WorkspaceIdentity>()
+  readonly transferLockCounts = new Map<WorkspaceIdentity, number>()
   readonly closingWindows = new Set<string>()
   readonly restoredRecordsByKey = new Map<string, RestoredWindowClaimRecord>()
 
@@ -66,6 +61,31 @@ export class WindowOwnershipState {
     this.onHasClaimsChanged = listener
     if (listener && this.hadClaims) {
       listener(true)
+    }
+  }
+
+  hasSecondaryClaims(): boolean {
+    return this.claimsByWindow.size > 0
+  }
+
+  isTransferring(ws: WorkspaceIdentity): boolean {
+    return (this.transferLockCounts.get(ws) ?? 0) > 0
+  }
+
+  lockWorkspaces(workspaces: Iterable<WorkspaceIdentity>): void {
+    for (const ws of workspaces) {
+      this.transferLockCounts.set(ws, (this.transferLockCounts.get(ws) ?? 0) + 1)
+    }
+  }
+
+  unlockWorkspaces(workspaces: Iterable<WorkspaceIdentity>): void {
+    for (const ws of workspaces) {
+      const next = (this.transferLockCounts.get(ws) ?? 0) - 1
+      if (next <= 0) {
+        this.transferLockCounts.delete(ws)
+      } else {
+        this.transferLockCounts.set(ws, next)
+      }
     }
   }
 

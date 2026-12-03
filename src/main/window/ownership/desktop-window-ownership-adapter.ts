@@ -115,7 +115,38 @@ export function installDesktopWindowOwnershipAdapter(
     return win
   }
 
-  const ipc = installDesktopWindowOwnershipIpc({ runtime, openMainWindow })
+  const movePtyToOwnerKey = (
+    ptyId: string,
+    targetWindowKey: string,
+    heldInput?: string
+  ): boolean => {
+    if (targetWindowKey === MAIN_WINDOW_KEY) {
+      const mainEntry = appWindowByKey(MAIN_WINDOW_KEY)
+      if (!mainEntry) {
+        // Main is closed (§6.2): detach from source, drain heldInput, and leave unheld until main reopens.
+        return movePtyToWindow(ptyId, null, {
+          ...(heldInput ? { heldInput } : {}),
+          allowUnheldFallback: true
+        })
+      }
+      return movePtyToWindow(ptyId, mainEntry.window, heldInput ? { heldInput } : undefined)
+    }
+    const targetEntry = appWindowByKey(targetWindowKey)
+    if (!targetEntry) {
+      return false
+    }
+    return movePtyToWindow(ptyId, targetEntry.window, heldInput ? { heldInput } : undefined)
+  }
+
+  const ipc = installDesktopWindowOwnershipIpc({
+    runtime,
+    openMainWindow,
+    onLateHeldInput: (ptyId, text) => {
+      const ws = runtime.windowOwnership.workspaceOfPty(ptyId)
+      const ownerKey = ws ? runtime.windowOwnership.ownerOf(ws) : MAIN_WINDOW_KEY
+      movePtyToOwnerKey(ptyId, ownerKey, text)
+    }
+  })
 
   runtime.windowOwnership.setPorts({
     windows: {
@@ -226,33 +257,11 @@ export function installDesktopWindowOwnershipAdapter(
       listRegisteredWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey)
     },
     ptys: {
-      movePtyToWindow: (ptyId, targetWindowKey, heldInput) => {
-        if (targetWindowKey === MAIN_WINDOW_KEY) {
-          const mainEntry = appWindowByKey(MAIN_WINDOW_KEY)
-          if (!mainEntry) {
-            // Main is closed (§6.2): detach from source, drain heldInput, and leave unheld until main reopens.
-            return movePtyToWindow(ptyId, null, {
-              ...(heldInput ? { heldInput } : {}),
-              allowUnheldFallback: true
-            })
-          }
-          return movePtyToWindow(ptyId, mainEntry.window, heldInput ? { heldInput } : undefined)
-        }
-        const targetEntry = appWindowByKey(targetWindowKey)
-        if (!targetEntry) {
-          return false
-        }
-        return movePtyToWindow(ptyId, targetEntry.window, heldInput ? { heldInput } : undefined)
-      },
+      movePtyToWindow: (ptyId, targetWindowKey, heldInput) =>
+        movePtyToOwnerKey(ptyId, targetWindowKey, heldInput),
       bindPtyToWindow: (ptyId, ownerWindowKey) => {
-        if (ownerWindowKey === MAIN_WINDOW_KEY) {
-          clearPtyWindowHolder(ptyId)
-          return
-        }
-        const entry = appWindowByKey(ownerWindowKey)
-        if (entry) {
-          movePtyToWindow(ptyId, entry.window)
-        }
+        // Route main rebinds through movePtyToWindow too so prior secondary holders detach cleanly (F9).
+        movePtyToOwnerKey(ptyId, ownerWindowKey)
       },
       clearPtyHolder: (ptyId) => {
         clearPtyWindowHolder(ptyId)

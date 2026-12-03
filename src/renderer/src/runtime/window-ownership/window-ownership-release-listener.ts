@@ -4,6 +4,7 @@ import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-
 import {
   abortOwnershipReleaseHold,
   beginOwnershipReleaseHold,
+  clearOwnershipReleaseHoldForPty,
   takeOwnershipHeldInput
 } from './pty-ownership-release-hold'
 
@@ -77,8 +78,22 @@ export function installWindowOwnershipReleaseListener(deps: {
     })
   })
 
+  // Clear any lingering release holds when a move commits, even if pty:detached was skipped (F5).
+  const unsubMoved = ownership.onMoved?.((notice) => {
+    if (notice.fromWindowKey === notice.toWindowKey) {
+      return
+    }
+    const workspaceKeys = new Set(
+      notice.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
+    )
+    for (const ptyId of collectPtyIdsForWorkspaces(workspaceKeys)) {
+      clearOwnershipReleaseHoldForPty(ptyId)
+    }
+  })
+
   return () => {
     unsubRelease()
     unsubAborted()
+    unsubMoved?.()
   }
 }
