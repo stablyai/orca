@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { lstat, mkdir, readFile, stat } from 'node:fs/promises'
-import { inCredentialFileOrder } from '../credentials/credential-file-io'
+import { inCredentialFileOrder, stageCredentialFile } from '../credentials/credential-file-io'
 import { dirname } from 'node:path'
 import { writeCredentialFileAtomic } from '../credentials/integration-credential-file'
 import { readPrivateWindowsCredentialFile } from '../../shared/secure-storage/windows-credential-file-io'
@@ -140,18 +140,38 @@ export function createAntigravityFileCredentialBackend(
     }
   }
   return {
+    automaticSelection: true,
     read: () => inCredentialFileOrder(`${path}.mutation`, read),
-    async write(contents, expected) {
+    async write(contents, expected, beforeWrite) {
       return inCredentialFileOrder(`${path}.mutation`, async () => {
         parseCredential(contents)
         if ((await read())?.contents !== (expected ?? undefined)) {
           throw new Error(CONFLICT)
         }
+        let checkingPublication = false
         try {
           await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-          await writeCredentialFileAtomic(path, Buffer.from(contents, 'utf8'), undefined, true)
+          if (beforeWrite) {
+            await inCredentialFileOrder(path, () =>
+              stageCredentialFile(path, contents, {
+                durable: true,
+                requirePrivateWindowsFile: true,
+                shouldPublish: async () => {
+                  checkingPublication = true
+                  if ((await read())?.contents !== (expected ?? undefined)) {
+                    throw new Error(CONFLICT)
+                  }
+                  beforeWrite()
+                  checkingPublication = false
+                  return true
+                }
+              })
+            )
+          } else {
+            await writeCredentialFileAtomic(path, Buffer.from(contents, 'utf8'), undefined, true)
+          }
         } catch (error) {
-          if (process.platform === 'win32') {
+          if (process.platform === 'win32' && !checkingPublication) {
             throw new Error(
               'Antigravity could not update its credential file privately. Check the file permissions and try again.'
             )

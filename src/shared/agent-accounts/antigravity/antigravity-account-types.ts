@@ -115,6 +115,8 @@ export type AntigravityAccountSelectionChange = {
   terminals: AntigravityRunningTerminal[]
   /** The email of each account named here that has one. */
   accountEmails: Record<string, string>
+  /** Automatic selection leaves existing terminal processes on their launch accounts. */
+  keepRunning?: true
 }
 
 /** `runningTerminals`: for the window that switched, which restarts them itself. `runningSessions`:

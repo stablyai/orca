@@ -1,0 +1,359 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
+import { credential } from '../../antigravity/native-account-test-fixtures'
+import { antigravityOAuthGrant } from '../../antigravity/native-account-usage-schema'
+import { parseAntigravityNativeCredential } from '../../antigravity/native-credential-codec'
+import { createAntigravityFileCredentialBackend } from '../../antigravity/native-file-credentials'
+import { AntigravityAccountService } from '../../antigravity/native-account-service'
+import type {
+  AntigravityAccountStore,
+  AntigravityAccountVault
+} from '../../antigravity/native-account-store'
+import { readStoredAntigravityQuotaEvidence } from '../../antigravity/antigravity-quota-evidence'
+import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
+import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
+import { switchAntigravityAfterLimit } from './automatic-antigravity-account-switch'
+import type { HostAutomaticAccountSwitchRequest } from './automatic-account-switch'
+
+const NOW = 1_796_271_200_000
+const RESET = NOW + 60_000
+const MODEL = 'gemini-3.5-flash-high'
+const FENCE = 1
+const SOURCE = credential('a', 1)
+const DESTINATION = credential('b', 2)
+const THIRD = credential('c', 3)
+const TARGET = { runtime: 'host', wslDistro: null } as const
+let root: string
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'orca-agy-automatic-'))
+  setAppEnvironment({
+    getPath: () => root,
+    getAppPath: () => root,
+    getVersion: () => '0.0.0',
+    isPackaged: () => false,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
+  vi.stubEnv('SSH_CONNECTION', 'test-file-store')
+})
+afterEach(async () => {
+  vi.unstubAllEnvs()
+  await rm(root, { recursive: true, force: true })
+})
+
+function account(id: string, credentials: string, remainingFraction: number, updatedAt = NOW) {
+  const quota = { pool: 'gemini-weekly', remainingFraction, resetsAt: RESET } as const
+  const email = `${id}@example.invalid`
+  const reading: ProviderRateLimits = {
+    provider: 'antigravity',
+    status: 'ok',
+    error: null,
+    session: null,
+    weekly: null,
+    updatedAt,
+    usageMetadata: {
+      antigravityQuota: quota,
+      account: { id, email },
+      readingAccount: { ...TARGET, accountId: id }
+    }
+  }
+  return {
+    id,
+    email,
+    subject: id,
+    credentials,
+    authMethod: 'consumer',
+    createdAt: NOW,
+    updatedAt,
+    usage: [
+      {
+        target: TARGET,
+        rateLimits: reading,
+        quotaEvidence: {
+          ...quota,
+          accountId: id,
+          grant: antigravityOAuthGrant(parseAntigravityNativeCredential(credentials))!
+        }
+      }
+    ]
+  }
+}
+
+async function fixture(
+  options: { stale?: boolean; unknown?: boolean; failReadback?: boolean; locked?: boolean } = {}
+) {
+  const home = antigravityHostAccountHome(root)
+  const directory = join(root, '.gemini', 'antigravity-cli')
+  const path = join(directory, 'antigravity-oauth-token')
+  const source = account('a', SOURCE, 0)
+  const destination = account(
+    'b',
+    DESTINATION,
+    0.001,
+    options.stale ? NOW - STALE_THRESHOLD_MS - 1 : NOW
+  )
+  const third = account('c', THIRD, 0)
+  if (options.unknown) {
+    destination.usage.length = 0
+  }
+  let vault: AntigravityAccountVault = {
+    selectedAccountId: 'a',
+    accounts: [source, destination, third]
+  }
+  let settings = getDefaultSettings(root)
+  let enabled = true
+  let current = true
+  let reading = source.usage[0].rateLimits
+  let nativeWritten = false
+  const moves: string[] = []
+  const store: AntigravityAccountStore = {
+    read: async () => structuredClone(vault),
+    write: async (next) => {
+      vault = structuredClone(next)
+    }
+  }
+  const backend = createAntigravityFileCredentialBackend(path)
+  const reopen = () =>
+    new AntigravityAccountService(
+      store,
+      {
+        ...backend,
+        read: options.locked
+          ? async () => {
+              throw new Error('locked')
+            }
+          : backend.read,
+        write: async (contents, expected, beforeWrite) => {
+          await backend.write(contents, expected, beforeWrite)
+          nativeWritten = true
+          if (options.failReadback) {
+            throw new Error('native readback failed')
+          }
+        }
+      },
+      () => NOW
+    )
+  let service = reopen()
+  const transcriptDir = (id: string) => join(directory, 'brain', id, '.system_generated', 'logs')
+  const cuts = ['one', 'two'].map((id, index) => {
+    const record = agentSessionRecordFixture({
+      sessionId: id,
+      provider: 'antigravity',
+      accountHome: home,
+      launchedAccount: { accountHome: home, accountId: 'a', fence: FENCE },
+      providerHandleChain: [
+        {
+          linkId: id,
+          origin: 'created',
+          mintedAtFence: FENCE,
+          observedAt: NOW,
+          handle: {
+            agent: 'antigravity',
+            transport: 'acp',
+            nativeId: id,
+            resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL })
+          }
+        }
+      ]
+    })
+    return {
+      id,
+      record,
+      home,
+      cut: { chain: 0, turnItemId: id, fence: FENCE, turnEndedAt: NOW - 2 + index, resetsAt: RESET }
+    }
+  })
+  for (const { id } of cuts) {
+    await mkdir(transcriptDir(id), { recursive: true })
+    await writeFile(join(transcriptDir(id), 'transcript.jsonl'), '{}\n')
+  }
+  await writeFile(path, SOURCE, { mode: 0o600 })
+  const historyPath = join(root, 'history.json')
+  const request: HostAutomaticAccountSwitchRequest = {
+    provider: 'antigravity',
+    hostId: cuts[0].record.location.executionHostId,
+    cuts,
+    isCurrent: () => current,
+    agyQuotaLaunch: () => ({ fence: FENCE, modelId: MODEL, hostCredential: true }),
+    commitAtCut: async (_, run) => run()
+  }
+  const runtime = {
+    requireStore: () => ({ getSettings: () => settings }),
+    getUsageRateLimits: () => null,
+    onAntigravityAccountSwitched: async ({
+      to,
+      keepRunning
+    }: {
+      to: string
+      keepRunning?: true
+    }) => {
+      expect(keepRunning).toBe(true)
+      moves.push(to)
+      return {}
+    }
+  }
+  const tick = (duringFlush?: () => void) =>
+    switchAntigravityAfterLimit(request, {
+      settings: () => settings,
+      saveHistory: (antigravity) => {
+        settings = { ...settings, automaticAccountSwitchHistory: { antigravity } }
+      },
+      flushHistory: async () => {
+        await writeFile(historyPath, JSON.stringify(settings.automaticAccountSwitchHistory))
+        duringFlush?.()
+      },
+      runtime,
+      rateLimits: {
+        antigravityAutomaticReading: () => (enabled ? reading : null),
+        readAntigravityQuotaEvidence: async () => {
+          const id = reading.usageMetadata?.readingAccount?.accountId
+          return id
+            ? ((await service.runPromptFreeUsageOp((deps) =>
+                readStoredAntigravityQuotaEvidence(deps, id, reading, () => NOW)
+              )) ?? null)
+            : null
+        }
+      },
+      launchEnvironment: async () => ({
+        HOME: root,
+        USERPROFILE: root,
+        SSH_CONNECTION: 'test-file-store',
+        DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
+        XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR
+      }),
+      launchEnvironmentRevision: () => 0,
+      now: () => NOW,
+      service
+    })
+  return {
+    tick,
+    request,
+    moves,
+    consent: (acceptedAt: number | undefined) => {
+      settings = {
+        ...settings,
+        automaticAccountSwitching: acceptedAt === undefined ? undefined : { acceptedAt }
+      }
+    },
+    disableUsage: () => {
+      enabled = false
+    },
+    stop: () => {
+      current = false
+    },
+    manual: () => service.selectAccount('c'),
+    state: () => service.readSelection(),
+    native: () => readFile(path, 'utf8'),
+    written: () => nativeWritten,
+    history: () => settings.automaticAccountSwitchHistory?.antigravity,
+    restart: async () => {
+      settings = {
+        ...settings,
+        automaticAccountSwitchHistory: JSON.parse(await readFile(historyPath, 'utf8'))
+      }
+      service = reopen()
+    },
+    exhaustDestination: () => {
+      const returned = account('a', SOURCE, 0.8)
+      const spent = account('b', DESTINATION, 0)
+      vault = { ...vault, accounts: [returned, spent, third] }
+      reading = spent.usage[0].rateLimits
+      cuts[0].record.launchedAccount = { accountHome: home, accountId: 'b', fence: FENCE }
+      cuts[0].cut.turnEndedAt = NOW
+    }
+  }
+}
+
+it.skipIf(process.platform === 'win32')(
+  'consumes simultaneous cuts once across restart and holds the displaced login until reset',
+  async () => {
+    const rig = await fixture()
+    await rig.tick()
+    rig.consent(0)
+    await rig.tick()
+    expect(await rig.native()).toBe(SOURCE)
+    rig.consent(NOW - 3)
+    expect(await rig.tick()).toMatchObject({ id: 'one', movedTo: 'b@example.invalid' })
+    expect(await rig.native()).toBe(DESTINATION)
+    expect((await rig.state()).selectedAccountId).toBe('b')
+    expect(rig.history()).toEqual({
+      through: NOW - 1,
+      advances: [{ accountId: 'a', spentUntil: RESET, exhaustedAt: NOW }]
+    })
+    await rig.restart()
+    expect(await rig.tick()).toBeUndefined()
+    rig.exhaustDestination()
+    expect(await rig.tick()).toBeUndefined()
+    expect(rig.moves).toEqual(['b'])
+  }
+)
+
+it.skipIf(process.platform === 'win32').each(['unknown', 'stale', 'locked'] as const)(
+  'declines a cut with %s evidence',
+  async (gap) => {
+    const rig = await fixture({ [gap]: true })
+    rig.consent(NOW - 3)
+    expect(await rig.tick()).toBeUndefined()
+    expect(rig.written()).toBe(false)
+    expect(await rig.native()).toBe(SOURCE)
+  }
+)
+
+it.skipIf(process.platform === 'win32').each(['stop', 'consent', 'usage', 'manual'] as const)(
+  'rechecks %s after flushing the hold, before publishing the login',
+  async (change) => {
+    const rig = await fixture()
+    rig.consent(NOW - 3)
+    let manual: ReturnType<typeof rig.manual> | undefined
+    expect(
+      await rig.tick(() => {
+        if (manual) {
+          return
+        }
+        switch (change) {
+          case 'stop':
+            rig.stop()
+            break
+          case 'consent':
+            rig.consent(undefined)
+            break
+          case 'usage':
+            rig.disableUsage()
+            break
+          case 'manual':
+            manual = rig.manual()
+            break
+        }
+      })
+    ).toBeUndefined()
+    await manual
+    expect(await rig.native()).toBe(change === 'manual' ? THIRD : SOURCE)
+    expect(rig.moves).toEqual([])
+    expect(rig.history()).toBeUndefined()
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'keeps the durable hold when the native write lands and readback fails',
+  async () => {
+    const rig = await fixture({ failReadback: true })
+    rig.consent(NOW - 3)
+    await expect(rig.tick()).rejects.toThrow('native readback failed')
+    expect(await rig.native()).toBe(DESTINATION)
+    expect((await rig.state()).selectedAccountId).toBe('a')
+    await rig.restart()
+    expect(rig.history()?.advances).toEqual([
+      { accountId: 'a', spentUntil: RESET, exhaustedAt: NOW }
+    ])
+    expect(await rig.tick()).toBeUndefined()
+    expect(rig.moves).toEqual([])
+  }
+)

@@ -12,6 +12,15 @@ import {
 } from '../providers/antigravity/antigravity-usage-credential-gate'
 
 export abstract class RateLimitServiceAntigravityQuotaEvidence extends RateLimitServiceFetchPolicy {
+  antigravityAutomaticReading() {
+    const reading = this.state.antigravity
+    return this.canReadAntigravityQuotaEvidence() &&
+      reading?.status === 'ok' &&
+      reading.usageMetadata?.antigravityQuota?.remainingFraction === 0
+      ? reading
+      : null
+  }
+
   canReadAntigravityQuotaEvidence(): boolean {
     return (
       this.antigravityFetchTarget.runtime === 'host' &&
@@ -20,7 +29,7 @@ export abstract class RateLimitServiceAntigravityQuotaEvidence extends RateLimit
     )
   }
 
-  /** Read once for a settled host cut. The sweep currently makes no Antigravity calls. */
+  /** Cached quota only. The credential gate must pass without starting agy. */
   async readAntigravityQuotaEvidence(
     input: AntigravityQuotaCut
   ): Promise<AntigravityQuotaEvidence | null> {
@@ -31,14 +40,15 @@ export abstract class RateLimitServiceAntigravityQuotaEvidence extends RateLimit
     }
     const accountId = antigravityQuotaSource(input, reading, Date.now())
     const platform = process.platform
-    const launchEnv = input.launch.environment
+    const launchEnv = 'environment' in input.launch ? input.launch.environment : undefined
     if (
       !accountId ||
-      !ownsAntigravityQuotaCredential(
-        launchEnv,
-        resolveAntigravityHostHome(launchEnv, platform),
-        platform
-      )
+      (launchEnv &&
+        !ownsAntigravityQuotaCredential(
+          launchEnv,
+          resolveAntigravityHostHome(launchEnv, platform),
+          platform
+        ))
     ) {
       return null
     }

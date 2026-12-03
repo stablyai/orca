@@ -40,6 +40,21 @@ export type AntigravityChatSignInHost = {
 }
 
 let active: Flow | null = null
+let automaticWrite = false
+let signInRevision = 0
+
+export const antigravitySignInRevision = () => signInRevision
+
+/** Serialize the publication and readback against the in-app flow that writes the same login. */
+export function reserveAntigravityAutomaticLoginWrite(): (() => void) | undefined {
+  if (active || automaticWrite) {
+    return
+  }
+  automaticWrite = true
+  return () => {
+    automaticWrite = false
+  }
+}
 
 /** While a sign-in runs, agy's slot may hold a login Orca hasn't saved yet. */
 export function antigravitySignInHoldsNativeLogin(): boolean {
@@ -79,6 +94,9 @@ export function startAntigravityChatSignIn(
   owner: string,
   intent: accountTypes.AntigravityChatSignInIntent = 'signIn'
 ): accountTypes.AntigravityChatSignInStartResult {
+  if (automaticWrite) {
+    throw new Error('Antigravity is switching accounts. Try signing in again in a moment.')
+  }
   if (active) {
     if (active.owner !== owner) {
       throw new Error('Antigravity sign-in is already in progress in another client.')
@@ -96,6 +114,7 @@ export function startAntigravityChatSignIn(
     done: Promise.resolve()
   }
   active = current
+  signInRevision += 1
   const { value } = antigravityChatSignIn.get()
   antigravityChatSignIn.set({
     ...value,

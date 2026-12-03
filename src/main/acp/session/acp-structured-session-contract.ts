@@ -17,6 +17,8 @@ export type AcpStructuredSession = {
   sessionId: string
   fence: number
   acquisitionGeneration: string
+  agyHostQuotaCredential?: true
+  agyQuotaTurn?: { turnItemId: string; modelId: string }
   spec: AcpLaunchSpec
   /** The session's folder on the agent's host. */
   cwd: string

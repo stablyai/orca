@@ -24,6 +24,11 @@ import { AcpConnectionClosedError } from '../../transport/acp-errors'
 import { withProviderSpawnAbsence } from '../../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../../provider-process/provider-process-exit-status'
 import { acpRefusedStart } from './acp-startup-outcome'
+import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
+import { ownsAntigravityQuotaCredential } from '../../../rate-limits/providers/antigravity/antigravity-usage-credential-gate'
+import { resolveAntigravityHostHome } from '../../../rate-limits/providers/antigravity/antigravity-usage-host-program'
+import { isAntigravityHostAccountHome } from '../../../antigravity/antigravity-host-acp'
+import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-route'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 
@@ -45,6 +50,7 @@ export async function startAcpStructuredSession(
     await deps.spec.launchAccount?.atLaunch()
     let accountKey: string | undefined
     let launchedAccountId: string | undefined
+    let agyHostQuotaCredential = false
     const { acquisition, session } = await acquireAcpStructuredSession({
       acquire: input,
       deps: deps,
@@ -62,6 +68,22 @@ export async function startAcpStructuredSession(
             ? undefined
             : (login?.key ?? account?.current() ?? undefined)
         launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
+        if (
+          launch.spec.agent === 'antigravity' &&
+          launch.accountHome &&
+          isAntigravityHostAccountHome(launch.accountHome) &&
+          savedChatAuthIsPersonal(launch.antigravityChatAuth) &&
+          launchedAccountId &&
+          login?.key === launchedAccountId &&
+          login.failure === undefined &&
+          !connection.kept
+        ) {
+          const env = resolveProviderChildEnv(launch, process.env)
+          agyHostQuotaCredential = ownsAntigravityQuotaCredential(
+            env,
+            resolveAntigravityHostHome(env, process.platform)
+          )
+        }
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
             input.events?.observeRootExit?.()
@@ -91,6 +113,9 @@ export async function startAcpStructuredSession(
     if (attempt.signal.aborted) {
       session.dispose()
       throw new Error('closed while starting')
+    }
+    if (agyHostQuotaCredential) {
+      session.agyHostQuotaCredential = true
     }
     children.sessions.set(sessionId, session)
     // Snapshot: a kept agent that exits later did take what this app sent it.

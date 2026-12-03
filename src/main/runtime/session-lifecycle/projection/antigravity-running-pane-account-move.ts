@@ -38,6 +38,7 @@ export type AntigravityHostSwitch = {
   movesRunningSessions?: true
   /** The switching client's choice; absent, this host's setting decides. */
   runningSessions?: ClaudeAccountSwitchRunningSessions
+  keepRunning?: true
 }
 
 export type AntigravityUnheldTerminalsMove = {
@@ -144,7 +145,8 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
         ptyId: pty.ptyId,
         accountId: account === NO_ACCOUNT ? null : account
       })),
-      accountEmails
+      accountEmails,
+      ...(change.keepRunning ? { keepRunning: true } : {})
     }
     if (change.movesRunningSessions) {
       return { runningTerminals }
@@ -155,7 +157,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     }
     // The switching client's choice wins: this host's own setting is one no paired desktop edits.
     const policy =
-      change.runningSessions ??
+      (change.keepRunning ? 'keep' : change.runningSessions) ??
       this.store?.getSettings().antigravityAccountSwitchRunningSessions ??
       'ask'
     const runningSessions = this.moveAgyTerminals(off, { from, to: change.to, policy })

@@ -11,6 +11,8 @@ export type AcpStructuredChild = Pick<
   | 'sessionId'
   | 'fence'
   | 'acquisitionGeneration'
+  | 'agyHostQuotaCredential'
+  | 'agyQuotaTurn'
   | 'spec'
   | 'cwd'
   | 'permissionModes'

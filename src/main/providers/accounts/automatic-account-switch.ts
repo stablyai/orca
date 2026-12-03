@@ -1,4 +1,3 @@
-import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import {
   subscriptionSpentUntil,
   type AccountOrderAdvance
@@ -10,7 +9,11 @@ import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
+import {
+  automaticAccountSwitchAfter,
+  type AutomaticAccountSwitchProvider
+} from '../../../shared/settings/host-owned-settings'
+import type { AntigravityQuotaLaunch } from '../../antigravity/antigravity-quota-evidence'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -30,11 +33,16 @@ export type AutomaticAccountSwitchCut = {
   home: AgentSessionAccountHome
 }
 export type AutomaticAccountSwitchRequest = {
-  provider: OrderedAccountProvider
+  provider: AutomaticAccountSwitchProvider
   cuts: readonly AutomaticAccountSwitchCut[]
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
   commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
 }
+export type HostAutomaticAccountSwitchRequest = AutomaticAccountSwitchRequest & {
+  hostId: string
+  agyQuotaLaunch?: (cut: AutomaticAccountSwitchCut) => AntigravityQuotaLaunch | undefined
+}
+export type AutomaticAccountSwitchResult = AutomaticAccountSwitchCut & { movedTo?: string }
 export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<GlobalSettings, 'automaticAccountSwitching' | 'automaticAccountSwitchHistory'>
 type Deps = {
@@ -61,6 +69,9 @@ export async function switchAccountAfterLimit(
   { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
   deps: Deps
 ): Promise<AutomaticAccountSwitchCut | undefined> {
+  if (provider === 'antigravity') {
+    return
+  }
   const settings = deps.settings()
   const now = deps.now()
   const after = automaticAccountSwitchAfter(settings, provider)
