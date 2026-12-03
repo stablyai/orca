@@ -81,8 +81,10 @@ export async function findTeamsPlaces(
   query: string,
   limit = DEFAULT_LIMIT
 ): Promise<TeamsFindView> {
-  if (parseTeamsPlace(query)) {
-    return { matches: [await describe(graph, placeOf(query))] }
+  const place = parseTeamsPlace(query)
+  if (place) {
+    await requireScope(graph, place.kind === 'chat' ? 'Chat.Read' : 'Channel.ReadBasic.All')
+    return { matches: [await describe(graph, place)] }
   }
   const only = query.startsWith('@') ? 'chats' : query.startsWith('#') ? 'channels' : null
   const words = query.replace(/^[@#]/, '').trim().toLowerCase()
@@ -95,13 +97,22 @@ export async function findTeamsPlaces(
   const [chatList, channelList] = await Promise.all([
     only === 'channels'
       ? none
-      : pagesOf(graph, '/me/chats?$expand=members&$top=50', ChatPage, CHAT_PAGES),
+      : pagesOf(
+          graph,
+          '/me/chats?$expand=members&$top=50&$orderby=lastMessagePreview/createdDateTime desc',
+          ChatPage,
+          CHAT_PAGES
+        ),
     only === 'chats' || !canChannels ? none : allChannels(graph)
   ])
   let chatsPartial = chatList.partial
   const matches: TeamsPlaceView[] = [
     ...chatList.items.flatMap((chat) => {
-      const names = [chat.topic ?? '', ...(chat.members ?? []).map((m) => m.displayName ?? '')]
+      const names = [
+        chat.topic ?? '',
+        ...(chat.members ?? []).filter((m) => m.userId !== userId).map((m) => m.displayName ?? ''),
+        ...(chat.id === '48:notes' ? [chatLabel(chat, userId)] : [])
+      ]
       const hit = names.some((name) => name.toLowerCase().includes(words))
       // A big group chat's other members aren't listed, so a miss there isn't certain.
       chatsPartial ||= !hit && (chat.members?.length ?? 0) >= EXPANDED_MEMBERS

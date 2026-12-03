@@ -34,12 +34,14 @@ import { runWindowsBreakawayLaunchIfRequested } from './runtime-launch/windows-b
 import { parseArgs } from './serve-startup/orcad-command-arguments'
 import { ORCAD_RECLAIM_STALE_LOCK_FLAG } from '../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
+import { resolveRustDaemonBinary } from '../daemon/launch/rust-daemon-launch'
+import { ORCAD_STARTUP_FAILURE_PREFIX } from '../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 
 // A fatal V8 trap must crash, never spin on a JS fault-signal listener.
 installFatalSignalListenerGuard()
 
 function failStartup(error: unknown): void {
-  console.error('orcad: failed to start:', error)
+  console.error(ORCAD_STARTUP_FAILURE_PREFIX, error)
   // Distinguish configuration refusals so supervisors cannot restart-spin on them.
   process.exit(resolveOrcadExitCode(error))
 }
@@ -83,11 +85,25 @@ function startOrcadProcess(): void {
     assertOrcadServerRuntime()
     const flag = process.argv[2]
     if (flag === ORCAD_NATIVE_PREFLIGHT_FLAG && process.argv.length === 3) {
-      void import('./native-runtime/node-pty-precondition').then(({ checkNodePtyPrecondition }) => {
-        const verdict = checkNodePtyPrecondition()
-        const report = formatOrcadNativePreflightReport(verdict.status, verdict.reason ?? null)
-        process.stdout.write(`${report}\n`, () => process.exit(0))
-      }, failStartup)
+      void resolveRustDaemonBinary()
+        .then((rustBin) => {
+          if (rustBin) {
+            const report = formatOrcadNativePreflightReport('ok', null)
+            process.stdout.write(`${report}\n`, () => process.exit(0))
+            return
+          }
+          return import('./native-runtime/node-pty-precondition').then(
+            ({ checkNodePtyPrecondition }) => {
+              const verdict = checkNodePtyPrecondition()
+              const report = formatOrcadNativePreflightReport(
+                verdict.status,
+                verdict.reason ?? null
+              )
+              process.stdout.write(`${report}\n`, () => process.exit(0))
+            }
+          )
+        })
+        .catch(failStartup)
     } else if (
       (flag === ORCAD_STARTUP_PREFLIGHT_FLAG && process.argv.length === 4) ||
       (flag === ORCAD_PROFILE_PREFLIGHT_FLAG &&
@@ -104,11 +120,14 @@ function startOrcadProcess(): void {
       // Stdout is the readiness API; send incidental diagnostics to stderr.
       reserveServeStdoutForReadiness()
       void preflightBundledOrcadStartup()
-        .then((qualified) => {
+        .then(async (qualified) => {
           onNodePtyLoadFailure(() => void discardBundledOrcadStartupQualification())
-          // Probe before deferred node-pty loading can crash this process; a slot qualified on this
-          // unchanged host passed it on its last launch.
-          if (runOrcadNativePreflightVerdict({ qualified }) !== 'ok') {
+          // Probe before deferred node-pty loading can crash this process; skip when the Rust
+          // orca-terminal-host binary is active or a slot qualified on this unchanged host.
+          const rustDaemonActive = (await resolveRustDaemonBinary()) !== null
+          if (
+            runOrcadNativePreflightVerdict({ qualified: qualified || rustDaemonActive }) !== 'ok'
+          ) {
             forgetBundledOrcadStartupQualification()
           }
           return main()

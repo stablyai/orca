@@ -1,10 +1,11 @@
-import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import type { BrowserWindow } from 'electron'
+import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import type {
   AntigravityAccountUsage,
   InactiveAccountUsage,
   ProviderRateLimits,
-  RateLimitState
+  RateLimitState,
+  UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
@@ -16,15 +17,15 @@ import {
   type ClaudeAuthPreparationResolver,
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
-  type AntigravityUsageEnabledResolver,
   type ClaudeOAuthUsageEnabledResolver,
-  type MuseUsageEnabledResolver,
   type ZcodePlanRateLimitConfig,
   DEFAULT_POLL_MS
 } from './service-types'
+import { ProviderUsageGate } from './provider-usage-gate'
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
+import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch-options'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 
@@ -34,9 +35,9 @@ export abstract class RateLimitServiceState {
     codex: null,
     opencodeGo: null,
     kimi: null,
-    antigravity: null,
     minimax: null,
     grok: null,
+    antigravity: null,
     cursor: null,
     zcode: null,
     muse: null
@@ -80,12 +81,25 @@ export abstract class RateLimitServiceState {
   protected detachWindowListeners: (() => void) | null = null
   protected isFetching = false
   protected fullFetchQueued: { force: boolean } | null = null
-  protected codexOnlyFetchQueued = false
-  protected claudeOnlyFetchQueued = false
+  protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
+  protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected grokOnlyFetchQueued = false
+  protected cursorOnlyFetchQueued = false
+  protected openCodeGoOnlyFetchQueued = false
+  protected zcodeOnlyFetchQueued = false
+  protected isAntigravityFetching = false
+  protected antigravityFetchQueued: { force: boolean; allowDisabled?: boolean } | null = null
+  protected antigravityFetchStartedAt = 0
+  protected antigravityFetchIdleResolvers: (() => void)[] = []
   protected activeFetchAbortControllers = new Set<AbortController>()
-  protected fetchIdleResolvers: (() => void)[] = []
+  protected fetchIdleWaiters: { resolve: () => void; reject: (reason: unknown) => void }[] = []
   protected codexFetchGeneration = 0
+  protected lastCodexFullGate: {
+    at: number
+    generation: number
+    target: NormalizedCodexAccountSelectionTarget
+    reading: ProviderRateLimits | null
+  } | null = null
   protected claudeFetchGeneration = 0
   protected claudeUsageAbortController = new AbortController()
   protected liveClaudeUsage: ProviderRateLimits | null = null
@@ -96,6 +110,7 @@ export abstract class RateLimitServiceState {
     configDir: string | null
     home: string | undefined
     provenance: string
+    readingAccount?: UsageReadingAccount
   } | null = null
   /** Where the applied host-runtime Claude/Codex readings were taken. */
   protected usageReadingAccounts: Partial<
@@ -105,6 +120,8 @@ export abstract class RateLimitServiceState {
   protected minimaxFetchGeneration = 0
   protected zcodeFetchGeneration = 0
   protected antigravityFetchGeneration = 0
+  protected antigravitySnapshotGeneration = 0
+  protected antigravityUsageAbortController = new AbortController()
   protected lastOpencodeConfigHash = ''
   protected lastMiniMaxConfigHash = ''
   protected lastZcodeConfigHash = ''
@@ -129,17 +146,18 @@ export abstract class RateLimitServiceState {
     | (() => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>)
     | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
-  protected antigravityUsageEnabledResolver: AntigravityUsageEnabledResolver | null = null
+  protected readonly providerUsageGate = new ProviderUsageGate()
   protected antigravityFetchTarget: LocalAccountRuntimeTarget = { runtime: 'host', wslDistro: null }
   protected antigravityAccountUsageRecorder: AntigravityAccountUsageRecorder | null = null
   protected antigravityAccounts: AntigravityAccountUsage[] = []
-  protected museUsageEnabledResolver: MuseUsageEnabledResolver | null = null
   protected inactiveClaudeAccountsResolver: (() => InactiveClaudeAccount[]) | null = null
   protected inactiveCodexAccountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
   protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null
   protected inactiveClaudeCache = new Map<string, ProviderRateLimits>()
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
   protected inactiveClaudeFetching = new Set<string>()
+  protected inactiveClaudeFetchInFlight = false
+  protected inactiveClaudeRejectedTokens = new Map<string, ClaudeRejectedToken>()
   protected inactiveCodexFetching = new Set<string>()
   protected inactiveCodexFetchInFlight = false
   protected lastInactiveClaudeFetchAt = 0
@@ -237,6 +255,7 @@ export abstract class RateLimitServiceState {
         }
         const claudeGeneration = this.claudeFetchGeneration
         const codexGeneration = this.codexFetchGeneration
+        const antigravityGeneration = this.antigravityFetchGeneration
         let state: RateLimitState
         try {
           state = await this.getState()
@@ -250,7 +269,8 @@ export abstract class RateLimitServiceState {
         if (
           this.publicationStopped ||
           claudeGeneration !== this.claudeFetchGeneration ||
-          codexGeneration !== this.codexFetchGeneration
+          codexGeneration !== this.codexFetchGeneration ||
+          antigravityGeneration !== this.antigravityFetchGeneration
         ) {
           continue
         }

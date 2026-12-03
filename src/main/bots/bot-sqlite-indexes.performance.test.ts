@@ -1,0 +1,189 @@
+// #52423: partial indexes on bot-work.sqlite and bot-items.sqlite so BotWorkStore.liveRows and
+// cross-bot BotItemsStore reads never fall back to full-table scans over closed history.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import SyncDatabase from '../sqlite/sync-database'
+import type { BotItemBotActor } from './bot-items-input'
+import { BOT_ITEMS_MIGRATIONS, migrateBotItems } from './bot-items-schema'
+import { BotItemsStore } from './bot-items-store'
+import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-items-writes'
+import { BotWorkStore } from './bot-work-store'
+
+const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'home' }
+
+function explainPlan(db: SyncDatabase, sql: string, ...params: (string | number)[]): string[] {
+  return db
+    .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+    .all(...params)
+    .map((row) => String(row.detail ?? ''))
+}
+
+describe('bot SQLite partial/covering index query plans', () => {
+  const dirs: string[] = []
+  const disposables: { dispose: () => void }[] = []
+
+  const tempDbPath = (name: string): string => {
+    const dir = mkdtempSync(join(tmpdir(), 'bot-sqlite-indexes-'))
+    dirs.push(dir)
+    return join(dir, name)
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    for (const item of disposables.splice(0)) {
+      item.dispose()
+    }
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('uses partial live-rows index idx_bot_work_live_bot for BotWorkStore.liveRows queries', () => {
+    const path = tempDbPath('bot-work.sqlite')
+    const store = BotWorkStore.open(path)
+    disposables.push(store)
+    store.bind({
+      botId: 'bot-1',
+      address: { source: 'slack', externalId: 'T1:C1:1.0' },
+      taskId: 'task-1',
+      dispatchId: 'dispatch-1',
+      host: 'local'
+    })
+    // Explain the SQL liveRows actually runs, so a change to its query is caught here.
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+    expect(store.liveRows('bot-1')).toHaveLength(1)
+    const perBotSql = String(prepare.mock.calls.at(-1)?.[0])
+    expect(store.liveRows()).toHaveLength(1)
+    const allBotsSql = String(prepare.mock.calls.at(-1)?.[0])
+    prepare.mockRestore()
+
+    const db = new SyncDatabase(path)
+    disposables.push({ dispose: () => db.close() })
+
+    const perBotPlan = explainPlan(db, perBotSql, 'bot-1')
+    expect(
+      perBotPlan.some((line) => line.includes('SEARCH bot_work USING INDEX idx_bot_work_live_bot'))
+    ).toBe(true)
+    expect(perBotPlan.some((line) => /^SCAN bot_work$/.test(line))).toBe(false)
+
+    const allBotsPlan = explainPlan(db, allBotsSql)
+    expect(
+      allBotsPlan.some((line) => line.includes('SCAN bot_work USING INDEX idx_bot_work_live_bot'))
+    ).toBe(true)
+    expect(allBotsPlan.some((line) => /^SCAN bot_work$/.test(line))).toBe(false)
+  })
+
+  it('uses covering partial status indexes on items for cross-bot queries', () => {
+    const path = tempDbPath('bot-items.sqlite')
+    const store = BotItemsStore.open(path)
+    disposables.push(store)
+
+    const working = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Working item',
+        status: 'working',
+        links: [{ kind: 'dispatch', ref: 'ctx_1' }]
+      },
+      BOT
+    )
+    const needsYou = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Needs you item',
+        status: 'working',
+        links: []
+      },
+      BOT
+    )
+    store.set(needsYou.uid, { status: 'needs_you', comment: 'Confirm?' }, BOT)
+    const waiting = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Waiting item',
+        status: 'working',
+        links: []
+      },
+      BOT
+    )
+    store.usageLimitWait(waiting.uid, 'Resets soon')
+
+    expect(store.needsYou()).toHaveLength(1)
+    expect(store.workingDispatchItemUids()).toEqual([working.uid])
+    expect(store.usageLimitWaitUids()).toEqual([waiting.uid])
+
+    const db = new SyncDatabase(path)
+    disposables.push({ dispose: () => db.close() })
+
+    const needsYouPlan = explainPlan(
+      db,
+      `SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items
+         WHERE status = 'needs_you'`
+    )
+    expect(
+      needsYouPlan.some((line) =>
+        line.includes('USING COVERING INDEX idx_items_needs_you_covering')
+      )
+    ).toBe(true)
+    expect(needsYouPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
+
+    const workingPlan = explainPlan(
+      db,
+      `SELECT items.uid FROM items
+       WHERE items.status = 'working'
+         AND EXISTS (
+           SELECT 1 FROM item_links
+           WHERE item_links.item_uid = items.uid AND item_links.kind = 'dispatch'
+         )`
+    )
+    expect(
+      workingPlan.some((line) => line.includes('USING COVERING INDEX idx_items_working'))
+    ).toBe(true)
+    expect(workingPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
+
+    const waitingPlan = explainPlan(
+      db,
+      `SELECT items.uid FROM items JOIN item_events ON item_events.id = items.wait_event
+       WHERE items.status = 'waiting' AND json_extract(item_events.actor, '$.kind') = 'orca'
+         AND json_extract(item_events.actor, '$.why') = ?`,
+      BOT_ITEM_USAGE_LIMIT_WAIT
+    )
+    expect(
+      waitingPlan.some((line) => line.includes('USING COVERING INDEX idx_items_waiting'))
+    ).toBe(true)
+    expect(waitingPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
+  })
+
+  it('adds the covering status indexes to a shipped bot-items file without changing its version', () => {
+    const db = new SyncDatabase(':memory:')
+    for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 4).entries()) {
+      db.exec(sql)
+      db.exec(`PRAGMA user_version = ${step + 1}`)
+    }
+    db.exec(`INSERT INTO items (uid, number, owner_bot_id, chat_id, source, title, status, version,
+        last_event_id, last_activity_at, created_at, updated_at, others_last_event_id)
+      VALUES ('u_wait', 1, 'bot-1', 'home', '{"kind":"home"}', 'Wait', 'waiting', 1, 1, 100, 50, 100, 1)`)
+
+    expect(migrateBotItems(db)).toBe('current')
+    expect(Number(db.pragma('user_version', { simple: true }))).toBe(4)
+
+    const store = new BotItemsStore(db, false)
+    disposables.push(store)
+    expect(store.get('u_wait')?.status).toBe('waiting')
+    expect(
+      explainPlan(
+        db,
+        `SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items
+           WHERE status = 'needs_you'`
+      ).some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_covering'))
+    ).toBe(true)
+  })
+})

@@ -1,6 +1,7 @@
 import { normalizeRuntimePathForComparison } from '../file-access/cross-platform-path'
 import { WORKTREE_ID_SEPARATOR } from '../terminal/pty/lifecycle/pty-session-id-format'
 import type { Repo } from '../repository/repo-types'
+import { isFolderRepo } from '../repository/repo-kind'
 
 export type ParsedWorktreeId = {
   repoId: string
@@ -86,9 +87,25 @@ export function splitWorktreeIdForFilesystem(worktreeId: string): ParsedWorktree
   }
 }
 
+/** A folder project's workspace: its id ends in a workspace-instance suffix on the project's folder. */
+export function isFolderWorkspaceInstanceId(worktreeId: string): boolean {
+  return FOLDER_WORKSPACE_INSTANCE_SUFFIX.test(worktreeId)
+}
+
 /** Folder-project workspaces on one directory differ only by instance suffix; they share the repo and cwd. */
 export function worktreeIdsShareCheckout(left: string, right: string): boolean {
   return worktreeIdsEqual(checkoutWorktreeId(left), checkoutWorktreeId(right))
+}
+
+/** A folder catalog only covers sessions in the project directory. */
+export function repoCatalogCoversWorktree(
+  repo: Pick<Repo, 'id' | 'path' | 'kind'>,
+  worktreeId: string
+): boolean {
+  return (
+    splitWorktreeId(worktreeId)?.repoId === repo.id &&
+    (!isFolderRepo(repo) || worktreeIdsShareCheckout(worktreeId, getRepoMainWorktreeId(repo)))
+  )
 }
 
 function checkoutWorktreeId(worktreeId: string): string {

@@ -10,7 +10,7 @@ import {
   TerminalAgentTurnNews,
   type TerminalAgentTurnNewsItem
 } from '../../../push/notifications/terminal-agent-turn-news'
-import { readCoordinatorMailCount } from '../../db/messages/dispatch-read-mail'
+import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
 import {
   failedLeadTurnFence,
@@ -22,6 +22,7 @@ import {
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
+import { showsAntigravityPermissionPrompt } from '../../../terminal/wait/antigravity-permission-prompt'
 import { showsClaudeDialog } from '../../../terminal/wait/claude-open-dialog-hold'
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import {
@@ -29,7 +30,10 @@ import {
   agentLeadTurnFailedUnderChildWork
 } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import { WorkerBackgroundWaits } from './worker-background-waits'
-import { hasRelayedWorkerReport } from '../../db/worker-presence/worker-presence-store'
+import {
+  hasRelayedWorkerReport,
+  readWorkingTurnAfterSequence
+} from '../../db/worker-presence/worker-presence-store'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { terminalRequestError } from './terminal-request-error'
 export { resolveTerminalWorkerDispatch }
@@ -47,7 +51,12 @@ export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
 }
 
 /** Report a terminal worker whose turn ended (or stopped at a prompt) while its Dispatch is open. */
-type PreparedStop = TerminalAgentTurnNewsItem & { dispatchId: string | null; mailTaken?: number }
+type PreparedStop = TerminalAgentTurnNewsItem & {
+  dispatchId: string | null
+  mailTaken?: number
+  latestCoordinatorSequence?: number
+  turnStartedAfterSequence?: number
+}
 
 export class TerminalWorkerTurnStops {
   private readonly news: TerminalAgentTurnNews<PreparedStop>
@@ -62,12 +71,13 @@ export class TerminalWorkerTurnStops {
       prepare: (news) => {
         const resolved = this.resolve(news.paneKey)
         const dispatchId = resolved && workerTurnStopDispatchId(resolved.target)
+        const turnStartedAfterSequence =
+          resolved && dispatchId ? readWorkingTurnAfterSequence(resolved.db, dispatchId) : undefined
         return {
           ...news,
           dispatchId,
-          ...(resolved && dispatchId
-            ? { mailTaken: readCoordinatorMailCount(resolved.db, dispatchId) }
-            : {})
+          ...(resolved && dispatchId ? readCoordinatorMailSnapshot(resolved.db, dispatchId) : {}),
+          ...(turnStartedAfterSequence !== undefined ? { turnStartedAfterSequence } : {})
         }
       },
       deliver: (stop, row) => void this.report(stop, row),
@@ -118,7 +128,7 @@ export class TerminalWorkerTurnStops {
         worktreeId: row.worktreeId ?? '',
         row,
         dispatchId,
-        mailTaken: readCoordinatorMailCount(resolved.db, dispatchId)
+        ...readCoordinatorMailSnapshot(resolved.db, dispatchId)
       },
       row
     )
@@ -146,7 +156,7 @@ export class TerminalWorkerTurnStops {
       : (reason === 'finished' && (latest.lastAssistantMessage || stop.row.lastAssistantMessage)) ||
         (await this.readStopScreen(
           stopped.handle,
-          reason === 'needs-input' && stop.row.agentType === 'claude'
+          reason === 'needs-input' ? stop.row.agentType : undefined
         ))
     const before = this.stillStopped(stop)
     // One report per approval; the screen shows Claude's own reason for asking.
@@ -177,8 +187,10 @@ export class TerminalWorkerTurnStops {
         rest: {
           from: resolved.handle,
           turnStartedAt: stop.row.turnStartedAt,
+          turnStartedAfterSequence: stop.turnStartedAfterSequence,
           reason,
           mailTaken: stop.mailTaken,
+          latestCoordinatorSequence: stop.latestCoordinatorSequence,
           lastOutput,
           ...(requestError ? { requestError } : {}),
           ...(approval ? { approval } : {})
@@ -191,13 +203,22 @@ export class TerminalWorkerTurnStops {
     }
   }
 
-  /** A prompt's dialog can paint after its hook posts, as a background subagent's did. */
-  private async readStopScreen(handle: string, awaitDialog: boolean): Promise<string | undefined> {
+  /** A prompt's dialog can paint after its hook or OSC 7501 signal posts. */
+  private async readStopScreen(
+    handle: string,
+    awaitDialogFor?: string
+  ): Promise<string | undefined> {
     const read = () =>
       this.deps.readScreen(handle).then((view) => redactWorkerTerminalView(view).tail)
-    const dialog = awaitDialog
+    const showsDialog =
+      awaitDialogFor === 'claude'
+        ? showsClaudeDialog
+        : awaitDialogFor === 'antigravity'
+          ? showsAntigravityPermissionPrompt
+          : null
+    const dialog = showsDialog
       ? await firstWithin(this.deps.setTimer, () =>
-          read().then((tail) => (showsClaudeDialog(tail) ? tail : null))
+          read().then((tail) => (showsDialog(tail) ? tail : null))
         )
       : null
     return (dialog ?? (await read().catch(() => undefined)))?.join('\n')

@@ -2,6 +2,7 @@
 // a throttle is waited out once; anything else comes back as one sentence to act on.
 import { z } from 'zod'
 import { teamsAccount, type TeamsTokenDeps } from './teams-account-tokens'
+import { hasTeamsScope, TEAMS_CHANNEL_SCOPES } from './teams-scopes'
 
 const GRAPH = 'https://graph.microsoft.com/v1.0'
 const REQUEST_TIMEOUT_MS = 20_000
@@ -129,7 +130,14 @@ export function teamsGraph(deps: TeamsTokenDeps): TeamsGraph {
     post: (path, body, shape, asUser) => send('POST', path, shape, body, asUser),
     account: async () => {
       const record = await teamsAccount(deps)
-      return { userId: record.userId, grantedScopes: record.grantedScopes }
+      return {
+        userId: record.userId,
+        grantedScopes: record.channels
+          ? record.grantedScopes
+          : record.grantedScopes.filter(
+              (entry) => !TEAMS_CHANNEL_SCOPES.some((scope) => hasTeamsScope([entry], scope))
+            )
+      }
     }
   }
 }

@@ -1,10 +1,12 @@
 import { GIT_STATUS_METHODS } from './git-status-methods'
 import { GIT_COMMIT_ACTION_METHODS } from './git-commit-action-methods'
 import { defineMethod } from '../../../core'
+import { GIT_LOCAL_BASE_BRANCH_SYNC_METHODS } from './git-local-base-branch-sync-methods'
 import { GIT_COMMIT_MESSAGE_GENERATION_METHODS } from './git-commit-message-generation-methods'
 import { GIT_BRANCH_METHODS } from './git-branch-methods'
 import { GIT_DIFF_METHODS } from './git-diff-methods'
 import {
+  GitAbortOperation,
   GitBranchCompare,
   GitBulkPaths,
   GitBulkStage,
@@ -28,6 +30,7 @@ import {
 
 export const GIT_METHODS = [
   ...GIT_STATUS_METHODS,
+  ...GIT_LOCAL_BASE_BRANCH_SYNC_METHODS,
   defineMethod({
     name: 'git.checkIgnored',
     permission: 'workspace',
@@ -65,8 +68,11 @@ export const GIT_METHODS = [
   defineMethod({
     name: 'git.abortMerge',
     permission: 'workspace',
-    params: WorktreeSelector,
-    handler: async (params, { runtime }) => runtime.abortRuntimeGitMerge(params.worktree)
+    params: GitAbortOperation,
+    handler: async (params, { runtime }) =>
+      runtime.abortRuntimeGitMerge(params.worktree, {
+        expectedRunIdentity: params.expectedRunIdentity
+      })
   }),
   defineMethod({
     name: 'git.completeMerge',
@@ -77,8 +83,11 @@ export const GIT_METHODS = [
   defineMethod({
     name: 'git.abortRebase',
     permission: 'workspace',
-    params: WorktreeSelector,
-    handler: async (params, { runtime }) => runtime.abortRuntimeGitRebase(params.worktree)
+    params: GitAbortOperation,
+    handler: async (params, { runtime }) =>
+      runtime.abortRuntimeGitRebase(params.worktree, {
+        expectedRunIdentity: params.expectedRunIdentity
+      })
   }),
   defineMethod({
     name: 'git.continueRebase',

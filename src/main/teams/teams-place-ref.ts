@@ -20,7 +20,10 @@ export function formatTeamsRef(place: TeamsPlace): string {
 }
 
 function chat(chatId: string, messageId?: string): TeamsPlace | null {
-  if (!THREAD_ID.test(chatId) || (messageId !== undefined && !MESSAGE_ID.test(messageId))) {
+  if (
+    (chatId !== '48:notes' && !THREAD_ID.test(chatId)) ||
+    (messageId !== undefined && !MESSAGE_ID.test(messageId))
+  ) {
     return null
   }
   return messageId ? { kind: 'chat', chatId, messageId } : { kind: 'chat', chatId }

@@ -225,7 +225,8 @@ export function restageWebRuntimeBrowserCreation(
       environmentId: context.environmentId,
       worktreeId: context.args.worktreeId,
       remotePageId: context.provisionalPageId,
-      clientHosted
+      clientHosted,
+      url: context.args.url
     })
   }
 }

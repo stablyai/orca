@@ -17,7 +17,8 @@ const { _resetSecretStoreForTests, setSecretStore } =
 const { runTeamsDeviceSignIn } = await import('./teams-device-sign-in')
 const { readTeamsAccount } = await import('./teams-credential-store')
 const { teamsGraph } = await import('./teams-graph')
-const { postTeamsMessage, readTeamsPlace } = await import('./teams-actions')
+const { findTeamsPlaces, postTeamsMessage, readTeamsPlace, reactToTeamsMessage } =
+  await import('./teams-actions')
 
 const TENANT = 'contoso.onmicrosoft.com'
 const CLIENT = '11111111-2222-3333-4444-555555555555'
@@ -100,7 +101,11 @@ const me = () =>
     userPrincipalName: 'ada@contoso.com'
   })
 
-async function signIn(now: { at: number }, extra: Record<string, Response[]> = {}) {
+async function signIn(
+  now: { at: number },
+  extra: Record<string, Response[]> = {},
+  channels = true
+) {
   const fake = recorded({
     [`${LOGIN}/devicecode`]: [deviceCode()],
     [`${LOGIN}/token`]: [
@@ -123,7 +128,7 @@ async function signIn(now: { at: number }, extra: Record<string, Response[]> = {
         now.at += ms
       }
     },
-    { tenantId: TENANT, clientId: CLIENT, channels: true },
+    { tenantId: TENANT, clientId: CLIENT, channels },
     flow
   )
   return { record, fake, waits, prompts }
@@ -187,6 +192,58 @@ describe('Teams device sign-in', () => {
 })
 
 describe('Teams Graph calls', () => {
+  it('keeps chats-only channel access off even with previously consented scopes', async () => {
+    const now = { at: 1_000 }
+    const { fake } = await signIn(now, {}, false)
+    const graph = teamsGraph({ http: fake.http, now: () => now.at })
+    const channel = `teams:channel/${TEAM}/${CHANNEL}`
+    const message = `${channel}/1732550000000`
+    await expect(findTeamsPlaces(graph, channel)).rejects.toThrow('Channel.ReadBasic.All')
+    await expect(readTeamsPlace(graph, channel)).rejects.toThrow('ChannelMessage.Read.All')
+    await expect(postTeamsMessage(graph, channel, 'hello')).rejects.toThrow('ChannelMessage.Send')
+    await expect(reactToTeamsMessage(graph, message, '👍')).rejects.toThrow('ChannelMessage.Send')
+    expect((await findTeamsPlaces(graph, '#General')).matches).toEqual([])
+  })
+
+  it('searches other members rather than matching the signed-in member in every chat', async () => {
+    const now = { at: 1_000 }
+    const page = () =>
+      Response.json({
+        value: [
+          {
+            id: '19:chat@thread.v2',
+            chatType: 'oneOnOne',
+            members: [
+              { userId: 'user-ada', displayName: 'Ada Lovelace' },
+              { userId: 'user-grace', displayName: 'Grace Hopper' }
+            ]
+          }
+        ]
+      })
+    const { fake } = await signIn(now, {
+      [`${GRAPH}/me/chats?$expand=members&$top=50`]: [page(), page()],
+      [`${GRAPH}/me/chats?$expand=members&$top=50&$orderby=lastMessagePreview/createdDateTime desc`]:
+        [page(), page()]
+    })
+    const graph = teamsGraph({ http: fake.http, now: () => now.at })
+    expect((await findTeamsPlaces(graph, '@Ada Lovelace')).matches).toEqual([])
+    expect((await findTeamsPlaces(graph, '@Grace Hopper')).matches).toEqual([
+      { ref: 'teams:chat/19:chat@thread.v2', label: 'Chat with Grace Hopper', kind: 'chat' }
+    ])
+  })
+
+  it('requests recent chats first so the capped search includes a new meeting', async () => {
+    const now = { at: 1_000 }
+    const { fake } = await signIn(now, {
+      [`${GRAPH}/me/chats?$expand=members&$top=50&$orderby=lastMessagePreview/createdDateTime desc`]:
+        [Response.json({ value: [{ id: '19:new@thread.v2', topic: 'New meeting' }] })]
+    })
+    const graph = teamsGraph({ http: fake.http, now: () => now.at })
+    expect((await findTeamsPlaces(graph, '@New meeting')).matches).toEqual([
+      { ref: 'teams:chat/19:new@thread.v2', label: 'New meeting', kind: 'chat' }
+    ])
+  })
+
   it('reads a thread with reply refs, and a reply ref answers on the thread root as escaped HTML', async () => {
     const now = { at: 1_000 }
     const { fake } = await signIn(now, {
