@@ -1,5 +1,4 @@
 import { announceAgentCliUpdatesFinished } from '../agent-cli-update/agent-cli-update-events'
-import type { Bot } from '../../shared/bot-types'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { chatMailPlace } from '../external-conversations/external-conversation-links'
 import * as botGroups from '../bots/bot-group-runtime'
@@ -88,10 +87,6 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
 
   protected override botGroupRoomMailArrived(groupId: string): void {
     botGroupRemote.remoteRoomMailArrived(botGroups.runtimeBotGroups(this), groupId)
-  }
-
-  protected override refreshBotGroupMembers(bot: Bot): Promise<void> {
-    return botGroups.runtimeBotGroups(this).refreshMemberAgentSoon(bot)
   }
 
   // Runs only when a bot is deleted, before its workspace goes.

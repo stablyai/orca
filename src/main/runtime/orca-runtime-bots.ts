@@ -8,6 +8,8 @@ import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
+import { runtimeBotGroups } from '../bots/bot-group-runtime'
+import type { OrcaRuntimeService } from './orca-runtime'
 import { BotController } from '../bots/bot-controller'
 import {
   BotLookAroundStore,
@@ -83,7 +85,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
         this.deleteAutomation(id)
       ),
     botAgentChanged: (bot) => {
-      void this.refreshBotGroupMembers(bot)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
+      void runtimeBotGroups(this as unknown as OrcaRuntimeService).refreshMemberAgentSoon(bot)
       void syncBotAutomationAgents(this.store?.listAutomations?.() ?? [], bot, (id, agentId) =>
         this.updateAutomation(id, { agentId })
       ).catch((error: unknown) =>
@@ -212,8 +215,6 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
 
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomation(id: string, updates: { agentId: Bot['agent'] }): Promise<unknown>
-
-  protected abstract refreshBotGroupMembers(bot: Bot): Promise<void>
 
   protected abstract leaveBotGroups(botId: string): Promise<void>
 
