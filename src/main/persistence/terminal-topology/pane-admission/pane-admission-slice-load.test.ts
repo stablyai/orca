@@ -14,7 +14,6 @@ import type {
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type * as Crypto from 'node:crypto'
 import type * as SliceLoad from './pane-admission-slice-load'
-import { clearCachedCommandSlices, loadPaneCommandSlice } from './pane-admission-slice-load'
 import { SLICE_FIELD_SCOPES } from './pane-admission-slice-records'
 import { reboundLeafIds } from '../pane-ownership/layout-command-binding-generations'
 import { applyPtyBinding } from '../../loading-store/terminal-bindings/pty-binding-session-update'
@@ -23,6 +22,7 @@ import {
   buildFreshSessionRefsForSession,
   cachedSessionRefsForSession
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { hasPendingSessionPatchDeltaFor } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import {
   admitPaneToSession,
   applyCommandToSession,
@@ -626,60 +626,35 @@ it('keeps records the slice never loaded when a sliced window-owned write rewrit
   )
 })
 
-describe('cached command slice and session-refs lineage invariants', () => {
-  it('reuses cached tied slice across unchanged reads and invalidates on record, ref, tombstone, and view changes', () => {
+describe('session-refs lineage and reboundLeafIds invariants', () => {
+  it('updates cached session refs on a single applyPtyBinding step and matches a fresh uncached build', () => {
     mode.main = true
     mode.slice = true
-    clearCachedCommandSlices()
-    const base = fleet()
-    const ids = { workspace: key(3), tabIds: ['t3'], leafIds: [leaf(3)] }
-    const ctx = nameBasedLoadContext()
+    const before = fleet()
+    expect(cachedSessionRefsForSession(before)).not.toBeNull()
 
-    const first = loadPaneCommandSlice(LOCAL_EXECUTION_HOST_ID, base, ids, ctx)
-    const second = loadPaneCommandSlice(LOCAL_EXECUTION_HOST_ID, base, ids, ctx)
-    expect(first).not.toBeNull()
-    expect(second?.loaded).toBe(first?.loaded)
-    expect(second?.slice).toBe(first?.slice)
+    const after = applyPtyBinding(
+      {
+        worktreeId: key(4),
+        tabId: 't4',
+        leafId: leaf(4),
+        ptyId: 'pty-single-bind-4',
+        incarnationId: 'inc-single-4'
+      },
+      before,
+      key(4),
+      `t4:${leaf(4)}`
+    ).session
+    expect(hasPendingSessionPatchDeltaFor(after)).toBe(true)
 
-    // Unrelated workspace edit keeps key(3)'s cached tied slice alive.
-    const otherWrite = applyCommandToSession(
-      LOCAL_EXECUTION_HOST_ID,
-      base,
-      { type: 'renameTab', workspace: key(4), tabId: 't4', kind: 'custom', title: 'other' },
-      {}
+    const cached = cachedSessionRefsForSession(after)
+    const fresh = buildFreshSessionRefsForSession(after)
+    expect(cached).not.toBeNull()
+    expect(fresh).not.toBeNull()
+    expect([...(cached!.refs.get(key(4)) ?? [])].sort()).toEqual(
+      [...(fresh!.get(key(4)) ?? [])].sort()
     )
-    expect(otherWrite.session).not.toBeNull()
-    const afterOther = loadPaneCommandSlice(LOCAL_EXECUTION_HOST_ID, otherWrite.session!, ids, ctx)
-    expect(afterOther?.loaded).toBe(first?.loaded)
-
-    // Own workspace edit invalidates key(3)'s cached slice.
-    const ownWrite = applyCommandToSession(
-      LOCAL_EXECUTION_HOST_ID,
-      otherWrite.session!,
-      { type: 'renameTab', workspace: key(3), tabId: 't3', kind: 'custom', title: 'changed' },
-      {}
-    )
-    expect(ownWrite.session).not.toBeNull()
-    const afterOwn = loadPaneCommandSlice(LOCAL_EXECUTION_HOST_ID, ownWrite.session!, ids, ctx)
-    expect(afterOwn?.loaded).not.toBe(first?.loaded)
-    expect(afterOwn?.loaded.layout.workspaces[key(3)]?.tabs[0]?.customTitle).toBe('changed')
-
-    // Held-view change invalidates cached slice.
-    const withEmptyGroup = loadPaneCommandSlice(LOCAL_EXECUTION_HOST_ID, ownWrite.session!, ids, {
-      ...ctx,
-      emptyGroupsOf: (ws) => (ws === key(3) ? [{ groupId: 'empty-g' }] : undefined)
-    })
-    expect(withEmptyGroup?.loaded).not.toBe(afterOwn?.loaded)
-
-    // Cross-workspace ref collision (command naming a tab id owned by another workspace) invalidates cached slice.
-    const collision = loadPaneCommandSlice(
-      LOCAL_EXECUTION_HOST_ID,
-      ownWrite.session!,
-      { workspace: key(3), tabIds: ['t7'], leafIds: [] },
-      ctx
-    )
-    expect(collision?.loaded).not.toBe(afterOwn?.loaded)
-    expect(Object.keys(collision?.loaded.layout.workspaces ?? {})).toContain(key(7))
+    expect(cached!.refs.get(key(4))?.has('pty:pty-single-bind-4')).toBe(true)
   })
 
   it('keeps cached session refs identical to a fresh build across chained commands, PTY binds, and workspace removal', () => {

@@ -13,6 +13,77 @@ function sameInputs(left: readonly unknown[], right: readonly unknown[]): boolea
   return left.length === right.length && left.every((input, index) => input === right[index])
 }
 
+type ExternalRowCursor = { globalToken: string; viewCursor: number; heldCursor: number }
+
+export type ExternalRowChangeDeps = {
+  store: () => {
+    onStateWritten?: (listener: (domains?: readonly string[]) => void) => () => void
+  } | null
+  viewReports: {
+    readonly changeCursor: number
+    changedWorkspacesSince: (cursor: number) => ReadonlySet<string> | null
+  }
+  heldRows: {
+    readonly changeCursor: number
+    changedWorktreesSince: (cursor: number) => ReadonlySet<string> | null
+  }
+  hasHostWindow: () => boolean
+  rendererGeneration: () => string | null
+}
+
+/** Tracks per-worktree external row input changes (view reports + held rows) and global window/meta invalidations. */
+export function createMainRowExternalChangeReader(
+  deps: ExternalRowChangeDeps
+): (since: unknown) => { cursor: unknown; dirty: ReadonlySet<string> | null } | undefined {
+  let worktreeMetaVersion = 0
+  let watchedStore: unknown = null
+  let stopWatching: (() => void) | null = null
+  return (since: unknown) => {
+    const store = deps.store()
+    if (store && !store.onStateWritten) {
+      return undefined
+    }
+    if (store !== watchedStore) {
+      stopWatching?.()
+      stopWatching =
+        store?.onStateWritten?.((domains) => {
+          if (
+            domains === undefined ||
+            domains.includes('worktreeMeta') ||
+            domains.includes('worktreeMetaByIdentity')
+          ) {
+            worktreeMetaVersion++
+          }
+        }) ?? null
+      watchedStore = store
+      worktreeMetaVersion++
+    }
+    const globalToken = `${deps.hasHostWindow() ? 1 : 0}:${deps.rendererGeneration() ?? ''}:${worktreeMetaVersion}`
+    const cursor: ExternalRowCursor = {
+      globalToken,
+      viewCursor: deps.viewReports.changeCursor,
+      heldCursor: deps.heldRows.changeCursor
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opaque cursor created by this reader.
+    const prev = since as ExternalRowCursor | undefined
+    if (!prev || prev.globalToken !== globalToken) {
+      return { cursor, dirty: null }
+    }
+    const viewDirty = deps.viewReports.changedWorkspacesSince(prev.viewCursor)
+    const heldDirty = deps.heldRows.changedWorktreesSince(prev.heldCursor)
+    if (!viewDirty || !heldDirty) {
+      return { cursor, dirty: null }
+    }
+    const dirty =
+      viewDirty.size === 0
+        ? heldDirty
+        : heldDirty.size === 0
+          ? viewDirty
+          : new Set([...viewDirty, ...heldDirty])
+    return { cursor, dirty }
+  }
+}
+
 export class MainOwnedSessionRows {
   /** Per workspace: what its held rows were last projected from, the rows stored then, and
    *  whether no client view was reported for them (the host's own view). */
@@ -33,7 +104,7 @@ export class MainOwnedSessionRows {
   private checkedRevision = -1
   private allSeeded = false
   private readonly browserWorktrees = new Set<string>()
-  private lastExternalToken: string | number | undefined = undefined
+  private externalCursor: unknown = undefined
 
   constructor(
     private readonly index: TerminalSurfaceIndex,
@@ -52,7 +123,7 @@ export class MainOwnedSessionRows {
       isMainLayoutCacheOracleEnabled()
         ? new Set(this.rowsFrom.keys())
         : null
-    const tokenBefore = this.host.externalRowInputToken?.()
+    const external = !targetOnly ? this.host.externalRowChanges?.(this.externalCursor) : undefined
     const sameWorktrees = surfaces.worktreeIds === this.checkedWorktrees
     // Forget removed workspaces whenever the owned set was rebuilt (size alone misses replacements).
     if (!sameWorktrees) {
@@ -74,13 +145,13 @@ export class MainOwnedSessionRows {
     if (!targetOnly) {
       this.checkedRevision = this.index.revisionNow()
     }
-    const externalUnchanged = tokenBefore !== undefined && tokenBefore === this.lastExternalToken
+    const externalDirty = external?.dirty ?? null
     const candidates: Iterable<string> =
       targetOnly ??
-      (changedOnly && sameWorktrees && this.allSeeded && externalUnchanged && incrementalWorktrees
-        ? this.browserWorktrees.size === 0
+      (changedOnly && sameWorktrees && this.allSeeded && incrementalWorktrees && externalDirty
+        ? externalDirty.size === 0 && this.browserWorktrees.size === 0
           ? incrementalWorktrees
-          : new Set([...incrementalWorktrees, ...this.browserWorktrees])
+          : new Set([...incrementalWorktrees, ...externalDirty, ...this.browserWorktrees])
         : surfaces.worktreeIds)
     for (const worktreeId of candidates) {
       if (!surfaces.worktreeIds.has(worktreeId)) {
@@ -139,9 +210,7 @@ export class MainOwnedSessionRows {
     }
     if (!targetOnly) {
       this.allSeeded = true
-      this.lastExternalToken = this.host.externalRowInputToken?.()
-    } else if (this.allSeeded && externalUnchanged) {
-      this.lastExternalToken = this.host.externalRowInputToken?.()
+      this.externalCursor = this.host.externalRowChanges?.(undefined)?.cursor
     }
     if (
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&

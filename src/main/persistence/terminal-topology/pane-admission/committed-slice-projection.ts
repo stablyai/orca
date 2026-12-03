@@ -5,7 +5,6 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { wasFoldedRowAdopted } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
 
 export type CommittedSliceRecord = {
   hostId: ExecutionHostId
@@ -13,10 +12,6 @@ export type CommittedSliceRecord = {
   sliceKeys: readonly string[]
   /** Post-command layout model produced by applyLayoutCommand. */
   model: WorkspaceLayoutModel
-  /** True when the command loaded with heldLayouts (applyCommandToSession). */
-  loadedWithViews: boolean
-  /** Held views active after the commit when loadedWithViews is true. */
-  heldViews?: PartitionHeldLayout
 }
 
 /** Keyed by the committed session object so superseded sessions collect automatically. */
@@ -28,8 +23,6 @@ export function recordCleanCommittedSlice(
   hostId: ExecutionHostId,
   sliceKeys: readonly string[],
   model: WorkspaceLayoutModel | null,
-  loadedWithViews: boolean,
-  heldViews?: PartitionHeldLayout,
   patchedSession?: WorkspaceSessionState | null
 ): void {
   if (
@@ -40,13 +33,7 @@ export function recordCleanCommittedSlice(
   ) {
     return
   }
-  committedBySession.set(session, {
-    hostId,
-    sliceKeys,
-    model,
-    loadedWithViews,
-    ...(heldViews !== undefined ? { heldViews } : {})
-  })
+  committedBySession.set(session, { hostId, sliceKeys, model })
 }
 
 export function committedSliceFor(

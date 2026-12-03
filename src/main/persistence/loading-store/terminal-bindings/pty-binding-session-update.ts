@@ -163,6 +163,8 @@ export function applyPtyBinding(
   session.terminalLayoutsByTabId = layoutsByTab
   advanceTopologyFence()
   const workspaces = new Set([bindingWorktreeId, ...(unbound?.workspaces ?? [])])
-  noteSlicedSessionPatch(previous, session, [...workspaces])
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    noteSlicedSessionPatch(previous, session, [...workspaces])
+  }
   return { session, workspaces }
 }

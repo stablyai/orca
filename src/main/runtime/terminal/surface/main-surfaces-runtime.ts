@@ -5,6 +5,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as TouchMobileSessionTabsForWorktreeMethods } from '../../session-tabs/restoration/mobile-session-membership'
 import { OrcaRuntimeWithSyncWindowGraph } from '../../session-graph/session-window-graph'
 import { mainTerminalSurfaces, startedMainTerminalSurfaces } from './main-terminal-surfaces'
+import { createMainRowExternalChangeReader } from './main-owned-session-rows'
 import { savedSessionTabsOf } from './terminal-surface-index'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
@@ -94,31 +95,17 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   }
 
   private readBrowserTabLiveRow: BrowserTabLiveRowReader = () => NO_LIVE_PAGE
-  private worktreeMetaVersion = 0
-  private watchedWorktreeMetaStore: unknown = null
-  private stopWatchingWorktreeMeta: (() => void) | null = null
+  private readExternalRowChanges: ReturnType<typeof createMainRowExternalChangeReader> | null = null
 
-  private externalRowInputToken(): string | undefined {
-    const store = this.store
-    if (store && !store.onStateWritten) {
-      return undefined
-    }
-    if (store !== this.watchedWorktreeMetaStore) {
-      this.stopWatchingWorktreeMeta?.()
-      this.stopWatchingWorktreeMeta =
-        store?.onStateWritten?.((domains) => {
-          if (
-            domains === undefined ||
-            domains.includes('worktreeMeta') ||
-            domains.includes('worktreeMetaByIdentity')
-          ) {
-            this.worktreeMetaVersion++
-          }
-        }) ?? null
-      this.watchedWorktreeMetaStore = store
-      this.worktreeMetaVersion++
-    }
-    return `${this.viewReports.version}:${this.hasHostWindow() ? 1 : 0}:${this.rendererGeneration ?? ''}:${this.mobileSessionTabsByWorktree.writeVersion}:${this.worktreeMetaVersion}`
+  private externalRowChanges(since: unknown) {
+    this.readExternalRowChanges ??= createMainRowExternalChangeReader({
+      store: () => this.store,
+      viewReports: this.viewReports,
+      heldRows: this.mobileSessionTabsByWorktree,
+      hasHostWindow: () => this.hasHostWindow(),
+      rendererGeneration: () => this.rendererGeneration
+    })
+    return this.readExternalRowChanges(since)
   }
 
   /** The browser host's reader of a tab's live row fields (its pages' guests). */
@@ -240,7 +227,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row),
       runtimePageIds: (worktreeId) => this.runtimeBrowserPageIds(worktreeId),
       livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId),
-      externalRowInputToken: () => this.externalRowInputToken()
+      externalRowChanges: (since) => this.externalRowChanges(since)
     })
     return mainTerminalSurfaces(this, host)
   }

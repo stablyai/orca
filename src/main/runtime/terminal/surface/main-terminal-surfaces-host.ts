@@ -52,6 +52,8 @@ export type MainTerminalSurfacesHost = {
     held: RuntimeMobileSessionTabsSnapshot,
     row: RuntimeMobileSessionBrowserTab
   ) => boolean
-  /** Opaque token that changes whenever viewOf, worktreeInstanceId, publicationEpoch, or heldRows change externally. */
-  externalRowInputToken?: () => string | number | undefined
+  /** External non-layout row changes since `since`; `dirty === null` means refresh all workspaces. */
+  externalRowChanges?: (
+    since: unknown
+  ) => { cursor: unknown; dirty: ReadonlySet<string> | null } | undefined
 }

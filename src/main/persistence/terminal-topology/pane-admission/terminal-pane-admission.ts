@@ -91,8 +91,7 @@ function applyPaneMutation(
       change.session,
       hostId,
       Object.keys(loaded.layout.workspaces),
-      committedModel,
-      false
+      committedModel
     )
   }
   return change
@@ -207,7 +206,7 @@ export function applyCommandToSession(
       command,
       followRemoteSessionAfterPaneClose(command, session, pruned.session)
     )
-    if (sliced && !pruned.pruned && next !== patched) {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && sliced && !pruned.pruned && next !== patched) {
       noteSlicedSessionPatch(patched, next, [])
     }
     if (sliced && !pruned.pruned && next === pruned.session) {
@@ -226,8 +225,6 @@ export function applyCommandToSession(
       hostId,
       Object.keys(loaded.layout.workspaces),
       committedModel,
-      views !== undefined,
-      views !== undefined ? (withViews.views ?? views) : undefined,
       patchedSession
     )
   }

@@ -90,12 +90,9 @@ export function composeMainTerminalSurfaces(
 ): RuntimeSyncWindowGraph {
   const mountedLeaves = graph.mountedLeaves
   let mounted: Map<string, MountedLeaf> | null = null
-  let mountedTabIds: Set<string> | null = null
   if (mountedLeaves && mountedLeaves.length > 0) {
     mounted = new Map()
-    mountedTabIds = new Set()
     for (const leaf of mountedLeaves) {
-      mountedTabIds.add(leaf.tabId)
       mounted.set(`${leaf.tabId}::${leaf.leafId}`, leaf)
     }
   }
@@ -121,10 +118,7 @@ export function composeMainTerminalSurfaces(
         }
       }
     }
-    const shown =
-      mountedTabIds !== null && mountedTabIds.has(bound.tabId)
-        ? mounted!.get(`${bound.tabId}::${bound.leafId}`)
-        : undefined
+    const shown = mounted !== null ? mounted.get(`${bound.tabId}::${bound.leafId}`) : undefined
     // Main's republish sends the same panes and mount facts again: the same composed leaf keeps its identity.
     const kept = composedLeaves.get(bound)
     if (kept && kept.holds === holds && kept.shown === shown) {

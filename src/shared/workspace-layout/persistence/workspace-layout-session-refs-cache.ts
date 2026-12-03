@@ -2,6 +2,7 @@
 
 import { ReverseIndexedMap } from '../../collections/reverse-indexed-map'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { workspaceKeys } from './workspace-layout-load'
 import { workspaceMembership } from './workspace-layout-load-slice'
 
@@ -40,7 +41,10 @@ export function noteSlicedSessionPatch(
   if (next === previous) {
     return
   }
-  const prevInfo = sessionPatchRevisions.get(previous)
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN && keys.length === 0) {
+    return
+  }
+  const prevInfo = ORCA_LAYOUT_OWNER_IS_MAIN ? sessionPatchRevisions.get(previous) : undefined
   if (prevInfo && prevInfo.revision === prevInfo.log.nextRevision) {
     const revision = ++prevInfo.log.nextRevision
     prevInfo.log.entries.push({ revision, keys })
@@ -179,7 +183,16 @@ export function cachedSessionRefs(
   }
   if (lastSession && lastSessionRefs) {
     const deltaKeys = patchDeltaKeysBetween(lastSession, session)
-    if (deltaKeys !== null) {
+    const canApplyDelta =
+      deltaKeys !== null &&
+      (ORCA_LAYOUT_OWNER_IS_MAIN ||
+        (latestDeltaSession === session &&
+          [...deltaKeys].every(
+            (key) =>
+              lastSessionRefs!.has(key) &&
+              workspaceMembership(session, key) === (lastMembership.get(key) ?? 0)
+          )))
+    if (canApplyDelta) {
       if (latestDeltaSession === session) {
         latestDeltaSession = null
       }

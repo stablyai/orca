@@ -44,9 +44,13 @@ import {
 import { runWithSlicedOracle } from '../../../persistence/terminal-topology/pane-admission/sliced-command-load-oracle'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
-import { MainOwnedSessionRows } from './main-owned-session-rows'
+import { MobileSessionSnapshotsByWorktree } from '../../session-tabs/publication/mobile-session-snapshots-by-worktree'
+import { createMainRowExternalChangeReader, MainOwnedSessionRows } from './main-owned-session-rows'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
-import type { WorkspaceViewReport } from '../../view-facts/workspace-view-reports'
+import {
+  WorkspaceViewReports,
+  type WorkspaceViewReport
+} from '../../view-facts/workspace-view-reports'
 import { mainLeavesBindingPty } from './pty-pane-query'
 import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
 import { mainTerminalSurfaces } from './main-terminal-surfaces'
@@ -649,12 +653,13 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
     unsubscribe()
   })
 
-  it('scopes routing invalidation and owned-row refreshes to changed workspaces while catching route moves and external token changes', async () => {
+  it('scopes routing invalidation and owned-row refreshes to changed workspaces using the real external change reader', async () => {
     let session = seedLargeSession(WORKSPACE_COUNT)
     const writeListeners = new Set<
       (hostId: ExecutionHostId, workspaces?: ReadonlySet<string>) => void
     >()
     const opListeners = new Set<(hostIds: readonly ExecutionHostId[] | null) => void>()
+    const stateListeners = new Set<(domains?: readonly string[]) => void>()
     const store = {
       getWorkspaceSession: (_hostId?: ExecutionHostId | null) => session,
       getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
@@ -671,7 +676,10 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
         opListeners.add(listener)
         return () => opListeners.delete(listener)
       },
-      onStateWritten: () => () => {}
+      onStateWritten: (listener: (domains?: readonly string[]) => void) => {
+        stateListeners.add(listener)
+        return () => stateListeners.delete(listener)
+      }
     }
 
     let homeCalls = 0
@@ -690,10 +698,18 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
     const sub = stream.subscribe(() => {})
 
     const ptys = new Map<string, { worktreeId: string; incarnationId: string | null }>()
-    const heldRows = new Map<string, RuntimeMobileSessionTabsSnapshot>()
-    const views = new Map<string, WorkspaceViewReport>()
+    const heldRows = new MobileSessionSnapshotsByWorktree()
+    const viewReports = new WorkspaceViewReports()
     const instanceIds = new Map<string, string>()
-    let externalVersion = 0
+    let hasWindow = true
+    const rendererGen: string | null = 'gen-1'
+    const externalRowChanges = createMainRowExternalChangeReader({
+      store: () => store,
+      viewReports,
+      heldRows,
+      hasHostWindow: () => hasWindow,
+      rendererGeneration: () => rendererGen
+    })
     let viewOfCalls = 0
     const fakeRuntime = {}
     const publisher = mainTerminalSurfaces(fakeRuntime, () => ({
@@ -709,20 +725,19 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       },
       heldRows: () => heldRows,
       replaceHeldRows: (worktreeId, next) => {
-        externalVersion++
         heldRows.set(worktreeId, next)
       },
       fenceRows: (rows) => rows,
       viewOf: (worktreeId) => {
         viewOfCalls++
-        return views.get(worktreeId) ?? null
+        return viewReports.viewOf(worktreeId, hasWindow)
       },
       publicationEpoch: (prev) => prev ?? 'epoch-1',
       worktreeInstanceId: (worktreeId) => instanceIds.get(worktreeId),
       keepsRuntimePage: () => false,
       runtimePageIds: () => new Set(),
       livePage: () => ({ certificateFailure: null }),
-      externalRowInputToken: () => externalVersion
+      externalRowChanges
     }))
 
     const baseGraph = {
@@ -739,6 +754,7 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       ]
     }
     publisher.withMainSurfaces(1, baseGraph)
+    viewReports.recordWindow(rendererGen, {})
     publisher.refreshOwnedRows()
 
     // Commit split + PTY bind + register PTY on workspace 12.
@@ -790,19 +806,39 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       leafId: splitLeaf
     })
 
-    // Scoped refreshOwnedRows(undefined, true) with unchanged external token inspects only workspace 12.
+    // Scoped refreshOwnedRows(undefined, true) with unchanged external inputs inspects only workspace 12.
     viewOfCalls = 0
     publisher.refreshOwnedRows(undefined, true)
     expect(viewOfCalls).toBeLessThan(10)
 
-    // External view change bumps the token so the next changed-only refresh picks up workspace 30.
-    views.set(key(30), {
-      view: { activeGroupId: 'grp-30-1', activeTabByGroup: { 'grp-30-1': 'tab-30-b' } },
-      fromWindow: true
+    // Real WorkspaceViewReports update for workspace 30 refreshes only workspace 30 without scanning all 220.
+    viewReports.recordWindow(rendererGen, {
+      [key(30)]: { activeGroupId: 'grp-30-1', activeTabByGroup: { 'grp-30-1': 'tab-30-b' } }
     })
-    externalVersion++
+    viewOfCalls = 0
     publisher.refreshOwnedRows(undefined, true)
+    expect(viewOfCalls).toBeLessThan(10)
     expect(heldRows.get(key(30))?.activeTabId).toBe(`tab-30-b::${leaf(30 * 4 + 3)}`)
+
+    // Real held-row write (e.g. PTY/title touch) on workspace 40 refreshes only workspace 40, not all 220.
+    const held40 = heldRows.get(key(40))!
+    heldRows.set(key(40), { ...held40, snapshotVersion: held40.snapshotVersion + 1 })
+    viewOfCalls = 0
+    publisher.refreshOwnedRows(undefined, true)
+    expect(viewOfCalls).toBeLessThan(10)
+
+    // Real worktreeMeta store write triggers a global refresh so workspace 50 gets its new instanceId.
+    instanceIds.set(key(50), 'inst-50-v2')
+    for (const l of stateListeners) {
+      l(['worktreeMeta'])
+    }
+    publisher.refreshOwnedRows(undefined, true)
+    expect(heldRows.get(key(50))?.worktreeInstanceId).toBe('inst-50-v2')
+
+    // Host window detachment drops window view precedence on workspace 30.
+    hasWindow = false
+    publisher.refreshOwnedRows(undefined, true)
+    expect(heldRows.get(key(30))?.activeTabId).not.toBe(`tab-30-b::${leaf(30 * 4 + 3)}`)
 
     // Scoped terminalRegistered when a workspace DOES re-home off local must drop ownership immediately.
     rehomedOffLocal.add(key(12))

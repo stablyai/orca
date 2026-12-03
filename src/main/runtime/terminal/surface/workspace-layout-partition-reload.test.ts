@@ -419,12 +419,20 @@ describe('direct commit projection and deferred partition merge', () => {
     expect(materialized.facts).toMatchObject({ tabLabels, terminalRows, scrollback, browserTabs })
   })
 
-  it('omits empty editorViews after closing the last held diff/editor tab', () => {
+  it('omits empty editorViews after closing the last held diff tab and when held views filter to empty', () => {
     let session = fleet()
     let held: PartitionHeldLayout = {}
     const loadContext = () => ({ ...nameBasedLoadContext(), ...heldLayoutLoadContext(held) })
     let current = loadWholePartition(LOCAL_EXECUTION_HOST_ID, session, loadContext())
 
+    const diffView = {
+      view: { mode: 'diff' as const, diffSource: 'unstaged' as const },
+      file: {
+        filePath: '/fleet/w2/app.ts',
+        relativePath: 'app.ts',
+        language: 'typescript'
+      }
+    }
     const opened = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
       session,
@@ -434,20 +442,14 @@ describe('direct commit projection and deferred partition merge', () => {
         tabId: 'diff-tab-1',
         fileId: '/fleet/w2/app.ts',
         contentType: 'diff',
-        view: {
-          view: { mode: 'diff', diffSource: 'unstaged' },
-          file: {
-            filePath: '/fleet/w2/app.ts',
-            relativePath: 'app.ts',
-            language: 'typescript'
-          }
-        }
+        view: diffView
       },
       held
     )
     expect(opened.session).not.toBeNull()
     session = opened.session!
     held = opened.views ?? held
+    const openSpy = vi.spyOn(WorkspaceLayoutLoad, 'loadWorkspaceLayoutParts')
     current = reloadWorkspaces(
       LOCAL_EXECUTION_HOST_ID,
       current,
@@ -455,8 +457,11 @@ describe('direct commit projection and deferred partition merge', () => {
       new Set(opened.workspaces ?? []),
       loadContext()
     )!.load
+    expect(openSpy).not.toHaveBeenCalled()
+    openSpy.mockRestore()
     expect(current.loaded.layout.workspaces[key(2)]!.editorViews).toBeDefined()
 
+    // Case 1: closing the last diff tab leaves rawWs.editorViews empty and clears held[key(2)].
     const closed = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
       session,
@@ -466,6 +471,7 @@ describe('direct commit projection and deferred partition merge', () => {
     expect(closed.session).not.toBeNull()
     session = closed.session!
     held = closed.views ?? held
+    const closeSpy = vi.spyOn(WorkspaceLayoutLoad, 'loadWorkspaceLayoutParts')
     const reloaded = reloadWorkspaces(
       LOCAL_EXECUTION_HOST_ID,
       current,
@@ -473,9 +479,43 @@ describe('direct commit projection and deferred partition merge', () => {
       new Set(closed.workspaces ?? []),
       loadContext()
     )!
+    expect(closeSpy).not.toHaveBeenCalled()
+    closeSpy.mockRestore()
     const expected = loadWholePartition(LOCAL_EXECUTION_HOST_ID, session, loadContext()).loaded
     expect(reloaded.load.loaded.layout.workspaces[key(2)]!.editorViews).toBeUndefined()
     expect(reloaded.load.loaded.layout.workspaces).toEqual(expected.layout.workspaces)
     expect(reloaded.load.loaded.desktopView).toEqual(expected.desktopView)
+
+    // Case 2: a held-views entry whose keys do not match any remaining tab filters to empty via loadEditorViews.
+    const staleHeld: PartitionHeldLayout = { [key(2)]: { views: { 'removed-tab-id': diffView } } }
+    const staleContext = () => ({
+      ...nameBasedLoadContext(),
+      ...heldLayoutLoadContext(staleHeld)
+    })
+    const renamed = applyCommandToSession(
+      LOCAL_EXECUTION_HOST_ID,
+      session,
+      { type: 'renameTab', workspace: key(2), tabId: 't2', kind: 'custom', title: 'Renamed' },
+      staleHeld
+    )
+    expect(renamed.session).not.toBeNull()
+    const staleSpy = vi.spyOn(WorkspaceLayoutLoad, 'loadWorkspaceLayoutParts')
+    const staleReloaded = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      reloaded.load,
+      renamed.session!,
+      new Set(renamed.workspaces ?? []),
+      // Supply the same held views object the command recorded (still holding only the stale tab id).
+      { ...nameBasedLoadContext(), editorViewsOf: (ws) => staleHeld[ws]?.views }
+    )!
+    expect(staleSpy).not.toHaveBeenCalled()
+    staleSpy.mockRestore()
+    const staleExpected = loadWholePartition(
+      LOCAL_EXECUTION_HOST_ID,
+      renamed.session!,
+      staleContext()
+    ).loaded
+    expect(staleReloaded.load.loaded.layout.workspaces[key(2)]!.editorViews).toBeUndefined()
+    expect(staleReloaded.load.loaded.layout.workspaces).toEqual(staleExpected.layout.workspaces)
   })
 })

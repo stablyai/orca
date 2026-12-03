@@ -11,14 +11,11 @@ import type {
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
+import { pruneClosedTerminalTabTombstones } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
 import { patchSlicedSession } from './pane-admission-change'
-import {
-  loadPaneCommandSlice,
-  savedSliceBefore,
-  type PaneCommandIds
-} from './pane-admission-slice-load'
-import { pruneClosedTerminalTabTombstones } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import { loadPaneCommandSlice, type PaneCommandIds } from './pane-admission-slice-load'
 import {
   isReplayingFullSlicedOracle,
   noteSliceUsedForOracle,
@@ -150,7 +147,7 @@ export function slicedRecords(
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return null
   }
-  const patched = patchSlicedSession(session, savedSliceBefore(loaded), after)
+  const patched = patchSlicedSession(session, saveWorkspaceLayout(loaded), after)
   return patched === session ? null : patched
 }
 

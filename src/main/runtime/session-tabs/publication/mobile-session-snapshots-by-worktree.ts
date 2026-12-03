@@ -1,3 +1,4 @@
+import { KeyedChangeJournal } from '../../../../shared/collections/keyed-change-journal'
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -74,11 +75,14 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   private readonly keysByIdentity = new Map<string, Set<string>>()
   private deliveryMarkSequence = 0
   private payingWorktreeId: string | null = null
-  private writeSeq = 0
+  private readonly changes = new KeyedChangeJournal()
 
-  /** Monotonic counter bumped on every set, delete, or non-empty clear. */
-  get writeVersion(): number {
-    return this.writeSeq
+  get changeCursor(): number {
+    return this.changes.cursor()
+  }
+
+  changedWorktreesSince(cursor: number): ReadonlySet<string> | null {
+    return this.changes.since(cursor)
   }
 
   worktreeIdsForPty(ptyId: string): ReadonlySet<string> {
@@ -188,7 +192,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
       }
       ids.add(key)
     }
-    this.writeSeq++
+    this.changes.publish(new Set([key]))
     return super.set(key, value)
   }
 
@@ -199,7 +203,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     this.agentSessionRevisions.delete(key)
     const deleted = super.delete(key)
     if (deleted) {
-      this.writeSeq++
+      this.changes.publish(new Set([key]))
       const identity = worktreeIdentityKey(key)
       const ids = this.keysByIdentity.get(identity)
       if (ids) {
@@ -214,7 +218,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
 
   override clear(): void {
     if (this.size > 0) {
-      this.writeSeq++
+      this.changes.publish(null)
     }
     this.owedVersions.clear()
     this.deliveryMarks.clear()

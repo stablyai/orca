@@ -87,7 +87,7 @@ export function buildFreshSessionRefsForSession(
   if (hasLegacyTombstones(session)) {
     return null
   }
-  return buildFreshSessionRefs(session, workspaceKeys(session), memoizedWorkspaceRefs)
+  return buildFreshSessionRefs(session, workspaceKeys(session), workspaceRefs)
 }
 
 const hasLegacyTombstones = (session: WorkspaceSessionState): boolean =>

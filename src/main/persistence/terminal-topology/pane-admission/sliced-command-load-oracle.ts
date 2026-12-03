@@ -9,7 +9,6 @@ import {
 import { workspaceKeys } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { isLayoutSessionField } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { TouchedSessionRecords } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
-import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { SessionRefsIndex } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import type { LayoutEffects } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -218,30 +217,6 @@ export function verifyCachedSessionRefsIndex(
   }
   if (diffs.length > 0) {
     failMainLayoutCacheOracle('session-refs-cache', `size=${actual.size}`, diffs)
-  }
-}
-
-export function verifyCachedCommandSlice(
-  context: string,
-  actual: { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState },
-  fresh: () => { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null
-): void {
-  if (!isMainLayoutCacheOracleEnabled()) {
-    return
-  }
-  const expected = fresh()
-  if (!expected) {
-    failMainLayoutCacheOracle('command-slice-cache', context, [
-      'cached command slice hit when fresh load returned null'
-    ])
-    return
-  }
-  const diffs: string[] = [
-    ...diffJsonValues('loaded', actual.loaded, expected.loaded),
-    ...diffJsonValues('slice', actual.slice, expected.slice)
-  ]
-  if (diffs.length > 0) {
-    failMainLayoutCacheOracle('command-slice-cache', context, diffs)
   }
 }
 

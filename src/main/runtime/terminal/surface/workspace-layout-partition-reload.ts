@@ -46,6 +46,7 @@ export function loadWholePartition(
   context: WorkspaceLayoutLoadContext
 ): PartitionLoad {
   const { loaded, subsumedByKey } = loadWorkspaceLayoutParts(hostId, session, context)
+  // Window-owned builds, legacy surface tombstones and rows saved before pane layouts keep whole loads.
   if (
     !ORCA_LAYOUT_OWNER_IS_MAIN ||
     hasEntries(session.terminalSurfaceTombstonesByPaneKey) ||
@@ -106,9 +107,13 @@ export function reloadWorkspaces(
   if (!tied) {
     return null
   }
+  // A new workspace, or one whose map membership changed, can take another place in partition order.
   const moved = [...tied.keys()].some(
     (key) => !refs.rank.has(key) || workspaceMembership(session, key) !== refs.membership.get(key)
   )
+  // With no workspace tied, the empty slice still refreshes partition-wide view selections.
+  // Tied workspaces load in partition order, which a write may have changed (a frozen workspace is re-added last).
+  // Kept apart until the reload succeeds: a bail-out leaves the previous load's refs as they were.
   const rank =
     tied.size > 1 || moved ? new Map(workspaceKeys(session).map((key, at) => [key, at])) : refs.rank
   const keys = [...tied.keys()].sort((left, right) => rank.get(left)! - rank.get(right)!)
@@ -122,6 +127,8 @@ export function reloadWorkspaces(
   const part = loadWorkspaceLayoutParts(
     hostId,
     sliceWorkspaceSession(session, keys, worktreeIds, { forRead: true }),
+    // A lone chooser's workspace has no saved record, so it never ties into a slice (a write naming it
+    // finds no stored refs and loads whole): the slice places none.
     { ...context, emptyGroupKeys: () => [] },
     subsumedElsewhere
   )
@@ -134,6 +141,7 @@ export function reloadWorkspaces(
       return null
     }
     const all = new Set([...tied.get(key)!.refs, ...loadedShareRefs(workspace)])
+    // A minted pane id or a newly resolved worktree id can tie a workspace the slice left out.
     for (const ref of all) {
       for (const sharer of refs.byKey.keysFor(ref)) {
         if (!tied.has(sharer)) {
@@ -160,6 +168,7 @@ export function reloadWorkspaces(
   return { load: makeDeferredPartitionLoad(refs, pending), workspaces: workspacesByKey, keys }
 }
 
+/** The written workspaces closed under shared refs, old and new, with their stored refs; null past the cap or for a workspace whose legacy rows only a whole load resolves. */
 function tiedWorkspaces(
   refs: PartitionRefs,
   session: WorkspaceSessionState,
