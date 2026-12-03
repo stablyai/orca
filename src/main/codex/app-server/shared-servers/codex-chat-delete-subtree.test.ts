@@ -140,6 +140,50 @@ function scriptedCodexServer(initialThreads: Record<string, FakeThread>) {
 }
 
 describe('Codex chat delete subtree stop and unsubscribe', () => {
+  it('interrupts a child that loads after listing while the root settles during turn seeding', async () => {
+    const fake = scriptedCodexServer({})
+    const pool = new CodexSharedServerPool(
+      fake.connect,
+      async () => true,
+      () => undefined
+    )
+    const a = await pool.open(launch(), chat().handlers, {
+      sessionId: 'a',
+      skillRoots: [],
+      codexVersion: 'codex-cli 0.167.0'
+    })
+    const b = await pool.open(launch(), chat().handlers, {
+      sessionId: 'b',
+      skillRoots: [],
+      codexVersion: 'codex-cli 0.167.0'
+    })
+    const root = await startThread(a)
+    const sibling = await startThread(b)
+    fake.threads.get(root)!.runningTurnId = 'root-turn'
+    fake.threads.get(sibling)!.runningTurnId = 'sibling-turn'
+    const request = fake.connection.request.bind(fake.connection)
+    fake.connection.request = (method, params, options) => {
+      if (
+        method === 'thread/turns/list' &&
+        params?.threadId === root &&
+        !fake.loaded.has('late-child')
+      ) {
+        fake.threads.get(root)!.runningTurnId = null
+        fake.threads.set('late-child', { parentThreadId: root, runningTurnId: 'child-turn' })
+        fake.loaded.add('late-child')
+      }
+      return request(method, params, options)
+    }
+
+    expect(await a.close()).toBe(true)
+    expect(fake.threads.get('late-child')?.runningTurnId).toBeNull()
+    expect(fake.loaded.has('late-child')).toBe(false)
+    expect(fake.threads.get(sibling)?.runningTurnId).toBe('sibling-turn')
+    expect(fake.requests.filter(({ method }) => method === 'turn/interrupt')).toEqual([
+      { method: 'turn/interrupt', params: { threadId: 'late-child', turnId: 'child-turn' } }
+    ])
+  })
+
   it('interrupts root, nested native subagents, and post-interrupt mailbox turns without archiving', async () => {
     const fake = scriptedCodexServer({
       'sub-1': {

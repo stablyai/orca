@@ -134,7 +134,7 @@ export async function stopCodexLeaseWriter(
       const turnId = turns.runningOn(threadId)
       return turnId && !interrupted.has(turnId) ? [{ threadId, turnId }] : []
     })
-    if (running.length === 0) {
+    if (running.length === 0 && pass > 0) {
       break
     }
     const completions: Promise<boolean>[] = []
@@ -161,8 +161,8 @@ export async function stopCodexLeaseWriter(
       }
     )
     await Promise.all(completions)
-    // Re-check after every interrupt pass (including the final pass) so any follow-up turn or
-    // late-spawning child is either interrupted on pass 1 or fails quiescence proof on pass 2.
+    // A child can appear between the first listing and turn seeding, even on an empty first pass.
+    // Re-check after interrupts too, so a new turn on the final pass leaves Stop unproven.
     const rechecked = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
     const reseeded =
       rechecked.ok &&
