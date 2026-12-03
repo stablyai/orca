@@ -43,4 +43,17 @@ describe('shared Codex server key', () => {
     const b = await codexSharedServerSpec(launch('/repo/wt-a', []), [], null)
     expect(a.key).not.toBe(b.key)
   })
+
+  it('requests immediate unload when supported and keys explicit delays separately', async () => {
+    const stock = launch('/repo/wt-a', [])
+    const immediate = await codexSharedServerSpec(stock, [], VERSION)
+    const older = await codexSharedServerSpec(stock, [], '0.153.0')
+    const explicit = launch('/repo/wt-a', ['--config=thread_unload_delay_secs=30'])
+    const delayed = await codexSharedServerSpec(explicit, [], VERSION)
+
+    expect(immediate.launch.args).toEqual(['app-server', '-c', 'thread_unload_delay_secs=0'])
+    expect(older.launch.args).toEqual(stock.args)
+    expect(delayed.launch.args).toEqual(explicit.args)
+    expect(immediate.key).not.toBe(delayed.key)
+  })
 })
