@@ -7,6 +7,8 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { normalizeGlobalWindowsRuntimeDefault } from '../../../../../../shared/execution-host/project-runtime-preference'
+import { sameWslDistroName } from '../../../../../../shared/file-access/windows-path-access'
 import type { SshConnectionState } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { isEphemeralVmRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
@@ -20,6 +22,7 @@ import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 
 export function useAddRepoHostSelection({
   isOpen,
@@ -85,6 +88,20 @@ export function useAddRepoHostSelection({
   const focusedHost = isOpen
     ? hostsById.get(getSettingsFocusedExecutionHostId(settings))
     : undefined
+  const windowsRuntimeDefault =
+    focusedHost?.id === LOCAL_EXECUTION_HOST_ID && isWindowsDesktopClient()
+      ? normalizeGlobalWindowsRuntimeDefault(settings?.localWindowsRuntimeDefault)
+      : undefined
+  const defaultWslDistro =
+    windowsRuntimeDefault?.kind === 'wsl' ? windowsRuntimeDefault.distro : null
+  const defaultWslHost = defaultWslDistro
+    ? selectableHostOptions.find(
+        (host) =>
+          host.wslDistro !== undefined &&
+          sameWslDistroName(host.wslDistro, defaultWslDistro) &&
+          canSelectAddRepoHost(host)
+      )
+    : undefined
   // A dropped folder's WSL host may still be starting; do not require canSelectAddRepoHost yet.
   const openTargetHostId =
     preferredHost && selectableHostOptions.includes(preferredHost)
@@ -95,11 +112,13 @@ export function useAddRepoHostSelection({
             canConnectAddRepoHost(defaultHost) ||
             defaultHost.kind === 'ssh')
         ? defaultHost.id
-        : focusedHost &&
-            selectableHostOptions.includes(focusedHost) &&
-            canSelectAddRepoHost(focusedHost)
-          ? focusedHost.id
-          : (pairedWebRuntimeHost?.id ?? (isWebClient ? null : LOCAL_EXECUTION_HOST_ID))
+        : defaultWslHost
+          ? defaultWslHost.id
+          : focusedHost &&
+              selectableHostOptions.includes(focusedHost) &&
+              canSelectAddRepoHost(focusedHost)
+            ? focusedHost.id
+            : (pairedWebRuntimeHost?.id ?? (isWebClient ? null : LOCAL_EXECUTION_HOST_ID))
   const activeOpenToken = isOpen ? (openKey ?? 'open') : null
   const [lastOpenToken, setLastOpenToken] = useState<number | string | null>(activeOpenToken)
   const [selectedAddProjectHostId, setSelectedAddProjectHostId] = useState<ExecutionHostId>(
