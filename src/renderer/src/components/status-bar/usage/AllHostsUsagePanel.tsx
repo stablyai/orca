@@ -26,6 +26,8 @@ import {
 } from '../composition/status-bar-roster-providers'
 import { ProviderDetailsMenu } from './ProviderDetailsMenu'
 import { UsagePopoverHeader, type UsageHostView } from './UsagePopoverHeader'
+import { UsagePopoverFooter } from './UsagePopoverFooter'
+import { isRuntimeHostContactRevoked } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { UsageRow } from './UsageRosterPanel'
 import { formatResetCreditExpiry } from './provider-usage-panel'
 import { hostUsageRows, type HostUsageRow } from './host-usage-rows'
@@ -195,16 +197,23 @@ export function AllHostsUsagePanel({
   display,
   statusBarUsageMode,
   onStatusBarUsageModeChange,
-  renderRow
+  renderRow,
+  actionsAvailable,
+  onUsageDetails,
+  onManageAccounts
 }: {
   onHostViewChange: (view: UsageHostView) => void
   display: UsagePercentageDisplay
   statusBarUsageMode: StatusBarUsageMode
   onStatusBarUsageModeChange: (mode: StatusBarUsageMode) => void
   renderRow: RenderHostUsageRow
+  actionsAvailable: boolean
+  onUsageDetails: () => void
+  onManageAccounts: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const environments = useAppStore((s) => s.runtimeEnvironments)
+  const hostStatuses = useAppStore((s) => s.runtimeStatusByEnvironmentId)
   const refreshLocal = useAppStore((s) => s.refreshRateLimits)
   const [localAccounts, setLocalAccounts] = useState<ProviderAccountsSnapshot | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -243,19 +252,26 @@ export function AllHostsUsagePanel({
           renderRow={renderRow}
           refreshers={refreshers}
         />
-        {environments.map((environment) => (
-          <HostUsageSection
-            key={environment.id}
-            environmentId={environment.id}
-            label={environment.name}
-            localAccounts={localAccounts}
-            display={display}
-            mode={statusBarUsageMode}
-            renderRow={renderRow}
-            refreshers={refreshers}
-          />
-        ))}
+        {environments
+          .filter((environment) => !isRuntimeHostContactRevoked(hostStatuses?.get(environment.id)))
+          .map((environment) => (
+            <HostUsageSection
+              key={environment.id}
+              environmentId={environment.id}
+              label={environment.name}
+              localAccounts={localAccounts}
+              display={display}
+              mode={statusBarUsageMode}
+              renderRow={renderRow}
+              refreshers={refreshers}
+            />
+          ))}
       </div>
+      <UsagePopoverFooter
+        actionsAvailable={actionsAvailable}
+        onUsageDetails={onUsageDetails}
+        onManageAccounts={onManageAccounts}
+      />
     </div>
   )
 }

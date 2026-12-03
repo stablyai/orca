@@ -12,6 +12,8 @@ import { UsageRosterPanel } from './usage/UsageRosterPanel'
 import { AllHostsUsagePanel, type RenderHostUsageRow } from './usage/AllHostsUsagePanel'
 import type { UsageHostView } from './usage/UsagePopoverHeader'
 import { useAppStore } from '../../store'
+import { isWebClientLocation } from '../../app-shell/platform/web-client-location'
+import { isRuntimeHostContactRevoked } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
@@ -47,7 +49,15 @@ export function StatusBarUsageArea({
 }): React.JSX.Element {
   const t = useTranslate()
   const [hostView, setHostView] = useState<UsageHostView>('focused')
-  const runtimeEnvironmentCount = useAppStore((state) => state.runtimeEnvironments.length)
+  const webClient = isWebClientLocation()
+  const hasPairedHosts = useAppStore(
+    (state) =>
+      !webClient &&
+      state.runtimeEnvironments.some(
+        (environment) =>
+          !isRuntimeHostContactRevoked(state.runtimeStatusByEnvironmentId?.get(environment.id))
+      )
+  )
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
   const {
     anyFetching,
@@ -127,7 +137,6 @@ export function StatusBarUsageArea({
     )
   }
   // Why: only paired hosts give the popover more than one machine to show.
-  const hasPairedHosts = runtimeEnvironmentCount > 0
   const allHosts = hasPairedHosts && hostView === 'all'
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
@@ -215,6 +224,13 @@ export function StatusBarUsageArea({
                     statusBarUsageMode={statusBarUsageMode}
                     onStatusBarUsageModeChange={setStatusBarUsageMode}
                     renderRow={renderRosterRow}
+                    actionsAvailable={
+                      remoteOwner === null ||
+                      remoteOwner.environmentId !== null ||
+                      remoteOwner.wslDistro !== undefined
+                    }
+                    onUsageDetails={handleUsageDetails}
+                    onManageAccounts={handleManageAccounts}
                   />
                 ) : (
                   <UsageRosterPanel
