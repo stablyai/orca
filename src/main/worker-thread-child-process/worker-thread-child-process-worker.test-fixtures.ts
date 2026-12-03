@@ -1,6 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { build } from 'esbuild'
@@ -14,7 +13,10 @@ import type {
 } from './worker-thread-child-process-protocol'
 
 export async function createWorkerThreadChildProcessTestEntry() {
-  const directory = await mkdtemp(join(tmpdir(), 'orca-worker-child-'))
+  // Inside the repo, so the bundle resolves native addons from node_modules as the packaged worker does.
+  const cache = join(__dirname, '..', '..', '..', 'node_modules', '.cache')
+  await mkdir(cache, { recursive: true })
+  const directory = await mkdtemp(join(cache, 'orca-worker-child-'))
   const entryPath = join(directory, 'worker-thread-child-process-entry.cjs')
   await build({
     entryPoints: [join(__dirname, 'worker-thread-child-process-entry.ts')],

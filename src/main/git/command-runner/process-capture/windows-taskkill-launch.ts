@@ -7,6 +7,14 @@ import {
   spawnProcessOnWorkerThread,
   WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
+import {
+  WORKER_CHILD_IDENTITY_UNVERIFIABLE_CODE,
+  type WindowsProcessIdentity
+} from '../../../worker-thread-child-process/worker-thread-child-process-protocol'
+import {
+  isWindowsProcessStartTimeAvailable,
+  readWindowsProcessCreationTime
+} from '../../../windows/windows-process-table'
 
 const WINDOWS_TREE_KILL_WAIT_MS = 2_000
 
@@ -57,15 +65,49 @@ export function batchTaskkill(
   return batch.run.then(({ ran, ended }) => ended && ran.has(entry))
 }
 
-/** Taskkill for live pid trees outside Git. One bound to its root's handle may queue on the process worker, which withdraws it
- * if the root exits first; a pid-only kill starts inline, since nothing could recheck its pid after a queue wait. A root that
- * lives on the process worker is checked there as the taskkill is dequeued, and is never killed from main by its pid. */
+/** Taskkill for live pid trees outside Git, queued on the process worker. One bound to its root's handle is withdrawn if the
+ * root exits first; a pid-only kill is bound to each pid's creation time, which the worker rechecks as it dequeues it, and
+ * starts inline only when that can't be read. A root that lives on the process worker is never killed from main by its pid. */
 export function runWindowsTaskkill(
   pids: number[],
   waitMs: number,
   root?: TaskkillRoot
 ): Promise<boolean> {
-  return runTaskkill(pids, root !== undefined && canSpawnOnWorkerThread(), waitMs, root)
+  if (root !== undefined) {
+    return runTaskkill(pids, canSpawnOnWorkerThread(), waitMs, root)
+  }
+  const identities = canSpawnOnWorkerThread() ? bindWindowsProcessIdentities(pids) : null
+  return runTaskkill(pids, identities !== null, waitMs, undefined, identities ?? undefined)
+}
+
+function bindWindowsProcessIdentities(pids: readonly number[]): WindowsProcessIdentity[] | null {
+  if (process.platform !== 'win32' || !isWindowsProcessStartTimeAvailable()) {
+    return null
+  }
+  const identities: WindowsProcessIdentity[] = []
+  for (const pid of pids) {
+    const creationTimeMs = readWindowsProcessCreationTime(pid)
+    if (creationTimeMs === null) {
+      return null
+    }
+    identities.push({ pid, creationTimeMs })
+  }
+  return identities
+}
+
+function isIdentityUnverifiableError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === WORKER_CHILD_IDENTITY_UNVERIFIABLE_CODE
+  )
+}
+
+function identitiesStillMatch(identities: readonly WindowsProcessIdentity[]): boolean {
+  return identities.every(
+    ({ pid, creationTimeMs }) => readWindowsProcessCreationTime(pid) === creationTimeMs
+  )
 }
 
 /** True when taskkill reported every tree ended within its wait. Never started once `root` has exited. */
@@ -73,7 +115,8 @@ export function runTaskkill(
   pids: number[],
   onWorker = canSpawnOnWorkerThread(),
   waitMs = WINDOWS_TREE_KILL_WAIT_MS,
-  root?: TaskkillRoot
+  root?: TaskkillRoot,
+  identities?: readonly WindowsProcessIdentity[]
 ): Promise<boolean> {
   return new Promise((resolve) => {
     // Only the worker holding this root's handle can tell its pid still names it.
@@ -91,7 +134,7 @@ export function runTaskkill(
       if (onWorker) {
         // Process creation blocks its thread on Windows; keep cleanup off main like the Git it ends.
         killer = spawnProcessOnWorkerThread(
-          { program: taskkill, args, withdrawWhenSet },
+          { program: taskkill, args, withdrawWhenSet, withdrawUnlessIdentity: identities },
           undefined,
           workerRoot
         )
@@ -140,9 +183,16 @@ export function runTaskkill(
     }
     killer.once('error', (error) => {
       // Only a taskkill the worker never created restarts here; one that ran may have freed the PID for reuse.
-      if (onWorker && isAbandonedWorkerChildError(error) && !killer.pid && !settled) {
+      // A worker that can't read creation times never creates it, so main rechecks the pids and runs it.
+      const neverCreated =
+        (isAbandonedWorkerChildError(error) || isIdentityUnverifiableError(error)) && !killer.pid
+      if (onWorker && neverCreated && !settled) {
         // A lost worker took the root's handle with it, so its pid no longer proves the root.
-        if ((root && childProcessHasExited(root)) || workerRoot) {
+        if (
+          (root && childProcessHasExited(root)) ||
+          workerRoot ||
+          (identities && !identitiesStillMatch(identities))
+        ) {
           finish(false)
           return
         }

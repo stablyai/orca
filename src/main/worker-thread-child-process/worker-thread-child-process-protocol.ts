@@ -9,7 +9,14 @@ export type WorkerThreadChildSpec = {
   withdrawWhenSet?: Int32Array
   /** A child on this worker: when dequeued, the launch is withdrawn unless that child is still running here, its handle holding its pid. */
   withdrawUnlessLive?: number
+  /** Windows pids bound to their creation times: when dequeued, the launch is withdrawn unless each still names that process. */
+  withdrawUnlessIdentity?: readonly WindowsProcessIdentity[]
 }
+
+export type WindowsProcessIdentity = { pid: number; creationTimeMs: number }
+
+/** A launch bound to pid identities on a worker that can't read creation times; main may recheck and run it. */
+export const WORKER_CHILD_IDENTITY_UNVERIFIABLE_CODE = 'ERR_ORCA_WORKER_IDENTITY_UNVERIFIABLE'
 
 export type WorkerThreadProviderOwnerSpec = {
   nonce: string

@@ -14,6 +14,7 @@ import type {
   WorkerThreadChildEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
+import { gateQueuedLaunch, withoutLaunchGates } from './worker-thread-child-launch-gate'
 import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
@@ -59,7 +60,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     selection: NativeExecutableSelection | undefined
   ): void => {
     let child: ChildProcessWithoutNullStreams
-    const { withdrawWhenSet: _withdrawFlag, withdrawUnlessLive: _root, ...processSpec } = spec
+    const processSpec = withoutLaunchGates(spec)
     try {
       child = spawnProcess({ ...processSpec, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
     } catch (error) {
@@ -179,13 +180,15 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       launching = false
       return
     }
-    const { withdrawWhenSet: withdrawFlag, withdrawUnlessLive: rootId } = entry.request.spec
-    // Read at dispatch: a cancel posted once the flag was set may still be behind this turn.
-    if (
-      (withdrawFlag && Atomics.load(withdrawFlag, 0) !== 0) ||
-      (rootId !== undefined && !childStillRunning(rootId))
-    ) {
-      withdrawQueued(entry, 'SIGTERM')
+    const gate = gateQueuedLaunch(entry.request.spec, childStillRunning)
+    if (gate !== 'start') {
+      if (gate === 'withdraw') {
+        withdrawQueued(entry, 'SIGTERM')
+      } else {
+        // Main can still verify the pids and run the launch itself.
+        queued.delete(entry.request.id)
+        port.postMessage({ type: 'spawn-error', id: entry.request.id, error: gate.unverifiable })
+      }
       setImmediate(launchNext)
       return
     }

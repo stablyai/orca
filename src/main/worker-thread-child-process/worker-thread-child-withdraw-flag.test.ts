@@ -1,6 +1,12 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import {
+  isWindowsProcessStartTimeAvailable,
+  readWindowsProcessCreationTime
+} from '../windows/windows-process-table'
 import {
   createWorkerThreadChildProcessTestEntry,
   createWorkerThreadChildProcessTestHost
@@ -52,6 +58,46 @@ it('withdraws a queued launch whose flag was set, with no cancel ever sent', asy
   expect(gated.pid).toBeUndefined()
   expect(existsSync(marker)).toBe(false)
 }, 30_000)
+
+// Runs real launches through the worker, and process creation can take seconds on Windows.
+it.runIf(process.platform === 'win32' && isWindowsProcessStartTimeAvailable())(
+  'withdraws a launch bound to a pid that names another process by its turn, and runs one still bound',
+  async () => {
+    const target = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      stdio: 'ignore'
+    })
+    try {
+      await once(target, 'spawn')
+      const creationTimeMs = readWindowsProcessCreationTime(target.pid!)
+      expect(creationTimeMs).not.toBeNull()
+      const launch = (name: string, boundCreationTimeMs: number) => {
+        const marker = join(entry.directory, name)
+        const child = host.spawn({
+          program: process.execPath,
+          args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(marker)}, '')`],
+          withdrawUnlessIdentity: [{ pid: target.pid!, creationTimeMs: boundCreationTimeMs }]
+        })
+        child.stdin.end()
+        return closed(child).then((outcome) => ({ ...outcome, launched: existsSync(marker) }))
+      }
+
+      // A different creation time stands for the pid reused by another process while the launch was queued.
+      expect(await launch('identity-reused', creationTimeMs! - 1)).toEqual({
+        spawned: false,
+        code: null,
+        launched: false
+      })
+      expect(await launch('identity-bound', creationTimeMs!)).toEqual({
+        spawned: true,
+        code: 0,
+        launched: true
+      })
+    } finally {
+      target.kill()
+    }
+  },
+  30_000
+)
 
 // The root exits at once; a detached grandchild holding its pipes keeps its close away until the go file exists (or 20 s).
 const EXITS_HOLDING_PIPES = `
