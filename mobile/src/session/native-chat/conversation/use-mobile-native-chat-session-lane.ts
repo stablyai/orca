@@ -55,7 +55,10 @@ export function useMobileNativeChatSessionLane({
   /** What the chat's controller shows from this lane as is. */
   controllerFields: Pick<
     MobileNativeChatController,
-    'nativeChatSessionCommands' | 'nativeChatWorkerApprovals' | 'nativeChatWorkerDock'
+    | 'nativeChatSessionCommands'
+    | 'nativeChatWorkerApprovals'
+    | 'nativeChatWorkerDock'
+    | 'nativeChatSteerInterrupts'
   >
 } {
   const appendComposerText: MobileComposerWriter = Object.assign(
@@ -130,7 +133,9 @@ export function useMobileNativeChatSessionLane({
     controllerFields: {
       nativeChatSessionCommands: sessionCommands,
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
-      nativeChatWorkerDock: workerDock
+      nativeChatWorkerDock: workerDock,
+      // Unknown (an older host, or not yet read) keeps Steer.
+      nativeChatSteerInterrupts: structured && structuredSession.steering === 'queue'
     }
   }
 }
