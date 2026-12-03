@@ -23,11 +23,21 @@ const sha = (value: string) => createHash('sha256').update(value).digest('hex')
 const viewHash = (hiddenRowCount: number | null) =>
   createHash('sha256').update(JSON.stringify(hiddenRowCount)).update('\n')
 
+function isStoredCount(value: unknown, maximum: number): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maximum
+}
+
 function storedCount(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+  if (!isStoredCount(value, Number.MAX_SAFE_INTEGER)) {
     throw new Error('Invalid session index count')
   }
   return value
+}
+
+function storedRevisions(hostIndex: unknown, projectIndex: unknown, generation: number) {
+  return isStoredCount(hostIndex, generation) && isStoredCount(projectIndex, hostIndex)
+    ? { hostIndex, projectIndex }
+    : null
 }
 
 /** Owned by the scanner child. A view is an exact query including its roots and depth. */
@@ -67,10 +77,14 @@ export class SessionIndexStore {
       if (scope === undefined) {
         this.db.exec('DELETE FROM rows; DELETE FROM views')
       } else {
-        this.db.prepare('DELETE FROM rows WHERE scope=?').run(scope)
-        this.db.prepare('DELETE FROM views WHERE scope=?').run(scope)
+        this.removeScope(scope)
       }
     })
+  }
+
+  private removeScope(scope: string): void {
+    this.db.prepare('DELETE FROM rows WHERE scope=?').run(scope)
+    this.db.prepare('DELETE FROM views WHERE scope=?').run(scope)
   }
 
   private rememberRemoval(): void {
@@ -92,8 +106,10 @@ export class SessionIndexStore {
       if (typeof view.scanned_at !== 'string' || typeof view.digest !== 'string') {
         throw new Error('Unreadable session checkpoint')
       }
-      const hostIndex = storedCount(view.revision)
-      const projectIndex = storedCount(view.project_revision)
+      const revisions = storedRevisions(view.revision, view.project_revision, this.generation())
+      if (!revisions) {
+        throw new Error('Invalid session index revisions')
+      }
       const hiddenRowCount =
         view.hidden_row_count === null ? null : storedCount(view.hidden_row_count)
       const sessions: AiVaultSession[] = []
@@ -125,8 +141,7 @@ export class SessionIndexStore {
         scannedAt: view.scanned_at,
         sessionIndex: {
           project: { hostId: 'local', projectId: scope },
-          hostIndex,
-          projectIndex,
+          ...revisions,
           fingerprint: view.digest
         }
       }
@@ -138,15 +153,22 @@ export class SessionIndexStore {
       return result
     }
     return this.transaction('BEGIN IMMEDIATE', () => {
+      const currentGeneration = this.generation()
       const prior = this.db
         .prepare('SELECT revision, project_revision, digest FROM views WHERE scope=?')
         .get(scope)
+      const revisions =
+        prior && storedRevisions(prior.revision, prior.project_revision, currentGeneration)
+      if (prior && !revisions) {
+        this.removeScope(scope)
+        this.rememberRemoval()
+      }
       // A removed view has no revision left to reject pre-invalidation or pre-eviction scans.
-      const lastChange = prior
-        ? storedCount(prior.revision)
-        : storedCount(
-            Number(this.db.prepare("SELECT value FROM meta WHERE key='last_removal'").get()?.value)
-          )
+      const lastChange =
+        revisions?.hostIndex ??
+        storedCount(
+          Number(this.db.prepare("SELECT value FROM meta WHERE key='last_removal'").get()?.value)
+        )
       if (lastChange > generation) {
         return result
       }
@@ -183,9 +205,9 @@ export class SessionIndexStore {
         this.db.prepare('DELETE FROM rows WHERE scope=? AND id=?').run(scope, id)
       }
       const fingerprint = hash.digest('hex')
-      const changed = prior?.digest !== fingerprint
-      const hostIndex = changed ? this.generation() + 1 : lastChange
-      const projectIndex = (prior ? storedCount(prior.project_revision) : 0) + Number(changed)
+      const changed = !revisions || prior?.digest !== fingerprint
+      const hostIndex = changed ? currentGeneration + 1 : lastChange
+      const projectIndex = (revisions?.projectIndex ?? 0) + Number(changed)
       if (changed) {
         this.db.prepare("UPDATE meta SET value=? WHERE key='revision'").run(hostIndex)
       }

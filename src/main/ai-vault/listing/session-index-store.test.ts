@@ -59,7 +59,14 @@ it('resumes an ordered host view across a restart and repairs a missing row from
       db.exec("UPDATE views SET hidden_row_count=1 WHERE scope='project'")
       expect(() => store.read('project')).toThrow('Invalid session index digest')
       db.exec("UPDATE views SET hidden_row_count=2, project_revision=-1 WHERE scope='project'")
-      expect(() => store.read('project')).toThrow('Invalid session index count')
+      expect(() => store.read('project')).toThrow('Invalid session index revisions')
+      db.exec("UPDATE views SET revision=1000, project_revision=2 WHERE scope='project'")
+      expect(() => store.read('project')).toThrow('Invalid session index revisions')
+      store.record('project', first, store.generation())
+      expect(store.read('project')).toMatchObject({
+        sessions: first.sessions,
+        sessionIndex: { hostIndex: 3, projectIndex: 1 }
+      })
     } finally {
       db.close()
     }

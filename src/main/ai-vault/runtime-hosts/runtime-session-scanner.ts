@@ -25,7 +25,6 @@ import type {
   AiVaultSessionTitlesArgs,
   AiVaultSessionTitlesResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
-import { parseAiVaultListResult } from '../listing/session-list-result-validation'
 import { parseAiVaultSessionTitlesResult } from '../session-titles/session-title-result-validation'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import type {
@@ -77,9 +76,9 @@ export async function scanRuntimeAiVaultSessions(
   options: RuntimeAiVaultScanOptions = {}
 ): Promise<AiVaultListResult> {
   const executionHostId = toRuntimeExecutionHostId(environmentId)
-  // Captured before the call: a re-pair mid-scan leaves rows fenced to the older pairing, never the newer.
-  const pairingRevision = await savedPairingRevision(userDataPath, environmentId)
   try {
+    const environment = await resolveEnvironment(userDataPath, environmentId)
+    const pairingRevision = environment.pairingRevision ?? environment.createdAt
     const result = await readIndexedHost(
       JSON.stringify([userDataPath, executionHostId, pairingRevision]),
       args,
@@ -102,21 +101,14 @@ export async function scanRuntimeAiVaultSessions(
             executionHostId
           },
           options.timeoutMs,
-          undefined,
+          pairingRevision,
           undefined,
           { signal: options.signal, responseTimeoutMs: options.responseTimeoutMs }
         )
         if (!response.ok) {
           throw new Error(response.error.message)
         }
-        try {
-          return parseAiVaultListResult(response.result)
-        } catch (error) {
-          if (optionsForHost.sessionIndex) {
-            return null
-          }
-          throw error
-        }
+        return response.result
       }
     )
     if (
@@ -230,22 +222,10 @@ export async function deleteRuntimeAiVaultSession(
   return readRuntimeAiVaultDeleteSessionResponse(response, args.agent)
 }
 
-async function savedPairingRevision(
-  userDataPath: string,
-  environmentId: string
-): Promise<number | undefined> {
-  try {
-    const environment = await resolveEnvironment(userDataPath, environmentId)
-    return environment.pairingRevision ?? environment.createdAt
-  } catch {
-    return undefined
-  }
-}
-
 function withRuntimeExecutionHost(
   result: AiVaultListResult,
   executionHostId: `runtime:${string}`,
-  pairingRevision: number | undefined
+  pairingRevision: number
 ): AiVaultListResult {
   return {
     sessions: result.sessions.map((session) =>
@@ -270,15 +250,14 @@ function withRuntimeExecutionHost(
 function retagRuntimeSession(
   session: AiVaultSession,
   executionHostId: `runtime:${string}`,
-  pairingRevision: number | undefined
+  pairingRevision: number
 ): AiVaultSession {
   // The caller selects the scanned host; a transport peer cannot supply trusted execution IDs or pairings.
-  const { hostPairingRevision: _untrusted, ...rest } = session
   return {
-    ...rest,
+    ...session,
     executionHostId,
     id: `${executionHostId}:${session.agent}:${session.sessionId}:${session.filePath}`,
-    ...(pairingRevision !== undefined ? { hostPairingRevision: pairingRevision } : {})
+    hostPairingRevision: pairingRevision
   }
 }
 

@@ -1,35 +1,41 @@
-import { sha256 } from '../../hashing/sha256'
-import { AiVaultSessionIndexCheckpointSchema } from '../contracts/ai-vault-session-index-checkpoint'
+import { sessionDeltaContentHash, sha256Hex } from './session-delta-content-hash'
+import { readAiVaultListResult } from '../contracts/ai-vault-list-result'
 import type { AiVaultListArgs, AiVaultListResult } from '../contracts/ai-vault-types'
 import { aiVaultLocalScanKey } from '../scanning/ai-vault-local-scan-key'
 
 /** Each slot names a row in the base, or -1 for the next transmitted row. */
-export type AiVaultSessionDelta = { base: string; order: number[]; orderHash: string }
+export type AiVaultSessionDelta = {
+  base: string
+  order: number[]
+  orderHash: string
+  contentHash?: string
+}
 
 function materialize(
-  result: AiVaultListResult | null,
-  base?: AiVaultListResult
+  value: unknown,
+  base?: AiVaultListResult,
+  recoverLegacyRows = false
 ): AiVaultListResult | null {
-  if (!result || !Array.isArray(result.sessions) || !Array.isArray(result.issues)) {
-    return null
-  }
-  if (
-    (result.sessionIndex !== undefined &&
-      !AiVaultSessionIndexCheckpointSchema.safeParse(result.sessionIndex).success) ||
-    (base?.sessionIndex !== undefined &&
-      !AiVaultSessionIndexCheckpointSchema.safeParse(base.sessionIndex).success)
-  ) {
+  const result = readAiVaultListResult(value, recoverLegacyRows)
+  if (!result) {
     return null
   }
   const { sessionDelta, ...body } = result
   if (result.unchanged) {
-    return base?.fingerprint && base.fingerprint === result.fingerprint
-      ? {
-          ...base,
-          scannedAt: result.scannedAt,
-          sessionIndex: result.sessionIndex ?? base.sessionIndex
-        }
-      : null
+    const next = result.sessionIndex
+    const prior = base?.sessionIndex
+    if (
+      !base?.fingerprint ||
+      base.fingerprint !== result.fingerprint ||
+      prior?.project.hostId !== next?.project.hostId ||
+      prior?.project.projectId !== next?.project.projectId ||
+      prior?.hostIndex !== next?.hostIndex ||
+      prior?.projectIndex !== next?.projectIndex ||
+      prior?.fingerprint !== next?.fingerprint
+    ) {
+      return null
+    }
+    return { ...base, scannedAt: result.scannedAt }
   }
   if (!sessionDelta) {
     return result
@@ -39,7 +45,8 @@ function materialize(
     base.fingerprint !== sessionDelta.base ||
     !result.sessionIndex ||
     !result.fingerprint ||
-    !Array.isArray(sessionDelta.order) ||
+    typeof sessionDelta.contentHash !== 'string' ||
+    result.issues.length !== 0 ||
     base.sessionIndex.project.hostId !== result.sessionIndex.project.hostId ||
     base.sessionIndex.project.projectId !== result.sessionIndex.project.projectId ||
     base.sessionIndex.hostIndex > result.sessionIndex.hostIndex ||
@@ -58,10 +65,11 @@ function materialize(
     ids.add(row.id)
     sessions.push(row)
   }
-  const hash = sha256(new TextEncoder().encode(JSON.stringify(sessions.map((row) => row.id))))
-  const orderHash = Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')
-  return changed === result.sessions.length && orderHash === sessionDelta.orderHash
-    ? { ...body, sessions }
+  const snapshot = { ...body, sessions }
+  return changed === result.sessions.length &&
+    sha256Hex(JSON.stringify([...ids])) === sessionDelta.orderHash &&
+    sessionDeltaContentHash(snapshot) === sessionDelta.contentHash
+    ? snapshot
     : null
 }
 
@@ -71,7 +79,7 @@ export function indexedAiVaultHostReader() {
   return async (
     host: string,
     args: AiVaultListArgs,
-    read: (options: AiVaultListArgs) => Promise<AiVaultListResult | null>
+    read: (options: AiVaultListArgs) => Promise<unknown>
   ): Promise<AiVaultListResult> => {
     const key = JSON.stringify([host, aiVaultLocalScanKey(args)])
     const base = snapshots.get(key)
@@ -83,7 +91,7 @@ export function indexedAiVaultHostReader() {
       sessionIndex: previous?.sessionIndex,
       afterFingerprint: previous?.fingerprint ?? null
     })
-    const result = materialize(reply, previous) ?? materialize(await fetchFull())
+    const result = materialize(reply, previous) ?? materialize(await fetchFull(), undefined, true)
     if (!result) {
       throw new Error('Session History full snapshot could not be verified')
     }

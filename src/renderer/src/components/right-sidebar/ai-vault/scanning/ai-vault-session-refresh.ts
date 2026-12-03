@@ -20,6 +20,7 @@ import { saveAiVaultSessionList } from './ai-vault-saved-session-lists'
 import { useAiVaultAssociationObservation } from './ai-vault-association-observation'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { claimAiVaultForcedRescan } from './ai-vault-forced-rescan-budget'
+import { sortAiVaultSessions } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import {
   type AiVaultListResult,
   type AiVaultSession,
@@ -217,7 +218,9 @@ export function useAiVaultSessionRefresh(
             ) ?? []
           listed = {
             ...result,
-            sessions: [...result.sessions, ...missing],
+            sessions: missing.length
+              ? sortAiVaultSessions([...result.sessions, ...missing], 'updated')
+              : result.sessions,
             fingerprint: undefined,
             sessionIndex: undefined
           }

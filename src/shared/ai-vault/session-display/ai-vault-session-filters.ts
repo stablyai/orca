@@ -107,11 +107,18 @@ export function filterAiVaultSessions(
     }
     return matchesQuery(session, parsedQuery, filters)
   })
-  if (filtered.length < 2) {
-    return filtered
+  return sortAiVaultSessions(filtered, filters.sort)
+}
+
+export function sortAiVaultSessions(
+  sessions: AiVaultSession[],
+  sort: AiVaultSort
+): AiVaultSession[] {
+  if (sessions.length < 2) {
+    return sessions
   }
-  return filtered
-    .map((session) => ({ session, time: sessionSortTime(session, filters.sort) }))
+  return sessions
+    .map((session) => ({ session, time: sessionSortTime(session, sort) }))
     .sort((left, right) => right.time - left.time)
     .map(({ session }) => session)
 }

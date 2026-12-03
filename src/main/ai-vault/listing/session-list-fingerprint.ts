@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { sessionDeltaContentHash } from '../../../shared/ai-vault/sync/session-delta-content-hash'
 import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
 
 type Checkpoint = NonNullable<AiVaultListResult['sessionIndex']>
@@ -76,6 +77,12 @@ export function conditionalAiVaultListResult(
       fingerprint !== afterFingerprint &&
       changed.length < rows.size
     ) {
+      const contentHash = sessionDeltaContentHash({ ...result, fingerprint }, (body) =>
+        createHash('sha256').update(body).digest('hex')
+      )
+      if (!contentHash) {
+        return { ...result, fingerprint }
+      }
       return {
         ...result,
         sessions: changed,
@@ -83,6 +90,7 @@ export function conditionalAiVaultListResult(
         sessionDelta: {
           base: afterFingerprint,
           order,
+          contentHash,
           orderHash: createHash('sha256')
             .update(JSON.stringify(result.sessions.map((row) => row.id)))
             .digest('hex')
