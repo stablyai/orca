@@ -43,14 +43,23 @@ export function OrchestrationHostWorkerSettings({
     settingKey: 'orchestrationWorkerAutoReleaseEnabled'
   })
   const updateNote = getHostSettingUnsupportedNote(hostLabel, t)
+  const loadFailedNote = t(
+    'components.settings.hostScope.loadFailed',
+    'Could not load settings for this host.'
+  )
+  const note = (state: string): string | undefined =>
+    state === 'error' || !hostScope.available
+      ? loadFailedNote
+      : state === 'unsupported' || state === 'read-only'
+        ? updateNote
+        : undefined
   const depthState = depth.setting.state
   const autoReleaseState = autoRelease.setting.state
-  const blocked = (state: string): boolean => state === 'unsupported' || state === 'read-only'
   return (
     <>
       <NumberField
         label={getNestedWorkerDepthTitle(t)}
-        description={blocked(depthState) ? updateNote : getNestedWorkerDepthDescription(t)}
+        description={note(depthState) ?? getNestedWorkerDepthDescription(t)}
         value={'value' in depth.setting ? depth.setting.value : undefined}
         min={1}
         integer
@@ -59,7 +68,7 @@ export function OrchestrationHostWorkerSettings({
       />
       <SettingsSwitchRow
         label={getWorkerAutoReleaseTitle(t)}
-        description={blocked(autoReleaseState) ? updateNote : getWorkerAutoReleaseDescription(t)}
+        description={note(autoReleaseState) ?? getWorkerAutoReleaseDescription(t)}
         checked={'value' in autoRelease.setting && autoRelease.setting.value}
         ariaLabel={getWorkerAutoReleaseTitle(t)}
         disabled={autoReleaseState !== 'ready' || !hostScope.available}
