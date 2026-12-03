@@ -18,6 +18,7 @@ import {
   type TerminalWorkerApprovalHold,
   type TerminalWorkerApprovalHoldsDeps
 } from './terminal-worker-approval-hold'
+import { redactWorkerApprovalSummary } from './worker-approval'
 
 /** Where Claude records this prompt's call: a helper's only in its own transcript. */
 export function promptTranscriptPath(event: AgentHookEventPayload): string | null | undefined {
@@ -44,12 +45,12 @@ export function promptSummary(event: AgentHookEventPayload): WorkerApprovalPaylo
     event.toolAgentId === undefined
       ? ''
       : ` · from the worker's ${event.toolAgentType ? `${event.toolAgentType} ` : ''}helper`
-  return {
+  return redactWorkerApprovalSummary({
     title: `Allow ${toolName ?? 'this tool call'}?${helper}`,
     ...(toolName ? { tool: toolName } : {}),
     detail: toolInput ?? null,
     reason: null
-  }
+  })
 }
 
 /** The helper prompt's own card; true once it is in the coordinator's mail. */

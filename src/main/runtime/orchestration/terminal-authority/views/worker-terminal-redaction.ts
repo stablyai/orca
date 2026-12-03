@@ -4,6 +4,9 @@ import type {
 } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 const DISPATCH_CAPABILITY_PATTERN = /\bdcap_[A-Za-z0-9_-]{20,}\b/g
+const WRAPPED_DISPATCH_CAPABILITY_PATTERN =
+  /\bd(?:\r?\n[ \t]*)?c(?:\r?\n[ \t]*)?a(?:\r?\n[ \t]*)?p(?:\r?\n[ \t]*)?_[A-Za-z0-9_-]*(?:\r?\n[ \t]*(?![Rr][Ee][Aa][Ss][Oo][Nn]:)[A-Za-z0-9_-]+)*\b/g
+const DISPATCH_CAPABILITY_MIN_LENGTH = 'dcap_'.length + 20
 const DISPATCH_CAPABILITY_REDACTION = '[dispatch capability redacted]'
 const TERMINAL_REDACTION_WARNING = 'Dispatch capability tokens were redacted from terminal output.'
 const WRAP_COVERAGE_WARNING =
@@ -19,6 +22,67 @@ export function replaceDispatchCapabilities(value: string): { value: string; red
       : value,
     redacted
   }
+}
+
+/**
+ * Masks `dcap_...` tokens including tokens broken across explicit newlines by TUI layout wrapping,
+ * preserving line slots for callers that slice by line index. Reports `wrapped` when a multiline
+ * match extends past `minWrappedOffset`, so callers can refuse automatic allow.
+ */
+export function replaceWrappedDispatchCapabilities(
+  value: string,
+  minWrappedOffset = 0
+): {
+  value: string
+  redacted: boolean
+  wrapped: boolean
+} {
+  let redacted = false
+  let wrapped = false
+  const replaced = value.replace(WRAPPED_DISPATCH_CAPABILITY_PATTERN, (match, offset: number) => {
+    const compact = match.replace(/\r?\n[ \t]*/g, '')
+    if (compact.length < DISPATCH_CAPABILITY_MIN_LENGTH) {
+      return match
+    }
+    redacted = true
+    const newlines = (match.match(/\n/g) ?? []).length
+    if (newlines > 0) {
+      if (offset + match.length > minWrappedOffset) {
+        wrapped = true
+      }
+      return `${DISPATCH_CAPABILITY_REDACTION}${'\n'.repeat(newlines)}`
+    }
+    return DISPATCH_CAPABILITY_REDACTION
+  })
+  return { value: replaced, redacted, wrapped }
+}
+
+/** Serializes a JSON payload after masking dispatch capabilities in every string value. */
+export function stringifyRedactedPayload(payload: Record<string, unknown>): string {
+  return JSON.stringify(payload, (_key, value: unknown) =>
+    typeof value === 'string' ? replaceDispatchCapabilities(value).value : value
+  )
+}
+
+export type LogicalTerminalLine = { startRow: number; endRow: number; text: string }
+
+/** Joins emulator soft-wrapped rows into logical lines while recording each line's physical row span. */
+export function buildSoftWrappedLogicalLines(
+  rawLines: readonly string[],
+  rows?: readonly RuntimeTerminalRowMetadata[]
+): LogicalTerminalLine[] {
+  const hasWrap = validRows(rawLines, rows)
+  const logical: LogicalTerminalLine[] = []
+  for (let i = 0; i < rawLines.length; i += 1) {
+    const prev = logical.at(-1)
+    if (prev && hasWrap && rows[i].wrapped) {
+      prev.text += `${rows[i - 1].trailingSpaces > 0 ? ' ' : ''}${rawLines[i]}`
+      prev.endRow = i
+    } else {
+      logical.push({ startRow: i, endRow: i, text: rawLines[i].trim() })
+    }
+  }
+  return logical
 }
 
 function validRows(

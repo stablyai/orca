@@ -12,6 +12,74 @@ import {
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { replaceDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
+
+/** Masks dispatch capability tokens in an approval summary before it leaves the worker. */
+export function redactWorkerApprovalSummary(
+  summary: WorkerApprovalPayload['summary']
+): WorkerApprovalPayload['summary'] {
+  return {
+    title: replaceDispatchCapabilities(summary.title).value,
+    ...(summary.tool !== undefined
+      ? { tool: replaceDispatchCapabilities(summary.tool).value }
+      : {}),
+    detail: summary.detail === null ? null : replaceDispatchCapabilities(summary.detail).value,
+    reason: summary.reason === null ? null : replaceDispatchCapabilities(summary.reason).value
+  }
+}
+
+export function redactWorkerApprovalPayload(
+  approval: WorkerApprovalPayload
+): WorkerApprovalPayload {
+  return {
+    ...approval,
+    summary: redactWorkerApprovalSummary(approval.summary),
+    ...(approval.outcome
+      ? {
+          outcome: {
+            ...approval.outcome,
+            reason:
+              approval.outcome.reason === null
+                ? null
+                : replaceDispatchCapabilities(approval.outcome.reason).value
+          }
+        }
+      : {})
+  }
+}
+
+export function antigravityApprovalPayload(
+  hold: {
+    approvalId: string
+    handle: string
+    dispatch: { id: string; task_id: string }
+    prompt: {
+      title: string
+      tool?: string
+      detail: string | null
+      reason: string | null
+      allow: unknown
+      deny: unknown
+    }
+  },
+  outcome?: WorkerApprovalOutcome
+): WorkerApprovalPayload {
+  const { prompt, handle, dispatch } = hold
+  const open: WorkerApprovalPayload = {
+    v: 1,
+    approvalId: hold.approvalId,
+    state: 'open',
+    worker: { handle, dispatchId: dispatch.id, taskId: dispatch.task_id },
+    summary: {
+      title: prompt.title,
+      ...(prompt.tool ? { tool: prompt.tool } : {}),
+      detail: prompt.detail,
+      reason: prompt.reason
+    },
+    allowedActions: (['allow', 'deny'] as const).filter((action) => Boolean(prompt[action]))
+  }
+  return redactWorkerApprovalPayload(outcome ? closedApproval(open, outcome) : open)
+}
 
 /** The outcome of a chat prompt Orca answered: its reason is told only when it went to the worker
  *  as mail. */
@@ -74,23 +142,25 @@ export function workerApprovalPayload(input: {
   outcome?: WorkerApprovalOutcome
 }): WorkerApprovalPayload {
   const { item, outcome } = input
+  const redactedDetail =
+    item.detail === null ? null : replaceDispatchCapabilities(item.detail).value
   const detail =
-    item.detail && item.detail.length > SUMMARY_DETAIL_MAX_CHARS
-      ? `${item.detail.slice(0, SUMMARY_DETAIL_MAX_CHARS)}…`
-      : item.detail
+    redactedDetail && redactedDetail.length > SUMMARY_DETAIL_MAX_CHARS
+      ? `${redactedDetail.slice(0, SUMMARY_DETAIL_MAX_CHARS)}…`
+      : redactedDetail
   const open: WorkerApprovalPayload = {
     v: 1,
     approvalId: input.approvalId,
     state: 'open',
     worker: input.worker,
-    summary: {
+    summary: redactWorkerApprovalSummary({
       title: item.displayName ? `Allow ${item.displayName}?` : item.title,
       ...(item.toolName ? { tool: item.toolName } : {}),
       detail,
       reason: item.decisionReason ?? null
-    },
+    }),
     allowedActions: workerApprovalActions(item.options),
     ...(item.personOnly ? { personOnly: true } : {})
   }
-  return outcome ? closedApproval(open, outcome) : open
+  return outcome ? redactWorkerApprovalPayload(closedApproval(open, outcome)) : open
 }

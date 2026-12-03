@@ -14,6 +14,7 @@ import {
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { redactWorkerApprovalPayload } from './worker-approval'
 
 export type TerminalWorkerApprovalHoldsDeps = WorkerTurnStopReportDeps & {
   /** This pane's worker and its active local Dispatch, as the turn-stop report resolves it. */
@@ -129,7 +130,7 @@ export function holdPayload(
     ...(hold.helper !== undefined ? { fromHelper: true } : {}),
     ...(hold.expiresAt ? { expiresAt: hold.expiresAt } : {})
   }
-  return outcome ? closedApproval(open, outcome) : open
+  return redactWorkerApprovalPayload(outcome ? closedApproval(open, outcome) : open)
 }
 
 /** Whether Claude took the answer Orca just wrote to this hook. Claude takes a hook's answer at once,
