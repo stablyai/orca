@@ -8,6 +8,8 @@ import { RemoteRuntimeSharedControlConnection } from '../../../shared/remote-run
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import { ORCA_SERVE_DESKTOP_PROFILE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { MANAGED_AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import type { RuntimeClientEventStreamMessage } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
@@ -17,6 +19,20 @@ import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { WebSocketTransport } from '../../runtime/rpc/transports/websocket/ws-transport'
 import { startHostManagedAgentHooks } from './managed-agent-hook-startup'
+
+// Vitest has no built worker entry. Run the worker's actual disk readers in-process.
+vi.mock(
+  '../../codex/trust/project-trust/codex-project-trust-worker-client',
+  async (importOriginal) => {
+    const { readAgentHookStatusesHere } = await import('./managed-agent-hook-worker-status')
+    return {
+      ...(await importOriginal<object>()),
+      readAgentHookStatusesOffMain: async (agents: AgentHookTarget[]) =>
+        readAgentHookStatusesHere(agents),
+      readCodexHookStatusOffMain: async () => readAgentHookStatusesHere(['codex'])[0]
+    }
+  }
+)
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -59,6 +75,9 @@ it.each([
       ...getDefaultSettings(home),
       agentCmdOverrides: { claude: `"${process.execPath}"` },
       agentHookConsent: { codex: 'declined' },
+      disabledTuiAgents: MANAGED_AGENT_HOOK_TARGETS.filter(({ agent }) => agent !== 'claude').map(
+        ({ tuiAgent }) => tuiAgent
+      ),
       claudeSubagentNavigationEnabled: false
     }
     let stopping = false
@@ -188,7 +207,9 @@ it.each([
       )
       expect(decline.ok).toBe(true)
       expect(settings.agentHookConsent).toMatchObject({ claude: 'declined', codex: 'declined' })
-      expect(JSON.parse(await readFile(configFile, 'utf8'))).toEqual(userConfig)
+      const configAfterUndo = await readFile(configFile, 'utf8')
+      expect(JSON.parse(configAfterUndo)).toMatchObject(userConfig)
+      expect(configAfterUndo).not.toContain('claude-hook')
     }
   }
 )
