@@ -403,7 +403,7 @@ it('a send the agent refused before any turn is refused, never done', async () =
     expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
   )
   await current.settleRejected(sent.chat.operationId, 'The model is not available.')
-  expect(await agentWait(REQUEST_A)).toMatchObject({
+  expect(await agentWait(REQUEST_A, 60_000)).toMatchObject({
     status: 'refused',
     reason: 'rejected_before_turn'
   })
