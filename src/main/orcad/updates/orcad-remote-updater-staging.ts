@@ -7,6 +7,7 @@ import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-l
 import {
   ORCAD_REMOTE_DIRNAME,
   ORCAD_TARBALL_CORE_ARTIFACTS,
+  orcadCandidateAwaitsCommit,
   orcadPendingActivationPath,
   parseOrcadPendingActivationIntent
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
@@ -279,8 +280,15 @@ export async function stageAndPreflightOrcadRelease(options: {
       probeDaemonsUnder: options.userDataPath,
       fullVersion: extracted.fullVersion,
       expectedRuntimeIdentity: { runtime: 'node', runtimeVersion: extracted.nodeVersion },
+      recordStartupQualification: true,
       signal
     })
+    // Refused here, while the incumbent still serves: this build would not wait for the cutover's commit.
+    if (!orcadCandidateAwaitsCommit(preflight.candidateCommit)) {
+      throw new Error(
+        `Update ${options.release.version} cannot be applied automatically because that release does not support supervised updates. Update this server manually.`
+      )
+    }
     const candidateDaemonProtocol = preflight.daemonProtocol ?? null
     await assertOrcadTerminalRestartSafe({
       targetVersion: options.release.version,
