@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,16 @@ import { listRemoteUrls } from './repo-remote-queries'
 // unreadable one instead of passing it off as having no remotes.
 
 const roots: string[] = []
+
+/** Variables Git locates a repository through; an outer shell's values would point at another one. */
+const REPOSITORY_LOCATION_ENV = [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_OBJECT_DIRECTORY'
+] as const
+
+let savedRepositoryLocationEnv: Record<string, string | undefined> = {}
 
 function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, {
@@ -28,12 +38,25 @@ async function createRepo(): Promise<string> {
 }
 
 beforeEach(() => {
+  savedRepositoryLocationEnv = {}
+  for (const name of REPOSITORY_LOCATION_ENV) {
+    savedRepositoryLocationEnv[name] = process.env[name]
+    delete process.env[name]
+  }
   vi.stubEnv('GIT_CONFIG_GLOBAL', join(tmpdir(), `orca-no-global-gitconfig-${process.pid}`))
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
 })
 
 afterEach(async () => {
   vi.unstubAllEnvs()
+  for (const name of REPOSITORY_LOCATION_ENV) {
+    const value = savedRepositoryLocationEnv[name]
+    if (value === undefined) {
+      delete process.env[name]
+    } else {
+      process.env[name] = value
+    }
+  }
   for (const root of roots.splice(0)) {
     await rm(root, { recursive: true, force: true })
   }
@@ -78,6 +101,32 @@ describe('listRemoteUrls', () => {
     await expect(listRemoteUrls(repoPath)).resolves.toEqual([
       { name: 'zeta', url: 'https://example.com/zeta.git' },
       { name: 'alpha', url: 'https://example.com/alpha.git' }
+    ])
+  })
+
+  it('TC-007-2 uses the first URL of a remote, as Git fetches it', async () => {
+    const repoPath = await createRepo()
+    // A remote may carry several URLs; fetch and `git remote get-url` use the first one.
+    git(repoPath, ['config', '--add', 'remote.dup.url', 'https://example.com/first.git'])
+    git(repoPath, ['config', '--add', 'remote.dup.url', 'https://example.com/second.git'])
+
+    await expect(listRemoteUrls(repoPath)).resolves.toEqual([
+      { name: 'dup', url: 'https://example.com/first.git' }
+    ])
+  })
+
+  it('TC-007-2 reads only the repository config, never a global remote', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['remote', 'add', 'origin', 'https://example.com/org/repo.git'])
+    const configRoot = await mkdtemp(join(tmpdir(), 'orca-global-gitconfig-'))
+    roots.push(configRoot)
+    const globalConfig = join(configRoot, 'gitconfig')
+    await writeFile(globalConfig, '[remote "global"]\n\turl = https://example.com/global.git\n')
+    vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig)
+
+    // Without --local, the global `remote.global.url` would join this repository's remotes.
+    await expect(listRemoteUrls(repoPath)).resolves.toEqual([
+      { name: 'origin', url: 'https://example.com/org/repo.git' }
     ])
   })
 

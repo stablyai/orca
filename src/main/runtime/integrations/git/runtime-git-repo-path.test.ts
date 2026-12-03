@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { gitRepoRootFor } from './runtime-git-repo-path'
 
@@ -14,9 +14,10 @@ async function makeRoot(): Promise<string> {
   return root
 }
 
-/** A directory that is the top level of its own repository: a gitdir holding HEAD. */
+/** A directory that is the top level of its own repository: a gitdir holding HEAD, objects and refs. */
 async function makeRepoDir(dir: string): Promise<void> {
-  await mkdir(join(dir, '.git'), { recursive: true })
+  await mkdir(join(dir, '.git', 'objects'), { recursive: true })
+  await mkdir(join(dir, '.git', 'refs'), { recursive: true })
   await writeFile(join(dir, '.git', 'HEAD'), 'ref: refs/heads/main\n')
 }
 
@@ -53,7 +54,14 @@ describe('gitRepoRootFor', () => {
 
   it('TC-009-4 异常：同前缀的兄弟目录不算在区内', async () => {
     const root = await makeRoot()
-    await expect(gitRepoRootFor(root, '../app-2')).rejects.toThrow('invalid_repo_path')
+    // A real repository beside the workspace: only the containment check, not a missing path, rejects it.
+    const sibling = `${root}-2`
+    roots.push(sibling)
+    await makeRepoDir(sibling)
+
+    await expect(gitRepoRootFor(root, `../${basename(sibling)}`)).rejects.toThrow(
+      'invalid_repo_path'
+    )
   })
 
   // Windows CI may lack the privilege to create symlinks, which fails the fixture before the check.
@@ -62,6 +70,8 @@ describe('gitRepoRootFor', () => {
     async () => {
       const root = await makeRoot()
       const outside = await makeRoot()
+      // A real repository outside the workspace, so only the resolved containment check rejects it.
+      await makeRepoDir(outside)
       await symlink(outside, join(root, 'vendor-link'))
 
       await expect(gitRepoRootFor(root, 'vendor-link')).rejects.toThrow('invalid_repo_path')
@@ -103,13 +113,30 @@ describe('gitRepoRootFor', () => {
     await expect(gitRepoRootFor(root, 'plain/sub')).rejects.toThrow('invalid_repo_path')
   })
 
+  it('TC-009-11 异常：只有 HEAD 的 .git 目录不是仓库根，拒绝而不回落到外层仓库', async () => {
+    const root = await makeRoot()
+    await makeRepoDir(root)
+    const handMade = join(root, 'hand-made')
+    await mkdir(join(handMade, '.git'), { recursive: true })
+    // HEAD alone is what an enclosing repository's subdirectory can fake; Git wants objects and refs too.
+    await writeFile(join(handMade, '.git', 'HEAD'), 'ref: refs/heads/main\n')
+
+    await expect(gitRepoRootFor(root, 'hand-made')).rejects.toThrow('invalid_repo_path')
+  })
+
   it('TC-009-9 正常：带 .git 文件的链接工作树目录算仓库根', async () => {
     const root = await makeRoot()
     const linked = join(root, 'linked')
     await mkdir(linked, { recursive: true })
-    await mkdir(join(root, '.git-real'), { recursive: true })
-    await writeFile(join(root, '.git-real', 'HEAD'), 'ref: refs/heads/main\n')
-    await writeFile(join(linked, '.git'), `gitdir: ${join(root, '.git-real')}\n`)
+    // A linked worktree keeps HEAD in its own gitdir and objects/refs in the common directory.
+    const commonGitDir = join(root, 'main-checkout', '.git')
+    await mkdir(join(commonGitDir, 'objects'), { recursive: true })
+    await mkdir(join(commonGitDir, 'refs'), { recursive: true })
+    const linkedGitDir = join(commonGitDir, 'worktrees', 'linked')
+    await mkdir(linkedGitDir, { recursive: true })
+    await writeFile(join(linkedGitDir, 'HEAD'), 'ref: refs/heads/main\n')
+    await writeFile(join(linkedGitDir, 'commondir'), '../..\n')
+    await writeFile(join(linked, '.git'), `gitdir: ${linkedGitDir}\n`)
 
     await expect(gitRepoRootFor(root, 'linked')).resolves.toBe(await realpath(linked))
   })
