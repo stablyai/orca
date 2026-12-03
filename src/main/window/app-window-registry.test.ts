@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserWindow } from 'electron'
+import type { BrowserWindow, WebContents } from 'electron'
 
 const electron = vi.hoisted((): { focused: unknown } => ({ focused: null }))
 
@@ -24,9 +24,9 @@ let nextWebContentsId = 1
 class FakeWebContents extends EventEmitter {
   readonly id = nextWebContentsId++
   destroyed = false
-  type: 'window' | 'webview' = 'window'
+  type: ReturnType<WebContents['getType']> = 'window'
   isDestroyed = (): boolean => this.destroyed
-  getType = (): string => this.type
+  getType = (): ReturnType<WebContents['getType']> => this.type
   getURL = (): string => 'file:///orca/index.html'
 }
 
