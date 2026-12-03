@@ -40,6 +40,72 @@ function settledQuietly(status: NativeChatTurnStatus | undefined): boolean {
   )
 }
 
+type QuietTurnRow = {
+  openedPullRequest: boolean
+  hasImages: boolean
+  reply: 'marker' | 'prose' | undefined
+}
+const quietTurnRows = new WeakMap<NativeChatMessage, QuietTurnRow>()
+
+function readQuietTurnRow(message: NativeChatMessage): QuietTurnRow {
+  const cached = quietTurnRows.get(message)
+  if (cached) {
+    return cached
+  }
+  const content =
+    message.role === 'assistant' ? deriveNativeChatRowContent(message.blocks) : undefined
+  const words = content?.markdown ?? ''
+  const facts: QuietTurnRow = {
+    openedPullRequest: nativeChatRowRunsPullRequestCreate(message),
+    hasImages: content?.hasImages ?? false,
+    reply: isQuietBotResult(words) ? 'marker' : words.trim() ? 'prose' : undefined
+  }
+  quietTurnRows.set(message, facts)
+  return facts
+}
+
+const reports = new WeakMap<
+  NativeChatMessage,
+  { preceding: readonly WeakRef<NativeChatMessage>[]; hasReport: boolean }
+>()
+
+function hasReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): boolean {
+  const newest = newestFirst[0]!
+  const cached = reports.get(newest)
+  if (
+    cached &&
+    cached.preceding.length === newestFirst.length - 1 &&
+    cached.preceding.every((ref, index) => ref.deref() === newestFirst[index + 1])
+  ) {
+    return cached.hasReport
+  }
+  const hasReport = readReportBeforeMarker(newestFirst)
+  reports.set(newest, {
+    preceding: newestFirst.slice(1).map((row) => new WeakRef(row)),
+    hasReport
+  })
+  return hasReport
+}
+
+function readReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): boolean {
+  let teardown: TaskTeardownSuffix | undefined
+  for (const row of newestFirst) {
+    // Tool folding appends calls to the assistant row; follow block order backward.
+    for (let at = row.blocks.length - 1; at >= 0; at -= 1) {
+      const block = row.blocks[at]
+      if (block?.type === 'tool-call') {
+        teardown = extendTaskTeardown(teardown, block)
+        if (!teardown) {
+          return false
+        }
+      } else if (block?.type === 'text' && block.text.trim() && !isQuietBotResult(block.text)) {
+        return teardown?.kind !== 'lookup'
+      }
+    }
+  }
+  return false
+}
+
 /** Settled turns that ended with only the quiet marker and that no person typed into. Their rows,
  *  "Worked for" bar and "Nothing to report" don't draw; what opened them (mail, an automation run)
  *  and the cards Orca drew during them (item changes, started workers) still do. A turn that ran a
@@ -64,20 +130,17 @@ export function nativeChatQuietTurns(
     if (message.role === 'user' && !opensWithoutAsking(message)) {
       asked.add(key)
     }
-    if (nativeChatRowRunsPullRequestCreate(message)) {
+    const facts = readQuietTurnRow(message)
+    if (facts.openedPullRequest) {
       openedPullRequest.add(key)
     }
-    if (message.role === 'assistant') {
-      const content = deriveNativeChatRowContent(message.blocks)
-      if (content.hasImages) {
-        showedImage.add(key)
-      }
-      const words = content.markdown
-      if (isQuietBotResult(words)) {
-        markerEnds.add(key)
-      } else if (words.trim()) {
-        markerEnds.delete(key)
-      }
+    if (facts.hasImages) {
+      showedImage.add(key)
+    }
+    if (facts.reply === 'marker') {
+      markerEnds.add(key)
+    } else if (facts.reply === 'prose') {
+      markerEnds.delete(key)
     }
   })
   const turns = new Set(
@@ -90,32 +153,23 @@ export function nativeChatQuietTurns(
         !keepsTurn(key)
     )
   )
-  // Tool folding appends calls to the assistant row. Follow the block order through cleanup.
-  const blocked = new Set<string>()
-  const teardown = new Map<string, TaskTeardownSuffix>()
-  for (let index = rows.length - 1; index >= 0 && turns.size > blocked.size; index -= 1) {
+  const byTurn = new Map<string, NativeChatMessage[]>()
+  for (let index = rows.length - 1; index >= 0 && turns.size > 0; index -= 1) {
     const key = turnKeys[index]
     const row = rows[index]
-    if (key === undefined || !turns.has(key) || blocked.has(key) || row?.role !== 'assistant') {
+    if (key === undefined || !turns.has(key) || row?.role !== 'assistant') {
       continue
     }
-    for (let at = row.blocks.length - 1; at >= 0; at -= 1) {
-      const block = row.blocks[at]
-      if (block?.type === 'tool-call') {
-        const suffix = extendTaskTeardown(teardown.get(key), block)
-        if (!suffix) {
-          blocked.add(key)
-          break
-        }
-        teardown.set(key, suffix)
-      } else if (block?.type === 'text' && block.text.trim() && !isQuietBotResult(block.text)) {
-        if (teardown.get(key)?.kind === 'lookup') {
-          blocked.add(key)
-        } else {
-          turns.delete(key)
-        }
-        break
-      }
+    const turnRows = byTurn.get(key)
+    if (turnRows) {
+      turnRows.push(row)
+    } else {
+      byTurn.set(key, [row])
+    }
+  }
+  for (const [key, turnRows] of byTurn) {
+    if (hasReportBeforeMarker(turnRows)) {
+      turns.delete(key)
     }
   }
   const hidden = new Set<number>()
