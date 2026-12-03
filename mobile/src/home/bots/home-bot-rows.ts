@@ -118,6 +118,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     all.push(entry)
   }
   const groupsOf = new Map<string, readonly BotGroup[]>()
+  const freshGroupsOf = new Map<string, readonly BotGroup[]>()
   for (const host of input.hosts) {
     const offline = input.unreachableHosts.has(host.id)
     const read = input.botsByHost[host.id]
@@ -128,11 +129,18 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       const folded = foldComputerRead(host.id, last, read)
       // Until the device copy is in, a failed answer may yet have a kept one: show only good ones, and wait.
       all.push(...(hydrated ? folded.entries : folded.entries.filter(succeeded)))
-      groupsOf.set(host.id, folded.groups)
+      for (const [key, groups] of Object.entries(folded.groupsByKey)) {
+        groupsOf.set(key, groups)
+      }
+      for (const [key, groups] of Object.entries(read.groupsByKey)) {
+        freshGroupsOf.set(key, groups)
+      }
       awaiting ||= !hydrated
     } else if (last) {
       all.push(...keptComputerEntries(last, offline ? 'offline' : 'pending'))
-      groupsOf.set(host.id, last.groups)
+      for (const [key, groups] of Object.entries(last.groupsByKey)) {
+        groupsOf.set(key, groups)
+      }
     }
     // No answer of its own to show (none yet, a failed first read, an empty kept copy): Runs on still
     // lists the computer, Offline while it is down and Checking… while it may answer.
@@ -159,6 +167,16 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     (entry) =>
       entry.executionHost === LOCAL_EXECUTION_HOST_ID || !switchedOff.has(entry.pairedHostId)
   )
+  const freshGroupsByInstall = new Map<string, { groups: readonly BotGroup[]; readAt: number }>()
+  for (const entry of eligible) {
+    const fresh = entry.mode === 'live' ? freshGroupsOf.get(entry.key) : undefined
+    if (entry.installationId && fresh !== undefined) {
+      const existing = freshGroupsByInstall.get(entry.installationId)
+      if (!existing || entry.readAt > existing.readAt) {
+        freshGroupsByInstall.set(entry.installationId, { groups: fresh, readAt: entry.readAt })
+      }
+    }
+  }
   const entries = bestHomeRoutes(eligible)
   const homesByHost = new Map<string, Map<string, HomeAgentEntry[]>>()
   const homesOf = (pairedHostId: string) => {
@@ -212,8 +230,16 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       executionHost: entry.executionHost,
       hostLabel
     }
-    // A room opens through its paired computer only, as on that computer's Bots list.
-    const groups = own ? (groupsOf.get(pairedHostId) ?? []) : []
+    const ownFreshGroups = freshGroupsOf.get(entry.key)
+    const newestInstallGroups =
+      entry.mode === 'live' && entry.installationId
+        ? freshGroupsByInstall.get(entry.installationId)
+        : undefined
+    const groups =
+      newestInstallGroups &&
+      (ownFreshGroups === undefined || newestInstallGroups.readAt > entry.readAt)
+        ? newestInstallGroups.groups
+        : (ownFreshGroups ?? groupsOf.get(entry.key) ?? [])
     const first = rows.length
     if (entry.mode !== 'live') {
       const lastActivity = input.kept[pairedHostId]?.lastActivity ?? {}
@@ -237,19 +263,22 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
         )
       }
       if (groups.length > 0) {
-        const byPane = new Map(
-          [...homes.values()].flat().map((home) => [home.agent.paneKey, home.agent])
-        )
+        const botsById = new Map(answer.bots.map((bot) => [bot.id, bot]))
+        const byPane = own
+          ? new Map([...homes.values()].flat().map((home) => [home.agent.paneKey, home.agent]))
+          : null
         // A member's finished reply marks the room's hidden home unread, as on the computer's list.
-        const unread = new Set(input.worktreeInfo[pairedHostId]?.unreadWorktreeIds ?? [])
+        const unread = own
+          ? new Set(input.worktreeInfo[pairedHostId]?.unreadWorktreeIds ?? [])
+          : null
         for (const group of groups) {
           rows.push(
             groupRow(
               place,
               group,
-              answer.bots,
-              (paneKey) => byPane.get(paneKey),
-              unread.has(botHomeWorktreeId(group)),
+              botsById,
+              (paneKey) => byPane?.get(paneKey),
+              unread?.has(botHomeWorktreeId(group)) ?? false,
               input.now,
               input.t
             )
