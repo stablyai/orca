@@ -99,15 +99,16 @@ export async function probeRepoUpstream(
       if (!origin || !resolveParent) {
         return { upstream: undefined, origin }
       }
+      const probeOptions = { requireVerifiedProbe: true }
       const upstream = await getGitHubApiRepositoryForRemote(
         repoPath,
         'upstream',
         connectionId,
         localGitOptions,
-        { requireVerifiedProbe: true }
+        probeOptions
       )
       if (!upstream) {
-        return { upstream: await getGitHubForkParentWithoutUpstream(origin, context), origin }
+        return { upstream: await getGitHubForkParentWithoutUpstream(context, probeOptions), origin }
       }
       if (!sameOwnerRepo(upstream, origin)) {
         return { upstream, origin }

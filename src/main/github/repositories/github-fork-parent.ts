@@ -8,11 +8,13 @@ import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-fil
 import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
 import { isStableMissingGitRemoteError } from '../../git/remotes/stable-missing-git-remote-error'
 import { codeHostReadExecutionScope } from '../../source-control/code-host-read-execution-scope'
+import { getGitHubApiRepositoryForRemote } from './github-api-repository-remote-probe'
 import { isValidGitHubApiRepository } from './github-api-repository-validation'
 import {
   getRemoteUrlForRepo,
   ghRepoExecOptions,
-  type GitHubRepoContext
+  type GitHubRepoContext,
+  type GitHubRemoteIdentityProbeOptions
 } from './github-repository-identity'
 import { githubRepositorySlugArg, githubHostExecOptions } from './github-repository-host'
 
@@ -33,8 +35,8 @@ const pending: CoalescedProbes<ForkParent | undefined> = new Map()
 const probes = new PrioritySemaphore(4)
 
 export async function getGitHubForkParentWithoutUpstream(
-  origin: GitHubRepositoryIdentity,
-  context: GitHubRepoContext
+  context: GitHubRepoContext,
+  probeOptions: GitHubRemoteIdentityProbeOptions
 ): Promise<ForkParent | undefined> {
   try {
     const url = await getRemoteUrlForRepo(context, 'upstream')
@@ -45,7 +47,15 @@ export async function getGitHubForkParentWithoutUpstream(
       return undefined
     }
   }
-  return getGitHubForkParent(origin, context)
+  // Stand-ins may list work items, but only the named origin owns the fork.
+  const origin = await getGitHubApiRepositoryForRemote(
+    context.repoPath,
+    'origin',
+    context.connectionId,
+    context,
+    probeOptions
+  )
+  return origin && getGitHubForkParent(origin, context)
 }
 
 export async function getGitHubForkParent(

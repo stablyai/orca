@@ -75,33 +75,6 @@ export type GitHubApiRepositoryCandidates = {
   headRepo: GitHubApiRepository | null
 }
 
-async function getForkParentCandidate(
-  originCandidate: GitHubApiRepository | null,
-  repoPath: string,
-  connectionId: string | null | undefined,
-  localGitOptions: LocalGitExecOptions,
-  probeOptions: GitHubRemoteIdentityProbeOptions
-) {
-  if (!originCandidate) {
-    return null
-  }
-  // A stand-in can list work items, but fork metadata belongs to the named origin.
-  const origin = await getGitHubApiRepositoryForRemote(
-    repoPath,
-    'origin',
-    connectionId,
-    localGitOptions,
-    probeOptions
-  )
-  return (
-    origin &&
-    getGitHubForkParentWithoutUpstream(
-      origin,
-      githubRepoContext(repoPath, connectionId, localGitOptions)
-    )
-  )
-}
-
 async function getRepositoryCandidates(
   repoPath: string,
   connectionId: string | null | undefined,
@@ -121,12 +94,9 @@ async function getRepositoryCandidates(
   ])
   const upstreamCandidate =
     upstream ??
-    (includeForkParent
-      ? await getForkParentCandidate(
-          originCandidate,
-          repoPath,
-          connectionId,
-          localGitOptions,
+    (includeForkParent && originCandidate
+      ? await getGitHubForkParentWithoutUpstream(
+          githubRepoContext(repoPath, connectionId, localGitOptions),
           probeOptions
         )
       : null)
@@ -217,13 +187,12 @@ export async function resolveIssueGitHubApiRepositorySource(
     if (preference === 'origin') {
       return { source: origin, fellBack: false }
     }
-    const parent = await getForkParentCandidate(
-      origin,
-      repoPath,
-      connectionId,
-      localGitOptions,
-      probeOptions
-    )
+    const parent =
+      origin &&
+      (await getGitHubForkParentWithoutUpstream(
+        githubRepoContext(repoPath, connectionId, localGitOptions),
+        probeOptions
+      ))
     return {
       source:
         resolveGitHubApiRepositoryProbe(parent, probeOptions.requireVerifiedProbe === true) ??
