@@ -21,11 +21,11 @@ import {
 } from '../browser-passwords/browser-password-agent-access-rule'
 import {
   API_KEY_PAIRED_DETAIL,
-  approveApiKeyUse,
   findApiKey,
   type ApiKeyAgentCaller,
   type ApiKeyAgentDeps
 } from './api-key-agent'
+import { approveApiKeyGrant } from './api-key-approval'
 import type { ApiKeyGateway } from './api-key-gateway'
 import {
   API_KEY_GRANT_MAX_MS,
@@ -122,7 +122,7 @@ export async function apiKeyEnvForRun(
   }
   const approvals: ApiKeyAuditRecord['approval'][] = []
   for (const entry of entries) {
-    const approved = await approveApiKeyUse(deps, entry, caller, audited, {
+    const approved = await approveApiKeyGrant(deps, entry, caller, audited, {
       title: 'Let a program use an API key?',
       touchId: `let ${program} use ${entry.name} until it exits`,
       dialogLines: [

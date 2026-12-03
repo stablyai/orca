@@ -3,6 +3,7 @@
 // survives a reload and starts over on a new local day, and files saved before these fields read with
 // the safe defaults.
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,8 +24,8 @@ import {
   type ApiKeyAgentCaller,
   type ApiKeyAgentDeps
 } from './api-key-agent'
-import { apiKeyEnvForRun } from './api-key-env'
-import { ApiKeyGateway } from './api-key-gateway'
+import { apiKeyEnvForBotLaunch, apiKeyEnvForRun } from './api-key-env'
+import { API_KEY_GATEWAY_STATUS_HEADER, ApiKeyGateway } from './api-key-gateway'
 import { ApiKeyStore } from './api-key-store'
 
 const VALUE = 'sk-limits-test-Qp83Zx-0917'
@@ -76,6 +77,20 @@ const get = (url = 'https://api.kalodata.test/v1/credits') => ({
   method: 'GET',
   headers: []
 })
+
+/** A GET through the gateway, as a program sends it: the answer's status and Orca's refusal, if any. */
+function viaGateway(url: string): Promise<[number, string | string[] | undefined]> {
+  return new Promise((resolve, reject) => {
+    request(url, (res) => {
+      res.resume()
+      res.on('end', () =>
+        resolve([res.statusCode ?? 0, res.headers[API_KEY_GATEWAY_STATUS_HEADER]])
+      )
+    })
+      .on('error', reject)
+      .end()
+  })
+}
 
 describe('API key use limits', () => {
   let dir: string
@@ -257,17 +272,34 @@ describe('API key use limits', () => {
       expect(usage()).toEqual({ day: '2026-12-03', count: 5 })
     })
 
-    it('counts a keys run as one use, under the same limit', async () => {
-      const { deps, decide, usage } = setup({ dailyLimit: 1 })
+    it("counts a program's requests one by one, not its grant, and refuses past the limit unasked", async () => {
+      const { deps, decide, fetch, usage } = setup({ dailyLimit: 2 })
       const gateway = new ApiKeyGateway(async () => deps)
-      const run = () =>
-        apiKeyEnvForRun(deps, gateway, bot1, { keys: ['KALODATA_KEY'], command: ['node'] })
       try {
-        expect(await run()).toMatchObject({ status: 'ok' })
-        expect(decide).not.toHaveBeenCalled()
-        expect(await run()).toMatchObject({ status: 'ok' })
-        expect(decide).toHaveBeenCalledTimes(1)
+        const run = await apiKeyEnvForRun(deps, gateway, bot1, {
+          keys: ['KALODATA_KEY'],
+          command: ['node']
+        })
+        const bot = await apiKeyEnvForBotLaunch(deps, gateway, { botId: 'bot-1', sessionId: 's1' })
+        expect(usage()).toBeNull()
+        const base = run.status === 'ok' ? run.env.KALODATA_KEY_BASE_URL : ''
+        expect(await viaGateway(`${base}/v1/credits`)).toEqual([200, undefined])
+        expect(await viaGateway(`${bot.KALODATA_KEY_BASE_URL}/v1/credits`)).toEqual([
+          200,
+          undefined
+        ])
         expect(usage()).toEqual({ day: '2026-12-03', count: 2 })
+        expect(await viaGateway(`${base}/v1/credits`)).toEqual([429, 'daily_limit_reached'])
+        expect(await viaGateway(`${bot.KALODATA_KEY_BASE_URL}/v1`)).toEqual([
+          429,
+          'daily_limit_reached'
+        ])
+        expect(decide).not.toHaveBeenCalled()
+        expect(fetch).toHaveBeenCalledTimes(2)
+        // `orca http --key` still asks the person past the limit.
+        expect(await callApiWithKey(deps, bot1, get())).toMatchObject({ status: 'ok' })
+        expect(decide).toHaveBeenCalledTimes(1)
+        expect(usage()).toEqual({ day: '2026-12-03', count: 3 })
       } finally {
         gateway.close()
       }

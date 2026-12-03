@@ -56,7 +56,14 @@ export function setup(
       list: () => ({ ok: true, value: entries() }),
       value: (id) => ({ ok: true, value: VALUES[id] }),
       touch: (id) => void touched.push(id),
-      countUse: (id) => ({ ok: true, count: counted.push(id) })
+      countUse: (id, limit) => {
+        const today = counted.filter((one) => one === id).length
+        if (limit !== null && today >= limit) {
+          return { ok: false, reason: 'over-limit', count: today }
+        }
+        counted.push(id)
+        return { ok: true, count: today + 1 }
+      }
     },
     audit: { append: async (record) => void audit.push(record) },
     decide,

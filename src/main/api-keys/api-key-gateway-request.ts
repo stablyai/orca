@@ -119,6 +119,8 @@ export function apiKeyGatewayRefusalStatus(status: ApiKeyCallFailureStatus): num
       return 403
     case 'method_not_allowed':
       return 405
+    case 'daily_limit_reached':
+      return 429
     case 'no_key':
       return 404
     case 'invalid_request':

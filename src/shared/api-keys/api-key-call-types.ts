@@ -24,6 +24,8 @@ export type ApiKeyCallFailureStatus =
   | 'host_not_allowed'
   /** The key is not set to allow this HTTP method (Settings > API keys). */
   | 'method_not_allowed'
+  /** A program's request through a grant once the key's uses today reached its daily limit. */
+  | 'daily_limit_reached'
   | 'timeout'
   | 'too_large'
   | 'invalid_request'

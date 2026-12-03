@@ -398,6 +398,43 @@ test('shared API keys: list, http with the key attached, bot launch and keys run
     )
     expect([botCall.status, botCall.body]).toEqual([200, '{"youSent":"[redacted]"}'])
     expect(api.hits().at(-1)).toEqual({ path: '/bot-gateway', sent: 'BOT_KEY' })
+    // Each request through a gateway address counts toward the key's daily limit. With the limit
+    // lowered to today's count (narrowing needs no confirm), the next one is refused with 429 and
+    // nobody is asked.
+    const botListed = resultOf(await cli(['keys', 'list', '--json']))
+    const botUsedToday = (
+      Array.isArray(botListed.keys) ? botListed.keys.filter(isRecord) : []
+    ).find((key) => key.name === 'BOT_KEY')?.usedToday
+    expect(botUsedToday).toBeGreaterThan(0)
+    const lowered = await orcaPage.evaluate(async (dailyLimit) => {
+      const list = await window.api.apiKeys.list()
+      const key = list.ok ? list.value.find((entry) => entry.name === 'BOT_KEY') : undefined
+      if (!key) {
+        return false
+      }
+      const saved = await window.api.apiKeys.update({
+        id: key.id,
+        name: key.name,
+        service: key.service,
+        allowedHosts: key.allowedHosts,
+        attach: key.attach,
+        envAllowed: key.envAllowed,
+        ...(key.envName ? { envName: key.envName } : {}),
+        agentAccess: key.agentAccess ?? { mode: 'ask' },
+        allowedMethods: key.allowedMethods,
+        dailyLimit
+      })
+      return saved.ok
+    }, Number(botUsedToday))
+    expect(lowered).toBe(true)
+    const overHitsBefore = api.hits().length
+    const overLimit = await viaGateway(
+      `${claudeLaunch.gateway}/bot-over-limit`,
+      placeholderOf('BOT_KEY')
+    )
+    expect([overLimit.status, overLimit.gateway]).toEqual([429, 'daily_limit_reached'])
+    expect(overLimit.body).toContain(`daily limit of ${botUsedToday} uses`)
+    expect(api.hits()).toHaveLength(overHitsBefore)
 
     // 6. keys run: the script's env holds only the placeholder and its gateway address; its request
     // through the address reaches the API with the real key, and the echo comes back scrubbed.
@@ -475,6 +512,13 @@ test('shared API keys: list, http with the key attached, bot launch and keys run
       action: 'key-http',
       approval: 'allow-rule',
       result: '200',
+      launch: 'bot-launch'
+    })
+    expect(lines).toContainEqual({
+      keyName: 'BOT_KEY',
+      action: 'key-http',
+      approval: 'denied',
+      result: 'daily_limit_reached',
       launch: 'bot-launch'
     })
     expect(lines).toContainEqual({

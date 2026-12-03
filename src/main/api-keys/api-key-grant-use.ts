@@ -1,13 +1,18 @@
 /**
  * One request a program sends through the gateway under a live grant. The grant stands for the
  * approval given when it was made, so nobody is asked again; the key as it is now still decides the
- * rest: its hosts, its slot, whether env use is still on, and whether its rule still lets this caller
- * in. The request then takes the same path as `orca http --key` (`sendWithApiKey`).
+ * rest: its hosts, its slot, its methods, whether env use is still on, whether its rule still lets
+ * this caller in, and its daily limit. The request then takes the same path as `orca http --key`
+ * (`sendWithApiKey`).
+ *
+ * Each request counts as one use of the key. Past the daily limit it is refused with
+ * `daily_limit_reached` (429), never asked about: a running program would raise a confirm per call.
  */
 import type { ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
 import type { ApiKeyHttpResult } from '../../shared/api-keys/api-key-call-types'
 import { decideBrowserPasswordAgentAccess } from '../browser-passwords/browser-password-agent-access-rule'
 import { sendWithApiKey, type ApiKeyAgentDeps } from './api-key-agent'
+import type { ApiKeyApproval } from './api-key-approval'
 import {
   apiKeyGatewayHeaderLines,
   apiKeyGatewayUpstreamUrl,
@@ -21,6 +26,31 @@ export type ApiKeyGatewayRequest = {
   /** `IncomingMessage.rawHeaders`: name, value, name, value. */
   rawHeaders: readonly string[]
   body: Buffer
+}
+
+/** Counts one request under the grant, before anything is sent, or refuses it past the limit. */
+export function countGrantRequest(
+  deps: Pick<ApiKeyAgentDeps, 'store'>,
+  entry: ApiKeyEntry,
+  approval: ApiKeyGrant['approval']
+): ApiKeyApproval {
+  const counted = deps.store.countUse(entry.id, entry.dailyLimit)
+  if (counted.ok) {
+    return { allowed: true, approval }
+  }
+  return counted.reason === 'over-limit'
+    ? {
+        allowed: false,
+        approval: 'denied',
+        status: 'daily_limit_reached',
+        detail: `${entry.name} reached its daily limit of ${entry.dailyLimit} uses (${counted.count} today), so Orca refuses programs' requests with it until midnight. Ask the user to raise the limit in Settings > API keys, or use \`orca http --key ${entry.name}\`, which asks the user for each call.`
+      }
+    : {
+        allowed: false,
+        approval: 'none',
+        status: 'failed',
+        detail: `Orca could not count today's uses of ${entry.name}.`
+      }
 }
 
 /** A `keys run` grant holds until the key turns to never; a bot's, while the key still allows it. */
@@ -89,7 +119,7 @@ export async function sendThroughGrant(
       ...(request.body.length > 0 ? { body: request.body.toString('base64') } : {})
     },
     {
-      approve: async () => ({ allowed: true, approval }),
+      approve: async () => countGrantRequest(deps, entry, approval),
       grant: { launch: grant.launch, ...(grant.program ? { program: grant.program } : {}) }
     }
   )

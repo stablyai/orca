@@ -272,4 +272,36 @@ describe('the gateway listener', () => {
     expect(refusal(await send(`${base}/v1`))).toEqual([401, 'grant_ended'])
     expect(fetch).not.toHaveBeenCalled()
   })
+
+  it("counts each request but not the grant, and refuses off the key's methods or past its daily limit without asking", async () => {
+    const entries = [entry('ask', { allowedMethods: ['GET'], dailyLimit: 2 })]
+    const { run, fetch, audit, decide, counted } = await startRun(
+      ['ASK'],
+      setup(undefined, () => entries)
+    )
+    const url = `${run.env.ASK_BASE_URL}/v1`
+    const refusal = (answer: Answer) => [
+      answer.status,
+      answer.headers[API_KEY_GATEWAY_STATUS_HEADER]
+    ]
+    expect(decide).toHaveBeenCalledTimes(1)
+    expect(counted).toEqual([])
+
+    expect(refusal(await send(url, { method: 'DELETE' }))).toEqual([405, 'method_not_allowed'])
+    expect(counted).toEqual([])
+    expect((await send(url)).status).toBe(200)
+    expect((await send(url)).status).toBe(200)
+    const over = await send(url)
+    expect(refusal(over)).toEqual([429, 'daily_limit_reached'])
+    expect(JSON.parse(over.body).error.detail).toContain('daily limit of 2 uses (2 today)')
+    expect(decide).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(counted).toEqual(['ask', 'ask'])
+    expect(audit.at(-1)).toMatchObject({
+      action: 'key-http',
+      approval: 'denied',
+      launch: 'keys-run',
+      result: 'daily_limit_reached'
+    })
+  })
 })
