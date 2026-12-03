@@ -31684,7 +31684,7 @@
     "pickRead": "Leídos",
     "pickUnread": "Sin leer",
     "pickedCount": "Selección: {{count}}",
-    "unreads": "Sin leer",
+    "unreads": "No leídos",
     "rowUnread": "Sin leer",
     "rowRead": "Leído",
     "accessRequest": "{{name}} solicitó acceso",
