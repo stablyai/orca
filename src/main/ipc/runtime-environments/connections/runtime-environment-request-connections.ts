@@ -1,6 +1,8 @@
 import { createRuntimeEnvironmentStatusOwnerRegistry } from '../status/runtime-environment-status-owner-registry'
 import { runtimeEnvironmentConnectionPairingKey as getPairingKey } from './runtime-environment-capability-evidence'
+import type { RuntimeEnvironmentCall } from '../requests/runtime-environment-call'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import type {
   RuntimeOrchestrationEnvelope,
@@ -48,16 +50,6 @@ type CachedSharedControlConnection = {
 const requestConnections = new Map<string, CachedRuntimeConnection>()
 const sharedControlConnections = new Map<string, CachedSharedControlConnection>()
 
-export function noteRemoteRuntimeOneLinkHostCapabilities(
-  environmentId: string,
-  pairedConnection: PairedRuntimeConnection,
-  hostCapabilities: readonly string[] | undefined
-): void {
-  noteOneLinkHostCapabilities(environmentId, pairedConnection, hostCapabilities, () =>
-    getSharedControlConnection(environmentId, pairedConnection)
-  )
-}
-
 export const {
   getRuntimeEnvironmentStatusOwner,
   withRuntimeEnvironmentStatusOwner,
@@ -74,7 +66,10 @@ export const {
   reconnectRemoteRuntimeSharedControlConnection,
   pauseRemoteRuntimeSharedControlRetry,
   // After each verified status the host may become one link (runtime-environment-one-link.ts).
-  noteRemoteRuntimeHostCapabilities: noteRemoteRuntimeOneLinkHostCapabilities
+  noteRemoteRuntimeHostCapabilities: (environmentId, pairedConnection, hostCapabilities) =>
+    noteOneLinkHostCapabilities(environmentId, pairedConnection, hostCapabilities, () =>
+      getSharedControlConnection(environmentId, pairedConnection)
+    )
 })
 
 /** Consult owned authenticated transports without acquiring another host channel. */
@@ -122,17 +117,6 @@ export function closeRemoteRuntimeRequestConnection(environmentId: string): void
   closeRemoteRuntimeSharedControlConnection(environmentId)
 }
 
-export function closeRemoteRuntimeRequestConnectionsMatching(
-  predicate: (environmentId: string) => boolean
-): void {
-  const ids = new Set([...sharedControlConnections.keys(), ...requestConnections.keys()])
-  for (const id of ids) {
-    if (predicate(id)) {
-      closeRemoteRuntimeRequestConnection(id)
-    }
-  }
-}
-
 export function sendRemoteRuntimeSharedControlRequest<TResult>(
   environmentId: string,
   pairedConnection: PairedRuntimeConnection,
@@ -155,11 +139,56 @@ export function sendRemoteRuntimeSharedControlRequest<TResult>(
   })
 }
 
-export function getRemoteRuntimeSharedControlConnection(
+/** Send only on the shared socket that proved expectedRuntimeId; return null if it changed or is unproven. */
+export async function sendRemoteRuntimeSharedControlRequestOnRuntime<TResult>(
   environmentId: string,
-  pairedConnection: PairedRuntimeConnection
-): RemoteRuntimeSharedControlConnection {
-  return getSharedControlConnection(environmentId, pairedConnection)
+  pairedConnection: PairedRuntimeConnection,
+  call: RuntimeEnvironmentCall,
+  expectedRuntimeId: string
+): Promise<RuntimeRpcResponse<TResult> | null> {
+  const shared = getSharedControlConnection(environmentId, pairedConnection)
+  let statusSocket: number | undefined
+  const status = await shared.request<RuntimeStatus>(
+    'status.get',
+    undefined,
+    call.timeoutMs,
+    undefined,
+    call.signal,
+    {
+      beforeSend: () => void (statusSocket = shared.socketGeneration.peek()),
+      idlePassive: call.idlePassive
+    }
+  )
+  if (!status.ok || status.result.runtimeId !== expectedRuntimeId) {
+    return null
+  }
+  let socketChanged = false
+  const beforeSend = (): void => {
+    socketChanged = shared.socketGeneration.peek() !== statusSocket
+    if (socketChanged) {
+      throw new Error('Runtime connection changed before sending')
+    }
+  }
+  try {
+    return await shared.request<TResult>(
+      call.method,
+      call.params,
+      call.timeoutMs,
+      call.envelope,
+      call.signal,
+      {
+        beforeSend,
+        prepareRequest: call.prepareRequest,
+        prepareGuard: call.prepareGuard,
+        idlePassive: call.idlePassive
+      }
+    )
+  } catch (error) {
+    if (socketChanged) {
+      return null
+    }
+    throw error
+  }
 }
 
 export function subscribeRemoteRuntimeSharedControlRequest<TResult>(

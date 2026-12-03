@@ -7,7 +7,6 @@ import type { RuntimeStatusSlice, RuntimeStatusStoreState } from './runtime-stat
 
 import { ensureBrowserClientHostsForRestoredPages } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 import { replayClientHostedBrowserCloseIntents } from '@/runtime/browser/closing/client-hosted-browser-close-intent-replay'
-import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 
 /** A snapshot’s newer pairing revision signals a CLI update/rollback the renderer catalog missed (P1-C). */
 export function snapshotOutrunsCatalog(
@@ -26,9 +25,6 @@ export function applyRuntimeHostStatusSnapshot(
   state: RuntimeStatusStoreState,
   publishEvidence: (entry: RuntimeEnvironmentStatus) => void
 ): void {
-  if (isTeammateViewOwner(snapshot.environmentId)) {
-    return
-  }
   const environment = state.runtimeEnvironments.find((entry) => entry.id === snapshot.environmentId)
   // A shared host is in no paired catalog; main alone says it is one.
   const listed = environment

@@ -4,62 +4,9 @@ import { sendRemoteRuntimeRequestAbortable } from './runtime-environment-abortab
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { getRemoteRuntimeSharedControlConnection } from '../connections/runtime-environment-request-connections'
+import { sendRemoteRuntimeSharedControlRequestOnRuntime } from '../connections/runtime-environment-request-connections'
 import type { RuntimeEnvironmentCall } from './runtime-environment-call'
 import { runtimeEnvironmentChangedFailure } from './runtime-environment-revision-guard'
-
-/** Send only on the shared socket that proved expectedRuntimeId; return null if it changed or is unproven. */
-async function sendSharedControlRequestOnRuntime<TResult>(
-  environmentId: string,
-  pairedConnection: PairedRuntimeConnection,
-  call: RuntimeEnvironmentCall,
-  expectedRuntimeId: string
-): Promise<RuntimeRpcResponse<TResult> | null> {
-  const shared = getRemoteRuntimeSharedControlConnection(environmentId, pairedConnection)
-  let statusSocket: number | undefined
-  const status = await shared.request<RuntimeStatus>(
-    'status.get',
-    undefined,
-    call.timeoutMs,
-    undefined,
-    call.signal,
-    {
-      beforeSend: () => void (statusSocket = shared.socketGeneration.peek()),
-      idlePassive: call.idlePassive
-    }
-  )
-  if (!status.ok || status.result.runtimeId !== expectedRuntimeId) {
-    return null
-  }
-  let socketChanged = false
-  const beforeSend = (): void => {
-    socketChanged = shared.socketGeneration.peek() !== statusSocket
-    if (socketChanged) {
-      throw new Error('Runtime connection changed before sending')
-    }
-  }
-  try {
-    return await shared.request<TResult>(
-      call.method,
-      call.params,
-      call.timeoutMs,
-      call.envelope,
-      call.signal,
-      {
-        beforeSend,
-        prepareRequest: call.prepareRequest,
-        prepareGuard: call.prepareGuard,
-        idlePassive: call.idlePassive
-      }
-    )
-  } catch (error) {
-    if (socketChanged) {
-      return null
-    }
-    throw error
-  }
-}
 
 /** A one-shot socket that sends only after its own `status.get` names `expectedRuntimeId`; null otherwise. */
 async function sendOneShotRequestOnRuntime(
@@ -111,7 +58,7 @@ export async function sendSupportRoutedCallOnRuntime(
 ): Promise<RuntimeRpcResponse<unknown>> {
   const response =
     transport === 'shared'
-      ? await sendSharedControlRequestOnRuntime<unknown>(
+      ? await sendRemoteRuntimeSharedControlRequestOnRuntime<unknown>(
           route.environment.id,
           route.connection,
           call,

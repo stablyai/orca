@@ -11,7 +11,7 @@ import {
   getRuntimeEnvironmentStatusOwner,
   resetRuntimeEnvironmentStatusOwners
 } from './runtime-environment-request-connections'
-import { probeTeammateViewStatus } from '../status/runtime-environment-status-probe'
+import { probeTeammateViewStatus } from '../status/teammate-view-status-probe'
 
 export function resetSharedControlSupport(): void {
   resetRuntimeEnvironmentStatusOwners()
@@ -33,7 +33,7 @@ export async function supportsSharedControl(
     return accepted
   }
   const response = isTeammateViewOwner(environment.id)
-    ? await probeTeammateViewStatus(userDataPath, environment, timeoutMs)
+    ? await probeTeammateViewStatus(userDataPath, environment, { timeoutMs })
     : await (
         await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
       ).refresh({

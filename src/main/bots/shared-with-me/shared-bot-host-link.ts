@@ -8,14 +8,12 @@ import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runt
 import type { SharedHostLink } from '../../../shared/remote-runtime/relay/client/shared-host-relay-link'
 import {
   closeRemoteRuntimeRequestConnection,
-  closeRemoteRuntimeRequestConnectionsMatching,
   ensureRemoteRuntimeSharedControlConnection,
   getRemoteRuntimeSharedControlDiagnostics,
   reconnectRemoteRuntimeSharedControlConnection,
   sendRemoteRuntimeSharedControlRequest
 } from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
-import { parsePersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import { teammateViewKeyOf } from '../../../shared/workspace/identity/teammate-view-owner-name'
+import { closeTeammateViewConnectionsForBot } from '../../ipc/runtime-environments/status/teammate-view-status-probe'
 import { onRuntimeEnvironmentDiagnostics } from '../../ipc/runtime-environments/status/runtime-environment-diagnostics-broadcast'
 import { clearRelayDialHolds } from '../../ipc/runtime-environments/connections/runtime-environment-relay-link'
 
@@ -206,9 +204,6 @@ export function sharedBotHostLink(deps: {
 export function endSharedBotHostConnections(environmentId: string, botId?: string): void {
   closeRemoteRuntimeRequestConnection(environmentId)
   if (botId) {
-    closeRemoteRuntimeRequestConnectionsMatching((id) => {
-      const key = teammateViewKeyOf(id)
-      return key !== null && parsePersonWorkspaceKey(key)?.botId === botId
-    })
+    closeTeammateViewConnectionsForBot(botId)
   }
 }

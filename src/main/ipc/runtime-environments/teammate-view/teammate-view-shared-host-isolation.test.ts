@@ -249,4 +249,4 @@ it('serves a teammate view over Relay without creating a status owner or publish
   hosts.stop()
   expect(getRemoteRuntimeSharedControlDiagnostics(ownerViewEnv)).toBeNull()
   expect(getRemoteRuntimeSharedControlDiagnostics(otherViewEnv)).toBeNull()
-}, 25_000)
+})

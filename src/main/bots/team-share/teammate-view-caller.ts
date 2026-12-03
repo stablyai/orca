@@ -32,7 +32,10 @@ const PEER_VIEW_DEVICE_PREFIX = 'peer-view:'
  *  this computer goes to its host, as that share's own calls do (shared-bot-host-key.ts). */
 export function isTeammateViewSelector(selector: string | null | undefined): boolean {
   return (
-    isTeammateViewOwner(selector) && !sharedHostKey(selector) && !pairedTeammateViewHost(selector)
+    typeof selector === 'string' &&
+    isTeammateViewOwner(selector) &&
+    !sharedHostKey(selector) &&
+    !pairedTeammateViewHost(selector)
   )
 }
 

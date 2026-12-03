@@ -147,10 +147,22 @@ const SHARE_HOST_SNAPSHOT: RuntimeHostStatusSnapshot = {
   checkedAt: 100
 }
 
+const ROGUE_VIEW_EVIDENCE_SNAPSHOT: RuntimeHostStatusSnapshot = {
+  environmentId: OWNER_VIEW_ENV,
+  pairingRevision: 0,
+  sequence: 1,
+  sharedHost: true,
+  transport: 'connecting',
+  verification: 'checking',
+  status: null,
+  checkedAt: 100
+}
+
 const ROGUE_VIEW_SNAPSHOT: RuntimeHostStatusSnapshot = {
   ...SHARE_HOST_SNAPSHOT,
   environmentId: OWNER_VIEW_ENV,
-  sequence: 2
+  sequence: 2,
+  checkedAt: 101
 }
 
 describe('shared-host teammate view isolation in renderer', () => {
@@ -163,6 +175,7 @@ describe('shared-host teammate view isolation in renderer', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     for (const stop of unsubs.splice(0).toReversed()) {
       stop()
     }
@@ -202,7 +215,7 @@ describe('shared-host teammate view isolation in renderer', () => {
       runtimeEnvironments: {
         ...window.api?.runtimeEnvironments,
         list: vi.fn(async () => []),
-        getStatusSnapshots: vi.fn(async () => [SHARE_HOST_SNAPSHOT]),
+        getStatusSnapshots: vi.fn(async () => [SHARE_HOST_SNAPSHOT, ROGUE_VIEW_SNAPSHOT]),
         onCatalogChanged: vi.fn(() => () => {}),
         bindTeammateView: vi.fn(async () => {}),
         call: vi.fn(async (args: { selector: string; method: string }) => {
@@ -257,6 +270,13 @@ describe('shared-host teammate view isolation in renderer', () => {
             return {
               ok: true,
               result: { ui: { workspaceStatuses: [] } },
+              _meta: { runtimeId: HOST_STATUS.runtimeId }
+            }
+          }
+          if (args.method === 'agentActivity.marks') {
+            return {
+              ok: true,
+              result: { epoch: 'owner-epoch-1', revision: 1, reset: true, marks: {} },
               _meta: { runtimeId: HOST_STATUS.runtimeId }
             }
           }
@@ -380,7 +400,51 @@ describe('shared-host teammate view isolation in renderer', () => {
       expect(state.tabsByWorktree[OWNER_VIEW_KEY]?.map((tab) => tab.title)).toEqual(['Owner Shell'])
     })
 
-    // (b) No status entry, no clientEvents subscription, and no catalog/activity refresh for teammate-view.
+    const expectOwnProjectsAndHostRegistryOnly = (): void => {
+      const state = useAppStore.getState()
+      const visibleRepos = state.repos.filter((repo) => !isRepoHiddenFromProjects(repo))
+      expect(visibleRepos.map((repo) => repo.id)).toEqual([LOCAL_REPO.id])
+      expect(state.repos.some((repo) => repo.executionHostId === OWNER_VIEW_HOST)).toBe(false)
+      expect(
+        Object.values(state.worktreesByRepo)
+          .flat()
+          .some((wt) => wt.hostId === OWNER_VIEW_HOST)
+      ).toBe(false)
+      const hidden = indexHiddenProjects(state.repos, LOCAL_EXECUTION_HOST_ID)
+      expect(hidden.isProjectHidden(LOCAL_REPO.id)).toBe(false)
+      const hostRegistry = buildExecutionHostRegistry({
+        repos: state.repos,
+        runtimeEnvironments: state.runtimeEnvironments,
+        runtimeStatusByEnvironmentId: readRuntimeStatuses(),
+        settings: state.settings
+      })
+      expect(
+        hostRegistry.some(
+          (host) => host.id === OWNER_VIEW_HOST || host.label.includes('teammate-view:')
+        )
+      ).toBe(false)
+      expect(state.activityMarkSeeds.some((seed) => seed.includes('teammate-view:'))).toBe(false)
+    }
+
+    // While the view is open, push the exact sharedHost: true view snapshots main would broadcast
+    // on base (evidence first, then verified status) and let the bridge and 250ms debounce settle.
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        useAppStore.getState().applyRuntimeHostStatusSnapshot(ROGUE_VIEW_EVIDENCE_SNAPSHOT)
+      })
+      expect(readRuntimeStatuses().has(OWNER_VIEW_ENV)).toBe(false)
+
+      await act(async () => {
+        useAppStore.getState().applyRuntimeHostStatusSnapshot(ROGUE_VIEW_SNAPSHOT)
+        await vi.advanceTimersByTimeAsync(350)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+
+    // (a, b) While the view is open: no status entry, no clientEvents subscription, no catalog/activity
+    // refresh, and Projects/repos/worktreesByRepo/host registry/activityMarkSeeds stay own-only.
     expect(readRuntimeStatuses().has(OWNER_VIEW_ENV)).toBe(false)
     expect(
       activeSubscriptions.some(
@@ -391,62 +455,56 @@ describe('shared-host teammate view isolation in renderer', () => {
       rpcCalls.filter(
         (call) =>
           call.selector === OWNER_VIEW_ENV &&
-          ['repo.list', 'worktree.list', 'worktree.detectedList', 'agentActivity.marks'].includes(
-            call.method
-          )
+          [
+            'repo.list',
+            'worktree.list',
+            'worktree.detectedList',
+            'folderWorkspace.list',
+            'projectGroup.list',
+            'agentActivity.marks'
+          ].includes(call.method)
       )
     ).toEqual([])
+    expectOwnProjectsAndHostRegistryOnly()
 
     // Switch back to the teammate's own workspace.
     act(() => {
       endTeammateView(HOME_KEY, 'back')
     })
 
-    // (b) After switching back, no subscription remains open for the teammate-view id.
-    await vi.waitFor(() => {
-      expect([...subscriptions.values()].some((sub) => sub.selector === OWNER_VIEW_ENV)).toBe(false)
-    })
+    // (b) No clientEvents (or global subscribeAll) subscription exists for the teammate-view id.
+    expect(
+      [...subscriptions.values()].some(
+        (sub) =>
+          sub.selector === OWNER_VIEW_ENV &&
+          (sub.method === 'runtime.clientEvents.subscribe' ||
+            sub.method === 'session.tabs.subscribeAll')
+      )
+    ).toBe(false)
 
-    // (a) Teammate's Projects list and repo/worktree store contain only their own visible entries.
+    // (a) After switching back, teammate's Projects list and host registry remain own-only.
     const stateAfterBack = useAppStore.getState()
     expect(stateAfterBack.activeWorktreeId).toBe(HOME_KEY)
     expect(stateAfterBack.activeWorkspaceExecutionHostId).toBe(SHARE_HOST_ID)
-    const visibleRepos = stateAfterBack.repos.filter((repo) => !isRepoHiddenFromProjects(repo))
-    expect(visibleRepos.map((repo) => repo.id)).toEqual([LOCAL_REPO.id])
-    expect(stateAfterBack.repos.some((repo) => repo.executionHostId === OWNER_VIEW_HOST)).toBe(
-      false
-    )
-    expect(
-      Object.values(stateAfterBack.worktreesByRepo)
-        .flat()
-        .some((wt) => wt.hostId === OWNER_VIEW_HOST)
-    ).toBe(false)
-    const hidden = indexHiddenProjects(stateAfterBack.repos, LOCAL_EXECUTION_HOST_ID)
-    expect(hidden.isProjectHidden(LOCAL_REPO.id)).toBe(false)
-    const hostRegistry = buildExecutionHostRegistry({
-      repos: stateAfterBack.repos,
-      runtimeEnvironments: stateAfterBack.runtimeEnvironments,
-      runtimeStatusByEnvironmentId: readRuntimeStatuses(),
-      settings: stateAfterBack.settings
-    })
-    expect(
-      hostRegistry.some(
-        (host) => host.id === OWNER_VIEW_HOST || host.label.includes('teammate-view:')
-      )
-    ).toBe(false)
-    expect(stateAfterBack.activityMarkSeeds.some((seed) => seed.includes('teammate-view:'))).toBe(
-      false
-    )
+    expectOwnProjectsAndHostRegistryOnly()
 
-    // (d) Reload / snapshot replay admits no teammate-view snapshot, even if one were sent with sharedHost: true.
-    await act(async () => {
-      await useAppStore.getState().readRuntimeHostStatusSnapshots()
-      useAppStore.getState().applyRuntimeHostStatusSnapshot(ROGUE_VIEW_SNAPSHOT)
-    })
+    // (d) Reload / snapshot replay admits no teammate-view snapshot and triggers no catalog sync.
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        await useAppStore.getState().readRuntimeHostStatusSnapshots()
+        await vi.advanceTimersByTimeAsync(350)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
     expect(readRuntimeStatuses().has(OWNER_VIEW_ENV)).toBe(false)
     const syncState = pickRuntimeEnvironmentSyncState(useAppStore.getState(), readRuntimeStatuses())
     expect(getRuntimeClientEventEnvironmentIds(syncState)).not.toContain(OWNER_VIEW_ENV)
     expect(getReachableRuntimeEnvironmentIds(syncState)).not.toContain(OWNER_VIEW_ENV)
+    expect(
+      useAppStore.getState().repos.some((repo) => repo.executionHostId === OWNER_VIEW_HOST)
+    ).toBe(false)
 
     // Renderer-side session routing never persists a teammate-view executionHostId or remote:teammate-view tab.
     const leakedPtyId = toRemoteRuntimePtyId(

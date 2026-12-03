@@ -4,10 +4,21 @@ import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeHostStatusOwner } from '../../../../shared/remote-runtime/host-status/runtime-host-status-owner'
+import {
+  STATUS_REQUEST_TIMEOUT_MS,
+  type RuntimeHostStatusOwner
+} from '../../../../shared/remote-runtime/host-status/runtime-host-status-owner'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { runtimeEnvironmentConnectionPairingKey as getPairingKey } from '../connections/runtime-environment-capability-evidence'
-import { createRuntimeEnvironmentStatusOwner } from './runtime-environment-status-owner'
+import {
+  createRuntimeEnvironmentStatusCheck,
+  createRuntimeEnvironmentStatusOwner,
+  type RuntimeEnvironmentStatusTransport
+} from './runtime-environment-status-owner'
+import {
+  createTeammateViewStatusProbe,
+  setActiveTeammateViewStatusProbe
+} from './teammate-view-status-probe'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { isTeammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import type * as Transports from '../connections/runtime-environment-request-connections'
@@ -38,6 +49,49 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
   noteRemoteRuntimeHostCapabilities
 }: RegistryTransports) {
   const statusOwners = new Map<string, { key: string; owner: RuntimeHostStatusOwner }>()
+
+  function transportFor(
+    environmentId: string,
+    pairedConnection: PairedRuntimeConnection,
+    establishConnection: boolean
+  ): RuntimeEnvironmentStatusTransport {
+    return {
+      isReady: () => getRemoteRuntimeSharedControlDiagnostics(environmentId)?.state === 'ready',
+      request: (signal) =>
+        sendRemoteRuntimeSharedControlRequest<RuntimeStatus>(
+          environmentId,
+          pairedConnection,
+          'status.get',
+          undefined,
+          STATUS_REQUEST_TIMEOUT_MS,
+          undefined,
+          signal
+        ),
+      establish: () => {
+        if (establishConnection) {
+          ensureRemoteRuntimeSharedControlConnection(environmentId, pairedConnection)
+          reconnectRemoteRuntimeSharedControlConnection(environmentId)
+        }
+      },
+      pause: () => pauseRemoteRuntimeSharedControlRetry(environmentId),
+      noteHostCapabilities: (capabilities) =>
+        noteRemoteRuntimeHostCapabilities(environmentId, pairedConnection, capabilities)
+    }
+  }
+
+  const teammateViewProbe = createTeammateViewStatusProbe({
+    checkFor: (userDataPath, environment, pairedConnection) =>
+      createRuntimeEnvironmentStatusCheck(
+        userDataPath,
+        environment,
+        transportFor(environment.id, pairedConnection, false)
+      ),
+    isControlReady: (environmentId) =>
+      getRemoteRuntimeSharedControlDiagnostics(environmentId)?.state === 'ready',
+    closeConnection: closeRemoteRuntimeRequestConnection
+  })
+  setActiveTeammateViewStatusProbe(teammateViewProbe)
+
   async function getRuntimeEnvironmentStatusOwner(
     userDataPath: string,
     selector: string
@@ -65,26 +119,11 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
       if (cached) {
         closeRemoteRuntimeRequestConnection(environment.id)
       }
-      const owner = createRuntimeEnvironmentStatusOwner(userDataPath, environment, {
-        isReady: () => getRemoteRuntimeSharedControlDiagnostics(environment.id)?.state === 'ready',
-        request: (signal) =>
-          sendRemoteRuntimeSharedControlRequest<RuntimeStatus>(
-            environment.id,
-            pairedConnection,
-            'status.get',
-            undefined,
-            15_000,
-            undefined,
-            signal
-          ),
-        establish: () => {
-          ensureRemoteRuntimeSharedControlConnection(environment.id, pairedConnection)
-          reconnectRemoteRuntimeSharedControlConnection(environment.id)
-        },
-        pause: () => pauseRemoteRuntimeSharedControlRetry(environment.id),
-        noteHostCapabilities: (capabilities) =>
-          noteRemoteRuntimeHostCapabilities(environment.id, pairedConnection, capabilities)
-      })
+      const owner = createRuntimeEnvironmentStatusOwner(
+        userDataPath,
+        environment,
+        transportFor(environment.id, pairedConnection, true)
+      )
       cached = { key, owner }
       statusOwners.set(environment.id, cached)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
@@ -95,7 +134,7 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
   }
 
   function resetRuntimeEnvironmentStatusOwners(): void {
-    for (const id of statusOwners.keys()) {
+    for (const id of new Set([...statusOwners.keys(), ...teammateViewProbe.environmentIds()])) {
       closeRemoteRuntimeRequestConnection(id)
     }
   }
@@ -113,10 +152,12 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
   ): RuntimeHostStatusOwner | undefined {
     return statusOwners.get(environmentId)?.owner
   }
+
   function retireRuntimeEnvironmentStatusOwner(environmentId: string): void {
     const status = statusOwners.get(environmentId)
     statusOwners.delete(environmentId)
     status?.owner.dispose()
+    teammateViewProbe.retire(environmentId)
   }
 
   return {
