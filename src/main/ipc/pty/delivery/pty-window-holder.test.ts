@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { setPtyHostBindings, type PtyIpcSurface } from '../pty-host-bindings'
 import { createPtyIpcSession, type PtyIpcSession, type PtyRendererDelivery } from '../session'
@@ -9,8 +10,20 @@ import { wirePtyIpcSession } from './wire-session'
 import { installPtyWriteIpcHandlers } from '../ipc/write'
 import { installPtyResizeVisibilityIpc } from '../ipc/resize-visibility'
 import { installPtySerializeBufferIpc } from '../ipc/serialize-buffer'
+import { installPtyKillIpcHandler } from '../ipc/renderer-kill'
+import { attachPaneView } from '../ipc/attach-pane'
+import {
+  attachMainPtyWindow,
+  detachMainPtyWindow,
+  disposePtyIpc,
+  installPtyIpc
+} from '../register-handlers'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
-import { ptyOwnership } from '../provider/ownership-state'
+import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
+import {
+  PTY_RENDERER_IN_FLIGHT_HIGH_WATER_CHARS,
+  PTY_RENDERER_TOTAL_IN_FLIGHT_HIGH_WATER_CHARS
+} from './constants'
 import {
   activeRendererPtys,
   interactiveOutputCharsByPty,
@@ -26,7 +39,8 @@ import {
 import {
   disposeActivePtyWindowHolders,
   movePtyToWindow,
-  resolvePtyHolderWindow
+  resolvePtyHolderWindow,
+  setDefaultPtyHolderWindow
 } from './pty-window-holder'
 
 let nextWebContentsId = 100
@@ -63,11 +77,23 @@ class FakeWebContents extends EventEmitter {
 }
 
 class FakeWindow {
-  readonly webContents = new FakeWebContents()
+  private readonly _webContents = new FakeWebContents()
   destroyed = false
   focused = true
   visible = true
   minimized = false
+  throwWebContentsAfterDestroy = false
+
+  get webContents(): FakeWebContents {
+    if (this.destroyed && this.throwWebContentsAfterDestroy) {
+      throw new Error('Object has been destroyed')
+    }
+    return this._webContents
+  }
+
+  get rawWebContents(): FakeWebContents {
+    return this._webContents
+  }
 
   isDestroyed = (): boolean => this.destroyed
   isFocused = (): boolean => this.focused
@@ -76,8 +102,8 @@ class FakeWindow {
 
   destroy(): void {
     this.destroyed = true
-    this.webContents.destroyed = true
-    this.webContents.emit('destroyed')
+    this._webContents.destroyed = true
+    this._webContents.emit('destroyed')
   }
 
   asDelivery(): PtyRendererDelivery {
@@ -140,9 +166,13 @@ function createFakeProvider() {
   const writes: { id: string; data: string }[] = []
   const resizes: { id: string; cols: number; rows: number }[] = []
   const acks: { id: string; chars: number }[] = []
+  const kills: string[] = []
+  const fencedKills: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests invoke only the write/resize/ack/control methods implemented below.
   const provider = {
     hasPty: vi.fn(() => true),
+    onData: vi.fn(() => () => {}),
+    onExit: vi.fn(() => () => {}),
     write: vi.fn((id: string, data: string) => {
       writes.push({ id, data })
       return true
@@ -153,12 +183,26 @@ function createFakeProvider() {
     acknowledgeDataEvent: vi.fn((id: string, chars: number) => {
       acks.push({ id, chars })
     }),
+    shutdown: vi.fn(async (id: string) => {
+      kills.push(id)
+    }),
+    killFenced: vi.fn(async (req: { id: string }) => {
+      fencedKills.push(req.id)
+      return { outcome: 'ended' as const }
+    }),
     sendSignal: vi.fn(async () => {}),
     clearBuffer: vi.fn(async () => {}),
     resetInputModes: vi.fn(async () => {})
   } as unknown as IPtyProvider
-  return { provider, writes, resizes, acks }
+  return { provider, writes, resizes, acks, kills, fencedKills }
 }
+
+function fakeInvokeEvent(sender: FakeWebContents): IpcMainInvokeEvent {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers only inspect event.sender.
+  return { sender: sender as unknown as WebContents } as IpcMainInvokeEvent
+}
+
+const driveWrite = (id: string, data: string) => ({ id, data, inputKind: 'driving' as const })
 
 function setupHarness(fullTrustWindows: FakeWindow[] = []) {
   const ipc = new FakeIpcSurface()
@@ -201,14 +245,17 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     interactiveOutputCharsByPty.clear()
     ptySizes.clear()
     ptyOwnership.clear()
+    ptyIncarnationById.clear()
   })
 
   afterEach(() => {
     vi.useRealTimers()
+    disposePtyIpc()
     disposeActivePtyWindowHolders()
     setLocalPtyProvider(originalLocalProvider)
     setPtyHostBindings({})
     ptyOwnership.clear()
+    ptyIncarnationById.clear()
     _resetHiddenRendererPtyDeliveryGateForTest()
     activeRendererPtys.clear()
     visibleRendererPtys.clear()
@@ -299,38 +346,26 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     ptyOwnership.set('pty-1', LOCAL_EXECUTION_HOST_ID)
 
     // Initially main holds pty-1.
-    ipc.emitFrom(windowB.webContents, 'pty:write', {
-      id: 'pty-1',
-      data: 'from-non-holder',
-      inputKind: 'driving'
-    })
+    ipc.emitFrom(windowB.webContents, 'pty:write', driveWrite('pty-1', 'from-non-holder'))
     expect(
-      ipc.invokeFrom(windowB.webContents, 'pty:writeAccepted', {
-        id: 'pty-1',
-        data: 'from-non-holder-accepted',
-        inputKind: 'driving'
-      })
+      ipc.invokeFrom(
+        windowB.webContents,
+        'pty:writeAccepted',
+        driveWrite('pty-1', 'from-non-holder-accepted')
+      )
     ).toBe(false)
     expect(
-      ipc.invokeFrom(companion.webContents, 'pty:writeAccepted', {
-        id: 'pty-1',
-        data: 'from-companion',
-        inputKind: 'driving'
-      })
+      ipc.invokeFrom(
+        companion.webContents,
+        'pty:writeAccepted',
+        driveWrite('pty-1', 'from-companion')
+      )
     ).toBe(false)
     expect(fakeProvider.writes).toEqual([])
 
-    ipc.emitFrom(main.webContents, 'pty:write', {
-      id: 'pty-1',
-      data: 'from-main',
-      inputKind: 'driving'
-    })
+    ipc.emitFrom(main.webContents, 'pty:write', driveWrite('pty-1', 'from-main'))
     expect(
-      ipc.invokeFrom(main.webContents, 'pty:writeAccepted', {
-        id: 'pty-1',
-        data: 'from-main-2',
-        inputKind: 'driving'
-      })
+      ipc.invokeFrom(main.webContents, 'pty:writeAccepted', driveWrite('pty-1', 'from-main-2'))
     ).toBe(true)
     expect(fakeProvider.writes).toEqual([
       { id: 'pty-1', data: 'from-main' },
@@ -340,30 +375,14 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     // Move pty-1 to windowB: windowB becomes the sole accepted writer; main is now rejected.
     expect(movePtyToWindow('pty-1', windowB.asDelivery())).toBe(true)
 
-    ipc.emitFrom(main.webContents, 'pty:write', {
-      id: 'pty-1',
-      data: 'stale-main',
-      inputKind: 'driving'
-    })
+    ipc.emitFrom(main.webContents, 'pty:write', driveWrite('pty-1', 'stale-main'))
     expect(
-      ipc.invokeFrom(main.webContents, 'pty:writeAccepted', {
-        id: 'pty-1',
-        data: 'stale-main-2',
-        inputKind: 'driving'
-      })
+      ipc.invokeFrom(main.webContents, 'pty:writeAccepted', driveWrite('pty-1', 'stale-main-2'))
     ).toBe(false)
 
-    ipc.emitFrom(windowB.webContents, 'pty:write', {
-      id: 'pty-1',
-      data: 'from-winB',
-      inputKind: 'driving'
-    })
+    ipc.emitFrom(windowB.webContents, 'pty:write', driveWrite('pty-1', 'from-winB'))
     expect(
-      ipc.invokeFrom(windowB.webContents, 'pty:writeAccepted', {
-        id: 'pty-1',
-        data: 'from-winB-2',
-        inputKind: 'driving'
-      })
+      ipc.invokeFrom(windowB.webContents, 'pty:writeAccepted', driveWrite('pty-1', 'from-winB-2'))
     ).toBe(true)
 
     expect(fakeProvider.writes).toEqual([
@@ -482,7 +501,7 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     ])
   })
 
-  it('detaches the old window hidden claim on move and preserves cumulative ACK alignment on round-trip', () => {
+  it('detaches the old window hidden claim and resets cumulative ACK accounting to zero on round-trip (F5)', () => {
     const windowB = new FakeWindow()
     const { ipc, main, session } = setupHarness([windowB])
     ipc.emitFrom(main.webContents, 'pty:rendererDispatcherReady')
@@ -495,9 +514,13 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     ipc.emitFrom(main.webContents, 'pty:setHiddenRendererPty', { id: 'pty-1', hidden: true })
     expect(isHiddenRendererPty('pty-1')).toBe(true)
 
-    // Move to windowB: main's hidden claim is detached so windowB receives live output immediately.
+    // Move to windowB: main's hidden claim and accounting are detached and pty:detached is sent.
     expect(movePtyToWindow('pty-1', windowB.asDelivery())).toBe(true)
     expect(isHiddenRendererPty('pty-1')).toBe(false)
+    expect(main.webContents.sentOn('pty:detached')).toEqual([{ id: 'pty-1' }])
+    expect(session.ptyWindowHolders.getDefaultSlot()?.deliveryAccountingByPty.has('pty-1')).toBe(
+      false
+    )
 
     session.acceptPtyDataForRenderer({ id: 'pty-1', data: 'abcd' }, 9)
     session.flushPendingData()
@@ -508,14 +531,15 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     ipc.emitFrom(windowB.webContents, 'pty:ackData', { id: 'pty-1', processedChars: 4 })
     expect(session.getRendererInFlightCharsForPty('pty-1')).toBe(0)
 
-    // Move back to main: main's cumulative ACK counter continues from 5 (+ 3 = 8).
+    // Move back to main: both sides restarted at zero on detach, so main ACKs 3 (not 8).
     expect(movePtyToWindow('pty-1', null)).toBe(true)
+    expect(windowB.webContents.sentOn('pty:detached')).toEqual([{ id: 'pty-1' }])
     session.acceptPtyDataForRenderer({ id: 'pty-1', data: 'xyz' }, 12)
     session.flushPendingData()
     expect(main.webContents.dataChunks()).toEqual(['12345', 'xyz'])
     expect(session.getRendererInFlightCharsForPty('pty-1')).toBe(3)
 
-    ipc.emitFrom(main.webContents, 'pty:ackData', { id: 'pty-1', processedChars: 8 })
+    ipc.emitFrom(main.webContents, 'pty:ackData', { id: 'pty-1', processedChars: 3 })
     expect(session.getRendererInFlightCharsForPty('pty-1')).toBe(0)
   })
 
@@ -551,5 +575,405 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     session.acceptPtyDataForRenderer({ id: 'pty-c', data: 'survives-main-close' }, 19)
     session.flushPendingData()
     expect(windowC.webContents.dataChunks()).toEqual(['survives-main-close'])
+  })
+
+  it('releases unacked in-flight credit at move time, acks the producer once, and unblocks the new window', () => {
+    const windowB = new FakeWindow()
+    const { ipc, main, session, fakeProvider } = setupHarness([windowB])
+    ptyOwnership.set('pty-1', LOCAL_EXECUTION_HOST_ID)
+    ipc.emitFrom(main.webContents, 'pty:rendererDispatcherReady')
+    ipc.emitFrom(windowB.webContents, 'pty:rendererDispatcherReady')
+
+    // Fill main's per-PTY in-flight budget without ACKing so further output is credit-gated.
+    const bigChunk = 'x'.repeat(PTY_RENDERER_IN_FLIGHT_HIGH_WATER_CHARS + 64)
+    session.sendPtyDataToRenderer('pty-1', { id: 'pty-1', data: bigChunk })
+    expect(session.canSendPtyDataToRenderer('pty-1')).toBe(false)
+    expect(session.rendererInFlightTotalChars).toBe(bigChunk.length)
+
+    // Queue a follow-up chunk while credit-blocked.
+    session.acceptPtyDataForRenderer({ id: 'pty-1', data: 'after-move' }, bigChunk.length + 10)
+    session.flushPendingData()
+    expect(main.webContents.dataChunks()).toEqual([bigChunk])
+
+    // Move to windowB: main's debt is released, producer is acked once, and windowB drains immediately.
+    expect(movePtyToWindow('pty-1', windowB.asDelivery())).toBe(true)
+    expect(fakeProvider.acks).toEqual([{ id: 'pty-1', chars: bigChunk.length }])
+    expect(session.ptyWindowHolders.getDefaultSlot()?.inFlightTotalChars).toBe(0)
+    expect(session.canSendPtyDataToRenderer('pty-1')).toBe(true)
+
+    session.flushPendingData()
+    expect(windowB.webContents.dataChunks()).toEqual(['after-move'])
+    expect(session.getRendererInFlightCharsForPty('pty-1')).toBe('after-move'.length)
+    expect(session.rendererInFlightTotalChars).toBe('after-move'.length)
+  })
+
+  it('rejects writes from the old window after a move and writes heldInput passed at commit exactly once', () => {
+    const windowB = new FakeWindow()
+    const deadWindow = new FakeWindow()
+    deadWindow.destroy()
+    const { ipc, main, fakeProvider } = setupHarness([windowB])
+    ptyOwnership.set('pty-1', LOCAL_EXECUTION_HOST_ID)
+
+    // Failed move to dead window must not write heldInput.
+    expect(movePtyToWindow('pty-1', deadWindow.asDelivery(), { heldInput: 'must-not-write' })).toBe(
+      false
+    )
+    expect(fakeProvider.writes).toEqual([])
+
+    // Commit with heldInput writes it once synchronously after switching the holder.
+    expect(movePtyToWindow('pty-1', windowB.asDelivery(), { heldInput: 'held-keys' })).toBe(true)
+    expect(fakeProvider.writes).toEqual([{ id: 'pty-1', data: 'held-keys' }])
+
+    // Late writes from the old window after the switch are rejected.
+    ipc.emitFrom(main.webContents, 'pty:write', driveWrite('pty-1', 'stale-old-window'))
+    expect(
+      ipc.invokeFrom(
+        main.webContents,
+        'pty:writeAccepted',
+        driveWrite('pty-1', 'stale-old-window-accepted')
+      )
+    ).toBe(false)
+    expect(fakeProvider.writes).toEqual([{ id: 'pty-1', data: 'held-keys' }])
+
+    // Writes from the new holder succeed after heldInput.
+    ipc.emitFrom(windowB.webContents, 'pty:write', driveWrite('pty-1', 'new-window-keys'))
+    expect(fakeProvider.writes).toEqual([
+      { id: 'pty-1', data: 'held-keys' },
+      { id: 'pty-1', data: 'new-window-keys' }
+    ])
+  })
+
+  it('preserves other windows holders, queues, readiness, and visibility across main-window re-attach (F1)', () => {
+    const ipc = new FakeIpcSurface()
+    const main1 = new FakeWindow()
+    const main2 = new FakeWindow()
+    const main3 = new FakeWindow()
+    const windowB = new FakeWindow()
+    const knownFullTrust = new Map<number, FakeWindow>([
+      [main1.webContents.id, main1],
+      [main2.webContents.id, main2],
+      [main3.webContents.id, main3],
+      [windowB.webContents.id, windowB]
+    ])
+    setPtyHostBindings({
+      ipc,
+      resolveFullTrustWindowOfSender: (sender) => {
+        const found = knownFullTrust.get(sender.id)
+        return found && !found.isDestroyed() ? found.asDelivery() : null
+      }
+    })
+    const fakeProvider = createFakeProvider()
+    setLocalPtyProvider(fakeProvider.provider)
+    ptyOwnership.set('pty-main', LOCAL_EXECUTION_HOST_ID)
+    ptyOwnership.set('pty-b', LOCAL_EXECUTION_HOST_ID)
+
+    const session = installPtyIpc()
+    attachMainPtyWindow(main1.asDelivery())
+    ipc.emitFrom(main1.webContents, 'pty:rendererDispatcherReady')
+    ipc.emitFrom(windowB.webContents, 'pty:rendererDispatcherReady')
+
+    expect(movePtyToWindow('pty-b', windowB.asDelivery())).toBe(true)
+    ipc.emitFrom(windowB.webContents, 'pty:setRendererPtyVisible', { id: 'pty-b', visible: true })
+    ipc.emitFrom(windowB.webContents, 'pty:setActiveRendererPty', { id: 'pty-b', active: true })
+    session.acceptPtyDataForRenderer({ id: 'pty-b', data: 'queued-before-reattach' }, 22)
+
+    // macOS close-then-reopen: main1 closes, windowB keeps its state and streams, then main2 attaches.
+    main1.destroy()
+    detachMainPtyWindow(main1.asDelivery())
+
+    // Re-entrant installPtyIpc on Dock reopen returns the same session without resetting windowB.
+    expect(installPtyIpc()).toBe(session)
+    attachMainPtyWindow(main2.asDelivery())
+
+    const slotB = session.ptyWindowHolders.resolveLiveSlot('pty-b')
+    expect(resolvePtyHolderWindow('pty-b')).toBe(windowB.asDelivery())
+    expect(slotB?.dispatcherReady).toBe(true)
+    expect(visibleRendererPtys.has('pty-b')).toBe(true)
+    expect(activeRendererPtys.has('pty-b')).toBe(true)
+
+    // Queued output for windowB drains immediately without needing windowB to re-handshake.
+    session.flushPendingData()
+    expect(windowB.webContents.dataChunks()).toEqual(['queued-before-reattach'])
+
+    // Main2 receives main's terminals once it announces readiness and accepts writes.
+    ipc.emitFrom(main2.webContents, 'pty:rendererDispatcherReady')
+    session.acceptPtyDataForRenderer({ id: 'pty-main', data: 'reopened-main-out' }, 17)
+    session.flushPendingData()
+    expect(main2.webContents.dataChunks()).toEqual(['reopened-main-out'])
+    expect(
+      ipc.invokeFrom(main2.webContents, 'pty:writeAccepted', {
+        id: 'pty-main',
+        data: 'ok',
+        inputKind: 'driving'
+      })
+    ).toBe(true)
+
+    // macOS overlap: main3 attaches before main2 closes; late main2 close must not detach main3.
+    attachMainPtyWindow(main3.asDelivery())
+    expect(main2.webContents.sentOn('pty:detached')).toEqual([{ id: 'pty-main' }])
+    main2.destroy()
+    detachMainPtyWindow(main2.asDelivery())
+    expect(resolvePtyHolderWindow('pty-main')).toBe(main3.asDelivery())
+    expect(resolvePtyHolderWindow('pty-b')).toBe(windowB.asDelivery())
+  })
+
+  it('isolates backpressure per window: one stalled window does not block another', () => {
+    const windowB = new FakeWindow()
+    const { ipc, main, session } = setupHarness([windowB])
+    ipc.emitFrom(main.webContents, 'pty:rendererDispatcherReady')
+    ipc.emitFrom(windowB.webContents, 'pty:rendererDispatcherReady')
+
+    expect(movePtyToWindow('pty-b', windowB.asDelivery())).toBe(true)
+
+    // Exhaust main's total in-flight budget without ACKing.
+    const stallPayload = 's'.repeat(PTY_RENDERER_TOTAL_IN_FLIGHT_HIGH_WATER_CHARS + 128)
+    session.sendPtyDataToRenderer('pty-main', { id: 'pty-main', data: stallPayload })
+    expect(session.canSendPtyDataToRenderer('pty-main')).toBe(false)
+
+    // Main's follow-up output stays blocked, while windowB keeps streaming unblocked.
+    session.acceptPtyDataForRenderer({ id: 'pty-main', data: 'blocked-on-main' }, 15)
+    session.acceptPtyDataForRenderer({ id: 'pty-b', data: 'fast-on-winB-1' }, 14)
+    session.flushPendingData()
+    session.acceptPtyDataForRenderer({ id: 'pty-b', data: 'fast-on-winB-2' }, 28)
+    session.flushPendingData()
+
+    expect(main.webContents.dataChunks()).toEqual([stallPayload])
+    expect(windowB.webContents.dataChunks()).toEqual(['fast-on-winB-1', 'fast-on-winB-2'])
+  })
+
+  it('resets only the crashed window on render-process-gone without affecting main', () => {
+    const windowB = new FakeWindow()
+    const { ipc, main, session, fakeProvider } = setupHarness([windowB])
+    ipc.emitFrom(main.webContents, 'pty:rendererDispatcherReady')
+    ipc.emitFrom(windowB.webContents, 'pty:rendererDispatcherReady')
+
+    expect(movePtyToWindow('pty-b', windowB.asDelivery())).toBe(true)
+
+    // Set visibility, active, hidden, in-flight, and pending state on both windows.
+    ipc.emitFrom(main.webContents, 'pty:setRendererPtyVisible', { id: 'pty-main', visible: true })
+    ipc.emitFrom(main.webContents, 'pty:setActiveRendererPty', { id: 'pty-main', active: true })
+    ipc.emitFrom(windowB.webContents, 'pty:setRendererPtyVisible', { id: 'pty-b', visible: true })
+    ipc.emitFrom(windowB.webContents, 'pty:setActiveRendererPty', { id: 'pty-b', active: true })
+    ipc.emitFrom(windowB.webContents, 'pty:setHiddenRendererPty', { id: 'pty-b', hidden: true })
+
+    session.sendPtyDataToRenderer('pty-main', { id: 'pty-main', data: 'main-inflight' })
+    session.sendPtyDataToRenderer('pty-b', { id: 'pty-b', data: 'winB-inflight' })
+    session.acceptPtyDataForRenderer({ id: 'pty-main', data: 'main-queued' }, 24)
+    session.setPendingPtyData('pty-b', { data: 'winB-queued' })
+
+    // Crash windowB.
+    windowB.webContents.emit('render-process-gone', { reason: 'crashed', exitCode: 1 })
+
+    const mainSlot = session.ptyWindowHolders.resolveLiveSlot('pty-main')
+    const slotB = session.ptyWindowHolders.resolveLiveSlot('pty-b')
+
+    // WindowB's state is reset and its in-flight credit released.
+    expect(slotB?.dispatcherReady).toBe(false)
+    expect(slotB?.inFlightTotalChars).toBe(0)
+    expect(slotB?.deliveryAccountingByPty.size).toBe(0)
+    expect(session.pendingData.get('pty-b')).toBeUndefined()
+    expect(activeRendererPtys.has('pty-b')).toBe(false)
+    expect(visibleRendererPtys.has('pty-b')).toBe(false)
+    expect(isHiddenRendererPty('pty-b')).toBe(false)
+    expect(fakeProvider.acks).toEqual([{ id: 'pty-b', chars: 'winB-inflight'.length }])
+
+    // Main's state and delivery are completely untouched.
+    expect(mainSlot?.dispatcherReady).toBe(true)
+    expect(mainSlot?.inFlightTotalChars).toBe('main-inflight'.length)
+    expect(session.rendererInFlightTotalChars).toBe('main-inflight'.length)
+    expect(activeRendererPtys.has('pty-main')).toBe(true)
+    expect(visibleRendererPtys.has('pty-main')).toBe(true)
+    expect(session.pendingData.get('pty-main')?.data).toBe('main-queued')
+    session.flushPendingData()
+    expect(main.webContents.dataChunks()).toEqual(['main-inflight', 'main-queued'])
+  })
+
+  it('clears every slot accounting and the explicit holder when a non-main PTY exits', () => {
+    const windowB = new FakeWindow()
+    const { ipc, main, session } = setupHarness([windowB])
+    ipc.emitFrom(main.webContents, 'pty:rendererDispatcherReady')
+    ipc.emitFrom(windowB.webContents, 'pty:rendererDispatcherReady')
+
+    expect(movePtyToWindow('pty-b', windowB.asDelivery())).toBe(true)
+    session.sendPtyDataToRenderer('pty-b', { id: 'pty-b', data: 'unacked-before-exit' })
+    const slotB = session.ptyWindowHolders.resolveLiveSlot('pty-b')
+    expect(slotB?.inFlightTotalChars).toBe('unacked-before-exit'.length)
+    expect(session.rendererInFlightTotalChars).toBe('unacked-before-exit'.length)
+
+    session.sendPtyExitToRenderer({ id: 'pty-b', code: 0 })
+
+    expect(windowB.webContents.sentOn('pty:exit')).toEqual([
+      expect.objectContaining({ id: 'pty-b', code: 0 })
+    ])
+    expect(main.webContents.sentOn('pty:exit')).toEqual([])
+    expect(slotB?.deliveryAccountingByPty.has('pty-b')).toBe(false)
+    expect(slotB?.inFlightTotalChars).toBe(0)
+    expect(session.ptyWindowHolders.getDefaultSlot()?.deliveryAccountingByPty.has('pty-b')).toBe(
+      false
+    )
+    expect(session.rendererInFlightTotalChars).toBe(0)
+    // Explicit holder cleared so the id falls back to the default slot.
+    expect(resolvePtyHolderWindow('pty-b')).toBe(main.asDelivery())
+  })
+
+  it('setDefaultWindow releases the old default slot credit and marks without touching other windows (F4)', () => {
+    const windowB = new FakeWindow()
+    const newMain = new FakeWindow()
+    const { ipc, main, session, fakeProvider, knownFullTrust } = setupHarness([windowB, newMain])
+    knownFullTrust.set(newMain.webContents.id, newMain)
+    ipc.emitFrom(main.webContents, 'pty:rendererDispatcherReady')
+    ipc.emitFrom(windowB.webContents, 'pty:rendererDispatcherReady')
+    ipc.emitFrom(newMain.webContents, 'pty:rendererDispatcherReady')
+
+    expect(movePtyToWindow('pty-b', windowB.asDelivery())).toBe(true)
+
+    // Set credit and view/hidden marks on both main's implicit PTY and windowB's explicit PTY.
+    ipc.emitFrom(main.webContents, 'pty:setActiveRendererPty', { id: 'pty-main', active: true })
+    ipc.emitFrom(main.webContents, 'pty:setRendererPtyVisible', { id: 'pty-main', visible: true })
+    ipc.emitFrom(main.webContents, 'pty:setHiddenRendererPty', { id: 'pty-main', hidden: true })
+    ipc.emitFrom(windowB.webContents, 'pty:setActiveRendererPty', { id: 'pty-b', active: true })
+    ipc.emitFrom(windowB.webContents, 'pty:setRendererPtyVisible', { id: 'pty-b', visible: true })
+    ipc.emitFrom(windowB.webContents, 'pty:setHiddenRendererPty', { id: 'pty-b', hidden: true })
+
+    session.sendPtyDataToRenderer('pty-main', { id: 'pty-main', data: 'main-credit' })
+    session.sendPtyDataToRenderer('pty-b', { id: 'pty-b', data: 'winB-credit' })
+
+    const oldMainSlot = session.ptyWindowHolders.getDefaultSlot()
+
+    const detachedCountBefore = main.webContents.sentOn('pty:detached').length
+    setDefaultPtyHolderWindow(newMain.asDelivery())
+
+    // Old default slot's credit, accounting, and marks are detached; pty:detached is sent for main's PTY only.
+    expect(oldMainSlot?.deliveryAccountingByPty.has('pty-main')).toBe(false)
+    expect(oldMainSlot?.inFlightTotalChars).toBe(0)
+    expect(main.webContents.sentOn('pty:detached').slice(detachedCountBefore)).toEqual([
+      { id: 'pty-main' }
+    ])
+    expect(fakeProvider.acks).toEqual([{ id: 'pty-main', chars: 'main-credit'.length }])
+    expect(activeRendererPtys.has('pty-main')).toBe(false)
+    expect(visibleRendererPtys.has('pty-main')).toBe(false)
+    expect(rendererVisibilityKnownPtys.has('pty-main')).toBe(false)
+    expect(isHiddenRendererPty('pty-main')).toBe(false)
+    expect(resolvePtyHolderWindow('pty-main')).toBe(newMain.asDelivery())
+
+    // WindowB's explicit PTY is completely untouched.
+    const slotB = session.ptyWindowHolders.resolveLiveSlot('pty-b')
+    expect(resolvePtyHolderWindow('pty-b')).toBe(windowB.asDelivery())
+    expect(slotB?.inFlightTotalChars).toBe('winB-credit'.length)
+    expect(session.rendererInFlightTotalChars).toBe('winB-credit'.length)
+    expect(activeRendererPtys.has('pty-b')).toBe(true)
+    expect(visibleRendererPtys.has('pty-b')).toBe(true)
+    expect(isHiddenRendererPty('pty-b')).toBe(true)
+  })
+
+  it('drops old-slot accounting on move and ignores late ACKs from the old window (F5)', () => {
+    const windowB = new FakeWindow()
+    const { ipc, main, session, fakeProvider } = setupHarness([windowB])
+    ipc.emitFrom(main.webContents, 'pty:rendererDispatcherReady')
+    ipc.emitFrom(windowB.webContents, 'pty:rendererDispatcherReady')
+
+    session.sendPtyDataToRenderer('pty-1', { id: 'pty-1', data: 'hello' })
+    const mainSlot = session.ptyWindowHolders.getDefaultSlot()!
+    expect(mainSlot.deliveryAccountingByPty.has('pty-1')).toBe(true)
+
+    expect(movePtyToWindow('pty-1', windowB.asDelivery())).toBe(true)
+    expect(mainSlot.deliveryAccountingByPty.has('pty-1')).toBe(false)
+    expect(main.webContents.sentOn('pty:detached')).toEqual([{ id: 'pty-1' }])
+    expect(fakeProvider.acks).toEqual([{ id: 'pty-1', chars: 5 }])
+
+    // A late ACK from the old window (via IPC or directly against the old slot) is ignored.
+    ipc.emitFrom(main.webContents, 'pty:ackData', { id: 'pty-1', processedChars: 5 })
+    expect(session.applyCumulativeAck('pty-1', 5, mainSlot)).toBe(0)
+    expect(fakeProvider.acks).toEqual([{ id: 'pty-1', chars: 5 }])
+  })
+
+  it('enforces holder checks on pty:kill, pty:killFenced, and pty:attachPane (F6)', async () => {
+    const windowB = new FakeWindow()
+    const companion = new FakeWindow()
+    const { ipc, main, session, fakeProvider } = setupHarness([windowB])
+    ptyOwnership.set('pty-1', LOCAL_EXECUTION_HOST_ID)
+    ptyIncarnationById.set('pty-1', 'inc-1')
+
+    installPtyKillIpcHandler({
+      ptyWindowHolders: session.ptyWindowHolders,
+      getLocalPtyProviderStartupPromise: () => undefined,
+      shutdownProviderAndDetectExit: async (provider, id, opts) => {
+        await provider.shutdown(id, opts)
+        return true
+      },
+      rememberSyntheticKillExit: session.rememberSyntheticKillExit,
+      sendPtyExitToRenderer: session.sendPtyExitToRenderer
+    })
+
+    // Move pty-1 to windowB: non-holder (main) and companion are refused on kill/killFenced/attachPane.
+    expect(movePtyToWindow('pty-1', windowB.asDelivery())).toBe(true)
+
+    await ipc.invokeFrom(main.webContents, 'pty:kill', { id: 'pty-1' })
+    await ipc.invokeFrom(companion.webContents, 'pty:kill', { id: 'pty-1' })
+    expect(fakeProvider.kills).toEqual([])
+
+    const fencedRequest = {
+      id: 'pty-1',
+      expectedIncarnationId: 'inc-1',
+      requireNoAgentOwner: false,
+      requireUnattached: false
+    }
+    await expect(
+      ipc.invokeFrom(main.webContents, 'pty:killFenced', fencedRequest)
+    ).resolves.toEqual({ outcome: 'refused', reason: 'attached' })
+    await expect(
+      ipc.invokeFrom(companion.webContents, 'pty:killFenced', fencedRequest)
+    ).resolves.toEqual({ outcome: 'refused', reason: 'unsupported' })
+    expect(fakeProvider.fencedKills).toEqual([])
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attachPaneView only calls settledPaneForAttach here.
+    const fakeRuntime = {
+      settledPaneForAttach: vi.fn(async () => ({ ptyId: 'pty-1', consumed: false, start: null }))
+    } as unknown as OrcaRuntimeService
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attachPaneView only reads runtime, ptyWindowHolders, and getLocalPtyStartupPromise before holder rejection.
+    const attachDeps = {
+      runtime: fakeRuntime,
+      ptyWindowHolders: session.ptyWindowHolders,
+      getLocalPtyStartupPromise: () => undefined
+    } as unknown as Parameters<typeof attachPaneView>[0]
+    const attachRequest = {
+      worktreeId: 'wt-1',
+      tabId: 'tab-1',
+      leafId: 'leaf-1',
+      cols: 80,
+      rows: 24
+    }
+    await expect(
+      attachPaneView(attachDeps, attachRequest, fakeInvokeEvent(main.webContents))
+    ).resolves.toEqual({ state: 'unknown' })
+    await expect(
+      attachPaneView(attachDeps, attachRequest, fakeInvokeEvent(companion.webContents))
+    ).resolves.toEqual({ state: 'unknown' })
+
+    // The holding window (windowB) is accepted on killFenced and kill.
+    await expect(
+      ipc.invokeFrom(windowB.webContents, 'pty:killFenced', fencedRequest)
+    ).resolves.toEqual({ outcome: 'ended' })
+    expect(fakeProvider.fencedKills).toEqual(['pty-1'])
+
+    // Unheld PTY (no default window live, no explicit holder) accepts a live full-trust window.
+    ptyOwnership.set('pty-2', LOCAL_EXECUTION_HOST_ID)
+    main.destroy()
+    await ipc.invokeFrom(companion.webContents, 'pty:kill', { id: 'pty-2' })
+    expect(fakeProvider.kills).toEqual([])
+    await ipc.invokeFrom(windowB.webContents, 'pty:kill', { id: 'pty-2' })
+    expect(fakeProvider.kills).toEqual(['pty-2'])
+  })
+
+  it('cleans up a destroyed window using its stored WebContents without reading window.webContents (F7)', async () => {
+    const windowB = new FakeWindow()
+    windowB.throwWebContentsAfterDestroy = true
+    const { ipc, session } = setupHarness([windowB])
+    ipc.emitFrom(windowB.webContents, 'pty:rendererDispatcherReady')
+    expect(movePtyToWindow('pty-b', windowB.asDelivery())).toBe(true)
+
+    const serializePromise = session.requestSerializedBuffer('pty-b')
+    expect(() => windowB.destroy()).not.toThrow()
+    await expect(serializePromise).resolves.toBeNull()
   })
 })

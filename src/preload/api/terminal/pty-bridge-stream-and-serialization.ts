@@ -135,6 +135,11 @@ export const ptyStreamAndSerializationApi = {
     ipcRenderer.on('pty:spawned', listener)
     return () => ipcRenderer.removeListener('pty:spawned', listener)
   },
+  onDetached: (callback: (data: { id: string }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: { id: string }) => callback(data)
+    ipcRenderer.on('pty:detached', listener)
+    return () => ipcRenderer.removeListener('pty:detached', listener)
+  },
   onSerializeBufferRequest: (
     callback: (data: {
       requestId: string

@@ -19,7 +19,12 @@ import {
 } from './delivery/pty-hidden-delivery-gate'
 import type { CodexHomePtySpawnedLifecycleArgs, PrepareCodexSessionResume } from './host-env/types'
 import { tryGetProviderForPty } from './provider/registry'
-import { PtyWindowHolderRegistry, type PtyWindowDeliverySlot } from './delivery/pty-window-holder'
+import {
+  PtyWindowHolderRegistry,
+  type MovePtyToWindowOptions,
+  type PtyWindowDeliverySlot
+} from './delivery/pty-window-holder'
+import type { PtyWritePayload } from './ipc/write-input'
 
 export type PtyDataPayload = {
   id: string
@@ -184,7 +189,13 @@ export type PtyIpcSession = {
     report: PtyRendererDeliveryStateReport
   ) => PtyDeliveryWriteOff[]
   getRendererInFlightCharsForPty: (id: string, slot?: PtyWindowDeliverySlot | null) => number
-  movePtyToWindow: (ptyId: string, targetWindow: PtyRendererDelivery | null) => boolean
+  movePtyToWindow: (
+    ptyId: string,
+    targetWindow: PtyRendererDelivery | null,
+    options?: MovePtyToWindowOptions
+  ) => boolean
+  setDefaultWindow: (window: PtyRendererDelivery | null | undefined) => PtyWindowDeliverySlot | null
+  writePtyInput: (args: PtyWritePayload) => boolean | Promise<boolean>
 }
 
 const unsetSessionFn = (): never => {
@@ -265,7 +276,9 @@ export function createPtyIpcSession(args: {
     schedulePendingDataAfterCreditReport: unsetSessionFn,
     writeOffLostRendererDelivery: unsetSessionFn,
     getRendererInFlightCharsForPty: unsetSessionFn,
-    movePtyToWindow: unsetSessionFn
+    movePtyToWindow: unsetSessionFn,
+    setDefaultWindow: unsetSessionFn,
+    writePtyInput: unsetSessionFn
   }
 
   session.pendingData = new PtyPendingDataDrainQueue(

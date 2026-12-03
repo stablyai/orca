@@ -164,7 +164,7 @@ function finalizePtyExitForRenderer(
     session.runtime?.intentionalPtyStops?.claimExit(payload.id, payload.incarnationId) ?? []
   try {
     if (slot) {
-      slot.window.webContents.send('pty:exit', {
+      slot.webContents.send('pty:exit', {
         ...payload,
         hostId: resolvePtyExecutionHost(payload.id),
         ...(intentionalStops.includes('reversible') ? { preserveRendererBinding: true } : {}),
@@ -195,7 +195,7 @@ export function sendPtyExitToRenderer(
 export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): void {
   const slot = session.ptyWindowHolders.resolveLiveSlot(id)
   if (slot) {
-    slot.window.webContents.send('pty:spawned', {
+    slot.webContents.send('pty:spawned', {
       id,
       incarnationId: ptyIncarnationById.get(id),
       hostId: resolvePtyExecutionHost(id)

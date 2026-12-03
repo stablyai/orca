@@ -4,7 +4,7 @@ import { mainDeliveryBreadcrumbs } from './debug'
 import { recordPtyRendererDeliveryPressure } from './accounting'
 import type { PtyDataPayload, PtyIpcSession } from '../session'
 import { escapeBoundaryFields, type PtyEscapeBoundary } from './pty-escape-boundary'
-import { isPtyRendererWindowLive, type PtyWindowDeliverySlot } from './pty-window-holder'
+import { isPtyWindowSlotLive, type PtyWindowDeliverySlot } from './pty-window-holder'
 
 export function makePtyDataPayload(
   id: string,
@@ -45,11 +45,11 @@ export function sendModelRestoreNeededMarker(
 ): boolean {
   const slot =
     resolvedSlot !== undefined ? resolvedSlot : session.ptyWindowHolders.resolveLiveSlot(id)
-  if (!slot || !isPtyRendererWindowLive(slot.window)) {
+  if (!isPtyWindowSlotLive(slot)) {
     return false
   }
   try {
-    slot.window.webContents.send('pty:modelRestoreNeeded', {
+    slot.webContents.send('pty:modelRestoreNeeded', {
       id,
       reason,
       ...(typeof markerSeq === 'number' ? { markerSeq } : {}),
@@ -86,11 +86,11 @@ export function sendPtyHiddenOutputActivity(
     const ids = slot.pendingHiddenOutputActivity
     slot.pendingHiddenOutputActivity = null
     slot.pendingHiddenOutputActivityTimer = null
-    if (!ids || ids.size === 0 || !isPtyRendererWindowLive(slot.window)) {
+    if (!ids || ids.size === 0 || !isPtyWindowSlotLive(slot)) {
       return
     }
     try {
-      slot.window.webContents.send('pty:hiddenOutputActivity', { ids: [...ids] })
+      slot.webContents.send('pty:hiddenOutputActivity', { ids: [...ids] })
     } catch (error) {
       // Disposed frames can throw synchronously on this data path.
       console.error('[pty] renderer hidden-output activity send failed', error)
@@ -127,7 +127,7 @@ export function sendPtyDataToRenderer(
   session.rendererInFlightTotalChars += charCount
   recordPtyRendererDeliveryPressure(session, id, slot)
   try {
-    slot.window.webContents.send('pty:data', payload)
+    slot.webContents.send('pty:data', payload)
   } catch (error) {
     const current = slot.deliveryAccountingByPty.get(id)
     if (current) {
