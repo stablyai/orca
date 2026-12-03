@@ -1,4 +1,6 @@
 import {
+  LAYOUT_OWNER_BUILD_DISABLED_WARNING,
+  LAYOUT_OWNER_BUILD_ENABLED,
   LAYOUT_OWNER_ENV,
   LAYOUT_OWNER_FLAG_FILE_NAME,
   LAYOUT_OWNER_RESOLVED_ENV,
@@ -16,6 +18,8 @@ export function resolveHostLayoutOwner(input: {
   server: boolean
   env: Env
   readFlag: () => string | undefined
+  /** Tests stand in for a build made with or without ORCA_LAYOUT_OWNER=main. */
+  buildEnabled?: boolean
 }): { owner: LayoutOwner; warning: string | null } {
   const name = input.server ? SERVER_LAYOUT_OWNER_ENV : LAYOUT_OWNER_ENV
   // An empty value is unset, as a shell's `NAME=` means.
@@ -29,6 +33,9 @@ export function resolveHostLayoutOwner(input: {
     return { owner: 'window', warning: null }
   }
   const owner = parseLayoutOwner(raw)
+  if (owner === 'main' && !(input.buildEnabled ?? LAYOUT_OWNER_BUILD_ENABLED)) {
+    return { owner: 'window', warning: LAYOUT_OWNER_BUILD_DISABLED_WARNING }
+  }
   return owner
     ? { owner, warning: null }
     : {
@@ -38,11 +45,15 @@ export function resolveHostLayoutOwner(input: {
 }
 
 /** orcad's own value: only the server setting, never one inherited from the desktop that started it. */
-export function settleServerLayoutOwnerEnv(env: Env = process.env): void {
+export function settleServerLayoutOwnerEnv(
+  env: Env = process.env,
+  buildEnabled = LAYOUT_OWNER_BUILD_ENABLED
+): void {
   const { owner, warning } = resolveHostLayoutOwner({
     server: true,
     env,
-    readFlag: () => undefined
+    readFlag: () => undefined,
+    buildEnabled
   })
   if (warning) {
     console.warn(warning)
