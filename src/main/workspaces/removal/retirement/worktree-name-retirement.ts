@@ -168,11 +168,12 @@ async function getRetirementCollisionKey(
   readHome: WslHomeRead = getWslHomeAsync
 ): Promise<string> {
   const hostIdentity = retirementHostIdentity(repo, lookupSshTarget)
+  const workspaceRoot = getWorktreePathSettings(repo, settings).workspaceDir
   const cacheKey = [
     hostIdentity,
     repo.path,
     repo.worktreeBasePath ?? '',
-    settings.workspaceDir,
+    workspaceRoot,
     settings.nestWorkspaces ? 'nested' : 'flat',
     settings.wslMirrorDistro ?? ''
   ].join('\u0000')
