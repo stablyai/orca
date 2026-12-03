@@ -116,7 +116,6 @@ export function useProjectClone<Tag>(
       return
     }
     target.cancelling = true
-    target.finishedObserved = false
     setCancellingClone(true)
     setCloneCancelUnconfirmed(false)
     let outcome: CancelHostProjectCloneOutcome

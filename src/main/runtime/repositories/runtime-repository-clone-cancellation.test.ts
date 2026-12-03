@@ -1,4 +1,14 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import type * as FsPromises from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -6,7 +16,8 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import {
   getCanonicalClonePathLockKey,
-  runWithClonePathLock
+  runWithClonePathLock,
+  runWithResolvedClonePathLock
 } from '../../git/repositories/cloning/clone-path-lock'
 import {
   getStagingHostTag,
@@ -15,6 +26,8 @@ import {
 import { execFileCaptureToTermination } from '../../git/command-runner/process-capture/exec-file-capture-to-termination'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type * as GitExecFile from '../../git/command-runner/git-exec-file'
+import { resolveCreatePathAlias } from '../../workspaces/creation/worktree-create-in-flight'
+import type * as WorktreeCreateInFlight from '../../workspaces/creation/worktree-create-in-flight'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { RuntimeRepositoryCloneController } from './runtime-repository-clone-controller'
@@ -28,10 +41,18 @@ vi.mock(import('../../git/command-runner/git-exec-file'), async (importOriginal)
   const mod = await importOriginal()
   return { ...mod, gitExecFileAsync: vi.fn(mod.gitExecFileAsync) }
 })
-const { rm: realRm } = await vi.importActual<typeof FsPromises>('node:fs/promises')
+vi.mock(import('../../workspaces/creation/worktree-create-in-flight'), async (importOriginal) => {
+  const mod = await importOriginal()
+  return { ...mod, resolveCreatePathAlias: vi.fn(mod.resolveCreatePathAlias) }
+})
+const { rm: realRm, realpath: realRealpath } =
+  await vi.importActual<typeof FsPromises>('node:fs/promises')
 const { gitExecFileAsync: realGitExecFileAsync } = await vi.importActual<typeof GitExecFile>(
   '../../git/command-runner/git-exec-file'
 )
+const { resolveCreatePathAlias: realResolveCreatePathAlias } = await vi.importActual<
+  typeof WorktreeCreateInFlight
+>('../../workspaces/creation/worktree-create-in-flight')
 
 function createCloneController(parent: string) {
   const repos: Repo[] = []
@@ -369,6 +390,19 @@ it('preserves independent files placed at destination during active clone cancel
     await expect(controller.cancelForDeviceWithOutcome('phone', 'op-locked')).resolves.toBe(
       'unconfirmed'
     )
+    // Reusing an unconfirmed operationId must be rejected instead of clearing the unconfirmed record.
+    await expect(
+      controller.cloneForDevice(
+        'phone',
+        'op-locked',
+        'https://example.invalid/repo.git',
+        parent,
+        'incoming'
+      )
+    ).rejects.toThrow(/already running/)
+    await expect(controller.cancelForDeviceWithOutcome('phone', 'op-locked')).resolves.toBe(
+      'unconfirmed'
+    )
 
     vi.mocked(gitExecFileAsync).mockImplementation(realGitExecFileAsync)
     const source = join(parent, 'source.git')
@@ -481,3 +515,89 @@ it('defers staging cleanup on non-cancel failure until tree termination is prove
     await realRm(parent, { recursive: true, force: true })
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  're-acquires the path lock when an ancestor symlink flips targets while queued',
+  async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'orca-retarget-lock-'))
+    const dirA = join(parent, 'a')
+    const dirB = join(parent, 'b')
+    const alias = join(parent, 'alias')
+    await mkdir(dirA)
+    await mkdir(dirB)
+    await symlink(dirA, alias)
+    const releaseA = Promise.withResolvers<void>()
+    const releaseB = Promise.withResolvers<void>()
+    const enteredA = Promise.withResolvers<void>()
+    const enteredB = Promise.withResolvers<void>()
+    const resolvedAliasToA = Promise.withResolvers<void>()
+    const reacquiredOnB = Promise.withResolvers<void>()
+    let aliasResolvedToBCount = 0
+    let bActive = false
+    let enteredWhileBActive = false
+    let observedResolvedPath = ''
+    try {
+      const realDirA = await realRealpath(dirA)
+      const realDirB = await realRealpath(dirB)
+      const keyA = await getCanonicalClonePathLockKey(join(dirA, 'incoming'))
+      const keyB = await getCanonicalClonePathLockKey(join(dirB, 'incoming'))
+      const holdA = runWithClonePathLock(keyA, async () => {
+        enteredA.resolve()
+        await releaseA.promise
+      })
+      const holdB = runWithClonePathLock(keyB, async () => {
+        bActive = true
+        enteredB.resolve()
+        await releaseB.promise
+        bActive = false
+      })
+      await Promise.all([enteredA.promise, enteredB.promise])
+
+      const aliasIncoming = join(alias, 'incoming')
+      const resolvedAIncoming = join(realDirA, 'incoming')
+      const resolvedBIncoming = join(realDirB, 'incoming')
+      vi.mocked(resolveCreatePathAlias).mockImplementation(async (targetPath) => {
+        const result = await realResolveCreatePathAlias(targetPath)
+        if (targetPath === aliasIncoming && result === resolvedAIncoming) {
+          resolvedAliasToA.resolve()
+        }
+        if (targetPath === aliasIncoming && result === resolvedBIncoming) {
+          aliasResolvedToBCount += 1
+          if (aliasResolvedToBCount >= 2) {
+            reacquiredOnB.resolve()
+          }
+        }
+        return result
+      })
+
+      const queued = runWithResolvedClonePathLock(aliasIncoming, async (resolved) => {
+        enteredWhileBActive = bActive
+        observedResolvedPath = resolved.resolvedClonePath
+      })
+      // Wait until `queued` has resolved alias -> dirA and parked behind holdA on keyA.
+      await resolvedAliasToA.promise
+      for (let i = 0; i < 5; i += 1) {
+        await Promise.resolve()
+      }
+
+      // Flip alias from /a to /b while queued behind /a.
+      await unlink(alias)
+      await symlink(dirB, alias)
+      releaseA.resolve()
+      await holdA
+      await Promise.race([reacquiredOnB.promise, queued])
+      expect(observedResolvedPath).toBe('')
+      expect(aliasResolvedToBCount).toBe(2)
+
+      releaseB.resolve()
+      await Promise.all([holdB, queued])
+      expect(enteredWhileBActive).toBe(false)
+      expect(observedResolvedPath).toBe(resolvedBIncoming)
+    } finally {
+      vi.mocked(resolveCreatePathAlias).mockImplementation(realResolveCreatePathAlias)
+      releaseA.resolve()
+      releaseB.resolve()
+      await realRm(parent, { recursive: true, force: true })
+    }
+  }
+)

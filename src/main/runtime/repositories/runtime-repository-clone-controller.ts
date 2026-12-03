@@ -111,7 +111,7 @@ export class RuntimeRepositoryCloneController {
     if (!trimmedDestination) {
       throw new Error('Clone destination is required')
     }
-    const [{ deriveValidatedClonePath }, { getCanonicalClonePathLockKey }] = await Promise.all([
+    const [{ deriveValidatedClonePath }, { runWithResolvedClonePathLock }] = await Promise.all([
       import('../../git/repositories/cloning/repo-clone-path'),
       import('../../git/repositories/cloning/clone-path-lock')
     ])
@@ -121,17 +121,21 @@ export class RuntimeRepositoryCloneController {
       folderName
     })
     await refuseWslHostWindowsDrivePath(trimmedDestination)
-    const clonePathKey = await getCanonicalClonePathLockKey(clonePath)
-    return this.cloneOperations.runAtPath(
-      clonePathKey,
-      () =>
-        this.cloneAfterPathLock(
+    return runWithResolvedClonePathLock(
+      clonePath,
+      async ({ resolvedDestination, resolvedClonePath }) => {
+        if (resolvedDestination !== trimmedDestination) {
+          await refuseWslHostWindowsDrivePath(resolvedDestination)
+        }
+        return this.cloneAfterPathLock(
           trimmedUrl,
-          trimmedDestination,
+          resolvedDestination,
+          resolvedClonePath,
           clonePath,
           executionHostId,
           cancellation
-        ),
+        )
+      },
       cancellation?.signal
     )
   }
@@ -140,6 +144,7 @@ export class RuntimeRepositoryCloneController {
     trimmedUrl: string,
     trimmedDestination: string,
     clonePath: string,
+    typedClonePath: string,
     executionHostId?: ExecutionHostId | null,
     cancellation?: CloneCancellation
   ): Promise<Repo> {
@@ -173,7 +178,7 @@ export class RuntimeRepositoryCloneController {
       import('../../git/repositories/discovery/repo-detection'),
       import('../../repository-icons/repo-icon-autodetect')
     ])
-    let savedPathKeys = await getSavedProjectPathKeys(clonePath)
+    let savedPathKeys = await getSavedProjectPathKeys(typedClonePath)
     const findSaved = (): Repo | undefined =>
       findRegistrationCandidateAt(store, savedPathKeys, getClonePathComparisonKey, executionHostId)
     const reused = await reuseSavedCloneTarget(findSaved, trimmedUrl, LOCAL_EXECUTION_HOST_ID)
@@ -247,7 +252,7 @@ export class RuntimeRepositoryCloneController {
       await publishOrPreserveStagedCloneTarget(staged, clonePath)
     }
 
-    savedPathKeys = await getSavedProjectPathKeys(clonePath)
+    savedPathKeys = await getSavedProjectPathKeys(typedClonePath)
     const existing = findSaved()
     if (existing) {
       const conversion = await resolveClonedFolderConversion(store, existing)
@@ -281,7 +286,7 @@ export class RuntimeRepositoryCloneController {
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,
-      displayName: getRepoName(clonePath),
+      displayName: getRepoName(typedClonePath),
       badgeColor: DEFAULT_REPO_BADGE_COLOR,
       ...(executionHostId != null ? { executionHostId } : {}),
       ...detected,

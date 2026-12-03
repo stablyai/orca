@@ -32,10 +32,7 @@ import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/workt
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from './repos-changed-notification'
-import {
-  getCanonicalClonePathLockKey,
-  runWithClonePathLock
-} from '../../git/repositories/cloning/clone-path-lock'
+import { runWithResolvedClonePathLock } from '../../git/repositories/cloning/clone-path-lock'
 import { emitCloneProgressFromText } from './repo-clone-progress'
 import { resolveClonedFolderConversion } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
@@ -94,17 +91,11 @@ export function registerRepoCloneHandlers(
     const findSaved = (): Repo | undefined => findLocalSaved(savedPathKeys)
     let repo: Repo
     try {
-      const clonePathKey = await getCanonicalClonePathLockKey(clonePath)
-      repo = await runWithClonePathLock(
-        clonePathKey,
-        async () => {
-          const lockedPathKey = await getCanonicalClonePathLockKey(clonePath)
-          await waitPendingDesktopAbortCleanup(
-            clonePathKey,
-            lockedPathKey,
-            pendingController.signal
-          )
-          // Read after the lock so lookup sees what a queued clone of this path registered.
+      repo = await runWithResolvedClonePathLock(
+        clonePath,
+        async ({ lockKey, resolvedClonePath, resolvedDestination }) => {
+          await waitPendingDesktopAbortCleanup(lockKey, pendingController.signal)
+          // Read after the lock with the typed path so symlinked folder projects match by both typed and resolved keys.
           savedPathKeys = await getSavedProjectPathKeys(clonePath)
           const cloneMetadataRef: { current: ActiveCloneMetadata | null } = { current: null }
           let claimedTarget: ClaimedCloneTarget
@@ -122,16 +113,16 @@ export function registerRepoCloneHandlers(
                 return reused
               }
               throwIfSignalAborted(pendingController.signal)
-              await ensureCloneDestination(args.destination)
+              await ensureCloneDestination(resolvedDestination)
               throwIfSignalAborted(pendingController.signal)
-              claimedTarget = await claimCloneTarget(clonePath)
+              claimedTarget = await claimCloneTarget(resolvedClonePath)
               // Stream progress to avoid execFile buffer limits; --progress also works without a TTY.
               try {
                 // Destination cwd enables WSL routing; '--' prevents URL content from becoming Git flags.
                 proc = await gitSpawnAfterWindowsEnvironmentReady(
-                  ['clone', '--progress', '--', args.url, clonePath],
+                  ['clone', '--progress', '--', args.url, resolvedClonePath],
                   {
-                    cwd: args.destination,
+                    cwd: resolvedDestination,
                     // Host Git on purpose: the clone makes a new repo no project owns, even inside one.
                     hostGit: true,
                     admissionTier: 'interactive',
@@ -142,7 +133,7 @@ export function registerRepoCloneHandlers(
                   }
                 )
               } catch (err) {
-                await cleanupClaimedCloneTarget(clonePath, claimedTarget)
+                await cleanupClaimedCloneTarget(resolvedClonePath, claimedTarget)
                 throwIfSignalAborted(pendingController.signal)
                 const message = err instanceof Error ? err.message : String(err)
                 throw new Error(`Clone failed: ${message}`)
@@ -152,8 +143,8 @@ export function registerRepoCloneHandlers(
             }
             await new Promise<void>((resolve, reject) => {
               const metadata = registerActiveDesktopClone(
-                clonePath,
-                lockedPathKey,
+                resolvedClonePath,
+                lockKey,
                 claimedTarget,
                 proc
               )
@@ -202,7 +193,7 @@ export function registerRepoCloneHandlers(
                 } else {
                   reject(
                     new Error(
-                      `Clone failed: ${getGitCloneFailureMessage(stderrTail, { clonePath })}`
+                      `Clone failed: ${getGitCloneFailureMessage(stderrTail, { clonePath: resolvedClonePath })}`
                     )
                   )
                 }
@@ -243,7 +234,7 @@ export function registerRepoCloneHandlers(
             }
 
             // Register Git's checkout path so the clone stays its own selected checkout.
-            const repoPath = (await inspectGitRepoForRegistrationAsync(clonePath)).rootPath
+            const repoPath = (await inspectGitRepoForRegistrationAsync(resolvedClonePath)).rootPath
             const detected = await detectRepoLocalMetadata({
               repoPath,
               kind: 'git',

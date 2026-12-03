@@ -36,19 +36,10 @@ export function deletePendingDesktopCloneController(controller: AbortController)
 
 export function waitPendingDesktopAbortCleanup(
   pathKey: string,
-  lockedPathKey: string,
   signal?: AbortSignal
 ): Promise<void> {
-  const first = pendingAbortCleanupByPath.get(pathKey)
-  const second =
-    lockedPathKey !== pathKey ? pendingAbortCleanupByPath.get(lockedPathKey) : undefined
-  if (!first && !second) {
-    return Promise.resolve()
-  }
-  return waitForPromiseWithSignal(
-    Promise.all([first, second]).then(() => {}),
-    signal
-  )
+  const pending = pendingAbortCleanupByPath.get(pathKey)
+  return pending ? waitForPromiseWithSignal(pending, signal) : Promise.resolve()
 }
 
 export function registerActiveDesktopClone(

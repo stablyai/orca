@@ -67,11 +67,10 @@ export class RepositoryCloneOperations {
     work: (cancellation: CloneCancellation) => Promise<T>
   ): Promise<T> {
     const key = JSON.stringify([deviceId, operationId])
-    if (this.cancellable.has(key)) {
+    if (this.cancellable.has(key) || this.unconfirmed.has(key)) {
       throw new Error('A clone is already running for this operation')
     }
     const runToken = Symbol('clone-run')
-    this.unconfirmed.delete(key)
     this.confirmedFinished.delete(key)
     const controller = new AbortController()
     let settle!: (outcome: CloneCancelOutcome) => void
