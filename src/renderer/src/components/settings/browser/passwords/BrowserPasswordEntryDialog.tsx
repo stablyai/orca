@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Eye, EyeOff, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -85,15 +85,24 @@ export function BrowserPasswordEntryDialog({
   start: BrowserPasswordEntryFormStart | null
   onDone: (saved: boolean) => void
 }): React.JSX.Element {
+  // Set once the login itself was written, even when its agent access then failed: however the form
+  // closes, the list must refresh to show it.
+  const stored = useRef(false)
+  const close = (saved: boolean): void => {
+    const changed = saved || stored.current
+    stored.current = false
+    onDone(changed)
+  }
   return (
-    <Dialog open={start !== null} onOpenChange={(open) => !open && onDone(false)}>
+    <Dialog open={start !== null} onOpenChange={(open) => !open && close(false)}>
       <DialogContent surface="security" scrollable className="sm:max-w-md">
         {start ? (
           <BrowserPasswordEntryForm
             key={start.mode === 'edit' ? start.entryId : 'add'}
             browserProfileId={browserProfileId}
             start={start}
-            onDone={onDone}
+            onStored={() => (stored.current = true)}
+            onDone={close}
           />
         ) : null}
       </DialogContent>
@@ -104,10 +113,12 @@ export function BrowserPasswordEntryDialog({
 function BrowserPasswordEntryForm({
   browserProfileId,
   start,
+  onStored,
   onDone
 }: {
   browserProfileId: string
   start: BrowserPasswordEntryFormStart
+  onStored: () => void
   onDone: (saved: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -146,6 +157,7 @@ function BrowserPasswordEntryForm({
       setError(failureText(result.reason))
       return
     }
+    onStored()
     const nextAccess = savedBrowserPasswordAgentAccess(access)
     // Asks for Touch ID again unless it was given moments ago, as showing a password does.
     const changed =
