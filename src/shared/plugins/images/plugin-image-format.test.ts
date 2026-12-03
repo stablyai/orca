@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readPluginImageHeader } from './plugin-image-format'
 
 const SOI = [0xff, 0xd8]
-const APP0 = [0xff, 0xe0, 0x00, 0x10, ...new Array<number>(14).fill(0)]
+const APP0 = [0xff, 0xe0, 0x00, 0x10, ...Array.from({ length: 14 }, () => 0)]
 // SOF0, 17 bytes: 8-bit precision, 32 px high, 48 px wide, 3 components.
 const SOF0 = [
   0xff,
@@ -15,7 +15,7 @@ const SOF0 = [
   0x00,
   0x30,
   0x03,
-  ...new Array<number>(9).fill(0)
+  ...Array.from({ length: 9 }, () => 0)
 ]
 
 // A parser at a trust boundary: it judges untrusted image bytes before any decoder runs.
