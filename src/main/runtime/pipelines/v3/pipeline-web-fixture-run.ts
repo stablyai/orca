@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import * as z from 'zod'
 import {
   decodePipelineJson,
@@ -19,10 +20,12 @@ import { webFixtureOperationInput, webFixtureReportTarget } from './pipeline-web
 
 const stageId = 'web-fixture'
 const marker = 'fixture.web-app@1'
-const Binding = z.strictObject({
-  request: PipelineWebFixtureRunParams,
-  incarnation: OperationDigest
-})
+const Binding = lazyZodSchema(() =>
+  z.strictObject({
+    request: PipelineWebFixtureRunParams,
+    incarnation: OperationDigest
+  })
+)
 
 export function webFixtureRunId(request: PipelineWebFixtureRunParams) {
   return `v3-web-fixture:${digestPipelineJson([request.projectId, request.requestId]).slice(0, 48)}`

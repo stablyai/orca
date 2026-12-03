@@ -1,60 +1,70 @@
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import * as z from 'zod'
 import { assertObjectSchema, dataSchemaAssignable, type DataSchema } from './data-schema'
 import type { WorkflowOperationStage, WorkflowPlan } from './workflow-contract'
 import { PIPELINE_JSON_MAX_BYTES } from './canonical-json'
 
-const pinDigest = z.string().regex(/^[a-f0-9]{64}$/)
+const pinDigest = lazyZodSchema(() => z.string().regex(/^[a-f0-9]{64}$/))
 export const WORKFLOW_COMMAND_ARG_BYTES = 4096
 const utf8 = new TextEncoder()
-const argument = z
-  .string()
-  .max(WORKFLOW_COMMAND_ARG_BYTES)
-  .refine(
-    (value) => !value.includes('\0') && utf8.encode(value).byteLength <= WORKFLOW_COMMAND_ARG_BYTES
-  )
-const workspaceFile = z
-  .string()
-  .min(1)
-  .max(1024)
-  .refine(
-    (value) =>
-      !/[\\:\p{Cc}]/u.test(value) &&
-      value
-        .split('/')
-        .every((part) => part && part !== '.' && part !== '..' && part.toLowerCase() !== '.git')
-  )
+const argument = lazyZodSchema(() =>
+  z
+    .string()
+    .max(WORKFLOW_COMMAND_ARG_BYTES)
+    .refine(
+      (value) =>
+        !value.includes('\0') && utf8.encode(value).byteLength <= WORKFLOW_COMMAND_ARG_BYTES
+    )
+)
+const workspaceFile = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(1024)
+    .refine(
+      (value) =>
+        !/[\\:\p{Cc}]/u.test(value) &&
+        value
+          .split('/')
+          .every((part) => part && part !== '.' && part !== '..' && part.toLowerCase() !== '.git')
+    )
+)
 
-export const WorkflowCommandDefinition = z.strictObject({
-  program: z.strictObject({
-    path: z
-      .string()
-      .startsWith('/')
-      .max(4096)
-      .refine((value) => !/[\p{Cc}]/u.test(value)),
-    sha256: pinDigest
-  }),
-  script: z.strictObject({ path: workspaceFile, sha256: pinDigest }).optional(),
-  argv: z.array(z.union([argument, z.strictObject({ input: z.string().min(1).max(128) })])).max(32),
-  cwd: z.union([z.literal('.'), workspaceFile]),
-  timeoutMs: z.number().int().positive().max(120_000),
-  input: z.enum(['none', 'stdin-json']),
-  result: z.discriminatedUnion('kind', [
-    z.strictObject({ kind: z.literal('exit') }),
-    z.strictObject({
-      kind: z.literal('json'),
-      maxBytes: z.number().int().positive().max(Math.min(32_768, PIPELINE_JSON_MAX_BYTES))
+export const WorkflowCommandDefinition = lazyZodSchema(() =>
+  z.strictObject({
+    program: z.strictObject({
+      path: z
+        .string()
+        .startsWith('/')
+        .max(4096)
+        .refine((value) => !/[\p{Cc}]/u.test(value)),
+      sha256: pinDigest
     }),
-    z.strictObject({
-      kind: z.literal('artifact'),
-      path: workspaceFile,
-      maxBytes: z
-        .number()
-        .int()
-        .positive()
-        .max(4 * 1024 * 1024)
-    })
-  ])
-})
+    script: z.strictObject({ path: workspaceFile, sha256: pinDigest }).optional(),
+    argv: z
+      .array(z.union([argument, z.strictObject({ input: z.string().min(1).max(128) })]))
+      .max(32),
+    cwd: z.union([z.literal('.'), workspaceFile]),
+    timeoutMs: z.number().int().positive().max(120_000),
+    input: z.enum(['none', 'stdin-json']),
+    result: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('exit') }),
+      z.strictObject({
+        kind: z.literal('json'),
+        maxBytes: z.number().int().positive().max(Math.min(32_768, PIPELINE_JSON_MAX_BYTES))
+      }),
+      z.strictObject({
+        kind: z.literal('artifact'),
+        path: workspaceFile,
+        maxBytes: z
+          .number()
+          .int()
+          .positive()
+          .max(4 * 1024 * 1024)
+      })
+    ])
+  })
+)
 
 export type WorkflowCommandDefinition = z.infer<typeof WorkflowCommandDefinition>
 export const WORKFLOW_COMMAND_OPERATION = 'workspace.command'

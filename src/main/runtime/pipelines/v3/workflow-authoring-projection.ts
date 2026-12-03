@@ -1,3 +1,4 @@
+import { GeneratedWorkflow } from './workflow-authoring-reply-schema'
 import * as z from 'zod'
 import {
   decodePipelineJson,
@@ -6,7 +7,7 @@ import {
 } from '../../../../shared/pipelines/v3/canonical-json'
 import {
   WorkflowAuthoringError,
-  WorkflowDraftAuthoring,
+  type WorkflowDraftAuthoring,
   type WorkflowAuthoringDiagnostic
 } from '../../../../shared/pipelines/v3/workflow-authoring-contract'
 import {
@@ -23,12 +24,7 @@ import {
   AUTOMATIC_WORKFLOW_PROFILE,
   automaticWorkflowProfile
 } from '../../../../shared/pipelines/v3/workflow-native-profile'
-import {
-  WorkflowContractUnsupported,
-  WorkflowManifestPin,
-  WorkflowPlan,
-  workflowId
-} from '../../../../shared/pipelines/v3/workflow-contract'
+import { WorkflowContractUnsupported } from '../../../../shared/pipelines/v3/workflow-contract'
 import { isWorkflowMixedProfile } from '../../../../shared/pipelines/v3/workflow-mixed-profile'
 import { isWorkflowParallelStage } from '../../../../shared/pipelines/v3/workflow-parallel-validation'
 import { lowerWorkflowMixed } from './workflow-mixed-plan'
@@ -43,26 +39,6 @@ import {
 } from '../../../../shared/pipelines/v3/workflow-command-profile'
 import { resolveGeneratedCommands } from './workflow-authoring-command-catalog'
 import type { WorkflowTemplatePort } from './workflow-template-port'
-
-const GeneratedWorkflow = z.strictObject({
-  authoring: WorkflowDraftAuthoring,
-  workflow: z
-    .strictObject({
-      compilerProfile: z.string().min(1).max(128).nullish(),
-      plan: WorkflowPlan,
-      operations: z.record(workflowId, WorkflowManifestPin),
-      commands: z.record(workflowId, workflowId).optional()
-    })
-    .nullable(),
-  missing: z
-    .array(
-      z.strictObject({
-        capability: z.string().min(1).max(120),
-        description: z.string().min(1).max(500)
-      })
-    )
-    .max(8)
-})
 
 function refuse(
   code: string,

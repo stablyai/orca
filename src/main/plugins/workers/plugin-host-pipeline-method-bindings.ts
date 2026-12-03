@@ -1,20 +1,23 @@
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import * as z from 'zod'
 import { PLUGIN_HOST_API } from '../../../shared/plugins/workers/plugin-host-api'
 import { bind, type PluginHostMethodContext } from './host-api/plugin-host-method-bind'
 import { PluginHostCallError } from './host-api/plugin-host-call-scope'
 import { pluginHostEffect as invokePluginWorkspaceEffect } from './host-api/plugin-host-runtime-call'
 
-const runSchema = z.object({
-  id: z.string(),
-  workspace: z.object({ id: z.string() }),
-  provider: z.object({ pluginKey: z.string() }),
-  profile: z.object({ title: z.string() }),
-  stage: z.string(),
-  state: z.string(),
-  revision: z.number(),
-  fixCycles: z.number(),
-  reason: z.string().optional()
-})
+const runSchema = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    workspace: z.object({ id: z.string() }),
+    provider: z.object({ pluginKey: z.string() }),
+    profile: z.object({ title: z.string() }),
+    stage: z.string(),
+    state: z.string(),
+    revision: z.number(),
+    fixCycles: z.number(),
+    reason: z.string().optional()
+  })
+)
 async function read(ctx: PluginHostMethodContext, id?: string) {
   if (!ctx.services.runtimeRpc) {
     throw new PluginHostCallError('unavailable', 'Pipeline runtime unavailable')

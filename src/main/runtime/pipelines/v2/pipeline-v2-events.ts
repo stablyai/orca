@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import * as z from 'zod'
 import type { PipelineStorePort } from '../pipeline-store-port'
 import type { PipelineV2Run } from '../../../../shared/pipelines/v2/pipeline-v2-run-contracts'
@@ -7,14 +8,16 @@ import {
   pipelineV2Revision
 } from '../../../../shared/pipelines/v2/pipeline-v2-values'
 
-const query = z.strictObject({
-  id: pipelineV2Id,
-  projectId: pipelineV2Id,
-  workspaceId: z.string().min(1).max(4096),
-  instanceId: pipelineV2Id,
-  cursor: pipelineV2Revision.default(0),
-  limit: z.number().int().min(1).max(50).default(50)
-})
+const query = lazyZodSchema(() =>
+  z.strictObject({
+    id: pipelineV2Id,
+    projectId: pipelineV2Id,
+    workspaceId: z.string().min(1).max(4096),
+    instanceId: pipelineV2Id,
+    cursor: pipelineV2Revision.default(0),
+    limit: z.number().int().min(1).max(50).default(50)
+  })
+)
 export async function pipelineV2Events(store: PipelineStorePort, raw: unknown) {
   const input = query.parse(raw)
   const run = await store.getV2(input.id)

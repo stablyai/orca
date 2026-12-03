@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import * as z from 'zod'
 import { AutomationSchedule } from './automations/automation-params'
 import { isKnownTimeZone } from '../automations/scheduling/automation-schedule-calendar'
@@ -25,28 +26,36 @@ const runScope = {
 }
 
 const bindScope = {
-  name: z.string().trim().min(1).max(128),
-  source: z.discriminatedUnion('kind', [
-    z.strictObject({
-      kind: z.literal('schedule'),
-      rrule: AutomationSchedule,
-      dtstart: z.number().int().nonnegative(),
-      timezone: z.string().refine(isKnownTimeZone).optional()
-    }),
-    PipelineGitHubPrScope.extend({
-      kind: z.literal('github-pr'),
-      event: pipelineV2Id,
-      botId: pipelineV2Id
-    })
-  ])
+  name: lazyZodSchema(() => z.string().trim().min(1).max(128)),
+  source: lazyZodSchema(() =>
+    z.discriminatedUnion('kind', [
+      z.strictObject({
+        kind: z.literal('schedule'),
+        rrule: AutomationSchedule,
+        dtstart: z.number().int().nonnegative(),
+        timezone: z.string().refine(isKnownTimeZone).optional()
+      }),
+      PipelineGitHubPrScope.extend({
+        kind: z.literal('github-pr'),
+        event: pipelineV2Id,
+        botId: pipelineV2Id
+      })
+    ])
+  )
 }
 
 export const PipelineTriggerRunParams = PipelineV2TriggerTarget.extend(runScope)
-export const PipelineTriggerBindParams = PipelineTriggerRunParams.extend(bindScope)
+export const PipelineTriggerBindParams = lazyZodSchema(() =>
+  PipelineTriggerRunParams.extend(bindScope)
+)
 export const PipelineV3TriggerRunParams = PipelineV3TriggerTarget.extend(runScope)
-export const PipelineV3TriggerBindParams = PipelineV3TriggerRunParams.extend(bindScope)
+export const PipelineV3TriggerBindParams = lazyZodSchema(() =>
+  PipelineV3TriggerRunParams.extend(bindScope)
+)
 
-export const PipelineTriggerBindResult = z.union([
-  z.strictObject({ status: z.literal('bound'), automationId: pipelineV2Id }),
-  PipelineTriggerRefused
-])
+export const PipelineTriggerBindResult = lazyZodSchema(() =>
+  z.union([
+    z.strictObject({ status: z.literal('bound'), automationId: pipelineV2Id }),
+    PipelineTriggerRefused
+  ])
+)

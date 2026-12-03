@@ -1,10 +1,13 @@
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import * as z from 'zod'
 import type { PipelineCondition, PipelineEdge } from './pipeline-conditions'
 
-export const PipelineTestedEdge = z.strictObject({
-  edgeId: z.string(),
-  disposition: z.enum(['unconditional', 'matched', 'false', 'missing', 'invalid_operand'])
-})
+export const PipelineTestedEdge = lazyZodSchema(() =>
+  z.strictObject({
+    edgeId: z.string(),
+    disposition: z.enum(['unconditional', 'matched', 'false', 'missing', 'invalid_operand'])
+  })
+)
 export type PipelineTestedEdge = z.infer<typeof PipelineTestedEdge>
 
 type AcceptedOutput = Readonly<Record<string, unknown>>

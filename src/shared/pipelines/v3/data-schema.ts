@@ -1,10 +1,13 @@
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import * as z from 'zod'
 import { encodePipelineJson, pipelineJsonObject, type PipelineJson } from './canonical-json'
 
-const kind = z.enum(['object', 'array', 'string', 'integer', 'boolean', 'null'])
-const count = z.number().int().nonnegative()
-const integer = z.number().int()
-const schemaValue: z.ZodType<PipelineJson> = z.json()
+const kind = lazyZodSchema(() =>
+  z.enum(['object', 'array', 'string', 'integer', 'boolean', 'null'])
+)
+const count = lazyZodSchema(() => z.number().int().nonnegative())
+const integer = lazyZodSchema(() => z.number().int())
+const schemaValue: z.ZodType<PipelineJson> = lazyZodSchema(() => z.json())
 const refPrefix = '#/$defs/'
 
 type InlineSchema = {

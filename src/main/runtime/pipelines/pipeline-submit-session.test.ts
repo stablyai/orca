@@ -1,3 +1,4 @@
+import type * as HostRegistry from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   createSessionCallerHarness,
@@ -16,9 +17,13 @@ import { PipelineController } from './pipeline-controller'
 import { stageEvidence } from './pipeline-evidence.test-fixture'
 
 const hostRef = vi.hoisted((): { current: unknown } => ({ current: null }))
-vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () => hostRef.current
-}))
+vi.mock(
+  '../../native-chat/agent-session-wire/host/structured-agent-session-registry',
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof HostRegistry>()),
+    getStructuredAgentSessionHost: () => hostRef.current
+  })
+)
 let h: SessionCallerHarness
 let store: PipelineStore
 let dispatcher: RpcDispatcher

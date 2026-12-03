@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { createHash } from 'node:crypto'
 import { constants, createReadStream } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
@@ -10,25 +11,29 @@ import {
 } from '../../../../shared/pipelines/v3/pipeline-operation-manifest'
 import type { RegisteredOperation } from './pipeline-operation-contract'
 
-const InstalledFile = z.strictObject({
-  path: z
-    .string()
-    .max(4096)
-    .refine((path) => isAbsolute(path) && !path.includes('\0')),
-  sha256: OperationDigest
-})
-const Grant = z.enum(['fixture.report.write', 'fixture.report.cleanup'])
-const HostConfig = z.strictObject({
-  hostInstallationId: OperationId,
-  installation: z.strictObject({
-    node: InstalledFile.extend({ installationId: OperationId }),
-    runner: InstalledFile,
-    vite: InstalledFile,
-    playwright: InstalledFile,
-    chromium: InstalledFile
-  }),
-  projects: z.record(OperationId, z.array(Grant).max(2))
-})
+const InstalledFile = lazyZodSchema(() =>
+  z.strictObject({
+    path: z
+      .string()
+      .max(4096)
+      .refine((path) => isAbsolute(path) && !path.includes('\0')),
+    sha256: OperationDigest
+  })
+)
+const Grant = lazyZodSchema(() => z.enum(['fixture.report.write', 'fixture.report.cleanup']))
+const HostConfig = lazyZodSchema(() =>
+  z.strictObject({
+    hostInstallationId: OperationId,
+    installation: z.strictObject({
+      node: InstalledFile.extend({ installationId: OperationId }),
+      runner: InstalledFile,
+      vite: InstalledFile,
+      playwright: InstalledFile,
+      chromium: InstalledFile
+    }),
+    projects: z.record(OperationId, z.array(Grant).max(2))
+  })
+)
 export type PipelineWebFixtureInstallation = z.infer<typeof HostConfig>['installation']
 
 export function webFixtureHostConfig(raw: string | undefined, hostId: string) {

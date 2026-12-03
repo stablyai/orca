@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import * as z from 'zod'
 import {
   OperationId,
@@ -26,15 +27,17 @@ import type { ParallelState } from './pipeline-parallel-state'
 import { workflowCompositionEvidence } from './workflow-composition-evidence'
 import { mixedWorkflowPredecessors } from './workflow-mixed-evidence'
 
-export const WorkflowOperationSettlement = z.strictObject({
-  runId: OperationId,
-  expectedRunRevision: z.number().int().nonnegative(),
-  workspaceInstanceId: OperationId,
-  invocationId: OperationId,
-  effectRevision: OperationRevision,
-  requestId: OperationId,
-  reconcile: PipelineOperationReconcileParams.optional()
-})
+export const WorkflowOperationSettlement = lazyZodSchema(() =>
+  z.strictObject({
+    runId: OperationId,
+    expectedRunRevision: z.number().int().nonnegative(),
+    workspaceInstanceId: OperationId,
+    invocationId: OperationId,
+    effectRevision: OperationRevision,
+    requestId: OperationId,
+    reconcile: PipelineOperationReconcileParams.optional()
+  })
+)
 export type WorkflowOperationSettlement = z.infer<typeof WorkflowOperationSettlement>
 
 export type WorkflowOperationReportWrite = {

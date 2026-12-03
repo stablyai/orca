@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import * as z from 'zod'
 import type { PipelineCheckResult } from '../../../../shared/pipelines/pipeline-stage-evidence'
 import { PipelineCheckOutcome } from '../../../../shared/pipelines/v2/pipeline-v2-results'
@@ -13,34 +14,42 @@ import {
   pipelineV2Source
 } from '../../../../shared/pipelines/v2/pipeline-v2-values'
 
-const TerminatedCheck = z.strictObject({
-  process: z.literal('terminated'),
-  terminationProof: z.enum(['posix_group_gone', 'windows_tree_stopped', 'windows_job_empty'])
-})
-const IncompleteCheck = z.strictObject({
-  process: z.enum(['unknown', 'not_started']),
-  terminationProof: z.never().optional()
-})
+const TerminatedCheck = lazyZodSchema(() =>
+  z.strictObject({
+    process: z.literal('terminated'),
+    terminationProof: z.enum(['posix_group_gone', 'windows_tree_stopped', 'windows_job_empty'])
+  })
+)
+const IncompleteCheck = lazyZodSchema(() =>
+  z.strictObject({
+    process: z.enum(['unknown', 'not_started']),
+    terminationProof: z.never().optional()
+  })
+)
 export type PipelineV2CheckProcess = z.infer<typeof TerminatedCheck | typeof IncompleteCheck>
 export type PipelineV2CheckExecution = PipelineCheckOutcome & PipelineV2CheckProcess
 
-const CheckEffect = z.strictObject({
-  kind: z.literal('checks'),
-  effectId: z.string(),
-  invocationId: pipelineV2Id,
-  runId: pipelineV2Id,
-  visitId: pipelineV2Id,
-  instanceId: pipelineV2Id,
-  definitionDigest: pipelineV2Digest,
-  inputRevision: pipelineV2Revision,
-  sourceRevision: pipelineV2Source,
-  outcome: PipelineCheckOutcome
-})
+const CheckEffect = lazyZodSchema(() =>
+  z.strictObject({
+    kind: z.literal('checks'),
+    effectId: z.string(),
+    invocationId: pipelineV2Id,
+    runId: pipelineV2Id,
+    visitId: pipelineV2Id,
+    instanceId: pipelineV2Id,
+    definitionDigest: pipelineV2Digest,
+    inputRevision: pipelineV2Revision,
+    sourceRevision: pipelineV2Source,
+    outcome: PipelineCheckOutcome
+  })
+)
 
-export const PipelineV2CheckEffect = z.discriminatedUnion('process', [
-  CheckEffect.extend(TerminatedCheck.shape),
-  CheckEffect.extend(IncompleteCheck.shape)
-])
+export const PipelineV2CheckEffect = lazyZodSchema(() =>
+  z.discriminatedUnion('process', [
+    CheckEffect.extend(TerminatedCheck.shape),
+    CheckEffect.extend(IncompleteCheck.shape)
+  ])
+)
 
 export type PipelineV2CheckEffect = z.infer<typeof PipelineV2CheckEffect>
 export type PipelineV2CheckPin = { invocationId: string; visitId: string }

@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import * as z from 'zod'
 import {
   decodePipelineJson,
@@ -39,15 +40,17 @@ import { lowerWorkflowComposition } from './workflow-composition-plan'
 import type { NativeWorkflowModelStage } from './workflow-model-plan'
 import { pinParallelInputs } from './pipeline-parallel-inputs'
 
-const EngineBinding = z.strictObject({
-  lane: z.literal('parallel'),
-  key: WorkflowReleaseKey,
-  digest: workflowDigest,
-  admission: PipelineV2Admission,
-  resourceProjectId: z.string().min(1),
-  input: z.record(z.string(), z.json()),
-  pins: z.array(ParallelBranchPin)
-})
+const EngineBinding = lazyZodSchema(() =>
+  z.strictObject({
+    lane: z.literal('parallel'),
+    key: WorkflowReleaseKey,
+    digest: workflowDigest,
+    admission: PipelineV2Admission,
+    resourceProjectId: z.string().min(1),
+    input: z.record(z.string(), z.json()),
+    pins: z.array(ParallelBranchPin)
+  })
+)
 export type WorkflowParallelBinding = z.infer<typeof EngineBinding>
 
 function readParallelBinding(raw: unknown): WorkflowParallelBinding {

@@ -1,20 +1,23 @@
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import * as z from 'zod'
 import type Database from '../../../sqlite/sync-database'
 import { encodePipelineJson } from '../../../../shared/pipelines/v3/canonical-json'
 import { WorkflowWorkspaceStart } from '../../../../shared/pipelines/pipeline-contracts'
 import { WorkflowJsonText } from '../../../../shared/pipelines/v3/workflow-contract'
 
-const Workspace = z.object({ id: z.string(), instanceId: z.string() })
+const Workspace = lazyZodSchema(() => z.object({ id: z.string(), instanceId: z.string() }))
 const Bound = { workspace: Workspace }
-const Attempt = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('reserved') }),
-  z.object({ ...Bound, state: z.literal('preparing') }),
-  z.object({ ...Bound, state: z.literal('waiting_setup'), terminal: z.string() }),
-  z.object({ ...Bound, state: z.literal('ready') }),
-  z.object({ ...Bound, state: z.literal('setup_failed'), reason: z.string() }),
-  z.object({ ...Bound, state: z.literal('setup_unknown'), reason: z.string() }),
-  z.object({ ...Bound, state: z.literal('started'), runId: z.string() })
-])
+const Attempt = lazyZodSchema(() =>
+  z.discriminatedUnion('state', [
+    z.object({ state: z.literal('reserved') }),
+    z.object({ ...Bound, state: z.literal('preparing') }),
+    z.object({ ...Bound, state: z.literal('waiting_setup'), terminal: z.string() }),
+    z.object({ ...Bound, state: z.literal('ready') }),
+    z.object({ ...Bound, state: z.literal('setup_failed'), reason: z.string() }),
+    z.object({ ...Bound, state: z.literal('setup_unknown'), reason: z.string() }),
+    z.object({ ...Bound, state: z.literal('started'), runId: z.string() })
+  ])
+)
 export type WorkflowWorkspaceAttempt = z.infer<typeof Attempt>
 
 export class WorkflowWorkspaceCreationJournal {

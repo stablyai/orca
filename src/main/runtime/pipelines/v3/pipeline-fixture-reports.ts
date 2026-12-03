@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { createHash, randomUUID } from 'node:crypto'
 import * as z from 'zod'
 import {
@@ -19,33 +20,39 @@ import type { JournalAcquireResult, PipelineResourceJournal } from './pipeline-r
 
 export type FixtureReportTarget = Extract<TargetPin, { namespace: 'fixture.report' }>
 
-const HexDigest = z.string().regex(/^[0-9a-f]{64}$/)
-const ReportWrite = z.strictObject({
-  key: PipelineResourceId,
-  requestDigest: HexDigest,
-  text: z.string().min(1).max(128)
-})
+const HexDigest = lazyZodSchema(() => z.string().regex(/^[0-9a-f]{64}$/))
+const ReportWrite = lazyZodSchema(() =>
+  z.strictObject({
+    key: PipelineResourceId,
+    requestDigest: HexDigest,
+    text: z.string().min(1).max(128)
+  })
+)
 type ReportWrite = z.infer<typeof ReportWrite>
 
-const ReportReceipt = z.strictObject({
-  code: z.literal('applied'),
-  receiptId: PipelineResourceId,
-  observed: TargetIdentity,
-  requestDigest: HexDigest,
-  contentDigest: HexDigest
-})
+const ReportReceipt = lazyZodSchema(() =>
+  z.strictObject({
+    code: z.literal('applied'),
+    receiptId: PipelineResourceId,
+    observed: TargetIdentity,
+    requestDigest: HexDigest,
+    contentDigest: HexDigest
+  })
+)
 
-const CleanupReceipt = z.strictObject({
-  receiptId: PipelineResourceId,
-  state: z.enum([
-    'removed',
-    'not_owned',
-    'target_changed',
-    'resource_conflict',
-    'resource_claim_stale',
-    'unknown'
-  ])
-})
+const CleanupReceipt = lazyZodSchema(() =>
+  z.strictObject({
+    receiptId: PipelineResourceId,
+    state: z.enum([
+      'removed',
+      'not_owned',
+      'target_changed',
+      'resource_conflict',
+      'resource_claim_stale',
+      'unknown'
+    ])
+  })
+)
 
 function fixtureTarget(target: TargetPin): FixtureReportTarget {
   const parsed = TargetPin.parse(target)

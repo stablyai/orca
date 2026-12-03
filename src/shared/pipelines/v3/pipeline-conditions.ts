@@ -1,33 +1,42 @@
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import * as z from 'zod'
 
 export const PIPELINE_ROUTER = 'pipeline-router@1'
 export const PIPELINE_CONDITION_EVALUATOR = 'typed-conditions@1'
 export const PIPELINE_CONDITION_CAPABILITY = 'router.typedConditions'
 
-const EdgeIdentity = z
-  .string()
-  .min(1)
-  .max(128)
-  .regex(/^[a-zA-Z0-9_.:-]+$/)
-const Scalar = z.union([z.string(), z.number().int(), z.boolean(), z.null()])
+const EdgeIdentity = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(128)
+    .regex(/^[a-zA-Z0-9_.:-]+$/)
+)
+const Scalar = lazyZodSchema(() => z.union([z.string(), z.number().int(), z.boolean(), z.null()]))
 
-export const PipelineCondition = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('present'), key: z.string() }),
-  z.strictObject({ op: z.literal('eq'), key: z.string(), value: Scalar }),
-  z.strictObject({ op: z.literal('ge'), key: z.string(), value: z.number().int() })
-])
+export const PipelineCondition = lazyZodSchema(() =>
+  z.discriminatedUnion('op', [
+    z.strictObject({ op: z.literal('present'), key: z.string() }),
+    z.strictObject({ op: z.literal('eq'), key: z.string(), value: Scalar }),
+    z.strictObject({ op: z.literal('ge'), key: z.string(), value: z.number().int() })
+  ])
+)
 export type PipelineCondition = z.infer<typeof PipelineCondition>
 
-export const PipelineEdgeTarget = z.union([
-  z.strictObject({ stageId: EdgeIdentity }),
-  z.strictObject({ end: z.enum(['completed', 'failed']) })
-])
-export const PipelineEdge = z.strictObject({
-  id: EdgeIdentity,
-  on: z.enum(['accepted', 'failed']),
-  when: PipelineCondition.optional(),
-  to: PipelineEdgeTarget
-})
+export const PipelineEdgeTarget = lazyZodSchema(() =>
+  z.union([
+    z.strictObject({ stageId: EdgeIdentity }),
+    z.strictObject({ end: z.enum(['completed', 'failed']) })
+  ])
+)
+export const PipelineEdge = lazyZodSchema(() =>
+  z.strictObject({
+    id: EdgeIdentity,
+    on: z.enum(['accepted', 'failed']),
+    when: PipelineCondition.optional(),
+    to: PipelineEdgeTarget
+  })
+)
 export type PipelineEdge = z.infer<typeof PipelineEdge>
 
 export type PipelineRoutingPins = {

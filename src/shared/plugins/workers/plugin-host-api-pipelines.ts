@@ -1,19 +1,22 @@
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import * as z from 'zod'
 import { spec, ALL_SURFACES, FRAMES_ONLY } from './plugin-host-method-spec'
 import { PipelineControlParams } from '../../rpc-contract/pipeline-params'
 
-const id = z.string().min(1).max(256)
-export const PluginPipelineSummary = z.strictObject({
-  id,
-  workspaceId: id,
-  title: z.string().max(120),
-  stage: z.string().max(16),
-  state: z.string().max(32),
-  revision: z.number().int().min(0),
-  fixCycles: z.number().int().min(0).max(2),
-  reason: z.string().max(500).optional(),
-  ready: z.boolean().nullable()
-})
+const id = lazyZodSchema(() => z.string().min(1).max(256))
+export const PluginPipelineSummary = lazyZodSchema(() =>
+  z.strictObject({
+    id,
+    workspaceId: id,
+    title: z.string().max(120),
+    stage: z.string().max(16),
+    state: z.string().max(32),
+    revision: z.number().int().min(0),
+    fixCycles: z.number().int().min(0).max(2),
+    reason: z.string().max(500).optional(),
+    ready: z.boolean().nullable()
+  })
+)
 
 export const PLUGIN_PIPELINE_API = {
   'pipeline.read': spec({
@@ -24,8 +27,8 @@ export const PLUGIN_PIPELINE_API = {
     capability: 'workspace:read',
     mutation: false,
     surfaces: ALL_SURFACES,
-    params: z.strictObject({ id: id.optional() }).optional(),
-    result: z.strictObject({ runs: z.array(PluginPipelineSummary).max(50) })
+    params: lazyZodSchema(() => z.strictObject({ id: id.optional() }).optional()),
+    result: lazyZodSchema(() => z.strictObject({ runs: z.array(PluginPipelineSummary).max(50) }))
   }),
   'pipeline.pause': spec({
     summary:
@@ -37,7 +40,7 @@ export const PLUGIN_PIPELINE_API = {
     userActivation: true,
     surfaces: FRAMES_ONLY,
     params: PipelineControlParams,
-    result: z.strictObject({ accepted: z.literal(true) })
+    result: lazyZodSchema(() => z.strictObject({ accepted: z.literal(true) }))
   }),
   'pipeline.resume': spec({
     summary:
@@ -49,6 +52,6 @@ export const PLUGIN_PIPELINE_API = {
     userActivation: true,
     surfaces: FRAMES_ONLY,
     params: PipelineControlParams,
-    result: z.strictObject({ accepted: z.literal(true) })
+    result: lazyZodSchema(() => z.strictObject({ accepted: z.literal(true) }))
   })
 }

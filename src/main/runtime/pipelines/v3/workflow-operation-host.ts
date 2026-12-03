@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { access, stat } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { isAbsolute } from 'node:path'
@@ -52,15 +53,17 @@ import {
 } from '../../../../shared/pipelines/v3/workflow-command-profile'
 import { supportsWorkspaceCommandHost } from './workflow-command-process'
 
-const Grant = z.enum(['fixture.report.read', 'fixture.report.write'])
-const HostConfig = z.strictObject({
-  interpreter: z.strictObject({
-    path: z.string().refine(isAbsolute),
-    installationId: workflowId,
-    sha256: OperationDigest
-  }),
-  projects: z.record(workflowId, z.array(Grant).max(2))
-})
+const Grant = lazyZodSchema(() => z.enum(['fixture.report.read', 'fixture.report.write']))
+const HostConfig = lazyZodSchema(() =>
+  z.strictObject({
+    interpreter: z.strictObject({
+      path: z.string().refine(isAbsolute),
+      installationId: workflowId,
+      sha256: OperationDigest
+    }),
+    projects: z.record(workflowId, z.array(Grant).max(2))
+  })
+)
 export const workflowOperationCodec: OperationDataCodec = {
   encode: encodePipelineJson,
   decode: decodePipelineJson,

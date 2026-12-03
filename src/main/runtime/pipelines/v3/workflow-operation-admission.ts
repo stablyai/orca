@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { ParallelJournalPort } from './pipeline-parallel-store-port'
 import * as z from 'zod'
 import {
@@ -54,14 +55,16 @@ export type WorkflowOperationAdmissionEnvironment = WorkflowEngineEnvironment & 
   readHostConfig: () => string | undefined
 }
 
-const OperationBinding = z.strictObject({
-  key: WorkflowReleaseKey,
-  digest: workflowDigest,
-  registryDigest: workflowDigest,
-  runInput: z.record(z.string(), z.json()),
-  entryTarget: OperationTargetPin,
-  admission: PipelineV2Admission
-})
+const OperationBinding = lazyZodSchema(() =>
+  z.strictObject({
+    key: WorkflowReleaseKey,
+    digest: workflowDigest,
+    registryDigest: workflowDigest,
+    runInput: z.record(z.string(), z.json()),
+    entryTarget: OperationTargetPin,
+    admission: PipelineV2Admission
+  })
+)
 type EntryOperationBinding = z.infer<typeof OperationBinding>
 export type WorkflowOperationBinding = Omit<EntryOperationBinding, 'entryTarget'> & {
   parallelProjectId?: string

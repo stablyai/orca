@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { createHash } from 'node:crypto'
 import * as z from 'zod'
 import {
@@ -17,25 +18,27 @@ import {
 import type Database from '../../../sqlite/sync-database'
 import { initializePipelineResourceSchema } from './pipeline-resource-schema'
 
-const PipelineResourceFactPayload = z.strictObject({
-  kind: z.enum(['resource', 'cleanup']),
-  state: z.enum([
-    'held',
-    'unknown',
-    'released',
-    'removed',
-    'not_owned',
-    'target_changed',
-    'resource_conflict',
-    'resource_claim_stale'
-  ]),
-  hostId: PipelineResourceId,
-  namespace: z.enum(TargetPin.options.map((option) => option.shape.namespace.value)),
-  invocationId: PipelineResourceId,
-  effectId: PipelineResourceId,
-  attemptId: PipelineResourceId,
-  outcome: z.enum(['unknown', 'not_applied', 'applied']).optional()
-})
+const PipelineResourceFactPayload = lazyZodSchema(() =>
+  z.strictObject({
+    kind: z.enum(['resource', 'cleanup']),
+    state: z.enum([
+      'held',
+      'unknown',
+      'released',
+      'removed',
+      'not_owned',
+      'target_changed',
+      'resource_conflict',
+      'resource_claim_stale'
+    ]),
+    hostId: PipelineResourceId,
+    namespace: z.enum(TargetPin.options.map((option) => option.shape.namespace.value)),
+    invocationId: PipelineResourceId,
+    effectId: PipelineResourceId,
+    attemptId: PipelineResourceId,
+    outcome: z.enum(['unknown', 'not_applied', 'applied']).optional()
+  })
+)
 type PipelineResourceFactPayload = z.infer<typeof PipelineResourceFactPayload>
 
 type ClaimRow = {

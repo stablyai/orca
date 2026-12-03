@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import * as z from 'zod'
 import {
   decodePipelineJson,
@@ -81,22 +82,24 @@ export async function prepareWorkflowStart(
   return { envelope, workspace, values, identity, requestDigest }
 }
 
-const EngineBinding = z.strictObject({
-  key: WorkflowReleaseKey,
-  digest: workflowDigest,
-  outputs: z.record(z.string(), z.json()),
-  bindingEvidence: z.strictObject({ inputs: z.array(z.json()), outputs: z.array(z.json()) }),
-  admission: PipelineV2Admission,
-  model: z
-    .strictObject({
-      runInput: z.record(z.string(), z.json()),
-      boundInputDigest: workflowDigest,
-      mixedRegistryDigest: workflowDigest.optional(),
-      commandTarget: TargetPin.optional(),
-      parallelProjectId: z.string().min(1).optional()
-    })
-    .optional()
-})
+const EngineBinding = lazyZodSchema(() =>
+  z.strictObject({
+    key: WorkflowReleaseKey,
+    digest: workflowDigest,
+    outputs: z.record(z.string(), z.json()),
+    bindingEvidence: z.strictObject({ inputs: z.array(z.json()), outputs: z.array(z.json()) }),
+    admission: PipelineV2Admission,
+    model: z
+      .strictObject({
+        runInput: z.record(z.string(), z.json()),
+        boundInputDigest: workflowDigest,
+        mixedRegistryDigest: workflowDigest.optional(),
+        commandTarget: TargetPin.optional(),
+        parallelProjectId: z.string().min(1).optional()
+      })
+      .optional()
+  })
+)
 
 export function readWorkflowEngineBinding(raw: unknown) {
   const parsed = EngineBinding.parse(raw)
