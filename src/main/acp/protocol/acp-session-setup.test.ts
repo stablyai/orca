@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { ACP_PROTOCOL_VERSION, type InitializeResponse } from '../generated/acp-protocol.generated'
+import { AcpAgentError } from '../transport/acp-errors'
 import { setupAcpSession } from './acp-session-setup'
 
 const INITIALIZED: InitializeResponse = {
@@ -59,4 +60,23 @@ it('refuses before opening a session when the required auth method is not advert
     )
   ).rejects.toThrow('Update Antigravity.')
   expect(calls).toEqual([])
+})
+
+it('never falls back to session/load when session/resume fails even if loadSession is advertised', async () => {
+  const calls: string[] = []
+  const resumeError = new AcpAgentError(
+    -32603,
+    'Failed to read session conv-1; retry, or load it with session/load'
+  )
+  await expect(
+    setupAcpSession(
+      INITIALIZED,
+      { cwd: '/workspace', mcpServers: [], sessionId: 'conv-1', resumePreference: 'resume' },
+      async (method) => {
+        calls.push(method)
+        throw resumeError
+      }
+    )
+  ).rejects.toBe(resumeError)
+  expect(calls).toEqual(['session/resume'])
 })

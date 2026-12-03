@@ -96,8 +96,22 @@ export function droppedAllowRefusal(
 }
 
 export type TerminalWorkerApprovalAnswer =
-  | { ok: true; approval: WorkerApprovalPayload }
-  | { ok: false; code: 'approval_not_open' | 'approval_requires_person'; message: string }
+  | {
+      ok: true
+      approval: WorkerApprovalPayload
+      optionLabel?: string
+      /** False when the terminal answer could not carry a reason, so Orca mails it separately. */
+      reasonDelivered?: boolean
+    }
+  | {
+      ok: false
+      code:
+        | 'approval_not_open'
+        | 'approval_option_missing'
+        | 'approval_refused'
+        | 'approval_requires_person'
+      message: string
+    }
 
 /** The approval as its escalation and closing message carry it. */
 export function holdPayload(

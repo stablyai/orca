@@ -1,7 +1,11 @@
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import type { Socket } from 'node:net'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
-import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
+import {
+  answerExportSessions,
+  answerShutdown,
+  answerShutdownIfIdle
+} from './daemon-shutdown-requests'
 import { handleDaemonFencedTermination } from './daemon-fenced-termination'
 import { performance } from 'node:perf_hooks'
 import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
@@ -41,6 +45,7 @@ export type DaemonRequestRouterOptions = {
 export class DaemonRequestRouter {
   private readonly health: DaemonHealthRequests
   private readonly processInspections: DaemonProcessInspections
+  private handoverExporting = false
 
   constructor(private readonly options: DaemonRequestRouterOptions) {
     this.health = new DaemonHealthRequests(options.ptySpawnHealthCheck, options.log)
@@ -91,6 +96,9 @@ export class DaemonRequestRouter {
         this.options.historySeedTransfers.abort(clientId, request.payload.transferId)
         return {}
       case 'createOrAttach':
+        if (this.handoverExporting) {
+          throw new Error('Daemon is retiring for live handover; retry')
+        }
         return this.options.admission.createOrAttach(clientId, request, socket)
       case 'cancelCreateOrAttach':
         return {
@@ -207,12 +215,26 @@ export class DaemonRequestRouter {
       case 'ptySpawnHealth':
       case 'asyncIoHealth':
         return this.health.handle(request)
-      case 'exportSessions':
-        return this.options.host.exportSessions(
-          request.payload.targetSocketPath,
-          request.payload.targetToken,
-          request.payload.senderBinPath
-        )
+      case 'exportSessions': {
+        if (this.handoverExporting) {
+          throw new Error('Daemon handover export already in progress')
+        }
+        this.handoverExporting = true
+        let retiring = false
+        try {
+          const result = await answerExportSessions(
+            this.options,
+            clientId,
+            request.id,
+            request.payload,
+            (sock, tok, bin) => this.options.host.exportSessions(sock, tok, bin)
+          )
+          retiring = result.retiring === true
+          return result
+        } finally {
+          this.handoverExporting = retiring
+        }
+      }
       case 'shutdown':
         return answerShutdown(this.options, clientId, request.id, request.payload.killSessions)
     }

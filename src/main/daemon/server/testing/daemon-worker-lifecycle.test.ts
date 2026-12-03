@@ -167,6 +167,35 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     body: 'finished'
   } as const
 
+  it.each([true, false])(
+    'retires grants before connection observers on explicit=%s close',
+    async (explicit) => {
+      expect(Boolean(client.deriveStartKey('lifecycle-reset-test'))).toBe(true)
+      const order: string[] = []
+      const retiredKeyAccess: boolean[] = []
+      const closed = Promise.withResolvers<boolean>()
+      client.onConnectionRetired(() => {
+        order.push('retired')
+        retiredKeyAccess.push(client.deriveStartKey('lifecycle-reset-test') !== null)
+      })
+      client.onConnectionClosed((value) => {
+        order.push('closed')
+        closed.resolve(value)
+      })
+      if (explicit) {
+        client.disconnect()
+      } else {
+        await server.shutdown()
+      }
+      expect(await closed.promise).toBe(explicit)
+      expect(order).toEqual(['retired', 'closed'])
+      expect(retiredKeyAccess).toEqual([false])
+      expect(client.deriveStartKey('lifecycle-reset-test')).toBeNull()
+      client.disconnect()
+      expect(order.filter((value) => value === 'retired')).toEqual(['retired'])
+    }
+  )
+
   it('rejects activation before authentication and never releases the startup command', async () => {
     const identity = await create()
     await expect(

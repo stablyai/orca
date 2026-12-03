@@ -15,7 +15,11 @@ export type RegistryValue = {
   value?: string | number | number[] | string[]
 }
 
-/** Every value under `path`, keyed by value name. Null when the key cannot be opened or read. */
+/**
+ * Every value under `path`, keyed by value name. Null only when the key does not exist; throws
+ * when it exists but cannot be read (access denied, enumeration failure, malformed string data)
+ * so policy readers can fail closed instead of treating the key as absent.
+ */
 export declare function getRegistryKey(
   root: number,
   path: string

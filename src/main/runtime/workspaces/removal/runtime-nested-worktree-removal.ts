@@ -110,7 +110,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     import('../../../workspaces/removal/nested-worktree-removal-plan')
   ])
   assertNestedWorktreeRemovalApproval(plan, args.approved)
-  const preserved = await removeNestedWorktreePlanChildren(
+  const children = await removeNestedWorktreePlanChildren(
     args.target.repoId,
     plan,
     async (id, child) => {
@@ -118,6 +118,12 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
       return args.removeChild(id)
     }
   )
+  if (children.replacementCheckoutAtPath) {
+    return children.preserved.length > 0
+      ? { replacementCheckoutAtPath: true, nestedPreservedBranches: children.preserved }
+      : { replacementCheckoutAtPath: true }
+  }
+  const { preserved } = children
   try {
     const parentCheckout = plan.at(-1)
     if (parentCheckout) {

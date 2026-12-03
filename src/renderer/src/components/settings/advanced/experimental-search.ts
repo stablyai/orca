@@ -255,11 +255,15 @@ const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
 )
 
 export function getExperimentalPaneSearchEntries(
-  optInOnlyVisibility: OptInOnlyExperimentVisibility
+  optInOnlyVisibility: OptInOnlyExperimentVisibility,
+  worktreeCardStyleInSettings = false
 ): SettingsSearchEntry[] {
   return [
     ...getAvailableExperimentalSearchEntries().flatMap(([key, entry]) =>
-      isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key] ? [] : [entry]
+      (isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key]) ||
+      (key === 'newWorktreeCardStyle' && !worktreeCardStyleInSettings)
+        ? []
+        : [entry]
     ),
     // Index WSL toggles only on Windows desktops that expose them.
     ...(typeof window !== 'undefined' && window.api?.runtimeEnvironments?.wslHosts

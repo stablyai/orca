@@ -22,6 +22,7 @@ const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
 export type WorkerThreadChildPort = {
   on(event: 'message', listener: (request: WorkerThreadChildRequest) => void): unknown
   postMessage(event: WorkerThreadChildEvent, transferList?: ArrayBuffer[]): void
+  copiesOutput?: true
 }
 
 function toErrorPayload(error: unknown): WorkerThreadChildErrorPayload {
@@ -110,7 +111,12 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
           child.stderr?.pause()
         }
       }
-      // Own the pipe chunk before transfer; a pooled Buffer may share its backing allocation.
+      // Chromium copies the chunk into IPC; a worker thread needs its own buffer to transfer.
+      if (port.copiesOutput) {
+        const ownsBuffer = chunk.byteOffset === 0 && chunk.byteLength === chunk.buffer.byteLength
+        port.postMessage({ type, id, chunk: ownsBuffer ? chunk : new Uint8Array(chunk) })
+        return
+      }
       const bytes = new Uint8Array(chunk)
       port.postMessage({ type, id, chunk: bytes }, [bytes.buffer])
     }
