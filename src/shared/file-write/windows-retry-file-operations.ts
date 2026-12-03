@@ -1,5 +1,5 @@
 import { copyFileSync, renameSync, rmSync } from 'node:fs'
-import { copyFile, rename } from 'node:fs/promises'
+import { copyFile, rename, rm } from 'node:fs/promises'
 import { setTimeout } from 'node:timers/promises'
 
 // Windows AV/CLI file handles transiently cause EPERM/EACCES/EBUSY during replacement. Bound retries (~750ms by default) cover typical scans without hiding persistent permission errors (#1507).
@@ -52,20 +52,17 @@ export async function renameFileWithWindowsRetryAsync(
 export async function copyFileWithWindowsRetryAsync(
   source: string,
   target: string,
-  { attempts = DEFAULT_ATTEMPTS, signal }: { attempts?: number; signal?: AbortSignal } = {}
+  options: WindowsRetryOptions = {}
 ): Promise<void> {
-  for (let attempt = 1; ; attempt++) {
-    signal?.throwIfAborted()
-    try {
-      await copyFile(source, target)
-      return
-    } catch (error) {
-      if (!shouldRetryFileOperation(error, attempt, attempts)) {
-        throw error
-      }
-      await setTimeout(attempt * 50, undefined, { signal })
-    }
-  }
+  await runFileOperationWithWindowsRetryAsync(() => copyFile(source, target), options)
+}
+
+/** Missing files are fine; Windows AV locks on a just-written file are retried with backoff. */
+export async function removeFileWithWindowsRetryAsync(
+  path: string,
+  options: WindowsRetryOptions = {}
+): Promise<void> {
+  await runFileOperationWithWindowsRetryAsync(() => rm(path, { force: true }), options)
 }
 
 export function copyFileWithWindowsRetry(source: string, target: string): void {
@@ -75,6 +72,26 @@ export function copyFileWithWindowsRetry(source: string, target: string): void {
 /** Missing files are fine; Windows AV locks on a just-written file are retried with backoff. */
 export function removeFileWithWindowsRetry(path: string): void {
   runFileOperationWithWindowsRetry(() => rmSync(path, { force: true }))
+}
+
+type WindowsRetryOptions = { attempts?: number; signal?: AbortSignal }
+
+async function runFileOperationWithWindowsRetryAsync(
+  operation: () => Promise<void>,
+  { attempts = DEFAULT_ATTEMPTS, signal }: WindowsRetryOptions
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    signal?.throwIfAborted()
+    try {
+      await operation()
+      return
+    } catch (error) {
+      if (!shouldRetryFileOperation(error, attempt, attempts)) {
+        throw error
+      }
+      await setTimeout(attempt * 50, undefined, { signal })
+    }
+  }
 }
 
 function runFileOperationWithWindowsRetry(operation: () => void): void {
