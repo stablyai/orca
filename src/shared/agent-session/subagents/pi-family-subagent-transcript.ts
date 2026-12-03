@@ -31,12 +31,16 @@ export function parseSubagentTranscriptSessionId(
   return { parentSessionId, subagentId }
 }
 
+export function isWindowsTranscriptPath(path: string): boolean {
+  return path.startsWith('\\\\') || /^[A-Za-z]:[\\/]/.test(path)
+}
+
 function isAbsoluteTranscriptPath(path: string): boolean {
-  return path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
+  return path.startsWith('/') || isWindowsTranscriptPath(path)
 }
 
 function hasUnsafePathSegments(path: string): boolean {
-  const segments = path.split(/[\\/]+/)
+  const segments = isWindowsTranscriptPath(path) ? path.split(/[\\/]+/) : path.split(/\/+/)
   return segments.some((segment) => segment === '.' || segment === '..')
 }
 
@@ -81,16 +85,14 @@ export function deriveOmpSubagentTranscriptPath(
   if (!normalizedParent || !isSafeSubagentFileStem(trimmedId)) {
     return undefined
   }
-  const slashIndex = Math.max(normalizedParent.lastIndexOf('/'), normalizedParent.lastIndexOf('\\'))
+  const windowsPath = isWindowsTranscriptPath(normalizedParent)
+  const separator = windowsPath ? '\\' : '/'
+  const slashIndex = windowsPath
+    ? Math.max(normalizedParent.lastIndexOf('/'), normalizedParent.lastIndexOf('\\'))
+    : normalizedParent.lastIndexOf('/')
   if (slashIndex < 0) {
     return undefined
   }
-  const separator =
-    normalizedParent.startsWith('\\\\') ||
-    /^[A-Za-z]:[\\/]/.test(normalizedParent) ||
-    normalizedParent.includes('\\')
-      ? '\\'
-      : '/'
   const dir = normalizedParent.slice(0, slashIndex)
   const fileName = normalizedParent.slice(slashIndex + 1)
   const stem = fileName.slice(0, -'.jsonl'.length)
