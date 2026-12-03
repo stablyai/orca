@@ -154,6 +154,20 @@
     "noLiveAgents": "No live agents in this view.",
     "viewSavedProgress": "View saved project progress"
   },
+  "queueBatch": {
+    "changed": "The queue changed. Check the latest messages and try again.",
+    "stopping": "Wait for the agent to stop before sending the queue.",
+    "working": "Wait for the agent to finish before sending the queue.",
+    "unavailable": "Wait for the conversation to be ready before sending the queue.",
+    "prompt": "Answer the pending request before sending the queue.",
+    "editing": "Finish editing the queued message before sending the queue.",
+    "held": "A queued message is held and must be sent on its own.",
+    "command": "Queued slash commands must be sent on their own.",
+    "separate": "A queued message must be delivered separately.",
+    "settings": "Queued messages use different settings.",
+    "limits": "The queued messages exceed the limits for one message.",
+    "incomplete": "The full queue must be loaded to send all messages."
+  },
   "agentLaunch": {
     "connectSsh": "Connect to this workspace’s SSH host, then try again.",
     "sshUnavailable": "Terminal launch is unavailable on this SSH host. Open a terminal in the workspace and start the agent there.",
@@ -22942,6 +22956,7 @@
       "queuedMessages": {
         "steer": "Steer",
         "send": "Send",
+        "sendAll": "Send all",
         "steerHint": "Send now, while the agent keeps working",
         "interrupt": "Interrupt & send",
         "interruptHint": "Stop the agent's current turn and send this message now",
@@ -26370,6 +26385,10 @@
     "addTypedPathCode": "Add <path/>"
   },
   "accounts": {
+    "experiment": {
+      "title": "Account order and auto-switching",
+      "description": "Reorder saved accounts and opt in to automatic switching."
+    },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
       "description": "Agents there use the distro's default Claude and Codex accounts until Orca in WSL is updated."
@@ -26645,6 +26664,12 @@
       "unsupportedHost": "Update Orca on {{host}} to change this setting there."
     },
     "lastSignedInTooltip": "Last signed in: {{value0}}",
+    "order": {
+      "handle": "Reorder {{account}}",
+      "moveDown": "Move down",
+      "moveUp": "Move up",
+      "saveFailed": "Could not save account order"
+    },
     "search": {
       "placeholder": "Search accounts…",
       "ariaLabel": "Search accounts",

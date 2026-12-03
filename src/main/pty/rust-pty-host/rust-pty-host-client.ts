@@ -1,36 +1,23 @@
 import { spawnProcess } from '@orca/process-host'
 import type { Writable } from 'node:stream'
+import { getPtyActiveProcessLimit } from '../../windows/windows-pty-process-limit'
 import { RustPtyHandle, type RustPtyBridgeTransport } from './rust-pty-handle'
 import { RustPtyRpcChannel } from './rust-pty-rpc-channel'
-import { isRecord, RustPtyFrameDecoder, type DecodedHostFrame } from './rust-pty-wire'
+import { attachPtySpawnRetirement } from './rust-pty-spawn-retirement'
+import {
+  encodeEnvPairs,
+  isRecord,
+  RustPtyFrameDecoder,
+  type BufferedPtyEvent,
+  type DecodedHostFrame,
+  type RustPtySpawnOptions
+} from './rust-pty-wire'
+
+export type { RustPtySpawnOptions }
 
 const DEFAULT_RPC_TIMEOUT_MS = 10_000
+const DISPOSE_RETIREMENT_TIMEOUT_MS = 15_000
 const FORCE_KILL_GRACE_MS = 750
-
-type BufferedPtyEvent =
-  | { type: 'data'; fgPgid: number; data: Buffer }
-  | { type: 'inputClosed'; reason: string }
-  | { type: 'exit'; exitCode: number; signal?: number }
-
-export type RustPtySpawnOptions = {
-  cols?: number
-  rows?: number
-  cwd?: string
-  env?: Record<string, string | undefined>
-  signal?: AbortSignal
-  spawnTimeoutMs?: number
-}
-
-function encodeEnvPairs(
-  env: Record<string, string | undefined> | undefined
-): [string, string][] | undefined {
-  if (!env) {
-    return undefined
-  }
-  return Object.entries(env).filter(
-    (entry): entry is [string, string] => typeof entry[1] === 'string'
-  )
-}
 
 export class RustPtyHostClient {
   private readonly child: ReturnType<typeof spawnProcess>
@@ -42,6 +29,7 @@ export class RustPtyHostClient {
   private readonly transport: RustPtyBridgeTransport
   private nextPtyId = 1
   private closed = false
+  private shuttingDown = false
   private childExited = false
   private forceKillTimer: ReturnType<typeof setTimeout> | null = null
   private readonly onClosed: () => void
@@ -153,6 +141,14 @@ export class RustPtyHostClient {
       process.platform !== 'win32' && options.cwd
         ? { ...(options.env ?? process.env), PWD: options.cwd }
         : options.env
+    const activeProcessLimit = process.platform === 'win32' ? getPtyActiveProcessLimit() : null
+    const retireCancelledSpawn = (): Promise<void> =>
+      this.closed
+        ? Promise.resolve()
+        : this.rpc.call({ op: 'dispose', ptyId }, DISPOSE_RETIREMENT_TIMEOUT_MS).then(
+            () => undefined,
+            () => undefined
+          )
     let payload: unknown
     try {
       payload = await this.rpc.call(
@@ -163,6 +159,7 @@ export class RustPtyHostClient {
           args,
           ...(options.cwd ? { cwd: options.cwd } : {}),
           ...(spawnEnv ? { env: encodeEnvPairs(spawnEnv) } : {}),
+          ...(activeProcessLimit ? { activeProcessLimit } : {}),
           cols,
           rows
         },
@@ -171,10 +168,7 @@ export class RustPtyHostClient {
       )
     } catch (error) {
       this.earlyEvents.delete(ptyId)
-      if (!this.closed) {
-        this.rpc.sendJson({ op: 'dispose', ptyId })
-      }
-      throw error
+      throw attachPtySpawnRetirement(error, retireCancelledSpawn())
     }
 
     if (this.closed) {
@@ -183,13 +177,17 @@ export class RustPtyHostClient {
     }
     if (options.signal?.aborted) {
       this.earlyEvents.delete(ptyId)
-      this.rpc.sendJson({ op: 'dispose', ptyId })
-      options.signal.throwIfAborted()
+      const retirement = retireCancelledSpawn()
+      try {
+        options.signal.throwIfAborted()
+      } catch (abortErr) {
+        throw attachPtySpawnRetirement(abortErr, retirement)
+      }
     }
     if (!isRecord(payload) || typeof payload.pid !== 'number') {
       this.earlyEvents.delete(ptyId)
-      this.rpc.sendJson({ op: 'dispose', ptyId })
-      throw new Error('Invalid spawn response from orca-terminal-host')
+      const invalidErr = new Error('Invalid spawn response from orca-terminal-host')
+      throw attachPtySpawnRetirement(invalidErr, retireCancelledSpawn())
     }
 
     const handle = new RustPtyHandle({
@@ -215,6 +213,7 @@ export class RustPtyHostClient {
 
   async shutdown(): Promise<void> {
     if (!this.closed) {
+      this.shuttingDown = true
       await this.rpc.call({ op: 'shutdown' }, 2_000).catch(() => {})
       this.closeInternal(new Error('orca-terminal-host shut down'))
     }
@@ -276,11 +275,17 @@ export class RustPtyHostClient {
     this.rpc.rejectAll(error)
     this.earlyEvents.clear()
     try {
-      for (const handle of Array.from(this.handles.values())) {
+      const liveHandles = Array.from(this.handles.values())
+      if (!this.shuttingDown && liveHandles.length > 0) {
+        console.warn(
+          `[rust-pty-host] bridge lost (${error.message}); ending ${liveHandles.length} live PTY(s) as host loss`
+        )
+      }
+      for (const handle of liveHandles) {
         try {
-          handle.handleExit(1)
+          handle.handleHostLost()
         } catch (err) {
-          console.error('[rust-pty-host] handleExit threw during host close:', err)
+          console.error('[rust-pty-host] handleHostLost threw during host close:', err)
         }
       }
       this.handles.clear()

@@ -9,7 +9,10 @@ import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import { acpLaunchServers } from '../../bots/bot-tools-acp'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
-import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
+import {
+  overlayEnvironmentVariables,
+  overlayLaunchEnvironment
+} from '../../../shared/shell/launch/environment-overlay'
 
 import {
   assertStructuredAgentResolutionCurrent,
@@ -157,12 +160,17 @@ async function readAcpLaunchInvocation(
   const spec = baseSpec.dialectForAuth
     ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }
     : baseSpec
-  const envToDelete = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? []
+  const scrubbed = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? []
+  const authEnv = auth ? await antigravityChatAuthEnvironment(auth, env) : undefined
   if (auth) {
-    Object.assign(env, await antigravityChatAuthEnvironment(auth, env))
     assertStructuredAgentResolutionCurrent(deps.operation)
   }
-  Object.assign(env, spec.env)
+  const resolved = overlayLaunchEnvironment(
+    { env, envToDelete: scrubbed },
+    process.platform,
+    authEnv,
+    spec.env
+  )
   const kept =
     deps.chat !== undefined &&
     acpSpecRelays(spec) &&
@@ -170,7 +178,7 @@ async function readAcpLaunchInvocation(
   let invocation: StructuredAgentCommand & { version?: string; kept?: AcpKeptLaunch }
   try {
     invocation = {
-      ...resolveAcpLaunchCommand(spec, env, { ...deps, commandSettings }),
+      ...resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings }),
       ...(kept ? { kept: 'running' } : {})
     }
   } catch (error) {
@@ -179,7 +187,7 @@ async function readAcpLaunchInvocation(
     }
     invocation = { command: spec.command, prefixArgs: [], kept: 'only' }
   }
-  return { ...invocation, env, envToDelete, spec, ...(auth ? { antigravityChatAuth: auth } : {}) }
+  return { ...invocation, ...resolved, spec, ...(auth ? { antigravityChatAuth: auth } : {}) }
 }
 
 export function acpStructuredLaunchPart(
@@ -241,6 +249,7 @@ export function acpStructuredLaunchPart(
     })
     const loaded = skill?.loaded ?? []
     const skillLoaded = visuals && loaded.includes(visuals.skill) ? visuals : null
+    const afterSkill = overlayLaunchEnvironment({ env, envToDelete }, process.platform, skill?.env)
     // A managed release's receipt names its version; other programs answer the check.
     const launchedVersion = version ?? launchVersion.version
     // The agent's own servers, which a same-named server from the host's list leaves running. Like
@@ -266,7 +275,7 @@ export function acpStructuredLaunchPart(
       {
         sessionId: identity.sessionId,
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
-        env: childEnvironmentView({ ...env, ...skill?.env }, inherited, envToDelete),
+        env: childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
         cwd,
         version: launchVersion.version
       },
@@ -274,6 +283,7 @@ export function acpStructuredLaunchPart(
     )
     const instructions = delivered.launch
     const visualsLoaded = skillLoaded ?? (delivered.visuals ? visuals : null)
+    const launched = overlayLaunchEnvironment(afterSkill, process.platform, instructions?.env)
     // The host list's never shares a name with the agent's own (above).
     // A loader that needs the agent's version reads nothing without it (a kept agent's launch).
     const ownRead = !spec.ownMcpServers || (launchedVersion ?? null) !== null
@@ -314,12 +324,9 @@ export function acpStructuredLaunchPart(
           savedSession: deps.savedSession
         })
       },
-      env: withNativeChatVisualsEnv(
-        withSessionMcpToolsEnv({ ...env, ...skill?.env, ...instructions?.env }, tools),
-        visualsLoaded
-      ),
+      env: withNativeChatVisualsEnv(withSessionMcpToolsEnv(launched.env, tools), visualsLoaded),
       inheritedEnvToDelete: [
-        ...envToDelete,
+        ...launched.envToDelete,
         // An inherited scratch directory belongs to a different chat.
         ...(visualsLoaded ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
         LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV

@@ -125,11 +125,8 @@ export class LinkedWorkerStates {
       hits.push([ref, kept])
     }
     const lineageOf = new Map<string, WorkerLineage>()
-    const stateOnly = { includeModelWait: false }
     const workers =
-      missing.length > 0
-        ? await readWorkers(this.workRuntime, missing, lineageOf, stateOnly)
-        : new Map()
+      missing.length > 0 ? await readWorkers(this.workRuntime, missing, lineageOf) : new Map()
     let used = hits
     const [changedRefs, checked] = this.changedSince(db, stamp, hits)
     if (changedRefs.size > 0) {
@@ -138,8 +135,7 @@ export class LinkedWorkerStates {
       for (const [ref, worker] of await readWorkers(
         this.workRuntime,
         partitioned.rereadRefs,
-        lineageOf,
-        stateOnly
+        lineageOf
       )) {
         workers.set(ref, worker)
       }

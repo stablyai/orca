@@ -136,8 +136,7 @@ export async function waitForQuestionAnswer(args: {
     }
     await args.runtime.waitForMessage(questionAnswerWaitHandle(current), {
       timeoutMs: remainingMs,
-      signal: args.signal,
-      questionDispatchId: current.dispatch_id
+      signal: args.signal
     })
   }
 }

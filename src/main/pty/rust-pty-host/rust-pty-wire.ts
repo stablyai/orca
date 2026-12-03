@@ -76,6 +76,31 @@ export function encodeWriteCommandFrame(ptyId: number, data: string | Buffer): B
   return encodeFrame(KIND_CMD_WRITE, payload)
 }
 
+export type BufferedPtyEvent =
+  | { type: 'data'; fgPgid: number; data: Buffer }
+  | { type: 'inputClosed'; reason: string }
+  | { type: 'exit'; exitCode: number; signal?: number }
+
+export type RustPtySpawnOptions = {
+  cols?: number
+  rows?: number
+  cwd?: string
+  env?: Record<string, string | undefined>
+  signal?: AbortSignal
+  spawnTimeoutMs?: number
+}
+
+export function encodeEnvPairs(
+  env: Record<string, string | undefined> | undefined
+): [string, string][] | undefined {
+  if (!env) {
+    return undefined
+  }
+  return Object.entries(env).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string'
+  )
+}
+
 export function encodeFencedWriteCommandFrame(
   ptyId: number,
   expectedFgPgid: number,

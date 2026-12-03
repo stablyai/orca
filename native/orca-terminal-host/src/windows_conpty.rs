@@ -453,6 +453,7 @@ mod win32 {
         trimmed.to_string()
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn spawn_windows_conpty(
         file: &str,
         args: &[String],
@@ -460,6 +461,7 @@ mod win32 {
         env_pairs: Option<&[(String, String)]>,
         cols: u16,
         rows: u16,
+        active_process_limit: Option<u32>,
     ) -> Result<
         (
             WinConPtyMaster,
@@ -593,7 +595,20 @@ mod win32 {
 
         let proc_handle = OwnedHandle(pi.h_process);
         let thread_handle = OwnedHandle(pi.h_thread);
-        let job = crate::process_inspect::OwnedWinJobHandle::create_and_assign_handle(proc_handle.0);
+        let job = crate::process_inspect::OwnedWinJobHandle::create_and_assign_handle(
+            proc_handle.0,
+            active_process_limit,
+        );
+        if active_process_limit.is_some_and(|l| l > 0) && job.is_none() {
+            drop(thread_handle);
+            // SAFETY: proc_handle.0 is our owned suspended process handle; never resume without its ceiling job.
+            unsafe {
+                let _ = TerminateProcess(proc_handle.0, 1);
+            }
+            return Err(format!(
+                "Failed to apply Windows active process limit job object for '{file}'"
+            ));
+        }
 
         // SAFETY: thread_handle.0 is the suspended primary thread returned by CreateProcessW.
         let prev_suspend = unsafe { ResumeThread(thread_handle.0) };
