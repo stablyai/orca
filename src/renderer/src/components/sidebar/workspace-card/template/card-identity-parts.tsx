@@ -46,8 +46,10 @@ import {
 } from '../review/worktree-review-presentation'
 import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
+import { workspaceReferenceReview } from '../review/workspace-reference-details'
 import { MetadataActionIcon } from '../metadata/WorktreeCardMetadataControls'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -139,14 +141,25 @@ function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
       reviewItems.push(attachments[index])
     }
   }
-  const detectedReview = reviewItems ? null : card.statusLaneReview
-  if (!reviewItems && !detectedReview) {
+  const singleReviewItem = reviewItems?.length === 1 ? reviewItems[0] : null
+  const linkedReview = singleReviewItem
+    ? workspaceReferenceReview(
+        singleReviewItem,
+        card.referenceDetails?.[getWorkspaceAttachmentKey(singleReviewItem)]
+      )
+    : null
+  const titleReview = reviewItems
+    ? linkedReview?.url
+      ? linkedReview
+      : null
+    : card.statusLaneReview
+  if (!reviewItems && !titleReview) {
     return null
   }
   const staleProps = reviewStale
     ? { ref: observeOffscreenAnimation, onAnimationStart: handleShimmerAnimationStart }
     : undefined
-  if (reviewItems) {
+  if (reviewItems && !titleReview) {
     return (
       <span
         {...staleProps}
@@ -164,7 +177,7 @@ function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
       </span>
     )
   }
-  const baseLabel = getReviewStatusLabel(detectedReview!, t)
+  const baseLabel = getReviewStatusLabel(titleReview!, t)
   const label = reviewStale
     ? `${baseLabel} · ${t('workspace.links.lastKnownStatus', 'Last known status')}`
     : baseLabel
@@ -177,9 +190,9 @@ function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
       onKeyDown={(event) => event.stopPropagation()}
       onAuxClick={(event) => event.stopPropagation()}
     >
-      <MetadataActionIcon label={label} href={detectedReview!.url} workspaceId={card.worktree.id}>
+      <MetadataActionIcon label={label} href={titleReview!.url} workspaceId={card.worktree.id}>
         <ReviewIcon
-          review={detectedReview!}
+          review={titleReview!}
           className={cn('size-3.5 shrink-0', reviewStale && STALE_REVIEW_SHIMMER)}
         />
       </MetadataActionIcon>
