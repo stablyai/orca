@@ -7,10 +7,14 @@ import { dispatchDelivery } from '../connector-cloud/connector-deliveries'
 import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
 import { replyEventsOf } from '../connector-cloud/connector-reply-outbox'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
+import { ConnectorAccountTransport } from '../connector-cloud/connector-transport'
+import { actAsBot } from '../runtime/rpc/methods/connector-act'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { connectorReplyTurnStamps } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import { updateJournalConnectorAcknowledgement } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { updateJournalConnectorAcknowledgement } from '../native-chat/agent-session-journal/connector-replies/journal-connector-acknowledgement'
 import { deliverToChat } from './external-conversation-chat-send'
 import type { ConversationChat } from './external-conversation-chat'
 import type { ExternalConversationSeam } from './external-conversation-seam'
@@ -223,30 +227,44 @@ describe('directed human Slack requests', () => {
     })
   })
 
-  it('counts a steered mention under its original request group', async () => {
-    const p = start({ bot: true })
-    const input = ingress(p)
-    await input.send(request('ordinary'))
-    await input.send(request('tagged', CHANNEL, 'member', { mentioned: true }))
-    p.show(
-      [
-        p.message('ordinary'),
-        p.message('tagged'),
-        ...p.turn('turn', 'ordinary', 'completed', 'NO_REPLY')
-      ],
-      [submissionOf('tagged', { answeredInTurn: { turnItemId: 'turn', via: 'steer' } })]
-    )
-    await p.recovery.boot()
-    expect(p.outcomes()).toEqual({
-      ordinary: { outcome: 'no_answer', head: 'ordinary' },
-      tagged: { outcome: 'no_answer', head: 'ordinary' }
-    })
-  })
+  it.each([false, true])(
+    'settles a steered mention under its original answer key (reacted: %s)',
+    async (reacted) => {
+      const p = start({ bot: true })
+      const input = ingress(p)
+      await input.send(request('ordinary'))
+      await input.send(request('tagged', CHANNEL, 'member', { mentioned: true }))
+      if (reacted) {
+        p.db
+          .prepare(`UPDATE journal_submission_attempts SET steer_turn_item_id='turn'
+        WHERE session_id=? AND epoch=? AND message_id='tagged' AND current=1`)
+          .run(target.sessionId, target.epoch)
+        updateJournalConnectorAcknowledgement(p.db, {
+          ...target,
+          externalId: CHANNEL,
+          openerKeys: [],
+          turnItemId: 'turn',
+          messageRef: REF
+        })
+      }
+      p.show(
+        [
+          p.message('ordinary'),
+          p.message('tagged'),
+          ...p.turn('turn', 'ordinary', 'completed', 'NO_REPLY')
+        ],
+        [submissionOf('tagged', { answeredInTurn: { turnItemId: 'turn', via: 'steer' } })]
+      )
+      await p.recovery.boot()
+      const answer = { outcome: reacted ? 'quiet' : 'no_answer', head: 'ordinary' }
+      expect(p.outcomes()).toEqual({ ordinary: answer, tagged: answer })
+    }
+  )
 
   it('settles the original request if newer work wins the retry admission', async () => {
     const send = emptyRetrySend(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard only reads published work.
       () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard only reads published work.
         ({
           deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
           publishedWork: () => ({ actionablePrompts: [], latestTurn: { itemId: 'newer' } })
@@ -289,14 +307,16 @@ describe('directed human Slack requests', () => {
       await ingress(p).send(request('ask', CHANNEL, 'member', { mentioned: true }))
       const evidence = {
         ...target,
-        keys: [{ account: ACCOUNT, deliveryId: 'ask' }],
+        externalId: CHANNEL,
+        turnItemId: 'turn',
+        openerKeys: [{ account: ACCOUNT, deliveryId: 'ask' }],
         ...(action === 'wrong-epoch' ? { epoch: 'previous-epoch' } : {}),
         ...(action === 'reaction' ? { messageRef: REF } : {}),
         ...(action === 'other-message' ? { messageRef: 'slack:T1:C1:1.1:1.2' } : {})
       }
-      updateJournalConnectorAcknowledgement(p.db, { ...evidence, delta: 1 })
+      const recorded = updateJournalConnectorAcknowledgement(p.db, evidence)
       if (action === 'refused') {
-        updateJournalConnectorAcknowledgement(p.db, { ...evidence, delta: -1 })
+        updateJournalConnectorAcknowledgement(p.db, { ...target, refused: recorded })
       }
       const restarted = start({ bot: true })
       restarted.show([
@@ -309,6 +329,103 @@ describe('directed human Slack requests', () => {
           outcome: action === 'reaction' || action === 'text' ? 'quiet' : 'no_answer',
           head: 'ask'
         }
+      })
+    }
+  )
+
+  it.each(['reaction', 'attachment', 'aborted'] as const)(
+    'settles explicit actions by actual Slack delivery evidence (%s)',
+    async (action) => {
+      const p = start({ bot: true })
+      await ingress(p).send(request('ask', CHANNEL, 'member', { mentioned: true }))
+      const bot = { kind: 'bot' as const, botId: 'bot' }
+      const turnItemId = 'turn'
+      const opener = p.message('ask')
+      const record = async (
+        evidence: Parameters<typeof updateJournalConnectorAcknowledgement>[1]
+      ) => updateJournalConnectorAcknowledgement(p.db, evidence)
+      const controller = new AbortController()
+      const cloud = Object.assign(
+        new ConnectorAccountTransport(
+          'https://connector.test',
+          async () => {
+            if (action === 'aborted') {
+              controller.abort()
+            }
+            return {
+              ok: true,
+              value: { connectorToken: 'fixture', expiresAt: 4_102_444_800_000 }
+            }
+          },
+          async (_input, options) => {
+            options?.signal?.throwIfAborted()
+            return Response.json({
+              ok: true,
+              result: { v: 1, source: 'slack', verb: action === 'attachment' ? 'reply' : 'react' }
+            })
+          }
+        ),
+        { cloudFeatures: () => new Set(['actions']), status: () => 'ready' }
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only this chat's published turn and journal are in play.
+      setStructuredAgentSessionHost({
+        publishedWork: () => ({
+          activeTurn: { item: { itemId: turnItemId } },
+          activeTurnOpener: opener,
+          promptStandings: { cursor: { epoch: target.epoch, sequence: 1 } }
+        }),
+        deps: {
+          store: {
+            getConversation: () => ({ location: { workspaceId: folderWorkspaceKey('workspace') } }),
+            connectorReplies: () => ({ acknowledge: record })
+          }
+        }
+      } as unknown as NonNullable<Parameters<typeof setStructuredAgentSessionHost>[0]>)
+      const context = {
+        signal: controller.signal,
+        runtime: {
+          bots: {
+            enabled: () => true,
+            list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
+          },
+          lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+          servesWithoutWindow: () => false,
+          getConnectorCloud: () => cloud,
+          getExternalConversationSeam: () => ({
+            replyTarget: () => ({
+              key: { source: 'slack', externalId: CHANNEL },
+              turnId: NOW,
+              bot,
+              place: 'Slack'
+            })
+          })
+        }
+      }
+      const input =
+        action === 'attachment'
+          ? {
+              verb: 'attach' as const,
+              ref: 'slack:T1:C1:1800000000.000001',
+              args: { file: { name: 'check.txt', data: 'b2s=' } }
+            }
+          : { verb: 'react' as const, ref: REF, args: { emoji: 'thumbsup' } }
+      try {
+        const acted = actAsBot(
+          { ...input, sessionId: target.sessionId },
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime supplies the bot and fixture cloud only.
+          context as unknown as Parameters<typeof actAsBot>[1]
+        )
+        await (action === 'aborted'
+          ? expect(acted).rejects.toMatchObject({ code: 'connector_unavailable' })
+          : expect(acted).resolves.toMatchObject({ ok: true }))
+      } finally {
+        setStructuredAgentSessionHost(null)
+      }
+      const restarted = start({ bot: true })
+      restarted.show([opener, ...restarted.turn(turnItemId, 'ask', 'completed', 'NO_REPLY')])
+      await restarted.recovery.boot()
+      expect(restarted.outcomes()).toEqual({
+        ask: { outcome: action === 'aborted' ? 'no_answer' : 'quiet', head: 'ask' }
       })
     }
   )

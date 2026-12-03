@@ -3,10 +3,88 @@ import type { ReplyTarget } from './external-conversation-types'
 import type { EndedTurnReplies } from './external-conversation-reply-fill'
 import type { ExternalConversationLinkStore } from './external-conversation-links'
 import { readThreadMute } from './external-conversation-link-writes'
+import { slackPlaceOf, slackThreadRefOfLink } from '../../shared/connectors/slack-mirror-state'
+import type { ConnectorTransport } from '../connector-cloud/connector-machine'
+import type { ConnectorCallObserver } from '../connector-cloud/connector-transport'
+import type {
+  ConnectorActionArgs,
+  ConnectorActionVerb
+} from '../../shared/connector-action-contract'
+
+/** A cancelled token wait sent nothing, but a loss after an HTTP attempt may have reached Slack. */
+export function observeSlackAction(cloud: ConnectorTransport, signal: AbortSignal) {
+  let started = false
+  let attempted = false
+  let uncertain = false
+  const requests: ConnectorCallObserver = {
+    requestStarted: () => {
+      started = !signal.aborted
+      attempted ||= started
+    },
+    callStarted: () => {
+      started = false
+    },
+    callSettled: () => {},
+    noRequest: () => {},
+    requestSettled: () => {}
+  }
+  const transport: ConnectorTransport = {
+    async call(path, body, schema, options) {
+      const result = await cloud.call(path, body, schema, { ...options, requests })
+      uncertain ||=
+        started &&
+        !result.ok &&
+        (result.status === null || result.status >= 500 || result.error === 'post_uncertain')
+      return result
+    }
+  }
+  return { transport, attempted: () => attempted, uncertain: () => uncertain }
+}
+
+/** Only a ref whose destination Orca can already prove is this conversation. */
+function postsToSlackConversation(target: ReplyTarget | null | undefined, ref?: string): boolean {
+  if (target?.key.source !== 'slack') {
+    return false
+  }
+  if (!ref) {
+    return true
+  }
+  const place = slackPlaceOf(target.key.externalId)
+  if (!place) {
+    return false
+  }
+  const channel = `slack:${place.teamId}:${place.channelId}`
+  const thread = `${channel}:${place.threadTs ?? place.channelId}`
+  const named = slackThreadRefOfLink(ref) ?? ref
+  return named === thread || (place.threadTs === null && named === channel)
+}
+
+export function slackActionAcknowledgement(
+  sessionId: string,
+  target: ReplyTarget | null | undefined,
+  verb: ConnectorActionVerb,
+  ref: string | undefined,
+  args: ConnectorActionArgs
+) {
+  if (verb === 'react') {
+    return ref?.startsWith('slack:') ? connectorAcknowledgement(sessionId, target, ref) : undefined
+  }
+  if (
+    (verb === 'reply' || verb === 'post' || verb === 'attach') &&
+    args.upload === undefined &&
+    args.stage !== true &&
+    args.postAt === undefined &&
+    args.title === undefined &&
+    postsToSlackConversation(target, ref)
+  ) {
+    return connectorAcknowledgement(sessionId, target)
+  }
+  return undefined
+}
 
 /** Prepare evidence from the running turn's opener and proven steers. The outbox keeps it only
  *  for directed rows until they settle, including across a restart after the cloud call. */
-export async function connectorAcknowledgement(
+export function connectorAcknowledgement(
   sessionId: string,
   target: ReplyTarget | null | undefined,
   messageRef?: string
@@ -16,38 +94,44 @@ export async function connectorAcknowledgement(
   }
   const host = getStructuredAgentSessionHost()
   const journal = host?.deps.store.connectorReplies()
-  const turn = host?.publishedWork(sessionId)?.activeTurn?.item
-  if (!host || !journal || !turn) {
+  const work = host?.publishedWork(sessionId)
+  const turn = work?.activeTurn?.item
+  const epoch = work?.promptStandings?.cursor.epoch
+  if (!journal || !turn || !epoch) {
     return undefined
   }
-  try {
-    const reads = await host.journalReads(sessionId)
-    const { cursor, stamps } = await reads.turnAttribution(turn.itemId, Number.MAX_SAFE_INTEGER)
-    const keys =
-      stamps?.flatMap(({ conversation, account, deliveryId, carried }) =>
-        conversation.source === 'slack' && conversation.externalId === target.key.externalId
-          ? [deliveryId, ...(carried ?? [])].map((id) => ({ account, deliveryId: id }))
-          : []
-      ) ?? []
-    if (!keys.length || host.publishedWork(sessionId)?.activeTurn?.item.itemId !== turn.itemId) {
-      return undefined
+  const opener = work.activeTurnOpener?.body
+  const stamps =
+    opener?.kind === 'message'
+      ? [opener.connectorDelivery, ...(opener.connectorClaim?.origin ?? [])]
+      : []
+  const openerKeys = stamps.flatMap((stamp) =>
+    stamp?.conversation.source === 'slack' &&
+    stamp.conversation.externalId === target.key.externalId
+      ? (stamp.directedSlack ?? []).map(({ deliveryId }) => ({
+          account: stamp.account,
+          deliveryId
+        }))
+      : []
+  )
+  const write = async (evidence: Parameters<typeof journal.acknowledge>[0]) => {
+    try {
+      return await journal.acknowledge(evidence)
+    } catch (error) {
+      console.warn('[connector] could not save reply acknowledgement', error)
+      return []
     }
-    return async (delta: 1 | -1) =>
-      journal
-        .acknowledge({
-          sessionId,
-          epoch: cursor.epoch,
-          keys: [...new Map(keys.map((key) => [JSON.stringify(key), key])).values()],
-          ...(messageRef === undefined ? {} : { messageRef }),
-          delta
-        })
-        .catch((error: unknown) => {
-          console.warn('[connector] could not save reply acknowledgement', error)
-          return false
-        })
-  } catch (error) {
-    console.warn('[connector] could not read reply attribution', error)
-    return undefined
+  }
+  return async () => {
+    const keys = await write({
+      sessionId,
+      epoch,
+      externalId: target.key.externalId,
+      turnItemId: turn.itemId,
+      openerKeys,
+      ...(messageRef === undefined ? {} : { messageRef })
+    })
+    return keys.length ? () => write({ sessionId, epoch, refused: keys }) : undefined
   }
 }
 
