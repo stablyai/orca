@@ -272,12 +272,18 @@ export function mainTerminalSurfaces(
 
 /** The runtime's publisher when it has installed a graph; null before that. */
 export function startedMainTerminalSurfaces(runtime: SurfacesOwner): MainSurfacePublisher | null {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return null
+  }
   const state = byRuntime.get(runtime)
   return state?.started ? state : null
 }
 
 /** A terminal registered: routing may move, so the index re-reads it even before any graph. */
 export function mainTerminalRegistered(runtime: SurfacesOwner, ptyId: string): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
   byRuntime.get(runtime)?.terminalRegistered(ptyId)
 }
 
@@ -287,6 +293,9 @@ export function windowListsTab(
   tabs: ReadonlyMap<string, unknown>,
   tabId: string
 ): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return tabs.has(tabId)
+  }
   return startedMainTerminalSurfaces(runtime)?.windowListsTab(tabId) ?? tabs.has(tabId)
 }
 
@@ -300,6 +309,9 @@ type PaneClaim = {
 export function withoutPaneClaim<State extends PaneClaim>(
   state: State
 ): Omit<State, keyof PaneClaim> {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return state
+  }
   const {
     tabId: _tabId,
     paneKey: _paneKey,
@@ -311,6 +323,9 @@ export function withoutPaneClaim<State extends PaneClaim>(
 
 /** Whether main's layout still holds the pane; null before main has published its panes. */
 export function mainLayoutHoldsPane(runtime: SurfacesOwner, paneKey: string): boolean | null {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return null
+  }
   const surfaces = startedMainTerminalSurfaces(runtime)
   const pane = parsePaneKey(paneKey)
   return surfaces && pane ? surfaces.paneOf(pane.tabId, pane.leafId) !== null : null
@@ -337,6 +352,9 @@ export function mainDecidesLeafLiveness(runtime: SurfacesOwner, worktreeId: stri
 
 /** Whether main lists the workspace's panes, so terminal.list shows every saved one. */
 export function mainListsEveryPane(runtime: SurfacesOwner, worktreeId: string): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return false
+  }
   return startedMainTerminalSurfaces(runtime)?.ownsWorkspace(worktreeId) === true
 }
 
@@ -345,5 +363,8 @@ export function withMainBoundLeaves(
   runtime: SurfacesOwner,
   leaves: Iterable<{ worktreeId: string; ptyId: string | null }>
 ): { worktreeId: string; ptyId: string | null }[] {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return [...leaves]
+  }
   return [...leaves, ...(startedMainTerminalSurfaces(runtime)?.boundLeaves() ?? [])]
 }

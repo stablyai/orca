@@ -5,6 +5,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as TouchMobileSessionTabsForWorktreeMethods } from '../../session-tabs/restoration/mobile-session-membership'
 import { OrcaRuntimeWithSyncWindowGraph } from '../../session-graph/session-window-graph'
 import { mainTerminalSurfaces, startedMainTerminalSurfaces } from './main-terminal-surfaces'
+import { savedSessionTabsOf } from './terminal-surface-index'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
@@ -40,6 +41,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     windowId: number,
     graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph
   ): RuntimeSyncWindowGraph {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return graph
+    }
     const composed = this.mainSurfaces().withMainSurfaces(windowId, graph)
     if (windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
       const generation = 'rendererGeneration' in graph ? graph.rendererGeneration : null
@@ -56,6 +60,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
 
   // Main's index answers with or without a window's graph: each layout write is a new partition.
   protected paneOfPty(pty: PtyPaneSource | null | undefined): PtyPane {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return paneOfPty(pty, () => null)
+    }
     return paneOfPty(pty, (ptyId) => this.mainSurfaces().findPaneForPty(ptyId))
   }
 
@@ -80,6 +87,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
 
   /** Main's rows of the workspaces it owns, after a window graph or a client's view report. */
   protected refreshMainOwnedRows(only?: Iterable<string>): void {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return
+    }
     this.mainSurfaces().refreshOwnedRows(only)
   }
 
@@ -87,22 +97,35 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
 
   /** The browser host's reader of a tab's live row fields (its pages' guests). */
   setBrowserTabLiveRowReader(reader: BrowserTabLiveRowReader): void {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return
+    }
     this.readBrowserTabLiveRow = reader
   }
 
   /** A window page's live row fields changed: main's rows of its workspace take them. */
   windowBrowserPageChanged(worktreeId: string): void {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return
+    }
     if (this.mainWritesSessionRows(worktreeId)) {
       this.refreshMainOwnedRows([worktreeId])
     }
   }
 
-  protected mainOwnedViewReported = (workspaces: Iterable<string>): void =>
+  protected mainOwnedViewReported = (workspaces: Iterable<string>): void => {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return
+    }
     this.refreshMainOwnedRows(workspaces)
+  }
 
   /** A main-written workspace's live browser pages (client-hosted, offscreen), which its layout
    *  never lists. A workspace main holds no rows for starts from none, so its only pages still show. */
   protected refreshRuntimeBrowserPages(worktreeId: string): boolean {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return false
+    }
     const instanceId = this.store?.getWorktreeMeta?.(worktreeId)?.instanceId
     const stored = this.mobileSessionTabsByWorktree.get(worktreeId) ?? {
       worktree: worktreeId,
@@ -121,6 +144,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   /** The epoch main's rows go out under: the host window's generation, else a headless epoch
    *  (headless activation reads that prefix), kept while the publisher stays the same. */
   private mainRowsEpoch(previous: string | undefined): string {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return ''
+    }
     const generation = this.hasHostWindow()
       ? (this.viewReports.reportingWindowGeneration ?? this.rendererGeneration)
       : null
@@ -133,10 +159,22 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   }
 
   protected savedStructuredSessionTabOrder(worktreeId: string): MainSessionTabRows | undefined {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return (
+        savedSessionTabsOf(
+          worktreeId,
+          (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
+          (hostId) => this.store?.getWorkspaceSession?.(hostId) ?? null
+        ) ?? undefined
+      )
+    }
     return this.mainSurfaces().savedSessionTabsOf(worktreeId) ?? undefined
   }
 
   private mainSurfaces(): ReturnType<typeof mainTerminalSurfaces> {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      throw new Error('layout_owner_disabled')
+    }
     const host = (): MainTerminalSurfacesHost => ({
       store: () => this.store,
       reads: () => this.workspaceLayoutReads,
@@ -181,6 +219,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   }
 
   private runtimeBrowserPageIds(worktreeId: string): ReadonlySet<string> {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return new Set()
+    }
     const ids = new Set(
       getRuntimeBrowserPageRegistry(this)
         .listPages(worktreeId)

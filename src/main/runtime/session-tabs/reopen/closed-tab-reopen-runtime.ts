@@ -24,7 +24,7 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   abstract override applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
 
   /** User-closed tabs of main-owned workspaces, for reopen. In memory only. */
-  private readonly closedTabs = new ClosedTabReopenStack()
+  private readonly closedTabs = ORCA_LAYOUT_OWNER_IS_MAIN ? new ClosedTabReopenStack() : null
 
   override async closeMobileSessionTab(
     ...args: Parameters<OrcaRuntimeWithRelayHostNotices['closeMobileSessionTab']>
@@ -44,6 +44,9 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
     newWorktreeId: string
   ): void {
     super.notifyWorktreeFolderRenamed(repoId, oldWorktreeId, newWorktreeId)
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !this.closedTabs) {
+      return
+    }
     const oldRoot = splitWorktreeIdForFilesystem(oldWorktreeId)?.worktreePath
     const newRoot = splitWorktreeIdForFilesystem(newWorktreeId)?.worktreePath
     this.closedTabs.rename(oldWorktreeId, newWorktreeId, (path) =>
@@ -54,7 +57,10 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   /** A removed workspace's reopen list goes with it. */
   protected override notifyMobileSessionTabsRemoved(worktreeId: string): void {
     super.notifyMobileSessionTabsRemoved(worktreeId)
-    this.closedTabs.drop(worktreeId)
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return
+    }
+    this.closedTabs?.drop(worktreeId)
   }
 
   /** Main's closeTabs, recording the tabs a user close takes. */
@@ -80,6 +86,9 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
 
   /** `caller`: the client that asked; only its screen follows the reopened tab. */
   private closedTabReopenHost(caller: ReopenCaller = {}): ClosedTabReopenHost {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !this.closedTabs) {
+      throw new Error('layout_owner_disabled')
+    }
     const navigation = caller.clientKind ? ('caller' as const) : undefined
     const mainLayout = (worktreeId: string) => {
       const hostId = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)

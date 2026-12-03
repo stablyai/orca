@@ -15,6 +15,9 @@ function send(state: AppState, worktreeId: string, command: WindowLayoutCommand)
 
 /** After the window drew `groupId` empty; the workspace's only group needs no main copy. */
 export function sendEmptyGroupCreated(state: AppState, worktreeId: string, groupId: string): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
   const placed = newGroupSplitOf(state, worktreeId, groupId, '')
   if (placed) {
     send(state, worktreeId, { type: 'createEmptyGroup', groupId, split: placed.split })
@@ -22,5 +25,8 @@ export function sendEmptyGroupCreated(state: AppState, worktreeId: string, group
 }
 
 export function sendEmptyGroupClosed(state: AppState, worktreeId: string, groupId: string): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
   send(state, worktreeId, { type: 'closeEmptyGroup', groupId })
 }

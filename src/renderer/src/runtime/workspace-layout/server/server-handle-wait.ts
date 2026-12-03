@@ -1,3 +1,4 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { onMirroredTerminalHandlesChanged } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
 import type { WorkspaceLayoutRecordsFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
@@ -21,6 +22,14 @@ export type ServerHandleWaits = {
 }
 
 export function createServerHandleWaits(now: () => number = Date.now): ServerHandleWaits {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return {
+      begin: () => ({ awaitsHandle: () => false, end: () => {} }),
+      forget: () => {},
+      clear: () => {},
+      deadline: () => null
+    }
+  }
   /** Per workspace, when each bound pane without a handle was first drawn waiting, and whether its last draw was past the wait. */
   const waitingSince = new Map<string, Map<string, { since: number; drawnExpired: boolean }>>()
   return {
@@ -77,6 +86,9 @@ export function followServerHandles(
   translator: Pick<ServerLayoutFrameTranslator, 'handleWaitDeadline' | 'keys' | 'rebind'>,
   receive: (frame: WorkspaceLayoutRecordsFrame) => void
 ): { schedule: () => void; stop: () => void } {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return { schedule: () => {}, stop: () => {} }
+  }
   let timer: ReturnType<typeof setTimeout> | null = null
   const clearTimer = (): void => {
     if (timer !== null) {

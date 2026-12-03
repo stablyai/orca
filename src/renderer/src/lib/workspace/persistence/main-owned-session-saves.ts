@@ -36,6 +36,9 @@ const windowLayoutCopies = new Map<ExecutionHostId, WorkspaceSessionPatch>()
 
 /** A remount starts from whole fields again. */
 export function forgetWindowLayoutCopies(): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
   windowLayoutCopies.clear()
 }
 
@@ -49,6 +52,9 @@ export function settleWindowLayoutCopies(
   slices: Readonly<Record<string, WorkspaceSessionPatch | undefined>>,
   hostIds: ReadonlySet<ExecutionHostId>
 ): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
   const fields = Object.keys(patch).filter((field) => isLayoutSessionField(field))
   for (const [hostId, copy] of windowLayoutCopies) {
     if (!hostIds.has(hostId)) {
@@ -90,6 +96,9 @@ function windowCopyWith(
 export function withMainOwnedView<
   T extends { state: WorkspaceSessionState; hostId?: ExecutionHostId }
 >(snapshot: T): T & { view?: WindowViewRecord } {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return snapshot
+  }
   if (!mainOwnsLayoutOf(snapshot.hostId)) {
     return snapshot
   }
@@ -106,6 +115,9 @@ export function patchWithMainOwnedView(
   hostId: ExecutionHostId,
   slice: WorkspaceSessionPatch
 ): { patch: WorkspaceSessionPatch; view?: WindowViewRecord } {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return { patch: slice }
+  }
   if (!mainOwnsLayoutOf(hostId)) {
     return { patch: slice }
   }
@@ -133,6 +145,9 @@ export function entriesWithMainOwnedView(
   slice: WorkspaceSessionPatch,
   patch: WorkspaceSessionEntriesPatch
 ): { patch: WorkspaceSessionEntriesPatch; view?: WindowViewRecord } {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return { patch }
+  }
   if (!mainOwnsLayoutOf(hostId)) {
     return { patch }
   }

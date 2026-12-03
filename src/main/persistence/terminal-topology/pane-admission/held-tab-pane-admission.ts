@@ -24,6 +24,9 @@ export function heldTabAdmission(
   layout: WorkspaceLayoutModel,
   admission: CommandOf<'createTerminalTab'> & { tabId: string; leafId: string }
 ): 'exists' | LayoutRefusalCode | null {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return null
+  }
   const tab = layout.workspaces[admission.workspace]?.tabs.find(
     (entry) => entry.entityId === admission.tabId || entry.id === admission.tabId
   )
@@ -49,6 +52,9 @@ export function closedIds(
   layout: WorkspaceLayoutModel,
   command: LayoutCommand
 ): LayoutApplyOutcome | null {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return null
+  }
   if (command.type === 'createTerminalTab') {
     return command.tabId ? closedCreate(layout, command.tabId) : null
   }

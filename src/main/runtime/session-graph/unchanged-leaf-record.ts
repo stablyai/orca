@@ -64,18 +64,23 @@ const LEAF_FIELDS = [
 ] as const satisfies readonly (keyof RuntimeSyncedLeaf)[]
 
 /** Every field a rebuilt record holds: the leaf's own, the derived ones and the carried tail. */
-const RECORD_FIELDS = new Set<string>([
-  ...LEAF_FIELDS,
-  'ptyId',
-  'ptyGeneration',
-  'connected',
-  'writable',
-  'paneTitleUpdatedAt',
-  // Carried as is from the record itself, null included.
-  'tailPreview',
-  ...NULL_DEFAULT_TAIL_FIELDS,
-  ...VALUE_DEFAULT_TAIL_FIELDS
-])
+let cachedRecordFields: Set<string> | null = null
+
+function recordFields(): Set<string> {
+  cachedRecordFields ??= new Set<string>([
+    ...LEAF_FIELDS,
+    'ptyId',
+    'ptyGeneration',
+    'connected',
+    'writable',
+    'paneTitleUpdatedAt',
+    // Carried as is from the record itself, null included.
+    'tailPreview',
+    ...NULL_DEFAULT_TAIL_FIELDS,
+    ...VALUE_DEFAULT_TAIL_FIELDS
+  ])
+  return cachedRecordFields
+}
 
 /** Same terminal (so the tail and title stamp carry over from the record itself) and same derived fields. */
 function keepsDerivedAndTail(existing: RuntimeLeafRecord, input: SyncLeafRecordInput): boolean {
@@ -101,13 +106,14 @@ function keepsDerivedAndTail(existing: RuntimeLeafRecord, input: SyncLeafRecordI
 
 /** The graph leaf's own fields, none more or fewer; a field this module does not know never matches. */
 function sameLeafFields(existing: RuntimeLeafRecord, leaf: RuntimeSyncedLeaf): boolean {
+  const fields = recordFields()
   for (const key in leaf) {
-    if (!RECORD_FIELDS.has(key)) {
+    if (!fields.has(key)) {
       return false
     }
   }
   for (const key in existing) {
-    if (!RECORD_FIELDS.has(key)) {
+    if (!fields.has(key)) {
       return false
     }
   }
@@ -122,6 +128,9 @@ export class LeafRecordReuse {
   private readonly keys = new WeakMap<RuntimeSyncedLeaf, string>()
 
   keyOf(leaf: RuntimeSyncedLeaf, make: (tabId: string, leafId: string) => string): string {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return make(leaf.tabId, leaf.leafId)
+    }
     let key = this.keys.get(leaf)
     if (key === undefined) {
       key = make(leaf.tabId, leaf.leafId)
@@ -157,6 +166,9 @@ export class LeafRecordReuse {
     built: ReadonlyMap<string, RuntimeLeafRecord>,
     installed: ReadonlyMap<string, RuntimeLeafRecord>
   ): void {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return
+    }
     for (const [leafKey, record, leaf] of this.pending) {
       const copy = built.get(leafKey) === record ? installed.get(leafKey) : undefined
       if (copy) {
@@ -168,6 +180,9 @@ export class LeafRecordReuse {
 
   /** `existing` when the sync would rebuild it field for field; null when it must build a new one. */
   private reusable(input: SyncLeafRecordInput): RuntimeLeafRecord | null {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return null
+    }
     const { existing, leaf } = input
     if (!existing || !keepsDerivedAndTail(existing, input)) {
       return null

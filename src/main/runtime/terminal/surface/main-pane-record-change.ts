@@ -14,6 +14,9 @@ export type MainPaneRecordFacts = {
 export function mainPaneRecordFacts(
   record: MainPaneRecordFacts | undefined
 ): MainPaneRecordFacts | undefined {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return undefined
+  }
   return (
     record && {
       connected: record.connected,
@@ -29,12 +32,14 @@ export function noteMainPaneRecordChange(
   prior: MainPaneRecordFacts | undefined,
   next: MainPaneRecordFacts & { ptyId: string }
 ): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
   if (
-    !ORCA_LAYOUT_OWNER_IS_MAIN ||
-    (prior &&
-      prior.connected === next.connected &&
-      prior.incarnationId === next.incarnationId &&
-      prior.worktreeId === next.worktreeId)
+    prior &&
+    prior.connected === next.connected &&
+    prior.incarnationId === next.incarnationId &&
+    prior.worktreeId === next.worktreeId
   ) {
     return
   }
