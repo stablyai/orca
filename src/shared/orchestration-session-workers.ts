@@ -58,6 +58,8 @@ export type OrchestrationSessionWorker = {
   startedAt: number
   /** Epoch ms the Dispatch settled; null while it runs. */
   settledAt: number | null
+  /** The source chat can clear this failure without changing the Dispatch's outcome. */
+  failureNotice?: { settlement: string; acknowledged: boolean }
 }
 
 export type OrchestrationSessionWorkersResult = {

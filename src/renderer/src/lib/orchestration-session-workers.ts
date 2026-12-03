@@ -79,6 +79,8 @@ function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessionWorker
     a.chatSessionId === b.chatSessionId &&
     a.startedAt === b.startedAt &&
     a.settledAt === b.settledAt &&
+    a.failureNotice?.settlement === b.failureNotice?.settlement &&
+    a.failureNotice?.acknowledged === b.failureNotice?.acknowledged &&
     a.summary === b.summary &&
     a.progressNote === b.progressNote &&
     a.progressUpdatedAt === b.progressUpdatedAt
