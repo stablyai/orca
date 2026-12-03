@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { OfficeCatalog } from './office-runs-in'
-import { describeOfficeRunsIn, findOfficeWorktree } from './office-runs-in'
+import {
+  describeOfficeRunsIn,
+  findOfficeWorktree,
+  findProjectGroupOnHost,
+  resolveOfficeRunsIn
+} from './office-runs-in'
+import type { Office } from '../../../../shared/offices/office-record'
 
 const WORKTREE = 'repo::/work/app'
 
@@ -28,6 +34,35 @@ function catalog(): OfficeCatalog {
   } as unknown as OfficeCatalog
 }
 
+/** The catalog with a task group on each host's copy, both under the same id. */
+function catalogWithGroups(): OfficeCatalog {
+  const base = catalog()
+  const withGroup = (repoId: string, name: string) =>
+    base.worktreesByRepo[repoId].map((row) => ({
+      ...row,
+      agentTaskGroups: { groups: [{ id: 'group-1', name, createdAt: 0 }], groupIdByTabId: {} }
+    }))
+  return {
+    ...base,
+    worktreesByRepo: {
+      'repo-local': withGroup('repo-local', 'Local group'),
+      'repo-ssh': withGroup('repo-ssh', 'Box group')
+    }
+  }
+}
+
+function office(runsIn: Office['runsIn']): Office {
+  return {
+    id: 'office-1',
+    name: 'Office',
+    createdAt: 0,
+    members: [],
+    bot: { mode: 'off' },
+    runsIn,
+    posts: []
+  }
+}
+
 describe('findOfficeWorktree', () => {
   it("finds the workspace on the office's saved host", () => {
     expect(findOfficeWorktree(catalog(), WORKTREE, 'ssh:box')?.repoId).toBe('repo-ssh')
@@ -42,5 +77,44 @@ describe('findOfficeWorktree', () => {
     expect(
       describeOfficeRunsIn(catalog(), { worktreeId: WORKTREE, executionHostId: 'ssh:box' })
     ).toMatchObject({ project: 'App (box)' })
+  })
+})
+
+describe('resolveOfficeRunsIn', () => {
+  it("launches on the office's saved host and files under that host's task group", () => {
+    expect(
+      resolveOfficeRunsIn(
+        catalogWithGroups(),
+        office({ worktreeId: WORKTREE, executionHostId: 'ssh:box', taskGroupId: 'group-1' })
+      )
+    ).toEqual({
+      worktreeId: WORKTREE,
+      executionHostId: 'ssh:box',
+      taskGroup: { id: 'group-1', name: 'Box group' }
+    })
+  })
+
+  it('refuses a workspace two hosts list when the office saved no host', () => {
+    expect(resolveOfficeRunsIn(catalogWithGroups(), office({ worktreeId: WORKTREE }))).toBeNull()
+  })
+})
+
+describe('findProjectGroupOnHost', () => {
+  const groups = [
+    { id: 'group-1', name: 'On this computer' },
+    { id: 'group-1', name: 'On the box', executionHostId: 'ssh:box' }
+  ]
+
+  it("finds the group on the project's host when another host has a group with the same id", () => {
+    expect(findProjectGroupOnHost(groups, 'group-1', { executionHostId: 'ssh:box' })?.name).toBe(
+      'On the box'
+    )
+    expect(findProjectGroupOnHost(groups, 'group-1', {})?.name).toBe('On this computer')
+  })
+
+  it('finds nothing when only another host has the group', () => {
+    expect(
+      findProjectGroupOnHost(groups.slice(0, 1), 'group-1', { executionHostId: 'ssh:box' })
+    ).toBeUndefined()
   })
 })

@@ -1,6 +1,5 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { selectWorkspaceAgentTaskGroups } from '@/store/slices/ui/agent-task-group-source'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { readNewAgentTabDefault } from '@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
 import { agentTaskGroupWorkspaceKey } from '@/components/sidebar/workspace-card/task-groups/agent-task-group-workspace-key'
@@ -11,7 +10,6 @@ import {
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Office, OfficeSession } from '../../../../shared/offices/office-record'
 import {
   MAX_OFFICE_PROMPT_EARLIER_TURNS,
@@ -19,64 +17,19 @@ import {
   officeMemberPrompt,
   type OfficeEarlierTurn
 } from '../../../../shared/offices/office-prompt'
-import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
-import { findOfficeWorktree } from './office-runs-in'
+import { resolveOfficeRunsIn } from './office-runs-in'
+import { officeCompletionTabId, officeSessionReply } from './office-session-pane'
 
 export type OfficeSendFailure = 'no-workspace' | 'workspace-missing' | 'no-agents' | 'empty'
 
 type Target = { agent: TuiAgent; role: OfficeSession['role']; prompt: string }
 
-/**
- * The office's workspace as this device lists it on the office's host, with the task group still
- * there, if any. A workspace this device cannot pin to one host counts as missing.
- */
-export function resolveOfficeRunsIn(
-  state: AppState,
-  office: Office
-): {
-  worktreeId: string
-  executionHostId: ExecutionHostId | undefined
-  taskGroup: { id: string; name: string; folderPath?: string } | null
-} | null {
-  if (!office.runsIn) {
-    return null
-  }
-  const worktree = findOfficeWorktree(
-    state,
-    office.runsIn.worktreeId,
-    office.runsIn.executionHostId
-  )
-  if (!worktree) {
-    return null
-  }
-  const groups = selectWorkspaceAgentTaskGroups(state, worktree.id, worktree.hostId)?.groups ?? []
-  const group = groups.find((candidate) => candidate.id === office.runsIn?.taskGroupId)
-  return {
-    worktreeId: worktree.id,
-    executionHostId: worktree.hostId,
-    taskGroup: group
-      ? {
-          id: group.id,
-          name: group.name,
-          ...(group.folderPath ? { folderPath: group.folderPath } : {})
-        }
-      : null
-  }
-}
-
-/** The office's recent posts and what its bot said back, read from each bot chat's status feed. */
+/** The office's recent posts and what its bot said back, read from each bot session's status pane. */
 function earlierTurns(state: AppState, office: Office): OfficeEarlierTurn[] {
+  const projection = state.agentStatusByPaneKey.projection
   return office.posts.slice(-MAX_OFFICE_PROMPT_EARLIER_TURNS).map((post) => {
-    const bot = post.sessions.find((session) => session.role === 'bot' && !session.terminalTabId)
-    const entry = bot
-      ? state.agentStatusByPaneKey.projection.row(chatPaneKey(bot.sessionId))?.entry
-      : undefined
-    const reply = entry
-      ? entry.lastAssistantMessageIsToolOutput
-        ? (entry.lastCompletedAssistantMessage ?? '')
-        : entry.lastAssistantMessage || entry.lastCompletedAssistantMessage || ''
-      : ''
-    return { text: post.text, reply }
+    const bot = post.sessions.find((session) => session.role === 'bot')
+    return { text: post.text, reply: bot ? officeSessionReply(projection, bot) : '' }
   })
 }
 
@@ -231,8 +184,9 @@ function startOfficeSession(args: {
     // A web-hosted terminal reports its tab once its host has created it.
     void outcome.terminalCompletion.then(
       (done) => {
-        if (done.outcome.status === 'created' && done.tabId) {
-          recordTerminal(done.tabId)
+        const tabId = officeCompletionTabId(done)
+        if (tabId) {
+          recordTerminal(tabId)
         }
       },
       () => {}

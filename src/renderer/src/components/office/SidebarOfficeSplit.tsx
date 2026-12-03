@@ -3,7 +3,10 @@ import { useAppStore } from '@/store'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { measureSidebarBotsMaxHeight } from '@/components/sidebar/SidebarBotsSplit'
+import {
+  measureSidebarBotsMaxHeight,
+  sidebarProjectsListBeside
+} from '@/components/sidebar/SidebarBotsSplit'
 import { SIDEBAR_BOTS_MIN_HEIGHT } from '../../../../shared/sidebar-bots-height'
 
 // The hook's numeric size; 0 renders the class's default 30% cap.
@@ -65,9 +68,15 @@ export function SidebarOfficeSplit({
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(section)
-    // The sidebar's own height sets the maximum.
-    if (section.parentElement) {
-      observer.observe(section.parentElement)
+    // The maximum follows the sidebar's height and the Projects list's, which changes alone when
+    // Bots resizes, so both are watched.
+    const parent = section.parentElement
+    if (parent) {
+      observer.observe(parent)
+    }
+    const projectsList = sidebarProjectsListBeside(section)
+    if (projectsList) {
+      observer.observe(projectsList)
     }
     return () => observer.disconnect()
   }, [containerRef])

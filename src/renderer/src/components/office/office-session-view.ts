@@ -11,6 +11,7 @@ import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-add
 import type { OfficeSession } from '../../../../shared/offices/office-record'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findOfficeWorktree } from './office-runs-in'
+import { officeSessionPaneKey, officeStatusReply } from './office-session-pane'
 
 export type OfficeSessionStatus = 'starting' | 'working' | 'needs-you' | 'done' | 'idle' | 'closed'
 
@@ -47,19 +48,15 @@ export function useOfficeSessionView(session: OfficeSession): OfficeSessionView 
       : ''
   )
   // A terminal agent reports status on its pane, so find the agent row its terminal tab owns.
-  const terminalTabId = tab && session.terminalTabId ? session.terminalTabId : ''
+  const terminalOpen = Boolean(tab && session.terminalTabId)
   const terminalPaneKey = useAgentPresentation(
     `roots\0${session.worktreeId}`,
     useCallback(
       (p: AppState['agentStatusByPaneKey']['projection']) =>
-        terminalTabId
-          ? (p.display
-              .roots(session.worktreeId)
-              .find((key) => p.row(key)?.tab.id === terminalTabId) ?? '')
-          : '',
-      [session.worktreeId, terminalTabId]
+        terminalOpen ? officeSessionPaneKey(p, session) : '',
+      [session, terminalOpen]
     ),
-    terminalTabId !== ''
+    terminalOpen
   )
   const paneKey = !tab
     ? ''
@@ -69,13 +66,7 @@ export function useOfficeSessionView(session: OfficeSession): OfficeSessionView 
   const read = useCallback(
     (projection: AppState['agentStatusByPaneKey']['projection']): string => {
       const entry = paneKey ? projection.row(paneKey)?.entry : undefined
-      if (!entry) {
-        return ''
-      }
-      const reply = entry.lastAssistantMessageIsToolOutput
-        ? (entry.lastCompletedAssistantMessage ?? '')
-        : entry.lastAssistantMessage || entry.lastCompletedAssistantMessage || ''
-      return `${entry.state}${SEPARATOR}${reply}`
+      return entry ? `${entry.state}${SEPARATOR}${officeStatusReply(entry)}` : ''
     },
     [paneKey]
   )
@@ -102,14 +93,22 @@ export function useOfficeSessionView(session: OfficeSession): OfficeSessionView 
 export async function openOfficeSession(session: OfficeSession): Promise<boolean> {
   const state = useAppStore.getState()
   // The host the session was started on; an older record resolves only an unambiguous workspace.
-  const executionHostId =
-    session.executionHostId ?? findOfficeWorktree(state, session.worktreeId, undefined)?.hostId
+  const listed = session.executionHostId
+    ? null
+    : findOfficeWorktree(state, session.worktreeId, undefined)
+  if (!session.executionHostId && !listed) {
+    // Several hosts (or none) list this workspace, so opening it could land on another host's copy.
+    return false
+  }
+  const executionHostId = session.executionHostId ?? listed?.hostId
   // A closed terminal cannot reopen, so say so while the office is still in front.
   if (session.terminalTabId && !sessionTab(state, session)) {
     return false
   }
-  state.setActiveView('terminal')
-  await activateWorktreeFromSidebar(session.worktreeId, executionHostId)
+  // Activation switches the view only once the workspace opens, so a refusal leaves the office in front.
+  if (!(await activateWorktreeFromSidebar(session.worktreeId, executionHostId))) {
+    return false
+  }
   if (session.terminalTabId) {
     const tab = sessionTab(useAppStore.getState(), session)
     if (!tab) {

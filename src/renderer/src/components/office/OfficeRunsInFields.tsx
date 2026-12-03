@@ -15,6 +15,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { useTranslate } from '@/i18n/use-translate'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
+  findProjectGroupOnHost,
   officeProjectChoices,
   officeTaskGroupChoices,
   projectWorktreeHost,
@@ -126,7 +127,7 @@ export function OfficeRunsInFields({
         (group) => hostId === null || getRepoExecutionHostId(group) === hostId
       ),
       currentGroupName:
-        catalog.projectGroups.find((group) => group.id === repo?.projectGroupId)?.name ?? null
+        findProjectGroupOnHost(catalog.projectGroups, repo?.projectGroupId, repo)?.name ?? null
     }
   }, [catalog, value.repoId, workspaceId])
 
@@ -137,8 +138,7 @@ export function OfficeRunsInFields({
       return chosen
     }
     const repo = useAppStore.getState().repos.find((candidate) => candidate.id === repoId)
-    const group = catalog.projectGroups.find((candidate) => candidate.id === chosen.id)
-    return repo && group && getRepoExecutionHostId(group) === getRepoExecutionHostId(repo)
+    return findProjectGroupOnHost(catalog.projectGroups, chosen.id, repo)
       ? chosen
       : { kind: 'unchanged' }
   }

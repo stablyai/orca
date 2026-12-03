@@ -1,9 +1,14 @@
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { CreatedAgentTerminalIdentity } from './terminal-create-contracts'
 
+/** The created tab; a host that named only the pane (as a replayed create can) still names it there. */
+export function createdTerminalTabId(terminal: CreatedAgentTerminalIdentity): string | undefined {
+  return terminal.tabId ?? parsePaneKey(terminal.paneKey ?? '')?.tabId
+}
+
 export function createdTerminalLeafId(terminal: CreatedAgentTerminalIdentity): string | undefined {
   const pane = parsePaneKey(terminal.paneKey ?? '')
-  return pane && pane.tabId === terminal.tabId ? pane.leafId : undefined
+  return pane && pane.tabId === createdTerminalTabId(terminal) ? pane.leafId : undefined
 }
 
 /** Decode only the host terminal coordinates consumed by the paired renderer. */

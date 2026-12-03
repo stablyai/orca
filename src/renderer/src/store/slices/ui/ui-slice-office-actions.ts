@@ -1,9 +1,6 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import type { UISliceOffices } from './ui-slice-contract-offices'
-import {
-  goToWorktreeHistoryIndex,
-  rewindHistoryIndexPastView
-} from './workspace-navigation-history'
+import { goToWorktreeHistoryIndex, historyIndexLeavingView } from './workspace-navigation-history'
 import {
   addOffice,
   addOfficePost,
@@ -48,10 +45,15 @@ export function createUiOfficeActions(set: UISliceSet, get: UISliceGet): Partial
     },
     closeOfficePage: () => {
       // Why: Back can reach an office whose saved return view belongs to a later visit, so closing
-      // returns to the history entry before the office, keeping the page and the cursor together.
+      // moves to the nearest entry that is not an office (before it, else after it when the office
+      // opened first), keeping the page and the cursor together.
       const state = get()
-      const index = rewindHistoryIndexPastView(state, 'office')
-      if (index !== state.worktreeNavHistoryIndex && goToWorktreeHistoryIndex(get, set, index)) {
+      const current = state.worktreeNavHistoryIndex
+      const index = historyIndexLeavingView(state, 'office')
+      if (
+        index !== current &&
+        goToWorktreeHistoryIndex(get, set, index, index < current ? 'back' : 'forward')
+      ) {
         return
       }
       set({ activeView: state.previousViewBeforeOffice })

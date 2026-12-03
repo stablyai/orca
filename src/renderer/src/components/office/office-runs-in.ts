@@ -9,8 +9,11 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { selectWorkspaceAgentTaskGroups } from '@/store/slices/ui/agent-task-group-source'
 import { translate } from '@/i18n/i18n'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { OfficeRunsIn } from '../../../../shared/offices/office-record'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import type { Office, OfficeRunsIn } from '../../../../shared/offices/office-record'
 
 export type OfficeWorkspaceChoice = {
   worktreeId: string
@@ -66,6 +69,21 @@ export function findOfficeWorktree(
   return matches.length === 1 ? matches[0] : null
 }
 
+type HostedRecord = { connectionId?: string | null; executionHostId?: string | null }
+
+/** The project group with this id on the project's own host; groups on other hosts can share the id. */
+export function findProjectGroupOnHost<G extends HostedRecord & { id: string }>(
+  groups: readonly G[],
+  groupId: string | null | undefined,
+  repo: HostedRecord | undefined
+): G | undefined {
+  if (!repo || !groupId) {
+    return undefined
+  }
+  const hostId = getRepoExecutionHostId(repo)
+  return groups.find((group) => group.id === groupId && getRepoExecutionHostId(group) === hostId)
+}
+
 /** A workspace's host, read from its own project's row rather than the first row with its id. */
 export function projectWorktreeHost(
   state: OfficeCatalog,
@@ -86,9 +104,51 @@ export function officeTaskGroupChoices(
   if (!worktree) {
     return []
   }
-  return (selectWorkspaceAgentTaskGroups(state, worktree.id, worktree.hostId)?.groups ?? []).map(
-    (group) => ({ id: group.id, name: group.name })
+  const host = executionHostId ?? worktree.hostId
+  return (selectWorkspaceAgentTaskGroups(state, worktree.id, host)?.groups ?? []).map((group) => ({
+    id: group.id,
+    name: group.name
+  }))
+}
+
+/**
+ * The office's workspace as this device lists it on the office's host, with the task group still
+ * there, if any. A workspace this device cannot pin to one host counts as missing.
+ */
+export function resolveOfficeRunsIn(
+  state: OfficeCatalog,
+  office: Office
+): {
+  worktreeId: string
+  executionHostId: ExecutionHostId | undefined
+  taskGroup: { id: string; name: string; folderPath?: string } | null
+} | null {
+  if (!office.runsIn) {
+    return null
+  }
+  const worktree = findOfficeWorktree(
+    state,
+    office.runsIn.worktreeId,
+    office.runsIn.executionHostId
   )
+  if (!worktree) {
+    return null
+  }
+  // The saved host pinned the row, so it pins the launch too, even when the row names no host.
+  const executionHostId = office.runsIn.executionHostId ?? worktree.hostId
+  const groups = selectWorkspaceAgentTaskGroups(state, worktree.id, executionHostId)?.groups ?? []
+  const group = groups.find((candidate) => candidate.id === office.runsIn?.taskGroupId)
+  return {
+    worktreeId: worktree.id,
+    executionHostId,
+    taskGroup: group
+      ? {
+          id: group.id,
+          name: group.name,
+          ...(group.folderPath ? { folderPath: group.folderPath } : {})
+        }
+      : null
+  }
 }
 
 /**

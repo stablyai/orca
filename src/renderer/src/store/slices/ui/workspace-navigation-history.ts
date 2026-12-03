@@ -206,27 +206,47 @@ export function findNextLiveWorktreeHistoryIndex(state: AppState): number | null
 }
 
 /** Index to park on after closing `view`'s page: the nearest live prior entry, or the current index when there is none. */
-export function rewindHistoryIndexPastView(
-  state: AppState,
-  view: WorktreeNavHistorySimpleViewEntry | 'office'
-): number {
-  // Why: Automations records one entry per sub-page, Office one per office; closing leaves all of them behind.
-  const isView = (entry?: WorktreeNavHistoryEntry): boolean =>
-    view === 'automations'
-      ? isAutomationsHistoryEntry(entry)
-      : view === 'office'
-        ? typeof entry === 'object' && entry.kind === 'office'
-        : entry === view
-  if (!isView(state.worktreeNavHistory[state.worktreeNavHistoryIndex])) {
+type ClosablePage = WorktreeNavHistorySimpleViewEntry | 'office'
+
+// Why: Automations records one entry per sub-page, Office one per office; closing leaves all of them behind.
+function entryShowsPage(entry: WorktreeNavHistoryEntry | undefined, view: ClosablePage): boolean {
+  return view === 'automations'
+    ? isAutomationsHistoryEntry(entry)
+    : view === 'office'
+      ? typeof entry === 'object' && entry.kind === 'office'
+      : entry === view
+}
+
+export function rewindHistoryIndexPastView(state: AppState, view: ClosablePage): number {
+  if (!entryShowsPage(state.worktreeNavHistory[state.worktreeNavHistoryIndex], view)) {
     return state.worktreeNavHistoryIndex
   }
   for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
     const entry = state.worktreeNavHistory[i]
-    if (!isView(entry) && isLiveEntry(entry, state)) {
+    if (!entryShowsPage(entry, view) && isLiveEntry(entry, state)) {
       return i
     }
   }
   return state.worktreeNavHistoryIndex
+}
+
+/**
+ * Where closing a page lands in history: the entry before its run of entries, or, when the page
+ * opened first, the first entry after it. The current index when no other entry is live.
+ */
+export function historyIndexLeavingView(state: AppState, view: ClosablePage): number {
+  const index = state.worktreeNavHistoryIndex
+  const before = rewindHistoryIndexPastView(state, view)
+  if (before !== index || !entryShowsPage(state.worktreeNavHistory[index], view)) {
+    return before
+  }
+  for (let i = index + 1; i < state.worktreeNavHistory.length; i++) {
+    const entry = state.worktreeNavHistory[i]
+    if (!entryShowsPage(entry, view) && isLiveEntry(entry, state)) {
+      return i
+    }
+  }
+  return index
 }
 
 export function canGoBackWorktreeHistory(state: AppState): boolean {
