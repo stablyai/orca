@@ -638,6 +638,20 @@ describe('STA-22446: direct agy login change reopens Antigravity chats on a fres
     expect(pendingLease.pid).toBe(spawned[7]!.pid)
     expect(await pendingLease.close()).toBe(true)
 
+    // 6. A direct login change mid-start must not drain or respawn a saved-account server.
+    const savedUnaffected = await pool.open({
+      agent: 'antigravity',
+      dataDirectory: home,
+      accountKey: 'acct-saved-unaffected',
+      launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
+      options: {},
+      onServerSpawned: () => noteAgyDirectLoginChanged()
+    })
+    expect(spawned).toHaveLength(9)
+    expect(savedUnaffected.pid).toBe(spawned[8]!.pid)
+    expect(spawned[8]!.process.rootVerdict).toBe('live')
+    expect(await savedUnaffected.close()).toBe(true)
+
     await adapter.closeAll()
   })
 
@@ -727,14 +741,11 @@ describe('STA-22446: direct agy login change reopens Antigravity chats on a fres
     expect(spawned[0]!.process.rootVerdict).toBe('live')
 
     const probeAbort = new AbortController()
-    const blockedProbe = await Promise.race([
-      gate
-        .enterSpawnWindow(acpSpawnWindowKey(accountHome), probeAbort.signal)
-        .catch(() => 'aborted' as const),
-      Promise.resolve('blocked' as const)
-    ])
+    const probe = gate.enterSpawnWindow(acpSpawnWindowKey(accountHome), probeAbort.signal)
+    const blockedProbe = await Promise.race([probe, Promise.resolve('blocked' as const)])
     expect(blockedProbe).toBe('blocked')
     probeAbort.abort()
+    await expect(probe).rejects.toThrow()
 
     // Once root exit succeeds, closeSession proves exit and frees the spawn window.
     refuseRootExit = false
@@ -781,6 +792,93 @@ describe('STA-22446: direct agy login change reopens Antigravity chats on a fres
     })
     expect(spawned[1]!.process.rootVerdict).toBe('exited')
     expect(await recovered.close()).toBe(true)
+
+    // 3. A server previously retired in 'guard' mode (e.g. empty sessionId on session/new) with a live
+    // sibling must upgrade to 'drain' when a refused session/close hits drainForUnprovenClose, waking
+    // any parked same-key opener immediately while keeping the live sibling running.
+    let returnEmptyCreate = false
+    const upgradeRefuseIds = new Set(['upgrade-refuse'])
+    const upgradePool = new AcpSharedServerPool({
+      idleStopMs: 60_000,
+      sessionCloseTimeoutMs: 25,
+      spawnProcess: (launch) => {
+        const entry = createScriptedProcess(launch, 55_000 + spawned.length, { asyncClose: true })
+        installAcpHandlers(entry.agent, { refuseCloseIds: upgradeRefuseIds })
+        entry.agent.on('session/new', (req) => {
+          if (returnEmptyCreate) {
+            returnEmptyCreate = false
+            entry.agent.reply(req, { sessionId: '' })
+            return
+          }
+          entry.agent.reply(req, { sessionId: 'ok-after-upgrade' })
+        })
+        spawned.push(entry)
+        return entry.process
+      }
+    })
+    const openUpgrade = (closedBeforeSpawn?: () => void) =>
+      upgradePool.open({
+        agent: 'antigravity',
+        dataDirectory: home,
+        accountKey: 'acct-upgrade',
+        launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
+        options: {},
+        closedBeforeSpawn
+      })
+    const liveSib = await openUpgrade()
+    const badOrphan = await openUpgrade()
+    const refusedClose = await openUpgrade()
+    await refusedClose.start({
+      cwd: home,
+      mcpServers: [],
+      sessionId: 'upgrade-refuse',
+      preferResume: true
+    })
+    returnEmptyCreate = true
+    await expect(badOrphan.start({ cwd: home, mcpServers: [] })).rejects.toThrow(
+      /Invalid ACP response/
+    )
+    // S_upgrade is now in 'guard' mode with liveSib active; a same-key opener parks on it.
+    let parkedChecks = 0
+    const parkedOpener = openUpgrade(() => {
+      parkedChecks += 1
+    })
+    await vi.waitFor(() => expect(parkedChecks).toBeGreaterThanOrEqual(2))
+    await Promise.resolve()
+    expect(await Promise.race([parkedOpener, Promise.resolve('parked' as const)])).toBe('parked')
+
+    // Refused session/close triggers drainForUnprovenClose -> upgrades guard-retired root to 'drain'
+    // and immediately wakes parkedOpener to spawn a fresh server while liveSib stays open!
+    expect(await refusedClose.close()).toBe(true)
+    const freshAfterUpgrade = await parkedOpener
+    expect(freshAfterUpgrade.pid).not.toBe(liveSib.pid)
+    expect(liveSib.closed).toBe(false)
+    expect(await liveSib.close()).toBe(true)
+
+    // 4. Same guard -> drain upgrade via retireMatching/drainMatching (login invalidation) wakes a parked opener.
+    const badOrphan2 = await openUpgrade()
+    returnEmptyCreate = true
+    await expect(badOrphan2.start({ cwd: home, mcpServers: [] })).rejects.toThrow(
+      /Invalid ACP response/
+    )
+    let parkedLoginChecks = 0
+    const parkedLoginOpener = openUpgrade(() => {
+      parkedLoginChecks += 1
+    })
+    await vi.waitFor(() => expect(parkedLoginChecks).toBeGreaterThanOrEqual(2))
+    await Promise.resolve()
+    expect(await Promise.race([parkedLoginOpener, Promise.resolve('parked' as const)])).toBe(
+      'parked'
+    )
+
+    upgradePool.retireMatching((s) => s.accountKey === 'acct-upgrade', 'all')
+    const freshAfterLoginDrain = await parkedLoginOpener
+    expect(freshAfterLoginDrain.pid).not.toBe(freshAfterUpgrade.pid)
+    expect(freshAfterUpgrade.closed).toBe(false)
+    expect(await freshAfterUpgrade.close()).toBe(true)
+    expect(await freshAfterLoginDrain.close()).toBe(true)
+    await upgradePool.closeAll()
+
     await adapter.closeAll()
   })
 })

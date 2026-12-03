@@ -44,7 +44,7 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
   private initialized?: Promise<InitializeResponse>
   private initializeInFlight = false
   private authInFlightCount = 0
-  private retiredFlag = false
+  private retireMode: AcpSharedServerRetireMode | null = null
   private closing = false
   private closeInFlight: Promise<boolean> | null = null
   private error?: Error
@@ -79,7 +79,7 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
     return this.closing || this.peer.closed || this.exited
   }
   get retired(): boolean {
-    return this.retiredFlag
+    return this.retireMode !== null
   }
   get hasActiveLeases(): boolean {
     return [...this.leases].some((lease) => !lease.closed)
@@ -138,14 +138,11 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
     if (this.exited) {
       return Promise.resolve(true)
     }
-    if (this.closeInFlight) {
-      return this.closeInFlight
-    }
-    return !this.hasActiveLeases ? this.close() : Promise.resolve(false)
+    return this.closeInFlight ?? (!this.hasActiveLeases ? this.close() : Promise.resolve(false))
   }
 
   onLeaseDetached = (): void => {
-    if ((this.retiredFlag || this.closed) && !this.hasActiveLeases) {
+    if ((this.retireMode !== null || this.closed) && !this.hasActiveLeases) {
       this.config.onFreed(this)
     }
   }
@@ -267,10 +264,13 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
   }
 
   private markRetired(mode: AcpSharedServerRetireMode = 'guard'): void {
-    if (this.retiredFlag) {
+    if (this.retireMode === mode || this.retireMode === 'drain') {
       return
     }
-    this.retiredFlag = true
+    if (this.retireMode === 'guard' && (mode !== 'drain' || this.closed || !this.hasActiveLeases)) {
+      return
+    }
+    this.retireMode = mode
     this.config.onRetired?.(this, mode)
   }
 

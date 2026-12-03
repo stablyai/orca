@@ -33,6 +33,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   private detachError: Error | undefined
   private readonly unresolvedCreates = new Set<leaseCalls.InFlightSessionCreate>()
   private sessionClosedProven = false
+  private drainedWithSiblingsOnClose = false
   private closingPromise: Promise<boolean> | null = null
 
   constructor(
@@ -55,7 +56,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     return this.leaseClosed || this.host.closed
   }
   get sharedHasLiveSiblings() {
-    return !this.host.closed && this.host.hasActiveLeases
+    return this.drainedWithSiblingsOnClose || (!this.host.closed && this.host.hasActiveLeases)
   }
   get spawned() {
     return this.host.spawned
@@ -108,11 +109,10 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     options: AcpSessionStartOptions,
     received?: (started: AcpSessionStarted) => void
   ): Promise<AcpSessionStarted> {
-    if (this.started) {
-      return Promise.resolve(this.started)
-    }
-    if (this.leaseClosed) {
-      return Promise.reject(new AcpConnectionClosedError())
+    if (this.started || this.leaseClosed) {
+      return this.started
+        ? Promise.resolve(this.started)
+        : Promise.reject(new AcpConnectionClosedError())
     }
     this.starting ??= leaseOpen
       .openSharedServerLeaseSession({
@@ -142,17 +142,19 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
 
   prompt: Conn['prompt'] = (p, m, r, rej) =>
     leaseRpc.sendLeasePrompt(this.prompts, this.invoke, this.sessionId(), p, m, r, rej)
-  cancel: Conn['cancel'] = (options = {}) =>
-    !this.started
-      ? Promise.reject(new Error('ACP session has not started'))
-      : this.leaseClosed
-        ? Promise.reject(new AcpConnectionClosedError())
-        : leaseRpc.sendLeaseCancel(
-            this.prompts,
-            (m, p) => this.host.notify(m, p),
-            this.started.sessionId,
-            options
-          )
+  cancel: Conn['cancel'] = (options = {}) => {
+    if (!this.started || this.leaseClosed) {
+      return Promise.reject(
+        this.started ? new AcpConnectionClosedError() : new Error('ACP session has not started')
+      )
+    }
+    return leaseRpc.sendLeaseCancel(
+      this.prompts,
+      (m, p) => this.host.notify(m, p),
+      this.started.sessionId,
+      options
+    )
+  }
   setModel: Conn['setModel'] = (id, m, t = null) =>
     leaseRpc.sendLeaseSetModel(this.invoke, this.sessionId(), id, m, t)
   setConfigOption: Conn['setConfigOption'] = (id, v, m, r, t = null) =>
@@ -181,7 +183,9 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     // Defer retired-idle root stop until after closeSharedLease so an async root close does not
     // mark host.closed before this lease attempts session/close.
     this.detach(error, { deferHostNotification: true })
+    this.drainedWithSiblingsOnClose = false
     const onFailed = (): void => {
+      this.drainedWithSiblingsOnClose = !this.host.closed && this.host.hasActiveLeases
       this.closingPromise = null
       this.host.onLeaseDetached(this)
     }
@@ -210,9 +214,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   }
 
   handleServerExited(error: Error, exit: NonNullable<Conn['exitStatus']>, expected: boolean): void {
-    for (const create of this.unresolvedCreates) {
-      create.settle()
-    }
+    this.unresolvedCreates.forEach((create) => create.settle())
     this.unresolvedCreates.clear()
     this.detach(error)
     this.sessions.clear()
@@ -237,6 +239,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
 
   private finishExit(error: Error, expected: boolean, exit: NonNullable<Conn['exitStatus']>): void {
     this.sessionClosedProven = true
+    this.drainedWithSiblingsOnClose = false
     const { closeRequested, lostBeforeExit, options, diagnose } = this
     this.exitState.finish(
       error,
@@ -305,12 +308,8 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
 
   private releaseIfOrphanClean(): void {
     const busy =
-      !this.leaseClosed ||
-      this.closingPromise !== null ||
-      this.unresolvedCreates.size > 0 ||
-      this.sessions.size > 0 ||
-      (this.host.closed && !this.host.exited)
-    if (busy) {
+      this.closingPromise !== null || this.unresolvedCreates.size > 0 || this.sessions.size > 0
+    if (!this.leaseClosed || busy || (this.host.closed && !this.host.exited)) {
       return
     }
     const exit = { code: 0, signal: null, processless: false }

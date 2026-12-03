@@ -18,7 +18,11 @@ import {
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { acpRunFolder } from '../launch/acp-private-temp'
 import { resolveSharedServerTempRoot } from './acp-shared-server-process'
-import type { AcpSharedServerOpenInput } from './acp-shared-server-types'
+import type {
+  AcpSharedServerConfig,
+  AcpSharedServerOpenInput,
+  SpawnAcpSharedServerProcess
+} from './acp-shared-server-types'
 
 const PER_CHAT_ENV_KEYS: readonly string[] = [
   ...CALLER_IDENTITY_ENV,
@@ -179,6 +183,29 @@ export function resolveSharedServerOpenSpec(
     sharedToolProvider: input.sharedToolProvider,
     resolveCwd: input.resolveCwd
   })
+}
+
+/** Builds an `AcpSharedServerConfig` from pool config, open input, temp cleanup, and pool lifecycle callbacks. */
+export function buildPooledSharedServerConfig(
+  poolConfig: {
+    handshakeTimeoutMs?: number
+    sessionCloseTimeoutMs?: number
+    spawnProcess?: SpawnAcpSharedServerProcess
+  },
+  input: AcpSharedServerOpenInput,
+  cleanupTemp: (() => Promise<void>) | undefined,
+  hooks: Pick<AcpSharedServerConfig, 'onFreed' | 'onRetired' | 'onStopping'>
+): AcpSharedServerConfig {
+  return {
+    clientInfo: input.clientInfo,
+    clientCapabilities: input.clientCapabilities,
+    onDiagnostic: input.options.onDiagnostic,
+    spawnProcess: poolConfig.spawnProcess,
+    handshakeTimeoutMs: poolConfig.handshakeTimeoutMs,
+    sessionCloseTimeoutMs: poolConfig.sessionCloseTimeoutMs,
+    cleanupTemp,
+    ...hooks
+  }
 }
 
 /** Allocates a private temp folder for a shared server launch and returns its env overlay + cleanup. */
