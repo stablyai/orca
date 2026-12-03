@@ -80,6 +80,20 @@ export function botRunRefusalAlerts(
   }
 }
 
+/** A run that never got its session: a launch step timed out, or Orca stopped before it started. */
+export function botRunNotLaunchedAlerts(
+  deps: BotOwnerNoticeDeps,
+  bots: () => readonly Bot[]
+): (automation: Pick<Automation, 'name' | 'bot'>) => void {
+  return (automation) => {
+    const botId = automation.bot?.botId
+    const bot = botId === undefined ? undefined : bots().find((entry) => entry.id === botId)
+    if (bot) {
+      alertBotCouldNotStart(deps, bot, automation)
+    }
+  }
+}
+
 /** Its session refused the prompt or couldn't open, so no turn began. */
 export function alertBotCouldNotStart(
   deps: BotOwnerNoticeDeps,

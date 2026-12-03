@@ -152,6 +152,7 @@ export async function endRepliedTurn(
     stamps: turn.stamps,
     ...(turn.opener ? { openerItemId: turn.opener.itemId } : {}),
     outcome: end.news.outcome,
+    ...(turn.steered ? { steered: true as const } : {}),
     prose: (link.bot ? turn.turnBotProse : turn.turnProse) ?? '',
     ...(link.bot && turn.turnProse ? { earlierProse: turn.turnProse } : {}),
     toolsRan: turn.turnToolsRan === true,

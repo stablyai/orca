@@ -22,6 +22,11 @@ import {
 } from './launched-agent-exit-watch'
 import { showsHoldAnchor } from '../../agent-state-rules/agent-state-text-anchors'
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
+import { detectAntigravityAnnouncementBlockedReason } from './antigravity-readiness-screen'
+import {
+  waitForLaunchTuiIdle,
+  type AntigravityAnnouncementDismissRuntime
+} from './antigravity-announcement-dismiss'
 
 export type LaunchedAgentReadinessLane = 'composer-marker' | 'tui-idle'
 
@@ -38,7 +43,8 @@ export type LaunchedAgentReadinessRuntime = Pick<
       OrcaRuntimeService,
       'getPtyLivenessVerdict' | 'readExitedLaunchOutput' | 'wakeSleptAgentHandle'
     > &
-      LaunchedAgentExitRuntime
+      LaunchedAgentExitRuntime &
+      AntigravityAnnouncementDismissRuntime
   >
 
 export type TerminalReadinessCreation = Pick<
@@ -126,7 +132,8 @@ export function readFreshComposerHold(
 ): 'dialog' | 'starting' | null {
   if (
     detectTerminalWaitBlockedReason(waitText) !== null ||
-    (screenLines !== null && detectTerminalWaitBlockedReason(screenLines.join('\n')) !== null)
+    (screenLines !== null && detectTerminalWaitBlockedReason(screenLines.join('\n')) !== null) ||
+    detectAntigravityAnnouncementBlockedReason(screenLines, waitText) !== null
   ) {
     return 'dialog'
   }
@@ -148,12 +155,7 @@ export async function waitForWorkerStartComposer(
       : runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs)
   }
   if (!workerStartReadsComposerMarker(agent)) {
-    return runtime.waitForTerminal(handle, {
-      condition: 'tui-idle',
-      timeoutMs,
-      launchReadiness: true,
-      ...abort
-    })
+    return waitForLaunchTuiIdle(runtime, handle, agent, timeoutMs, signal)
   }
   const stop = new AbortController()
   const lanes = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal

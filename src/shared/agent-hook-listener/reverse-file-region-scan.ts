@@ -71,7 +71,12 @@ export async function scanFileRegionsBackwardAsync<T>(
     const carryChunks: Buffer[] = []
     let bytesRead = 0
     let scanEnd = size
-    const floor = limits.floor ?? 0
+    const shrankBelowFloor = limits.floor !== undefined && limits.floor > size
+    if (shrankBelowFloor) {
+      // The file shrank since the caller's previous scan; scan from EOF in full and report it.
+      onError?.()
+    }
+    const floor = shrankBelowFloor ? 0 : (limits.floor ?? 0)
     const carriedLineEnd = () => carryChunks.reduce((end, chunk) => end + chunk.length, scanEnd)
     while (
       scanEnd > 0 &&

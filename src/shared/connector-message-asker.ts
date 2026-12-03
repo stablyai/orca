@@ -4,7 +4,7 @@ import {
   CONNECTOR_ASKER_PLACE_KINDS,
   ConnectorAskerVia,
   type ConnectorAsker
-} from './connectors/connector-cloud-contract'
+} from './connector-asker-contract'
 import { CONNECTOR_SOURCES, type ConnectorSource } from './connectors/external-conversation-link'
 import { ConnectorSlackRequester, withoutInvalidSlackRequester } from './connector-asker-contract'
 

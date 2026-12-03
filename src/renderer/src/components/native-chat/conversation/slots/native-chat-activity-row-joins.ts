@@ -46,6 +46,26 @@ function activityEdges(slot: NativeChatTranscriptSlot | undefined): NativeChatAc
 }
 
 /** Marks each slot that opens on an activity row right below another (`followsActivity`). */
+/** Marks each drawn turn row followed by another assistant/reasoning step in the same turn. */
+export function markNativeChatTurnContinuations(slots: readonly NativeChatTranscriptSlot[]): void {
+  for (let index = 0; index < slots.length - 1; index += 1) {
+    const slot = slots[index]!
+    const next = slots[index + 1]!
+    if (
+      slot.kind === 'message' &&
+      next.kind === 'message' &&
+      slot.turnKey !== undefined &&
+      next.turnKey === slot.turnKey &&
+      // The agent's own next step, not a notice or task row that trails its answer.
+      (next.message.role === 'assistant' || next.message.role === 'reasoning') &&
+      next.drawsMessage &&
+      next.leaving !== 'row'
+    ) {
+      slot.continuesTurn = true
+    }
+  }
+}
+
 export function markNativeChatActivityJoins(
   slots: readonly NativeChatTranscriptSlot[],
   typography: NativeChatRowTypography | undefined

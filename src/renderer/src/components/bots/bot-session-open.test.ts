@@ -71,7 +71,11 @@ vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
   activateAndRevealFolderWorkspaceWithOutcome: mocks.admit
 }))
 vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => ({
-  activateAiVaultStructuredSession: mocks.activate
+  activateAiVaultStructuredSession: mocks.activate,
+  structuredSessionOpenFeedback: {}
+}))
+vi.mock('@/lib/agent-session/open/open-existing-structured-session', () => ({
+  pairedBotChatOpenDeps: () => ({})
 }))
 vi.mock('@/lib/agent-session/open/chat-open-failure-toast', () => ({
   showChatOpenUnavailable: mocks.unavailable
@@ -174,7 +178,7 @@ describe('openBotChatTab', () => {
     })
     expect(mocks.activate).toHaveBeenCalledWith(
       chatOne,
-      { retry: expect.any(Function) },
+      expect.objectContaining({ retry: expect.any(Function) }),
       { kind: 'environment', environmentId: 'env-1' }
     )
     expect(mocks.admit.mock.invocationCallOrder[0]).toBeLessThan(
