@@ -1,8 +1,11 @@
+import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
 import type { OrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record'
 import { execOrcadStateMutationOr } from '../../../../main/managed-server/host-state/orcad-state-mutation-exec'
 import {
@@ -18,6 +21,16 @@ import {
   ORCAD_TARBALL_CORE_ARTIFACTS,
   parseOrcadServerTarballManifest
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import {
+  currentServeChild,
+  requestSupervisedServeStop,
+  resetSupervisedServeStop
+} from '../supervision/serve-supervised-stop'
+import {
+  launchForegroundCandidate,
+  SERVE_CHILD_KILL_AFTER_MS,
+  stopServeChildAndWait
+} from './serve-orcad-candidate-launch'
 import { reexecSupervisorIntoSlot } from './serve-orcad-slot-reexec'
 import { selectSupervisedOrcadBoot } from './serve-orcad-slot-selection'
 
@@ -456,5 +469,325 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
         }
       })
     ).toMatchObject({ kind: 'blocked', code: 'orcad_boot_reexec_failed', slot: ACTIVE })
+  })
+})
+
+const CUTOVER = '0b6f1c57-51b3-4b7e-8f0e-3f1c2d9a7e55'
+const EXPECTED = { buildHash: 'feedfacefeedface', fullVersion: ACTIVE }
+
+/** A real child speaking the supervisor protocol; `behavior` runs in it with `send` and the cutover id. */
+function candidateSpec(behavior: string): ProcessSpec {
+  const health = {
+    buildHash: EXPECTED.buildHash,
+    buildVersion: ACTIVE,
+    terminalDaemon: {
+      state: 'live',
+      ownsFreshSessions: true,
+      selfTest: { ok: true, coverage: 'pty-spawn', verdict: 'healthy', durationMs: 1 }
+    }
+  }
+  const script = `
+    const txn = ${JSON.stringify(CUTOVER)};
+    const send = (body) => process.send({ type: 'orca:serve-supervisor', txn, ...body });
+    const bound = (extra = {}) => send({ kind: 'bound', bound: {
+      pid: process.pid, runtimeId: 'candidate', boundEndpoint: 'ws://127.0.0.1:1',
+      health: ${JSON.stringify(health)}, ...extra } });
+    const on = (kind, run) => process.on('message', (m) => m.txn === txn && m.kind === kind && run());
+    process.on('disconnect', () => process.exit(0));
+    setInterval(() => {}, 1000);
+    ${behavior}
+  `
+  return {
+    program: process.execPath,
+    args: ['-e', script],
+    stdio: ['ignore', 'ignore', 'inherit', 'ipc']
+  }
+}
+
+function launchCandidate(
+  behavior: string,
+  overrides: Partial<Parameters<typeof launchForegroundCandidate>[0]> = {}
+) {
+  const notes: string[] = []
+  let child: ChildProcess | undefined
+  const result = launchForegroundCandidate({
+    spec: candidateSpec(behavior),
+    transactionId: CUTOVER,
+    spawnChild: (spec) => {
+      child = spawn(spec.program, spec.args ?? [], { stdio: spec.stdio })
+      child.on('message', (message: { note?: string }) => message.note && notes.push(message.note))
+      return child
+    },
+    expected: EXPECTED,
+    timeoutMs: 5_000,
+    commit: async () => {},
+    ...overrides
+  })
+  return { result, notes, child: () => child! }
+}
+
+/** Lets a test child outlive SIGTERM briefly, so a message wrongly sent after a stop is still seen. */
+const LINGER = `process.on('SIGTERM', () => { send({ note: 'stopping' }); setTimeout(() => process.exit(0), 400); });`
+
+const exitedChild = (child: ChildProcess): boolean =>
+  child.exitCode !== null || child.signalCode !== null
+
+describe.skipIf(process.platform === 'win32')('foreground update candidate', () => {
+  afterEach(() => resetSupervisedServeStop())
+
+  it('arms after the pre-arm step and tells the candidate to serve only after the durable commit', async () => {
+    const preArm = Promise.withResolvers<void>()
+    const durable = Promise.withResolvers<void>()
+    const reached: string[] = []
+    const launch = launchCandidate(
+      `process.on('message', (m) => m.ping && send({ note: 'pong' }));
+       on('arm', () => { send({ note: 'armed' }); bound(); });
+       on('commit', () => send({ note: 'serving' }));`,
+      {
+        beforeArm: async () => {
+          reached.push('pre-arm')
+          await preArm.promise
+        },
+        commit: async (bound) => {
+          reached.push(bound.pid === launch.child().pid ? 'commit for this child' : 'commit')
+          await durable.promise
+        }
+      }
+    )
+    // The child answers messages in order, so a pong proves what it had been sent before the ping.
+    const pingPong = async (expected: string[]): Promise<void> => {
+      launch.child().send({ ping: true })
+      await vi.waitFor(() => expect(launch.notes).toEqual(expected))
+    }
+    await vi.waitFor(() => expect(reached).toEqual(['pre-arm']))
+    await pingPong(['pong'])
+    preArm.resolve()
+    await vi.waitFor(() => expect(reached).toEqual(['pre-arm', 'commit for this child']))
+    // Healthy and bound, but the supervisor's commit is not durable yet.
+    await pingPong(['pong', 'armed', 'pong'])
+    durable.resolve()
+    const result = await launch.result
+    expect(result.outcome).toBe('activated')
+    await vi.waitFor(() => expect(launch.notes).toEqual(['pong', 'armed', 'pong', 'serving']))
+    if (result.outcome === 'activated') {
+      expect(result.handoff.observedExit()).toBeNull()
+      expect(currentServeChild()?.pid).toBe(result.child.pid)
+      result.handoff.release()
+      await stopServeChildAndWait(result.child)
+    }
+  })
+
+  it('rejects an unhealthy candidate, stops it, and never commits', async () => {
+    const commit = vi.fn(async () => {})
+    const launch = launchCandidate(
+      `on('arm', () => bound({ health: { buildHash: ${JSON.stringify(EXPECTED.buildHash)},
+         terminalDaemon: { state: 'absent' } } }));`,
+      { commit }
+    )
+    expect(await launch.result).toMatchObject({ outcome: 'rejected' })
+    expect(commit).not.toHaveBeenCalled()
+    expect(exitedChild(launch.child())).toBe(true)
+    expect(currentServeChild()).toBeNull()
+  })
+
+  it('ignores a report for another process or another cutover', async () => {
+    const commit = vi.fn(async () => {})
+    const launch = launchCandidate(
+      `on('arm', () => { bound({ pid: process.pid + 1 });
+         process.send({ type: 'orca:serve-supervisor', txn: 'another-cutover', kind: 'bound',
+           bound: { pid: process.pid, runtimeId: 'x', boundEndpoint: 'ws://x', health: {} } }); });`,
+      { commit, timeoutMs: 400 }
+    )
+    const result = await launch.result
+    expect(result).toMatchObject({ outcome: 'rejected' })
+    expect(result.outcome === 'rejected' && result.reason).toContain('did not report')
+    expect(commit).not.toHaveBeenCalled()
+    expect(exitedChild(launch.child())).toBe(true)
+  })
+
+  it('reports a candidate that exits without binding', async () => {
+    const result = await launchCandidate(`process.exit(3);`).result
+    expect(result).toMatchObject({ outcome: 'rejected' })
+    expect(result.outcome === 'rejected' && result.reason).toContain('code 3')
+  })
+
+  it('hands an unfinished commit back when the candidate dies during it', async () => {
+    const durable = Promise.withResolvers<void>()
+    const launch = launchCandidate(`on('arm', () => bound());`, {
+      commit: () => {
+        launch.child().kill('SIGKILL')
+        return durable.promise
+      }
+    })
+    const result = await launch.result
+    // The launcher is not held by the commit step; the caller learns its fate from the journal.
+    expect(result.outcome).toBe('commit-pending')
+    expect(exitedChild(launch.child())).toBe(true)
+    expect(currentServeChild()).toBeNull()
+    durable.resolve()
+    await expect(result.outcome === 'commit-pending' && result.committed).resolves.toBeUndefined()
+  })
+
+  it('applies the launch deadline to a commit step that never finishes', async () => {
+    const launch = launchCandidate(
+      `on('arm', () => bound()); on('commit', () => send({ note: 'serving' }));`,
+      { timeoutMs: 400, commit: () => new Promise<void>(() => {}) }
+    )
+    expect((await launch.result).outcome).toBe('commit-pending')
+    expect(exitedChild(launch.child())).toBe(true)
+    expect(launch.notes).toEqual([])
+  })
+
+  it('stops an undecided candidate when the supervisor is asked to stop', async () => {
+    const commit = vi.fn(async () => {})
+    const launch = launchCandidate(`on('arm', () => send({ note: 'armed' }));`, { commit })
+    await vi.waitFor(() => expect(launch.notes).toEqual(['armed']))
+    requestSupervisedServeStop()
+    expect(await launch.result).toEqual({ outcome: 'interrupted' })
+    expect(commit).not.toHaveBeenCalled()
+    expect(exitedChild(launch.child())).toBe(true)
+  })
+
+  it('stops the candidate at once when a stop arrives during the pre-arm step', async () => {
+    const preArm = Promise.withResolvers<void>()
+    const commit = vi.fn(async () => {})
+    // The child outlives SIGTERM briefly, so an `arm` sent after the stop would still reach it.
+    const script = `${LINGER} send({ note: 'up' }); on('arm', () => send({ note: 'armed' }));`
+    const launch = launchCandidate(script, {
+      commit,
+      beforeArm: () => preArm.promise
+    })
+    await vi.waitFor(() => expect(launch.notes).toEqual(['up']))
+    requestSupervisedServeStop()
+    // The hook is still held: the child must already have been told to stop.
+    await vi.waitFor(() => expect(launch.notes).toEqual(['up', 'stopping']))
+    preArm.resolve()
+    expect(await launch.result).toEqual({ outcome: 'interrupted' })
+    expect(launch.notes).toEqual(['up', 'stopping'])
+    expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('stops the candidate during a held commit and never tells it to serve', async () => {
+    const durable = Promise.withResolvers<void>()
+    const reached = Promise.withResolvers<void>()
+    const launch = launchCandidate(
+      `${LINGER} on('arm', () => bound()); on('commit', () => send({ note: 'serving' }));`,
+      {
+        commit: async () => {
+          reached.resolve()
+          await durable.promise
+        }
+      }
+    )
+    await reached.promise
+    requestSupervisedServeStop()
+    await vi.waitFor(() => expect(launch.notes).toEqual(['stopping']))
+    // The stop does not wait for the held commit step, and the child is never told to serve.
+    const result = await launch.result
+    expect(result.outcome).toBe('commit-pending')
+    expect(exitedChild(launch.child())).toBe(true)
+    expect(launch.notes).toEqual(['stopping'])
+    durable.resolve()
+  })
+
+  it('treats a stop through the tracked child, as an install park makes, like a supervisor stop', async () => {
+    for (const held of ['beforeArm', 'commit'] as const) {
+      const reached = Promise.withResolvers<void>()
+      const hold = Promise.withResolvers<void>()
+      const hook = async (): Promise<void> => {
+        reached.resolve()
+        await hold.promise
+      }
+      const launch = launchCandidate(
+        `${LINGER} send({ note: 'up' }); on('arm', () => { send({ note: 'armed' }); bound(); });
+         on('commit', () => send({ note: 'serving' }));`,
+        { [held]: hook }
+      )
+      await reached.promise
+      const before = held === 'commit' ? ['up', 'armed'] : ['up']
+      await vi.waitFor(() => expect(launch.notes, held).toEqual(before))
+      currentServeChild()?.stop()
+      // Released at once: a stop that did nothing would let the hook's completion arm or commit the child.
+      hold.resolve()
+      const result = await launch.result
+      expect(result.outcome, held).toBe(held === 'commit' ? 'commit-pending' : 'interrupted')
+      await vi.waitFor(() => expect(exitedChild(launch.child())).toBe(true))
+      // Nothing was sent after the stop: no arm when held before it, no commit when held during it.
+      expect(launch.notes, held).toEqual([...before, 'stopping'])
+    }
+  })
+
+  it('rejects a candidate whose program cannot be started instead of hanging', async () => {
+    const commit = vi.fn(async () => {})
+    const result = await launchForegroundCandidate({
+      spec: { ...candidateSpec(''), program: join(tmpdir(), 'orca-no-such-runtime') },
+      transactionId: CUTOVER,
+      spawnChild: (spec) => spawn(spec.program, spec.args ?? [], { stdio: spec.stdio }),
+      expected: EXPECTED,
+      timeoutMs: 5_000,
+      commit
+    })
+    expect(result).toMatchObject({ outcome: 'rejected' })
+    expect(commit).not.toHaveBeenCalled()
+    expect(currentServeChild()).toBeNull()
+  })
+
+  it('applies the launch deadline to a pre-arm step that never finishes', async () => {
+    const launch = launchCandidate(`on('arm', () => send({ note: 'armed' }));`, {
+      timeoutMs: 300,
+      beforeArm: () => new Promise<void>(() => {})
+    })
+    const result = await launch.result
+    expect(result).toMatchObject({ outcome: 'rejected' })
+    expect(result.outcome === 'rejected' && result.reason).toContain('did not report')
+    expect(exitedChild(launch.child())).toBe(true)
+    expect(launch.notes).toEqual([])
+  })
+
+  it('does not take an error reported on a live candidate for its exit', async () => {
+    const reached = Promise.withResolvers<void>()
+    const hold = Promise.withResolvers<void>()
+    const launch = launchCandidate(
+      `${LINGER} on('arm', () => bound()); on('commit', () => send({ note: 'serving' }));`,
+      {
+        commit: async () => {
+          reached.resolve()
+          await hold.promise
+        }
+      }
+    )
+    await reached.promise
+    launch.child().emit('error', new Error('kill EPERM'))
+    hold.resolve()
+    expect((await launch.result).outcome).toBe('activated')
+    await vi.waitFor(() => expect(launch.notes).toEqual(['serving']))
+    launch.child().kill('SIGKILL')
+  })
+
+  it('lets a stopping server use its whole shutdown deadline before forcing it', async () => {
+    vi.useFakeTimers()
+    try {
+      const signals: string[] = []
+      const child = Object.assign(new EventEmitter(), {
+        pid: 4242,
+        exitCode: null,
+        signalCode: null,
+        kill: (signal: string) => signals.push(signal) > 0
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stop helper reads only exit state, kill and the exit event.
+      const stopped = stopServeChildAndWait(child as unknown as ChildProcess)
+      // orcad's own deadline is 15s; a flush that takes 14.9s is a valid shutdown.
+      // A failed signal reports `error` on a live child; that must not end the wait or the escalation.
+      child.on('error', () => {})
+      child.emit('error', new Error('kill EPERM'))
+      await vi.advanceTimersByTimeAsync(14_900)
+      expect(signals).toEqual(['SIGTERM'])
+      await vi.advanceTimersByTimeAsync(SERVE_CHILD_KILL_AFTER_MS - 14_900)
+      expect(signals).toEqual(['SIGTERM', 'SIGKILL'])
+      child.emit('exit', null, 'SIGKILL')
+      await stopped
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
