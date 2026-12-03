@@ -1,14 +1,15 @@
 import { symlink, mkdir, stat, lstat, unlink, realpath } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import {
-  ApfsCloneUnavailableError,
   canCloneWithApfs,
-  cloneWorktreePathWithApfs,
   defaultApfsCloneDeps,
-  WorktreeLinkedPathTargetExistsError,
+  sharedDarwinFilesystemCache,
+  tryCloneWorktreePathWithApfs,
+  tryCloneWorktreePathWithLinuxReflink,
   type ApfsCloneDeps,
   type DarwinFilesystemCache
 } from './worktree-apfs-clone'
+import { probeCowSupport } from '../../../git/worktrees/creation/worktree-cow-clone-helper'
 import {
   createWorktreeCopyBudgetTracker,
   type SkippedWorktreeCopyPath,
@@ -82,6 +83,7 @@ async function createWorktreeLinkedPath(
   mode: WorktreeMaterializeMode,
   options: WorktreeLinkedPathOptions,
   apfsFilesystemCache: DarwinFilesystemCache,
+  predictedCopyOnWrite: boolean,
   realCopyFallbackAllowed: () => boolean
 ): Promise<void> {
   if (
@@ -89,31 +91,34 @@ async function createWorktreeLinkedPath(
     options.platform === 'darwin' &&
     (!sourceIsSymbolicLink || mode === 'copy')
   ) {
-    try {
-      const cloneWorktreePath =
-        options.cloneWorktreePath ??
-        ((cloneSource: string, cloneTarget: string, cloneSourceIsDirectory: boolean) =>
-          cloneWorktreePathWithApfs(
-            cloneSource,
-            cloneTarget,
-            cloneSourceIsDirectory,
-            options.apfsCloneDeps ?? defaultApfsCloneDeps,
-            apfsFilesystemCache
-          ))
-      await cloneWorktreePath(copySource, target, sourceIsDirectory)
+    if (
+      await tryCloneWorktreePathWithApfs(
+        copySource,
+        target,
+        sourceIsDirectory,
+        options.cloneWorktreePath,
+        options.apfsCloneDeps ?? defaultApfsCloneDeps,
+        apfsFilesystemCache
+      )
+    ) {
       return
-    } catch (error) {
-      if (error instanceof WorktreeLinkedPathTargetExistsError) {
-        return
-      }
-      // Fall back per mode on unavailable/cross-volume cloning, preserving targets created since preflight.
-      if (!(error instanceof ApfsCloneUnavailableError)) {
-        console.warn(`[worktree-symlinks] APFS clone-copy unavailable for "${target}":`, error)
-        // Predicted clones skipped byte charges; bill real-copy fallback before allowing it.
-        if (mode === 'copy' && !realCopyFallbackAllowed()) {
-          throw new WorktreeCopyBudgetFallbackError(target)
-        }
-      }
+    }
+    // Whenever the probe predicted CoW (skipping byte charges), bill the real-copy fallback even on ApfsCloneUnavailableError.
+    if (mode === 'copy' && predictedCopyOnWrite && !realCopyFallbackAllowed()) {
+      throw new WorktreeCopyBudgetFallbackError(target)
+    }
+  }
+  if (
+    mode === 'copy' &&
+    options.platform === 'linux' &&
+    !options.cloneWorktreePath &&
+    predictedCopyOnWrite
+  ) {
+    if (await tryCloneWorktreePathWithLinuxReflink(copySource, target)) {
+      return
+    }
+    if (!realCopyFallbackAllowed()) {
+      throw new WorktreeCopyBudgetFallbackError(target)
     }
   }
   if (mode === 'copy') {
@@ -130,6 +135,12 @@ async function copyIsCopyOnWrite(
   options: WorktreeLinkedPathOptions,
   apfsFilesystemCache: DarwinFilesystemCache
 ): Promise<boolean> {
+  if (options.platform === 'linux') {
+    if (options.cloneWorktreePath) {
+      return false
+    }
+    return (await probeCowSupport(source, worktreePath)) === 'reflink'
+  }
   if (options.platform !== 'darwin') {
     return false
   }
@@ -163,8 +174,10 @@ async function materializeWorktreePaths(
   options: WorktreeLinkedPathOptions = {}
 ): Promise<SkippedWorktreeCopyPath[]> {
   const effectiveOptions = { platform: process.platform, ...options }
-  // Share volume probes across the entire materialization.
-  const apfsFilesystemCache: DarwinFilesystemCache = new Map()
+  // Reuse the process-wide volume probe cache for default deps; isolate custom test deps.
+  const apfsFilesystemCache: DarwinFilesystemCache = options.apfsCloneDeps
+    ? new Map()
+    : sharedDarwinFilesystemCache
   const copyBudget = createWorktreeCopyBudgetTracker(options.copyBudget)
   const skipped: SkippedWorktreeCopyPath[] = []
 
@@ -235,6 +248,7 @@ async function materializeWorktreePaths(
         mode,
         effectiveOptions,
         apfsFilesystemCache,
+        !bytesAreCopied,
         () => bytesAreCopied || copyBudget.chargeBytes(measuredBytes)
       )
     } catch (error) {

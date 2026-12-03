@@ -47,6 +47,8 @@ const SHARED_PACKAGE_PREFIXES = [
   'config/scripts/desktop-build/',
   'config/scripts/native-build/build-journal-file-lock.mjs',
   'native/journal-file-lock/',
+  'config/scripts/native-build/build-worktree-cow-clone.mjs',
+  'native/worktree-cow-clone/',
   'config/scripts/build-',
   'config/scripts/cli-build/',
   'config/scripts/development/web-client/',
