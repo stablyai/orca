@@ -116,6 +116,7 @@ function sendConnectorTurn(
   // Kept beside the message for the chat's tag, with only the links a tag may open or fetch.
   const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
+  const directedSlack = [...(carried.directedSlack ?? []), ...(delivery.reply?.directedSlack ?? [])]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
   return sendAgentTurn({
     kind: 'structured-session',
@@ -154,7 +155,8 @@ function sendConnectorTurn(
                 account: delivery.reply.account,
                 conversation: { source: link.source, externalId: link.externalId },
                 deliveryId: delivery.deliveryId,
-                ...(carriedIds.length ? { carried: carriedIds } : {})
+                ...(carriedIds.length ? { carried: carriedIds } : {}),
+                ...(link.bot && directedSlack.length ? { directedSlack } : {})
               }
             }
           : {}),

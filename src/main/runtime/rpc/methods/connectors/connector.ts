@@ -19,6 +19,7 @@ import { botTurnFor } from '../../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { CONNECTOR_ACT_METHOD } from '../connector-act'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
+import { connectorAcknowledgement } from '../../../../external-conversations/connector-acknowledgement'
 import { CONNECTOR_REACT_METHOD } from '../connector-react'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../connector-leave-thread'
@@ -97,6 +98,11 @@ export const CONNECTOR_METHODS = [
           ? { answerDeliveryId: target.answerDeliveryId }
           : {}
       const refused = connectorPostAttempts.attempted(paneKey, replyId, target.key.externalId)
+      const acknowledge =
+        cloud && 'sessionId' in params
+          ? await connectorAcknowledgement(params.sessionId, target)
+          : undefined
+      const recorded = await acknowledge?.(1)
       const sent = await cloud?.reply({
         replyId,
         conversation,
@@ -112,6 +118,9 @@ export const CONNECTOR_METHODS = [
         (!sent.ok && sent.status !== null && sent.status < 500 && sent.error !== 'post_uncertain')
       ) {
         refused()
+        if (recorded) {
+          await acknowledge?.(-1)
+        }
       }
       if (!sent) {
         throw new Error('connector_not_connected')

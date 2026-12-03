@@ -1,5 +1,6 @@
 import type { ConnectorFailure } from '../../../../shared/connectors/connector-cloud-contract'
 import type {
+  JournalConnectorAcknowledgement,
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
   JournalConnectorReplyFill,
@@ -97,6 +98,13 @@ export class JournalSqlConnectorReplies {
     return await this.maintain(
       { kind: 'connector-replies-retry-hold', rows },
       rows.keys.length + rows.claims.length
+    )
+  }
+
+  async acknowledge(acknowledgement: JournalConnectorAcknowledgement): Promise<boolean> {
+    return this.maintain(
+      { kind: 'connector-replies-acknowledge', acknowledgement },
+      acknowledgement.keys.length
     )
   }
 

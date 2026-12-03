@@ -24,6 +24,7 @@ import { botTurnFor } from '../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
 import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'
+import { connectorAcknowledgement } from '../../../external-conversations/connector-acknowledgement'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import {
   hostNotSignedIn,
@@ -123,7 +124,8 @@ export function actFailure(
 export async function actAsBot(
   { sessionId, verb, ref, args }: z.infer<typeof ConnectorAct>,
   context: RpcContext,
-  turn?: BotActingTurn
+  turn?: BotActingTurn,
+  wakingReactionRef?: string
 ) {
   const { runtime } = context
   const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
@@ -269,6 +271,11 @@ export async function actAsBot(
   const refused = intoThread
     ? connectorPostAttempts.attempted(chatPaneKey(sessionId), args.postId, target?.key.externalId)
     : () => {}
+  const acknowledge =
+    (intoThread && !ref) || (verb === 'react' && wakingReactionRef === ref && ref !== undefined)
+      ? await connectorAcknowledgement(sessionId, target, wakingReactionRef)
+      : undefined
+  const recorded = await acknowledge?.(1)
   const answer = await postConnectorAction(
     cloud,
     {
@@ -289,6 +296,9 @@ export async function actAsBot(
     : answer.status !== null && answer.status < 500 && answer.error !== 'post_uncertain'
   if (certain) {
     refused()
+    if (recorded) {
+      await acknowledge?.(-1)
+    }
   }
   if (!answer.ok) {
     throw actFailure(verb, ref, answer, {

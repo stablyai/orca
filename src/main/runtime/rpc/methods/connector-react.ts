@@ -48,7 +48,9 @@ export const CONNECTOR_REACT_METHOD = defineMethod({
     const answer = await actAsBot(
       { sessionId, verb: 'react', ref, args: { emoji } },
       context,
-      turn ?? undefined
+      turn ?? undefined,
+      // A guessed thread root from an older delivery cannot prove which message was acknowledged.
+      turn?.wokenAt?.messageRef
     )
     if (!answer.ok) {
       throw new ConnectorActError('connector_refused', answer.message)
