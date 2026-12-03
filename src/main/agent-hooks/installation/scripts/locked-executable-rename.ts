@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
-import { rm, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { isPermissionError } from '../../../filesystem/permission-errors'
 import {
   removeFileWithWindowsRetry,
+  removeFileWithWindowsRetryAsync,
   renameFileWithWindowsRetry,
   renameFileWithWindowsRetryAsync
 } from '../../../../shared/file-write/windows-retry-file-operations'
@@ -51,7 +52,7 @@ export async function renameOverLockedTargetAsync(
       throw error
     }
     const asidePath = getLockedExecutableAsidePath(targetPath)
-    await rm(asidePath, { force: true })
+    await removeFileWithWindowsRetryAsync(asidePath)
     await renameFileWithWindowsRetryAsync(targetPath, asidePath)
     try {
       await renameFileWithWindowsRetryAsync(tmpPath, targetPath)

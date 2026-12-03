@@ -18,10 +18,10 @@ vi.mock('node:fs', async (original) => {
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof NodeFs>()
-  return { ...fs, rename: vi.fn(fs.rename) }
+  return { ...fs, rename: vi.fn(fs.rename), rm: vi.fn(fs.rm) }
 })
 
-import { rename } from 'node:fs/promises'
+import { rename, rm } from 'node:fs/promises'
 import { renameOverLockedTarget, renameOverLockedTargetAsync } from './locked-executable-rename'
 
 const eperm = (): Error =>
@@ -94,4 +94,28 @@ it('retries the async publish too', async () => {
   await renameOverLockedTargetAsync(tmp, target, false)
 
   expect(readFileSync(target, 'utf8')).toBe('new\n')
+})
+
+it('retries a transient lock on the async aside cleanup', async () => {
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+  writeFileSync(`${target}.old`, 'stale\n')
+  let removeRefused = false
+  vi.mocked(rm).mockImplementation(async (path, options) => {
+    if (path === `${target}.old` && !removeRefused) {
+      removeRefused = true
+      throw eperm()
+    }
+    rmSync(path, options)
+  })
+  vi.mocked(rename).mockImplementation(async (from, to) => {
+    if (to === target && existsSync(target)) {
+      throw eperm()
+    }
+    return realFs.rename!(from, to)
+  })
+
+  await renameOverLockedTargetAsync(tmp, target, true)
+
+  expect(readFileSync(target, 'utf8')).toBe('new\n')
+  expect(readFileSync(`${target}.old`, 'utf8')).toBe('old\n')
 })
