@@ -12,6 +12,13 @@ type GroupStore = {
 }
 
 const offeredToHost = new Set<string>()
+/** Each workspace's move still in flight; edits wait for it so they never race the older set. */
+const movesInFlight = new Map<string, Promise<void>>()
+
+/** The workspace's move to its host while it is in flight; edits start once it settles. */
+export function agentTaskGroupMoveInFlight(workspaceKey: string): Promise<void> | undefined {
+  return movesInFlight.get(workspaceKey)
+}
 
 /**
  * Hands groups this device kept before hosts held them to each workspace's host, once per
@@ -43,8 +50,8 @@ export function moveDeviceAgentTaskGroupsToHosts(store: GroupStore): void {
       })
       continue
     }
-    // Shares the edits' write order, so a later edit is not replaced by this older set.
-    void writeAgentTaskGroupsToHost(store.getState, workspaceKey, groups)
+    // Edits made meanwhile wait for this write, so a later edit is never replaced by this older set.
+    const move = writeAgentTaskGroupsToHost(store.getState, workspaceKey, groups)
       .then((result) => {
         if (!result.ok) {
           // The device copy stays; a later call may offer it again.
@@ -60,6 +67,14 @@ export function moveDeviceAgentTaskGroupsToHosts(store: GroupStore): void {
           return { agentTaskGroupsByWorkspace: map }
         })
       })
-      .catch(() => offeredToHost.delete(workspaceKey))
+      .catch(() => {
+        offeredToHost.delete(workspaceKey)
+      })
+      .finally(() => {
+        if (movesInFlight.get(workspaceKey) === move) {
+          movesInFlight.delete(workspaceKey)
+        }
+      })
+    movesInFlight.set(workspaceKey, move)
   }
 }
