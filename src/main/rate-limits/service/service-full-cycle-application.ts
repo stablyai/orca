@@ -82,7 +82,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       if (!prepared) {
         museCycle.abort()
         commandCodeCycleAbort.abort()
-        await Promise.all([museResultPromise, commandCodeCycle])
+        // The key read is uncancellable and its result is dropped, so a queued refresh must not wait on it.
+        void commandCodeCycle.catch(() => {})
+        await museResultPromise
       }
     }
     if (!prepared) {
