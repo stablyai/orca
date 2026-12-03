@@ -34,6 +34,7 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   zcode: 'ZCode',
   dsh: 'DeepSeek Harness',
   dsb: 'DeepSeek Build',
+  step: 'Step Code',
   jcode: 'Jcode',
   kiro: 'Kiro'
 }
