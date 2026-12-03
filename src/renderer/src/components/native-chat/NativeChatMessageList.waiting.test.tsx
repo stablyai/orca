@@ -22,7 +22,8 @@ function list(
   agent: AgentType,
   messages: NativeChatMessage[],
   isWorking: boolean,
-  deliveryNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>
+  deliveryNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>,
+  activityText?: string
 ): React.JSX.Element {
   const session: NativeChatLiveSession = {
     messages,
@@ -42,6 +43,7 @@ function list(
         isWorking={isWorking}
         expandSignal={false}
         deliveryNotices={deliveryNotices}
+        turnActivity={activityText ? { kind: 'description', text: activityText } : null}
       />
     </TooltipProvider>
   )
@@ -110,4 +112,28 @@ it('waits on the agent for a queued message only once it is dispatched', () => {
     list('claude', [...working, queued], false, new Map([[queued.id, { sending: true }]]))
   )
   expect(activity()).toBe('Waiting for Claude…')
+})
+
+it('keeps waiting through system notes, and yields to live activity', () => {
+  const note = row('note', 'system', 'Retrying after a rate limit.')
+  const view = render(list('claude', [sent, note], true))
+  expect(activity()).toBe('Waiting for Claude…')
+
+  view.rerender(list('claude', [sent], true, undefined, 'Reading parser.ts'))
+  expect(activity()).toBe('Reading parser.ts')
+})
+
+it('keeps a running turn Working when a later message waits or failed behind it', () => {
+  const working = [sent, row('reply', 'assistant', 'Looking.')]
+  const queued: NativeChatMessage = { ...row('held', 'user', 'Then the docs.'), queued: true }
+  const view = render(list('claude', [...working, queued], true))
+  expect(activity()).toBe('Working…')
+
+  const unsent: NativeChatMessage = { ...row('lost', 'user', 'Then the docs.'), unsent: true }
+  view.rerender(list('claude', [...working, unsent], true))
+  expect(activity()).toBe('Working…')
+
+  const echo: NativeChatMessage = { ...row('pending:1', 'user', 'Then.'), pendingSend: 'queued' }
+  view.rerender(list('codex', [...working, echo], true))
+  expect(activity()).toBe('Working…')
 })

@@ -93,7 +93,7 @@ export type NativeChatActiveTurnLabel =
   | { source: 'status'; key: 'thinking' | 'working' | 'stopping' }
   | { source: 'waiting'; agentName: string }
 
-/** Label priority: Stop, live provider activity, reasoning. The turn bar owns the clock; share labels across desktop/mobile. */
+/** Label priority: Stop, live provider activity, reasoning, the agent awaited. The turn bar owns the clock; share labels across desktop/mobile. */
 export function describeNativeChatActiveTurnLabel({
   activityText,
   thinking,
@@ -108,14 +108,16 @@ export function describeNativeChatActiveTurnLabel({
   if (stopping) {
     return { source: 'status', key: 'stopping' }
   }
-  if (waitingFor) {
-    return { source: 'waiting', agentName: waitingFor }
-  }
   const text = activityText?.trim()
   if (text) {
     return { source: 'activity', text }
   }
-  return { source: 'status', key: thinking ? 'thinking' : 'working' }
+  if (thinking) {
+    return { source: 'status', key: 'thinking' }
+  }
+  return waitingFor
+    ? { source: 'waiting', agentName: waitingFor }
+    : { source: 'status', key: 'working' }
 }
 
 /** The live tail line's label in English. For platforms without i18n (mobile). */

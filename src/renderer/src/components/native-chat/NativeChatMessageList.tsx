@@ -198,9 +198,7 @@ export function NativeChatMessageList({
     rows,
     deliveryNotices,
     inSubagent: subagentId !== null,
-    agent: session.agent,
-    thinking: turnStatuses.active?.thinking === true,
-    activityText: turnActivity?.text
+    agent: session.agent
   })
   const lifecycleWorking = subagentId === null && session.transcriptLifecycle?.state === 'working'
   const { measureContent, typography } = useNativeChatRowTypography(contentRef)

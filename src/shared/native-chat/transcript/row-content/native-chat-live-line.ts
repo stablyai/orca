@@ -45,17 +45,16 @@ export function nativeChatLiveLine(input: {
   }
 }
 
-/** From Send until the turn's first text, reasoning or tool: the newest row is still the person's. */
-export function nativeChatLiveLineWaitingFor(
-  agentName: string,
-  input: {
-    shownRows: readonly Pick<NativeChatMessage, 'role'>[]
-    thinking: boolean
-    activityText?: string | null
+/** The person's message the live turn has not answered yet: only system notes follow it, and it is not waiting its own turn. */
+export function nativeChatUnansweredPrompt<
+  T extends Pick<NativeChatMessage, 'role' | 'queued' | 'unsent' | 'pendingSend'>
+>(rows: readonly T[]): T | undefined {
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const row = rows[index]!
+    if (row.role === 'system' || row.queued || row.unsent || row.pendingSend === 'queued') {
+      continue
+    }
+    return row.role === 'user' ? row : undefined
   }
-): string | null {
-  if (input.thinking || input.activityText?.trim()) {
-    return null
-  }
-  return input.shownRows.at(-1)?.role === 'user' ? agentName : null
+  return undefined
 }

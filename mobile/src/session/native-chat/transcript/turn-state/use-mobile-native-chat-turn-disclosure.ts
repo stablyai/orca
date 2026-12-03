@@ -8,6 +8,7 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import {
   nativeChatLiveLine,
+  nativeChatUnansweredPrompt,
   type NativeChatLiveLine
 } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
 import type {
@@ -170,17 +171,21 @@ export function useMobileNativeChatTurnDisclosure({
   )
   const answers = useMobileNativeChatQuietAnswers({ enabled, rows, turnKeys, inLiveWorkingTurn })
   const activeActivityText = enabled && isWorking ? (activityText ?? null) : null
+  // A send not answered yet already works the chat, before the host's turn record (as desktop).
+  const prompt = enabled ? nativeChatUnansweredPrompt(waiting.listMessages) : undefined
+  const busy = isWorking || prompt?.pendingSend === 'active'
+  const ready = !enabled || active !== null || prompt !== undefined
   const line = useMemo(
     () =>
       nativeChatLiveLine({
-        draws: isWorking && !lineYields && (!enabled || active !== null),
+        draws: busy && !lineYields && ready,
         thinking: active?.thinking === true,
         stopping,
         activityText: activeActivityText,
         messages: rows,
         inLiveWorkingTurn
       }),
-    [active, activeActivityText, enabled, inLiveWorkingTurn, isWorking, lineYields, rows, stopping]
+    [active, activeActivityText, busy, inLiveWorkingTurn, lineYields, ready, rows, stopping]
   )
   const liveReasoningId = line?.reasoning?.message.id
   const liveLine = useMemo<MobileNativeChatLiveLine | null>(
