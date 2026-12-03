@@ -2,7 +2,6 @@ import * as z from 'zod'
 import type { ProviderAccountOrder } from '../../../src/shared/agent-accounts/provider-account-order'
 import { ProviderAccountOrderSchema } from '../../../src/shared/settings/provider-account-order-schema'
 import { defineHostQuery } from '../query/host-query'
-import { hostQueryKey } from '../query/host-query-key'
 import { settingsSignal } from '../query/settings-change-signal'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
@@ -16,7 +15,10 @@ const readOrder = bindDeferredRpcOperation(
     read: rpcResultVariant(
       'provider-account-order',
       z.object({
-        settings: z.object({ providerAccountOrder: ProviderAccountOrderSchema.optional() })
+        settings: z.object({
+          experimentalAccountSwitching: z.boolean().optional(),
+          providerAccountOrder: ProviderAccountOrderSchema.optional()
+        })
       })
     )
   })
@@ -29,24 +31,15 @@ export const accountOrderQuery = defineHostQuery({
   family: 'settings.providerAccountOrder',
   staleTime: 0,
   refetchOnWindowFocus: true,
-  signal: settingsSignal(['providerAccountOrder']),
-  persist: { version: 1, dataSchema: ProviderAccountOrderSchema },
+  signal: settingsSignal(['experimentalAccountSwitching', 'providerAccountOrder']),
   fetch: async (
     client,
     _target,
-    _input: typeof NO_ACCOUNT_ORDER_INPUT,
-    previous: ProviderAccountOrder | undefined
-  ) => {
+    _input: typeof NO_ACCOUNT_ORDER_INPUT
+  ): Promise<ProviderAccountOrder> => {
     const reply = readOrder.interpret(await readOrder.request(client))
-    return reply.accepted ? (reply.value.settings.providerAccountOrder ?? {}) : (previous ?? {})
+    return reply.accepted && reply.value.settings.experimentalAccountSwitching === true
+      ? (reply.value.settings.providerAccountOrder ?? {})
+      : {}
   }
 })
-
-export function accountOrderKey(hostId: string) {
-  return hostQueryKey(
-    hostId,
-    accountOrderQuery.family,
-    ACCOUNTS_HOST_TARGET,
-    NO_ACCOUNT_ORDER_INPUT
-  )
-}
