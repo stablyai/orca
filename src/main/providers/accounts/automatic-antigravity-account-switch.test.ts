@@ -32,12 +32,14 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_SESSION
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
 import { readAgyConversationBackend } from '../../antigravity/agy-conversation-backend'
 import type { AgentSessionProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
-const NOW = 1_796_271_200_000
 const RESET = NOW + 60_000
 const MODEL = 'gemini-3.5-flash-high'
 const FENCE = 1
