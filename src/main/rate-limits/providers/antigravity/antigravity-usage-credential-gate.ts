@@ -46,7 +46,10 @@ export function ownsAntigravityQuotaCredential(
 ): boolean {
   if (
     Object.entries(env).some(
-      ([key, value]) => value?.trim() && isAgySignInSelector(key, platform)
+      ([key, value]) =>
+        value?.trim() &&
+        (isAgySignInSelector(key, platform) ||
+          (platform === 'win32' ? key.toUpperCase() : key).startsWith('AGY_ACP_'))
     ) ||
     [
       'AGY_TOKEN',

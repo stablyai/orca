@@ -6,6 +6,7 @@ import { writeCredentialFileAtomic } from '../credentials/integration-credential
 import { readPrivateWindowsCredentialFile } from '../../shared/secure-storage/windows-credential-file-io'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import type { AntigravityCredentialBackend } from './native-account-service'
+import { envValue } from './antigravity-chat-credential'
 
 const CONFLICT =
   'The native Antigravity credential changed during selection; refresh before retrying.'
@@ -50,9 +51,12 @@ export async function antigravityUsesFileStoreAsync(env: NodeJS.ProcessEnv): Pro
 }
 
 /** agy keeps its login in a file, not a keyring, in a remote or WSL session. */
-export function forcesAntigravityFileStore(env: NodeJS.ProcessEnv): boolean {
+export function forcesAntigravityFileStore(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): boolean {
   return ['SSH_TTY', 'SSH_CLIENT', 'SSH_CONNECTION', 'WSL_DISTRO_NAME', 'WSL_INTEROP'].some(
-    (name) => Boolean(env[name])
+    (name) => Boolean(envValue(env, name, platform))
   )
 }
 

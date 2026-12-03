@@ -15,8 +15,8 @@ export type AntigravityQuotaCut = {
   hostId: string
   record: Pick<AgentSessionRecord, 'provider' | 'location' | 'launchedAccount'>
   cut: HostUsageLimitCut
-  /** The concrete model that ran the cut, witnessed by the caller at that turn. */
-  modelId: string
+  /** The concrete model and effective process environment witnessed at the cut's launch fence. */
+  launch: { fence: number; modelId: string; environment: NodeJS.ProcessEnv }
 }
 
 export type AntigravityQuotaEvidence = {
@@ -31,17 +31,17 @@ function fresh(updatedAt: number, now: number): boolean {
 }
 
 export function antigravityQuotaSource(
-  { hostId, record, cut, modelId }: AntigravityQuotaCut,
+  { hostId, record, cut, launch }: AntigravityQuotaCut,
   reading: ProviderRateLimits | null,
   now: number
 ): string | undefined {
   // The Gemini models weekly pool is the only included pool mapped by the verified agy fixtures.
   if (
-    !/^gemini-3\.5-flash(?:-(?:low|medium|high))?$/.test(modelId) ||
+    !/^gemini-3\.5-flash(?:-(?:low|medium|high))?$/.test(launch.modelId) ||
     record.provider !== 'antigravity' ||
     record.location.executionHostId !== hostId ||
     record.location.wslDistro !== null ||
-    cut.fence === undefined ||
+    cut.fence !== launch.fence ||
     cut.turnEndedAt === undefined ||
     !fresh(cut.turnEndedAt, now) ||
     (cut.resetsAt !== undefined && !(cut.resetsAt > now)) ||

@@ -29,9 +29,19 @@ vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
 }))
 vi.mock('../providers/antigravity/antigravity-usage-credential-gate', async (original) => ({
   ...(await original<object>()),
-  ownsAntigravityQuotaCredential: () => true,
   checkHostAntigravityUsageCredentials: vi.fn(async () => null)
 }))
+vi.mock('../../antigravity/agy-launch-credential-authority', async (original) => ({
+  ...(await original<object>()),
+  agySharesHostCredentialInputs: () => true
+}))
+vi.mock(
+  '../../runtime/agent-session/environment/structured-agent-shell-environment',
+  async (original) => ({
+    ...(await original<object>()),
+    hostShellEnvironment: async () => ({ HOME: '/home/qa' })
+  })
+)
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
 }))
@@ -153,7 +163,7 @@ it('offers only fresh included quota bound to the cut, vault, native login and t
     hostId: 'local',
     record: { provider: 'antigravity' as const, location: target, launchedAccount },
     cut,
-    modelId: 'gemini-3.5-flash'
+    launch: { fence: 4, modelId: 'gemini-3.5-flash', environment: { HOME: '/home/qa' } }
   }
   try {
     await observe(0.4)
@@ -167,6 +177,12 @@ it('offers only fresh included quota bound to the cut, vault, native login and t
       spentUntil: resetsAt,
       candidates: [{ accountId: bravo }]
     })
+    expect(
+      await rateLimits.readAntigravityQuotaEvidence({
+        ...input,
+        launch: { ...input.launch, environment: { HOME: '/home/qa', AGY_ADC_AUTH: '1' } }
+      })
+    ).toBeNull()
     expect(
       await rateLimits.readAntigravityQuotaEvidence({ ...input, cut: { ...cut, fence: 3 } })
     ).toBeNull()

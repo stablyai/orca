@@ -30,7 +30,16 @@ export abstract class RateLimitServiceAntigravityQuotaEvidence extends RateLimit
       return null
     }
     const accountId = antigravityQuotaSource(input, reading, Date.now())
-    if (!accountId) {
+    const platform = process.platform
+    const launchEnv = input.launch.environment
+    if (
+      !accountId ||
+      !ownsAntigravityQuotaCredential(
+        launchEnv,
+        resolveAntigravityHostHome(launchEnv, platform),
+        platform
+      )
+    ) {
       return null
     }
     const generation = this.antigravityFetchGeneration
@@ -42,7 +51,6 @@ export abstract class RateLimitServiceAntigravityQuotaEvidence extends RateLimit
       this.canReadAntigravityQuotaEvidence()
     try {
       const env = await hostShellEnvironment(true)
-      const platform = process.platform
       const homePath = resolveAntigravityHostHome(env, platform)
       if (
         !stillCurrent() ||

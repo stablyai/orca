@@ -153,7 +153,8 @@ export function agySharesHostCredentialInputs(
       : getAppEnvironment().getPath('home')
   return (
     homePath === vaultHome &&
-    forcesAntigravityFileStore(env) === forcesAntigravityFileStore(process.env) &&
+    forcesAntigravityFileStore(env, platform) ===
+      forcesAntigravityFileStore(process.env, platform) &&
     (platform !== 'linux' ||
       (env.DBUS_SESSION_BUS_ADDRESS === process.env.DBUS_SESSION_BUS_ADDRESS &&
         env.XDG_RUNTIME_DIR === process.env.XDG_RUNTIME_DIR))
