@@ -44,6 +44,7 @@ import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
 import { hostBotTreeKey, type HostBotChatTrees } from './bot-chat-tree-reads'
 import { hostBotListingAsleep, mobileBotRowNeedsYou } from './mobile-bot-row-line'
+import { hostBotListingActivityAt } from './host-bot-listing-activity'
 
 export type HostBotSectionInputs = {
   sortBy?: WorkspaceSortBy
@@ -170,8 +171,6 @@ export function drawHostBotEntries(
     hostId === LOCAL_EXECUTION_HOST_ID
       ? undefined
       : { id: hostId, label: listing.hostLabel, ...(offline ? { word: offline } : {}) }
-  const activityAt = (rows: readonly Worktree[]): number =>
-    Math.max(0, ...rows.map((row) => row.lastActivityAt ?? 0).filter(Number.isFinite))
   for (const entry of entries) {
     const { home } = entry
     listed.add(identity(home.row))
@@ -193,7 +192,7 @@ export function drawHostBotEntries(
           activity: {
             asleep: false,
             needsYou: botStatusNeedsAttention(getWorktreeDotStatus(home.row)),
-            activityAt: Math.max(activityAt([home.row]), entry.group.latest?.at ?? 0)
+            activityAt: Math.max(hostBotListingActivityAt([home.row]), entry.group.latest?.at ?? 0)
           }
         })
       }
@@ -340,7 +339,7 @@ export function drawHostBotEntries(
         asleep: hostBotListingAsleep(offline, preview, botFacts.line, [drawnHome, ...lines]),
         needsYou: !offline && (preview.attention || asking),
         working: !offline && status === 'working',
-        activityAt: Math.max(latestChat, activityAt([home.row, ...workers]))
+        activityAt: Math.max(latestChat, hostBotListingActivityAt([home.row, ...workers]))
       }
     })
   }
