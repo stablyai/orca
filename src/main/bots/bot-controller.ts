@@ -159,14 +159,11 @@ export class BotController {
     })
   }
 
-  /** One bot per offer card, with any `install` (a template's package) in the same step; see bot-offer-creation. */
-  readonly createFromOffer = botOfferCreation<BotStore, BotOrigin>({
+  readonly offers = botOfferCreation({
     queue: (work) => this.serialize(() => work(requireBotStore(this.deps.getStore()))),
     makeBot: (store, input, origin) => this.makeBot(store, input, origin),
-    saved: async (store) => {
-      await persistBotStore(store)
-      this.deps.notifyBotsWritten(true)
-    }
+    deleteBot: (botId) => this.delete({ botId, deleteFolder: true }),
+    notify: () => this.deps.notifyBotsWritten(true)
   })
 
   /** The new bot with its home written, not yet saved; run inside the queue. */
@@ -175,7 +172,7 @@ export class BotController {
     input: BotCreateParams,
     origin: BotOrigin = {}
   ): Promise<Bot> {
-    const name = freeBotName(store.getBots(), input.name)
+    const name = freeBotName(store.getBotsIncludingPending?.() ?? store.getBots(), input.name)
     const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
     const bot: Bot = {
       ...draft,
@@ -236,7 +233,7 @@ export class BotController {
             ? knownBotPicture(home)
             : home.bot
       if (updates.name !== undefined) {
-        assertBotNameFree(store.getBots(), updates.name, botId)
+        assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
       }
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
@@ -327,7 +324,7 @@ export class BotController {
   delete({ botId, deleteFolder }: BotDeleteParams): Promise<{ deleted: boolean }> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const bot = requireStoredBot(store, botId)
+      const bot = requireStoredBot(store, botId, true)
       const folderPath = botHomeFolder(bot, this.deps.botsRoot())
       if (deleteFolder) {
         await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)

@@ -1,0 +1,249 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { BotRemoteOfferReservation } from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import { BotController } from '../../../bots/bot-controller'
+import { deleteAutomationsOfBot } from '../../../bots/bot-automations-removal'
+import { localBotHomeFilesystem } from '../../../bots/bot-home'
+import { Store } from '../../../persistence/loading-store/store'
+import {
+  closeTestStores,
+  createSqliteTestStore
+} from '../../../persistence/persistence-test-harness'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { RpcDispatcher } from '../dispatcher'
+import { DESKTOP_RPC_CALLER, LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
+import type { RpcDispatchStreamingOptions } from '../dispatch/dispatcher-stream-options'
+import { BOT_CREATE_METHOD } from './bots-create'
+import { BOT_REMOTE_OFFER_METHODS } from './bots-remote-offers'
+
+const { sendOfferKickoff, sendToChat } = vi.hoisted(() => ({
+  sendOfferKickoff: vi.fn(async () => {}),
+  sendToChat: vi.fn(async () => {})
+}))
+const homes = new AsyncLocalStorage<string>()
+vi.mock('../../../bots/bot-home', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  botsRootFolder: () => homes.getStore()
+}))
+vi.mock('./bots-kickoff', () => ({ sendOfferKickoff }))
+vi.mock('../../../bots/bot-chat-session', () => ({ runtimeBotChats: () => ({ sendToChat }) }))
+
+const SOURCE_ID = 'a3726ef1-0613-47a4-831c-ce0764261a9e'
+const DESTINATION_ID = 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
+const sourceBot = makeTestBot()
+const offer = { botId: sourceBot.id, offerId: 'offer-1' }
+const create = { name: 'Release reader', agent: 'codex' } as const
+const template = { ...create, fromTemplate: { id: 'ci-failures', skills: ['ci-failure-triage'] } }
+
+let root: string
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'orca-paired-offer-'))
+  installFakeAppEnvironment({ getPath: () => root })
+  sendOfferKickoff.mockClear()
+  sendToChat.mockClear()
+})
+afterEach(async () => {
+  await closeTestStores()
+  rmSync(root, { recursive: true, force: true })
+})
+
+function host(role: 'source' | 'destination') {
+  const dir = join(root, role)
+  const home = join(dir, 'Bots')
+  const store = createSqliteTestStore(Store, { dataFile: join(dir, 'orca-data.json') })
+  const runtime = new OrcaRuntimeService(store)
+  const id = role === 'source' ? SOURCE_ID : DESTINATION_ID
+  vi.spyOn(runtime, 'readStoreInstallationId').mockResolvedValue(id)
+  const bots = new BotController({
+    getStore: () => store,
+    notifyBotsWritten: () => {},
+    createFolderWorkspace: async (input) => store.createFolderWorkspace(input),
+    deleteFolderWorkspace: async (id) => store.removeFolderWorkspace(id),
+    deleteBotAutomations: (botId) =>
+      deleteAutomationsOfBot(store.listAutomations(), botId, (id) => runtime.deleteAutomation(id)),
+    botsRoot: () => home,
+    slackIconsRoot: () => join(dir, 'bot-slack-icons'),
+    filesystem: localBotHomeFilesystem
+  })
+  Object.assign(runtime, { bots })
+  const dispatcher = new RpcDispatcher({
+    runtime,
+    methods: [...BOT_REMOTE_OFFER_METHODS, BOT_CREATE_METHOD]
+  })
+  const owner =
+    role === 'source'
+      ? { caller: DESKTOP_RPC_CALLER }
+      : ({
+          callerScope: { kind: 'runtime-paired', grants: [] },
+          pairedDeviceId: 'owner-pairing'
+        } as const)
+  const rpc = (method: string, params: unknown, caller: RpcDispatchStreamingOptions = owner) =>
+    homes.run(home, () =>
+      dispatcher.dispatch({ id: method, authToken: 'fixture', method, params }, caller)
+    )
+  const call = async (method: string, params: unknown) => {
+    const response = await rpc(method, params)
+    if (!response.ok) {
+      throw new Error(response.error.message)
+    }
+    return response.result
+  }
+  return { bots, store, runtime, rpc, call, home }
+}
+
+async function pairedHosts() {
+  const source = host('source')
+  const destination = host('destination')
+  source.store.saveBot(sourceBot)
+  await source.store.flushPendingOrThrowAsync()
+  const reserve = async (approved: unknown = create) =>
+    BotRemoteOfferReservation.parse(
+      (
+        (await source.call('bots.offer.reserve', {
+          offer,
+          destinationInstallationId: DESTINATION_ID,
+          create: approved
+        })) as { reservation: unknown }
+      ).reservation
+    )
+  return { source, destination, reserve }
+}
+
+describe('paired bot offer acceptance', () => {
+  it('survives either host restarting and a lost create reply, and settles deletion without reopening', async () => {
+    const { source, destination, reserve } = await pairedHosts()
+    const [reservation, duplicate] = await Promise.all([reserve(template), reserve(template)])
+    expect(duplicate).toEqual(reservation)
+    await source.store.freezeWritesAsync()
+    const restartedSource = host('source')
+    expect(await restartedSource.call('bots.offer.reservation', offer)).toEqual({ reservation })
+    await expect(
+      restartedSource.call('bots.create', { ...create, fromOffer: offer })
+    ).rejects.toThrow()
+
+    const submit = { reservation, create: template }
+    const [, duplicateClick] = await Promise.all([
+      destination.call('bots.offer.create', submit),
+      destination.call('bots.offer.create', submit)
+    ])
+    const [created] = destination.bots.list()
+    const receipt = { reservation, result: { state: 'created', botId: created.id } }
+    expect(duplicateClick).toEqual(receipt)
+    expect(destination.bots.list().map(({ id }) => id)).toEqual([created.id])
+    expect(destination.store.listAutomations().map(({ enabled }) => enabled)).toEqual([false])
+    expect(sendOfferKickoff).toHaveBeenCalledTimes(1)
+    await destination.store.freezeWritesAsync()
+
+    const restartedDestination = host('destination')
+    expect(await restartedDestination.call('bots.offer.lookup', reservation)).toEqual(receipt)
+    expect(await restartedSource.call('bots.offer.settle', receipt)).toEqual(receipt)
+    expect(restartedSource.bots.list().map(({ id }) => id)).toEqual([sourceBot.id])
+    await restartedDestination.bots.delete({ botId: created.id, deleteFolder: true })
+    const deleted = { reservation, result: { state: 'deleted', botId: created.id } }
+    expect(await restartedDestination.call('bots.offer.create', submit)).toEqual(deleted)
+    expect(await restartedSource.call('bots.offer.settle', deleted)).toEqual(deleted)
+    expect(await restartedSource.call('bots.offer.settle', receipt)).toEqual(deleted)
+    expect(sendOfferKickoff).toHaveBeenCalledTimes(1)
+  })
+
+  it('rolls back an incomplete template and fences delayed submits before permitting a local retry', async () => {
+    const { source, destination, reserve } = await pairedHosts()
+    const reservation = await reserve(template)
+    const createSchedule = destination.runtime.createAutomation.bind(destination.runtime)
+    vi.spyOn(destination.runtime, 'createAutomation').mockImplementationOnce(async (...args) => {
+      expect(destination.store.getBots()).toEqual([])
+      expect(destination.store.getBotsIncludingPending()).toHaveLength(1)
+      await createSchedule(...args)
+      throw new Error('schedule failed')
+    })
+    await expect(
+      destination.call('bots.offer.create', { reservation, create: template })
+    ).rejects.toThrow('schedule failed')
+    expect(destination.store.getBotsIncludingPending()).toEqual([])
+    expect(destination.store.listAutomations()).toEqual([])
+    expect(destination.store.getFolderWorkspaces()).toEqual([])
+    expect(existsSync(join(destination.home, 'release-reader'))).toBe(false)
+    expect(sendOfferKickoff).not.toHaveBeenCalled()
+    await expect(source.call('bots.create', { ...create, fromOffer: offer })).rejects.toThrow()
+    const abandoned = { reservation, result: { state: 'abandoned' } }
+    expect(await destination.call('bots.offer.lookup', reservation)).toEqual(abandoned)
+    await destination.store.freezeWritesAsync()
+    const restarted = host('destination')
+    expect(await restarted.call('bots.offer.abandon', reservation)).toEqual(abandoned)
+    expect(await source.call('bots.offer.settle', abandoned)).toBeNull()
+    const local = await source.call('bots.create', { ...create, fromOffer: offer })
+    expect(await source.call('bots.create', { ...create, fromOffer: offer })).toEqual(local)
+    expect(await restarted.call('bots.offer.create', { reservation, create: template })).toEqual(
+      abandoned
+    )
+    expect(source.bots.list().map(({ name }) => name)).toEqual([sourceBot.name, create.name])
+  })
+
+  it('durably abandons before any submit and issues a fresh reservation for a later try', async () => {
+    const { source, destination, reserve } = await pairedHosts()
+    const reservation = await reserve()
+    const abandoned = await destination.call('bots.offer.abandon', reservation)
+    expect(await source.call('bots.offer.settle', abandoned)).toBeNull()
+    const next = await reserve()
+    expect(next.attemptId).not.toBe(reservation.attemptId)
+    await expect(source.call('bots.offer.settle', abandoned)).rejects.toThrow('current reservation')
+    expect(await destination.call('bots.offer.create', { reservation, create })).toEqual(abandoned)
+    expect(
+      await destination.call('bots.offer.create', { reservation: next, create })
+    ).toMatchObject({
+      result: { state: 'created' }
+    })
+    expect(destination.bots.list()).toHaveLength(1)
+  })
+
+  it('refuses a wrong installation, changed parameters, and callers without owner authority', async () => {
+    const { source, destination, reserve } = await pairedHosts()
+    const reservation = await reserve()
+    const submit = { reservation, create }
+    await expect(source.call('bots.offer.create', submit)).rejects.toThrow(
+      'different Orca installation'
+    )
+    await expect(
+      destination.call('bots.offer.create', { reservation, create: { ...create, name: 'Edited' } })
+    ).rejects.toThrow('do not match')
+    for (const caller of [
+      { caller: LOCAL_CLI_RPC_CALLER },
+      { caller: { kind: 'paired-device', deviceId: 'agent', agent: true } } as const,
+      { clientKind: 'runtime' } as const
+    ]) {
+      const denied = {
+        ok: false,
+        error: { code: 'invalid_argument', message: expect.stringContaining('Only your owner') }
+      }
+      expect(await destination.rpc('bots.offer.create', submit, caller)).toMatchObject(denied)
+      expect(await destination.rpc('bots.offer.lookup', reservation, caller)).toMatchObject(denied)
+      expect(await destination.rpc('bots.offer.abandon', reservation, caller)).toMatchObject(denied)
+      expect(await source.rpc('bots.offer.reservation', offer, caller)).toMatchObject(denied)
+      expect(
+        await source.rpc(
+          'bots.offer.reserve',
+          { offer, destinationInstallationId: DESTINATION_ID, create },
+          caller
+        )
+      ).toMatchObject(denied)
+      expect(
+        await source.rpc(
+          'bots.offer.settle',
+          {
+            reservation,
+            result: { state: 'abandoned' }
+          },
+          caller
+        )
+      ).toMatchObject(denied)
+    }
+    expect(await destination.call('bots.offer.lookup', reservation)).toBeNull()
+    expect(destination.bots.list()).toEqual([])
+    expect(await source.call('bots.offer.reservation', offer)).toEqual({ reservation })
+  })
+})

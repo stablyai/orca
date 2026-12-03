@@ -8,6 +8,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
+import type { BotOfferJournal } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
 
@@ -30,6 +31,7 @@ type CachedBots = {
   newerSnapshot: readonly Bot[]
   orderSnapshot: readonly string[]
   ordered: Bot[]
+  published?: Bot[]
 }
 
 function snapshotOf<T>(items: readonly T[] | undefined): readonly T[] {
@@ -70,7 +72,25 @@ export class BotPersistence {
     this[botPersistenceContext] = { runtime, scheduling, cached: null }
   }
 
+  getBotOfferJournal(): BotOfferJournal {
+    return this[botPersistenceContext].runtime.state.botOfferJournal ?? {}
+  }
+
+  saveBotOfferJournal(journal: BotOfferJournal): void {
+    const { runtime, scheduling } = this[botPersistenceContext]
+    runtime.state.botOfferJournal = journal
+    scheduleSave(scheduling, ['botOfferJournal'])
+  }
+
   getBots(): Bot[] {
+    const all = this.getBotsIncludingPending()
+    const cached = this[botPersistenceContext].cached!
+    return (cached.published ??= all.some((bot) => bot.offerInstallPending)
+      ? markImmutableBotSnapshot(all.filter((bot) => !bot.offerInstallPending))
+      : all)
+  }
+
+  getBotsIncludingPending(): Bot[] {
     const context = this[botPersistenceContext]
     const { state } = context.runtime
     const { bots, botsNewerAgents, botOrder } = state
@@ -158,7 +178,7 @@ export class BotPersistence {
   saveBot(bot: Bot): void {
     revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
     const { runtime, scheduling } = this[botPersistenceContext]
-    const bots = this.getBots()
+    const bots = this.getBotsIncludingPending()
     this.setBots(
       bots.some((entry) => entry.id === bot.id)
         ? bots.map((entry) => (entry.id === bot.id ? bot : entry))
@@ -170,7 +190,7 @@ export class BotPersistence {
 
   removeBot(bot: Pick<Bot, 'id' | 'hostId'>): boolean {
     const { scheduling } = this[botPersistenceContext]
-    const bots = this.getBots()
+    const bots = this.getBotsIncludingPending()
     const remaining = bots.filter((entry) => entry.id !== bot.id || entry.hostId !== bot.hostId)
     if (remaining.length === bots.length) {
       return false

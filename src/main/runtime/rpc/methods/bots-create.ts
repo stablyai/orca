@@ -36,7 +36,7 @@ export const BOT_CREATE_METHOD = defineMethod({
       const template = fromTemplate
         ? botTemplateCreation(botShareCreateDeps(runtime), { ...params, fromTemplate })
         : null
-      const made = await runtime.bots.createFromOffer(
+      const made = await runtime.bots.offers.local(
         { ...(template?.params ?? params), fromOffer },
         template?.origin,
         template?.finish

@@ -16,7 +16,36 @@ export type BotStore = Required<
     | 'updateFolderWorkspace'
   >
 > &
-  Pick<RuntimeStore, 'flushPendingOrThrowAsync'>
+  Pick<
+    RuntimeStore,
+    | 'flushPendingOrThrowAsync'
+    | 'getBotOfferJournal'
+    | 'saveBotOfferJournal'
+    | 'getBotsIncludingPending'
+  >
+
+export type BotOfferStore = BotStore &
+  Required<
+    Pick<
+      RuntimeStore,
+      | 'getBotOfferJournal'
+      | 'saveBotOfferJournal'
+      | 'flushPendingOrThrowAsync'
+      | 'getBotsIncludingPending'
+    >
+  >
+
+export function requireBotOfferStore(store: BotStore): BotOfferStore {
+  if (
+    !store.getBotOfferJournal ||
+    !store.saveBotOfferJournal ||
+    !store.flushPendingOrThrowAsync ||
+    !store.getBotsIncludingPending
+  ) {
+    throw new Error('runtime_unavailable')
+  }
+  return store as BotOfferStore
+}
 
 // Its home folder is already made or gone on disk, so the record must not wait out the save debounce: a
 // quit or crash inside it would bring back a deleted bot, or lose a new one's record beside its folder.
@@ -43,8 +72,9 @@ export function requireBotStore(store: RuntimeStore | null): BotStore {
   return store
 }
 
-export function requireStoredBot(store: BotStore, botId: string): Bot {
-  const bot = store.getBots().find((entry) => entry.id === botId)
+export function requireStoredBot(store: BotStore, botId: string, includePending = false): Bot {
+  const bots = (includePending && store.getBotsIncludingPending?.()) || store.getBots()
+  const bot = bots.find((entry) => entry.id === botId)
   if (!bot) {
     throw new Error('bot_not_found')
   }

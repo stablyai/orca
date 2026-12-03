@@ -1,4 +1,5 @@
 import { BotChat } from '../../../../shared/rpc-contract/bots-params'
+import type { Bot } from '../../../../shared/bot-types'
 import { botFirstKickoff } from '../../../../shared/bots/bot-import'
 import { releaseReplacedHomes } from '../../../bots/bot-home-chat-name'
 import { retryBotKickoff } from '../../../bots/bot-kickoff-retry'
@@ -23,6 +24,16 @@ function kickoffReads(runtime: RpcContext['runtime']) {
         })
       ).snapshot
   }
+}
+
+export async function sendOfferKickoff(runtime: RpcContext['runtime'], bot: Bot) {
+  if (!bot.firstRun) {
+    return
+  }
+  if (bot.chatSessionId && (await kickoffReads(runtime).fingerprints(bot.chatSessionId)).length) {
+    return
+  }
+  await runtimeBotChats(runtime).sendToChat(bot.id, botFirstKickoff(bot), 'bot-created')
 }
 
 export const BOT_KICKOFF_METHODS = [
