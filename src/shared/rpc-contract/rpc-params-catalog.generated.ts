@@ -996,6 +996,7 @@ import {
   OptionsParams,
   QueuedMessageActionParams,
   QueuedMessagesResumeParams,
+  QueuedMessagesSendAllParams,
   RespondParams,
   SendParams,
   SetOptionParams
@@ -1286,6 +1287,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.queuedMessageSend': QueuedMessageActionParams,
   'agentSession.queuedMessageUpdate': QueuedMessageUpdateParams,
   'agentSession.queuedMessagesResume': QueuedMessagesResumeParams,
+  'agentSession.queuedMessagesSendAll': QueuedMessagesSendAllParams,
   'agentSession.readVisual': ReadVisualParams,
   'agentSession.regenerateName': OptionsParams,
   'agentSession.release': HoldParams,

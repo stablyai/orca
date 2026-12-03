@@ -62,6 +62,7 @@ export const AGENT_SESSION_SEND_ANSWERS_PROOF_RUNTIME_CAPABILITY =
 // the next eligible card; null/missing means none. Per-card holds: send_failed conversion or kept.
 export const AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY =
   'agent-session.queued-messages.v2' as const
+export const AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY = 'agent-session.queue-batch.v1' as const
 // Advertise in-place update/edit holds separately from mid-turn queueing: kept/mail cards remain editable while queueing is off. Never fall back to copy/delete.
 export const AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY =
   'agent-session.queued-message-edit.v1' as const
@@ -185,6 +186,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_SEND_ANSWERS_PROOF_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
+    AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY,

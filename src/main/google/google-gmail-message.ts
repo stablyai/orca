@@ -60,6 +60,47 @@ export const header = (message: Message, name: string): string | undefined =>
 
 export const sentAt = (message: Message): number => Number(message.internalDate ?? 0)
 
+function withoutMimeComments(value: string): string {
+  let result = ''
+  let depth = 0
+  let quoted = false
+  let escaped = false
+  for (const char of value) {
+    if (escaped) {
+      if (depth === 0) {
+        result += char
+      }
+      escaped = false
+      continue
+    }
+    if (char === '\\' && (quoted || depth > 0)) {
+      if (depth === 0) {
+        result += char
+      }
+      escaped = true
+      continue
+    }
+    if (depth > 0) {
+      if (char === '(') {
+        depth++
+      } else if (char === ')') {
+        depth--
+      }
+      continue
+    }
+    if (char === '"') {
+      quoted = !quoted
+    }
+    if (char === '(' && !quoted) {
+      depth = 1
+      result += ' '
+    } else {
+      result += char
+    }
+  }
+  return result
+}
+
 function decode(part: Part, data: string | undefined): string {
   if (!data) {
     return ''
@@ -68,7 +109,9 @@ function decode(part: Part, data: string | undefined): string {
   const contentType = part.headers?.find((entry) => entry.name.toLowerCase() === 'content-type')
   // Consume complete parameters so semicolons in another quoted value cannot declare a charset.
   const parameters = /(?:^|;)\s*([^=;\s]+)\s*=\s*(?:"((?:\\[\s\S]|[^"\\])*)"|([^;\s]+))/g
-  for (const [, name, quoted, token] of (contentType?.value ?? '').matchAll(parameters)) {
+  for (const [, name, quoted, token] of withoutMimeComments(contentType?.value ?? '').matchAll(
+    parameters
+  )) {
     if (name?.toLowerCase() !== 'charset') {
       continue
     }

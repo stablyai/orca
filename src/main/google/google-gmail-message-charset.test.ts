@@ -8,6 +8,96 @@ it('decodes the declared charset for inline and separately stored MIME text befo
   const examples: { payload: Part; expected: string }[] = [
     {
       payload: {
+        mimeType: 'text/plain',
+        headers: [
+          {
+            name: 'Content-Type',
+            value: 'text/plain (note; charset=windows-1252 ); charset=utf-8'
+          }
+        ],
+        body: {
+          data: 'Y2Fmw6k'
+        }
+      },
+      expected: 'café'
+    },
+    {
+      payload: {
+        mimeType: 'text/plain',
+        headers: [
+          {
+            name: 'Content-Type',
+            value: 'text/plain (outer (inner; charset=windows-1252) tail); charset=utf-8'
+          }
+        ],
+        body: {
+          data: 'Y2Fmw6k'
+        }
+      },
+      expected: 'café'
+    },
+    {
+      payload: {
+        mimeType: 'text/plain',
+        headers: [
+          {
+            name: 'Content-Type',
+            value: 'text/plain (escaped \\) ; charset=windows-1252 ); charset=utf-8'
+          }
+        ],
+        body: {
+          data: 'Y2Fmw6k'
+        }
+      },
+      expected: 'café'
+    },
+    {
+      payload: {
+        mimeType: 'text/plain',
+        headers: [
+          {
+            name: 'Content-Type',
+            value: 'text/plain; x-note="(literal; charset=windows-1252 )"; charset=utf-8'
+          }
+        ],
+        body: {
+          data: 'Y2Fmw6k'
+        }
+      },
+      expected: 'café'
+    },
+    {
+      payload: {
+        mimeType: 'text/plain',
+        headers: [
+          {
+            name: 'Content-Type',
+            value: 'text/plain; charset(note) = iso-8859-1'
+          }
+        ],
+        body: {
+          data: 'Y2Fm6Q'
+        }
+      },
+      expected: 'café'
+    },
+    {
+      payload: {
+        mimeType: 'text/plain',
+        headers: [
+          {
+            name: 'Content-Type',
+            value: 'text/plain; charset=iso-8859-1(note; charset=utf-8)'
+          }
+        ],
+        body: {
+          data: 'Y2Fm6Q'
+        }
+      },
+      expected: 'café'
+    },
+    {
+      payload: {
         mimeType: 'multipart/mixed',
         parts: [
           {
