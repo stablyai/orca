@@ -79,6 +79,8 @@ export type CowTemplateEntry = {
   ready: Promise<boolean>
 }
 
+const FILTER_DRIVER_CONFIG_KEYS = new Set(['smudge', 'clean', 'process', 'required'])
+
 /** Fingerprint only checkout-affecting config so per-branch lineage writes never churn templates. */
 export async function readRepoConfigFingerprint(configPath: string): Promise<string | null> {
   try {
@@ -100,7 +102,9 @@ export async function readRepoConfigFingerprint(configPath: string): Promise<str
         }
         continue
       }
-      if (section !== 'core') {
+      const isCore = section === 'core'
+      const isFilter = section.startsWith('filter ')
+      if (!isCore && !isFilter) {
         continue
       }
       const eq = line.indexOf('=')
@@ -108,14 +112,11 @@ export async function readRepoConfigFingerprint(configPath: string): Promise<str
         continue
       }
       const key = line.slice(0, eq).trim().toLowerCase()
-      if (!CHECKOUT_CORE_CONFIG_KEYS.has(key)) {
+      if (isCore ? !CHECKOUT_CORE_CONFIG_KEYS.has(key) : !FILTER_DRIVER_CONFIG_KEYS.has(key)) {
         continue
       }
-      const value = line
-        .slice(eq + 1)
-        .trim()
-        .toLowerCase()
-      entries.push(`${key}=${value}`)
+      const value = line.slice(eq + 1).trim()
+      entries.push(`${section}.${key}=${isCore ? value.toLowerCase() : value}`)
     }
     return entries.join('\n')
   } catch {

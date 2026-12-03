@@ -238,7 +238,8 @@ export async function describeCreatedWorktree(
       worktreePath,
       expectedRef,
       timeoutMs,
-      readRepoCommonDirFromDisk
+      readRepoCommonDirFromDisk,
+      options.signal
     )
     if (direct) {
       const [described] = await annotateSparseCheckoutStatus(repoPath, [direct], options)
@@ -255,10 +256,19 @@ export async function describeCreatedWorktree(
   if (!created || checkedOutRef !== expectedRef || !head) {
     return undefined
   }
-  if (!(await isSameRepoCommonDir(created.commonDir, [repoGitCommonDir]))) {
+  if (
+    !(await isSameRepoCommonDir(created.commonDir, [repoGitCommonDir], timeoutMs, options.signal))
+  ) {
     // Defer disk witnesses: a hung mount can pin a threadpool thread even after the deadline.
     const repoDiskCommonDir = await readRepoCommonDirFromDisk(repoPath, timeoutMs)
-    if (!(await isSameRepoCommonDir(created.commonDir, [repoDiskCommonDir]))) {
+    if (
+      !(await isSameRepoCommonDir(
+        created.commonDir,
+        [repoDiskCommonDir],
+        timeoutMs,
+        options.signal
+      ))
+    ) {
       return undefined
     }
   }

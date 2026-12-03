@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { supportsGitHookRun } from './git-hook-run-support'
 import { addWorktree } from './worktree-add'
 import {
   _setWorktreeCowHelperPathForTests,
@@ -40,7 +41,9 @@ async function initRepo(
   extraInitArgs: string[] = []
 ): Promise<{ firstOid: string; headOid: string }> {
   await mkdir(dir, { recursive: true })
-  await git(dir, 'init', '-b', 'main', ...extraInitArgs)
+  // Avoid `git init -b` (Git 2.28+) so fixtures work on the Git 2.25 baseline.
+  await git(dir, 'init', ...extraInitArgs)
+  await git(dir, 'symbolic-ref', 'HEAD', 'refs/heads/main')
   await git(dir, 'config', 'user.email', 'cow-test@orca.test')
   await git(dir, 'config', 'user.name', 'Orca CoW Test')
   await mkdir(join(dir, 'src'), { recursive: true })
@@ -179,9 +182,10 @@ describeCow('worktree CoW clone helper and template engine', () => {
     const tmplWithSub = join(root, 'tmpl-sub')
     await git(parentRepo, 'worktree', 'add', '--detach', tmplWithSub, 'HEAD')
     await git(tmplWithSub, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init')
-    const tmplSubGitDir = (await readFile(join(tmplWithSub, '.git'), 'utf8'))
-      .replace(/^gitdir:\s*/, '')
-      .trim()
+    const tmplSubGitDir = resolve(
+      tmplWithSub,
+      (await readFile(join(tmplWithSub, '.git'), 'utf8')).replace(/^gitdir:\s*/, '').trim()
+    )
 
     // Initialized submodule must be rejected BEFORE cloning (leaving dstDir absent).
     const dstSub = join(root, 'dst-sub')
@@ -200,9 +204,10 @@ describeCow('worktree CoW clone helper and template engine', () => {
     await initRepo(cleanRepo)
     const cleanTmpl = join(root, 'clean-tmpl')
     await git(cleanRepo, 'worktree', 'add', '--detach', cleanTmpl, 'HEAD')
-    const cleanTmplGitDir = (await readFile(join(cleanTmpl, '.git'), 'utf8'))
-      .replace(/^gitdir:\s*/, '')
-      .trim()
+    const cleanTmplGitDir = resolve(
+      cleanTmpl,
+      (await readFile(join(cleanTmpl, '.git'), 'utf8')).replace(/^gitdir:\s*/, '').trim()
+    )
     await writeFile(join(cleanTmpl, 'README.md'), 'tampered-different-length!\n')
     const dstTampered = join(root, 'dst-tampered')
     const tamperedOutcome = await cloneWorktreeWithCowHelper({
@@ -307,6 +312,8 @@ describeCow('worktree CoW clone helper and template engine', () => {
     const cfgWt = join(cfgWts, 'wt-crlf')
     await addWorktree(cfgRepo, cfgWt, 'feat/crlf', 'main')
     expect(await readFile(join(cfgWt, 'README.md'), 'utf8')).toBe('v2\r\n')
-    expect(getReadyCowTemplate(cfgRepo, cfgWts)).toBeNull()
+    if (await supportsGitHookRun(cfgRepo)) {
+      expect(getReadyCowTemplate(cfgRepo, cfgWts)).toBeNull()
+    }
   })
 })

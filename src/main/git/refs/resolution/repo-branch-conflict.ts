@@ -77,7 +77,7 @@ export async function getBranchConflictKindViaExec(
       }
       // Adoption can span ref changes; re-probe before declaring a local conflict.
       const presence = await probeLocalBranchRef(exec, localRef, probeOptions)
-      if (presence === 'present') {
+      if (presence !== 'absent') {
         return 'local'
       }
       if (local.ancestorBlocker) {
