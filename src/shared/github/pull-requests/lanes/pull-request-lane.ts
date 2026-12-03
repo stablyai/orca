@@ -23,6 +23,7 @@ export type GitHubPRLaneInput = Pick<
   | 'author'
   | 'reviewRequests'
   | 'viewerTeamReviewRequested'
+  | 'changesRequestedBy'
   | 'reviewDecision'
   | 'mergeable'
   | 'mergeStateStatus'
@@ -67,12 +68,24 @@ export function requestsViewerTeam(
   return (requestedTeams ?? []).some((team) => teams.has(team.trim().toLowerCase()))
 }
 
+/** The author has asked every reviewer who requested changes to review again, so the next move is theirs. */
+function changeRequestsReRequested(pr: GitHubPRLaneInput): boolean {
+  if (!pr.changesRequestedBy?.length) {
+    return false
+  }
+  const requested = new Set(
+    (pr.reviewRequests ?? []).map((user) => user.login.trim().toLowerCase())
+  )
+  return pr.changesRequestedBy.every((login) => requested.has(login.trim().toLowerCase()))
+}
+
 function resolveAuthorLane(pr: GitHubPRLaneInput): GitHubPRLane {
   const { kind } = resolveGitHubPRMergeState(pr)
   const checks = getProviderChecksOutcome(pr.checksSummary)
   // The merge chip ranks a missing review above conflicts and failed checks, but those are still the author's to fix.
   if (
-    AUTHOR_ATTENTION_KINDS.has(kind) ||
+    (AUTHOR_ATTENTION_KINDS.has(kind) &&
+      !(kind === 'changes_requested' && changeRequestsReRequested(pr))) ||
     pr.mergeable === 'CONFLICTING' ||
     pr.mergeStateStatus === 'BEHIND' ||
     checks === 'failure' ||
@@ -95,19 +108,20 @@ export function resolveGitHubPRLane(
   pr: GitHubPRLaneInput,
   viewer: GitHubPRLaneViewer
 ): GitHubPRLane {
-  if (pr.state === 'draft') {
-    return 'draft'
-  }
-  if (pr.state !== 'open') {
+  if (pr.state !== 'open' && pr.state !== 'draft') {
     return 'other'
   }
   const login = viewer.login?.trim().toLowerCase() || null
   if (viewer.authorsAreViewer === true || (login !== null && sameLogin(pr.author, login))) {
-    return resolveAuthorLane(pr)
+    return pr.state === 'draft' ? 'draft' : resolveAuthorLane(pr)
   }
   const requested =
     viewer.reviewRequestedFromViewer === true ||
     pr.viewerTeamReviewRequested === true ||
     (login !== null && (pr.reviewRequests ?? []).some((user) => sameLogin(user.login, login)))
-  return requested ? 'your_review' : 'other'
+  // A request on someone else's draft is a deliberate ask for early eyes.
+  if (requested) {
+    return 'your_review'
+  }
+  return pr.state === 'draft' ? 'draft' : 'other'
 }

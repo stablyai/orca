@@ -21,11 +21,18 @@ const mine = { state: 'open', author: 'viewer', mergeable: 'MERGEABLE' } as cons
 const theirs = { state: 'open', author: 'teammate', mergeable: 'MERGEABLE' } as const
 const requested = { ...theirs, reviewRequests: [{ login: 'VIEWER', name: null, avatarUrl: '' }] }
 const teamRequested = { ...theirs, viewerTeamReviewRequested: true }
+const changesBy = (changesRequestedBy: string[], requestedLogins: string[]) =>
+  ({
+    reviewDecision: 'CHANGES_REQUESTED',
+    changesRequestedBy,
+    reviewRequests: requestedLogins.map((login) => ({ login, name: null, avatarUrl: '' }))
+  }) as const
 
 it('puts each PR in the one lane that says what it waits on', () => {
   const cases: [GitHubPRLaneInput, GitHubPRLaneViewer, GitHubPRLane][] = [
     [{ ...mine, state: 'draft', checksSummary: summary('success') }, me, 'draft'],
-    [{ ...requested, state: 'draft' }, me, 'draft'],
+    [{ ...theirs, state: 'draft' }, me, 'draft'],
+    [{ ...requested, state: 'draft' }, me, 'your_review'],
     // A requested review wins even when the PR is broken: the review is still what's missing.
     [
       { ...requested, mergeable: 'CONFLICTING', checksSummary: summary('failure') },
@@ -36,12 +43,33 @@ it('puts each PR in the one lane that says what it waits on', () => {
     // A request for one of the viewer's teams waits on the viewer like a personal one, on any host.
     [{ ...teamRequested, checksSummary: summary('failure') }, me, 'your_review'],
     [teamRequested, { login: null }, 'your_review'],
-    [{ ...teamRequested, state: 'draft' }, me, 'draft'],
+    [{ ...teamRequested, state: 'draft' }, me, 'your_review'],
     [{ ...teamRequested, viewerTeamReviewRequested: false }, me, 'other'],
     [theirs, me, 'other'],
     [{ ...requested, state: 'merged' }, me, 'other'],
     [
       { ...mine, reviewDecision: 'CHANGES_REQUESTED', checksSummary: summary('success') },
+      me,
+      'needs_attention'
+    ],
+    // GitHub keeps CHANGES_REQUESTED after the author re-requests; only a reviewer not asked again is the author's move.
+    [
+      { ...mine, ...changesBy(['alice'], ['Alice']), checksSummary: summary('success') },
+      me,
+      'waiting'
+    ],
+    [
+      { ...mine, ...changesBy(['alice', 'bob'], ['alice']), checksSummary: summary('success') },
+      me,
+      'needs_attention'
+    ],
+    [
+      { ...mine, ...changesBy(['alice'], ['bob']), checksSummary: summary('success') },
+      me,
+      'needs_attention'
+    ],
+    [
+      { ...mine, ...changesBy(['alice'], ['alice']), checksSummary: summary('failure') },
       me,
       'needs_attention'
     ],

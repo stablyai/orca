@@ -25,6 +25,10 @@ const PR_NODE_SELECTION = `__typename ... on PullRequest {
     } }
     pageInfo { hasNextPage }
   }
+  latestOpinionatedReviews(first: 100, writersOnly: true) {
+    nodes { state author { login } }
+    pageInfo { hasNextPage }
+  }
 }`
 const actorSchema = lazyZodSchema(() =>
   z.object({
@@ -73,9 +77,31 @@ const prNodeSchema = lazyZodSchema(() =>
           .nullable()
       ),
       pageInfo: z.object({ hasNextPage: z.literal(false) })
-    })
+    }),
+    latestOpinionatedReviews: z
+      .object({
+        nodes: z.array(
+          z
+            .object({ state: z.string(), author: z.object({ login: z.string() }).nullable() })
+            .nullable()
+        ),
+        pageInfo: z.object({ hasNextPage: z.boolean() })
+      })
+      .nullish()
   })
 )
+
+// GitHub keeps CHANGES_REQUESTED until that reviewer reviews again, so lanes need to know who asked.
+function changesRequestedByFromReviews(
+  reviews: z.infer<typeof prNodeSchema>['latestOpinionatedReviews']
+): string[] | undefined {
+  if (!reviews || reviews.pageInfo.hasNextPage) {
+    return undefined
+  }
+  return reviews.nodes.flatMap((review) =>
+    review?.state === 'CHANGES_REQUESTED' && review.author ? [review.author.login] : []
+  )
+}
 
 export async function listPullRequestWorkItemPage(args: {
   ownerRepo: OwnerRepo
@@ -105,20 +131,24 @@ export async function listPullRequestWorkItemPage(args: {
       return z
         .array(prNodeSchema)
         .parse(nodes)
-        .map((node) =>
-          mapPullRequestWorkItem(
-            {
-              ...node,
-              author:
-                node.author?.__typename === 'Bot'
-                  ? { ...node.author, login: `app/${node.author.login}` }
-                  : node.author,
-              labels: node.labels.nodes,
-              reviewRequests: node.reviewRequests.nodes
-            },
-            args.ownerRepo
-          )
-        )
+        .map((node) => {
+          const changesRequestedBy = changesRequestedByFromReviews(node.latestOpinionatedReviews)
+          return {
+            ...mapPullRequestWorkItem(
+              {
+                ...node,
+                author:
+                  node.author?.__typename === 'Bot'
+                    ? { ...node.author, login: `app/${node.author.login}` }
+                    : node.author,
+                labels: node.labels.nodes,
+                reviewRequests: node.reviewRequests.nodes
+              },
+              args.ownerRepo
+            ),
+            ...(changesRequestedBy ? { changesRequestedBy } : {})
+          }
+        })
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
         throw error
