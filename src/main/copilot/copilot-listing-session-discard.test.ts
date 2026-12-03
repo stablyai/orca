@@ -161,7 +161,7 @@ describe('COPILOT_LAUNCH_SPEC model discovery', () => {
       homePath: '/home/test',
       resolveEnvironment: async () => ({ PATH: '/usr/bin' }),
       resolveCommand: () => '/usr/bin/copilot',
-      probeVersion: async () => ({ version: '1.0.116' }),
+      probeVersion: async () => ({ version: '1.0.119' }),
       connectSession: () => {
         const exitHandlers = new Set<() => void>()
         let closed = false

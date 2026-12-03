@@ -1,10 +1,41 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import {
+  abortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
+import { sharedPromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import { field } from './shared-servers/codex-shared-server-frames'
 
 const THREAD_CLOSE_TIMEOUT_MS = 10_000
+const WRITER_RELEASE_TIMED_OUT = new Error('Codex thread writer release timed out')
 
 // A resumed chat can use a different server from the one that unsubscribed.
 const pendingByThread = new Map<string, Set<Promise<void>>>()
+const releasesByThread = new Map<string, Set<Promise<void>>>()
+
+function trackPending(
+  index: Map<string, Set<Promise<void>>>,
+  threadId: string,
+  promise: Promise<void>
+): () => void {
+  const pending = index.get(threadId) ?? new Set<Promise<void>>()
+  pending.add(promise)
+  index.set(threadId, pending)
+  return () => {
+    pending.delete(promise)
+    if (pending.size === 0) {
+      index.delete(threadId)
+    }
+  }
+}
+
+export function trackCodexLeaseRelease(threadIds: string[], released: Promise<void>): () => void {
+  const remove = threadIds.map((threadId) => trackPending(releasesByThread, threadId, released))
+  return () => {
+    for (const forget of remove) {
+      forget()
+    }
+  }
+}
 
 export class CodexThreadClosings {
   private readonly finishByThread = new Map<string, () => void>()
@@ -42,9 +73,7 @@ export class CodexThreadClosings {
     const promise = new Promise<void>((done) => {
       resolve = done
     })
-    const pending = pendingByThread.get(threadId) ?? new Set<Promise<void>>()
-    pending.add(promise)
-    pendingByThread.set(threadId, pending)
+    const forget = trackPending(pendingByThread, threadId, promise)
 
     const finish = (): void => {
       if (this.finishByThread.get(threadId) !== finish) {
@@ -52,10 +81,7 @@ export class CodexThreadClosings {
       }
       clearTimeout(timer)
       this.finishByThread.delete(threadId)
-      pending.delete(promise)
-      if (pending.size === 0) {
-        pendingByThread.delete(threadId)
-      }
+      forget()
       resolve()
     }
     // Older servers or failed unloads may never emit thread/closed.
@@ -73,5 +99,36 @@ export async function waitForCodexThreadClosings(
   const pending = pendingByThread.get(threadId)
   if (pending) {
     await waitForPromiseWithSignal(Promise.all(pending), signal)
+  }
+}
+
+/** A writer can still be in lease cleanup, or unloading after unsubscribe answered. */
+export async function waitForCodexWriterRelease(
+  threadId: string,
+  signal?: AbortSignal
+): Promise<void> {
+  const releases = releasesByThread.get(threadId)
+  if (!releases && !pendingByThread.has(threadId)) {
+    return
+  }
+  const deadline = performance.now() + THREAD_CLOSE_TIMEOUT_MS
+  const wait = (pending: Set<Promise<void>> | undefined) =>
+    Promise.all(
+      Array.from(pending ?? [], (promise) =>
+        sharedPromiseSettlementWaiters(promise).wait({
+          signal,
+          timeoutMs: deadline - performance.now(),
+          createAbortError: signal ? () => abortSignalReason(signal) : undefined,
+          createTimeoutError: () => WRITER_RELEASE_TIMED_OUT
+        })
+      )
+    )
+  try {
+    await wait(releases)
+    await wait(pendingByThread.get(threadId))
+  } catch (error) {
+    if (error !== WRITER_RELEASE_TIMED_OUT) {
+      throw error
+    }
   }
 }

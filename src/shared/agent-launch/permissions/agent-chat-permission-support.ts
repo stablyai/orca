@@ -69,7 +69,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   opencode: ACP_CHAT_PERMISSION_MODES,
   opencode2: ACP_CHAT_PERMISSION_MODES,
   omp: ACP_CHAT_PERMISSION_MODES,
-  copilot: ACP_CHAT_PERMISSION_MODES,
+  // Copilot ACP exposes native Manual (`off`), Assisted (`auto`), and Allow All (`on`) permissions.
+  copilot: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   cursor: ACP_CHAT_PERMISSION_MODES,
   kimi: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   kiro: ACP_CHAT_PERMISSION_MODES,
