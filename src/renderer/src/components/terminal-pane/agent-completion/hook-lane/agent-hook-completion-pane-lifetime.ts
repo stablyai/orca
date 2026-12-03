@@ -2,13 +2,20 @@ import { useAppStore } from '@/store'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import '@/components/terminal-pane/layout/terminal-layout-leaf-traversal'
 import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import {
+  getRepoExecutionHostId,
+  isRemoteExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import type { NotificationWorkspaceOwner } from '../../../../../../shared/notifications/notification-source'
 import { getPtyIdForPaneKey } from '../../../../lib/pane-manager/pane-layout/pane-key-pty-id'
 import {
   hasRuntimeBackedWorktreeAttribution,
   isAgentStatusForRecentlyClosedTab
 } from '@/hooks/ipc-events/agent-status/agent-status-routing'
+import { resolveNotificationTabOwner } from '@/attention/notification-subject-owner'
+import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 
 import { getFirstTerminalTab } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { StoreSnapshot } from './agent-hook-completion-notification-types'
@@ -24,26 +31,52 @@ function isPlacedTabLeaf(state: StoreSnapshot, tabId: string, leafId: string): b
   return !root || collectLayoutLeafIdsInOrder(root).includes(leafId)
 }
 
+export function resolveRuntimeBackedWorktreeOwner(
+  state: StoreSnapshot,
+  paneKey: string,
+  expectedWorktreeId?: string
+): NotificationWorkspaceOwner | null {
+  if (state.recentlyClosedAgentStatusTabIds && isAgentStatusForRecentlyClosedTab(state, paneKey)) {
+    return null
+  }
+  const entry = state.agentStatusByPaneKey?.get(paneKey)
+  if (!entry || entry.paneSleep !== undefined) {
+    return null
+  }
+  if (!entry.worktreeId || !hasRuntimeBackedWorktreeAttribution(entry)) {
+    return null
+  }
+  if (expectedWorktreeId !== undefined && entry.worktreeId !== expectedWorktreeId) {
+    return null
+  }
+  if (typeof entry.connectionId !== 'string' || entry.connectionId.length === 0) {
+    return null
+  }
+  const executionHostId =
+    parseExecutionHostId(entry.connectionId)?.id ??
+    getRepoExecutionHostId({ connectionId: entry.connectionId })
+  if (!isRemoteExecutionHostId(executionHostId)) {
+    return null
+  }
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  if (
+    !worktreesByRepo ||
+    !findIndexedWorktreeOwnerForHost(worktreesByRepo, entry.worktreeId, executionHostId)
+  ) {
+    return null
+  }
+  return resolveNotificationTabOwner(state, {
+    worktreeId: entry.worktreeId,
+    executionHostId
+  })
+}
+
 export function paneHasRuntimeBackedWorktreeStatus(
   state: StoreSnapshot,
   paneKey: string,
   expectedWorktreeId?: string
 ): boolean {
-  if (state.recentlyClosedAgentStatusTabIds && isAgentStatusForRecentlyClosedTab(state, paneKey)) {
-    return false
-  }
-  const entry = state.agentStatusByPaneKey?.get(paneKey)
-  if (!entry || entry.paneSleep !== undefined) {
-    return false
-  }
-  if (!entry.worktreeId || !hasRuntimeBackedWorktreeAttribution(entry)) {
-    return false
-  }
-  if (expectedWorktreeId !== undefined && entry.worktreeId !== expectedWorktreeId) {
-    return false
-  }
-  const worktreesByRepo = selectWorktreesByRepo(state)
-  return Boolean(worktreesByRepo && getIndexedWorktreeMap(worktreesByRepo).has(entry.worktreeId))
+  return resolveRuntimeBackedWorktreeOwner(state, paneKey, expectedWorktreeId) !== null
 }
 
 export function paneHasLiveHookOwner(paneKey: string): boolean {
