@@ -33,7 +33,7 @@ import {
   admitImmediateDispatchDelivery,
   admitQueuedTerminalDelivery,
   finishPointToPointReceipt
-} from './send-delivery-hold'
+} from './send-delivery-admission'
 import { passHeldWorkerMail } from './settled-worker-follow-through'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'

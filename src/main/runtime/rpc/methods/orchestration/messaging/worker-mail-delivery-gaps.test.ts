@@ -182,7 +182,6 @@ describe('worker-mail silent-drop delivery guarantees', () => {
 
       continueAllUnreadWorkerMail(runtime, db)
       continueAllUnreadWorkerMail(runtime, db)
-      await new Promise((resolve) => setTimeout(resolve, 20))
 
       const bounces = db
         .getAllMessagesForHandle(`run:${activeRunId}`)
@@ -451,7 +450,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       expect(bounces[0]?.body).toContain('Held redirect')
 
       // Sending a second message that gets read before the threshold triggers no second bounce.
-      const second = (await harness.call(
+      await harness.call(
         'orchestration.send',
         {
           from: 'term_coord',
@@ -460,10 +459,13 @@ describe('worker-mail silent-drop delivery guarantees', () => {
           body: 'Will be read'
         },
         ctx
-      )) as { message: { id: string } }
-      const unreadIds = db.getUnreadMessages(`dispatch:${dispatch.id}`).map((m) => m.id)
-      db.markAsRead(unreadIds, { kind: 'orca' })
-      expect(unreadIds).toContain(second.message.id)
+      )
+      const unread = db.getUnreadMessages(`dispatch:${dispatch.id}`)
+      expect(unread.some((m) => m.subject === 'Second redirect')).toBe(true)
+      db.markAsRead(
+        unread.map((m) => m.id),
+        { kind: 'orca' }
+      )
 
       await vi.advanceTimersByTimeAsync(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
       const bouncesAfterRead = db
@@ -691,8 +693,8 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       db.markWorkerDispatchReady(dispatch.id)
       vi.spyOn(runtime, 'readTerminalMailHold').mockReturnValue(null)
       vi.spyOn(runtime, 'readSleepingMailHold').mockImplementation(async () => {
-        // Complete the dispatch in a microtask right after admitImmediateDispatchDelivery finishes.
-        queueMicrotask(() => db.completeDispatch(dispatch.id))
+        // Delay one extra microtask so settlement lands after admitImmediateDispatchDelivery resolves and before sendPointToPointMessage inserts.
+        queueMicrotask(() => queueMicrotask(() => db.completeDispatch(dispatch.id)))
         return null
       })
 
@@ -735,18 +737,18 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       })
 
       const monitor = new StrandedWorkerMailMonitor(1000)
-      const check = {
+      const baseCheck = {
         getDb: () => db,
         dispatchId: dispatch.id,
         readHold: async () => ({ description: 'Held at prompt.' }),
         notify: (h: string, t: string) => runtime.notifyMessageArrived(h, t)
       }
-      monitor.arm(check)
+      monitor.arm({ ...baseCheck, messageId: batch1.id })
 
       // Consume batch 1 just before the deadline and queue fresh batch 2 mail.
       await vi.advanceTimersByTimeAsync(900)
       db.markAsRead([batch1.id], { kind: 'orca' })
-      db.insertMessage({
+      const batch2 = db.insertMessage({
         from: 'term_coord',
         to: `dispatch:${dispatch.id}`,
         subject: 'Batch 2 fresh mail',
@@ -755,7 +757,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
         runId: activeRunId!,
         deliveryContract: 'current_delivery'
       })
-      monitor.arm(check)
+      monitor.arm({ ...baseCheck, messageId: batch2.id })
 
       // Past batch 1's old deadline (1000ms), batch 2 is only 150ms old and must NOT bounce yet.
       await vi.advanceTimersByTimeAsync(150)

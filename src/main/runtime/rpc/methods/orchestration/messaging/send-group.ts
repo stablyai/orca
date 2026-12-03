@@ -23,11 +23,11 @@ import {
   isLegacyAttachmentRefusal,
   legacyAttachmentError
 } from './legacy-attachment-recipient-refusal'
+import { armStrandedGroupMessages } from './send-delivery-hold'
 import {
-  armStrandedDispatchMailCheck,
   assertGroupRecipientsReachable,
   filterReadableGroupRecipients
-} from './send-delivery-hold'
+} from './send-delivery-admission'
 
 import type { SendParams } from './send-params'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
@@ -317,7 +317,7 @@ export async function sendGroupMessage(args: {
   return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () => {
     for (const message of messages) {
       runtime.notifyMessageArrived(message.to_handle, message.type)
-      armStrandedDispatchMailCheck(runtime, db, message.to_handle)
     }
+    armStrandedGroupMessages(runtime, db, messages)
   })
 }
