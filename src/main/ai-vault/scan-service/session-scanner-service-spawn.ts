@@ -5,8 +5,7 @@ import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { localAiVaultScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
-import { fork, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { fork } from 'node:child_process'
 import { totalmem } from 'node:os'
 import type {
   AiVaultSearchRequest,
@@ -29,6 +28,7 @@ import { sessionSearchServiceInit } from '../../ai-vault-search/session-search-s
 import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
 import { buildAiVaultServiceEnv } from './session-scanner-service-env'
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'
+import type { AiVaultServiceProcessFactory } from './session-scanner-service-client-state'
 import { getAiVaultServiceEntryPath } from './session-scanner-service-entry-path'
 import { lowerAiVaultServicePriority } from './session-scanner-service-priority'
 import type {
@@ -60,25 +60,22 @@ function aiVaultServiceHeapMb(afterOutOfMemory: boolean): number {
   )
 }
 
-export function spawnAiVaultServiceProcess(
-  options: { afterOutOfMemory: boolean } = { afterOutOfMemory: false }
-): ChildProcess {
-  const entryPath = getAiVaultServiceEntryPath()
-  if (!existsSync(entryPath)) {
-    throw new Error(`AI Vault service entry not found: ${entryPath}`)
+async function prepareAiVaultServiceProcess(): Promise<AiVaultServiceProcessFactory> {
+  const entryPath = await getAiVaultServiceEntryPath()
+  return (options) => {
+    const child = fork(entryPath, [], {
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+      execArgv:
+        'bun' in process.versions
+          ? []
+          : [`--max-old-space-size=${aiVaultServiceHeapMb(options.afterOutOfMemory)}`],
+      env: buildAiVaultServiceEnv(),
+      ...(process.platform === 'win32' ? { windowsHide: true } : {})
+    })
+    lowerAiVaultServicePriority(child.pid)
+    child.unref()
+    return child
   }
-  const child = fork(entryPath, [], {
-    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    execArgv:
-      'bun' in process.versions
-        ? []
-        : [`--max-old-space-size=${aiVaultServiceHeapMb(options.afterOutOfMemory)}`],
-    env: buildAiVaultServiceEnv(),
-    ...(process.platform === 'win32' ? { windowsHide: true } : {})
-  })
-  lowerAiVaultServicePriority(child.pid)
-  child.unref()
-  return child
 }
 
 function sessionIndexPath(): string {
@@ -95,7 +92,7 @@ export function setAiVaultServiceIdleTimeoutMs(timeoutMs: number): void {
 
 function getSharedClient(): AiVaultScannerServiceClient {
   sharedClient ??= new AiVaultScannerServiceClient({
-    processFactory: spawnAiVaultServiceProcess,
+    prepareProcess: prepareAiVaultServiceProcess,
     resolveSessionSearchRoots: localAiVaultScanRoots,
     init: () => ({
       sessionIndexPath: sessionIndexPath(),
