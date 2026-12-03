@@ -13,10 +13,10 @@ function RunOutputText({ output }: { output: string }): React.JSX.Element {
   const segments = React.useMemo(() => codeBlockRunOutputSegments(output), [output])
   return (
     <>
-      {segments.map((segment, index) =>
+      {segments.map((segment) =>
         segment.url ? (
           <a
-            key={index}
+            key={segment.start}
             href={segment.url}
             target="_blank"
             rel="noreferrer"
@@ -29,7 +29,7 @@ function RunOutputText({ output }: { output: string }): React.JSX.Element {
             {segment.text}
           </a>
         ) : (
-          <React.Fragment key={index}>{segment.text}</React.Fragment>
+          <React.Fragment key={segment.start}>{segment.text}</React.Fragment>
         )
       )}
     </>
