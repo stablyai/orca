@@ -3,6 +3,7 @@ import {
   readWindowsProcessCreationTime
 } from '../windows/windows-process-table'
 import {
+  LAUNCH_CLAIMED,
   WORKER_CHILD_IDENTITY_UNVERIFIABLE_CODE,
   type WorkerThreadChildErrorPayload,
   type WorkerThreadChildSpec
@@ -20,7 +21,9 @@ export function gateQueuedLaunch(
 ): QueuedLaunchGate {
   const { withdrawWhenSet, withdrawUnlessLive, withdrawUnlessIdentity } = spec
   if (
-    (withdrawWhenSet !== undefined && Atomics.load(withdrawWhenSet, 0) !== 0) ||
+    // Claimed atomically, so a withdrawal either lands first or finds the launch already underway.
+    (withdrawWhenSet !== undefined &&
+      Atomics.compareExchange(withdrawWhenSet, 0, 0, LAUNCH_CLAIMED) !== 0) ||
     (withdrawUnlessLive !== undefined && !childStillRunning(withdrawUnlessLive))
   ) {
     return 'withdraw'

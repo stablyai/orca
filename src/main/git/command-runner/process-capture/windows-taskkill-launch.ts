@@ -227,8 +227,12 @@ export function runTaskkill(
       // for a root-only kill: the live worker reaches it, and a dead one reruns it from main.
       killer.once('spawn', () => waitFor(waitMs))
       if (identities) {
-        // Withdrawn by its deadline, the launch never runs late; 'spawn' replaces this with the usual wait.
+        // Withdrawn by its deadline, the launch never runs late. One the worker already claimed is starting:
+        // its 'spawn' arms the usual wait, and a lost worker reruns it.
         timer = setTimeout(() => {
+          if (withdrawWhenSet && Atomics.compareExchange(withdrawWhenSet, 0, 0, 1) !== 0) {
+            return
+          }
           withdraw()
           finish(false)
         }, PID_ONLY_QUEUE_DEADLINE_MS)
