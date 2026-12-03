@@ -1,7 +1,8 @@
-import { lstatSync, opendirSync } from 'node:fs'
+import { lstatSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { readNodeFileSyncWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { openDirectorySync } from '../../../shared/open-directory'
 import { MAX_AGENT_STATE_FILE_BYTES } from '../../codex/configuration/agent-state-file-reader'
 
 export type AgentHookFootprint = 'present' | 'absent' | 'unknown'
@@ -58,7 +59,7 @@ export function readAgentHookFootprintDirectory(
     return isDefinitiveAbsence(error) ? 'absent' : 'unknown'
   }
   try {
-    const directory = opendirSync(path)
+    const directory = openDirectorySync(path)
     try {
       function* entries(): Iterable<AgentHookFootprint> {
         for (let index = 0; index < limit; index++) {
