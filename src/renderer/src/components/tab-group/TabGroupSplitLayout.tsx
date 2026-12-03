@@ -37,11 +37,11 @@ export default function TabGroupSplitLayout({
     <WorkspaceTabDragLayer worktreeId={worktreeId} enabled={isWorktreeActive}>
       {({ isTabDragActive, hoveredTabInsertion, setDragRootNode }) => (
         /* Keep the drag strip outside resize panes: 4px aligns the 36px header; framed, it is the top gutter.
-           Unframed, the wrapper owns the theme-gated sidebar seam; framed cards need none. */
+           Unframed, the wrapper owns the theme-gated sidebar seam; framed cards sit on a recessed canvas instead. */
         <div
           ref={setDragRootNode}
-          className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
-            framed ? '' : ' workspace-sidebar-seam'
+          className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden ${
+            framed ? 'tab-group-card-canvas' : 'workspace-sidebar-seam'
           }`}
           style={framed ? FRAMED_ROOT_STYLE : undefined}
           data-framed-tab-groups={framed && isWorktreeActive ? '' : undefined}

@@ -210,7 +210,7 @@ export default function TabGroupPanel({
       data-split-group={hasSplitGroups ? '' : undefined}
       className={`group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
         framed
-          ? ` rounded-lg border ${isFocused ? 'border-card-frame-border-focused' : 'border-card-frame-border'}`
+          ? ` tab-group-card rounded-lg border ${isFocused ? 'border-card-frame-border-focused' : 'border-card-frame-border'}`
           : ''
       }`}
       onPointerDown={focusGroup}

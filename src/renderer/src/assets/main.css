@@ -464,8 +464,10 @@
     var(--foreground) var(--tab-contrast-mix),
     var(--tab-bar, var(--card))
   );
-  --card-frame-border: color-mix(in srgb, var(--foreground) 12%, transparent);
-  --card-frame-border-focused: color-mix(in srgb, var(--foreground) 32%, transparent);
+  /* Light surfaces share one white, so framed cards sit on a recessed canvas and carry stronger borders. */
+  --card-canvas: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  --card-frame-border: color-mix(in srgb, var(--foreground) 17%, transparent);
+  --card-frame-border-focused: color-mix(in srgb, var(--foreground) 45%, transparent);
   --pill-bg: transparent;
   --pill-hover-bg: color-mix(in srgb, var(--foreground) 5%, transparent);
   --pill-active-bg: color-mix(in srgb, var(--foreground) var(--tab-contrast-mix), transparent);
@@ -639,6 +641,7 @@
   );
   --tab-inactive: var(--tab-bar, var(--card));
   --tab-decoration-deleted: color-mix(in srgb, white 35%, var(--git-decoration-deleted));
+  --card-canvas: var(--background);
   --card-frame-border: color-mix(in srgb, var(--foreground) 10%, transparent);
   --card-frame-border-focused: color-mix(in srgb, var(--foreground) 26%, transparent);
   --pill-hover-bg: color-mix(in srgb, var(--foreground) 6%, transparent);
@@ -1750,6 +1753,21 @@ html.native-shell .app-layout {
    (above a horizontal line). Retained pane hosts sit at z 10 over group bodies, so the seam stacks above them. */
 .tab-group-split-resize-handle:is(.is-thin, .is-gutter) {
   z-index: 11;
+}
+
+/* Framed groups: cards paint the page surface over a recessed canvas (the gutters). */
+.tab-group-card-canvas {
+  background-color: var(--card-canvas);
+}
+
+.tab-group-card {
+  background-color: var(--background);
+}
+
+/* Window material and theme backgrounds show through the gutters and translucent bodies, as before framing. */
+:root:is([data-window-material], [data-theme-background])
+  :is(.tab-group-card-canvas, .tab-group-card) {
+  background-color: transparent;
 }
 
 /* Framed groups: the whole 8px gutter between cards is the grab area, with no resting line. */
