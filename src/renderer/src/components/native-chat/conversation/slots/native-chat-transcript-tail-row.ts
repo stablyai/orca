@@ -22,8 +22,11 @@ export function transcriptTailRow(
     return { tailRow: 'awaiting-input', waitingFor: null }
   }
   const liveTurn = { key: input.liveTurnKey, turnKeys: input.turnKeys }
-  // A refused send shows its words instead; the line never waits on it.
-  const failed = (row: NativeChatMessage) => input.deliveryNotices?.get(row.id)?.text !== undefined
+  // Refused, or a terminal echo no longer in flight (its write unconfirmed): never waited on.
+  const failed = (row: NativeChatMessage) => {
+    const notice = input.deliveryNotices?.get(row.id)
+    return notice?.text !== undefined || (row.pendingSend === 'active' && notice?.sending !== true)
+  }
   const prompt = input.inSubagent
     ? undefined
     : nativeChatUnansweredPrompt(input.rows, liveTurn, failed)

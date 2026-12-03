@@ -136,3 +136,17 @@ it('waits on the agent for an opening send the host holds until dispatch', () =>
   render(list('codex', [row('old', 'user', 'Hi.'), row('hi', 'assistant', 'Hi.'), held], true))
   expect(activity()).toBe('Waiting for Codex…')
 })
+
+it('never waits on a terminal echo whose write went unconfirmed', () => {
+  const answered = [row('next', 'user', 'Next.'), row('reply2', 'assistant', 'On it.')]
+  const lost: NativeChatMessage = {
+    ...row('pending:1', 'user', 'First try.'),
+    pendingSend: 'active'
+  }
+  const view = render(list('claude', [...answered, lost], true))
+  expect(activity()).toBe('Working…')
+
+  // The same echo while its send is in flight is what the line waits on.
+  view.rerender(list('claude', [...answered, lost], false, new Map([[lost.id, { sending: true }]])))
+  expect(activity()).toBe('Waiting for Claude…')
+})
