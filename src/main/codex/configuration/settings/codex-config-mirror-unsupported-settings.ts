@@ -88,5 +88,8 @@ export function omitUnsupportedDesktopCodexSettings(config: string): string {
     }
     scanState = updateTomlLineScanState(scanState, line)
   }
+  if (skippedTriviaStart !== null && config.includes('#', skippedTriviaStart)) {
+    kept.push(config.slice(skippedTriviaStart))
+  }
   return kept.join('')
 }

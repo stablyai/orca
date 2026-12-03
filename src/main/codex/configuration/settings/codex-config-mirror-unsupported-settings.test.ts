@@ -243,7 +243,7 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
     )
   })
 
-  it('keeps the comments introducing a retained table after the last omitted value', async () => {
+  it('keeps standalone comments after an omitted table before another header or at EOF', async () => {
     const kept = ['model = "keep"']
     const comments = [
       '  # Keep the daemon disabled on this host.',
@@ -273,6 +273,12 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
     const input = [...kept, ...skipped, ...nextTable].join('\r\n')
     expect(mirror(input)).toBe([...kept, ...nextTable].join('\r\n'))
     expect(await mirrorOnDisk(input)).toContain(comments.join('\r\n'))
+
+    const footer = ['', '  # [features]', '\t# daemon_auto_start = false']
+    expect(mirror([...kept, ...skipped, ...footer].join('\r\n'))).toBe(
+      [...kept, ...footer].join('\r\n')
+    )
+    expect(mirror([...kept, ...skipped, '', ''].join('\r\n'))).toBe('model = "keep"\r\n')
   })
 
   it('keeps Windows CRLF on the lines it retains', () => {
