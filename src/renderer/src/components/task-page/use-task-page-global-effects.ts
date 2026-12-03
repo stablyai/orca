@@ -104,7 +104,7 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
         return
       }
       fieldEscape = null
-      if (!event.defaultPrevented && event.target instanceof HTMLElement) {
+      if (!event.defaultPrevented && !event.isComposing && event.target instanceof HTMLElement) {
         event.preventDefault()
         event.target.blur()
       }

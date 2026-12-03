@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { ProjectDateCell } from '../github-project/cells/ProjectCellValueEditors'
+import { ProjectDateCell, ProjectTextCell } from '../github-project/cells/ProjectCellValueEditors'
 import { ProjectViewToolbar } from '../github-project/view/ProjectViewToolbar'
 import { useTaskPageGlobalEffects } from './use-task-page-global-effects'
 
@@ -31,6 +31,7 @@ function renderFields(): void {
   render(
     <TasksEscapeOwner>
       <ProjectDateCell value="2026-01-10" editable label="Due" onCommit={onCommit} />
+      <ProjectTextCell value="Old" editable placeholder="Add" onCommit={onCommit} />
       <ProjectViewToolbar
         tableState={
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the toolbar reads only these fields without a table.
@@ -103,4 +104,15 @@ it('blurs a field that does not handle Escape and stays on Tasks', () => {
   expect(windowOwner).toHaveReturnedWith(true)
   expect(document.activeElement).not.toBe(input)
   expect(closeTaskPage).not.toHaveBeenCalled()
+})
+
+it('cancels a text cell edit on Escape', () => {
+  renderFields()
+  fireEvent.click(screen.getByText('Old'))
+  const input = screen.getByDisplayValue('Old')
+  fireEvent.change(input, { target: { value: 'New' } })
+  fireEvent.keyDown(input, { key: 'Escape' })
+
+  expect(onCommit).not.toHaveBeenCalled()
+  expect(screen.getByText('Old')).toBeTruthy()
 })

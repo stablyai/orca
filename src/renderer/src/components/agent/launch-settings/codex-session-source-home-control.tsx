@@ -87,6 +87,7 @@ export function AgentSessionSourceHomeInput({
               e.currentTarget.blur()
             }
             if (e.key === 'Escape') {
+              e.preventDefault()
               // Why: blur() runs onBlur at once; without the flush it saves the edit.
               // A pending save has no edit to cancel, and value is still the old folder.
               if (!pending) {
