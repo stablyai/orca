@@ -1,4 +1,10 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { REPEATED_FLAG_SEPARATOR } from '../../../../cli/arguments/args'
+import { BOT_ITEM_HANDLERS } from '../../../../cli/bots/bot-items'
+import type { HandlerContext } from '../../../../cli/dispatch/dispatch'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import type * as WriteSupport from './bots-items-write-support'
@@ -88,5 +94,64 @@ describe('bots.items.link from another agent', () => {
     await expect(call(['automation:new'], true)).rejects.toThrow('An item takes up to 1000 links.')
     await expect(call(['https://e.test/0'], true)).resolves.toBeNull()
     store.dispose()
+  })
+
+  it('refuses terminal handles and agent session ids with the worker-start pointer and saves nothing', async () => {
+    const { store, uid, call } = setup()
+    const sessionRef = 'orca_session_id:550e8400-e29b-41d4-a716-446655440000'
+
+    await expect(call(['term_9f3c'])).rejects.toThrow(
+      /orca orchestration worker-start --terminal term_9f3c --item 1 --spec/
+    )
+    await expect(call(['terminal:term_9f3c'])).rejects.toThrow(
+      /orca orchestration worker-start --terminal term_9f3c --item 1 --spec/
+    )
+    await expect(call([sessionRef])).rejects.toThrow(
+      new RegExp(`orca orchestration worker-start --terminal ${sessionRef} --item 1 --spec`)
+    )
+    await expect(call(['https://example.com/run', 'term_9f3c'])).rejects.toThrow(
+      /orca orchestration worker-start --terminal term_9f3c --item 1 --spec/
+    )
+
+    expect(store.links(uid).map((entry) => entry.ref)).toEqual(['ctx_owner'])
+    store.dispose()
+  })
+
+  it('keeps linking real file paths, including a real file whose name starts with term_', async () => {
+    const { store, uid, call } = setup()
+    const dir = mkdtempSync(join(tmpdir(), 'orca-item-link-'))
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    try {
+      writeFileSync(join(dir, 'term_notes'), 'hello')
+      const handler = BOT_ITEM_HANDLERS['bot item link']!
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI handler reads only cwd, json, flags and client.call.
+      const cliContext = {
+        cwd: dir,
+        json: true,
+        flags: new Map<string, string | boolean>([
+          ['id', '1'],
+          ['ref', ['/tmp/report.md', 'term_notes.md', 'term_notes'].join(REPEATED_FLAG_SEPARATOR)]
+        ]),
+        client: {
+          call: async (_method: string, params: { refs: string[] }) => {
+            await call(params.refs)
+            return { ok: true, result: { item: { number: 1 }, eventId: null } }
+          }
+        }
+      } as unknown as HandlerContext
+
+      await handler(cliContext)
+
+      expect(store.links(uid).map(({ kind, ref }) => ({ kind, ref }))).toEqual([
+        { kind: 'dispatch', ref: 'ctx_owner' },
+        { kind: 'file', ref: '/tmp/report.md' },
+        { kind: 'file', ref: 'term_notes' },
+        { kind: 'file', ref: 'term_notes.md' }
+      ])
+    } finally {
+      logSpy.mockRestore()
+      rmSync(dir, { recursive: true, force: true })
+      store.dispose()
+    }
   })
 })
