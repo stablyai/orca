@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
+import { BotItemsOwnerMark } from '../rpc-contract/bots-items-params'
 import {
-  applyBotItemActivityMarkPrunes,
-  mergeBotItemActivityMarks
+  BOT_ITEM_ACTIVITY_MARKS_PER_CALL,
+  mergeBotItemActivityMarks,
+  prunedBotItemActivityMark
 } from './bot-item-activity-marks'
 
 it('keeps a read forward-only unless the bot cursor covers it and the write drops it', () => {
@@ -17,24 +19,32 @@ it('keeps a read forward-only unless the bot cursor covers it and the write drop
   expect(mergeBotItemActivityMarks(next, { a: null }, 100).a).toBeUndefined()
 })
 
-it('applies a prune only while the mark is unchanged and, when gone, the item has left Needs you', () => {
-  const marks = { a: { unread: 5 }, b: { cleared: 3 }, c: { seen: 4, unread: 4 }, d: { seen: 2 } }
-  const next = applyBotItemActivityMarkPrunes(
-    marks,
-    {
-      // Still in Needs you on the host: kept.
-      a: { from: { unread: 5 }, to: null, gone: true },
-      // Left Needs you: deleted.
-      b: { from: { cleared: 3 }, to: null, gone: true },
-      // A live item's cleanup: applied as given.
-      c: { from: { seen: 4, unread: 4 }, to: { seen: 4 } },
-      // Changed since the device saw it: kept.
-      d: { from: { seen: 1 }, to: null },
-      // No mark here any more: nothing to do.
-      e: { from: { seen: 1 }, to: null, gone: true }
-    },
-    new Set(['a'])
+it('prunes a mark only by what the item is now', () => {
+  const listed = { othersLast: 5, listed: true }
+  const mark = { seen: 5, unread: 5 }
+  // Still deciding the row: the same mark, even if it was cleared and restored to this value meanwhile.
+  expect(prunedBotItemActivityMark(mark, listed, 0)).toBe(mark)
+  expect(prunedBotItemActivityMark(mark, null, 0)).toBeNull()
+  expect(prunedBotItemActivityMark(mark, { othersLast: 7, listed: true }, 0)).toEqual({ seen: 5 })
+  expect(prunedBotItemActivityMark(mark, { othersLast: 5, listed: false }, 0)).toEqual({ seen: 5 })
+  expect(prunedBotItemActivityMark({ seen: 5 }, listed, 5)).toBeNull()
+  expect(prunedBotItemActivityMark({ seen: 5 }, listed, 4)).toEqual({ seen: 5 })
+  expect(prunedBotItemActivityMark({ seen: 5, cleared: 5 }, listed, 9)).toEqual({
+    seen: 5,
+    cleared: 5
+  })
+})
+
+it('decodes a mark call with or without prune asks, and bounds the asks', () => {
+  // A client from before prune asks sends only marks; a host from before them drops the field it doesn't know.
+  expect(BotItemsOwnerMark.parse({ botId: 'b', marks: { x: null } })).toEqual({
+    botId: 'b',
+    marks: { x: null }
+  })
+  expect(BotItemsOwnerMark.parse({ botId: 'b', marks: {}, prune: ['x'] }).prune).toEqual(['x'])
+  const many = Array.from(
+    { length: BOT_ITEM_ACTIVITY_MARKS_PER_CALL + 1 },
+    (_, index) => `i${index}`
   )
-  expect(next).toEqual({ a: { unread: 5 }, c: { seen: 4 }, d: { seen: 2 } })
-  expect(applyBotItemActivityMarkPrunes(marks, {}, new Set())).toBe(marks)
+  expect(BotItemsOwnerMark.safeParse({ botId: 'b', marks: {}, prune: many }).success).toBe(false)
 })

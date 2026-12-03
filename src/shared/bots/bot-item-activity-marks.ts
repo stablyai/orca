@@ -95,42 +95,43 @@ export function normalizeBotItemActivityMarks(value: unknown): Record<string, Bo
   return out
 }
 
-/**
- * A device's cleanup of one mark, which it inferred from its own view of the items: applied only while the host's
- * mark is still `from` (so a newer write by any device wins), and for `gone` (the item left Needs you) only while
- * the host's own item has left Needs you too (so a list read before another device's item can't delete its mark).
- */
-export type BotItemActivityMarkPrune = {
-  from: BotItemActivityMark
-  to: BotItemActivityMark | null
-  gone?: boolean
+/** What one marked item is now: null once it has left Needs you (or is gone). */
+export type BotItemMarkFacts = {
+  /** Its newest event by anyone but the owner. */
+  othersLast: number
+  /** Shown in Needs you: not snoozed and not stale. */
+  listed: boolean
 }
 
-/** `marks` with each prune whose conditions hold applied; the same record when none applies. */
-export function applyBotItemActivityMarkPrunes(
-  marks: Readonly<Record<string, BotItemActivityMark>>,
-  prunes: Readonly<Record<string, BotItemActivityMarkPrune>>,
-  /** The pruned items, of those marked `gone`, still in Needs you on the host. */
-  stillNeedingYou: ReadonlySet<string>
-): Readonly<Record<string, BotItemActivityMark>> {
-  let next: Record<string, BotItemActivityMark> | null = null
-  for (const [uid, prune] of Object.entries(prunes)) {
-    if (
-      !Object.hasOwn(marks, uid) ||
-      !sameBotItemActivityMark(marks[uid], prune.from) ||
-      (prune.gone && stillNeedingYou.has(uid))
-    ) {
-      continue
-    }
-    next ??= { ...marks }
-    const to = prune.to === null ? null : normalizeMark(prune.to)
-    if (to) {
-      next[uid] = to
-    } else {
-      delete next[uid]
-    }
+/**
+ * The mark with what no longer decides anything dropped, from the item as it is now: every mark once the item
+ * left Needs you; a manual unread once a newer event passed it, or while the item has no row (snoozed or stale);
+ * and a read-only mark the bot's `cursor` covers (null: an older host keeps none). The same mark when nothing
+ * drops; null when nothing is left. Only the item's current state decides, never a device's earlier view.
+ */
+export function prunedBotItemActivityMark(
+  mark: BotItemActivityMark,
+  facts: BotItemMarkFacts | null,
+  cursor: number | null
+): BotItemActivityMark | null {
+  if (!facts) {
+    return null
   }
-  return next ?? marks
+  let next = mark
+  if (mark.unread !== undefined && (facts.othersLast > mark.unread || !facts.listed)) {
+    const { unread: _unread, ...rest } = mark
+    next = rest
+  }
+  // Unread is `othersLast > seen && othersLast > mark.seen`: a mark.seen at or below the cursor decides nothing.
+  if (
+    next.cleared === undefined &&
+    next.unread === undefined &&
+    cursor !== null &&
+    (next.seen ?? 0) <= cursor
+  ) {
+    return null
+  }
+  return next === mark || Object.keys(next).length > 0 ? next : null
 }
 
 // A bot keeps marks for its Needs you items only; clients delete the rest as items leave, this bounds the record.

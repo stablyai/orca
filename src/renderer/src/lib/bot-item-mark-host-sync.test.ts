@@ -1,12 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotItemsListRead } from '../../../shared/bots/bot-item-schema'
 import {
-  applyBotItemActivityMarkPrunes,
   mergeBotItemActivityMarks,
+  prunedBotItemActivityMark,
   type BotItemActivityMark,
-  type BotItemActivityMarkPrune
+  type BotItemMarkFacts
 } from '../../../shared/bots/bot-item-activity-marks'
 import { publishBots } from './bot-catalog-snapshot'
 import { queueBotItemMarkPrunes, startBotItemMarkHostSync } from './bot-item-mark-host-sync'
@@ -20,24 +19,26 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** A list read: the sync keys its prunes on the read's identity only. */
-const listRead = (): BotItemsListRead => ({ items: [], counts: {}, seenEventId: 'e0' })
+type MarkCall = { marks: Record<string, BotItemActivityMark | null>; prune?: string[] }
 
-type MarkCall = {
-  marks: Record<string, BotItemActivityMark | null>
-  prunes?: Record<string, BotItemActivityMarkPrune>
-}
-
-/** A host keeping `hostMarks`, applying each call as `bots.items.owner.mark` does; `needsYou` its Needs you items. */
-function fakeHost(state: { marks: Record<string, BotItemActivityMark> }, needsYou: Set<string>) {
+/** A host applying each call as `bots.items.owner.mark` does, with `facts` its items as they are now. */
+function fakeHost(
+  state: { marks: Record<string, BotItemActivityMark> },
+  facts: Record<string, BotItemMarkFacts | null>
+) {
   rpc.mockImplementation(async (_bot, _method, params: MarkCall) => {
-    state.marks = {
-      ...applyBotItemActivityMarkPrunes(
-        mergeBotItemActivityMarks(state.marks, params.marks),
-        params.prunes ?? {},
-        needsYou
-      )
+    const next = mergeBotItemActivityMarks(state.marks, params.marks)
+    for (const uid of params.prune ?? []) {
+      if (Object.hasOwn(next, uid) && !Object.hasOwn(params.marks, uid)) {
+        const pruned = prunedBotItemActivityMark(next[uid], facts[uid] ?? null, 0)
+        if (pruned) {
+          next[uid] = pruned
+        } else {
+          delete next[uid]
+        }
+      }
     }
+    state.marks = next
   })
 }
 
@@ -80,70 +81,63 @@ it('delivers the newest item mark after an older send fails without adopting sta
   }
 })
 
-it('sends an inferred prune as a condition, so a mark another device wrote before it landed survives', async () => {
+it('asks the host to prune in a call of its own, and a mark restored to the same value meanwhile survives', async () => {
   vi.useFakeTimers()
   const key = 'local\u0000prune-bot\u0000x'
-  const host: { marks: Record<string, BotItemActivityMark> } = { marks: { x: { unread: 5 } } }
+  const host: { marks: Record<string, BotItemActivityMark> } = {
+    marks: { x: { seen: 4, unread: 4 } }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
   const bot = { id: 'prune-bot', hostId: 'local', itemActivityMarks: host.marks } as Bot
   publishBots([bot])
   useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
-  fakeHost(host, new Set())
+  // x is listed on the host, its unread still on its newest event.
+  fakeHost(host, { x: { othersLast: 4, listed: true } })
   const stop = startBotItemMarkHostSync()
   try {
-    expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { unread: 5 } })
-    const list = listRead()
-    // This window's list lacks x, so it prunes the mark it holds; nothing changes here until the host says so.
-    expect(
-      queueBotItemMarkPrunes(bot, { [key]: { from: { unread: 5 }, to: null, gone: true } }, list)
-    ).toBe(true)
-    expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { unread: 5 } })
-    // Before the queued prune goes, x comes back to Needs you and another device marks it again.
-    host.marks = { x: { unread: 9 } }
+    // This window holds x snoozed, so it asks to drop x's unread; nothing changes here until the host says so.
+    expect(queueBotItemMarkPrunes(bot, { [key]: { seen: 4, unread: 4 } }, 1)).toBe(true)
+    // Before the ask goes, another device reads x and marks it unread again: the same value as before.
+    host.marks = { x: { seen: 4 } }
+    host.marks = { x: { seen: 4, unread: 4 } }
     await vi.advanceTimersByTimeAsync(100)
-    expect(rpc).toHaveBeenCalledTimes(1)
-    expect(host.marks).toEqual({ x: { unread: 9 } })
-    publishBots([{ ...bot, itemActivityMarks: host.marks }])
-    expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { unread: 9 } })
+    expect(rpc.mock.calls.map((call) => call[2])).toEqual([
+      { botId: 'prune-bot', marks: {}, prune: ['x'] }
+    ])
+    expect(host.marks).toEqual({ x: { seen: 4, unread: 4 } })
+    expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { seen: 4, unread: 4 } })
   } finally {
     stop()
   }
 })
 
-it('lands a prune that still holds, adopts the result, and sends a refused one once per list read', async () => {
+it('drops a queued ask when this window edits the item, and asks once per list read', async () => {
   vi.useFakeTimers()
   const gone = 'local\u0000prune-bot-2\u0000gone'
-  const asking = 'local\u0000prune-bot-2\u0000asking'
+  const edited = 'local\u0000prune-bot-2\u0000edited'
   const host: { marks: Record<string, BotItemActivityMark> } = {
-    marks: { gone: { cleared: 3 }, asking: { unread: 4 } }
+    marks: { gone: { cleared: 3 }, edited: { cleared: 3 } }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
   const bot = { id: 'prune-bot-2', hostId: 'local', itemActivityMarks: host.marks } as Bot
   publishBots([bot])
   useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
-  // `asking` is still in Needs you on the host: a list that lacks it was read too early.
-  fakeHost(host, new Set(['asking']))
+  fakeHost(host, {})
   const stop = startBotItemMarkHostSync()
   try {
-    const list = listRead()
-    const prunes = {
-      [gone]: { from: { cleared: 3 }, to: null, gone: true },
-      [asking]: { from: { unread: 4 }, to: null, gone: true }
-    }
-    queueBotItemMarkPrunes(bot, prunes, list)
+    queueBotItemMarkPrunes(bot, { [gone]: { cleared: 3 }, [edited]: { cleared: 3 } }, 1)
+    useAppStore.getState().applyBotItemActivityMarks({ [edited]: { cleared: 9 } })
     await vi.advanceTimersByTimeAsync(100)
-    expect(host.marks).toEqual({ asking: { unread: 4 } })
-    publishBots([{ ...bot, itemActivityMarks: host.marks }])
-    expect(useAppStore.getState().botItemActivityMarks).toEqual({ [asking]: { unread: 4 } })
-    // The same list asks again: nothing is sent.
-    queueBotItemMarkPrunes(bot, { [asking]: prunes[asking] }, list)
+    expect(rpc.mock.calls.map((call) => call[2])).toEqual([
+      { botId: 'prune-bot-2', marks: { edited: { cleared: 9 } } },
+      { botId: 'prune-bot-2', marks: {}, prune: ['gone'] }
+    ])
+    expect(host.marks).toEqual({ edited: { cleared: 9 } })
+    // The same list read asks about the same mark again: nothing is sent; a later read may ask once more.
+    queueBotItemMarkPrunes(bot, { [edited]: { cleared: 9 } }, 2)
+    queueBotItemMarkPrunes(bot, { [edited]: { cleared: 9 } }, 2)
     await vi.advanceTimersByTimeAsync(100)
-    expect(rpc).toHaveBeenCalledTimes(1)
-    // A later read of the list may ask once more.
-    queueBotItemMarkPrunes(bot, { [asking]: prunes[asking] }, listRead())
-    await vi.advanceTimersByTimeAsync(100)
-    expect(rpc).toHaveBeenCalledTimes(2)
-    expect(host.marks).toEqual({ asking: { unread: 4 } })
+    expect(rpc).toHaveBeenCalledTimes(3)
   } finally {
     stop()
   }
@@ -152,5 +146,5 @@ it('lands a prune that still holds, adopts the result, and sends a refused one o
 it('leaves prunes to the caller while the sync is stopped', () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sync only reads these bot fields.
   const bot = { id: 'b', hostId: 'local', itemActivityMarks: {} } as Bot
-  expect(queueBotItemMarkPrunes(bot, {}, listRead())).toBe(false)
+  expect(queueBotItemMarkPrunes(bot, {}, 1)).toBe(false)
 })

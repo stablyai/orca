@@ -1,21 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
-import type {
-  BotItemActivityMark,
-  BotItemActivityMarkPrune
-} from '../../../../../shared/bots/bot-item-activity-marks'
+import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
 import type { BotItemsRead } from '@/components/bots/items/use-bot-items'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
 
 const fake = vi.hoisted(
   (): {
     applied: Record<string, unknown>[]
-    queued: { prunes: Record<string, BotItemActivityMarkPrune>; source: BotItemsRead }[]
+    queued: { marks: Record<string, BotItemActivityMark>; token: number }[]
     hostTakes: boolean
+    canPrune: boolean
     liveCurrent: boolean
     seenSent: string[]
-  } => ({ applied: [], queued: [], hostTakes: true, liveCurrent: true, seenSent: [] })
+  } => ({
+    applied: [],
+    queued: [],
+    hostTakes: true,
+    canPrune: true,
+    liveCurrent: true,
+    seenSent: []
+  })
 )
 
 vi.mock('@/store', () => ({
@@ -33,13 +38,14 @@ vi.mock('@/lib/bot-items-seen', () => ({
 vi.mock('@/lib/bot-item-mark-host-sync', () => ({
   queueBotItemMarkPrunes: (
     _bot: unknown,
-    prunes: Record<string, BotItemActivityMarkPrune>,
-    source: BotItemsRead
+    marks: Record<string, BotItemActivityMark>,
+    token: number
   ) => {
-    fake.queued.push({ prunes, source })
+    fake.queued.push({ marks, token })
     return fake.hostTakes
   }
 }))
+vi.mock('@/components/bots/bot-host-capability', () => ({ botHostTakes: () => fake.canPrune }))
 vi.mock('@/components/bots/items/use-bot-items', () => ({
   isBotItemsReadCurrent: () => fake.liveCurrent
 }))
@@ -79,6 +85,7 @@ beforeEach(() => {
   fake.applied = []
   fake.queued = []
   fake.hostTakes = true
+  fake.canPrune = true
   fake.liveCurrent = true
   fake.seenSent = []
 })
@@ -112,20 +119,27 @@ describe('pruneBotItemMarks', () => {
     expect(fake.queued).toEqual([])
   })
 
-  it("asks the host to prune, as conditions, rather than deleting a mark it can't see the item of", () => {
+  it("asks the host to prune rather than deleting a mark it can't see the item of", () => {
     const report = state()
     pruneBotItemMarks(new Map([[botKey, report]]), counted(syncedBot), marks, true)
+    pruneBotItemMarks(new Map([[botKey, report]]), counted(syncedBot), marks, true)
     expect(fake.applied).toEqual([])
+    // Missing from a named refresh, or with a passed unread: the host checks its own items for both. One token per
+    // list read, however often it prunes.
+    const asked = { marks: { [missingKey]: { unread: 10 }, [listedKey]: { seen: 12, unread: 9 } } }
     expect(fake.queued).toEqual([
-      {
-        prunes: {
-          // Missing from a named refresh: the host checks its own item before deleting.
-          [missingKey]: { from: { unread: 10 }, to: null, gone: true },
-          [listedKey]: { from: { seen: 12, unread: 9 }, to: { seen: 12 } }
-        },
-        source: report.source
-      }
+      { ...asked, token: expect.any(Number) },
+      { ...asked, token: fake.queued[0]?.token }
     ])
+    pruneBotItemMarks(new Map([[botKey, state()]]), counted(syncedBot), marks, true)
+    expect(fake.queued[2]?.token).not.toBe(fake.queued[0]?.token)
+  })
+
+  it("leaves a host's marks alone when it can't check prune asks", () => {
+    fake.canPrune = false
+    pruneBotItemMarks(new Map([[botKey, state()]]), counted(syncedBot), marks, true)
+    expect(fake.queued).toEqual([])
+    expect(fake.applied).toEqual([])
   })
 
   it('applies the cleanups here only for a host that keeps no marks', () => {

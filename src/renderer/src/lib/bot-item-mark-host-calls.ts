@@ -1,24 +1,28 @@
-// The queue behind bot-item-mark-host-sync: each bot's edits and inferred prunes, as `bots.items.owner.mark` calls,
-// a failed call put back, and which prunes were already sent from which list read.
+// The queue behind bot-item-mark-host-sync: each bot's edits and prune asks, as `bots.items.owner.mark` calls, a
+// failed call put back, and which prune asks were already sent from which list read.
 import type { Bot } from '../../../shared/bot-types'
-import type { BotItemsListRead } from '../../../shared/bots/bot-item-schema'
 import {
   BOT_ITEM_ACTIVITY_MARKS_MAX,
   BOT_ITEM_ACTIVITY_MARKS_PER_CALL,
   sameBotItemActivityMark,
-  type BotItemActivityMark,
-  type BotItemActivityMarkPrune
+  type BotItemActivityMark
 } from '../../../shared/bots/bot-item-activity-marks'
 
 /** One bot's queued changes, by item uid. */
 export type BotItemMarkQueue = {
   marks: Record<string, BotItemActivityMark | null>
-  /** Cleanups this window inferred; the host applies each only while it still holds. */
-  prunes: Record<string, BotItemActivityMarkPrune>
+  /** Items whose marks this window thinks no longer decide anything; the host checks each against its items. */
+  prune: Set<string>
 }
 
 /** Every bot's queue, by `hostId\0botId`. */
 export type BotItemMarkQueues = Map<string, BotItemMarkQueue & { bot: Pick<Bot, 'id' | 'hostId'> }>
+
+export type BotItemMarkCall = {
+  botId: string
+  marks: Record<string, BotItemActivityMark | null>
+  prune?: string[]
+}
 
 export function splitBotItemMarkKey(
   key: string
@@ -33,35 +37,29 @@ export function botItemMarkQueueOf(queues: BotItemMarkQueues, hostId: string, bo
   let entry = queues.get(botKey)
   if (!entry) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hostId is the bot's own host id, split from a key built from it.
-    entry = { bot: { id: botId, hostId: hostId as Bot['hostId'] }, marks: {}, prunes: {} }
+    entry = { bot: { id: botId, hostId: hostId as Bot['hostId'] }, marks: {}, prune: new Set() }
     queues.set(botKey, entry)
   }
   return entry
 }
 
-export type BotItemMarkCall = {
-  botId: string
-  marks: Record<string, BotItemActivityMark | null>
-  prunes?: Record<string, BotItemActivityMarkPrune>
-}
-
 /**
- * The queue as calls, each with at most a call's worth of edits and of prunes. A call's edits apply before its
- * prunes, so a prune of an item edited in the same call finds the edit and stands down.
+ * The queue as calls of at most a call's worth each: edits first, prune asks in calls of their own, so a host that
+ * can't check a prune never holds back an edit.
  */
 export function botItemMarkCalls(botId: string, queue: BotItemMarkQueue): BotItemMarkCall[] {
-  const uids = Object.keys(queue.marks)
-  const pruneUids = Object.keys(queue.prunes)
   const calls: BotItemMarkCall[] = []
-  const count = Math.max(uids.length, pruneUids.length)
-  for (let start = 0; start < count; start += BOT_ITEM_ACTIVITY_MARKS_PER_CALL) {
-    const end = start + BOT_ITEM_ACTIVITY_MARKS_PER_CALL
-    const marks = Object.fromEntries(uids.slice(start, end).map((uid) => [uid, queue.marks[uid]]))
-    const prunes = pruneUids.slice(start, end).map((uid) => [uid, queue.prunes[uid]])
+  const uids = Object.keys(queue.marks)
+  for (let start = 0; start < uids.length; start += BOT_ITEM_ACTIVITY_MARKS_PER_CALL) {
+    const part = uids.slice(start, start + BOT_ITEM_ACTIVITY_MARKS_PER_CALL)
+    calls.push({ botId, marks: Object.fromEntries(part.map((uid) => [uid, queue.marks[uid]])) })
+  }
+  const prune = [...queue.prune]
+  for (let start = 0; start < prune.length; start += BOT_ITEM_ACTIVITY_MARKS_PER_CALL) {
     calls.push({
       botId,
-      marks,
-      ...(prunes.length > 0 ? { prunes: Object.fromEntries(prunes) } : {})
+      marks: {},
+      prune: prune.slice(start, start + BOT_ITEM_ACTIVITY_MARKS_PER_CALL)
     })
   }
   return calls
@@ -74,27 +72,31 @@ export function requeueBotItemMarkCall(queue: BotItemMarkQueue, call: BotItemMar
       queue.marks[uid] = mark
     }
   }
-  for (const [uid, prune] of Object.entries(call.prunes ?? {})) {
-    if (!Object.hasOwn(queue.prunes, uid)) {
-      queue.prunes[uid] = prune
+  for (const uid of call.prune ?? []) {
+    if (!Object.hasOwn(queue.marks, uid)) {
+      queue.prune.add(uid)
     }
   }
 }
 
-/** Per key, the prune last sent and the list read it came from: a refused one isn't sent again until either moves. */
+/** Per key, the list read (`token`) and mark a prune ask was last sent for: one the host refused isn't sent again
+ *  until either moves. The least recently asked key goes first past the marks' own bound. */
 export function createBotItemMarkPruneTries() {
-  const tried = new Map<string, { from: BotItemActivityMark; source: BotItemsListRead }>()
+  const tried = new Map<string, { token: number; mark: BotItemActivityMark }>()
   return {
-    /** True, and noted, unless this prune was already sent from this list read. */
-    take(key: string, prune: BotItemActivityMarkPrune, source: BotItemsListRead): boolean {
+    /** True, and noted, unless this key was already asked about for this list read and mark. */
+    take(key: string, mark: BotItemActivityMark, token: number): boolean {
       const last = tried.get(key)
-      if (last?.source === source && sameBotItemActivityMark(last.from, prune.from)) {
+      if (last?.token === token && sameBotItemActivityMark(last.mark, mark)) {
         return false
       }
-      if (tried.size >= BOT_ITEM_ACTIVITY_MARKS_MAX) {
-        tried.clear()
+      tried.delete(key)
+      tried.set(key, { token, mark })
+      const oldest =
+        tried.size > BOT_ITEM_ACTIVITY_MARKS_MAX ? tried.keys().next().value : undefined
+      if (oldest !== undefined) {
+        tried.delete(oldest)
       }
-      tried.set(key, { from: prune.from, source })
       return true
     },
     clear: () => tried.clear()
@@ -102,24 +104,23 @@ export function createBotItemMarkPruneTries() {
 }
 
 /**
- * Queues each prune not already sent from `source` (its list read); a key with an edit of this window's still on
- * its way is skipped, as that edit is newer than what the prune saw and the next list decides again. True when any
- * was queued.
+ * Queues a prune ask for each mark not already asked about from this list read; a key with an edit of this
+ * window's queued or on its way is skipped, as that edit is newer than what the ask saw. True when any was queued.
  */
 export function addBotItemMarkPrunes(
   queues: BotItemMarkQueues,
   tries: ReturnType<typeof createBotItemMarkPruneTries>,
-  prunes: Readonly<Record<string, BotItemActivityMarkPrune>>,
-  source: BotItemsListRead,
+  marks: Readonly<Record<string, BotItemActivityMark>>,
+  token: number,
   isProtected: (key: string) => boolean
 ): boolean {
   let queued = false
-  for (const [key, prune] of Object.entries(prunes)) {
+  for (const [key, mark] of Object.entries(marks)) {
     const parts = splitBotItemMarkKey(key)
-    if (!parts || isProtected(key) || !tries.take(key, prune, source)) {
+    if (!parts || isProtected(key) || !tries.take(key, mark, token)) {
       continue
     }
-    botItemMarkQueueOf(queues, parts.hostId, parts.botId).prunes[parts.uid] = prune
+    botItemMarkQueueOf(queues, parts.hostId, parts.botId).prune.add(parts.uid)
     queued = true
   }
   return queued

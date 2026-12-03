@@ -6,13 +6,14 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
 import { queueBotItemMarkPrunes } from '@/lib/bot-item-mark-host-sync'
 import { isBotItemsReadCurrent } from '@/components/bots/items/use-bot-items'
+import { botHostTakes } from '@/components/bots/bot-host-capability'
+import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
 import { botItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
   botItemMarkKeysByBot,
-  type BotItemActivityMark,
-  type BotItemActivityMarkPrune
+  type BotItemActivityMark
 } from '../../../../../shared/bots/bot-item-activity-marks'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
@@ -177,8 +178,8 @@ export function markBotItemEntriesUnread(entries: readonly ItemEntry[]): void {
 /**
  * Prunes each counted bot's marks against its items still in Needs you (see `pruneBotItemMarksPatch`), and every mark
  * of a bot its live host no longer lists (the inbox reads no list for it). One pass over the marks. A bot whose host
- * keeps the marks gets the cleanups as conditional prunes, which the host checks against its own items and marks;
- * only a host that keeps none has them applied here.
+ * keeps the marks gets them as prune asks, which the host checks against its own items; only a host that keeps
+ * none has them applied here.
  */
 export function pruneBotItemMarks(
   itemsByBot: BotItemsByBot,
@@ -197,7 +198,7 @@ export function pruneBotItemMarks(
       const seen = state.seen === null ? null : Math.min(state.seen, readBotItemsSeen(bot))
       const view = { listed: state.items, seen }
       const found = pruneBotItemMarksPatch(marks, bot, state.open, keys, view)
-      if (found && !pruneOnHost(bot, state.open, state.source, marks, found)) {
+      if (found && !pruneOnHost(bot, state.source, marks, found)) {
         Object.assign(patch, found)
       }
     } else if (botsEnabled && !bot) {
@@ -214,10 +215,16 @@ export function pruneBotItemMarks(
   }
 }
 
-/** Hands a bot's cleanups to its host as conditional prunes; false when its host keeps no marks. */
+/** A small number per list read, so the prune asks it made are told apart without holding the read. */
+const readTokens = new WeakMap<BotItemsListRead, number>()
+let lastReadToken = 0
+
+/**
+ * Hands a bot's cleanups to its host as prune asks, which it checks against its own items; false when its host
+ * keeps no marks. A host that keeps them but can't check asks gets none: its marks stay until it can.
+ */
 function pruneOnHost(
   bot: Bot,
-  open: readonly BotItem[],
   source: BotItemsListRead,
   marks: BotItemActivityMarks,
   found: Readonly<Record<string, BotItemActivityMark | null>>
@@ -225,10 +232,14 @@ function pruneOnHost(
   if (bot.itemActivityMarks === undefined) {
     return false
   }
-  const live = new Set(open.map((item) => botItemMarkKey(bot, item)))
-  const prunes: Record<string, BotItemActivityMarkPrune> = {}
-  for (const [key, to] of Object.entries(found)) {
-    prunes[key] = { from: marks[key], to, ...(live.has(key) ? {} : { gone: true }) }
+  if (!botHostTakes(bot, BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY)) {
+    return true
   }
-  return queueBotItemMarkPrunes(bot, prunes, source)
+  let token = readTokens.get(source)
+  if (token === undefined) {
+    token = ++lastReadToken
+    readTokens.set(source, token)
+  }
+  const asked = Object.fromEntries(Object.keys(found).map((key) => [key, marks[key]]))
+  return queueBotItemMarkPrunes(bot, asked, token)
 }

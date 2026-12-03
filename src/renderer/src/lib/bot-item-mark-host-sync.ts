@@ -8,7 +8,6 @@ import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { createDeadlineTimer, createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotItemsListRead } from '../../../shared/bots/bot-item-schema'
 import {
   addBotItemMarkPrunes,
   botItemMarkCalls,
@@ -24,8 +23,7 @@ import {
   botItemActivityMarkKey,
   botItemMarkKeysByBot,
   sameBotItemActivityMark as sameMark,
-  type BotItemActivityMark,
-  type BotItemActivityMarkPrune
+  type BotItemActivityMark
 } from '../../../shared/bots/bot-item-activity-marks'
 import { activityMarkSeedKey } from '../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
@@ -65,7 +63,10 @@ function queue(key: string, mark: BotItemActivityMark | null): void {
   if (!parts || unsupportedHosts.has(parts.hostId)) {
     return
   }
-  pendingEntry(parts.hostId, parts.botId).marks[parts.uid] = mark
+  const entry = pendingEntry(parts.hostId, parts.botId)
+  entry.marks[parts.uid] = mark
+  // An edit is newer than any prune ask about the same item.
+  entry.prune.delete(parts.uid)
   scheduleFlush(Date.now() + SEND_DEBOUNCE_MS)
 }
 
@@ -104,7 +105,7 @@ function requeue(bot: BotOnHost, call: BotItemMarkCall): void {
 function flush(): void {
   const now = Date.now()
   let nextRetryAt: number | null = null
-  for (const [botKey, { bot, marks, prunes }] of pending) {
+  for (const [botKey, { bot, marks, prune }] of pending) {
     // An offline host's marks wait in the queue for its next read.
     if (sendingBots.has(botKey) || readBotHostState(bot.hostId) === 'offline') {
       continue
@@ -127,7 +128,7 @@ function flush(): void {
     const keys = Object.keys(marks).map((uid) => botItemActivityMarkKey(bot.hostId, bot.id, uid))
     keys.forEach((key) => inFlight.set(key, (inFlight.get(key) ?? 0) + 1))
     const sends: Promise<boolean>[] = []
-    for (const call of botItemMarkCalls(bot.id, { marks, prunes })) {
+    for (const call of botItemMarkCalls(bot.id, { marks, prune })) {
       sends.push(
         callBotRpc(bot, MARK_METHOD, call, { background: true })
           .then(() => {
@@ -177,20 +178,20 @@ function flush(): void {
 }
 
 /**
- * Sends cleanups the inbox inferred from its list (`pruneBotItemMarksPatch`) to the bot's host instead of applying
- * them here: the host applies each only while it still holds there, and this window adopts the result. False when
- * the host keeps no marks (or this sync isn't running): the caller then applies them on this device alone.
- * `source`: the list read they came from; a prune already sent from it isn't sent again for the same mark.
+ * Asks the bot's host to drop marks the inbox thinks no longer decide anything (`pruneBotItemMarksPatch`), instead
+ * of dropping them here: the host checks each against its own items and this window adopts the result. False when
+ * the host keeps no marks (or this sync isn't running): the caller then applies its cleanups on this device alone.
+ * `token`: the list read they came from; a mark already asked about from it isn't asked about again.
  */
 export function queueBotItemMarkPrunes(
   bot: BotOnHost,
-  prunes: Readonly<Record<string, BotItemActivityMarkPrune>>,
-  source: BotItemsListRead
+  marks: Readonly<Record<string, BotItemActivityMark>>,
+  token: number
 ): boolean {
   if (synced === null || unsupportedHosts.has(bot.hostId)) {
     return false
   }
-  if (addBotItemMarkPrunes(pending, pruneTries, prunes, source, isProtected)) {
+  if (addBotItemMarkPrunes(pending, pruneTries, marks, token, isProtected)) {
     scheduleFlush(Date.now() + SEND_DEBOUNCE_MS)
   }
   return true

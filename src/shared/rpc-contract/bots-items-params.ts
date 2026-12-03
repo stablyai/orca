@@ -262,7 +262,9 @@ const markSchema = () =>
     .strict()
 
 /** Activity's marks on the bot's items, by uid; null deletes one. The host keeps them for every device.
- *  `prunes`: a device's inferred cleanups, applied only while they still hold (`BotItemActivityMarkPrune`). */
+ *  `prune`: items whose marks a device thinks no longer decide anything; the host drops only what its own items
+ *  say no longer does (`prunedBotItemActivityMark`), and never an item `marks` writes. Hosts advertising
+ *  BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY. */
 export const BotItemsOwnerMark = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot'),
@@ -271,16 +273,9 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
       .refine((marks) => Object.keys(marks).length <= BOT_ITEM_ACTIVITY_MARKS_PER_CALL, {
         message: 'too_many_marks'
       }),
-    prunes: z
-      .record(
-        z.string().min(1).max(200),
-        z
-          .object({ from: markSchema(), to: markSchema().nullable(), gone: z.boolean().optional() })
-          .strict()
-      )
-      .refine((prunes) => Object.keys(prunes).length <= BOT_ITEM_ACTIVITY_MARKS_PER_CALL, {
-        message: 'too_many_marks'
-      })
+    prune: z
+      .array(z.string().min(1).max(200))
+      .max(BOT_ITEM_ACTIVITY_MARKS_PER_CALL, 'too_many_marks')
       .optional()
   })
 )
