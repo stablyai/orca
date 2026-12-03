@@ -15,8 +15,11 @@ export function agentPickerListsCliModels(
   entry: Pick<AgentPickerEntry, 'agent'>,
   connectionId?: string
 ): boolean {
+  if (connectionId && entry.agent === 'doubao') {
+    return getAgentSessionOptionCatalog(entry.agent)?.listModels !== undefined
+  }
   return (
-    (!connectionId || entry.agent === 'doubao') &&
+    !connectionId &&
     !isNativeChatAgent(entry.agent) &&
     getAgentSessionOptionCatalog(entry.agent)?.listModels !== undefined
   )
