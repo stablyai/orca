@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import { isFullAppWindowKind } from '../app-window-registry'
@@ -122,9 +122,9 @@ export function serializePersistedWindowList(windows: readonly PersistedWindowRe
   return `${JSON.stringify(file, null, 2)}\n`
 }
 
-export function readPersistedWindowList(filePath: string): PersistedWindowRecord[] {
+export async function readPersistedWindowList(filePath: string): Promise<PersistedWindowRecord[]> {
   try {
-    const raw = readFileSync(filePath, 'utf-8')
+    const raw = await readFile(filePath, 'utf-8')
     return parsePersistedWindowList(JSON.parse(raw))
   } catch {
     return []
@@ -142,10 +142,10 @@ export class WindowListPersistence {
     })
   }
 
-  read(): PersistedWindowRecord[] {
+  async read(): Promise<PersistedWindowRecord[]> {
     let rawText: string
     try {
-      rawText = readFileSync(this.filePath, 'utf-8')
+      rawText = await readFile(this.filePath, 'utf-8')
     } catch {
       this.writer.primeCommittedContent(null)
       return []

@@ -223,7 +223,7 @@ export async function initializeMainProcessRuntimeLaunch(
   }
   if (!serveOptions && state.activeOrcaProfile) {
     // Load saved full-window records before desktop startup opens any window; headless serve never restores desktop windows.
-    appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
+    await appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
   }
   let desktopWindow: BrowserWindow | null = null
   if (process.platform === 'win32' && app.isPackaged && !serveOptions) {

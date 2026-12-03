@@ -62,12 +62,18 @@ export class AppWindowListCoordinator {
   }
 
   /** Bind to the profile directory and load the prior session's open windows before any window opens. */
-  initialize(profileDirectory: string): PersistedWindowRecord[] {
+  async initialize(profileDirectory: string): Promise<PersistedWindowRecord[]> {
     this.persistence?.close()
-    this.persistence = new WindowListPersistence(windowListFilePath(profileDirectory))
-    this.startupSnapshot = this.persistence.read()
+    const persistence = new WindowListPersistence(windowListFilePath(profileDirectory))
+    this.persistence = persistence
     this.frozenForQuit = false
     this.restoring = false
+    const loaded = await persistence.read()
+    // Guard against dispose() or re-initialization while reading from disk.
+    if (this.persistence !== persistence) {
+      return []
+    }
+    this.startupSnapshot = loaded
     // Hold writes until launch restore runs so opening the primary window cannot overwrite saved secondaries.
     this.awaitingLaunchRestore = this.startupSnapshot.some((entry) => entry.kind !== 'main')
     if (!this.unsubscribeRegistry) {
@@ -90,15 +96,14 @@ export class AppWindowListCoordinator {
     payload: unknown,
     options?: { parentWindowKey?: string }
   ): void {
-    const existing = this.metadataByKey.get(windowKey)
-    const nextParent =
+    const parentWindowKey =
       options && Object.hasOwn(options, 'parentWindowKey')
         ? options.parentWindowKey
-        : existing?.parentWindowKey
+        : this.metadataByKey.get(windowKey)?.parentWindowKey
     this.metadataByKey.set(windowKey, {
       payload,
       hasPayload: payload !== undefined,
-      ...(nextParent !== undefined ? { parentWindowKey: nextParent } : {})
+      ...(parentWindowKey !== undefined ? { parentWindowKey } : {})
     })
     if (this.hasTrackedKey(windowKey)) {
       this.schedulePersist()
@@ -228,9 +233,7 @@ export class AppWindowListCoordinator {
     this.restoreFilter = null
     this.persistence?.close()
     this.persistence = null
-    this.awaitingLaunchRestore = false
-    this.restoring = false
-    this.frozenForQuit = false
+    this.awaitingLaunchRestore = this.restoring = this.frozenForQuit = false
   }
 
   private async reconcilePrunedOnlyPlan(
@@ -285,9 +288,7 @@ export class AppWindowListCoordinator {
   }
 
   private hasTrackedKey(windowKey: string): boolean {
-    return [...this.trackedByWebContentsId.values()].some(
-      (tracked) => tracked.entry.windowKey === windowKey
-    )
+    return [...this.trackedByWebContentsId.values()].some((t) => t.entry.windowKey === windowKey)
   }
 
   private schedulePersist(): void {
@@ -306,7 +307,7 @@ export class AppWindowListCoordinator {
       seed: this.restoredSeedByKey.get(entry.windowKey),
       saveDebounceMs: this.saveDebounceMs,
       isFrozen: () => this.frozenForQuit,
-      onPainted: (window) => this.paintedWindows.add(window),
+      onPainted: (win) => this.paintedWindows.add(win),
       onChanged: () => this.schedulePersist()
     })
     this.trackedByWebContentsId.set(entry.webContentsId, tracked)

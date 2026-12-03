@@ -172,13 +172,13 @@ describe('window list persistence and sequenced restore', () => {
     rmSync(profileDir, { recursive: true, force: true })
   })
 
-  it('round-trips open full windows with stable keys, bounds, display and opaque payload, excluding companions', () => {
+  it('round-trips open full windows with stable keys, bounds, display and opaque payload, excluding companions', async () => {
     coordinator = new AppWindowListCoordinator({
       saveDebounceMs: 10,
       yieldAfterPaint: () => Promise.resolve(),
       platform: 'darwin'
     })
-    coordinator.initialize(profileDir)
+    await coordinator.initialize(profileDir)
 
     const mainWin = registerFakeWindow({
       kind: 'main',
@@ -227,7 +227,7 @@ describe('window list persistence and sequenced restore', () => {
     dashboardWin.close()
     spaceWin.close()
 
-    const loaded = readPersistedWindowList(windowListFilePath(profileDir))
+    const loaded = await readPersistedWindowList(windowListFilePath(profileDir))
     expect(loaded).toEqual([
       {
         windowKey: 'main',
@@ -460,7 +460,7 @@ describe('window list persistence and sequenced restore', () => {
       yieldAfterPaint: () => Promise.resolve(),
       platform: 'darwin'
     })
-    coordinator.initialize(profileDir)
+    await coordinator.initialize(profileDir)
     coordinator.registerRestoreFilter((record) =>
       readRecordField(record.payload, 'workspace') === 'deleted'
         ? { restorable: false }
@@ -520,7 +520,7 @@ describe('window list persistence and sequenced restore', () => {
     })
 
     // Reconciled disk state now drops ws-gone and keeps payloads for restored windows.
-    const persistedAfterRestore = readPersistedWindowList(file)
+    const persistedAfterRestore = await readPersistedWindowList(file)
     expect(persistedAfterRestore.map((entry) => entry.windowKey)).toEqual([
       'main',
       'proj-parent',
@@ -562,7 +562,7 @@ describe('window list persistence and sequenced restore', () => {
       firstPaintFallbackMs: 5_000,
       yieldAfterPaint: () => Promise.resolve()
     })
-    coordinator.initialize(profileDir)
+    await coordinator.initialize(profileDir)
     const openSpy = vi.fn(() => null)
     coordinator.registerSecondaryWindowOpener('project', openSpy)
 
