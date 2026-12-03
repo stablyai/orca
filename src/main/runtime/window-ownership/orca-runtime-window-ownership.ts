@@ -6,8 +6,11 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
-  workspaceIdentityOf
+  workspaceIdentityOf,
+  type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import { onOwnershipItemGone } from '../../persistence/window-ownership-item-gone'
 import { OrcaRuntimeWithClosedTabReopen } from '../session-tabs/reopen/closed-tab-reopen-runtime'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
@@ -52,6 +55,10 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         getOwnInstallationId: () => this.ownStoreInstallationId
       })
     })
+    for (const pty of this.ptysById.values()) {
+      this.onPtyWorkspaceAssigned(pty)
+    }
+
     let stopMembershipWatches: (() => void) | null = null
     this.windowOwnership.setOnHasClaimsChanged((hasClaims) => {
       stopMembershipWatches?.()
@@ -74,18 +81,15 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     })
   }
 
-  protected override recordPtyWorktree(
-    ptyId: string,
-    worktreeId: string,
-    state: Parameters<OrcaRuntimeWithClosedTabReopen['recordPtyWorktree']>[2] = {}
-  ): RuntimePtyWorktreeRecord {
-    const pty = super.recordPtyWorktree(ptyId, worktreeId, state)
-    const hostId = getConnectionExecutionHostId(normalizeHostPart(pty.connectionId))
-    const ws = workspaceIdentityOf(hostId, pty.worktreeId)
-    if (this.windowOwnership.workspaceOfPty(ptyId) !== ws) {
-      this.windowOwnership.bindPty(ptyId, ws)
+  /** Bind only on PTY creation or workspace/connection change, never per output chunk (F6). */
+  protected override onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
+    const hostHint = pty.connectionId
+      ? getConnectionExecutionHostId(normalizeHostPart(pty.connectionId))
+      : undefined
+    const ws = this.resolveWorkspaceIdentity(pty.worktreeId, hostHint)
+    if (this.windowOwnership.workspaceOfPty(pty.ptyId) !== ws) {
+      this.windowOwnership.bindPty(pty.ptyId, ws)
     }
-    return pty
   }
 
   hasLayoutSubscription(windowKey: string): boolean {
@@ -100,10 +104,12 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   }
 
   noteWindowLayoutSubscriptionOpened(windowKey: string): void {
-    this.layoutReadyWindowCounts.set(
-      windowKey,
-      (this.layoutReadyWindowCounts.get(windowKey) ?? 0) + 1
-    )
+    const previous = this.layoutReadyWindowCounts.get(windowKey) ?? 0
+    this.layoutReadyWindowCounts.set(windowKey, previous + 1)
+    if (previous === 0) {
+      // Rebind PTYs whose workspace already belonged to this window before it opened (F9).
+      this.windowOwnership.syncWindowPtyHolders(windowKey)
+    }
     for (const listener of this.layoutReadyListeners) {
       listener(windowKey)
     }
@@ -136,10 +142,21 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     return this.ptysById.get(ptyId)?.worktreeId ?? null
   }
 
-  ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {
+  /** Single workspace-identity resolver for ownership, layout subscriptions, and PTY binding (F11). */
+  resolveWorkspaceIdentity(
+    worktreeId: string,
+    hostHint?: ExecutionHostId | null
+  ): WorkspaceIdentity {
     const hostId =
-      this.tryGetWorkspaceSessionHostIdForWorktree(workspaceKey) ?? LOCAL_EXECUTION_HOST_ID
-    return this.windowOwnership.ownerOf(workspaceIdentityOf(hostId, workspaceKey))
+      hostHint ??
+      getExecutionHostIdFromWorktreeHostIdentity(worktreeId) ??
+      this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId) ??
+      LOCAL_EXECUTION_HOST_ID
+    return workspaceIdentityOf(hostId, normalizeWorkspaceSessionKeyToWorkspaceId(worktreeId))
+  }
+
+  ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {
+    return this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(workspaceKey))
   }
 
   /** Read-only layout stream; layout.subscribe is not advertised yet. */
@@ -157,13 +174,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   ): ReturnType<WorkspaceLayouts.WorkspaceLayoutStream['subscribeForWindow']> {
     return this.getOwnershipLayoutStream().subscribeForWindow({
       windowKey,
-      ownsWorkspaceKey: (key) => {
-        const hostId = this.tryGetWorkspaceSessionHostIdForWorktree(key)
-        if (!hostId) {
-          return windowKey === MAIN_WINDOW_KEY
-        }
-        return this.windowOwnership.ownerOf(workspaceIdentityOf(hostId, key)) === windowKey
-      },
+      ownsWorkspaceKey: (key) =>
+        this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(key)) === windowKey,
       wanted,
       onEvent: listener
     })

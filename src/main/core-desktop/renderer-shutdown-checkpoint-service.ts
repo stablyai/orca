@@ -96,6 +96,7 @@ export type RendererShutdownCheckpointService = {
 export type ShutdownCheckpointOwnershipFence = {
   ownerOf: (workspace: WorkspaceIdentity) => string
   updateWindowView: (windowKey: string, update: Partial<WindowOwnershipView>) => void
+  hasSecondaryClaims?: () => boolean
 }
 
 export type QuitResumeRecordsFor = (session: WorkspaceSessionState) => SleepingAgentSessionRecord[]
@@ -182,6 +183,7 @@ export function createRendererShutdownCheckpointService(
         for (const { state, hostId, view } of sessions) {
           if (!isFrozenOrcadSourceSessionPartition(store, hostId)) {
             const stored = store.getWorkspaceSession(hostId)
+            const secondaryClaims = ownershipFence?.hasSecondaryClaims?.()
             const fencedState = ownershipFence
               ? (() => {
                   const fenced = fenceWindowSessionStateSave(
@@ -189,7 +191,8 @@ export function createRendererShutdownCheckpointService(
                     state,
                     hostId,
                     senderWindowKey,
-                    ownershipFence.ownerOf
+                    ownershipFence.ownerOf,
+                    secondaryClaims
                   )
                   if (fenced.windowViewUpdate && senderWindowKey !== MAIN_WINDOW_KEY) {
                     ownershipFence.updateWindowView(senderWindowKey, fenced.windowViewUpdate)
@@ -204,7 +207,8 @@ export function createRendererShutdownCheckpointService(
                   parsedView,
                   hostId,
                   senderWindowKey,
-                  ownershipFence.ownerOf
+                  ownershipFence.ownerOf,
+                  secondaryClaims
                 )
               : parsedView
             store.stageWorkspaceSessionBeforeUnload(

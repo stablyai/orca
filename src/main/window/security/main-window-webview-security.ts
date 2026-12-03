@@ -36,6 +36,7 @@ import {
   getDocPreviewGrant,
   revokeAllDocPreviewGrants
 } from '../../browser/document-preview/doc-preview-grant-registry'
+import { revokeDocPreviewGrantsForWebContents } from '../../browser/document-preview/doc-preview-grant-owners'
 import { isDocPreviewSession } from '../../browser/document-preview/doc-preview-protocol'
 import { registerHostFrameNavigationGuard } from './host-frame-navigation-guard'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
@@ -111,14 +112,15 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     app.on('web-contents-created', associateCreatedGuest)
   }
   activeWebviewHostCount += 1
+  const mainWebContentsId = mainWindow.webContents.id
   mainWindow.webContents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument && activeWebviewHostCount <= 1) {
-      revokeAllDocPreviewGrants()
+    if (details.isMainFrame && !details.isSameDocument) {
+      revokeDocPreviewGrantsForWebContents(mainWebContentsId)
     }
   })
-  const mainWebContentsId = mainWindow.webContents.id
   mainWindow.webContents.on('destroyed', () => {
     closeBrowserMemoryRenderer(mainWebContentsId)
+    revokeDocPreviewGrantsForWebContents(mainWebContentsId)
     activeWebviewHostCount = Math.max(0, activeWebviewHostCount - 1)
     if (activeWebviewHostCount === 0) {
       app.off('web-contents-created', associateCreatedGuest)

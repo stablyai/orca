@@ -161,8 +161,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
     toast.warning(
       translate(
         'auto.components.Terminal.heldInputRefusedDuringMove',
-        'Some terminal input could not be delivered while moving windows ({{value0}}).',
-        { value0: payload.reason }
+        'Some terminal input could not be delivered while moving windows.'
       )
     )
   })

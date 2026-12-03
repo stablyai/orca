@@ -4,15 +4,22 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import {
+  MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
 import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import {
+  collectLayoutLeafIdsInOrder,
   collectTerminalLayoutPaneLeafIds,
   resolveRootlessTerminalLayoutLeafId
 } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import {
+  loadWorkspaceLayoutWithoutReport,
+  workspaceKeys
+} from '../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
 import type {
   WorkspaceSessionPatch,
@@ -32,6 +39,31 @@ export function isOwnedBySender(
   return ownerOf(workspaceIdentityOf(hostId, workspaceKey)) === senderWindowKey
 }
 
+function addStoredTabsAndLeaves(
+  stored: WorkspaceSessionState,
+  tabs: readonly { readonly id: string }[],
+  tabSet: Set<string>,
+  leafSet: Set<string>
+): void {
+  for (const tab of tabs) {
+    tabSet.add(tab.id)
+    const layout = stored.terminalLayoutsByTabId?.[tab.id]
+    if (!layout) {
+      continue
+    }
+    const leaves = collectTerminalLayoutPaneLeafIds(layout)
+    for (const leafId of leaves) {
+      leafSet.add(leafId)
+    }
+    if (leaves.length === 0) {
+      const fallbackLeaf = resolveRootlessTerminalLayoutLeafId(layout)
+      if (fallbackLeaf) {
+        leafSet.add(fallbackLeaf)
+      }
+    }
+  }
+}
+
 export function collectOwnedTabAndLeafIds(
   stored: WorkspaceSessionState,
   ownerOf: WorkspaceOwnerLookup,
@@ -41,27 +73,66 @@ export function collectOwnedTabAndLeafIds(
   const ownedTabIds = new Set<string>()
   const ownedLeafIds = new Set<string>()
   for (const [workspaceKey, tabs] of Object.entries(stored.tabsByWorktree ?? {})) {
-    if (!isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)) {
-      continue
-    }
-    for (const tab of tabs) {
-      ownedTabIds.add(tab.id)
-      const layout = stored.terminalLayoutsByTabId?.[tab.id]
-      if (layout) {
-        const leaves = collectTerminalLayoutPaneLeafIds(layout)
-        for (const leafId of leaves) {
-          ownedLeafIds.add(leafId)
-        }
-        if (leaves.length === 0) {
-          const fallbackLeaf = resolveRootlessTerminalLayoutLeafId(layout)
-          if (fallbackLeaf) {
-            ownedLeafIds.add(fallbackLeaf)
-          }
-        }
-      }
+    if (isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)) {
+      addStoredTabsAndLeaves(stored, tabs, ownedTabIds, ownedLeafIds)
     }
   }
   return { ownedTabIds, ownedLeafIds }
+}
+
+/**
+ * Partition terminal tab and leaf IDs across owned vs foreign workspaces using the canonical
+ * loaded layout model so reminted pane IDs match `windowViewRecordOf`.
+ */
+function collectPartitionedTabAndLeafIds(
+  stored: WorkspaceSessionState,
+  ownerOf: WorkspaceOwnerLookup,
+  senderWindowKey: string,
+  partition: ExecutionHostId
+): {
+  ownedTabIds: Set<string>
+  foreignTabIds: Set<string>
+  ownedLeafIds: Set<string>
+  foreignLeafIds: Set<string>
+} {
+  const ownedTabIds = new Set<string>()
+  const foreignTabIds = new Set<string>()
+  const ownedLeafIds = new Set<string>()
+  const foreignLeafIds = new Set<string>()
+  const loaded = loadWorkspaceLayoutWithoutReport(partition, stored, nameBasedLoadContext())
+  for (const [workspaceKey, workspace] of Object.entries(loaded.layout.workspaces)) {
+    const owned = isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)
+    const tabSet = owned ? ownedTabIds : foreignTabIds
+    const leafSet = owned ? ownedLeafIds : foreignLeafIds
+    for (const tab of workspace.tabs) {
+      if (tab.kind !== 'terminal') {
+        continue
+      }
+      tabSet.add(tab.entityId)
+      for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
+        leafSet.add(leafId)
+      }
+    }
+  }
+  for (const [workspaceKey, tabs] of Object.entries(stored.tabsByWorktree ?? {})) {
+    const owned = isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)
+    addStoredTabsAndLeaves(
+      stored,
+      tabs,
+      owned ? ownedTabIds : foreignTabIds,
+      owned ? ownedLeafIds : foreignLeafIds
+    )
+  }
+  return { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds }
+}
+
+function setProp<T>(target: Record<string, T>, key: string, value: T): void {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    configurable: true,
+    writable: true
+  })
 }
 
 export function filterRecordByKeys<T>(
@@ -74,12 +145,7 @@ export function filterRecordByKeys<T>(
   const filtered: Record<string, T> = {}
   for (const [key, value] of Object.entries(record)) {
     if (keep(key)) {
-      Object.defineProperty(filtered, key, {
-        value,
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
+      setProp(filtered, key, value)
     }
   }
   return filtered
@@ -96,40 +162,15 @@ export function mergeOwnedRecord<T>(
   const merged: Record<string, T> = {}
   for (const [key, value] of Object.entries(stored ?? {})) {
     if (!isOwned(key)) {
-      Object.defineProperty(merged, key, {
-        value,
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
+      setProp(merged, key, value)
     }
   }
   for (const [key, value] of Object.entries(incoming)) {
     if (isOwned(key)) {
-      Object.defineProperty(merged, key, {
-        value,
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
+      setProp(merged, key, value)
     }
   }
   return merged
-}
-
-function mergeField<K extends keyof WorkspaceSessionPatch, V>(
-  incoming: WorkspaceSessionPatch,
-  next: WorkspaceSessionPatch,
-  field: K,
-  storedMap: Readonly<Record<string, V>> | undefined,
-  incomingMap: Readonly<Record<string, V>> | undefined,
-  isOwned: (key: string) => boolean,
-  requireOwn: boolean
-): void {
-  if ((requireOwn && !Object.hasOwn(incoming, field)) || incomingMap === undefined) {
-    return
-  }
-  Object.assign(next, { [field]: mergeOwnedRecord(storedMap, incomingMap, isOwned) })
 }
 
 export function mergeOwnedWorkspaceMaps(
@@ -140,78 +181,67 @@ export function mergeOwnedWorkspaceMaps(
   ownsTab: (tabId: string) => boolean,
   requireOwn: boolean
 ): void {
-  mergeField(
-    incoming,
-    next,
-    'activeFileIdByWorktree',
-    stored.activeFileIdByWorktree,
-    incoming.activeFileIdByWorktree,
-    ownsWorkspace,
-    requireOwn
-  )
-  mergeField(
-    incoming,
-    next,
-    'activeBrowserTabIdByWorktree',
-    stored.activeBrowserTabIdByWorktree,
-    incoming.activeBrowserTabIdByWorktree,
-    ownsWorkspace,
-    requireOwn
-  )
-  mergeField(
-    incoming,
-    next,
-    'activeTabTypeByWorktree',
-    stored.activeTabTypeByWorktree,
-    incoming.activeTabTypeByWorktree,
-    ownsWorkspace,
-    requireOwn
-  )
-  mergeField(
-    incoming,
-    next,
-    'activeTabIdByWorktree',
-    stored.activeTabIdByWorktree,
-    incoming.activeTabIdByWorktree,
-    ownsWorkspace,
-    requireOwn
-  )
-  mergeField(
-    incoming,
-    next,
-    'activeGroupIdByWorktree',
-    stored.activeGroupIdByWorktree,
-    incoming.activeGroupIdByWorktree,
-    ownsWorkspace,
-    requireOwn
-  )
-  mergeField(
-    incoming,
-    next,
-    'lastVisitedAtByWorktreeId',
-    stored.lastVisitedAtByWorktreeId,
-    incoming.lastVisitedAtByWorktreeId,
-    ownsWorkspace,
-    requireOwn
-  )
-  mergeField(
-    incoming,
-    next,
-    'browserPagesByWorkspace',
-    stored.browserPagesByWorkspace,
-    incoming.browserPagesByWorkspace,
-    ownsWorkspace,
-    requireOwn
-  )
-  mergeField(
-    incoming,
-    next,
-    'localOnlyScrollbackByTabId',
-    stored.localOnlyScrollbackByTabId,
-    incoming.localOnlyScrollbackByTabId,
-    ownsTab,
-    requireOwn
-  )
+  const pairs: readonly [
+    keyof WorkspaceSessionPatch,
+    Readonly<Record<string, unknown>> | undefined,
+    Readonly<Record<string, unknown>> | undefined,
+    (key: string) => boolean
+  ][] = [
+    [
+      'activeFileIdByWorktree',
+      stored.activeFileIdByWorktree,
+      incoming.activeFileIdByWorktree,
+      ownsWorkspace
+    ],
+    [
+      'activeBrowserTabIdByWorktree',
+      stored.activeBrowserTabIdByWorktree,
+      incoming.activeBrowserTabIdByWorktree,
+      ownsWorkspace
+    ],
+    [
+      'activeTabTypeByWorktree',
+      stored.activeTabTypeByWorktree,
+      incoming.activeTabTypeByWorktree,
+      ownsWorkspace
+    ],
+    [
+      'activeTabIdByWorktree',
+      stored.activeTabIdByWorktree,
+      incoming.activeTabIdByWorktree,
+      ownsWorkspace
+    ],
+    [
+      'activeGroupIdByWorktree',
+      stored.activeGroupIdByWorktree,
+      incoming.activeGroupIdByWorktree,
+      ownsWorkspace
+    ],
+    [
+      'lastVisitedAtByWorktreeId',
+      stored.lastVisitedAtByWorktreeId,
+      incoming.lastVisitedAtByWorktreeId,
+      ownsWorkspace
+    ],
+    [
+      'browserPagesByWorkspace',
+      stored.browserPagesByWorkspace,
+      incoming.browserPagesByWorkspace,
+      ownsWorkspace
+    ],
+    [
+      'localOnlyScrollbackByTabId',
+      stored.localOnlyScrollbackByTabId,
+      incoming.localOnlyScrollbackByTabId,
+      ownsTab
+    ]
+  ]
+  for (const [field, storedMap, incomingMap, isOwned] of pairs) {
+    if ((requireOwn && !Object.hasOwn(incoming, field)) || incomingMap === undefined) {
+      continue
+    }
+    Object.assign(next, { [field]: mergeOwnedRecord(storedMap, incomingMap, isOwned) })
+  }
 }
 
 /** Fence a WindowViewRecord so a sender only writes view/facts for workspaces it owns. */
@@ -220,23 +250,33 @@ export function fenceWindowViewRecord(
   record: WindowViewRecord | undefined,
   hostId: string | null | undefined,
   senderWindowKey: string,
-  ownerOf: WorkspaceOwnerLookup
+  ownerOf: WorkspaceOwnerLookup,
+  hasSecondaryClaims?: boolean
 ): WindowViewRecord | undefined {
   if (!record) {
     return undefined
+  }
+  if (hasSecondaryClaims === false && senderWindowKey === MAIN_WINDOW_KEY) {
+    return record
   }
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   const ownsWorkspace = (ws: string): boolean =>
     isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
   const ownedWorkspaces = record.workspaces.filter(ownsWorkspace)
-  const { ownedTabIds, ownedLeafIds } = collectOwnedTabAndLeafIds(
-    stored,
-    ownerOf,
-    senderWindowKey,
-    partition
-  )
-  const ownsTab = (tabId: string): boolean => ownedTabIds.has(tabId)
-  const ownsLeaf = (leafId: string): boolean => ownedLeafIds.has(leafId)
+  const allRecordWorkspacesOwned = ownedWorkspaces.length === record.workspaces.length
+  const hasForeignStored = workspaceKeys(stored).some((ws) => !ownsWorkspace(ws))
+  // Single-window identity: when this sender owns every workspace in both the record and stored
+  // partition, preserve every map entry untouched (including window-only tabs and reminted leaves).
+  if (allRecordWorkspacesOwned && !hasForeignStored) {
+    return record
+  }
+  const { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds } =
+    collectPartitionedTabAndLeafIds(stored, ownerOf, senderWindowKey, partition)
+  const allowWindowOnly = allRecordWorkspacesOwned && ownedWorkspaces.length > 0
+  const ownsTab = (tabId: string): boolean =>
+    ownedTabIds.has(tabId) || (allowWindowOnly && !foreignTabIds.has(tabId))
+  const ownsLeaf = (leafId: string): boolean =>
+    ownedLeafIds.has(leafId) || (allowWindowOnly && !foreignLeafIds.has(leafId))
 
   return {
     workspaces: ownedWorkspaces,

@@ -3,13 +3,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { hasFullTrustWindow, windowOfSender } from '../window/app-window-registry'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import {
-  fenceWindowSessionEntriesPatch,
-  fenceWindowSessionPatch,
-  fenceWindowSessionStateSave,
-  fenceWindowViewRecord,
-  type FencedWindowViewUpdate
-} from '../runtime/window-ownership/window-view-save-fence'
+import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-save-fence'
 import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
@@ -65,16 +59,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     // When no full window is registered yet (e.g. unit harness without a BrowserWindow), preserve main behavior.
     return hasFullTrustWindow() ? null : MAIN_WINDOW_KEY
   }
-  const ownerOf = (ws: Parameters<OrcaRuntimeService['windowOwnership']['ownerOf']>[0]): string =>
-    runtime.windowOwnership.ownerOf(ws)
-  const applyWindowViewUpdate = (
-    senderWindowKey: string,
-    update: FencedWindowViewUpdate | null
-  ): void => {
-    if (update && senderWindowKey !== MAIN_WINDOW_KEY) {
-      runtime.windowOwnership.updateWindowView(senderWindowKey, update)
-    }
-  }
+  const fencer = createWindowSessionFencer(runtime.windowOwnership)
 
   // Optional hostId preserves local-partition behavior for older renderers.
   ipcMain.handle('session:get', (_event, hostId?: string | null) => {
@@ -137,21 +122,13 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
         return { status: 'skipped' }
       }
       const stored = store.getWorkspaceSession(hostId)
-      const { state: fencedArgs, windowViewUpdate } = fenceWindowSessionStateSave(
-        stored,
-        args,
-        hostId,
-        senderWindowKey,
-        ownerOf
-      )
-      applyWindowViewUpdate(senderWindowKey, windowViewUpdate)
+      const fencedArgs = fencer.fenceState(stored, args, hostId, senderWindowKey)
       const save = windowSaveKeepingRelayOwnership(stored, fencedArgs, 'set', options)
-      const fencedView = fenceWindowViewRecord(
+      const fencedView = fencer.fenceView(
         stored,
         parseWindowViewRecord(options?.view),
         hostId,
-        senderWindowKey,
-        ownerOf
+        senderWindowKey
       )
       const next = ORCA_LAYOUT_OWNER_IS_MAIN
         ? sessionForMain(save, hostId, fencedView)
@@ -185,7 +162,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       return { status: 'skipped' }
     }
     const stored = store.getWorkspaceSession(hostId)
-    const fencedView = fenceWindowViewRecord(stored, view, hostId, senderWindowKey, ownerOf)
+    const fencedView = fencer.fenceView(stored, view, hostId, senderWindowKey)
     const args = windowSaveKeepingRelayOwnership(stored, toPatch(stored), 'patch')
     const { save, written, unkept } = ORCA_LAYOUT_OWNER_IS_MAIN
       ? patchForMain(args, hostId, entries, fencedView)
@@ -226,14 +203,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
         return
       }
       const stored = store.getWorkspaceSession(hostId)
-      const { patch: fencedPatch, windowViewUpdate } = fenceWindowSessionPatch(
-        stored,
-        args,
-        hostId,
-        senderWindowKey,
-        ownerOf
-      )
-      applyWindowViewUpdate(senderWindowKey, windowViewUpdate)
+      const fencedPatch = fencer.fencePatch(stored, args, hostId, senderWindowKey)
       patchWindowSession(
         senderWindowKey,
         () => fencedPatch,
@@ -260,14 +230,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
         return { status: 'skipped' }
       }
       const storedBefore = store.getWorkspaceSession(hostId)
-      const { entriesPatch: fencedArgs, windowViewUpdate } = fenceWindowSessionEntriesPatch(
-        storedBefore,
-        args,
-        hostId,
-        senderWindowKey,
-        ownerOf
-      )
-      applyWindowViewUpdate(senderWindowKey, windowViewUpdate)
+      const fencedArgs = fencer.fenceEntriesPatch(storedBefore, args, hostId, senderWindowKey)
       const { unkept, ...result } = patchWindowSession(
         senderWindowKey,
         (stored) => applyWorkspaceSessionEntriesPatch(stored, fencedArgs),
