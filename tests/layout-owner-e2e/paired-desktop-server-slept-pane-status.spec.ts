@@ -133,7 +133,7 @@ async function sleepFromSidebar(page: Page, worktreeId: string): Promise<void> {
 // Why both settings here: the wake is not gated, and this spec's CI job runs with the switch on.
 const SWITCH_SETTINGS = [
   ['on', 'main'],
-  ['off', 'off']
+  ['off', 'window']
 ] as const
 
 for (const [switchName, owner] of SWITCH_SETTINGS) {

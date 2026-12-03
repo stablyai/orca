@@ -1,14 +1,13 @@
 import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import { getPtyIpc } from '../pty-host-bindings'
-import type { PtyRendererDelivery } from '../session'
-import { isMainWindowPtyIpcEvent } from './write-input'
 
 const MAX_ATTENTION_PTY_IDS = 10_000
 
 /** Agent sleep in this window must see what paired clients and phones are doing with its PTYs. */
 export function installPtyTerminalAttentionIpcHandler(deps: {
-  mainWindow?: PtyRendererDelivery
+  ptyWindowHolders: PtyWindowHolderRegistry
   runtime?: OrcaRuntimeService
 }): void {
   const ipcMain = getPtyIpc()
@@ -16,10 +15,10 @@ export function installPtyTerminalAttentionIpcHandler(deps: {
   ipcMain.handle(
     'pty:getTerminalAttention',
     (event, ids: unknown): Record<string, RuntimeTerminalAttention> => {
-      const { runtime } = deps
+      const { runtime, ptyWindowHolders } = deps
       if (
         !runtime ||
-        !isMainWindowPtyIpcEvent(event, deps.mainWindow) ||
+        ptyWindowHolders.resolveSlotForSender(event.sender) === null ||
         !Array.isArray(ids) ||
         ids.length > MAX_ATTENTION_PTY_IDS
       ) {

@@ -8,7 +8,7 @@ import {
 export function exposeLayoutOwner(argv: readonly string[]): void {
   const { owner, problem } = readLayoutOwnerArgument(argv)
   if (problem) {
-    console.warn(`[layout-owner] ${problem}; using the window path`)
+    console.warn(`[layout-owner] ${problem}; using the ${owner} path`)
   }
   if (process.contextIsolated) {
     contextBridge.exposeInMainWorld(LAYOUT_OWNER_GLOBAL, owner)

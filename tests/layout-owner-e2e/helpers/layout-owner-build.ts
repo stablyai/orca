@@ -1,14 +1,18 @@
 import { appendFileSync } from 'node:fs'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
+import {
+  DEFAULT_LAYOUT_OWNER,
+  parseLayoutOwner
+} from '../../../src/shared/workspace-layout/layout-owner-startup'
 import { installMainStartedPaneSpawnOracle } from './main-started-pane-spawn-oracle'
 
-/** Whether this run starts the app and its servers on the main-owned layout path (the switch-on lane sets both). */
-export const LAYOUT_OWNER_SWITCH_ON = process.env.ORCA_LAYOUT_OWNER === 'main'
+const expectedOwner = (setting: string | undefined): 'main' | 'window' =>
+  parseLayoutOwner(setting) ?? DEFAULT_LAYOUT_OWNER
+
+/** Whether this run starts the app and its servers on the main-owned layout path. */
+export const LAYOUT_OWNER_SWITCH_ON = expectedOwner(process.env.ORCA_LAYOUT_OWNER) === 'main'
 
 type LaunchEnv = Record<string, string | undefined>
-
-const expectedOwner = (setting: string | undefined): 'main' | 'window' =>
-  setting === 'main' ? 'main' : 'window'
 
 /** Which process a check read; the lane requires a `main` record of each kind it runs. */
 export type LayoutOwnerProcessKind = 'desktop' | 'electron-server' | 'orcad' | 'cli-server'
@@ -25,7 +29,7 @@ export function recordProcessOwner(
 ): void {
   const log = process.env.ORCA_E2E_LAYOUT_OWNER_LOG
   if (log) {
-    const override = (launchEnv[setting] || '') !== (process.env[setting] || '')
+    const override = expectedOwner(launchEnv[setting]) !== expectedOwner(process.env[setting])
     appendFileSync(log, `${JSON.stringify({ kind, owner, override })}\n`)
   }
 }
@@ -101,8 +105,9 @@ export async function expectWebClientTookLayoutOwner(
   const host = await hostApp.evaluate(() => process.env.ORCA_LAYOUT_OWNER_RESOLVED)
   await page.waitForLoadState('domcontentloaded')
   const client = await page.evaluate(
-    () =>
-      document.querySelector('meta[name="orca-layout-owner"]')?.getAttribute('content') ?? 'window'
+    (fallback) =>
+      document.querySelector('meta[name="orca-layout-owner"]')?.getAttribute('content') ?? fallback,
+    DEFAULT_LAYOUT_OWNER
   )
   if (client !== host) {
     throw new Error(`Web client layout owner ${client} differs from its host's ${String(host)}`)

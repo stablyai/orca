@@ -20,7 +20,8 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { recordProcessGoneCrash } from './main-window/main-window-lifecycle-flags'
 import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-crash-fallback-decision'
 import { mainProcessState as state } from './main-process-state'
-import { sendToMainWindow } from '../window/app-window-routing'
+import { mainWindow } from '../window/app-window-registry'
+import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder'
 import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
@@ -146,9 +147,11 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     getWorkingAgentCount: () => state.agentAwakeService?.getWorkingAgentCount() ?? 0,
     startUsageBackend,
     getDesktopWindowStatus,
-    // Per-PTY side effects stay main-only until P3 routes them to the holding window.
     sendTerminalSideEffects: (batch) => {
-      sendToMainWindow('pty:sideEffect', batch)
+      ;(resolvePtyHolderWindow(batch.ptyId) ?? mainWindow())?.webContents.send(
+        'pty:sideEffect',
+        batch
+      )
     },
     attachBrowserHost: (runtime) => {
       browserManager.setBrowserGuestStateChangedListener((worktreeId) => {

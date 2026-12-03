@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { buildSync } from 'esbuild'
 import type { Plugin } from 'vite'
 import {
+  DEFAULT_LAYOUT_OWNER,
   LAYOUT_OWNER_ENV,
   LAYOUT_OWNER_FLAG_DIR_KEY,
   LAYOUT_OWNER_FLAG_FILE_NAME,
@@ -60,9 +61,9 @@ export function createLayoutOwnerBanner(): string {
     } catch {}
   }
   const word = typeof raw === 'string' ? raw.trim() : undefined
-  const owner = word === 'main' || word === 'window' ? word : 'window'
+  const owner = word === 'main' || word === 'window' ? word : ${JSON.stringify(DEFAULT_LAYOUT_OWNER)}
   if (raw !== undefined && owner !== word) {
-    console.warn('[layout-owner] unknown ' + source + ' value ' + JSON.stringify(raw) + '; using the window path')
+    console.warn('[layout-owner] unknown ' + source + ' value ' + JSON.stringify(raw) + '; using the ${DEFAULT_LAYOUT_OWNER} path')
   }
   if (server) delete env[${JSON.stringify(LAYOUT_OWNER_ENV)}]
   env[${JSON.stringify(LAYOUT_OWNER_RESOLVED_ENV)}] = owner
