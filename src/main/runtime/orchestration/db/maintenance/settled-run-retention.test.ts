@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import {
+  settleWorkerRestUnreported,
+  writeWorkerPresence
+} from '../worker-presence/worker-presence-store'
+import {
   deleteExpiredOrchestrationRows,
   EXPIRED_ROW_SWEEPS,
   listRetiredRunCandidates
@@ -332,6 +336,31 @@ describe('settled Run retention', () => {
     expect(count('dispatch_contexts WHERE run_id = ?', run.id)).toBe(1)
     // The worker's report and its question.
     expect(count('messages WHERE run_id = ?', run.id)).toBe(2)
+  })
+
+  it('keeps a settled Run while a gone report is owed', () => {
+    const { run, dispatchId } = createRunWithWorker('owed')
+    settle(run.id)
+    ageEveryTimestamp()
+    const retiring = retireSettledRun(db!, run.id, nobodyIsLive)
+    let step = retiring.next()
+    expect(step.done).toBe(false)
+    writeWorkerPresence(db!, dispatchId, {
+      presence: 'gone',
+      generation: 2,
+      fence: 'exit:owed',
+      report: '{"from":"worker","reason":"exited","legacyStopKey":"gone"}',
+      reportedGeneration: null,
+      reportedMailCount: null
+    })
+    while (!step.done) {
+      step = retiring.next()
+    }
+
+    expect(step.value).toBe(false)
+    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(false)
+    settleWorkerRestUnreported(db!, dispatchId)
+    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
   })
 
   it('keeps a settled Run while its coordinator, a reader of its unread mail or its worker terminal is live', () => {

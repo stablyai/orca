@@ -41,11 +41,26 @@ export async function selectAntigravityAccount(
     })
     .catch((error: unknown) => {
       // agy's login changed even though a check after the write failed: drop what described the old one.
-      if (target.runtime === 'host' && switched.previous !== undefined) {
-        forgetAgyLogin(runtime)
+      if (switched.previous !== undefined) {
+        if (target.runtime === 'host') {
+          forgetAgyLogin(runtime)
+        }
+        void runtime
+          .getUsageRateLimits?.()
+          ?.refreshForAntigravityAccountChange(target, { outgoingAccountId: switched.previous })
+          .catch(() => {})
       }
       throw error
     })
+  const rateLimits = runtime.getUsageRateLimits?.()
+  // Clears stale active bars synchronously before background cache seed + fetch so terminal handling never waits on Keychain I/O.
+  void (
+    switched.previous !== undefined
+      ? rateLimits?.refreshForAntigravityAccountChange(target, {
+          outgoingAccountId: switched.previous
+        })
+      : rateLimits?.syncAntigravityAccountsSnapshot(target)
+  )?.catch(() => {})
   if (target.runtime === 'host') {
     // agy's login now verifiably holds it: chats a failed move held back follow at their next send.
     AGY_HOST_SELECTION.prepared({ key: accountId, target: accountId })

@@ -3,9 +3,13 @@ import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-s
 import { resolvedCodexGoalSettings } from '../turns/codex-structured-message-options'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
-import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import {
+  isCodexAppServerRequestError,
+  isCodexGoalsDisabledError
+} from '../../app-server/codex-app-server-request-error'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 
+type CodexThreadGoalChange = NonNullable<StructuredAgentSessionAdapter['changeThreadGoal']>
 type CodexThreadGoalRequest = {
   method: 'thread/goal/set' | 'thread/goal/clear'
   params: Record<string, unknown>
@@ -70,7 +74,7 @@ export async function changeCodexThreadGoal(
   replacesGoal: boolean,
   timeoutMs: number | undefined,
   signal?: AbortSignal
-): Promise<{ ok: true } | { ok: false; rejected: string }> {
+): ReturnType<CodexThreadGoalChange> {
   let cleared = false
   try {
     for (const request of codexThreadGoalRequests(session.threadId, change, replacesGoal)) {
@@ -85,6 +89,9 @@ export async function changeCodexThreadGoal(
       cleared ||= request.method === 'thread/goal/clear'
     }
   } catch (error) {
+    if (isCodexGoalsDisabledError(error)) {
+      return { ok: false, rejected: error.message, goalsDisabled: true }
+    }
     if (isCodexAppServerRequestError(error)) {
       // Codex words a missing goal with internal ids; say it in the user's terms instead.
       if (change.kind === 'status') {
@@ -109,10 +116,10 @@ export async function changeCodexThreadGoal(
 
 export async function changeCodexThreadGoalWithSettings(
   session: CodexSession,
-  input: Parameters<NonNullable<StructuredAgentSessionAdapter['changeThreadGoal']>>[0],
+  input: Parameters<CodexThreadGoalChange>[0],
   timeoutMs: number | undefined,
   current: () => boolean
-): Promise<{ ok: true } | { ok: false; rejected: string }> {
+): ReturnType<CodexThreadGoalChange> {
   const generation = session.acquisitionGeneration
   const startsWork =
     input.change.kind === 'set' ||

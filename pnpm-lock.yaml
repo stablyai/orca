@@ -212,7 +212,7 @@ patchedDependencies:
   '@xterm/addon-webgl@0.20.0-beta.333': 6dc5949b6afef7d5e9197f2b783ca94b108e85b3f9892be44c01d2c34722a01c
   '@xterm/headless@6.1.0-beta.338': dab2eff8a99cb4d8403ca9c38199bdd47fe8c77e931f6c4fec6f62af6d0f1f01
   '@xterm/xterm@6.1.0-beta.340': c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb
-  electron-updater@6.8.12: 638ea52073d3a18e593a4ee2a5320f1282c0bbf97ada9e559e9ff231f327d590
+  electron-updater@6.8.12: cf1209044b5f67f44180d83e43e6129ff136c24d5a03121df357485089094cdc
   i18next-cli@1.74.2: 2ee32eef742615cd133e1a6940f027deb3723a8430bb7953bba3a6769b0aac47
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
   mermaid@11.17.2: eca98bdc7624d4074bc520d90046001ab0fd9e2446da76893b2a91b651430c8c
@@ -248,6 +248,12 @@ importers:
       i18next:
         specifier: ^26.7.2
         version: 26.7.2(typescript@7.0.2)
+      iconv-lite:
+        specifier: 0.7.3
+        version: 0.7.3
+      jschardet:
+        specifier: 3.1.4
+        version: 3.1.4
       jsonc-parser:
         specifier: ^3.3.1
         version: 3.3.1
@@ -488,7 +494,7 @@ importers:
         version: 26.15.3(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
       electron-updater:
         specifier: ^6.8.12
-        version: 6.8.12(patch_hash=638ea52073d3a18e593a4ee2a5320f1282c0bbf97ada9e559e9ff231f327d590)(electron@45.4.1(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 6.8.12(patch_hash=cf1209044b5f67f44180d83e43e6129ff136c24d5a03121df357485089094cdc)(electron@45.4.1(supports-color@7.2.0))(supports-color@7.2.0)
       electron-vite:
         specifier: ^6.0.0
         version: 6.0.0(@swc/core@1.16.22)(electron@45.4.1(supports-color@7.2.0))(supports-color@7.2.0)(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -6196,6 +6202,10 @@ packages:
   js-yaml@4.3.2:
     resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
     hasBin: true
+
+  jschardet@3.1.4:
+    resolution: {integrity: sha512-/kmVISmrwVwtyYU40iQUOp3SUPk2dhNCMsZBQX0R1/jZ8maaXJ/oZIzUOiyOqcgtLnETFKYChbJ5iDC/eWmFHg==}
+    engines: {node: '>=0.1.90'}
 
   jsesc@3.1.0:
     resolution: {integrity: sha512-/sM3dO2FOzXjKQhJuo0Q173wf2KOo8t4I8vHy6lF9poUp7bKT0/NHE8fPX23PwfhnykfqnC2xRxOnVw5XuGIaA==}
@@ -12234,7 +12244,7 @@ snapshots:
 
   electron-to-chromium@1.5.422: {}
 
-  electron-updater@6.8.12(patch_hash=638ea52073d3a18e593a4ee2a5320f1282c0bbf97ada9e559e9ff231f327d590)(electron@45.4.1(supports-color@7.2.0))(supports-color@7.2.0):
+  electron-updater@6.8.12(patch_hash=cf1209044b5f67f44180d83e43e6129ff136c24d5a03121df357485089094cdc)(electron@45.4.1(supports-color@7.2.0))(supports-color@7.2.0):
     dependencies:
       builder-util-runtime: 9.7.1(supports-color@7.2.0)
       fs-extra: 10.1.0
@@ -13163,6 +13173,8 @@ snapshots:
   js-yaml@4.3.2:
     dependencies:
       argparse: 2.0.1
+
+  jschardet@3.1.4: {}
 
   jsesc@3.1.0: {}
 

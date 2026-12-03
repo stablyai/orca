@@ -13,7 +13,7 @@ import {
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { orcadStandaloneTargetNativeArtifacts } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import {
   isWindowsRemoteHost,
   type RemoteHostPlatform
@@ -55,7 +55,7 @@ export const ORCAD_INSTALL_MODEL: RemoteInstallModel = {
 export const ORCAD_STANDALONE_INSTALL_MODEL: RemoteInstallModel = {
   ...ORCAD_INSTALL_MODEL,
   requiredArtifacts: (host) => [
-    orcadStandaloneExecutable(`${host.os}-${host.arch}`),
+    ...orcadStandaloneTargetNativeArtifacts(`${host.os}-${host.arch}`),
     ORCAD_CLI_ENTRY_FILENAME,
     ORCAD_CLI_PACKAGE_FILENAME,
     ORCAD_SERVER_TARGET_FILENAME

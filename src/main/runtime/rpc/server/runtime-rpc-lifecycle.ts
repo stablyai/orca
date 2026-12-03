@@ -235,10 +235,9 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       fallbackLadder: wsFallbackPortLadder(this.wsPort)
     })
     const mobileSocketWiring = this.ensureMobileSocketWiring(deviceRegistry, e2eeKeypair)
-    this.detachWebSocketWiring = mobileSocketWiring.attachTransport(wsTransport, (ws) => {
-      const sourceClass = wsTransport.sourceClassOf(ws)
-      return sourceClass ? { transport: 'direct', sourceClass } : { transport: 'direct' }
-    })
+    this.detachWebSocketWiring = mobileSocketWiring.attachTransport(wsTransport, (ws) =>
+      wsTransport.peerSourceOf(ws)
+    )
 
     try {
       await wsTransport.start()
@@ -302,6 +301,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         }
         // Update capabilities once per socket; only phones send their own later update.
         if (socket.device.scope === 'runtime') {
+          this.noteRemoteRuntimeClientReady(socket)
           this.runtime.sidebarFacts?.noteRuntimeClient(
             socket.connectionId,
             socket.clientCapabilities

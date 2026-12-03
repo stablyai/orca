@@ -29,8 +29,6 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   sessionSearch: 'src/main/ai-vault-search/worker/session-search-worker-entry.ts',
   foreignSqliteReader: 'src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts',
   journalSql: 'src/main/native-chat/agent-session-journal/journal-sql-worker-entry.ts',
-  journalClaudeImport:
-    'src/main/native-chat/agent-session-journal/history-import/journal-claude-import-worker-entry.ts',
   journalSqlReader: 'src/main/native-chat/agent-session-journal/journal-sql-reader-entry.ts',
   agentIdentityWorker: 'src/main/agent-hooks/identity/agent-identity-worker-entry.ts',
   botsDbWorker: 'src/main/bots/db-worker/bots-db-worker-entry.ts',

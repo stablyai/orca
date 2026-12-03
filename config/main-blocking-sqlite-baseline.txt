@@ -77,5 +77,5 @@
 1 src/main/runtime/orchestration/db/worker-status-notice.ts
 4 src/main/runtime/orchestration/workers/lifecycle/context-only-dispatch-release.ts
 24 src/main/sqlite/row-cache/keyed-json-row-cache.ts
-5 src/main/sqlite/sync-database.ts
+6 src/main/sqlite/sync-database.ts # +1: Bun-only one-shot read on open that creates a missing WAL -shm
 13 src/main/sqlite/versioned-cache-database.ts
