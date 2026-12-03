@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
@@ -16,14 +16,6 @@ function digestSettings(value: Record<string, unknown>): Record<string, string> 
       createHash('sha256').update(JSON.stringify(entry)).digest('hex')
     ])
   )
-}
-
-function readTextIfReadable(file: string): string | undefined {
-  try {
-    return readFileSync(file, 'utf8')
-  } catch {
-    return undefined
-  }
 }
 
 function mergeSettings(
@@ -80,27 +72,36 @@ export function syncClaudeProfileSettings(
   const lastSync = readClaudeProfileObject(record)
   const digests = digestSettings(defaults)
   let outcome: ClaudeProfileSurfaceOutcome | undefined
-  // Re-merge when Claude or theme sync saved the copy meanwhile, so the rename keeps their edit.
-  for (let attempt = 0; attempt < 3 && !outcome; attempt++) {
-    const before = readTextIfReadable(target)
+  let planned: { read: string; settings: Record<string, unknown> } | undefined
+  // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
+  for (let reads = 0; reads < 4 && !outcome; reads++) {
     const current = readClaudeProfileObject(target)
     // Replace a copy that does not parse, but never one that could not be read.
     if (current.kind === 'unavailable' && !(current.error instanceof SyntaxError)) {
       throw new ClaudeProfileSurfaceError('unreadable', 'Profile Claude settings are unreadable')
     }
-    const settings = mergeSettings(defaults, digests, current, lastSync)
-    const unchanged =
+    const read =
       current.kind === 'present'
-        ? JSON.stringify(settings) === JSON.stringify(current.value)
-        : current.kind === 'absent' && input.kind === 'absent'
-    if (unchanged) {
-      outcome = 'unchanged'
-    } else if (readTextIfReadable(target) === before) {
-      writeFileAtomically(target, `${JSON.stringify(settings, null, 2)}\n`, {
+        ? JSON.stringify(current.value)
+        : current.kind === 'absent'
+          ? ''
+          : String(current.error)
+    if (planned?.read === read) {
+      writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
         mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
       })
       outcome = 'synced'
+      continue
     }
+    const settings = mergeSettings(defaults, digests, current, lastSync)
+    const unchanged =
+      current.kind === 'present'
+        ? JSON.stringify(settings) === read
+        : current.kind === 'absent' && input.kind === 'absent'
+    if (unchanged) {
+      outcome = 'unchanged'
+    }
+    planned = { read, settings }
   }
   if (!outcome) {
     throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')
