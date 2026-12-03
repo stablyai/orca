@@ -73,6 +73,7 @@ export class BotPersistence {
 
   getBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string): BotOfferRows[K] | undefined {
     const state: Record<string, unknown> = this[botPersistenceContext].runtime.state
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each domain prefix is written with its corresponding BotOfferRows type.
     return state[`${kind}:${key}`] as BotOfferRows[K] | undefined
   }
 
@@ -88,13 +89,13 @@ export class BotPersistence {
     scheduleSave(scheduling, [domain])
   }
 
-  saveBotOfferDraft(id: string, bot?: Bot): void {
+  saveBotOfferDraft(draft: Bot | { botId: string }): void {
     const { runtime, scheduling } = this[botPersistenceContext]
     const drafts = { ...runtime.state.botOfferDrafts }
-    if (bot) {
-      drafts[id] = bot
+    if ('botId' in draft) {
+      delete drafts[draft.botId]
     } else {
-      delete drafts[id]
+      drafts[draft.id] = draft
     }
     runtime.state.botOfferDrafts = drafts
     scheduleSave(scheduling, ['botOfferDrafts'])

@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { BotRemoteOfferReservation } from '../../../../shared/rpc-contract/bot-remote-offer-params'
@@ -116,15 +117,13 @@ async function pairedHosts(filesystem?: typeof localBotHomeFilesystem) {
   source.store.saveBot(sourceBot)
   await source.store.flushPendingOrThrowAsync()
   const reserve = async (approved: unknown = create) =>
-    BotRemoteOfferReservation.parse(
-      (
-        (await source.call('bots.offer.reserve', {
-          offer,
-          destinationInstallationId: DESTINATION_ID,
-          create: approved
-        })) as { reservation: unknown }
-      ).reservation
-    )
+    z.object({ reservation: BotRemoteOfferReservation }).parse(
+      await source.call('bots.offer.reserve', {
+        offer,
+        destinationInstallationId: DESTINATION_ID,
+        create: approved
+      })
+    ).reservation
   return { source, destination, reserve }
 }
 

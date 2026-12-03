@@ -140,9 +140,9 @@ export function writeBotOfferDestination(
   const key = botOfferDestinationKey(next.reservation)
   const previous = store.getBotOfferRow('botOfferDestination', key)
   if (draft) {
-    store.saveBotOfferDraft(draft.id, draft)
+    store.saveBotOfferDraft(draft)
   } else if (previous?.state === 'pending' && next.state !== 'pending') {
-    store.saveBotOfferDraft(previous.botId)
+    store.saveBotOfferDraft(previous)
   }
   store.saveBotOfferRow('botOfferDestination', key, next)
 }

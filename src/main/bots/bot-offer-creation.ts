@@ -40,9 +40,9 @@ export function botOfferCreation(deps: BotOfferCreationDeps) {
   }
   const journal = <T>(work: (store: BotOfferStore) => Promise<T> | T) =>
     deps.queue(async (store) => {
-      const result = await work(requireBotOfferStore(store))
-      // A retry may be reading an in-memory write whose first flush threw.
-      await store.flushPendingOrThrowAsync!({ drainToStableGeneration: false, trackedOnly: true })
+      requireBotOfferStore(store)
+      const result = await work(store)
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       return result
     })
 

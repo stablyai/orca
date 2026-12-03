@@ -29,7 +29,7 @@ export type BotStore = Required<
 
 export type BotOfferStore = BotStore & Required<OfferStorage>
 
-export function requireBotOfferStore(store: BotStore): BotOfferStore {
+export function requireBotOfferStore(store: BotStore): asserts store is BotOfferStore {
   if (
     !store.getBotOfferRow ||
     !store.saveBotOfferRow ||
@@ -39,7 +39,6 @@ export function requireBotOfferStore(store: BotStore): BotOfferStore {
   ) {
     throw new Error('runtime_unavailable')
   }
-  return store as BotOfferStore
 }
 
 // Its home folder is already made or gone on disk, so the record must not wait out the save debounce: a

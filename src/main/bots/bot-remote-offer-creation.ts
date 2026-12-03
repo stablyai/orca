@@ -120,7 +120,7 @@ export function botRemoteOfferCreation(deps: Dependencies) {
             )
             await persistBotStore(store)
           })
-          store.saveBotOfferDraft(made.id, made)
+          store.saveBotOfferDraft(made)
           return made
         })
         await install?.(bot)
