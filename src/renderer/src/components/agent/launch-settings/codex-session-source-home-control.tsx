@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Info } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { Button } from '../../ui/button'
@@ -80,7 +81,8 @@ export function AgentSessionSourceHomeInput({
               e.currentTarget.blur()
             }
             if (e.key === 'Escape') {
-              setDraft(value)
+              // Why: blur() runs onBlur at once; without the flush it saves the edit.
+              flushSync(() => setDraft(value))
               e.currentTarget.blur()
             }
           }}
