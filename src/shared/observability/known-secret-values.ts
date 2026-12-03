@@ -32,13 +32,14 @@ export function knownSecretValues(): readonly string[] {
 type Span = { start: number; end: number; tag: string | null }
 
 /**
- * Replaces every copy of a known value with `[redacted]`. A `tokens` match (a provider key shape)
- * that overlaps one is replaced whole under its own tag, so neither the rest of that token nor a
- * part of the value past the token's end stays visible.
+ * Replaces every copy of a known value with `valueMark` (`[redacted]` unless given). A `tokens`
+ * match (a provider key shape) that overlaps one is replaced whole under its own tag, so neither
+ * the rest of that token nor a part of the value past the token's end stays visible.
  */
 export function redactKnownSecretValues(
   text: string,
-  tokens: readonly { tag: string; re: RegExp }[] = []
+  tokens: readonly { tag: string; re: RegExp }[] = [],
+  valueMark = '[redacted]'
 ): string {
   if (sorted.length === 0 || typeof text !== 'string' || text.length === 0) {
     return text
@@ -62,11 +63,11 @@ export function redactKnownSecretValues(
       }
     }
   }
-  return replaceSpans(text, spans)
+  return replaceSpans(text, spans, valueMark)
 }
 
 /** Overlapping spans become one; the first tag among them names it. */
-function replaceSpans(text: string, spans: Span[]): string {
+function replaceSpans(text: string, spans: Span[], valueMark: string): string {
   spans.sort((a, b) => a.start - b.start)
   let out = ''
   let at = 0
@@ -77,7 +78,7 @@ function replaceSpans(text: string, spans: Span[]): string {
       end = Math.max(end, spans[i].end)
       tag ??= spans[i].tag
     }
-    out += `${text.slice(at, start)}${tag ? `[redacted:${tag}]` : '[redacted]'}`
+    out += `${text.slice(at, start)}${tag ? `[redacted:${tag}]` : valueMark}`
     at = end
   }
   return out + text.slice(at)
