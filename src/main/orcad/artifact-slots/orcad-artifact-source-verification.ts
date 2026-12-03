@@ -1,7 +1,8 @@
 import { createHash, type Hash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { lstat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 import {
   ORCAD_VERSION,
   ORCAD_VERSION_FILENAME
@@ -12,8 +13,25 @@ import {
   type OrcadArtifactVerificationRecord
 } from './orcad-artifact-verification-record'
 import { fileSha256 } from '../../node-runtime/pinned-runtime-materializer'
+import {
+  ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME,
+  ORCAD_BROWSER_DRIVER_DIRNAME,
+  orcadAgentBrowserNativeName,
+  orcadAgentBrowserTargetName
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 
-export type ArtifactSource = { filename: string; path: string; executable?: boolean }
+export type ArtifactSource = {
+  filename: string
+  path: string
+  executable?: boolean
+  nestedBrowser?: boolean
+}
+
+export function artifactSlotPath(dir: string, source: ArtifactSource): string {
+  return source.nestedBrowser
+    ? join(dir, ORCAD_BROWSER_DRIVER_DIRNAME, source.filename)
+    : join(dir, source.filename)
+}
 export type ExpectedSha256 = { sha256: string; label: string }
 type SignedSource = OrcadArtifactVerificationRecord['sources'][number]
 type RecordedSlot = NonNullable<OrcadArtifactVerificationRecord['slot']>
@@ -38,7 +56,7 @@ export async function verifiedArtifactIdentity(
     ? await Promise.all(sources.map((source) => fileSignature(source.path, nowMs)))
     : sources.map(() => null)
   const reusable =
-    record !== null &&
+    record?.version === 2 &&
     record.sources.length === sources.length &&
     sources.every((source, index) => {
       const entry = record.sources[index]
@@ -134,7 +152,7 @@ export async function slotMatchesRecord(
     return false
   }
   const signatures = await Promise.all(
-    sources.map((source) => fileSignature(join(dir, source.filename), nowMs))
+    sources.map((source) => fileSignature(artifactSlotPath(dir, source), nowMs))
   )
   return sources.every((source, index) => {
     const entry = recorded.files[index]
@@ -153,7 +171,7 @@ export async function signSlot(
   nowMs: number
 ): Promise<RecordedSlot | null> {
   const signatures = await Promise.all(
-    sources.map((source) => fileSignature(join(dir, source.filename), nowMs))
+    sources.map((source) => fileSignature(artifactSlotPath(dir, source), nowMs))
   )
   const files: RecordedSlot['files'] = []
   for (const [index, source] of sources.entries()) {
@@ -176,7 +194,7 @@ export async function rememberVerification(
     return
   }
   const next: OrcadArtifactVerificationRecord = {
-    version: 1,
+    version: 2,
     contentDigest: identity.contentDigest,
     sources: identity.signed,
     slot
@@ -190,7 +208,7 @@ export async function rememberVerification(
 export async function isCompleteArtifact(
   dir: string,
   fullVersion: string,
-  sources: { filename: string }[],
+  sources: ArtifactSource[],
   sourceHashes: Map<string, string>
 ): Promise<boolean> {
   try {
@@ -198,12 +216,66 @@ export async function isCompleteArtifact(
       return false
     }
     for (const source of sources) {
-      if ((await fileSha256(join(dir, source.filename))) !== sourceHashes.get(source.filename)) {
+      if ((await fileSha256(artifactSlotPath(dir, source))) !== sourceHashes.get(source.filename)) {
         return false
       }
     }
     return true
   } catch {
     return false
+  }
+}
+
+type VerifiedBrowserDriver = { filename: string; sha256: string; nested: boolean }
+
+export async function browserPayloadMatches(
+  dir: string,
+  target: NodeRuntimeTarget,
+  browser?: VerifiedBrowserDriver
+): Promise<boolean> {
+  const browserDir = join(dir, ORCAD_BROWSER_DRIVER_DIRNAME)
+  const windows = process.platform === 'win32' || target.startsWith('win32-')
+  try {
+    if (browser?.nested) {
+      if (!(await lstat(browserDir)).isDirectory()) {
+        return false
+      }
+      const receipt = join(browserDir, ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME)
+      return (
+        (await lstat(receipt)).isFile() &&
+        (await isExecutableFile(join(browserDir, browser.filename), windows)) &&
+        (await readFile(receipt, 'utf8')).trim() === browser.sha256
+      )
+    }
+    if (!(await pathIsAbsent(browserDir))) {
+      return false
+    }
+    // Legacy Linux runtimes probe both libc filenames in the slot root.
+    const [platform, arch] = target.split('-')
+    if (platform === 'linux') {
+      const alternateLibc = target.endsWith('-musl') ? 'glibc' : 'musl'
+      const alternate = orcadAgentBrowserNativeName(platform, arch, alternateLibc)
+      if (!(await pathIsAbsent(join(dir, alternate)))) {
+        return false
+      }
+    }
+    const path = join(dir, orcadAgentBrowserTargetName(target))
+    return browser ? await isExecutableFile(path, windows) : await pathIsAbsent(path)
+  } catch {
+    return false
+  }
+}
+
+async function isExecutableFile(path: string, windows: boolean): Promise<boolean> {
+  const info = await lstat(path)
+  return info.isFile() && (windows || (info.mode & 0o111) !== 0)
+}
+
+async function pathIsAbsent(path: string): Promise<boolean> {
+  try {
+    await lstat(path)
+    return false
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT'
   }
 }

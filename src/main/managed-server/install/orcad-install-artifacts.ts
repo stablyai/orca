@@ -1,7 +1,10 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { orcadAgentBrowserNativeName } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
+import {
+  ORCAD_BROWSER_DRIVER_DIRNAME,
+  orcadAgentBrowserNativeName
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import {
   isOrcadExecutableArtifact,
   orcadArtifactFilenames
@@ -125,11 +128,13 @@ export function executablePermissionsCommand(
   standalone = false
 ): string {
   const browsers = new Set(
-    (['glibc', 'musl'] as const).map((libc) =>
-      quotePosixShell(
-        joinRemotePath(host, directory, orcadAgentBrowserNativeName(host.os, host.arch, libc))
-      )
-    )
+    (['glibc', 'musl'] as const).flatMap((libc) => {
+      const name = orcadAgentBrowserNativeName(host.os, host.arch, libc)
+      return [
+        quotePosixShell(joinRemotePath(host, directory, name)),
+        quotePosixShell(joinRemotePath(host, directory, ORCAD_BROWSER_DRIVER_DIRNAME, name))
+      ]
+    })
   )
   if (standalone) {
     const standaloneBin = joinRemotePath(host, directory, orcadStandaloneExecutable(target))

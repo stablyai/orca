@@ -1,5 +1,19 @@
+import type { NodeRuntimeTarget } from '../../node-runtime/node-runtime-pin'
+
+// The receipt accompanies the optional executable in its own directory.
+export const ORCAD_BROWSER_DRIVER_DIRNAME = '.browser-driver'
+export const ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME = '.sha256'
+// Build output metadata, consumed when staging a template target.
+export const ORCAD_BROWSER_DRIVER_LAYOUT_FILENAME = '.browser-driver-layout'
+export const ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT = 'nested-verified'
+
+export function orcadAgentBrowserTargetName(target: NodeRuntimeTarget): string {
+  const [platform, arch] = target.split('-')
+  return orcadAgentBrowserNativeName(platform, arch, target.endsWith('-musl') ? 'musl' : 'glibc')
+}
+
 export function orcadAgentBrowserNativeName(
-  platformName: NodeJS.Platform,
+  platformName: string,
   architecture: string,
   linuxLibc: 'glibc' | 'musl' = 'glibc'
 ): string {

@@ -34,7 +34,8 @@ export type OrcadBrowserProviderOptions = {
   signal?: AbortSignal
   environment?: NodeJS.ProcessEnv
   resolveInstalledElectronExecutable?: () => Promise<string | null>
-  resolveAgentBrowserBinary?: () => string | null
+  resolveAgentBrowserBinary?: () => string | null | Promise<string | null>
+  onMissingDriver?: () => void
 }
 
 type ExecutableProbe = 'ok' | 'missing' | 'not_executable'
@@ -199,16 +200,10 @@ async function startElectronServeProvider(
 export async function resolveOrcadBrowserProvider(
   options: OrcadBrowserProviderOptions
 ): Promise<OrcadBrowserProvider | null> {
-  const environment = options.environment ?? process.env
   if (options.signal?.aborted) {
     return null
   }
   await mkdir(options.userDataPath, { recursive: true, mode: 0o700 })
-
-  const declined = (cause: RuntimeBrowserUnavailableCause): null => {
-    setRuntimeBrowserUnavailableCause(cause)
-    return null
-  }
 
   const installedElectronExecutable = await (
     options.resolveInstalledElectronExecutable ?? resolveInstalledElectronExecutable
@@ -238,14 +233,32 @@ export async function resolveOrcadBrowserProvider(
     }
   }
 
+  return resolveOrcadChromiumBrowserProvider(options, electronFailure)
+}
+
+export async function resolveOrcadChromiumBrowserProvider(
+  options: OrcadBrowserProviderOptions,
+  electronFailure: RuntimeBrowserUnavailableCause | null = null
+): Promise<OrcadBrowserProvider | null> {
+  const declined = (cause: RuntimeBrowserUnavailableCause): null => {
+    setRuntimeBrowserUnavailableCause(cause)
+    return null
+  }
+
   // Read configuration before probing drivers so missing drivers cannot look like missing configuration.
-  const chromiumExecutable = environment.ORCA_BROWSER_EXECUTABLE?.trim()
+  const chromiumExecutable = (options.environment ?? process.env).ORCA_BROWSER_EXECUTABLE?.trim()
   if (!chromiumExecutable) {
     return declined(electronFailure ?? { reason: 'unconfigured' })
   }
 
-  const agentBrowserPath = (options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinary)()
+  const agentBrowserPath = await (
+    options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinary
+  )()
+  if (options.signal?.aborted) {
+    return null
+  }
   if (!agentBrowserPath) {
+    options.onMissingDriver?.()
     return declined({ reason: 'driver_missing' })
   }
 

@@ -6,12 +6,16 @@ import {
   orcadArtifactFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { orcadStandaloneArtifactFilenames } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
+import {
+  ORCAD_BROWSER_DRIVER_DIRNAME,
+  orcadAgentBrowserTargetName
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import { readOrcadMobileWebAssetFilenames } from './orcad-mobile-web-bundle.mjs'
 
 /** The runtime enters through `.runtime-node`'s executableSha256 string, never its bytes (design D2). */
 export function computeOrcadFullVersion(
   artifactDir,
-  { target, agentBrowserFilename, standalone = false }
+  { target, agentBrowserFilename = orcadAgentBrowserTargetName(target), standalone = false }
 ) {
   const hash = createHash('sha256')
   const filenames = standalone
@@ -27,8 +31,14 @@ export function computeOrcadFullVersion(
     }
     hash.update(readFileSync(artifactPath))
   }
-  if (agentBrowserFilename && existsSync(join(artifactDir, agentBrowserFilename))) {
-    hash.update(readFileSync(join(artifactDir, agentBrowserFilename)))
+  const browser =
+    agentBrowserFilename &&
+    [
+      join(artifactDir, ORCAD_BROWSER_DRIVER_DIRNAME, agentBrowserFilename),
+      join(artifactDir, agentBrowserFilename)
+    ].find(existsSync)
+  if (browser) {
+    hash.update(readFileSync(browser))
   }
   return `${ORCAD_VERSION}+${hash.digest('hex').slice(0, 12)}`
 }

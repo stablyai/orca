@@ -2,6 +2,9 @@ const { createHash } = require('node:crypto')
 const { existsSync, lstatSync, readFileSync, readdirSync } = require('node:fs')
 const { basename, join, relative, sep } = require('node:path')
 const {
+  ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT
+} = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts')
+const {
   ORCAD_MOBILE_WEB_MANIFEST,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
   ORCAD_SERVER_TARGET_FILENAME,
@@ -115,6 +118,12 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, s
     ? orcadStandaloneTemplateTargetFilenames(target)
     : orcadTemplateTargetFilenames(target)
   requireExactNames(Object.keys(files), expectedFiles, `${target} manifest inventory`)
+  if (
+    Object.hasOwn(targetManifest, 'browserDriverLayout') &&
+    targetManifest.browserDriverLayout !== ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT
+  ) {
+    throw new Error(`[verify-packaged-orcad-template] ${target} browserDriverLayout is invalid`)
+  }
   const hasBrowserName = Object.hasOwn(targetManifest, 'browserName')
   const hasBrowserSha256 = Object.hasOwn(targetManifest, 'browserSha256')
   if (hasBrowserName !== hasBrowserSha256) {

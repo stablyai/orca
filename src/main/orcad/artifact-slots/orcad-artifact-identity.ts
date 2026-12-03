@@ -1,22 +1,22 @@
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync } from 'node:fs'
+import { createReadStream } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { z } from 'zod'
 import {
   ORCAD_MOBILE_WEB_MANIFEST,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION,
+  ORCAD_VERSION_FILENAME,
   orcadArtifactFilenames,
   orcadMobileWebAssetFilenames
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import {
-  COMPAT_SERVER_TARGETS,
-  SERVER_TARGETS
-} from '../../../shared/node-runtime/node-runtime-pin'
-import { orcadAgentBrowserNativeName } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
+  ORCAD_BROWSER_DRIVER_DIRNAME,
+  orcadAgentBrowserTargetName
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
+import { isNodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 
 /** Hash installed bytes in the build's order; a version marker is not proof of delivery. */
 export async function readOrcadArtifactIdentity(directory: string): Promise<string> {
@@ -26,47 +26,51 @@ export async function readOrcadArtifactIdentity(directory: string): Promise<stri
       hash.update(chunk)
     }
   }
+  const coreVersion = `${ORCAD_VERSION}+${hash.copy().digest('hex').slice(0, 12)}`
+  // A browser supplied later must not change the identity of a browser-free installation.
+  if (
+    (await readFile(join(directory, ORCAD_VERSION_FILENAME), 'utf8').catch(() => '')).trim() ===
+    coreVersion
+  ) {
+    return coreVersion
+  }
+  const target = (await readFile(join(directory, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim()
+  if (isNodeRuntimeTarget(target)) {
+    const name = orcadAgentBrowserTargetName(target)
+    for (const relative of [join(ORCAD_BROWSER_DRIVER_DIRNAME, name), name]) {
+      const path = join(directory, relative)
+      if (
+        await access(path).then(
+          () => true,
+          () => false
+        )
+      ) {
+        for await (const chunk of createReadStream(path)) {
+          hash.update(chunk)
+        }
+        break
+      }
+    }
+  }
   return `${ORCAD_VERSION}+${hash.digest('hex').slice(0, 12)}`
 }
 
-/** The installed files the artifact identity covers, in the build's order. */
+/** The required installed files, in build order, for the slot's own target. */
 export async function listOrcadArtifactFilenames(directory: string): Promise<string[]> {
   const pathExists = (filename: string): Promise<boolean> =>
     access(join(directory, filename)).then(
       () => true,
       () => false
     )
-  const standaloneBin = orcadStandaloneExecutable(process.platform)
-  if (await pathExists(standaloneBin)) {
-    if (
-      (await pathExists(ORCAD_SERVER_TARGET_FILENAME)) &&
-      (await pathExists(ORCAD_MOBILE_WEB_MANIFEST))
-    ) {
-      const target = z
-        .enum([...SERVER_TARGETS, ...COMPAT_SERVER_TARGETS])
-        .parse((await readFile(join(directory, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim())
-      const platform = target.startsWith('win32-')
-        ? 'win32'
-        : target.startsWith('darwin-')
-          ? 'darwin'
-          : 'linux'
-      const browser = orcadAgentBrowserNativeName(
-        platform,
-        target.split('-')[1] ?? '',
-        target.endsWith('-musl') ? 'musl' : 'glibc'
-      )
-      const filenames = orcadStandaloneArtifactFilenames(
-        target,
-        orcadMobileWebAssetFilenames(
-          await readFile(join(directory, ORCAD_MOBILE_WEB_MANIFEST), 'utf8')
-        )
-      )
-      if (await pathExists(browser)) {
-        filenames.push(browser)
-      }
-      return filenames
-    }
-    const exeSuffix = process.platform === 'win32' ? '.exe' : ''
+  const target = (await readFile(join(directory, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim()
+  if (!isNodeRuntimeTarget(target)) {
+    throw new Error(`The orcad bundle names no known server target: ${target}`)
+  }
+  const standaloneBin = orcadStandaloneExecutable(target)
+  const standalone = await pathExists(standaloneBin)
+  if (standalone && !(await pathExists(ORCAD_MOBILE_WEB_MANIFEST))) {
+    // Local standalone bootstrap builds can be built before the web bundle.
+    const exeSuffix = target.startsWith('win32-') ? '.exe' : ''
     const candidates = [
       standaloneBin,
       `bin/orca-terminal-host${exeSuffix}`,
@@ -75,25 +79,10 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
     const present = await Promise.all(candidates.map(pathExists))
     return candidates.filter((_, index) => present[index])
   }
-  const target = z
-    .enum([...SERVER_TARGETS, ...COMPAT_SERVER_TARGETS])
-    .parse((await readFile(join(directory, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim())
-  const platform = target.startsWith('win32-')
-    ? 'win32'
-    : target.startsWith('darwin-')
-      ? 'darwin'
-      : 'linux'
-  const browser = orcadAgentBrowserNativeName(
-    platform,
-    target.split('-')[1] ?? '',
-    target.endsWith('-musl') ? 'musl' : 'glibc'
+  const assets = orcadMobileWebAssetFilenames(
+    await readFile(join(directory, ORCAD_MOBILE_WEB_MANIFEST), 'utf8')
   )
-  const filenames = orcadArtifactFilenames(
-    target,
-    orcadMobileWebAssetFilenames(await readFile(join(directory, ORCAD_MOBILE_WEB_MANIFEST), 'utf8'))
-  )
-  if (existsSync(join(directory, browser))) {
-    filenames.push(browser)
-  }
-  return filenames
+  return standalone
+    ? orcadStandaloneArtifactFilenames(target, assets)
+    : orcadArtifactFilenames(target, assets)
 }

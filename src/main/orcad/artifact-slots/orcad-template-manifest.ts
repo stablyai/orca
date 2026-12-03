@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import { isSafeOrcadPackagedCommonPath } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
@@ -8,6 +9,7 @@ const TemplateTargetSchema = lazyZodSchema(() =>
     .object({
       files: z.record(z.string(), Sha256Schema),
       packagedRipgrep: z.literal(true).optional(),
+      browserDriverLayout: z.literal(ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT).optional(),
       browserName: z
         .string()
         .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/u)

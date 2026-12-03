@@ -20,7 +20,7 @@ const SignedFileSchema = lazyZodSchema(() =>
 
 const RecordSchema = lazyZodSchema(() =>
   z.object({
-    version: z.literal(1),
+    version: z.union([z.literal(1), z.literal(2)]),
     contentDigest: z.string().regex(/^[a-f0-9]{12}$/u),
     sources: z.array(
       SignedFileSchema.extend({

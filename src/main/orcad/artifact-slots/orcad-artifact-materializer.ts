@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { chmod, copyFile, mkdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
+import {
+  access,
+  chmod,
+  copyFile,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
@@ -13,7 +23,8 @@ import {
   ORCAD_TEMPLATE_TARGETS_DIR,
   ORCAD_VERSION_FILENAME,
   compareCodeUnits,
-  isOrcadMobileWebAssetPath
+  isOrcadMobileWebAssetPath,
+  orcadMobileWebAssetFilenames
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   pinnedNodeRuntimeAsset,
@@ -21,9 +32,16 @@ import {
 } from '../../../shared/node-runtime/node-runtime-pin'
 import { findOrcadCachePath } from '../../node-runtime/orcad-cache-path'
 import type { PinnedRuntimeMaterializeOptions } from '../../node-runtime/pinned-runtime-materializer'
+import {
+  ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME,
+  ORCAD_BROWSER_DRIVER_DIRNAME,
+  ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import { readOrcadArtifactVerificationRecord } from './orcad-artifact-verification-record'
 import { orcadArtifactSlotName } from './orcad-artifact-slot-name'
 import {
+  artifactSlotPath,
+  browserPayloadMatches,
   isCompleteArtifact,
   rememberVerification,
   sameHashes,
@@ -63,7 +81,7 @@ export async function materializeOrcadArtifact(
   options: MaterializeOptions = {}
 ): Promise<string> {
   options.signal?.throwIfAborted()
-  const templateDir = options.templateDir ?? resolveOrcadTemplateDir()
+  const templateDir = options.templateDir ?? (await resolveOrcadTemplateDir())
   const cacheRoot =
     options.cacheRoot ?? join(getAppEnvironment().getPath('userData'), 'orcad-artifacts')
   const trustVerificationRecord = options.trustVerificationRecord === true
@@ -107,18 +125,44 @@ export async function assembleOrcadArtifact(args: {
   const nowMs = (args.now ?? Date.now)()
   const record = trust ? await readOrcadArtifactVerificationRecord(targetRoot) : null
   const identity = await verifiedArtifactIdentity(sources, expected, record, nowMs, trust)
+  const mobileManifest = sources.find(({ filename }) => filename === ORCAD_MOBILE_WEB_MANIFEST)
+  if (
+    !mobileManifest ||
+    orcadMobileWebAssetFilenames(await readFile(mobileManifest.path, 'utf8')).join('\0') !==
+      mobileWebAssets.join('\0')
+  ) {
+    throw new Error('Packaged orcad template does not match the mobile web asset list')
+  }
   await verifyTemplateMarkers(args.templateDir, args.target, manifest)
   const { fullVersion, sourceHashes } = identity
+  const browserEntry = manifest.targets[args.target]
+  const browser =
+    browserEntry?.browserName && browserEntry.browserSha256
+      ? {
+          filename: browserEntry.browserName,
+          sha256: browserEntry.browserSha256,
+          nested: browserEntry.browserDriverLayout === ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT
+        }
+      : undefined
   const recordedSlot =
-    record && record.contentDigest === identity.contentDigest && sameHashes(record, sourceHashes)
+    record?.version === 2 &&
+    record.contentDigest === identity.contentDigest &&
+    sameHashes(record, sourceHashes)
       ? record.slot
       : null
   let slotFromRecord = false
+  const complete = (dir: string): Promise<boolean> =>
+    isCompleteArtifact(dir, fullVersion, sources, sourceHashes)
+  const browserMatches = (dir: string): Promise<boolean> =>
+    browserPayloadMatches(dir, args.target, browser)
   const cached = await findOrcadCachePath(
     (attempt) => join(targetRoot, orcadArtifactSlotName(fullVersion, attempt)),
     async (path) => {
+      if (!(await browserMatches(path))) {
+        return false
+      }
       slotFromRecord = await slotMatchesRecord(path, fullVersion, sources, recordedSlot, nowMs)
-      return slotFromRecord || isCompleteArtifact(path, fullVersion, sources, sourceHashes)
+      return slotFromRecord || complete(path)
     }
   )
   const targetDir = cached.path
@@ -136,21 +180,28 @@ export async function assembleOrcadArtifact(args: {
   const stagingDir = join(targetRoot, `.staging-${process.pid}-${randomUUID()}`)
   try {
     for (const source of sources) {
-      const destination = join(stagingDir, source.filename)
+      const destination = artifactSlotPath(stagingDir, source)
       await mkdir(dirname(destination), { recursive: true })
       await copyFile(source.path, destination)
       if (source.executable && !args.target.startsWith('win32-')) {
         await chmod(destination, 0o755)
       }
     }
+    if (browser?.nested) {
+      await writeFile(
+        join(stagingDir, ORCAD_BROWSER_DRIVER_DIRNAME, ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME),
+        `${browser.sha256}\n`,
+        { mode: 0o600 }
+      )
+    }
     await writeFile(join(stagingDir, ORCAD_VERSION_FILENAME), `${fullVersion}\n`, { mode: 0o600 })
-    if (!(await isCompleteArtifact(stagingDir, fullVersion, sources, sourceHashes))) {
+    if (!(await browserMatches(stagingDir)) || !(await complete(stagingDir))) {
       throw new Error('Orcad artifact sources changed while copying')
     }
     try {
       await rename(stagingDir, targetDir)
     } catch (error) {
-      if (!(await isCompleteArtifact(targetDir, fullVersion, sources, sourceHashes))) {
+      if (!(await browserMatches(targetDir)) || !(await complete(targetDir))) {
         throw new Error(`Orcad artifact cache entry is unavailable or corrupted: ${targetDir}`, {
           cause: error
         })
@@ -230,12 +281,18 @@ export function hasOrcadTemplate(): boolean {
   return getOrcadTemplateCandidates().some((candidate) => existsSync(candidate))
 }
 
-function resolveOrcadTemplateDir(): string {
-  const found = getOrcadTemplateCandidates().find((candidate) => existsSync(candidate))
-  if (!found) {
-    throw new OrcadArtifactsUnavailableError('The packaged orcad deployment template is missing')
+async function resolveOrcadTemplateDir(): Promise<string> {
+  for (const candidate of getOrcadTemplateCandidates()) {
+    if (
+      await access(candidate).then(
+        () => true,
+        () => false
+      )
+    ) {
+      return candidate
+    }
   }
-  return found
+  throw new OrcadArtifactsUnavailableError('The packaged orcad deployment template is missing')
 }
 
 export function resetOrcadArtifactMaterializationsForTests(): void {

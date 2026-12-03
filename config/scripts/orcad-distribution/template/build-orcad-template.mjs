@@ -28,7 +28,13 @@ import {
   orcadStandaloneTemplateCommonFilenames,
   orcadStandaloneTemplateTargetFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
-import { orcadAgentBrowserNativeName } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
+import {
+  ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME,
+  ORCAD_BROWSER_DRIVER_DIRNAME,
+  ORCAD_BROWSER_DRIVER_LAYOUT_FILENAME,
+  ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT,
+  orcadAgentBrowserTargetName
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import {
   COMPAT_SERVER_TARGET_BASES,
   COMPAT_SERVER_TARGETS,
@@ -143,18 +149,42 @@ function stageTarget(target, packageDir) {
     copy(join(packageDir, ...filename.split('/')), staged, isOrcadExecutableArtifact(filename))
     files[filename] = sha256(staged)
   }
-  const browserName = orcadAgentBrowserNativeName(
-    target.split('-')[0],
-    target.split('-')[1],
-    target.endsWith('-musl') ? 'musl' : 'glibc'
-  )
-  const browserSource = join(packageDir, browserName)
+  return { files, ...stageTemplateBrowser(target, packageDir, destination) }
+}
+
+export function stageTemplateBrowser(target, packageDir, destination) {
+  // The builder records runtime capability even when packaging will supply the driver later.
+  const marker = join(packageDir, ORCAD_BROWSER_DRIVER_LAYOUT_FILENAME)
+  const browserDriverLayout = existsSync(marker) ? readFileSync(marker, 'utf8').trim() : undefined
+  if (
+    browserDriverLayout !== undefined &&
+    browserDriverLayout !== ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT
+  ) {
+    throw new Error(`Orcad ${target} has an unknown browser driver layout`)
+  }
+  const browserName = orcadAgentBrowserTargetName(target)
+  const nestedSource = join(packageDir, ORCAD_BROWSER_DRIVER_DIRNAME, browserName)
+  const rootSource = join(packageDir, browserName)
+  const browserSource = browserDriverLayout ? nestedSource : rootSource
+  if (existsSync(browserDriverLayout ? rootSource : nestedSource)) {
+    throw new Error(`Orcad ${target} browser payload disagrees with the runtime layout`)
+  }
   if (!existsSync(browserSource)) {
-    return { files }
+    return { browserDriverLayout }
   }
   const browserDestination = join(destination, browserName)
   copy(browserSource, browserDestination, true)
-  return { files, browserName, browserSha256: sha256(browserDestination) }
+  const browserSha256 = sha256(browserDestination)
+  if (
+    browserDriverLayout &&
+    readFileSync(
+      join(dirname(browserSource), ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME),
+      'utf8'
+    ).trim() !== browserSha256
+  ) {
+    throw new Error(`Orcad ${target} browser source checksum mismatch`)
+  }
+  return { browserDriverLayout, browserName, browserSha256 }
 }
 
 // Allow partial CI --targets only; shipped templates require every target.
@@ -268,9 +298,10 @@ async function main() {
     for (const compat of COMPAT_SERVER_TARGETS.filter((candidate) =>
       templateTargets.includes(COMPAT_SERVER_TARGET_BASES[candidate])
     )) {
-      const staged = stageCompatTarget(compat, packages[COMPAT_SERVER_TARGET_BASES[compat]])
+      const base = COMPAT_SERVER_TARGET_BASES[compat]
+      const staged = stageCompatTarget(compat, packages[base])
       if (staged) {
-        targets[compat] = staged
+        targets[compat] = { ...staged, browserDriverLayout: targets[base].browserDriverLayout }
       }
     }
   }

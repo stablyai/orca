@@ -7,11 +7,14 @@ import {
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import {
   resolveOrcadBrowserProvider,
+  resolveOrcadChromiumBrowserProvider,
   type OrcadBrowserProvider,
   type OrcadBrowserProviderOptions
 } from './orcad-browser-provider'
 import { orcadClientPageCommand } from './orcad-client-page-commands'
 import { explainMissingEngineTab } from './orcad-hidden-engine-refusal'
+
+const DRIVER_RECHECK_MS = 10_000
 
 /** Discover browsers asynchronously so authorization UI cannot block core RPC readiness. */
 export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions): {
@@ -22,7 +25,45 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
   let provider: OrcadBrowserProvider | null = null
   let startupError: unknown
   let stopping: Promise<void> | undefined
-  const engineAvailable = (): boolean => !controller.signal.aborted && !!provider?.isAvailable()
+  let driverMissing = false
+  let recheckAfter = 0
+  let recheck: Promise<void> | undefined
+  const providerOptions = {
+    ...options,
+    signal: controller.signal,
+    onMissingDriver: () => {
+      driverMissing = true
+    }
+  }
+  const reportError = (error: unknown): void => {
+    startupError = error
+    if (!controller.signal.aborted) {
+      console.warn('[orcad] Browser startup failed:', error)
+    }
+  }
+  const refreshDriver = (): Promise<void> | undefined => {
+    if (!driverMissing || controller.signal.aborted || performance.now() < recheckAfter) {
+      return recheck
+    }
+    recheck ??= Promise.resolve()
+      .then(async () => {
+        if (controller.signal.aborted) {
+          return
+        }
+        driverMissing = false
+        provider = await resolveOrcadChromiumBrowserProvider(providerOptions)
+      })
+      .catch(reportError)
+      .finally(() => {
+        recheck = undefined
+        recheckAfter = performance.now() + DRIVER_RECHECK_MS
+      })
+    return recheck
+  }
+  const engineAvailable = (): boolean => {
+    void refreshDriver()
+    return !controller.signal.aborted && !!provider?.isAvailable()
+  }
   setRuntimeBrowserCommandsFactory(
     (host) => {
       let commands: RuntimeBrowserCommands | undefined
@@ -33,11 +74,15 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
             return undefined
           }
           const forward = (args: unknown[], name: string = property): unknown => {
-            if (!engineAvailable() || !provider) {
-              throw browserUnavailableError()
+            const pending = refreshDriver()
+            const call = (): unknown => {
+              if (controller.signal.aborted || !provider?.isAvailable()) {
+                throw browserUnavailableError()
+              }
+              const engine = (commands ??= provider.factory(host))
+              return explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
             }
-            const engine = (commands ??= provider.factory(host))
-            return explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
+            return pending ? pending.then(call) : call()
           }
           return (
             orcadClientPageCommand(host, property, forward, engineAvailable) ??
@@ -58,24 +103,20 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
     }
   )
   const ready = Promise.resolve()
-    .then(() => resolveOrcadBrowserProvider({ ...options, signal: controller.signal }))
+    .then(() => resolveOrcadBrowserProvider(providerOptions))
     .then(
       // The factory still serves desktop-hosted pages when no engine provider resolves.
       (resolved) => {
         provider = resolved
       },
-      (error: unknown) => {
-        startupError = error
-        if (!controller.signal.aborted) {
-          console.warn('[orcad] Browser startup failed:', error)
-        }
-      }
+      reportError
     )
   return {
     ready,
     stop: () => {
       controller.abort()
       stopping ??= ready.then(async () => {
+        await recheck
         await provider?.stop()
         // Resolver errors may include failed cleanup of partially started providers.
         if (startupError) {

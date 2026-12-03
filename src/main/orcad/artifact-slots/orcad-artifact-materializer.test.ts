@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto'
 import type * as NodeFs from 'node:fs'
+import { readOrcadArtifactIdentity } from './orcad-artifact-identity'
+import {
+  ORCAD_BROWSER_DRIVER_DIRNAME,
+  orcadAgentBrowserTargetName
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -120,7 +126,8 @@ function createTemplate(target: NodeRuntimeTarget = TARGET): {
     write(join(targetDir, filename), targetContents(target, filename))
     files[filename] = sha256(join(targetDir, filename))
   }
-  write(join(targetDir, 'agent-browser-linux-x64'), 'browser')
+  const browserName = orcadAgentBrowserTargetName(target)
+  write(join(targetDir, browserName), 'browser')
   write(
     join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME),
     JSON.stringify({
@@ -129,8 +136,8 @@ function createTemplate(target: NodeRuntimeTarget = TARGET): {
       targets: {
         [target]: {
           files,
-          browserName: 'agent-browser-linux-x64',
-          browserSha256: sha256(join(targetDir, 'agent-browser-linux-x64'))
+          browserName,
+          browserSha256: sha256(join(targetDir, browserName))
         }
       }
     })
@@ -248,20 +255,49 @@ describe('assembleOrcadArtifact', () => {
   })
 
   // Desktop templates omit drivers; the app's resources copy must still reach the slot (#33846).
-  it("copies the app's own driver into the slot when the template references it", async () => {
-    const fixture = createTemplate()
-    renameSync(
-      join(fixture.templateDir, ORCAD_TEMPLATE_TARGETS_DIR, TARGET, 'agent-browser-linux-x64'),
-      join(dirname(fixture.templateDir), 'agent-browser-linux-x64')
-    )
-    rewriteManifest(fixture.templateDir, (manifest) => {
-      Object.assign(manifest.targets[TARGET]!, { packagedBrowser: true })
-    })
+  it.each(['root', 'nested'] as const)(
+    "verifies the app's driver for a %s runtime",
+    async (layout) => {
+      const fixture = createTemplate()
+      const browserName = 'agent-browser-linux-x64'
+      renameSync(
+        join(fixture.templateDir, ORCAD_TEMPLATE_TARGETS_DIR, TARGET, browserName),
+        join(dirname(fixture.templateDir), browserName)
+      )
+      rewriteManifest(fixture.templateDir, (manifest) => {
+        const entry = manifest.targets[TARGET]!
+        entry.packagedBrowser = true
+        if (layout === 'nested') {
+          entry.browserDriverLayout = 'nested-verified'
+        }
+      })
 
-    const artifactDir = await assembleOrcadArtifact({ ...fixture, target: TARGET })
+      const artifactDir = await assembleOrcadArtifact({ ...fixture, target: TARGET })
+      const root = join(artifactDir, browserName)
+      const nested = join(artifactDir, ORCAD_BROWSER_DRIVER_DIRNAME, browserName)
+      expect(readFileSync(layout === 'nested' ? nested : root, 'utf8')).toBe('browser')
+      expect(existsSync(layout === 'nested' ? root : nested)).toBe(false)
+      const version = readFileSync(join(artifactDir, '.version'), 'utf8').trim()
+      expect(await readOrcadArtifactIdentity(artifactDir)).toBe(version)
 
-    expect(readFileSync(join(artifactDir, 'agent-browser-linux-x64'), 'utf8')).toBe('browser')
-  })
+      const packagedDriver = join(dirname(fixture.templateDir), browserName)
+      write(packagedDriver, 'changed browser bytes')
+      await expect(assembleOrcadArtifact({ ...fixture, target: TARGET })).rejects.toThrow(
+        'browser checksum mismatch'
+      )
+
+      rewriteManifest(fixture.templateDir, (manifest) => {
+        delete manifest.targets[TARGET]!.browserName
+        delete manifest.targets[TARGET]!.browserSha256
+        delete manifest.targets[TARGET]!.packagedBrowser
+      })
+      const withoutDriver = await assembleOrcadArtifact({ ...fixture, target: TARGET })
+      expect(readFileSync(join(withoutDriver, '.version'), 'utf8').trim()).not.toBe(version)
+      expect(await readOrcadArtifactIdentity(withoutDriver)).toBe(
+        readFileSync(join(withoutDriver, '.version'), 'utf8').trim()
+      )
+    }
+  )
 })
 
 describe('assembleOrcadArtifact verification record', () => {
@@ -288,6 +324,23 @@ describe('assembleOrcadArtifact verification record', () => {
     ).toBe(first)
     return first
   }
+
+  it('requalifies a v1 digest even when all of its file signatures still match', async () => {
+    const fixture = createTemplate()
+    const slot = await assembleUntilSlotRecorded(fixture)
+    const record = join(fixture.cacheRoot, TARGET, '.verified-sources.json')
+    const legacy = JSON.parse(readFileSync(record, 'utf8'))
+    legacy.version = 1
+    legacy.contentDigest = 'fa1234567890'
+    write(record, JSON.stringify(legacy))
+
+    expect(await assembleUntilSlotRecorded(fixture)).toBe(slot)
+    const requalified = JSON.parse(readFileSync(record, 'utf8'))
+    expect(requalified.version).toBe(2)
+    expect(requalified.contentDigest).toBe(
+      readFileSync(join(slot, '.version'), 'utf8').trim().split('+')[1]
+    )
+  })
 
   it('hashes again when a template file is rewritten in place at the same size', async () => {
     const fixture = createTemplate()

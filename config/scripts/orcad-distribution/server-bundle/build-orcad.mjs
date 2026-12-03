@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Package the server separately from its compatibility launcher.
 import { fork, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { build } from 'esbuild'
 import {
   buildOrcadEntry,
@@ -63,6 +64,10 @@ import {
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import { findSlotProblems, readManifest } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import {
+  ORCAD_BROWSER_DRIVER_DIRNAME,
+  ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME,
+  ORCAD_BROWSER_DRIVER_LAYOUT_FILENAME,
+  ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT,
   agentBrowserDependencyBinaryPath,
   orcadAgentBrowserNativeName
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
@@ -109,7 +114,7 @@ const AGENT_BROWSER_SOURCE = join(
   ROOT,
   ...agentBrowserDependencyBinaryPath(targetPlatform, targetArch, AGENT_BROWSER_LIBC)
 )
-const AGENT_BROWSER_OUTPUT = join(OUT_DIR, AGENT_BROWSER_NAME)
+const AGENT_BROWSER_OUTPUT = join(OUT_DIR, ORCAD_BROWSER_DRIVER_DIRNAME, AGENT_BROWSER_NAME)
 const WATCHER_MODULE_DIR = join(OUT_DIR, 'node_modules', '@parcel', 'watcher')
 
 async function stageParcelWatcher(target) {
@@ -207,7 +212,13 @@ copyFileSync(
 await stageOrcadLinearSdk(ROOT, OUT_DIR)
 // The desktop template omits it: ~10 MB per target, and orcad already treats it as optional.
 if (existsSync(AGENT_BROWSER_SOURCE) && process.env.ORCAD_OMIT_AGENT_BROWSER !== '1') {
-  copyFileSync(AGENT_BROWSER_SOURCE, AGENT_BROWSER_OUTPUT)
+  mkdirSync(dirname(AGENT_BROWSER_OUTPUT), { recursive: true })
+  const driver = readFileSync(AGENT_BROWSER_SOURCE)
+  writeFileSync(AGENT_BROWSER_OUTPUT, driver)
+  writeFileSync(
+    join(dirname(AGENT_BROWSER_OUTPUT), ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME),
+    `${createHash('sha256').update(driver).digest('hex')}\n`
+  )
   if (!targetIsWindows) {
     chmodSync(AGENT_BROWSER_OUTPUT, 0o755)
   }
@@ -426,10 +437,13 @@ for (const { label, smoke } of workerSmokes) {
 // Remote install directories key by content hash; version alone would reuse install-complete directories with stale bytes.
 if (process.exitCode !== 1) {
   const fullVersion = computeOrcadFullVersion(OUT_DIR, {
-    target: BUILD_TARGET,
-    agentBrowserFilename: AGENT_BROWSER_NAME
+    target: BUILD_TARGET
   })
   writeFileSync(join(OUT_DIR, ORCAD_VERSION_FILENAME), fullVersion)
+  writeFileSync(
+    join(OUT_DIR, ORCAD_BROWSER_DRIVER_LAYOUT_FILENAME),
+    `${ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT}\n`
+  )
   console.log(
     `[build-orcad] ok — ${fullVersion}, ${(output.bytes / 1024 / 1024).toFixed(2)} MB, ${Object.keys(output.inputs).length} modules, zero electron and node:sqlite imports, Node ${NODE_RUNTIME_PIN.version} referenced.`
   )
