@@ -21,6 +21,7 @@ import { pushRecentTabId, sanitizeRecentTabIds } from '../../../slices/tabs/tab-
 import { dedupeTabOrder } from '../../../../../../shared/workspace-layout/tab-groups/tab-order'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { emptySplitGroup, splitGroupEntries } from '../../../slices/tabs/tabs-group-actions'
+import { resolveAutoPlacementGroupId } from '../../../slices/tabs/lone-pane-split-source'
 import { ownsGlobalSelection } from '../../../workspaces/selection/global-selection-owner'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import {
@@ -48,23 +49,22 @@ export function createTerminalTabCreationActions(
       let tab!: TerminalTab
       const split = options?.split
       const splitGroupId = split ? createBrowserUuid() : undefined
-      set((current) => {
-        const s = current
+      // Why: terminals bypass createUnifiedTab, so automatic placement lives here too.
+      const besideGroupId =
+        options?.placementFixed || split
+          ? null
+          : resolveAutoPlacementGroupId(get(), worktreeId, targetGroupId, 'terminal')
+      set((s) => {
         // The split's per-worktree group, layout and focus; each record is built once in the patch below.
         const splitEntries =
           split && splitGroupId
-            ? splitGroupEntries(
-                current,
-                worktreeId,
-                split,
-                emptySplitGroup(worktreeId, splitGroupId)
-              )
+            ? splitGroupEntries(s, worktreeId, split, emptySplitGroup(worktreeId, splitGroupId))
             : null
-        const worktreeGroups = splitEntries?.groups ?? current.groupsByWorktree[worktreeId]
+        const worktreeGroups = splitEntries?.groups ?? s.groupsByWorktree[worktreeId]
         const worktreeActiveGroupId =
-          splitEntries?.activeGroupId ?? current.activeGroupIdByWorktree[worktreeId]
-        const worktreeLayout = splitEntries?.layout ?? current.layoutByWorktree[worktreeId]
-        const requestedGroupId = splitGroupId ?? targetGroupId
+          splitEntries?.activeGroupId ?? s.activeGroupIdByWorktree[worktreeId]
+        const worktreeLayout = splitEntries?.layout ?? s.layoutByWorktree[worktreeId]
+        const requestedGroupId = splitGroupId ?? besideGroupId ?? targetGroupId
         const orphanTerminalIds = getOrphanTerminalIds(s, worktreeId)
         // Seam records are built once below from the orphan IDs; this cleans only the orphans' caches.
         const orphanCleanupPatch = buildOrphanTerminalCompanionCleanupPatch(
@@ -228,17 +228,15 @@ export function createTerminalTabCreationActions(
         const orphanDeletes = [...orphanTerminalIds].map((orphanId) => [orphanId, null] as const)
         return {
           ...orphanCleanupPatch,
-          tabsByWorktree: replaceTabBuckets(current.tabsByWorktree, [
-            [worktreeId, [...existing, tab]]
-          ]),
+          tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, [[worktreeId, [...existing, tab]]]),
           // Why: publish the unified tab atomically with the runtime tab so a transient legacy mount can't race the split host.
-          unifiedTabsByWorktree: replaceTabBuckets(current.unifiedTabsByWorktree, [
+          unifiedTabsByWorktree: replaceTabBuckets(s.unifiedTabsByWorktree, [
             [
               worktreeId,
               existingTerminalTab ? existingUnifiedTabs : [...existingUnifiedTabs, unifiedTab]
             ]
           ]),
-          groupsByWorktree: replaceRecordEntries(current.groupsByWorktree, [
+          groupsByWorktree: replaceRecordEntries(s.groupsByWorktree, [
             [
               worktreeId,
               updateGroup(cleanedGroups, {
@@ -251,10 +249,10 @@ export function createTerminalTabCreationActions(
               })
             ]
           ]),
-          activeGroupIdByWorktree: applyRecordOperations(current.activeGroupIdByWorktree, [
+          activeGroupIdByWorktree: applyRecordOperations(s.activeGroupIdByWorktree, [
             [worktreeId, nextActiveGroupId ?? null]
           ]),
-          layoutByWorktree: replaceRecordEntries(current.layoutByWorktree, [
+          layoutByWorktree: replaceRecordEntries(s.layoutByWorktree, [
             [worktreeId, worktreeLayout ?? { type: 'leaf', groupId: group.id }]
           ]),
           activeTabId:
@@ -265,15 +263,15 @@ export function createTerminalTabCreationActions(
             ...orphanCleanupPatch.activeTabIdByWorktree,
             [worktreeId]: nextActiveTabIdForWorktree
           },
-          ptyIdsByTabId: applyRecordOperations(current.ptyIdsByTabId, [
+          ptyIdsByTabId: applyRecordOperations(s.ptyIdsByTabId, [
             ...orphanDeletes,
             [tab.id, options?.initialPtyId ? [options.initialPtyId] : []]
           ]),
           runtimePaneTitlesByTabId: applyRecordOperations(
-            current.runtimePaneTitlesByTabId,
+            s.runtimePaneTitlesByTabId,
             orphanDeletes
           ),
-          pendingStartupByTabId: applyRecordOperations(current.pendingStartupByTabId, [
+          pendingStartupByTabId: applyRecordOperations(s.pendingStartupByTabId, [
             ...orphanDeletes,
             ...(options?.pendingStartup
               ? [[tab.id, normalizeTabStartupCommand(options.pendingStartup)] as const]
@@ -285,7 +283,7 @@ export function createTerminalTabCreationActions(
                 [tab.id]: options.automaticResumeClaim
               }
             : orphanCleanupPatch.automaticAgentResumeClaimsByTabId,
-          terminalLayoutsByTabId: applyRecordOperations(current.terminalLayoutsByTabId, [
+          terminalLayoutsByTabId: applyRecordOperations(s.terminalLayoutsByTabId, [
             ...orphanDeletes,
             [tab.id, singlePaneLayoutSnapshot(initialLeafId, options?.initialPtyId)]
           ])
