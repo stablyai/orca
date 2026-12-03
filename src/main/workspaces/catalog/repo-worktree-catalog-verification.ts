@@ -81,8 +81,7 @@ export async function recertify(
     return { reuse: false, probe: null }
   }
   const witness = plan.captureWitness()
-  if (!witness?.hygieneDue) {
-    witness?.release()
+  if (!witness) {
     return { reuse: false, probe: null }
   }
   const probe = verifier.probe({ fresh: true })

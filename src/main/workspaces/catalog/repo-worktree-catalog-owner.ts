@@ -238,10 +238,12 @@ export async function readWorktreeCatalog(
       if (acceptable(success, requirement, now)) {
         return { observation: success, superseded: false }
       }
-      if (requirement.verifier) {
+      const hygiene = requirement.needsHygieneClaim?.()
+      // A hygiene reader joins a running flight; recertifying beside it could trail it with a second scan.
+      if (requirement.verifier && !(hygiene && entry.flight)) {
         const stillCurrent = (): boolean => entry.success === success && isCurrent(entry, success)
         // Prune inputs re-arm hygiene in every repo at once; unchanged rows must not each cost a scan.
-        const verification = requirement.needsHygieneClaim?.()
+        const verification = hygiene
           ? await recertify(success, requirement.verifier, plan, now, stillCurrent)
           : await verify(success, requirement.verifier, now)
         if (verification.reuse && stillCurrent()) {

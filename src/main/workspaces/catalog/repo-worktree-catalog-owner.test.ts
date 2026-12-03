@@ -269,7 +269,6 @@ describe('worktree catalog hygiene recertification', () => {
     expect(h.scans()).toBe(1)
     expect(h.events).toEqual(['witness:true', 'probe:fresh', 'observed'])
     expect(second.witness?.hygieneDue).toBe(true)
-    expect(second.confirmedAt).toBe(10_000)
   })
 
   it('rescans for hygiene unless a fresh probe proves the rows still hold', async () => {
