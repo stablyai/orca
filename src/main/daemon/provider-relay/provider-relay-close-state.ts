@@ -18,8 +18,11 @@ export class ProviderRelayCloseState {
     return !this.treeUnproven && this.closingCount === 0
   }
 
-  canRemove(wasLive: boolean, { root, tree }: ProviderProcessCloseResult): boolean {
-    return root === 'exited' && (tree === 'exited' || (!wasLive && !this.treeCloseUnproven))
+  canRemove(wasLive: boolean, { root, tree, selfExit }: ProviderProcessCloseResult): boolean {
+    return (
+      root === 'exited' &&
+      (tree === 'exited' || selfExit === true || (!wasLive && !this.treeCloseUnproven))
+    )
   }
 
   async close(
@@ -34,7 +37,7 @@ export class ProviderRelayCloseState {
     }
     try {
       const result = await managed.close(tree, grace === 'brief' ? { grace } : undefined)
-      if (result.root === 'exited' && result.tree === 'exited') {
+      if (result.root === 'exited' && (result.tree === 'exited' || result.selfExit === true)) {
         this.treeUnproven = false
       } else if (wasLive || this.treeUnproven || this.liveClosingCount > 0) {
         this.treeUnproven = true

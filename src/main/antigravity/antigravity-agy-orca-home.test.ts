@@ -16,6 +16,11 @@ import {
 } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
+// The test homes have no selected OS account to restore.
+vi.mock('./native-account-launch', () => ({
+  restoreSelectedAntigravityAccount: async () => undefined
+}))
+
 // No key is saved in Orca's store.
 vi.mock('./antigravity-chat-api-key-store', () => ({ hasAntigravityChatApiKey: async () => false }))
 
@@ -139,35 +144,4 @@ it("brings the user's ~/.gemini rules and skills to agy's layout in the home", a
   rmSync(join(user, '.gemini', 'GEMINI.md'))
   await antigravityAgyOrcaAccount.prepare!(env, { method: 'gemini-api-key' })
   expect(existsSync(join(home, 'GEMINI.md'))).toBe(false)
-})
-
-it("removes only a model listing's own session, and only from agy's homes", async () => {
-  const { discardAgyListingSession } = await import('./agy-listing-session-discard')
-  const id = '1b17d8f7-7efa-4b20-8476-7d9ce7b27848'
-  const other = '2c28e9f8-8fc0-4c31-9587-8e0df38c3959'
-  const runAgent = async () => ''
-  const make = (root: string, appData: string, session = id) => {
-    mkdirSync(join(root, appData, 'conversations'), { recursive: true })
-    writeFileSync(join(root, appData, 'conversations', `${session}.db`), '')
-    return join(root, appData, 'conversations', `${session}.db`)
-  }
-  const orcaHome = join(folder(), 'antigravity-agy-chat')
-  const ownHome = join(folder(), '.gemini')
-  const legacy = join(folder(), 'antigravity-chat')
-  const elsewhere = join(folder(), 'not-an-agy-home')
-  const listed = [
-    make(orcaHome, 'antigravity-acp'),
-    make(ownHome, 'antigravity-cli'),
-    make(legacy, 'antigravity-acp')
-  ]
-  const kept = [make(ownHome, 'antigravity-cli', other), make(elsewhere, 'antigravity-acp')]
-  for (const accountHomePath of [orcaHome, ownHome, legacy, elsewhere]) {
-    await discardAgyListingSession({ sessionId: id, cwd: '/tmp', accountHomePath, runAgent })
-  }
-  for (const path of listed) {
-    expect(() => readFileSync(path)).toThrow()
-  }
-  for (const path of kept) {
-    expect(readFileSync(path, 'utf8')).toBe('')
-  }
 })

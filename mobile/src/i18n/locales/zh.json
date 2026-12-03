@@ -3605,6 +3605,8 @@
       "you": "你",
       "sendAgainHint": "再次发送此消息",
       "steerHint": "提交且不中断模型",
+      "interrupt": "中断并发送",
+      "interruptHint": "停止智能体当前这一轮，并立即发送这条消息",
       "sendNow": "立即发送"
     },
     "queuedMessageComposer": {
@@ -6312,6 +6314,7 @@
       "connect": "连接 {{service}}"
     },
     "workspaces": {
+      "heading": "工作区 · {{total}}",
       "show": "显示 {{name}} 的工作区",
       "hide": "隐藏 {{name}} 的工作区"
     },

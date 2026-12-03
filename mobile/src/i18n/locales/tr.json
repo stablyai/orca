@@ -3606,6 +3606,8 @@
       "you": "Siz",
       "sendAgainHint": "Bu mesajı yeniden gönder",
       "steerHint": "Modeli kesintiye uğratmadan gönder",
+      "interrupt": "Kes ve gönder",
+      "interruptHint": "Ajanın mevcut turunu durdur ve bu mesajı şimdi gönder",
       "sendNow": "Şimdi gönder"
     },
     "queuedMessageComposer": {
@@ -8612,6 +8614,7 @@
       "longerPurposeNeedsNewerOrca": "Ne için olduğu 200 karakteri aşıyor. Kısaltın ya da daha uzunları için güncelleyin."
     },
     "workspaces": {
+      "heading": "Çalışma alanları · {{total}}",
       "show": "{{name}} için çalışma alanlarını göster",
       "hide": "{{name}} için çalışma alanlarını gizle"
     },

@@ -20,6 +20,7 @@ import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/life
 import { parseJcodeSessionFile } from '../scanners/jcode/session-scanner-jcode-parser'
 import { parseCodaSessionFile } from '../scanners/coda/session-scanner-coda-parser'
 import { parseKiroSessionFile } from '../scanners/kiro/session-scanner-kiro-parser'
+import { parseDshSessionFile } from '../scanners/dsh/session-scanner-dsh-parser'
 import {
   isKiroV3SessionManifestPath,
   parseKiroV3SessionFile
@@ -178,5 +179,7 @@ export async function parseAgentSessionFile(
       return isKiroV3SessionManifestPath(candidate.file.path)
         ? parseKiroV3SessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
         : parseKiroSessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
+    case 'dsh':
+      return parseDshSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
   }
 }

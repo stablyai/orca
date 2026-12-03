@@ -70,6 +70,7 @@ export class RuntimeRpcState {
   protected readonly exposeNetworkByDefault: boolean
   protected readonly pinnedBindHost: string | null
   protected readonly serveNetworkSources: ServeNetworkSourceOptions | null
+  protected readonly onRemoteRuntimeClientReady: OrcaRuntimeRpcServerOptions['onRemoteRuntimeClientReady']
   protected webSocketSourceGuard: WebSocketSourceGuard | null = null
   protected readonly webClientRoot: string | undefined
   // Track actual WS bind host for pairing exposure transitions (STA-2370).
@@ -151,6 +152,7 @@ export class RuntimeRpcState {
     exposeNetworkByDefault = false,
     pinnedBindHost,
     serveNetworkSources,
+    onRemoteRuntimeClientReady,
     webClientRoot,
     keepaliveIntervalMs = KEEPALIVE_INTERVAL_MS,
     longPollCap = LONG_POLL_CAP,
@@ -178,6 +180,7 @@ export class RuntimeRpcState {
     this.exposeNetworkByDefault = exposeNetworkByDefault
     this.pinnedBindHost = pinnedBindHost ?? null
     this.serveNetworkSources = serveNetworkSources ?? null
+    this.onRemoteRuntimeClientReady = onRemoteRuntimeClientReady
     this.webClientRoot = webClientRoot
     this.keepaliveIntervalMs = keepaliveIntervalMs
     this.longPollCap = longPollCap
@@ -195,6 +198,25 @@ export class RuntimeRpcState {
     this.pushUnregisterOutbox = new PushUnregisterOutbox(userDataPath)
     this.authenticatedSourceRecorder = new AuthenticatedSourceRecorder(userDataPath)
     this.runtime.configureNotificationDismissalStore(userDataPath)
+  }
+
+  protected noteRemoteRuntimeClientReady(socket: AuthenticatedMobileSocket): void {
+    const observer = this.onRemoteRuntimeClientReady
+    if (!observer) {
+      return
+    }
+    const {
+      device: { pairingReach },
+      transport
+    } = socket
+    if (
+      pairingReach !== 'this-computer' &&
+      (transport.transport === 'relay' ||
+        transport.offComputer ||
+        (pairingReach === 'network' && observer.includeForwardedPairings))
+    ) {
+      observer.notify()
+    }
   }
 
   /** A passive watcher's requests are not use either, or opening one would reset the idle clock.

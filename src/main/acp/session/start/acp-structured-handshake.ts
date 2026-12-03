@@ -173,7 +173,8 @@ export async function initializeAcpStructuredSession(
       signal: input.signal,
       now,
       warn: (fields) => deps.logger?.warn(ACP_REOPEN_FAILED, { ...fields, sessionId }),
-      reopenIn
+      reopenIn,
+      catchUpOnRestoreFailure: Boolean(backend)
     })
     if ('reopened' in outcome) {
       ;({ opened: started, frames: replayed, lane: liveLane } = outcome.reopened)
@@ -285,6 +286,7 @@ export async function initializeAcpStructuredSession(
     withdrawRequests: () => prompts.withdrawAll(),
     lane: liveLane,
     agentName,
+    dialect: spec.dialect,
     compactCommand: spec.dialect.compactCommand,
     now,
     settle: onSettled,

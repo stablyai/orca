@@ -3600,6 +3600,8 @@
       "you": "あなた",
       "sendAgainHint": "このメッセージを再送信",
       "steerHint": "モデルを中断せずに送信します",
+      "interrupt": "中断して送信",
+      "interruptHint": "Agent の現在のターンを停止し、このメッセージを今すぐ送信します",
       "sendNow": "今すぐ送信"
     },
     "queuedMessageComposer": {
@@ -6343,6 +6345,7 @@
       "connect": "{{service}} に接続"
     },
     "workspaces": {
+      "heading": "ワークスペース · {{total}}",
       "show": "{{name}} のワークスペースを表示",
       "hide": "{{name}} のワークスペースを非表示"
     },

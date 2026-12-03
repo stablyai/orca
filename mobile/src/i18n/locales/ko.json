@@ -3624,6 +3624,8 @@
       "you": "나",
       "sendAgainHint": "이 메시지 다시 보내기",
       "steerHint": "모델을 중단하지 않고 보냅니다",
+      "interrupt": "중단하고 보내기",
+      "interruptHint": "에이전트의 현재 턴을 중지하고 이 메시지를 지금 보냅니다",
       "sendNow": "지금 보내기"
     },
     "queuedMessageComposer": {
@@ -6845,6 +6847,7 @@
       "connect": "{{service}} 연결"
     },
     "workspaces": {
+      "heading": "워크스페이스 · {{total}}",
       "show": "{{name}}의 워크스페이스 표시",
       "hide": "{{name}}의 워크스페이스 숨기기"
     },

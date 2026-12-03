@@ -60,6 +60,11 @@ type Landing = NativeChatFindHit & {
   open?: AbortController
 }
 type DrawnRange = { from: number; to: number }
+type SearchRequest = { search: NativeChatHostFind['search'] | undefined; query: string }
+type SearchAnswer = {
+  request: SearchRequest
+  result: (NativeChatFindResult & { range: DrawnRange | undefined }) | null
+}
 
 /** Whole-chat Find: the host counts settled stored messages, the drawn transcript adds live, tool
  *  and reasoning text, and a hit outside the drawn rows is brought in before it is selected. */
@@ -70,22 +75,24 @@ export function useNativeChatHostFind({
 }: Parameters<typeof useNativeChatFindMatches>[0] & {
   host: NativeChatHostFind | null
   revealRow: (messageId: string) => void
-}): Pick<NativeChatFindMatches, 'matchCount' | 'activeIndex' | 'step'> {
+}): Pick<NativeChatFindMatches, 'matchCount' | 'activeIndex' | 'step'> & {
+  incomplete: boolean
+} {
   const { query, isVisible, rootRef, restoredQuery } = drawnArgs
   // A hidden window asks the host nothing, as a hidden pane doesn't.
   const windowShown = useSyncExternalStore(subscribeWindowParkVisibility, getWindowParkVisible)
-  const [unsupported, setUnsupported] = useState(false)
+  const search = host?.search
+  const request = useMemo(() => ({ search, query }), [search, query])
+  const [unsupportedSearch, setUnsupportedSearch] = useState<{ search: SearchRequest['search'] }>()
   const active =
-    host !== null &&
-    !unsupported &&
+    !!search &&
+    unsupportedSearch?.search !== search &&
     isVisible &&
     windowShown &&
     query.length > 0 &&
     !isTextSearchQueryTooLarge(query)
-  const [result, setResult] = useState<
-    (NativeChatFindResult & { query: string; range: DrawnRange | undefined }) | null
-  >(null)
-  const [hostActive, setHostActive] = useState<{ query: string; place: number } | null>(null)
+  const [answer, setAnswer] = useState<SearchAnswer | null>(null)
+  const [hostActive, setHostActive] = useState<{ answer: SearchAnswer; place: number } | null>(null)
   const [range, setRange] = useState<DrawnRange | undefined>()
   const [drawnMatches, setDrawnMatches] = useState<readonly Range[]>([])
   const landingRef = useRef<Landing | null>(null)
@@ -174,14 +181,27 @@ export function useNativeChatHostFind({
     }
   })
 
-  const search = host?.search
+  const fail = useCallback(
+    (error: unknown, signal: AbortSignal) => {
+      if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        return
+      }
+      if (isUnsupported(error)) {
+        setUnsupportedSearch({ search })
+      } else {
+        setAnswer({ request, result: null })
+      }
+      setHostActive(null)
+    },
+    [request, search]
+  )
   useEffect(() => {
     // A new query, or Find stopping, drops a step or landing still on its way.
     return () => {
       stepRef.current?.abort()
       dropLanding()
     }
-  }, [active, query])
+  }, [active, request])
   useEffect(() => {
     if (!active || !search) {
       return
@@ -195,18 +215,16 @@ export function useNativeChatHostFind({
           // A far first hit lands before the whole chat is counted; one on screen needs no host.
           if (!fresh && drawnMatchesRef.current.length === 0) {
             const first = await search({ query, anchor: range?.from, firstOnly: true }, signal)
+            signal.throwIfAborted()
             if (first.match && drawnMatchesRef.current.length === 0) {
               landRef.current(first.match, query)
             }
           }
           const full = await search({ query, range, anchor: range?.from }, signal)
+          signal.throwIfAborted()
           searchedQueryRef.current = query
-          setResult({ ...full, query, range })
-        })().catch((error: unknown) => {
-          if (!signal.aborted && isUnsupported(error)) {
-            setUnsupported(true)
-          }
-        })
+          setAnswer({ request, result: full.complete ? { ...full, range } : null })
+        })().catch((error: unknown) => fail(error, signal))
       },
       fresh ? REFRESH_DELAY_MS : QUERY_DELAY_MS
     )
@@ -214,23 +232,23 @@ export function useNativeChatHostFind({
       clearTimeout(timer)
       controller.abort()
     }
-  }, [active, search, query, range, settled])
+  }, [active, fail, search, request, query, range, settled])
 
+  const current = active && answer?.request === request ? answer : null
+  const result = current?.result
+  const incomplete = current !== null && result === null
   const merge = useMemo(
-    () =>
-      active && result?.query === query
-        ? mergeNativeChatFindMatches(drawnMatches, result, result.range, itemOf)
-        : null,
-    [active, drawnMatches, query, result, itemOf]
+    () => (result ? mergeNativeChatFindMatches(drawnMatches, result, result.range, itemOf) : null),
+    [drawnMatches, result, itemOf]
   )
-  const pendingPlace = hostActive?.query === query ? hostActive.place : -1
+  const pendingPlace = hostActive?.answer === current ? hostActive.place : -1
   const drawnPlace =
     merge && drawn.activeIndex >= 0 ? (merge.positions[drawn.activeIndex] ?? -1) : -1
   const activePlace = pendingPlace >= 0 ? pendingPlace : drawnPlace
 
   const step = useCallback(
     (direction: 1 | -1) => {
-      if (!merge || !search) {
+      if (!merge || !search || !current) {
         drawn.step(direction)
         return
       }
@@ -252,30 +270,43 @@ export function useNativeChatHostFind({
         drawn.select(index)
         return
       }
-      setHostActive({ query, place: next })
+      setHostActive({ answer: current, place: next })
       const controller = new AbortController()
       stepRef.current = controller
+      const incompleteStep = (): void => {
+        // Only the answer that supplied this index can be invalidated by it.
+        setAnswer((latest) => (latest === current ? { request, result: null } : latest))
+        setHostActive(null)
+      }
       void search(
         { query, range, index: nativeChatFindHostIndexAt(merge, next) },
         controller.signal
       )
         .then((answer) => {
           if (!controller.signal.aborted) {
-            if (answer.match) {
+            if (!answer.complete) {
+              incompleteStep()
+            } else if (answer.match) {
               landRef.current(answer.match, query)
             } else {
               setHostActive(null)
             }
           }
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           if (!controller.signal.aborted) {
-            setHostActive(null)
+            if (error instanceof Error && error.name === 'AbortError') {
+              setHostActive(null)
+            } else {
+              incompleteStep()
+            }
           }
         })
     },
-    [activePlace, drawn, merge, query, range, search]
+    [activePlace, current, drawn, merge, query, range, request, search]
   )
 
-  return merge ? { matchCount: merge.total, activeIndex: activePlace, step } : drawn
+  return merge
+    ? { matchCount: merge.total, activeIndex: activePlace, step, incomplete }
+    : { ...drawn, incomplete }
 }
