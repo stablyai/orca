@@ -1,6 +1,15 @@
 import { RateLimitServiceState } from './service-state'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServiceState {
+  protected antigravityInFlightAborted = false
+
+  protected isAntigravityLaneBusy(): boolean {
+    return (
+      this.isAntigravityFetching &&
+      (!this.antigravityInFlightAborted || this.antigravityFetchQueued !== null)
+    )
+  }
+
   protected waitForFetchIdle(): Promise<void> {
     if (
       !this.isFetching &&
@@ -69,6 +78,9 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
     this.antigravityUsageAbortController = new AbortController()
     this.antigravityFetchQueued = null
     this.antigravityFetchStartedAt = 0
+    if (this.isAntigravityFetching) {
+      this.antigravityInFlightAborted = true
+    }
   }
 
   protected beginFetchCycle(): AbortController {

@@ -88,8 +88,11 @@ export function parseSshConfig(content: string): SshConfigHost[] {
         }
         break
       case 'identityfile':
-        for (const host of current) {
-          host.identityFile = resolveSshConfigHomePath(value)
+        // `IdentityFile none` loads no key; keep the first real path, matching OpenSSH try order.
+        if (value && value.toLowerCase() !== 'none') {
+          for (const host of current) {
+            host.identityFile ??= resolveSshConfigHomePath(value)
+          }
         }
         break
       case 'identityagent':

@@ -33,12 +33,14 @@ export function remoteOrcadBuildHashCommand(
       joinRemotePath(host, remoteInstallDir, ORCAD_LAUNCHER_FILENAME)
     ])
   }
+  const standalonePath = quotePosixShell(joinRemotePath(host, remoteInstallDir, 'orcad'))
   const path = quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_LAUNCHER_FILENAME))
   // GNU/BusyBox provide sha256sum, macOS shasum; both print the digest first.
   return [
-    `[ -f ${path} ] && [ -r ${path} ] || exit 1;`,
-    `orca_hash=$(if command -v sha256sum >/dev/null 2>&1; then sha256sum ${path} | awk '{print $1}';`,
-    `elif command -v shasum >/dev/null 2>&1; then shasum -a 256 ${path} | awk '{print $1}'; fi);`,
+    `if [ -f ${standalonePath} ] && [ -r ${standalonePath} ]; then orca_target=${standalonePath};`,
+    `elif [ -f ${path} ] && [ -r ${path} ]; then orca_target=${path}; else exit 1; fi;`,
+    `orca_hash=$(if command -v sha256sum >/dev/null 2>&1; then sha256sum "$orca_target" | awk '{print $1}';`,
+    `elif command -v shasum >/dev/null 2>&1; then shasum -a 256 "$orca_target" | awk '{print $1}'; fi);`,
     `case "$orca_hash" in [0-9a-fA-F][0-9a-fA-F]*) printf '%s %.16s\\n' ${quotePosixShell(BUILD_HASH_MARKER)} "$orca_hash";; esac`
   ].join(' ')
 }
