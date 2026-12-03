@@ -1,4 +1,3 @@
-import { win32 as pathWin32 } from 'node:path'
 import { isWindowsPowerShellShellPath, resolveWindowsShellLaunchArgs } from './shell-args'
 import type { WindowsPowerShellStartupCommandStaging, WindowsShellWslContext } from './shell-args'
 import {
@@ -57,9 +56,7 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   if (!isWindowsPowerShellShellPath(args.shellPath)) {
     return []
   }
-  const basename = pathWin32.basename(args.shellPath).toLowerCase()
-  const requestedFamily = basename === 'pwsh.exe' ? 'pwsh.exe' : 'powershell.exe'
-  const chain = resolveWindowsPowerShellSpawnChain(requestedFamily, args.resolveOptions)
+  const chain = resolveWindowsPowerShellSpawnChain(args.shellPath, args.resolveOptions)
   let startupCommandStaging: WindowsPowerShellStartupCommandStaging | undefined
   try {
     const attempts: WindowsShellSpawnAttempt[] = []

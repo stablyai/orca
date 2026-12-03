@@ -72,6 +72,10 @@ export const CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE = 'slack.tools'
  *  constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE = 'reply.choices'
 
+/** The cloud takes a reply's `card` and posts it to Slack. Its own constant, as the cloud's
+ *  contract keeps it. */
+export const CONNECTOR_CLOUD_REPLY_CARD_FEATURE = 'reply.card'
+
 /** The cloud takes the `activity` event and shows what a running turn is doing. Its own constant,
  *  as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE = 'turn.activity'
@@ -88,6 +92,11 @@ export const CONNECTOR_REPLIES_OUTBOX_FEATURE = 'replies.outbox'
 /** The cloud shows a usage-limit pause this Orca will resume (turn-ended `resumes`) as paused. Its
  *  own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_REPLIES_PAUSED_FEATURE = 'replies.paused'
+
+/** The cloud takes a reply's `stop_covered` outcome (a message a person's Stop took back with the
+ *  turn it stopped, told by that turn's own notice). Its own constant, as the cloud's contract keeps
+ *  it. */
+export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
 
 /** This Orca takes a send's `resume` (Resume on a failed turn's status). Its own constant, as the
  *  cloud's contract keeps it. */

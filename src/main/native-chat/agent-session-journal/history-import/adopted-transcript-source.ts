@@ -28,6 +28,10 @@ import {
 import { grokEncodedCwdDirName } from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { resolveNativeChatTranscriptAgent } from '../../../../shared/native-chat/native-chat-agent-support'
 import { decodeTranscriptStream } from '../../transcript-streaming/transcript-stream-lines'
+import {
+  isZstdTranscriptPath,
+  zstdTranscriptStream
+} from '../../transcript-streaming/transcript-zstd-decompression'
 
 export type AdoptedTranscriptSource = {
   providerSessionId: string
@@ -157,7 +161,8 @@ export function adoptedTranscriptSourceObserver(input: {
       const payload = asRecord(record.payload)
       sessionId = extractString(payload?.id) ?? sessionId
     } else if (
-      ((input.agent === 'omp' || input.agent === 'pi') && record.type === 'session') ||
+      ((input.agent === 'omp' || input.agent === 'pi' || input.agent === 'dsh') &&
+        record.type === 'session') ||
       (input.agent === 'droid' && record.type === 'session_start')
     ) {
       sessionId = extractString(record.id)
@@ -230,21 +235,12 @@ const ADOPTED_FOLDER_HEAD_BYTES = 16 * 1024 * 1024
 const ADOPTED_SUMMARY_BYTES = 1024 * 1024
 
 function folderCheckedTranscriptAgent(agent: AgentType) {
-  // Droid and Kimi load a session only in the folder it was saved in.
-  if (agent === 'droid' || agent === 'kimi') {
+  // Droid, Kimi, and DSH load a session only in the folder it was saved in.
+  if (agent === 'droid' || agent === 'kimi' || agent === 'dsh') {
     return agent
   }
   const transcriptAgent = agent === 'pi' ? 'omp' : resolveNativeChatTranscriptAgent(agent)
   return transcriptAgent === 'codex' ? null : transcriptAgent
-}
-
-async function readAdoptedHermesIdentity(dbPath: string, source: AdoptedTranscriptSource) {
-  const session = await parseHermesSqliteSessionViaWorker({
-    dbPath,
-    sessionId: source.providerSessionId,
-    platform: process.platform
-  })
-  return { cwd: session?.cwd ?? null }
 }
 
 /** Whether create refuses a conversation saved in another folder. */
@@ -271,7 +267,12 @@ export async function resolveAdoptedTranscriptFolder(
   try {
     let actual: { cwd: string | null } | null = null
     if (input.agent === 'hermes') {
-      actual = await readAdoptedHermesIdentity(input.filePath, source)
+      const session = await parseHermesSqliteSessionViaWorker({
+        dbPath: input.filePath,
+        sessionId: source.providerSessionId,
+        platform: process.platform
+      })
+      actual = { cwd: session?.cwd ?? null }
     } else if (input.agent === 'kimi') {
       actual = { cwd: await readKimiWireSessionWorkDir(input.filePath) }
     } else if (transcriptAgent === 'opencode') {
@@ -310,11 +311,12 @@ async function readAdoptedTranscriptHeadIdentity(input: AdoptedTranscriptFolderI
   if (input.agent !== 'grok') {
     const found = new AbortController()
     try {
+      const raw = createReadStream(input.filePath, {
+        end: ADOPTED_FOLDER_HEAD_BYTES - 1,
+        signal: input.signal ? AbortSignal.any([input.signal, found.signal]) : found.signal
+      })
       await decodeTranscriptStream(
-        createReadStream(input.filePath, {
-          end: ADOPTED_FOLDER_HEAD_BYTES - 1,
-          signal: input.signal ? AbortSignal.any([input.signal, found.signal]) : found.signal
-        }),
+        isZstdTranscriptPath(input.filePath) ? zstdTranscriptStream(raw) : raw,
         input.filePath,
         0,
         (line) => {

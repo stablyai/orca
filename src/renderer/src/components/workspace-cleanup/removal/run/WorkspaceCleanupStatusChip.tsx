@@ -50,7 +50,7 @@ function ProgressRing({ progress }: { progress: number }): React.JSX.Element {
   )
 }
 
-/** Status-bar chip shown while the delete progress card is minimized; click restores the card. */
+/** Status-bar chip shown for the whole delete run; click toggles the progress card. */
 export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
   const t = useTranslate()
   const run = useWorkspaceCleanupRunStore((s) => s.run)
@@ -60,10 +60,11 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
   const dialogOpen = useAppStore((s) => s.activeModal === 'workspace-cleanup')
   const [fading, setFading] = useState(false)
 
-  const visible = run !== null && minimized && !dialogOpen
+  const visible = run !== null && !dialogOpen
+  const expanded = !minimized
   const running = run !== null && getWorkspaceCleanupRunPhase(run) === 'running'
   const counts = run !== null ? getWorkspaceCleanupRunCounts(run) : null
-  const cleanFinish = visible && !running && counts !== null && counts.failed === 0
+  const cleanFinish = visible && minimized && !running && counts !== null && counts.failed === 0
   const runId = run?.id ?? null
 
   useEffect(() => {
@@ -107,22 +108,27 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
   return (
     <>
       {/* Preserves the card's live status announcements at start and finish while minimized. */}
-      <span role="status" className="sr-only">
-        {running ? runningTitle : finishedTitle}
-      </span>
+      {minimized ? (
+        <span role="status" className="sr-only">
+          {running ? runningTitle : finishedTitle}
+        </span>
+      ) : null}
       <Tooltip>
         <TooltipTrigger asChild>
           <button
             type="button"
             data-workspace-cleanup-chip=""
             data-fading={fading ? '' : undefined}
+            aria-pressed={expanded}
             {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
             className={cn(
-              '-ms-1 inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-foreground/[0.06] px-1.5 text-muted-foreground transition-[color,background-color,opacity] duration-300 hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+              '-ms-1 inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-transparent bg-foreground/[0.06] px-1.5 text-muted-foreground transition-[color,background-color,border-color,opacity] duration-300 hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+              expanded &&
+                'border-foreground/15 bg-foreground/[0.12] text-foreground hover:bg-foreground/[0.16]',
               fading && 'opacity-0'
             )}
             aria-label={ariaLabel}
-            onClick={() => setMinimized(false)}
+            onClick={() => setMinimized(expanded)}
           >
             {running ? (
               <ProgressRing progress={counts.total === 0 ? 0 : counts.settled / counts.total} />

@@ -1,8 +1,12 @@
 import { createDispatchCreatorEvaluation } from './dispatch-creator-evaluation'
 import { requireOrchestrationAdmission } from '../addressing/orchestration-admission'
+import { canonicalOrcaSessionId } from '../addressing/session-lineage/canonical-orca-session-id'
 
 import type { OrchestrationDb } from './orchestration-db'
-import type { OrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import {
+  isOrcaSessionId,
+  type OrcaSessionId
+} from '../../../../shared/agent-session/identity/orca-session-address'
 import type { DispatchContextRow, RemoteDispatchAttachmentRow } from './orchestration-records'
 import { potentiallyLiveRemoteAttachmentSql } from './federation/remote-attachment-liveness'
 import {
@@ -58,6 +62,44 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
     creatorOrcaSessionId: creator.orcaSessionId ?? null,
     creatorTurnSource
   }
+}
+
+export type RecordedCreatorIdentity = ReturnType<typeof recordedCreatorIdentity>
+
+export type CreatorTurnSourcePredecessor = {
+  creator_handle: string | null
+  creator_orca_session_id: string | null
+  creator_turn_source: DispatchCreatorTurnSource | null
+}
+
+function sameCreatorParty(
+  creator: Pick<RecordedCreatorIdentity, 'creatorHandle' | 'creatorOrcaSessionId'>,
+  predecessor: Pick<CreatorTurnSourcePredecessor, 'creator_handle' | 'creator_orca_session_id'>
+): boolean {
+  if (creator.creatorOrcaSessionId && predecessor.creator_orca_session_id) {
+    if (!isOrcaSessionId(predecessor.creator_orca_session_id)) {
+      return false
+    }
+    return (
+      canonicalOrcaSessionId(creator.creatorOrcaSessionId) ===
+      canonicalOrcaSessionId(predecessor.creator_orca_session_id)
+    )
+  }
+  return Boolean(creator.creatorHandle && creator.creatorHandle === predecessor.creator_handle)
+}
+
+/** A same-creator retry or follow-up keeps `'connector'` when the current turn has no source of its own. */
+export function inheritConnectorTurnSource(
+  creator: RecordedCreatorIdentity,
+  predecessors: readonly (CreatorTurnSourcePredecessor | undefined)[]
+): RecordedCreatorIdentity {
+  if (creator.creatorTurnSource !== null) {
+    return creator
+  }
+  const inherited = predecessors.some(
+    (earlier) => earlier?.creator_turn_source === 'connector' && sameCreatorParty(creator, earlier)
+  )
+  return inherited ? { ...creator, creatorTurnSource: 'connector' } : creator
 }
 
 /** The live Dispatch this creator is itself working on, found the way its identity is recorded. */

@@ -10,7 +10,7 @@ vi.mock('./powershell-executable', () => ({ resolveWindowsPowerShellSpawnChain }
 import { buildWindowsPowerShellSpawnAttempts } from './shell-fallback-chain'
 
 describe('buildWindowsPowerShellSpawnAttempts', () => {
-  it('lowercases a mixed-case PowerShell path before resolving the chain', () => {
+  it('accepts a mixed-case PowerShell path and passes it to the resolver', () => {
     resolveWindowsPowerShellSpawnChain.mockClear()
     buildWindowsPowerShellSpawnAttempts({
       shellPath: 'C:\\Windows\\System32\\PwSh.Exe',
@@ -18,7 +18,10 @@ describe('buildWindowsPowerShellSpawnAttempts', () => {
       defaultCwd: 'C:\\Users\\alice'
     })
 
-    expect(resolveWindowsPowerShellSpawnChain).toHaveBeenCalledWith('pwsh.exe', undefined)
+    expect(resolveWindowsPowerShellSpawnChain).toHaveBeenCalledWith(
+      'C:\\Windows\\System32\\PwSh.Exe',
+      undefined
+    )
   })
 
   it('returns no attempts for a non-PowerShell shell', () => {

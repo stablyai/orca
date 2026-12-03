@@ -7,6 +7,7 @@ import {
   readParenthesizedTerminalPathRange,
   toParsedTerminalFileLink,
   trimGluedNonAsciiProse,
+  trimLeadingGluedCjkProse,
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
@@ -81,9 +82,13 @@ function detectLocalPathLinks(lineText: string): {
     }
     // A guess: `docs/v2메모` may be the real name, so the host settles which reading exists.
     const unglued = trimGluedNonAsciiProse(range)
-    const ungluedLink = unglued ? toParsedTerminalFileLink(unglued) : null
-    if (ungluedLink) {
-      spacedPaths.push(ungluedLink)
+    // Prose glued on the left (`见src/a.ts文件`) is cut after the right side; `作业1/` keeps the right-cut reading.
+    const proseCut = trimLeadingGluedCjkProse(unglued ?? range)
+    for (const reading of [unglued, proseCut]) {
+      const readingLink = reading ? toParsedTerminalFileLink(reading) : null
+      if (readingLink) {
+        spacedPaths.push(readingLink)
+      }
     }
     // A closer followed by prose may also be a literal filename; let the host settle that reading.
     if (parenthesizedRange && literalRange && literalRange.endIndex > range.endIndex) {
@@ -146,6 +151,11 @@ export function resolveTerminalFileLink(
   return resolveExplicitFileLinkTarget(parsed, cwd, homePath)
 }
 
+// Why: a drive root normalizes to `d:/` and the POSIX root to `/`, which already end in the separator.
+function descendantPrefix(normalizedPath: string): string {
+  return normalizedPath.endsWith('/') ? normalizedPath : `${normalizedPath}/`
+}
+
 export function isPathInsideWorktree(filePath: string, worktreePath: string): boolean {
   const normalizedFile = normalizeAbsolutePath(filePath)
   const normalizedWorktree = normalizeAbsolutePath(worktreePath)
@@ -159,7 +169,7 @@ export function isPathInsideWorktree(filePath: string, worktreePath: string): bo
   if (normalizedFile.comparisonKey === normalizedWorktree.comparisonKey) {
     return true
   }
-  return normalizedFile.comparisonKey.startsWith(`${normalizedWorktree.comparisonKey}/`)
+  return normalizedFile.comparisonKey.startsWith(descendantPrefix(normalizedWorktree.comparisonKey))
 }
 
 export function toWorktreeRelativePath(filePath: string, worktreePath: string): string | null {
@@ -175,8 +185,10 @@ export function toWorktreeRelativePath(filePath: string, worktreePath: string): 
   if (normalizedFile.comparisonKey === normalizedWorktree.comparisonKey) {
     return ''
   }
-  if (!normalizedFile.comparisonKey.startsWith(`${normalizedWorktree.comparisonKey}/`)) {
+  if (
+    !normalizedFile.comparisonKey.startsWith(descendantPrefix(normalizedWorktree.comparisonKey))
+  ) {
     return null
   }
-  return normalizedFile.normalized.slice(normalizedWorktree.normalized.length + 1)
+  return normalizedFile.normalized.slice(descendantPrefix(normalizedWorktree.normalized).length)
 }

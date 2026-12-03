@@ -4,11 +4,28 @@ import type { ActionResult } from '../slack/slack-action-format'
 // notices: why the reply can't wake an Orca bot it mentions.
 export type ConnectorReply = { status: 'posted' | 'queued'; place?: string; notices?: string[] }
 
+export type BotReplyCardResult = {
+  status: 'posted' | 'queued'
+  place: string
+  url?: string
+  unconfirmed?: true
+  notices?: string[]
+}
+
 export type BotReplyResult = {
   reacted?: string
   reply?: ConnectorReply
   attached?: ActionResult & { files: number; posts: number; place?: string; unconfirmed?: true }
   offered?: ActionResult & { choices: number; place?: string; unconfirmed?: true }
+  card?: BotReplyCardResult
+}
+
+export function formatCard(card: BotReplyCardResult): string {
+  const status =
+    card.status === 'posted'
+      ? `Posted the card to ${card.place}.`
+      : `Sent the card; Orca Cloud will post it to ${card.place}.${card.unconfirmed ? " Orca couldn't confirm it posted; read the thread before sending it again." : ''}`
+  return [status, ...(card.url ? [card.url] : []), ...(card.notices ?? [])].join('\n')
 }
 
 export function formatOffered(offered: NonNullable<BotReplyResult['offered']>): string {

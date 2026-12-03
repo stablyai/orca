@@ -6,6 +6,7 @@ import type {
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
+import { commitPendingStructuredAgentSessionProviderSwitch } from '../operations/structured-agent-session-provider-switch'
 import {
   deleteQueuedStructuredAgentMessage,
   resumeStructuredAgentQueue,
@@ -83,13 +84,18 @@ export function wireStructuredAgentSessionQueuedMessages(
         mailJoinsTurn:
           !record ||
           (ctx.deps.adapter.steeringMode?.(sessionId) ??
-            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue'
+            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
+        ...(record?.providerSwitchedAt
+          ? { ignoreCardOptionsBefore: record.providerSwitchedAt }
+          : {})
       }
     },
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
     queuedAgentMessageOwed: (sessionId, from) =>
       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
+    commitPendingProviderSwitch: (sessionId) =>
+      commitPendingStructuredAgentSessionProviderSwitch(context(), sessionId),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)
   })
   /** Sessions with a republish waiting in their lane: more wakes before it runs add nothing. */
