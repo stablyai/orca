@@ -53,7 +53,7 @@ export function dropTabThroughLayoutOwner(
   drop: TabDrop,
   completion?: TabDropCompletion
 ): boolean {
-  const command = commandFor(worktreeId, drop)
+  const command = tabDropCommandFor(worktreeId, drop)
   if (!command) {
     return false
   }
@@ -68,9 +68,9 @@ export function dropTabThroughLayoutOwner(
     asToday: () => {
       forget()
       if (completion) {
-        completion.moveHere(() => moveAsToday(worktreeId, drop))
+        completion.moveHere(() => applyTabDropAsToday(worktreeId, drop))
       } else {
-        moveAsToday(worktreeId, drop)
+        applyTabDropAsToday(worktreeId, drop)
       }
     },
     refused: () => {
@@ -102,7 +102,7 @@ function expectSelectionAfterMove(worktreeId: string, drop: TabDrop): () => void
   return forget
 }
 
-function commandFor(worktreeId: string, drop: TabDrop): WindowLayoutCommand | null {
+export function tabDropCommandFor(worktreeId: string, drop: TabDrop): WindowLayoutCommand | null {
   const { tabId, groupId } = drop
   const state = useAppStore.getState()
   const groups = state.groupsByWorktree[worktreeId] ?? []
@@ -143,7 +143,7 @@ function commandFor(worktreeId: string, drop: TabDrop): WindowLayoutCommand | nu
 }
 
 /** Apply the window-owned fallback and mirror it to the web runtime. */
-function moveAsToday(worktreeId: string, drop: TabDrop): boolean {
+export function applyTabDropAsToday(worktreeId: string, drop: TabDrop): boolean {
   const state = useAppStore.getState()
   const { tabId, groupId: targetGroupId } = drop
   if (drop.kind === 'reorder') {

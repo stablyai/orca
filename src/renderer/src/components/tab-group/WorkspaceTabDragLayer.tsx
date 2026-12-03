@@ -33,6 +33,7 @@ export function WorkspaceTabDragLayer({
       <DndContext
         sensors={dragSplit.sensors}
         collisionDetection={dragSplit.collisionDetection}
+        cancelDrop={dragSplit.cancelDrop}
         onDragStart={dragSplit.onDragStart}
         onDragMove={dragSplit.onDragMove}
         onDragOver={dragSplit.onDragOver}

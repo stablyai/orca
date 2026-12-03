@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react'
 import {
+  type CancelDrop,
   type CollisionDetection,
   type DragEndEvent,
   type DragMoveEvent,
@@ -25,6 +26,7 @@ import { useTabDragGestureLifecycle } from './tab-drag-gesture-lifecycle'
 import { useTabDragHoverPreview, type HoveredTabDropTarget } from './tab-drag-hover-preview'
 import { commitTabDragDrop } from './tab-drag-drop-commit'
 import { resolveTabDragCollisions } from './tab-drag-collision'
+import { useHeldTabDragEnd } from './use-held-tab-drag-end'
 
 // Allow click jitter because tab activation waits until pointerup.
 export const TAB_DRAG_ACTIVATION_DISTANCE_PX = 12
@@ -63,6 +65,7 @@ export function useTabDragSplit({
   enabled?: boolean
 }): {
   activeDrag: TabDragItemData | null
+  cancelDrop: CancelDrop | undefined
   collisionDetection: CollisionDetection
   hoveredDropTarget: HoveredTabDropTarget | null
   hoveredTabInsertion: HoveredTabInsertion | null
@@ -91,8 +94,25 @@ export function useTabDragSplit({
     installMissedEndFallback,
     releaseMissedEndFallback,
     releaseWebviewDragPassthrough,
-    setDragRootNode
+    setDragRootNode: setGestureRootNode
   } = useTabDragGestureLifecycle({ clearDragStateRef, tabDragActiveRef })
+  const { cancelDrop, abortHeldDragEnd, consumeHeldDragEnd } = useHeldTabDragEnd({
+    worktreeId,
+    tabDragActiveRef,
+    dragGeometryRef,
+    preDragActivationSnapshotRef,
+    releaseMissedEndFallback,
+    releaseWebviewDragPassthrough
+  })
+  const setDragRootNode = useCallback(
+    (node: HTMLDivElement | null): void => {
+      if (!node) {
+        abortHeldDragEnd()
+      }
+      setGestureRootNode(node)
+    },
+    [abortHeldDragEnd, setGestureRootNode]
+  )
   const {
     clear: clearHoveredDropTarget,
     handleDragUpdate,
@@ -169,6 +189,7 @@ export function useTabDragSplit({
 
   const onDragStart = useCallback(
     (event: DragStartEvent) => {
+      abortHeldDragEnd()
       const dragData = event.active.data.current
       if (!isTabDragData(dragData) || dragData.worktreeId !== worktreeId) {
         clearDragState()
@@ -182,7 +203,13 @@ export function useTabDragSplit({
       preDragActivationSnapshotRef.current = captureTabDragActivationSnapshot(worktreeId)
       acquireWebviewDragPassthrough()
     },
-    [acquireWebviewDragPassthrough, clearDragState, installMissedEndFallback, worktreeId]
+    [
+      abortHeldDragEnd,
+      acquireWebviewDragPassthrough,
+      clearDragState,
+      installMissedEndFallback,
+      worktreeId
+    ]
   )
 
   const onDragMove = useCallback(
@@ -202,6 +229,11 @@ export function useTabDragSplit({
 
   const onDragEnd = useCallback(
     (event: DragEndEvent) => {
+      const settled = consumeHeldDragEnd()
+      if (settled) {
+        finishDrag(settled.restoreSnapshot, settled.sourceRestore)
+        return
+      }
       if (!tabDragActiveRef.current) {
         finishDrag(true)
         return
@@ -214,16 +246,18 @@ export function useTabDragSplit({
         finishDrag
       })
     },
-    [dragGeometryRef, dropUnifiedTab, finishDrag, worktreeId]
+    [consumeHeldDragEnd, dragGeometryRef, dropUnifiedTab, finishDrag, worktreeId]
   )
 
   // Escape/aborted drags arrive here without onDragEnd; clear previews and restore the snapshot.
   const onDragCancel = useCallback(() => {
+    abortHeldDragEnd()
     finishDrag(true)
-  }, [finishDrag])
+  }, [abortHeldDragEnd, finishDrag])
 
   return {
     activeDrag,
+    cancelDrop,
     collisionDetection,
     hoveredDropTarget,
     hoveredTabInsertion: tabInsertion.hoveredTabInsertion,

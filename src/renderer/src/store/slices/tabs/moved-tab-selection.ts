@@ -1,15 +1,19 @@
 import { retireRemovedNativeChatTabs } from '@/components/native-chat/session/native-chat-removed-tab-retirement'
-// Select moved tabs with the frame showing the move (L120); a later reply may already be superseded by another drag.
+// Select moved and newly created tabs with the frame showing them (L120); a later reply may already be superseded.
 
 import type { AppState } from '../../types'
+import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import {
+  dropCreatedTabSelection,
   dropMovedTabSelection,
+  pendingCreatedTabSelections,
   pendingMovedTabSelections,
+  type CreatedTabSelection,
   type MovedTabSelection
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { tabActivationPatch } from './tabs-focus-actions'
 import { endsPreviewHere } from './preview-tab-promotion'
-import { buildActiveSurfacePatch } from './tabs-surface'
+import { buildActiveSurfacePatch, buildWorktreeActiveSurfacePatch } from './tabs-surface'
 
 type SelectionState = Pick<AppState, 'activeGroupIdByWorktree' | 'groupsByWorktree'>
 
@@ -19,6 +23,18 @@ export function tabSelectionKey(state: SelectionState, worktreeId: string): stri
     (group) => `${group.id}:${group.activeTabId ?? ''}`
   )
   return `${state.activeGroupIdByWorktree[worktreeId] ?? ''}|${groups.join(',')}`
+}
+
+/** The active workspace, active group, and that group's active tab: unchanged when main only adds a tab or split group. */
+export function focusedTabSelectionKey(
+  state: Pick<AppState, 'activeWorktreeId' | 'activeGroupIdByWorktree' | 'groupsByWorktree'>,
+  worktreeId: string
+): string {
+  const activeGroupId = state.activeGroupIdByWorktree[worktreeId] ?? ''
+  const activeTabId =
+    state.groupsByWorktree[worktreeId]?.find((group) => group.id === activeGroupId)?.activeTabId ??
+    ''
+  return `${state.activeWorktreeId ?? ''}|${activeGroupId}|${activeTabId}`
 }
 
 /** `state` with the moved tab selected, as the window's own move selects it; unchanged when
@@ -83,21 +99,94 @@ export function withMovedTabsSelected(
   )
 }
 
-/** Writes a frame's patch, with the selection of each moved tab it shows; returns those moves. */
+/** `state` with the newly created terminal tab selected; unchanged when `state` does not show it yet. */
+function createdTabSelectionPatch(state: AppState, intent: CreatedTabSelection): Partial<AppState> {
+  const { worktreeId } = intent
+  const tab = state.unifiedTabsByWorktree[worktreeId]?.find(
+    (entry) => entry.entityId === intent.tabId && entry.contentType === 'terminal'
+  )
+  if (!tab) {
+    return {}
+  }
+  const selected = tabActivationPatch(
+    state,
+    tab,
+    worktreeId,
+    { preservePreview: false, recordFocus: false },
+    endsPreviewHere(state, worktreeId)
+  )
+  const withGroup = { ...state, ...selected }
+  return {
+    ...selected,
+    ...(ownsGlobalSelection(state, worktreeId)
+      ? buildActiveSurfacePatch(withGroup, worktreeId, tab.groupId)
+      : buildWorktreeActiveSurfacePatch(withGroup, worktreeId, tab.groupId))
+  }
+}
+
+/** `patch` plus the selection of each created terminal tab it first draws, and those creates. */
+export function withCreatedTabSelections(
+  before: AppState,
+  patch: Partial<AppState>
+): { patch: Partial<AppState>; taken: CreatedTabSelection[] } {
+  let next: Partial<AppState> = patch
+  const taken: CreatedTabSelection[] = []
+  for (const intent of pendingCreatedTabSelections()) {
+    if (focusedTabSelectionKey(before, intent.worktreeId) !== intent.selection) {
+      // The user switched tabs, groups, or workspaces before main's create frame arrived.
+      dropCreatedTabSelection(intent)
+      continue
+    }
+    const selected = createdTabSelectionPatch({ ...before, ...next }, intent)
+    if (Object.keys(selected).length > 0) {
+      dropCreatedTabSelection(intent)
+      taken.push(intent)
+      next = { ...next, ...selected }
+    }
+  }
+  return { patch: next, taken }
+}
+
+/** `state` with each of `taken`'s newly created tabs selected, as the frame that took them selects it. */
+export function withCreatedTabsSelected(
+  state: AppState,
+  taken: readonly CreatedTabSelection[]
+): AppState {
+  return taken.reduce<AppState>(
+    (next, intent) => ({ ...next, ...createdTabSelectionPatch(next, intent) }),
+    state
+  )
+}
+
+export type FramePatchSelectionsTaken = {
+  moved: MovedTabSelection[]
+  created: CreatedTabSelection[]
+}
+
+/** Writes a frame's patch, with the selection of each moved or newly created tab it shows. */
 export function showFramePatch(
   store: { getState: () => AppState; setState: (patch: Partial<AppState>) => void },
   patch: Partial<AppState>,
-  rebuiltWorkspaces: readonly string[] = []
-): MovedTabSelection[] {
+  rebuiltWorkspaces: readonly string[] = [],
+  selectionBefore?: AppState
+): FramePatchSelectionsTaken {
   if (Object.keys(patch).length === 0) {
-    return []
+    return { moved: [], created: [] }
   }
-  const before = store.getState()
-  const shown = withMovedTabSelections(before, patch)
-  const nextTabsByWorktree = shown.patch.unifiedTabsByWorktree ?? before.unifiedTabsByWorktree
+  const storeBefore = store.getState()
+  const before = selectionBefore ?? storeBefore
+  const moved = withMovedTabSelections(before, patch)
+  const created = withCreatedTabSelections(before, moved.patch)
+  const nextTabsByWorktree =
+    created.patch.unifiedTabsByWorktree ?? storeBefore.unifiedTabsByWorktree
   for (const key of rebuiltWorkspaces) {
-    retireRemovedNativeChatTabs(before.unifiedTabsByWorktree, nextTabsByWorktree, key, before)
+    retireRemovedNativeChatTabs(
+      storeBefore.unifiedTabsByWorktree,
+      nextTabsByWorktree,
+      key,
+      storeBefore
+    )
   }
-  store.setState(shown.patch)
-  return shown.taken
+  store.setState(created.patch)
+  return { moved: moved.taken, created: created.taken }
 }
