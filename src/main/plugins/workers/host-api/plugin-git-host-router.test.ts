@@ -150,9 +150,42 @@ describe('callGitOnWorkspace', () => {
       'git.history',
       { worktree: 'id:repo::/home/dev/app', repoPath: 'sub', limit: 10 },
       undefined,
-      3
+      3,
+      undefined
     )
     expect(deps.local).not.toHaveBeenCalled()
+  })
+
+  it('TC-017-3 正常：插件身份只随转发调用带走，本机调用不受影响', async () => {
+    const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+    const plugin = { key: 'acme.git', name: 'Acme Git' }
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+      repo: '',
+      method: 'git.fetch',
+      plugin
+    })
+    expect(deps.forwarded).toHaveBeenCalledWith(
+      'env-1',
+      'git.fetch',
+      { worktree: 'id:repo::/home/dev/app' },
+      undefined,
+      3,
+      plugin
+    )
+
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'repo::/Users/dev/app',
+      repo: '',
+      method: 'git.fetch',
+      plugin
+    })
+    expect(deps.local).toHaveBeenCalledWith(
+      'git.fetch',
+      { worktree: 'id:repo::/Users/dev/app' },
+      undefined
+    )
+    expect(deps.local).toHaveBeenCalledTimes(1)
   })
 
   it('TC-001-19 边界：解析结构没有配对修订时地址与转发都不带', async () => {
@@ -171,6 +204,7 @@ describe('callGitOnWorkspace', () => {
       'env-1',
       'git.history',
       { worktree: 'id:repo::/home/dev/app' },
+      undefined,
       undefined,
       undefined
     )

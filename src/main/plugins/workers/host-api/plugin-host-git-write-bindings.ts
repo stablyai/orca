@@ -23,6 +23,11 @@ type RuntimeCreateBranchAnswer = {
 /** A switch answers the branch the checkout now has; `warning` is for Orca's own notice. */
 type RuntimeSwitchBranchAnswer = { branch: string }
 
+/** The caller as the runtime and a paired server record it: the key always, the display name when known. */
+function pluginIdentity(ctx: PluginHostMethodContext): { key: string; name: string } {
+  return { key: ctx.pluginId, name: ctx.scope.pluginName ?? ctx.pluginId }
+}
+
 /**
  * The runtime call behind a Git write. `pluginHostRpc` replaces every refusal with a fixed
  * message; a person asked for these actions and must see why a switch or a new branch was
@@ -40,7 +45,7 @@ function callGitWrite(ctx: PluginHostMethodContext): PluginRuntimeRpc {
       return await call(method, params, {
         ...(options.signal ? { signal: options.signal } : {}),
         beforeEffect: () => ctx.scope.assertActive(),
-        plugin: { key: ctx.pluginId, name: ctx.scope.pluginName ?? ctx.pluginId }
+        plugin: pluginIdentity(ctx)
       })
     } catch (error) {
       if (
@@ -69,6 +74,7 @@ export const PLUGIN_GIT_WRITE_HOST_HANDLERS = {
       workspaceId,
       repo: '',
       method: 'git.fetch',
+      plugin: pluginIdentity(ctx),
       ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
     })
     return { ok: true as const }
@@ -79,6 +85,7 @@ export const PLUGIN_GIT_WRITE_HOST_HANDLERS = {
       workspaceId,
       repo: '',
       method: 'git.pull',
+      plugin: pluginIdentity(ctx),
       ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
     })
     return { ok: true as const }
@@ -92,6 +99,7 @@ export const PLUGIN_GIT_WRITE_HOST_HANDLERS = {
         repo: '',
         method: 'git.createBranch',
         params: { name: params.name, startPoint: params.startPoint },
+        plugin: pluginIdentity(ctx),
         ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
       }
     )
@@ -112,6 +120,7 @@ export const PLUGIN_GIT_WRITE_HOST_HANDLERS = {
         repo: '',
         method: 'git.switchBranch',
         params: { target: { kind: 'local', name: params.name } },
+        plugin: pluginIdentity(ctx),
         ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
       }
     )
