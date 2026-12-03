@@ -162,6 +162,10 @@ export function dropCreatedTabSelection(intent: CreatedTabSelection): void {
   }
 }
 
+export function dropCreatedTabSelectionById(tabId: string): void {
+  createdTabSelections.delete(tabId)
+}
+
 /** Explicit activation in a workspace supersedes any pending created-tab selection for another tab. */
 export function clearCreatedTabSelectionsForWorktree(
   worktreeId: string,
@@ -188,7 +192,7 @@ const pendingCreatedTabs = new Map<string, PendingCreatedTab>()
 export function registerPendingCreatedTab(
   worktreeId: string,
   tabId: string
-): (outcome: PendingCreatedTabOutcome) => void {
+): (outcome: PendingCreatedTabOutcome, immediate?: boolean) => void {
   let resolve!: (outcome: PendingCreatedTabOutcome) => void
   const settled = new Promise<PendingCreatedTabOutcome>((res) => {
     resolve = res
@@ -196,12 +200,18 @@ export function registerPendingCreatedTab(
   const entry: PendingCreatedTab = { worktreeId, tabId, settled }
   remember(pendingCreatedTabs, tabId, entry)
   let done = false
-  return (outcome) => {
+  return (outcome, immediate = false) => {
     if (done) {
       return
     }
     done = true
     resolve(outcome)
+    if (immediate) {
+      if (pendingCreatedTabs.get(tabId) === entry) {
+        pendingCreatedTabs.delete(tabId)
+      }
+      return
+    }
     // Remove after queued flush microtasks so the tab is already in the store when the entry clears.
     void settled.then(() => {
       if (pendingCreatedTabs.get(tabId) === entry) {

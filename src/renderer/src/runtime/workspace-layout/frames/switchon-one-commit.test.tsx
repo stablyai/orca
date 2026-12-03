@@ -98,6 +98,15 @@ const WT = `${REPO}::/work/feature`
 const GROUP_A = 'group-a'
 const GROUP_B = 'group-b'
 
+function singleLeaf(leafId: string) {
+  return {
+    root: { type: 'leaf' as const, leafId },
+    activeLeafId: leafId,
+    expandedLeafId: null,
+    ptyIdsByLeafId: {}
+  }
+}
+
 function makeTerminalTab(id: string, ordinal: number) {
   return {
     id,
@@ -188,24 +197,9 @@ function seedTwoGroupState(targetStore: ReturnType<typeof createTestStore>) {
     activeTabIdByWorktree: { [WT]: 't1' },
     activeTabTypeByWorktree: { [WT]: 'terminal' },
     terminalLayoutsByTabId: {
-      t1: {
-        root: { type: 'leaf', leafId: '11111111-1111-4111-8111-111111111111' },
-        activeLeafId: '11111111-1111-4111-8111-111111111111',
-        expandedLeafId: null,
-        ptyIdsByLeafId: {}
-      },
-      t2: {
-        root: { type: 'leaf', leafId: '22222222-2222-4222-8222-222222222222' },
-        activeLeafId: '22222222-2222-4222-8222-222222222222',
-        expandedLeafId: null,
-        ptyIdsByLeafId: {}
-      },
-      t3: {
-        root: { type: 'leaf', leafId: '33333333-3333-4333-8333-333333333333' },
-        activeLeafId: '33333333-3333-4333-8333-333333333333',
-        expandedLeafId: null,
-        ptyIdsByLeafId: {}
-      }
+      t1: singleLeaf('11111111-1111-4111-8111-111111111111'),
+      t2: singleLeaf('22222222-2222-4222-8222-222222222222'),
+      t3: singleLeaf('33333333-3333-4333-8333-333333333333')
     }
   })
 }
@@ -264,6 +258,18 @@ function makeDragEvent(
           disabled: false
         }
       : null
+  }
+}
+
+function tabDragData(id: string, groupId: string, ordinal: number): TabDragItemData {
+  return {
+    kind: 'tab',
+    unifiedTabId: id,
+    visibleTabId: id,
+    groupId,
+    worktreeId: WT,
+    tabType: 'terminal',
+    label: `Terminal ${ordinal}`
   }
 }
 
@@ -331,6 +337,17 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
     oracle?.forgetBuilds()
   }
 
+  function expectMatchesReference(apply: (ref: ReturnType<typeof createTestStore>) => void): void {
+    const actualEndState = normalizedWorkspaceEndState(store)
+    main?.close()
+    main = undefined
+    layoutApplyTestTransport.answerWith('accept')
+    const reference = createTestStore()
+    seedTwoGroupState(reference)
+    apply(reference)
+    expect(actualEndState).toEqual(normalizedWorkspaceEndState(reference))
+  }
+
   describe('new tab', () => {
     it('commits once on main’s frame (including pane start status) and matches switch-off end state', async () => {
       await bootTwoGroupWorkspace()
@@ -396,17 +413,10 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
       }
 
       // Compare end state against a local-only draw using the exact same tab id.
-      const actualEndState = normalizedWorkspaceEndState(store)
-      main?.close()
-      main = undefined
-      layoutApplyTestTransport.answerWith('accept')
-      const reference = createTestStore()
-      seedTwoGroupState(reference)
-      reference
-        .getState()
-        .createTab(WT, undefined, undefined, { id: created.id, drawLocally: true })
-      reference.getState().setActiveTab(created.id)
-      expect(actualEndState).toEqual(normalizedWorkspaceEndState(reference))
+      expectMatchesReference((ref) => {
+        ref.getState().createTab(WT, undefined, undefined, { id: created.id, drawLocally: true })
+        ref.getState().setActiveTab(created.id)
+      })
     })
 
     it('commits once for openNewTerminalTabInActiveWorkspace and split-with-new-terminal', async () => {
@@ -535,6 +545,97 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
       expect(store.getState().activeTabIdByWorktree[WT]).toBe(created.id)
       expect(oracle?.failures).toEqual([])
     })
+
+    it('routes closeTab on an in-flight main-first tab so cleanup leaves no orphan in main', async () => {
+      await bootTwoGroupWorkspace()
+      layoutApplyTestTransport.answerWith('pending')
+
+      const created = store.getState().createTab(WT, undefined, undefined, { activate: false })
+      // Mimic OnboardingInlineCommandTerminal cleanup running before main's create frame lands.
+      store.getState().closeTab(created.id, { recordInteraction: false, reason: 'cleanup' })
+
+      layoutApplyTestTransport.answerWith('apply')
+      layoutApplyTestTransport.answerPending()
+      await main!.settle()
+      await flushMicrotasks()
+      await main!.settle()
+
+      expect(store.getState().tabsByWorktree[WT]?.map((t) => t.id)).toEqual(['t1', 't2', 't3'])
+      expect(store.getState().unifiedTabsByWorktree[WT]?.some((t) => t.id === created.id)).toBe(
+        false
+      )
+      expect(
+        layoutApplyTestTransport.sent.some(
+          (command) => command.type === 'closeTabs' && command.tabIds.includes(created.id)
+        )
+      ).toBe(true)
+      expect(oracle?.failures).toEqual([])
+    })
+
+    it('preserves immediate rename and color when main-first create is not sent and falls back locally', async () => {
+      await bootTwoGroupWorkspace()
+      // Unroutable paired-server workspace: split create calls createTerminalTabInLayoutOwner,
+      // sendLayoutApply returns false, and createTab draws locally right away.
+      const serverRepo = 'repo-server'
+      const serverWt = `${serverRepo}::/work/remote`
+      store.setState((s) => ({
+        repos: [
+          ...s.repos,
+          {
+            id: serverRepo,
+            path: '/work/remote-repo',
+            displayName: 'remote-repo',
+            badgeColor: '#000',
+            addedAt: 0,
+            executionHostId: 'runtime:env-missing'
+          }
+        ],
+        worktreesByRepo: {
+          ...s.worktreesByRepo,
+          [serverRepo]: [
+            makeWorktree({
+              id: serverWt,
+              repoId: serverRepo,
+              path: '/work/remote',
+              hostId: 'runtime:env-missing'
+            })
+          ]
+        },
+        groupsByWorktree: {
+          ...s.groupsByWorktree,
+          [serverWt]: [
+            {
+              id: 'server-group-a',
+              worktreeId: serverWt,
+              activeTabId: null,
+              tabOrder: [],
+              recentTabIds: []
+            }
+          ]
+        },
+        layoutByWorktree: {
+          ...s.layoutByWorktree,
+          [serverWt]: { type: 'leaf', groupId: 'server-group-a' }
+        },
+        activeGroupIdByWorktree: {
+          ...s.activeGroupIdByWorktree,
+          [serverWt]: 'server-group-a'
+        }
+      }))
+
+      const created = store.getState().createTab(serverWt, undefined, undefined, {
+        split: { sourceGroupId: 'server-group-a', splitDirection: 'right' }
+      })
+      store.getState().setTabCustomTitle(created.id, 'Server Rename')
+      store.getState().setTabColor(created.id, 'blue')
+      await flushMicrotasks()
+
+      const unified = store
+        .getState()
+        .unifiedTabsByWorktree[serverWt]?.find((entry) => entry.id === created.id)
+      expect(unified?.customLabel).toBe('Server Rename')
+      expect(unified?.color).toBe('blue')
+    })
   })
 
   describe('move tab (held drag-end)', () => {
@@ -605,26 +706,9 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
     it('holds drag-end until main’s move frame flushes: one store write, one React commit, identical end state', async () => {
       await bootTwoGroupWorkspace()
       const harness = mountDragHarness()
-
-      const draggedTab: TabDragItemData = {
-        kind: 'tab',
-        unifiedTabId: 't2',
-        visibleTabId: 't2',
-        groupId: GROUP_A,
-        worktreeId: WT,
-        tabType: 'terminal',
-        label: 'Terminal 2'
-      }
+      const draggedTab = tabDragData('t2', GROUP_A, 2)
       const paneB: TabPaneDropData = { kind: 'pane-body', groupId: GROUP_B, worktreeId: WT }
-      const tabB: TabDragItemData = {
-        kind: 'tab',
-        unifiedTabId: 't3',
-        visibleTabId: 't3',
-        groupId: GROUP_B,
-        worktreeId: WT,
-        tabType: 'terminal',
-        label: 'Terminal 3'
-      }
+      const tabB = tabDragData('t3', GROUP_B, 3)
 
       // Start drag of non-active tab t2 and hover over Group B's pane body so previewDragActiveTab mutates the store.
       act(() => {
@@ -672,39 +756,17 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
       expect(oracle?.failures).toEqual([])
 
       // Compare end state against switch-off (dropUnifiedTab + restoreSourceGroupActiveTabAfterDrop).
-      const actualEndState = normalizedWorkspaceEndState(store)
-      main?.close()
-      main = undefined
-      layoutApplyTestTransport.answerWith('accept')
-      const reference = createTestStore()
-      seedTwoGroupState(reference)
-      reference.getState().dropUnifiedTab('t2', { groupId: GROUP_B, index: 1 })
-      expect(actualEndState).toEqual(normalizedWorkspaceEndState(reference))
+      expectMatchesReference((ref) =>
+        ref.getState().dropUnifiedTab('t2', { groupId: GROUP_B, index: 1 })
+      )
     })
 
     it('holds drag-end for same-group reorder and restores hover-preview state in one store write', async () => {
       await bootTwoGroupWorkspace()
       const harness = mountDragHarness()
-
-      const draggedTab: TabDragItemData = {
-        kind: 'tab',
-        unifiedTabId: 't2',
-        visibleTabId: 't2',
-        groupId: GROUP_A,
-        worktreeId: WT,
-        tabType: 'terminal',
-        label: 'Terminal 2'
-      }
+      const draggedTab = tabDragData('t2', GROUP_A, 2)
       const paneB: TabPaneDropData = { kind: 'pane-body', groupId: GROUP_B, worktreeId: WT }
-      const tabA1: TabDragItemData = {
-        kind: 'tab',
-        unifiedTabId: 't1',
-        visibleTabId: 't1',
-        groupId: GROUP_A,
-        worktreeId: WT,
-        tabType: 'terminal',
-        label: 'Terminal 1'
-      }
+      const tabA1 = tabDragData('t1', GROUP_A, 1)
 
       act(() => {
         harness.api.onDragStart(dragStartEvent(draggedTab))
@@ -749,16 +811,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
     it('restores pre-drag state and clears drag UI cleanly when main refuses the drop', async () => {
       await bootTwoGroupWorkspace()
       const harness = mountDragHarness()
-
-      const draggedTab: TabDragItemData = {
-        kind: 'tab',
-        unifiedTabId: 't2',
-        visibleTabId: 't2',
-        groupId: GROUP_A,
-        worktreeId: WT,
-        tabType: 'terminal',
-        label: 'Terminal 2'
-      }
+      const draggedTab = tabDragData('t2', GROUP_A, 2)
       const paneB: TabPaneDropData = { kind: 'pane-body', groupId: GROUP_B, worktreeId: WT }
 
       act(() => {
@@ -790,16 +843,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
     it('does not overwrite a user selection made before main’s move frame arrives', async () => {
       await bootTwoGroupWorkspace()
       const harness = mountDragHarness()
-
-      const draggedTab: TabDragItemData = {
-        kind: 'tab',
-        unifiedTabId: 't2',
-        visibleTabId: 't2',
-        groupId: GROUP_A,
-        worktreeId: WT,
-        tabType: 'terminal',
-        label: 'Terminal 2'
-      }
+      const draggedTab = tabDragData('t2', GROUP_A, 2)
       const paneB: TabPaneDropData = { kind: 'pane-body', groupId: GROUP_B, worktreeId: WT }
 
       act(() => {
@@ -835,16 +879,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
     it('moving the active tab of Group A commits once and promotes remaining tab in Group A identically to switch-off', async () => {
       await bootTwoGroupWorkspace()
       const harness = mountDragHarness()
-
-      const draggedTab: TabDragItemData = {
-        kind: 'tab',
-        unifiedTabId: 't1',
-        visibleTabId: 't1',
-        groupId: GROUP_A,
-        worktreeId: WT,
-        tabType: 'terminal',
-        label: 'Terminal 1'
-      }
+      const draggedTab = tabDragData('t1', GROUP_A, 1)
       const paneB: TabPaneDropData = { kind: 'pane-body', groupId: GROUP_B, worktreeId: WT }
 
       act(() => {
@@ -877,14 +912,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
       expect(harness.commits).toBe(1)
       expect(oracle?.failures).toEqual([])
 
-      const actualEndState = normalizedWorkspaceEndState(store)
-      main?.close()
-      main = undefined
-      layoutApplyTestTransport.answerWith('accept')
-      const reference = createTestStore()
-      seedTwoGroupState(reference)
-      reference.getState().dropUnifiedTab('t1', { groupId: GROUP_B })
-      expect(actualEndState).toEqual(normalizedWorkspaceEndState(reference))
+      expectMatchesReference((ref) => ref.getState().dropUnifiedTab('t1', { groupId: GROUP_B }))
     })
   })
 })

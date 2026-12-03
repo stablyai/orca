@@ -40,22 +40,29 @@ export function tabActivationPatch(
   worktreeId: string,
   opts: { preservePreview?: boolean; recordFocus?: boolean } | undefined,
   endsPreview: boolean
-): ActivationState {
+): Partial<ActivationState> {
   const tabId = tab.id
+  const nextTab = withPreviewOnActivation(tab, opts?.preservePreview === true, endsPreview)
+  const recordFocus = opts?.recordFocus !== false
+  const updatesTabEntry = recordFocus || nextTab !== tab
   return {
-    unifiedTabsByWorktree: replaceTabBuckets(state.unifiedTabsByWorktree, [
-      [
-        worktreeId,
-        (state.unifiedTabsByWorktree[worktreeId] ?? []).map((item) =>
-          item.id === tabId
-            ? {
-                ...withPreviewOnActivation(item, opts?.preservePreview === true, endsPreview),
-                ...(opts?.recordFocus === false ? {} : { lastFocusedAt: Date.now() })
-              }
-            : item
-        )
-      ]
-    ]),
+    ...(updatesTabEntry
+      ? {
+          unifiedTabsByWorktree: replaceTabBuckets(state.unifiedTabsByWorktree, [
+            [
+              worktreeId,
+              (state.unifiedTabsByWorktree[worktreeId] ?? []).map((item) =>
+                item.id === tabId
+                  ? {
+                      ...withPreviewOnActivation(item, opts?.preservePreview === true, endsPreview),
+                      ...(recordFocus ? { lastFocusedAt: Date.now() } : {})
+                    }
+                  : item
+              )
+            ]
+          ])
+        }
+      : {}),
     groupsByWorktree: replaceRecordEntries(state.groupsByWorktree, [
       [
         worktreeId,

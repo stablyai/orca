@@ -143,7 +143,8 @@ export function createTerminalTabInLayoutOwner(
   })
   if (!sent) {
     forgetSelection()
-    settlePending('dropped')
+    // Caller draws locally right after returning false; clear synchronously and settle local so immediate mutations aren't dropped.
+    settlePending('local', true)
     windowStarts()
   }
   return sent
