@@ -1,13 +1,13 @@
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
-import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { CreateTerminalTab } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 
-export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineMethod({
+export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
   name: 'session.tabs.createTerminal',
   requires: terminalCreateFeatureRequirement,
   permission: 'workspace',

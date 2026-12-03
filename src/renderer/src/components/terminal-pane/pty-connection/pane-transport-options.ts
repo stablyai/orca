@@ -43,13 +43,10 @@ function paneHasKnownStartupWork(session: ConnectPanePtySession): boolean {
 }
 
 /** Hold pre-bind keys only for plain/deferred shells. Flushing ahead of startup work could run a prompt
- * as a shell command or corrupt the launch; agent panes retain a draft (agent-pre-ready-typed-draft.ts). */
+ * as a shell command or corrupt the launch; agent panes retain a draft (agent-pre-ready-typed-draft.ts).
+ * Why not mainStartsPane: main sends its startup work at spawn, before this pane attaches, so held keys follow it. */
 function holdsInputUntilConnect(session: ConnectPanePtySession): boolean {
-  if (isDeferredSplitInputHold(session)) {
-    // Why not mainStartsPane: a deferred split keeps holding under the layout-owner build, as before.
-    return !paneHasKnownStartupWork(session)
-  }
-  return !paneHasStartupWork(session)
+  return !paneHasKnownStartupWork(session)
 }
 
 /**
@@ -116,7 +113,11 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     ...(holdsInput
       ? {
           keepTypeAheadForNewTerminal: (phase: 'connect' | 'bind') =>
-            !paneMayShowOldTerminal(session, phase === 'bind')
+            !paneMayShowOldTerminal(session, phase === 'bind'),
+          // The server marked this pane slept: the terminal its wake binds is its own, not a replacement.
+          keepTypeAheadThroughWake: () =>
+            useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status ===
+            'sleeping'
         }
       : {}),
     // Why gated: a seed alone arms the transport hold, which would flush ahead of startup work.
