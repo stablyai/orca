@@ -241,6 +241,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         failedStage = 'dispatch_input'
         // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
         const briefGuard = createWorkerBriefWriteGuard(runtime, agent, !params.terminal)
+        const cliTarget = runtime.getTerminalOrchestrationCliTarget(terminalHandle)
         const prompt = await sendAgentTurn({
           kind: 'terminal',
           runtime,
@@ -259,7 +260,9 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               // Enforce the execution host's nesting cap using its own setting.
               canDispatchSubWorkers: (params.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
               subWorkersInOwnRun: true,
-              ...runtime.getTerminalOrchestrationCliTarget(terminalHandle)
+              ...cliTarget,
+              runsInAntigravity:
+                cliTarget.runsInAntigravity ?? (!params.terminal && agent === 'antigravity')
             })
           }
         }).finally(() => briefGuard?.dispose())

@@ -20,6 +20,8 @@ export type PreambleParams = {
   cliCommand?: OrchestrationCliCommand
   // Codex's Windows sandbox account cannot read Orca's install there (#49301).
   runsOnNativeWindows?: boolean
+  // Antigravity's terminal sandbox blocks Orca runtime metadata/socket access (#55341).
+  runsInAntigravity?: boolean
   // Supply actual preflight drift only; spurious warnings train workers to ignore stale-base evidence.
   baseDrift?: {
     base: string
@@ -58,6 +60,17 @@ function dispatchIdentityLines(params: PreambleParams): string {
 
 function windowsSandboxLine(cli: string, runsOnNativeWindows: boolean | undefined): string {
   return runsOnNativeWindows ? `${windowsSandboxCliEscalationRule(cli, 'worker_done')}\n` : ''
+}
+
+// Antigravity tries commands sandboxed first "unless mentioned otherwise"; stating the bypass up front avoids a failing turn per call.
+function antigravitySandboxLine(cli: string, runsInAntigravity: boolean | undefined): string {
+  if (!runsInAntigravity) {
+    return ''
+  }
+  return `Run \`${cli}\` commands (including \`${cli} orchestration\` and \`worker_done\`) with the terminal
+sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sandbox blocks Orca runtime access.
+
+`
 }
 
 // Chat mail arrives directly; terminal workers need the check syntax so they never guess `check --from`.
@@ -113,7 +126,7 @@ Terminals you open with \`${cli} terminal create\` or \`split\` close with this 
 
 === CLI COMMANDS ===
 
-\`\`\`sh
+${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
 ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  # Ask the coordinator, then end your turn; Orca wakes you with the answer.
   # Never use a local question prompt such as AskUserQuestion; the
   # coordinator cannot see or answer it.

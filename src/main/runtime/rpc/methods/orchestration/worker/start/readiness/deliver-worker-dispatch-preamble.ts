@@ -54,6 +54,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   const chat = structuredSession
     ? null
     : chatAssigneeOf(resolveDispatchAssigneeParty(terminalHandle, args.db))
+  const cliTarget = runtime.getTerminalOrchestrationCliTarget(terminalHandle)
   const preamble = buildDispatchPreamble({
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
@@ -70,7 +71,11 @@ export async function deliverWorkerDispatchPreamble(args: {
           ? formatOrcaSessionAddress(chat)
           : terminalHandle,
     devMode: args.devMode,
-    ...runtime.getTerminalOrchestrationCliTarget(terminalHandle),
+    ...cliTarget,
+    runsInAntigravity:
+      cliTarget.runsInAntigravity ??
+      (args.launchedAgent === 'antigravity' ||
+        args.structuredSession?.identity.agent === 'antigravity'),
     unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
   })
   if (chat) {
