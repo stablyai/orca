@@ -22,11 +22,31 @@ async function deleteClient(host: WorkspaceCopyHost, client: string, cwd: string
   await p4OrThrow(host, ['client', '-d', client], cwd)
 }
 
+const errorDetail = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error)
+
+/** Never throws: a failure here must not hide a submit that already landed, or the error that ended `work`. */
+async function removeParentClient(
+  host: WorkspaceCopyHost,
+  client: string,
+  cwd: string,
+  warnings: string[]
+): Promise<void> {
+  try {
+    await host.p4(['-c', client, 'revert', '-k', `//${client}/...`], { cwd })
+    await deleteClient(host, client, cwd)
+  } catch (error) {
+    warnings.push(
+      `Could not delete the temporary client ${client} (${errorDetail(error)}); delete it in P4V.`
+    )
+  }
+}
+
 /**
  * Runs `work` in a throwaway client on the parent, never the developer's workspace: open files there
  * make p4 copy skip those targets and still exit 0, and it may not be on the parent at all. Its root
  * is an empty folder and the copy is virtual, so nothing is synced. Everything is deleted afterwards,
- * on failure too.
+ * on failure too; what cannot be deleted becomes a warning.
  */
 export async function withParentClient<T>(
   host: WorkspaceCopyHost,
@@ -69,14 +89,10 @@ export async function withParentClient<T>(
     return await work(client)
   } finally {
     if (created) {
-      await host.p4(['-c', client, 'revert', '-k', `//${client}/...`], { cwd })
-      await deleteClient(host, client, cwd).catch((error: unknown) => {
-        const detail = error instanceof Error ? error.message : String(error)
-        warnings.push(
-          `Could not delete the temporary client ${client} (${detail}); delete it in P4V.`
-        )
-      })
+      await removeParentClient(host, client, cwd, warnings)
     }
-    await rm(root, { recursive: true, force: true })
+    await rm(root, { recursive: true, force: true }).catch((error: unknown) => {
+      warnings.push(`Could not remove the temporary folder ${root} (${errorDetail(error)}).`)
+    })
   }
 }

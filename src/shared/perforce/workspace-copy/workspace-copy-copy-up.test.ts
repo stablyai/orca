@@ -383,6 +383,17 @@ describe('copyUpWorkspaceCopy', () => {
     expect(result.warnings).toEqual([expect.stringContaining('Connect to server failed')])
   })
 
+  it('reports the submit with a warning when deleting its client fails', async () => {
+    const p4 = host.p4
+    host.p4 = (args, options) =>
+      server.submitted.length > 0 && args.includes('revert')
+        ? Promise.reject(new Error('p4 revert timed out'))
+        : p4(args, options)
+    const result = await copyUpWorkspaceCopy(host, ws, 'one', { reviewedHead: 42 })
+    expect(result.submittedChange).toBe(1101)
+    expect(result.warnings).toEqual([expect.stringContaining('p4 revert timed out')])
+  })
+
   it('removes its temporary folder', async () => {
     let root = ''
     const run = server.run.bind(server)
