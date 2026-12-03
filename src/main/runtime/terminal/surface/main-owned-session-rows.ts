@@ -2,6 +2,7 @@
 // so a write's cost does not grow with the number of workspaces.
 
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { WORKTREE_METADATA_DOMAINS } from '../../../persistence/profile-save-domains'
 import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-rows'
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
@@ -31,6 +32,8 @@ export type ExternalRowChangeDeps = {
   rendererGeneration: () => string | null
 }
 
+const WORKTREE_METADATA_DOMAIN_SET: ReadonlySet<string> = new Set(WORKTREE_METADATA_DOMAINS)
+
 /** Tracks per-worktree external row input changes (view reports + held rows) and global window/meta invalidations. */
 export function createMainRowExternalChangeReader(
   deps: ExternalRowChangeDeps
@@ -49,8 +52,7 @@ export function createMainRowExternalChangeReader(
         store?.onStateWritten?.((domains) => {
           if (
             domains === undefined ||
-            domains.includes('worktreeMeta') ||
-            domains.includes('worktreeMetaByIdentity')
+            domains.some((domain) => WORKTREE_METADATA_DOMAIN_SET.has(domain))
           ) {
             worktreeMetaVersion++
           }
@@ -113,8 +115,10 @@ export class MainOwnedSessionRows {
 
   /** Main's rows for its workspaces (all, or those named): its layout under the winning client
    *  view, stamped in the held publication's epoch with the next version. `changedOnly`: skip a
-   *  workspace whose inputs and held rows are what its rows were last made from. */
-  refresh(only?: Iterable<string>, changedOnly = false): void {
+   *  workspace whose inputs and held rows are what its rows were last made from.
+   *  Returns true when any held snapshot changed. */
+  refresh(only?: Iterable<string>, changedOnly = false): boolean {
+    let anyChanged = false
     const surfaces = this.index.surfaces()
     const held = this.host.heldRows()
     const targetOnly = only ? [...only] : undefined
@@ -132,7 +136,9 @@ export class MainOwnedSessionRows {
           this.rowsFrom.delete(gone)
           this.browserWorktrees.delete(gone)
           // Its last tab closed, so main holds no layout for it: no closed row may stay listed.
-          this.write(gone, held.get(gone), emptyRows(gone))
+          if (this.write(gone, held.get(gone), emptyRows(gone))) {
+            anyChanged = true
+          }
         }
       }
       this.checkedWorktrees = surfaces.worktreeIds
@@ -183,12 +189,19 @@ export class MainOwnedSessionRows {
       const unreported = !report
       // The host's own view keeps the tab it showed; a departed client's pick is not kept.
       const shown = unreported && last?.unreported ? previous : undefined
-      this.write(
-        worktreeId,
-        previous,
-        this.index.lastSessionTabsOf(worktreeId, report?.view, shown),
-        report
-      )
+      const projected = this.index.lastSessionTabsOf(worktreeId, report?.view, shown)
+      if (
+        this.write(
+          worktreeId,
+          previous,
+          projected,
+          report,
+          // When `shown` is absent, `projected` is already main's order projection for `report?.view`.
+          shown === undefined ? (projected ?? undefined) : undefined
+        )
+      ) {
+        anyChanged = true
+      }
       const nextHeld = held.get(worktreeId)
       const hasBrowserRows =
         (this.index.lastOwnedProjectionOf(worktreeId)?.workspace.browserTabs?.length ?? 0) > 0 ||
@@ -225,6 +238,7 @@ export class MainOwnedSessionRows {
         targetOnly ? 'refresh-subset' : changedOnly ? 'refresh-changed' : 'refresh-all'
       )
     }
+    return anyChanged
   }
 
   /** Verify every owned workspace against a full recompute. */
@@ -265,10 +279,11 @@ export class MainOwnedSessionRows {
     worktreeId: string,
     previous: RuntimeMobileSessionTabsSnapshot | undefined,
     projected: ReturnType<TerminalSurfaceIndex['lastSessionTabsOf']>,
-    report = this.host.viewOf(worktreeId)
-  ): void {
+    report = this.host.viewOf(worktreeId),
+    projectedOrder?: NonNullable<ReturnType<TerminalSurfaceIndex['lastSessionTabsOf']>>
+  ): boolean {
     if (!projected || (!previous && projected.tabs.length === 0)) {
-      return
+      return false
     }
     const rows = withMainRowFacts(projected, {
       windowView: report?.fromWindow ? report.view : null,
@@ -290,8 +305,9 @@ export class MainOwnedSessionRows {
     })
     // A new publisher (window attached, reloaded or closed) re-stamps rows whose content is the same.
     if (!previous || !mobileSnapshotUnchanged(previous, next)) {
-      this.host.replaceHeldRows(worktreeId, next)
+      return this.host.replaceHeldRows(worktreeId, next, projectedOrder) !== false
     }
+    return false
   }
 }
 

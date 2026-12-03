@@ -45,7 +45,16 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       return graph
     }
+    const ownedBefore = this.activeScopedTitleAuthority
+      ? (startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null)
+      : null
     const composed = this.mainSurfaces().withMainSurfaces(windowId, graph)
+    if (ownedBefore && this.activeScopedTitleAuthority) {
+      this.activeScopedTitleAuthority.recordOwnershipChange(
+        ownedBefore,
+        this.mainSurfaces().ownedWorkspaces()
+      )
+    }
     if (windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
       const generation = 'rendererGeneration' in graph ? graph.rendererGeneration : null
       const { reset } = this.viewReports.recordWindow(
@@ -192,9 +201,19 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       store: () => this.store,
       reads: () => this.workspaceLayoutReads,
       homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
+      routeListingToken: () => this.resolvedWorktrees.peek()?.worktrees,
       registered: (ptyId) => this.ptysById.get(ptyId) ?? null,
       // Certified exit only: a dropped relay leaves records disconnected but unverifiable.
       exited: (ptyId) => this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited',
+      isLeafBoundToPty: (tabId, leafId, ptyId) => {
+        const leaf = this.leaves.get(this.getLeafKey(tabId, leafId))
+        return (
+          leaf !== undefined &&
+          leaf.ptyId === ptyId &&
+          leaf.connected &&
+          leaf.writable === (this.graphStatus === 'ready')
+        )
+      },
       paneStartFact: (paneKey, binding) => this.paneStartStatuses?.get(paneKey, binding) ?? null,
       readyGraphPublisher: () => (this.graphStatus === 'ready' ? this.authoritativeWindowId : null),
       publish: (publisher, next) => {
@@ -206,12 +225,14 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
         }
       },
       heldRows: () => this.mobileSessionTabsByWorktree,
-      replaceHeldRows: (worktreeId, next) => {
+      replaceHeldRows: (worktreeId, next, projectedOrder) => {
         const before = this.mobileSessionTabsByWorktree.get(worktreeId)
         // A store that keeps the rows it holds has nothing new for clients.
-        if (this.storeMobileSessionSnapshot(worktreeId, next) !== before) {
+        const changed = this.storeMobileSessionSnapshot(worktreeId, next, projectedOrder) !== before
+        if (changed) {
           this.scheduleMobileSessionTabsChanged(worktreeId)
         }
+        return changed
       },
       fenceRows: (rows) => {
         this.nativeChatDraftResolutions.reconcile(rows)
