@@ -1,6 +1,5 @@
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../../store/index'
-import { closeAndReply } from './browser-tab-layout-replies'
 import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browser-page-annotation'
 import {
   guardPinnedTabClose,
@@ -28,14 +27,12 @@ export function closeBrowserTabWithReply(params: {
     onClose: () => {
       const latest = useAppStore.getState()
       // Siblings may have closed while the prompt was open; the last page closes its tab.
-      closeAndReply(
-        useAppStore.getState(),
-        requestId,
-        workspaceId,
-        pageId && (latest.browserPagesByWorkspace[workspaceId]?.length ?? 0) > 1
-          ? pageId
-          : undefined
-      )
+      if (pageId && (latest.browserPagesByWorkspace[workspaceId]?.length ?? 0) > 1) {
+        latest.closeBrowserPage(pageId)
+      } else {
+        latest.closeBrowserTab(workspaceId)
+      }
+      window.api.ui.replyTabClose({ requestId })
     },
     onCancel: () =>
       window.api.ui.replyTabClose({

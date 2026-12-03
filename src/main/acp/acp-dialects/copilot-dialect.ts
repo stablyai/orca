@@ -46,6 +46,7 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
 const SKILL_INPUT_HINT = 'instructions for the skill'
 
 export const COPILOT_ACP_DIALECT: AcpDialect = {
+  permissionConfig: { category: 'permissions', defaultId: 'allow_all' },
   // Copilot registers ask_user only when initialize advertises form elicitation.
   clientCapabilities: { elicitation: { form: {} } },
   // ask_user tells the model its choice fields also take a typed answer.

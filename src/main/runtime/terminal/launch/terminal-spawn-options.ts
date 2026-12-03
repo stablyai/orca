@@ -82,9 +82,6 @@ export function terminalSpawnOptions({
       : {}),
     ...callerSpawnScope(launchOpts),
     ...(launchOpts.onPtySpawnCommitted ? { onPtySpawnCommitted: commit } : {}),
-    ...(launchOpts.onBeforeProviderSpawn
-      ? { onBeforeProviderSpawn: launchOpts.onBeforeProviderSpawn }
-      : {}),
     paneSpawnOperation: operation,
     ...newTabIn(launchOpts),
     ...(launchOpts.afterTabId ? { afterTabId: launchOpts.afterTabId } : {}),

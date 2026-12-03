@@ -1,4 +1,3 @@
-import type { BrowserTabClientHost } from '../client-hosting/browser-tab-client-host'
 import type { BrowserCookieImportFailure } from '../cookies/browser-cookie-import-failure-copy'
 import type { GoogleCookieClearLocalReceipt } from '../cookies/browser-google-cookie-clear'
 import type { ManagedBrowserProfileOwner } from '../profiles/browser-profile-scope'
@@ -123,8 +122,6 @@ export type BrowserWorkspace = {
   sessionPartition?: string | null
   activePageId?: string | null
   pageIds?: string[]
-  /** Layout owner: the tab's page runs on this paired desktop, not on the server. */
-  clientHost?: BrowserTabClientHost
   // Mirror active-page title/URL/loading into the outer workspace entry for existing tab-strip consumers.
   url: string
   title: string

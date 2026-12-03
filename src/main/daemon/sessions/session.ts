@@ -89,6 +89,10 @@ export class Session extends SessionProcessInspection {
     return this.shellReady.state
   }
 
+  get historySeedShellPosition(): string | undefined {
+    return this.output.historySeedShellPosition
+  }
+
   get historySeeded(): boolean | undefined {
     return this.output.historySeeded
   }

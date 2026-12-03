@@ -11,7 +11,16 @@ import {
   type OptInOnlyExperimentVisibility
 } from './experimental-search'
 import { HiddenExperimentalGroup } from './HiddenExperimentalGroup'
-import { NumberField } from '../form-controls/SettingsFormControls'
+import { NumberField, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
+import {
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../host-scope/use-host-setting'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
@@ -30,6 +39,8 @@ const MS_PER_MINUTE = 60 * 1000
 type ExperimentalPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  hostScope?: SettingsHostScope
+  updateSettingsOrThrow?: ExperimentalPaneProps['updateSettings']
   /** Unlocked by Option-clicking the Experimental title. */
   hiddenExperimentalUnlocked?: boolean
   /** From useOptInOnlyExperimentRows, held by the Settings page for the whole visit. */
@@ -39,11 +50,22 @@ type ExperimentalPaneProps = {
 export function ExperimentalPane({
   settings,
   updateSettings,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE,
+  updateSettingsOrThrow = updateSettings,
   hiddenExperimentalUnlocked = false,
   optInOnlyExperimentRows
 }: ExperimentalPaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const accountSwitchingEntry = getExperimentalSearchEntry().accountSwitching
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const accountSwitching = useHostSetting({
+    owner: hostScope.target,
+    settingKey: 'experimentalAccountSwitching',
+    localSettings: settings,
+    updateLocalSettings: updateSettingsOrThrow,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
@@ -71,6 +93,21 @@ export function ExperimentalPane({
   return (
     <div className="space-y-8">
       <SettingsGroup>
+        {matchesSettingsSearch(searchQuery, [accountSwitchingEntry]) ? (
+          <SearchableSetting {...accountSwitchingEntry} className="py-3">
+            <SettingsSwitchRow
+              label={accountSwitchingEntry.title}
+              description={accountSwitchingEntry.description}
+              checked={accountSwitching.setting.state === 'ready' && accountSwitching.setting.value}
+              disabled={!hostScope.available || accountSwitching.setting.state !== 'ready'}
+              onChange={() => {
+                if (accountSwitching.setting.state === 'ready') {
+                  void accountSwitching.update(!accountSwitching.setting.value)
+                }
+              }}
+            />
+          </SearchableSetting>
+        ) : null}
         {showAgentDashboard ? (
           <AgentDashboardExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
@@ -253,9 +290,10 @@ export function ExperimentalPane({
                   'auto.components.settings.ExperimentalPane.sharedCodexServers.toggleLabel',
                   'Toggle shared Codex servers'
                 )}
-                onCheckedChange={() =>
+                onCheckedChange={(checked) =>
                   updateSettings({
-                    experimentalSharedCodexServers: !sharedCodexServersEnabled
+                    experimentalSharedCodexServers: checked,
+                    experimentalSharedCodexServersUserSet: true
                   })
                 }
               />

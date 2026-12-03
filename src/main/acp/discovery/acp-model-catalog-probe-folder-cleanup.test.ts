@@ -120,7 +120,7 @@ describe('createAcpModelCatalogProbe private folder cleanup', () => {
       homePath: dataDirectory,
       resolveEnvironment: async () => ({ PATH: '/usr/bin' }),
       resolveCommand: () => '/usr/bin/copilot',
-      probeVersion: async () => ({ version: '1.0.116' }),
+      probeVersion: async () => ({ version: '1.0.119' }),
       connectSession: () =>
         makeFakeSessionConnection({
           exitOnClose: true,
@@ -162,7 +162,7 @@ describe('createAcpModelCatalogProbe private folder cleanup', () => {
       homePath: dataDirectory,
       resolveEnvironment: async () => ({ PATH: '/usr/bin' }),
       resolveCommand: () => '/usr/bin/copilot',
-      probeVersion: async () => ({ version: '1.0.116' }),
+      probeVersion: async () => ({ version: '1.0.119' }),
       connectSession: () => {
         fake = makeFakeSessionConnection({
           exitOnClose: false,
