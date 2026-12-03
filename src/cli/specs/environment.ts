@@ -19,7 +19,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
       'proxy-command'
     ],
     notes: [
-      'Saves a manual SSH target, as Settings does. The default port is 22. Each invocation creates a new target.',
+      'Saves a manual SSH target, as Settings does. The default port is 22.',
       'Only registers the target: it does not connect, accept host keys, or store passwords or key passphrases. Connect from Settings to complete any prompts.',
       'With --environment or --pairing-code, saves on that Orca runtime. SSH keys, paths, jump hosts and proxy commands are interpreted on that runtime, not on the calling machine.',
       'Repeating the same registration returns the existing selector. A saved target with the same hostname, port and user but different settings causes a conflict.',
