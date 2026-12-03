@@ -129,6 +129,7 @@ export async function createAgentCli(electronApp: ElectronApplication, cwd: stri
   )
   Object.assign(cliEnv, {
     HOME: cliHome,
+    ORCA_BACKGROUND_LAUNCH: '1',
     ORCA_USER_DATA_PATH: userDataDir,
     // Any launch the CLI attempts must start this build, never an installed Orca.
     ORCA_APP_EXECUTABLE: resolveElectronExecutable(process.cwd()),
