@@ -73,6 +73,15 @@ export function initializeMainProcessObservers(store: Store): void {
       }
     }
   })
+  if (process.platform === 'linux') {
+    // Chromium 156 lazily sends ext_idle_notifier_v1.get_idle_notification(5000) without calling
+    // connection_->Flush(); warming up before window creation lets first-window Wayland traffic flush it.
+    try {
+      powerMonitor.getSystemIdleTime()
+    } catch {
+      // Best-effort warmup must never fail startup.
+    }
+  }
   state.agentAwakeService = new AgentAwakeService()
   state.agentAwakeService.setBlockedByTeam(isKeepAwakeBlockedByTeam())
   state.agentAwakeService.setMode(

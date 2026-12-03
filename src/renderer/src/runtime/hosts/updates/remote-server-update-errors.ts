@@ -53,6 +53,16 @@ export function remoteServerUpdateErrorMessage(error: unknown): string {
         'auto.runtime.remoteServerUpdateErrors.reconnectTimeout',
         'The server did not reconnect on the updated version.'
       )
+    case 'remote_update_policy_blocked':
+      return translate(
+        'auto.runtime.remoteServerUpdateErrors.policyBlocked',
+        'This server update is not allowed by your current update policy.'
+      )
+    case 'remote_update_version_mismatch':
+      return translate(
+        'auto.runtime.remoteServerUpdateErrors.versionMismatch',
+        'The downloaded server update changed before installation. Check again before retrying.'
+      )
     default:
       return message
   }

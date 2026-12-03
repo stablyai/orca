@@ -96,7 +96,7 @@ export function AutomaticAccountSwitchingSetting({
             {t('accounts.automaticSwitch.acceptRisk', 'I understand and accept this risk')}
           </Label>
           <DialogFooter>
-            <DialogCancel>{t('antigravity.usage.disclaimer.cancel', 'Cancel')}</DialogCancel>
+            <DialogCancel>{t('common.cancel', 'Cancel')}</DialogCancel>
             <Button
               size="sm"
               disabled={!accepted || saving}
@@ -105,7 +105,7 @@ export function AutomaticAccountSwitchingSetting({
                 save(true)
               }}
             >
-              {t('antigravity.usage.disclaimer.confirm', 'Turn on')}
+              {t('accounts.automaticSwitch.turnOn', 'Turn on')}
             </Button>
           </DialogFooter>
         </DialogContent>

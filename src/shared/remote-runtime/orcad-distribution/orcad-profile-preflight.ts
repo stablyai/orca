@@ -24,7 +24,14 @@ export const orcadProfilePreflightResponseSchema = z.object({
   sqliteVersion: z.string().min(1),
   revision: z.number().int().positive(),
   /** Daemon generations alive under the served data root, when asked; null when unverifiable. */
-  liveDaemonProtocols: z.array(z.number().int().positive()).nullable().optional()
+  liveDaemonProtocols: z.array(z.number().int().positive()).nullable().optional(),
+  /** Candidate daemon protocol facts so older updaters can check live daemon compatibility. */
+  daemonProtocol: z
+    .object({
+      protocolVersion: z.number().int().positive(),
+      previousProtocolVersions: z.array(z.number().int().positive())
+    })
+    .optional()
 })
 
 export type OrcadProfilePreflightResponse = z.infer<typeof orcadProfilePreflightResponseSchema>
@@ -33,14 +40,19 @@ export type OrcadProfilePreflightResponse = z.infer<typeof orcadProfilePreflight
 export function parseOrcadProfilePreflight(
   output: string,
   nonce: string,
-  expected: OrcadPreflightRuntimeIdentity,
+  expected: OrcadPreflightRuntimeIdentity | readonly OrcadPreflightRuntimeIdentity[],
   artifactVersion?: string
 ): OrcadProfilePreflightResponse {
   const response = orcadProfilePreflightResponseSchema.parse(JSON.parse(output.trim()))
+  const expectedList = Array.isArray(expected) ? expected : [expected]
+  const runtimeMatches = expectedList.some(
+    (candidate) =>
+      response.runtime === candidate.runtime &&
+      (candidate.runtimeVersion === '*' || response.runtimeVersion === candidate.runtimeVersion)
+  )
   if (
     response.nonce !== nonce ||
-    response.runtime !== expected.runtime ||
-    response.runtimeVersion !== expected.runtimeVersion ||
+    !runtimeMatches ||
     (artifactVersion !== undefined && response.artifactVersion !== artifactVersion)
   ) {
     throw new Error('Profile preflight did not run under the expected candidate runtime')

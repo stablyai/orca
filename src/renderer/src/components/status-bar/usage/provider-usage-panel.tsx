@@ -19,7 +19,9 @@ import {
   type UsageWindowSection
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
+import { formatRateLimitUserFacingError } from '../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import {
+  formatKimiSessionExpired,
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
@@ -284,7 +286,8 @@ export function ProviderPanel({
           </div>
         )}
         <div className={mutedClass}>
-          {p.error ?? t('auto.components.status.bar.tooltip.1292d4f2ee', 'Unavailable')}
+          {formatRateLimitUserFacingError(p.error, t) ||
+            t('auto.components.status.bar.tooltip.1292d4f2ee', 'Unavailable')}
         </div>
       </div>
     )
@@ -390,7 +393,7 @@ export function ProviderPanel({
 
       {p.error ? (
         <ErrorMessage
-          message={p.error}
+          message={formatKimiSessionExpired(p, t) ?? p.error}
           stale={!!(p.session || p.weekly || p.fableWeekly || p.monthly || p.buckets?.length)}
           inverted={inverted}
         />

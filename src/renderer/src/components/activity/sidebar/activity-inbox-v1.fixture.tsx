@@ -1,6 +1,7 @@
 // Design preview for docs/activity-center-design.md (Activity inbox v1), drawn with the real app rail
 // (including its Activity button and dot), sidebar section headers and the inbox's own flat list of rows
 // and its empty state. v1 is for the experimental app rail only.
+import React from 'react'
 import { DndContext } from '@dnd-kit/core'
 import { Bell, CheckCheck, FolderPlus, Plus, SlidersHorizontal } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
@@ -18,6 +19,13 @@ import {
 import { INBOX_ENTRIES, THREADS, now } from './activity-inbox-v1-data-fixture'
 import { ActivityInboxEmpty } from '../inbox/ActivityInboxEmpty'
 import { ActivityInboxEntryRow } from '../inbox/activity-inbox-entries'
+import { ActivityInboxToolbar } from '../inbox/ActivityInboxToolbar'
+import { ActivityInboxRowHandlersContext } from '../inbox/ActivityInboxRowControls'
+import { createActivityInboxSelection } from '../inbox/activity-inbox-selection'
+import {
+  isActivityInboxEntryNews,
+  needsActivityInboxAttention
+} from '../inbox/activity-inbox-entry-state'
 
 function HeaderIcon({ children }: { children: React.ReactNode }) {
   return (
@@ -95,21 +103,62 @@ function BotsHeader() {
 
 const noop = (): void => {}
 
-/** The inbox as ActivityInbox draws it: one flat list, newest first. */
-function InboxPreview() {
+/** The inbox as ActivityInbox draws it: the toolbar, then one flat list, newest first; read rows stay dimmed. */
+const NO_PICKS: readonly string[] = []
+
+function InboxPreview({
+  picked = NO_PICKS,
+  unreadsOnly = false
+}: {
+  picked?: readonly string[]
+  unreadsOnly?: boolean
+}) {
+  const [handlers] = React.useState(() => {
+    const selection = createActivityInboxSelection()
+    selection.set(picked)
+    return { selection, toggleRead: noop, clear: noop }
+  })
+  const shown = unreadsOnly ? INBOX_ENTRIES.filter(needsActivityInboxAttention) : INBOX_ENTRIES
+  const pickable = shown.filter(isActivityInboxEntryNews)
+  const pickedEntries = pickable.filter((entry) => picked.includes(entry.key))
   return (
-    <ul className="px-1.5 pb-2">
-      {INBOX_ENTRIES.map((entry) => (
-        <ActivityInboxEntryRow
-          key={entry.key}
-          entry={entry}
-          // The bot item you opened last, drawn as the selected row.
-          selected={entry.key === 'item-1'}
-          onOpened={noop}
-          onOpenThread={noop}
-        />
-      ))}
-    </ul>
+    <>
+      <ActivityInboxToolbar
+        pickedCount={pickedEntries.length}
+        pickableCount={pickable.length}
+        readCount={pickable.filter((entry) => entry.kind !== 'access' && entry.read).length}
+        pickedHasRead={pickedEntries.some((entry) => entry.kind !== 'access' && entry.read)}
+        pickedHasUnread={pickedEntries.some((entry) => entry.kind !== 'access' && !entry.read)}
+        pickedHasClearable={pickedEntries.length > 0}
+        unreadsOnly={unreadsOnly}
+        onUnreadsOnlyChange={noop}
+        statusFilter="all"
+        onStatusFilterChange={noop}
+        searchQuery=""
+        onSearchQueryChange={noop}
+        onPickAll={noop}
+        onPickPreset={noop}
+        onBulk={noop}
+      />
+      <ActivityInboxRowHandlersContext.Provider value={handlers}>
+        <div
+          role="list"
+          className="group/inbox px-1.5 pb-2"
+          data-picking={pickedEntries.length > 0 ? 'true' : undefined}
+        >
+          {shown.map((entry) => (
+            <ActivityInboxEntryRow
+              key={entry.key}
+              entry={entry}
+              // The bot item you opened last, drawn as the selected row.
+              selected={entry.key === 'item-1'}
+              onOpened={noop}
+              onOpenThread={noop}
+            />
+          ))}
+        </div>
+      </ActivityInboxRowHandlersContext.Provider>
+    </>
   )
 }
 
@@ -204,6 +253,30 @@ export const inbox = defineFixture({
     <RailFrame height={860}>
       <ActivityHeader />
       <InboxPreview />
+    </RailFrame>
+  )
+})
+
+/** Two rows picked: the toolbar turns into the bulk bar and every pickable row shows its checkbox. */
+export const inboxPicking = defineFixture({
+  width: 340,
+  setup: railSetup({ body: 'agents', activity: true }),
+  render: () => (
+    <RailFrame height={860}>
+      <ActivityHeader />
+      <InboxPreview picked={['item-2', INBOX_ENTRIES.find((e) => e.kind === 'agent')?.key ?? '']} />
+    </RailFrame>
+  )
+})
+
+/** Unreads on: read rows are hidden, to-dos stay. */
+export const inboxUnreads = defineFixture({
+  width: 340,
+  setup: railSetup({ body: 'agents', activity: true }),
+  render: () => (
+    <RailFrame height={720}>
+      <ActivityHeader />
+      <InboxPreview unreadsOnly />
     </RailFrame>
   )
 })

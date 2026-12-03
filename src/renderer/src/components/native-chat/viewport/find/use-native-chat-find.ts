@@ -41,6 +41,8 @@ export type NativeChatFind = {
   isOpenedHere: () => boolean
   /** Brings a match into the transcript's view, clear of the bar, as a reader step would. */
   revealMatch: (match: Range) => void
+  /** Brings a loaded message's row into the drawn window, so its matches can be stepped to. */
+  revealRow: (messageId: string) => void
 }
 
 function ownsEscape(target: EventTarget | null): boolean {
@@ -60,7 +62,11 @@ export function useNativeChatFind(
   enabled: boolean,
   rootRef: RefObject<HTMLDivElement | null>,
   composerRef: RefObject<Pick<NativeChatComposerHandle, 'focus'> | null>,
-  messageListRef: RefObject<Pick<NativeChatMessageListHandle, 'revealFindMatch'> | null>
+  messageListRef: RefObject<
+    | (Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
+        Partial<Pick<NativeChatMessageListHandle, 'revealFindRow'>>)
+    | null
+  >
 ): NativeChatFind {
   const tabId = useContext(NativeChatViewTabContext)?.tabId
   // Kept with the chat tab: a released view returns with Find open on the same query.
@@ -179,6 +185,10 @@ export function useNativeChatFind(
       ),
     [messageListRef]
   )
+  const revealRow = useCallback(
+    (messageId: string) => messageListRef.current?.revealFindRow?.(messageId),
+    [messageListRef]
+  )
 
   return {
     isOpen,
@@ -192,6 +202,7 @@ export function useNativeChatFind(
     inputRef,
     takeOpenFocus,
     isOpenedHere,
-    revealMatch
+    revealMatch,
+    revealRow
   }
 }

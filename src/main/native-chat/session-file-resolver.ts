@@ -1,5 +1,4 @@
 import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { homedir } from 'node:os'
 import { readdir } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
@@ -17,9 +16,13 @@ import {
 } from '../ai-vault/discovery/session-scanner-roots'
 import { resolveOrcaManagedCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
 import {
-  findGrokChatHistoryBySessionId,
-  resolveGrokSessionsDir
-} from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+  COMPRESSED_ROLLOUT_SUFFIX,
+  preferPlainRolloutTwin,
+  rolloutTwinPath
+} from '../codex/history/rollouts/codex-rollout-compressed-twin'
+import { findGrokChatHistoryBySessionId } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { findGrokAgentHostTranscriptBySessionId } from '../../shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
+import { resolveGrokSessionTiers } from './transcript-discovery/session-file-resolver-grok-tiers'
 import {
   hostAdditionalCodexHomePaths,
   needsWslHostResolution,
@@ -57,8 +60,9 @@ function codexAccountSessionsDirs(): string[] {
   }
 }
 
-function grokSessionsDir(): string {
-  return resolveGrokSessionsDir(process.env, homedir())
+/** Every host Codex home the default lookup searches, without its WSL tier. */
+export function hostCodexSessionsDirs(): string[] {
+  return uniqueDirs([...codexSessionsDirs(), ...codexAccountSessionsDirs()])
 }
 
 export type ResolveSessionFileOptions = {
@@ -69,6 +73,8 @@ export type ResolveSessionFileOptions = {
   cwd?: string
   /** Defaults to managed Codex then CODEX_HOME/~/.codex, in order. */
   codexSessionsDirs?: string[]
+  /** Codex only: a host store's `.jsonl.zst` counts when it holds no plain rollout. */
+  includeCompressedCodex?: boolean
   grokSessionsDir?: string
   ompSessionsDir?: string
   /** Hook paths are authoritative: Claude filenames may differ from its reported session ID. */
@@ -176,16 +182,18 @@ async function resolveSessionFileById(
       ...(override ? {} : { accountDirs: codexAccountSessionsDirs }),
       signal,
       assertCurrent: options.assertCurrent,
-      strictErrors: options.strictErrors
+      strictErrors: options.strictErrors,
+      includeCompressed: options.includeCompressedCodex
     })
   }
   if (transcriptAgent === 'grok') {
-    const override = options.grokSessionsDir
-    return resolveTiered('grok', trimmedId, [override ?? grokSessionsDir()], {
-      wslTier: wslTier && !override,
-      signal,
-      strictErrors: options.strictErrors
-    })
+    const lookupOptions = { signal, strictErrors: options.strictErrors }
+    return resolveGrokSessionTiers(
+      (agent, hostDirs, includeWsl) =>
+        resolveTiered(agent, trimmedId, hostDirs, { ...lookupOptions, wslTier: includeWsl }),
+      options.grokSessionsDir,
+      wslTier
+    )
   }
   if (transcriptAgent === 'omp') {
     const override = options.ompSessionsDir
@@ -229,7 +237,10 @@ async function resolveTiered(
 type HostLookupOptions = Pick<
   ResolveSessionFileOptions,
   'cwd' | 'strictErrors' | 'assertCurrent'
-> & { signal?: AbortSignal }
+> & {
+  signal?: AbortSignal
+  includeCompressed?: boolean
+}
 
 // Each root finishes (cwd bucket, then every bucket) before the next, so account order still wins.
 async function findFirstInDirs(
@@ -270,10 +281,12 @@ async function findHostSessionFile(
   options: HostLookupOptions
 ): Promise<string | null> {
   const { signal, strictErrors, assertCurrent } = options
-  if (agent === 'grok' && !strictErrors) {
+  if (agent === 'grok-agent-host' || (agent === 'grok' && !strictErrors)) {
     // Bound main-thread work with direct-layout async lookup rather than a recursive scan.
     signal?.throwIfAborted()
-    const history = await findGrokChatHistoryBySessionId(root, sessionId)
+    const findBySessionId =
+      agent === 'grok' ? findGrokChatHistoryBySessionId : findGrokAgentHostTranscriptBySessionId
+    const history = await findBySessionId(root, sessionId)
     signal?.throwIfAborted()
     return history
   }
@@ -282,6 +295,7 @@ async function findHostSessionFile(
   }
   const { fileMatchesId, directoryPredicate } = SESSION_FILE_ID_LAYOUTS[agent]
   const wanted = (id: string): boolean => id === sessionId
+  const compressed = agent === 'codex' && options.includeCompressed === true
   // An id names one file, so the walk stops at the first match through its own abort reason.
   const found = new AbortController()
   let hit: string | null = null
@@ -292,8 +306,12 @@ async function findHostSessionFile(
       agent,
       [],
       {
-        extensions: new Set(['.jsonl']),
-        filePredicate: (path) => fileMatchesId(path, sessionId),
+        extensions: new Set(compressed ? ['.jsonl', COMPRESSED_ROLLOUT_SUFFIX] : ['.jsonl']),
+        filePredicate: (path) =>
+          path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+            ? path.endsWith(`.jsonl${COMPRESSED_ROLLOUT_SUFFIX}`) &&
+              fileMatchesId(rolloutTwinPath(path), sessionId)
+            : fileMatchesId(path, sessionId),
         directoryPredicate: directoryPredicate
           ? (name, depth) => directoryPredicate(name, depth, wanted)
           : undefined,
@@ -319,5 +337,5 @@ async function findHostSessionFile(
     }
   }
   signal?.throwIfAborted()
-  return hit
+  return hit && preferPlainRolloutTwin(hit)
 }
