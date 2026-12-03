@@ -140,11 +140,15 @@ export function fakeCodex(
         }
         if (method === 'thread/unsubscribe') {
           const loaded = loadedThreads.delete(threadId)
-          if (codex.deferUnloads && loaded) {
-            closingThreads.add(threadId)
-          }
           const result = { status: loaded ? 'unsubscribed' : 'notLoaded' }
           options?.onReply?.(result)
+          if (loaded) {
+            if (codex.deferUnloads) {
+              closingThreads.add(threadId)
+            } else {
+              server.finishUnload(threadId)
+            }
+          }
           return result
         }
         if (method === 'thread/loaded/list') {
