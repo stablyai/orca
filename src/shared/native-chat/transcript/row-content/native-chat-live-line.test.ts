@@ -25,6 +25,17 @@ it('waits on the newest prompt only while nothing in the live turn answered it',
   expect(nativeChatUnansweredPrompt(failed, false, (r) => r.id === 'lost')).toBeUndefined()
   const unsent = [ask, row('reply', 'assistant'), row('lost', 'user', { unsent: true })]
   expect(nativeChatUnansweredPrompt(unsent)).toBeUndefined()
+
+  // A streamed frame (the reply is the newest row) never runs the caller's live-turn scan.
+  let scans = 0
+  const scan = () => {
+    scans += 1
+    return false
+  }
+  expect(nativeChatUnansweredPrompt([ask, row('reply', 'assistant')], scan)).toBeUndefined()
+  expect(scans).toBe(0)
+  expect(nativeChatUnansweredPrompt([ask], scan)?.id).toBe('ask')
+  expect(scans).toBe(1)
 })
 
 it("finds the live turn's output wherever draw order splits the turn", () => {

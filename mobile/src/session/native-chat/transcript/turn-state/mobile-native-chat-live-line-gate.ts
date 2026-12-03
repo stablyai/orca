@@ -19,9 +19,11 @@ export function mobileLiveLineGate(
   liveTurnKey: string | undefined,
   turnKeys: readonly (string | undefined)[]
 ): { working: boolean; awaitsAgent: boolean } {
-  // Mobile re-derives turn membership from all rows each frame already; this adds one pass beside it.
+  // The live turn is scanned only while the person's message is the newest row, never on a streamed frame.
   const prompt = enabled
-    ? nativeChatUnansweredPrompt(rows, nativeChatLiveTurnAnswered(rows, liveTurnKey, turnKeys))
+    ? nativeChatUnansweredPrompt(rows, () =>
+        nativeChatLiveTurnAnswered(rows, liveTurnKey, turnKeys)
+      )
     : undefined
   return {
     // The host's working state alone, so Stop always ends the line.

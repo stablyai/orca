@@ -57,7 +57,7 @@ export function nativeChatUnansweredPrompt<
   T extends Pick<NativeChatMessage, 'role' | 'unsent' | 'pendingSend'>
 >(
   rows: readonly T[],
-  liveTurnAnswered = false,
+  liveTurnAnswered: boolean | (() => boolean) = false,
   failed: (row: T) => boolean = () => false
 ): T | undefined {
   let index = rows.length - 1
@@ -65,7 +65,12 @@ export function nativeChatUnansweredPrompt<
     index -= 1
   }
   const prompt = rows[index]
-  return prompt?.role === 'user' && !liveTurnAnswered ? prompt : undefined
+  if (prompt?.role !== 'user') {
+    return undefined
+  }
+  // Read lazily: while a reply streams its row is the newest, so a caller's scan never runs.
+  const answered = typeof liveTurnAnswered === 'function' ? liveTurnAnswered() : liveTurnAnswered
+  return answered ? undefined : prompt
 }
 
 /** The live turn has text, reasoning or a tool. Its rows needn't sit together in draw order, so this reads every row:
