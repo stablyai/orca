@@ -28360,7 +28360,7 @@
       "colorSky": "Gök Mavisi",
       "colorSlate": "Arduvaz grisi",
       "colorWhite": "Beyaz",
-      "computer": "Sunucu",
+      "computer": "Ana bilgisayar",
       "computerAccountHint": "Botun çalıştığı yer; Orca oturumu {{account}} hesabıyla açık.",
       "hostNeedsServer": "Orca sunucusu gerekli",
       "hostNeedsServerHint": "Botları çalıştırmak için Ayarlar → Uzak Orca Sunucuları bölümünde {{host}} üzerinde bir Orca sunucusu kurun.",
@@ -28468,8 +28468,8 @@
       "hostSleeping": "Uykuda · kullanıldığında uyanır",
       "wslWaking": "{{distro}} uyandırılıyor…",
       "hostWaking": "Uyandırılıyor…",
-      "offerUnavailable": "Teklif {{host}} üzerinde kabul edilemiyor. Adı, ajanı ve hesabı o sunucuda kontrol edin.",
-      "staysBehind": "Teklifi yapan sunucuda kal"
+      "offerUnavailable": "Teklif {{host}} üzerinde kabul edilemiyor. Adı, ajanı ve hesabı o ana bilgisayarda kontrol edin.",
+      "staysBehind": "Teklifi yapan ana bilgisayarda kalacak çalışma alanları"
     },
     "apps": {
       "paste": {
