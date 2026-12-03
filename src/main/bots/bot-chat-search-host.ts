@@ -84,18 +84,55 @@ function searchIndexOf(parts: BotChatTreeParts): BotChatSearchIndex {
   if (kept) {
     return kept
   }
-  const { tree, placed, rootOf } = parts
+  const { tree, placed, workerChats, rootOf } = parts
   const chats = orderBotChats(tree.chats)
+  const byId = new Map(chats.map((chat) => [chat.chatId, chat]))
+  const hiddenById = new Map(workerChats.map((chat) => [chat.chatId, chat]))
   const shown = new Map(
     chats.flatMap((chat) => [...chat.running, ...chat.finished].map((w) => [w.key, w] as const))
   )
-  // Every placed Dispatch by its Task's title, plus the rows the tree drew that no Dispatch places.
-  const workers = [
-    ...placed.map((entry) => ({
-      key: `worker:${entry.dispatch.id}`,
-      chatId: entry.chatId,
-      title: entry.dispatch.title ?? shown.get(`worker:${entry.dispatch.id}`)?.title ?? ''
-    })),
+  // When one hidden worker chat took several Dispatches from the same parent, attach its chat facts
+  // only to the newest Dispatch so a title/transcript hit doesn't repeat the same chat.
+  const newestByParentWorker = new Map<string, { id: string; at: number }>()
+  for (const entry of placed) {
+    const workerChatId = entry.dispatch.workerSessionId
+      ? rootOf(entry.dispatch.workerSessionId)
+      : null
+    if (!workerChatId || workerChatId === entry.chatId || byId.has(workerChatId)) {
+      continue
+    }
+    if (!hiddenById.has(workerChatId)) {
+      continue
+    }
+    const pairKey = `${entry.chatId}\0${workerChatId}`
+    const prev = newestByParentWorker.get(pairKey)
+    if (
+      !prev ||
+      entry.dispatch.at > prev.at ||
+      (entry.dispatch.at === prev.at && entry.dispatch.id > prev.id)
+    ) {
+      newestByParentWorker.set(pairKey, { id: entry.dispatch.id, at: entry.dispatch.at })
+    }
+  }
+  // Every placed Dispatch by its Task's title (plus its omitted worker chat when the tree hid it),
+  // plus the rows the tree drew that no Dispatch places.
+  const workers: BotChatSearchWorker[] = [
+    ...placed.map((entry) => {
+      const workerChatId = entry.dispatch.workerSessionId
+        ? rootOf(entry.dispatch.workerSessionId)
+        : null
+      const workerChat =
+        workerChatId &&
+        newestByParentWorker.get(`${entry.chatId}\0${workerChatId}`)?.id === entry.dispatch.id
+          ? hiddenById.get(workerChatId)
+          : undefined
+      return {
+        key: `worker:${entry.dispatch.id}`,
+        chatId: entry.chatId,
+        title: entry.dispatch.title ?? shown.get(`worker:${entry.dispatch.id}`)?.title ?? '',
+        ...(workerChat ? { workerChat } : {})
+      }
+    }),
     ...chats.flatMap((chat) =>
       [...chat.running, ...chat.finished]
         .filter((worker) => !worker.key.startsWith('worker:'))
@@ -104,7 +141,7 @@ function searchIndexOf(parts: BotChatTreeParts): BotChatSearchIndex {
   ]
   const index = {
     chats,
-    byId: new Map(chats.map((chat) => [chat.chatId, chat])),
+    byId,
     shown,
     workers,
     placedByKey: new Map(placed.map((entry) => [`worker:${entry.dispatch.id}`, entry])),

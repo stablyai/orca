@@ -199,12 +199,17 @@ export function getWorkspaceCleanupInactivityReasonsForWorkspace(
   return getWorkspaceCleanupInactivityReasons(workspace, scannedAt)
 }
 
-/** One run snapshot per scan; a store that keeps no automations finds no runs. */
+/** One lazy run snapshot per scan; worktrees without automation provenance skip listing run history. */
 export function createWorkspaceCleanupAutomationRunLookup(
   store: Pick<RuntimeStore, 'listAutomationRuns'>
 ): WorkspaceCleanupAutomationRunLookup {
-  const runsById = new Map((store.listAutomationRuns?.() ?? []).map((run) => [run.id, run]))
-  return (runId) => runsById.get(runId)
+  let runsById: Map<string, ReturnType<WorkspaceCleanupAutomationRunLookup> & object> | null = null
+  return (runId) => {
+    if (!runsById) {
+      runsById = new Map((store.listAutomationRuns?.() ?? []).map((run) => [run.id, run]))
+    }
+    return runsById.get(runId)
+  }
 }
 
 function getWorkspaceCleanupWorkspaceReasons(

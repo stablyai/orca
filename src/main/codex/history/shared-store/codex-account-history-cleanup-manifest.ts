@@ -13,6 +13,11 @@ import { readEntries, regularFiles } from './codex-account-history-folder-listin
 export const HISTORY_CLEANUP_MANIFEST = '.orca-history-cleanup.json'
 /** One form of a rollout whose other form the store holds, kept out so it holds one. */
 export const SET_ASIDE_ROLLOUTS_DIR = '.orca-set-aside-rollouts'
+/**
+ * Where history copies wait between their rename and their delete; a launch cut short leaves them
+ * for the next to put back. The merge suffix keeps it through an older Orca's account removal.
+ */
+export const COPIES_TRASH_DIR = '.orca-copies-trash.orca-profile-merge'
 /** The account's own databases from before sharing stopped; kept, never read again. */
 export const PRE_SHARE_DATABASES_DIR = '.orca-pre-share-db'
 export const CODEX_DATABASE_FILE = /\.sqlite(?:-wal|-shm)?$/
@@ -89,19 +94,23 @@ export async function readManifest(
   return isCurrentManifest(parsed) ? parsed : null
 }
 
-async function writeManifest(
-  accountHome: string,
-  manifest: CodexHistoryCleanupManifest
-): Promise<void> {
-  const target = join(accountHome, HISTORY_CLEANUP_MANIFEST)
+/** Replaces `target` whole: a reader never sees a half-written file. */
+export async function writeFileByStagedRename(target: string, contents: string): Promise<void> {
   const staged = `${target}.${randomUUID()}.tmp`
-  await writeFile(staged, `${JSON.stringify(manifest, null, 2)}\n`)
+  await writeFile(staged, contents)
   try {
     await renameFileWithWindowsRetryAsync(staged, target)
   } catch (error) {
     await unlink(staged).catch(() => {})
     throw error
   }
+}
+
+function writeManifest(accountHome: string, manifest: CodexHistoryCleanupManifest): Promise<void> {
+  return writeFileByStagedRename(
+    join(accountHome, HISTORY_CLEANUP_MANIFEST),
+    `${JSON.stringify(manifest, null, 2)}\n`
+  )
 }
 
 // One read-modify-write at a time per home (a pass and its background check).

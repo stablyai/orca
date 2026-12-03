@@ -123,6 +123,11 @@ export async function main(
         token
       )
     )
+    // Every client below uses the default profile; a foreign pane handle must not reach it.
+    if (process.env.ORCA_TERMINAL_HANDLE) {
+      const fence = await import('./runtime/connection/runtime-source-fence.js')
+      fence.dropForeignTerminalHandle(process.env)
+    }
     refuseConflictingSessionCallerFlags(commandSpec, parsed.flags)
     await refuseLocalManagementSelector(parsed.commandPath, parsed.flags)
     const RuntimeClientClass = await loadRuntimeClientClass()

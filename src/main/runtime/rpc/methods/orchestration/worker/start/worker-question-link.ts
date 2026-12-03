@@ -14,6 +14,7 @@ import {
 import { botRequestRecord } from '../../messaging/bot-request-record'
 import { getRemoteOwnedQuestion } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { botRequestSenderName } from '../../../../../../bots/bot-request-view'
+import type { WorkerStartInput } from './worker-start-input'
 
 export type WorkerQuestionLink =
   | {
@@ -24,12 +25,43 @@ export type WorkerQuestionLink =
     }
   | { question: string; linked: false; why: string }
 
-// A structured worker reads chat cards as its session and checks mail as its terminal.
+export function prepareWorkerQuestionLink(
+  db: OrchestrationDb,
+  params: WorkerStartInput,
+  caller: OrchestrationCallerIdentity | null
+) {
+  const questionLink =
+    params.forQuestion !== undefined
+      ? linkWorkerToQuestion(db, params.forQuestion, caller, params.on !== undefined)
+      : undefined
+  const linkedParams =
+    questionLink && !questionLink.linked ? { ...params, forQuestion: undefined } : params
+  const reminder = params.forQuestion === undefined ? openQuestionReminder(db, caller) : undefined
+  return {
+    linkedParams,
+    withLink: <T>(started: T): T =>
+      withOpenQuestion(reminder, withQuestionLink(questionLink, started))
+  }
+}
+
+// Earlier builds stamped a structured worker's checked mail with its handle, not its session.
 function ownTakerKeys(caller: OrchestrationCallerIdentity): string[] {
-  return [
-    callerMailTaker(caller),
-    ...(caller.orcaSessionId ? [sessionMailTaker(caller.orcaSessionId)] : [])
-  ].map(mailTakerKey)
+  const keys = new Set([mailTakerKey(callerMailTaker(caller))])
+  if (caller.terminalHandle) {
+    keys.add(mailTakerKey({ kind: 'terminal', handle: caller.terminalHandle }))
+  }
+  if (caller.orcaSessionId) {
+    keys.add(mailTakerKey(sessionMailTaker(caller.orcaSessionId)))
+  }
+  return [...keys]
+}
+
+export function unlinkedOnPairedComputer(question: string): WorkerQuestionLink {
+  return {
+    question,
+    linked: false,
+    why: "a worker on a paired computer can't be linked to a question"
+  }
 }
 
 export function linkWorkerToQuestion(
@@ -43,7 +75,7 @@ export function linkWorkerToQuestion(
     return unlinked("Orca can't tell which agent is starting this worker")
   }
   if (paired) {
-    return unlinked("a worker on a paired computer can't be linked to a question")
+    return unlinkedOnPairedComputer(question)
   }
   const message = db.getMessageById(question)
   const asked =
@@ -136,8 +168,12 @@ export function openQuestionReminder(
   const worker = record
     ? undefined
     : (db.getQuestionRaw(id)?.dispatch_id ?? getRemoteOwnedQuestion(db, id)?.dispatch_id)
+  // Only the sender column: the row's body and payload can be large.
+  const from = record
+    ? db.db.prepare('SELECT from_handle FROM messages WHERE id = ?').get(id)?.from_handle
+    : undefined
   const asker = record
-    ? botRequestSenderName(record)
+    ? botRequestSenderName(record, typeof from === 'string' ? from : '')
     : worker
       ? `your worker on Dispatch ${worker}`
       : 'another agent'

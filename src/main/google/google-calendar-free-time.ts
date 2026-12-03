@@ -37,7 +37,9 @@ const REASONS: Record<string, string> = {
 }
 
 function parseHours(value: string | undefined): { from: string; to: string } {
-  const match = /^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/.exec(value?.trim() ?? '09:00-17:00')
+  const match = /^(\d{1,2}):([0-5]\d)\s*-\s*(\d{1,2}):([0-5]\d)$/.exec(
+    value?.trim() ?? '09:00-17:00'
+  )
   const pad = (hours: string | undefined, minutes: string | undefined) =>
     `${String(hours).padStart(2, '0')}:${minutes}`
   const from = match ? pad(match[1], match[2]) : ''
@@ -75,7 +77,6 @@ export async function suggestCalendarTime(
   const hours = parseHours(args.hours)
   const calendar = await pickCalendar(api, undefined)
   const timeZone = calendar.timeZone ?? 'UTC'
-  const today = zonedDate(args.now, timeZone)
   const bound = (value: string | undefined, end: boolean, fallback: number): number => {
     if (value === undefined) {
       return fallback
@@ -83,14 +84,18 @@ export async function suggestCalendarTime(
     const parsed = windowBound(value, timeZone, end)
     if (!parsed) {
       throw new GoogleToolError(
-        `${end ? '--to' : '--from'} takes a day (2026-11-03) or a time with its offset (2026-11-03T09:00:00-05:00).`
+        `${end ? '--to' : '--from'} takes a day (2026-11-03) or a time (2026-11-03T09:00 in the calendar's zone, or with an offset like 2026-11-03T09:00-05:00).`
       )
     }
     return Date.parse(parsed)
   }
   const from = Math.max(args.now, bound(args.from, false, args.now))
   const to = Math.min(
-    bound(args.to, true, zonedInstant(addDays(today, DEFAULT_DAYS), '00:00', timeZone)),
+    bound(
+      args.to,
+      true,
+      zonedInstant(addDays(zonedDate(from, timeZone), DEFAULT_DAYS), '00:00', timeZone)
+    ),
     from + MAX_DAYS * 86_400_000
   )
   if (to <= from) {
