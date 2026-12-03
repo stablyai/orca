@@ -60,6 +60,12 @@ describe('toolCallHasSideEffects', () => {
     ]
     expect(reads.filter(([name, input]) => toolCallHasSideEffects(name, input))).toEqual([])
     expect(acts.filter(([name, input]) => !toolCallHasSideEffects(name, input))).toEqual([])
-    expect(journalItemHasSideEffects({ kind: 'diff' })).toBe(true)
+    expect(
+      journalItemHasSideEffects({
+        kind: 'diff',
+        path: 'a.ts',
+        patch: { head: '+a', byteLength: 2, digest: 'a', truncated: false }
+      })
+    ).toBe(true)
   })
 })

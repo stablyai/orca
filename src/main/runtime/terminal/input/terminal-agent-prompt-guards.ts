@@ -1,5 +1,8 @@
 import { AgentPromptPermissionReturnedError } from './agent-prompt-permission-hold'
-import type { AgentPromptActivity } from './agent-prompt-submission-verification'
+import type {
+  AgentPromptActivity,
+  AgentPromptWaitTextCache
+} from './agent-prompt-submission-verification'
 import type {
   AgentPromptExpectedBinding,
   RuntimeAgentPromptWriteOptions
@@ -7,6 +10,7 @@ import type {
 import { waitForAgentPromptPromise } from './agent-prompt-signals'
 import { OrcaRuntimeWithResubmitHeldAgentPrompt } from './terminal-agent-prompt-resubmit'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
+import { isHeadlessScreenLagging } from '../wait/blocked-tail-screen-clear'
 import {
   projectTerminalVisibleLines,
   restoreProjectedComposerDraft
@@ -55,6 +59,69 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
   ): void {
     if (this.isAgentPromptPermissionBlocked(baseline, current)) {
       throw new AgentPromptPermissionReturnedError()
+    }
+  }
+
+  /** Wait for a lagging headless screen before refusing a prompt on stale tail text (#55072). */
+  protected async createAgentPromptPermissionGuard(
+    handle: string,
+    ptyId: string,
+    admissionSignal: AbortSignal,
+    onPermission?: RuntimeAgentPromptWriteOptions['onPermission']
+  ): Promise<{
+    baseline: AgentPromptActivity
+    assertSafe: (current?: AgentPromptActivity) => Promise<void>
+    assertSubmitSafe: (
+      current: AgentPromptActivity,
+      signal: AbortSignal,
+      waitTextCache: AgentPromptWaitTextCache
+    ) => Promise<AgentPromptActivity>
+  }> {
+    const confirm = async (
+      baseline: AgentPromptActivity | null,
+      current: AgentPromptActivity,
+      signal: AbortSignal,
+      waitTextCache?: AgentPromptWaitTextCache
+    ): Promise<AgentPromptActivity> => {
+      if (
+        current.status !== 'permission' ||
+        (baseline !== null && current.permissionSequence > baseline.permissionSequence) ||
+        !isHeadlessScreenLagging(
+          this.headlessTerminals.get(ptyId),
+          this.getPtyOutputSequence(ptyId)
+        )
+      ) {
+        return current
+      }
+      await waitForAgentPromptPromise(this.readCurrentTerminalWaitScreen(ptyId), signal)
+      if (waitTextCache) {
+        waitTextCache.waitText = undefined
+      }
+      return this.getAgentPromptActivity(handle, ptyId, waitTextCache)
+    }
+    const baseline = await confirm(
+      null,
+      this.getAgentPromptActivity(handle, ptyId),
+      admissionSignal
+    )
+    const assertSafe = async (
+      current = this.getAgentPromptActivity(handle, ptyId)
+    ): Promise<void> => {
+      const checked = await confirm(baseline, current, admissionSignal)
+      if (onPermission === 'wait') {
+        this.throwIfAgentPromptPermissionReturned(baseline, checked)
+      }
+      this.assertAgentPromptPermissionSafe(baseline, checked)
+    }
+    await assertSafe(baseline)
+    return {
+      baseline,
+      assertSafe,
+      assertSubmitSafe: async (current, signal, waitTextCache) => {
+        const checked = await confirm(baseline, current, signal, waitTextCache)
+        this.assertAgentPromptPermissionSafe(baseline, checked)
+        return checked
+      }
     }
   }
 

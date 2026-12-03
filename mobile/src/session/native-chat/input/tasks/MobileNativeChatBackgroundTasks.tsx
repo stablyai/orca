@@ -34,7 +34,7 @@ import {
   buildBackgroundTaskGroups,
   buildBackgroundTaskGroupsFromViews
 } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
-import { AGENT_WORKING_COLOR, AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
+import { AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
 import { useNow } from '../../../../hooks/use-now'
 import { radii, spacing, typography, type MobilePalette } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -82,7 +82,7 @@ export function BackgroundTaskKindIcon({
 const NARROW_STRIP_WIDTH = NARROW_BACKGROUND_TASKS_STRIP_REM * 16
 
 function kindIconColor(colors: MobilePalette, kind: TaskKind): string {
-  return kind === 'monitor' ? AGENT_WORKING_COLOR : colors.textMuted
+  return kind === 'monitor' ? colors.agentWorking : colors.textMuted
 }
 
 function TaskRow({

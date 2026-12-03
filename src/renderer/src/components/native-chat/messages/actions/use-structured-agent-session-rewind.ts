@@ -1,7 +1,10 @@
 import { useMemo } from 'react'
 import type { AgentSessionRewindResult } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { useStructuredAgentSessionHostRecoversRewindOnSend } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import {
+  structuredAgentSessionHostKey,
+  useStructuredAgentSessionHostRecoversRewindOnSend
+} from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import type { StructuredAgentSessionWrite } from '../../session/structured/writes/use-structured-agent-session-mutate'
 import { useNativeChatRewind, type RewindInput } from './use-native-chat-rewind'
 import type { NativeChatRewindHost } from './use-native-chat-rewind-host'
@@ -31,6 +34,8 @@ export function useStructuredAgentSessionRewind(
   const input = useMemo<RewindInput>(
     () => ({
       sessionId,
+      // A local chat and a paired host's can share a session id.
+      conversationKey: JSON.stringify([structuredAgentSessionHostKey(target), sessionId]),
       capturePresentation,
       composerScopeKey,
       contextFloor,
@@ -54,6 +59,7 @@ export function useStructuredAgentSessionRewind(
       sessionId,
       state,
       support,
+      target,
       write
     ]
   )

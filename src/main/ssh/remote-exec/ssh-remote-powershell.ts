@@ -1,4 +1,7 @@
-import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
+import {
+  encodePowerShellCommand,
+  POWERSHELL_UTF8_OUTPUT_PREAMBLE
+} from '../../../shared/shell/launch/powershell-command-encoding'
 import { CMD_EXE_COMMAND_LINE_MAX_CHARS } from '../../providers/shell-launch/windows/shell-args'
 
 // Stock sshd reparses exec through cmd.exe; budget below its 8,191-character ceiling for the added /c wrapper.
@@ -12,7 +15,7 @@ let selfExtractingPowerShellScriptLoadFailure: unknown
 
 // Antivirus heuristics delete the chunk holding the decompress-and-run bootstrap; a static import would take startup down with it (#52293).
 // Load eagerly, not on first use: it settles within microtasks, before any SSH command can be built.
-void import('./ssh-remote-powershell-self-extracting-script').then(
+void import('./ssh-remote-powershell-self-extracting-script.js').then(
   (loaded) => {
     selfExtractingPowerShellScript = loaded.selfExtractingPowerShellScript
   },
@@ -52,11 +55,8 @@ export function powerShellCommand(
   return compressed
 }
 
-// Orca decodes stdout as UTF-8; unpinned, PowerShell 5.1 and 7 write the OEM code page over sshd, garbling non-ASCII paths (#52750). Without a console the assignment throws.
-const UTF8_OUTPUT_PREAMBLE =
-  'try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch {}; '
-
 function encodedPowerShellCommand(script: string, executable: WindowsPowerShellExecutable): string {
-  const command = `${UTF8_OUTPUT_PREAMBLE}${script}`
+  // PowerShell 7 also writes the OEM code page over sshd, garbling non-ASCII paths (#52750).
+  const command = `${POWERSHELL_UTF8_OUTPUT_PREAMBLE}${script}`
   return `${executable} -NoProfile -NonInteractive -EncodedCommand ${encodePowerShellCommand(command)}`
 }

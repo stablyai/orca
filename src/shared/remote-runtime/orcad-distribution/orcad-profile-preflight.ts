@@ -33,14 +33,19 @@ export type OrcadProfilePreflightResponse = z.infer<typeof orcadProfilePreflight
 export function parseOrcadProfilePreflight(
   output: string,
   nonce: string,
-  expected: OrcadPreflightRuntimeIdentity,
+  expected: OrcadPreflightRuntimeIdentity | readonly OrcadPreflightRuntimeIdentity[],
   artifactVersion?: string
 ): OrcadProfilePreflightResponse {
   const response = orcadProfilePreflightResponseSchema.parse(JSON.parse(output.trim()))
+  const expectedList = Array.isArray(expected) ? expected : [expected]
+  const runtimeMatches = expectedList.some(
+    (candidate) =>
+      response.runtime === candidate.runtime &&
+      (candidate.runtimeVersion === '*' || response.runtimeVersion === candidate.runtimeVersion)
+  )
   if (
     response.nonce !== nonce ||
-    response.runtime !== expected.runtime ||
-    response.runtimeVersion !== expected.runtimeVersion ||
+    !runtimeMatches ||
     (artifactVersion !== undefined && response.artifactVersion !== artifactVersion)
   ) {
     throw new Error('Profile preflight did not run under the expected candidate runtime')

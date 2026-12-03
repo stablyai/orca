@@ -6,6 +6,7 @@ import {
   sessionWorkerRestsOnAsk,
   type OrchestrationSessionWorker
 } from '../orchestration-session-workers'
+import { shownRowCount } from '../list-overflow'
 import { toRuntimeExecutionHostId } from '../execution-host/execution-host'
 import { clipActivityTitle } from './bot-activity-recorded-workers'
 import {
@@ -176,13 +177,15 @@ function refsByChat(
 
 function finishedSlice(finished: readonly FinishedRef[], page?: BotChatTreePage): FinishedRef[] {
   if (!page) {
-    return finished.slice(0, CHAT_TREE_CAPS.finishedShown)
+    return finished.slice(0, shownRowCount(finished.length, CHAT_TREE_CAPS.finishedShown))
   }
   const { after } = page
   const start = after
     ? finished.findIndex((ref) => finishedOrder(ref, { key: after.key, at: after.at }) > 0)
     : 0
-  return start < 0 ? [] : finished.slice(start, start + CHAT_TREE_CAPS.step)
+  return start < 0
+    ? []
+    : finished.slice(start, start + shownRowCount(finished.length - start, CHAT_TREE_CAPS.step))
 }
 
 /** The Dispatches whose worker records a read needs: the running ones, and the finished rows it shows. */
@@ -261,6 +264,7 @@ export function botChatTreeDispatchWorker(
     title: clipActivityTitle(worker.title),
     state,
     ...(state === 'running' && worker.backgroundWait ? { waitsOnBackground: true as const } : {}),
+    ...(state === 'running' && worker.activity === 'done' ? { idle: true as const } : {}),
     startedAt: worker.startedAt,
     // The list's own order and cursor read this time.
     ...(dispatch.settled ? { settledAt: dispatch.at } : {}),

@@ -1,4 +1,5 @@
 import type { DragReorderMove } from '../../../../components/reorder/drag-reorder-positions'
+import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { useMobileQueuedMessageComposerActions } from './use-mobile-queued-message-composer-actions'
 import { useCallback, useMemo } from 'react'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -105,12 +106,14 @@ export function useMobileStructuredQueuedMessageControls(args: {
   const failureItems = queuedMessages?.some((draft) => draft.state === 'returned')
     ? (args.journalItems ?? NO_ITEMS)
     : null
+  const hostUpdate = useHostUpdateToast().message
   const allCards = useMemo(() => {
     const visibleCards = mobileQueuedMessageCards(queuedMessages, submissions, t, {
       agentWorking,
       queuePaused: queuePause !== null,
       agentName: args.agentName,
-      statedFailures: failureItems ? agentSessionVisibleFailureFacts(failureItems) : []
+      statedFailures: failureItems ? agentSessionVisibleFailureFacts(failureItems) : [],
+      hostUpdate
     })
     // Preview changes display order; published membership and current handoff visibility stay intact.
     const visibleById = new Map(visibleCards.map((card) => [card.messageId, card]))
@@ -122,6 +125,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     agentWorking,
     args.agentName,
     failureItems,
+    hostUpdate,
     orderedMessages,
     queuePause,
     queuedMessages,

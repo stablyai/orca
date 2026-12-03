@@ -66,6 +66,28 @@ export function stripRetiredWebChatSettings(
   return current
 }
 
+/** Browser-local keys that unrelated host settings.update replies must not overwrite. */
+export function stripBrowserLocalRuntimeSettings(
+  settings: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  const current = stripRetiredWebChatSettings(settings)
+  for (const key of [
+    'nativeChatAutoContinueAfterUsageLimit',
+    'agentDefaultSurface',
+    'nativeChatProviders',
+    'voice',
+    'hostNotifications',
+    'newTabMenuLayout',
+    'floatingTerminalNewTabMenuLayout',
+    'terminalThemeDark',
+    'terminalThemeLight',
+    'terminalUseSeparateLightTheme'
+  ]) {
+    Reflect.deleteProperty(current, key)
+  }
+  return current
+}
+
 type RetiredWebSettings = { experimentalNativeChat?: unknown }
 
 export function needsChatUiChoiceCarry(stored: Partial<GlobalSettings>): boolean {

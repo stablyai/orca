@@ -3,18 +3,21 @@ import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './
 export type BotSidebarChatGroup<T> = { chat: BotChatTreeChat; workspaces: T[] }
 
 /** The chats the sidebar lists: only those with an open tab; an older host doesn't say, so its open chats all list. */
-export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
-  return chats.filter((chat) => !chat.closed && chat.tab !== false)
+export function botSidebarListedChats(
+  chats: readonly BotChatTreeChat[],
+  listsChat?: (chat: BotChatTreeChat) => boolean
+): BotChatTreeChat[] {
+  return chats.filter((chat) => !chat.closed && chat.tab !== false && (listsChat?.(chat) ?? true))
 }
 
-/** The sidebar's chats (those with an open tab) in the panel's order, each with the bot workspaces its
- *  workers have, live ones first. One no chat has goes under Home Chat; one whose chat has no tab is left out. */
+/** Workspaces without an origin go under Home Chat when listed. Unlisted origins keep their own list. */
 export function groupBotWorkspacesByChat<T extends { id: string }>(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly T[],
-  workspaceChats: Readonly<Record<string, string>>
-): BotSidebarChatGroup<T>[] {
-  const open = botSidebarListedChats(chats)
+  workspaceChats: Readonly<Record<string, string>>,
+  listsChat?: (chat: BotChatTreeChat) => boolean
+): { groups: BotSidebarChatGroup<T>[]; unmatchedWorkspaces: T[] } {
+  const open = botSidebarListedChats(chats, listsChat)
   const listed = [
     ...open.filter((chat) => chat.origin === 'home'),
     ...open.filter((chat) => chat.origin !== 'home')
@@ -24,11 +27,13 @@ export function groupBotWorkspacesByChat<T extends { id: string }>(
   // Within a chat, a workspace waiting on the owner leads, then running ones; Smart order otherwise.
   const ranked = rankBotWorkspacesByLive(chats, workspaces)
   const homeId = chats.find((chat) => chat.origin === 'home' && !chat.closed)?.chatId
+  const unmatchedWorkspaces: T[] = []
   for (const workspace of ranked) {
     const chatId = workspaceChats[workspace.id] ?? homeId
-    ;(chatId === undefined ? undefined : byChatId.get(chatId))?.workspaces.push(workspace)
+    const group = chatId === undefined ? undefined : byChatId.get(chatId)
+    ;(group?.workspaces ?? unmatchedWorkspaces).push(workspace)
   }
-  return groups
+  return { groups, unmatchedWorkspaces }
 }
 
 /** The workspaces with any a worker waits on the owner in first, then running ones, else in given order. */
@@ -61,13 +66,13 @@ export function botLiveWorkspaceIds(chats: readonly BotChatTreeChat[]): Readonly
 
 /** A chat's lines on the left: every live one, then the last finished few, then steps of 8. Lines come
  *  live first, as `groupBotWorkspacesByChat` orders them. */
-export function pageChatLines(
+export function chatLinesLimit(
   lines: readonly { id: string }[],
   liveIds: ReadonlySet<string>,
   steps: number
-): { shown: number; remaining: number } {
+): number {
   const live = lines.filter((line) => liveIds.has(line.id)).length
-  return pageSidebarList(lines.length, live + CHAT_TREE_CAPS.finishedShown, steps)
+  return live + CHAT_TREE_CAPS.finishedShown + steps * CHAT_TREE_CAPS.step
 }
 
 export type BotSidebarLineNote = 'handed-over' | 'from-closed-chat'
@@ -92,14 +97,4 @@ export function botSidebarLineNotes(
     }
   }
   return notes
-}
-
-/** How many of a capped list show after `steps` reveals of 8, and how many stay hidden. */
-function pageSidebarList(
-  total: number,
-  first: number,
-  steps: number
-): { shown: number; remaining: number } {
-  const shown = Math.min(total, first + steps * CHAT_TREE_CAPS.step)
-  return { shown, remaining: total - shown }
 }

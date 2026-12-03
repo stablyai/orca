@@ -30,12 +30,16 @@ function frameBytes(data: RawData): number {
   return data.byteLength
 }
 
-function transport(socket: WebSocket): { pause(): void; resume(): void; setNoDelay(value: boolean): void } | null {
-  return (
-    socket as WebSocket & {
-      _socket?: { pause(): void; resume(): void; setNoDelay(value: boolean): void }
-    }
-  )._socket ?? null
+type SpliceTransportSocket = {
+  pause(): void
+  resume(): void
+  setNoDelay(value: boolean): void
+  once?(event: 'drain', listener: () => void): void
+  off?(event: 'drain', listener: () => void): void
+}
+
+function transport(socket: WebSocket): SpliceTransportSocket | null {
+  return (socket as WebSocket & { _socket?: SpliceTransportSocket })._socket ?? null
 }
 
 export type SpliceCloseInfo = { code: number; reason: string; trigger: string }
@@ -74,34 +78,69 @@ export function wireSplice(input: {
   }
 
   const direction = (source: WebSocket, target: WebSocket): void => {
-    const queue: QueuedFrame[] = []
+    const queue: (QueuedFrame | undefined)[] = []
+    let queueHead = 0
+    let queuedFrames = 0
     let queuedBytes = 0
     let wedgedSince: number | null = null
+    let drainPending = false
+    let flushTimer: NodeJS.Timeout | null = null
+    const targetSocket = transport(target)
+
+    const clearPendingFlush = (): void => {
+      if (flushTimer !== null) {
+        clearTimeout(flushTimer)
+        timers.delete(flushTimer)
+        flushTimer = null
+      }
+      if (drainPending) {
+        drainPending = false
+        targetSocket?.off?.('drain', onDrain)
+      }
+    }
+
+    const onDrain = (): void => {
+      drainPending = false
+      flush()
+    }
+
     cleanups.push(() => {
+      clearPendingFlush()
       input.budget.release(
-        queuedBytes + queue.length * RELAY_ADMISSION_BUDGETS.queuedFrameOverheadBytes
+        queuedBytes + queuedFrames * RELAY_ADMISSION_BUDGETS.queuedFrameOverheadBytes
       )
       queuedBytes = 0
+      queuedFrames = 0
+      queueHead = 0
       queue.length = 0
       transport(source)?.resume()
     })
 
     const flush = (): void => {
+      clearPendingFlush()
       if (closed) return
       if (target.readyState !== target.OPEN || source.readyState !== source.OPEN) {
         close(undefined, undefined, 'peer-gone')
         return
       }
       while (
-        queue.length > 0 &&
+        queuedFrames > 0 &&
         target.bufferedAmount <= RELAY_ADMISSION_BUDGETS.spliceLowWaterBytes
       ) {
-        const frame = queue.shift()!
+        const frame = queue[queueHead]!
+        queue[queueHead++] = undefined
+        queuedFrames -= 1
         queuedBytes -= frame.bytes
         input.budget.release(frame.bytes + RELAY_ADMISSION_BUDGETS.queuedFrameOverheadBytes)
         target.send(frame.data, { binary: frame.binary })
       }
-      if (queue.length === 0) {
+      if (queueHead >= 64 && queueHead * 2 >= queue.length) {
+        queue.splice(0, queueHead)
+        queueHead = 0
+      }
+      if (queuedFrames === 0) {
+        queueHead = 0
+        queue.length = 0
         wedgedSince = null
         transport(source)?.resume()
         return
@@ -113,18 +152,25 @@ export function wireSplice(input: {
         close(RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'wedged relay link', 'wedged')
         return
       }
-      const timer = setTimeout(() => {
-        timers.delete(timer)
+      if (targetSocket?.once && !drainPending) {
+        drainPending = true
+        targetSocket.once('drain', onDrain)
+      }
+      flushTimer = setTimeout(() => {
+        if (flushTimer !== null) {
+          timers.delete(flushTimer)
+          flushTimer = null
+        }
         flush()
       }, 25)
-      timers.add(timer)
+      timers.add(flushTimer)
     }
 
     source.on('message', (data, binary) => {
       if (closed) return
       const bytes = frameBytes(data)
       if (
-        queue.length === 0 &&
+        queuedFrames === 0 &&
         target.readyState === target.OPEN &&
         target.bufferedAmount <= RELAY_ADMISSION_BUDGETS.spliceHighWaterBytes
       ) {
@@ -132,7 +178,7 @@ export function wireSplice(input: {
         input.onForwardedBytes?.(bytes)
         return
       }
-      if (queue.length >= RELAY_ADMISSION_BUDGETS.spliceHardQueuedFrames) {
+      if (queuedFrames >= RELAY_ADMISSION_BUDGETS.spliceHardQueuedFrames) {
         close(RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'relay queue limit exceeded', 'queue-frame-limit')
         return
       }
@@ -144,11 +190,14 @@ export function wireSplice(input: {
         return
       }
       queue.push({ data, binary, bytes })
+      queuedFrames += 1
       queuedBytes += bytes
       input.onForwardedBytes?.(bytes)
       wedgedSince ??= Date.now()
       transport(source)?.pause()
-      if (queue.length === 1) flush()
+      if (queuedFrames === 1) {
+        flush()
+      }
     })
   }
 

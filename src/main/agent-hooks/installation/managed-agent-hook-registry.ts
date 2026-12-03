@@ -54,7 +54,7 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['qwen-code', () => qwenCodeHookService.install()],
   ['codebuddy', () => codebuddyHookService.install()],
   ['antigravity', (options) => antigravityHookService.install(options)],
-  ['amp', () => ampHookService.install()],
+  ['amp', (options) => ampHookService.install(options)],
   ['cursor', () => cursorHookService.install()],
   ['droid', () => droidHookService.install()],
   ['command-code', () => commandCodeHookService.install()],
