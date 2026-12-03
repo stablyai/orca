@@ -62,8 +62,10 @@ function markRegisteredImages(root: MarkdownNode): void {
   // `![alt][ref]` names its source in a `[ref]: url` definition anywhere in the document.
   const definitions = new Map<string, string>()
   visitMarkdown(root, (node) => {
-    if (node.type === 'definition' && node.identifier) {
-      definitions.set(node.identifier.toUpperCase(), node.url ?? '')
+    const id = node.type === 'definition' ? node.identifier?.toUpperCase() : undefined
+    // The first definition of a name wins, as in CommonMark.
+    if (id && !definitions.has(id)) {
+      definitions.set(id, node.url ?? '')
     }
   })
   visitMarkdown(root, (node) => {

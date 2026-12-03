@@ -9,7 +9,11 @@ import { PLUGIN_HOST_API_MAJOR } from '../../workers/plugin-host-api-major'
 import { missingPluginParamCapability } from '../../capabilities/plugin-capability-gate'
 
 import { hostError } from './testing-host-error'
-import { answerImagesRegister, imagesRegisterRefusal } from './testing-registered-image'
+import {
+  answerImagesRegister,
+  REGISTERED_IMAGE_REFUSAL,
+  registeredImageBytes
+} from './testing-registered-image'
 import { resolvePluginEditorTypography } from '../../workers/plugin-host-api-editor-typography'
 import {
   createMockPluginData,
@@ -156,20 +160,17 @@ export function createMockHost(
     if (!parsedParams.success) {
       return refuse('invalid_params', parsedParams.error.issues[0]?.message ?? 'invalid params')
     }
-    // Orca's own check of the bytes; a result the test configured stands in for all of it.
-    const badImage =
-      method === 'images.register' && !results.has(method)
-        ? imagesRegisterRefusal(parsedParams.data)
-        : null
-    if (badImage) {
-      return refuse('invalid_params', badImage)
-    }
     const missing = missingPluginParamCapability(spec, parsedParams.data, [...capabilities])
     if (missing) {
       return refuse(
         'capability_denied',
         `${method} with ${missing.param} needs the ${missing.capability} capability`
       )
+    }
+    // Orca's own check of the bytes; a result the test configured stands in for all of it.
+    if (method === 'images.register' && !results.has(method)) {
+      const data = registeredImageBytes(parsedParams.data)
+      return data ? { data } : refuse('invalid_params', REGISTERED_IMAGE_REFUSAL)
     }
     return parsedParams.data
   }
