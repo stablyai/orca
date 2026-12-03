@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -33,11 +33,13 @@ describe('provisionClaudeProfile', () => {
       'settings-helper.sh',
       'settings.json.sh',
       'credential-helper.conf.sh',
-      'statusline.settings.json'
+      'statusline.settings.json',
+      'id_ed25519-helper.sh'
     ]
     const leaked = [
       'settings.json.bak',
       'settings.json.bak-2026-10-13',
+      'settings.json.backup-before-upgrade',
       'Settings.JSON',
       'settings-old.json',
       'settings copy.json',
@@ -62,11 +64,13 @@ describe('provisionClaudeProfile', () => {
 
     // Directories are linked whatever their name; scripts in them may be configured commands.
     mkdirSync(join(defaultHome, 'auth'))
+    mkdirSync(join(root, 'scripts'))
+    symlinkSync(join(root, 'scripts'), join(defaultHome, 'tokens'), 'junction')
 
     await provisionClaudeProfile({ profileHome, userHome, platform: 'linux' })
 
     const copied = readdirSync(profileHome)
     expect(copied.filter((name) => leaked.includes(name))).toEqual([])
-    expect(copied).toEqual(expect.arrayContaining([...shared, 'auth']))
+    expect(copied).toEqual(expect.arrayContaining([...shared, 'auth', 'tokens']))
   })
 })

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs'
+import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
@@ -102,8 +102,8 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
 // Saved copies (`x.json.bak-2026-10-13`, `x~`, `settings copy.json`) and login data can hold keys.
 // Name-part rules only cover data files: settings may run any script, like
 // `$CLAUDE_CONFIG_DIR/credential-helper.ksh`, from the account folder.
-const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)[\d.\-_ ]*$|~$/
-const KEY_FILE = /\.(pem|key|p12|pfx)$|^id_(rsa|dsa|ecdsa|ed25519)/
+const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)([-_ ~][^.]*)?(\.[\d\-_:tz]+)*$|~$/
+const KEY_FILE = /\.(pem|key|p12|pfx)$|^id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$/
 const LOGIN_NAME = /^(auth|credentials?|secrets?|tokens?|api[-_]?keys?)$/
 const DATA_FILE = /\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite)$/
 const SAVED_OR_LOGIN_PART =
@@ -118,14 +118,13 @@ function isSavedCopyOrLogin(lower: string): boolean {
   )
 }
 
-function isSharedEntry(entry: Dirent): boolean {
+function isSharedEntry(name: string): boolean {
   // Lowercase: on a case-insensitive disk `Settings.JSON` is the account's settings.json.
-  const lower = entry.name.toLowerCase()
+  const lower = name.toLowerCase()
   // Match Claude seeding exclusions for hidden state, daemon files, and per-folder memory.
   return (
     !UNSHARED_ENTRIES.has(lower) &&
-    (entry.isDirectory() || !isSavedCopyOrLogin(lower)) &&
-    !entry.name.startsWith('.') &&
+    !name.startsWith('.') &&
     !lower.startsWith('daemon') &&
     !lower.startsWith('agent-memory')
   )
@@ -191,9 +190,7 @@ export async function provisionClaudeProfile(args: {
   const imported = resolve(defaultHome) === resolve(args.userHome, '.claude')
   let names: string[] = []
   try {
-    names = readdirSync(defaultHome, { withFileTypes: true })
-      .filter(isSharedEntry)
-      .map((entry) => entry.name)
+    names = readdirSync(defaultHome).filter(isSharedEntry)
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       warnClaudeProfile(report, 'profile', error)
@@ -212,7 +209,8 @@ export async function provisionClaudeProfile(args: {
           ? mergeClaudeProfileDirectory(args.profileHome, defaultHome, name, platform, report)
           : outcome
       }
-      if (!entry?.isFile()) {
+      // Directories, even linked ones, stay shared whatever their name.
+      if (!entry?.isFile() || isSavedCopyOrLogin(name.toLowerCase())) {
         return 'absent'
       }
       return name === 'CLAUDE.md' && imported
