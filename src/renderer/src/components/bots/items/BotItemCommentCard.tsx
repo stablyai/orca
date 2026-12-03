@@ -1,7 +1,7 @@
 // A comment in an item's Activity: one quiet surface for every author, with avatar, name and time, then
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
-// Older plain comments clamp to 3 lines behind an Underlined Show more control; the latest shows whole. Asks always show whole:
+// Older plain comments clamp to 3 lines behind an Underlined Show more control; the latest bot comment shows whole. Asks always show whole:
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
@@ -64,7 +64,7 @@ export function BotItemCommentCard({
   failed?: { retry: () => void; discard: () => void }
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
-  /** The newest comment in the Activity: shows in full without clamping. */
+  /** The newest bot comment in the Activity: shows in full without clamping. */
   latest?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
