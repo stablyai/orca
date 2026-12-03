@@ -215,6 +215,8 @@ export function BrowserPageToolbar({
           loadFailed={loadFailed}
         />
       }
+      reloadLabel={reloadButtonLabel}
+      reloadShowsStop={reloadButtonLabelKind === 'stop'}
       reloadControl={
         <BrowserReloadControl
           menuOpen={reloadMenuOpen}
