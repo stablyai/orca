@@ -50,8 +50,12 @@ const orcaFileLine = (file: DriveFileSummary) =>
 const names = (lines: string[]) => untrustedContent('names as Google has them', lines.join('\n'))
 
 export function formatDriveList(view: DriveListView, more: string): string {
+  const next = view.nextPageToken ? [`Next page: ${more} --page ${view.nextPageToken}`] : []
   if (view.files.length === 0) {
-    return `No files${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}.`
+    return [
+      `No files${view.nextPageToken ? ' on this page' : ''}${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}.`,
+      ...next
+    ].join('\n')
   }
   return [
     capToolOutput(
@@ -61,7 +65,7 @@ export function formatDriveList(view: DriveListView, more: string): string {
       ].join('\n'),
       'Pass --limit for fewer.'
     ),
-    ...(view.nextPageToken ? [`Next page: ${more} --page ${view.nextPageToken}`] : [])
+    ...next
   ].join('\n')
 }
 
