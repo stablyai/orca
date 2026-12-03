@@ -2,6 +2,7 @@ import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-execu
 import { isOrcaPosixCondition, unquoteSinglePosixToken } from './posix-condition-clauses'
 import { HOOK_PARENT_CAPTURE } from '../scripts/hook-process-capture'
 import {
+  LEGACY_POSIX_HOST_DRAIN_AND_REPLY,
   POSIX_HOOK_DRAIN_AND_REPLY,
   POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND,
   POSIX_HOOK_STDIN_DRAIN_COMMAND,
@@ -171,6 +172,7 @@ function isOrcaPosixFallback(fallback: string): boolean {
   let rest = fallback.trim()
   if (
     rest === POSIX_HOOK_DRAIN_AND_REPLY ||
+    rest === LEGACY_POSIX_HOST_DRAIN_AND_REPLY ||
     rest ===
       `[ ! -x /usr/bin/awk ] || exec /usr/bin/awk 'END { print "{}" }'; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; printf '{}\\n'`
   ) {

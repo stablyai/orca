@@ -4,9 +4,7 @@ import type { ProviderProcessSpawner } from '../provider-process/provider-proces
 import type * as ClaudeAgentSdk from '@anthropic-ai/claude-agent-sdk'
 import type { CanUseTool, OnUserDialog, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { spawnProcess } from '@orca/process-host'
-import { buildClaudeChildProcessEnv } from './child-process/claude-child-process-environment'
-import { withoutInheritedClaudeConfigDir } from './structured/launch/claude-config-dir-pin'
-import { withoutRejectedClaudeApiKey } from './configuration/claude-rejected-api-key'
+import { prepareClaudeChatEnv } from './child-process/claude-child-process-environment'
 import {
   createClaudeControlSurface,
   type ClaudeControlSurface
@@ -107,13 +105,13 @@ export async function openClaudeStreamJsonConnection(
 ): Promise<ClaudeStreamJsonConnection> {
   const { query } = await loadClaudeAgentSdk()
   const startup = claudeStartupAnswerObservation(handlers.onStdout)
-  const spawner = createClaudeCodeProcessSpawn(spawnImpl, process.platform, launch, startup.feed)
-  // Always supply scrubbed env to prevent ambient auth leaks; only launch.env may pin CLAUDE_CONFIG_DIR.
-  const env = await withoutRejectedClaudeApiKey(
-    buildClaudeChildProcessEnv(launch.env, {
-      inheritedEnv: withoutInheritedClaudeConfigDir(process.env),
-      envToDelete: launch.envToDelete
-    })
+  const { env, verifiedDrain } = await prepareClaudeChatEnv(launch)
+  const spawner = createClaudeCodeProcessSpawn(
+    spawnImpl,
+    process.platform,
+    launch,
+    startup.feed,
+    verifiedDrain
   )
   const inbox = createClaudeUserMessageQueue()
   const session = (queryImpl ?? query)({
@@ -121,7 +119,7 @@ export async function openClaudeStreamJsonConnection(
     options: {
       ...launch.options,
       cwd: launch.cwd,
-      env: withOrcaClaudeChatEntrypoint(env, process.platform),
+      env: withOrcaClaudeChatEntrypoint(env, process.platform, verifiedDrain),
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
       spawnClaudeCodeProcess: spawner.spawn,
       ...(handlers.canUseTool ? { canUseTool: handlers.canUseTool } : {}),

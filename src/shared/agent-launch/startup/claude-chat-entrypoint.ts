@@ -7,13 +7,14 @@ const ORCA_CLAUDE_CHAT_ENTRYPOINT = 'orca'
 /** Only structured chats own this identity; other Claude processes retain their CLI default. */
 export function withOrcaClaudeChatEntrypoint(
   env: Readonly<Record<string, string>>,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  verifiedDrain?: string
 ): Record<string, string> {
   return overlayEnvironmentVariables(
     env,
     {
       [CLAUDE_ENTRYPOINT_ENV]: ORCA_CLAUDE_CHAT_ENTRYPOINT,
-      ...(platform === 'linux' ? { [CLAUDE_HOOK_HOST_ENV]: `linux-${process.arch}` } : {})
+      [CLAUDE_HOOK_HOST_ENV]: verifiedDrain ?? ''
     },
     platform
   )

@@ -1,3 +1,6 @@
+import { verifiedClaudeHookDrain } from '../hooks/posix-hook-drain'
+import { withoutInheritedClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
+import { withoutRejectedClaudeApiKey } from '../configuration/claude-rejected-api-key'
 import {
   CLAUDE_AUTH_ENV_VARS,
   applyClaudeEnvPatch
@@ -80,4 +83,18 @@ export function buildClaudeChildProcessEnv(
     delete configured[key]
   }
   return configured
+}
+
+export async function prepareClaudeChatEnv(launch: {
+  env?: Record<string, string>
+  envToDelete?: readonly string[]
+  cwd: string
+}): Promise<{ env: Record<string, string>; verifiedDrain: string | undefined }> {
+  const env = await withoutRejectedClaudeApiKey(
+    buildClaudeChildProcessEnv(launch.env, {
+      inheritedEnv: withoutInheritedClaudeConfigDir(process.env),
+      envToDelete: launch.envToDelete
+    })
+  )
+  return { env, verifiedDrain: await verifiedClaudeHookDrain(env, launch.cwd) }
 }

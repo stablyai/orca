@@ -3,10 +3,23 @@ export type PosixHookEmptyPayloadPolicy = 'exit' | 'empty-object'
 // Use the default PATH to drain stdin on stripped-PATH/NixOS hosts and avoid repo-local cat.
 export const POSIX_HOOK_STDIN_READER = '{ command -p cat 2>/dev/null || cat; }'
 export const POSIX_HOOK_STDIN_DRAIN_COMMAND = `${POSIX_HOOK_STDIN_READER} >/dev/null 2>&1 || :`
-// The host tag selects the native chat architecture when installations share a home.
+// Earlier builds selected an unversioned executable by architecture.
 const hookDrainPath = '"${HOME-}/.orca/agent-hooks/claude-hook-drain-${ORCA_CLAUDE_HOOK_HOST-}"'
-export const POSIX_HOOK_DRAIN_AND_REPLY = [
+export const LEGACY_POSIX_HOST_DRAIN_AND_REPLY = [
   `case "\${ORCA_CLAUDE_HOOK_HOST-}:\${HOME-}" in linux-x64:/*|linux-arm64:/*) [ -f ${hookDrainPath} ] && [ -x ${hookDrainPath} ] && exec ${hookDrainPath} --drain-hook-stdin ;; esac`,
+  POSIX_HOOK_STDIN_DRAIN_COMMAND,
+  "printf '{}\\n'"
+].join('; ')
+
+export const CLAUDE_HOOK_DRAIN_PREFIX = 'claude-hook-drain-v1-'
+export const POSIX_HOOK_DRAIN_AND_REPLY = [
+  'drain=${ORCA_CLAUDE_HOOK_HOST-}; digest=${drain##*-}',
+  [
+    'case "$digest" in *[!0-9a-f]*) ;; *)',
+    '[ "${#digest}" -eq 64 ] &&',
+    `[ "$drain" = "\${HOME-}/.orca/agent-hooks/${CLAUDE_HOOK_DRAIN_PREFIX}$digest" ] &&`,
+    '[ -f "$drain" ] && [ -x "$drain" ] && exec "$drain" --drain-hook-stdin ;; esac'
+  ].join(' '),
   POSIX_HOOK_STDIN_DRAIN_COMMAND,
   "printf '{}\\n'"
 ].join('; ')

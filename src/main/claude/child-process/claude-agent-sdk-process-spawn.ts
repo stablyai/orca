@@ -84,7 +84,8 @@ export function createClaudeCodeProcessSpawn(
     /** Its MCP servers, keyed in the relay's note so a reattach knows the set it launched with. */
     options?: { mcpServers?: Readonly<Record<string, McpServerConfig>> }
   },
-  onStdout?: (chunk: Buffer | string) => void
+  onStdout?: (chunk: Buffer | string) => void,
+  verifiedDrain?: string
 ): ClaudeCodeProcessSpawn {
   const relayChatKey = launch?.relayChatKey
   let managed: ManagedProviderProcess | null = null
@@ -102,7 +103,11 @@ export function createClaudeCodeProcessSpawn(
         args,
         ...(options.cwd === undefined ? {} : { cwd: options.cwd })
       }
-      const inheritedEnv = withOrcaClaudeChatEntrypoint(definedEnv(options.env), platform)
+      const inheritedEnv = withOrcaClaudeChatEntrypoint(
+        definedEnv(options.env),
+        platform,
+        verifiedDrain
+      )
       // SDK abort would kill the child outside Orca's ladder, losing observed exit proof.
       const direct = (): ManagedProviderProcess =>
         spawnManagedProviderProcess(processLaunch, {
