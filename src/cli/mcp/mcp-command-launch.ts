@@ -24,6 +24,7 @@ export type McpCommandLaunchInput = {
 const LAUNCHER_ENV = new Set([
   'ORCA_USER_DATA_PATH',
   'ELECTRON_RUN_AS_NODE',
+  'BUN_BE_BUN',
   'ORCA_APP_EXECUTABLE',
   'ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT',
   'ORCA_NODE_OPTIONS',

@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import {
@@ -8,6 +8,11 @@ import {
 } from '@/store/slices/tabs/tab-group.test-fixture'
 import type { TabGroupLayoutNode } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { openLinkedFile } from './terminal-file-link-editor-open'
+
+// It reads tab writes back from the window store; with the switch on they go to main first.
+vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
 
 // A chat's explicit "Open Markdown Preview" through the router's own open call: it must land beside the
 // chat like an editor open of the same link, never over it.

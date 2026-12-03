@@ -93,7 +93,7 @@ export type RuntimeStore = {
   persistPtyBinding?: Store['persistPtyBinding']
   retirePtyBinding?: Store['retirePtyBinding']
   getPtyBindingGeneration?: Store['getPtyBindingGeneration']
-  getLayoutEditorViews?: Store['getLayoutEditorViews']
+  getHeldLayouts?: Store['getHeldLayouts']
   admitTerminalPane?: Store['admitTerminalPane']
   withdrawTerminalPane?: Store['withdrawTerminalPane']
   applyLayoutCommand?: Store['applyLayoutCommand']

@@ -103,6 +103,8 @@ const HELD_PROMPT_TEXT_MIN_CHARS = 32
 // OpenCode collapses a paste of 3+ lines or more than 150 chars to its trimmed text's line count,
 // unless its `prompt.paste` config is 'full'.
 const OPENCODE_PASTED_LINES_PLACEHOLDER = /^\[Pasted ~(\d+) lines\]$/
+// Copilot collapses multi-line pastes into `[Paste #1 - N lines]` (#44248); require #1 so an earlier user paste is never submitted.
+const COPILOT_PASTED_LINES_PLACEHOLDER = /^\[Paste #1 - (\d+) lines?\]$/
 const OPENCODE_PASTE_COLLAPSE_MIN_LINES = 3
 const OPENCODE_PASTE_COLLAPSE_OVER_CHARS = 150
 // dsh-tui 0.20 folds a paste of 6+ lines or 600+ chars into `▸ N lines・M chars・<first line>・hover
@@ -150,6 +152,13 @@ export function isHeldAgentPromptDraft(
     return Number(openCodeLines) === countAgentTuiInputLines(openCodePasteText(prompt))
   }
   const expected = sanitizeAgentPromptText(prompt).replace(/\r\n?/g, '\n')
+  const copilotLines = COPILOT_PASTED_LINES_PLACEHOLDER.exec(draft.trim())?.[1]
+  if (copilotLines !== undefined) {
+    const shownLines = Number(copilotLines)
+    const rawLines = countAgentTuiInputLines(expected)
+    const trimmedLines = countAgentTuiInputLines(expected.replace(/\n+$/, ''))
+    return shownLines >= trimmedLines && shownLines <= rawLines
+  }
   const dshFold = DSH_PASTE_FOLD_CHIP.exec(draft.trim())
   if (dshFold) {
     // Why 8 spaces: dsh expands a pasted tab; it counts UTF-16 units, as String#length does.

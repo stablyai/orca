@@ -58,8 +58,8 @@ export async function assertRemainingMarkerBelongsToRepoWorktree(
   if (before.kind === 'absent') {
     return {
       forbidAnyMarker: true,
-      // The folder cannot be told from one recreated in place: once a .git was accepted, only an empty one goes.
-      ...(expectedMarker !== undefined ? { requireMarker: true } : {}),
+      // Never recursively sweep a markerless folder: both marker-lost and markerless admissions only allow empty rmdir.
+      ...(expectedMarker !== undefined || forbidAnyMarker ? { requireMarker: true } : {}),
       ...(rootBefore.identity ? { expectedRoot: rootBefore.identity } : {})
     }
   }

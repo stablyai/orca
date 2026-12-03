@@ -48,6 +48,8 @@ it.each([
         revalidateLegacyCoordinator: undefined,
         recordMutationReceipt: undefined,
         markWorkerDoneMutationEffectFree: undefined,
+        sentSessionRequest: null,
+        mutationReceiptKey: undefined,
         withSendWarnings: (receipt) => receipt,
         params: { type, subject: 'Report', body: 'Details', to, payload }
       })
@@ -63,7 +65,7 @@ it.each([
     expect(retained).toEqual([])
     expect(db.getUnreadMessages(`dispatch:${worker.id}`)).toEqual([])
     db.db.exec('DROP TRIGGER reject_dispatch_notice')
-    expect(send()).toMatchObject({ lifecycle: { action: 'rejected' } })
+    expect(send().receipt).toMatchObject({ lifecycle: { action: 'rejected' } })
     expect(db.getAllMessagesForHandle(to)).toHaveLength(1)
     expect(db.getUnreadMessages(`dispatch:${worker.id}`)).toHaveLength(1)
   }

@@ -9,12 +9,67 @@ export type AgentHookConsentDecision = 'granted' | 'declined'
 /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
 export type AgentHookConsent = Partial<Record<AgentHookTarget, AgentHookConsentDecision>>
 
+// Keep the consent surfaces off until all execution hosts can enforce admission.
+export const AGENT_HOOK_CONSENT_ACTIVE = false
+
+/** Version 1 came from builds that still installed by default, so it proves nothing. */
+export type AgentHookAdmission =
+  | { version: 1; state: 'candidate' | 'new' }
+  | { version: 2; state: 'new' }
+
+export const AGENT_HOOK_BIRTH_ADMISSION = { version: 2, state: 'new' } as const
+
+/** The whole-computer answer: never ask again, or install for every agent including ones added later. */
+export type AgentHookPrompt = 'never' | 'all'
+
 export type AgentHookConsentGlobalSettings = {
+  agentHookAdmission?: AgentHookAdmission
+  agentHookPrompt?: AgentHookPrompt
   /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
   agentHookConsent?: AgentHookConsent
 }
 
 type ConsentSettings = AgentHookConsentGlobalSettings | null | undefined
+
+/** Only a profile born on a clean computer under a consent build is asked; every other profile keeps installing by default. */
+export function isAgentHookConsentProfile(
+  settings: ConsentSettings,
+  active = AGENT_HOOK_CONSENT_ACTIVE
+): boolean {
+  const admission = settings?.agentHookAdmission
+  return active && admission?.version === 2 && admission.state === 'new'
+}
+
+export function readAgentHookPrompt(settings: ConsentSettings): AgentHookPrompt | null {
+  const prompt = settings?.agentHookPrompt
+  return prompt === 'never' || prompt === 'all' ? prompt : null
+}
+
+/** Outside a consent profile every agent installs by default; inside one, only after Install or Install for all. */
+export function isAgentHookInstallAllowed(
+  settings: ConsentSettings,
+  agent: string,
+  active = AGENT_HOOK_CONSENT_ACTIVE
+): boolean {
+  if (!isAgentHookConsentProfile(settings, active) || !isAgentHookTarget(agent)) {
+    return true
+  }
+  const decision = readAgentHookConsent(settings, agent)
+  return decision === 'granted' || (decision === null && readAgentHookPrompt(settings) === 'all')
+}
+
+/**
+ * Settings as another host sees them: an SSH host, WSL guest or paired host sets up its own hooks by
+ * default, so this computer's new-profile record never holds back or removes hooks there.
+ */
+export function agentHookSettingsForOtherHost<T extends ConsentSettings>(
+  settings: T,
+  active = AGENT_HOOK_CONSENT_ACTIVE
+): T {
+  return settings && isAgentHookConsentProfile(settings, active)
+    ? { ...settings, agentHookAdmission: undefined }
+    : settings
+}
 
 export function isAgentHookTarget(value: unknown): value is AgentHookTarget {
   return AGENT_HOOK_TARGETS.some((agent) => agent === value)
@@ -80,17 +135,25 @@ export function parseAgentHookConsent(value: unknown): AgentHookConsent {
   return consent
 }
 
-/** Every agent not yet asked, recorded as granted; a decline stays. Servers have no card to ask. */
-export function withUnaskedAgentsGranted(current: AgentHookConsent | undefined): AgentHookConsent {
-  const unasked = AGENT_HOOK_TARGETS.filter((agent) => current?.[agent] === undefined)
-  return withAgentHookConsent(current, unasked, 'granted')
-}
-
-/** An install error or refusal, even if an earlier step published part of the setup. */
 export function isAgentHookInstallFailure(status: AgentHookInstallStatus): boolean {
   return (
     Boolean(status.failureKind) ||
     status.state === 'error' ||
     (status.state === 'partial' && !status.managedHooksPresent)
   )
+}
+
+/** The route fields as read from disk or the wire: only a well-formed birth record and answer survive. */
+export function parseAgentHookRoute(
+  value: unknown
+): Pick<AgentHookConsentGlobalSettings, 'agentHookAdmission' | 'agentHookPrompt'> {
+  const settings: ConsentSettings = value !== null && typeof value === 'object' ? value : null
+  const admission = settings?.agentHookAdmission
+  const prompt = readAgentHookPrompt(settings)
+  return {
+    ...(admission?.version === 2 && admission.state === 'new'
+      ? { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }
+      : {}),
+    ...(prompt ? { agentHookPrompt: prompt } : {})
+  }
 }

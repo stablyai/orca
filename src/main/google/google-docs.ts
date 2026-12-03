@@ -130,13 +130,28 @@ const BatchSchema = lazyZodSchema(() =>
   })
 )
 
-async function batchUpdate(api: GoogleApi, id: string, requests: unknown[], suggest = false) {
+async function batchUpdate(
+  api: GoogleApi,
+  doc: GoogleDocument,
+  requests: unknown[],
+  suggest = false
+) {
   return api.send(
     'docs',
     {
       method: 'POST',
-      url: `${DOCS}/${encodeURIComponent(id)}:batchUpdate`,
-      json: { requests, ...(suggest ? { writeControl: { writeMode: 'SUGGEST' } } : {}) }
+      url: `${DOCS}/${encodeURIComponent(doc.documentId)}:batchUpdate`,
+      json: {
+        requests,
+        ...(doc.revisionId || suggest
+          ? {
+              writeControl: {
+                ...(doc.revisionId ? { requiredRevisionId: doc.revisionId } : {}),
+                ...(suggest ? { writeMode: 'SUGGEST' } : {})
+              }
+            }
+          : {})
+      }
     },
     parseGoogleJson(BatchSchema)
   )
@@ -160,7 +175,7 @@ export async function appendDoc(
   const requests = appendRequests(args.markdown, endIndex - 1, hasContent).map((request) =>
     withTab(request, tabId)
   )
-  await batchUpdate(api, doc.documentId, requests)
+  await batchUpdate(api, doc, requests)
   return written(api, doc, 'Added to the end')
 }
 
@@ -209,7 +224,7 @@ export async function replaceInDoc(
   }
   const answer = await batchUpdate(
     api,
-    doc.documentId,
+    doc,
     args.pairs.map((pair) => ({
       replaceAllText: {
         containsText: { text: pair.old, matchCase: args.matchCase === true },
@@ -260,7 +275,7 @@ export async function commentOnDoc(
   }
   const startIndex = only.text.at[only.start] ?? 0
   const endIndex = (only.text.at[only.start + args.on.length - 1] ?? startIndex) + 1
-  const answer = await batchUpdate(api, doc.documentId, [
+  const answer = await batchUpdate(api, doc, [
     {
       insertComment: {
         content: args.text,

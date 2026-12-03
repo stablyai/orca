@@ -25,7 +25,10 @@ import { useBotGroupComposerRoom } from './use-bot-group-composer-room'
 import { useBotGroupComposerTransport } from './use-bot-group-composer-transport'
 import { useBotTranscriptFollow } from './use-bot-transcript-follow'
 import { NativeChatMentionNamesContext } from '../native-chat/native-chat-markdown-mentions'
-import { botGroupRoomOrder } from '../../../../shared/bots/bot-group-room-order'
+import {
+  botGroupRoomRowTurns,
+  botGroupRoomTimeline
+} from '../../../../shared/bots/bot-group-room-order'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { NativeChatTranscriptColumn } from '../native-chat/NativeChatTranscriptColumn'
 import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscriptViewport'
@@ -106,7 +109,10 @@ export function BotGroupChat({
   const roomContext = (group && fileContexts.get(group.id)) ?? null
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
   const loaded = data?.messages ?? EMPTY_MESSAGES
-  const messages = useMemo(() => botGroupRoomOrder(loaded), [loaded])
+  const timeline = useMemo(
+    () => botGroupRoomTimeline(loaded, data?.replies),
+    [loaded, data?.replies]
+  )
   const readers = useMemo(() => {
     if (!group) {
       return []
@@ -125,8 +131,8 @@ export function BotGroupChat({
         })
       }
     }
-    for (const message of messages) {
-      for (const turn of message.turns) {
+    for (const row of timeline) {
+      for (const turn of botGroupRoomRowTurns(row)) {
         if (!turn.revoked && !turn.frozenItems && turn.error === undefined) {
           bySession.set(turn.sessionId, {
             sessionId: turn.sessionId,
@@ -137,7 +143,7 @@ export function BotGroupChat({
       }
     }
     return [...bySession.values()]
-  }, [group, bots, messages])
+  }, [group, bots, timeline])
   const { room, mentionNames, recipientId } = useBotGroupComposerRoom(
     `bot-group:${roomId}`,
     group,
@@ -153,7 +159,7 @@ export function BotGroupChat({
   const ownerRows = useMemo(
     () =>
       new Map(
-        messages.flatMap((message): [string, NativeChatMessage][] =>
+        loaded.flatMap((message): [string, NativeChatMessage][] =>
           message.author.kind === 'owner'
             ? [
                 [
@@ -171,18 +177,20 @@ export function BotGroupChat({
             : []
         )
       ),
-    [messages]
+    [loaded]
   )
   const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
   const follow = useBotTranscriptFollow({
     messageCopyText: rows.messageCopyText,
-    itemCount: messages.reduce(
-      (count, message) =>
+    itemCount: timeline.reduce(
+      (count, row) =>
         count +
         1 +
-        message.turns.length +
-        (message.remoteAsks?.filter((ask) => ask.reply).length ?? 0),
+        (row.kind === 'post'
+          ? row.message.turns.length +
+            (row.message.remoteAsks?.filter((ask) => ask.reply).length ?? 0)
+          : 0),
       0
     ),
     isWorking: working,
@@ -199,7 +207,7 @@ export function BotGroupChat({
     transcriptRef: follow.transcriptRef,
     fileLinkContext: roomLinkContext,
     composerReady: Boolean(group),
-    conversationShown: messages.length > 0,
+    conversationShown: timeline.length > 0,
     menu: {
       showTerminalPaneActions: false,
       fileLinkContext: linkContextFor
@@ -266,6 +274,22 @@ export function BotGroupChat({
     onSent,
     onError: setError
   })
+  const renderTurn = (turn: Turn) => (
+    <BotGroupTurn
+      key={turn.operationId}
+      hostId={data!.group.hostId}
+      turn={turn}
+      tabId={tabId}
+      isVisible={isVisible}
+      files={fileContexts.get(turn.botId) ?? null}
+      roomLinks={roomLinks}
+      roomRows={rows}
+      session={sessions.get(turn.sessionId)}
+      onStop={stop}
+      onReply={reply}
+      scrollMessageToTop={follow.scrollMessageToTop}
+    />
+  )
   return (
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
       <NativeChatSurface surface={surface} working={working} data-bot-group={group?.id}>
@@ -309,7 +333,7 @@ export function BotGroupChat({
                   <p className="text-sm text-chat-foreground-faint">
                     {t('bots.groups.loadingGroup', 'Loading group…')}
                   </p>
-                ) : messages.length === 0 ? (
+                ) : timeline.length === 0 ? (
                   <div className="py-12 text-center">
                     <h2 className="text-sm font-medium text-chat-foreground">{group?.name}</h2>
                     <p className="mt-2 text-sm text-chat-foreground-faint">
@@ -320,40 +344,37 @@ export function BotGroupChat({
                     </p>
                   </div>
                 ) : (
-                  messages.map((message) => (
-                    <div key={message.id} className="space-y-5">
-                      {ownerRows.has(message.id) ? (
-                        <MessageRow
-                          message={ownerRows.get(message.id)!}
-                          expandSignal={false}
-                          structuredAttachments
-                          runtimeContext={roomContext?.runtimeContext ?? null}
-                          onScrollMessageToTop={follow.scrollMessageToTop}
-                        />
-                      ) : (
-                        <BotGroupPeerRequestLine message={message} />
-                      )}
-                      {message.turns.map((turn) => (
-                        <BotGroupTurn
-                          key={turn.operationId}
-                          hostId={data.group.hostId}
-                          turn={turn}
-                          tabId={tabId}
-                          isVisible={isVisible}
-                          files={fileContexts.get(turn.botId) ?? null}
-                          roomLinks={roomLinks}
-                          roomRows={rows}
-                          session={sessions.get(turn.sessionId)}
-                          onStop={stop}
-                          onReply={reply}
-                          scrollMessageToTop={follow.scrollMessageToTop}
-                        />
-                      ))}
-                      {message.remoteAsks?.map((ask) => (
-                        <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
-                      ))}
-                    </div>
-                  ))
+                  timeline.map((row, index) => {
+                    if (row.kind === 'turn') {
+                      return <div key={`turn:${row.turn.operationId}`}>{renderTurn(row.turn)}</div>
+                    }
+                    const { message } = row
+                    const next = timeline[index + 1]
+                    return (
+                      <div
+                        key={`post:${message.id}`}
+                        className={
+                          next?.kind === 'turn' && next.atWake ? 'mb-0! space-y-5' : 'space-y-5'
+                        }
+                      >
+                        {ownerRows.has(message.id) ? (
+                          <MessageRow
+                            message={ownerRows.get(message.id)!}
+                            expandSignal={false}
+                            structuredAttachments
+                            runtimeContext={roomContext?.runtimeContext ?? null}
+                            onScrollMessageToTop={follow.scrollMessageToTop}
+                          />
+                        ) : (
+                          <BotGroupPeerRequestLine message={message} />
+                        )}
+                        {message.turns.map(renderTurn)}
+                        {message.remoteAsks?.map((ask) => (
+                          <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
+                        ))}
+                      </div>
+                    )
+                  })
                 )}
               </NativeChatTranscriptColumn>
             </BotGroupTranscriptOwner>
