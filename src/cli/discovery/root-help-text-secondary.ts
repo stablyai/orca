@@ -113,7 +113,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '',
   'Output Options:',
   '  --json                    Emit machine-readable JSON instead of human text',
-  '  --fields <paths>          With --json on worktree ps/list and terminal list, keep only these dot paths per row (path,agents.state)',
+  '  --fields <paths>          With --json on worktree ps/list and terminal list, keep only these comma-separated dot paths in each row',
   '  --pairing-code <code>      Connect to a remote Orca runtime using an orca://pair?... code',
   "  --environment <selector>   Connect using a saved environment id or name; `local` is this machine's own Orca",
   '  --help                    Show this help message',

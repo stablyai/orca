@@ -1,5 +1,3 @@
-// `--fields a,b.c`: keeps only the named dot paths of each listed row. A path through an array
-// applies to each element.
 import { RuntimeClientError } from '../runtime/connection/types'
 
 type FieldTree = Map<string, FieldTree | true>
@@ -10,7 +8,6 @@ export type UnmatchedField = {
   field: string
   /** The part of the path that did resolve; empty for a row-level key. */
   under: string
-  /** Keys the listed rows do have at that level. */
   available: string[]
 }
 
@@ -23,6 +20,7 @@ export type RowProjection = {
 
 const OMITTED = Symbol('omitted')
 
+/** `--fields a,b.c`: keeps only the named dot paths of each row; a path through an array applies to each element. */
 export function projectRows(rows: readonly unknown[], fields: string): RowProjection {
   const paths = parseFieldPaths(fields)
   const tree = buildFieldTree(paths)

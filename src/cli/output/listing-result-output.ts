@@ -6,10 +6,7 @@ import { printResult } from './command-result-output'
 import { formatJsonLine } from './json-line'
 import { projectRows, type UnmatchedField } from './row-field-projection'
 
-/**
- * Listings are what agents read to answer small questions, so piped --json is one line without
- * null-valued keys, and --fields keeps only the named paths of each row.
- */
+/** Agents pay per byte, so piped --json is compact; a person at a TTY still gets indented JSON. */
 export function printListingResult<TResult extends object>(
   response: RuntimeRpcSuccess<TResult>,
   { flags, json }: Pick<HandlerContext, 'flags' | 'json'>,
