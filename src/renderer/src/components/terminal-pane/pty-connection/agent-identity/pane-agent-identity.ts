@@ -10,6 +10,7 @@ import {
 import { createTerminalCommandLifecycle } from '../../emulation/commands/terminal-command-lifecycle'
 import { createPaneForegroundAgentTracker } from './foreground-process/pane-foreground-agent-tracker'
 import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { dispatchTerminalCommandFinishedEvent } from '@/lib/terminal/output/terminal-command-finished-event'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -27,7 +28,7 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { clearStaleAgentTabTitleOnConfirmedShell } from './confirmed-shell-agent-title'
 import {
   agentUsesWindowsConptyCsiURouting,
-  shouldSkipVisibleForegroundSamplingForLiveHook
+  createVisibleForegroundSampler
 } from './windows-conpty-routing-policy'
 
 export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
@@ -129,17 +130,22 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     const tab = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
       (candidate) => candidate.id === session.deps.tabId
     )
+    const sessionMetadata = session.transport.getLocalSessionMetadata?.()
+    const hasLiveLocalSession = sessionMetadata !== null && sessionMetadata !== undefined
     // WSL/remote panes cannot authorize native ConPTY bytes, so skip Windows scans that cannot affect routing.
     return isLocalNativeWindowsConpty({
       userAgent: navigator.userAgent,
-      connectionId: session.worktreeConnectionId ?? null,
-      cwd: session.deps.cwd,
-      shellOverride: resolveWindowsShellOverride(
-        tab?.shellOverride,
-        state.settings?.terminalWindowsShell
-      ),
-      executionHostId: session.executionHostId
+      connectionId: hasLiveLocalSession ? null : (session.worktreeConnectionId ?? null),
+      cwd: sessionMetadata?.cwd ?? session.deps.cwd,
+      shellOverride: hasLiveLocalSession
+        ? (sessionMetadata.shellOverride ?? tab?.shellOverride)
+        : resolveWindowsShellOverride(tab?.shellOverride, state.settings?.terminalWindowsShell),
+      executionHostId: hasLiveLocalSession ? LOCAL_EXECUTION_HOST_ID : session.executionHostId
     })
+  }
+  const currentBindingKey = (): string | null => {
+    const ptyId = session.transport.getPtyId()
+    return ptyId ? `${ptyId}\0${session.remotePtyIncarnationId ?? ''}` : null
   }
   const isLocalWindowsConptyPane = (): boolean => {
     const ptyId = session.transport.getPtyId()
@@ -174,23 +180,31 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     onConfirmedShellForeground: (reason) => settlePaneShellForeground(session, reason),
     // Wrap callbacks so caller arguments cannot become options that reconcile an unproven exit.
     onCommandFinishedUnavailable: () => session.settleDeferredCommandFinishedStatusDrop(),
-    onVisibleForegroundSettled: (outcome) => {
-      session.visibleForegroundSamplePending = false
-      session.visibleForegroundSampleSettled = outcome !== 'inconclusive'
-      if (outcome !== 'inconclusive') {
-        return
-      }
-      const foreground = useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey]
-      if (foreground?.routingConfirmationPending !== true) {
-        return
-      }
-      useAppStore.getState().setPaneForegroundAgent(session.cacheKey, {
-        agent: foreground.agent,
-        agentEvidence: foreground.agentEvidence,
-        routingRevoked: true,
-        shellForeground: foreground.shellForeground
-      })
-    }
+    onVisibleForegroundSettled: (outcome) => visibleForegroundSampler.onSettled(outcome)
+  })
+  const visibleForegroundSampler = createVisibleForegroundSampler({
+    getBindingKey: currentBindingKey,
+    isVisible: () => session.deps.isVisibleRef.current,
+    isPending: () => session.visibleForegroundSamplePending,
+    setPending: (pending) => {
+      session.visibleForegroundSamplePending = pending
+    },
+    isSettled: () => session.visibleForegroundSampleSettled,
+    setSettled: (settled) => {
+      session.visibleForegroundSampleSettled = settled
+    },
+    getForeground: () => useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey],
+    setForeground: (entry) =>
+      useAppStore.getState().setPaneForegroundAgent(session.cacheKey, entry),
+    hasLiveHookAgentIcon: () => session.paneHasLiveHookAgentIcon(useAppStore.getState()),
+    getHookAgent: () =>
+      agentTypeToIconAgent(
+        useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)?.agentType
+      ),
+    isLocalWindowsConpty: isLocalWindowsConptyPane,
+    expectsLaunchAgent: () => session.paneExpectsLaunchAgent(useAppStore.getState()),
+    onVisiblePtyBound: (expectsAgent) =>
+      session.paneForegroundAgentTracker.onVisiblePtyBound(expectsAgent)
   })
   // Bytes and main facts share command-finished policy to preserve drop/interrupt semantics across authority modes.
   session.handleCommandFinished = (bestEffortExitCode: number | null): void => {
@@ -230,42 +244,10 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     dropStatus()
   }
   session.sampleVisiblePaneForegroundAgent = (forceRoutingConfirmation = false): void => {
-    if (
-      !session.deps.isVisibleRef.current ||
-      session.visibleForegroundSamplePending ||
-      session.visibleForegroundSampleSettled
-    ) {
-      return
-    }
-    const state = useAppStore.getState()
-    const foreground = state.paneForegroundAgentByPaneKey[session.cacheKey]
-    // Reattached display identity lacks routing authority; only fresh evidence can suppress confirmation.
-    if (foreground?.agent && foreground.routingTrusted === true) {
-      return
-    }
-    const hookAgent = agentTypeToIconAgent(
-      state.agentStatusByPaneKey.get(session.cacheKey)?.agentType
-    )
-    if (
-      shouldSkipVisibleForegroundSamplingForLiveHook({
-        forceRoutingConfirmation,
-        hasLiveHookAgentIcon: session.paneHasLiveHookAgentIcon(state),
-        hookAgent,
-        isLocalWindowsConpty: isLocalWindowsConptyPane()
-      })
-    ) {
-      return
-    }
-    const expectsAgent = session.paneExpectsLaunchAgent(state)
-    // Completed local confirmation outranks stale launch metadata; command-start clears the mark.
-    if (foreground?.shellForeground) {
-      return
-    }
-    // Tab launch metadata can name a sibling; rebuild pane identity from local process evidence.
-    session.visibleForegroundSamplePending =
-      session.paneForegroundAgentTracker.onVisiblePtyBound(expectsAgent)
+    visibleForegroundSampler.sample(forceRoutingConfirmation)
   }
   session.startAcceptedInferredCommand = (agent) => {
+    visibleForegroundSampler.noteCommandBinding()
     session.paneForegroundAgentTracker.onCommandStarted(agent)
   }
   session.requestKnownWindowsShiftEnterReconfirmation = () => {
@@ -307,6 +289,7 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
       dismissRetainedProgramResult(session.cacheKey, useAppStore.getState())
       session.visibleForegroundSamplePending = false
       session.visibleForegroundSampleSettled = false
+      visibleForegroundSampler.noteCommandBinding()
       // Typed aliases may widen confirmation timing but cannot supply routing evidence.
       session.paneForegroundAgentTracker.onCommandStarted(session.commandInferredPaneAgent)
     },

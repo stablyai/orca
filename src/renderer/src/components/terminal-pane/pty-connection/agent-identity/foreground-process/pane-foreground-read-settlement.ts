@@ -1,4 +1,5 @@
 import {
+  isAgentForegroundWrapperProcess,
   recognizeAgentProcess,
   type RecognizedAgentProcess
 } from '../../../../../../../shared/agent-status/process/agent-process-recognition'
@@ -11,21 +12,57 @@ import type { createPaneForegroundProcessReader } from './pane-foreground-proces
 
 type ProcessReader = ReturnType<typeof createPaneForegroundProcessReader>
 
+export function recognizeForegroundRead(
+  processName: string | null,
+  remoteEvidenceVerdict: 'live' | 'unverifiable' | 'exited' | null
+): RecognizedAgentProcess | null {
+  return remoteEvidenceVerdict === 'live'
+    ? recognizeAgentProcess(processName)
+    : remoteEvidenceVerdict !== null
+      ? null
+      : recognizeAgentProcess(processName)
+}
+
+export function publishRecognizedForegroundAgent(args: {
+  recognized: RecognizedAgentProcess
+  reason: ForegroundReadReason
+  remote: boolean
+  routingTrusted: boolean
+  deps: Pick<
+    PaneForegroundAgentTrackerDeps,
+    'publish' | 'onAgentProcessRead' | 'onVisibleForegroundSettled'
+  >
+}): void {
+  args.deps.publish({
+    agent: args.recognized.agent,
+    agentEvidence: 'process-read',
+    shellForeground: false,
+    ...(args.routingTrusted ? { routingTrusted: true } : {})
+  })
+  // Why: nothing else re-derives this read in a pane without command marks.
+  if (!args.remote) {
+    args.deps.onAgentProcessRead?.(args.recognized)
+  }
+  if (args.reason === 'visible-pty') {
+    args.deps.onVisibleForegroundSettled?.('agent')
+  }
+}
+
 /** Confirms an unconfirmed agent read before authorizing Windows ConPTY CSI-u input bytes. */
 export async function confirmDiscoveredAgentForRouting(args: {
   ptyId: string
   reason: ForegroundReadReason
   recognized: RecognizedAgentProcess
+  retryDelay: number | undefined
   readProcess: ProcessReader
   isFenced: (remote: boolean, expectedIncarnationId: string | null) => boolean
   settleAborted: () => void
-  hasPriorAgentEvidence: () => boolean
+  scheduleRetry: (delayMs: number) => void
   markForegroundAgent: () => void
-  clearAgentEvidence: () => void
   clearAgentExpectation: () => void
   deps: Pick<
     PaneForegroundAgentTrackerDeps,
-    'publish' | 'onAgentProcessRead' | 'onConfirmedShellForeground' | 'onVisibleForegroundSettled'
+    'publish' | 'onAgentProcessRead' | 'onVisibleForegroundSettled'
   >
 }): Promise<void> {
   const confirmedRead = await args.readProcess(args.ptyId, true)
@@ -54,19 +91,20 @@ export async function confirmDiscoveredAgentForRouting(args: {
     return
   }
   if (confirmedRead.processName !== null && isShellProcess(confirmedRead.processName)) {
-    if (args.reason === 'visible-pty') {
-      if (args.hasPriorAgentEvidence()) {
-        args.clearAgentEvidence()
-        args.deps.publish({ agent: null, shellForeground: true })
-        args.deps.onConfirmedShellForeground?.(args.reason)
-        args.deps.onVisibleForegroundSettled?.('shell')
-      } else {
-        args.deps.onVisibleForegroundSettled?.('inconclusive')
-      }
-    } else if (args.reason === 'command') {
-      args.clearAgentExpectation()
-      args.deps.publish({ agent: null, shellForeground: false })
+    if (args.reason === 'command' && args.retryDelay !== undefined) {
+      args.scheduleRetry(args.retryDelay)
+      return
     }
+    args.clearAgentExpectation()
+    // Fresh shell proof must veto stale explicit agent titles without latching shellForeground on unseeded panes.
+    args.deps.publish({ agent: null, routingRevoked: true, shellForeground: false })
+    if (args.reason === 'visible-pty') {
+      args.deps.onVisibleForegroundSettled?.('inconclusive')
+    }
+    return
+  }
+  if (args.retryDelay !== undefined) {
+    args.scheduleRetry(args.retryDelay)
     return
   }
   args.markForegroundAgent()
@@ -79,6 +117,24 @@ export async function confirmDiscoveredAgentForRouting(args: {
   if (args.reason === 'visible-pty') {
     args.deps.onVisibleForegroundSettled?.('inconclusive')
   }
+}
+
+export function shouldRetryUnrecognizedForegroundRead(args: {
+  retryDelay: number | undefined
+  reason: ForegroundReadReason
+  processName: string | null
+  hasConfirmationExpectation: boolean
+}): boolean {
+  const { retryDelay, reason, processName, hasConfirmationExpectation } = args
+  if (retryDelay === undefined) {
+    return false
+  }
+  const shouldRetryExpectedIdentity =
+    hasConfirmationExpectation && (reason !== 'command-finished' || processName === null)
+  return (
+    shouldRetryExpectedIdentity ||
+    (processName !== null && (reason === 'command' || isAgentForegroundWrapperProcess(processName)))
+  )
 }
 
 export function settleUnrecognizedForegroundRead(args: {
@@ -120,12 +176,14 @@ export function settleUnrecognizedForegroundRead(args: {
   if (reason === 'command-finished') {
     if (processName === null) {
       if (remoteEvidenceVerdict !== null && remoteEvidenceVerdict !== 'live') {
+        deps.onVisibleForegroundSettled?.('inconclusive')
         deps.onCommandFinishedUnavailable?.()
         return
       }
       // Unverifiable inspection is not shell proof; retire stale routing after the bounded D ladder without asserting shell truth.
       args.clearAgentEvidence()
       deps.publish({ agent: null, shellForeground: false })
+      deps.onVisibleForegroundSettled?.('inconclusive')
       deps.onCommandFinishedUnavailable?.()
       return
     }

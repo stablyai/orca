@@ -165,6 +165,8 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
           agentEvidence: keepsRead ? 'process-read' : 'launch-record',
           shellForeground: false
         })
+        // Demoting routing trust must re-arm visible confirmation for this pane.
+        session.visibleForegroundSampleSettled = false
       }
       return
     }
