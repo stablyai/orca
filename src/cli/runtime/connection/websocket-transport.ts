@@ -23,6 +23,7 @@ import {
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/cli-agent-caller-capability'
 import {
   ITEM_WAIT_ENDED_CAPABILITY,
+  BOTS_ITEM_PRIORITY_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../shared/bot-runtime-capabilities'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
@@ -46,6 +47,8 @@ export const CLI_CLIENT_CAPABILITIES = [
   BOTS_ITEM_WAITING_CAPABILITY,
   // Prints items' wait_ended events.
   ITEM_WAIT_ENDED_CAPABILITY,
+  // Prints items' priority edits and writes --priority.
+  BOTS_ITEM_PRIORITY_CAPABILITY,
   // A full-page screenshot can outgrow one reply.
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const

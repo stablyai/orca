@@ -1,13 +1,19 @@
 // `orca bot item …`: a bot's items over `bots.items.*`. Writes run from the bot's own chat, which the
 // host checks.
 import { z } from 'zod'
-import type { BotItemStatus } from '../../shared/bots/bot-items'
+import {
+  BOT_ITEM_PRIORITIES,
+  type BotItemPriority,
+  type BotItemStatus
+} from '../../shared/bots/bot-items'
+import { BOTS_ITEM_PRIORITY_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-version-capability'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -46,6 +52,33 @@ function statusFlag(value: string): BotItemStatus {
   return known
 }
 
+function priorityFlag(value: string): BotItemPriority {
+  const word = value.trim().toLowerCase()
+  const known = BOT_ITEM_PRIORITIES.find((entry) => entry === word)
+  if (!known) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--priority takes ${BOT_ITEM_PRIORITIES.join(', ')}`
+    )
+  }
+  return known
+}
+
+function prioritySetFlag(value: string): BotItemPriority | null {
+  const word = value.trim().toLowerCase()
+  if (word === '' || word === 'none') {
+    return null
+  }
+  const known = BOT_ITEM_PRIORITIES.find((entry) => entry === word)
+  if (!known) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--priority takes ${BOT_ITEM_PRIORITIES.join(', ')}, or none`
+    )
+  }
+  return known
+}
+
 /** --json prints statuses by their CLI names; the text formats name them in words. */
 function print<T extends BotItemsView>(
   response: RuntimeRpcSuccess<T>,
@@ -62,11 +95,13 @@ function print<T extends BotItemsView>(
 async function write(
   { client, json, flags }: HandlerContext,
   method: string,
-  params: Record<string, unknown> & { expectedVersion?: number }
+  params: Record<string, unknown> & { expectedVersion?: number; priority?: BotItemPriority | null }
 ): Promise<void> {
   const request = { ...callerChat(), ...params }
+  const needsVersion = params.expectedVersion !== undefined
+  const needsPriority = params.priority !== undefined
   const result =
-    params.expectedVersion === undefined
+    !needsVersion && !needsPriority
       ? await callBots<BotItemWriteView>(client, method, request)
       : await client.call<BotItemWriteView>(method, request, {
           requestSelection: {
@@ -78,10 +113,22 @@ async function write(
                   'The Orca host returned an invalid status response.'
                 )
               }
-              if (!status.data.capabilities?.includes(BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY)) {
+              if (
+                needsVersion &&
+                !status.data.capabilities?.includes(BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY)
+              ) {
                 throw new RuntimeClientError(
                   'incompatible_runtime',
                   'This Orca host cannot check an item version before writing. Update Orca on that host.'
+                )
+              }
+              if (
+                needsPriority &&
+                !status.data.capabilities?.includes(BOTS_ITEM_PRIORITY_CAPABILITY)
+              ) {
+                throw new RuntimeClientError(
+                  'incompatible_runtime',
+                  'This Orca host does not support item priority. Update Orca on that host.'
                 )
               }
               return request
@@ -113,12 +160,14 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
   'bot item add': async (ctx) => {
     const { flags, cwd } = ctx
     const status = getOptionalStringFlag(flags, 'status')
+    const priority = getOptionalStringFlag(flags, 'priority')
     const links = getRepeatedStringFlag(flags, 'link')
     await write(ctx, 'bots.items.add', {
       title: getRequiredStringFlag(flags, 'title'),
       ...optional('description', await readTextOrFileFlag(flags, cwd, 'description', false)),
       ...optional('doneMeans', await readTextOrFileFlag(flags, cwd, 'done-means', false)),
       ...(status ? { status: statusFlag(status) } : {}),
+      ...(priority ? { priority: priorityFlag(priority) } : {}),
       ...(links.length > 0 ? { links } : {}),
       ...optional('forBot', getOptionalStringFlag(flags, 'for')),
       ...optional('chat', getOptionalStringFlag(flags, 'chat'))
@@ -127,6 +176,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
   'bot item set': async (ctx) => {
     const { flags, cwd } = ctx
     const status = getOptionalStringFlag(flags, 'status')
+    const priority = getOptionalStringFlagAllowingEmpty(flags, 'priority')
     const expectedVersion = getOptionalPositiveIntegerFlag(flags, 'expected-version')
     if (flags.has('expected-version') && expectedVersion === undefined) {
       throw new RuntimeClientError(
@@ -143,6 +193,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('description', await readTextOrFileFlag(flags, cwd, 'description', false)),
       ...optional('doneMeans', await readTextOrFileFlag(flags, cwd, 'done-means', false)),
       ...(status ? { status: statusFlag(status) } : {}),
+      ...(priority !== undefined ? { priority: prioritySetFlag(priority) } : {}),
       ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
       ...optional('reason', await readTextOrFileFlag(flags, cwd, 'reason', false)),
       ...(ask ? botItemAskParams(ask, comment) : optional('comment', comment)),

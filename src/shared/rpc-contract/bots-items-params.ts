@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   BOT_ITEM_COMMENT_FILE_MAX_COUNT,
   BOT_ITEM_LIMITS,
+  BOT_ITEM_PRIORITIES,
   BOT_ITEM_STATUSES
 } from '../bots/bot-items'
 import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/bot-item-activity-marks'
@@ -42,6 +43,7 @@ export const BotItemsAdd = lazyZodSchema(() =>
     description: OptionalString,
     doneMeans: OptionalString,
     status: z.enum(['planned', 'working']).optional(),
+    priority: z.enum(BOT_ITEM_PRIORITIES).optional(),
     links: z.array(z.string()).optional(),
     /** `--for bot:<name>`: the item is made for that bot, through its request mail. */
     forBot: OptionalString,
@@ -60,6 +62,7 @@ export const BotItemsSet = lazyZodSchema(() =>
     description: OptionalPlainString,
     doneMeans: OptionalPlainString,
     status: z.enum(BOT_ITEM_STATUSES).optional(),
+    priority: z.enum(BOT_ITEM_PRIORITIES).nullable().optional(),
     note: OptionalString,
     /** With `--status canceled`, which needs it. */
     reason: OptionalString,
@@ -218,6 +221,16 @@ export const BotItemsOwnerSnooze = lazyZodSchema(() =>
       .min(1, 'Name the items')
       .max(200),
     until: z.number().int().positive().nullable()
+  })
+)
+
+/** One priority for one or many items; null clears it. Mails nobody. Only to a host advertising
+ *  BOTS_ITEM_PRIORITY_CAPABILITY. */
+export const BotItemsOwnerPriority = lazyZodSchema(() =>
+  z.object({
+    ...Owner,
+    items: z.array(z.string().min(1)).min(1, 'Name the items').max(200),
+    priority: z.enum(BOT_ITEM_PRIORITIES).nullable()
   })
 )
 

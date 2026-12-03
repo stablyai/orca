@@ -62,6 +62,7 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.items.owner.comment',
   'bots.items.owner.list',
   'bots.items.owner.opened',
+  'bots.items.owner.priority',
   'bots.items.owner.show',
   'bots.items.owner.snooze',
   'bots.items.owner.status',

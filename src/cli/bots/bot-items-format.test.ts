@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
-import { formatBotItemShow } from './bot-items-format'
+import { formatBotItemRow, formatBotItemShow, formatBotItemWrite } from './bot-items-format'
 
 const item: BotItem = {
   uid: 'i-1',
@@ -80,5 +80,42 @@ describe('formatBotItemShow', () => {
     expect(formatBotItemShow({ item: { ...item, links: links(52) }, events: [] }, 4_000)).toContain(
       '  2 earlier links; --json lists them all'
     )
+  })
+
+  it('prints priority in write, list row, show header, and priority edit events', () => {
+    const urgent = { ...item, priority: 'urgent' as const }
+    expect(formatBotItemWrite({ item: urgent, eventId: 'e1' })).toContain(
+      'item 7 · In progress · Urgent · Header polish'
+    )
+    expect(formatBotItemRow(urgent, 4_000)).toContain('7  In progress  Urgent  Header polish')
+
+    const events: BotItemEvent[] = [
+      {
+        id: 'e4',
+        kind: 'edited',
+        actor: { kind: 'owner' },
+        data: { fields: { priority: { from: null, to: 'high' } } },
+        at: 2_000
+      },
+      {
+        id: 'e5',
+        kind: 'edited',
+        actor: { kind: 'owner' },
+        data: { fields: { priority: { from: 'high', to: 'urgent' } } },
+        at: 3_000
+      },
+      {
+        id: 'e6',
+        kind: 'edited',
+        actor: { kind: 'owner' },
+        data: { fields: { priority: { from: 'urgent', to: null } } },
+        at: 3_500
+      }
+    ]
+    const rendered = formatBotItemShow({ item: urgent, events }, 4_000)
+    expect(rendered).toContain('item 7 · In progress · Urgent · Header polish')
+    expect(rendered).toContain('e4  Owner: set priority to High')
+    expect(rendered).toContain('e5  Owner: priority High → Urgent')
+    expect(rendered).toContain('e6  Owner: cleared priority')
   })
 })

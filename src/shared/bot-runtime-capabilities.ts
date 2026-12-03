@@ -91,6 +91,10 @@ export const ITEM_WAIT_ENDED_CAPABILITY = 'items.wait-ended.v1' as const
 // refuses one, so a client sends it a plain reason (botItemStatusFields).
 export const BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY = 'bots.item-cancel-no-reason.v1' as const
 
+// Host stores 4-level item priority (bots.items.owner.priority and --priority); an older host refuses
+// the method, so clients offer the priority picker only where this is advertised.
+export const BOTS_ITEM_PRIORITY_CAPABILITY = 'bots.item-priority.v1' as const
+
 // Host bumps a bot's `avatarRevision` on every picture, color or outfit write and refuses a bots.avatar.upload whose
 // `expectedAvatarRevision` no longer matches; an older host drops the field, so a client uploads a picture
 // on its own (one generated while the picker was closed) only where this is advertised.
@@ -148,6 +152,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_HOME_PIN_RUNTIME_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY,
   BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,
+  BOTS_ITEM_PRIORITY_CAPABILITY,
   BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY,
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,

@@ -11,6 +11,7 @@ import {
   BotItemsOwnerList,
   BotItemsOwnerMark,
   BotItemsOwnerOpened,
+  BotItemsOwnerPriority,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus
@@ -217,6 +218,34 @@ const SNOOZE = defineMethod({
   }
 })
 
+const PRIORITY = defineMethod({
+  name: 'bots.items.owner.priority',
+  permission: 'workspace',
+  params: BotItemsOwnerPriority,
+  handler: async (params, context) => {
+    const actor = botItemOwnerActor(context)
+    const { botItems } = context.runtime
+    const store = botItems.store()
+    const items = await Promise.all(params.items.map((ref) => resolveItem(store, ref)))
+    const outcomes: { uid: string; eventId: string | null }[] = []
+    const changedItems: BotItemRecord[] = []
+    for (const item of items) {
+      const outcome = await store.set(item.uid, { priority: params.priority }, actor)
+      outcomes.push({
+        uid: outcome.uid,
+        eventId: outcome.eventId === null ? null : botItemEventId(outcome.eventId)
+      })
+      if (outcome.eventId !== null) {
+        changedItems.push(item)
+      }
+    }
+    if (changedItems.length > 0) {
+      botItems.changed(changedItems)
+    }
+    return { items: outcomes }
+  }
+})
+
 const OPENED = defineMethod({
   name: 'bots.items.owner.opened',
   permission: 'workspace',
@@ -273,6 +302,7 @@ export const BOT_ITEMS_OWNER_METHODS = [
   BOT_ITEM_OWNER_COMMENT_METHOD,
   STATUS,
   SNOOZE,
+  PRIORITY,
   OPENED,
   MARK
 ]
