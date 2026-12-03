@@ -1,3 +1,4 @@
+import type { OnboardingAgentSurfaceCohort } from '../../../shared/telemetry/telemetry-settings-types'
 import { dirname } from 'node:path'
 import { setMigrationUnsupportedPtyPersistenceListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
@@ -14,6 +15,9 @@ import {
   type StoreDomainOperations
 } from './store-domain-composition'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import {
@@ -49,6 +53,7 @@ import type {
 
 export type StoreOptions = StoreRuntimeOptions & {
   initializeHomeWorkspace?: boolean
+  assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
   serializedState?: string
   collectUnboundPaneAlias?: (entry: ProfileStateStartupPaneAlias) => void
   /** Consume the validated startup read without caching a second copy. */
@@ -72,6 +77,7 @@ export class Store {
   private readonly runtime: StoreRuntimeState
   private readonly domains: StoreDomains
   private readonly state: PersistedState
+  readonly profileBornThisLoad: boolean
 
   constructor(options: StoreOptions = {}) {
     if (options.profileStateAuthority !== undefined && options.serializedState !== undefined) {
@@ -100,14 +106,15 @@ export class Store {
     let profileDocumentExisted = true
     if (options.profileStateAuthority !== undefined) {
       if (initial !== undefined) {
+        const { assignOnboardingAgentSurfaceCohort: assignCohort } = options
         profileDocumentExisted =
           initial.takeParsedState !== undefined
             ? parsedState !== undefined
             : initial.serializedState !== undefined
         loaded =
           initial.takeParsedState !== undefined
-            ? this.domains.loader.loadParsedFromAuthority(parsedState)
-            : this.domains.loader.loadFromAuthority(initial.serializedState)
+            ? this.domains.loader.loadParsedFromAuthority(parsedState, assignCohort)
+            : this.domains.loader.loadFromAuthority(initial.serializedState, assignCohort)
       } else {
         const serializedState = options.profileStateAuthority.readSerializedState()
         profileDocumentExisted = serializedState !== undefined
@@ -132,8 +139,8 @@ export class Store {
       initialState = createInitialHomeWorkspaceState(initialState)
       this.runtime.loadNeedsSave = true
     }
-    this.state = initialState
-    this.runtime.state = this.state
+    this.profileBornThisLoad = !imported && !profileDocumentExisted
+    this.runtime.state = this.state = initialState
     this.runtime.activeViewPreference = new ActiveViewPreference(
       this.runtime.dataFile,
       this.state.ui?.activeView
@@ -212,6 +219,13 @@ export class Store {
     }
 
     throw new Error('Profile state exports require a SQLite profile-state authority')
+  }
+
+  peekWorktreeMetaForHost(
+    worktreeId: string,
+    executionHostId: ExecutionHostId
+  ): WorktreeMeta | undefined {
+    return peekWorktreeMetaForHostOperation(this.runtime, worktreeId, executionHostId)
   }
 
   writeLatestProfileStateJsonExport(): number | undefined {

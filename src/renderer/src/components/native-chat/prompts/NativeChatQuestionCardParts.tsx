@@ -50,6 +50,8 @@ export type NativeChatQuestionCardProps = {
   draft?: NativeChatQuestionCardDraft
   /** The prompt's identity in its chat, so a half-made answer survives the chat view being released. */
   memoryKey?: string
+  /** A card drawn flush on top (the dock's usage-limit card); the card squares its top corners under it. */
+  joinedAbove?: React.ReactNode
 }
 
 /** Reports the card's picks and words to its draft as they change. */

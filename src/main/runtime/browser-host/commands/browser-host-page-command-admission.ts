@@ -1,5 +1,8 @@
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
-import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import {
+  BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY,
+  BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY
+} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import {
   BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
@@ -26,6 +29,14 @@ export function assertBrowserHostPageCommandAdmission(
     if (command.type === 'createPage' && command.initialUrl !== undefined) {
       throw new Error('browser_host_page_initialization_unsupported')
     }
+  }
+  if (
+    command.type === 'createPage' &&
+    command.deferred === true &&
+    (!lease.hostCapabilities.includes(BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY) ||
+      !lease.hostCapabilities.includes(BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY))
+  ) {
+    throw new Error('browser_host_page_lazy_initialization_unsupported')
   }
   if (
     command.type === 'switchProfile' &&

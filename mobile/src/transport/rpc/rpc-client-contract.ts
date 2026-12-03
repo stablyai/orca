@@ -1,4 +1,3 @@
-import './direct-rpc-client'
 import type { RpcStreamSubscribeOptions } from './rpc-client-stream-request'
 import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import type { MobileConnectionPath } from '../connection/stable-logical-rpc-client'
@@ -37,6 +36,10 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   carriesRpcEnvelope?: () => boolean
   onStateChange: (listener: (state: ConnectionState) => void) => () => void
   notifyForeground: (reason?: ForegroundNudgeReason) => void
+  // False while no screen holds this client, so its timed reconnect retries pause.
+  setHeld?: (held: boolean) => void
+  // A screen opened this host: restart reconnect backoff and dial now if it is down.
+  notifyDemand?: () => void
   // A caller that stopped hearing back asks for one decisive probe, so a silently dead socket ends in seconds.
   probeLivenessNow?: () => void
   // Settle every pending request before returning; only the physical sender knows which reached the wire.

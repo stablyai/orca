@@ -36,11 +36,13 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveCodexCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string
-  }) => StructuredAgentCommand
+    signal?: AbortSignal
+  }) => Promise<StructuredAgentCommand> | StructuredAgentCommand
   resolveClaudeCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string
-  }) => StructuredAgentCommand
+    signal?: AbortSignal
+  }) => Promise<StructuredAgentCommand> | StructuredAgentCommand
   /** Which version-gated flags a Claude CLI takes; absent never passes one. */
   claudeCliFlags?: ClaudeCliFlagSupport
   /** Gives each chat a scratch folder and the visuals skill that teaches it, and sweeps folders
@@ -83,7 +85,9 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** See `StructuredAgentLaunchSources.resolveToolServers`. */
   resolveSessionToolServers?: (
     record: AgentSessionRecord,
-    launchDirectory: string
+    launchDirectory: string,
+    relays: boolean,
+    spawnToken?: string
   ) => Promise<SessionMcpTools>
   /** See `StructuredAgentLaunchSources.resolveLinkedSkills`. */
   resolveSessionLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
@@ -106,6 +110,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
    *  workspace rename that CLI agents get from their hooks. */
   onSessionStatusChanged?: StructuredAgentSessionHostDeps['onSessionStatusChanged']
   readWorkerDockPresence?: StructuredAgentSessionHostDeps['readWorkerDockPresence']
+  sessionMembershipCurrent?: StructuredAgentSessionHostDeps['sessionMembershipCurrent']
   conversationNaming?: StructuredAgentSessionHostDeps['conversationNaming']
   /** See `StructuredAgentSessionHostDeps.turnContext`. */
   turnContext?: StructuredAgentSessionHostDeps['turnContext']
@@ -135,6 +140,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** The account home a structured launch would pin right now, for catalog
    *  reads with no session record. Absent disables the catalog surface. */
   resolveAgentAccountHome?: RuntimeAgentAccountHomeResolver
+  canSwitchAntigravityAccount?: StructuredAgentSessionHostDeps['canSwitchAntigravityAccount']
   /** See `StructuredAgentSessionHostDeps.launchAccountHome`. */
   launchAccountHome?: StructuredAgentSessionHostDeps['launchAccountHome']
   /** See `StructuredAgentSessionHostDeps.launchTools`. */

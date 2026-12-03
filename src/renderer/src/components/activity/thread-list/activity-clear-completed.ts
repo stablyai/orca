@@ -28,21 +28,21 @@ export function planClearCompletedActivity(
   state: {
     activityClearedAtByPaneKey: Record<string, number>
   },
-  now: number = Date.now()
+  now: number = Date.now(),
+  isClearable: (thread: AgentPaneThread) => boolean = isClearableActivityThread
 ): ClearCompletedActivityPlan {
   const cutoffPatch: Record<string, number | null> = {}
   const restorePatch: Record<string, number | null> = {}
   let clearedThreadCount = 0
   for (const thread of threads) {
-    if (!isClearableActivityThread(thread)) {
+    if (!isClearable(thread)) {
       continue
     }
     clearedThreadCount += 1
     const previousCutoff =
       readWebChatMark(state, 'activityClearedAtByPaneKey', thread.paneKey) ?? null
-    const latestCutoff = Math.max(previousCutoff ?? 0, thread.latestTimestamp)
-    // Hydration drops non-positive cutoffs; use now for unstamped threads so clears survive restart.
-    cutoffPatch[thread.paneKey] = latestCutoff > 0 ? latestCutoff : now
+    // Stamp at least `now` so clearing an old row ranks as recent under the 500-entry hydration cap.
+    cutoffPatch[thread.paneKey] = Math.max(previousCutoff ?? 0, thread.latestTimestamp, now)
     restorePatch[thread.paneKey] = previousCutoff
   }
   return { cutoffPatch, restorePatch, clearedThreadCount }

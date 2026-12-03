@@ -14,6 +14,7 @@ import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
 import { ClaudeSwitcherMenu } from './accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from './accounts/CodexSwitcherMenu'
+import { AntigravitySwitcherMenu } from './accounts/AntigravitySwitcherMenu'
 import { ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
 import {
   ClippedRowProviderSegment,
@@ -100,7 +101,7 @@ export function StatusBarUsageArea({
       ref={usageAreaRef}
       data-usage-area=""
       className={cn(
-        'relative flex flex-1 items-center overflow-clip [overflow-clip-margin:3px]',
+        'relative flex flex-1 items-center overflow-clip [overflow-clip-margin:3px] text-[11px]',
         hasVisibleUsageMeters ? 'min-w-16' : 'min-w-0'
       )}
     >
@@ -121,7 +122,7 @@ export function StatusBarUsageArea({
                   type="button"
                   data-usage-trigger=""
                   className={cn(
-                    'inline-flex items-center rounded px-1 py-0.5 hover:bg-accent/70',
+                    'inline-flex items-center rounded px-1 py-0.5',
                     compactBar ? 'gap-3.5' : 'gap-3'
                   )}
                   aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
@@ -207,6 +208,16 @@ export function StatusBarUsageArea({
                       return (
                         <CodexSwitcherMenu
                           codex={p}
+                          ownerUsage={ownerUsage}
+                          asSubmenu
+                          triggerContent={rowNode}
+                        />
+                      )
+                    }
+                    if (p.provider === 'antigravity') {
+                      return (
+                        <AntigravitySwitcherMenu
+                          antigravity={p}
                           ownerUsage={ownerUsage}
                           asSubmenu
                           triggerContent={rowNode}

@@ -1,16 +1,16 @@
 import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import {
-  WORKSPACE_CLEANUP_CLASSIFIER_VERSION,
-  type WorkspaceCleanupDismissArgs,
-  type WorkspaceCleanupScanArgs,
-  type WorkspaceCleanupScanResult,
-  type WorkspaceCleanupSnapshotPruneBatchArgs,
-  type WorkspaceCleanupSnapshotPruneRecordArgs
+import type {
+  WorkspaceCleanupDismissArgs,
+  WorkspaceCleanupScanArgs,
+  WorkspaceCleanupScanResult,
+  WorkspaceCleanupSnapshotPruneBatchArgs,
+  WorkspaceCleanupSnapshotPruneRecordArgs
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { getWorkspaceCleanupHostIdentity } from '../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { applyWorkspaceCleanupDismissArgs } from '../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
+import type { WorkspaceCleanupPRBackfillRuntime } from './workspace-cleanup-pr-backfill'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { hasTargetedWorkspaceCleanupScan } from './workspace-cleanup-scan-targets'
 
@@ -25,7 +25,8 @@ function getBroadScanModeKey(senderId: number, args: WorkspaceCleanupScanArgs): 
 
 export function registerWorkspaceCleanupHandlers(
   store: Store,
-  getOrchestrationDb?: () => OrchestrationDb | null
+  getOrchestrationDb?: () => OrchestrationDb | null,
+  prBackfillRuntime?: WorkspaceCleanupPRBackfillRuntime
 ): void {
   const snapshotDirectory = store.getProfileStorageDirectory()
   ipcMain.removeHandler('workspaceCleanup:scan')
@@ -58,6 +59,18 @@ export function registerWorkspaceCleanupHandlers(
       const lifetime = abortWhenRendererGone(sender)
       lifetime.signal.addEventListener('abort', () => controller.abort(), { once: true })
       try {
+        if (prBackfillRuntime) {
+          // Hidden rows aren't polled by the sidebar; refresh stale linked PRs first, bounded.
+          const { backfillWorkspaceCleanupPRCache } =
+            await import('./workspace-cleanup-pr-backfill')
+          await backfillWorkspaceCleanupPRCache({
+            store,
+            runtime: prBackfillRuntime,
+            worktreeId: scanArgs.worktreeId,
+            worktreeIds: scanArgs.worktreeIds,
+            signal: controller.signal
+          })
+        }
         const { scanWorkspaceCleanup } = await import('./workspace-cleanup-scan')
         const result = await scanWorkspaceCleanup(store, scanArgs, {
           signal: controller.signal,
@@ -110,34 +123,14 @@ export function registerWorkspaceCleanupHandlers(
   )
 
   ipcMain.handle('workspaceCleanup:dismiss', (_event, args: WorkspaceCleanupDismissArgs) => {
-    const next = { ...store.getUI().workspaceCleanup?.dismissals }
-    for (const worktreeId of args.removedWorktreeIds ?? []) {
-      for (const [identity, dismissal] of Object.entries(next)) {
-        if (dismissal.worktreeId === worktreeId) {
-          delete next[identity]
-        }
+    store.updateUI({
+      workspaceCleanup: {
+        dismissals: applyWorkspaceCleanupDismissArgs(
+          store.getUI().workspaceCleanup?.dismissals,
+          args
+        )
       }
-    }
-    for (const key of args.restoredDismissalKeys ?? []) {
-      if (typeof key === 'string') {
-        delete next[key]
-      }
-    }
-    for (const dismissal of args.dismissals ?? []) {
-      if (
-        dismissal &&
-        dismissal.classifierVersion === WORKSPACE_CLEANUP_CLASSIFIER_VERSION &&
-        typeof dismissal.worktreeId === 'string' &&
-        typeof dismissal.fingerprint === 'string' &&
-        (dismissal.executionHostId === undefined || parseExecutionHostId(dismissal.executionHostId))
-      ) {
-        const identity = dismissal.executionHostId
-          ? getWorkspaceCleanupHostIdentity(dismissal.executionHostId, dismissal.worktreeId)
-          : dismissal.worktreeId
-        next[identity] = dismissal
-      }
-    }
-    store.updateUI({ workspaceCleanup: { dismissals: next } })
+    })
   })
 
   ipcMain.handle('workspaceCleanup:clearDismissals', () => {

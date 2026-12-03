@@ -14,7 +14,10 @@ import {
 } from '../../../../src/shared/work-items/task-github-search'
 import { normalizeJiraFilter } from '../providers/jira/mobile-jira-issue-filters'
 import { linearWorkspaceSelect } from '../screen-state/mobile-task-runtime-operations'
-import { linearAccountClient } from '../task-list/linear-account-host'
+import {
+  TrackerAccountDestinationError,
+  trackerAccountWriteClient
+} from '../task-list/tracker-account-host'
 import type {
   GitHubMode,
   GitHubPreset,
@@ -155,16 +158,47 @@ export function selectMobileTasksLinearWorkspace(
   model: ConnectionPresentationModel,
   workspaceId: string
 ) {
-  const { client, linearAccountBindingRef, loadLinearContext, setError } = model
+  const {
+    client,
+    clientRef,
+    hostCapabilities,
+    hostId,
+    linearAccountBindingRef,
+    loadLinearContext,
+    setError
+  } = model
   model.setSelectedLinearWorkspaceId(workspaceId)
   model.setSelectedLinearTeamIds(new Set())
   if (!client) {
     return
   }
-  void linearAccountClient(linearAccountBindingRef.current, client)
-    .then((target) => linearWorkspaceSelect.request(target, { workspaceId }))
-    .then(() => loadLinearContext())
+  const binding = linearAccountBindingRef.current
+  const isCurrent = () =>
+    linearAccountBindingRef.current === binding && (!clientRef || clientRef.current === client)
+  void trackerAccountWriteClient(linearAccountBindingRef, client, {
+    pairedHostId: hostId,
+    hostCapabilities
+  })
+    .then((target) => {
+      if (!isCurrent()) {
+        return
+      }
+      return linearWorkspaceSelect.request(target, { workspaceId }).then(() => {
+        if (isCurrent()) {
+          return loadLinearContext()
+        }
+      })
+    })
     .catch((err) => {
+      if (!isCurrent()) {
+        return
+      }
+      if (err instanceof TrackerAccountDestinationError && err.requiresReopen) {
+        linearAccountBindingRef.current = null
+        model.setShowFilterSheet?.(false)
+      }
+      // Show the workspace the desktop kept, not the one picked here.
+      void loadLinearContext().catch(() => {})
       setError(
         err instanceof Error
           ? err.message

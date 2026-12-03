@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { getOwnedAgentBrowserSocketDirectory } from '../browser/agent-browser/helper-process/agent-browser-process-environment'
 import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
@@ -17,8 +19,11 @@ import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/
 import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
 import { startCodexHooks } from '../codex/hooks/reconciliation/codex-hook-reconcile'
 import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agent-cli-presence'
-import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+// oxfmt-ignore
+import { isAgentStatusHooksEnabledForAgent, isAgentStatusHooksSwitchedOnForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
+// oxfmt-ignore
+import { ensureAgentHookBirthProof, runAfterAgentHookBirthProof } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
 import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
@@ -75,7 +80,9 @@ export type DesktopCoreNative = {
   getDesktopWindowStatus(): RuntimeDesktopWindowStatus
   sendTerminalSideEffects(batch: TerminalSideEffectBatch): void
   attachBrowserHost(runtime: OrcaRuntimeService): void
-  createAgentBrowserBridge(onTabsChanged: (worktreeId?: string) => void): AgentBrowserBridge
+  createAgentBrowserBridge(
+    onTabsChanged: (worktreeId?: string) => void
+  ): Promise<AgentBrowserBridge>
   configureBrowserAutomation(executeRpc: BrowserClientPageAutomationRpc): void
   afterFirstWindowShown(task: () => void, fallbackMs: number): void
   /** Speech warmup, theme sync and theme source, at their place after core's deferred maintenance. */
@@ -138,17 +145,46 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   core.codexUsage = usage.codexUsage
 }
 
+async function sweepOrphanedAgentBrowserSessionsIfPresent(
+  userDataPath: string,
+  ensureBridge: () => Promise<AgentBrowserBridge | null>
+): Promise<void> {
+  if (process.env.ORCA_DISABLE_AGENT_BROWSER_SWEEP === '1') {
+    return
+  }
+  const socketDir = getOwnedAgentBrowserSocketDirectory({
+    inheritedEnv: process.env,
+    platform: process.platform,
+    userDataPath
+  })
+  if (!socketDir) {
+    return
+  }
+  try {
+    if ((await readdir(socketDir)).length === 0) {
+      return
+    }
+    await (await ensureBridge())?.sweepOrphanedSessions()
+  } catch {
+    // Missing socket directory or transient sweep failure: nothing to reclaim on startup.
+  }
+}
+
 function startBrowserAutomation(
   core: DesktopCore,
   runtime: OrcaRuntimeService,
-  native: DesktopCoreNative
+  native: DesktopCoreNative,
+  userDataPath: string
 ): void {
-  const agentBrowserBridge = native.createAgentBrowserBridge((worktreeId) =>
-    runtime.notifyMobileSessionTabsChanged(worktreeId)
+  runtime.setAgentBrowserBridgeLoader(() =>
+    native.createAgentBrowserBridge((worktreeId) =>
+      runtime.notifyMobileSessionTabsChanged(worktreeId)
+    )
   )
-  runtime.setAgentBrowserBridge(agentBrowserBridge)
-  // Reclaim browser daemons orphaned by prior crashes/SIGKILL.
-  void agentBrowserBridge.sweepOrphanedSessions()
+  // Reclaim browser daemons orphaned by prior crashes/SIGKILL without loading the bridge when empty.
+  void sweepOrphanedAgentBrowserSessionsIfPresent(userDataPath, () =>
+    runtime.ensureAgentBrowserBridge()
+  )
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   native.configureBrowserAutomation(async (method, params, agent, signal) => {
     const response = await dispatcher.dispatch(
@@ -202,8 +238,8 @@ export async function composeDesktopCore(
     registerCleanup: deps.registerCleanup
   })
   if (!native.isServeMode()) {
-    // Its copy is swapped in only by the desktop quit.
-    runtime.allowOrchestrationDbCompaction()
+    // Converted only by the desktop quit.
+    runtime.allowOrchestrationDbConversion()
   }
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
@@ -230,7 +266,7 @@ export async function composeDesktopCore(
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
   installAgentTurnWorktreeActivity()
   await initializeMainProcessPlugins(core, store)
-  startBrowserAutomation(core, runtime, native)
+  startBrowserAutomation(core, runtime, native, paths.userData)
   let releaseProviderMaintenance: () => void = () => {}
   const providerMaintenanceReady = new Promise<void>((resolve) => {
     releaseProviderMaintenance = resolve
@@ -252,16 +288,18 @@ export async function composeDesktopCore(
       ])
     startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath())
   })
-  // Grok's, Cursor's and Droid's own MCP files follow the host list; off with the MCP servers switch.
+  // Grok's, Cursor's and Droid's own MCP files follow the host list.
   void providerMaintenanceReady.then(async () => {
     const { startMcpAgentFileSync } = await import('../mcp-servers/agent-files/mcp-agent-file-sync')
     deps.registerCleanup(startMcpAgentFileSync())
   })
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
+  const birthProof = ensureAgentHookBirthProof(store, paths.userData)
   startCodexHooks({
-    startAfter: providerMaintenanceReady,
+    startAfter: birthProof?.then(() => providerMaintenanceReady) ?? providerMaintenanceReady,
     pathReady: paths.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve(),
     isEnabled: () => isAgentStatusHooksEnabledForAgent(store.getSettings(), 'codex'),
+    shouldWarmAnswer: () => isAgentStatusHooksSwitchedOnForAgent(store.getSettings(), 'codex'),
     resolveLaunchHome: () => {
       if (!core.codexRuntimeHome) {
         throw new Error('Codex runtime home service is not initialized')
@@ -270,10 +308,12 @@ export async function composeDesktopCore(
     }
   })
   if (shouldInstallManagedHooks(!paths.isPackaged)) {
-    reconcileStartupManagedAgentHooks({
-      getSettings: () => store.getSettings(),
-      isQuitting: native.isQuitting,
-      shouldHydrateShellPath: paths.isPackaged
+    runAfterAgentHookBirthProof(birthProof, () => {
+      void reconcileStartupManagedAgentHooks({
+        getSettings: () => store.getSettings(),
+        isQuitting: native.isQuitting,
+        shouldHydrateShellPath: paths.isPackaged
+      })
     })
   }
   native.startCrashObservers()
