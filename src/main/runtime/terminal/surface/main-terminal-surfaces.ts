@@ -39,6 +39,7 @@ class MainSurfacePublisher {
       hostIds: () => host.store()?.getWorkspaceSessionHostIds?.() ?? [],
       homeHostId: host.homeHostId,
       savedSession: (hostId) => host.store()?.getWorkspaceSession?.(hostId) ?? null,
+      cacheOwner: () => host.store(),
       generatedTitlesEnabled: () => host.store()?.getSettings?.().tabAutoGenerateTitle === true,
       onChanged: () => this.schedule({ refresh: 'changed' })
     })

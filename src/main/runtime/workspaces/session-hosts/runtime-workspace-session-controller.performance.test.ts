@@ -1,3 +1,7 @@
+// Perf contract (#55903, switchon census item 4): non-runtime tryGetHostId lookups must return
+// before calling store.getWorkspaceSessionHostIds(), and getHydrationTargets twin-repo lookups
+// must read keyed store.getRepoRegistrations(repoId) instead of scanning the full repos array.
+
 import { describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
