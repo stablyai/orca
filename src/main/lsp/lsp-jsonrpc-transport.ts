@@ -1,10 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import {
-  forceTerminateProcessTree,
-  signalProcessTree
-} from '@orca/process-host/process-tree-termination'
-import {
   encodeJsonRpcMessage,
   JsonRpcFrameDecoder,
   type JsonRpcId,
@@ -13,6 +9,7 @@ import {
   type JsonRpcRequest,
   type JsonRpcResponse
 } from './lsp-jsonrpc-framing'
+import { terminateLspProcess } from './lsp-process-teardown'
 import { LspStderrTail, LspTransportExitError } from './lsp-startup-failure'
 
 export type { JsonRpcId, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse }
@@ -34,9 +31,9 @@ export type LspJsonRpcTransportOptions = {
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 8_000
 const SHUTDOWN_REQUEST_TIMEOUT_MS = 1_500
-const DISPOSE_EXIT_TIMEOUT_MS = 500
-const DISPOSE_KILL_TIMEOUT_MS = 500
 const STDERR_FLUSH_GRACE_MS = 100
+// A broken stdin pipe usually means the server is exiting; give the exit a moment to explain why.
+const STDIN_ERROR_EXIT_GRACE_MS = 500
 
 function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
@@ -54,24 +51,6 @@ export function lspSpawnEnv(
     ([key]) => key.toLowerCase() !== 'nodefaultcurrentdirectoryinexepath'
   )
   return { ...Object.fromEntries(filtered), NoDefaultCurrentDirectoryInExePath: '1' }
-}
-
-function waitForExit(child: ChildProcessWithoutNullStreams, timeoutMs: number): Promise<boolean> {
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return Promise.resolve(true)
-  }
-  return new Promise((resolve) => {
-    const onExit = (): void => {
-      clearTimeout(timer)
-      resolve(true)
-    }
-    const timer = setTimeout(() => {
-      child.off('exit', onExit)
-      resolve(false)
-    }, timeoutMs)
-    timer.unref?.()
-    child.once('exit', onExit)
-  })
 }
 
 export class LspJsonRpcTransport {
@@ -135,8 +114,14 @@ export class LspJsonRpcTransport {
       }
     })
     child.stderr.on('end', () => this.stderrTail.flush())
-    child.on('error', (error) => this.fail(error))
-    child.stdin.on('error', (error) => this.fail(error))
+    child.on('error', (error) => {
+      if (child.pid === undefined) {
+        // Spawn failed: there is no process left to shut down.
+        this.child = null
+      }
+      this.fail(error)
+    })
+    child.stdin.on('error', (error) => this.failAfterExitGrace(error))
     child.on('exit', (code, signal) => {
       this.disposed = true
       let flushTimer: ReturnType<typeof setTimeout> | undefined
@@ -242,22 +227,19 @@ export class LspJsonRpcTransport {
   }
 
   private async runDispose(): Promise<void> {
-    if (this.disposed) {
-      return
-    }
-    for (const pending of this.pending.values()) {
-      clearTimeout(pending.timer)
-      pending.reject(new Error('LSP session disposed'))
-    }
-    this.pending.clear()
+    // A failed or exited transport stops taking requests but still owns its process until reaped.
+    const canShutDown = !this.disposed
+    this.rejectPending(new Error('LSP session disposed'))
     const child = this.child
     if (!child) {
       this.disposed = true
       return
     }
     try {
-      await this.request('shutdown', null, SHUTDOWN_REQUEST_TIMEOUT_MS)
-      this.notify('exit')
+      if (canShutDown) {
+        await this.request('shutdown', null, SHUTDOWN_REQUEST_TIMEOUT_MS)
+        this.notify('exit')
+      }
     } catch {
       // Shutdown is best-effort; a timed-out server still needs process cleanup.
     } finally {
@@ -267,15 +249,7 @@ export class LspJsonRpcTransport {
         child.stdin.end()
       }
     }
-    if (await waitForExit(child, DISPOSE_EXIT_TIMEOUT_MS)) {
-      return
-    }
-    await signalProcessTree(child, 'SIGTERM')
-    if (await waitForExit(child, DISPOSE_KILL_TIMEOUT_MS)) {
-      return
-    }
-    await forceTerminateProcessTree(child)
-    await waitForExit(child, DISPOSE_KILL_TIMEOUT_MS)
+    await terminateLspProcess(child)
   }
 
   private writeMessage(message: JsonRpcMessage): void {
@@ -286,9 +260,24 @@ export class LspJsonRpcTransport {
     child.stdin.write(encodeJsonRpcMessage(message))
   }
 
+  /** Stops new requests and rejects pending ones; dispose() still owns process cleanup. */
   private fail(error: Error): void {
-    this.child = null
     this.disposed = true
+    this.rejectPending(error)
+  }
+
+  private failAfterExitGrace(error: Error): void {
+    this.disposed = true
+    // Prefer the exit error so startup classification (e.g. Lombok fallback) sees why the server died.
+    const timer = setTimeout(() => {
+      if (!this.exitSettled) {
+        this.rejectPending(error)
+      }
+    }, STDIN_ERROR_EXIT_GRACE_MS)
+    timer.unref?.()
+  }
+
+  private rejectPending(error: Error): void {
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer)
       pending.reject(error)

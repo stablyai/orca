@@ -17,11 +17,20 @@ type FakeChildProcess = EventEmitter & {
 }
 
 const mocks = vi.hoisted(() => ({
-  spawnProcess: vi.fn()
+  spawnProcess: vi.fn(),
+  signalProcessTree: vi.fn(),
+  forceTerminateProcessTree: vi.fn(),
+  posixProcessGroupQuiet: vi.fn()
 }))
 
 vi.mock('@orca/process-host', () => ({
   spawnProcess: mocks.spawnProcess
+}))
+
+vi.mock('@orca/process-host/process-tree-termination', () => ({
+  signalProcessTree: mocks.signalProcessTree,
+  forceTerminateProcessTree: mocks.forceTerminateProcessTree,
+  posixProcessGroupQuiet: mocks.posixProcessGroupQuiet
 }))
 
 import { LspJsonRpcTransport, lspSpawnEnv } from './lsp-jsonrpc-transport'
@@ -69,7 +78,79 @@ describe('LspJsonRpcTransport', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     mocks.spawnProcess.mockReset()
+    mocks.signalProcessTree.mockReset().mockResolvedValue(true)
+    mocks.forceTerminateProcessTree.mockReset().mockResolvedValue(true)
+    mocks.posixProcessGroupQuiet.mockReset().mockResolvedValue(true)
   })
+
+  function startTransport(child: FakeChildProcess): LspJsonRpcTransport {
+    mocks.spawnProcess.mockReturnValue(child)
+    const transport = new LspJsonRpcTransport({
+      command: 'jdtls',
+      args: [],
+      cwd: '/repo',
+      label: 'java',
+      onRequest: () => {},
+      onNotification: () => {}
+    })
+    transport.start()
+    return transport
+  }
+
+  it('still terminates a live server after a stdin error fails the transport', async () => {
+    const child = createFakeChild()
+    const transport = startTransport(child)
+    const pending = transport.request('textDocument/hover', {}, 5_000)
+    const pendingAssertion = expect(pending).rejects.toThrow('write EPIPE')
+
+    child.stdin.emit('error', new Error('write EPIPE'))
+    await vi.advanceTimersByTimeAsync(500)
+    await pendingAssertion
+    expect(transport.isDisposed()).toBe(true)
+
+    const disposing = transport.dispose()
+    await vi.advanceTimersByTimeAsync(2_000)
+    await disposing
+
+    expect(mocks.signalProcessTree).toHaveBeenCalledWith(child, 'SIGTERM')
+    expect(mocks.forceTerminateProcessTree).toHaveBeenCalledWith(child)
+  })
+
+  it('reports the exit instead of the stdin error when the server dies during startup', async () => {
+    const child = createFakeChild()
+    const transport = startTransport(child)
+    const init = transport.request('initialize', {}, 5_000)
+
+    child.stdin.emit('error', new Error('write EPIPE'))
+    child.stderr.end()
+    child.stdout.end()
+    child.exitCode = 1
+    child.emit('exit', 1, null)
+
+    const error = await init.catch((err: unknown) => err)
+    expect(error).toBeInstanceOf(LspTransportExitError)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'signals the process group when the launcher exits but descendants remain',
+    async () => {
+      const child = createFakeChild()
+      const transport = startTransport(child)
+      mocks.posixProcessGroupQuiet.mockResolvedValueOnce(false).mockResolvedValue(true)
+
+      const disposing = transport.dispose()
+      child.stdout.write(encodeJsonRpcMessage({ jsonrpc: '2.0', id: 1, result: null }))
+      await vi.advanceTimersByTimeAsync(0)
+      child.exitCode = 0
+      child.emit('exit', 0, null)
+      await vi.advanceTimersByTimeAsync(1_000)
+      await disposing
+
+      expect(mocks.posixProcessGroupQuiet).toHaveBeenCalledWith(4242)
+      expect(mocks.signalProcessTree).toHaveBeenCalledWith(child, 'SIGTERM')
+      expect(mocks.forceTerminateProcessTree).not.toHaveBeenCalled()
+    }
+  )
 
   afterEach(() => {
     vi.useRealTimers()
