@@ -20,8 +20,9 @@ export const BROWSER_PASSWORD_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     booleanFlags: ['submit'],
     notes: [
       'By default the user confirms each use with Touch ID or an Orca dialog, and always does for terminal and session agents; only a bot the login lists in Settings signs in without asking. The password goes from the vault into the page and never to you.',
-      'Status is one of signed_in, filled, ambiguous, no_vault_item, no_login_form, needs_human, denied, failed, page_tainted, timeout. On failed, do not retry.',
-      'After a fill, eval, exec, wait --fn and get value, get html or get text (any get but title, url, count and box) are refused on that page until it loads a new document.'
+      'Status is one of signed_in, filled, ambiguous, no_vault_item, no_login_form, needs_human, denied, failed, page_tainted, timeout. On failed, do not retry. A saved password under 8 characters is never filled (needs_human).',
+      'After a fill, eval, exec, wait --fn, screenshot, full-screenshot, pdf, download and get value, get html or get text (any get but title, url, count and box) are refused on that page until it loads a new document.',
+      'Where a reply would show the filled password, even one the page made visible (a show-password button, a script copying it into text, the title, the URL or the console), it reads [redacted].'
     ]
   }
 ])

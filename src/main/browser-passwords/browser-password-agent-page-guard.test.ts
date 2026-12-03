@@ -11,11 +11,16 @@ import {
   assertBrowserPasswordAgentMayGet,
   assertBrowserPasswordAgentMayRead,
   browserPasswordAgentTaint,
+  captureUnlessBrowserPasswordAgentFilled,
   claimBrowserPasswordAgentScript,
   clearBrowserPasswordAgentFilled,
   markBrowserPasswordAgentFilled,
   resetBrowserPasswordAgentPageGuardsForTests
 } from './browser-password-agent-page-guard'
+import { browserPasswordAgentFilledValues } from './browser-password-agent-filled-values'
+
+// Made up for these tests only.
+const FILLED = 'e2e-Vt9kq-lantern-4417-zz'
 
 function tab(id: number): EventEmitter {
   const emitter = Object.assign(new EventEmitter(), { isDestroyed: () => false })
@@ -54,7 +59,7 @@ describe('browser password agent page guard', () => {
 
   it('after a fill, every get that can return a field value or markup is refused', () => {
     tab(7)
-    markBrowserPasswordAgentFilled(7)
+    markBrowserPasswordAgentFilled(7, FILLED)
     // text too: a page script can copy the filled value into a visible element.
     for (const what of ['value', 'html', 'attr', 'text', 'styles', 'something-new']) {
       expect(() => assertBrowserPasswordAgentMayGet(7, what)).toThrow(
@@ -70,7 +75,7 @@ describe('browser password agent page guard', () => {
     // The new document answers that Orca did not fill it.
     resetBrowserPasswordAgentPageGuardsForTests(async () => false)
     const page = tab(3)
-    markBrowserPasswordAgentFilled(3)
+    markBrowserPasswordAgentFilled(3, FILLED)
     for (const kind of ['eval', 'exec', 'wait-fn'] as const) {
       expect(() => claimBrowserPasswordAgentScript(3, kind)).toThrow(
         expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
@@ -90,15 +95,15 @@ describe('browser password agent page guard', () => {
 
   it('clearing the fill re-allows reads (preload wrote no password)', () => {
     tab(4)
-    const fill = markBrowserPasswordAgentFilled(4)
+    const fill = markBrowserPasswordAgentFilled(4, FILLED)
     clearBrowserPasswordAgentFilled(4, fill)
     expect(() => assertBrowserPasswordAgentMayRead(4, '`get value`')).not.toThrow()
   })
 
   it("one fill's no-write answer leaves another fill on the page protected", () => {
     tab(8)
-    const first = markBrowserPasswordAgentFilled(8)
-    const second = markBrowserPasswordAgentFilled(8)
+    const first = markBrowserPasswordAgentFilled(8, FILLED)
+    const second = markBrowserPasswordAgentFilled(8, FILLED)
     clearBrowserPasswordAgentFilled(8, first)
     expect(() => assertBrowserPasswordAgentMayRead(8, '`get value`')).toThrow(
       expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
@@ -107,10 +112,51 @@ describe('browser password agent page guard', () => {
     expect(() => assertBrowserPasswordAgentMayRead(8, '`get value`')).not.toThrow()
   })
 
+  it("keeps a fill's value for scrubbing through new documents and a no-write answer, until the tab is destroyed", () => {
+    const page = tab(20)
+    const other = tab(21)
+    const fill = markBrowserPasswordAgentFilled(20, FILLED)
+    markBrowserPasswordAgentFilled(21, 'e2e-Qx3mw-harbor-8820-yy')
+    clearBrowserPasswordAgentFilled(20, fill)
+    page.emit('did-navigate')
+    expect(browserPasswordAgentFilledValues()).toEqual(
+      ['e2e-Qx3mw-harbor-8820-yy', FILLED].sort((a, b) => b.length - a.length)
+    )
+    page.emit('destroyed')
+    expect(browserPasswordAgentFilledValues()).toEqual(['e2e-Qx3mw-harbor-8820-yy'])
+    other.emit('destroyed')
+    expect(browserPasswordAgentFilledValues()).toEqual([])
+  })
+
+  it('refuses an agent capture before it starts on a filled page, and drops one a fill lands during', async () => {
+    tab(22)
+    const capture = vi.fn(async () => 'pixels')
+    await expect(
+      captureUnlessBrowserPasswordAgentFilled(22, '`screenshot`', capture)
+    ).resolves.toBe('pixels')
+
+    markBrowserPasswordAgentFilled(22, FILLED)
+    await expect(
+      captureUnlessBrowserPasswordAgentFilled(22, '`screenshot`', capture)
+    ).rejects.toMatchObject({
+      code: BROWSER_PASSWORD_FILLED_PAGE_CODE,
+      message: expect.stringContaining('`screenshot` is blocked')
+    })
+    expect(capture).toHaveBeenCalledTimes(1)
+
+    tab(23)
+    await expect(
+      captureUnlessBrowserPasswordAgentFilled(23, '`pdf`', async () => {
+        markBrowserPasswordAgentFilled(23, FILLED)
+        return 'pdf bytes'
+      })
+    ).rejects.toMatchObject({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+  })
+
   it('keeps tabs apart', () => {
     tab(5)
     tab(6)
-    markBrowserPasswordAgentFilled(5)
+    markBrowserPasswordAgentFilled(5, FILLED)
     expect(() => claimBrowserPasswordAgentScript(6, 'eval')).not.toThrow()
   })
 
@@ -143,7 +189,7 @@ describe('browser password agent page guard', () => {
 
     it('refuses reads and script while the check is out, with a try-again message', () => {
       const page = tab(11)
-      markBrowserPasswordAgentFilled(11)
+      markBrowserPasswordAgentFilled(11, FILLED)
       page.emit('did-navigate')
       expect(asked.map((entry) => entry.id)).toEqual([11])
       expect(() => claimBrowserPasswordAgentScript(11, 'eval')).toThrow(
@@ -157,7 +203,7 @@ describe('browser password agent page guard', () => {
 
     it('blocks again when the document says Orca filled it', async () => {
       const page = tab(12)
-      markBrowserPasswordAgentFilled(12)
+      markBrowserPasswordAgentFilled(12, FILLED)
       page.emit('did-navigate')
       asked[0].answer(true)
       await flush()
@@ -177,7 +223,7 @@ describe('browser password agent page guard', () => {
 
     it('frees the tab when the document says no', async () => {
       const page = tab(13)
-      markBrowserPasswordAgentFilled(13)
+      markBrowserPasswordAgentFilled(13, FILLED)
       page.emit('did-navigate')
       asked[0].answer(false)
       await flush()
@@ -186,7 +232,7 @@ describe('browser password agent page guard', () => {
 
     it('asks once more when the document does not answer, and stays blocked if it still does not', async () => {
       const page = tab(17)
-      markBrowserPasswordAgentFilled(17)
+      markBrowserPasswordAgentFilled(17, FILLED)
       page.emit('did-navigate')
       asked[0].answer(null)
       await flush()
@@ -210,7 +256,7 @@ describe('browser password agent page guard', () => {
 
     it('takes the second answer when the first goes unanswered', async () => {
       const page = tab(18)
-      markBrowserPasswordAgentFilled(18)
+      markBrowserPasswordAgentFilled(18, FILLED)
       page.emit('did-navigate')
       asked[0].answer(null)
       await flush()
@@ -231,7 +277,7 @@ describe('browser password agent page guard', () => {
 
     it('ignores an answer about a document the tab already left', async () => {
       const page = tab(14)
-      markBrowserPasswordAgentFilled(14)
+      markBrowserPasswordAgentFilled(14, FILLED)
       page.emit('did-navigate')
       page.emit('did-navigate')
       asked[0].answer(false)
@@ -244,9 +290,9 @@ describe('browser password agent page guard', () => {
 
     it('a fill during the check is not undone by the old answer', async () => {
       const page = tab(15)
-      markBrowserPasswordAgentFilled(15)
+      markBrowserPasswordAgentFilled(15, FILLED)
       page.emit('did-navigate')
-      markBrowserPasswordAgentFilled(15)
+      markBrowserPasswordAgentFilled(15, FILLED)
       asked[0].answer(false)
       await flush()
       expect(refused(15)).toBe(true)
@@ -258,7 +304,7 @@ describe('browser password agent page guard', () => {
         ++calls <= 2 ? Promise.reject(new Error('gone')) : Promise.resolve(false)
       )
       const page = tab(16)
-      markBrowserPasswordAgentFilled(16)
+      markBrowserPasswordAgentFilled(16, FILLED)
       page.emit('did-navigate')
       await flush()
       await flush()

@@ -68,8 +68,11 @@ import type { BrowserPasswordLoginTracker } from './browser-password-login-track
 import { toBrowserPasswordOrigin } from './browser-password-origin'
 import type { BrowserPasswordStore } from './browser-password-store'
 import { browserPasswordVaultForGuest } from './browser-password-vault-access'
+import { KNOWN_SECRET_MIN_LENGTH } from '../../shared/observability/known-secret-values'
 
 export const BROWSER_PASSWORD_AGENT_UNAVAILABLE_CODE = 'browser_password_unavailable'
+
+export const BROWSER_PASSWORD_AGENT_SHORT_PASSWORD_DETAIL = `This saved password is shorter than ${KNOWN_SECRET_MIN_LENGTH} characters, too short for Orca to keep out of what you read from the page, so Orca did not fill it. Ask the user to sign in themselves.`
 
 const FILL_REPLY_TIMEOUT_MS = 5000
 
@@ -273,6 +276,15 @@ async function signIn(
       'Orca could not open this saved login.'
     )
   }
+  // Why: replies are scrubbed of the filled value, and a short one would both blank ordinary page
+  // text and let an agent guess it by writing candidates into the page and watching for [redacted].
+  if (password.value.length < KNOWN_SECRET_MIN_LENGTH) {
+    return {
+      status: 'needs_human',
+      entryId: entry.id,
+      detail: BROWSER_PASSWORD_AGENT_SHORT_PASSWORD_DETAIL
+    }
+  }
 
   const request: BrowserPasswordAgentFillRequest = {
     requestId: randomUUID(),
@@ -283,7 +295,7 @@ async function signIn(
   // Listen before sending: the submit can reach the tracker before the fill reply reaches us.
   const verdict = input.submit ? awaitBrowserPasswordAgentVerdict(deps.wait, tracker) : null
   // Same tick as the last taint check; from here script and value reads are refused on this page.
-  const fill = markBrowserPasswordAgentFilled(guest.id)
+  const fill = markBrowserPasswordAgentFilled(guest.id, password.value)
   clearFocus()
   const reply = readBrowserPasswordAgentFillReply(
     await deps.request(
