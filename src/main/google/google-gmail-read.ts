@@ -19,13 +19,16 @@ import {
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import {
   attachmentsOf,
+  bodyParts,
   bodyText,
   findPart,
   header,
   MessageSchema,
   sentAt,
   ThreadListSchema,
-  ThreadSchema
+  ThreadSchema,
+  type Message,
+  type Part
 } from './google-gmail-message'
 import { parseGmailRef } from './google-gmail-ref'
 import { htmlToText } from './google-html-text'
@@ -105,6 +108,30 @@ function clipHeader(value: string | undefined): string {
   return text.length > HEADER_MAX_CHARS ? `${text.slice(0, HEADER_MAX_CHARS)} (cut)` : text
 }
 
+/** Text bodies can live behind attachment ids even when they are not named file attachments. */
+export async function gmailBodyText(api: GoogleApi, message: Message): Promise<string> {
+  const loaded = new Map<Part, Part>()
+  for (const part of bodyParts(message.payload)) {
+    const body = part.body
+    if (body?.attachmentId && !body.data) {
+      const answer = await api.get(
+        'gmail',
+        `${GMAIL}/messages/${encodeURIComponent(message.id)}/attachments/${encodeURIComponent(body.attachmentId)}`,
+        parseGoogleJson(AttachmentSchema)
+      )
+      loaded.set(part, { ...part, body: { ...body, data: answer.data } })
+    }
+  }
+  if (!message.payload || loaded.size === 0) {
+    return bodyText(message.payload)
+  }
+  const withData = (part: Part): Part => {
+    const ready = loaded.get(part) ?? part
+    return ready.parts ? { ...ready, parts: ready.parts.map(withData) } : ready
+  }
+  return bodyText(withData(message.payload))
+}
+
 /** A thread or message as text; `offset` pages through its bodies, oldest first. */
 export async function readGmail(
   api: GoogleApi,
@@ -134,7 +161,10 @@ export async function readGmail(
   let nextOffset: number | undefined
   const views: GmailMessageView[] = []
   for (const message of messages) {
-    const body = bodyText(message.payload)
+    if (nextOffset !== undefined) {
+      break
+    }
+    const body = await gmailBodyText(api, message)
     const before = seen
     // An empty body still takes one position so a page of attachment-only messages moves the cursor.
     seen += Math.max(1, body.length)
@@ -157,9 +187,9 @@ export async function readGmail(
       who.cc.length +
       attachments.length * ATTACHMENT_LINE_CHARS
     const room = TOOL_TEXT_PAGE_CHARS - shown - framing
-    if (nextOffset !== undefined || (views.length > 0 && room <= 0)) {
-      nextOffset ??= before + from
-      continue
+    if (views.length > 0 && room <= 0) {
+      nextOffset = before + from
+      break
     }
     // The first message on a page always shows some text, so --offset always moves on.
     const text = sliceAtCodeUnitLimit(body.slice(from), Math.max(room, MIN_FIRST_TEXT_CHARS))
