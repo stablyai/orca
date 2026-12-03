@@ -105,6 +105,30 @@ describe('terminal path helpers', () => {
   })
 
   describe('extractTerminalFileLinks local path tokens', () => {
+    it.each([
+      ['src/foo.ts(12,5): error TS2322: no', 'src/foo.ts', 12, 5, 'src/foo.ts(12,5)'],
+      ['C:\\proj\\a.cs(10,5): error CS1002: ;', 'C:\\proj\\a.cs', 10, 5, 'C:\\proj\\a.cs(10,5)'],
+      [
+        'app/(shop)/page.tsx(3,1): error TS1005',
+        'app/(shop)/page.tsx',
+        3,
+        1,
+        'app/(shop)/page.tsx(3,1)'
+      ],
+      ['./src/foo.c(7) : warning C4100', './src/foo.c', 7, null, './src/foo.c(7)']
+    ])(
+      'links the tsc and MSBuild location in %j',
+      (lineText, pathText, line, column, displayText) => {
+        expect(extractTerminalFileLinks(lineText)).toEqual([
+          { pathText, line, column, startIndex: 0, endIndex: displayText.length, displayText }
+        ])
+      }
+    )
+
+    it('still offers a name that ends in a parenthesized number', () => {
+      expect(pathTexts('docs/report.pdf(1)')).toContain('docs/report.pdf(1)')
+    })
+
     it('keeps Unicode path segments in the detected range', () => {
       expect(extractTerminalFileLinks('/tmp/报告.html').map((link) => link.displayText)).toEqual([
         '/tmp/报告.html'

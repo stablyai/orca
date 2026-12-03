@@ -4,6 +4,7 @@ import { detectBareFilenameLinks } from './terminal-bare-file-link-detection'
 import {
   hasPathSeparator,
   mergeTerminalFileLinkRanges,
+  readParenthesizedLocationLink,
   readParenthesizedTerminalPathRange,
   toParsedTerminalFileLink,
   trimGluedNonAsciiProse,
@@ -77,7 +78,18 @@ function detectLocalPathLinks(lineText: string): {
       continue
     }
     const link = toParsedTerminalFileLink(range)
-    if (link) {
+    const locationLink = readParenthesizedLocationLink(lineText, rawStart, match[0].length)
+    if (locationLink) {
+      paths.push(locationLink)
+      // A guess: `a.ts(12)` may be the real name, so the host settles which reading exists.
+      const wholeLink = toParsedTerminalFileLink({
+        ...locationLink,
+        text: locationLink.displayText
+      })
+      if (wholeLink) {
+        spacedPaths.push(wholeLink)
+      }
+    } else if (link) {
       paths.push(link)
     }
     // A guess: `docs/v2메모` may be the real name, so the host settles which reading exists.
