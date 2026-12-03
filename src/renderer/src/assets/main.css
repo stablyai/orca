@@ -1993,9 +1993,11 @@ html.native-shell .app-layout {
 }
 
 /* Over framed groups the floating header sits in the top-left card's strip; a solid box would cover its corner. */
-:root:has([data-framed-tab-groups]) .titlebar-left-floating {
+:root:has([data-terminal-workbench-container]:not([inert]) [data-framed-tab-groups])
+  .titlebar-left-floating {
   background: transparent;
   box-shadow: none;
+  border-right-color: transparent;
 }
 
 .titlebar-traffic-light-pad {
