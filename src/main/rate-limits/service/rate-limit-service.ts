@@ -191,12 +191,9 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   // discard forces a null reading; a target change keeps a disabled snapshot when usage is off.
   private stopAntigravityReading(discard: boolean): void {
-    this.lastGoodBlocked.add('antigravity')
-    this.abortAntigravityUsageFetch()
-    this.antigravityFetchGeneration += 1
-    this.antigravitySnapshotGeneration += 1
-    this.antigravityAccounts = []
-    this.activeFailureStreakByProvider.antigravity = 0
+    void (this.lastGoodBlocked.add('antigravity'), this.abortAntigravityUsageFetch())
+    void ((this.antigravityFetchGeneration += 1), (this.antigravitySnapshotGeneration += 1))
+    void ((this.antigravityAccounts = []), (this.activeFailureStreakByProvider.antigravity = 0))
     this.providerUsageGate.clearSuspendedReading('antigravity')
     const next = antigravityStopReading(discard, this.isProviderUsageEnabled('antigravity'))
     if (this.state.antigravity !== next) {
@@ -210,8 +207,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   setUsageHistoryRecorder(recorder: UsageHistoryRecorder): void {
-    this.usageHistory = recorder
-    recorder.record(this.state)
+    void ((this.usageHistory = recorder), recorder.record(this.state))
     // A client that read state before the saved history loaded gets it without waiting for a poll.
     void recorder.loaded.then(() => this.usageHistory === recorder && this.pushToRenderer())
   }
