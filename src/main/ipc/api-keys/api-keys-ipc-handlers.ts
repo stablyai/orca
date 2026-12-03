@@ -25,6 +25,8 @@ import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
 
 // Chrome clears a copied password after two minutes; a copied key gets the same.
 const CLIPBOARD_CLEAR_MS = 120_000
+/** Counts copies, so only the clear the latest copy scheduled may run: copying again restarts it. */
+let copies = 0
 
 const UNTRUSTED = {
   ok: false,
@@ -244,10 +246,11 @@ export function registerApiKeysIpcHandlers(ipc: IpcHandleRegistrar = ipcMain): v
       }
       const copied = value.value
       await clipboard.writeText(copied)
+      const copy = ++copies
       setTimeout(() => {
-        // Never wipe something the user copied afterwards.
+        // Never wipe something the user copied afterwards, the same key copied again included.
         void clipboard.readText().then((current) => {
-          if (current === copied) {
+          if (current === copied && copy === copies) {
             clipboard.clear()
           }
         })
