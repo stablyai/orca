@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
 import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
 import { terminalShowsReplayedHistory } from '../snapshots/replayed-history-terminals'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
@@ -92,6 +93,13 @@ function terminalShowsOutput(terminal: ConnectPanePtySession['pane']['terminal']
 
 export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPtyTransportOptions {
   const holdsInput = holdsInputUntilConnect(session)
+  const isWindows = typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows')
+  const localEffectiveShell = isWindows
+    ? resolveWindowsShellOverride(
+        session.shellOverride,
+        useAppStore.getState().settings?.terminalWindowsShell
+      )
+    : session.shellOverride
   return {
     onDrivingInputAttempt: (ptyId) => session.noteTerminalInputForPty(ptyId),
     terminalKittyKeyboardProtocol:
@@ -135,6 +143,7 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     ...(session.deps.placement ? { placement: session.deps.placement } : {}),
     activate: session.deps.isActiveRef.current && session.deps.isVisibleRef.current,
     ...(session.shellOverride ? { shellOverride: session.shellOverride } : {}),
+    ...(localEffectiveShell ? { localEffectiveShell } : {}),
     ...(session.projectRuntime ? { projectRuntime: session.projectRuntime } : {}),
     ...(session.terminalColorQueryReplies
       ? { terminalColorQueryReplies: session.terminalColorQueryReplies }

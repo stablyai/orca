@@ -29449,7 +29449,7 @@
         "off": "关闭",
         "suggested": "建议 · {{when}}",
         "contact": "允许它访问 {{host}}",
-        "files": "{{count}} 个文件",
+        "files_other": "{{count}} 个文件",
         "flagLine": "{{flag}}，第 {{line}} 行",
         "byline": "{{who}} · {{date}} · 未经审核",
         "someone": "某人",

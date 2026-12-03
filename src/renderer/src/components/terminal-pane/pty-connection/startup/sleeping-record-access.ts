@@ -160,11 +160,17 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
         // Why: re-mounting a parked pane must not demote this session's own read of the same agent.
         const keepsRead =
           current?.agent === metadata.launchAgent && current.agentEvidence === 'process-read'
+        const preserveRoutingRevoked =
+          current?.routingRevoked === true ||
+          (current?.agent === null && current?.shellForeground === true)
         state.setPaneForegroundAgent(session.cacheKey, {
           agent: metadata.launchAgent,
           agentEvidence: keepsRead ? 'process-read' : 'launch-record',
+          ...(preserveRoutingRevoked ? { routingRevoked: true } : {}),
           shellForeground: false
         })
+        // Demoting routing trust must re-arm visible confirmation for this pane.
+        session.visibleForegroundSampleSettled = false
       }
       return
     }
