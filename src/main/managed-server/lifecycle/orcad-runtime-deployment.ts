@@ -26,6 +26,7 @@ import { wakeAlreadyActiveOrcad } from './orcad-already-active-wake'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { resolveOrcadRemoteContext, type OrcadRemoteContext } from '../install/orcad-remote-context'
 import { deployOrcad } from '../install/orcad-remote-deploy'
+import { isAgentHookConsentProfile } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isHostFreeOfOrca } from '../host-state/orca-host-trace-probe'
 import { holdWslForSshUpgrade } from '../../wsl/execution/wsl-ssh-upgrade-hold'
 import {
@@ -57,8 +58,6 @@ export async function createManagedOrcadEnvironment(
     force?: boolean
     signal?: AbortSignal
     migration?: boolean
-    /** Only a desktop profile that is itself asked first checks whether the host is new to Orca. */
-    proveFreshHost?: boolean
   }
 ): Promise<OrcadManagedDeployResult> {
   return runTargetLifecycle(args.sshTargetId, async () => {
@@ -102,8 +101,11 @@ export async function createManagedOrcadEnvironment(
     try {
       const connection = await connectionManager.connect(claimed)
       // Before this deploy's first write: afterwards its own files would pass for an earlier Orca's.
+      // Only a desktop profile that is itself asked first checks; every other deploy sends nothing extra.
       const freshHost =
-        args.proveFreshHost && !registered && !args.migration
+        !registered &&
+        !args.migration &&
+        isAgentHookConsentProfile(targetStore.getOrcadMigrationSource().getSettings())
           ? await isHostFreeOfOrca(connection, args.signal)
           : false
       let context = await resolveOrcadRemoteContext(claimed, connection, args.signal)
