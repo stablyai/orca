@@ -18,11 +18,16 @@ function projectedComposer(
 ): {
   region: ReturnType<typeof detectTerminalComposerDraft>
   typed: string | undefined
+  composerDraft: string | undefined
 } {
   const context = emulator.getCursorLineContext(undefined, options)
   const region = detectTerminalComposerDraft(context)
   const typed = readTerminalComposerTypedDraft(context)
-  return { region: region ?? typed, typed: typed?.text || undefined }
+  return {
+    region: region ?? typed,
+    typed: typed?.text || undefined,
+    composerDraft: region?.text
+  }
 }
 
 export function projectTerminalRows(
@@ -90,9 +95,10 @@ export function projectTerminalVisibleLines(
   lines: string[]
   tailRows: RuntimeTerminalRowMetadata[]
   draft?: string
+  composerDraft: string | undefined
 } {
   const visible = emulator.getVisibleRows(options)
-  const { region, typed } = projectedComposer(emulator, options)
+  const { region, typed, composerDraft } = projectedComposer(emulator, options)
   if (region) {
     visible[region.promptRow] = {
       text: region.promptGlyph,
@@ -104,7 +110,8 @@ export function projectTerminalVisibleLines(
   }
   return {
     ...projectTerminalRows(visible),
-    ...(typed ? { draft: typed } : {})
+    ...(typed ? { draft: typed } : {}),
+    composerDraft
   }
 }
 

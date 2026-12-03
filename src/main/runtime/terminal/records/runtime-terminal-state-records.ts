@@ -212,6 +212,8 @@ export type RuntimeVisibleTerminalState = {
   lines: string[]
   tailRows?: RuntimeTerminalRowMetadata[]
   draft?: string
+  /** Rendered composer text, including dim prompts, for internal held-prompt checks. */
+  composerDraft?: string
   isAlternateScreen: boolean
   sequence: number
   generation: number

@@ -24,13 +24,14 @@ const SUBMIT_HOLD_SCREEN_RETRIES = 2
 /** A dialog on a screen, read with the composer's draft put back, unless that draft is exactly the
  *  brief: its own text may read like a dialog. Any other draft may be a dialog's selected row. */
 function readSubmitHoldOnScreen(
-  screen: { lines: string[]; draft?: string },
+  screen: { lines: string[]; draft?: string; composerDraft?: string },
   briefDrafts: readonly string[]
 ): RuntimeTerminalWaitBlockedReason | null {
-  const holdsBrief = briefDrafts.some((brief) => isHeldAgentPromptDraft(screen.draft, brief, 0))
+  const composerDraft = 'composerDraft' in screen ? screen.composerDraft : screen.draft
+  const holdsBrief = briefDrafts.some((brief) => isHeldAgentPromptDraft(composerDraft, brief, 0))
   const lines = holdsBrief
     ? screen.lines
-    : restoreProjectedComposerDraft(screen.lines, screen.draft)
+    : restoreProjectedComposerDraft(screen.lines, composerDraft)
   return detectTerminalWaitBlockedReason(lines.join('\n'))
 }
 

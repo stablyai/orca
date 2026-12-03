@@ -264,6 +264,9 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       return piDraft === null ? screen.draft : piDraft || undefined
     }
     if (agent !== 'opencode' && agent !== 'opencode2') {
+      if ('composerDraft' in screen) {
+        return screen.composerDraft
+      }
       if (screen.draft !== undefined || agent !== 'copilot') {
         return screen.draft
       }
