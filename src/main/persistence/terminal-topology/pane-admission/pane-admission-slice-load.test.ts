@@ -281,6 +281,53 @@ const COMMAND_CASES: [string, (session: WorkspaceSessionState) => Run][] = [
     (s) => apply(s, { type: 'promotePreviewTab', workspace: key(51), tabId: 'e51' })
   ],
   [
+    'a new chat tab',
+    (s) =>
+      apply(s, {
+        type: 'openAgentSessionTab',
+        workspace: key(3),
+        sessionId: 'chat-new',
+        agent: 'codex',
+        tabId: 'agent-session:chat-new',
+        afterTabId: 't3'
+      })
+  ],
+  [
+    'a chat tab in a workspace with no tabs yet',
+    (s) =>
+      apply(s, {
+        type: 'openAgentSessionTab',
+        workspace: key(40),
+        sessionId: 'chat-first',
+        agent: 'claude',
+        tabId: 'agent-session:chat-first'
+      })
+  ],
+  [
+    'a chat tab whose drawn id another workspace holds',
+    (s) =>
+      apply(s, {
+        type: 'openAgentSessionTab',
+        workspace: key(50),
+        sessionId: 'chat-taken',
+        agent: 'codex',
+        tabId: 't3'
+      })
+  ],
+  [
+    'a chat tab opened into a new split group',
+    (s) =>
+      apply(s, {
+        type: 'openAgentSessionTab',
+        workspace: key(50),
+        sessionId: 'chat-split',
+        agent: 'claude',
+        tabId: 'agent-session:chat-split',
+        groupId: 'group-chat-split',
+        split: { besideGroupId: 'group-t50', direction: 'right' }
+      })
+  ],
+  [
     'a tab rename',
     (s) =>
       apply(s, { type: 'renameTab', workspace: key(3), tabId: 't3', kind: 'custom', title: 'x' })

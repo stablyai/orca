@@ -36,7 +36,9 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
       }
     })
     // Desktop chat renames reach main through saved window sessions only.
-    this.store?.onWorkspaceSessionWritten?.((hostId) => this.refreshSavedConversationTitles(hostId))
+    this.store?.onWorkspaceSessionWritten?.((hostId, workspaces, refs) =>
+      this.refreshSavedConversationTitles(hostId, workspaces, refs)
+    )
   }
 
   override storeMobileSessionSnapshot(
@@ -57,7 +59,11 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
     super.notifyMobileSessionTabsRemoved(workspaceId)
   }
 
-  private refreshSavedConversationTitles(hostId: ExecutionHostId | null): void {
+  private refreshSavedConversationTitles(
+    hostId: ExecutionHostId | null,
+    workspaces?: ReadonlySet<string>,
+    refs?: ReadonlySet<string>
+  ): void {
     const nameStore = getStructuredAgentSessionHost()?.deps?.store ?? null
     const sourceChanged = nameStore !== this.titleNameStore
     this.titleNameStore = nameStore
@@ -66,7 +72,7 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
       this.titleRoutesDirty || (this.titleWorktrees?.deref() ?? null) !== (worktrees ?? null)
     this.titleRoutesDirty = false
     this.titleWorktrees = worktrees ? new WeakRef(worktrees) : undefined
-    const changes = this.labelChanges.reconcile(hostId, routesDirty)
+    const changes = this.labelChanges.reconcile(hostId, routesDirty, workspaces, refs)
     if (sourceChanged) {
       for (const [workspaceId, snapshot] of this.mobileSessionTabsByWorktree) {
         const aliases = this.labelChanges.aliasesFor(workspaceId)

@@ -9,14 +9,16 @@ import {
   sliceWorkspaceSession,
   storedShareRefs
 } from './workspace-layout-load-slice'
+import {
+  cachedSessionRefs,
+  MAX_SLICED_WORKSPACES,
+  type SessionRefsIndex
+} from './workspace-layout-session-refs-cache'
 import type {
   LoadedWorkspaceLayout,
   WorkspaceLayoutLoadContext
 } from './workspace-layout-load-types'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
-
-/** Past this many tied workspaces a whole load is as cheap and simpler to trust. */
-const MAX_SLICED_WORKSPACES = 64
 
 export const tabShareRef = (tabId: string): string => `tab:${tabId}`
 export const groupShareRef = (groupId: string): string => `group:${groupId}`
@@ -70,43 +72,11 @@ function memoizedWorkspaceRefs(session: WorkspaceSessionState, key: string): Set
   return refs
 }
 
-type RefsIndex = ReverseIndexedMap<string, ReadonlySet<string>, string>
-
 const hasLegacyTombstones = (session: WorkspaceSessionState): boolean =>
   Object.keys(session.terminalSurfaceTombstonesByPaneKey ?? {}).length > 0
 
-/** One session's index, updated in place from the last one: a write replaces only the records it
- *  changes, so only those workspaces' refs are new objects. Each command's load reads it at once. */
-let lastSessionRefs: RefsIndex | null = null
-
-function sessionRefs(session: WorkspaceSessionState): RefsIndex | null {
-  if (hasLegacyTombstones(session)) {
-    return null
-  }
-  const refs: RefsIndex = (lastSessionRefs ??= new ReverseIndexedMap((value) => value))
-  const keys = workspaceKeys(session)
-  for (const key of keys) {
-    const held = memoizedWorkspaceRefs(session, key)
-    if (!held) {
-      return null
-    }
-    if (refs.get(key) !== held) {
-      refs.set(key, held)
-    }
-  }
-  if (refs.size > keys.length) {
-    const kept = new Set(keys)
-    for (const key of refs.keys()) {
-      if (!kept.has(key)) {
-        refs.delete(key)
-      }
-    }
-  }
-  return refs
-}
-
-function combinedRefs(sessions: readonly WorkspaceSessionState[]): RefsIndex | null {
-  const refs: RefsIndex = new ReverseIndexedMap((value) => value)
+function combinedRefs(sessions: readonly WorkspaceSessionState[]): SessionRefsIndex | null {
+  const refs: SessionRefsIndex = new ReverseIndexedMap((value) => value)
   for (const session of sessions) {
     if (hasLegacyTombstones(session)) {
       return null
@@ -129,6 +99,8 @@ export type TiedWorkspaces = {
   worktreeIds: ReadonlySet<string>
   /** Read before the next tie: a one-session index is reused by it. */
   refs: ReverseIndexedMap<string, ReadonlySet<string>, string>
+  /** Partition-ordered keys of the single tied session when already computed. */
+  orderedKeys?: readonly string[]
 }
 
 /**
@@ -141,7 +113,9 @@ export function tieWorkspaces(
   seedKeys: readonly string[],
   seedRefs: readonly string[]
 ): TiedWorkspaces | null {
-  const refs = sessions.length === 1 ? sessionRefs(sessions[0]!) : combinedRefs(sessions)
+  const single =
+    sessions.length === 1 ? cachedSessionRefs(sessions[0]!, memoizedWorkspaceRefs) : null
+  const refs = sessions.length === 1 ? (single?.refs ?? null) : combinedRefs(sessions)
   if (!refs) {
     return null
   }
@@ -179,18 +153,25 @@ export function tieWorkspaces(
   const worktreeIds = new Set(
     [...seen].flatMap((ref) => (ref.startsWith('worktree:') ? [ref.slice('worktree:'.length)] : []))
   )
-  return { tied, worktreeIds, refs }
+  const orderedKeys =
+    single && tied.size <= 1
+      ? [...tied]
+      : single
+        ? single.keys.filter((key) => tied.has(key))
+        : undefined
+  return { tied, worktreeIds, refs, ...(orderedKeys ? { orderedKeys } : {}) }
 }
 
 /** Load the tied workspaces of one session; null when a minted pane id or newly resolved worktree id ties one the slice left out. */
 export function loadTiedSlice(
   hostId: ExecutionHostId,
   session: WorkspaceSessionState,
-  { tied, worktreeIds, refs }: TiedWorkspaces,
-  context: WorkspaceLayoutLoadContext
+  { tied, worktreeIds, refs, orderedKeys }: TiedWorkspaces,
+  context: WorkspaceLayoutLoadContext,
+  options?: { forRead?: boolean }
 ): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
-  const keys = workspaceKeys(session).filter((key) => tied.has(key))
-  const slice = sliceWorkspaceSession(session, keys, worktreeIds)
+  const keys = orderedKeys ?? workspaceKeys(session).filter((key) => tied.has(key))
+  const slice = sliceWorkspaceSession(session, keys, worktreeIds, options)
   const loaded = loadWorkspaceLayoutWithoutReport(hostId, slice, context)
   for (const key of keys) {
     const workspace = loaded.layout.workspaces[key]
