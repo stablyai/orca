@@ -22,7 +22,7 @@ export type OrchestrationReads = {
     value: WorkerTerminalListRow[][]
   }
   liveWorkerWorktrees: {
-    args: { worktreeIds?: readonly string[] }
+    args: undefined
     value: LiveWorkerWorktree[]
   }
 }

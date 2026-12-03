@@ -1,64 +1,87 @@
 import type { CoordinatorRuntime } from '../../orchestration/coordinator/coordinator-runtime-contract'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { WorktreeTerminalMutationLock } from './worktree-terminal-mutation-lock'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  normalizeWorkspaceSessionKeyToWorkspaceId,
+  workspaceKeyOfRow
+} from '../../../../shared/workspace/identity/workspace-scope'
 import { pendingWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 
-const locks = new WeakMap<CoordinatorRuntime, WorktreeTerminalMutationLock>()
-const removing = new WeakMap<CoordinatorRuntime, Set<string>>()
+type WorkspaceOwner = CoordinatorRuntime | { readWorkerWorkspaceScope(id: string): string[] }
+const locks = new WeakMap<WorkspaceOwner, WorktreeTerminalMutationLock>()
+const removing = new WeakMap<WorkspaceOwner, Set<string>>()
 
-export function assertWorkspaceWorkerAdmission(
-  runtime: CoordinatorRuntime,
-  workspaceId?: string
-): void {
+export function workerWorkspaceScope(
+  store: Pick<RuntimeStore, 'getWorkspaceLineage' | 'getWorktreeLineage'> | null,
+  workspaceId: string
+): string[] {
+  const scope = new Set<string>()
+  let id = normalizeWorkspaceSessionKeyToWorkspaceId(workspaceId)
+  while (id && !scope.has(id)) {
+    scope.add(id)
+    const parent =
+      store?.getWorkspaceLineage?.(workspaceKeyOfRow(id))?.parentWorkspaceKey ??
+      store?.getWorktreeLineage?.(id)?.parentWorktreeId
+    id = parent ? normalizeWorkspaceSessionKeyToWorkspaceId(parent) : ''
+  }
+  return [...scope]
+}
+
+function assertAdmission(runtime: WorkspaceOwner, scope: readonly string[]): void {
   const entries = removing.get(runtime)
   if (
-    workspaceId
-      ? entries?.has(workspaceId) || pendingWorktreeRemovals.has(workspaceId)
-      : (entries?.size ?? 0) > 0 || pendingWorktreeRemovals.size > 0
+    scope.length
+      ? scope.some((id) => entries?.has(id) || pendingWorktreeRemovals.has(id))
+      : entries?.size || pendingWorktreeRemovals.size
   ) {
     throw new OrchestrationError(
       'invalid_argument',
-      'This workspace is being removed. Wait for removal to finish before starting a worker here.',
+      'This workspace is being removed. Wait for removal to finish before starting or moving work here.',
       { effectsApplied: false }
     )
   }
 }
 
-export function markWorkspaceWorkerRemoval(
-  runtime: CoordinatorRuntime,
-  workspaceId: string
-): () => void {
-  assertWorkspaceWorkerAdmission(runtime, workspaceId)
+export function markWorkspaceWorkerRemoval(runtime: WorkspaceOwner, id: string): () => void {
   const entries = removing.get(runtime) ?? new Set<string>()
-  removing.set(runtime, entries)
-  entries.add(workspaceId)
-  return () => entries.delete(workspaceId)
+  removing.set(runtime, entries.add(id))
+  return () => entries.delete(id)
 }
 
-/** This is separate from PTY mutation permits: placement and deletion both use those internally. */
-export async function withWorkspaceWorkerLifecycle<T>(
-  runtime: CoordinatorRuntime,
-  workspace: string | readonly string[] | undefined,
+export function admitWorkspaceWorker<T>(
+  runtime: CoordinatorRuntime & { readWorkerWorkspaceScope?(id: string): string[] },
+  locate: () => string | null | undefined,
   operation: () => T | Promise<T>
 ): Promise<T> {
-  let lock = locks.get(runtime)
-  if (!lock) {
-    lock = new WorktreeTerminalMutationLock()
-    locks.set(runtime, lock)
+  const scope = () => {
+    const id = locate()
+    return id ? (runtime.readWorkerWorkspaceScope?.(id) ?? [id]) : []
   }
-  const keys = (typeof workspace === 'string' ? [workspace] : (workspace ?? []))
-    .map(normalizeWorkspaceSessionKeyToWorkspaceId)
-    .sort()
-  const releases = [await lock.acquire('', keys.length ? 'shared' : 'exclusive')]
+  return withRevalidatedWorkerScope(runtime, scope, operation)
+}
+
+/** Separate from PTY permits, which deletion and placement already take. */
+export async function withRevalidatedWorkerScope<T>(
+  runtime: WorkspaceOwner,
+  readScope: () => string[],
+  operation: () => T | Promise<T>,
+  exclusive?: string
+): Promise<T> {
+  const original = readScope()
+  const lock = locks.get(runtime) ?? new WorktreeTerminalMutationLock()
+  locks.set(runtime, lock)
+  const releases: (() => void)[] = []
   try {
-    for (const key of new Set(keys)) {
-      releases.push(await lock.acquire(key, 'exclusive'))
+    for (const key of [...new Set(original)].sort()) {
+      releases.push(await lock.acquire(key, key === exclusive ? 'exclusive' : 'shared'))
     }
+    if (original.join('\n') !== readScope().join('\n')) {
+      throw new Error('The workspace moved while preparing this operation. Retry it.')
+    }
+    assertAdmission(runtime, original)
     return await operation()
   } finally {
-    for (const release of releases.toReversed()) {
-      release()
-    }
+    releases.toReversed().forEach((release) => release())
   }
 }

@@ -1,8 +1,9 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import { admitWorkspaceWorker } from '../../../../workspaces/lifecycle/workspace-worker-lifecycle'
 import {
-  assertWorkspaceWorkerAdmission,
-  withWorkspaceWorkerLifecycle
-} from '../../../../workspaces/lifecycle/workspace-worker-lifecycle'
+  readAgentSessionRecordStore,
+  resolveLineageRunningSession
+} from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
@@ -138,8 +139,19 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         )
       }
 
-      const ctx = await withWorkspaceWorkerLifecycle(runtime, undefined, () => {
-        assertWorkspaceWorkerAdmission(runtime)
+      const locate = () => {
+        if (chatAssignee) {
+          const session = resolveLineageRunningSession(readAgentSessionRecordStore(), chatAssignee)
+          if (session.kind !== 'unverifiable') {
+            return session.record.location.workspaceId
+          }
+        }
+        return (
+          (assigneePaneKey && runtime.getTerminalWorktreeIdForPaneKey(assigneePaneKey)) ||
+          runtime.getTerminalWorktreeIdForHandle(to)
+        )
+      }
+      const ctx = await admitWorkspaceWorker(runtime, locate, () => {
         revalidateLegacyCoordinator?.()
         return db.createDispatchContext({
           taskId: params.task,

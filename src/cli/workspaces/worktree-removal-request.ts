@@ -5,6 +5,8 @@ import {
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { worktreeRemovalReplyTimeoutMs } from '../../shared/worktree/removal/archive-hook-removal-gate'
+import { printResult } from '../output/command-result-output'
+import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -96,3 +98,37 @@ export function readWorktreeRemovalCapabilities(status: unknown): string[] | und
 }
 
 const RemovalStatus = z.object({ capabilities: z.array(z.string()).optional() })
+
+export function printWorktreeRemovalResult(
+  response: RuntimeRpcSuccess<WorktreeRemovalReceipt>,
+  json: boolean,
+  force: boolean,
+  description?: string
+): void {
+  const { result } = response
+  printHookWarning(result, json)
+  printPreservedBranchWarning(result, json)
+  const children = Array.isArray(result.detachedChildWorktreeIds)
+    ? result.detachedChildWorktreeIds
+    : undefined
+  const warning =
+    force && result.removed && !result.removing && !children
+      ? 'The host did not report which children were detached. Inspect the remaining workspaces and update Orca for detachment reports.'
+      : undefined
+  const receipt = warning
+    ? { ...result, warning: [result.warning, warning].filter(Boolean).join(' ') }
+    : result
+  const lines = [
+    'removed: true',
+    description,
+    children?.length && `Detached child worktrees\n${children.join('\n')}`,
+    warning && `warning: ${warning}`
+  ]
+  printResult({ ...response, result: receipt }, json, (value) =>
+    value.removing
+      ? 'removed: false\nOrca is still deleting the checkout in the background.'
+      : value.removed
+        ? lines.filter(Boolean).join('\n')
+        : 'Removal is not confirmed.'
+  )
+}

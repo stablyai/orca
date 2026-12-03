@@ -1,9 +1,6 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { ExecutionHostId } from '../../../../../../../../shared/execution-host/execution-host'
-import {
-  assertWorkspaceWorkerAdmission,
-  withWorkspaceWorkerLifecycle
-} from '../../../../../../workspaces/lifecycle/workspace-worker-lifecycle'
+import { admitWorkspaceWorker } from '../../../../../../workspaces/lifecycle/workspace-worker-lifecycle'
 /** Create PTY worktrees agent-first; structured workers create sessions afterwards without startup agents. Setup/default tabs/lineage stay identical. */
 
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -129,6 +126,22 @@ export async function resolveWorkerWorktreeName(
   return { name: generated, nameWasGenerated: true }
 }
 
+export async function verifyWorkerParent(
+  runtime: OrcaRuntimeService,
+  id: string,
+  target: WorkerWorktreeCreationTarget | undefined
+): Promise<void> {
+  if (parseWorkspaceKey(id)?.type === 'folder') {
+    return runtime.assertWorkerWorkspaceCurrent({ id })
+  }
+  const parent = await runtime.showManagedWorktree(`id:${id}`, target?.parentHostId ?? undefined, {
+    matchFolders: true
+  })
+  if (target?.parentInstanceId !== undefined && parent.instanceId !== target.parentInstanceId) {
+    throw new Error('The parent workspace changed. Retry the worker start.')
+  }
+}
+
 export async function createWorkerWorktree(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
@@ -208,6 +221,9 @@ export async function createWorkerWorktree(args: {
         }
   }
   const place = async () => {
+    if (parentId) {
+      await verifyWorkerParent(runtime, parentId, target)
+    }
     db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
     const created = await runtime.createManagedWorktree(createArgs)
     effects.push({
@@ -226,21 +242,7 @@ export async function createWorkerWorktree(args: {
     return created
   }
   const created = parentId
-    ? await withWorkspaceWorkerLifecycle(runtime, parentId, async () => {
-        assertWorkspaceWorkerAdmission(runtime, parentId)
-        const parent = await runtime.showManagedWorktree(
-          `id:${parentId}`,
-          target.parentHostId ?? undefined,
-          { matchFolders: true }
-        )
-        if (
-          target.parentInstanceId !== undefined &&
-          parent.instanceId !== target.parentInstanceId
-        ) {
-          throw new Error('The parent workspace changed before placement. Retry the worker start.')
-        }
-        return place()
-      })
+    ? await admitWorkspaceWorker(runtime, () => parentId, place)
     : await place()
   const terminalHandle = created.startupTerminal?.handle
   const setupReceipt = {

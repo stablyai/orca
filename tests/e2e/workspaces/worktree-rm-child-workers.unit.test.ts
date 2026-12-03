@@ -33,6 +33,7 @@ import { WORKTREE_METHODS } from '../../../src/main/runtime/rpc/methods/workspac
 import { FOLDER_WORKSPACE_METHODS } from '../../../src/main/runtime/rpc/methods/workspaces/folder-workspace'
 import { dispatchTaskToWorker } from '../../../src/main/runtime/orchestration/coordinator/dispatch/coordinator-task-dispatch'
 import { admitLocalWorkspaceWorker } from '../../../src/main/runtime/rpc/methods/orchestration/worker/start/local-worker-start-dispatch'
+import { createWorkerWorktree } from '../../../src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
 import { createWorkerLaunchReceipt } from '../../../src/main/runtime/rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import type { AgentLaunchModeReceipt } from '../../../src/shared/agent-launch/contracts/agent-launch-intent'
 
@@ -152,6 +153,15 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
   const group = store.createProjectGroup({ name: 'Folders', createdFrom: 'manual' })
   const folderPath = join(testState.dir, 'folder-parent')
   await mkdir(folderPath)
+  store.addRepo(makeRepo({ id: 'folder-local', path: folderPath, projectGroupId: group.id }))
+  store.addRepo(
+    makeRepo({
+      id: 'folder-ssh',
+      path: folderPath,
+      projectGroupId: group.id,
+      connectionId: 'fixture'
+    })
+  )
   const folder = store.createFolderWorkspace({ projectGroupId: group.id, folderPath })
   const folderChild = addWorktree('folder-child')
   const folderKey = folderWorkspaceKey(folder.id)
@@ -268,29 +278,43 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
       message: expect.stringContaining(settledChild.id)
     })
     db.failDispatch(injected.id, 'Fixture finished the dispatch')
+    vi.spyOn(runtime, 'getTerminalWorktreeIdForHandle').mockImplementation((handle) =>
+      handle === 'term_injected' ? settledChild.id : composeWorktreeId(repo.id, repoPath)
+    )
+    vi.spyOn(runtime, 'sendTerminalAgentPrompt').mockResolvedValue({
+      handle: 'term_unrelated',
+      accepted: true,
+      bytesWritten: 1
+    })
+    const assign = (targetHandle: string) => {
+      const task = db.createTask({
+        runId: 'run_legacy_local',
+        spec: 'Coordinator dispatch during removal'
+      })
+      return dispatchTaskToWorker({
+        db,
+        runtime,
+        task,
+        targetHandle,
+        baseDrift: null,
+        coordinatorHandle: 'term_coordinator',
+        worktree: undefined,
+        onLog: () => {},
+        onCircuitBroken: () => {},
+        nestedWorkerMaxDepth: 1
+      })
+    }
     const removeOnHost = runtime.removeManagedWorktree.bind(runtime)
     const blockDelete = vi
       .spyOn(runtime, 'removeManagedWorktree')
       .mockImplementationOnce(async (...args) => {
-        const task = db.createTask({
-          runId: 'run_legacy_local',
-          spec: 'Coordinator dispatch during removal'
-        })
+        await expect(assign('term_injected')).rejects.toThrow('This workspace is being removed')
+        await expect(assign('term_unrelated')).resolves.toBe('dispatched')
         await expect(
-          dispatchTaskToWorker({
-            db,
-            runtime,
-            task,
-            targetHandle: 'term_injected',
-            baseDrift: null,
-            coordinatorHandle: 'term_coordinator',
-            worktree: undefined,
-            onLog: () => {},
-            onCircuitBroken: () => {},
-            nestedWorkerMaxDepth: 1
+          runtime.updateManagedWorktreeMeta(`id:${liveChild.id}`, {
+            lineage: { parentWorktree: `id:${settledParent.id}` }
           })
         ).rejects.toThrow('This workspace is being removed')
-        expect(db.getTask(task.id)?.status).toBe('ready')
         return removeOnHost(...args)
       })
     await remove(settledParent.id)
@@ -298,6 +322,7 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
     expect(existsSync(settledParent.path)).toBe(false)
     expect(existsSync(settledChild.path)).toBe(true)
 
+    expect(() => runtime.resolveManagedFolderWorkspace(folderKey)).toThrow('selector_ambiguous')
     await expect(remove(folderKey)).rejects.toMatchObject({
       code: 'invalid_argument',
       message: expect.stringContaining(folderChild.id)
@@ -308,6 +333,7 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
       result: { removed: true, detachedChildWorktreeIds: [folderChild.id] }
     })
     expect(existsSync(folderPath)).toBe(true)
+    expect(store.getFolderWorkspace(folder.id)).toBeUndefined()
     expect(store.getWorkspaceLineage(folderChildKey)).toBeUndefined()
 
     const legacyFolder = store.createFolderWorkspace({ projectGroupId: group.id, folderPath })
@@ -402,14 +428,12 @@ it.each(['local', 'ssh:fixture'] as const)(
       let resolvingAdmission = true
       vi.spyOn(runtime, 'showManagedWorktree').mockImplementation(
         async (_selector, _host, options) => {
-          if (options?.matchFolders) {
-            if (resolvingAdmission) {
-              resolvingAdmission = false
-              admissionRead.resolve()
-              await proceed.promise
-            } else {
-              removalRead.resolve()
-            }
+          if (options?.matchFolders && resolvingAdmission) {
+            resolvingAdmission = false
+            admissionRead.resolve()
+            await proceed.promise
+          } else {
+            removalRead.resolve()
           }
           return parent
         }
@@ -471,3 +495,246 @@ it.each(['local', 'ssh:fixture'] as const)(
     }
   }
 )
+
+it('progresses N and 10N unrelated admissions while same-parent creation fences removal and reuses existing workspace reads without repeating Git launch resolution', async () => {
+  const { git, repo, repoPath, store } = await initRemovalRepo()
+  const parentPath = join(testState.dir, 'parent')
+  const otherPath = join(testState.dir, 'other')
+  const movedChildPath = join(testState.dir, 'moved-child')
+  git('worktree', 'add', '-qb', 'parent', parentPath)
+  git('worktree', 'add', '-qb', 'other', otherPath)
+  git('worktree', 'add', '-qb', 'moved-child', movedChildPath)
+  const parentId = composeWorktreeId(repo.id, parentPath)
+  const otherId = composeWorktreeId(repo.id, otherPath)
+  const movedChildId = composeWorktreeId(repo.id, movedChildPath)
+  store.setWorktreeMeta(hostWorktreeTarget({ id: parentId, hostId: 'local' }), {
+    instanceId: 'parent-inst'
+  })
+  store.setWorktreeMeta(hostWorktreeTarget({ id: otherId, hostId: 'local' }), {
+    instanceId: 'other-inst'
+  })
+  store.setWorktreeMeta(hostWorktreeTarget({ id: movedChildId, hostId: 'local' }), {
+    instanceId: 'moved-inst'
+  })
+  const db = new OrchestrationDb(':memory:')
+  const releaseCreate = Promise.withResolvers<void>()
+  const createEntered = Promise.withResolvers<void>()
+  try {
+    const provider = new LocalPtyProvider()
+    const runtime = new OrcaRuntimeService(store, undefined, { getLocalProvider: () => provider })
+    runtime.setOrchestrationDb(db)
+    const parentRow = await runtime.showManagedWorktree(`id:${parentId}`)
+    const otherWorkspace = await runtime.showManagedTerminalWorkspace(`id:${otherId}`)
+
+    const launchSpy = vi.spyOn(runtime, 'showManagedTerminalWorkspace')
+    const targetSpy = vi.spyOn(runtime, 'resolveTerminalWorkspaceLaunchTarget')
+    const mode: AgentLaunchModeReceipt = {
+      mode: 'terminal',
+      preferred: 'terminal',
+      reason: 'user_default',
+      detail: 'Use a terminal.'
+    }
+    const admitExisting = (label: string) =>
+      admitLocalWorkspaceWorker(
+        {
+          params: {
+            from: 'term_coordinator',
+            agent: 'codex',
+            spec: label,
+            worktree: `id:${otherId}`
+          },
+          runtime,
+          db,
+          bindRun: () => db.getRun('run_legacy_local')!,
+          taskDeps: undefined,
+          coordinator: null,
+          mode,
+          parentPermission: undefined
+        },
+        {
+          params: {
+            from: 'term_coordinator',
+            agent: 'codex',
+            spec: label,
+            worktree: `id:${otherId}`
+          },
+          mode,
+          requestedWorktree: `id:${otherId}`,
+          createsWorktree: false,
+          resolvedWorktreeId: otherWorkspace.id,
+          creationTarget: undefined,
+          agent: 'codex',
+          launchReceipt: createWorkerLaunchReceipt({ agent: 'codex' })
+        },
+        otherWorkspace
+      )
+    const admitTopLevel = (label: string) =>
+      admitLocalWorkspaceWorker(
+        {
+          params: {
+            from: 'term_coordinator',
+            agent: 'codex',
+            spec: label,
+            worktree: 'new-top-level',
+            repo: repo.id
+          },
+          runtime,
+          db,
+          bindRun: () => db.getRun('run_legacy_local')!,
+          taskDeps: undefined,
+          coordinator: null,
+          mode,
+          parentPermission: undefined
+        },
+        {
+          params: {
+            from: 'term_coordinator',
+            agent: 'codex',
+            spec: label,
+            worktree: 'new-top-level',
+            repo: repo.id
+          },
+          mode,
+          requestedWorktree: 'new-top-level',
+          createsWorktree: true,
+          resolvedWorktreeId: undefined,
+          creationTarget: { repoSelector: repo.id },
+          agent: 'codex',
+          launchReceipt: createWorkerLaunchReceipt({ agent: 'codex' })
+        },
+        undefined
+      )
+
+    const createTask = db.createTask({ runId: 'run_legacy_local', spec: 'Deferred child create' })
+    const starting = db.createStartingWorkerDispatch({
+      taskId: createTask.id,
+      startOptions: {
+        worktree: 'new-child',
+        resolvedWorktreeId: null,
+        parentWorkspaceId: parentId,
+        parentHostId: 'local'
+      },
+      creator: { kind: 'system' },
+      maxDepth: 1
+    })
+    const createdChildPath = join(testState.dir, 'deferred-child')
+    git('worktree', 'add', '-qb', 'deferred-child', createdChildPath)
+    runtime.invalidateWorktreeScanCacheForRepo(repo.id)
+    const createdChildId = composeWorktreeId(repo.id, createdChildPath)
+    const createdChildRow = await runtime.showManagedWorktree(`id:${createdChildId}`)
+    vi.spyOn(runtime, 'createManagedWorktree').mockImplementationOnce(async () => {
+      createEntered.resolve()
+      await releaseCreate.promise
+      store.setWorktreeMeta(hostWorktreeTarget({ id: createdChildId, hostId: 'local' }), {
+        instanceId: 'deferred-child'
+      })
+      store.setWorktreeLineage(hostWorktreeTarget({ id: createdChildId, hostId: 'local' }), {
+        worktreeId: createdChildId,
+        worktreeInstanceId: 'deferred-child',
+        parentWorktreeId: parentId,
+        parentWorktreeInstanceId: 'parent-inst',
+        origin: 'cli',
+        capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
+        createdAt: 1
+      })
+      runtime.invalidateWorktreeScanCacheForRepo(repo.id)
+      return { worktree: createdChildRow }
+    })
+    vi.spyOn(runtime, 'listTerminals').mockResolvedValue({
+      terminals: [],
+      totalCount: 0,
+      truncated: false
+    })
+    vi.spyOn(runtime, 'getTerminalWorktreeIdForHandle').mockImplementation((handle) =>
+      handle === 'term_other' ? otherId : null
+    )
+    vi.spyOn(runtime, 'sendTerminalAgentPrompt').mockResolvedValue({
+      handle: 'term_other',
+      accepted: true,
+      bytesWritten: 1
+    })
+
+    const placement = createWorkerWorktree({
+      runtime,
+      db,
+      dispatchId: starting.dispatch.id,
+      requestedWorktree: 'new-child',
+      target: {
+        repoSelector: repo.id,
+        parentWorktreeId: parentId,
+        parentHostId: 'local',
+        parentInstanceId: parentRow.instanceId
+      },
+      params: { from: 'term_coordinator', name: 'deferred-child', setup: 'skip' },
+      agent: 'codex',
+      withAgentTerminal: false,
+      effects: []
+    })
+    await createEntered.promise
+
+    const reads = vi.spyOn(runtime, 'readLiveWorkerWorktrees')
+    const remove = connectRemovalCli(runtime, repoPath)
+    const fencedRemoval = expect(remove(parentId)).rejects.toThrow(
+      /(A worker start is in progress|Children may have live workers)/
+    )
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(reads).not.toHaveBeenCalled()
+
+    const unrelatedTask = db.createTask({ runId: 'run_legacy_local', spec: 'Unrelated dispatch' })
+    await expect(
+      dispatchTaskToWorker({
+        db,
+        runtime,
+        task: unrelatedTask,
+        targetHandle: 'term_other',
+        baseDrift: null,
+        coordinatorHandle: 'term_coordinator',
+        worktree: undefined,
+        onLog: () => {},
+        onCircuitBroken: () => {},
+        nestedWorkerMaxDepth: 1
+      })
+    ).resolves.toBe('dispatched')
+
+    for (const n of [2, 20]) {
+      await Promise.all(
+        Array.from({ length: n }, (_, index) =>
+          index % 2 === 0
+            ? admitExisting(`existing-${n}-${index}`)
+            : admitTopLevel(`top-${n}-${index}`)
+        )
+      )
+    }
+    expect(launchSpy).not.toHaveBeenCalled()
+    expect(targetSpy).not.toHaveBeenCalled()
+    expect(reads).not.toHaveBeenCalled()
+
+    releaseCreate.resolve()
+    await placement
+    await fencedRemoval
+    db.failWorkerStart(starting.dispatch.id, 'agent_readiness', 'Fixture settled deferred start')
+
+    db.db
+      .prepare(
+        `INSERT INTO worker_dispatches (dispatch_id, state, worktree_id) VALUES ('moved-live', 'ready', ?)`
+      )
+      .run(movedChildId)
+    await runtime.updateManagedWorktreeMeta(`id:${movedChildId}`, {
+      lineage: { parentWorktree: `id:${parentId}` }
+    })
+    await expect(remove(parentId)).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining(movedChildId)
+    })
+
+    // A refused removal clears its marker before releasing the lock, so a subsequent admission succeeds.
+    await expect(admitExisting('after-refusal')).resolves.toBeDefined()
+    store.setWorktreeMeta(hostWorktreeTarget({ id: otherId, hostId: 'local' }), {
+      instanceId: 'other-rotated'
+    })
+    await expect(admitExisting('after-rotation')).rejects.toThrow('The workspace changed')
+  } finally {
+    releaseCreate.resolve()
+    db.close()
+  }
+})

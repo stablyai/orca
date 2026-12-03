@@ -7,8 +7,8 @@ import type {
   RuntimeWorktreeSetResult
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { printHookWarning, printWorktreeRemovalResult } from './worktree-removal-warnings'
-import { requestWorktreeRemoval } from './worktree-removal-request'
+import { printHookWarning } from './worktree-removal-warnings'
+import { printWorktreeRemovalResult, requestWorktreeRemoval } from './worktree-removal-request'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
 import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
 import { printResult } from '../output/command-result-output'

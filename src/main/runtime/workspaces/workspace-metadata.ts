@@ -1,3 +1,9 @@
+import {
+  workerWorkspaceScope,
+  withRevalidatedWorkerScope
+} from './lifecycle/workspace-worker-lifecycle'
+import { explicitParentError } from './lineage/runtime-lineage-error'
+import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 import type {
   RemoteFetchResult,
   RemoteTrackingBase
@@ -13,6 +19,7 @@ import type { CrossStoreParentRef } from '../../../shared/worktree/lineage-types
 import { RuntimeWorktreeReviewBase } from './metadata/runtime-worktree-review-base'
 import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
+  folderIdOfSelector,
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
@@ -83,6 +90,26 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     })
   }
 
+  readWorkerWorkspaceScope(id: string): string[] {
+    return workerWorkspaceScope(this.store, id)
+  }
+
+  assertWorkerWorkspaceCurrent(row: Pick<ResolvedWorktree, 'id' | 'hostId' | 'instanceId'>): void {
+    const store = this.requireStore()
+    const folder = folderIdOfSelector(row.id)
+    const meta =
+      row.hostId && store.peekWorktreeMetaForHost
+        ? store.peekWorktreeMetaForHost(row.id, row.hostId)
+        : store.getWorktreeMeta(row.id)
+    if (
+      folder
+        ? !store.getFolderWorkspace?.(folder)
+        : Boolean(row.instanceId && meta?.instanceId !== row.instanceId)
+    ) {
+      throw new Error('The workspace changed. Retry the operation.')
+    }
+  }
+
   async updateManagedWorktreeMeta(
     worktreeSelector: string,
     updates: Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
@@ -112,7 +139,7 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
       this.notifyFolderWorkspaceChanged()
       return this.showManagedWorktree(worktreeSelector)
     }
-    return updateRuntimeManagedWorktreeMetadata({
+    const request: Parameters<typeof updateRuntimeManagedWorktreeMetadata>[0] = {
       selector: worktreeSelector,
       updates,
       store: this.store,
@@ -126,7 +153,39 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
         notifyChanged: (repoId) => this.notifyWorktreesChanged(repoId),
         showWorktree: (selector) => this.showManagedWorktree(selector)
       }
-    })
+    }
+    if (!lineage?.parentWorktree || lineage.noParent || lineage.crossStoreParent) {
+      return updateRuntimeManagedWorktreeMetadata(request)
+    }
+    const child = await this.resolveGitWorktreeSelector(worktreeSelector)
+    const parent = await this.worktreeLineage
+      .resolveParent(lineage.parentWorktree, {
+        matchFolders: lineage.matchFolderWorkspaces === true
+      })
+      .catch((error: unknown) => {
+        throw explicitParentError(error)
+      })
+    const target = parent.type === 'folder' ? { id: parent.workspaceKey } : parent.worktree
+    return withRevalidatedWorkerScope(
+      this,
+      () => [
+        ...this.readWorkerWorkspaceScope(child.id),
+        ...this.readWorkerWorkspaceScope(target.id)
+      ],
+      () => {
+        this.assertWorkerWorkspaceCurrent(child)
+        this.assertWorkerWorkspaceCurrent(target)
+        return updateRuntimeManagedWorktreeMetadata({
+          ...request,
+          ports: {
+            ...request.ports,
+            resolveWorktree: async () => child,
+            resolveParent: async () => parent
+          }
+        })
+      },
+      child.id
+    )
   }
 
   /** Drops every link under a deleted bot's home on this host: same-store ones, and ones to a home on

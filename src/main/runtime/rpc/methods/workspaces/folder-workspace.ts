@@ -1,6 +1,6 @@
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { defineMethod } from '../../core'
 import { guardedWorkspaceRemoval } from './guarded-workspace-removal'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { assertNotBotGroupHomeFolderWorkspace } from '../../../../bots/bot-group-runtime'

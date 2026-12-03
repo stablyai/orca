@@ -47,7 +47,7 @@ const IN_PLACE: {
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
   workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),
   workerReportWaitRows: (connection, args) => readWorkerReportWaitRows(connection, args.runId),
-  liveWorkerWorktrees: (connection, args) => readLiveWorkerWorktrees(connection, args.worktreeIds)
+  liveWorkerWorktrees: (connection) => readLiveWorkerWorktrees(connection)
 }
 
 /** The file a connection reads; empty for an in-memory database. */

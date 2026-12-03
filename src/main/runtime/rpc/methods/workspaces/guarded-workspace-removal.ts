@@ -1,19 +1,15 @@
 import type { RemoveWorktreeResult } from '../../../../../shared/worktree/create-types'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { RpcContext } from '../../core'
 import type { RuntimeWorktreeRecord } from '../../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
   markWorkspaceWorkerRemoval,
-  withWorkspaceWorkerLifecycle
+  withRevalidatedWorkerScope
 } from '../../../workspaces/lifecycle/workspace-worker-lifecycle'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import {
   folderIdOfSelector,
-  normalizeWorkspaceSessionKeyToWorkspaceId,
-  workspaceKeyOfRow
+  normalizeWorkspaceSessionKeyToWorkspaceId
 } from '../../../../../shared/workspace/identity/workspace-scope'
 import type {
   LiveWorkerLocation,
@@ -24,61 +20,51 @@ import {
   resolveLineageRunningSession
 } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 
-export async function guardedWorkspaceRemoval<T>(
+type RemovalParent = Pick<RuntimeWorktreeRecord, 'id' | 'hostId' | 'childWorktreeIds'>
+
+export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
   context: RpcContext,
   selector: string,
   hostId: ExecutionHostId | undefined,
   force: boolean,
-  remove: (target: RuntimeWorktreeRecord) => Promise<T>
-): Promise<T> {
+  remove: (parent: RemovalParent) => Promise<T>
+) {
   const { runtime } = context
-  const show = () => runtime.showManagedWorktree(selector, hostId, { matchFolders: true })
-  const initial = await show()
-  const { parent, release } = await withWorkspaceWorkerLifecycle(runtime, initial.id, async () => {
-    const parent = await show()
-    if (
-      parent.id !== initial.id ||
-      parent.instanceId !== initial.instanceId ||
-      parent.hostId !== initial.hostId
-    ) {
+  // A unique folder can be forgotten even if its repositories do not share an execution host.
+  const initial = folderIdOfSelector(selector)
+    ? null
+    : await runtime.showManagedWorktree(selector, hostId)
+  const id = initial?.id ?? selector
+  let release: (() => void) | undefined
+  const prepare = async () => {
+    const current =
+      initial && (await runtime.showManagedWorktree(`id:${id}`, initial.hostId ?? hostId))
+    if (current?.instanceId !== initial?.instanceId || current?.hostId !== initial?.hostId) {
       throw new Error('The workspace changed while preparing to remove it.')
     }
-    if (!force) {
-      const children = await liveChildWorktreeIds(context, parent)
-      if (!children) {
-        throw new Error(
-          'Could not verify child worker activity. Use --force to remove the workspace anyway.'
-        )
+    // Unclassified admissions also honor the marker while the reader awaits; clear before unlocking on refusal.
+    const unmark = markWorkspaceWorkerRemoval(runtime, id)
+    const parent = current ?? { id, childWorktreeIds: [] }
+    try {
+      if (!force) {
+        await refuseLiveChildren(context, parent)
       }
-      if (children.length) {
-        throw new OrchestrationError(
-          'invalid_argument',
-          `Children may have live workers (${children.join(', ')}). Stop their workers or use --force to detach them.`
-        )
-      }
+    } catch (error) {
+      unmark()
+      throw error
     }
-    return { parent, release: markWorkspaceWorkerRemoval(runtime, parent.id) }
-  })
-  try {
-    return await remove(parent)
-  } finally {
-    release()
+    release = unmark
+    return parent
   }
-}
-
-export function guardedGitWorkspaceRemoval<T extends RemoveWorktreeResult>(
-  context: RpcContext,
-  selector: string,
-  hostId: ExecutionHostId | undefined,
-  force: boolean,
-  remove: (target: string, hostId: ExecutionHostId | undefined) => Promise<T>
-) {
-  return guardedWorkspaceRemoval(context, selector, hostId, force, async (target) => {
-    const removed = await remove(`id:${target.id}`, target.hostId ?? undefined)
-    return force && !removed.removing && !removed.replacementCheckoutAtPath
-      ? { ...removed, detachedChildWorktreeIds: target.childWorktreeIds }
-      : removed
-  })
+  try {
+    const parent = await withRevalidatedWorkerScope(runtime, () => [id], prepare, id)
+    const result = await remove(parent)
+    return initial && force && !result.removing && !result.replacementCheckoutAtPath
+      ? { ...result, detachedChildWorktreeIds: parent.childWorktreeIds }
+      : result
+  } finally {
+    release?.()
+  }
 }
 
 function locateWorker(
@@ -94,10 +80,10 @@ function locateWorker(
       worker.assigneeSessionId
     )
     if (session.kind !== 'unverifiable') {
-      const { location } = session.record
+      const { workspaceId, executionHostId } = session.record.location
       return {
-        worktreeId: normalizeWorkspaceSessionKeyToWorkspaceId(location.workspaceId),
-        hostId: location.executionHostId
+        worktreeId: normalizeWorkspaceSessionKeyToWorkspaceId(workspaceId),
+        hostId: executionHostId
       }
     }
   }
@@ -105,30 +91,28 @@ function locateWorker(
     (worker.assigneePaneKey && runtime.getTerminalWorktreeIdForPaneKey(worker.assigneePaneKey)) ||
     (worker.assigneeHandle && runtime.getTerminalWorktreeIdForHandle(worker.assigneeHandle))
   return workspaceId
-    ? {
-        worktreeId: normalizeWorkspaceSessionKeyToWorkspaceId(workspaceId),
-        hostId: worker.hostId
-      }
+    ? { worktreeId: normalizeWorkspaceSessionKeyToWorkspaceId(workspaceId), hostId: worker.hostId }
     : null
 }
 
-async function liveChildWorktreeIds(
+async function refuseLiveChildren(
   { runtime, signal }: RpcContext,
-  parent: Pick<RuntimeWorktreeRecord, 'id' | 'hostId' | 'childWorktreeIds'>
-): Promise<string[] | undefined> {
-  const isFolder = folderIdOfSelector(parent.id) !== undefined
-  const workers = await runtime.readLiveWorkerWorktrees(
-    isFolder ? undefined : parent.childWorktreeIds,
-    signal
-  )
-  const locations: LiveWorkerLocation[] = []
+  parent: RemovalParent
+): Promise<void> {
+  const workers = await runtime.readLiveWorkerWorktrees(signal)
+  const directChildren = new Set(parent.childWorktreeIds)
+  const children = new Set<string>()
+  const matchesHost = (hostId: ExecutionHostId | null) =>
+    hostId === null || parent.hostId == null || hostId === parent.hostId
+  const isChild = (id: string) =>
+    id !== parent.id &&
+    (directChildren.has(id) || runtime.readWorkerWorkspaceScope(id).includes(parent.id))
   for (const worker of workers) {
     if ('startParentWorkspaceId' in worker) {
-      if (
-        (worker.hostId === null || parent.hostId == null || worker.hostId === parent.hostId) &&
-        (!worker.startParentWorkspaceId ||
-          normalizeWorkspaceSessionKeyToWorkspaceId(worker.startParentWorkspaceId) === parent.id)
-      ) {
+      const id = worker.startParentWorkspaceId
+        ? normalizeWorkspaceSessionKeyToWorkspaceId(worker.startParentWorkspaceId)
+        : null
+      if (matchesHost(worker.hostId) && (!id || id === parent.id || isChild(id))) {
         throw new Error(
           'A worker start is in progress. Wait for it to finish starting or pass --force to remove this workspace.'
         )
@@ -136,32 +120,19 @@ async function liveChildWorktreeIds(
       continue
     }
     const location = locateWorker(runtime, worker)
-    if (!location) {
-      return undefined
+    if (!location && matchesHost(worker.hostId)) {
+      throw new Error(
+        'Could not verify child worker activity. Use --force to remove the workspace anyway.'
+      )
     }
-    locations.push(location)
-  }
-  if (isFolder) {
-    const store = runtime.requireStore()
-    const children = new Set<string>()
-    for (const { worktreeId, hostId } of locations) {
-      const link = store.getWorkspaceLineage?.(workspaceKeyOfRow(worktreeId))
-      if (link?.parentWorkspaceKey === parent.id) {
-        const child = store.getWorktreeMeta(worktreeId)
-        if (
-          link.childInstanceId === child?.instanceId &&
-          (hostId === null || (child?.hostId ?? LOCAL_EXECUTION_HOST_ID) === hostId)
-        ) {
-          children.add(worktreeId)
-        }
-      }
+    if (location && matchesHost(location.hostId) && isChild(location.worktreeId)) {
+      children.add(location.worktreeId)
     }
-    return [...children]
   }
-  const activeOnHost = new Set(
-    locations
-      .filter(({ hostId }) => hostId === null || parent.hostId == null || hostId === parent.hostId)
-      .map(({ worktreeId }) => worktreeId)
-  )
-  return parent.childWorktreeIds.filter((id) => activeOnHost.has(id))
+  if (children.size) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      `Children may have live workers (${[...children].join(', ')}). Stop their workers or use --force to detach them.`
+    )
+  }
 }

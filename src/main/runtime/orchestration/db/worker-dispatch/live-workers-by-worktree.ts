@@ -22,10 +22,7 @@ export type LiveWorkerWorktree =
       assigneeSessionId: string | null
     }
 
-export function readLiveWorkerWorktrees(
-  db: OrchestrationDbConnection,
-  worktreeIds?: readonly string[]
-): LiveWorkerWorktree[] {
+export function readLiveWorkerWorktrees(db: OrchestrationDbConnection): LiveWorkerWorktree[] {
   // Each branch uses an index to visit active rows only.
   const rows = db.db
     .prepare(`
@@ -48,58 +45,47 @@ export function readLiveWorkerWorktrees(
     )
     SELECT active.worktree_id, active.direct, COALESCE(d.host_scope, t.host_scope) AS host_scope,
            d.assignee_handle, d.assignee_pane_key, d.assignee_orca_session_id, f.environment_id, peer.run_id AS peer_run_id,
-           CASE WHEN active.worktree_id IS NULL AND json_valid(active.start_options)
-                THEN json_extract(active.start_options, '$.parentWorkspaceId') END AS parent_workspace_id,
-           CASE WHEN active.worktree_id IS NULL AND json_valid(active.start_options)
-                THEN json_extract(active.start_options, '$.parentHostId') END AS parent_host_id
+           CASE WHEN active.worktree_id IS NULL AND json_valid(active.start_options) THEN json_extract(active.start_options, '$.parentWorkspaceId') END AS parent_workspace_id,
+           CASE WHEN active.worktree_id IS NULL AND json_valid(active.start_options) THEN json_extract(active.start_options, '$.parentHostId') END AS parent_host_id,
+           CASE WHEN active.worktree_id IS NULL AND json_valid(active.start_options) THEN json_extract(active.start_options, '$.worktree') END AS requested_worktree
       FROM active
       LEFT JOIN dispatch_contexts d ON d.id = active.dispatch_id
       LEFT JOIN worker_terminal_resources t ON t.owner_dispatch_id = active.dispatch_id
       LEFT JOIN federated_dispatches f ON f.dispatch_id = active.dispatch_id
                                      AND active.worktree_id IS NULL AND active.direct = 0
       LEFT JOIN peer_runs peer ON peer.run_id = d.run_id AND active.worktree_id IS NULL AND active.direct = 0
-     ${
-       worktreeIds
-         ? 'WHERE active.worktree_id IS NULL OR active.worktree_id IN (SELECT value FROM json_each(?))'
-         : ''
-     }
   `)
-    .all(...(worktreeIds ? [JSON.stringify(worktreeIds)] : []))
+    .all()
   const matching: LiveWorkerWorktree[] = []
   for (const row of rows) {
     const scope = parseWorkerTerminalHostScope(stringColumn(row.host_scope))
-    const hostId = scope
-      ? scope.kind === 'ssh'
+    const hostId = !scope
+      ? null
+      : scope.kind === 'ssh'
         ? toSshExecutionHostId(scope.targetId)
         : LOCAL_EXECUTION_HOST_ID
-      : null
     const worktreeId = stringColumn(row.worktree_id)
-    const startParentWorkspaceId = stringColumn(row.parent_workspace_id)
-    if (row.direct === 0 && worktreeId === null) {
-      const environmentId = stringColumn(row.environment_id)
-      if (row.peer_run_id != null || environmentId) {
-        continue
-      }
+    if (worktreeId !== null) {
+      matching.push({ worktreeId, hostId })
+    } else if (row.direct === 1) {
       matching.push({
-        worktreeId: null,
-        startParentWorkspaceId,
-        hostId: startParentWorkspaceId
-          ? normalizeExecutionHostId(stringColumn(row.parent_host_id))
-          : hostId
+        worktreeId,
+        hostId,
+        assigneeHandle: stringColumn(row.assignee_handle),
+        assigneePaneKey: stringColumn(row.assignee_pane_key),
+        assigneeSessionId: stringColumn(row.assignee_orca_session_id)
       })
-      continue
+    } else if (
+      row.peer_run_id == null &&
+      !row.environment_id &&
+      row.requested_worktree !== 'new-top-level'
+    ) {
+      matching.push({
+        worktreeId,
+        startParentWorkspaceId: stringColumn(row.parent_workspace_id),
+        hostId: normalizeExecutionHostId(stringColumn(row.parent_host_id)) ?? hostId
+      })
     }
-    matching.push(
-      worktreeId !== null
-        ? { worktreeId, hostId }
-        : {
-            worktreeId: null,
-            hostId,
-            assigneeHandle: stringColumn(row.assignee_handle),
-            assigneePaneKey: stringColumn(row.assignee_pane_key),
-            assigneeSessionId: stringColumn(row.assignee_orca_session_id)
-          }
-    )
   }
   return matching
 }

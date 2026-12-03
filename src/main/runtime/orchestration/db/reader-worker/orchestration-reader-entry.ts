@@ -71,7 +71,7 @@ function runRead(
     case 'workerReportWaitRows':
       return readWorkerReportWaitRows(connection, request.args.runId)
     case 'liveWorkerWorktrees':
-      return readLiveWorkerWorktrees(connection, request.args.worktreeIds)
+      return readLiveWorkerWorktrees(connection)
   }
 }
 

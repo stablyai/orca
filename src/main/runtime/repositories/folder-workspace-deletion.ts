@@ -139,11 +139,12 @@ export async function deleteFolderWorkspaceRow(
       // safe: the folder itself stays and sibling workspaces may share its path.
       cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
     }
-    const receipt: { detachedChildWorktreeIds?: string[] } = {}
+    let detachedChildWorktreeIds: string[] | undefined
+    const report = (keys: string[]) => {
+      detachedChildWorktreeIds = keys.map(normalizeWorkspaceSessionKeyToWorkspaceId)
+    }
     const deleted = options.reportDetachedChildren
-      ? store.removeFolderWorkspace(folderWorkspaceId, (keys) => {
-          receipt.detachedChildWorktreeIds = keys.map(normalizeWorkspaceSessionKeyToWorkspaceId)
-        })
+      ? store.removeFolderWorkspace(folderWorkspaceId, report)
       : store.removeFolderWorkspace(folderWorkspaceId)
     if (deleted) {
       deps.notifyReposChanged()
@@ -161,7 +162,7 @@ export async function deleteFolderWorkspaceRow(
     return {
       deleted,
       ...(archiveHookOverride ? { archiveHookOverride } : {}),
-      ...receipt
+      ...(detachedChildWorktreeIds ? { detachedChildWorktreeIds } : {})
     }
   } finally {
     await gate?.finish(false)

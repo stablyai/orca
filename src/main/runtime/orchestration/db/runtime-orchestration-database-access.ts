@@ -1,4 +1,3 @@
-import { workspaceKeyOfRow } from '../../../../shared/workspace/identity/workspace-scope'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { OrchestrationDb } from './orchestration-db'
@@ -95,18 +94,13 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       : null
   }
 
-  readWorkerAdmissionParent(workspaceId: string, instanceId: string | undefined) {
-    const link = this.store?.getWorkspaceLineage?.(workspaceKeyOfRow(workspaceId))
-    return link?.childInstanceId === instanceId ? link?.parentWorkspaceKey : undefined
-  }
-
-  async readLiveWorkerWorktrees(worktreeIds?: readonly string[], signal?: AbortSignal) {
-    const args = { worktreeIds }
+  async readLiveWorkerWorktrees(signal?: AbortSignal) {
     if (this.orchestrationDbClosedForQuit) {
       throw new Error('The orchestration database is closed for quit.')
     }
-    if (this._orchestrationDb) {
-      return orchestrationReader().read(this._orchestrationDb, 'liveWorkerWorktrees', args, signal)
+    const db = this._orchestrationDb
+    if (db) {
+      return orchestrationReader().read(db, 'liveWorkerWorktrees', undefined, signal)
     }
     const path = this.orchestrationDbPath()
     try {
@@ -117,7 +111,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       }
       throw error
     }
-    return orchestrationReader().readFile(path, 'liveWorkerWorktrees', args, signal)
+    return orchestrationReader().readFile(path, 'liveWorkerWorktrees', undefined, signal)
   }
 
   /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */

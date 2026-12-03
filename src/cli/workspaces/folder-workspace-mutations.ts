@@ -17,9 +17,9 @@ import {
   folderWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
 import { formatWorktreeShow } from './workspace-format'
-import { printWorktreeRemovalResult } from './worktree-removal-warnings'
 import {
   childWorkerGuardForHost,
+  printWorktreeRemovalResult,
   readWorktreeRemovalCapabilities,
   type WorktreeRemovalReceipt
 } from './worktree-removal-request'
