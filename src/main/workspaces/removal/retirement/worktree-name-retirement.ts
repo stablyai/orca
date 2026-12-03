@@ -166,6 +166,7 @@ async function getRetirementCollisionKey(
     hostIdentity,
     repo.path,
     repo.worktreeBasePath ?? '',
+    hasConfiguredWorktreeLocation(repo, settings) ? 'configured' : 'sibling-fallback',
     workspaceRoot,
     settings.nestWorkspaces ? 'nested' : 'flat',
     settings.wslMirrorDistro ?? ''

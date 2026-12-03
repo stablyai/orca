@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visibility/ownership'
 import {
+  getRetiredNameRegistryForRepo,
   getRemoteRetirementNamespaceKey,
   getRemoteRetirementNamespaceKeysToRead,
   retireGeneratedWorktreeName
@@ -191,6 +192,68 @@ describe('host Workspace Directory', () => {
     expect(namespaceKeys[0]).toContain('/home/me/workspaces-a/orca-retirement-probe')
     expect(namespaceKeys[1]).toContain('/home/me/workspaces-b/orca-retirement-probe')
     expect(namespaceKeys[1]).not.toBe(namespaceKeys[0])
+  })
+
+  it('switches retirement namespaces when a host directory is added or removed at the same path', async () => {
+    const cacheKeyRepo: Repo = { ...repo, path: '/home/me/orca-retirement-config-toggle' }
+    const namespaceKeys: string[] = []
+    const registries = new Map<string, { exhaustedTiers: number; names: string[] }>()
+    const store = {
+      addRetiredWorktreeName: vi.fn(),
+      getRetiredWorktreeNameRegistry: () => ({ exhaustedTiers: 0, names: [] }),
+      getRetiredWorktreeNameRegistryForNamespace: (key: string) =>
+        registries.get(key) ?? { exhaustedTiers: 0, names: [] },
+      mergeRetiredWorktreeNames: () => true,
+      mergeRetiredWorktreeNamesForNamespace: (key: string, names: Iterable<string>) => {
+        namespaceKeys.push(key)
+        const current = registries.get(key) ?? { exhaustedTiers: 0, names: [] }
+        registries.set(key, { ...current, names: [...current.names, ...names] })
+        return true
+      }
+    }
+    const withHostDirectory = {
+      ...settings,
+      workspaceDir: '/home/me/.orca/workspaces',
+      hostSettingOverrides: {
+        [hostId]: { defaultWorktreeLocation: '/home/me/.orca/workspaces' }
+      }
+    }
+    const withoutHostDirectory = { ...withHostDirectory, hostSettingOverrides: {} }
+
+    expect(getWorktreePathSettings(cacheKeyRepo, withHostDirectory).workspaceDir).toBe(
+      getWorktreePathSettings(cacheKeyRepo, withoutHostDirectory).workspaceDir
+    )
+
+    await retireGeneratedWorktreeName(store, cacheKeyRepo, withHostDirectory, 'retired-host-name')
+    await retireGeneratedWorktreeName(
+      store,
+      cacheKeyRepo,
+      withoutHostDirectory,
+      'retired-sibling-name'
+    )
+
+    const hostNamespaceKey = namespaceKeys[0]
+    const siblingNamespaceKey = namespaceKeys[1]
+    expect(hostNamespaceKey).toContain('/home/me/.orca/workspaces/orca-retirement-probe')
+    expect(siblingNamespaceKey).toContain(
+      '/home/me/orca-retirement-config-toggle-orca-retirement-probe'
+    )
+    expect(siblingNamespaceKey).not.toBe(hostNamespaceKey)
+
+    const siblingRegistry = await getRetiredNameRegistryForRepo(
+      store,
+      cacheKeyRepo,
+      [],
+      withoutHostDirectory
+    )
+    const hostRegistry = await getRetiredNameRegistryForRepo(
+      store,
+      cacheKeyRepo,
+      [],
+      withHostDirectory
+    )
+    expect(siblingRegistry.names).toContain('retired-sibling-name')
+    expect(hostRegistry.names).toContain('retired-host-name')
   })
 
   it('recognizes the host directory as a known Orca workspace layout', () => {
