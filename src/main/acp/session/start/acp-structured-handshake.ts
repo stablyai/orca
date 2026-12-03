@@ -158,7 +158,11 @@ export async function initializeAcpStructuredSession(
           liveLane = attaching
           const opened = await openIn(cwd, {
             sessionId: resume.sessionId,
-            ...acpSessionStartMeta(spec, meta)
+            ...acpSessionStartMeta(
+              spec,
+              meta,
+              sessionMetaRefused ? undefined : launch.resumeSessionMeta
+            )
           })
           assertStarting()
           const frames = input.lanes.finishLoad()

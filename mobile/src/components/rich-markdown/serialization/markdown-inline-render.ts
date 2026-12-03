@@ -50,12 +50,17 @@ function isWordCharAfter(text: string, index: number): boolean {
   return code < 0x80 ? isAsciiWordCode(code) : WORD_CHAR_AFTER.test(text.slice(index, index + 2))
 }
 
+// The token pattern keeps single-delimiter content from starting with the delimiter, so a doubled first char means `**`/`__`/`~~`.
+function delimiterLength(token: string): number {
+  return token[1] === token[0] ? 2 : 1
+}
+
 // Like CommonMark for word characters, `_` and `__` mark only at word edges, so snake_case stays text.
 // A delimiter is inside a word when a word character touches it or its underscore run joins two (x__y__z).
 // Checked here rather than with regex lookbehind, which drops iOS JavaScriptCore's scan to its slow interpreter.
 function isInsideWord(text: string, start: number, token: string): boolean {
   const end = start + token.length
-  const marker = token.startsWith('__') ? 2 : 1
+  const marker = delimiterLength(token)
   let runStart = start
   while (text[runStart - 1] === '_') {
     runStart--
@@ -73,7 +78,7 @@ function isInsideWord(text: string, start: number, token: string): boolean {
 
 // Like CommonMark, a delimiter with whitespace on its inner side cannot open or close (`Name: ___ Date: ___`).
 function hasInnerEdgeSpace(token: string): boolean {
-  const marker = token.startsWith('__') ? 2 : 1
+  const marker = delimiterLength(token)
   return /\s/.test(token.charAt(marker)) || /\s/.test(token.charAt(token.length - marker - 1))
 }
 
@@ -93,13 +98,14 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
   while (match !== null) {
     const token = match[0]
     if (
-      token.startsWith('_') &&
-      (hasInnerEdgeSpace(token) || isInsideWord(text, match.index, token))
+      /^[*_~]/.test(token) &&
+      (hasInnerEdgeSpace(token) ||
+        (token.startsWith('_') && isInsideWord(text, match.index, token)))
     ) {
-      // A rejected `_` token has no other alternative here, so it stays text. Resume after its whole underscore run:
-      // a later start inside the run would reuse the rejected delimiter (word__(x)__ read as word_<em>(x)</em>_).
+      // A rejected emphasis token has no other alternative here, so it stays text (`2 * 3 * 4`). Resume after its whole
+      // delimiter run: a later start inside the run would reuse the rejected delimiter (word__(x)__ read as word_<em>(x)</em>_).
       let next = match.index + 1
-      while (text[next] === '_') {
+      while (text[next] === token[0]) {
         next++
       }
       pattern.lastIndex = next

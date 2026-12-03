@@ -23,8 +23,10 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
   ['grok', 'grok'],
   ['antigravity', 'antigravity'],
   ['cursor', 'cursor'],
+  ['copilot', 'copilot'],
   ['zcode', 'zcode'],
-  ['muse', 'muse']
+  ['muse', 'muse'],
+  ['deepseek', 'deepseek']
 ]
 
 export function hasOpenCodeGoConfiguredCredential(config: OpenCodeGoResolvedConfig): boolean {
@@ -178,8 +180,10 @@ export class ProviderUsageGate {
       grok: this.signal('grok'),
       antigravity: this.signal('antigravity'),
       cursor: this.signal('cursor'),
+      copilot: this.signal('copilot'),
       zcode: this.signal('zcode'),
-      muse: this.signal('muse')
+      muse: this.signal('muse'),
+      deepseek: this.signal('deepseek')
     }
   }
 
