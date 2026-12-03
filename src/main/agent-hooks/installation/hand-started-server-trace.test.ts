@@ -19,14 +19,15 @@ afterEach(() => {
 async function traceAfterEntry(
   prepare: (home: string, data: string) => void,
   env: NodeJS.ProcessEnv = {},
-  active = true
+  active = true,
+  platform: NodeJS.Platform = process.platform
 ): Promise<string> {
   const home = mkdtempSync(join(tmpdir(), 'orca-server-trace-'))
   homes.push(home)
   const data = join(home, 'data', 'Orca')
   prepare(home, data)
   const trace = await import('./orca-root-trace')
-  trace.captureHandStartedServerTraceAtEntry(data, env, active, home)
+  trace.captureHandStartedServerTraceAtEntry(data, env, active, home, platform)
   return trace.orcaRootTraceAtEntry(env)
 }
 
@@ -45,14 +46,25 @@ it.skipIf(process.platform === 'win32')(
         mkdirSync(join(home, '.orca', 'agent-hooks'), { recursive: true })
       })
     ).toBe('present')
+    // An Orca desktop app or another server used this account, in a folder this server does not use.
+    expect(
+      await traceAfterEntry((home) => {
+        mkdirSync(join(home, '.config', 'orca', 'logs'), { recursive: true })
+      })
+    ).toBe('present')
+    const elsewhere = mkdtempSync(join(tmpdir(), 'orca-server-xdg-'))
+    homes.push(elsewhere)
+    mkdirSync(join(elsewhere, 'Orca', 'logs'), { recursive: true })
+    expect(await traceAfterEntry(() => {}, { XDG_DATA_HOME: elsewhere })).toBe('present')
   }
 )
 
-it('never looks in a server a desktop deployed or `orca serve` started, or on a build that does not ask', async () => {
+it('never looks in a server a desktop deployed or `orca serve` started, on Windows, or on a build that does not ask', async () => {
   const managed = { ORCA_ORCAD_MANAGED_ACTIVATION_ROOT: '/home/u/.orca-remote/activation' }
   expect(await traceAfterEntry(() => {}, managed)).toBe('unknown')
   expect(await traceAfterEntry(() => {}, { ORCA_SERVE_DESKTOP_PROFILE: '1' })).toBe('unknown')
   expect(await traceAfterEntry(() => {}, {}, false)).toBe('unknown')
+  expect(await traceAfterEntry(() => {}, {}, true, 'win32')).toBe('unknown')
 })
 
 it('takes the answer `orca serve` found before it unpacked the server', async () => {

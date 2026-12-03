@@ -48,3 +48,20 @@ export function savedOrcaProfileMarkers(userDataPath: string): string[] {
     join(userDataPath, name)
   )
 }
+
+export const ORCA_FOLDER_NAMES = ['orca', 'Orca', 'orca-dev', 'orca-dev-wt']
+export const ORCA_FOLDER_PARENTS = ['.config', '.local/share', 'Library/Application Support']
+
+/** Every default folder an Orca desktop app, server or relay keeps in an account. */
+export function knownOrcaAccountRoots(home: string, env: NodeJS.ProcessEnv): string[] {
+  const parents = [
+    ...ORCA_FOLDER_PARENTS.map((parent) => join(home, parent)),
+    // A hand-started server keeps its data under the data home, a desktop under the config home.
+    ...[env.XDG_CONFIG_HOME, env.XDG_DATA_HOME].filter((dir): dir is string => Boolean(dir))
+  ]
+  return [
+    join(home, '.orca'),
+    join(home, '.orca-remote'),
+    ...parents.flatMap((parent) => ORCA_FOLDER_NAMES.map((name) => join(parent, name)))
+  ]
+}

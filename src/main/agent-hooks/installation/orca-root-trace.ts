@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
+  knownOrcaAccountRoots,
   readOrcaRootTrace,
   savedOrcaProfileMarkers
 } from '../../../shared/agent-hook-listener/configuration/orca-root-trace-read'
@@ -31,19 +32,26 @@ export function captureOrcaRootTraceAtEntry(
 
 /**
  * A server someone started themselves (`orca serve`, or the server binary) decides for itself, like
- * the desktop: it looks at its own folders before writing. One a desktop deployed never looks, because
- * the deploy's files are already there; it takes the desktop's check instead.
+ * the desktop: it looks at every folder an Orca keeps in the account before writing. One a desktop
+ * deployed never looks, because the deploy's files are already there; it takes the desktop's check.
+ * Windows never looks: its later hook check lists whole folders, so a server there stays automatic.
  */
 export function captureHandStartedServerTraceAtEntry(
   userDataPath: string,
   env: NodeJS.ProcessEnv = process.env,
   active = AGENT_HOOK_CONSENT_ACTIVE,
-  home = homedir()
+  home?: string,
+  platform = process.platform
 ): void {
   // `orca serve` and a deploying desktop both write here before the server starts, so each looks first.
-  if (!env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV] && env[ORCA_SERVE_DESKTOP_PROFILE_ENV] !== '1') {
+  if (
+    active &&
+    platform !== 'win32' &&
+    !env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV] &&
+    env[ORCA_SERVE_DESKTOP_PROFILE_ENV] !== '1'
+  ) {
     captureOrcaRootTraceAtEntry(
-      [userDataPath, join(home, '.orca')],
+      [userDataPath, ...knownOrcaAccountRoots(home ?? homedir(), env)],
       savedOrcaProfileMarkers(userDataPath),
       active
     )

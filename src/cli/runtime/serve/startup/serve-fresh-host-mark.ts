@@ -1,27 +1,35 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { ORCAD_AGENT_HOOK_FRESH_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
 /**
  * `orca serve` unpacks the server into the data folder before starting it, so the server would always
- * find Orca's files there. This looks first, and tells the server through its environment. A value
- * already set came from this same serve re-running itself, and is kept.
+ * find Orca's files there. This looks first, at every folder an Orca keeps in the account, and tells
+ * the server through its environment. An inherited value is never trusted: each serve looks itself.
+ * Windows never looks: its later hook check lists whole folders, so a server there stays automatic.
  */
 export async function markServeFreshHost(
-  userDataPath: string,
+  resolveUserDataPath: () => string,
   env: NodeJS.ProcessEnv = process.env,
   active = AGENT_HOOK_CONSENT_ACTIVE,
-  home = homedir()
+  home?: string,
+  platform = process.platform
 ): Promise<void> {
-  if (!active || env[ORCAD_AGENT_HOOK_FRESH_HOST_ENV] !== undefined) {
+  if (!active) {
     return
   }
-  const { readOrcaRootTrace, savedOrcaProfileMarkers } =
+  env[ORCAD_AGENT_HOOK_FRESH_HOST_ENV] = ''
+  if (platform === 'win32') {
+    return
+  }
+  const { knownOrcaAccountRoots, readOrcaRootTrace, savedOrcaProfileMarkers } =
     await import('../../../../shared/agent-hook-listener/configuration/orca-root-trace-read.js')
+  const userDataPath = resolveUserDataPath()
   const trace = readOrcaRootTrace(
-    [userDataPath, join(home, '.orca')],
+    [userDataPath, ...knownOrcaAccountRoots(home ?? homedir(), env)],
     savedOrcaProfileMarkers(userDataPath)
   )
-  env[ORCAD_AGENT_HOOK_FRESH_HOST_ENV] = trace === 'absent' ? '1' : ''
+  if (trace === 'absent') {
+    env[ORCAD_AGENT_HOOK_FRESH_HOST_ENV] = '1'
+  }
 }
