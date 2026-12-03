@@ -36,6 +36,7 @@ import { WORKTREE_CATALOG_METHODS } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-removal-marker-projection'
 import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
+import { guardedWorkspaceRemoval } from './guarded-workspace-removal'
 import { WORKTREE_SLEEP_METHOD } from './worktree-sleep-method'
 import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
@@ -241,25 +242,30 @@ export const WORKTREE_METHODS = [
       // Parse id: selectors for repo stamping; resolving again scans and rejects ids shared by hosts. Leave other selectors unstamped.
       const explicitWorktreeId = getExplicitWorktreeIdSelector(params.worktree)
       const repoId = explicitWorktreeId ? splitWorktreeId(explicitWorktreeId)?.repoId : undefined
-      const result = await queueWorkspaceDelete(
-        runtime,
-        params.worktree,
-        resolvedHostId,
-        params,
-        (removal) => {
+      const remove = (selector = params.worktree, hostId = resolvedHostId) =>
+        queueWorkspaceDelete(runtime, selector, hostId, params, (removal) => {
           const options = {
             ...removal,
-            waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params)
+            waitForBackgroundRemoval:
+              params.guardChildWorkers || waitsForWorktreeRemoval(context, params)
           }
           return params.approvedNestedWorktrees
             ? runtime.removeManagedWorktreeWithNested(
-                params.worktree,
+                selector,
                 params.approvedNestedWorktrees,
                 options
               )
-            : runtime.removeManagedWorktree(params.worktree, options)
-        }
-      )
+            : runtime.removeManagedWorktree(selector, options)
+        })
+      const result = params.guardChildWorkers
+        ? await guardedWorkspaceRemoval(
+            context,
+            params.worktree,
+            resolvedHostId,
+            params.force === true,
+            (target) => remove(`id:${target.id}`, target.hostId ?? undefined)
+          )
+        : await remove()
       return {
         removed: result.removing !== true && result.replacementCheckoutAtPath !== true,
         ...result,

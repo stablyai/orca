@@ -1,4 +1,4 @@
-import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
+import { admitLocalWorkspaceWorker } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -135,16 +135,20 @@ export async function startLocalWorker(args: {
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
-  const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
-    params,
-    requestedWorktree,
-    createsWorktree,
-    mode,
-    resolvedWorktreeId: resolvedWorktree?.id,
-    repoSelector: creationTarget?.repoSelector,
-    agent,
-    launchReceipt: launch.receipt
-  })
+  const { run, started, retained, effects } = await admitLocalWorkspaceWorker(
+    args,
+    {
+      params,
+      requestedWorktree,
+      createsWorktree,
+      mode,
+      resolvedWorktreeId: resolvedWorktree?.id,
+      creationTarget,
+      agent,
+      launchReceipt: launch.receipt
+    },
+    resolvedWorktree
+  )
   releaseRetriedWorkerTerminal(runtime, db, params)
   const task = started.task
   let terminalHandle = params.terminal

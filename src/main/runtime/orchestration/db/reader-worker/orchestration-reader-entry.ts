@@ -8,6 +8,7 @@ import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
+import { readLiveWorkerWorktrees } from '../worker-dispatch/live-workers-by-worktree'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -69,6 +70,8 @@ function runRead(
       return readWorkerTerminalListPage(connection, request.args)
     case 'workerReportWaitRows':
       return readWorkerReportWaitRows(connection, request.args.runId)
+    case 'liveWorkerWorktrees':
+      return readLiveWorkerWorktrees(connection, request.args.worktreeIds)
   }
 }
 

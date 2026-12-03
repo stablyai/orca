@@ -1,3 +1,10 @@
+import {
+  assertWorkspaceWorkerAdmission,
+  withWorkspaceWorkerLifecycle
+} from '../../../../../workspaces/lifecycle/workspace-worker-lifecycle'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../../../../shared/workspace/identity/workspace-scope'
+import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import {
@@ -13,8 +20,9 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+import type { WorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
 
-export function createLocalWorkerStartDispatch(
+function createLocalWorkerStartDispatch(
   {
     runtime,
     db,
@@ -34,7 +42,7 @@ export function createLocalWorkerStartDispatch(
     createsWorktree,
     mode,
     resolvedWorktreeId,
-    repoSelector,
+    creationTarget,
     agent,
     launchReceipt
   }: {
@@ -43,7 +51,7 @@ export function createLocalWorkerStartDispatch(
     createsWorktree: boolean
     mode: WorkerStartModeReceipt
     resolvedWorktreeId: string | undefined
-    repoSelector: string | undefined
+    creationTarget: WorkerWorktreeCreationTarget | undefined
     agent: TuiAgent | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
@@ -88,8 +96,10 @@ export function createLocalWorkerStartDispatch(
     worktree: requestedWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktreeId ?? null,
+    parentWorkspaceId: creationTarget?.parentWorktreeId ?? creationTarget?.parentFolderWorkspace,
+    parentHostId: creationTarget?.parentHostId,
     name: params.name ?? null,
-    repo: repoSelector ?? params.repo ?? null,
+    repo: creationTarget?.repoSelector ?? params.repo ?? null,
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
@@ -150,4 +160,62 @@ export function createLocalWorkerStartDispatch(
     ...(chatLineage ? { chatLineage } : {})
   })
   return { run, started, retained, effects }
+}
+
+export async function admitLocalWorkspaceWorker(
+  args: Parameters<typeof createLocalWorkerStartDispatch>[0],
+  start: Parameters<typeof createLocalWorkerStartDispatch>[1],
+  workspace: Awaited<ReturnType<OrcaRuntimeService['showManagedTerminalWorkspace']>> | undefined
+) {
+  const { runtime } = args
+  if (args.callerSession?.kind === 'peer') {
+    return createLocalWorkerStartDispatch(args, start)
+  }
+  const target = start.creationTarget
+  const recordedParent = target?.parentWorktreeId ?? target?.parentFolderWorkspace
+  const workspaceParent = workspace ? parentOf(runtime, workspace) : null
+  const parent =
+    recordedParent ??
+    (workspaceParent && normalizeWorkspaceSessionKeyToWorkspaceId(workspaceParent))
+  const keys = [parent, workspace?.id].filter((id): id is string => Boolean(id))
+  return withWorkspaceWorkerLifecycle(runtime, keys, async () => {
+    if (keys.length === 0) {
+      assertWorkspaceWorkerAdmission(runtime)
+    }
+    for (const key of keys) {
+      assertWorkspaceWorkerAdmission(runtime, key)
+    }
+    if (workspace) {
+      const current = await runtime.showManagedTerminalWorkspace(
+        `id:${workspace.id}`,
+        workspace.hostId ?? undefined
+      )
+      if (
+        current.instanceId !== workspace.instanceId ||
+        parentOf(runtime, current) !== workspaceParent
+      ) {
+        throw new Error('The worker workspace changed before admission. Retry the worker start.')
+      }
+    } else if (recordedParent) {
+      const current = await runtime.showManagedWorktree(
+        `id:${recordedParent}`,
+        target?.parentHostId ?? undefined,
+        { matchFolders: true }
+      )
+      if (
+        target?.parentInstanceId !== undefined &&
+        current.instanceId !== target.parentInstanceId
+      ) {
+        throw new Error('The parent workspace changed before admission. Retry the worker start.')
+      }
+    }
+    return createLocalWorkerStartDispatch(args, start)
+  })
+}
+
+function parentOf(
+  runtime: OrcaRuntimeService,
+  row: Awaited<ReturnType<OrcaRuntimeService['showManagedTerminalWorkspace']>>
+) {
+  return runtime.readWorkerAdmissionParent(row.id, row.instanceId) ?? row.parentWorktreeId
 }

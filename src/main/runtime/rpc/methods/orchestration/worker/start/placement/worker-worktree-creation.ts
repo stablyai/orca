@@ -1,4 +1,9 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { ExecutionHostId } from '../../../../../../../../shared/execution-host/execution-host'
+import {
+  assertWorkspaceWorkerAdmission,
+  withWorkspaceWorkerLifecycle
+} from '../../../../../../workspaces/lifecycle/workspace-worker-lifecycle'
 /** Create PTY worktrees agent-first; structured workers create sessions afterwards without startup agents. Setup/default tabs/lineage stay identical. */
 
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -21,6 +26,8 @@ import { bindWorkerTerminal } from '../../../../../../orchestration/db/worker-te
 export type WorkerWorktreeCreationTarget = {
   repoSelector: string
   parentWorktreeId?: string
+  parentHostId?: ExecutionHostId | null
+  parentInstanceId?: string
   /** Set instead of `parentWorktreeId` when the caller is a folder workspace (a bot's home, say). */
   parentFolderWorkspace?: WorkspaceKey
   /** The paired coordinator's own workspace, on its machine. */
@@ -78,7 +85,13 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
     })
   return {
     repoSelector: repo ?? callerWorktree.repoId,
-    ...(requestedWorktree === 'new-child' ? { parentWorktreeId: callerWorktree.id } : {})
+    ...(requestedWorktree === 'new-child'
+      ? {
+          parentWorktreeId: callerWorktree.id,
+          parentHostId: callerWorktree.hostId,
+          parentInstanceId: callerWorktree.instanceId
+        }
+      : {})
   }
 }
 
@@ -151,63 +164,84 @@ export async function createWorkerWorktree(args: {
     params.setup
   )
   let terminalCreation: RuntimeTerminalCreate | undefined
-  db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
-  const created = await runtime.createManagedWorktree({
-    onStartupTerminalCreated: (terminal) => {
-      terminalCreation = terminal
-    },
-    repoSelector: target.repoSelector,
-    ...(await resolveWorkerWorktreeName(runtime, target.repoSelector, params.name)),
-    baseBranch: params.baseBranch,
-    displayName: params.displayName,
-    ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
-    comment: params.comment,
-    // setupDecision runs setup without the legacy runHooks activation side effect.
-    runHooks: false,
-    setupDecision,
-    awaitTerminalProvisioning: true,
-    observeSetupCompletion: true,
-    createdWithAgent: args.agent,
-    ...(args.promisedAgentChat ? { promisedAgentChat: true } : {}),
-    ...(args.onWorkspaceCreated ? { onWorkspaceCreated: args.onWorkspaceCreated } : {}),
-    ...(args.withAgentTerminal
-      ? {
-          startupAgent: args.agent,
-          startupLaunchSource: 'orchestration',
-          startupSuppressUpdatePrompt: true,
-          ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})
+  const parentId = target.parentWorktreeId ?? target.parentFolderWorkspace
+  const place = async () => {
+    db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
+    const created = await runtime.createManagedWorktree({
+      onStartupTerminalCreated: (terminal) => {
+        terminalCreation = terminal
+      },
+      repoSelector: target.repoSelector,
+      ...(await resolveWorkerWorktreeName(runtime, target.repoSelector, params.name)),
+      baseBranch: params.baseBranch,
+      displayName: params.displayName,
+      ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
+      comment: params.comment,
+      // setupDecision runs setup without the legacy runHooks activation side effect.
+      runHooks: false,
+      setupDecision,
+      awaitTerminalProvisioning: true,
+      observeSetupCompletion: true,
+      createdWithAgent: args.agent,
+      ...(args.promisedAgentChat ? { promisedAgentChat: true } : {}),
+      ...(args.onWorkspaceCreated ? { onWorkspaceCreated: args.onWorkspaceCreated } : {}),
+      ...(args.withAgentTerminal
+        ? {
+            startupAgent: args.agent,
+            startupLaunchSource: 'orchestration',
+            startupSuppressUpdatePrompt: true,
+            ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})
+          }
+        : {}),
+      activate: false,
+      lineage: target.crossStoreParent
+        ? {
+            crossStoreParent: target.crossStoreParent,
+            crossStoreParentInferredFrom: 'orchestration-context'
+          }
+        : {
+            parentWorktree: target.parentWorktreeId,
+            ...(target.parentFolderWorkspace
+              ? { parentWorkspace: target.parentFolderWorkspace }
+              : {}),
+            noParent: requestedWorktree === 'new-top-level',
+            callerTerminalHandle: params.from,
+            orchestrationContext: args.orchestrationContext
+          }
+    })
+    effects.push({
+      kind: 'worktree',
+      action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
+      id: created.worktree.id,
+      name: created.worktree.displayName
+    })
+    db.recordWorkerStage({
+      dispatchId,
+      stage: 'worktree_created',
+      worktreeId: created.worktree.id,
+      effects,
+      residualResources: effects
+    })
+    return created
+  }
+  const created = parentId
+    ? await withWorkspaceWorkerLifecycle(runtime, parentId, async () => {
+        assertWorkspaceWorkerAdmission(runtime, parentId)
+        const parent = await runtime.showManagedWorktree(
+          `id:${parentId}`,
+          target.parentHostId ?? undefined,
+          { matchFolders: true }
+        )
+        if (
+          target.parentInstanceId !== undefined &&
+          parent.instanceId !== target.parentInstanceId
+        ) {
+          throw new Error('The parent workspace changed before placement. Retry the worker start.')
         }
-      : {}),
-    activate: false,
-    lineage: target.crossStoreParent
-      ? {
-          crossStoreParent: target.crossStoreParent,
-          crossStoreParentInferredFrom: 'orchestration-context'
-        }
-      : {
-          parentWorktree: target.parentWorktreeId,
-          ...(target.parentFolderWorkspace
-            ? { parentWorkspace: target.parentFolderWorkspace }
-            : {}),
-          noParent: requestedWorktree === 'new-top-level',
-          callerTerminalHandle: params.from,
-          orchestrationContext: args.orchestrationContext
-        }
-  })
+        return place()
+      })
+    : await place()
   const terminalHandle = created.startupTerminal?.handle
-  effects.push({
-    kind: 'worktree',
-    action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
-    id: created.worktree.id,
-    name: created.worktree.displayName
-  })
-  db.recordWorkerStage({
-    dispatchId,
-    stage: 'worktree_created',
-    worktreeId: created.worktree.id,
-    effects,
-    residualResources: effects
-  })
   const setupReceipt = {
     requested: params.setup ?? 'inherit',
     effective: setupDecision,

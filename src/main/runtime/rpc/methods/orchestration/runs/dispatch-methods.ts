@@ -1,4 +1,8 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import {
+  assertWorkspaceWorkerAdmission,
+  withWorkspaceWorkerLifecycle
+} from '../../../../workspaces/lifecycle/workspace-worker-lifecycle'
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
@@ -134,18 +138,21 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         )
       }
 
-      revalidateLegacyCoordinator?.()
-      const ctx = db.createDispatchContext({
-        taskId: params.task,
-        assigneeHandle: to,
-        assigneePaneKey,
-        launchTokenHash: dispatchAuthority?.launchTokenHash ?? undefined,
-        processIncarnation,
-        hostScope: dispatchAuthority?.hostScope
-          ? JSON.stringify(dispatchAuthority.hostScope)
-          : null,
-        creator: resolveDispatchCreator(runtime, params.from, orchestrationCaller),
-        maxDepth: runtime.getNestedWorkerMaxDepth()
+      const ctx = await withWorkspaceWorkerLifecycle(runtime, undefined, () => {
+        assertWorkspaceWorkerAdmission(runtime)
+        revalidateLegacyCoordinator?.()
+        return db.createDispatchContext({
+          taskId: params.task,
+          assigneeHandle: to,
+          assigneePaneKey,
+          launchTokenHash: dispatchAuthority?.launchTokenHash ?? undefined,
+          processIncarnation,
+          hostScope: dispatchAuthority?.hostScope
+            ? JSON.stringify(dispatchAuthority.hostScope)
+            : null,
+          creator: resolveDispatchCreator(runtime, params.from, orchestrationCaller),
+          maxDepth: runtime.getNestedWorkerMaxDepth()
+        })
       })
 
       // Build after ctx so worker_done carries this Dispatch's real id.

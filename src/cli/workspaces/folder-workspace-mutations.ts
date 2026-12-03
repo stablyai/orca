@@ -18,7 +18,11 @@ import {
   folderWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
 import { formatWorktreeShow } from './workspace-format'
-import { printHookWarning } from './worktree-removal-warnings'
+import { printWorktreeRemovalResult } from './worktree-removal-warnings'
+import {
+  childWorkerGuardForHost,
+  readWorktreeRemovalCapabilities
+} from './worktree-removal-request'
 import { printResult } from '../output/command-result-output'
 import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -43,7 +47,7 @@ async function showFolderWorkspace(
   client: RuntimeClient,
   folderId: string
 ): Promise<RuntimeRpcSuccess<{ worktree: RuntimeWorktreeRecord }>> {
-  return client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+  return client.call('worktree.show', {
     worktree: folderWorkspaceKey(folderId),
     matchFolderWorkspaces: true
   })
@@ -52,15 +56,17 @@ async function showFolderWorkspace(
 /** Older Orcas edit the first folder that shares an id and delete every one, so they are refused before any change. */
 async function assertUniqueIdMutationSupported(client: RuntimeClient): Promise<RuntimeStatus> {
   const status = await client.call<RuntimeStatus>('status.get')
-  if (
-    !status.result.capabilities?.includes(FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY)
-  ) {
+  assertFolderMutationCapabilities(status.result.capabilities)
+  return status.result
+}
+
+function assertFolderMutationCapabilities(capabilities: readonly string[] | undefined): void {
+  if (!capabilities?.includes(FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca cannot change folder workspaces from the CLI safely. Update Orca on the computer that owns the folder workspace. Nothing was changed.'
     )
   }
-  return status.result
 }
 
 function folderGone(folderId: string): RuntimeClientError {
@@ -145,11 +151,11 @@ export async function removeIfFolderWorkspace(
     return false
   }
   const result = await removeFolderWorkspace(client, flags, folderId)
-  printHookWarning(result.result, json)
-  printResult(
+  printWorktreeRemovalResult(
     result,
     json,
-    () => 'removed: true\nOrca no longer lists this folder workspace; the folder stays on disk.'
+    result.result.detachedChildWorktreeIds,
+    'Orca no longer lists this folder workspace; the folder stays on disk.'
   )
   return true
 }
@@ -158,7 +164,9 @@ async function removeFolderWorkspace(
   client: RuntimeClient,
   flags: Flags,
   folderId: string
-): Promise<RuntimeRpcSuccess<RuntimeWorktreeRemoveResult>> {
+): Promise<
+  RuntimeRpcSuccess<RuntimeWorktreeRemoveResult & { detachedChildWorktreeIds?: string[] }>
+> {
   refuseFolderFlags(flags, [['delete-branch', 'does not apply: a folder workspace has no branch.']])
   const runHooks = flags.get('run-hooks') === true
   const allowFailedArchiveHook = flags.get('allow-failed-archive-hook') === true
@@ -168,35 +176,52 @@ async function removeFolderWorkspace(
       '--allow-failed-archive-hook requires --run-hooks.'
     )
   }
-  const status = await assertUniqueIdMutationSupported(client)
-  if (runHooks) {
-    if (!status.capabilities?.includes(PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY)) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'Update Orca on the computer that owns this folder workspace to run its Archive script. Nothing was changed.'
-      )
-    }
-  }
   await refuseRemovalFromOwnTerminal(client, { id: folderWorkspaceKey(folderId) })
+  const force = flags.get('force') === true
+  const params = {
+    folderWorkspaceId: folderId,
+    requireUniqueId: true,
+    ...(force ? { reportDetachedChildren: true } : {}),
+    ...(runHooks ? { runHooks, allowFailedArchiveHook } : {})
+  }
   const removal = await client.call<{
     deleted: boolean
     archiveHookOverride?: ArchiveHookOverride
-  }>(
-    'folderWorkspace.delete',
-    {
-      folderWorkspaceId: folderId,
-      requireUniqueId: true,
-      ...(runHooks ? { runHooks, allowFailedArchiveHook } : {})
-    },
-    { timeoutMs: worktreeRemovalReplyTimeoutMs(runHooks) }
-  )
+    detachedChildWorktreeIds?: string[]
+  }>('folderWorkspace.delete', params, {
+    timeoutMs: worktreeRemovalReplyTimeoutMs(runHooks),
+    requestSelection: {
+      paramsForStatus: (selected) => {
+        const capabilities = readWorktreeRemovalCapabilities(selected)
+        assertFolderMutationCapabilities(capabilities)
+        if (runHooks && !capabilities?.includes(PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY)) {
+          throw new RuntimeClientError(
+            'incompatible_runtime',
+            'Update Orca on the computer that owns this folder workspace to run its Archive script. Nothing was changed.'
+          )
+        }
+        const guardChildWorkers = childWorkerGuardForHost(capabilities, force)
+        return guardChildWorkers ? { ...params, guardChildWorkers } : params
+      }
+    }
+  })
   if (!removal.result.deleted) {
     throw folderGone(folderId)
   }
+  const detachedChildren = removal.result.detachedChildWorktreeIds
   return {
     ...removal,
     result: {
       removed: true,
+      ...(force && Array.isArray(detachedChildren) && detachedChildren.length
+        ? { detachedChildWorktreeIds: detachedChildren }
+        : {}),
+      ...(force && !Array.isArray(detachedChildren)
+        ? {
+            warning:
+              'The host did not report which children were detached. Inspect the remaining workspaces and update Orca on that host for detachment reports.'
+          }
+        : {}),
       ...(removal.result.archiveHookOverride
         ? { archiveHookOverride: removal.result.archiveHookOverride }
         : {})

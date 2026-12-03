@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import {
+  WORKTREE_CHILD_WORKER_GUARD_RUNTIME_CAPABILITY,
+  WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY
+} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { worktreeRemovalReplyTimeoutMs } from '../../shared/worktree/removal/archive-hook-removal-gate'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -13,6 +16,22 @@ export type WorktreeRemovalRequest = {
   deleteBranch?: boolean
   runHooks: boolean
   allowFailedArchiveHook: boolean
+}
+
+export function childWorkerGuardForHost(
+  capabilities: readonly string[] | undefined,
+  force: boolean
+): true | undefined {
+  if (capabilities?.includes(WORKTREE_CHILD_WORKER_GUARD_RUNTIME_CAPABILITY)) {
+    return true
+  }
+  if (!force) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'The Orca host could not verify child worker activity. Check active workers and update Orca on that host if needed, or use --force to proceed.'
+    )
+  }
+  return undefined
 }
 
 /** Callers act on the exit status, so ask the host for Git's outcome rather than acceptance. */
@@ -33,22 +52,16 @@ export async function requestWorktreeRemoval(
       timeoutMs: worktreeRemovalReplyTimeoutMs(request.runHooks),
       requestSelection: {
         paramsForStatus: (raw) => {
-          const parsed = BranchPolicyStatus.safeParse(raw)
-          if (!parsed.success) {
-            throw new RuntimeClientError(
-              'invalid_runtime_response',
-              'The Orca host returned an invalid status response.'
-            )
-          }
-          if (
-            parsed.data.capabilities?.includes(WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY)
-          ) {
-            return deleteBranch === undefined ? legacy : { ...legacy, deleteBranch }
+          const capabilities = readWorktreeRemovalCapabilities(raw)
+          const guardChildWorkers = childWorkerGuardForHost(capabilities, request.force)
+          const guarded = guardChildWorkers ? { ...legacy, guardChildWorkers } : legacy
+          if (capabilities?.includes(WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY)) {
+            return deleteBranch === undefined ? guarded : { ...guarded, deleteBranch }
           }
           console.error(
             'warning: This Orca host is older and uses its existing branch policy. Keep-by-default and --delete-branch do not apply.'
           )
-          return legacy
+          return guarded
         },
         onDispatch: () => {
           dispatched = true
@@ -67,4 +80,15 @@ export async function requestWorktreeRemoval(
   }
 }
 
-const BranchPolicyStatus = z.object({ capabilities: z.array(z.string()).optional() })
+export function readWorktreeRemovalCapabilities(status: unknown): string[] | undefined {
+  const parsed = RemovalStatus.safeParse(status)
+  if (!parsed.success) {
+    throw new RuntimeClientError(
+      'invalid_runtime_response',
+      'The Orca host returned an invalid status response.'
+    )
+  }
+  return parsed.data.capabilities
+}
+
+const RemovalStatus = z.object({ capabilities: z.array(z.string()).optional() })

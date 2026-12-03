@@ -331,11 +331,11 @@ export function ownsRawIdBucket(
 export function removeWorkspaceLineageForRemovedFolder(
   owner: MetadataLineageOperations,
   folderWorkspaceId: string
-): void {
+): WorkspaceKey[] {
   const folderKey = folderWorkspaceKey(folderWorkspaceId)
   // A cross-store record moves or drops with its child only.
   delete owner[metadataLineageOperationsContext].runtime.state.crossStoreLineageByChildKey?.[
     folderKey
   ]
-  owner.removeWorkspaceLineage((lineage) => lineage.parentWorkspaceKey === folderKey)
+  return owner.removeWorkspaceLineage((lineage) => lineage.parentWorkspaceKey === folderKey)
 }
