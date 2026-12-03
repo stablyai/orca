@@ -21,7 +21,13 @@ export function escapeCurlConfigValueLines(
 export function resolveEndpointCurlConfigLines(indent: string): string[] {
   return [
     `${indent}orca_hook_token_cfg=`,
-    `${indent}case "\${ORCA_AGENT_HOOK_ENDPOINT:-}" in (*/*) [ ! -r "\${ORCA_AGENT_HOOK_ENDPOINT%/*}/${AGENT_HOOK_CURL_CONFIG_FILE_NAME}" ] || orca_hook_token_cfg="\${ORCA_AGENT_HOOK_ENDPOINT%/*}/${AGENT_HOOK_CURL_CONFIG_FILE_NAME}" ;; esac`
+    `${indent}case "\${ORCA_AGENT_HOOK_ENDPOINT:-}" in (*/*)`,
+    `${indent}  orca_hook_token_cfg_cand="\${ORCA_AGENT_HOOK_ENDPOINT%/*}/${AGENT_HOOK_CURL_CONFIG_FILE_NAME}"`,
+    `${indent}  orca_hook_token_cfg_line=`,
+    // Verify the sibling file matches the active token (handles rollbacks, mixed versions, and PTY-env fallbacks) with zero forks.
+    `${indent}  [ ! -r "$orca_hook_token_cfg_cand" ] || { IFS= read -r orca_hook_token_cfg_line; } 2>/dev/null < "$orca_hook_token_cfg_cand"`,
+    `${indent}  [ "$orca_hook_token_cfg_line" != "header = \\"X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN\\"" ] || orca_hook_token_cfg="$orca_hook_token_cfg_cand"`,
+    `${indent};; esac`
   ]
 }
 

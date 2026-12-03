@@ -288,9 +288,56 @@ describe('agent hook token auth and argv isolation', () => {
         }
       }
 
-      // Read-only metadata cache dir still falls back without leaking tokens onto argv.
+      // Stale endpoint.curl (e.g. rollback/older Orca) and stale pane-<id>.curl must be ignored/refreshed, never sending stale credentials.
       const metaDir = join(endpointDir, 'hook-metadata')
-      rmSync(join(metaDir, `pane-${PANE_KEY.replace(/[:/]/g, '_')}.curl`), { force: true })
+      const paneCurlPath = join(metaDir, `pane-${PANE_KEY.replace(/[:/]/g, '_')}.curl`)
+      const staleMetaB64 = Buffer.from(
+        `${PANE_KEY}\x1ftab-1\x1fSTALE_LAUNCH\x1fwt-1\x1fproduction\x1f1`,
+        'utf8'
+      ).toString('base64')
+      writeFileSync(
+        join(endpointDir, AGENT_HOOK_CURL_CONFIG_FILE_NAME),
+        'header = "X-Orca-Agent-Hook-Token: stale-token"\n',
+        { mode: 0o600 }
+      )
+      writeFileSync(paneCurlPath, `header = "X-Orca-Agent-Hook-Meta: ${staleMetaB64}"\n`, {
+        mode: 0o600
+      })
+      writeFileSync(argvLog, '')
+      const beforeStale = received.length
+      const staleCode = await new Promise<number | null>((resolve) => {
+        const child = spawn('/bin/sh', [join(workDir, 'claude.sh')], {
+          env: {
+            PATH: `${fakeBin}:/usr/bin:/bin`,
+            HOME: workDir,
+            TMPDIR: workDir,
+            ORCA_PANE_KEY: PANE_KEY,
+            ORCA_TAB_ID: 'tab-1',
+            ORCA_AGENT_LAUNCH_TOKEN: SECRET_LAUNCH,
+            ORCA_WORKTREE_ID: 'wt-1',
+            ORCA_AGENT_HOOK_ENDPOINT: endpointFile,
+            ORCA_AGENT_HOOK_PORT: String(port),
+            ORCA_AGENT_HOOK_TOKEN: SECRET_TOKEN,
+            ORCA_AGENT_HOOK_ENV: 'production',
+            ORCA_AGENT_HOOK_VERSION: '1',
+            ORCA_AGENT_HOOK_TRANSPORT: 'raw-json-v1'
+          }
+        })
+        child.stdin.end('{"hook_event_name":"UserPromptSubmit"}')
+        child.on('close', resolve)
+      })
+      expect(staleCode).toBe(0)
+      expect(received.length).toBe(beforeStale + 1)
+      const staleReq = received.at(-1)
+      expect(staleReq?.headers['x-orca-agent-hook-token']).toBe(SECRET_TOKEN)
+      expect(
+        mergeAgentHookRequestHeaders(JSON.parse(staleReq?.body ?? '{}'), staleReq?.headers ?? {})
+      ).toMatchObject({ launchToken: SECRET_LAUNCH })
+      expect(readFileSync(argvLog, 'utf8')).not.toContain(SECRET_TOKEN)
+      expect(readFileSync(paneCurlPath, 'utf8')).toContain(expectedMetaB64)
+
+      // Read-only metadata cache dir still falls back without leaking tokens onto argv.
+      rmSync(paneCurlPath, { force: true })
       chmodSync(metaDir, 0o500)
       try {
         writeFileSync(argvLog, '')

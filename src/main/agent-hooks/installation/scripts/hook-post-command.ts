@@ -59,7 +59,9 @@ export function buildPosixHookMetadataCacheLines(): string[] {
     '    orca_hook_cache_read',
     '    orca_hook_metadata=${orca_hook_cache_line%% *}',
     '    if [ -n "$orca_hook_metadata" ] && [ "${orca_hook_cache_line#* }" = "$orca_hook_meta_key" ]; then',
-    '      if [ -r "$orca_hook_meta_file.curl" ] || orca_hook_meta_curl_write "$orca_hook_meta_file" "$orca_hook_metadata"; then',
+    '      orca_hook_meta_curl_line=',
+    '      [ ! -r "$orca_hook_meta_file.curl" ] || { IFS= read -r orca_hook_meta_curl_line; } 2>/dev/null < "$orca_hook_meta_file.curl"',
+    '      if [ "$orca_hook_meta_curl_line" = "header = \\"X-Orca-Agent-Hook-Meta: $orca_hook_metadata\\"" ] || orca_hook_meta_curl_write "$orca_hook_meta_file" "$orca_hook_metadata"; then',
     '        orca_hook_meta_curl="$orca_hook_meta_file.curl"',
     '      fi',
     '      return 0',
@@ -67,10 +69,11 @@ export function buildPosixHookMetadataCacheLines(): string[] {
     '  fi',
     `  orca_hook_metadata=$(${PACK_HOOK_METADATA}) && [ -n "$orca_hook_metadata" ] || return 1`,
     '  if [ -n "$orca_hook_meta_file" ]; then',
-    '    orca_hook_cache_write "$orca_hook_meta_file" "$orca_hook_metadata $orca_hook_meta_key" "$orca_hook_cache_agent"',
+    // Write .curl before the cache key so a concurrent hit on the new key never observes an older .curl.
     '    if orca_hook_meta_curl_write "$orca_hook_meta_file" "$orca_hook_metadata"; then',
     '      orca_hook_meta_curl="$orca_hook_meta_file.curl"',
     '    fi',
+    '    orca_hook_cache_write "$orca_hook_meta_file" "$orca_hook_metadata $orca_hook_meta_key" "$orca_hook_cache_agent"',
     '  fi',
     '  return 0',
     '}'

@@ -54,11 +54,6 @@ export function writeEndpointFile(
     }
   }
   const lines = valuesToWrite.map(([key, value]) => `${prefix}${key}=${value}`)
-  if (process.platform === 'win32') {
-    // Expand relative to endpoint.cmd so paths with spaces or % signs stay literal in cmd.exe.
-    lines.push(`set "ORCA_AGENT_HOOK_CURL_CONFIG=%~dp0${AGENT_HOOK_CURL_CONFIG_FILE_NAME}"`)
-  }
-  lines.push('')
   const curlConfigPath = join(endpointDir, AGENT_HOOK_CURL_CONFIG_FILE_NAME)
   try {
     // Keep the endpoint directory owner-only to hide this install from other local users.
@@ -74,18 +69,42 @@ export function writeEndpointFile(
     // Bound crash-orphan sweeps even in tampered directories.
     sweepStaleAgentHookEndpointTemps(endpointDir)
     const separator = process.platform === 'win32' ? '\r\n' : '\n'
-    // Publish the curl config before the endpoint file so readers seeing the new token find it ready.
-    const filesToPublish: readonly [string, string][] = [
-      [curlConfigPath, `header = "X-Orca-Agent-Hook-Token: ${fields.token}"${separator}`],
-      [finalPath, lines.join(separator)]
+    // Publish endpoint.curl first; best-effort so a concurrent Windows curl.exe read lock never blocks endpoint.cmd publication.
+    let curlConfigPublished = false
+    const filesToPublish: readonly {
+      targetPath: string
+      content: () => string
+      optional: boolean
+    }[] = [
+      {
+        targetPath: curlConfigPath,
+        content: () => `header = "X-Orca-Agent-Hook-Token: ${fields.token}"${separator}`,
+        optional: true
+      },
+      {
+        targetPath: finalPath,
+        content: () => {
+          const out = [...lines]
+          if (process.platform === 'win32' && curlConfigPublished) {
+            // Expand relative to endpoint.cmd so paths with spaces or % signs stay literal in cmd.exe.
+            out.push(`set "ORCA_AGENT_HOOK_CURL_CONFIG=%~dp0${AGENT_HOOK_CURL_CONFIG_FILE_NAME}"`)
+          }
+          out.push('')
+          return out.join(separator)
+        },
+        optional: false
+      }
     ]
-    for (const [targetPath, content] of filesToPublish) {
+    for (const file of filesToPublish) {
       const tmpPath = join(endpointDir, `.endpoint-${process.pid}-${randomUUID()}.tmp`)
       let tmpWritten = false
       try {
-        writeFileSync(tmpPath, content, { mode: 0o600 })
+        writeFileSync(tmpPath, file.content(), { mode: 0o600 })
         tmpWritten = true
-        renameSync(tmpPath, targetPath)
+        renameSync(tmpPath, file.targetPath)
+        if (file.optional) {
+          curlConfigPublished = true
+        }
       } catch (err) {
         if (tmpWritten) {
           try {
@@ -94,7 +113,9 @@ export function writeEndpointFile(
             // tmp may already be gone
           }
         }
-        throw err
+        if (!file.optional) {
+          throw err
+        }
       }
     }
     return true
