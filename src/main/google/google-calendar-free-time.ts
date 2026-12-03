@@ -85,7 +85,7 @@ export async function suggestCalendarTime(
     const parsed = windowBound(value, timeZone, end)
     if (!parsed) {
       throw new GoogleToolError(
-        `${end ? '--to' : '--from'} takes a day (2026-11-03) or a time with its offset (2026-11-03T09:00:00-05:00).`
+        `${end ? '--to' : '--from'} takes a day (2026-11-03) or a time (2026-11-03T09:00 in the calendar's zone, or with an offset like 2026-11-03T09:00-05:00).`
       )
     }
     return Date.parse(parsed)
