@@ -253,7 +253,7 @@
 }
 
 :root {
-  --orca-pane-title-height: 24px;
+  --orca-pane-title-height: 28px;
   --orca-pane-title-fg: var(--terminal-pane-title-on-dark-fg);
   --orca-pane-title-input-fg: var(--terminal-pane-title-on-dark-input-fg);
   --orca-pane-title-placeholder: var(--terminal-pane-title-on-dark-placeholder);
@@ -291,13 +291,63 @@
   display: flex;
   align-items: center;
   padding: 0 8px;
-  font-size: 13px;
-  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: var(--font-sans);
   color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.52));
   background: var(--orca-pane-title-bg, #000);
   border-bottom: 1px solid var(--orca-pane-title-separator, rgb(255 255 255 / 0.06));
   pointer-events: auto;
   user-select: none;
+  /* Narrow panes drop the sub-label and actions first, then the title (kept in its tooltip). */
+  container-type: inline-size;
+}
+
+.pane-title-bar[data-split] .pane-title-main {
+  align-items: center;
+  gap: 6px;
+}
+
+.pane-title-bar[data-split] .pane-title-text {
+  flex: 0 1 auto;
+}
+
+.pane-title-bar[data-split][data-active-pane] .pane-title-text {
+  color: var(--orca-pane-title-input-fg);
+}
+
+.pane-title-lead {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+}
+
+.pane-title-bar:not([data-active-pane]) .pane-title-lead {
+  opacity: 0.75;
+}
+
+.pane-title-sub {
+  flex-shrink: 1000;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+  color: var(--orca-pane-title-placeholder);
+}
+
+@container (max-width: 120px) {
+  .pane-title-sub,
+  .pane-title-actions {
+    display: none;
+  }
+}
+
+@container (max-width: 64px) {
+  .pane-title-bar[data-split] .pane-title-text {
+    display: none;
+  }
 }
 
 .pane-title-drag-handle {
@@ -347,7 +397,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 12px;
   color: var(--orca-pane-title-fg);
   background: transparent;
@@ -515,9 +565,10 @@
   border-radius: 0;
   background: var(--orca-pane-title-input-bg, rgb(255 255 255 / 0.04));
   outline: none;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 500;
   line-height: 20px;
-  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  font-family: var(--font-sans);
   color: var(--orca-pane-title-input-fg, rgb(255 255 255 / 0.7));
   caret-color: var(--orca-pane-title-input-fg, rgb(255 255 255 / 0.7));
 }

@@ -7,6 +7,7 @@ import { DaemonActionDialog } from '@/components/shared/useDaemonActions'
 import { hasWorkspaceFileDragType } from '@/lib/files/drop/workspace-file-drag'
 import CloseTerminalDialog from '../layout/close/CloseTerminalDialog'
 import TerminalPaneHeaderOverlay from '../titles/TerminalPaneHeaderOverlay'
+import { showsSplitPaneHeaders } from '../titles/split-pane-header-mode'
 import { AgentLaunchPaneNoticePortal } from '../launch-outcome/AgentLaunchPaneNotice'
 import { SessionRestoredBannerPortals } from '../session-restore/SessionRestoredBannerPortals'
 import { handleInternalTerminalFileDrop } from '../input/file-drop/terminal-drop-handler'
@@ -55,6 +56,7 @@ export function TerminalPaneSurface({
     daemonActions,
     expectedLayoutLeafIdsAttr,
     expandedPaneId,
+    isolatedPaneKey,
     effectiveChatViewMode,
     handleCancelClose,
     handleConfirmClose,
@@ -267,6 +269,7 @@ export function TerminalPaneSurface({
           showSplitButton={showSplitButton}
           isTabPinned={isTabPinned}
           paneCount={paneCount}
+          isSplit={showsSplitPaneHeaders({ paneCount, expandedPaneId, isolatedPaneKey })}
           activePaneId={activePane?.id}
           panes={managedPanes}
           paneTitles={paneTitles}

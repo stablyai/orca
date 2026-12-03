@@ -1,9 +1,12 @@
 import { useLayoutEffect } from 'react'
 import { syncSessionRestoredBannerTitleSpace } from './session-restored-banner-pane-state'
 import { fitPanes } from '../viewport/mounted-pane-fit'
+import { showsSplitPaneHeaders } from '../titles/split-pane-header-mode'
 import type { TerminalPaneMountedController } from '../mounting/use-terminal-pane-lifecycle-stage'
 
 export function useRestoredBannerTitleSpace({
+  expandedPaneId,
+  isolatedPaneKey,
   isVisible,
   managerRef,
   terminalManager,
@@ -15,6 +18,8 @@ export function useRestoredBannerTitleSpace({
   shouldMeasureHiddenStartup
 }: Pick<
   TerminalPaneMountedController,
+  | 'expandedPaneId'
+  | 'isolatedPaneKey'
   | 'isVisible'
   | 'managerRef'
   | 'terminalManager'
@@ -34,12 +39,15 @@ export function useRestoredBannerTitleSpace({
       panes: manager.getPanes(),
       paneTitles,
       renamingPaneId,
-      sessionRestoredBannerPaneIds
+      sessionRestoredBannerPaneIds,
+      isSplit: showsSplitPaneHeaders({ paneCount, expandedPaneId, isolatedPaneKey })
     })
     if (needsFit && (isVisible || shouldMeasureHiddenStartup)) {
       fitPanes(manager)
     }
   }, [
+    expandedPaneId,
+    isolatedPaneKey,
     paneCount,
     paneLayoutRevision,
     paneTitles,

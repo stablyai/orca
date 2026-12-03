@@ -19,6 +19,7 @@ import { TerminalPaneHeaderDropSurface } from '../input/file-drop/TerminalPaneHe
 import { TerminalPaneResumeInChatButton } from '../chat/TerminalPaneResumeInChatButton'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { NativeChatSettingsButton } from '../../native-chat/appearance/NativeChatSettingsButton'
+import { PaneHeaderTitle } from './PaneHeaderTitle'
 
 type TerminalPaneHeaderOverlayProps = {
   tabId: string
@@ -29,6 +30,8 @@ type TerminalPaneHeaderOverlayProps = {
   showSplitButton?: boolean
   isTabPinned: boolean
   paneCount: number
+  /** Two or more panes showing (not one expanded): every pane gets a reserved header with its derived title. */
+  isSplit: boolean
   activePaneId: number | null | undefined
   panes: readonly ManagedPane[]
   paneTitles: Readonly<Record<number, string>>
@@ -54,7 +57,7 @@ type TerminalPaneHeaderOverlayProps = {
   onBeginPaneDrag: (paneId: number, handle: HTMLElement, event: PointerEvent) => void
   onActivatePaneTitleInteraction: (paneId: number) => void
   onPaneTitleContextMenu: (event: React.MouseEvent<HTMLElement>, paneId: number) => void
-  onStartRename: (paneId: number) => void
+  onStartRename: (paneId: number, prefill?: string) => void
   onRemoveTitle: (paneId: number) => void
   onClosePane: (paneId: number) => void
   onRenameValueChange: (value: string) => void
@@ -71,6 +74,7 @@ export default function TerminalPaneHeaderOverlay({
   showSplitButton = true,
   isTabPinned,
   paneCount,
+  isSplit,
   activePaneId,
   panes,
   paneTitles,
@@ -118,8 +122,9 @@ export default function TerminalPaneHeaderOverlay({
     const isEditing = renamingPaneId === pane.id
     const overlayRect = paneTitleOverlayRects[pane.id]
     const isActivePane = activePaneId === pane.id
-    const isChromeless = showAlwaysOnHeaders && !title && !isEditing
-    const showHeader = overlayRect && (showAlwaysOnHeaders || Boolean(title) || isEditing)
+    const isChromeless = showAlwaysOnHeaders && !title && !isEditing && !isSplit
+    const showHeader =
+      overlayRect && (showAlwaysOnHeaders || isSplit || Boolean(title) || isEditing)
     const closeLabel = terminalPaneCloseLabel(paneCount, t)
     // Titled split panes use X to clear titles; titled single panes still need a close control.
     const showCloseButton =
@@ -139,8 +144,9 @@ export default function TerminalPaneHeaderOverlay({
         {...(isActivePane ? { 'data-active-pane': '' } : {})}
         {...(isChromeless ? { 'data-chromeless': '' } : {})}
         {...(isEditing ? { 'data-editing': '' } : {})}
+        {...(isSplit ? { 'data-split': '' } : {})}
         onPointerDownCapture={
-          title || isEditing
+          title || isEditing || isSplit
             ? (event) => {
                 if (event.target instanceof Node && event.currentTarget.contains(event.target)) {
                   onActivatePaneTitleInteraction(pane.id)
@@ -181,8 +187,18 @@ export default function TerminalPaneHeaderOverlay({
           />
         ) : (
           <>
-            <div className="flex min-w-0 flex-1 self-stretch">
-              {title ? (
+            <div className="pane-title-main flex min-w-0 flex-1 self-stretch">
+              {isSplit ? (
+                <PaneHeaderTitle
+                  tabId={tabId}
+                  worktreeId={worktreeId}
+                  leafId={pane.leafId}
+                  paneId={pane.id}
+                  userTitle={title}
+                  folderPath={cwd}
+                  onStartRename={onStartRename}
+                />
+              ) : title ? (
                 <button
                   type="button"
                   className="pane-title-text"

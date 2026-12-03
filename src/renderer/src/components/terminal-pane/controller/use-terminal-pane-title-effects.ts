@@ -36,6 +36,8 @@ export function useTerminalPaneTitleEffects(controller: TerminalPaneMountedContr
 
   useRestoredBannerTitleSpace({
     terminalManager,
+    expandedPaneId,
+    isolatedPaneKey,
     isVisible,
     managerRef,
     paneCount,
