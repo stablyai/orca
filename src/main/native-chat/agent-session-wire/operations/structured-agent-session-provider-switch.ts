@@ -37,7 +37,6 @@ export {
   createHostProviderSwitchHooks,
   type ProviderSwitchHostContext
 } from './structured-agent-session-provider-switch-commit'
-export { commitQueuedStructuredAgentSessionTarget } from './structured-agent-session-queued-target-commit'
 
 export type SwitchStructuredAgentSessionProviderParams = {
   envelope: AgentSessionMutationEnvelope

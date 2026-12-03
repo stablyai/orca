@@ -6,10 +6,8 @@ import type {
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
-import {
-  commitPendingStructuredAgentSessionProviderSwitch,
-  commitQueuedStructuredAgentSessionTarget
-} from '../operations/structured-agent-session-provider-switch'
+import { commitPendingStructuredAgentSessionProviderSwitch } from '../operations/structured-agent-session-provider-switch'
+import { commitQueuedStructuredAgentSessionTarget } from '../operations/structured-agent-session-queued-target-commit'
 import {
   deleteQueuedStructuredAgentMessage,
   resumeStructuredAgentQueue,

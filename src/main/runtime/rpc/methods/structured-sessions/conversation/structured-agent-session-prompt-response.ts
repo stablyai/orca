@@ -68,16 +68,12 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
       const record = host.deps.store.getRecord(params.envelope.sessionId)
       return host.mutations.switchProvider(callerFor(ctx), {
         ...params,
-        accountHome: async () => {
-          if (host.deps.resolveAgentAccountHome) {
-            return await host.deps.resolveAgentAccountHome(params.agent)
-          }
-          return await ctx.runtime.resolveStructuredAgentAccountHome(params.agent, 'launch', {
+        accountHome: () =>
+          ctx.runtime.resolveStructuredAgentAccountHome(params.agent, 'launch', {
             worktree: record ? `id:${record.location.workspaceId}` : '',
             location: record?.location ?? null,
             launchDirectory: record?.launchDirectory
           })
-        }
       })
     }
   })

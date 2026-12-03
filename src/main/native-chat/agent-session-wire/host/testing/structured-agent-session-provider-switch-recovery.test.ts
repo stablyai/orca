@@ -113,7 +113,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
       restartable: true,
       hostDeps: {
         isProviderSwitchReleased: () => true,
-        resolveAgentAccountHome: async () => {
+        resolveSwitchAccountHome: async () => {
           throw new Error('not signed in')
         }
       }
@@ -153,7 +153,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
       restartable: true,
       hostDeps: {
         isProviderSwitchReleased: () => true,
-        resolveAgentAccountHome: async () => codexHome
+        resolveSwitchAccountHome: async () => codexHome
       }
     })
     rig = current
@@ -189,7 +189,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
       restartable: true,
       hostDeps: {
         isProviderSwitchReleased: () => true,
-        resolveAgentAccountHome: async () => codexHome
+        resolveSwitchAccountHome: async () => codexHome
       }
     })
     rig = current

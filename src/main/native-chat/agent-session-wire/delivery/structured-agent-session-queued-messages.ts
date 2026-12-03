@@ -17,6 +17,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { QueuedTargetCommit } from '../operations/structured-agent-session-queued-target-commit'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 export type QueuedMessageDrainDeps = {
@@ -42,7 +43,7 @@ export type QueuedMessageDrainDeps = {
     sessionId: string,
     target: StructuredAgentSessionTargetSelection,
     messageId: string
-  ) => Promise<boolean>
+  ) => Promise<QueuedTargetCommit>
   logger: StructuredAgentSessionLogger
 }
 
@@ -98,7 +99,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
       return
     }
-    if (this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
+    // Also heals a committed switch's missing divider so the next card lands after it.
+    const switchRecord = this.deps.getRecord(sessionId)
+    if (switchRecord?.pendingProviderSwitch || switchRecord?.providerHandoff?.dividerItemId) {
       const switched = await this.deps.commitPendingProviderSwitch?.(sessionId)
       if (switched || this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
         return
@@ -107,14 +110,17 @@ export class StructuredAgentSessionQueuedMessageDrain {
     const targetCard = await journal.queuedMessages.nextInputCard()
     if (targetCard?.targetSelection) {
       try {
-        if (
-          await this.deps.commitTargetSelection?.(
-            sessionId,
-            targetCard.targetSelection,
-            targetCard.messageId
-          )
-        ) {
+        const commit = await this.deps.commitTargetSelection?.(
+          sessionId,
+          targetCard.targetSelection,
+          targetCard.messageId
+        )
+        if (commit === 'committed') {
           this.schedule(sessionId)
+          return
+        }
+        // Settling the current agent's work schedules the drain again.
+        if (commit === 'deferred') {
           return
         }
       } catch (error) {
