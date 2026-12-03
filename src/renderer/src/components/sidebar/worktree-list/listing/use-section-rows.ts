@@ -153,7 +153,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         worktrees,
         repoMap,
         repoOfWorktree,
-        prGroupOf: createSidebarPRGroupReader(repoMap, prCacheForPlan),
+        prGroupOf: createSidebarPRGroupReader(prCacheForPlan),
         repoOrder,
         workspaceStatuses: workspaceStatusesForPlan,
         projectOrderBy: args.projectOrderBy,
