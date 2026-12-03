@@ -1,5 +1,5 @@
-import { readFile, realpath, rm } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { readFile, rm } from 'node:fs/promises'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
@@ -7,9 +7,11 @@ import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-l
 import {
   ORCAD_REMOTE_DIRNAME,
   ORCAD_TARBALL_CORE_ARTIFACTS,
+  orcadCandidateAwaitsCommit,
   orcadPendingActivationPath,
   parseOrcadPendingActivationIntent
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { canonicalPath } from '../../filesystem/nearest-existing-realpath'
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
 import { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import { readOrcadActivationRecordStrict } from '../../managed-server/activation/orcad-activation-record-store'
@@ -53,11 +55,6 @@ function cancellableTransport(
   return signal && conn.operationSignal !== signal
     ? (conn.withOperationSignal?.(signal) ?? conn)
     : conn
-}
-
-function canonicalPath(path: string): Promise<string> {
-  // A symlinked data root must not make a slot look like it lives elsewhere.
-  return realpath(path).catch(() => resolve(path))
 }
 
 type SlotOwner = { version: string } | 'unknown' | 'outside'
@@ -272,8 +269,15 @@ export async function stageAndPreflightOrcadRelease(options: {
       probeDaemonsUnder: options.userDataPath,
       fullVersion: extracted.fullVersion,
       expectedRuntimeIdentity: { runtime: 'node', runtimeVersion: extracted.nodeVersion },
+      recordStartupQualification: true,
       signal
     })
+    // Refused here, while the incumbent still serves: this build would not wait for the cutover's commit.
+    if (!orcadCandidateAwaitsCommit(preflight.candidateCommit)) {
+      throw new Error(
+        `Update ${options.release.version} cannot be applied automatically because that release does not support supervised updates. Update this server manually.`
+      )
+    }
     const candidateDaemonProtocol = preflight.daemonProtocol ?? null
     await assertOrcadTerminalRestartSafe({
       targetVersion: options.release.version,

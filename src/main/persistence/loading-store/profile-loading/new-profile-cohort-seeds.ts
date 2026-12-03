@@ -4,10 +4,8 @@ import type { PersistedState } from '../../../../shared/orca-profiles/persisted-
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
-const NEW_PROFILE_AGENT_HOOK_ADMISSION = { version: 1, state: 'candidate' } as const
-
 /** What the first load would seed for a new profile; writers that run before it must seed the same. */
-const PROFILE_COHORT_SEEDS = {
+export const NEW_PROFILE_COHORT_SEEDS = {
   tabSwitchKeybindingSeed: 'done',
   searchKeybindingSeed: 'done',
   nonMacSearchKeybindingSeed: 'done',
@@ -25,11 +23,6 @@ const PROFILE_COHORT_SEEDS = {
   deleteAgentTranscriptsWithWorkspace: false
 } as const satisfies Partial<GlobalSettings>
 
-export const NEW_PROFILE_COHORT_SEEDS = {
-  ...PROFILE_COHORT_SEEDS,
-  agentHookAdmission: NEW_PROFILE_AGENT_HOOK_ADMISSION
-} as const satisfies Partial<GlobalSettings>
-
 export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsIntroNoticeSeen: true,
   worktreeCardsUpdateNoticeSeen: true,
@@ -37,7 +30,7 @@ export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
 } as const satisfies Partial<PersistedState['ui']>
 
 export const TELEMETRY_ONLY_PROFILE_COHORT_SEEDS = {
-  ...PROFILE_COHORT_SEEDS,
+  ...NEW_PROFILE_COHORT_SEEDS,
   // Resume on restart uses saved-profile existence, independent of the rollout cohorts.
   nativeChatResumeWorkOnRestart: false
 } as const satisfies Partial<GlobalSettings>

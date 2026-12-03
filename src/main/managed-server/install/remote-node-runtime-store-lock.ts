@@ -93,23 +93,26 @@ async function tryAcquireRuntimeStoreLock(
   signal?: AbortSignal
 ): Promise<boolean> {
   const lock = lockDir(host, storeDir)
+  signal?.throwIfAborted()
   try {
+    // Uncancellable where it can be: killed between its mkdir and owner write, a create or
+    // takeover would leave a lock no owner check can release.
+    const lockConn = conn.cleanupTransport ?? conn
+    const lockOptions = conn.cleanupTransport ? {} : { signal }
     const created = await execHostCommand(
-      conn,
+      lockConn,
       host,
       tryCreateInstallLockCommand(host, lock, owner),
-      {
-        signal
-      }
+      lockOptions
     )
     if (created.trim().endsWith('OK')) {
       return true
     }
     const stolen = await execHostCommand(
-      conn,
+      lockConn,
       host,
       tryStealInstallLockCommand(host, lock, INSTALL_LOCK_STALE_SECONDS, owner),
-      { signal }
+      lockOptions
     )
     return stolen.trim().endsWith('OK')
   } catch (error) {

@@ -4,7 +4,7 @@ import type { ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { ORCAD_SERVER_ENTRY_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_LAUNCHER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import type { ServeOrcaAppArgs } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
 import type { OrcadBaseIdentity } from '../../../../main/managed-server/activation/orcad-activation-record'
@@ -231,7 +231,9 @@ export async function executeSupervisedOrcadCutover(options: {
           {
             kind: 'orcad',
             runtime: runtime.runtime,
-            entry: join(candidateDir, ORCAD_SERVER_ENTRY_FILENAME),
+            // The launcher checks the server entry against its embedded digest, so the build hash the
+            // candidate reports also vouches for the server bytes it loaded.
+            entry: join(candidateDir, ORCAD_LAUNCHER_FILENAME),
             version: candidateVersion
           },
           options.args,

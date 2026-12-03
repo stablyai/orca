@@ -6,11 +6,8 @@ import { toast } from 'sonner'
 import { activateAndRevealWorktree } from '../../workspace/activation/worktree-activation'
 import { activateWslMovedWorkspace } from '../../workspace/activation/wsl-moved-chat-activation'
 import { useAppStore } from '@/store/index'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership/worktree-runtime-owner'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -27,7 +24,12 @@ import { openingSessionId } from './structured-session-restore'
 import { cancelPendingBotThreadOpen } from './bot-thread-open-lifecycle'
 import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
-import { openBotGroupMemberRoom } from './open-bot-group-member-room'
+import {
+  openBotGroupMemberRoom,
+  openLocatedBotGroupMemberRoom,
+  type LocatedBotGroupMember
+} from './open-bot-group-member-room'
+import { openingPairedHostId, selectsOtherHost } from './structured-session-open-host'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 
 type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps &
@@ -83,8 +85,9 @@ export async function activateAiVaultStructuredSession(
   /** `retry`: what Retry repeats, so a caller with a prerequisite step repeats it too. */
   options?: {
     deps?: StructuredSessionActivationDeps
+    feedback?: StructuredSessionOpenFeedback
     retry: () => Promise<unknown>
-    requireBotGroupRoom?: boolean
+    onSuperseded?: () => void
   },
   target?: RuntimeClientTarget
 ): Promise<boolean> {
@@ -109,21 +112,25 @@ export async function activateAiVaultStructuredSession(
   const current = () => !intent.moved()
   try {
     if (isBotGroupMemberSession(session.structuredSession.sessionId)) {
-      const room = await openBotGroupMemberRoom(session, host, {
+      const outcome = await openBotGroupMemberRoom(session, host, {
         current: () => current() && options?.deps?.current?.() !== false,
-        feedback: options?.deps ?? structuredSessionOpenFeedback,
-        requireRoom: options?.requireBotGroupRoom,
-        retry
+        feedback: options?.feedback ?? options?.deps ?? structuredSessionOpenFeedback,
+        retry,
+        signal: options?.deps?.signal
       })
-      if (room !== 'missing') {
-        return room === 'handled'
+      if (outcome === 'superseded') {
+        options?.onSuperseded?.()
       }
+      return outcome === 'opened'
     }
     const result = await openDesktopStructuredSessionWhileCurrent(
       source,
-      { target: owner, deps: options?.deps, retry },
+      { target: owner, deps: options?.deps, feedback: options?.feedback, retry },
       current
     )
+    if (result.kind === 'superseded') {
+      options?.onSuperseded?.()
+    }
     return result.kind !== 'superseded'
   } finally {
     intent.stop()
@@ -164,12 +171,19 @@ async function openDesktopStructuredSessionWhileCurrent(
   const pairedHostId = openingPairedHostId(source, target)
   const retryOpen = retry === 'open' ? () => openDesktopStructuredSession(source, options) : retry
   let pairedServer: string | undefined
+  let groupMember: LocatedBotGroupMember | undefined
   const result = await openDesktopStructuredSessionInteraction(source, {
     target,
     deps,
     current,
     locate,
+    onGroupMember: (found) => {
+      groupMember = found
+    },
     present: (answer, owner) => {
+      if (groupMember) {
+        return
+      }
       pairedServer = pairedServerToAsk(answer, owner)
       if (!pairedServer) {
         presentDesktopStructuredSession(
@@ -182,6 +196,18 @@ async function openDesktopStructuredSessionWhileCurrent(
       }
     }
   })
+  if (groupMember) {
+    return openLocatedBotGroupMemberRoom(
+      groupMember,
+      source.kind === 'sender' ? source.displayName : source.agent,
+      {
+        current: () => current() && deps?.current?.() !== false,
+        feedback: feedback ?? deps ?? structuredSessionOpenFeedback,
+        retry: retryOpen ?? (() => openDesktopStructuredSession(source, options)),
+        signal: deps?.signal
+      }
+    )
+  }
   if (!pairedServer || !current()) {
     return pairedServer ? { kind: 'superseded' } : result
   }
@@ -196,48 +222,6 @@ async function openDesktopStructuredSessionWhileCurrent(
       current
     )
   )
-}
-
-/** The host an open targets, so its same-id workspace is selected, never a twin on another host. */
-function openingPairedHostId(
-  source: StructuredSessionOpenSource,
-  host: RuntimeClientTarget | undefined
-): ExecutionHostId | null {
-  if (host) {
-    return host.kind === 'environment'
-      ? toRuntimeExecutionHostId(host.environmentId)
-      : LOCAL_EXECUTION_HOST_ID
-  }
-  const workspace =
-    source.kind === 'history'
-      ? source.structuredSession.workspaceId
-      : source.kind === 'notification'
-        ? source.worktreeId
-        : null
-  const environmentId = workspace
-    ? runtimeEnvironmentIdOrLocalUnlessTwin(useAppStore.getState(), workspace)
-    : null
-  return environmentId ? toRuntimeExecutionHostId(environmentId) : null
-}
-
-/** Whether the selection shows another host's copy; a local open only moves off a paired twin. */
-function selectsOtherHost(
-  selected: ExecutionHostId | null,
-  wanted: ExecutionHostId | null,
-  workspace: string
-): boolean {
-  if (wanted === null) {
-    return false
-  }
-  if (wanted === LOCAL_EXECUTION_HOST_ID) {
-    return parseExecutionHostId(selected)?.kind === 'runtime'
-  }
-  if (selected !== null) {
-    return selected !== wanted
-  }
-  // An unstamped selection still names the wanted host when only that host has this workspace.
-  const owner = runtimeEnvironmentIdOrLocalUnlessTwin(useAppStore.getState(), workspace)
-  return !owner || toRuntimeExecutionHostId(owner) !== wanted
 }
 
 function presentDesktopStructuredSession(
