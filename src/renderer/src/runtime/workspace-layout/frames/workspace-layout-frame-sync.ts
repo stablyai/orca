@@ -124,7 +124,7 @@ export function openWorkspaceLayoutFrameSync(
     const changed: string[] = []
     const fullBuilt: string[] = []
     const workspaceBuilt: string[] = []
-    const rebound = new Map<string, ReadonlySet<string>>()
+    const rebound: string[] = []
     const titleUpdates: TerminalTabTitleUpdate[] = []
     const candidates = collectFlushCandidates(cache, shown, unshown, pending)
     for (const key of candidates) {
@@ -160,8 +160,8 @@ export function openWorkspaceLayoutFrameSync(
             (tabId) => state.terminalLayoutsByTabId[tabId]?.activeLeafId
           )
         )
-        if (changes.rebound.size > 0) {
-          rebound.set(key, changes.rebound)
+        if (changes.rebound) {
+          rebound.push(key)
         }
       }
     }

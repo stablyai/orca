@@ -1,4 +1,5 @@
 // Apply binding-only changes directly to pane trees and resolve focus like full builds; fall back when direct binding cannot reproduce a build.
+// Every tab is compared, not only those the frame rebound: a pane's own binding write can run ahead of the frames, and a build replaces it.
 
 import { resolvePtyBoundActiveLeafId } from '../../../components/terminal-pane/layout/ownership/terminal-layout-active-leaf'
 import type { AppState } from '@/store/types'
@@ -21,8 +22,7 @@ function sharesATerminal(layout: PublishedWorkspaceLayout): boolean {
 export function terminalLayoutsWithFrameBindings(
   layouts: TerminalLayouts,
   workspace: string,
-  frame: PublishedWorkspaceLayout,
-  rebound: ReadonlySet<string>
+  frame: PublishedWorkspaceLayout
 ): TerminalLayouts | null {
   if (sharesATerminal(frame)) {
     return null
@@ -32,7 +32,6 @@ export function terminalLayoutsWithFrameBindings(
     const panes = tab.terminal?.panes
     if (
       !panes ||
-      !rebound.has(tab.entityId) ||
       isTabPaneTreeHeld(tab.entityId) ||
       isDrawnTabHeld(workspace, tab.id) ||
       isDrawnTabHeld(workspace, tab.entityId)
