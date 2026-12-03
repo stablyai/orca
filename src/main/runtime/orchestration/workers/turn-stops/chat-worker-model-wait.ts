@@ -26,14 +26,12 @@ type Watch = {
   tools: ChatWorkerQuietTools
   paused: Set<string>
   pausedAt?: number
-  /** Items whose revisions never matter here (messages, reasoning, the turn row): no read needed. */
   plain: Map<string, string | null>
   reading: ChatModelWaitItemReads
   lastRetry?: string
   retried: boolean
   /** Disposers for recorded stall entries owned by this watch. */
   clearStalls: Set<() => void>
-  /** The reported deadline's tool, retained while its terminal row is still being read. */
   reportedTool?: RunningChatTool
   releaseSleepWatch?: () => void
   reportedStretchKey?: string
@@ -90,7 +88,7 @@ export class ChatWorkerModelWait {
     watch.unsubscribe = this.journal.observe(
       sessionId,
       (ids, removed) => this.changed(sessionId, watch, ids, removed),
-      (item) => this.classify(sessionId, watch, item)
+      (item) => this.watches.get(sessionId) === watch && this.classify(sessionId, watch, item)
     )
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
   }
@@ -121,7 +119,7 @@ export class ChatWorkerModelWait {
     watch.clearStalls.clear()
   }
 
-  private recordActivity(watch: Watch, tool?: RunningChatTool): void {
+  private recordActivity(watch: Watch, tool?: RunningChatTool): boolean {
     watch.activityAt = this.now()
     watch.lastRetry = undefined
     if (tool) {
@@ -131,6 +129,7 @@ export class ChatWorkerModelWait {
     if (watch.clearStalls.size && (!watch.reportedTool || watch.reportedTool === tool)) {
       this.clearWatchStalls(watch)
     }
+    return tool !== undefined && tool === watch.reportedTool
   }
 
   private changed(
@@ -160,15 +159,15 @@ export class ChatWorkerModelWait {
       watch.plain.delete(itemId)
       watch.reading.delete(itemId)
     }
+    let toolResumed = false
     for (const itemId of itemIds) {
       if (removed?.has(itemId)) {
         continue
       }
       const parentRef = watch.plain.get(itemId)
       const tool = watch.tools.progressOwner(itemId, parentRef ?? undefined)
-      // A streaming commit is progress even while its row read is pending.
       if (tool || parentRef !== undefined) {
-        this.recordActivity(watch, tool)
+        toolResumed = this.recordActivity(watch, tool) || toolResumed
       }
       if (parentRef !== undefined) {
         continue
@@ -185,7 +184,9 @@ export class ChatWorkerModelWait {
     }
     if (removed?.size) {
       this.recordActivity(watch)
-      this.syncSleepWatch(sessionId, watch)
+    }
+    if (removed?.size || toolResumed) {
+      this.syncSleepWatch(sessionId, watch, toolResumed)
     }
   }
 
@@ -202,7 +203,7 @@ export class ChatWorkerModelWait {
       return
     }
     const tool = watch.tools.running.get(itemId)
-    this.recordActivity(
+    const toolResumed = this.recordActivity(
       watch,
       tool ? undefined : watch.tools.progressOwner(itemId, item.providerParentRef)
     )
@@ -225,15 +226,15 @@ export class ChatWorkerModelWait {
     } else if (body.kind !== 'tool-call') {
       watch.plain.set(itemId, item.providerParentRef ?? null)
     }
-    this.syncSleepWatch(sessionId, watch)
+    this.syncSleepWatch(sessionId, watch, toolResumed)
   }
 
-  private syncSleepWatch(sessionId: string, watch: Watch): void {
+  private syncSleepWatch(sessionId: string, watch: Watch, toolResumed = false): void {
     const resumed = watch.pausedAt !== undefined && watch.paused.size === 0
     if (watch.paused.size > 0) {
       watch.pausedAt ??= quietToolAwakeNow(watch.activityAt)
     } else if (watch.pausedAt !== undefined) {
-      // The sampler is off during approval, so exclude the entire paused interval.
+      // Exclude pauses while the sleep sampler is off.
       const awakeAt = quietToolAwakeNow(watch.activityAt)
       for (const tool of watch.tools.running.values()) {
         tool.quietFrom += Math.max(0, awakeAt - Math.max(watch.pausedAt, tool.quietFrom))
@@ -246,7 +247,8 @@ export class ChatWorkerModelWait {
       watch.releaseSleepWatch?.()
       watch.releaseSleepWatch = undefined
     }
-    if (resumed || (watch.reportedTool && !watch.tools.running.has(watch.reportedTool.itemId))) {
+    const reported = watch.reportedTool
+    if (resumed || toolResumed || (reported && !watch.tools.running.has(reported.itemId))) {
       watch.cancelTimer()
       this.elapsed(sessionId, watch)
     }

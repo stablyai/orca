@@ -10,7 +10,6 @@ export type ChatModelWaitJournal = {
   ) => () => void
   item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
 }
-
 export type ChatModelWaitItemReads = Map<string, { changed: boolean }>
 
 export function readChatModelWaitItem(
@@ -52,15 +51,16 @@ export const hostJournal: ChatModelWaitJournal = {
       next: ({ kind, journal, commit }) => {
         if (kind === 'reset') {
           seed?.abort.abort()
+          seed = journal ? { abort: new AbortController(), changed: new Set() } : undefined
+          const current = seed
           onItems(null)
-          if (journal) {
-            const current = (seed = { abort: new AbortController(), changed: new Set() })
+          if (journal && current && !current.abort.signal.aborted) {
             const { signal } = current.abort
             void journal.reads
               .visitItems(
                 { kinds: ['tool-call'], running: true, outputs: 'preview', signal },
                 (id, _sequence, _body, _attribution, item) => {
-                  if (!current.changed.has(id)) {
+                  if (!signal.aborted && !current.changed.has(id)) {
                     onRunningTool(item)
                   }
                 }
@@ -76,26 +76,23 @@ export const hostJournal: ChatModelWaitJournal = {
                 }
               })
           }
-          return
-        }
-        if (!commit) {
-          return
-        }
-        const removedIds = commit.publication?.removedItemIds
-        let removed = removedIds?.length ? new Set(removedIds) : undefined
-        const changed: string[] = []
-        for (const item of commit.items) {
-          seed?.changed.add(item.itemId)
-          if (item.deleted) {
-            removed ??= new Set()
-            removed.add(item.itemId)
-          } else {
-            changed.push(item.itemId)
+        } else if (commit) {
+          const removedIds = commit.publication?.removedItemIds
+          let removed = removedIds?.length ? new Set(removedIds) : undefined
+          const changed: string[] = []
+          for (const item of commit.items) {
+            seed?.changed.add(item.itemId)
+            if (item.deleted) {
+              removed ??= new Set()
+              removed.add(item.itemId)
+            } else {
+              changed.push(item.itemId)
+            }
           }
-        }
-        if (changed.length || removed?.size) {
-          removed?.forEach((id) => seed?.changed.add(id))
-          onItems(changed, removed)
+          if (changed.length || removed?.size) {
+            removed?.forEach((id) => seed?.changed.add(id))
+            onItems(changed, removed)
+          }
         }
       },
       error: warn

@@ -16,6 +16,8 @@ import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { readWorkerModelWaitStall, workerModelWaitStallCount } from './worker-model-wait-stalls'
+import { WORKER_MODEL_WAIT_MS } from './worker-model-wait-report'
+import { AWAKE_CLOCK_HEARTBEAT_MS } from '../../../../power/awake-clock'
 import { publishSystemResume, publishSystemSuspend } from '../../../../power/system-power-lifecycle'
 import { createQueuedMessageTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_THREAD } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -343,6 +345,85 @@ it('tracks a persisted Codex MCP call when the watch attaches after its start', 
     kind: 'tool-quiet',
     toolName: 'mcp__index__search',
     since: Date.now() - 15 * MINUTE
+  })
+})
+
+it('admits no seed read when journal replacement retires a paused watch', async () => {
+  const rig = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
+  onTestFinished(async () => {
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+  })
+  const replacement = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
+  onTestFinished(() => replacement.dispose())
+  const sessions = rig.host.collaboratorsForTests().sessions
+  const session = sessions.get(SESSION)!
+  const journal = replacement.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+  const fence = (await rig.store.getRecord(SESSION))!.lease.runtimeFence
+  const append = (target: typeof journal, ordinal: number, body: AgentJournalItemBody) =>
+    target.appendItem(
+      { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-1', ordinal },
+      body,
+      { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  await append(session.journal, 0, toolCall('running'))
+  await append(journal, 0, toolCall('running'))
+  setStructuredAgentSessionHost(rig.host)
+  const initialSeed = vi.spyOn(session.journal.reads, 'visitItems')
+  const read = vi.spyOn(rig.host, 'approvalPrompt')
+  const schedule = vi.spyOn(globalThis, 'setTimeout')
+  const cancel = vi.spyOn(globalThis, 'clearTimeout')
+  const watchTimers = () =>
+    schedule.mock.calls.flatMap(([, delay], index) => {
+      const timer = schedule.mock.results[index]?.value
+      return (delay === WORKER_MODEL_WAIT_MS || delay === AWAKE_CLOCK_HEARTBEAT_MS) &&
+        !cancel.mock.calls.some(([cleared]) => cleared === timer)
+        ? [timer]
+        : []
+    })
+  try {
+    const worker = chatWorker(true)
+    await initialSeed.mock.results[0]?.value
+    expect(watchTimers()).toHaveLength(2)
+    await append(session.journal, 1, approval)
+    await read.mock.results[0]?.value
+    await vi.advanceTimersByTimeAsync(0)
+    expect(watchTimers()).toHaveLength(1)
+
+    const seed = vi.spyOn(journal.reads, 'visitItems')
+    worker.db.resetTasks()
+    sessions.set(SESSION, { ...session, journal })
+    await seed.mock.results[0]?.value
+    expect(watchTimers()).toHaveLength(0)
+    expect(seed).not.toHaveBeenCalled()
+  } finally {
+    schedule.mockRestore()
+    cancel.mockRestore()
+    sessions.set(SESSION, session)
+  }
+})
+
+it('reports the second tool at minute 16 when the first resumes at minute 15.5', async () => {
+  const worker = chatWorker()
+  await worker.write('first', { ...toolCall('running'), name: 'First' })
+  await vi.advanceTimersByTimeAsync(MINUTE)
+  const since = Date.now()
+  await worker.write('second', { ...toolCall('running'), name: 'Second' })
+  await vi.advanceTimersByTimeAsync(14 * MINUTE)
+  expect(worker.mail()).toHaveLength(1)
+  expect(readWorkerModelWaitStall(worker.dispatchId)?.toolName).toBe('First')
+  await vi.advanceTimersByTimeAsync(MINUTE / 2)
+  await worker.write('first', { ...toolCall('running'), name: 'First', output })
+  expect(readWorkerModelWaitStall(worker.dispatchId)).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(MINUTE / 2 - 1)
+  expect(worker.mail()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(worker.mail()).toHaveLength(2)
+  expect(worker.mail().some(({ body }) => body.includes('no tool output from Second'))).toBe(true)
+  expect(readWorkerModelWaitStall(worker.dispatchId)).toEqual({
+    kind: 'tool-quiet',
+    toolName: 'Second',
+    since
   })
 })
 
