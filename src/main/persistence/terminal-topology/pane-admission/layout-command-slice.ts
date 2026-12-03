@@ -74,13 +74,20 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
         leafIds: [],
         groupIds: [command.groupId, command.split?.besideGroupId, command.split?.besideLastGroupId]
       }
+    // A chat open reads its own workspace and checks its drawn id against every workspace's tabs.
+    case 'openAgentSessionTab':
+      return {
+        workspace,
+        tabIds: [command.tabId, command.afterTabId],
+        leafIds: [],
+        groupIds: [command.groupId, command.split?.besideGroupId, command.split?.besideLastGroupId]
+      }
     case 'promotePreviewTab':
       return { workspace, tabIds: [command.tabId], leafIds: [] }
     case 'applyDefaultTabs':
     case 'closeBrowserPage':
     case 'movePaneToNewTab':
     case 'moveTabToWorkspace':
-    case 'openAgentSessionTab':
     case 'openBrowserPage':
     case 'openBrowserTab':
     case 'openRoomTab':

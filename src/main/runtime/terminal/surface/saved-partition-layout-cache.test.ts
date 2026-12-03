@@ -1,0 +1,436 @@
+// Restored chat tabs, session tabs, and unwatched partition reads using the shared saved-partition
+// layout cache must match a fresh full loadWorkspaceLayout on every workspace and mutation.
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import {
+  isLayoutCacheOracleError,
+  LAYOUT_CACHE_ORACLE_ENV
+} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { projectSessionTabs } from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
+import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
+import {
+  chatTabLayoutCommand,
+  loadChatTabLayout,
+  withChatTabChanges,
+  type ChatTabChange
+} from '../../session-tabs/chat/agent-session-tab-layout'
+import { createChatTabLayoutQueue } from '../../session-tabs/chat/agent-session-tab-layout-queue'
+import { readSavedPartitionLayout } from './saved-partition-layout-cache'
+import { TerminalSurfaceIndex } from './terminal-surface-index'
+import { WorkspaceLayoutProjection } from './workspace-layout-projection'
+
+vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: true
+}))
+
+const WORKSPACES = 40
+const key = (n: number): string => `repo-1::/fleet/w${n}`
+const leafId = (n: number): string =>
+  `${n.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
+
+function buildFleetWithChats(): {
+  session: WorkspaceSessionState
+  savedChats: { worktreeId: string; sessionId: string; tabId: string; agent: 'codex' | 'claude' }[]
+  missingChats: {
+    worktreeId: string
+    sessionId: string
+    tabId: string
+    agent: 'codex' | 'claude'
+  }[]
+  retiredChats: { worktreeId: string; sessionId: string; tabId: string }[]
+} {
+  const session: WorkspaceSessionState = {
+    ...getDefaultWorkspaceSession(),
+    unifiedTabs: {},
+    tabGroups: {},
+    tabGroupLayouts: {},
+    activeGroupIdByWorktree: {},
+    activeTabIdByWorktree: {}
+  }
+  const savedChats: {
+    worktreeId: string
+    sessionId: string
+    tabId: string
+    agent: 'codex' | 'claude'
+  }[] = []
+  const missingChats: {
+    worktreeId: string
+    sessionId: string
+    tabId: string
+    agent: 'codex' | 'claude'
+  }[] = []
+  const retiredChats: { worktreeId: string; sessionId: string; tabId: string }[] = []
+
+  for (let n = 0; n < WORKSPACES; n++) {
+    const worktreeId = key(n)
+    const termTabId = `t${n}`
+    const groupId = `g${n}`
+    session.tabsByWorktree[worktreeId] = [
+      {
+        id: termTabId,
+        ptyId: `pty-${n}`,
+        worktreeId,
+        title: `Terminal ${n}`,
+        customTitle: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 100 + n
+      }
+    ]
+    session.terminalLayoutsByTabId[termTabId] = {
+      root: { type: 'leaf', leafId: leafId(n) },
+      activeLeafId: leafId(n),
+      expandedLeafId: null,
+      ptyIdsByLeafId: { [leafId(n)]: `pty-${n}` }
+    }
+    const tabOrder = [termTabId]
+    const unified: Tab[] = [
+      {
+        id: termTabId,
+        entityId: termTabId,
+        groupId,
+        worktreeId,
+        contentType: 'terminal',
+        label: `Terminal ${n}`,
+        customLabel: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 100 + n
+      }
+    ]
+    // Populate saved chats on most workspaces, plus a few retired chats to close.
+    if (n % 2 === 0) {
+      const sessionId = `saved-chat-${n}`
+      const tabId = `agent-session:${sessionId}`
+      const agent = n % 4 === 0 ? ('codex' as const) : ('claude' as const)
+      savedChats.push({ worktreeId, sessionId, tabId, agent })
+      tabOrder.push(tabId)
+      unified.push({
+        id: tabId,
+        entityId: sessionId,
+        groupId,
+        worktreeId,
+        contentType: 'agent-session',
+        agentSessionAgent: agent,
+        label: `Chat ${n}`,
+        customLabel: null,
+        color: null,
+        sortOrder: 1,
+        createdAt: 200 + n
+      })
+    }
+    if (n % 8 === 0) {
+      const sessionId = `retired-chat-${n}`
+      const tabId = `agent-session:${sessionId}`
+      retiredChats.push({ worktreeId, sessionId, tabId })
+      tabOrder.push(tabId)
+      unified.push({
+        id: tabId,
+        entityId: sessionId,
+        groupId,
+        worktreeId,
+        contentType: 'agent-session',
+        agentSessionAgent: 'codex',
+        label: `Retired ${n}`,
+        customLabel: null,
+        color: null,
+        sortOrder: 2,
+        createdAt: 300 + n
+      })
+    }
+    if (n % 5 === 1) {
+      const sessionId = `missing-chat-${n}`
+      const tabId = `agent-session:${sessionId}`
+      const agent = n % 2 === 0 ? ('codex' as const) : ('claude' as const)
+      missingChats.push({ worktreeId, sessionId, tabId, agent })
+    }
+    const lastTabId = tabOrder.at(-1)!
+    session.unifiedTabs![worktreeId] = unified
+    session.tabGroups![worktreeId] = [{ id: groupId, worktreeId, activeTabId: lastTabId, tabOrder }]
+    session.activeGroupIdByWorktree![worktreeId] = groupId
+    session.activeTabIdByWorktree![worktreeId] = lastTabId
+  }
+
+  return { session, savedChats, missingChats, retiredChats }
+}
+
+/** Slow uncached baseline matching the pre-SP1 code path (loadWorkspaceLayout per lookup). */
+function slowCommandNow(
+  hostId: ExecutionHostId,
+  session: WorkspaceSessionState,
+  worktreeId: string,
+  change: ChatTabChange
+) {
+  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
+  const activeGroupId = loaded.desktopView.activeGroupIdByWorktree?.[worktreeId]
+  return chatTabLayoutCommand(
+    loaded.layout.workspaces[worktreeId],
+    activeGroupId,
+    worktreeId,
+    change
+  )
+}
+
+function slowSessionTabsOf(
+  hostId: ExecutionHostId,
+  session: WorkspaceSessionState,
+  worktreeId: string
+) {
+  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
+  const workspace = loaded.layout.workspaces[worktreeId]
+  return workspace
+    ? projectSessionTabs(worktreeId, workspace, loaded.desktopView, loaded.facts, false)
+    : null
+}
+
+describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout', () => {
+  const originalOracle = process.env[LAYOUT_CACHE_ORACLE_ENV]
+
+  afterEach(() => {
+    if (originalOracle === undefined) {
+      delete process.env[LAYOUT_CACHE_ORACLE_ENV]
+    } else {
+      process.env[LAYOUT_CACHE_ORACLE_ENV] = originalOracle
+    }
+  })
+
+  it('produces identical chat tab commands, persisted layouts, and sessionTabsOf rows across saved, missing, and retired chats', async () => {
+    const { session: initial, savedChats, missingChats, retiredChats } = buildFleetWithChats()
+    let cachedSession = initial
+    let slowSession = initial
+
+    const queuedChanges: { worktreeId: string; change: ChatTabChange }[] = [
+      ...savedChats.map(({ worktreeId, sessionId, agent, tabId }) => ({
+        worktreeId,
+        change: { open: { sessionId, agent, tabId } } satisfies ChatTabChange
+      })),
+      ...missingChats.map(({ worktreeId, sessionId, agent, tabId }) => ({
+        worktreeId,
+        change: { open: { sessionId, agent, tabId } } satisfies ChatTabChange
+      })),
+      ...retiredChats.map(({ worktreeId, sessionId, tabId }) => ({
+        worktreeId,
+        change: { close: sessionId, tabId } satisfies ChatTabChange
+      }))
+    ]
+
+    // Replay the exact startup queue on the new cached path.
+    const queue = createChatTabLayoutQueue({
+      sessionOf: () => cachedSession,
+      hostIdOf: () => LOCAL_EXECUTION_HOST_ID,
+      apply: async (command, run) => {
+        if (run?.admit && !run.admit([cachedSession])) {
+          return { ok: false, code: 'tab_not_found', frameSeq: 0 }
+        }
+        const applied = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, cachedSession, command)
+        if (applied.session) {
+          cachedSession = applied.session
+        }
+        return applied.value.ok
+          ? { ok: true, result: applied.value.result, frameSeq: 0 }
+          : { ok: false, code: applied.value.code, frameSeq: 0 }
+      }
+    })
+    await queue(queuedChanges)
+
+    // Replay the exact same sequence using the slow per-tab loadWorkspaceLayout path.
+    for (const { worktreeId, change } of queuedChanges) {
+      const command = slowCommandNow(LOCAL_EXECUTION_HOST_ID, slowSession, worktreeId, change)
+      if (!command) {
+        continue
+      }
+      const applied = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, slowSession, command)
+      if (applied.session) {
+        slowSession = applied.session
+      }
+    }
+
+    // Final persisted layouts must be identical (ignoring createdAt timestamps on newly opened tabs).
+    const stripCreatedAt = (value: unknown): unknown =>
+      JSON.parse(JSON.stringify(value, (field, item) => (field === 'createdAt' ? 0 : item)))
+    expect(stripCreatedAt(cachedSession)).toEqual(stripCreatedAt(slowSession))
+
+    // Every workspace's sessionTabsOf must match the slow path exactly.
+    const index = new TerminalSurfaceIndex({
+      reads: () => null,
+      hostIds: () => [LOCAL_EXECUTION_HOST_ID],
+      homeHostId: () => LOCAL_EXECUTION_HOST_ID,
+      savedSession: () => cachedSession,
+      generatedTitlesEnabled: () => false,
+      onChanged: () => {}
+    })
+    for (let n = 0; n < WORKSPACES; n++) {
+      const worktreeId = key(n)
+      expect(index.sessionTabsOf(worktreeId)).toEqual(
+        slowSessionTabsOf(LOCAL_EXECUTION_HOST_ID, cachedSession, worktreeId)
+      )
+    }
+
+    // withChatTabChanges returns null for already-present chats and matches slow path for a new chat.
+    expect(
+      withChatTabChanges(LOCAL_EXECUTION_HOST_ID, cachedSession, savedChats[0]!.worktreeId, [
+        { open: savedChats[0]! }
+      ])
+    ).toBeNull()
+    const appended = withChatTabChanges(LOCAL_EXECUTION_HOST_ID, cachedSession, key(0), [
+      { open: { sessionId: 'extra-chat', agent: 'codex', tabId: 'agent-session:extra-chat' } }
+    ])
+    expect(appended).not.toBeNull()
+    expect(
+      loadChatTabLayout(LOCAL_EXECUTION_HOST_ID, appended!, key(0)).loaded.layout.workspaces[
+        key(0)
+      ]?.tabs.some((tab) => tab.kind === 'agent-session' && tab.entityId === 'extra-chat')
+    ).toBe(true)
+  })
+
+  it('reloads cleanly on view-only changes, non-workspace field changes, workspace deletions, and multiple hosts', () => {
+    const { session: base } = buildFleetWithChats()
+    const first = readSavedPartitionLayout(LOCAL_EXECUTION_HOST_ID, base)
+
+    // View-only change (activeGroupIdByWorktree) reloads incrementally and matches full load.
+    const viewChanged: WorkspaceSessionState = {
+      ...base,
+      activeGroupIdByWorktree: { ...base.activeGroupIdByWorktree, [key(0)]: 'g0-alt' }
+    }
+    const afterView = readSavedPartitionLayout(LOCAL_EXECUTION_HOST_ID, viewChanged)
+    const expectedView = loadWorkspaceLayout(
+      LOCAL_EXECUTION_HOST_ID,
+      viewChanged,
+      nameBasedLoadContext()
+    )
+    expect(afterView.desktopView).toEqual(expectedView.desktopView)
+    expect(afterView.layout.workspaces).toEqual(expectedView.layout.workspaces)
+    expect(afterView.layout.workspaces[key(1)]).toBe(first.layout.workspaces[key(1)])
+
+    // Non-workspace layout field change (closedTerminalTabTombstonesByTabId) falls back to whole load.
+    const tombstoneChanged: WorkspaceSessionState = {
+      ...viewChanged,
+      closedTerminalTabTombstonesByTabId: {
+        'closed-1': {
+          worktreeId: key(2),
+          closedAt: 1_800_000_000_000
+        }
+      }
+    }
+    const afterTombstone = readSavedPartitionLayout(LOCAL_EXECUTION_HOST_ID, tombstoneChanged)
+    const expectedTombstone = loadWorkspaceLayout(
+      LOCAL_EXECUTION_HOST_ID,
+      tombstoneChanged,
+      nameBasedLoadContext()
+    )
+    expect(afterTombstone.layout.workspaces).toEqual(expectedTombstone.layout.workspaces)
+
+    // Removing a workspace entirely drops it from the loaded layout.
+    const { [key(3)]: _removedTabs, ...remainingTabs } = tombstoneChanged.tabsByWorktree
+    const { [key(3)]: _removedUnified, ...remainingUnified } = tombstoneChanged.unifiedTabs!
+    const { [key(3)]: _removedGroups, ...remainingGroups } = tombstoneChanged.tabGroups!
+    const deleted: WorkspaceSessionState = {
+      ...tombstoneChanged,
+      tabsByWorktree: remainingTabs,
+      unifiedTabs: remainingUnified,
+      tabGroups: remainingGroups
+    }
+    const afterDelete = readSavedPartitionLayout(LOCAL_EXECUTION_HOST_ID, deleted)
+    expect(afterDelete.layout.workspaces[key(3)]).toBeUndefined()
+    expect(Object.keys(afterDelete.layout.workspaces)).toEqual(
+      Object.keys(
+        loadWorkspaceLayout(LOCAL_EXECUTION_HOST_ID, deleted, nameBasedLoadContext()).layout
+          .workspaces
+      )
+    )
+
+    // Another host partition using the same session object is keyed independently by hostId.
+    const sshHost = parseExecutionHostId('ssh:host-1')!.id
+    const sshLoaded = readSavedPartitionLayout(sshHost, deleted)
+    expect(sshLoaded.layout.hostId).toBe(sshHost)
+    expect(readSavedPartitionLayout(LOCAL_EXECUTION_HOST_ID, deleted).layout.hostId).toBe(
+      LOCAL_EXECUTION_HOST_ID
+    )
+  })
+
+  it('shares the saved-partition cache on unwatched WorkspaceLayoutProjection reads and invalidates when binding generations or held layouts change', () => {
+    const { session } = buildFleetWithChats()
+    let bindingVersion = 0
+    let heldLayouts: Record<string, { views?: Record<string, never> }> | undefined
+    const projection = new WorkspaceLayoutProjection({
+      store: () => ({
+        getWorkspaceSession: () => session,
+        getWorkspaceSessionHostIds: () => [LOCAL_EXECUTION_HOST_ID],
+        getPtyBindingGeneration: (_hostId, leaf) =>
+          bindingVersion > 0 && leaf === leafId(0) ? bindingVersion : undefined,
+        getPtyBindingGenerationVersion: () => bindingVersion,
+        getHeldLayouts: () => heldLayouts
+      }),
+      homeHostId: () => LOCAL_EXECUTION_HOST_ID
+    })
+
+    // Cold start (bindingVersion === 0, no held views): shares the exact cached object with loadChatTabLayout.
+    const cold = projection.loaded(LOCAL_EXECUTION_HOST_ID, false)
+    const chatRead = loadChatTabLayout(LOCAL_EXECUTION_HOST_ID, session, key(0)).loaded
+    expect(cold).toBe(chatRead)
+
+    // After a binding generation bump, unwatched read reflects the new generation and caches on version.
+    bindingVersion = 2
+    const afterBump = projection.loaded(LOCAL_EXECUTION_HOST_ID, false)
+    expect(afterBump).not.toBe(cold)
+    expect(afterBump?.layout.workspaces[key(0)]?.leaves?.[leafId(0)]?.ptyGeneration).toBe(2)
+    expect(projection.loaded(LOCAL_EXECUTION_HOST_ID, false)).toBe(afterBump)
+
+    // Changing heldLayouts reference invalidates the unwatched cache.
+    heldLayouts = { [key(0)]: {} }
+    const afterHeld = projection.loaded(LOCAL_EXECUTION_HOST_ID, false)
+    expect(afterHeld).not.toBe(afterBump)
+  })
+
+  it('runs full-recompute oracle checks when ORCA_LAYOUT_CACHE_ORACLE=1 and throws if cached state drifts', async () => {
+    vi.resetModules()
+    process.env[LAYOUT_CACHE_ORACLE_ENV] = '1'
+    const { readSavedPartitionLayout: readWithOracle } =
+      await import('./saved-partition-layout-cache')
+    const { session } = buildFleetWithChats()
+
+    // First call populates; second call hits cache and passes oracle check against full recompute.
+    const first = readWithOracle(LOCAL_EXECUTION_HOST_ID, session)
+    expect(readWithOracle(LOCAL_EXECUTION_HOST_ID, session)).toBe(first)
+
+    // Incremental reload also passes the oracle check.
+    const opened = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, {
+      type: 'openAgentSessionTab',
+      workspace: key(1),
+      sessionId: 'oracle-chat',
+      agent: 'codex',
+      tabId: 'agent-session:oracle-chat'
+    })
+    expect(opened.session).not.toBeNull()
+    const reloaded = readWithOracle(LOCAL_EXECUTION_HOST_ID, opened.session!)
+    expect(
+      reloaded.layout.workspaces[key(1)]?.tabs.some((tab) => tab.entityId === 'oracle-chat')
+    ).toBe(true)
+
+    // Corrupting the cached workspace proves the oracle catches drift instead of silently passing.
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      reloaded.layout.workspaces[key(1)]!.tabs = []
+      let caught: unknown
+      try {
+        readWithOracle(LOCAL_EXECUTION_HOST_ID, opened.session!)
+      } catch (error) {
+        caught = error
+      }
+      expect(isLayoutCacheOracleError(caught)).toBe(true)
+      expect(String(caught)).toContain('saved-partition-layout-cache')
+    } finally {
+      consoleError.mockRestore()
+    }
+  })
+})

@@ -3,7 +3,7 @@
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
-import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import { readSavedPartitionLayout } from '../../terminal/surface/saved-partition-layout-cache'
 import { resolveChatTabActivation } from './agent-session-tab-identity'
 
 /** Placement in the creating client's host-owned group/tab ids. */
@@ -116,7 +117,7 @@ export function loadChatTabLayout(
   session: WorkspaceSessionState,
   worktreeId: string
 ) {
-  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
+  const loaded = readSavedPartitionLayout(hostId, session)
   return { loaded, activeGroupId: loaded.desktopView.activeGroupIdByWorktree?.[worktreeId] }
 }
 
@@ -126,7 +127,22 @@ export function withChatTabChanges(
   worktreeId: string,
   changes: readonly ChatTabChange[]
 ): WorkspaceSessionState | null {
-  const { loaded, activeGroupId } = loadChatTabLayout(hostId, session, worktreeId)
+  const cached = loadChatTabLayout(hostId, session, worktreeId)
+  if (
+    !changes.some(
+      (change) =>
+        chatTabLayoutCommand(
+          cached.loaded.layout.workspaces[worktreeId],
+          cached.activeGroupId,
+          worktreeId,
+          change
+        ) !== null
+    )
+  ) {
+    return null
+  }
+  const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
+  const activeGroupId = loaded.desktopView.activeGroupIdByWorktree?.[worktreeId]
   let layout = loaded.layout
   for (const change of changes) {
     for (let step = 0; step < 2; step++) {

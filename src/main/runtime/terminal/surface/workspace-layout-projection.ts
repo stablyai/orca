@@ -16,6 +16,7 @@ import {
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { heldLayoutLoadContext } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
+import { UnwatchedPartitionCache } from './saved-partition-layout-cache'
 import {
   loadWholePartition,
   reloadWorkspaces,
@@ -31,6 +32,7 @@ export type ProjectionStore = Pick<
   | 'getWorkspaceSession'
   | 'getWorkspaceSessionHostIds'
   | 'getPtyBindingGeneration'
+  | 'getPtyBindingGenerationVersion'
   | 'getHeldLayouts'
 >
 
@@ -108,6 +110,7 @@ function publish(workspace: WorkspaceLayout, hostId: ExecutionHostId): Projected
 export class WorkspaceLayoutProjection {
   published = new Map<string, ProjectedLayout>()
   private partitions = new Map<ExecutionHostId, ProjectedPartition>()
+  private readonly unwatched = new UnwatchedPartitionCache()
   private stale: StaleWorkspaces = 'all'
   /** Keep routing failures separate so they cannot suppress later projection/listener errors. */
   private routingFailureLogged = false
@@ -126,6 +129,7 @@ export class WorkspaceLayoutProjection {
 
   forgetPartitions(): void {
     this.partitions.clear()
+    this.unwatched.clear()
     this.stale = 'all'
   }
 
@@ -171,7 +175,22 @@ export class WorkspaceLayoutProjection {
 
   /** Cache only for readers that invalidate on every write; null without a Store. */
   loaded(hostId: ExecutionHostId, keep: boolean): LoadedWorkspaceLayoutRead | null {
-    return keep ? this.cachedPartition(hostId).loaded : this.loadPartition(hostId, false).loaded
+    if (keep) {
+      return this.cachedPartition(hostId).loaded
+    }
+    const store = this.deps.store()
+    const session = store?.getWorkspaceSession?.(hostId)
+    if (!session) {
+      return null
+    }
+    return this.unwatched.read({
+      hostId,
+      session,
+      views: store?.getHeldLayouts?.(hostId),
+      bindingVersion: store?.getPtyBindingGeneration ? store.getPtyBindingGenerationVersion?.() : 0,
+      context: () => runtimeLayoutLoadContext(store, hostId),
+      loadFresh: () => this.loadPartition(hostId, false).loaded
+    })
   }
 
   project(): Map<string, ProjectedLayout> {
