@@ -18,7 +18,10 @@ vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
   return {
     ...actual,
-    createReadStream(path: NodeFs.PathLike, options?: NodeFs.CreateReadStreamOptions) {
+    createReadStream(
+      path: NodeFs.PathLike,
+      options?: Parameters<typeof NodeFs.createReadStream>[1]
+    ) {
       const stream = actual.createReadStream(path, options)
       if (String(path).endsWith('.tar.gz')) {
         stream.once('close', () => compressedReads.push(stream.bytesRead))
