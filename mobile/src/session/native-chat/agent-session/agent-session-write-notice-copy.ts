@@ -55,6 +55,11 @@ function baseWriteNoticeSentences(
       t('session.writeNotice.notDoneStopTasks', "The background tasks weren't stopped."),
     notDoneAnswer: () => t('session.writeNotice.notDoneAnswer', 'Your answer was not sent.'),
     notDoneOption: () => t('session.writeNotice.notDoneOption', "The setting wasn't changed."),
+    optionChangedBeforeSave: () =>
+      t(
+        'session.writeNotice.optionChangedBeforeSave',
+        'The chat changed before this setting could be saved. Pick it again.'
+      ),
     notDoneCommand: () => t('session.writeNotice.notDoneCommand', "The command didn't run."),
     notDoneGoalChangeIncomplete: () =>
       t(
