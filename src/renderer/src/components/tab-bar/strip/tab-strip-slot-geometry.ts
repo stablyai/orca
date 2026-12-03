@@ -71,12 +71,13 @@ function getSlotNaturalSpan(strip: HTMLElement, slot: HTMLElement): [number, num
 
 /** Which edge `slot`'s place in the tab order is past; null when that place is on screen. */
 function getSlotOffscreenSide(strip: HTMLElement, slot: HTMLElement): ActiveTabDockSide | null {
+  const { paddingLeft, paddingRight } = readStripMetrics(strip)
   const viewLeft = strip.getBoundingClientRect().left + strip.clientLeft
   const [left, right] = getSlotNaturalSpan(strip, slot)
-  if (left < viewLeft - 1) {
+  if (left < viewLeft + paddingLeft - 1) {
     return 'start'
   }
-  if (right > viewLeft + strip.clientWidth + 1) {
+  if (right > viewLeft + strip.clientWidth - paddingRight + 1) {
     return 'end'
   }
   return null
