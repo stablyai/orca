@@ -1,4 +1,5 @@
 import {
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -13,6 +14,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { shareCodexAccountHistory } from './codex-account-history-links'
 import * as lockHelpers from './codex-thread-writer-locks'
+import {
+  SETTLED_CONFLICTS_FILE,
+  SETTLED_CONFLICTS_MAX_RECHECK_MS
+} from './codex-account-history-settled-conflicts'
 
 const DAY = join('2026', '11', '14')
 const ROLLOUT = 'rollout-2026-11-14T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl'
@@ -140,5 +145,44 @@ describe('shareCodexAccountHistory fast-path', () => {
     rmSync(join(f.account, '.orca-history-cleanup.json'))
     expect(await f.share()).toBe('shared')
     expect(lstatSync(join(f.account, '.orca-history-cleanup.json')).isFile()).toBe(true)
+  })
+
+  it('skips walking kept conflicts until the recheck, then shares what the store no longer holds', async () => {
+    const f = makeFixture()
+    writeFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'store copy\n')
+    writeFileSync(join(f.account, 'sessions', DAY, ROLLOUT), 'account copy\n')
+    expect(await f.share()).toBe('shared')
+    const kept = join(f.account, 'sessions.orca-profile-merge', DAY, ROLLOUT)
+    expect(readFileSync(kept, 'utf8')).toBe('account copy\n')
+    expect(existsSync(join(f.account, SETTLED_CONFLICTS_FILE))).toBe(true)
+
+    const keepsSpy = vi.spyOn(lockHelpers, 'keepsThreadLock')
+    rmSync(join(f.store, 'sessions', DAY, ROLLOUT))
+    expect(await f.share()).toBe('shared')
+    expect(keepsSpy).not.toHaveBeenCalled()
+    expect(readFileSync(kept, 'utf8')).toBe('account copy\n')
+
+    const settledAt = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(settledAt + SETTLED_CONFLICTS_MAX_RECHECK_MS + 1)
+    expect(await f.share()).toBe('shared')
+    expect(keepsSpy).toHaveBeenCalled()
+    expect(readFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'utf8')).toBe('account copy\n')
+    expect(existsSync(join(f.account, 'sessions.orca-profile-merge'))).toBe(false)
+    expect(existsSync(join(f.account, SETTLED_CONFLICTS_FILE))).toBe(false)
+  })
+
+  it('forgets settled conflicts before a pass that stops short, so it never vouches for its leftovers', async () => {
+    const f = makeFixture()
+    writeFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'store copy\n')
+    writeFileSync(join(f.account, 'sessions', DAY, ROLLOUT), 'account copy\n')
+    expect(await f.share()).toBe('shared')
+    expect(existsSync(join(f.account, SETTLED_CONFLICTS_FILE))).toBe(true)
+
+    rmSync(join(f.account, 'archived_sessions'))
+    mkdirSync(join(f.account, 'archived_sessions'))
+    vi.spyOn(lockHelpers, 'keepsThreadLock').mockResolvedValue(true)
+    vi.spyOn(lockHelpers, 'holdsThreadLock').mockResolvedValue(true)
+    expect(await f.share()).toBe('busy')
+    expect(existsSync(join(f.account, SETTLED_CONFLICTS_FILE))).toBe(false)
   })
 })

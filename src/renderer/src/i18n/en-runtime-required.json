@@ -40,6 +40,7 @@
     "copilotShortProduct": "Copilot CLI",
     "cursorProduct": "Cursor CLI",
     "devinProduct": "Devin CLI",
+    "dshProduct": "DeepSeek Harness",
     "gooseProduct": "Goose CLI",
     "grokProduct": "Grok Build",
     "hermesProduct": "Hermes Agent",
@@ -1952,6 +1953,12 @@
       "youAndOthers_one": "You and {{count}} other",
       "youAndOthers_other": "You and {{count}} others"
     },
+    "share": {
+      "review": {
+        "files_one": "{{count}} file",
+        "files_other": "{{count}} files"
+      }
+    },
     "slack": {
       "postAs": {
         "line": "When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>"
@@ -2441,6 +2448,14 @@
         "importedCount_other": "Imported {{countLabel}} cookies"
       }
     },
+    "grabToast": {
+      "copiedElements_one": "Copied",
+      "copiedElements_other": "Copied {{count}} elements",
+      "cutElements_one": "Cut",
+      "cutElements_other": "Cut {{count}} elements",
+      "selectedElements_one": "1 element selected",
+      "selectedElements_other": "{{count}} elements selected"
+    },
     "loadFailure": {
       "blockedDescription": "An extension blocked this page. To open it, allow this site in the extension, then retry.",
       "blockedTitle": "{{host}} is blocked",
@@ -2858,6 +2873,7 @@
         "attachmentUnreadable": "An attachment on this message couldn't be read, so the message was not sent.",
         "attachmentUnsupportedType": "{{agent}} accepts only PNG, JPEG, GIF, and WebP images, so this message was not sent.",
         "attachmentsExpired": "{{names}} expired.",
+        "autoPermissionUnavailable": "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
         "backgroundTaskNotStopped": "The background task wasn't stopped.",
         "backgroundTasksNotStopped": "The background tasks weren't stopped.",
         "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
@@ -2870,6 +2886,7 @@
         "chooseClaudeAccountThenSend": "Choose or add one in Claude Accounts settings, then send your message again.",
         "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
+        "claudeBackgroundSessionOwned": "Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.",
         "claudeEffortInvalid": "Claude effort is invalid; choose low, medium, high, xhigh, or max and send again.",
         "claudeManagedNotSignedIn": "This Claude account isn't signed in. Sign in again in Claude Accounts settings.",
         "claudeSystemNotSignedIn": "Claude isn't signed in. Run `{{loginCommand}}`, or choose an account in Claude Accounts settings.",
@@ -2946,6 +2963,7 @@
         "sendToTryAgain": "Send your message to try again.",
         "sessionBackendChanged": "Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.",
         "sessionNotRestored": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
+        "sessionRestoredWithHistory": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
         "signInFirst": "Sign in first.",
         "signInThenRunCommand": "Sign in, then run /{{command}} again.",
         "signInThenSend": "Sign in, then send your message again.",
@@ -3269,6 +3287,7 @@
         "conversationCleared": "This conversation has been cleared.",
         "diskFull": "The disk on the computer running this chat is full.",
         "freeDiskSpace": "Free up space on that disk, then try again.",
+        "goalsDisabled": "Goals are turned off in this agent's config, so the goal wasn't changed.",
         "goalsUnsupported": "This agent doesn't support goals.",
         "historyUnavailable": "Orca couldn't open this chat's history right now.",
         "historyUnreadable": "Orca couldn't read this chat's saved history.",
@@ -3770,6 +3789,17 @@
         "imported_other": "Imported {{count}} passwords",
         "neverHeading_one": "Never saved for {{count}} site",
         "neverHeading_other": "Never saved for {{count}} sites"
+      }
+    },
+    "deleteAccount": {
+      "confirmEmailLabel": "Type <email>{{email}}</email> to confirm",
+      "dialogDescription": "This permanently deletes your Orca account (<email>{{email}}</email>) and its cloud data. You can’t undo it.",
+      "error": {
+        "afterFreezeDetail": "We’ve been notified. Check your email or contact <mail>help@stably.ai</mail>.",
+        "alreadyFrozenDetail": "Email <mail>help@stably.ai</mail> for help.",
+        "previewDetail": "Try again, or email <mail>help@stably.ai</mail>.",
+        "startDetail": "Nothing was changed. Try again, or email <mail>help@stably.ai</mail>.",
+        "unknownOutcomeDetail": "Check your email or check again before retrying. Questions: <mail>help@stably.ai</mail>."
       }
     },
     "diagnostics": {

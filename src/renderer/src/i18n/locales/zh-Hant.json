@@ -83,24 +83,16 @@
       "collapse": "收合 {{title}}",
       "expand": "展開 {{title}}"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "新功能",
-      "title": "工作樹卡片",
-      "exampleChildren": "1 個子項目",
-      "statusCaption": "標題會標示需要你處理的代理程式",
-      "childrenCaption": "父項會彙總子工作樹的狀態",
-      "unreadCaption": "<label>藍點：</label>未讀",
-      "dismiss": "關閉"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "試試新卡片",
+      "title": "有新的卡片樣式可用",
       "dismiss": "暫不",
-      "body": "每張卡片都會顯示代理程式狀態、未讀圓點和子項摘要。",
-      "switchBack": "可隨時在<path>工作區選項 › 卡片樣式</path>中切換回來",
+      "body": "正在側邊欄中即時預覽。",
       "switchLabel": "卡片樣式",
       "classic": "經典",
+      "current": "目前",
       "new": "新樣式",
       "keep": "保留新樣式",
+      "keepCurrent": "保留目前樣式",
       "useClassic": "使用經典",
       "laterToast": "可隨時在 工作區選項 › 卡片樣式 中試用新卡片",
       "saveFailedToast": "無法儲存卡片樣式。請再試一次。",
@@ -9469,8 +9461,7 @@
             "title": "卡片樣式",
             "copy": "選擇側邊欄中工作區卡片的外觀。",
             "ariaLabel": "卡片樣式",
-            "classic": "經典",
-            "experimental": "實驗性"
+            "classic": "經典"
           },
           "appRail": {
             "title": "應用程式導覽列",
@@ -15403,7 +15394,6 @@
             "a6eda33521": "{{value0}} 標題",
             "02d8c04339": "使用 AI 產生 {{value0}} 詳細資訊",
             "aee92f8684": "產生",
-            "e868cec4e1": "產生…",
             "b355e740b2": "停止產生 {{value0}} 詳細資訊",
             "e1970d327d": "新增 {{value0}}",
             "f4c766f1ca": "為此次執行選擇代理程式和命令範本。",
@@ -21373,6 +21363,7 @@
         "planMode": "規劃",
         "send": "傳送",
         "alternateSteerHint": "{{shortcut}} 引導",
+        "alternateInterruptHint": "{{shortcut}} 中斷並傳送",
         "previewQueue": "加入佇列",
         "previewSteer": "引導",
         "previewSteerQueued": "引導下一則",
@@ -21984,6 +21975,8 @@
         "steer": "引導",
         "send": "傳送",
         "steerHint": "在代理程式工作時立即傳送",
+        "interrupt": "中斷並傳送",
+        "interruptHint": "停止代理程式目前的回合，並立即傳送這則訊息",
         "sendHint": "立即傳送此訊息",
         "delete": "刪除",
         "moveChanged": "佇列在移動前已變更。請重新拖曳訊息。",
@@ -25431,10 +25424,14 @@
         "strandedOne": "1 個 Antigravity 工作階段可能仍在使用 {{previous}}。請手動重新啟動以切換。",
         "strandedOther": "{{count}} 個 Antigravity 工作階段可能仍在使用 {{previous}}。請手動重新啟動以切換。",
         "settingTitle": "agy 在終端機中執行期間切換帳戶時",
-        "settingDescription": "重新啟動後，各終端機對話會使用新帳戶繼續；若 Orca 不知道該對話，則會開始新的對話。忙碌的工作階段會中斷目前的工作。",
+        "settingDescription": "可繼續的閒置工作階段會自動切換。忙碌中或沒有已儲存對話的工作階段會保持執行並提供重新啟動選項。",
         "unsavedLogin": "agy 先前的登入帳戶",
         "freshRestarts_other": "{{count}} 個會開始新的對話，因為 Orca 不知道它們原本的對話。"
-      }
+      },
+      "openSwitcherAria": "開啟 Antigravity 詳細資訊與帳號切換器",
+      "lastReadAgo": "上次讀取 {{time}}",
+      "notReadYet": "尚未讀取",
+      "notReadYetHint": "此帳號處於使用中狀態時更新"
     },
     "claude": {
       "added": "已新增帳戶。選擇它即可將其用於你下次啟動的 Claude。",
@@ -25465,12 +25462,12 @@
         "busy": "工作中",
         "idle": "閒置",
         "settingTitle": "Claude 執行期間切換帳戶時",
-        "settingDescription": "重新啟動後，所有進行中的對話都會使用新帳戶繼續。忙碌的工作階段會中斷目前的工作。",
+        "settingDescription": "閒置工作階段會自動在新帳號上繼續。忙碌中的工作階段會保持執行並提供重新啟動選項。",
         "keyword": {
           "restart": "重新啟動",
           "running": "執行中"
         },
-        "settingAsk": "詢問",
+        "settingAsk": "重新啟動閒置工作階段",
         "settingRestart": "一律重新啟動",
         "settingKeep": "永不重新啟動",
         "restartingOne": "正在使用 {{account}} 帳戶重新啟動 1 個 Claude 工作階段",
@@ -25499,7 +25496,14 @@
         "hostAskOne": "1 個 Claude 工作階段仍在 {{previous}} 上。",
         "hostAskOther": "{{count}} 個 Claude 工作階段仍在 {{previous}} 上。",
         "hostAskDescription": "重新啟動會停止進行中的工作。",
-        "hostAskRestart": "重新啟動"
+        "hostAskRestart": "重新啟動",
+        "heldBusyAndFresh": "{{count}} 個工作階段保持執行（{{busy}} 個正在工作，{{fresh}} 個會開啟新對話）。",
+        "heldBusyOne": "1 個工作階段正在工作中，已保持執行。",
+        "heldBusyOther": "{{count}} 個工作階段正在工作中，已保持執行。",
+        "heldFreshOne": "1 個工作階段沒有可繼續的已儲存對話，已保持執行。",
+        "heldFreshOther": "{{count}} 個工作階段沒有可繼續的已儲存對話，已保持執行。",
+        "restartNowOne": "立即重新啟動",
+        "restartNowOther": "重新啟動 {{count}} 個"
       },
       "oauthUsage": {
         "title": "Claude 用量輪詢",
@@ -28037,11 +28041,9 @@
       "sortName": "名稱",
       "sortManualDescription": "拖曳機器人即可調整順序。新機器人會放在最上面。",
       "sortSmartDescription": "先顯示需要你處理的機器人，再依最近活動排序。",
-      "filters": "篩選條件",
       "hidePaused": "隱藏已暫停的機器人",
       "hideSleepingWorkers": "隱藏休眠中的工作者",
-      "hideSleepingWorkersAria": "隱藏機器人底下未在執行工作的工作者工作區",
-      "allHidden": "所有機器人都已暫停並隱藏。"
+      "hideSleepingWorkersAria": "隱藏機器人底下未在執行工作的工作者工作區"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -28386,7 +28388,7 @@
         "notSent": "未傳送。",
         "retry": "重試",
         "discard": "放棄",
-        "reopened": "重新開啟了這個項目",
+        "reopenedTo": "重新開啟了這個項目，移到",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
         "anotherAgent": "另一個代理程式",
@@ -29820,7 +29822,8 @@
         "off": "關閉",
         "suggested": "建議 · {{when}}",
         "contact": "允許機器人連線至 {{host}}",
-        "files": "{{count}} 個檔案",
+        "files_one": "{{count}} 個檔案",
+        "files_other": "{{count}} 個檔案",
         "flagLine": "{{flag}}，第 {{line}} 行",
         "byline": "{{who}} · {{date}} · 未經審查",
         "someone": "某人",
@@ -30652,6 +30655,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "已複製指令",
     "commandNotCopied": "無法複製指令",
     "copyCommand": "複製",

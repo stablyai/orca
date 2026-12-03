@@ -2,21 +2,22 @@ import { watch, type FSWatcher } from 'node:fs'
 import { performance } from 'node:perf_hooks'
 import { stat } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { watchedDirectoryDeletionCheck } from '../../shared/file-watch/windows-deleted-directory-watch'
-import { getAntigravityWindowsHome } from './native-windows-credentials'
-import { readAntigravityMacOSCredentialRevision } from './native-macos-credentials'
-import { forcesAntigravityFileStore } from './native-file-credentials'
-import { lastAntigravityAgySignedOut, noteAgyLoginChanged } from './antigravity-chat-route'
-import { antigravityChatSignIn } from './antigravity-chat-account'
-import { forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
-import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
+import {
+  agyLoginHome,
+  agyLoginStores,
+  publishAgyLoginStoreChange,
+  readAgyLoginStoreSnapshot,
+  reconcileInAppAgyDirectLogin,
+  resolveEffectiveDirectLoginSnapshot,
+  type AgyLoginStore,
+  type AgyLoginStoreSnapshot
+} from './agy-login-store-snapshot'
 
 const SETTLE_MS = 500
 const REWATCH_MS = 1000
 // Every app's passwords share the login keychain, so its writes are read at most this often.
 const KEYCHAIN_READ_MS = 3000
-const UNSETTLED_MS = 1000
 
 let loginRevision = 0
 // By store folder. A folder agy hasn't created yet is waited for from its nearest existing parent.
@@ -24,7 +25,8 @@ const watchers = new Map<string, FSWatcher>()
 // The generation each folder's watch is being set up for.
 const attaching = new Map<string, number>()
 // What each store held when last read; a write that leaves agy's login as it was is ignored.
-const seen = new Map<string, { contents: string; uncertain: boolean }>()
+const seen = new Map<string, AgyLoginStoreSnapshot>()
+let activeStores: AgyLoginStore[] = []
 // Stores to check once changes settle, by folder.
 const pending = new Map<string, AgyLoginStore>()
 let settle: ReturnType<typeof setTimeout> | null = null
@@ -34,62 +36,9 @@ const followers = new Set<(loginRevision: number) => void>()
 // Moves when the last follower leaves, so checks begun before then publish nothing.
 let generation = 0
 
-type AgyLoginStore = { dir: string; file: string; keychain: boolean }
-
 /** Counts the changes seen to agy's stored login since Orca started. */
 export function agyLoginRevision(): number {
   return loginRevision
-}
-
-/** Where agy keeps its login: its token file everywhere, and on macOS the login keychain, whose
- *  database is rewritten when agy stores a new login. The Linux keyring and Windows Credential
- *  Manager have no file to watch, so those hosts re-read on Refresh, a sign-in or a reopen. */
-function agyLoginHome(): string {
-  return process.platform === 'win32'
-    ? getAntigravityWindowsHome(process.env)
-    : getAppEnvironment().getPath('home')
-}
-
-function agyLoginStores(home: string): AgyLoginStore[] {
-  const stores = [
-    {
-      dir: join(home, '.gemini', 'antigravity-cli'),
-      file: 'antigravity-oauth-token',
-      keychain: false
-    }
-  ]
-  // On an SSH or WSL host agy keeps its login in the file only.
-  if (process.platform === 'darwin' && !forcesAntigravityFileStore(process.env)) {
-    stores.push({
-      dir: join(home, 'Library', 'Keychains'),
-      file: 'login.keychain-db',
-      keychain: true
-    })
-  }
-  return stores
-}
-
-/** The login keychain holds every app's passwords, so only agy's item, read by its attributes
- *  (no access dialog), says whether agy's login changed. `uncertain`: agy wrote it within the
- *  last second, when another write would keep the same attributes, so the read counts as a change. */
-async function storeContents(
-  store: AgyLoginStore
-): Promise<{ contents: string; uncertain: boolean }> {
-  if (store.keychain) {
-    const revision = await readAntigravityMacOSCredentialRevision().catch(() => undefined)
-    return revision === undefined
-      ? { contents: 'unreadable', uncertain: false }
-      : revision === null
-        ? { contents: 'none', uncertain: false }
-        : {
-            contents: revision.fingerprint,
-            // Only within agy's write second: an item whose time can't be read, or that is dated
-            // ahead of this clock, would otherwise never settle.
-            uncertain: !revision.settled && revision.stableFrom - Date.now() <= UNSETTLED_MS
-          }
-  }
-  const file = await stat(join(store.dir, store.file)).catch(() => null)
-  return { contents: file ? `${file.ino}:${file.size}:${file.mtimeMs}` : 'none', uncertain: false }
 }
 
 // Checks run one after another, so a slow read can't record an older state over a newer one; a
@@ -112,6 +61,21 @@ function check(): void {
   })
 }
 
+/** Synchronizes watched store snapshots after an explicit in-app sign-in so the watcher does not
+ *  report the same write a second time, and reconciles the direct-login baseline once. */
+export function reconcileAgyLoginWatchAfterInAppSignIn(): Promise<boolean> {
+  return reconcileInAppAgyDirectLogin((snapshots) => {
+    if (followers.size === 0) {
+      return
+    }
+    for (const [dir, snapshot] of snapshots) {
+      if (seen.has(dir)) {
+        seen.set(dir, snapshot)
+      }
+    }
+  })
+}
+
 async function publishChanges(): Promise<void> {
   const at = generation
   const stores = [...pending.values()]
@@ -122,7 +86,7 @@ async function publishChanges(): Promise<void> {
     if (store.keychain) {
       keychainReadAt = performance.now()
     }
-    const next = await storeContents(store)
+    const next = await readAgyLoginStoreSnapshot(store)
     if (at !== generation) {
       return
     }
@@ -143,16 +107,10 @@ async function publishChanges(): Promise<void> {
     changed(store)
   }
   if (moved) {
-    // A cached signed-out answer would keep the rows saying Expired for minutes after a terminal
-    // sign-in; a signed-in one is asked again on its usual schedule, not on every token refresh.
-    if (lastAntigravityAgySignedOut()) {
-      noteAgyLoginChanged()
-      forgetAntigravityHostAcpChecks()
-      agentModelCatalogStore.clearAgentUnavailable('antigravity', 'notSignedIn')
-      const currentSignIn = antigravityChatSignIn.get().value
-      if (currentSignIn.auth === 'signedOut') {
-        antigravityChatSignIn.set({ ...currentSignIn, auth: 'unknown' })
-      }
+    const effective = resolveEffectiveDirectLoginSnapshot(activeStores, seen)
+    const stillCurrent = await publishAgyLoginStoreChange(effective, () => at === generation)
+    if (!stillCurrent) {
+      return
     }
     loginRevision += 1
     for (const follower of followers) {
@@ -319,12 +277,13 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
     // Nothing to watch on this host.
   }
   const at = generation
+  activeStores = stores
   const setups: Promise<void>[] = [watching]
   for (const store of stores) {
     if (!watchers.has(store.dir) && attaching.get(store.dir) !== generation) {
       setups.push(attach(store, home))
       setups.push(
-        storeContents(store).then((contents) => {
+        readAgyLoginStoreSnapshot(store).then((contents) => {
           if (at === generation && !seen.has(store.dir)) {
             seen.set(store.dir, contents)
           }
@@ -332,7 +291,18 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
       )
     }
   }
-  watching = Promise.all(setups).then(() => {})
+  watching = Promise.all(setups).then(async () => {
+    if (at !== generation) {
+      return
+    }
+    // Reconcile once initial snapshots settle so a switch that happened before the watcher
+    // attached (e.g. before a quota cut landed or while a chat was closed) is not lost, without
+    // flipping an unchanged `signedOut` status to `unknown` on mere attach (e.g. opening Settings).
+    const effective = resolveEffectiveDirectLoginSnapshot(activeStores, seen)
+    await publishAgyLoginStoreChange(effective, () => at === generation, {
+      notifySignedOut: false
+    })
+  })
   let released = false
   const ready = watching
   return {
@@ -350,6 +320,7 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
         }
         watchers.clear()
         seen.clear()
+        activeStores = []
         pending.clear()
         keychainReadAt = null
         if (settle) {

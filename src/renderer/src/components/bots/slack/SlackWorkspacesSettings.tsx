@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
@@ -130,17 +131,18 @@ function SlackTeamDetail({ bots, teamId }: { bots: Bot[]; teamId: string }): Rea
   )
 }
 
-function ReconnectDialog({
+function ReconnectForm({
   hostId,
   teamId,
-  onOpenChange
+  onReconnected
 }: {
   hostId: ExecutionHostId
   teamId: string | null
-  onOpenChange: (open: boolean) => void
+  onReconnected: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const hostName = useBotHostLabel(hostId)
+  const mountedRef = useMountedRef()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -163,9 +165,33 @@ function ReconnectDialog({
       return
     }
     toast.success(t('bots.slack.workspaces.reconnected', 'Slack workspace reconnected.'))
-    onOpenChange(false)
+    // Closed meanwhile: the dialog may already show another workspace.
+    if (mountedRef.current) {
+      onReconnected()
+    }
   }
 
+  return (
+    <SlackConfigTokenForm
+      hostId={hostId}
+      submitLabel={t('bots.slack.workspaces.reconnect', 'Reconnect')}
+      busy={busy}
+      error={error}
+      onSubmit={(token) => void submit(token)}
+    />
+  )
+}
+
+function ReconnectDialog({
+  hostId,
+  teamId,
+  onOpenChange
+}: {
+  hostId: ExecutionHostId
+  teamId: string | null
+  onOpenChange: (open: boolean) => void
+}): React.JSX.Element {
+  const t = useTranslate()
   return (
     <Dialog open={teamId !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
@@ -177,12 +203,11 @@ function ReconnectDialog({
             {t('bots.slack.workspaces.reconnectFor', 'Workspace {{teamId}}', { teamId })}
           </DialogDescription>
         </DialogHeader>
-        <SlackConfigTokenForm
+        <ReconnectForm
+          key={teamId}
           hostId={hostId}
-          submitLabel={t('bots.slack.workspaces.reconnect', 'Reconnect')}
-          busy={busy}
-          error={error}
-          onSubmit={(token) => void submit(token)}
+          teamId={teamId}
+          onReconnected={() => onOpenChange(false)}
         />
       </DialogContent>
     </Dialog>

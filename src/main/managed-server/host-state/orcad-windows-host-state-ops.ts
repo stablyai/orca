@@ -3,6 +3,8 @@ import { PRIMARY_RUNTIME_METADATA_FILE } from '../../../shared/remote-runtime/bo
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { ORCAD_WINDOWS_PROCESS_TREE_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
+import { ORCAD_PROFILE_BACKUP_PREFIX } from './orcad-profile-state-compare'
+import { PROFILE_STATE_BACKUP_ID_PATTERN } from '../../persistence/profile-state/backup/profile-state-backup-path'
 import {
   ORCAD_FENCE_LOST_EXIT,
   ORCAD_FENCE_LOST_MARKER
@@ -137,16 +139,28 @@ function treeHasLink(target) {
   return fs.readdirSync(target).some((name) => treeHasLink(path.join(target, name)))
 }
 
-function treesEqual(left, right) {
+function liveProfileEntryNames(directory, snapshotNames) {
+  const prefix = ${text(ORCAD_PROFILE_BACKUP_PREFIX)}
+  const pattern = ${PROFILE_STATE_BACKUP_ID_PATTERN}
+  return fs.readdirSync(directory, { withFileTypes: true }).filter((entry) => {
+    if (snapshotNames.has(entry.name) || !entry.isFile() || !entry.name.startsWith(prefix) || !entry.name.endsWith('.db')) return true
+    const id = entry.name.slice(prefix.length, -3)
+    const match = pattern.exec(id)
+    return !match || match[0] !== id || !Number.isSafeInteger(Number(match[1]))
+  }).map((entry) => entry.name).sort()
+}
+
+function treesEqual(left, right, profileDepth) {
   const a = lstatOrNull(left)
   const b = lstatOrNull(right)
   if (!a || !b) return !a && !b
   if (a.isSymbolicLink() || b.isSymbolicLink()) throw new Error('link in state')
   if (a.isDirectory() !== b.isDirectory()) return false
   if (!a.isDirectory()) return a.size === b.size && fs.readFileSync(left).equals(fs.readFileSync(right))
-  const names = fs.readdirSync(left).sort()
   const other = fs.readdirSync(right).sort()
-  return names.length === other.length && names.every((name, index) => name === other[index] && treesEqual(path.join(left, name), path.join(right, name)))
+  const names = profileDepth === 1 ? liveProfileEntryNames(left, new Set(other)) : fs.readdirSync(left).sort()
+  const childDepth = profileDepth === 0 ? 1 : undefined
+  return names.length === other.length && names.every((name, index) => name === other[index] && treesEqual(path.join(left, name), path.join(right, name), childDepth))
 }
 
 function newestMtime(target) {
@@ -255,7 +269,7 @@ Object.assign(ops, {
       for (const member of MEMBERS) {
         const live = path.join(root, member)
         if (lstatOrNull(live) && treeHasLink(live)) return answer('UNKNOWN')
-        if (!treesEqual(live, path.join(state, member))) return answer('CHANGED')
+        if (!treesEqual(live, path.join(state, member), member === 'profiles' ? 0 : undefined)) return answer('CHANGED')
       }
     } catch { return answer('UNKNOWN') }
     answer('UNCHANGED')
