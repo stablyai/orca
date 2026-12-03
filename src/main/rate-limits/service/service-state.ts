@@ -165,6 +165,11 @@ export abstract class RateLimitServiceState {
   protected inactiveCodexAccountsGeneration = 0
   protected stateListeners = new Set<(state: AccountStreamUsage) => void>()
   protected readonly usagePublication = new AccountUsagePublication()
+  accountUsageDeltasEnabled = () => false
+
+  setAccountUsageDeltasEnabled(read: () => boolean): void {
+    this.accountUsageDeltasEnabled = read
+  }
 
   private publicationPending = false
   private publicationInFlight: Promise<void> | null = null
@@ -247,6 +252,12 @@ export abstract class RateLimitServiceState {
   }
 
   protected publishAccountUsage(update: AccountUsageUpdate, includeLegacyStream = false): void {
+    if (!this.accountUsageDeltasEnabled()) {
+      if (includeLegacyStream) {
+        this.pushToRenderer()
+      }
+      return
+    }
     if (this.publicationStopped || (!this.mainWindow && !this.usagePublication.hasListeners)) {
       return
     }
@@ -255,7 +266,9 @@ export abstract class RateLimitServiceState {
   }
 
   protected flushDesktopUsage(): void {
-    if (!this.publicationPending) {
+    if (!this.accountUsageDeltasEnabled()) {
+      this.usagePublication.clearDesktop()
+    } else if (!this.publicationPending) {
       this.usagePublication.flushDesktop(this.mainWindow)
     }
   }
@@ -276,7 +289,12 @@ export abstract class RateLimitServiceState {
         (this.publicationPending || this.usagePublication.pending)
       ) {
         if (!this.publicationPending) {
-          this.usagePublication.publish(this.mainWindow)
+          if (this.accountUsageDeltasEnabled()) {
+            this.usagePublication.publish(this.mainWindow)
+          } else {
+            this.usagePublication.clear()
+            this.publicationPending = true
+          }
           continue
         }
         this.publicationPending = false
