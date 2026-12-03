@@ -407,6 +407,13 @@ describe("a room worker's follow-up reports", () => {
     expect(line).toMatchObject({ fromReports: true })
     expect(line.rootRequestId).toBeUndefined()
     expect(startsBotGroupRequest(line)).toBe(true)
+    expect(groups.store.hasMailReplyWake(SESSION)).toBe(true)
+    db.db
+      .prepare(`UPDATE bot_group_messages
+        SET record = json_remove(json_set(record, '$.turns[0].reply', 'Done'), '$.mailFollowUp')
+        WHERE id = ?`)
+      .run(line.id)
+    expect(groups.store.hasMailReplyWake(SESSION)).toBe(false)
   })
 
   it("leave a bot's own chat mail untouched", () => {

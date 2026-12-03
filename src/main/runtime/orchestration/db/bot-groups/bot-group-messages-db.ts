@@ -5,7 +5,7 @@ import { botGroupRoomMailAddress } from '../../../../../shared/bots/bot-group-ro
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import type { MessageRow } from '../orchestration-records'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
-import { recordMailWake, settleMailWake, storedReplyPlacement } from './bot-group-posted-replies-db'
+import { recordMailWake, storedReplyPlacement } from './bot-group-posted-replies-db'
 
 const MessageRecordSchema = lazyZodSchema(() =>
   BotGroupMessageSchema.omit({ sequence: true, postedReply: true })
@@ -166,7 +166,6 @@ export function updateBotGroupMessage(
   this.db
     .prepare('UPDATE bot_group_messages SET record = ? WHERE id = ? AND group_id = ?')
     .run(JSON.stringify({ ...message, turns }), message.id, message.groupId)
-  settleMailWake(this, message)
 }
 
 export function retargetBotGroupMessage(
@@ -181,7 +180,6 @@ export function retargetBotGroupMessage(
   runBotGroupTransaction.call(this, () => {
     const { error: _error, failure: _failure, ...turn } = message.turns[0]
     updateBotGroupMessage.call(this, { ...message, turns: [{ ...turn, operationId }] })
-    recordMailWake(this, message)
     linkOperation(this, operationId, messageId)
   })
 }

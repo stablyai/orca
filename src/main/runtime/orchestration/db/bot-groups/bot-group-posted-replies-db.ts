@@ -7,6 +7,9 @@ import type { OrchestrationDbConnection } from '../orchestration-db'
 import { messageRowFromDb, POSTED_REPLY_COLUMNS } from './bot-group-messages-db'
 
 export function ensureBotGroupReplyTables(conn: OrchestrationDbConnection): void {
+  const settled = `json_type(NEW.record, '$.turns[0].reply') IS NOT NULL
+    OR json_type(NEW.record, '$.turns[0].error') IS NOT NULL
+    OR json_extract(NEW.record, '$.turns[0].revoked') IS 1`
   conn.db.exec(`CREATE TABLE IF NOT EXISTS bot_group_posted_replies (
       id INTEGER PRIMARY KEY AUTOINCREMENT, operation_id TEXT NOT NULL UNIQUE,
       message_id TEXT NOT NULL UNIQUE,
@@ -21,6 +24,14 @@ export function ensureBotGroupReplyTables(conn: OrchestrationDbConnection): void
     CREATE INDEX IF NOT EXISTS bot_group_mail_reply_wakes_session ON bot_group_mail_reply_wakes(session_id);
     CREATE TRIGGER IF NOT EXISTS bot_group_messages_drop_mail_reply_wake AFTER DELETE ON bot_group_messages
       BEGIN DELETE FROM bot_group_mail_reply_wakes WHERE message_id = OLD.id; END;
+    CREATE TRIGGER IF NOT EXISTS bot_group_messages_update_mail_reply_wake AFTER UPDATE OF record ON bot_group_messages
+      WHEN substr(NEW.id, 1, 5) = 'mail:' AND
+        coalesce(json_extract(NEW.record, '$.mailFollowUp'), json_extract(OLD.record, '$.mailFollowUp')) IS 1
+      BEGIN
+        DELETE FROM bot_group_mail_reply_wakes WHERE message_id = NEW.id AND (${settled});
+        INSERT OR IGNORE INTO bot_group_mail_reply_wakes(message_id, session_id)
+          SELECT NEW.id, json_extract(NEW.record, '$.turns[0].sessionId') WHERE NOT (${settled});
+      END;
     CREATE TRIGGER IF NOT EXISTS bot_group_messages_drop_posted_reply AFTER DELETE ON bot_group_messages
       BEGIN DELETE FROM bot_group_posted_replies WHERE message_id = OLD.id; END;
     CREATE TABLE IF NOT EXISTS bot_group_reply_intents (
@@ -38,9 +49,7 @@ export function hasBotGroupMailReplyWake(
 ): boolean {
   return (
     this.db
-      .prepare(`SELECT 1 FROM bot_group_mail_reply_wakes w
-    JOIN bot_group_messages m ON m.id = w.message_id
-    WHERE w.session_id = ? AND json_type(m.record, '$.turns[0].reply') IS NULL LIMIT 1`)
+      .prepare('SELECT 1 FROM bot_group_mail_reply_wakes WHERE session_id = ? LIMIT 1')
       .get(sessionId) !== undefined
   )
 }
@@ -65,20 +74,6 @@ export function recordMailWake(
         'INSERT OR IGNORE INTO bot_group_mail_reply_wakes(message_id, session_id) VALUES (?, ?)'
       )
       .run(message.id, message.turns[0].sessionId)
-  }
-}
-
-export function settleMailWake(
-  conn: OrchestrationDbConnection,
-  message: Omit<BotGroupMessage, 'sequence'>
-): void {
-  if (
-    message.mailFollowUp &&
-    message.turns.some(
-      (turn) => turn.reply !== undefined || turn.error !== undefined || turn.revoked
-    )
-  ) {
-    conn.db.prepare('DELETE FROM bot_group_mail_reply_wakes WHERE message_id = ?').run(message.id)
   }
 }
 
