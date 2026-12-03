@@ -237,15 +237,8 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     createPluginGitHostRelay({
       userDataPath: getRuntimeEnvironmentRegistryRoot(),
       // A plugin call can arrive before any workspace context read, so a miss refreshes once.
-      // The relay's own dependency type still names the raw id alone; it takes the resolution
-      // struct, revision included, once that module is rebuilt for it.
-      resolvePairedWorktreeId: async (environmentId, instanceId) =>
-        (
-          await runtime.pairedWorktreeIdResolved(
-            toRuntimeExecutionHostId(environmentId),
-            instanceId
-          )
-        )?.worktreeId ?? null,
+      resolvePairedWorktreeId: (environmentId, instanceId) =>
+        runtime.pairedWorktreeIdResolved(toRuntimeExecutionHostId(environmentId), instanceId),
       callRuntimeEnvironment
     })
   )

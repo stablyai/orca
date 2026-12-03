@@ -1,5 +1,6 @@
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginGitHostRelay } from '../workers/host-api/plugin-host-git-bindings'
+import type { PairedWorktreeResolution } from '../../runtime/mobile-desktop-relay/paired-worktree-lookup'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 /** A git read of a paired server: long enough for a cold history walk, short enough to fail. */
@@ -8,11 +9,15 @@ export const PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS = 15_000
 export type PluginGitHostRelayDeps = {
   userDataPath: string
   /**
-   * The raw worktree id a paired server knows a row by. Null when no row names this instance,
-   * which the route refuses rather than guesses; a desktop that has not read the rows yet answers
-   * after one bounded refresh inside the implementation.
+   * The raw worktree id a paired server knows a row by, with the pairing revision its rows were
+   * read under. Null when no row names this instance, which the route refuses rather than guesses;
+   * a desktop that has not read the rows yet answers after one bounded refresh inside the
+   * implementation.
    */
-  resolvePairedWorktreeId(environmentId: string, instanceId: string): Promise<string | null>
+  resolvePairedWorktreeId(
+    environmentId: string,
+    instanceId: string
+  ): Promise<PairedWorktreeResolution | null>
   /** `callRuntimeEnvironment`, injectable so a test can answer without a server. */
   callRuntimeEnvironment: (
     userDataPath: string,
@@ -20,9 +25,10 @@ export type PluginGitHostRelayDeps = {
     method: string,
     params: unknown,
     timeoutMs: number,
-    expectedPairingRevision: undefined,
-    envelope: undefined,
-    options: { signal?: AbortSignal }
+    /** Pins the call to the pairing its rows were read under; the server refuses a stale one. */
+    expectedPairingRevision?: number,
+    envelope?: undefined,
+    options?: { signal?: AbortSignal }
   ) => Promise<RuntimeRpcResponse<unknown>>
 }
 
@@ -37,14 +43,14 @@ export function createPluginGitHostRelay(deps: PluginGitHostRelayDeps): PluginGi
   return {
     resolvePairedWorktreeId: (environmentId, instanceId) =>
       deps.resolvePairedWorktreeId(environmentId, instanceId),
-    async callRuntimeEnvironment(environmentId, method, params, signal) {
+    async callRuntimeEnvironment(environmentId, method, params, signal, pairingRevision) {
       const response = await deps.callRuntimeEnvironment(
         deps.userDataPath,
         environmentId,
         method,
         params,
         PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
-        undefined,
+        pairingRevision,
         undefined,
         signal ? { signal } : {}
       )
