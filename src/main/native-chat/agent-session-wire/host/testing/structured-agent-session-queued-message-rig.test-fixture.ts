@@ -107,8 +107,7 @@ export async function createQueuedMessageTestRig(
     ...options.attach
   })
   const pinLegacy = options.legacyInputs && seedQueuedRigLegacyJournal(root, SESSION, options.agent)
-  const attached = await host.attach(QUEUED_RIG_CALLER, firstAttach)
-  expect(attached, JSON.stringify(attached)).toMatchObject({ ok: true })
+  expect(await host.attach(QUEUED_RIG_CALLER, firstAttach)).toMatchObject({ ok: true })
   pinLegacy?.(host)
 
   function envelope(

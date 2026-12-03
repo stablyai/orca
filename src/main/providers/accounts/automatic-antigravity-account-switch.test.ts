@@ -38,6 +38,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
 import { readAgyConversationBackend } from '../../antigravity/agy-conversation-backend'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 const RESET = NOW + 60_000
@@ -492,6 +493,28 @@ it.skipIf(process.platform === 'win32')(
         agents[1].frames.find(({ method }) => method === 'session/prompt')!,
         { stopReason: 'end_turn' }
       )
+      await vi.waitFor(async () =>
+        expect(
+          await host?.history({
+            sessionId: HOST_TEST_SESSION,
+            direction: 'tail'
+          })
+        ).toMatchObject({
+          ok: true,
+          page: {
+            items: expect.arrayContaining([
+              expect.objectContaining({
+                body: expect.objectContaining({
+                  kind: 'turn',
+                  state: 'completed',
+                  userItemId: agentJournalSubmissionKey(next.id)
+                })
+              })
+            ])
+          }
+        })
+      )
+      await host.close(HOST_TEST_SESSION, 'evict')
     } finally {
       await router.closeAll()
       await rig.dispose()
