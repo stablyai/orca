@@ -3,6 +3,8 @@ export type PosixHookEmptyPayloadPolicy = 'exit' | 'empty-object'
 // Use the default PATH to drain stdin on stripped-PATH/NixOS hosts and avoid repo-local cat.
 export const POSIX_HOOK_STDIN_READER = '{ command -p cat 2>/dev/null || cat; }'
 export const POSIX_HOOK_STDIN_DRAIN_COMMAND = `${POSIX_HOOK_STDIN_READER} >/dev/null 2>&1 || :`
+// Keep the response behind EOF without forking a reader or using a byte-at-a-time shell read loop.
+export const POSIX_HOOK_DRAIN_AND_REPLY = `[ ! -x /usr/bin/awk ] || exec /usr/bin/awk 'END { print "{}" }'; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; printf '{}\\n'`
 /** For writers that may hold stdin open: drain in the background so the hook still returns at once. */
 export const POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND = `{ exec 3<&0; { ${POSIX_HOOK_STDIN_READER} <&3 || :; } >/dev/null 2>&1 & }`
 

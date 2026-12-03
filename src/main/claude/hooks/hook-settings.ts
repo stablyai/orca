@@ -98,9 +98,7 @@ export function getRemoteConfigPath(remoteHome: string, settings = CLAUDE_HOOK_S
 }
 
 function getScriptBaseName(scriptPath: string): string {
-  const scriptFileName = basename(scriptPath)
-  const extension = extname(scriptFileName)
-  return extension ? scriptFileName.slice(0, -extension.length) : scriptFileName
+  return basename(scriptPath, extname(scriptPath))
 }
 
 export function getManagedCommand(
@@ -112,9 +110,14 @@ export function getManagedCommand(
 
 // Claude adds the full PostCompact command to the model's context after compaction.
 export function getRemoteManagedEventCommand(eventName: string, scriptPath: string): string {
-  return eventName === 'PostCompact'
-    ? wrapRuntimeHomePosixHookCommand(getScriptBaseName(scriptPath))
-    : getRemoteManagedCommand(scriptPath)
+  const scriptBaseName = getScriptBaseName(scriptPath)
+  if (eventName === 'PostCompact') {
+    return wrapRuntimeHomePosixHookCommand(scriptBaseName)
+  }
+  const toolHook = eventName === 'PreToolUse' || eventName === 'PostToolUse'
+  return wrapRuntimeHomeHookCommand(scriptBaseName, {
+    neutralJsonWhenMissing: toolHook && scriptBaseName === 'claude-hook' ? 'exec-posix' : true
+  })
 }
 
 export function getManagedLifecycleHook(
@@ -213,10 +216,6 @@ export function findManagedEventHookForms(
     }
   }
   return { missing, matchedForms }
-}
-
-export function getRemoteManagedCommand(scriptPath: string): string {
-  return getManagedCommand(scriptPath, { neutralJsonWhenMissing: true })
 }
 
 export function applyManagedHooks(

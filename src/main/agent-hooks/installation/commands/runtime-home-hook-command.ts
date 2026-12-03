@@ -1,5 +1,6 @@
 import { HOOK_PARENT_CAPTURE } from '../scripts/hook-process-capture'
 import {
+  POSIX_HOOK_DRAIN_AND_REPLY,
   POSIX_HOOK_STDIN_DRAIN_COMMAND,
   WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD,
   WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD
@@ -42,7 +43,7 @@ export function wrapRuntimeHomePosixHookCommand(scriptBaseName: string): string 
 
 export function wrapRuntimeHomeHookCommand(
   scriptBaseName: string,
-  options: { neutralJsonWhenMissing?: boolean } = {}
+  options: { neutralJsonWhenMissing?: boolean | 'exec-posix' } = {}
 ): string {
   assertManagedScriptBaseName(scriptBaseName)
   // Grok rejects unresolved bare variables even in untaken platform branches.
@@ -50,7 +51,10 @@ export function wrapRuntimeHomeHookCommand(
   const drain = POSIX_HOOK_STDIN_DRAIN_COMMAND
   const neutralJson = options.neutralJsonWhenMissing ? `printf '{}\\n'` : ''
   // POSIX drains before answering; Windows answers and checks Orca context before reading abandoned stdin.
-  const posixMissingScriptFallback = neutralJson ? `${drain}; ${neutralJson}` : drain
+  const posixMissingScriptFallback =
+    options.neutralJsonWhenMissing === 'exec-posix'
+      ? POSIX_HOOK_DRAIN_AND_REPLY
+      : [drain, neutralJson].filter(Boolean).join('; ')
   const windowsMissingScriptFallback = [
     ...(neutralJson ? [neutralJson] : []),
     WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD,
