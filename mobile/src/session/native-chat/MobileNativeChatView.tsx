@@ -265,7 +265,7 @@ export function MobileNativeChatView({
     loadEarlier,
     tail
   })
-  const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
+  const disclosures = useMobileNativeChatDisclosures(sendSurfaceId, tail.releaseFollow)
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
   const renderItem = useMobileNativeChatRowRenderer({
     scope: sendSurfaceId,

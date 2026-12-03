@@ -224,9 +224,7 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   diffBody: {
     marginLeft: TRANSCRIPT_TEXT_INDENT,
     marginTop: spacing.xs,
-    marginBottom: spacing.xs,
-    flexGrow: 0,
-    paddingHorizontal: 0
+    marginBottom: spacing.xs
   },
   diffRow: {
     flexDirection: 'row',

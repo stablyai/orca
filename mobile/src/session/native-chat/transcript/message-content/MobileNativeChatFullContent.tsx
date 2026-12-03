@@ -21,6 +21,7 @@ import {
 } from '../projection/mobile-native-chat-item-read'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { MobileNativeChatDisclosureContext } from '../viewport/mobile-native-chat-disclosure-store'
 
 // Keep full-content state per row so live transcript revisions cannot overwrite the reader’s requested expansion.
 
@@ -38,10 +39,14 @@ function ShowFull({
   onPress: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const disclosures = useContext(MobileNativeChatDisclosureContext)
   return (
     <Pressable
       style={({ pressed }) => [styles.showFull, pressed && pressedStyle]}
-      onPress={onPress}
+      onPress={() => {
+        disclosures?.releaseFollow?.()
+        onPress()
+      }}
       disabled={load === 'loading'}
       hitSlop={8}
       accessibilityRole="button"

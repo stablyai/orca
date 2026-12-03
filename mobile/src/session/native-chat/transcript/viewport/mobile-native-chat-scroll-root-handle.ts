@@ -3,7 +3,6 @@ import type { MobileNativeChatScrollAnchoring } from './mobile-native-chat-scrol
 
 export type MobileNativeChatRootPosition = {
   top: number
-  followsEnd: boolean
   member?: string
   offset?: number
 }
@@ -15,8 +14,6 @@ type Root = {
   node: HTMLElement
   content: Element
   position: MobileNativeChatRootPosition
-  work: number | undefined
-  nextWork: number | undefined
   fresh: boolean
   motion: MobileNativeChatScrollMotion
   anchoring: MobileNativeChatScrollAnchoring

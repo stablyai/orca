@@ -187,10 +187,14 @@ export function MobileNativeChatToolLine({
   const colors = useMobileColors()
   const onOpenFile = useMobileNativeChatOpenFile()
   const t = useMobileTranslation()
-  const [expanded, setExpanded] = useMobileNativeChatDisclosure(disclosureKey, false)
   const { call, label, body, resultPreview, failed, results, hasDetail } = useMemo(
     () => nativeChatToolLineView(block, result),
     [block, result]
+  )
+  const [expanded, setExpanded] = useMobileNativeChatDisclosure(
+    disclosureKey,
+    false,
+    call?.state !== 'running'
   )
   const commandDetail = label?.commandDetail ?? null
   const verb = label?.verb ? nativeChatToolRowVerbCopy(t)[label.verb] : null

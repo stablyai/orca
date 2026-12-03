@@ -72,7 +72,6 @@ export function ToolRun({
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
   const runKey = disclosureId === undefined ? undefined : `run:${disclosureId}`
-  const [open, setOpen] = useMobileNativeChatDisclosure(runKey, false)
   const header = useMemo(
     () =>
       nativeChatToolRunHeader(blocks, {
@@ -83,6 +82,7 @@ export function ToolRun({
     [activeTurnIsWorking, awaitingAnswer, blocks, trailing]
   )
   const { live, latestCallLabel, iconName: headerIcon } = header
+  const [open, setOpen] = useMobileNativeChatDisclosure(runKey, false, !live)
   const sentence = nativeChatToolRunSentence(
     header.work,
     { live },

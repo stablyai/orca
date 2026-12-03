@@ -135,7 +135,7 @@ export function MobileNativeChatDiffCard({
   const t = useMobileTranslation()
   const copy = nativeChatDiffCardCopy(t)
   const verbs = nativeChatToolRowVerbCopy(t)
-  const [expanded, setExpanded] = useMobileNativeChatDisclosure(disclosureKey, initialOpen)
+  const [expanded, setExpanded] = useMobileNativeChatDisclosure(disclosureKey, initialOpen, true)
   const hasBody = file.lines.length > 0
   const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
   const type = toolType(fontScale)
