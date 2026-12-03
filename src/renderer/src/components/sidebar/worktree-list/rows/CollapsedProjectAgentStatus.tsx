@@ -57,7 +57,12 @@ export function CollapsedProjectAgentStatus({
   return (
     <>
       <StatusIndicator status={status} aria-hidden data-collapsed-project-agent-status={status} />
-      <span id={collapsedStatusId(row.key)} className="sr-only">
+      {/* Why: the glyph's meaning is only in this text, so keyboard focus on the header shows it. */}
+      <span
+        id={collapsedStatusId(row.key)}
+        data-collapsed-project-agent-status-text=""
+        className="sr-only shrink-0 whitespace-nowrap text-[11px] leading-4 font-normal text-muted-foreground group-focus-visible:not-sr-only"
+      >
         {getWorktreeStatusLabel(status)}
       </span>
     </>
