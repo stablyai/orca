@@ -71,6 +71,7 @@ export type NativeChatDeliveryNotice =
 export type MessageRowProps = {
   message: NativeChatMessage
   agentName?: string
+  hostAgentName?: string
   previousTodoWrite?: NativeChatToolCallBlock
   previousUpdatePlan?: NativeChatToolCallBlock
   revealedDiff?: NativeChatDiffReveal
@@ -130,6 +131,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   const {
     message,
     agentName,
+    hostAgentName,
     activeTurnIsWorking,
     onScrollMessageToTop,
     deliveryNotice,
@@ -332,6 +334,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
             messageId={message.id}
             timestamp={message.timestamp}
             agentName={agentName}
+            hostAgentName={hostAgentName}
             suppressUsageLimitRow={blocks.length === 1}
           />
         )}
