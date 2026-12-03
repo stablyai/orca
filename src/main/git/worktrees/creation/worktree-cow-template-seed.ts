@@ -15,6 +15,7 @@ import {
 } from './worktree-cow-clone-helper'
 import {
   clearCowTemplateIdleTimer,
+  cowTemplates,
   discardCowTemplateEntry,
   getReadyCowTemplate,
   markCowTemplateIneligible,
@@ -127,8 +128,10 @@ export async function trySeedWorktreeFromReadyCowTemplate(args: {
     }
     if (outcome !== 'cloned') {
       if (outcome === 'index-unsupported' || outcome === 'unsupported') {
-        // Negatively cache unsupported repo/fs layouts (e.g. splitIndex, non-reflink XFS) to prevent rebuild loops.
-        markCowTemplateIneligible(entry.key)
+        // Negatively cache only if this template still owns the key so a retired clone never hides its replacement.
+        if (!entry.retired && cowTemplates.get(entry.key) === entry) {
+          markCowTemplateIneligible(entry.key)
+        }
         void discardCowTemplateEntry(entry)
       }
       return 'fallback'

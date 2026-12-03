@@ -112,37 +112,74 @@ static int write_all(int fd, const uint8_t *buf, size_t len) {
   return 0;
 }
 
-static void rm_tree_at(int parent_fd, const char *name) {
+static int rm_tree_at(int parent_fd, const char *name) {
   struct stat st;
   if (fstatat(parent_fd, name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
-    return;
+    return errno == ENOENT ? 0 : -1;
   }
+#if defined(__APPLE__)
+  /* Clear UF_IMMUTABLE on staged copies before unlink/rmdir without following symlinks. */
+  if (!S_ISLNK(st.st_mode) && (st.st_flags & UF_IMMUTABLE) != 0) {
+    int fflags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC;
+    if (S_ISDIR(st.st_mode)) {
+      fflags |= O_DIRECTORY;
+    }
+    int cfd = openat(parent_fd, name, fflags);
+    if (cfd >= 0) {
+      if (fchflags(cfd, st.st_flags & ~(uint32_t)UF_IMMUTABLE) != 0) {
+        close(cfd);
+        return -1;
+      }
+      close(cfd);
+    }
+  }
+#endif
   if (!S_ISDIR(st.st_mode)) {
-    (void)unlinkat(parent_fd, name, 0);
-    return;
+    return unlinkat(parent_fd, name, 0) == 0 || errno == ENOENT ? 0 : -1;
   }
   /* Ensure read-only cloned directories can be emptied and removed on rollback. */
   if ((st.st_mode & 0700U) != 0700U) {
-    (void)fchmodat(parent_fd, name, (st.st_mode & 0777U) | 0700U, 0);
+    if (fchmodat(parent_fd, name, (st.st_mode & 0777U) | 0700U, 0) != 0) {
+      return -1;
+    }
   }
   int dfd = openat(parent_fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
   if (dfd < 0) {
-    return;
+    return errno == ENOENT ? 0 : -1;
   }
   DIR *dir = fdopendir(dfd);
   if (!dir) {
     close(dfd);
-    return;
+    return -1;
   }
-  struct dirent *ent;
-  while ((ent = readdir(dir)) != NULL) {
+  int rc = 0;
+  for (;;) {
+    errno = 0;
+    struct dirent *ent = readdir(dir);
+    if (!ent) {
+      if (errno != 0) {
+        rc = -1;
+      }
+      break;
+    }
     if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
       continue;
     }
-    rm_tree_at(dfd, ent->d_name);
+    if (rm_tree_at(dfd, ent->d_name) != 0) {
+      rc = -1;
+    }
   }
   closedir(dir);
-  (void)unlinkat(parent_fd, name, AT_REMOVEDIR);
+  if (unlinkat(parent_fd, name, AT_REMOVEDIR) != 0 && errno != ENOENT) {
+    rc = -1;
+  }
+  return rc;
+}
+
+static void rollback_stage_dir(const char *stage_path) {
+  if (rm_tree_at(AT_FDCWD, stage_path) != 0) {
+    fprintf(stderr, "orca-worktree-cow-clone: failed to remove stage dir %s\n", stage_path);
+  }
 }
 
 static uint64_t stage_nonce(void) {
@@ -513,8 +550,15 @@ static int linux_clone_dir_contents(int src_fd, int dst_fd, int skip_root_dot_gi
     return EX_ERR;
   }
   int rc = EX_OK;
-  struct dirent *ent;
-  while ((ent = readdir(dir)) != NULL) {
+  for (;;) {
+    errno = 0;
+    struct dirent *ent = readdir(dir);
+    if (!ent) {
+      if (errno != 0) {
+        rc = EX_ERR;
+      }
+      break;
+    }
     if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
       continue;
     }
@@ -580,7 +624,8 @@ static int linux_clone_dir_contents(int src_fd, int dst_fd, int skip_root_dot_gi
  * - an existing target is never overwritten or deleted,
  * - a mid-clone kill/timeout never leaves a partial/zero-byte target visible at dst_path.
  */
-static int linux_clone_tree(const char *src_path, const char *dst_path, int skip_root_dot_git) {
+static int linux_clone_tree(const char *src_path, const char *dst_path, int skip_root_dot_git,
+                            const char *explicit_stage_dir) {
   struct stat st;
   if (lstat(src_path, &st) != 0) {
     return EX_ERR;
@@ -594,7 +639,12 @@ static int linux_clone_tree(const char *src_path, const char *dst_path, int skip
   }
 
   char stage_path[PATH_MAX];
-  if (make_stage_path(dst_path, stage_path, sizeof(stage_path)) != 0) {
+  if (explicit_stage_dir != NULL) {
+    int sn = snprintf(stage_path, sizeof(stage_path), "%s", explicit_stage_dir);
+    if (sn <= 0 || (size_t)sn >= sizeof(stage_path)) {
+      return EX_ERR;
+    }
+  } else if (make_stage_path(dst_path, stage_path, sizeof(stage_path)) != 0) {
     return EX_ERR;
   }
 
@@ -610,7 +660,7 @@ static int linux_clone_tree(const char *src_path, const char *dst_path, int skip
     if (sfd < 0 || dfd < 0) {
       if (sfd >= 0) close(sfd);
       if (dfd >= 0) close(dfd);
-      rm_tree_at(AT_FDCWD, stage_path);
+      rollback_stage_dir(stage_path);
       return EX_ERR;
     }
     rc = linux_clone_dir_contents(sfd, dfd, skip_root_dot_git);
@@ -624,12 +674,12 @@ static int linux_clone_tree(const char *src_path, const char *dst_path, int skip
   }
 
   if (rc != EX_OK) {
-    rm_tree_at(AT_FDCWD, stage_path);
+    rollback_stage_dir(stage_path);
     return rc;
   }
   if (rename_exclusive(stage_path, dst_path) != 0) {
     int err = errno;
-    rm_tree_at(AT_FDCWD, stage_path);
+    rollback_stage_dir(stage_path);
     return err == EEXIST ? EX_EXISTS : EX_ERR;
   }
   return EX_OK;
@@ -637,9 +687,11 @@ static int linux_clone_tree(const char *src_path, const char *dst_path, int skip
 
 #endif /* __linux__ */
 
-static int clone_tree_impl(const char *src_path, const char *dst_path, int skip_root_dot_git) {
+static int clone_tree_impl(const char *src_path, const char *dst_path, int skip_root_dot_git,
+                           const char *explicit_stage_dir) {
 #if defined(__APPLE__)
   (void)skip_root_dot_git;
+  (void)explicit_stage_dir;
   if (clonefile(src_path, dst_path, CLONE_NOFOLLOW | CLONE_NOOWNERCOPY) != 0) {
     int err = errno;
     if (err == EEXIST) {
@@ -653,11 +705,12 @@ static int clone_tree_impl(const char *src_path, const char *dst_path, int skip_
   }
   return EX_OK;
 #elif defined(__linux__)
-  return linux_clone_tree(src_path, dst_path, skip_root_dot_git);
+  return linux_clone_tree(src_path, dst_path, skip_root_dot_git, explicit_stage_dir);
 #else
   (void)src_path;
   (void)dst_path;
   (void)skip_root_dot_git;
+  (void)explicit_stage_dir;
   return EX_UNSUPPORTED;
 #endif
 }
@@ -826,6 +879,10 @@ static int parse_and_validate_index(const char *src_index, const char *template_
           break;
         }
         c = buf[pos++];
+        if (strip >= (((uint64_t)1 << 57) - 1)) {
+          parse_rc = EX_INDEX_UNSUPPORTED;
+          break;
+        }
         strip = ((strip + 1) << 7) | (c & 0x7fU);
         steps++;
       }
@@ -1219,7 +1276,7 @@ static int cmd_clone_worktree(const char *template_dir, const char *dst_dir,
     return EX_ERR;
   }
 
-  int rc = clone_tree_impl(template_dir, stage_dir, 1);
+  int rc = clone_tree_impl(template_dir, stage_dir, 1, NULL);
   if (rc != EX_OK) {
     free_parsed_index(&idx);
     return rc == EX_EXISTS ? EX_ERR : rc;
@@ -1228,7 +1285,7 @@ static int cmd_clone_worktree(const char *template_dir, const char *dst_dir,
   int dirfd = open(stage_dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
   if (dirfd < 0) {
     free_parsed_index(&idx);
-    rm_tree_at(AT_FDCWD, stage_dir);
+    rollback_stage_dir(stage_dir);
     return EX_ERR;
   }
 
@@ -1236,14 +1293,14 @@ static int cmd_clone_worktree(const char *template_dir, const char *dst_dir,
   if (unlinkat(dirfd, ".git", 0) != 0 && errno != ENOENT) {
     close(dirfd);
     free_parsed_index(&idx);
-    rm_tree_at(AT_FDCWD, stage_dir);
+    rollback_stage_dir(stage_dir);
     return EX_ERR;
   }
   int gfd = openat(dirfd, ".git", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
   if (gfd < 0) {
     close(dirfd);
     free_parsed_index(&idx);
-    rm_tree_at(AT_FDCWD, stage_dir);
+    rollback_stage_dir(stage_dir);
     return EX_ERR;
   }
   int gwrc = write_all(gfd, (const uint8_t *)git_file_content, strlen(git_file_content));
@@ -1251,7 +1308,7 @@ static int cmd_clone_worktree(const char *template_dir, const char *dst_dir,
   if (gwrc != 0 || gcrc != 0) {
     close(dirfd);
     free_parsed_index(&idx);
-    rm_tree_at(AT_FDCWD, stage_dir);
+    rollback_stage_dir(stage_dir);
     return EX_ERR;
   }
 
@@ -1260,13 +1317,13 @@ static int cmd_clone_worktree(const char *template_dir, const char *dst_dir,
   close(dirfd);
   free_parsed_index(&idx);
   if (prc != EX_OK) {
-    rm_tree_at(AT_FDCWD, stage_dir);
+    rollback_stage_dir(stage_dir);
     return prc;
   }
 
   if (rename_exclusive(stage_dir, dst_dir) != 0) {
     int err = errno;
-    rm_tree_at(AT_FDCWD, stage_dir);
+    rollback_stage_dir(stage_dir);
     (void)unlink(dst_index);
     return err == EEXIST ? EX_EXISTS : EX_ERR;
   }
@@ -1282,8 +1339,13 @@ int main(int argc, char **argv) {
     return cmd_probe(argv[2], argv[3]);
   }
   if (strcmp(argv[1], "clone-tree") == 0) {
-    if (argc != 4) return EX_USAGE;
-    return clone_tree_impl(argv[2], argv[3], 0);
+    if (argc != 4 && argc != 6) return EX_USAGE;
+    const char *explicit_stage_dir = NULL;
+    if (argc == 6) {
+      if (strcmp(argv[4], "--stage-dir") != 0 || argv[5][0] == '\0') return EX_USAGE;
+      explicit_stage_dir = argv[5];
+    }
+    return clone_tree_impl(argv[2], argv[3], 0, explicit_stage_dir);
   }
   if (strcmp(argv[1], "clone-worktree") == 0) {
     if (argc < 7 || ((argc - 7) % 2) != 0) return EX_USAGE;

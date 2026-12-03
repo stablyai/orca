@@ -1,5 +1,9 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
@@ -11,15 +15,24 @@ const LOOSE_REF_OID_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
 // Keep the disk fast-path bounded so a hung mount falls back to Git quickly instead of pinning the libuv pool.
 const DIRECT_DISK_DESCRIBE_DEADLINE_MS = 500
 
-export async function withDeadline<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
+export async function withDeadline<T>(
+  work: Promise<T>,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<T> {
+  throwIfSignalAborted(signal)
+  if (timeoutMs <= 0) {
+    throw new Error('deadline exceeded')
+  }
   let timer: NodeJS.Timeout | undefined
   try {
-    return await Promise.race([
+    const raced = Promise.race([
       work,
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('deadline exceeded')), timeoutMs)
       })
     ])
+    return await (signal ? waitForPromiseWithSignal(raced, signal) : raced)
   } finally {
     clearTimeout(timer)
   }
@@ -49,15 +62,18 @@ export async function readCommonDirMarker(gitDir: string): Promise<string> {
 /** Git and disk witnesses may differ through symlinks or WSL path spelling; accept any matching candidate. */
 export async function isSameRepoCommonDir(
   createdCommonDir: string,
-  candidates: readonly (string | undefined)[]
+  candidates: readonly (string | undefined)[],
+  timeoutMs?: number,
+  signal?: AbortSignal
 ): Promise<boolean> {
   const present = candidates.filter((candidate): candidate is string => Boolean(candidate))
   if (present.some((candidate) => areWorktreePathsEqual(createdCommonDir, candidate))) {
     return true
   }
-  const [canonicalCreated, ...canonicalCandidates] = await Promise.all(
-    [createdCommonDir, ...present].map(canonicalizeLocalPath)
-  )
+  const canonicalWork = Promise.all([createdCommonDir, ...present].map(canonicalizeLocalPath))
+  const [canonicalCreated, ...canonicalCandidates] = await (timeoutMs !== undefined
+    ? withDeadline(canonicalWork, timeoutMs, signal)
+    : canonicalWork)
   return canonicalCandidates.some((candidate) => areWorktreePathsEqual(canonicalCreated, candidate))
 }
 
@@ -67,20 +83,23 @@ export async function tryDescribeCreatedWorktreeFromDisk(
   worktreePath: string,
   expectedRef: string,
   timeoutMs: number,
-  readRepoCommonDirFromDisk: (repoPath: string, timeoutMs: number) => Promise<string | undefined>
+  readRepoCommonDirFromDisk: (repoPath: string, timeoutMs: number) => Promise<string | undefined>,
+  signal?: AbortSignal
 ): Promise<GitWorktreeInfo | undefined> {
+  throwIfSignalAborted(signal)
   if (!isSafeGitRefName(expectedRef) || expectedRef.includes('..')) {
     return undefined
   }
-  const fastTimeoutMs = Math.min(timeoutMs, DIRECT_DISK_DESCRIBE_DEADLINE_MS)
+  const deadlineAt = Date.now() + Math.min(timeoutMs, DIRECT_DISK_DESCRIBE_DEADLINE_MS)
+  const remainingMs = () => deadlineAt - Date.now()
   try {
     const dotGit = join(worktreePath, '.git')
-    const dotGitStats = await withDeadline(stat(dotGit), fastTimeoutMs)
+    const dotGitStats = await withDeadline(stat(dotGit), remainingMs(), signal)
     if (dotGitStats.isDirectory()) {
       return undefined
     }
     const pointer = parseGitdirMarkerPayload(
-      await withDeadline(readFile(dotGit, 'utf8'), fastTimeoutMs)
+      await withDeadline(readFile(dotGit, 'utf8'), remainingMs(), signal)
     )
     if (!pointer) {
       return undefined
@@ -91,28 +110,35 @@ export async function tryDescribeCreatedWorktreeFromDisk(
     }
     // Keep at most 2 concurrent disk ops so a slow mount cannot saturate the 4-thread libuv pool.
     const [headRaw, createdCommonDir] = await Promise.all([
-      withDeadline(readFile(join(gitDir, 'HEAD'), 'utf8'), fastTimeoutMs),
-      withDeadline(readCommonDirMarker(gitDir), fastTimeoutMs)
+      withDeadline(readFile(join(gitDir, 'HEAD'), 'utf8'), remainingMs(), signal),
+      withDeadline(readCommonDirMarker(gitDir), remainingMs(), signal)
     ])
     if (headRaw.trim() !== `ref: ${expectedRef}`) {
       return undefined
     }
     const [repoDiskCommonDir, backlink] = await Promise.all([
-      readRepoCommonDirFromDisk(repoPath, fastTimeoutMs),
-      withDeadline(readFile(join(gitDir, 'gitdir'), 'utf8'), fastTimeoutMs)
+      withDeadline(readRepoCommonDirFromDisk(repoPath, remainingMs()), remainingMs(), signal),
+      withDeadline(readFile(join(gitDir, 'gitdir'), 'utf8'), remainingMs(), signal)
     ])
-    if (!repoDiskCommonDir || !(await isSameRepoCommonDir(createdCommonDir, [repoDiskCommonDir]))) {
+    if (
+      !repoDiskCommonDir ||
+      !(await isSameRepoCommonDir(createdCommonDir, [repoDiskCommonDir], remainingMs(), signal))
+    ) {
       return undefined
     }
     // Realpath worktreePath so symlinked workspace roots match Git's registered spelling.
-    const canonicalWorktreeTopLevel = await withDeadline(realpath(worktreePath), fastTimeoutMs)
+    const canonicalWorktreeTopLevel = await withDeadline(
+      realpath(worktreePath),
+      remainingMs(),
+      signal
+    )
     const registeredPath = resolveRegisteredWorktreePath(
       backlink,
       gitDir,
       canonicalWorktreeTopLevel
     )
     const refPath = join(createdCommonDir, ...expectedRef.split('/'))
-    const head = (await withDeadline(readFile(refPath, 'utf8'), fastTimeoutMs)).trim()
+    const head = (await withDeadline(readFile(refPath, 'utf8'), remainingMs(), signal)).trim()
     if (!LOOSE_REF_OID_PATTERN.test(head)) {
       return undefined
     }
@@ -123,7 +149,10 @@ export async function tryDescribeCreatedWorktreeFromDisk(
       isBare: false,
       isMainWorktree: false
     }
-  } catch {
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
     return undefined
   }
 }
