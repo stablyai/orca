@@ -30,6 +30,7 @@ import {
 import { parseCdpKeyEvent } from '../../cdp/input/cdp-keyboard-us-layout'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { AgentBrowserBridgeKeyCommands } from './agent-browser-bridge-key-commands'
+import { claimBrowserPasswordAgentScript } from '../../../browser-passwords/browser-password-agent-page-guard'
 
 export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowserBridgeKeyCommands {
   async hover(
@@ -155,10 +156,13 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
     return this.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
-      async (sessionName) => {
+      async (sessionName, target) => {
         const { args, conditionTimeoutMs, processTimeoutMs } = agentBrowserWaitArguments(
           options ?? {}
         )
+        if (options?.fn) {
+          claimBrowserPasswordAgentScript(target.webContentsId, 'wait-fn')
+        }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's wait --json answers the BrowserWaitResult shape.
         return (await this.execAgentBrowser(sessionName, args, {
           timeoutMs: processTimeoutMs,

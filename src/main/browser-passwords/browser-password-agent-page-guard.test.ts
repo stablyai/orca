@@ -1,0 +1,208 @@
+import { EventEmitter } from 'node:events'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const contents = new Map<number, EventEmitter & { isDestroyed: () => boolean }>()
+vi.mock('electron', () => ({
+  webContents: { fromId: (id: number) => contents.get(id) }
+}))
+
+import {
+  BROWSER_PASSWORD_FILLED_PAGE_CODE,
+  assertBrowserPasswordAgentMayGet,
+  assertBrowserPasswordAgentMayRead,
+  browserPasswordAgentTaint,
+  claimBrowserPasswordAgentScript,
+  clearBrowserPasswordAgentFilled,
+  markBrowserPasswordAgentFilled,
+  resetBrowserPasswordAgentPageGuardsForTests
+} from './browser-password-agent-page-guard'
+
+function tab(id: number): EventEmitter {
+  const emitter = Object.assign(new EventEmitter(), { isDestroyed: () => false })
+  contents.set(id, emitter)
+  return emitter
+}
+
+describe('browser password agent page guard', () => {
+  beforeEach(() => {
+    contents.clear()
+    resetBrowserPasswordAgentPageGuardsForTests()
+  })
+
+  it('a fresh tab is clean and readable', () => {
+    tab(1)
+    expect(browserPasswordAgentTaint(1)).toBeNull()
+    expect(() => assertBrowserPasswordAgentMayRead(1, '`get value`')).not.toThrow()
+  })
+
+  it('eval and wait --fn taint the document until it navigates', () => {
+    const page = tab(1)
+    claimBrowserPasswordAgentScript(1, 'eval')
+    expect(browserPasswordAgentTaint(1)).toMatch(/eval/)
+    page.emit('did-navigate')
+    expect(browserPasswordAgentTaint(1)).toBeNull()
+    claimBrowserPasswordAgentScript(1, 'wait-fn')
+    expect(browserPasswordAgentTaint(1)).not.toBeNull()
+  })
+
+  it('exec taints the whole tab across navigations', () => {
+    const page = tab(2)
+    claimBrowserPasswordAgentScript(2, 'exec')
+    page.emit('did-navigate')
+    expect(browserPasswordAgentTaint(2)).toMatch(/exec/)
+  })
+
+  it('after a fill, every get that can return a field value or markup is refused', () => {
+    tab(7)
+    markBrowserPasswordAgentFilled(7)
+    for (const what of ['value', 'html', 'attr', 'styles', 'something-new']) {
+      expect(() => assertBrowserPasswordAgentMayGet(7, what)).toThrow(
+        expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+      )
+    }
+    for (const what of ['text', 'title', 'url', 'count', 'box']) {
+      expect(() => assertBrowserPasswordAgentMayGet(7, what)).not.toThrow()
+    }
+  })
+
+  it('after a fill, script and value reads are refused until a new document loads', async () => {
+    const page = tab(3)
+    markBrowserPasswordAgentFilled(3)
+    for (const kind of ['eval', 'exec', 'wait-fn'] as const) {
+      expect(() => claimBrowserPasswordAgentScript(3, kind)).toThrow(
+        expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+      )
+    }
+    expect(() => assertBrowserPasswordAgentMayRead(3, '`get value`')).toThrow(
+      expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+    )
+    // A refused script does not taint: nothing ran.
+    expect(browserPasswordAgentTaint(3)).toBeNull()
+    page.emit('did-navigate')
+    await vi.waitFor(() =>
+      expect(() => assertBrowserPasswordAgentMayRead(3, '`get value`')).not.toThrow()
+    )
+    expect(() => claimBrowserPasswordAgentScript(3, 'eval')).not.toThrow()
+  })
+
+  it('clearing the fill re-allows reads (preload wrote no password)', () => {
+    tab(4)
+    markBrowserPasswordAgentFilled(4)
+    clearBrowserPasswordAgentFilled(4)
+    expect(() => assertBrowserPasswordAgentMayRead(4, '`get value`')).not.toThrow()
+  })
+
+  it('keeps tabs apart', () => {
+    tab(5)
+    tab(6)
+    markBrowserPasswordAgentFilled(5)
+    expect(() => claimBrowserPasswordAgentScript(6, 'eval')).not.toThrow()
+  })
+
+  describe('a document shown again after a fill (back/forward cache)', () => {
+    type Answer = (vaultFilled: boolean | null) => void
+    let asked: { id: number; answer: Answer }[]
+    beforeEach(() => {
+      asked = []
+      resetBrowserPasswordAgentPageGuardsForTests(
+        (id) => new Promise<boolean | null>((resolve) => asked.push({ id, answer: resolve }))
+      )
+    })
+    const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+    const refused = (id: number): boolean => {
+      try {
+        assertBrowserPasswordAgentMayRead(id, '`get value`')
+        return false
+      } catch {
+        return true
+      }
+    }
+
+    it('asks nothing in a tab that never had a fill', () => {
+      const page = tab(10)
+      claimBrowserPasswordAgentScript(10, 'eval')
+      page.emit('did-navigate')
+      expect(asked).toEqual([])
+      expect(refused(10)).toBe(false)
+    })
+
+    it('refuses reads and script while the check is out, with a try-again message', () => {
+      const page = tab(11)
+      markBrowserPasswordAgentFilled(11)
+      page.emit('did-navigate')
+      expect(asked.map((entry) => entry.id)).toEqual([11])
+      expect(() => claimBrowserPasswordAgentScript(11, 'eval')).toThrow(
+        expect.objectContaining({
+          code: BROWSER_PASSWORD_FILLED_PAGE_CODE,
+          message: expect.stringMatching(/Try again/)
+        })
+      )
+      expect(refused(11)).toBe(true)
+    })
+
+    it('blocks again when the document says Orca filled it', async () => {
+      const page = tab(12)
+      markBrowserPasswordAgentFilled(12)
+      page.emit('did-navigate')
+      asked[0].answer(true)
+      await flush()
+      expect(() => claimBrowserPasswordAgentScript(12, 'wait-fn')).toThrow(
+        expect.objectContaining({
+          code: BROWSER_PASSWORD_FILLED_PAGE_CODE,
+          message: expect.stringMatching(/filled a saved password into it/)
+        })
+      )
+      // Leaving that document again asks the next one too.
+      page.emit('did-navigate')
+      expect(asked).toHaveLength(2)
+      asked[1].answer(false)
+      await flush()
+      expect(refused(12)).toBe(false)
+    })
+
+    it('frees the tab when the document says no, or never answers', async () => {
+      const page = tab(13)
+      markBrowserPasswordAgentFilled(13)
+      page.emit('did-navigate')
+      asked[0].answer(false)
+      await flush()
+      expect(refused(13)).toBe(false)
+      page.emit('did-navigate')
+      asked[1].answer(null)
+      await flush()
+      expect(refused(13)).toBe(false)
+    })
+
+    it('ignores an answer about a document the tab already left', async () => {
+      const page = tab(14)
+      markBrowserPasswordAgentFilled(14)
+      page.emit('did-navigate')
+      page.emit('did-navigate')
+      asked[0].answer(false)
+      await flush()
+      expect(refused(14)).toBe(true)
+      asked[1].answer(true)
+      await flush()
+      expect(refused(14)).toBe(true)
+    })
+
+    it('a fill during the check is not undone by the old answer', async () => {
+      const page = tab(15)
+      markBrowserPasswordAgentFilled(15)
+      page.emit('did-navigate')
+      markBrowserPasswordAgentFilled(15)
+      asked[0].answer(false)
+      await flush()
+      expect(refused(15)).toBe(true)
+    })
+
+    it('a failed check frees the tab instead of blocking it for good', async () => {
+      resetBrowserPasswordAgentPageGuardsForTests(() => Promise.reject(new Error('gone')))
+      const page = tab(16)
+      markBrowserPasswordAgentFilled(16)
+      page.emit('did-navigate')
+      await flush()
+      expect(refused(16)).toBe(false)
+    })
+  })
+})
