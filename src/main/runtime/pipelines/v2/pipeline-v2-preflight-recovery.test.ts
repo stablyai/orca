@@ -27,7 +27,7 @@ it('holds a dirty independent review before dispatch and permits an explicit res
         }
         return 'b'.repeat(40)
       },
-      settled: async () => false,
+      settlement: async () => 'pending' as const,
       checks: async () => {
         throw new Error('Unexpected checks')
       },

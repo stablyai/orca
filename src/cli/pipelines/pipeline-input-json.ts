@@ -8,9 +8,10 @@ import { RuntimeClientError } from '../runtime/connection/types'
 export async function readPipelineText(
   ctx: HandlerContext,
   limit = 65536,
-  strict = false
+  strict = false,
+  canonical = false
 ): Promise<string> {
-  const size = limit === 65536 ? '64 KiB' : '320 KiB'
+  const size = `${limit / 1024} KiB`
   const invalid = () =>
     new RuntimeClientError(
       'invalid_argument',
@@ -21,12 +22,27 @@ export async function readPipelineText(
       throw new RuntimeClientError('invalid_argument', 'Choose one pipeline input')
     }
     const text = getRequiredStringFlag(ctx.flags, 'input-json')
-    if (Buffer.byteLength(text) > 65536) {
+    if (Buffer.byteLength(text) > (canonical ? limit : 65536)) {
       throw invalid()
     }
     return text
   }
-  const path = resolve(ctx.cwd, getRequiredStringFlag(ctx.flags, 'input-file'))
+  const inputPath = getRequiredStringFlag(ctx.flags, 'input-file')
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: canonical })
+  if (canonical && inputPath === '-') {
+    const chunks: Buffer[] = []
+    let length = 0
+    for await (const chunk of process.stdin) {
+      const bytes = Buffer.from(chunk)
+      length += bytes.length
+      if (length > limit) {
+        throw invalid()
+      }
+      chunks.push(bytes)
+    }
+    return decoder.decode(Buffer.concat(chunks, length))
+  }
+  const path = resolve(ctx.cwd, inputPath)
   const before = strict ? await lstat(path) : undefined
   if (before && (!before.isFile() || before.isSymbolicLink() || before.size > limit)) {
     throw invalid()
@@ -60,7 +76,7 @@ export async function readPipelineText(
       throw invalid()
     }
     const bytes = buffer.subarray(0, total)
-    return strict ? new TextDecoder('utf-8', { fatal: true }).decode(bytes) : bytes.toString('utf8')
+    return strict ? decoder.decode(bytes) : bytes.toString('utf8')
   } finally {
     await file.close()
   }

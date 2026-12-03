@@ -121,6 +121,7 @@ export function createAutomation(
     runContext: contexts.runContext ?? input.runContext ?? null,
     sourceContext: contexts.sourceContext ?? input.sourceContext ?? null,
     ...botAndTriggerFields(input),
+    ...(input.pipelineTrigger ? { pipelineTrigger: input.pipelineTrigger } : {}),
     projectId: input.projectId,
     ...executionTarget,
     schedulerOwner,

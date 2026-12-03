@@ -6,12 +6,16 @@ import type { PipelineV2CompiledStage } from '../../../../shared/pipelines/v2/pi
 import { pipelineV2EvidenceExample } from '../../../../shared/pipelines/v2/pipeline-v2-submit-contract'
 import { PipelineV2LaunchRefusedError } from './pipeline-v2-launch-refusal'
 import { pipelineV2FindingLedger } from './pipeline-v2-finding-ledger'
+import { isWorkflowModelRun } from '../v3/workflow-model-plan'
 
 export function pipelineV2StagePrompt(
   run: PipelineV2Run,
   stage: Extract<PipelineV2CompiledStage, { kind: 'agent' }>,
   invocation: PipelineV2Invocation
 ): string {
+  if (isWorkflowModelRun(run.id)) {
+    return run.task
+  }
   const visit = run.visits.find((value) => value.id === invocation.visitId)!
   const selected = new Set([
     ...(visit.handoff ? [visit.handoff.candidateId] : []),

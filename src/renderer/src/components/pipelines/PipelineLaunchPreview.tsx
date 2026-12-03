@@ -1,14 +1,10 @@
 import { useTranslate } from '@/i18n/use-translate'
 import type { PipelineV2TemplateShowResult } from '../../../../shared/pipelines/v2/pipeline-v2-library-results'
 
-export function PipelineLaunchPreview({
-  preview,
-  stages
-}: {
-  preview: PipelineV2TemplateShowResult['launchPreview']
-  stages: { id: string; title: string }[]
-}) {
-  const t = useTranslate()
+export function pipelineLaunchReason(
+  reason: string | undefined,
+  t: ReturnType<typeof useTranslate>
+) {
   const reasons: Record<string, string> = {
     pipeline_agent_unavailable: t(
       'pipelines.launchAgentUnavailable',
@@ -39,6 +35,23 @@ export function PipelineLaunchPreview({
       'Remove inherited resume or fork arguments before starting a fresh session.'
     )
   }
+  return (
+    reasons[reason ?? ''] ??
+    t(
+      'pipelines.launchUnavailable',
+      'Launch choices could not be verified. Check agent availability and choose an available model before creating a workspace.'
+    )
+  )
+}
+
+export function PipelineLaunchPreview({
+  preview,
+  stages
+}: {
+  preview: PipelineV2TemplateShowResult['launchPreview']
+  stages: { id: string; title: string }[]
+}) {
+  const t = useTranslate()
   if (!preview) {
     return null
   }
@@ -69,11 +82,7 @@ export function PipelineLaunchPreview({
                   ]
                     .filter(Boolean)
                     .join(' · ')
-                : (reasons[item.reason ?? ''] ??
-                  t(
-                    'pipelines.launchUnavailable',
-                    'Launch choices could not be verified. Check agent availability and choose an available model before creating a workspace.'
-                  ))}
+                : pipelineLaunchReason(item.reason, t)}
             </p>
           </li>
         ))}

@@ -10,6 +10,12 @@ import {
   pipelineV2RefusalReceipt
 } from '../../../pipelines/v2/pipeline-v2-delivery-receipt'
 import { pipelineV2Fingerprint } from '../../../../../shared/pipelines/v2/pipeline-v2-fingerprint'
+import { isWorkflowCompositionRun } from '../../../../../shared/pipelines/v3/workflow-command-profile'
+import { validateWorkflowOperationBinding } from '../../../pipelines/v3/workflow-operation-admission'
+import { isWorkflowMixedRun } from '../../../../../shared/pipelines/v3/workflow-mixed-profile'
+import { isWebFixtureRunId } from '../../../pipelines/v3/pipeline-web-fixture-run'
+import { readWorkflowModelRun } from '../../../pipelines/v3/workflow-model-runtime'
+import { assertPipelineV2Project } from './pipeline-v2-template-source'
 
 async function control(
   kind: 'pause' | 'resume' | 'revalidate',
@@ -18,15 +24,39 @@ async function control(
 ) {
   const run = await scopedPipelineV2(ctx, input)
   const service = ctx.runtime.pipelineRuntime
+  const workflowResume =
+    kind === 'resume' && (isWorkflowMixedRun(run.id) || isWorkflowCompositionRun(run.id))
+  const fixture = isWebFixtureRunId(run.id)
+  if (fixture) {
+    if (kind !== 'pause' || (ctx.callerScope && ctx.callerScope.kind !== 'owner')) {
+      throw new Error('pipeline_fixture_native_control_unsupported')
+    }
+    ctx.assertCurrentAuthorization?.()
+  }
+  if (workflowResume) {
+    if (ctx.callerScope && ctx.callerScope.kind !== 'owner') {
+      throw new Error('permission_denied')
+    }
+    assertPipelineV2Project(ctx, input.projectId)
+  }
   const previous = await service.store.receiptV2(input.id, input.requestId)
   if (!previous && kind === 'resume') {
-    await service.store.templatesV2.resolve({
-      engineVersion: 2,
-      projectId: run.workspace.projectId,
-      id: run.definition.id,
-      version: run.definition.version,
-      digest: run.definitionDigest
-    })
+    if (workflowResume) {
+      const { binding } = isWorkflowCompositionRun(run.id)
+        ? await validateWorkflowOperationBinding(service.store.templatesV3, run)
+        : await readWorkflowModelRun(service.store.templatesV3, run)
+      if (binding.key.projectId !== input.projectId) {
+        throw new Error('pipeline_workflow_run_pin_mismatch')
+      }
+    } else {
+      await service.store.templatesV2.resolve({
+        engineVersion: 2,
+        projectId: run.workspace.projectId,
+        id: run.definition.id,
+        version: run.definition.version,
+        digest: run.definitionDigest
+      })
+    }
   }
   const command =
     kind === 'revalidate'
@@ -36,12 +66,18 @@ async function control(
             previous?.sourceRevision ?? (await service.v2Ports.sourceRevision(run.workspace))
         }
       : { kind }
+  if (workflowResume) {
+    ctx.assertCurrentAuthorization?.()
+  }
   const next = await service.store.commandV2(input.id, {
     requestId: input.requestId,
     expectedRevision: input.expectedRevision,
     expectedInstanceId: input.expectedInstanceId,
     command
   })
+  if (fixture) {
+    service.webFixtureV3.cancel(run.id)
+  }
   service.wake()
   return {
     contractVersion: 2 as const,

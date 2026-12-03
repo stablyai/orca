@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { pipelineV2Digest, pipelineV2Id } from './pipeline-v2-values'
+import { pipelineV2Digest, pipelineV2Id, pipelineV2Source } from './pipeline-v2-values'
 import { AgentSessionTurnTokenCountsSchema } from '../../agent-session/conversation-context/agent-session-turn-token-accounting'
 
 export const PipelineV2StageUsage = z.strictObject({
@@ -17,6 +17,8 @@ export const PipelineV2ResponseObservation = z.strictObject({
   rawResponse: z.string().max(12000).optional(),
   rawDigest: pipelineV2Digest.optional(),
   rawTruncated: z.boolean().optional(),
+  workflowOutputDigest: pipelineV2Digest.optional(),
+  workflowResultSourceRevision: pipelineV2Source.optional(),
   category: z.enum([
     'result',
     'quota',

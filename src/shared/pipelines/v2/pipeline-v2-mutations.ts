@@ -51,6 +51,7 @@ export const PipelineV2Command = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('reconcile'),
     invocationId: pipelineV2Id,
+    responseInterruption: PipelineV2ResponseObservation.optional(),
     response: z
       .strictObject({
         sourceRevision: pipelineV2Source,
@@ -71,7 +72,8 @@ export const PipelineV2Command = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('observe_response'),
     invocationId: pipelineV2Id,
-    observation: PipelineV2ResponseObservation
+    observation: PipelineV2ResponseObservation,
+    interruptionConfirmed: z.literal(true).optional()
   }),
   z.strictObject({
     kind: z.literal('launch_refused'),

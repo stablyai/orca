@@ -155,6 +155,8 @@ export type AutomationRun = {
   lastOccurrenceAt?: number
   /** The latest event folded into it; a manual run of an event automation replays the latest one. */
   event?: AutomationRunEvent
+  /** The workflow admitted by this occurrence. Its lifecycle is tracked by the pipeline. */
+  pipelineRunId?: string
   /** Who did the event that started it, kept as it was when later events fold in; never whom it acts for. */
   triggeredBy?: AutomationTriggeredBy
   /** Keys of the earlier events folded into it, oldest first, so a resend of any is known. */
@@ -177,6 +179,7 @@ export type AutomationRunsPage = {
 
 export type AutomationDispatchResult = Pick<AutomationRun, 'handledInTurn'> & {
   runId: string
+  pipelineRunId?: string
   sessionKind?: 'terminal' | 'chat'
   chatSessionId?: string | null
   status: AutomationRunStatus

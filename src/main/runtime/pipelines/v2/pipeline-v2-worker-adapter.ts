@@ -3,7 +3,7 @@ import type { PipelineV2Ports, PipelineV2LaunchRequest } from './pipeline-v2-exe
 import type { PipelineSessionBinding } from '../../../../shared/pipelines/v2/pipeline-v2-run-contracts'
 import { startLocalWorker } from '../../rpc/methods/orchestration/worker/start/local-worker-start'
 import { resolveDispatchAssigneeParty } from '../../orchestration/addressing/orchestration-party'
-import { pipelineWorkerPorts } from '../pipeline-worker-adapter'
+import { pipelineV2NativeSettlement } from './pipeline-v2-native-settlement'
 import {
   readPipelineV2SessionExecutor,
   type PipelineV2SessionObservation
@@ -20,11 +20,13 @@ export function pipelineV2WorkerPorts(
   observeSession: (request: PipelineV2LaunchRequest) => Promise<PipelineV2SessionObservation> = (
     request
   ) => readPipelineV2SessionExecutor(runtime, request),
-  assertLaunch: (request: PipelineV2LaunchRequest) => void | Promise<void> = () => {}
-): Pick<PipelineV2Ports, 'startInvocation' | 'settled'> {
+  assertLaunch: (request: PipelineV2LaunchRequest) => void | Promise<void> = () => {},
+  keepWorkerTabOpen = true
+): Pick<PipelineV2Ports, 'startInvocation' | 'settlement'> {
   const db = runtime.getOrchestrationDb()
   return {
-    settled: pipelineWorkerPorts(runtime).settled,
+    settlement: async (invocation, candidate, responsePinned) =>
+      pipelineV2NativeSettlement(db, invocation, candidate, responsePinned),
     startInvocation: async (request, spec, prepared) => {
       const executor = request.executor
       const permissionMode = executor.permissionMode === 'default' ? 'own' : executor.permissionMode
@@ -57,6 +59,7 @@ export function pipelineV2WorkerPorts(
       const mode = executor.surface === 'chat' ? 'structured' : 'terminal'
       const orchestrationRun = db.createRun({
         objective: `Pipeline ${request.runId}: ${request.stage.id}`,
+        owner: { kind: 'pipeline', pipelineRunId: request.runId },
         coordinatorHandle: null,
         coordinatorPaneKey: null
       })
@@ -76,7 +79,12 @@ export function pipelineV2WorkerPorts(
         },
         systemCoordinator: {
           workspaceId: request.workspace.id,
-          taskOnly: executor.surface === 'chat',
+          keepWorkerTabOpen,
+          pipelineAuthority: {
+            pipelineRunId: request.runId,
+            invocationId: request.invocation.id,
+            completionMode: executor.surface === 'chat' ? 'response' : 'report'
+          },
           ...(executor.surface === 'terminal'
             ? {
                 decorateTask: (task: string, cli: string) =>

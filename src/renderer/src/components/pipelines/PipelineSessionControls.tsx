@@ -20,7 +20,7 @@ export function PipelineSessionControls({
   compact?: boolean
 }) {
   const chatVisible = useContext(PipelineSessionVisibility)
-  const workspace = usePipelineWorkspace(worktreeId, visible && chatVisible)
+  const workspace = usePipelineWorkspace(worktreeId, visible && chatVisible, 2)
   return workspace ? (
     <BoundPipelineSessionControls
       key={`${workspace.instanceId}:${workspace.pipeline.runId}`}

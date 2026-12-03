@@ -10,6 +10,12 @@ import { runOpenCodeTextTaskSession } from './opencode-text-task-session'
 import { readOpenCodeTextTaskServer } from './opencode-text-task-endpoint'
 import { prepareOpenCodeTextTaskInput, openCodeTextTaskEndpoint } from './opencode-text-task-input'
 import { waitForProcessExitUntil } from '../../provider-process/provider-process-exit-deadline'
+import { createOpenCodeTextTaskHttp } from './opencode-text-task-http'
+import {
+  OpenCodeStatelessTextRefusal,
+  requestOpenCodeStatelessText,
+  type OpenCodeStatelessTextBinding
+} from './opencode-stateless-text-request'
 import type {
   TextGenerationOperation,
   SpawnedSourceControlAgentProcess,
@@ -31,6 +37,10 @@ export type OwnedOpenCodeTextTask = {
   /** The recipe's `run` options; resolved against the probed release on this host's filesystem. */
   runArgs: readonly string[]
   legacyVariantFlag?: boolean
+  /** The caller supplied an empty, isolated configuration and proved support for stateless text. */
+  statelessModel?: string
+  statelessEffort?: string
+  statelessBinding?: OpenCodeStatelessTextBinding
   operation?: TextGenerationOperation
   signal: AbortSignal
   spawn: (
@@ -204,8 +214,12 @@ export async function runOwnedOpenCodeTextTask(input: OwnedOpenCodeTextTask): Pr
     }
     signal.throwIfAborted()
     refuseStale()
-    if (capabilities.pluginApi === 'unknown') {
-      throw new Error('OpenCode native protocol is unavailable')
+    if (
+      capabilities.pluginApi === 'unknown' ||
+      (input.statelessModel !== undefined &&
+        (endpoint || capabilities.version !== (input.statelessBinding ? '2.3.2' : '2.0.32')))
+    ) {
+      throw new Error('OpenCode does not support the requested text protocol')
     }
     const v2 = capabilities.pluginApi === 'v2'
     const version = v2 ? 'v2' : 'v1'
@@ -216,9 +230,10 @@ export async function runOwnedOpenCodeTextTask(input: OwnedOpenCodeTextTask): Pr
       runArgs: input.runArgs,
       legacyVariantFlag: input.legacyVariantFlag,
       operation: input.operation,
+      model: input.statelessModel,
       signal
     })
-    const selection = splitModel({ model, variant }, v2)
+    const selection = splitModel({ model, variant: input.statelessEffort ?? variant }, v2)
     if (run.external) {
       refuseStale()
       began = true
@@ -265,6 +280,24 @@ export async function runOwnedOpenCodeTextTask(input: OwnedOpenCodeTextTask): Pr
     const url = await readOpenCodeTextTaskServerUrl(owned.child, v2, taskSignal)
     refuseStale()
     began = true
+    if (input.statelessModel !== undefined) {
+      if (!selection.model?.modelID) {
+        throw new Error('OpenCode stateless text requires an exact model')
+      }
+      return await requestOpenCodeStatelessText({
+        http: createOpenCodeTextTaskHttp(url, password, '', 'opencode', 'v2', 'error'),
+        model: {
+          providerID: selection.model.providerID,
+          id: selection.model.modelID,
+          ...(selection.variant ? { variant: selection.variant } : {})
+        },
+        prompt: run.prompt,
+        signal: taskSignal,
+        checkCurrent: refuseStale,
+        binding: input.statelessBinding,
+        explicitEffort: input.statelessEffort !== undefined
+      })
+    }
     return await runOpenCodeTextTaskSession({
       ...run,
       ...selection,
@@ -278,7 +311,7 @@ export async function runOwnedOpenCodeTextTask(input: OwnedOpenCodeTextTask): Pr
       signal: taskSignal
     })
   } catch (error) {
-    if (error instanceof OpenCodeTextTaskError) {
+    if (error instanceof OpenCodeTextTaskError || error instanceof OpenCodeStatelessTextRefusal) {
       throw error
     }
     if (signal.aborted) {

@@ -21,6 +21,7 @@
     "src/main/ports/port-scan-command-worker-entry.ts",
     "src/main/plugins/panels/plugin-source-transpile-worker-entry.ts",
     "src/main/worker-thread-child-process/worker-thread-child-process-entry.ts",
+    "src/main/windows/windows-job-process-worker-entry.ts",
     "src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts",
     "src/main/hang-watchdog/main-thread-hang-watchdog-entry.ts",
     "src/main/agent-hooks/installation/managed-agent-hook-controls.ts",

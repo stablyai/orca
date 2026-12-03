@@ -7,6 +7,7 @@ import {
   summarizeRemovedWorkSince
 } from './removed-orchestration-work-read'
 import { OWE_REMOTE_RUN_CANCELS_SQL } from '../remote-owned/remote-run-links'
+import { OrchestrationError } from '../../orchestration-error'
 
 /** Returns the removed-work watermark, read inside the transaction so the reply counts only this reset. */
 export function runResetTransaction(
@@ -16,7 +17,22 @@ export function runResetTransaction(
 ): number {
   this.db.exec('BEGIN IMMEDIATE')
   try {
-    // Why unguarded: an error that ends the transaction must roll the whole reset back, not let the deletes autocommit.
+    if (
+      this.db
+        .prepare(`
+      SELECT 1 FROM pipeline_run_authorities
+      UNION ALL SELECT 1 FROM pipeline_candidate_pins LIMIT 1
+    `)
+        .get()
+    ) {
+      throw new OrchestrationError(
+        'consumer_fenced',
+        'Global reset includes pipeline-owned orchestration state.',
+        {
+          effectsApplied: false
+        }
+      )
+    }
     const watermark = readRemovedWorkWatermark(this.db)
     if (removesDispatches) {
       // Their paired coordinator learns of it from its queue, which the reset keeps.

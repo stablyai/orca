@@ -10,6 +10,10 @@ import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { taskNotFoundError } from '../../coordinator/dispatch/task-dispatch-refusal'
 import { claimTaskForStart } from '../tasks/task-start-claim'
 import { getFollowUpDispatch, takeFollowUpMail } from '../dispatch-context/worker-follow-up-lineage'
+import {
+  claimPipelineDispatchAuthority,
+  type PipelineDispatchClaim
+} from '../runs/pipeline-run-authority'
 
 export function createStartingWorkerDispatch(
   this: OrchestrationDb,
@@ -59,6 +63,7 @@ export function createStartingWorkerDispatch(
     forMessageId?: string
     /** Its worker, and the workers under it, start as chats; a retry or follow-up keeps its earlier start's. */
     chatLineage?: boolean
+    pipelineAuthority?: PipelineDispatchClaim
   }
 ): { dispatch: DispatchContextRow; worker: WorkerDispatchRow; task: TaskRow } {
   this.db.exec('BEGIN IMMEDIATE')
@@ -134,6 +139,9 @@ export function createStartingWorkerDispatch(
     const { priorFailures } = claimTaskForStart(this, task, { retryOf: params.retryOf })
 
     const id = generateId('ctx')
+    if (params.pipelineAuthority) {
+      claimPipelineDispatchAuthority(this, task.run_id, id, params.pipelineAuthority)
+    }
     const creatorDispatchId = this.resolveCreatorDispatchId(params.creator)
     if (
       params.requiredCreatorDispatchId !== undefined &&

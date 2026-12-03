@@ -67,9 +67,12 @@ export function nodeGypRebuildTimeoutMs(
 }
 
 /** The binary the addon actually loads: the patched lib/index.js prefers a published entry. */
-export function windowsProcessTreeAddonPath(packageDir = WINDOWS_PROCESS_TREE_PACKAGE_DIR) {
+export function windowsProcessTreeAddonPath(
+  packageDir = WINDOWS_PROCESS_TREE_PACKAGE_DIR,
+  arch = process.arch
+) {
   return join(
-    loadedNativeBuildDir(packageDir, '@vscode/windows-process-tree', { platform: 'win32' }),
+    loadedNativeBuildDir(packageDir, '@vscode/windows-process-tree', { platform: 'win32', arch }),
     'windows_process_tree.node'
   )
 }
@@ -112,6 +115,7 @@ export function windowsProcessTreeAddonHasBreakawayLauncher(addonPath) {
 
 /** Only an addon built with the job patch registers this export (shared Codex servers need it). */
 export const KILL_ON_CLOSE_JOB_EXPORT = 'createKillOnCloseJob'
+export const PIPED_JOB_EXPORT = 'openPipedJobV2'
 
 /**
  * Why this binary cannot ship as the `arch` relay addon, or null when it can.
@@ -140,6 +144,9 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
   }
   if (!readFileSync(addonPath).includes(KILL_ON_CLOSE_JOB_EXPORT)) {
     return `it does not export ${KILL_ON_CLOSE_JOB_EXPORT}, so it predates the job patch`
+  }
+  if (!readFileSync(addonPath).includes(PIPED_JOB_EXPORT)) {
+    return `it does not export ${PIPED_JOB_EXPORT}, so it predates piped job proof`
   }
   return null
 }

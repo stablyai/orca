@@ -37,16 +37,33 @@ beforeEach(() => {
   store.createV2(admission)
   const nativeRun = h.db.createRun({
     objective: 'Pipeline plan',
+    owner: { kind: 'pipeline', pipelineRunId: 'run-1' },
     coordinatorHandle: null,
     coordinatorPaneKey: null
   })
-  const task = h.db.createTask({ spec: 'Plan delivery', runId: nativeRun.id })
-  dispatchId = h.db.createDispatchContext({
-    taskId: task.id,
-    assigneeHandle: ADDRESS_X,
+  const { dispatch } = h.db.createStartingWorkerDispatch({
+    taskSpec: 'Plan delivery',
+    taskRunId: nativeRun.id,
+    startOptions: {},
     creator: { kind: 'system' },
-    maxDepth: 1
-  }).id
+    maxDepth: 1,
+    pipelineAuthority: {
+      pipelineRunId: 'run-1',
+      invocationId: 'plan-invocation',
+      completionMode: 'report'
+    }
+  })
+  dispatchId = dispatch.id
+  h.db.prepareStartingWorkerAuthority({
+    dispatchId,
+    handle: ADDRESS_X,
+    paneKey: null,
+    processIncarnation: null,
+    worktreeId: WORKSPACE_X,
+    effects: [],
+    setupState: 'not_applicable'
+  })
+  h.db.markWorkerDispatchReady(dispatchId)
   v2Mutation(store, {
     kind: 'reserve',
     invocationId: 'plan-invocation',

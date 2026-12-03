@@ -1,5 +1,12 @@
+import { PIPELINE_OPERATION_COMMAND_SPECS } from '../pipelines/pipeline-v3-operation'
+import { PIPELINE_PARALLEL_COMMAND_SPECS } from '../pipelines/pipeline-v3-parallel'
+import { PIPELINE_WEB_FIXTURE_COMMAND_SPECS } from '../pipelines/pipeline-v3-web-fixture'
 import type { CommandSpec } from '../discovery/command-spec'
 import { PIPELINE_COMMAND_SPECS } from './pipeline'
+import { PIPELINE_EVENT_COMMAND_SPECS } from './pipeline-event-stream'
+import { PIPELINE_RESOURCE_COMMAND_SPECS } from './pipeline-resources'
+import { PIPELINE_TRIGGER_COMMAND_SPECS } from '../pipelines/pipeline-trigger'
+import { PIPELINE_V3_WORKFLOW_COMMAND_SPECS } from '../pipelines/pipeline-v3-workflow-commands'
 import { ACCOUNT_COMMAND_SPECS } from './account'
 import { AUTH_COMMAND_SPECS } from './auth'
 import { BROWSER_ADVANCED_COMMAND_SPECS } from './browser-advanced'
@@ -51,6 +58,13 @@ import { MCP_COMMAND_SPECS } from './mcp'
 
 export const COMMAND_SPECS: CommandSpec[] = [
   ...PIPELINE_COMMAND_SPECS,
+  ...PIPELINE_OPERATION_COMMAND_SPECS,
+  ...PIPELINE_PARALLEL_COMMAND_SPECS,
+  ...PIPELINE_WEB_FIXTURE_COMMAND_SPECS,
+  ...PIPELINE_EVENT_COMMAND_SPECS,
+  ...PIPELINE_RESOURCE_COMMAND_SPECS,
+  ...PIPELINE_TRIGGER_COMMAND_SPECS,
+  ...PIPELINE_V3_WORKFLOW_COMMAND_SPECS,
   ...CORE_COMMAND_SPECS,
   ...REFERENCE_COMMAND_SPECS,
   ...ARTIFACT_COMMAND_SPECS,

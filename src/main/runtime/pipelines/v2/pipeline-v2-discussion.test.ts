@@ -35,7 +35,7 @@ beforeEach(() => {
   ports = {
     sourceRevision: async () => fixtureSource,
     reviewCommit: async () => fixtureSource,
-    settled: async () => true,
+    settlement: async () => 'reported' as const,
     checks: async () => {
       throw new Error('Unexpected checks')
     },

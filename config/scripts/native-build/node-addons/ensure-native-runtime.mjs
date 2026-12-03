@@ -319,6 +319,9 @@ function loadNativeModule(moduleName) {
     if (typeof windowsProcessTree.createKillOnCloseJob !== 'function') {
       throw new Error('stale build without the kill-on-close job exports; rebuild it')
     }
+    if (typeof windowsProcessTree.openPipedJobV2 !== 'function') {
+      throw new Error('stale build without the piped job proof export; rebuild it')
+    }
     if (inspectWindowsProcessTreeAddon(windowsProcessTreeAddonPath()) === 'unpatched') {
       throw new Error(
         'the loaded addon still calls ReadProcessMemory, so it was not built from the patched ' +

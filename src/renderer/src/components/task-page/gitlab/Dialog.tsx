@@ -19,9 +19,9 @@ export function TaskPageGitLabDialog({
       repoPath={gitlabDialogRepo?.path ?? null}
       repoId={gitlabDialogItem?.repoId ?? null}
       sourceContext={gitlabDialogSourceContext}
-      onCreateWorkspace={(item) => {
+      onCreateWorkspace={(item, description) => {
         setGitlabDialogItem(null)
-        handleUseGitLabItem(item)
+        handleUseGitLabItem(item, description)
       }}
       onClose={() => setGitlabDialogItem(null)}
     />

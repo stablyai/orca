@@ -7,6 +7,7 @@ import type { AutomationRunTargetResult } from './ownership/run-target-resolutio
 import { missedBeyondGrace, recordMissedRun } from './dispatch/dispatch-refusal'
 import type { AutomationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed } from '../../shared/automation-once'
+import type { PipelineTriggerResult } from '../../shared/pipelines/pipeline-trigger-contract'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
  *  run, and its deletion after the run. */
@@ -22,6 +23,11 @@ export type AutomationTriggerRunContext = {
   runs: AutomationRunWriter
   /** The wait the wake gate imposed before this scheduler pass. */
   wakeGateDelayMs: number
+  launchPipelineOccurrence?(automationId: string, work: () => Promise<void>): void
+  admitScheduledPipeline?(
+    automation: Automation,
+    scheduledFor: number
+  ): Promise<PipelineTriggerResult>
   /** The automation's dispatch lane; the operation must not dispatch itself. */
   inLane<T>(automationId: string, operation: () => Promise<T>): Promise<T>
   describeRefusal(target: AutomationRunTargetResult): Promise<AutomationRunFailure | null>
@@ -54,6 +60,33 @@ export async function runScheduledOccurrence(
   if (missedBeyondGrace({ automation, scheduledFor, now, wakeGateDelayMs: ctx.wakeGateDelayMs })) {
     await recordMissedRun({ runs: ctx.runs, automation, scheduledFor })
     await ctx.runs.advanceNextRun(automation.id, now)
+    return
+  }
+
+  if (automation.pipelineTrigger) {
+    await ctx.inLane(automation.id, async () => {
+      const result = automation.once
+        ? { status: 'refused' as const, code: 'unsupported_source' }
+        : ((await ctx.admitScheduledPipeline?.(automation, scheduledFor)) ?? {
+            status: 'refused' as const,
+            code: 'unsupported_host'
+          })
+      if (!ctx.store.listAutomations().some((current) => current.id === automation.id)) {
+        return
+      }
+      const run = await ctx.runs.createRun(automation, scheduledFor)
+      if (run.status === 'pending') {
+        await ctx.runs.updateRun({
+          runId: run.id,
+          status: result.status === 'admitted' ? 'completed' : 'skipped_unavailable',
+          ...('runId' in result ? { pipelineRunId: result.runId } : {}),
+          ...(result.status === 'admitted'
+            ? { error: null }
+            : { error: result.status === 'refused' ? result.code : result.status })
+        })
+      }
+      await ctx.runs.advanceNextRun(automation.id, now)
+    })
     return
   }
 
@@ -169,6 +202,7 @@ export function takingAutomation(
 ): Automation | null {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   return automation?.enabled &&
+    !automation.pipelineTrigger &&
     event.occurredAt >= automation.createdAt &&
     automation.on?.some((trigger) => trigger.id === event.triggerId)
     ? automation

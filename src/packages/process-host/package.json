@@ -30,6 +30,11 @@
       "types": "./dist/process-spec.d.ts",
       "default": "./dist/process-spec.js"
     },
+    "./spawn-resolution": {
+      "orca-source": "./src/spawn-resolution.ts",
+      "types": "./dist/spawn-resolution.d.ts",
+      "default": "./dist/spawn-resolution.js"
+    },
     "./isolated-detached-spawn": {
       "orca-source": "./src/isolated-detached-spawn.ts",
       "types": "./dist/isolated-detached-spawn.d.ts",

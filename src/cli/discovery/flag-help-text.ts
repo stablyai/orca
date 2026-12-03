@@ -1,5 +1,7 @@
 export const FLAG_HELP_TEXT: Record<string, string> = {
-  'api-version': '--api-version 1|2      Explicit pipeline contract; version 1 remains the default',
+  'api-version': '--api-version <n>      Pipeline contract version for this command',
+  'author-agent': '--author-agent <id>     Agent connection for workflow authoring',
+  'connection-id': '--connection-id <id>   Connection ID reported by workflow discovery',
   'project-id': '--project-id <id>       Scope pipeline reads and controls to one project',
   'instance-id': '--instance-id <id>      Pin the exact pipeline workspace instance',
   'runtime-id': '--runtime-id <id>       Require the reviewed runtime identity',

@@ -1,6 +1,7 @@
 import type { RuntimeTerminalSend } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import { pinPipelineDispatchRequest } from '../../../../../../orchestration/db/runs/pipeline-run-authority'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -80,6 +81,19 @@ export async function deliverWorkerDispatchPreamble(args: {
         unreadMail:
           args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
       })
+  let clientMessageId: string | undefined
+  const correlation = args.taskOnly
+    ? {
+        onSubmitting: (id: string, sessionId: string) => {
+          pinPipelineDispatchRequest(args.db, args.dispatchId, id, sessionId)
+          clientMessageId = id
+        }
+      }
+    : {
+        onSubmitted: (id: string) => {
+          clientMessageId = id
+        }
+      }
   if (chat) {
     const dispatch = args.db.getDispatchContextById(args.dispatchId)
     if (!dispatch) {
@@ -89,15 +103,12 @@ export async function deliverWorkerDispatchPreamble(args: {
       )
     }
     const from = workerTaskSource(args)
-    let clientMessageId: string | undefined
     const delivery = await sendChatTask({
       db: args.db,
       dispatch,
       from,
       preamble,
-      onSubmitted: (id) => {
-        clientMessageId = id
-      }
+      ...correlation
     })
     return { structuredTurnStart: { ...chatTaskTurnStart(delivery), clientMessageId } }
   }
@@ -106,15 +117,12 @@ export async function deliverWorkerDispatchPreamble(args: {
     if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
       throw new Error('request_aborted')
     }
-    let clientMessageId: string | undefined
     const delivery = await sendStructuredWorkerPreamble({
       host: structuredSession.host,
       sessionId: structuredSession.identity.sessionId,
       dispatchId: args.dispatchId,
       preamble,
-      onSubmitted: (id) => {
-        clientMessageId = id
-      },
+      ...correlation,
       from: workerTaskSource(args),
       ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
     })

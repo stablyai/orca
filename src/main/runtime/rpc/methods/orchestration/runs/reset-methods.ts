@@ -18,14 +18,14 @@ export const ORCHESTRATION_RESET_METHODS = [
         return result
       }
       if (params.all) {
-        runtime.stopOrchestrationFederationRelay()
         db.resetAll()
+        runtime.stopOrchestrationFederationRelay()
         resumeOwedCancels(runtime)
         return resetting({ reset: 'all' })
       }
       if (params.tasks) {
-        runtime.stopOrchestrationFederationRelay()
         const removed = db.resetTasks()
+        runtime.stopOrchestrationFederationRelay()
         resumeOwedCancels(runtime)
         return resetting(removed ? { reset: 'tasks', removed } : { reset: 'tasks' })
       }

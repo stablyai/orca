@@ -72,7 +72,7 @@ beforeEach(() => {
   const ports: PipelineV2Ports = {
     sourceRevision: async () => fixtureSource,
     reviewCommit: async () => 'b'.repeat(40),
-    settled: async () => true,
+    settlement: async () => 'reported',
     checks: async () => {
       throw new Error('Unexpected checks')
     },
@@ -103,6 +103,7 @@ beforeEach(() => {
     store,
     {
       ...ports,
+      settled: async () => true,
       start: async () => {
         throw new Error('Unexpected legacy launch')
       },

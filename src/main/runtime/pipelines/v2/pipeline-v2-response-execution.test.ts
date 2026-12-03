@@ -24,6 +24,14 @@ const result = {
     files: []
   }
 }
+const observation = {
+  requestMessageId: 'message-1',
+  clientMessageId: 'message-1',
+  turnItemId: 'root-turn',
+  responseItemId: 'answer',
+  rawDigest: 'a'.repeat(64),
+  category: 'result' as const
+}
 const directories: string[] = []
 afterEach(() =>
   directories.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
@@ -49,9 +57,9 @@ async function setup(review = false) {
   const ports: PipelineV2Ports = {
     sourceRevision: async () => fixtureSource,
     reviewCommit: async () => 'b'.repeat(40),
-    settled: async () => false,
+    settlement: async () => 'pending' as const,
     response: async () => observed,
-    completeResponse: async (_invocation, candidate) => {
+    completeResponse: async (_invocation, _observation, candidate) => {
       settlements.push(candidate ? 'delivered' : 'failed')
     },
     checks: async () => {
@@ -75,7 +83,18 @@ async function setup(review = false) {
     ports,
     settlements,
     response: (next: PipelineV2Response) => {
-      observed = next
+      observed =
+        next.state === 'completed' || next.state === 'interrupted'
+          ? {
+              ...next,
+              observation: {
+                requestMessageId: 'message-1',
+                clientMessageId: 'message-1',
+                category: next.state === 'completed' ? 'result' : 'cancellation',
+                ...next.observation
+              }
+            }
+          : next
     },
     reopen: () => {
       store.close()
@@ -139,6 +158,7 @@ it('recovers the persisted candidate and message identity after a crash before D
   const h = await setup()
   try {
     const invocation = h.store.getV2('run-1').invocations[0]
+    v2Mutation(h.store, { kind: 'observe_response', invocationId: invocation.id, observation })
     v2Mutation(
       h.store,
       {
@@ -152,7 +172,7 @@ it('recovers the persisted candidate and message identity after a crash before D
       `response:${invocation.id}`
     )
     h.reopen()
-    h.response({ state: 'completed', result })
+    h.response({ state: 'completed', result, observation })
     await advancePipelineV2(h.store, h.ports, 'run-1')
     expect(h.store.getV2('run-1')).toMatchObject({
       state: 'waiting_owner',
@@ -210,6 +230,7 @@ it('holds a persisted response when source changes before recovery', async () =>
   const h = await setup()
   try {
     const invocation = h.store.getV2('run-1').invocations[0]
+    v2Mutation(h.store, { kind: 'observe_response', invocationId: invocation.id, observation })
     v2Mutation(h.store, {
       kind: 'submit',
       invocationId: invocation.id,
@@ -219,7 +240,7 @@ it('holds a persisted response when source changes before recovery', async () =>
       result
     })
     h.reopen()
-    h.response({ state: 'completed', result })
+    h.response({ state: 'completed', result, observation })
     h.ports.sourceRevision = async () => 'd'.repeat(64)
     await advancePipelineV2(h.store, h.ports, 'run-1')
     expect(h.store.getV2('run-1').state).toBe('reconciliation_required')

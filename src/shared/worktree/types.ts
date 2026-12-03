@@ -94,6 +94,7 @@ export type WorkspaceStatusDefinition = {
 
 export type Worktree = {
   pipeline?: PipelineAssociation
+  workflowCreationId?: string
   id: string // `${repoId}::${path}`
   instanceId?: string
   /** Immutable host/instance identity. Optional while legacy rows migrate. */

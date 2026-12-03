@@ -1,4 +1,27 @@
-import { randomUUID } from 'node:crypto'
+import { PipelineOperationJournal } from './v3/pipeline-operation-journal'
+import { openParallelJournal, readParallelVisit } from './v3/pipeline-parallel-component'
+import { workflowOperationCodec } from './v3/workflow-operation-host'
+import { hostWorkflowOperationTemplatePorts } from './v3/workflow-operation-template-ports'
+import {
+  initializePipelineDecisionSchema,
+  PipelineDecisionJournal
+} from './v3/pipeline-decision-journal'
+import {
+  settleWorkflowOperationInJournal,
+  writeWorkflowOperationReportInJournal,
+  type WorkflowOperationReportWrite,
+  type WorkflowOperationSettlement
+} from './v3/workflow-operation-store'
+import { createWebFixtureStore } from './v3/pipeline-web-fixture-store'
+import type { ResourceAttempt } from '../../../shared/pipelines/v3/pipeline-v3-resource-contracts'
+import type { OperationTargetPin } from '../../../shared/pipelines/v3/pipeline-operation-receipts'
+import {
+  commitLegacyPipelineRequest,
+  createLegacyPipelineRun,
+  listLegacyPipelineRuns,
+  mutateLegacyPipelineRun,
+  replayLegacyPipelineMutation
+} from './pipeline-legacy-run'
 import { PipelineCreationJournal } from './pipeline-creation-journal'
 import { assertPipelineCreationCapacity } from './pipeline-creation-capacity'
 import type { PipelineV2Run } from '../../../shared/pipelines/v2/pipeline-v2-run-contracts'
@@ -6,20 +29,20 @@ import type { PipelineV2Command } from '../../../shared/pipelines/v2/pipeline-v2
 import { readPipelineV2HistoryContext } from './v2/pipeline-v2-history-context'
 import { invalidatePipelineV2RawInput } from './v2/pipeline-v2-session-input-effect'
 import { pipelineV2Fingerprint } from '../../../shared/pipelines/v2/pipeline-v2-fingerprint'
-import { preparePipelineStoreFile, restrictPipelineStoreSidecars } from './pipeline-store-file'
+import { openPipelineStoreFile, restrictPipelineStoreSidecars } from './pipeline-store-file'
 import { applyInternalPipelineV2 } from './pipeline-store-v2-command'
-import Database from '../../sqlite/sync-database'
+import type { PipelineV2CheckEffect } from './v2/pipeline-v2-check-effect'
+import type Database from '../../sqlite/sync-database'
 import {
   PipelineCreate,
-  PipelineMutation,
   type PipelineRun,
   type PipelineStage
 } from '../../../shared/pipelines/pipeline-contracts'
 import { pipelineDigest } from './pipeline-digest'
 export { pipelineDigest } from './pipeline-digest'
-import { transitionPipeline } from './pipeline-state'
 import { assemblePipelineContext } from './pipeline-context'
-import { assertPipelineV2SchemaSupported, PipelineV2Journal } from './v2/pipeline-v2-journal'
+import { PipelineV2Journal, type RunPrecondition } from './v2/pipeline-v2-journal'
+import { PipelineV2EventJournal } from './v2/pipeline-v2-event-journal'
 import { PipelineV2Templates } from './v2/pipeline-v2-templates'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { publishPipelineV2Change } from './v2/pipeline-v2-events'
@@ -27,39 +50,60 @@ import { PipelineV2OwnerRequests } from './v2/pipeline-v2-owner-requests'
 import { PipelineEffectJournal } from './pipeline-effect-journal'
 import { initializeLegacyPipelineSchema } from './pipeline-store-schema'
 import type { PipelineV2OwnerHistory } from './v2/pipeline-v2-owner-history'
+import { PipelineResourceComponent } from './v3/pipeline-resource-component'
+import { PipelineTriggerJournal } from './pipeline-trigger-journal'
+import { WorkflowWorkspaceCreationJournal } from './v3/workflow-workspace-creation-journal'
 
 export class PipelineStore {
   readonly templatesV2: PipelineV2Templates
+  readonly templatesV3: PipelineV2Templates['workflows']
   readonly ownerRequestsV2: PipelineV2OwnerRequests
   readonly decisionsV2: PipelineV2OwnerHistory
+  readonly resourcesV3: PipelineResourceComponent
+  readonly triggerAdmissions: PipelineTriggerJournal
+  readonly operationsV3: PipelineOperationJournal
+  readonly parallelV3: ReturnType<typeof openParallelJournal>
+  private readonly workflowDecisionsV3: PipelineDecisionJournal
   private readonly creations: PipelineCreationJournal<PipelineRun>
   private readonly v2Creations: PipelineCreationJournal<PipelineV2Run>
+  readonly workflowWorkspaceCreations: WorkflowWorkspaceCreationJournal
   private readonly db: Database.Database
   private readonly v2: PipelineV2Journal
+  private readonly eventStreamV2: PipelineV2EventJournal
   private readonly effects: PipelineEffectJournal
+  readonly webFixtureV3 = createWebFixtureStore(
+    () => ({
+      run: (id) => this.getV2(id),
+      resources: this.resourcesV3,
+      operations: this.operationsV3
+    }),
+    (input, apply) => this.commitWorkflowOperation(input, apply)
+  )
 
   constructor(
     file: string,
     private readonly publish?: (event: RuntimeClientEvent) => void
   ) {
-    preparePipelineStoreFile(file)
-    this.db = new Database(file)
-    try {
-      assertPipelineV2SchemaSupported(this.db)
-    } catch (error) {
-      this.db.close()
-      throw error
-    }
+    this.db = openPipelineStoreFile(file)
     this.db.pragma('journal_mode = WAL')
     this.db.pragma('busy_timeout = 5000')
     this.db.exec('SAVEPOINT pipeline_store_schema')
     try {
       initializeLegacyPipelineSchema(this.db)
-      this.v2 = new PipelineV2Journal(this.db)
-      this.decisionsV2 = this.v2.decisions
-      this.templatesV2 = new PipelineV2Templates(this.db)
-      this.ownerRequestsV2 = new PipelineV2OwnerRequests(this.db)
+      this.workflowWorkspaceCreations = new WorkflowWorkspaceCreationJournal(this.db)
+      this.resourcesV3 = new PipelineResourceComponent(this.db)
+      this.triggerAdmissions = new PipelineTriggerJournal(this.db)
       this.effects = new PipelineEffectJournal(this.db)
+      this.v2 = new PipelineV2Journal(this.db, this.effects, readParallelVisit.bind(null, this.db))
+      this.eventStreamV2 = new PipelineV2EventJournal(this.db, (id) => this.getV2(id))
+      this.decisionsV2 = this.v2.decisions
+      this.operationsV3 = new PipelineOperationJournal(this.db, workflowOperationCodec)
+      this.parallelV3 = openParallelJournal(this.db, (id) => this.getV2(id), publish)
+      initializePipelineDecisionSchema(this.db)
+      this.workflowDecisionsV3 = new PipelineDecisionJournal(this.db)
+      this.templatesV2 = new PipelineV2Templates(this.db, hostWorkflowOperationTemplatePorts())
+      this.templatesV3 = this.templatesV2.workflows
+      this.ownerRequestsV2 = new PipelineV2OwnerRequests(this.db)
       this.creations = new PipelineCreationJournal(
         this.db,
         'pipeline_creations',
@@ -85,44 +129,9 @@ export class PipelineStore {
 
   create(input: unknown): PipelineRun {
     const parsed = PipelineCreate.parse(input)
-    return this.request(parsed.requestId, parsed, () => {
-      const count = this.db
-        .prepare(
-          `SELECT
-            (SELECT count(*) FROM pipeline_runs WHERE json_extract(data, '$.state') NOT IN ('ready_for_review', 'failed')) +
-            (SELECT count(*) FROM pipeline_runs_v2 WHERE json_extract(data, '$.state') NOT IN ('completed', 'failed')) AS count`
-        )
-        .get()
-      if (Number(count?.count) >= 50) {
-        throw new Error('pipeline_active_run_limit')
-      }
-      const existing = this.db
-        .prepare('SELECT id FROM pipeline_runs WHERE instance_id = ?')
-        .get(parsed.workspace.instanceId)
-      if (existing || this.v2.bound(parsed.workspace.instanceId)) {
-        throw new Error('pipeline_workspace_already_bound')
-      }
-      const run: PipelineRun = {
-        id: randomUUID(),
-        workspace: parsed.workspace,
-        profile: parsed.profile,
-        definitionDigest: pipelineDigest(parsed.profile),
-        provider: parsed.provider,
-        checkSnapshot: parsed.checkSnapshot,
-        baseCommit: parsed.baseCommit,
-        task: parsed.task,
-        revision: 0,
-        state: parsed.waitForSetup ? 'waiting_setup' : 'running',
-        ...(parsed.waitForSetup ? { setupHold: {} } : {}),
-        stage: 'plan',
-        fixCycles: 0,
-        artifacts: []
-      }
-      this.db
-        .prepare('INSERT INTO pipeline_runs (id, instance_id, data) VALUES (?, ?, ?)')
-        .run(run.id, run.workspace.instanceId, JSON.stringify(run))
-      return run
-    })
+    return commitLegacyPipelineRequest(this.db, parsed.requestId, parsed, () =>
+      createLegacyPipelineRun(this.db, parsed, (instanceId) => this.v2.bound(instanceId))
+    )
   }
 
   get(id: string): PipelineRun {
@@ -141,6 +150,18 @@ export class PipelineStore {
 
   getV2(id: string) {
     return this.v2.get(id)
+  }
+
+  eventStreamSnapshotV2(input: Parameters<PipelineV2EventJournal['snapshot']>[0]) {
+    return this.eventStreamV2.snapshot(input)
+  }
+
+  eventStreamPageV2(input: Parameters<PipelineV2EventJournal['page']>[0]) {
+    return this.eventStreamV2.page(input)
+  }
+
+  workflowRoutesV3(scope: Parameters<PipelineDecisionJournal['history']>[0]) {
+    return this.workflowDecisionsV3.history(scope)
   }
 
   historyContext(id: string, selector: Parameters<typeof readPipelineV2HistoryContext>[2]) {
@@ -169,10 +190,48 @@ export class PipelineStore {
     return this.v2.list(true)
   }
 
-  commandV2(id: string, input: unknown) {
-    const run = this.v2.command(id, input)
+  commandV2(id: string, input: unknown, precondition?: RunPrecondition) {
+    const run = this.v2.command(id, input, precondition)
     publishPipelineV2Change(this.publish, run)
     return run
+  }
+
+  settleWorkflowOperation(input: WorkflowOperationSettlement) {
+    return this.commitWorkflowOperation(input, (current) =>
+      settleWorkflowOperationInJournal(current, input, {
+        templates: this.templatesV3,
+        operations: this.operationsV3,
+        decisions: this.workflowDecisionsV3,
+        parallel: (runId, visitId) => readParallelVisit(this.db, runId, visitId)
+      })
+    )
+  }
+
+  private commitWorkflowOperation(
+    input: WorkflowOperationSettlement,
+    apply: (run: PipelineV2Run) => PipelineV2Run
+  ) {
+    const run = this.v2.settleWorkflowOperation(input, apply)
+    publishPipelineV2Change(this.publish, run)
+    return run
+  }
+
+  writeWorkflowOperationReport(input: WorkflowOperationReportWrite) {
+    return writeWorkflowOperationReportInJournal(
+      input,
+      {
+        run: (id) => this.getV2(id),
+        resources: this.resourcesV3,
+        operations: this.operationsV3,
+        templates: this.templatesV3
+      },
+      process.env.ORCA_PIPELINE_FIXTURE_CONFIG
+    )
+  }
+
+  workflowOperationClaim(owner: ResourceAttempt, target: OperationTargetPin) {
+    const result = this.resourcesV3.journal.preflight(owner, target)
+    return result?.code === 'acquired' ? result.claim : undefined
   }
 
   internalV2(id: string, command: PipelineV2Command, requestId?: string): PipelineV2Run {
@@ -192,10 +251,7 @@ export class PipelineStore {
   }
 
   list(): PipelineRun[] {
-    return this.db
-      .prepare('SELECT data FROM pipeline_runs ORDER BY rowid DESC LIMIT 50')
-      .all()
-      .map((row): PipelineRun => JSON.parse(String(row.data)))
+    return listLegacyPipelineRuns(this.db, 'recent')
   }
 
   reserveCreation(id: string, input: unknown, snapshot?: unknown) {
@@ -231,42 +287,15 @@ export class PipelineStore {
   }
 
   pending(): PipelineRun[] {
-    return this.db
-      .prepare(
-        "SELECT data FROM pipeline_runs WHERE json_extract(data, '$.state') NOT IN ('ready_for_review', 'failed') ORDER BY rowid"
-      )
-      .all()
-      .map((row): PipelineRun => JSON.parse(String(row.data)))
+    return listLegacyPipelineRuns(this.db, 'pending')
   }
 
   command(id: string, input: unknown): PipelineRun {
-    const parsed = PipelineMutation.parse(input)
-    return this.request(parsed.requestId, { id, ...parsed }, () => {
-      const run = this.get(id)
-      if (run.revision !== parsed.expectedRevision) {
-        throw new Error('pipeline_revision_conflict')
-      }
-      const next = transitionPipeline(run, parsed.command)
-      next.revision++
-      this.db
-        .prepare('UPDATE pipeline_runs SET data = ? WHERE id = ?')
-        .run(JSON.stringify(next), id)
-      return next
-    })
+    return mutateLegacyPipelineRun(this.db, id, input, () => this.get(id))
   }
 
   replay(id: string, input: unknown): PipelineRun | undefined {
-    const parsed = PipelineMutation.parse(input)
-    const row = this.db
-      .prepare('SELECT digest, result FROM pipeline_requests WHERE id = ?')
-      .get(parsed.requestId)
-    if (!row) {
-      return undefined
-    }
-    if (row.digest !== pipelineDigest({ id, ...parsed })) {
-      throw new Error('pipeline_request_conflict')
-    }
-    return JSON.parse(String(row.result))
+    return replayLegacyPipelineMutation(this.db, id, input)
   }
 
   configureChecks(projectId: string, checks: unknown): void {
@@ -301,34 +330,15 @@ export class PipelineStore {
   completedCheckEffect(id: string): boolean {
     return this.effects.completedCheck(id)
   }
-  launchReceiptV2(invocationId: string) {
-    return this.effects.launchReceipt(invocationId)
+
+  settleCheckEffectV2(effect: PipelineV2CheckEffect): void {
+    this.effects.settleCheck(effect)
   }
 
-  private request(id: string, payload: unknown, apply: () => PipelineRun): PipelineRun {
-    const digest = pipelineDigest(payload)
-    this.db.exec('BEGIN IMMEDIATE')
-    try {
-      const existing = this.db
-        .prepare('SELECT digest, result FROM pipeline_requests WHERE id = ?')
-        .get(id)
-      let result: PipelineRun
-      if (existing) {
-        if (existing.digest !== digest) {
-          throw new Error('pipeline_request_conflict')
-        }
-        result = JSON.parse(String(existing.result))
-      } else {
-        result = apply()
-        this.db
-          .prepare('INSERT INTO pipeline_requests (id, digest, result) VALUES (?, ?, ?)')
-          .run(id, digest, JSON.stringify(result))
-      }
-      this.db.exec('COMMIT')
-      return result
-    } catch (error) {
-      this.db.exec('ROLLBACK')
-      throw error
-    }
+  checkEffectV2(invocationId: string) {
+    return this.effects.checkReceipt(invocationId)
+  }
+  launchReceiptV2(invocationId: string) {
+    return this.effects.launchReceipt(invocationId)
   }
 }

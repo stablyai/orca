@@ -5,37 +5,55 @@ import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
 import { runScheduledOccurrence, type AutomationTriggerRunContext } from './automation-trigger-runs'
 
-/** Runs what is due, in list order; a malformed one never stops the rest. */
-export async function runDueAutomations(input: {
+type DueRunPass = {
   ctx: AutomationTriggerRunContext
   now: number
   /** False once the service stops or restarts; nothing more starts. */
   isActive: () => boolean
   captureTarget: (listed: Automation) => Automation
-}): Promise<void> {
+}
+
+/** Runs what is due, in list order; a malformed one never stops the rest. */
+export async function runDueAutomations(input: DueRunPass): Promise<void> {
   const { ctx, now } = input
   for (const automation of ctx.store.listAutomations()) {
     if (!input.isActive()) {
       break
     }
-    if (automation.once && (await removeFinishedWait(ctx, automation.id))) {
+    if (automation.pipelineTrigger?.source?.kind === 'github-pr') {
+      continue
+    }
+    if (
+      automation.once &&
+      !automation.pipelineTrigger &&
+      (await removeFinishedWait(ctx, automation.id))
+    ) {
       continue
     }
     if (!automation.enabled || (onceDueAt(automation) ?? automation.nextRunAt) > now) {
       continue
     }
-    try {
-      await (automation.once
-        ? runOnceDue(ctx, automation.id, now)
-        : runScheduledOccurrence(ctx, input.captureTarget(automation), now))
-    } catch (error) {
-      if (
-        !(error instanceof AutomationDispatchCancelledError) &&
-        input.isActive() &&
-        ctx.store.listAutomations().some((current) => current.id === automation.id)
-      ) {
-        await recordUnevaluableAutomation({ runs: ctx.runs, automation, error })
-      }
+    if (automation.pipelineTrigger && ctx.launchPipelineOccurrence) {
+      ctx.launchPipelineOccurrence(automation.id, () => evaluateOccurrence(input, automation))
+    } else {
+      await evaluateOccurrence(input, automation)
+    }
+  }
+}
+
+async function evaluateOccurrence(input: DueRunPass, automation: Automation): Promise<void> {
+  const { ctx, now } = input
+  try {
+    await (automation.once && !automation.pipelineTrigger
+      ? runOnceDue(ctx, automation.id, now)
+      : runScheduledOccurrence(ctx, input.captureTarget(automation), now))
+  } catch (error) {
+    if (
+      !(error instanceof AutomationDispatchCancelledError) &&
+      input.isActive() &&
+      ctx.store.listAutomations().some((current) => current.id === automation.id)
+    ) {
+      await recordUnevaluableAutomation({ runs: ctx.runs, automation, error })
     }
   }
 }
@@ -71,6 +89,7 @@ export async function runOnceDue(
     const dueAt = automation ? onceDueAt(automation) : null
     if (
       !automation?.enabled ||
+      automation.pipelineTrigger ||
       dueAt === null ||
       dueAt > now ||
       onceClaimed(ctx.store.listAutomationRuns(automationId))

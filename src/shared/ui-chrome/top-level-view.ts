@@ -7,6 +7,7 @@ const TOP_LEVEL_VIEW_LOOKUP: Record<TopLevelView, true> = {
   tasks: true,
   activity: true,
   automations: true,
+  pipelines: true,
   space: true,
   skills: true,
   artifacts: true,

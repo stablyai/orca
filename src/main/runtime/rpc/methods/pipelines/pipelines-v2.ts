@@ -22,7 +22,6 @@ import { pipelineV2Events } from '../../../pipelines/v2/pipeline-v2-events'
 import { PIPELINE_V2_TEMPLATE_METHODS } from './pipeline-v2-template-methods'
 import { PIPELINE_V2_LIST_METHODS } from './pipeline-v2-list-methods'
 import { assertPipelineV2Project } from './pipeline-v2-template-source'
-import { PipelineCheck } from '../../../../../shared/pipelines/pipeline-contracts'
 import { discussPipelineV2 } from '../../../pipelines/v2/pipeline-v2-discussion'
 import { pipelineV2MandatoryContext } from '../../../pipelines/v2/pipeline-v2-context'
 
@@ -80,15 +79,6 @@ export const PIPELINE_V2_METHODS = [
         return {
           contractVersion: 2 as const,
           version: 2,
-          ...(input.projectId
-            ? {
-                configuredChecks: z
-                  .array(PipelineCheck)
-                  .max(16)
-                  .parse(await ctx.runtime.pipelineRuntime.store.configuredChecks(input.projectId))
-                  .map((check) => ({ id: check.id }))
-              }
-            : {}),
           ownerResolution: 'native-ipc-only',
           controlSchema: z.toJSONSchema(PipelineV2ControlParams),
           statusSchema: z.toJSONSchema(PipelineV2StatusResult),

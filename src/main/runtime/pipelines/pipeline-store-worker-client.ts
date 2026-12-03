@@ -1,3 +1,11 @@
+import { PIPELINE_OPERATION_STORE_OPS } from './v3/pipeline-operation-contract'
+import { PIPELINE_PARALLEL_STORE_OPS } from './v3/pipeline-parallel-store-port'
+import { WEB_FIXTURE_STORE_OPS } from './v3/pipeline-web-fixture-store'
+import { WORKFLOW_TEMPLATE_OPS } from './v3/workflow-template-port'
+import {
+  PIPELINE_FIXTURE_REPORT_OPS,
+  PIPELINE_RESOURCE_JOURNAL_OPS
+} from './v3/pipeline-resource-store-port'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -11,6 +19,8 @@ import {
   PIPELINE_TEMPLATE_OPS,
   PIPELINE_REQUEST_OPS,
   PIPELINE_DECISION_OPS,
+  PIPELINE_TRIGGER_STORE_OPS,
+  WORKFLOW_WORKSPACE_CREATE_OPS,
   type PipelineStoreRemote
 } from './pipeline-store-port'
 import type {
@@ -83,8 +93,18 @@ export class PipelineStoreWorkerClient {
     this.store = {
       ...methods('runs', PIPELINE_STORE_OPS),
       templatesV2: methods('templates', PIPELINE_TEMPLATE_OPS),
+      templatesV3: methods('workflows', WORKFLOW_TEMPLATE_OPS),
+      operationsV3: methods('operations', PIPELINE_OPERATION_STORE_OPS),
+      parallelV3: methods('parallel', PIPELINE_PARALLEL_STORE_OPS),
+      webFixtureV3: methods('webFixture', WEB_FIXTURE_STORE_OPS),
+      resourcesV3: {
+        journal: methods('resources', PIPELINE_RESOURCE_JOURNAL_OPS),
+        reports: methods('fixtureReports', PIPELINE_FIXTURE_REPORT_OPS)
+      },
       ownerRequestsV2: methods('requests', PIPELINE_REQUEST_OPS),
-      decisionsV2: methods('decisions', PIPELINE_DECISION_OPS)
+      decisionsV2: methods('decisions', PIPELINE_DECISION_OPS),
+      triggerAdmissions: methods('triggers', PIPELINE_TRIGGER_STORE_OPS),
+      workflowWorkspaceCreations: methods('workflowWorkspaceCreates', WORKFLOW_WORKSPACE_CREATE_OPS)
     } as PipelineStoreRemote
   }
 }

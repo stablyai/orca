@@ -6,11 +6,15 @@ import {
   readAgentJournalTurnOutcome
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
-import type { PipelineV2Submission } from '../../../../shared/pipelines/v2/pipeline-v2-run-contracts'
+import type {
+  PipelineV2Invocation,
+  PipelineV2Submission
+} from '../../../../shared/pipelines/v2/pipeline-v2-run-contracts'
 import type { PipelineV2ResponseObservation } from '../../../../shared/pipelines/v2/pipeline-v2-response-observation'
 import { pipelineV2Fingerprint } from '../../../../shared/pipelines/v2/pipeline-v2-fingerprint'
 import { parsePipelineV2Result } from './pipeline-v2-result-parser'
 import { PipelineV2StageUsage } from '../../../../shared/pipelines/v2/pipeline-v2-response-observation'
+import type { PipelineStorePort } from '../pipeline-store-port'
 
 export type PipelineV2Response =
   | {
@@ -23,9 +27,39 @@ export type PipelineV2Response =
       observation?: PipelineV2ResponseObservation
     }
 
+export type NativeResponseTextDecoder = (
+  text: string,
+  observation: PipelineV2ResponseObservation
+) => PipelineV2Response
+
+export async function readPipelineV2ResponsePin(
+  store: PipelineStorePort,
+  invocation: PipelineV2Invocation,
+  nativeRequest?: (invocation: PipelineV2Invocation) => Promise<string | null | undefined>
+): Promise<string | undefined> {
+  if (invocation.session?.kind === 'checks') {
+    return undefined
+  }
+  const receipt = await store.launchReceiptV2(invocation.id)
+  const native = await nativeRequest?.(invocation)
+  if (
+    receipt?.responseMessageId &&
+    (invocation.session?.kind !== 'structured' ||
+      receipt.dispatchId !== invocation.dispatchId ||
+      receipt.session?.kind !== 'structured' ||
+      receipt.session.sessionId !== invocation.session.sessionId ||
+      (native !== undefined && native !== receipt.responseMessageId))
+  ) {
+    throw new Error('pipeline_response_dispatch_conflict')
+  }
+  return native ?? receipt?.responseMessageId
+}
+
 export function readPipelineV2Response(
   snapshot: AgentJournalSnapshot,
-  messageId: string
+  messageId: string,
+  decodeExactText?: NativeResponseTextDecoder,
+  completion = false
 ): PipelineV2Response {
   const sends = snapshot.submissions.filter(
     (send) => send.clientMessageId === messageId || send.queuedMessageId === messageId
@@ -55,9 +89,21 @@ export function readPipelineV2Response(
         : {})
     }
   }
+  if (completion && (sends.length !== 1 || accepted[0].acceptedSequence === undefined)) {
+    return { state: 'unverifiable', observation: observe('transport_unknown') }
+  }
   const opener = agentJournalSubmissionKey(accepted[0].clientMessageId)
   const input = snapshot.items.find((item) => item.itemId === opener)
   if (!input) {
+    return { state: 'unverifiable', observation: observe('transport_unknown') }
+  }
+  if (
+    decodeExactText &&
+    (input.body.kind !== 'message' ||
+      input.body.role !== 'user' ||
+      input.body.sentAs ||
+      input.body.command)
+  ) {
     return { state: 'unverifiable', observation: observe('transport_unknown') }
   }
   const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
@@ -87,10 +133,32 @@ export function readPipelineV2Response(
       item.body.role === 'assistant'
   )
   const body = response?.body
+  const exactTextBlock = body?.kind === 'message' && body.blocks.length === 1 && body.blocks[0]
   const text =
-    body?.kind === 'message'
-      ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
-      : undefined
+    completion && body?.kind === 'message'
+      ? body.blocks
+          .flatMap((block) =>
+            block.type === 'text' &&
+            !block.providerFrame &&
+            !block.failure &&
+            !block.orcaStop &&
+            !block.contextClear
+              ? [block.text]
+              : []
+          )
+          .join('\n')
+      : decodeExactText
+        ? exactTextBlock &&
+          exactTextBlock.type === 'text' &&
+          !exactTextBlock.providerFrame &&
+          !exactTextBlock.failure &&
+          !exactTextBlock.orcaStop &&
+          !exactTextBlock.contextClear
+          ? exactTextBlock.text
+          : undefined
+        : body?.kind === 'message'
+          ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+          : undefined
   const pin = {
     turnItemId: owner.itemId,
     ...(response ? { responseItemId: response.itemId } : {}),
@@ -146,11 +214,15 @@ export function readPipelineV2Response(
   ) {
     return { state: 'unverifiable', observation: observe('transport_unknown', pin) }
   }
+  if (completion && decodeExactText && (body?.kind !== 'message' || body.state !== 'running')) {
+    return decodeExactText(text ?? '', observe('result', pin))
+  }
   if (
     text === undefined ||
     !body ||
     body.kind !== 'message' ||
-    body.blocks.some((block) => block.type !== 'text')
+    body.blocks.some((block) => block.type !== 'text') ||
+    (decodeExactText && body.state === 'running')
   ) {
     return {
       state: 'interrupted',
@@ -166,6 +238,9 @@ export function readPipelineV2Response(
       state: 'interrupted',
       observation: observe('malformed_result', { ...raw, reason: 'pipeline_result_budget' })
     }
+  }
+  if (decodeExactText) {
+    return decodeExactText(text, observe('result', raw))
   }
   const parsed = parsePipelineV2Result(text)
   return parsed.success

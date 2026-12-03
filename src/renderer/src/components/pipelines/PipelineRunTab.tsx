@@ -1,10 +1,10 @@
-import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePipelineWorkspace } from './use-pipeline-workspace'
 import { pipelineRunTabAddress } from './pipeline-run-tab'
 import { PipelineRunView } from './PipelineRunView'
-import { PipelineManagerSheet } from './PipelineManagerSheet'
+import { useAppStore } from '@/store'
+import { WorkspaceWorkflowRun } from './WorkspaceWorkflowRun'
 
 export function PipelineRunTab({
   worktreeId,
@@ -14,8 +14,10 @@ export function PipelineRunTab({
   runAddress: string
 }) {
   const t = useTranslate()
-  const workspace = usePipelineWorkspace(worktreeId)
-  const [manage, setManage] = useState(false)
+  const legacy = usePipelineWorkspace(worktreeId, true, 2)
+  const workflow = usePipelineWorkspace(worktreeId, true, 3)
+  const workspace = workflow ?? legacy
+  const openPipelinesPage = useAppStore((state) => state.openPipelinesPage)
   if (!workspace || pipelineRunTabAddress(workspace) !== runAddress) {
     return (
       <p className="p-6 text-sm">
@@ -35,21 +37,19 @@ export function PipelineRunTab({
           </p>
           <h1 className="text-lg font-semibold">{workspace.displayName}</h1>
         </div>
-        <Button variant="outline" onClick={() => setManage(true)}>
+        <Button variant="outline" onClick={() => openPipelinesPage(workspace.pipeline.projectId)}>
           {t('pipelines.templates', 'Templates')}
         </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
         <div className="mx-auto w-full max-w-5xl">
-          <PipelineRunView workspace={workspace} />
+          {workflow ? (
+            <WorkspaceWorkflowRun workspace={workflow} />
+          ) : (
+            legacy && <PipelineRunView workspace={legacy} />
+          )}
         </div>
       </div>
-      <PipelineManagerSheet
-        projectId={workspace.pipeline.projectId}
-        workspacePath={workspace.path}
-        open={manage}
-        onOpenChange={setManage}
-      />
     </div>
   )
 }

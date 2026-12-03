@@ -34,7 +34,7 @@ export type PipelineV2LaunchEnvironment = {
 }
 export async function resolvePipelineV2Launch(
   host: PipelineV2LaunchEnvironment,
-  stage: Extract<PipelineV2Stage | PipelineV2CompiledStage, { kind: 'agent' }>,
+  stage: Pick<Extract<PipelineV2Stage | PipelineV2CompiledStage, { kind: 'agent' }>, 'executor'>,
   workspace: { id: string; path: string }
 ): Promise<PipelineV2EffectiveExecutor> {
   const { agent, surface } = stage.executor

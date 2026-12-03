@@ -15,14 +15,17 @@ import {
   storeRepo
 } from '../../../pipelines/testing/pipeline-runtime-store.test-fixture'
 
-export function createPipelineV2RpcTestHarness(hostRef: { current: unknown }) {
+export function createPipelineV2RpcTestHarness(
+  hostRef: { current: unknown },
+  template = gatedV2Template()
+) {
   const h = createSessionCallerHarness(hostRef)
   const store = new PipelineStore(':memory:')
-  store.createV2(pipelineV2AdmissionFixture(gatedV2Template()))
+  store.createV2(pipelineV2AdmissionFixture(template))
   const ports: PipelineV2Ports = {
     sourceRevision: async () => fixtureSource,
     reviewCommit: async () => 'b'.repeat(40),
-    settled: async () => false,
+    settlement: async () => 'pending' as const,
     checks: async () => {
       throw new Error('Unexpected checks')
     },
@@ -37,7 +40,7 @@ export function createPipelineV2RpcTestHarness(hostRef: { current: unknown }) {
     {
       sourceRevision: ports.sourceRevision,
       reviewCommit: ports.reviewCommit,
-      settled: ports.settled,
+      settled: async () => false,
       start: async () => {
         throw new Error('Unexpected legacy worker')
       },

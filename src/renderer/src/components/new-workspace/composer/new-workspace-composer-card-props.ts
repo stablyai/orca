@@ -75,6 +75,7 @@ export type NewWorkspaceComposerCardProps = {
   allowSmartNameAddProject?: boolean
   smartNameRepoSwitchTarget?: 'project' | 'task-source'
   primaryActionLabel: string
+  primaryActionText?: string
   projectLabel?: string
   projectPlaceholder?: string
   emptyProjectMessage?: string

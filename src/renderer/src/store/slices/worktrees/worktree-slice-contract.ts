@@ -204,6 +204,7 @@ export type WorktreeSlice = {
       heldChatSkills?: PendingWorktreeCreation['heldChatSkills']
       chatInputHandedOff?: boolean
       chatHandedOffAt?: number
+      workflowLaunchFailure?: PendingWorktreeCreation['workflowLaunchFailure']
     }
   ) => void
   /** Drop pending/active creation; VM cleanup applies to cancellation/dismissal, never successful handoff. */

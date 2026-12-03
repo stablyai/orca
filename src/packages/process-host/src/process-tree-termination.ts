@@ -3,8 +3,10 @@ import { admitProcessTreeKill } from './process-tree-kill-gate'
 import {
   startWindowsTreeKill,
   trackedWindowsTreeKill,
-  waitForWindowsTreeKill
+  waitForWindowsTreeKill,
+  windowsTreeKillFor
 } from './windows-tree-kill'
+import type { ProcessTreeTerminationProof } from './process-spec'
 
 const PROBE_INTERVAL_MS = 25
 const SUBPROCESS_TIMEOUT_MS = 2_000
@@ -219,6 +221,16 @@ export function processGroupExists(processGroupId: number): boolean {
       error.code === 'ESRCH'
     )
   }
+}
+
+/** POSIX callers must have launched the child as leader of an owned group. */
+export function readOwnedProcessTreeExitProof(
+  child: ChildProcess
+): ProcessTreeTerminationProof | undefined {
+  if (process.platform === 'win32') {
+    return windowsTreeKillFor(child)?.verdict() === 'exited' ? 'windows_tree_stopped' : undefined
+  }
+  return child.pid !== undefined && !processGroupExists(child.pid) ? 'posix_group_gone' : undefined
 }
 
 function killRoot(child: ChildProcess, signal?: NodeJS.Signals): void {

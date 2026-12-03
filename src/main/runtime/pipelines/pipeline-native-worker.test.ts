@@ -51,6 +51,13 @@ it('uses native system-owned Dispatch authority and reuses the primary session a
     expect(first.state).toBe('ready')
     const dispatch = h.db.getDispatchContextById(first.dispatchId)!
     expect(h.db.getRun(dispatch.run_id)?.coordinator_handle).toBeNull()
+    expect(
+      h.db.db
+        .prepare(
+          'SELECT pipeline_run_id, invocation_id FROM pipeline_run_authorities WHERE run_id = ?'
+        )
+        .get(dispatch.run_id)
+    ).toEqual({ pipeline_run_id: run.id, invocation_id: null })
     expect(run.primarySessionId).toBe('term_worker')
     h.settle(dispatch.task_id, dispatch.id, 'succeeded')
     expect(await ports.settled(dispatch.id)).toBe(true)

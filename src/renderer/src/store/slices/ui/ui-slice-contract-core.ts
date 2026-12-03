@@ -135,6 +135,7 @@ export type UiViewHistory =
   | 'tasks'
   | 'activity'
   | 'automations'
+  | 'pipelines'
   | 'space'
   | 'skills'
   | 'artifacts'
@@ -214,6 +215,10 @@ export type UISliceCore = {
   setAutomationsPageNextVisitMode: (mode: AutomationsPageVisitMode) => void
   openAutomationsPage: () => void
   closeAutomationsPage: () => void
+  pipelineProjectId: string | null
+  previousViewBeforePipelines: TopLevelView
+  openPipelinesPage: (projectId?: string) => void
+  closePipelinesPage: () => void
   openSpacePage: () => void
   closeSpacePage: () => void
   openSkillsPage: () => void

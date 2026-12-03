@@ -9,11 +9,9 @@ import type { CreateWorktreeResult } from '../../../shared/worktree/create-types
 import type { RuntimeManagedWorktreeCreateArgs } from '../workspaces/creation/runtime-managed-worktree-create-types'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { PipelineRuntime } from './pipeline-runtime'
-import { preparePipelineV2Creation } from './v2/pipeline-v2-workspace-creation'
 import { bindAdmittedPipelineV2 } from './v2/pipeline-v2-admitted-run'
 import { suppressPipelineStartup } from './pipeline-creation-startup'
 import { commandPipelineV2 } from './v2/pipeline-v2-execution'
-
 export async function preparePipelineCreation(
   runtime: Pick<OrcaRuntimeService, 'pipelineRuntime' | 'showManagedWorktree'> &
     Partial<Pick<OrcaRuntimeService, 'getRuntimeId'>>,
@@ -24,6 +22,9 @@ export async function preparePipelineCreation(
     return { args }
   }
   const pipeline = PipelineStart.parse(args.pipeline)
+  if ('release' in pipeline) {
+    throw new Error('pipeline_create_workflow_requires_authority')
+  }
   if (pipeline.expectedRuntimeId && runtime.getRuntimeId?.() !== pipeline.expectedRuntimeId) {
     throw new Error('pipeline_runtime_identity_changed')
   }
@@ -42,15 +43,30 @@ export async function preparePipelineCreation(
     pipeline
   }
   if ('engineVersion' in pipeline.profile) {
-    return preparePipelineV2Creation(
-      runtime,
-      args,
-      repo,
+    const previous = await service.store.creationV2(creationId, payload)
+    if (previous) {
+      if (!previous.run) {
+        throw new Error('pipeline_create_reconciliation_required')
+      }
+      await service.assertWorkspace(previous.run.workspace)
+      return {
+        args,
+        replay: {
+          worktree: await runtime.showManagedWorktree(`id:${previous.run.workspace.id}`, 'local')
+        }
+      }
+    }
+    const admission = await service.admitV2(
       pipeline.profile,
       pipeline.task,
       creationId,
-      payload
+      payload,
+      repo
     )
+    if (!admission.fresh) {
+      throw new Error('pipeline_create_reconciliation_required')
+    }
+    return { args: suppressPipelineStartup(args, pipeline, creationId) }
   }
   let admission: { fresh: boolean; run?: PipelineRun } | undefined = await service.store.creation(
     creationId,
@@ -85,7 +101,7 @@ export async function bindCreatedPipeline(
   worktree: Worktree,
   save: (pipeline: Worktree['pipeline']) => void
 ) {
-  if (!args.pipeline) {
+  if (!args.pipeline || 'release' in args.pipeline) {
     return undefined
   }
   const service = runtime.pipelineRuntime
@@ -101,12 +117,13 @@ export async function bindCreatedPipeline(
       args.pipeline.task,
       args.creationId
     )
+    const { projectId, id, version } = profile
     worktree.pipeline = {
       engineVersion: 2,
       runId: run.id,
-      projectId: profile.projectId,
-      profileId: profile.id,
-      version: profile.version,
+      projectId,
+      profileId: id,
+      version: String(version),
       digest: profile.digest
     }
     save(worktree.pipeline)

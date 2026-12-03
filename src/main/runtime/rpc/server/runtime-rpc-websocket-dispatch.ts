@@ -8,6 +8,8 @@ import type { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
+import { PIPELINE_EVENT_STREAM_METHODS } from '../../../../shared/pipelines/v2/pipeline-event-stream-contract'
+import { PIPELINE_WEB_FIXTURE_METHODS } from '../../../../shared/rpc-contract/pipeline-v3-web-fixture-params'
 import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
 import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
 import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
@@ -162,9 +164,11 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       return
     }
     // Recheck device/credential revision per request so revocation refuses immediately, before socket close.
-    const device = authenticatedSocket
-      ? this.deviceRegistry?.resolveAuthenticatedPrincipal(authenticatedSocket.device)
-      : this.deviceRegistry?.validateToken(token ?? '')
+    const resolveDevice = () =>
+      authenticatedSocket
+        ? this.deviceRegistry?.resolveAuthenticatedPrincipal(authenticatedSocket.device)
+        : this.deviceRegistry?.validateToken(token ?? '')
+    const device = resolveDevice()
     if (!device) {
       reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device token')))
       return
@@ -245,6 +249,16 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         // Diet only mobile payloads; retain full web/desktop replies.
         clientKind: device.scope,
         callerScope,
+        assertCurrentAuthorization:
+          request.method === PIPELINE_EVENT_STREAM_METHODS.subscribe ||
+          Object.values(PIPELINE_WEB_FIXTURE_METHODS).some((method) => method === request.method)
+            ? () => {
+                const current = resolveDevice()
+                if (current?.deviceId !== device.deviceId || current.scope !== device.scope) {
+                  throw new Error('permission_denied')
+                }
+              }
+            : undefined,
         clientCapabilities: authenticatedSocket?.clientCapabilities,
         capabilitySource: authenticatedSocket?.capabilitySource,
         updateClientCapabilities:

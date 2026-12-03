@@ -1,3 +1,5 @@
+import { WorkflowContractUnsupported } from '../../../../shared/pipelines/v3/workflow-contract'
+import { WorkflowAuthoringError } from '../../../../shared/pipelines/v3/workflow-authoring-contract'
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
 import { BotItemError } from '../../../bots/bot-item-error'
@@ -182,6 +184,9 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
 
 export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknown): RpcFailure {
   const message = error instanceof Error ? error.message : String(error)
+  if (error instanceof WorkflowContractUnsupported || error instanceof WorkflowAuthoringError) {
+    return errorResponse(id, meta, error.code, message, error.data)
+  }
   if (isAgentSessionRefusalError(error)) {
     return agentSessionRefusalErrorResponse(id, meta, error)
   }

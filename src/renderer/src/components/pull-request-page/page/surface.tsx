@@ -141,6 +141,7 @@ function PullRequestPageItem({
     }
   }
 
+  const description = details?.body
   const handleUseWorkItem = useCallback((): void => {
     if (!workItem) {
       return
@@ -149,9 +150,10 @@ function PullRequestPageItem({
     onUse(
       targetRepoId && targetRepoId !== workItem.repoId
         ? { ...workItem, repoId: targetRepoId }
-        : workItem
+        : workItem,
+      description
     )
-  }, [effectiveRepoId, onUse, workItem])
+  }, [description, effectiveRepoId, onUse, workItem])
 
   const handleOpenOrUsePR = useCallback((): void => {
     if (!workItem) {

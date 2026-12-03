@@ -16,6 +16,7 @@ import { nativeBuildEntryDir } from './native-build-entry.cjs'
 import {
   ensureWindowsProcessTreeCommandLinePatch,
   inspectWindowsProcessTreeAddon,
+  windowsProcessTreeAddonDefect,
   nodeGypRebuildInvocation,
   nodeGypRebuildTimeoutMs,
   stageWindowsProcessTreeNodeAddonApiHeaders
@@ -75,6 +76,9 @@ export function checkNativeBuildDirArtifacts(moduleName, dir, { platform, arch }
   const missing = files.find((file) => !existsSync(join(dir, file)))
   if (missing) {
     return `${join(dir, missing)} is missing`
+  }
+  if (moduleName === '@vscode/windows-process-tree') {
+    return windowsProcessTreeAddonDefect(join(dir, files[0]), arch)
   }
   const machine = platform === 'win32' ? readPeMachine(join(dir, files[0])) : undefined
   if (machine !== undefined && machine !== PE_MACHINE[arch]) {

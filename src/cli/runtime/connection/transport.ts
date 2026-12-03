@@ -38,9 +38,11 @@ export async function sendRequest<TResult>(
   options: {
     classifySocketError?: (error: Error) => RuntimeClientError | null
     requestSelection?: RuntimeRequestSelection
+    stream?: { signal: AbortSignal; onFrame: (result: unknown) => void }
   } = {}
 ): Promise<RuntimeRpcResponse<TResult>> {
-  const { classifySocketError = runtimeAccessDeniedError, requestSelection } = options
+  const { classifySocketError = runtimeAccessDeniedError, requestSelection, stream } = options
+  stream?.signal.throwIfAborted()
   if (!isSafeTimerDelayMs(timeoutMs)) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -84,6 +86,7 @@ export async function sendRequest<TResult>(
       }
       settled = true
       lineSegments = []
+      stream?.signal.removeEventListener('abort', onAbort)
       socket.destroy()
       reject(
         new RuntimeClientError(
@@ -103,6 +106,7 @@ export async function sendRequest<TResult>(
       settled = true
       lineSegments = []
       clearTimeout(timeout)
+      stream?.signal.removeEventListener('abort', onAbort)
       socket.end()
       if (result.ok === false) {
         reject(result.error)
@@ -110,6 +114,15 @@ export async function sendRequest<TResult>(
         resolve(result.response)
       }
     }
+
+    const onAbort = (): void => {
+      socket.destroy()
+      finish({
+        ok: false,
+        error: new RuntimeClientError('runtime_unavailable', 'The runtime stream closed.')
+      })
+    }
+    stream?.signal.addEventListener('abort', onAbort, { once: true })
 
     socket.setEncoding('utf8')
     socket.once('error', (error) => {
@@ -216,6 +229,22 @@ export async function sendRequest<TResult>(
             )
           })
           return
+        }
+        if (
+          stream &&
+          frame.ok &&
+          raw &&
+          typeof raw === 'object' &&
+          'streaming' in raw &&
+          raw.streaming === true
+        ) {
+          timeout.refresh()
+          try {
+            stream.onFrame(frame.result)
+          } catch (error) {
+            finish({ ok: false, error: error instanceof Error ? error : new Error(String(error)) })
+          }
+          continue
         }
         if (awaitingStatus) {
           try {

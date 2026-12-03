@@ -1,6 +1,7 @@
 import type Database from '../../../sqlite/sync-database'
 import type { z } from 'zod'
 import { requirePipelineV2ProjectChecks } from './pipeline-v2-template-checks'
+import { WorkflowTemplates, type WorkflowTemplatePorts } from '../v3/workflow-templates'
 import { PipelineV2Template } from '../../../../shared/pipelines/v2/pipeline-v2-contracts'
 import { compilePipelineV2 } from '../../../../shared/pipelines/v2/pipeline-v2-compiler'
 import { writePipelineV2Draft } from './pipeline-v2-draft-write'
@@ -34,8 +35,14 @@ import {
 } from './pipeline-v2-template-journal'
 
 export class PipelineV2Templates {
-  constructor(private readonly db: Database.Database) {
+  readonly workflows: WorkflowTemplates
+
+  constructor(
+    private readonly db: Database.Database,
+    workflowPorts?: WorkflowTemplatePorts
+  ) {
     initializePipelineV2Templates(db)
+    this.workflows = new WorkflowTemplates(db, workflowPorts)
   }
   hasReceipt(requestId: string): boolean {
     return Boolean(

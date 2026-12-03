@@ -58,6 +58,8 @@ export type CommitMessageAgentSpec = {
   binary: string
   /** Transport for the prompt; stdin and file delivery avoid argv limits. */
   promptDelivery: 'argv' | 'stdin' | 'file'
+  /** This adapter can disable its tools and saved-session state for an isolated request. */
+  isolatedGeneration?: true
   buildArgs: <T extends GenerationArgument>(params: {
     prompt: T
     model: string
@@ -66,6 +68,7 @@ export type CommitMessageAgentSpec = {
     /** Claude only: the tool-policy syntax older CLIs accept. */
     legacyToolPolicy?: boolean
     toolFree?: boolean
+    isolated?: boolean
     userArgs?: readonly string[]
   }) => (string | T)[]
   /** User recipe args replace generated singleton alias groups; repeats make yargs parse arrays and crash. Default: model flag only. */

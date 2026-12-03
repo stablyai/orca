@@ -37,8 +37,10 @@ beforeEach(() => {
   const ports = {
     sourceRevision: async () => fixtureSource,
     reviewCommit: async () => 'b'.repeat(40),
-    settled: async () => false,
-    checks: async () => ({ category: 'passed' as const, body: 'ok', results: [] }),
+    settlement: async () => 'pending' as const,
+    checks: async () => {
+      throw new Error('Unexpected checks')
+    },
     startInvocation: async () => {
       throw new Error('Unexpected launch')
     }
@@ -47,6 +49,7 @@ beforeEach(() => {
     store,
     {
       ...ports,
+      settled: async () => false,
       start: async () => {
         throw new Error('Unexpected legacy launch')
       },

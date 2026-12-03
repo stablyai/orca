@@ -62,7 +62,7 @@ export class RemoteRuntimeCompatGate {
         this.environmentSelector
       )
     }
-    const connection = this.connectionAfterWake ?? args.connection
+    const connection = this.currentConnection(args.connection)
     if (!args.requestSelection && (this.checked || args.method === 'status.get')) {
       return args.transport.sendWebSocketRequest<TResult>(
         connection,
@@ -91,6 +91,10 @@ export class RemoteRuntimeCompatGate {
       args.envelope,
       args.requestSelection
     )
+  }
+
+  currentConnection(connection: PairedRuntimeConnection): PairedRuntimeConnection {
+    return this.connectionAfterWake ?? connection
   }
 
   noteVerifiedStatus(status: RuntimeStatus): void {

@@ -145,7 +145,10 @@ function validateRoutes(template: PipelineV2Template, stages: PipelineV2Compiled
   }
 }
 
-export function compilePipelineV2(input: unknown): PipelineV2Definition {
+export function compilePipelineV2(
+  input: unknown,
+  routing: 'native' | 'validated-workflow' = 'native'
+): PipelineV2Definition {
   const parsed = PipelineV2Template.safeParse(input)
   if (!parsed.success) {
     const issue = parsed.error.issues.find((value) => value.message.startsWith('pipeline_'))
@@ -169,7 +172,9 @@ export function compilePipelineV2(input: unknown): PipelineV2Definition {
           : outcome.target
     }))
   }))
-  validateRoutes(template, stages)
+  if (routing === 'native') {
+    validateRoutes(template, stages)
+  }
   const definition = { ...template, engineVersion: 2 as const, stages }
   const digest = pipelineV2Fingerprint(definition)
   const compiled = { ...definition, digest }

@@ -27,6 +27,7 @@ export function pipelineWorkerPorts(
       }
       const orchestrationRun = db.createRun({
         objective: `Pipeline ${run.id}: ${run.stage}`,
+        owner: { kind: 'pipeline', pipelineRunId: run.id },
         coordinatorHandle: null,
         coordinatorPaneKey: null
       })

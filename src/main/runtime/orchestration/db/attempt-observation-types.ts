@@ -23,6 +23,8 @@ export type AttemptWorkerReport =
       outcome: 'succeeded' | 'failed'
       reportId?: string
       late?: boolean
+      candidatePin?: { invocationId: string; digest: string; binding: string }
+      responseBinding?: string
     }
   | {
       status: 'rejected' | 'missing'

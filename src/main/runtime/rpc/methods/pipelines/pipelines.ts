@@ -37,9 +37,39 @@ function assertRuntime(ctx: RpcContext, expected?: string): void {
 import { callerDispatch } from './pipeline-caller-dispatch'
 import { PIPELINE_V2_WORKER_METHODS } from './pipeline-v2-worker-methods'
 import { PIPELINE_V2_METHODS } from './pipelines-v2'
+import { pipelineOperationMethods } from './pipeline-v3-operation-methods'
+import { nativeWorkflowOperationRpcPort } from './pipeline-v3-native-operation'
+import { PIPELINE_V3_NATIVE_PARALLEL_METHODS } from './pipeline-v3-native-parallel'
+import { pipelineV3TemplateMethods } from './pipeline-v3-template-methods'
+import { nativeWorkflowResolvers } from './pipeline-v3-workflow-launch'
+import { pipelineV3WorkspaceRecovery } from './pipeline-v3-workspace-recovery'
+import { pipelineV3ResourceMethods } from './pipeline-v3-resource-methods'
+import { pipelineWebFixtureMethods } from './pipeline-v3-web-fixture-methods'
+import { PIPELINE_TRIGGER_RPC_METHODS } from './pipeline-trigger-methods'
+import { decodePipelineJson } from '../../../../../shared/pipelines/v3/canonical-json'
+import { PipelineResourceService } from '../../../pipelines/v3/pipeline-resource-service'
+import { pipelineResourceWorkspaceLookup } from '../../../pipelines/v3/pipeline-resource-workspaces'
 
 export const PIPELINE_METHODS = [
   ...PIPELINE_V2_METHODS,
+  ...PIPELINE_TRIGGER_RPC_METHODS,
+  ...pipelineV3TemplateMethods(nativeWorkflowResolvers),
+  pipelineV3WorkspaceRecovery,
+  ...pipelineOperationMethods((ctx) =>
+    nativeWorkflowOperationRpcPort(ctx, ctx.runtime.pipelineRuntime.workflowOperationsV3)
+  ),
+  ...PIPELINE_V3_NATIVE_PARALLEL_METHODS,
+  ...pipelineWebFixtureMethods(decodePipelineJson, (ctx) =>
+    ctx.runtime.pipelineRuntime.webFixtureV3.port(() => ctx.assertCurrentAuthorization?.())
+  ),
+  ...pipelineV3ResourceMethods(
+    decodePipelineJson,
+    ({ runtime }) =>
+      new PipelineResourceService(
+        runtime.pipelineRuntime.store.resourcesV3,
+        pipelineResourceWorkspaceLookup(runtime)
+      )
+  ),
   ...PIPELINE_V2_WORKER_METHODS,
   defineMethod({
     name: 'pipeline.revalidate',

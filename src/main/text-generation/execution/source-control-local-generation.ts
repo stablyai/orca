@@ -29,6 +29,7 @@ export function runLocalPlanForAgent(input: {
   target: LocalGenerationTarget
   operation: TextGenerationOperation
   spawnAgent: SpawnSourceControlAgent
+  isolated?: boolean
   shouldExecute?: () => boolean
   /** How long the agent may run; the source-control default when absent. */
   timeoutMs?: number

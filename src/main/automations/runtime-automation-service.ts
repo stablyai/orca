@@ -29,6 +29,7 @@ import {
 } from './terminal-retention/run-terminal-workspace-session'
 import { automationRunSetupSkip } from './launch/automation-run-setup-skip'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
+import { runScheduledPipeline } from './pipeline-automation-admission'
 
 const MAX_REMEMBERED_LAUNCHES = 256
 
@@ -56,6 +57,8 @@ export function createRuntimeAutomationService(input: {
   const service = new AutomationService(store, {
     claudeUsage,
     codexUsage,
+    admitScheduledPipeline: (automation, scheduledFor, isActive) =>
+      runScheduledPipeline(runtime, store, automation, scheduledFor, isActive),
     terminalObserver: {
       ...observer,
       resolveRunTerminal: (run) => {

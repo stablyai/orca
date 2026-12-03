@@ -32,39 +32,6 @@ export async function readPipelineRun(
     throw new Error('pipeline_workspace_instance_changed')
   }
   const pinned = { ...params, expectedRuntimeId: runtimeId }
-  const readVisits = async () => {
-    const visits: PipelineV2VisitSummary[] = []
-    let cursor = 0
-    for (let page = 0; page < 256; page++) {
-      const result = await callPipelineRpc<PipelineV2VisitPage & { contractVersion: 2 }>(
-        'pipeline.v2.context',
-        { ...pinned, visitCursor: cursor, limit: 50 }
-      )
-      if (
-        result.contractVersion !== 2 ||
-        result.runId !== scope.runId ||
-        result.revision !== status.run.revision
-      ) {
-        throw new Error('pipeline_snapshot_changed')
-      }
-      const parsed = PipelineV2VisitPage.parse({
-        runId: result.runId,
-        revision: result.revision,
-        visits: result.visits,
-        cursor: result.cursor,
-        hasMore: result.hasMore
-      })
-      visits.push(...parsed.visits)
-      if (!parsed.hasMore) {
-        return visits
-      }
-      if (parsed.cursor <= cursor || visits.length >= 256) {
-        throw new Error('pipeline_cursor_invalid')
-      }
-      cursor = parsed.cursor
-    }
-    throw new Error('pipeline_visit_limit')
-  }
   const readEvents = async () => {
     const first = await callPipelineRpc<PipelineV2EventPage>('pipeline.v2.events', {
       ...pinned,
@@ -110,7 +77,7 @@ export async function readPipelineRun(
     return result.record.definition
   }
   const [visits, events, definition] = await Promise.all([
-    readVisits(),
+    readPipelineRunVisits(pinned, status.run.revision),
     readEvents(),
     readDefinition()
   ])
@@ -133,4 +100,41 @@ export async function readPipelineRun(
     projection
   }
 }
+export async function readPipelineRunVisits(
+  pinned: { id: string; projectId: string; expectedInstanceId: string; expectedRuntimeId: string },
+  revision: number
+) {
+  const visits: PipelineV2VisitSummary[] = []
+  let cursor = 0
+  for (let page = 0; page < 256; page++) {
+    const result = await callPipelineRpc<PipelineV2VisitPage & { contractVersion: 2 }>(
+      'pipeline.v2.context',
+      { ...pinned, visitCursor: cursor, limit: 50 }
+    )
+    if (
+      result.contractVersion !== 2 ||
+      result.runId !== pinned.id ||
+      result.revision !== revision
+    ) {
+      throw new Error('pipeline_snapshot_changed')
+    }
+    const parsed = PipelineV2VisitPage.parse({
+      runId: result.runId,
+      revision: result.revision,
+      visits: result.visits,
+      cursor: result.cursor,
+      hasMore: result.hasMore
+    })
+    visits.push(...parsed.visits)
+    if (!parsed.hasMore) {
+      return visits
+    }
+    if (parsed.cursor <= cursor || visits.length >= 256) {
+      throw new Error('pipeline_cursor_invalid')
+    }
+    cursor = parsed.cursor
+  }
+  throw new Error('pipeline_visit_limit')
+}
+
 export type PipelineRunRead = Awaited<ReturnType<typeof readPipelineRun>>

@@ -96,6 +96,15 @@ revision checks and read-only recovery. It defaults to disabled. Configuration
 and worker submission remain owner/native-worker operations; model tools cannot
 install profiles, choose arbitrary checks or impersonate stage workers.
 
+The v3 local web fixture uses the `pipeline.v3.webFixture.describe`, `.run` and
+`.report` RPC methods with the `canonical-json@1` envelope. The shared schemas in
+`src/shared/rpc-contract/pipeline-v3-web-fixture-params.ts` define the typed inputs
+and results. Companion discovery checks the exact scope through `describe` and
+offers the run only when it returns the reviewed operation pin and the web-app
+adapter is supported. The run uses its existing effect confirmation and project
+grants. The report tool reads the scoped Run after reconnect. See the
+[local web fixture recipe](../../../docs/reference/pipeline-web-fixture.md).
+
 One-shot filesystem privacy checks at lazy runtime/store initialization have
 reviewer approval in `config/main-sync-fs-baseline.txt`. They must not migrate into
 repeated RPC, pump or polling paths.

@@ -62,6 +62,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'worker-thread-child-process-entry': resolve(
     'src/main/worker-thread-child-process/worker-thread-child-process-entry.ts'
   ),
+  'windows-job-process-worker-entry': resolve(
+    'src/main/windows/windows-job-process-worker-entry.ts'
+  ),
   // Usage scans synchronously walk histories/SQLite; keep them off the main loop.
   'usage-scan-worker-entry': resolve('src/main/usage/scan-worker/usage-scan-worker-entry.ts'),
   'codex-history-disk-usage-worker-entry': resolve(

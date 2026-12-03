@@ -69,7 +69,7 @@ type RuntimeLocalWorktreeCreateArgs<T> = {
     options?: LocalGitExecOptions
   ) => Promise<RemoteFetchResult>
   fetchRemote: (path: string, remote: string, options?: LocalGitExecOptions) => Promise<void>
-  onWorktreeMetadataPersisted: (worktree: Worktree) => T
+  onWorktreeMetadataPersisted: (worktree: Worktree) => T | Promise<T>
   rearm: PreparationRearmHolder
   timing: WorktreeCreateTimingRecorder
 }
@@ -187,6 +187,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     worktreeGitOptions
   )
   try {
+    await request.beforeWorkflowCheckout?.()
     const git = await createRuntimeLocalGitWorktree({
       request,
       repo,

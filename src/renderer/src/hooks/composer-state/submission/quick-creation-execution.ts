@@ -95,8 +95,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         pipelineNote
       } = prepared
 
-      const promptLinkedWorkItem =
-        agent === null && !options?.pipeline ? null : submitLinkedWorkItem
+      const pipeline = options?.pipeline || options?.workflow
+      const promptLinkedWorkItem = agent === null && !pipeline ? null : submitLinkedWorkItem
 
       const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
         resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote)
@@ -155,7 +155,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       const structuredLaunch = agentLaunchRoute === 'structured-native-chat'
 
       const quickStartup = await prepareQuickComposerStartup({
-        agent: options?.pipeline ? null : agent,
+        agent: pipeline ? null : agent,
         linkedWorkItem: submitLinkedWorkItem,
         note: trimmedNote,
         repoId,
@@ -200,8 +200,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         linkedIssue: submitLinkedIssueNumber,
         linkedPR: submitLinkedPR,
         pushTarget: submitPushTarget,
-        agent: options?.pipeline ? null : agent,
-        agentLaunchRoute: options?.pipeline ? 'terminal-tui' : agentLaunchRoute,
+        agent: pipeline ? null : agent,
+        agentLaunchRoute: pipeline ? 'terminal-tui' : agentLaunchRoute,
         launchInputs: options?.launchInputs,
         legacyLaunchInputs: options?.legacyLaunchInputs,
         creationStartup: quickStartup.creationStartup,
@@ -247,7 +247,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         setupOnly: options?.setupOnly === true
       })
 
-      if (options?.pipeline) {
+      if (pipeline && options) {
         if (!selectedRepoIsGit || selectedRepoExecutionHostId !== 'local' || ephemeralVmRecipe) {
           throw new Error('Pipelines require a local Git project')
         }

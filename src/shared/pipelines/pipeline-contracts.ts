@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { PipelineStageEvidence } from './pipeline-stage-evidence'
 import type { PipelineV2Run } from './v2/pipeline-v2-run-contracts'
 import { PipelineV2TemplateSelection } from './v2/pipeline-v2-template-contracts'
+import { WorkflowJsonText, WorkflowReleaseKey, workflowDigest } from './v3/workflow-contract'
 
 const identifier = z.string().min(1).max(256)
 const sourceRevision = z.string().regex(/^[a-f0-9]{40,64}$/)
@@ -41,11 +42,19 @@ export const PipelineSelection = z.strictObject({
   version: z.string().min(1).max(64),
   digest: z.string().regex(/^[a-f0-9]{64}$/)
 })
-export const PipelineStart = z.strictObject({
+const LegacyPipelineStart = z.strictObject({
   profile: z.union([PipelineSelection, PipelineV2TemplateSelection]),
   expectedRuntimeId: identifier.optional(),
   task: boundedTask
 })
+export const WorkflowWorkspaceStart = z.strictObject({
+  release: z.strictObject({ key: WorkflowReleaseKey, digest: workflowDigest }),
+  expectedRuntimeId: identifier,
+  inputs: WorkflowJsonText
+})
+export type WorkflowWorkspaceStart = z.infer<typeof WorkflowWorkspaceStart>
+export const PipelineStart = z.union([LegacyPipelineStart, WorkflowWorkspaceStart])
+export type PipelineStartSelection = z.infer<typeof LegacyPipelineStart>['profile']
 export const PipelineDefinitionSnapshot = z.strictObject({
   profile: PipelineProfile,
   provider: z.strictObject({ pluginKey: identifier, fingerprint: identifier }),

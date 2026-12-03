@@ -136,14 +136,15 @@ export function createAgentModelCatalogService(
           : params
       flush(answerParams)
       const result = snapshot(answerParams)
-      const answer = lifetime.signal.aborted
-        ? result
-        : readAccountList(
-            deps,
-            answerParams,
-            result,
-            () => memoryBinding({ agent: params.agent })?.base
-          )
+      const answer =
+        lifetime.signal.aborted || params.expectedAccountFingerprint
+          ? result
+          : readAccountList(
+              deps,
+              answerParams,
+              result,
+              () => memoryBinding({ agent: params.agent })?.base
+            )
       if (!expired || !answer.listingInProgress) {
         return answer
       }

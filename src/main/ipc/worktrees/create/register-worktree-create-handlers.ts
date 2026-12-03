@@ -35,20 +35,32 @@ import { applyWorkspaceCreatePluginHook } from '../../../plugins/hooks/workspace
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { createdWorktreeLifecycleIdentity } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 import { PipelineStart } from '../../../../shared/pipelines/pipeline-contracts'
+import { workflowWorkspaceCreateAuthority } from '../../../runtime/rpc/methods/pipelines/pipeline-v3-workflow-launch'
+import { isTrustedMainRendererSender } from '../../renderer-requests/main-renderer-sender-trust'
 
 export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): void {
   const { mainWindow, store, runtime, options } = context
 
   ipcMain.handle(
     'worktrees:create',
-    async (_event, rawArgs: CreateWorktreeArgs): Promise<CreateWorktreeResult> => {
+    async (event, rawArgs: CreateWorktreeArgs): Promise<CreateWorktreeResult> => {
       const args = normalizeLinkedWorkItemFields(rawArgs)
       if (args.pipeline) {
+        const pipeline = PipelineStart.parse(args.pipeline)
+        if (
+          'release' in pipeline &&
+          !isTrustedMainRendererSender(event.sender, mainWindow.webContents.id)
+        ) {
+          throw new Error('permission_denied')
+        }
         const result = await runtime.createManagedWorktree({
           ...args,
-          pipeline: PipelineStart.parse(args.pipeline),
+          pipeline,
+          ...('release' in pipeline && {
+            workflowCreateAuthority: workflowWorkspaceCreateAuthority({ runtime })
+          }),
           repoSelector: `id:${args.repoId}`,
-          activate: true,
+          activate: !('release' in pipeline),
           wslUserAct: true,
           lineage: {
             parentWorkspace: args.parentWorkspace,

@@ -10,19 +10,21 @@ index 11a5e71..12cc7a6 100644
        ],
        "conditions": [
          ['OS=="win"', {
-@@ -12,15 +11,16 @@
+@@ -12,15 +11,17 @@
              "src/cpu_worker.cc",
              "src/process.cc",
              "src/process_worker.cc",
 -            "src/process_commandline.cc"
 +            "src/process_commandline.cc",
 +            "src/process_launch.cc",
-+            "src/process_job.cc"
++            "src/process_job.cc",
++            "src/piped_job.cc"
            ],
 -          "include_dirs": [],
 +          "include_dirs": ["deps/node-addon-api"],
 +          "defines": ["NAPI_CPP_EXCEPTIONS", "_HAS_EXCEPTIONS=1"],
-           "libraries": [ 'psapi.lib' ],
+-          "libraries": [ 'psapi.lib' ],
++          "libraries": [ 'psapi.lib', 'bcrypt.lib' ],
 -          "msvs_configuration_attributes": {
 -            "SpectreMitigation": "Spectre"
 -          },
@@ -36,7 +38,7 @@ diff --git a/lib/index.js b/lib/index.js
 index e586cd6..458e087 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -6,12 +6,21 @@
+@@ -6,12 +6,22 @@
  Object.defineProperty(exports, "__esModule", { value: true });
  exports.getAllProcesses = exports.getProcessTree = exports.getProcessCpuUsage = exports.getProcessList = exports.filterProcessList = exports.buildProcessTree = exports.ProcessDataFlag = void 0;
  const util_1 = require("util");
@@ -50,6 +52,7 @@ index e586cd6..458e087 100644
 +exports.assignProcessToJob = native === undefined ? undefined : native.assignProcessToJob;
 +exports.isProcessInJob = native === undefined ? undefined : native.isProcessInJob;
 +exports.terminateJob = native === undefined ? undefined : native.terminateJob;
++exports.openPipedJobV2 = native === undefined ? undefined : native.openPipedJobV2;
  var ProcessDataFlag;
  (function (ProcessDataFlag) {
      ProcessDataFlag[ProcessDataFlag["None"] = 0] = "None";
@@ -59,7 +62,7 @@ index e586cd6..458e087 100644
  })(ProcessDataFlag = exports.ProcessDataFlag || (exports.ProcessDataFlag = {}));
  // requestInProgress is used for any function that uses CreateToolhelp32Snapshot, as multiple calls
  // to this cannot be done at the same time.
-@@ -66,11 +75,12 @@
+@@ -66,11 +76,12 @@
      // • the properties are inlined/splatted
      // • the 'ppid' field is omitted
      // • the depth of the tree is limited by `maxDepth`
@@ -77,7 +80,7 @@ diff --git a/lib/index.ts b/lib/index.ts
 index 7b53aad..10f51c3 100644
 --- a/lib/index.ts
 +++ b/lib/index.ts
-@@ -5,13 +5,24 @@
+@@ -5,13 +5,25 @@
  
  import { promisify } from 'util';
  
@@ -93,6 +96,7 @@ index 7b53aad..10f51c3 100644
 +export const assignProcessToJob: ((job: unknown, pid: number) => boolean) | undefined = native?.assignProcessToJob;
 +export const isProcessInJob: ((job: unknown, pid: number) => boolean | null) | undefined = native?.isProcessInJob;
 +export const terminateJob: ((job: unknown) => boolean) | undefined = native?.terminateJob;
++export const openPipedJobV2: ((file: string, line: string, cwd: string, env: string[], path: string, exactApplication: boolean) => unknown) | undefined = native?.openPipedJobV2;
  import { IProcessInfo, IProcessTreeNode, IProcessCpuInfo } from '@vscode/windows-process-tree';
  
  export enum ProcessDataFlag {
@@ -104,7 +108,7 @@ index 7b53aad..10f51c3 100644
  }
  
  type RequestCallback = (processList: IProcessInfo[]) => void;
-@@ -81,11 +92,12 @@
+@@ -81,11 +93,12 @@
    // • the properties are inlined/splatted
    // • the 'ppid' field is omitted
    // • the depth of the tree is limited by `maxDepth`
@@ -122,16 +126,17 @@ diff --git a/src/addon.cc b/src/addon.cc
 index 5253960..da7acb8 100644
 --- a/src/addon.cc
 +++ b/src/addon.cc
-@@ -6,6 +6,8 @@
+@@ -6,6 +6,9 @@
  #include <napi.h>
  #include "cpu_worker.h"
  #include "process_worker.h"
 +#include "process_launch.h"
 +#include "process_job.h"
++#include "piped_job.h"
  
  void GetProcessList(const Napi::CallbackInfo& args) {
    Napi::Env env(args.Env());
-@@ -50,9 +52,37 @@
+@@ -50,9 +53,38 @@
    worker->Queue();
  }
  
@@ -162,6 +167,7 @@ index 5253960..da7acb8 100644
 +  exports.Set("assignProcessToJob", Napi::Function::New(env, AssignProcessToJob));
 +  exports.Set("isProcessInJob", Napi::Function::New(env, ProcessIsInJob));
 +  exports.Set("terminateJob", Napi::Function::New(env, TerminateJob));
++  exports.Set("openPipedJobV2", Napi::Function::New(env, OpenPipedJobV2));
 +  // Lets a caller prove THIS BINARY understands CREATIONTIME. The JS enum is
 +  // patched source and says nothing about what the .node was compiled from.
 +  exports.Set("supportedProcessDataFlags",
@@ -746,6 +752,487 @@ index 0000000..88872a1
 +Napi::Value SpawnOutsideJob(const Napi::CallbackInfo& args);
 +
 +#endif  // SRC_PROCESS_LAUNCH_H_
+diff --git a/src/piped_job.h b/src/piped_job.h
+new file mode 100644
+--- /dev/null
++++ b/src/piped_job.h
+@@ -0,0 +1,5 @@
++#pragma once
++
++#include <napi.h>
++
++Napi::Value OpenPipedJobV2(const Napi::CallbackInfo& args);
+diff --git a/src/piped_job.cc b/src/piped_job.cc
+new file mode 100644
+--- /dev/null
++++ b/src/piped_job.cc
+@@ -0,0 +1,466 @@
++#if !defined(_WIN32_WINNT) || _WIN32_WINNT < 0x0A00
++#undef _WIN32_WINNT
++#define _WIN32_WINNT 0x0A00
++#endif
++
++#include "piped_job.h"
++
++#include <windows.h>
++#include <bcrypt.h>
++#include <algorithm>
++#include <memory>
++#include <string>
++#include <vector>
++
++namespace {
++
++constexpr DWORD kPipeChunk = 64 * 1024;
++
++class Handle {
++ public:
++  Handle() = default;
++  ~Handle() { reset(); }
++  Handle(const Handle&) = delete;
++  Handle& operator=(const Handle&) = delete;
++  explicit operator bool() const { return value_ && value_ != INVALID_HANDLE_VALUE; }
++  HANDLE get() const { return value_; }
++  HANDLE* receive() { return &value_; }
++  void reset(HANDLE next = nullptr) {
++    if (*this) CloseHandle(value_);
++    value_ = next;
++  }
++
++ private:
++  HANDLE value_ = nullptr;
++};
++
++class Attributes {
++ public:
++  ~Attributes() {
++    if (list) DeleteProcThreadAttributeList(list);
++  }
++  bool initialize(DWORD count) {
++    SIZE_T size = 0;
++    InitializeProcThreadAttributeList(nullptr, count, 0, &size);
++    if (!size) return false;
++    storage_.resize(size);
++    auto* candidate = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage_.data());
++    if (!InitializeProcThreadAttributeList(candidate, count, 0, &size)) return false;
++    list = candidate;
++    return true;
++  }
++  LPPROC_THREAD_ATTRIBUTE_LIST list = nullptr;
++
++ private:
++  std::vector<unsigned char> storage_;
++};
++
++struct PipedJob {
++  Handle custody, job, root, thread, stdin_write, stdout_read, stderr_read;
++
++  void close() {
++    // The root might not have passed the membership check if opening the job failed.
++    if (thread && root) TerminateProcess(root.get(), 1);
++    job.reset();
++    custody.reset();
++    thread.reset();
++    root.reset();
++    stdin_write.reset();
++    stdout_read.reset();
++    stderr_read.reset();
++  }
++  ~PipedJob() { close(); }
++};
++
++std::wstring Wide(const Napi::Value& value) {
++  const auto text = value.As<Napi::String>().Utf16Value();
++  return std::wstring(text.begin(), text.end());
++}
++
++Napi::Object Fail(Napi::Env env, const char* kind, const char* step, DWORD code) {
++  auto result = Napi::Object::New(env);
++  result.Set("kind", kind);
++  result.Set("reason", step);
++  result.Set("win32Error", static_cast<double>(code));
++  return result;
++}
++
++Napi::Object LostProof(Napi::Env env, const char* step, DWORD code) {
++  return Fail(env, "unknown", step, code);
++}
++
++std::wstring FullPath(const std::wstring& path) {
++  const DWORD size = GetFullPathNameW(path.c_str(), 0, nullptr, nullptr);
++  if (!size) return {};
++  std::wstring full(size, L'\0');
++  const DWORD length = GetFullPathNameW(path.c_str(), size, full.data(), nullptr);
++  if (!length || length >= size) return {};
++  full.resize(length);
++  return full;
++}
++
++bool Separator(wchar_t c) { return c == L'\\' || c == L'/'; }
++
++// Match libuv's Windows cwd/PATH and .com/.exe search for an explicit application.
++std::wstring InDirectory(const std::wstring& cwd, const std::wstring& dir,
++                         const std::wstring& name) {
++  std::wstring candidate = cwd;
++  std::wstring relative = dir;
++  if (!dir.empty() && Separator(dir[0])) {
++    if (dir.size() > 1 && Separator(dir[1])) candidate.clear();
++    else candidate = cwd.substr(0, cwd.find(L':') == 1 ? 2 : 0);
++  } else if (dir.size() > 1 && dir[1] == L':') {
++    if ((dir.size() > 2 && Separator(dir[2])) ||
++        CompareStringOrdinal(cwd.c_str(), 2, dir.c_str(), 2, TRUE) != CSTR_EQUAL) {
++      candidate.clear();
++    } else {
++      relative.erase(0, 2);
++    }
++  }
++  auto append = [&](const std::wstring& piece) {
++    if (piece.empty()) return;
++    if (!candidate.empty() && !Separator(candidate.back()) && candidate.back() != L':' &&
++        !Separator(piece.front())) {
++      candidate += L'\\';
++    }
++    candidate += piece;
++  };
++  append(relative);
++  append(name);
++  auto exists = [](const std::wstring& path) {
++    const DWORD attrs = GetFileAttributesW(path.c_str());
++    return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
++  };
++  const size_t dot = name.find(L'.');
++  if (dot != std::wstring::npos && dot + 1 < name.size() && exists(candidate)) {
++    return FullPath(candidate);
++  }
++  const std::wstring base = name.back() == L'.' ? candidate : candidate + L'.';
++  for (const auto* extension : {L"com", L"exe"}) {
++    const auto file = base + extension;
++    if (exists(file)) return FullPath(file);
++  }
++  return {};
++}
++
++std::wstring FindApplication(const std::wstring& cwd, const std::wstring& file,
++                             const std::wstring& path) {
++  if (file.empty() || file == L".") return {};
++  const size_t slash = file.find_last_of(L"\\/:");
++  if (slash != std::wstring::npos) {
++    if (slash + 1 == file.size()) return {};
++    return InDirectory(cwd, file.substr(0, slash + 1), file.substr(slash + 1));
++  }
++  if (NeedCurrentDirectoryForExePathW(L"")) {
++    auto found = InDirectory(cwd, {}, file);
++    if (!found.empty()) return found;
++  }
++  size_t start = 0;
++  while (start < path.size()) {
++    const bool quoted = path[start] == L'"' || path[start] == L'\'';
++    const size_t quote_end = quoted ? path.find(path[start], start + 1) : start;
++    const size_t end = quote_end == std::wstring::npos ? path.size() : path.find(L';', quote_end);
++    auto directory = path.substr(start, end == std::wstring::npos ? end : end - start);
++    if (quoted) directory.erase(0, 1);
++    if (!directory.empty() && (directory.back() == L'"' || directory.back() == L'\'')) {
++      directory.pop_back();
++    }
++    if (!directory.empty()) {
++      auto found = InDirectory(cwd, directory, file);
++      if (!found.empty()) return found;
++    }
++    if (end == std::wstring::npos) break;
++    start = end + 1;
++  }
++  return {};
++}
++
++std::wstring EnvironmentBlock(const Napi::Array& entries) {
++  std::vector<std::wstring> vars;
++  for (uint32_t i = 0; i < entries.Length(); ++i) vars.push_back(Wide(entries.Get(i)));
++  auto name_length = [](const std::wstring& entry) {
++    return static_cast<int>(entry.find(L'=', 1));
++  };
++  std::sort(vars.begin(), vars.end(), [&](const std::wstring& a, const std::wstring& b) {
++    return CompareStringOrdinal(a.c_str(), name_length(a), b.c_str(), name_length(b), TRUE) ==
++           CSTR_LESS_THAN;
++  });
++  std::wstring block;
++  for (const auto& entry : vars) {
++    block += entry;
++    block += L'\0';
++  }
++  block += L'\0';
++  if (vars.empty()) block += L'\0';
++  return block;
++}
++
++DWORD InputPipe(Handle& reader, Handle& writer) {
++  // The parent client can write incrementally and close its end to send buffered stdin and EOF.
++  unsigned char random[16];
++  if (BCryptGenRandom(nullptr, random, sizeof(random), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) {
++    return ERROR_GEN_FAILURE;
++  }
++  std::wstring name = L"\\\\.\\pipe\\orca-check-";
++  for (const auto byte : random) {
++    name += L"0123456789abcdef"[byte >> 4];
++    name += L"0123456789abcdef"[byte & 15];
++  }
++  reader.reset(CreateNamedPipeW(name.c_str(), PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
++                                PIPE_TYPE_BYTE | PIPE_REJECT_REMOTE_CLIENTS,
++                                1, 0, kPipeChunk, 0, nullptr));
++  if (!reader) return GetLastError();
++  writer.reset(CreateFileW(name.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr));
++  if (!writer) return GetLastError();
++  DWORD mode = PIPE_NOWAIT;
++  if (!SetNamedPipeHandleState(writer.get(), &mode, nullptr, nullptr)) return GetLastError();
++  return ERROR_SUCCESS;
++}
++
++DWORD CreateCustodyJob(Handle& job) {
++  job.reset(CreateJobObjectW(nullptr, nullptr));
++  if (!job) return GetLastError();
++  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
++  limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
++  if (!SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits,
++                               sizeof(limits))) {
++    return GetLastError();
++  }
++  return ERROR_SUCCESS;
++}
++
++DWORD CreateHandleParent(HANDLE custody, Handle& parent) {
++  // The current executable supplies a trusted image, but the broker's initial thread never runs.
++  std::wstring image(32768, L'\0');
++  const DWORD length = GetModuleFileNameW(nullptr, image.data(), static_cast<DWORD>(image.size()));
++  if (!length || length == image.size()) return GetLastError();
++  image.resize(length);
++  Attributes attributes;
++  if (!attributes.initialize(1) ||
++      !UpdateProcThreadAttribute(attributes.list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &custody,
++                                 sizeof(custody), nullptr, nullptr)) {
++    return GetLastError();
++  }
++  STARTUPINFOEXW startup{};
++  startup.StartupInfo.cb = sizeof(startup);
++  startup.StartupInfo.dwFlags = STARTF_USESHOWWINDOW;
++  startup.StartupInfo.wShowWindow = SW_HIDE;
++  startup.lpAttributeList = attributes.list;
++  PROCESS_INFORMATION info{};
++  const DWORD flags = CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
++  if (!CreateProcessW(image.c_str(), nullptr, nullptr, nullptr, FALSE, flags, nullptr,
++                      nullptr, &startup.StartupInfo, &info)) {
++    return GetLastError();
++  }
++  parent.reset(info.hProcess);
++  CloseHandle(info.hThread);
++  return ERROR_SUCCESS;
++}
++
++bool RetireSuspendedProcess(HANDLE process) {
++  TerminateProcess(process, 1);
++  return WaitForSingleObject(process, 5000) == WAIT_OBJECT_0;
++}
++
++bool CopyForChild(const Handle& source, HANDLE parent, HANDLE* target) {
++  return DuplicateHandle(GetCurrentProcess(), source.get(), parent, target, 0, TRUE,
++                         DUPLICATE_SAME_ACCESS) != FALSE;
++}
++
++bool PeerClosed(DWORD error) {
++  return error == ERROR_BROKEN_PIPE || error == ERROR_PIPE_NOT_CONNECTED || error == ERROR_NO_DATA;
++}
++
++DWORD ReadOutput(Napi::Env env, Handle& pipe, Napi::Object& result, const char* key) {
++  if (!pipe) return ERROR_SUCCESS;
++  DWORD available = 0;
++  if (!PeekNamedPipe(pipe.get(), nullptr, 0, nullptr, &available, nullptr)) {
++    const DWORD error = GetLastError();
++    if (!PeerClosed(error)) return error;
++    pipe.reset();
++    return ERROR_SUCCESS;
++  }
++  if (available != 0) {
++    const DWORD size = (std::min)(available, kPipeChunk);
++    auto buffer = Napi::Buffer<unsigned char>::New(env, size);
++    DWORD read = 0;
++    if (!ReadFile(pipe.get(), buffer.Data(), size, &read, nullptr)) return GetLastError();
++    if (read == size) result.Set(key, buffer);
++    else if (read != 0) result.Set(key, Napi::Buffer<unsigned char>::Copy(env, buffer.Data(), read));
++  }
++  return ERROR_SUCCESS;
++}
++
++Napi::Object Poll(const Napi::CallbackInfo& args, PipedJob& run) {
++  Napi::Env env = args.Env();
++  auto result = Napi::Object::New(env);
++  if (!run.job || !run.root) return LostProof(env, "closed-job", ERROR_INVALID_HANDLE);
++  const DWORD wait = WaitForSingleObject(run.root.get(), 0);
++  if (wait == WAIT_OBJECT_0) {
++    DWORD exit_code = 0;
++    if (!GetExitCodeProcess(run.root.get(), &exit_code)) {
++      return LostProof(env, "root-exit", GetLastError());
++    }
++    result.Set("code", static_cast<double>(exit_code));
++  } else if (wait != WAIT_TIMEOUT) {
++    return LostProof(env, "root-wait", GetLastError());
++  }
++  JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
++  if (!QueryInformationJobObject(run.job.get(), JobObjectBasicAccountingInformation,
++                                 &accounting, sizeof(accounting), nullptr)) {
++    return LostProof(env, "job-accounting", GetLastError());
++  }
++  result.Set("kind", "state");
++  result.Set("empty", accounting.ActiveProcesses == 0);
++  const DWORD stdout_error = ReadOutput(env, run.stdout_read, result, "stdout");
++  if (stdout_error) return LostProof(env, "stdout", stdout_error);
++  const DWORD stderr_error = ReadOutput(env, run.stderr_read, result, "stderr");
++  if (stderr_error) return LostProof(env, "stderr", stderr_error);
++  result.Set("drained", !run.stdout_read && !run.stderr_read);
++  DWORD written = 0;
++  if (run.stdin_write && args.Length() == 1 && args[0].IsBuffer()) {
++    const auto bytes = args[0].As<Napi::Buffer<unsigned char>>();
++    const DWORD count = static_cast<DWORD>((std::min)(bytes.Length(), size_t{kPipeChunk}));
++    if (count && !WriteFile(run.stdin_write.get(), bytes.Data(), count, &written, nullptr)) {
++      const DWORD error = GetLastError();
++      if (!PeerClosed(error)) return LostProof(env, "stdin", error);
++      run.stdin_write.reset();
++    }
++  } else {
++    run.stdin_write.reset();
++  }
++  result.Set("written", written);
++  result.Set("inputClosed", !run.stdin_write);
++  return result;
++}
++
++}  // namespace
++
++// Only the process worker calls this API. The root has not run when it receives the held job.
++Napi::Value OpenPipedJobV2(const Napi::CallbackInfo& args) {
++  Napi::Env env = args.Env();
++  if (args.Length() != 6 || !args[0].IsString() || !args[1].IsString() ||
++      !args[2].IsString() || !args[3].IsArray() || !args[4].IsString() || !args[5].IsBoolean()) {
++    throw Napi::TypeError::New(env, "Expected file, command line, cwd, environment, PATH, and exact application flag.");
++  }
++  auto no_start = [&](const char* step, DWORD code) {
++    return Fail(env, "not_started", step, code);
++  };
++  const auto cwd = FullPath(Wide(args[2]));
++  const DWORD cwd_attributes = GetFileAttributesW(cwd.c_str());
++  if (cwd.empty() || cwd_attributes == INVALID_FILE_ATTRIBUTES ||
++      !(cwd_attributes & FILE_ATTRIBUTE_DIRECTORY)) {
++    return no_start("cwd", ERROR_DIRECTORY);
++  }
++  const auto file = Wide(args[0]);
++  const auto application = args[5].As<Napi::Boolean>().Value() ? file :
++      FindApplication(cwd, file, Wide(args[4]));
++  if (application.empty()) return no_start("find-application", ERROR_FILE_NOT_FOUND);
++  auto line = Wide(args[1]);
++  auto environment = EnvironmentBlock(args[3].As<Napi::Array>());
++  auto run = std::make_shared<PipedJob>();
++  const DWORD job_error = CreateCustodyJob(run->job);
++  if (job_error) return no_start("create-job", job_error);
++  const DWORD custody_error = CreateCustodyJob(run->custody);
++  if (custody_error) return no_start("create-handle-parent-job", custody_error);
++
++  Handle stdin_read, stdout_write, stderr_write;
++  const DWORD input_error = InputPipe(stdin_read, run->stdin_write);
++  if (input_error) return no_start("stdin-pipe", input_error);
++  if (!CreatePipe(run->stdout_read.receive(), stdout_write.receive(), nullptr, kPipeChunk) ||
++      !CreatePipe(run->stderr_read.receive(), stderr_write.receive(), nullptr, kPipeChunk)) {
++    return no_start("output-pipe", GetLastError());
++  }
++  PROCESS_INFORMATION info{};
++  {
++    Handle parent;
++    const DWORD parent_error = CreateHandleParent(run->custody.get(), parent);
++    if (parent_error) return no_start("create-handle-parent", parent_error);
++    BOOL parent_member = FALSE;
++    const BOOL parent_queried = IsProcessInJob(parent.get(), run->custody.get(), &parent_member);
++    if (!parent_queried || !parent_member) {
++      const DWORD error = parent_queried ? ERROR_INVALID_DATA : GetLastError();
++      if (!RetireSuspendedProcess(parent.get())) {
++        return LostProof(env, "handle-parent-cleanup", error);
++      }
++      return no_start("verify-handle-parent-membership", error);
++    }
++    HANDLE inherited[3]{};
++    HANDLE parent_process = parent.get();
++    // Inheritable copies exist only in the suspended parent, outside Orca's handle table.
++    if (!CopyForChild(stdin_read, parent_process, &inherited[0]) ||
++        !CopyForChild(stdout_write, parent_process, &inherited[1]) ||
++        !CopyForChild(stderr_write, parent_process, &inherited[2])) {
++      return no_start("piped-handles", GetLastError());
++    }
++    HANDLE jobs[] = {run->job.get()};
++    Attributes attributes;
++    if (!attributes.initialize(3)) return no_start("attribute-list", GetLastError());
++    if (!UpdateProcThreadAttribute(attributes.list, 0, PROC_THREAD_ATTRIBUTE_PARENT_PROCESS,
++                                   &parent_process, sizeof(parent_process), nullptr, nullptr)) {
++      return no_start("handle-parent-attribute", GetLastError());
++    }
++    if (!UpdateProcThreadAttribute(attributes.list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
++                                   inherited, sizeof(inherited), nullptr, nullptr)) {
++      return no_start("handle-list", GetLastError());
++    }
++    if (!UpdateProcThreadAttribute(attributes.list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST,
++                                   jobs, sizeof(jobs), nullptr, nullptr)) {
++      return no_start("job-list-capability", GetLastError());
++    }
++    STARTUPINFOEXW startup{};
++    startup.StartupInfo.cb = sizeof(startup);
++    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
++    startup.StartupInfo.wShowWindow = SW_HIDE;
++    startup.StartupInfo.hStdInput = inherited[0];
++    startup.StartupInfo.hStdOutput = inherited[1];
++    startup.StartupInfo.hStdError = inherited[2];
++    startup.lpAttributeList = attributes.list;
++    const DWORD flags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT |
++                        CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
++    const BOOL created = CreateProcessW(application.c_str(), line.data(), nullptr, nullptr,
++                                        TRUE, flags, environment.data(), cwd.c_str(),
++                                        &startup.StartupInfo, &info);
++    const DWORD create_error = created ? ERROR_SUCCESS : GetLastError();
++    run->root.reset(info.hProcess);
++    run->thread.reset(info.hThread);
++    if (!RetireSuspendedProcess(parent.get())) {
++      return LostProof(env, "handle-parent-cleanup", ERROR_TIMEOUT);
++    }
++    if (!created) return no_start("create-process-in-job", create_error);
++  }
++  BOOL member = FALSE;
++  const BOOL queried = IsProcessInJob(run->root.get(), run->job.get(), &member);
++  if (!queried || !member) {
++    const DWORD error = queried ? ERROR_INVALID_DATA : GetLastError();
++    if (!RetireSuspendedProcess(run->root.get())) {
++      return LostProof(env, "suspended-root-cleanup", error);
++    }
++    return no_start("verify-job-membership", error);
++  }
++
++  auto opened = Napi::Object::New(env);
++  opened.Set("kind", "opened");
++  opened.Set("resume", Napi::Function::New(env, [run](const Napi::CallbackInfo& call) -> Napi::Value {
++    if (!run->thread) return LostProof(call.Env(), "resume", ERROR_INVALID_HANDLE);
++    const DWORD previous = ResumeThread(run->thread.get());
++    if (previous != 1) {
++      return LostProof(call.Env(), "resume", previous == DWORD(-1) ? GetLastError() : ERROR_INVALID_DATA);
++    }
++    run->thread.reset();
++    return call.Env().Undefined();
++  }));
++  opened.Set("poll", Napi::Function::New(env, [run](const Napi::CallbackInfo& call) {
++    return Poll(call, *run);
++  }));
++  opened.Set("stop", Napi::Function::New(env, [run](const Napi::CallbackInfo& call) -> Napi::Value {
++    if (!run->job || !TerminateJobObject(run->job.get(), 1)) {
++      return LostProof(call.Env(), "terminate-job", run->job ? GetLastError() : ERROR_INVALID_HANDLE);
++    }
++    return call.Env().Undefined();
++  }));
++  opened.Set("close", Napi::Function::New(env, [run](const Napi::CallbackInfo&) {
++    run->close();
++  }));
++  return opened;
++}
 diff --git a/src/process_worker.cc b/src/process_worker.cc
 index f59559d..1d61c87 100644
 --- a/src/process_worker.cc
@@ -766,7 +1253,7 @@ diff --git a/typings/windows-process-tree.d.ts b/typings/windows-process-tree.d.
 index 70e242b..bea544b 100644
 --- a/typings/windows-process-tree.d.ts
 +++ b/typings/windows-process-tree.d.ts
-@@ -7,9 +7,26 @@
+@@ -7,9 +7,28 @@
    export enum ProcessDataFlag {
      None = 0,
      Memory = 1,
@@ -790,11 +1277,13 @@ index 70e242b..bea544b 100644
 +  export const isProcessInJob: ((job: unknown, pid: number) => boolean | null) | undefined;
 +  /** Ends every member, then closes the job. */
 +  export const terminateJob: ((job: unknown) => boolean) | undefined;
++  /** Piped worker Job Object launch ABI, available only in a capable compiled addon. */
++  export const openPipedJobV2: ((file: string, line: string, cwd: string, env: string[], path: string, exactApplication: boolean) => unknown) | undefined;
 +
    export interface IProcessInfo {
      pid: number;
      ppid: number;
-@@ -24,6 +41,9 @@
+@@ -24,6 +43,9 @@
       * The string returned is at most 512 chars, strings exceeding this length are truncated.
       */
      commandLine?: string;
@@ -804,7 +1293,7 @@ index 70e242b..bea544b 100644
    }
  
    export interface IProcessCpuInfo extends IProcessInfo {
-@@ -35,6 +55,7 @@
+@@ -35,6 +57,7 @@
      name: string;
      memory?: number;
      commandLine?: string;

@@ -182,6 +182,9 @@ export function createAgentModelCatalogSnapshot(
       return { origin: 'unknown' }
     }
     const bound = binding(params)
+    if (params.expectedAccountFingerprint && bound?.base !== params.expectedAccountFingerprint) {
+      return { origin: 'unknown' }
+    }
     if (stopped() || !bound) {
       return {
         origin: 'unknown',
@@ -202,11 +205,23 @@ export function projectAgentModelCatalogSnapshot(
 ): AgentSessionModelCatalogResult {
   const listed = deps.store.observation(bound.fingerprint)
   const independent = independentAgentModelCatalog(params.agent)
+  const unavailable = deps.store.failure(bound.fingerprint)?.unavailable
+  const verifyingConnection = params.verifiedOnly && !!params.expectedAccountFingerprint
+  const explicitModelList = verifyingConnection ? listed?.discovered?.modelListComplete : undefined
+  const connectionListing =
+    verifyingConnection && !params.savedOnly && deps.store.isListing(bound.fingerprint)
   if (
     params.verifiedOnly &&
-    (!listed || (independent && (!bound.exact || !deps.store.verified(listed))))
+    (!listed ||
+      ((independent || verifyingConnection) && !deps.store.verified(listed, explicitModelList)) ||
+      (independent && !bound.exact) ||
+      connectionListing)
   ) {
-    return { origin: 'unknown' }
+    return {
+      origin: 'unknown',
+      ...(verifyingConnection && unavailable ? { unavailable } : {}),
+      ...(connectionListing ? { listingInProgress: true as const } : {})
+    }
   }
   const display =
     listed ?? (bound.exact && !params.verifiedOnly ? deps.store.observation(bound.base) : null)
@@ -247,9 +262,7 @@ export function projectAgentModelCatalogSnapshot(
           deps.store.efforts.due(bound.fingerprint, params.selectedModel))))
       ? { listingInProgress: true as const }
       : {}),
-    ...(deps.store.failure(bound.fingerprint)?.unavailable
-      ? { unavailable: deps.store.failure(bound.fingerprint)?.unavailable }
-      : {})
+    ...(unavailable ? { unavailable } : {})
   }
 }
 

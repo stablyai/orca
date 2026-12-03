@@ -49,6 +49,7 @@ export type CommitMessagePlanInput = {
   agentArgs?: string
   /** The prompt is the user's own words, not a repo task: the agent gets no tools where its CLI allows. */
   toolFree?: boolean
+  isolated?: boolean
 }
 
 export type CommitMessagePlan<Argument = string> = {
@@ -163,7 +164,8 @@ export function planCommitMessageGeneration(
       ...textGenerationFailure('planModelUnavailable', { model: input.model, label: spec.label })
     }
   }
-  if (input.thinkingLevel) {
+  // The isolated caller admits effort against the active provider's exact model listing.
+  if (input.thinkingLevel && !input.isolated) {
     if (!model.thinkingLevels && spec.modelSource !== 'dynamic') {
       return {
         ok: false,
@@ -210,6 +212,7 @@ export function planCommitMessageGeneration(
     strictMcp: options.strictMcp,
     legacyToolPolicy: options.legacyToolPolicy,
     toolFree: input.toolFree,
+    isolated: input.isolated,
     userArgs: [...prefixArgs, ...recipeArgs]
   })
   // Replace singleton values rather than stack them: yargs arrays crash CLIs such as OpenCode model.split.
@@ -230,10 +233,11 @@ export function planCommitMessageGeneration(
           prompt: argvPrompt,
           builtIn: true
         })
+  const mergedPrefixArgs = merged.prefixArgs.map(generationArgumentText)
   const generationArgs = mergeOpenCodeGenerationArgs(
     input.agentId,
     command.binary,
-    merged.prefixArgs.map(generationArgumentText),
+    mergedPrefixArgs,
     args
   )
   const formatOption =
@@ -244,10 +248,7 @@ export function planCommitMessageGeneration(
     input.agentId === 'kimi'
       ? findRecipeOption(generationArgs, ['--output-format'], KIMI_VALUE_OPTIONS)
       : null
-  const directOpenCode = isDirectOpenCodeGenerationCommand(
-    command.binary,
-    merged.prefixArgs.map(generationArgumentText)
-  )
+  const directOpenCode = isDirectOpenCodeGenerationCommand(command.binary, mergedPrefixArgs)
   const launcherBoundary = openCodeGenerationLauncherBoundary(
     command.binary,
     merged.nativePrefixArgs.map(generationArgumentText)
@@ -284,17 +285,12 @@ export function planCommitMessageGeneration(
       ...(input.agentId === 'codex'
         ? {
             policyProbeArgs: [
-              ...compactRecipeOptions(merged.prefixArgs.map(generationArgumentText), [
-                '--model',
-                '-m'
-              ]),
+              ...compactRecipeOptions(mergedPrefixArgs, ['--model', '-m']),
               ...codexRecipeConfigArgs(merged.recipeArgs.map(generationArgumentText))
             ]
           }
         : {}),
-      ...(input.agentId === 'antigravity'
-        ? { policyProbeArgs: merged.prefixArgs.map(generationArgumentText) }
-        : {}),
+      ...(input.agentId === 'antigravity' ? { policyProbeArgs: mergedPrefixArgs } : {}),
       ...(input.agentId === 'opencode' || input.agentId === 'opencode2'
         ? {
             openCodeTask: {

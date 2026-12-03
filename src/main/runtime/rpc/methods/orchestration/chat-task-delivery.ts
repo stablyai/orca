@@ -38,6 +38,7 @@ export async function sendChatTask(args: {
   /** Who the task is from (`dispatchTaskSource`), shown on the chat's card or turn. */
   from: AgentMessageSource
   preamble: string
+  onSubmitting?: (operationId: string, sessionId: string) => void
   onSubmitted?: (clientMessageId: string) => void
 }): Promise<ChatTaskDelivery> {
   const sessionId = args.dispatch.assignee_orca_session_id
@@ -58,6 +59,8 @@ export async function sendChatTask(args: {
     blocks: [{ type: 'text', text: args.preamble }],
     from: args.from
   }
+  const operationId = chatTaskOperationId(args.dispatch)
+  args.onSubmitting?.(operationId, observed.session.sessionId)
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
     host,
@@ -67,7 +70,7 @@ export async function sendChatTask(args: {
       body,
       // As a person's message is: a busy chat queues it as a card, sent when the queue reaches it.
       delivery: 'queue',
-      operationId: chatTaskOperationId(args.dispatch),
+      operationId,
       expectedRuntimeFence: observed.session.currentFence
     }
   })

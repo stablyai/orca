@@ -1,6 +1,19 @@
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 
-export const PIPELINE_STORE_GROUPS = ['runs', 'templates', 'requests', 'decisions'] as const
+export const PIPELINE_STORE_GROUPS = [
+  'runs',
+  'templates',
+  'requests',
+  'decisions',
+  'workflows',
+  'resources',
+  'operations',
+  'parallel',
+  'fixtureReports',
+  'webFixture',
+  'triggers',
+  'workflowWorkspaceCreates'
+] as const
 
 export type PipelineStoreWorkerRequest = {
   id: number

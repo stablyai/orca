@@ -276,7 +276,7 @@ export async function startLocalWorker(args: LocalWorkerStartArgs): Promise<unkn
         mode,
         timeoutMs,
         readinessDeadline: deliveryDeadline,
-        taskOnly: args.systemCoordinator?.taskOnly,
+        taskOnly: args.systemCoordinator?.pipelineAuthority?.completionMode === 'response',
         decorateTask: args.systemCoordinator?.decorateTask,
         effects,
         terminalRevealWarning: placement.warning,

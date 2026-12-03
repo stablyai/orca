@@ -7,6 +7,7 @@ import {
   getVisibleCheckoutProgress
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { Progress } from '@/components/ui/progress'
+import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { useTranslate } from '@/i18n/use-translate'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { formatElapsedTime, useWorktreeCreationClock } from './worktree-creation-clock'
@@ -31,6 +32,9 @@ export default function WorktreeCreationPanel({
 
   const dismiss = (): void => useAppStore.getState().removePendingWorktreeCreation(creationId)
   const isError = entry.status === 'error'
+  const workflowFailure = entry.workflowLaunchFailure
+  const workflow = entry.request.pipeline && 'release' in entry.request.pipeline
+  const createdWorktreeId = workflow ? entry.worktreeId : undefined
   // Failed VM creations retain provisioning-vm phase so error and progress share the centered layout.
   const isVmCreation = entry.phase === 'provisioning-vm'
   const title = entry.request.displayName || entry.request.name
@@ -78,10 +82,20 @@ export default function WorktreeCreationPanel({
         ) : isError ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <span className="font-medium text-destructive">
-              {t(
-                'auto.components.worktree.creation.WorktreeCreationPanel.ed2a664f8b',
-                'Couldn’t create worktree'
-              )}
+              {createdWorktreeId
+                ? t(
+                    'workspaceComposer.workflow.notStarted',
+                    'Worktree created. Pipeline start needs attention.'
+                  )
+                : workflow
+                  ? t(
+                      'workspaceComposer.workflow.createUnconfirmed',
+                      'Worktree creation needs confirmation.'
+                    )
+                  : t(
+                      'auto.components.worktree.creation.WorktreeCreationPanel.ed2a664f8b',
+                      'Couldn’t create worktree'
+                    )}
             </span>
             <span className="text-muted-foreground">
               {entry.error ??
@@ -90,14 +104,36 @@ export default function WorktreeCreationPanel({
                   'Something went wrong while creating the worktree.'
                 )}
             </span>
-            <button
-              type="button"
-              onClick={() => retryBackgroundWorktreeCreation(creationId)}
-              className="inline-flex items-center gap-1 text-foreground hover:underline"
-            >
-              <RotateCcw className="size-3" />
-              {t('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry')}
-            </button>
+            {(!workflowFailure || workflowFailure === 'start_unconfirmed') && (
+              <button
+                type="button"
+                onClick={() => retryBackgroundWorktreeCreation(creationId)}
+                className="inline-flex items-center gap-1 text-foreground hover:underline"
+              >
+                <RotateCcw className="size-3" />
+                {workflowFailure
+                  ? t('workspaceComposer.workflow.retryPipeline', 'Retry pipeline')
+                  : t(
+                      'auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b',
+                      'Retry'
+                    )}
+              </button>
+            )}
+            {createdWorktreeId && (
+              <button
+                type="button"
+                className="text-foreground hover:underline"
+                onClick={() => {
+                  useAppStore.getState().setActivePendingWorktreeCreation(null)
+                  activateAndRevealWorktree(createdWorktreeId, {
+                    executionHostId: 'local',
+                    providesInitialSurface: true
+                  })
+                }}
+              >
+                {t('workspaceComposer.workflow.openWorktree', 'Open worktree')}
+              </button>
+            )}
             <button
               type="button"
               onClick={dismiss}

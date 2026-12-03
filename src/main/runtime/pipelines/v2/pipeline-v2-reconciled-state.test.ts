@@ -55,7 +55,9 @@ it('reconciles submitted evidence into a pause without dispatching the next stag
   store.createV2(pipelineV2AdmissionFixture())
   const invocationId = submitted()
   v2Mutation(store, { kind: 'uncertain', reason: 'pipeline_launch_unconfirmed' })
-  const reconciled = v2Mutation(store, { kind: 'reconcile', invocationId })
+  const reconciling = v2Mutation(store, { kind: 'reconcile', invocationId })
+  expect(reconciling.activeInvocationId).toBe(invocationId)
+  const reconciled = v2Mutation(store, { kind: 'settle', invocationId })
   expect(reconciled).toMatchObject({ state: 'paused', stageId: 'implement', usedInvocations: 1 })
   expect(reconciled.activeInvocationId).toBeUndefined()
   await advancePipelineV2(
@@ -63,7 +65,7 @@ it('reconciles submitted evidence into a pause without dispatching the next stag
     {
       sourceRevision: async () => fixtureSource,
       reviewCommit: async () => fixtureSource,
-      settled: async () => true,
+      settlement: async () => 'reported' as const,
       startInvocation: async () => {
         throw new Error('Unexpected next launch')
       },

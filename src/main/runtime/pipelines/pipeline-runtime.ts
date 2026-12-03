@@ -12,6 +12,14 @@ import type { OrcaRuntimeService } from '../orca-runtime'
 import type { PipelineStorePort } from './pipeline-store-port'
 import { PipelineStoreWorkerClient } from './pipeline-store-worker-client'
 import { bindAdmittedPipeline } from './pipeline-admitted-run'
+import { createWorkflowOperationEnvironment } from './v3/workflow-operation-environment'
+import { workflowParallelRuntime } from './v3/workflow-parallel-runtime'
+import { restoreLegacyPipelineCheck } from './pipeline-legacy-check-recovery'
+import { nativeWebFixtureRuntime } from './v3/pipeline-web-fixture-native-runtime'
+import {
+  workflowOperationDispatch,
+  type WorkflowOperationEnvironment
+} from './v3/workflow-operation-runtime'
 import { PipelineController } from './pipeline-controller'
 import { pipelineWorkerPorts } from './pipeline-worker-adapter'
 import {
@@ -43,6 +51,9 @@ export class PipelineRuntime {
   readonly store: PipelineStorePort
   readonly controller: PipelineController
   readonly v2Ports: PipelineV2Ports
+  readonly workflowOperationsV3: WorkflowOperationEnvironment
+  readonly workflowParallelV3: ReturnType<typeof workflowParallelRuntime>
+  readonly webFixtureV3: ReturnType<typeof nativeWebFixtureRuntime>
   private readonly stopInput: () => void
   private scheduled = false
   private disposed = false
@@ -60,6 +71,17 @@ export class PipelineRuntime {
       (workspace) => this.assertWorkspace(workspace),
       this.store
     )
+    this.workflowOperationsV3 = createWorkflowOperationEnvironment(runtime, this)
+    this.workflowParallelV3 = workflowParallelRuntime({
+      store: this.store,
+      runtime,
+      journal: this.store.parallelV3,
+      templates: this.store.templatesV3,
+      assertWorkspace: (workspace) => this.assertWorkspace(workspace),
+      sourceRevision: this.v2Ports.sourceRevision
+    })
+    this.v2Ports.workflowOperation = workflowOperationDispatch(this.workflowOperationsV3)
+    this.v2Ports.workflowParallel = this.workflowParallelV3.advance
     this.controller = new PipelineController(
       this.store,
       {
@@ -74,8 +96,9 @@ export class PipelineRuntime {
       },
       this.v2Ports
     )
+    this.webFixtureV3 = nativeWebFixtureRuntime(runtime, this)
     this.stopInput = observePipelineV2RuntimeInput(runtime, this)
-    this.stop = runtime.getOrchestrationDb().crewChanges.subscribe(() => this.wake())
+    this.stop = runtime.crewChanges.subscribe(() => this.wake())
     this.stopProfiles = onPipelineProfilesChanged(() => this.wake())
     getAppEnvironment().onWillQuit(async () => await this.dispose())
   }
@@ -113,7 +136,7 @@ export class PipelineRuntime {
     return admitPipelineV2(
       {
         store: this.store,
-        launch: pipelineV2LaunchEnvironment(this.runtime),
+        launch: this.launchEnvironment(),
         project: {
           id: repo.id,
           path: repo.path,
@@ -126,6 +149,10 @@ export class PipelineRuntime {
       creationId,
       payload
     )
+  }
+
+  launchEnvironment() {
+    return pipelineV2LaunchEnvironment(this.runtime)
   }
 
   wake(): void {
@@ -199,7 +226,12 @@ export class PipelineRuntime {
   }
 
   async restore(): Promise<void> {
-    await restorePipelineV2(this.store)
+    await restorePipelineV2(
+      this.store,
+      this.v2Ports,
+      this.controller,
+      this.workflowParallelV3.restore
+    )
     for (const run of await this.store.pendingV2()) {
       if (run.setupHold?.terminalHandle) {
         this.observeSetup(run.id, run.setupHold.terminalHandle)
@@ -209,28 +241,7 @@ export class PipelineRuntime {
       if (run.setupHold?.terminalHandle) {
         this.observeSetup(run.id, run.setupHold.terminalHandle)
       }
-      if (
-        run.active?.sessionId === 'runtime-checks' &&
-        (await this.store.completedCheckEffect(run.active.dispatchId))
-      ) {
-        await this.store.command(run.id, {
-          requestId: `interrupted-check:${run.id}:${run.revision}`,
-          expectedRevision: run.revision,
-          command: { kind: 'interrupted', dispatchId: run.active.dispatchId }
-        })
-      } else if (
-        run.active?.sessionId === 'runtime-checks' &&
-        run.state !== 'reconciliation_required'
-      ) {
-        await this.store.command(run.id, {
-          requestId: `unknown-check:${run.id}:${run.revision}`,
-          expectedRevision: run.revision,
-          command: {
-            kind: 'uncertain',
-            reason: 'Check process outcome unknown after restart; inspect processes before recovery'
-          }
-        })
-      }
+      await restoreLegacyPipelineCheck(this.store, run)
     }
     this.wake()
   }
@@ -281,6 +292,7 @@ export class PipelineRuntime {
     this.stop()
     this.stopProfiles()
     this.stopInput()
+    this.webFixtureV3.dispose()
     await this.store.close()
   }
 }

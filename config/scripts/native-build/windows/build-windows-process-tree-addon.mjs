@@ -27,6 +27,7 @@ import {
   stageWindowsProcessTreeNodeAddonApiHeaders,
   windowsProcessTreeAddonHasBreakawayLauncher,
   KILL_ON_CLOSE_JOB_EXPORT,
+  PIPED_JOB_EXPORT,
   WINDOWS_PROCESS_TREE_PACKAGE_DIR as INSTALLED_PACKAGE_DIR
 } from './windows-process-tree-gyp-rebuild.mjs'
 
@@ -139,7 +140,11 @@ function assertPatchApplied() {
     // Shared Codex servers on Windows hold each server's tree in one of these jobs.
     ['binding.gyp', '"src/process_job.cc"'],
     ['src/addon.cc', `exports.Set("${KILL_ON_CLOSE_JOB_EXPORT}"`],
-    ['src/process_job.cc', 'JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE']
+    ['src/process_job.cc', 'JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE'],
+    ['binding.gyp', '"src/piped_job.cc"'],
+    ['src/addon.cc', `exports.Set("${PIPED_JOB_EXPORT}"`],
+    ['src/piped_job.cc', 'PROC_THREAD_ATTRIBUTE_JOB_LIST'],
+    ['src/piped_job.cc', 'PROC_THREAD_ATTRIBUTE_PARENT_PROCESS']
   ]
   for (const [relativePath, expected] of requiredLauncherSources) {
     const filePath = join(PACKAGE_DIR, relativePath)
@@ -484,6 +489,11 @@ function main() {
   if (!readFileSync(built).includes(KILL_ON_CLOSE_JOB_EXPORT)) {
     throw new Error(
       `The built addon does not export ${KILL_ON_CLOSE_JOB_EXPORT}, so it was built without the job patch.`
+    )
+  }
+  if (!readFileSync(built).includes(PIPED_JOB_EXPORT)) {
+    throw new Error(
+      `The built addon does not export ${PIPED_JOB_EXPORT}; rebuild the patched source.`
     )
   }
 

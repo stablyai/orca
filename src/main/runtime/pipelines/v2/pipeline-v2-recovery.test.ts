@@ -138,8 +138,10 @@ it('does not relaunch an invocation whose durable effect claim has no receipt', 
     {
       sourceRevision: async () => fixtureSource,
       reviewCommit: async () => 'b'.repeat(40),
-      settled: async () => false,
-      checks: async () => ({ category: 'passed', body: 'unit passed', results: [] }),
+      settlement: async () => 'pending' as const,
+      checks: async () => {
+        throw new Error('Unexpected checks')
+      },
       startInvocation: async () => {
         writeFileSync(join(root, 'unexpected-launch'), 'launched')
         throw new Error('Should never launch')

@@ -1,14 +1,17 @@
 import type { PipelineV2Run } from '../../../../shared/pipelines/v2/pipeline-v2-run-contracts'
 import { currentPipelineV2Visit, followPipelineV2Target } from './pipeline-v2-routing'
-import { settlePipelineV2Invocation, submitPipelineV2Invocation } from './pipeline-v2-invocations'
+import { submitPipelineV2Invocation } from './pipeline-v2-invocations'
 import type { PipelineV2Command } from '../../../../shared/pipelines/v2/pipeline-v2-mutations'
 import { retainPipelineV2ResponseObservation } from './pipeline-v2-response-observations'
 import { pipelineV2Fingerprint } from '../../../../shared/pipelines/v2/pipeline-v2-fingerprint'
 
 export function reconcilePipelineV2Invocation(
   run: PipelineV2Run,
-  invocationId: string,
-  response?: Extract<PipelineV2Command, { kind: 'reconcile' }>['response']
+  {
+    invocationId,
+    response,
+    responseInterruption
+  }: Extract<PipelineV2Command, { kind: 'reconcile' }>
 ) {
   const invocation = run.invocations.find((value) => value.id === invocationId)
   if (
@@ -18,6 +21,15 @@ export function reconcilePipelineV2Invocation(
     !invocation.dispatchId
   ) {
     throw new Error('pipeline_reconciliation_required')
+  }
+  if (responseInterruption) {
+    if (response || invocation.candidateId || invocation.session.kind !== 'structured') {
+      throw new Error('pipeline_response_candidate_changed')
+    }
+    retainPipelineV2ResponseObservation(run, invocationId, responseInterruption, true)
+    run.state = 'paused'
+    delete run.reason
+    return
   }
   if (response) {
     retainPipelineV2ResponseObservation(run, invocationId, response.observation)
@@ -59,7 +71,6 @@ export function reconcilePipelineV2Invocation(
     invocation.state = 'submitted'
     run.state = 'paused'
     delete run.reason
-    settlePipelineV2Invocation(run, { kind: 'settle', invocationId })
     return
   }
   invocation.state = 'settled'

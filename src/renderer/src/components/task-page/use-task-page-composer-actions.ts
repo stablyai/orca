@@ -66,6 +66,7 @@ export function useTaskPageComposerActions(model: TaskPageJiraListEffectsModel) 
       const linkedWorkItem = buildLinearWorkspaceSource(issue)
       openModal('new-workspace-composer', {
         linkedWorkItem,
+        taskOrigin: { url: issue.url, description: issue.description },
         taskSourceContext: linearTaskSourceContext,
         prefilledName: getLinearIssueWorkspaceName(issue),
         telemetrySource: 'sidebar'
@@ -218,6 +219,7 @@ export function useTaskPageComposerActions(model: TaskPageJiraListEffectsModel) 
       const mappedRepo = findJiraIssueDefaultRepo(model.repos, issue, taskSourceContext.hostId)
       openModal('new-workspace-composer', {
         linkedWorkItem,
+        taskOrigin: { url: issue.url, description: issue.description },
         taskSourceContext,
         initialRepoId: mappedRepo?.id,
         initialWorkspaceTarget: mappedRepo

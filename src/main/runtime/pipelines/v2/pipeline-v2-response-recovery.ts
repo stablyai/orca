@@ -1,15 +1,26 @@
 import type { PipelineStorePort } from '../pipeline-store-port'
 import type {
   PipelineV2Run,
-  PipelineV2Invocation
+  PipelineV2Invocation,
+  PipelineV2Candidate
 } from '../../../../shared/pipelines/v2/pipeline-v2-run-contracts'
 import type { PipelineV2Command } from '../../../../shared/pipelines/v2/pipeline-v2-mutations'
-import { commandPipelineV2, type PipelineV2Ports } from './pipeline-v2-execution'
-import { requirePipelineV2StageEvidence } from './pipeline-v2-completion'
-import { pipelineV2RequiresReviewCommit } from '../../../../shared/pipelines/v2/pipeline-v2-review-policy'
+import type { PipelineV2Ports } from './pipeline-v2-execution'
 import { pipelineV2Fingerprint } from '../../../../shared/pipelines/v2/pipeline-v2-fingerprint'
 import type { PipelineV2ResponseObservation } from '../../../../shared/pipelines/v2/pipeline-v2-response-observation'
-import { retainPipelineV2ResponseObservation } from './pipeline-v2-response-observations'
+import {
+  classifyPipelineV2ResultObservation,
+  pipelineV2ResponseDigest
+} from './pipeline-v2-response-observations'
+import { readPipelineV2ResponsePin } from './pipeline-v2-response'
+import { pinsWorkflowModelResultSource } from '../v3/workflow-model-plan'
+import {
+  adoptPipelineV2ResponseCandidate,
+  commitPipelineV2ResponseState,
+  holdPipelineV2Response,
+  readPipelineV2ResponseSource,
+  validatePipelineV2ResponseCandidate
+} from './pipeline-v2-response-adoption'
 
 type Recovery =
   | {
@@ -17,89 +28,204 @@ type Recovery =
       response: NonNullable<Extract<PipelineV2Command, { kind: 'reconcile' }>['response']>
     }
   | { state: 'interrupted'; observation: PipelineV2ResponseObservation }
-  | undefined
+
+function checkpoint(
+  invocation: PipelineV2Invocation,
+  candidate: PipelineV2Candidate | undefined,
+  messageId: string
+): Recovery | undefined {
+  const observation = invocation.responseObservation
+  if (!observation) {
+    return undefined
+  }
+  if (observation.requestMessageId !== messageId) {
+    throw new Error('pipeline_response_dispatch_conflict')
+  }
+  if (candidate && observation.category === 'result') {
+    return {
+      state: 'result',
+      response: { observation, result: candidate.result, sourceRevision: candidate.sourceRevision }
+    }
+  }
+  if (!candidate && !invocation.candidateId && observation.category !== 'result') {
+    return { state: 'interrupted', observation }
+  }
+  return undefined
+}
+
+function observed(recovery: Recovery): PipelineV2ResponseObservation {
+  return recovery.state === 'result' ? recovery.response.observation : recovery.observation
+}
+
+function assertSameResponse(
+  invocation: PipelineV2Invocation,
+  candidate: PipelineV2Candidate | undefined,
+  stored: Recovery,
+  recovered: Recovery
+): void {
+  if (
+    pipelineV2ResponseDigest(invocation, observed(stored), candidate) !==
+      pipelineV2ResponseDigest(invocation, observed(recovered), candidate) ||
+    (stored.state === 'result' &&
+      (recovered.state !== 'result' ||
+        stored.response.sourceRevision !== recovered.response.sourceRevision ||
+        pipelineV2Fingerprint(stored.response.result) !==
+          pipelineV2Fingerprint(recovered.response.result)))
+  ) {
+    throw new Error('pipeline_response_candidate_changed')
+  }
+}
 
 export async function readPipelineV2ResponseRecovery(
   store: PipelineStorePort,
   ports: PipelineV2Ports,
   run: PipelineV2Run,
   invocation: PipelineV2Invocation
-): Promise<Recovery> {
-  const messageId = (await store.launchReceiptV2(invocation.id))?.responseMessageId
+): Promise<Recovery | undefined> {
+  const messageId = await readPipelineV2ResponsePin(store, invocation, ports.responseRequest)
   if (!messageId) {
     return undefined
   }
+  const candidate = run.candidates.find((value) => value.id === invocation.candidateId)
+  const stored = checkpoint(invocation, candidate, messageId)
+  if (stored && (await ports.responseSettled?.(invocation, observed(stored), candidate))) {
+    if (stored.state === 'result') {
+      await validatePipelineV2ResponseCandidate(
+        ports,
+        run,
+        invocation,
+        stored.response,
+        stored.response.observation
+      )
+    }
+    return stored
+  }
+  const recovered = await readLiveResponse(
+    ports,
+    run,
+    invocation,
+    messageId,
+    candidate?.sourceRevision
+  )
+  if (invocation.candidateId || invocation.responseInterruptionConfirmed) {
+    if (!stored) {
+      throw new Error('pipeline_response_candidate_changed')
+    }
+    assertSameResponse(invocation, candidate, stored, recovered)
+    return stored
+  }
+  return recovered
+}
+
+async function readLiveResponse(
+  ports: PipelineV2Ports,
+  run: PipelineV2Run,
+  invocation: PipelineV2Invocation,
+  messageId: string,
+  candidateSource?: string
+): Promise<Recovery> {
   if (!ports.response || !ports.completeResponse) {
     throw new Error('pipeline_response_observer_unavailable')
   }
   const response = await ports.response(invocation, messageId)
+  if (response.observation?.requestMessageId !== messageId) {
+    throw new Error('pipeline_response_outcome_unknown')
+  }
   if (
     response.state !== 'completed' ||
     !response.observation ||
     response.observation.category !== 'result'
   ) {
     if (response.state === 'interrupted' && response.observation && !invocation.candidateId) {
-      retainPipelineV2ResponseObservation(structuredClone(run), invocation.id, response.observation)
       return { state: 'interrupted', observation: response.observation }
     }
     throw new Error('pipeline_response_outcome_unknown')
   }
-  const stage = run.definition.stages.find((value) => value.id === invocation.stageId)!
-  const sourceRevision = await ports.sourceRevision(run.workspace)
-  if (
-    (pipelineV2RequiresReviewCommit(run.definition, stage) &&
-      (await ports.reviewCommit(run.workspace)) !== invocation.reviewCommit) ||
-    ((stage.kind === 'checks' ||
-      (stage.kind === 'agent' && (stage.independent || stage.evidenceSchema === 'review'))) &&
-      sourceRevision !== invocation.sourceRevision)
-  ) {
-    throw new Error('pipeline_source_changed')
-  }
-  requirePipelineV2StageEvidence(run, response.result)
+  const sourceRevision = await readPipelineV2ResponseSource(ports, run, invocation, candidateSource)
   const result = response.result
-  if (
-    result.status === 'result' &&
-    !stage.outcomes.some((value) => value.id === result.outcomeId)
-  ) {
-    throw new Error('pipeline_invalid_outcome')
+  const observation = classifyPipelineV2ResultObservation(
+    run,
+    invocation,
+    result,
+    pinsWorkflowModelResultSource(run.id)
+      ? { ...response.observation, workflowResultSourceRevision: sourceRevision }
+      : response.observation
+  )
+  if (observation.category === 'malformed_result') {
+    if (invocation.responseInterruptionConfirmed && !invocation.candidateId) {
+      return { state: 'interrupted', observation }
+    }
+    throw new Error(observation.validationErrors![0].message)
   }
   return {
     state: 'result',
-    response: { sourceRevision, result, observation: response.observation }
+    response: { sourceRevision, result, observation }
   }
 }
 
 export async function finishPipelineV2ResponseRecovery(
   store: PipelineStorePort,
   ports: PipelineV2Ports,
-  run: PipelineV2Run
+  run: PipelineV2Run,
+  origin: 'pump' | 'reconcile' = 'reconcile'
 ): Promise<PipelineV2Run> {
   const invocation = run.invocations.find((value) => value.id === run.activeInvocationId)
-  if (
-    !invocation?.candidateId ||
-    !(await store.launchReceiptV2(invocation.id))?.responseMessageId
-  ) {
+  if (!invocation) {
+    return run
+  }
+  const messageId = await readPipelineV2ResponsePin(store, invocation, ports.responseRequest)
+  if (!messageId) {
     return run
   }
   try {
-    const recovered = await readPipelineV2ResponseRecovery(store, ports, run, invocation)
-    const response = recovered?.state === 'result' ? recovered.response : undefined
     const candidate = run.candidates.find((value) => value.id === invocation.candidateId)
-    if (
-      !response ||
-      !candidate ||
-      candidate.sourceRevision !== response.sourceRevision ||
-      pipelineV2Fingerprint(candidate.result) !== pipelineV2Fingerprint(response.result)
-    ) {
+    const stored = checkpoint(invocation, candidate, messageId)
+    if (!stored) {
       throw new Error('pipeline_response_candidate_changed')
     }
-    await ports.completeResponse!(invocation, candidate.result)
-    return await commandPipelineV2(store, run.id, { kind: 'settle', invocationId: invocation.id })
+    const observation = observed(stored)
+    if (!(await ports.responseSettled?.(invocation, observation, candidate))) {
+      const recovered = await readLiveResponse(
+        ports,
+        run,
+        invocation,
+        messageId,
+        candidate?.sourceRevision
+      )
+      assertSameResponse(invocation, candidate, stored, recovered)
+      await ports.completeResponse!(invocation, observation, candidate)
+    }
+    if (stored.state === 'interrupted') {
+      return await commitPipelineV2ResponseState(store, run, {
+        kind: 'interrupted',
+        invocationId: invocation.id,
+        reason: `pipeline_response_${observation.category}`
+      })
+    }
+    if (run.state === 'reconciliation_required') {
+      const rearmed = await commitPipelineV2ResponseState(store, run, {
+        kind: 'reconcile',
+        invocationId: invocation.id,
+        response: stored.response
+      })
+      if (rearmed.revision !== run.revision + 1 || rearmed.activeInvocationId !== invocation.id) {
+        return rearmed
+      }
+      run = rearmed
+    }
+    return await adoptPipelineV2ResponseCandidate(
+      store,
+      ports,
+      run,
+      invocation,
+      candidate!,
+      observation
+    )
   } catch (error) {
-    await commandPipelineV2(store, run.id, {
-      kind: 'uncertain',
-      reason: 'pipeline_response_settlement_unconfirmed'
-    })
+    const held = await holdPipelineV2Response(store, run, invocation.id, error)
+    if (origin === 'pump') {
+      return held
+    }
     throw error
   }
 }

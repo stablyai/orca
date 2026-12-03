@@ -14,11 +14,15 @@ import { useTranslate } from '@/i18n/use-translate'
 export function NewWorkspaceComposerNoteField({
   note,
   onNoteChange,
-  pipeline = false
+  pipeline = false,
+  workflowTask = false,
+  disabled = false
 }: {
   note: string
   onNoteChange: (note: string) => void
   pipeline?: boolean
+  workflowTask?: boolean
+  disabled?: boolean
 }) {
   const t = useTranslate()
   const id = useId()
@@ -56,21 +60,22 @@ export function NewWorkspaceComposerNoteField({
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>
-        {pipeline
+        {pipeline || workflowTask
           ? t('pipelines.task', 'Task')
           : t('auto.components.NewWorkspaceComposerCard.f8728aa4f9', 'Note')}
       </Label>
       <Textarea
         id={id}
         value={note}
+        disabled={disabled}
         placeholder={
-          pipeline
+          pipeline || workflowTask
             ? undefined
             : t('auto.components.NewWorkspaceComposerCard.090cfedeb4', 'Write a note')
         }
         onChange={(event) => onNoteChange(event.target.value)}
         onPaste={handleNotePaste}
-        rows={pipeline ? 3 : 1}
+        rows={pipeline || workflowTask ? 3 : 1}
         aria-invalid={pipeline && JSON.stringify(note).length > 12000}
         className="max-h-60 resize-y"
       />

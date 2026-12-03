@@ -21,10 +21,7 @@ import { writeAutomationRunUsage } from './run-history/run-usage-collection'
 import type * as Launch from './launch/automation-launch'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { clearAutomationDispatchTokens } from './ownership/dispatch-tokens'
-import {
-  AutomationRunCompletionWatcher,
-  type AutomationRunTerminalObserver
-} from './observation/run-completion-watcher'
+import { AutomationRunCompletionWatcher } from './observation/run-completion-watcher'
 import { createAutomationRunWriter, type AutomationRunWriter } from './run-history/run-writer'
 import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
@@ -47,6 +44,11 @@ import {
   type EventRunOptions
 } from './automation-trigger-runs'
 import { runDueAutomations } from './automation-due-runs'
+import type { AutomationServiceOptions } from './automation-service-options'
+import {
+  pipelineScheduleContext,
+  type ScheduledPipelineAdmission
+} from './pipeline-schedule-occurrence'
 
 const DEFAULT_TICK_MS = 60 * 1000
 
@@ -64,7 +66,9 @@ export class AutomationService {
   private readonly botDispatcher: Launch.AutomationBotLauncher | null
   private readonly onRunRefused: ((automation: Automation, error: string) => void) | null
   private readonly chatDispatcher: Launch.AutomationLauncher | null
+  private readonly admitScheduledPipeline: ScheduledPipelineAdmission | undefined
   private readonly automationLanes = new Map<string, Promise<void>>()
+  private readonly pipelineOccurrences = new Set<string>()
   /** Shares this service's lanes and tick; `drain` closes unused completed run terminals. */
   readonly runTerminalRetention: RunTerminalRetention | null
   /** A bot's waits: their cards in its Chat, their expiry and removal. */
@@ -78,28 +82,13 @@ export class AutomationService {
   externalProbePriority: (<T>(run: () => T) => T) | null = null
   readonly wakeGate = new AutomationWakeGate()
 
-  constructor(
-    store: Store,
-    opts: {
-      tickMs?: number
-      claudeUsage?: AutomationUsageClient
-      codexUsage?: AutomationUsageClient
-      allowRemoteHostScheduling?: boolean
-      terminalLauncher?: Launch.AutomationTerminalLauncher
-      botDispatcher?: Launch.AutomationBotLauncher
-      onRunRefused?: (automation: Automation, error: string) => void
-      chatDispatcher?: Launch.AutomationLauncher
-      terminalObserver?: AutomationRunTerminalObserver
-      isHostQuitting?: () => boolean
-      onAutomationsChanged?: PublishAutomationsChanged
-      runTerminalRetention?: (service: AutomationService) => RunTerminalRetention
-    } = {}
-  ) {
+  constructor(store: Store, opts: AutomationServiceOptions = {}) {
     this.store = store
     this.tickMs = opts.tickMs ?? DEFAULT_TICK_MS
     this.claudeUsage = opts.claudeUsage ?? null
     this.codexUsage = opts.codexUsage ?? null
     this.allowRemoteHostScheduling = opts.allowRemoteHostScheduling ?? false
+    this.admitScheduledPipeline = opts.admitScheduledPipeline
     this.terminalLauncher = opts.terminalLauncher ?? null
     this.botDispatcher = opts.botDispatcher ?? null
     this.onRunRefused = opts.onRunRefused ?? null
@@ -151,8 +140,8 @@ export class AutomationService {
   async runNow(automationId: string): Promise<AutomationRun> {
     const generation = this.dispatchGeneration
     const listed = this.store.listAutomations().find((entry) => entry.id === automationId)
-    if (!listed) {
-      throw new Error('Automation not found.')
+    if (!listed || listed.pipelineTrigger) {
+      throw new Error(listed ? 'pipeline_trigger_manual_request_required' : 'Automation not found.')
     }
     const automation = captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling)
     const target = this.resolveTarget(automation)
@@ -270,6 +259,11 @@ export class AutomationService {
       store: this.store,
       runs: this.runs,
       wakeGateDelayMs,
+      ...pipelineScheduleContext(
+        this.pipelineOccurrences,
+        this.admitScheduledPipeline,
+        () => !this.stopped && this.dispatchGeneration === generation
+      ),
       inLane: (automationId, operation) => this.runInAutomationLane(automationId, operation),
       describeRefusal: (target) => {
         const canDispatch = canDispatchTo(

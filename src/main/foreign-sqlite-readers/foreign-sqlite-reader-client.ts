@@ -22,6 +22,11 @@ import {
   type OpenCodePromptFailureQuery,
   type OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
+import {
+  parseOpenCodeStatelessCredentialResult,
+  type OpenCodeStatelessCredentialQuery,
+  type OpenCodeStatelessCredentialResult
+} from './opencode-stateless-credential-result'
 
 // Foreign SQLite opens can block on WAL rebuilds; isolate each reader so slow databases cannot stall main or peers.
 
@@ -29,14 +34,16 @@ const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Allow margin beyond observed 4–6s WAL-index rebuilds.
   cursorProfile: 10_000,
   openCodeBinderSessions: 60_000,
-  openCodePromptFailure: 2_000
+  openCodePromptFailure: 2_000,
+  openCodeStatelessCredential: 5_000
 }
 // Keep workers alive across nearby reads without pinning an idle isolate permanently.
 const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
   cursorProfile: 30_000,
   // Unchanged binder polls skip the worker via file stats, so 30s covers active bursts.
   openCodeBinderSessions: 30_000,
-  openCodePromptFailure: 30_000
+  openCodePromptFailure: 30_000,
+  openCodeStatelessCredential: 30_000
 }
 const MAX_CONSECUTIVE_DEATHS = 2
 const MAX_QUEUED_READS = 8
@@ -140,6 +147,8 @@ export class ForeignSqliteReaderClient {
   private readonly cursorProfile: ForeignSqliteReaderLane<CursorDesktopProfileReadResult>
   private readonly openCodeBinderSessions: ForeignSqliteReaderLane<BinderSessionRow[]>
   private readonly openCodePromptFailure: ForeignSqliteReaderLane<OpenCodePromptFailureResult>
+  private readonly openCodeStatelessCredential: ForeignSqliteReaderLane<OpenCodeStatelessCredentialResult | null>
+  private statelessRead = 0
 
   constructor(options: {
     workerFactory: WorkerThreadFactory
@@ -170,6 +179,12 @@ export class ForeignSqliteReaderClient {
       parseOpenCodePromptFailureResult,
       openCodePromptFailureUnavailable,
       { ...settings('openCodePromptFailure'), deadlineIncludesQueue: true }
+    )
+    this.openCodeStatelessCredential = new ForeignSqliteReaderLane(
+      'openCodeStatelessCredential',
+      parseOpenCodeStatelessCredentialResult,
+      () => null,
+      { ...settings('openCodeStatelessCredential'), deadlineIncludesQueue: true }
     )
   }
 
@@ -203,6 +218,7 @@ export class ForeignSqliteReaderClient {
     this.cursorProfile.dispose()
     this.openCodeBinderSessions.dispose()
     this.openCodePromptFailure.dispose()
+    this.openCodeStatelessCredential.dispose()
   }
 
   readOpenCodePromptFailure(
@@ -212,6 +228,15 @@ export class ForeignSqliteReaderClient {
     return this.openCodePromptFailure.read(key, (id) => ({
       id,
       kind: 'openCodePromptFailure',
+      ...query
+    }))
+  }
+
+  readOpenCodeStatelessCredential(query: OpenCodeStatelessCredentialQuery) {
+    // Pre-send reads must observe source changes that happened after any earlier request.
+    return this.openCodeStatelessCredential.read(String(++this.statelessRead), (id) => ({
+      id,
+      kind: 'openCodeStatelessCredential',
       ...query
     }))
   }

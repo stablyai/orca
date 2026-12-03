@@ -177,7 +177,8 @@ export function buildRuntimeWorktreeCreateParams(
         ? { parentWorkspaceOrigin: 'manual' }
         : {}),
     // Switch point: a host lists the window's creation under its id only on the dark path.
-    ...(ORCA_SIDEBAR_INPUTS_IS_MAIN && request.creationId
+    ...((ORCA_SIDEBAR_INPUTS_IS_MAIN || (options?.pipeline && 'release' in options.pipeline)) &&
+    request.creationId
       ? { creationId: request.creationId }
       : {}),
     ...(options?.startupDraft ? { startupDraft: options.startupDraft } : {}),

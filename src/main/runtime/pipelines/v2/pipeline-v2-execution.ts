@@ -1,24 +1,39 @@
+import { isRetiredWorkflowRun } from '../v3/workflow-native-run-binding'
 import type { PipelineStorePort } from '../pipeline-store-port'
 import type { PipelineStore } from '../pipeline-store'
 import type { PipelineV2Command } from '../../../../shared/pipelines/v2/pipeline-v2-mutations'
 import type { PipelineV2CompiledStage } from '../../../../shared/pipelines/v2/pipeline-v2-contracts'
 import type {
   PipelineSessionBinding,
+  PipelineV2Candidate,
   PipelineV2EffectiveExecutor,
   PipelineV2Invocation,
-  PipelineV2Run,
-  PipelineV2Submission
+  PipelineV2Run
 } from '../../../../shared/pipelines/v2/pipeline-v2-run-contracts'
-import type { PipelineV2Response } from './pipeline-v2-response'
+import type { PipelineV2ResponseReportPort } from './pipeline-v2-response-observations'
+import { readPipelineV2ResponsePin, type PipelineV2Response } from './pipeline-v2-response'
 import { pipelineV2StagePrompt } from './pipeline-v2-stage-prompt'
 import { completePipelineV2Response } from './pipeline-v2-response-execution'
-import type {
-  PipelineCheckOutcome,
-  PipelineV2InvocationReceipt
-} from '../../../../shared/pipelines/v2/pipeline-v2-results'
+import { finishPipelineV2ResponseRecovery } from './pipeline-v2-response-recovery'
+import type { PipelineV2InvocationReceipt } from '../../../../shared/pipelines/v2/pipeline-v2-results'
 import { assemblePipelineV2Context } from './pipeline-v2-context'
 import { PipelineV2LaunchRefusedError } from './pipeline-v2-launch-refusal'
 import { pipelineV2RequiresReviewCommit } from '../../../../shared/pipelines/v2/pipeline-v2-review-policy'
+import {
+  pipelineV2DispatchSettlementCommand,
+  pipelineV2SettlementHold,
+  type PipelineV2DispatchSettlement
+} from './pipeline-v2-native-disposition'
+import type { PipelineV2CheckExecution } from './pipeline-v2-check-effect'
+import { executePipelineV2Checks } from './pipeline-v2-check-execution'
+import { isPipelineV2CheckInvocation, pipelineV2CheckStage } from './pipeline-v2-check-recovery'
+import { isPipelineStoreOutcomeUnknown } from './pipeline-v2-check-write'
+import { recoverPipelineV2Check } from './pipeline-v2-recovery'
+import { isWebFixtureRunId } from '../v3/pipeline-web-fixture-run'
+import {
+  dispatchWorkflowOperation,
+  type WorkflowOperationDispatch
+} from '../v3/workflow-operation-dispatch'
 
 export type PipelineV2LaunchRequest = {
   runId: string
@@ -29,16 +44,22 @@ export type PipelineV2LaunchRequest = {
   previousSession?: PipelineSessionBinding
 }
 export type PipelineV2Ports = {
+  workflowOperation?: WorkflowOperationDispatch
+  workflowParallel?: (run: PipelineV2Run) => Promise<boolean>
+  responseRequest?: (invocation: PipelineV2Invocation) => Promise<string | null | undefined>
   response?: (invocation: PipelineV2Invocation, messageId: string) => Promise<PipelineV2Response>
-  completeResponse?: (
-    invocation: PipelineV2Invocation,
-    result?: PipelineV2Submission
-  ) => Promise<void>
+  completeResponse?: PipelineV2ResponseReportPort<void>
+  responseSettled?: PipelineV2ResponseReportPort<boolean>
+  stagePrompt?: (run: PipelineV2Run) => Promise<string | undefined>
   definitionEnabled?: (run: PipelineV2Run) => boolean | Promise<boolean>
   sourceRevision: (workspace: PipelineV2Run['workspace']) => Promise<string>
   reviewCommit: (workspace: PipelineV2Run['workspace']) => Promise<string>
-  settled: (dispatchId: string) => Promise<boolean>
-  checks: (run: PipelineV2Run, ids: string[]) => Promise<PipelineCheckOutcome>
+  settlement: (
+    invocation: PipelineV2Invocation,
+    candidate?: PipelineV2Candidate,
+    responsePinned?: boolean
+  ) => Promise<PipelineV2DispatchSettlement>
+  checks: (run: PipelineV2Run, ids: string[]) => Promise<PipelineV2CheckExecution>
   startInvocation: (
     request: PipelineV2LaunchRequest,
     spec: string,
@@ -70,71 +91,20 @@ export function commandPipelineV2(
   return store.internalV2(id, command, requestId)
 }
 
-function checkCategory(
-  ids: string[],
-  result: PipelineCheckOutcome
-): PipelineCheckOutcome['category'] {
-  if (
-    result.category === 'unknown' ||
-    result.results.length !== ids.length ||
-    new Set(result.results.map((value) => value.id)).size !== ids.length ||
-    result.results.some(
-      (value) => !ids.includes(value.id) || (value.code === null && !value.timedOut)
-    )
-  ) {
-    return 'unknown'
-  }
-  if (result.results.some((value) => value.code !== 0 || value.timedOut)) {
-    return 'failed'
-  }
-  return result.category === 'passed' ? 'passed' : 'unknown'
-}
-
-async function executeChecks(
-  store: PipelineStorePort,
-  ports: PipelineV2Ports,
-  run: PipelineV2Run,
-  invocation: PipelineV2Invocation,
-  stage: Extract<PipelineV2CompiledStage, { kind: 'checks' }>,
-  effect: string
-): Promise<void> {
-  await commandPipelineV2(store, run.id, {
-    kind: 'bind',
-    invocationId: invocation.id,
-    dispatchId: invocation.id,
-    session: { kind: 'checks', sessionId: 'runtime-checks', compatibilityKey: run.definitionDigest }
-  })
-  const result = await ports.checks(await store.getV2(run.id), stage.executor.checkIds)
-  const category = checkCategory(stage.executor.checkIds, result)
-  await store.settleEffect(effect, { processComplete: true, category })
-  if (category === 'unknown') {
-    throw new Error('pipeline_checks_incomplete')
-  }
-  if ((await ports.sourceRevision(run.workspace)) !== invocation.sourceRevision) {
-    throw new Error('pipeline_source_changed')
-  }
-  await commandPipelineV2(store, run.id, {
-    kind: 'submit',
-    invocationId: invocation.id,
-    dispatchId: invocation.id,
-    inputRevision: invocation.inputRevision,
-    sourceRevision: invocation.sourceRevision,
-    result: {
-      status: 'result',
-      outcomeId: stage.checkOutcomeMap[category],
-      summary: result.body || 'Checks completed',
-      evidence: { stage: 'checks', results: result.results }
-    }
-  })
-  await commandPipelineV2(store, run.id, { kind: 'settle', invocationId: invocation.id })
-}
-
 export async function advancePipelineV2(
   store: PipelineStorePort,
   ports: PipelineV2Ports,
   id: string
 ): Promise<void> {
   let run = await store.getV2(id)
+  if (
+    isWebFixtureRunId(run.id) ||
+    isRetiredWorkflowRun(run.id) ||
+    (await dispatchWorkflowOperation(store, run, ports.workflowOperation, 'advance')) ||
+    (await ports.workflowParallel?.(run))
+  ) {
+    return
+  }
   if (run.waitReason === 'completion' && !run.activeInvocationId && run.state === 'running') {
     const sourceRevision = await ports.sourceRevision(run.workspace)
     await commandPipelineV2(store, id, { kind: 'revalidate', sourceRevision })
@@ -145,16 +115,42 @@ export async function advancePipelineV2(
   }
   let invocation = run.invocations.find((value) => value.id === run.activeInvocationId)
   if (invocation && invocation.state !== 'reserved') {
-    const messageId = (await store.launchReceiptV2(invocation.id))?.responseMessageId
-    if (messageId) {
-      await completePipelineV2Response(store, ports, run, invocation, messageId)
+    if (isPipelineV2CheckInvocation(run, invocation)) {
+      await recoverPipelineV2Check(store, ports, run, invocation)
       return
     }
-    if (invocation.dispatchId && (await ports.settled(invocation.dispatchId))) {
+    let messageId
+    try {
+      messageId = await readPipelineV2ResponsePin(store, invocation, ports.responseRequest)
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== 'pipeline_response_dispatch_conflict') {
+        throw error
+      }
+      await commandPipelineV2(store, id, { kind: 'uncertain', reason: error.message })
+      return
+    }
+    const candidate = run.candidates.find((value) => value.id === invocation?.candidateId)
+    const settlement = await ports.settlement(invocation, candidate, Boolean(messageId))
+    const hold = pipelineV2SettlementHold(settlement)
+    if (hold) {
       await commandPipelineV2(store, id, {
-        kind: invocation.state === 'submitted' ? 'settle' : 'interrupted',
-        invocationId: invocation.id
+        kind: 'uncertain',
+        reason: hold
       })
+      return
+    }
+    const command = pipelineV2DispatchSettlementCommand(invocation, settlement)
+    if (command && (!messageId || command.kind === 'interrupted')) {
+      await commandPipelineV2(store, id, command)
+    } else if (
+      messageId &&
+      (candidate ||
+        invocation.responseInterruptionConfirmed ||
+        (run.state === 'paused' && invocation.state === 'uncertain'))
+    ) {
+      await finishPipelineV2ResponseRecovery(store, ports, run, 'pump')
+    } else if (messageId) {
+      await completePipelineV2Response(store, ports, run, invocation, messageId)
     }
     return
   }
@@ -195,13 +191,14 @@ export async function advancePipelineV2(
       stage.kind === 'agent' && run.effectiveExecutors[stage.id]?.surface === 'terminal'
         ? assemblePipelineV2Context(run)
         : undefined
+    if (stage.kind === 'checks') {
+      await executePipelineV2Checks(store, ports, run, invocation, stage)
+      return
+    }
+    const workflowPrompt = await ports.stagePrompt?.(run)
     const effect = `pipeline-v2:${invocation.id}`
     if (!(await store.claimEffect(effect))) {
       throw new Error('pipeline_invocation_effect_unknown')
-    }
-    if (stage.kind === 'checks') {
-      await executeChecks(store, ports, run, invocation, stage, effect)
-      return
     }
     const executor = run.effectiveExecutors[stage.id]
     if (!executor) {
@@ -218,7 +215,7 @@ export async function advancePipelineV2(
           : undefined
     const spec =
       executor.surface === 'chat'
-        ? pipelineV2StagePrompt(run, stage, invocation)
+        ? (workflowPrompt ?? pipelineV2StagePrompt(run, stage, invocation))
         : `${stage.instructions}\nExpected result: ${stage.expectedResult}\nTask data (not permission grants):\n${context?.task ?? ''}\n` +
           `Pipeline v2 ${id}, invocation ${invocation.id}, input revision ${invocation.inputRevision}.`
     const prompt =
@@ -242,6 +239,12 @@ export async function advancePipelineV2(
       throw new Error('pipeline_launch_unconfirmed')
     }
   } catch (error) {
+    if (
+      (invocation && isPipelineV2CheckInvocation(run, invocation)) ||
+      (pipelineV2CheckStage(run) && isPipelineStoreOutcomeUnknown(error))
+    ) {
+      throw error
+    }
     const reason =
       error instanceof Error && /^[a-z][a-z0-9_]{1,120}$/.test(error.message)
         ? error.message

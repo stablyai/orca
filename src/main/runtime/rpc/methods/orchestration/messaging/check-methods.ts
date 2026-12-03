@@ -25,6 +25,7 @@ import {
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
+import { assertRunHasExternalConsumer } from '../../../../orchestration/db/runs/pipeline-run-authority'
 import {
   callerHoldsDispatchPane,
   dispatchFenced,
@@ -58,6 +59,10 @@ export const ORCHESTRATION_CHECK_METHODS = [
       const db = runtime.getOrchestrationDb()
       const handle = params.terminal ?? 'unknown'
       const typeFilter = parseMessageTypes(params.types)
+      const consumingCheck = params.peek !== true && params.all !== true && params.unread !== false
+      if ((consumingCheck || params.ack) && handle.startsWith('run:')) {
+        assertRunHasExternalConsumer(db, handle.slice('run:'.length))
+      }
 
       // A restart can reissue a surviving worker PTY's handle; the woken worker still checks with its env
       // handle. Recover it by the Dispatch's exact recorded incarnation, as its ask and reports were.
@@ -75,7 +80,6 @@ export const ORCHESTRATION_CHECK_METHODS = [
       })
       const paneKey = caller.paneKey ?? undefined
       const boundRun = hasRunBindingKey(caller) ? db.getCurrentRunForCoordinator(caller) : undefined
-      const consumingCheck = params.peek !== true && params.all !== true && params.unread !== false
       const reader = sessionCallerOf(orchestrationCaller)
       // Mail this check takes may still wait as a card in a chat's queue; that card must not run too.
       // The item line is read for this answer only; the check's recorded receipt never holds it.

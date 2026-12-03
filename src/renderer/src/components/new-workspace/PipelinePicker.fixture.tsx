@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import { PipelinePicker, type PipelineChoice } from './PipelinePicker'
+import { PipelinePicker, pipelineChoiceKey, type PipelineChoice } from './PipelinePicker'
 
-const profiles: PipelineChoice[] = [
+const profiles = [
   {
     id: 'local.task-pipelines/standard-development',
     version: '1',
@@ -17,7 +17,7 @@ const profiles: PipelineChoice[] = [
       roles: { primary: { agent: 'codex' }, reviewer: { agent: 'codex' } }
     }
   }
-]
+] satisfies PipelineChoice[]
 function Preview({ initial = '' }: { initial?: string }) {
   const [selected, setSelected] = useState(initial)
   return (
@@ -28,10 +28,10 @@ function Preview({ initial = '' }: { initial?: string }) {
 }
 export const selected = defineFixture({
   width: 440,
-  render: () => <Preview initial={profiles[0].id} />
+  render: () => <Preview initial={pipelineChoiceKey(profiles[0])} />
 })
 export const narrow = defineFixture({
   width: 320,
-  render: () => <Preview initial={profiles[0].id} />
+  render: () => <Preview initial={pipelineChoiceKey(profiles[0])} />
 })
 export const none = defineFixture({ width: 440, render: () => <Preview /> })

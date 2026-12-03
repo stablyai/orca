@@ -12,7 +12,7 @@ export type PipelineRunAction =
   | { kind: 'extend_budget'; extension: z.infer<typeof PipelineV2BudgetExtension> }
 export function preparePipelineRunAction(
   scope: PipelineRunScope,
-  read: PipelineRunRead,
+  read: Pick<PipelineRunRead, 'status' | 'runtimeId'>,
   action: PipelineRunAction,
   requestId: string
 ) {

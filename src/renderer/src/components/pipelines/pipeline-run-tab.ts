@@ -1,12 +1,12 @@
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import type { PipelineWorkspace } from './use-pipeline-workspace'
+import type { PipelineWorkspace, WorkflowWorkspace } from './use-pipeline-workspace'
 
-export function pipelineRunTabAddress(workspace: PipelineWorkspace) {
+export function pipelineRunTabAddress(workspace: PipelineWorkspace | WorkflowWorkspace) {
   return `pipeline-run:${encodeURIComponent(workspace.instanceId)}:${encodeURIComponent(workspace.pipeline.runId)}`
 }
 
-export function openPipelineRunTab(workspace: PipelineWorkspace) {
+export function openPipelineRunTab(workspace: PipelineWorkspace | WorkflowWorkspace) {
   const state = useAppStore.getState()
   const address = pipelineRunTabAddress(workspace)
   const existing = state.unifiedTabsByWorktree?.[workspace.id]?.find(

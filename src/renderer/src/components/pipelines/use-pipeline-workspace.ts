@@ -5,25 +5,35 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import type { PipelineAssociation } from '../../../../shared/pipelines/pipeline-association'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 
-export type PipelineWorkspace = Worktree & {
+type AttachedPipelineWorkspace<Version extends 2 | 3> = Worktree & {
   instanceId: string
-  pipeline: Extract<PipelineAssociation, { engineVersion: 2 }>
+  pipeline: Extract<PipelineAssociation, { engineVersion: Version }>
 }
-function isPipelineWorkspace(
-  workspace: Worktree | null | undefined
-): workspace is PipelineWorkspace {
+export type PipelineWorkspace = AttachedPipelineWorkspace<2>
+export type WorkflowWorkspace = AttachedPipelineWorkspace<3>
+
+export function isPipelineWorkspace<Version extends 2 | 3>(
+  workspace: Worktree | null | undefined,
+  version: Version
+): workspace is AttachedPipelineWorkspace<Version> {
   return Boolean(
     workspace?.instanceId &&
     workspace.pipeline &&
     'engineVersion' in workspace.pipeline &&
-    workspace.pipeline.engineVersion === 2 &&
+    workspace.pipeline.engineVersion === version &&
     workspace.pipeline.projectId === workspace.repoId
   )
 }
-export function usePipelineWorkspace(
+export function usePipelineWorkspace<Version extends 2 | 3>(
   worktreeId: string | null | undefined,
-  enabled = true
-): PipelineWorkspace | null {
+  enabled: boolean,
+  version: Version
+): AttachedPipelineWorkspace<Version> | null {
+  const workspace = useLocalPipelineWorktree(worktreeId, enabled)
+  return isPipelineWorkspace(workspace, version) ? workspace : null
+}
+
+export function useLocalPipelineWorktree(worktreeId: string | null | undefined, enabled: boolean) {
   return useAppStateValue((state) => {
     if (
       !enabled ||
@@ -32,10 +42,9 @@ export function usePipelineWorkspace(
     ) {
       return null
     }
-    const workspace = selectWorkspaceByHostTarget(
+    return selectWorkspaceByHostTarget(
       state,
       hostWorktreeTarget({ id: worktreeId, hostId: 'local' })
     )
-    return isPipelineWorkspace(workspace) ? workspace : null
   })
 }

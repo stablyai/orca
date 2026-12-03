@@ -114,13 +114,6 @@ it('v2_controls_return_exact_receipts_and_reject_foreign_identity_before_effects
   expect(await call('pipeline.status', { id: 'run-1' })).toMatchObject({ ok: false })
 })
 it('describes_version_two_without_claiming_generic_workflows_are_source_ready', async () => {
-  store.configureChecks('project-1', [
-    { id: 'unit', program: 'make', args: ['test'], timeoutMs: 10000 }
-  ])
-  expect(await call('pipeline.v2.describe', { projectId: 'project-1' })).toMatchObject({
-    ok: true,
-    result: { configuredChecks: [{ id: 'unit' }] }
-  })
   expect(await call('pipeline.v2.describe', { projectId: 'foreign' })).toMatchObject({ ok: false })
   expect(await call('pipeline.v2.describe', {})).toMatchObject({
     ok: true,

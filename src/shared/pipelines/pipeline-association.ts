@@ -10,6 +10,7 @@ const legacy = z.strictObject({
 })
 export const PipelineAssociation = z.union([
   legacy,
-  legacy.extend({ engineVersion: z.literal(2), projectId: pipelineV2Id })
+  legacy.extend({ engineVersion: z.literal(2), projectId: pipelineV2Id }),
+  legacy.extend({ engineVersion: z.literal(3), projectId: pipelineV2Id })
 ])
 export type PipelineAssociation = z.infer<typeof PipelineAssociation>

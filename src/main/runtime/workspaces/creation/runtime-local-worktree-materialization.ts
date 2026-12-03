@@ -42,7 +42,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   effectiveSanitizedName: string
   effectiveCreatedWithAgent?: TuiAgent
   localWorktreeGitOptions: LocalGitExecOptions
-  onMetadataPersisted: (worktree: Worktree) => T
+  onMetadataPersisted: (worktree: Worktree) => T | Promise<T>
   timing: WorktreeCreateTimingRecorder
 }): Promise<{ worktree: Worktree; metadataResult: T; includeCopyWarning?: string }> {
   const {
@@ -77,6 +77,9 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   const meta = timing.timeSync('persist_metadata', () =>
     store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
       instanceId: randomUUID(),
+      ...(request.pipeline && 'release' in request.pipeline && request.creationId
+        ? { workflowCreationId: request.creationId }
+        : {}),
       ...getProjectHostSetupWorktreeMeta(store.getProjectHostSetups?.() ?? [], repo),
       lastActivityAt: now,
       createdAt: now,
@@ -146,7 +149,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     ...mergeWorktree(repo.id, created, meta),
     hostId: meta.hostId ?? getRepoExecutionHostId(repo)
   }
-  const metadataResult = args.onMetadataPersisted(worktree)
+  const metadataResult = await args.onMetadataPersisted(worktree)
   const { includeCopyWarning } = await materializeWorktreeContentPaths(
     repo,
     created.path,

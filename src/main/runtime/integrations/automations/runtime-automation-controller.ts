@@ -175,6 +175,7 @@ export class RuntimeAutomationController {
           ...(botTarget ? { bot: botTarget } : {}),
           ...(on ? { on } : {}),
           ...(input.once ? { once: input.once } : {}),
+          ...(input.pipelineTrigger ? { pipelineTrigger: input.pipelineTrigger } : {}),
           projectId: target.projectId,
           workspaceMode: target.workspaceMode,
           workspaceId: target.workspaceId,

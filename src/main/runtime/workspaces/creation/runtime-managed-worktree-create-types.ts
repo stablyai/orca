@@ -21,6 +21,7 @@ import type { TaskSourceContext } from '../../../../shared/work-items/task-sourc
 import type { WorktreeStartupDraftPaste } from '../startup/runtime-worktree-agent-startup'
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { RuntimeRepoSelector } from '../catalog/runtime-repo-selector'
+import type { WorkflowWorkspaceCreateAuthority } from '../../pipelines/v3/workflow-workspace-admission'
 
 export type RuntimeManagedWorktreeCreateArgs = {
   pipeline?: CreateWorktreeArgs['pipeline']
@@ -65,6 +66,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
   setupOnly?: boolean
+  /** Main-only: the caller owns provisioning of the created checkout. */
+  suppressDefaultTabs?: true
   awaitTerminalProvisioning?: boolean
   observeSetupCompletion?: boolean
   createdWithAgent?: TuiAgent
@@ -72,6 +75,10 @@ export type RuntimeManagedWorktreeCreateArgs = {
   promisedAgentChat?: boolean
   /** Keys the host's in-progress creation; minted when the caller sends none. */
   creationId?: string
+  workflowCreateAuthority?: WorkflowWorkspaceCreateAuthority
+  beforeWorkflowCheckout?: () => Promise<void>
+  /** Main-only guard for a caller that has already pinned its creation request. */
+  assertResolvedCreate?: (request: Readonly<RuntimeManagedWorktreeCreateArgs>) => void
   /** Main-internal launch registration before catalog notification or activation. */
   onWorkspaceCreated?: (worktreeId: string) => void
   startupAgent?: TuiAgent

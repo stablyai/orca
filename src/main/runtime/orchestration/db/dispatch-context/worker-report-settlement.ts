@@ -11,17 +11,21 @@ import {
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import {
+  matchesPipelineResponseReport,
+  pipelineReportAuthority,
+  type PipelineResponseAuthority
+} from './pipeline-report-authority'
+import {
+  acceptedWorkerReport,
+  recordAcceptedReportFact,
+  type WorkerReportObservation
+} from './worker-report-facts'
+import {
   isWorkerStateIn,
   reportCorrectsUnobservedPrompt,
   SETTLEABLE_WORKER_STATES,
   UNPROVEN_WORKER_STATES
 } from '../../workers/reports/worker-report-admission'
-
-type WorkerReportObservation = {
-  id: string
-  authorityId: string
-  homeReceivedAt: number
-}
 
 type WorkerReportSettlementParams = {
   taskId: string
@@ -29,45 +33,14 @@ type WorkerReportSettlementParams = {
   outcome: WorkerReportOutcome
   result: string
   observation?: WorkerReportObservation
-}
-
-const WORKER_REPORT_TRANSACTION_SAVEPOINT = 'worker_report_transaction'
-
-function recordAcceptedReportFact(db: OrchestrationDb, params: WorkerReportSettlementParams): void {
-  if (!params.observation) {
-    return
-  }
-  const existing = db
-    .getAttemptObservationFacts(params.dispatchId)
-    .find((fact) => fact.id === params.observation?.id)
-  const sequence =
-    existing?.sequence ??
-    ((
-      db.db
-        .prepare(
-          'SELECT MAX(sequence) AS sequence FROM attempt_observation_facts WHERE dispatch_id = ?'
-        )
-        .get(params.dispatchId) as { sequence: number | null }
-    ).sequence ?? -1) + 1
-  db.recordAttemptObservation({
-    id: params.observation.id,
-    dispatchId: params.dispatchId,
-    sequence,
-    authorityId: params.observation.authorityId,
-    authorityClock: 'home',
-    facet: 'worker_report',
-    payload: { status: 'accepted', outcome: params.outcome, reportId: params.observation.id },
-    sourceObservedAt: null,
-    executionReceivedAt: null,
-    homeReceivedAt: params.observation.homeReceivedAt
-  })
+  pipelineResponse?: PipelineResponseAuthority
 }
 
 export function settleWorkerReport(
   this: OrchestrationDb,
   params: WorkerReportSettlementParams
 ): WorkerReportSettlement {
-  return runLifecycleWriteTransaction(this.db, WORKER_REPORT_TRANSACTION_SAVEPOINT, () =>
+  return runLifecycleWriteTransaction(this.db, 'worker_report_transaction', () =>
     this.settleWorkerReportInTransaction(params)
   )
 }
@@ -96,18 +69,46 @@ export function settleWorkerReportInTransaction(
     }
   }
 
-  const expectedDispatchStatus = params.outcome === 'succeeded' ? 'completed' : 'failed'
-  const expectedTaskStatus = params.outcome === 'succeeded' ? 'completed' : 'failed'
+  const admission = pipelineReportAuthority(
+    this,
+    dispatch,
+    params.pipelineResponse,
+    params.observation
+  )
+  if (admission.action === 'rejected') {
+    return admission
+  }
+  const exactReportRequired = admission.exact
+  params = { ...params, observation: admission.observation }
+
+  const expectedStatus = params.outcome === 'succeeded' ? 'completed' : 'failed'
   // Check before duplicate detection (#16095).
-  const settledByUnobservedPrompt = reportCorrectsUnobservedPrompt(dispatch, task)
+  const settledByUnobservedPrompt =
+    !exactReportRequired && reportCorrectsUnobservedPrompt(dispatch, task)
   const reportingWorker = this.getWorkerDispatch(params.dispatchId)
   const settledDispatchStatus = dispatch.status === 'circuit_broken' ? 'failed' : dispatch.status
   if (
     !settledByUnobservedPrompt &&
-    settledDispatchStatus === expectedDispatchStatus &&
-    task.status === expectedTaskStatus
+    settledDispatchStatus === expectedStatus &&
+    task.status === expectedStatus
   ) {
-    recordAcceptedReportFact(this, params)
+    if (exactReportRequired) {
+      if (
+        !params.observation ||
+        task.result !== params.result ||
+        !(params.pipelineResponse
+          ? matchesPipelineResponseReport(this, dispatch, params, params.observation)
+          : acceptedWorkerReport(this, dispatch.id, params.outcome, params.observation))
+      ) {
+        return {
+          action: 'rejected',
+          code: 'inactive_dispatch',
+          reason: `Dispatch ${dispatch.id} already settled without this exact report.`
+        }
+      }
+    } else {
+      recordAcceptedReportFact(this, params)
+    }
     return { action: 'settled', outcome: params.outcome, duplicate: true }
   }
   const unprovenWorker = isWorkerStateIn(UNPROVEN_WORKER_STATES, reportingWorker?.state)
@@ -177,7 +178,7 @@ export function settleWorkerReportInTransaction(
         : 'dispatched',
     to:
       params.outcome === 'succeeded' || !settledByUnobservedPrompt
-        ? expectedDispatchStatus
+        ? expectedStatus
         : dispatch.status,
     projection: {
       completed_at: now,
@@ -241,7 +242,7 @@ export function settleWorkerReportInTransaction(
   settleActiveDispatchesForTask(
     this,
     params.taskId,
-    expectedDispatchStatus,
+    expectedStatus,
     params.outcome === 'failed' ? params.result : undefined
   )
   this.closeQuestionsForDispatch(params.dispatchId)

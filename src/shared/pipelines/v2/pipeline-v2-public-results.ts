@@ -61,6 +61,7 @@ export const PipelineV2RunSummary = PipelineV2Run.pick({
     message: true,
     clientPayloadDigest: true,
     synchronizationReceiptId: true,
+    responseInterruptionConfirmed: true,
     responseHistory: true
   }).optional(),
   currentExecutor: PipelineV2EffectiveExecutor.optional(),

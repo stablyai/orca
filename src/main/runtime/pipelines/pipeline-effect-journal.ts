@@ -1,5 +1,6 @@
 import type Database from '../../sqlite/sync-database'
 import { PipelineV2InvocationReceipt } from '../../../shared/pipelines/v2/pipeline-v2-results'
+import { PipelineV2CheckEffect } from './v2/pipeline-v2-check-effect'
 
 export class PipelineEffectJournal {
   constructor(private readonly db: Database.Database) {}
@@ -22,6 +23,32 @@ export class PipelineEffectJournal {
     const result: { processComplete?: boolean } = JSON.parse(row.result)
     return result.processComplete === true
   }
+
+  settleCheck(effect: PipelineV2CheckEffect): void {
+    const result = this.db
+      .prepare('UPDATE pipeline_effects SET result = ? WHERE id = ? AND result IS NULL')
+      .run(JSON.stringify(PipelineV2CheckEffect.parse(effect)), effect.effectId)
+    if (result.changes !== 1) {
+      throw new Error('pipeline_check_effect_conflict')
+    }
+  }
+
+  checkReceipt(invocationId: string): PipelineV2CheckEffect | undefined {
+    const row = this.db
+      .prepare('SELECT result FROM pipeline_effects WHERE id = ?')
+      .get(`pipeline-v2:${invocationId}`)
+    if (typeof row?.result !== 'string') {
+      return undefined
+    }
+    let raw: unknown
+    try {
+      raw = JSON.parse(row.result)
+    } catch {
+      return undefined
+    }
+    return PipelineV2CheckEffect.safeParse(raw).data
+  }
+
   launchReceipt(invocationId: string) {
     const row = this.db
       .prepare('SELECT result FROM pipeline_effects WHERE id=?')

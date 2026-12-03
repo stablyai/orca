@@ -25,8 +25,10 @@ function ports(): PipelineV2Ports {
   return {
     sourceRevision: async () => fixtureSource,
     reviewCommit: async () => 'b'.repeat(40),
-    settled: async () => false,
+    settlement: async () => 'pending' as const,
     checks: async () => ({
+      process: 'terminated',
+      terminationProof: 'posix_group_gone',
       category: 'passed',
       body: 'unit passed',
       results: [{ id: 'unit', code: 0, timedOut: false, outputTruncated: false }]
@@ -125,6 +127,8 @@ it('routes mixed check results to failure even when their transport calls them p
   settleV2Stage(store)
   const native = ports()
   native.checks = async () => ({
+    process: 'terminated',
+    terminationProof: 'posix_group_gone',
     category: 'passed',
     body: 'unit: 0; lint: 1',
     results: [
@@ -143,7 +147,7 @@ it('stops a settled worker without evidence instead of retrying it', async () =>
   store.createV2(pipelineV2AdmissionFixture())
   const native = ports()
   await advancePipelineV2(store, native, 'run-1')
-  native.settled = async () => true
+  native.settlement = async () => 'reported'
   await advancePipelineV2(store, native, 'run-1')
   const run = store.getV2('run-1')
   expect(run).toMatchObject({
@@ -162,7 +166,7 @@ it('uses the existing controller lock for two concurrent requests to advance the
   const legacy: PipelinePorts = {
     sourceRevision: native.sourceRevision,
     reviewCommit: native.reviewCommit,
-    settled: native.settled,
+    settled: async () => false,
     checks: async () => {
       throw new Error('Unexpected legacy checks')
     },
@@ -185,7 +189,12 @@ it('stops incomplete native check evidence without returning to implementation',
   settleV2Stage(store)
   settleV2Stage(store)
   const native = ports()
-  native.checks = async () => ({ category: 'passed', body: 'No receipt', results: [] })
+  native.checks = async () => ({
+    process: 'unknown',
+    category: 'passed',
+    body: 'No receipt',
+    results: []
+  })
   await advancePipelineV2(store, native, 'run-1')
   expect(store.getV2('run-1')).toMatchObject({
     state: 'reconciliation_required',
@@ -205,6 +214,8 @@ it('treats a confirmed terminated timeout as a failed check', async () => {
   settleV2Stage(store)
   const native = ports()
   native.checks = async () => ({
+    process: 'terminated',
+    terminationProof: 'posix_group_gone',
     category: 'failed',
     body: 'unit timed out and stopped',
     results: [{ id: 'unit', code: null, timedOut: true, outputTruncated: false }]
@@ -223,6 +234,8 @@ it('does not accept checks when source changes while their process runs', async 
   native.checks = async () => {
     native.sourceRevision = async () => 'b'.repeat(64)
     return {
+      process: 'terminated',
+      terminationProof: 'posix_group_gone',
       category: 'passed',
       body: 'unit passed',
       results: [{ id: 'unit', code: 0, timedOut: false, outputTruncated: false }]

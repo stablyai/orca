@@ -31,14 +31,16 @@ import { createdWorkspaceActivationCallbacks } from '../startup/workspace-create
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { resolveManagedWorktreeCreateStartup } from '../startup/managed-worktree-create-startup'
 import type { WorkspaceCreationHandle } from '../lifecycle/workspace-lifecycle-creations'
-import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { applyWorkspaceCreatePluginHook } from '../../../plugins/hooks/workspace-create-plugin-hook'
-import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
+import { runInWorktreeCreateProject } from './runtime-worktree-create-project'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 import type { PipelineRuntime } from '../../pipelines/pipeline-runtime'
 import * as pipelines from '../../pipelines/pipeline-workspace-creation'
+import {
+  createWorkflowWorkspace,
+  type WorkflowCreationLifecycle
+} from '../../pipelines/v3/workflow-workspace-creation'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { PipelineStart } from '../../../../shared/pipelines/pipeline-contracts'
 
 export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWithGroupFolderSetup {
   abstract readonly pipelineRuntime: PipelineRuntime
@@ -74,23 +76,29 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     )
 
     const repo = await this.resolveRepoSelector(args.repoSelector)
+    const selection = args.pipeline && PipelineStart.parse(args.pipeline)
+    if (selection && 'release' in selection) {
+      return createWorkflowWorkspace(this, args, repo, selection, (request, workflow) =>
+        this.createInProject(request, repo, rearm, events, workflow)
+      )
+    }
     const pipelineCreation = await pipelines.preparePipelineCreation(this, args, repo)
     if (pipelineCreation.replay) {
       return pipelineCreation.replay
     }
-    args = pipelineCreation.args
-    return withProjectWorktreeCreate(repo, async () => {
-      const request = await applyWorkspaceCreatePluginHook(args, repo)
-      // Listed from here: a create refused before its project resolved has nothing to show.
-      const creation = this.workspaceLifecycle?.openCreate({
-        creationId: request.creationId,
-        repoId: repo.id,
-        keyOf: (worktreeId) => workspaceLifecycleKey(getRepoExecutionHostId(repo), worktreeId)
-      })
-      return this.createInResolvedProject(request, repo, creation, rearm, events).finally(() =>
-        creation?.close()
-      )
-    })
+    return this.createInProject(pipelineCreation.args, repo, rearm, events)
+  }
+
+  private createInProject(
+    args: RuntimeManagedWorktreeCreateArgs,
+    repo: Repo,
+    rearm: PreparationRearmHolder,
+    events: RuntimeWorkspaceCreateEvents,
+    workflow?: WorkflowCreationLifecycle
+  ) {
+    return runInWorktreeCreateProject(args, repo, this.workspaceLifecycle, (request, creation) =>
+      this.createInResolvedProject(request, repo, creation, rearm, events, workflow)
+    )
   }
 
   private async createInResolvedProject(
@@ -98,7 +106,8 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     repo: Repo,
     creation: WorkspaceCreationHandle | undefined,
     rearm: PreparationRearmHolder,
-    events: RuntimeWorkspaceCreateEvents
+    events: RuntimeWorkspaceCreateEvents,
+    workflow?: WorkflowCreationLifecycle
   ): Promise<CreateWorktreeResult> {
     const store = this.requireStore()
     const onWorkspaceCreated = (worktreeId: string): void => {
@@ -185,7 +194,8 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         this.getOrStartRemoteTrackingBaseRefresh(path, base, ...options),
       fetchRemote: (path, remote, ...options) =>
         this.fetchRemoteWithCache(path, remote, ...options),
-      onWorktreeMetadataPersisted: (persistedWorktree) => {
+      onWorktreeMetadataPersisted: async (persistedWorktree) => {
+        await workflow?.bind(persistedWorktree)
         onWorkspaceCreated(persistedWorktree.id)
         return this.recordCreatedWorktreeLineage(persistedWorktree, lineageResolution)
       },
@@ -210,7 +220,8 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         [includeCopyWarning, addResult.upstreamWarning].filter(Boolean).join(' ') || undefined
     })
     const { setup, setupTrustMismatch } = preparedSetup
-    const defaultTabs = args.pipeline ? undefined : preparedSetup.defaultTabs
+    const defaultTabs =
+      args.pipeline || args.suppressDefaultTabs ? undefined : preparedSetup.defaultTabs
     let { warning } = preparedSetup
 
     this.invalidateResolvedWorktreeCache()
@@ -256,7 +267,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       branch: worktree.branch,
       ...createdWorktreeLifecycleIdentity(worktree)
     })
-    return {
+    const result: CreateWorktreeResult = {
       worktree: {
         ...worktree,
         parentWorktreeId: lineage?.parentWorktreeId ?? null,
@@ -288,6 +299,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         : {}),
       ...runtimeStartupTerminalReceipt(terminalResult)
     }
+    return workflow ? workflow.finish(result) : result
   }
 
   // A window, an agent or a PTY host can show setup in a terminal; otherwise it runs in-process.

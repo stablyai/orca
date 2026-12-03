@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { registerAppHandlers } from '../app'
 import {
   registerPipelineRuntimeHandlers,
+  registerWorkflowOwnerHandler,
   setTrustedPipelineRendererWebContentsId
 } from '../pipeline-owner-ipc'
 import { registerWslMoveWiring } from '../wsl/wsl-move-driver-wiring'
@@ -144,6 +145,7 @@ export async function registerCoreHandlers(
   }
   return (registration ??= (async () => {
     registerPipelineRuntimeHandlers(runtime)
+    registerWorkflowOwnerHandler(runtime, () => runtime.pipelineRuntime.store.templatesV3)
     registerAppHandlers(store, {
       rendererCheckpoint,
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,

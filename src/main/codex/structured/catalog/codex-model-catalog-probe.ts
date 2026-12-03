@@ -145,6 +145,7 @@ export function createCodexModelCatalogProbe(
                   effort: listing.configured?.effort ?? null
                 }),
             complete: listing.complete !== false,
+            ...(listing.modelListComplete && { modelListComplete: true as const }),
             ...(cwd && listing.configured ? { configured: listing.configured } : {}),
             origin: 'probe',
             ...(unavailable ? { unavailable } : {})

@@ -39,6 +39,7 @@ export function pipelineV2Summary(run: PipelineV2Run) {
     message: _message,
     clientPayloadDigest: _client,
     synchronizationReceiptId: _sync,
+    responseInterruptionConfirmed: _confirmed,
     responseHistory: _history,
     ...binding
   } = invocation ?? {}

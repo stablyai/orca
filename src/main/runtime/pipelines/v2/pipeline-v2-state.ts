@@ -11,16 +11,18 @@ import {
   settlePipelineV2Invocation,
   submitPipelineV2Invocation
 } from './pipeline-v2-invocations'
+import { assertWorkflowModelMutation } from '../v3/workflow-model-state'
 
 export function transitionPipelineV2(
   previous: PipelineV2Run,
   mutation: PipelineV2Mutation
 ): PipelineV2Run {
+  assertWorkflowModelMutation(previous, mutation.command)
   const run = structuredClone(previous)
   const command = mutation.command
   switch (command.kind) {
     case 'reconcile':
-      reconcilePipelineV2Invocation(run, command.invocationId, command.response)
+      reconcilePipelineV2Invocation(run, command)
       break
     case 'retry':
       retryPipelineV2Visit(run, command.sourceRevision)
@@ -134,7 +136,12 @@ export function transitionPipelineV2(
       run.definitionEnabled = true
       break
     case 'observe_response': {
-      retainPipelineV2ResponseObservation(run, command.invocationId, command.observation)
+      retainPipelineV2ResponseObservation(
+        run,
+        command.invocationId,
+        command.observation,
+        command.interruptionConfirmed
+      )
       break
     }
     case 'uncertain':

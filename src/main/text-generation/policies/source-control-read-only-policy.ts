@@ -18,6 +18,7 @@ import type { CommitMessagePlan } from '../../../shared/source-control/ai/genera
 import { isNamingOnlyTextAgent } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../../codex-cli/codex-read-only-app-server-args'
+import { codexReadOnlyThreadConfig } from '../../codex/structured/prompts/codex-structured-read-only'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { guestUncPath, wslGuestShellPaths } from '../../wsl/filesystem/wsl-guest-drive-path'
 import { TEXT_TASK_DIRECTORY } from '../prompts/source-control-prompt-files'
@@ -202,6 +203,7 @@ export function prepareSourceControlReadOnlyPlan(input: {
   signal: AbortSignal
   spawnAgent: SpawnSourceControlAgent
   operation?: TextGenerationOperation
+  isolated?: boolean
 }): LocalProcessExecution<CommitMessagePlan<GenerationArgument>> {
   let probeClosed = Promise.resolve()
   const probe = async (args: string[]) => {
@@ -270,11 +272,34 @@ export function prepareSourceControlReadOnlyPlan(input: {
       'list',
       '--json'
     ])
-    const servers = z.array(z.looseObject({ name: z.string() })).parse(JSON.parse(raw.stdout))
-    const entries = servers.map((server) => `${JSON.stringify(server.name)}={enabled=false}`)
-    return {
-      ...plan,
-      args: [...plan.args, ...codexExclusions, '-c', `mcp_servers={${entries.join(',')}}`]
+    const server = z.looseObject({ name: z.string(), enabled: z.boolean().optional() })
+    const servers = z.array(server).parse(JSON.parse(raw.stdout))
+    const entries = servers.map(({ name }) => `${JSON.stringify(name)}={enabled=false}`)
+    const mcpDisabled = ['-c', `mcp_servers={${entries.join(',')}}`]
+    const replyOnly = input.isolated
+      ? [
+          '-c',
+          'approval_policy="never"',
+          '-c',
+          'features.multi_agent_v2=false',
+          ...Object.entries(codexReadOnlyThreadConfig('reply-only')).flatMap(([key, value]) => [
+            '-c',
+            `${key}=${JSON.stringify(value)}`
+          ])
+        ]
+      : []
+    const overrides = [...codexExclusions, ...replyOnly, ...mcpDisabled]
+    if (input.isolated) {
+      const checked = await probe([...overrides, 'mcp', 'list', '--json'])
+      if (
+        z
+          .array(server)
+          .parse(JSON.parse(checked.stdout))
+          .some(({ enabled }) => enabled !== false)
+      ) {
+        throw new Error('Codex could not verify that configured MCP servers were disabled.')
+      }
     }
+    return { ...plan, args: [...plan.args, ...overrides] }
   }
 }

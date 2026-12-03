@@ -1,5 +1,9 @@
 import type Database from '../../../sqlite/sync-database'
-import { compilePipelineV2 } from '../../../../shared/pipelines/v2/pipeline-v2-compiler'
+import { assertWorkflowOperationCommand } from '../v3/workflow-operation-plan'
+import { WorkflowOperationSettlement } from '../v3/workflow-operation-store'
+import { claimPipelineV2Workspace } from './pipeline-v2-workspace-binding'
+import { assertWebFixtureCommand, webFixtureWorkspaceKey } from '../v3/pipeline-web-fixture-run'
+import { pipelineNativeAdmissionDigest } from '../v3/workflow-composition-journal'
 import { pipelineV2Fingerprint } from '../../../../shared/pipelines/v2/pipeline-v2-fingerprint'
 import {
   PipelineV2Admission,
@@ -11,57 +15,32 @@ import {
   PipelineV2Receipt,
   type PipelineV2EventPage
 } from '../../../../shared/pipelines/v2/pipeline-v2-results'
-import { transitionPipelineV2 } from './pipeline-v2-state'
-import { pipelineV2RunPage } from './pipeline-v2-run-queries'
-import { PipelineV2OwnerHistory } from './pipeline-v2-owner-history'
+import {
+  matchesPipelineV2Precondition,
+  type RunPrecondition,
+  transitionPipelineV2WithCheckRecovery
+} from './pipeline-v2-check-recovery'
+import { pipelineV2EventPage, pipelineV2RunPage } from './pipeline-v2-run-queries'
+import type { PipelineV2OwnerHistory } from './pipeline-v2-owner-history'
+import { initializePipelineV2JournalSchema } from './pipeline-v2-journal-schema'
+import type { PipelineEffectJournal } from '../pipeline-effect-journal'
+import { isRetiredWorkflowRun } from '../v3/workflow-native-run-binding'
+import {
+  assertWorkflowParallelCommand,
+  settleWorkflowParallelFailure
+} from '../v3/workflow-parallel-join'
 
-export function assertPipelineV2SchemaSupported(db: Database.Database): void {
-  if (
-    !db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .get('pipeline_schema')
-  ) {
-    return
-  }
-  for (const [component, version] of [
-    ['pipelines-v2', 3],
-    ['pipelines-v2-library', 2],
-    ['pipelines-v2-requests', 1],
-    ['pipelines-v2-decisions', 1]
-  ] as const) {
-    const row = db.prepare('SELECT version FROM pipeline_schema WHERE component=?').get(component)
-    if (
-      row &&
-      row.version !== version &&
-      !(component === 'pipelines-v2' && row.version === 2) &&
-      !(component === 'pipelines-v2-library' && row.version === 1)
-    ) {
-      throw new Error('pipeline_schema_unsupported')
-    }
-  }
-}
+export type { RunPrecondition } from './pipeline-v2-check-recovery'
 
 export class PipelineV2Journal {
   readonly decisions: PipelineV2OwnerHistory
-  constructor(private readonly db: Database.Database) {
-    assertPipelineV2SchemaSupported(db)
-    db.exec('SAVEPOINT pipeline_v2_schema')
-    try {
-      db.exec(`CREATE TABLE IF NOT EXISTS pipeline_schema (component TEXT PRIMARY KEY, version INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS pipeline_runs_v2 (id TEXT PRIMARY KEY, instance_id TEXT UNIQUE NOT NULL, data TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS pipeline_requests_v2 (request_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, digest TEXT NOT NULL, receipt TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS pipeline_events_v2 (run_id TEXT NOT NULL, sequence INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (run_id, sequence));`)
-      db.prepare('INSERT OR REPLACE INTO pipeline_schema (component, version) VALUES (?, ?)').run(
-        'pipelines-v2',
-        3
-      )
-      this.decisions = new PipelineV2OwnerHistory(db)
-      db.exec('RELEASE pipeline_v2_schema')
-    } catch (error) {
-      db.exec('ROLLBACK TO pipeline_v2_schema')
-      db.exec('RELEASE pipeline_v2_schema')
-      throw error
-    }
+  constructor(
+    private readonly db: Database.Database,
+    private readonly effects: PipelineEffectJournal,
+    private readonly readParallel: Parameters<typeof assertWorkflowParallelCommand>[2] = () =>
+      undefined
+  ) {
+    this.decisions = initializePipelineV2JournalSchema(db)
   }
 
   has(id: string): boolean {
@@ -98,9 +77,9 @@ export class PipelineV2Journal {
 
   create(input: unknown): PipelineV2Run {
     const parsed = PipelineV2Admission.parse(input)
-    const { digest, engineVersion: _engine, ...template } = parsed.definition
+    const { digest } = parsed.definition
     if (
-      compilePipelineV2(template).digest !== digest ||
+      pipelineNativeAdmissionDigest(this.db, parsed) !== digest ||
       parsed.workspace.projectId !== parsed.definition.projectId
     ) {
       throw new Error('pipeline_definition_snapshot_mismatch')
@@ -109,11 +88,9 @@ export class PipelineV2Journal {
       if (this.db.prepare('SELECT id FROM pipeline_runs WHERE id = ?').get(parsed.id)) {
         throw new Error('pipeline_run_identity_conflict')
       }
-      const existing = this.db
-        .prepare('SELECT id FROM pipeline_runs WHERE instance_id = ?')
-        .get(parsed.workspace.instanceId)
-      if (existing || this.bound(parsed.workspace.instanceId)) {
-        throw new Error('pipeline_workspace_already_bound')
+      const borrowedKey = webFixtureWorkspaceKey(parsed)
+      if (!borrowedKey) {
+        claimPipelineV2Workspace(this.db, parsed, (id) => this.get(id))
       }
       const active = this.db
         .prepare(`SELECT
@@ -154,13 +131,16 @@ export class PipelineV2Journal {
       })
       this.db
         .prepare('INSERT INTO pipeline_runs_v2 (id, instance_id, data) VALUES (?, ?, ?)')
-        .run(run.id, run.workspace.instanceId, JSON.stringify(run))
+        .run(run.id, borrowedKey ?? run.workspace.instanceId, JSON.stringify(run))
       return run
     })
   }
 
-  command(id: string, input: unknown): PipelineV2Run {
+  command(id: string, input: unknown, pin?: RunPrecondition): PipelineV2Run {
     const parsed = PipelineV2Mutation.parse(input)
+    if (isRetiredWorkflowRun(id)) {
+      throw new Error('pipeline_check_stage_retired')
+    }
     return this.request(
       id,
       parsed.requestId,
@@ -169,13 +149,25 @@ export class PipelineV2Journal {
       parsed.expectedRevision,
       () => {
         const run = this.get(id)
+        assertWorkflowOperationCommand(run, parsed.command)
+        assertWorkflowParallelCommand(run, parsed.command, this.readParallel)
+        assertWebFixtureCommand(run, parsed.command)
         if (run.workspace.instanceId !== parsed.expectedInstanceId) {
           throw new Error('pipeline_workspace_instance_changed')
         }
         if (run.revision !== parsed.expectedRevision) {
           throw new Error('pipeline_revision_conflict')
         }
-        const next = transitionPipelineV2(run, parsed)
+        if (pin && typeof pin === 'object' && !matchesPipelineV2Precondition(run, pin)) {
+          throw new Error('pipeline_invocation_conflict')
+        }
+        const next = transitionPipelineV2WithCheckRecovery(
+          run,
+          parsed,
+          (invocationId) => this.effects.checkReceipt(invocationId),
+          typeof pin === 'string' || pin === null ? pin : undefined
+        )
+        settleWorkflowParallelFailure(next, parsed.command.kind)
         next.revision++
         next.eventSequence++
         const checked = PipelineV2Run.parse(next)
@@ -188,6 +180,28 @@ export class PipelineV2Journal {
       parsed.command.kind === 'decide'
         ? { id: parsed.command.candidateId, digest: parsed.command.candidateDigest }
         : undefined
+    )
+  }
+
+  settleWorkflowOperation(
+    input: WorkflowOperationSettlement,
+    apply: (run: PipelineV2Run) => PipelineV2Run
+  ) {
+    // Keep the native command fingerprint compatible with existing receipts.
+    const { reconcile: _reconcile, ...parsed } = WorkflowOperationSettlement.parse(input)
+    return this.request(
+      parsed.runId,
+      parsed.requestId,
+      parsed,
+      'operation',
+      parsed.expectedRunRevision,
+      () => {
+        const checked = apply(this.get(parsed.runId))
+        this.db
+          .prepare('UPDATE pipeline_runs_v2 SET data = ? WHERE id = ?')
+          .run(JSON.stringify(checked), parsed.runId)
+        return checked
+      }
     )
   }
 
@@ -217,21 +231,7 @@ export class PipelineV2Journal {
     ) {
       throw new Error('pipeline_cursor_invalid')
     }
-    const run = this.get(id)
-    const rows = this.db
-      .prepare(
-        'SELECT data FROM pipeline_events_v2 WHERE run_id = ? AND sequence > ? ORDER BY sequence LIMIT ?'
-      )
-      .all(id, cursor, limit + 1)
-    const events = rows
-      .slice(0, limit)
-      .map((row) => PipelineV2Event.parse(JSON.parse(String(row.data))))
-    return {
-      events,
-      cursor: events.at(-1)?.sequence ?? cursor,
-      hasMore: rows.length > limit,
-      latestSequence: run.eventSequence
-    }
+    return pipelineV2EventPage(this.db, id, cursor, limit)
   }
 
   private request(

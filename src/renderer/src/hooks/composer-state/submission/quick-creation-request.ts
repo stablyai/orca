@@ -1,6 +1,8 @@
 import type { AgentStartedTelemetry } from '@/lib/workspace/creation/worktree-startup-payload'
-import type { PipelineSelection } from '../../../../../shared/pipelines/pipeline-contracts'
-import type { PipelineV2TemplateSelection } from '../../../../../shared/pipelines/v2/pipeline-v2-template-contracts'
+import type {
+  PipelineStartSelection,
+  WorkflowWorkspaceStart
+} from '../../../../../shared/pipelines/pipeline-contracts'
 import { PipelineV2Task } from '../../../../../shared/pipelines/v2/pipeline-v2-contracts'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
@@ -32,6 +34,10 @@ export function buildQuickPipelineTask(input: {
 }
 
 export function applyPipelineStartup(request: WorktreeCreationRequest): void {
+  request.agent = null
+  request.agentLaunchRoute = 'terminal-tui'
+  request.launchInputs = undefined
+  request.legacyLaunchInputs = undefined
   request.startup = undefined
   request.startupPlan = null
   request.creationStartup = undefined
@@ -49,17 +55,22 @@ export function bindQuickPipeline(
   options: QuickSubmitOptions,
   task: Parameters<typeof buildQuickPipelineTask>[0]
 ): void {
+  if (options.workflow) {
+    request.pipeline = options.workflow
+    applyPipelineStartup(request)
+    return
+  }
   if (!options.pipeline) {
     return
   }
-  const v2 = 'engineVersion' in options.pipeline && options.pipeline.engineVersion === 2
-  if (v2 && !options.pipelineRuntimeId) {
+  const native = 'engineVersion' in options.pipeline
+  if (native && !options.pipelineRuntimeId) {
     throw new Error('pipeline_runtime_identity_missing')
   }
   request.pipeline = {
     profile: options.pipeline,
-    ...(v2 ? { expectedRuntimeId: options.pipelineRuntimeId } : {}),
-    task: buildQuickPipelineTask({ ...task, ...(v2 ? { prompt: '' } : {}) })
+    ...(native ? { expectedRuntimeId: options.pipelineRuntimeId } : {}),
+    task: buildQuickPipelineTask({ ...task, ...(native ? { prompt: '' } : {}) })
   }
   applyPipelineStartup(request)
 }
@@ -115,7 +126,9 @@ export type QuickCreationRequestInput = {
 }
 
 export type QuickSubmitOptions = {
-  pipeline?: PipelineSelection | PipelineV2TemplateSelection
+  pipeline?: PipelineStartSelection
+  workflow?: WorkflowWorkspaceStart
+  reopenComposer?: () => void
   pipelineRuntimeId?: string
   onLegacyPreparationFailure?: (error: unknown) => void
   setupOnly?: boolean

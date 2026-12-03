@@ -10,15 +10,26 @@ import {
 } from '@/components/ui/select'
 import type {
   PipelineProfile,
-  PipelineSelection
+  PipelineSelection,
+  PipelineStartSelection
 } from '../../../../shared/pipelines/pipeline-contracts'
-import type { PipelineV2TemplateSelection } from '../../../../shared/pipelines/v2/pipeline-v2-template-contracts'
+import type { WorkflowReleaseSummary } from '../../../../shared/pipelines/v3/workflow-release-summary'
+import type { WorkflowRunPin } from '../../../../shared/pipelines/v3/workflow-preview'
 
 export type PipelineChoice =
-  | (PipelineSelection & { title: string; profile: PipelineProfile; engineVersion?: 1 })
-  | (PipelineV2TemplateSelection & { title: string; stageCount: number })
-export const pipelineChoiceKey = (choice: PipelineChoice) =>
-  choice.engineVersion === 2 ? `v2:${choice.digest}` : `v1:${choice.id}`
+  | (PipelineSelection & { title: string; profile: PipelineProfile })
+  | WorkflowReleaseSummary
+export function pipelineChoiceKey(
+  choice: PipelineChoice | PipelineStartSelection | WorkflowRunPin
+) {
+  if ('key' in choice) {
+    return `v3:${choice.key.projectId}:${choice.key.id}:${choice.key.version}:${choice.digest}`
+  }
+  if ('engineVersion' in choice && choice.engineVersion) {
+    return `v${choice.engineVersion}:${choice.digest}`
+  }
+  return `v1:${choice.id}`
+}
 
 export function PipelinePicker({
   profiles,
@@ -49,12 +60,21 @@ export function PipelinePicker({
           <SelectItem value="none">{t('taskPipelines.none', 'None')}</SelectItem>
           {profiles.map((profile) => (
             <SelectItem key={pipelineChoiceKey(profile)} value={pipelineChoiceKey(profile)}>
-              {profile.title} · {profile.version}
+              {'key' in profile
+                ? t(
+                    'workspaceComposer.workflow.releaseOption',
+                    '{{id}} · v{{version}} (published)',
+                    {
+                      id: profile.key.id,
+                      version: profile.key.version
+                    }
+                  )
+                : `${profile.title} · ${profile.version}`}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      {chosen && chosen.engineVersion !== 2 && (
+      {chosen && 'profile' in chosen && (
         <p className="text-xs text-muted-foreground">
           {t(
             'taskPipelines.description',
@@ -65,14 +85,6 @@ export function PipelinePicker({
               reviewer: chosen.profile.roles.reviewer.agent
             }
           )}
-        </p>
-      )}
-      {chosen?.engineVersion === 2 && (
-        <p className="text-xs text-muted-foreground">
-          {t('pipelines.stageCount', '{{count}} stages · version {{version}}', {
-            count: chosen.stageCount,
-            version: chosen.version
-          })}
         </p>
       )}
     </div>

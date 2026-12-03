@@ -4,13 +4,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { usePipelineRun } from './use-pipeline-run'
 import type { PipelineWorkspace } from './use-pipeline-workspace'
 import { PipelineOwnerDecisionCard } from './PipelineOwnerDecisionCard'
-import { PipelineTimeline } from './PipelineTimeline'
+import { PipelineRunHistory } from './PipelineRunHistory'
 import { PipelineBudgetEditor } from './PipelineBudgetEditor'
 import { PipelineOwnerRequests } from './PipelineOwnerRequests'
 import { PipelineRetainedInputs } from './PipelineRetainedInputs'
 import { PipelineStatusBadge } from './PipelineStatusBadge'
-import { PipelineTemplatePreview } from './PipelineTemplatePreview'
-import { PipelineRunRoute } from './PipelineRunRoute'
 import { PipelineTerminology } from './PipelineTerminology'
 import { PipelineFindings } from './PipelineFindings'
 import { pipelineRunReasonLabel } from './pipeline-run-labels'
@@ -219,7 +217,6 @@ export function PipelineRunView({ workspace }: { workspace: PipelineWorkspace })
       </section>
       <PipelineOwnerDecisionCard model={model} />
       <PipelineFindings model={model} />
-      <PipelineRunRoute read={read} />
       <PipelineTerminology />
       {model.error && (
         <p role="alert" className="text-sm text-destructive">
@@ -243,28 +240,7 @@ export function PipelineRunView({ workspace }: { workspace: PipelineWorkspace })
           })}
         </p>
       )}
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-base font-semibold">
-            {t('pipelines.actualHistory', 'Execution history')}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t(
-              'pipelines.actualHistoryMeaning',
-              'Actual attempts in order, including returns for changes.'
-            )}
-          </p>
-        </div>
-        <PipelineTimeline model={model} workspace={workspace} />
-      </section>
-      <details className="rounded-md border p-4">
-        <summary className="cursor-pointer text-sm font-medium">
-          {t('pipelines.possibleRoute', 'Template · possible stages and transitions')}
-        </summary>
-        <div className="mt-4">
-          <PipelineTemplatePreview template={read.definition} />
-        </div>
-      </details>
+      <PipelineRunHistory model={model} workspace={workspace} />
       <details className="rounded-md border p-4">
         <summary className="cursor-pointer text-sm font-medium">
           {t('pipelines.decisionsAndHistory', 'Requests for your decision')}

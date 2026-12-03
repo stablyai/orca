@@ -1,5 +1,10 @@
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import type { Worktree } from '../../../../../shared/worktree/types'
+import { showWorktreeCreationReadyToast } from './worktree-creation-ready-toast'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store/index'
 import { ensureAgentStartupInTerminal } from '@/lib/workspace/creation/new-workspace'
@@ -21,8 +26,19 @@ export async function completeWorktreeCreation(args: {
   /** The host was asked to plan the agent launch, so the desktop's plan never runs. */
   hostPlannedStartup: boolean
   focusOnCompletion: boolean
+  onBackgroundReady?: { worktree: Worktree; executionHostId?: ExecutionHostId }
 }): Promise<void> {
   const { request } = args
+  if (
+    args.onBackgroundReady &&
+    !args.focusOnCompletion &&
+    useAppStore.getState().pendingWorktreeCreations[args.creationId]
+  ) {
+    showWorktreeCreationReadyToast(
+      args.onBackgroundReady.worktree,
+      args.onBackgroundReady.executionHostId
+    )
+  }
   // Why: clearing synchronously after activation lets React commit the panel-to-terminal swap in one frame.
   useAppStore.getState().removePendingWorktreeCreation(args.creationId, { cleanupVm: false })
   // Why: an agent the host planned but did not start has no tab to seed and is not the window's to start.

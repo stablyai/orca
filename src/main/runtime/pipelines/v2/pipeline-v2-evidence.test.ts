@@ -286,8 +286,10 @@ it('docs_change_enters_visible_repair_route_and_no_update_rationale_allows_finis
   const ports = {
     sourceRevision: async () => changed,
     reviewCommit: async () => 'b'.repeat(40),
-    settled: async () => false,
-    checks: async () => ({ category: 'unknown' as const, body: 'Unused', results: [] }),
+    settlement: async () => 'pending' as const,
+    checks: async () => {
+      throw new Error('Unexpected checks')
+    },
     startInvocation: async () => {
       throw new Error('Unexpected launch during repair transition')
     }
@@ -337,8 +339,10 @@ it('review_discussion_keeps_its_clean_commit_and_independent_visit_identity', as
   const native = {
     sourceRevision: async () => fixtureSource,
     reviewCommit: async () => 'b'.repeat(40),
-    settled: async () => false,
-    checks: async () => ({ category: 'unknown' as const, body: 'Unused', results: [] }),
+    settlement: async () => 'pending' as const,
+    checks: async () => {
+      throw new Error('Unexpected checks')
+    },
     startInvocation: async (
       _request: unknown,
       _spec: string,
@@ -353,7 +357,7 @@ it('review_discussion_keeps_its_clean_commit_and_independent_visit_identity', as
     {
       sourceRevision: native.sourceRevision,
       reviewCommit: native.reviewCommit,
-      settled: native.settled,
+      settled: async () => false,
       checks: async () => {
         throw new Error('Unexpected legacy check')
       },
@@ -417,8 +421,10 @@ it('resume_finishes_a_paused_completed_stage_without_dispatching_it_again', asyn
     {
       sourceRevision: async () => fixtureSource,
       reviewCommit: async () => 'b'.repeat(40),
-      settled: async () => false,
-      checks: async () => ({ category: 'unknown', body: 'Unused', results: [] }),
+      settlement: async () => 'pending' as const,
+      checks: async () => {
+        throw new Error('Unexpected checks')
+      },
       startInvocation: async () => {
         throw new Error('Completed docs must not dispatch again')
       }

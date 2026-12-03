@@ -21,7 +21,8 @@ export function createLocalWorkerStartDispatch(
     orchestrationMutation,
     helperCreator,
     followUp,
-    chatLineage
+    chatLineage,
+    systemCoordinator
   }: Parameters<typeof startLocalWorker>[0],
   {
     params,
@@ -96,6 +97,7 @@ export function createLocalWorkerStartDispatch(
     followUpOf: followUp?.of,
     acceptedBy: followUp?.acceptedBy,
     takesMailOf: followUp?.takesMailOf,
+    pipelineAuthority: systemCoordinator?.pipelineAuthority,
     ...(params.origin ? { originRef: params.origin } : {}),
     ...(params.forQuestion ? { forMessageId: params.forQuestion } : {}),
     ...(chatLineage ? { chatLineage } : {})

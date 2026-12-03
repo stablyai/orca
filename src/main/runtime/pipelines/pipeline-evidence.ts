@@ -3,6 +3,9 @@ import { lstat, open, readlink, realpath } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
+import { runWindowsJobProcess } from '../../windows/windows-job-process'
+import type { PipelineV2CheckProcess } from './v2/pipeline-v2-check-effect'
 import type { PipelineRun, PipelineCheck } from '../../../shared/pipelines/pipeline-contracts'
 import type {
   PipelineCheckResult,
@@ -167,27 +170,84 @@ export async function validatePipelineFileEvidence(
 
 export async function runPipelineChecks(
   run: Pick<PipelineRun, 'workspace'> & { profile: { checks: string[] } },
-  definitions: PipelineCheck[]
+  definitions: PipelineCheck[],
+  { proveTermination = false } = {}
 ) {
   const output: string[] = []
   let passed = true
   let uncertain = false
+  let stopped = false
   const results: PipelineCheckResult[] = []
-  for (const id of run.profile.checks) {
-    const definition = definitions.find((item) => item.id === id)
+  let processEffect: PipelineV2CheckProcess = { process: 'not_started' }
+  const useWindowsJob = proveTermination && process.platform === 'win32'
+  const checks = run.profile.checks.map((id) => definitions.find((item) => item.id === id))
+  if (proveTermination && checks.some((definition) => !definition)) {
+    return {
+      passed: false,
+      uncertain: true,
+      stopped,
+      results,
+      body: 'Check is unconfigured',
+      processEffect
+    }
+  }
+  for (const definition of checks) {
     if (!definition) {
       throw new Error('pipeline_check_unconfigured')
     }
-    const result = await runProcess({
+    const spec: ProcessSpec = {
       program: definition.program,
       args: definition.args,
       cwd: run.workspace.path,
       timeoutMs: definition.timeoutMs,
       maxOutputBytes: 32000,
-      killOnOutputLimit: true
-    })
-    passed &&= result.code === 0 && !result.timedOut && !result.outputTruncated
-    uncertain ||= result.code === null || result.timedOut || result.outputTruncated === true
+      killOnOutputLimit: true,
+      ...(proveTermination
+        ? {
+            terminationBarrier: true,
+            proveTreeTermination: true
+          }
+        : undefined)
+    }
+    let result: ProcessResult
+    if (useWindowsJob) {
+      const job = await runWindowsJobProcess(spec).catch(() => undefined)
+      if (job?.kind !== 'quiescent') {
+        if (job?.kind !== 'not_started') {
+          processEffect = { process: 'unknown' }
+        }
+        output.push(`${definition.id}: ${job?.reason ?? 'process proof unavailable'}`)
+        passed = false
+        uncertain = true
+        break
+      }
+      processEffect = { process: 'terminated', terminationProof: job.proof }
+      stopped = job.stop !== null
+      result = job.result
+    } else {
+      const processResult = await runProcess(spec).catch((error: unknown) => {
+        if (!proveTermination) {
+          throw error
+        }
+        return undefined
+      })
+      if (!processResult) {
+        processEffect = { process: 'unknown' }
+        passed = false
+        uncertain = true
+        break
+      }
+      result = processResult
+      if (proveTermination) {
+        processEffect = result.treeTerminationProof
+          ? { process: 'terminated', terminationProof: result.treeTerminationProof }
+          : { process: 'unknown' }
+      }
+    }
+    const id = definition.id
+    passed &&= !stopped && result.code === 0 && !result.timedOut && !result.outputTruncated
+    uncertain ||=
+      stopped || result.code === null || result.timedOut || result.outputTruncated === true
     results.push({
       id,
       code: result.code,
@@ -197,9 +257,16 @@ export async function runPipelineChecks(
     output.push(
       `${id}: exit=${result.code} timeout=${result.timedOut}\n${result.stdout}\n${result.stderr}`
     )
-    if (uncertain) {
+    if (uncertain || processEffect.process === 'unknown') {
       break
     }
   }
-  return { passed, uncertain, results, body: output.join('\n').slice(0, 8000) }
+  return {
+    passed,
+    uncertain,
+    stopped,
+    results,
+    body: output.join('\n').slice(0, 8000),
+    processEffect
+  }
 }

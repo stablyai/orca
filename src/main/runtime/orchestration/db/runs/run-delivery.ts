@@ -4,6 +4,7 @@ import { exposeMessageListTimestamps } from '../utc-timestamp'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { MailboxDeliveryBatch } from '../messages/role-mailbox-delivery'
 import type { MailTaker } from '../messages/mail-taker'
+import { assertRunHasExternalConsumer } from './pipeline-run-authority'
 
 export function requireCurrentConsumer(
   this: OrchestrationDb,
@@ -17,6 +18,7 @@ export function requireCurrentConsumer(
       `Another session now coordinates Run ${runId}; stop reading this mailbox.`
     )
   }
+  assertRunHasExternalConsumer(this, runId)
   return run
 }
 

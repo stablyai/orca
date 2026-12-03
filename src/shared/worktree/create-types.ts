@@ -178,6 +178,9 @@ export type AdoptProvisionedRootArgs = CreateWorktreeArgs & {
 }
 
 export type CreateWorktreeResult = {
+  workflowLaunch?:
+    | { state: 'started'; runId: string }
+    | { state: 'setup_failed' | 'setup_unknown' | 'start_unconfirmed'; reason: string }
   /** The catalog this create produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
   worktree: Worktree & {

@@ -12,7 +12,8 @@ export type PipelineV2SessionObservation = {
   effort?: string
 }
 export function pipelineV2LaunchEnvironment(
-  runtime: OrcaRuntimeService
+  runtime: OrcaRuntimeService,
+  { waitForCompleteCatalog = false } = {}
 ): PipelineV2LaunchEnvironment {
   return {
     settings: runtime.requireStore().getSettings(),
@@ -28,7 +29,13 @@ export function pipelineV2LaunchEnvironment(
       if (!catalog) {
         return { origin: 'unknown' }
       }
-      return catalog.read({ agent, workspacePath, waitForListing: true, verifiedOnly: true })
+      return catalog.read({
+        agent,
+        workspacePath,
+        waitForListing: true,
+        verifiedOnly: true,
+        ...(waitForCompleteCatalog && { progress: false })
+      })
     },
     chatSupport: (agent, workspace) =>
       runtime.getStructuredAgentSessionCreateSupport(`id:${workspace.id}`, agent, {

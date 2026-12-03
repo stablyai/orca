@@ -9,6 +9,11 @@ export function pipelineRunReasonLabel(reason: string | undefined, t: Translate)
         'pipelines.stopQuota',
         'The provider usage limit stopped this turn. Inspect the existing session before retrying.'
       )
+    case 'pipeline_parallel_source_changed':
+      return t(
+        'pipelines.canvas.parallelSourceChanged',
+        'The run workspace changed during the group. Restore the pinned source and resume the same attempts.'
+      )
     case 'pipeline_response_cancellation':
       return t(
         'pipelines.stopCancellation',

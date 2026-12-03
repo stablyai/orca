@@ -1,13 +1,15 @@
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { AgentLaunchPreferences } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { OrchestrationWorkerLaunchReceipt } from './start/launch/worker-launch-preferences'
+import type { PipelineDispatchClaim } from '../../../../orchestration/db/runs/pipeline-run-authority'
 
 export type SystemWorkerCoordinator = {
   workspaceId: string
+  keepWorkerTabOpen?: boolean
   requiredMode?: 'structured' | 'terminal'
   launchPreferences?: AgentLaunchPreferences
   launchReceipt?: OrchestrationWorkerLaunchReceipt
-  taskOnly?: boolean
+  pipelineAuthority?: PipelineDispatchClaim
   decorateTask?: (task: string, cliCommand: string) => string
   prepared: (
     worker: { dispatchId: string; sessionId: string },
@@ -55,7 +57,7 @@ export async function bindSystemWorkerCoordinator(
   if (!coordinator) {
     return
   }
-  if (paneKey) {
+  if (paneKey && coordinator.keepWorkerTabOpen !== false) {
     db.keepWorkerTerminalOpen(paneKey)
   }
   await coordinator.prepared({ dispatchId, sessionId }, { paneKey })

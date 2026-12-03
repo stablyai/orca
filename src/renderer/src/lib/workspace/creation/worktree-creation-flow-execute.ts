@@ -28,7 +28,6 @@ import {
   type WorktreeCreationStructuredSessionResult
 } from '@/lib/workspace/creation/worktree-creation-structured-session'
 import { completeWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-completion'
-import { showWorktreeCreationReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
 import { mountCreatedWorktreeStartupTabsInBackground } from '@/lib/workspace/creation/worktree-creation-background-mount'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
 import {
@@ -36,12 +35,12 @@ import {
   showWorktreeCreationError
 } from '@/lib/workspace/creation/worktree-creation-surface'
 import { prepareCreatedWorktreeActivation } from '@/lib/workspace/creation/worktree-creation-initial-tabs'
-import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
+import { finishWorkspaceWorkflowCreation } from './worktree-creation-workflow-result'
 
 export async function executeWorktreeCreation(
   creationId: string,
   request: WorktreeCreationRequest,
-  originView: UISlice['activeView'] = 'terminal'
+  originView: Parameters<typeof isCreatedWorkspaceInView>[3] = 'terminal'
 ): Promise<void> {
   const trustedRequest = request.hookPreparation
     ? await prepareWorktreeCreationHooks(creationId, request)
@@ -149,6 +148,10 @@ export async function executeWorktreeCreation(
     if (preparedRequest.ephemeralVmRuntimeId) {
       await cleanupEphemeralVmRuntimeForFailedCreate(preparedRequest, creationId)
     }
+    return
+  }
+  if (preparedRequest.pipeline && 'release' in preparedRequest.pipeline) {
+    finishWorkspaceWorkflowCreation(creationId, originView, result)
     return
   }
   // The VM's checkout is now this workspace (or its project), so the sidebar may list it.
@@ -300,14 +303,11 @@ export async function executeWorktreeCreation(
     }
   }
 
-  if (!shouldActivateOnCompletion && useAppStore.getState().pendingWorktreeCreations[creationId]) {
-    showWorktreeCreationReadyToast(worktree, creationHostId)
-  }
-
   await completeWorktreeCreation({
     creationId,
     request: preparedRequest,
     worktreeId: worktree.id,
+    onBackgroundReady: { worktree, executionHostId: creationHostId },
     structuredLaunchAccepted,
     activation,
     primaryTabId,

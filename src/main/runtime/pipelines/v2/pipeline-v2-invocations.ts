@@ -7,6 +7,7 @@ import type {
 import { pipelineV2Fingerprint } from '../../../../shared/pipelines/v2/pipeline-v2-fingerprint'
 import { currentPipelineV2Visit, followPipelineV2Target } from './pipeline-v2-routing'
 import { requirePipelineV2StageEvidence } from './pipeline-v2-completion'
+import { pinsWorkflowModelResultSource } from '../v3/workflow-model-plan'
 
 function active(run: PipelineV2Run, invocationId: string): PipelineV2Invocation {
   const invocation = run.invocations.find((value) => value.id === invocationId)
@@ -172,7 +173,9 @@ export function submitPipelineV2Invocation(
   requirePipelineV2StageEvidence(run, result)
   if (
     (stage.kind === 'checks' ||
-      (stage.kind === 'agent' && (stage.independent || stage.evidenceSchema === 'review'))) &&
+      (stage.kind === 'agent' &&
+        !pinsWorkflowModelResultSource(run.id) &&
+        (stage.independent || stage.evidenceSchema === 'review'))) &&
     command.sourceRevision !== invocation.sourceRevision
   ) {
     throw new Error('pipeline_source_changed')

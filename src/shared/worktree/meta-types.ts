@@ -26,6 +26,7 @@ export type ArchivedCheckout = {
 
 export type WorktreeMeta = {
   pipeline?: PipelineAssociation
+  workflowCreationId?: string
   /** Immutable per-workspace-instance ID used to reject stale lineage after path reuse. */
   instanceId?: string
   /** See Worktree.projectId. Persisted for project-first workspace ownership. */

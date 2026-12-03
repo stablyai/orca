@@ -94,6 +94,7 @@ export type CodexSessionOptionCatalog = AgentSessionOptionsResult
 export type CodexModelCatalogListing = {
   models: AgentSessionModelOption[]
   complete?: boolean
+  modelListComplete?: boolean
   configured?: { model?: string; effort?: string }
   /** Retain installed tiers when the current child's model row overrides its controls. */
   listedServiceTiers?: readonly string[]
@@ -188,13 +189,14 @@ export async function fetchCodexModelCatalogListing(input: {
   input.publish?.({ models: parsedModels, complete: false })
   const configured = await readCodexConfiguredLaunchDefaults(
     input.connection,
-    remainingTimeout(),
+    remainingTimeout() ?? undefined,
     input.cwd
   )
   assertStructuredAgentResolutionCurrent(input.operation)
   return {
     models: applyCodexConfiguredLaunchDefaults(parsedModels, configured),
     complete: complete && configured !== null,
+    modelListComplete: complete,
     ...(configured
       ? {
           configured: {

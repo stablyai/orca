@@ -76,8 +76,10 @@ it('records oversized task inputs as a definite pre-launch refusal, not an unkno
     {
       sourceRevision: async () => fixtureSource,
       reviewCommit: async () => fixtureSource,
-      settled: async () => false,
-      checks: async () => ({ category: 'passed', body: '', results: [] }),
+      settlement: async () => 'pending' as const,
+      checks: async () => {
+        throw new Error('Unexpected checks')
+      },
       startInvocation: async () => {
         throw new Error('Oversized input must not start an agent')
       }
@@ -108,7 +110,9 @@ it('records a proven pre-launch refusal and permits only a new bounded attempt',
     ...workers,
     sourceRevision: async () => fixtureSource,
     reviewCommit: async () => fixtureSource,
-    checks: async () => ({ category: 'passed' as const, body: 'passed', results: [] })
+    checks: async () => {
+      throw new Error('Unexpected checks')
+    }
   }
   await advancePipelineV2(store, ports, 'run-1')
   const refused = store.getV2('run-1')
@@ -146,8 +150,10 @@ it('keeps an ordinary launch exception uncertain rather than certifying no start
     {
       sourceRevision: async () => fixtureSource,
       reviewCommit: async () => fixtureSource,
-      settled: async () => false,
-      checks: async () => ({ category: 'passed', body: 'passed', results: [] }),
+      settlement: async () => 'pending' as const,
+      checks: async () => {
+        throw new Error('Unexpected checks')
+      },
       startInvocation: async () => {
         throw new Error('pipeline_session_executor_changed')
       }
@@ -176,7 +182,9 @@ it('returns the same definite rejection for a bound discussion and its replay', 
     ...workers,
     sourceRevision: async () => fixtureSource,
     reviewCommit: async () => fixtureSource,
-    checks: async () => ({ category: 'passed' as const, body: 'passed', results: [] })
+    checks: async () => {
+      throw new Error('Unexpected checks')
+    }
   }
   const service = {
     store,
@@ -187,6 +195,7 @@ it('returns the same definite rejection for a bound discussion and its replay', 
       store,
       {
         ...ports,
+        settled: async () => false,
         start: async () => {
           throw new Error('Unexpected v1 launch')
         },

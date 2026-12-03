@@ -91,6 +91,7 @@ export const PipelineV2Invocation = z.strictObject({
   synchronizationReceiptId: pipelineV2Id.optional(),
   clientPayloadDigest: pipelineV2Digest.optional(),
   responseObservation: PipelineV2ResponseObservation.optional(),
+  responseInterruptionConfirmed: z.literal(true).optional(),
   responseHistory: z.array(PipelineV2ResponseObservation).max(8).optional()
 })
 export const PipelineV2Handoff = z.strictObject({

@@ -151,6 +151,8 @@ export type RpcContext = {
   clientKind?: 'mobile' | 'runtime'
   /** What the transport proved this caller may do; absent means this host's owner. */
   callerScope?: RpcCallerScope
+  /** Current credential check for an authorized subscription that outlives dispatch admission. */
+  assertCurrentAuthorization?: () => void
   // Session-tab streams re-project with .current; other readers use the request-time clientCapabilities.
   capabilitySource?: RuntimeClientCapabilities
   // Trust socket-negotiated capabilities, never destructive request assertions.

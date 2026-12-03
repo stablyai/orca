@@ -14,11 +14,13 @@ afterEach(() => store.close())
 const ports = {
   sourceRevision: async () => source,
   reviewCommit: async () => 'b'.repeat(40),
-  settled: async () => true,
+  settlement: async () => 'reported' as const,
   startInvocation: async () => {
     throw new Error('Unexpected agent launch')
   },
   checks: async () => ({
+    process: 'terminated' as const,
+    terminationProof: 'posix_group_gone' as const,
     category: 'passed' as const,
     body: 'Unit checks passed',
     results: [{ id: 'unit', code: 0, timedOut: false, outputTruncated: false }]

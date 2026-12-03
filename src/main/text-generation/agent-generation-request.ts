@@ -10,7 +10,10 @@ import {
 import { runClaudeGenerationAttempts } from '../../shared/text-generation/launch/claude-background-run-isolation'
 import { stripPrefilledReasoningPreamble } from '../../shared/source-control/ai/generation/commit-message-agent-output'
 import type { CommandTemplateBackslash } from '../../shared/source-control/ai/generation/commit-message-prompt'
-import { isCustomAgentId } from '../../shared/source-control/ai/generation/commit-message-agent-spec'
+import {
+  getCommitMessageAgentSpec,
+  isCustomAgentId
+} from '../../shared/source-control/ai/generation/commit-message-agent-spec'
 import {
   planCommitMessageGeneration,
   type CommitMessagePlan
@@ -46,11 +49,26 @@ export async function runGenerationRequest(input: {
   operation: TextGenerationOperation
   spawnAgent: SpawnSourceControlAgent
   shouldExecute?: () => boolean
+  isolatedCommand?: string
 }): Promise<InternalTextGenerationResult> {
+  if (
+    input.isolatedCommand &&
+    (input.target.kind !== 'local' ||
+      isCustomAgentId(input.params.agentId) ||
+      !getCommitMessageAgentSpec(input.params.agentId)?.isolatedGeneration)
+  ) {
+    return { success: false, error: 'The selected connection has no isolated text adapter.' }
+  }
   const params = {
     ...input.params,
+    ...(input.isolatedCommand
+      ? { agentArgs: undefined, agentCommandOverride: undefined, isolated: true }
+      : {}),
     backslash: commandBackslashMode(input.target),
-    toolFree: input.operation === 'dictation-cleanup'
+    toolFree:
+      Boolean(input.isolatedCommand) ||
+      input.operation === 'dictation-cleanup' ||
+      input.operation === 'pipeline-draft'
   }
   const prompt =
     input.operation === 'conversation-name'
@@ -66,7 +84,8 @@ export async function runGenerationRequest(input: {
     ...plan,
     args: plan.args.map(generationArgumentText)
   })
-  const plan = localPlan(planned)
+  const local = localPlan(planned)
+  const plan = input.isolatedCommand ? { ...local, binary: input.isolatedCommand } : local
   const execute = (
     plan: CommitMessagePlan<GenerationArgument>
   ): Promise<InternalTextGenerationResult> =>
@@ -92,8 +111,12 @@ export async function runGenerationRequest(input: {
             target: input.target,
             operation: input.operation,
             spawnAgent: input.spawnAgent,
+            isolated: Boolean(input.isolatedCommand),
             shouldExecute: input.shouldExecute
           })
+  if (input.isolatedCommand) {
+    return execute(plan)
+  }
   let result = await runClaudeGenerationAttempts({
     agentId: input.params.agentId,
     run: (attempt): Promise<InternalTextGenerationResult> => {

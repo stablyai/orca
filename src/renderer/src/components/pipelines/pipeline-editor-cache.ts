@@ -4,6 +4,7 @@ import type {
 } from '../../../../shared/rpc-contract/pipeline-v2-params'
 import type { PipelineEditorDraft } from './pipeline-editor-draft'
 import type { PipelineV2TemplateDisableInput } from '../../../../shared/pipelines/v2/pipeline-v2-template-contracts'
+import type { CommandRunStart } from './pipeline-command-run-start'
 
 export const pipelineEditorDrafts = new Map<string, PipelineEditorDraft>()
 export const pipelineEditorPendingSaves = new Map<string, PipelineV2TemplateSaveParams>()
@@ -26,6 +27,7 @@ export const pipelineEditorPendingPublications = new Map<
   { requestId: string; projectId: string; draftId: string; expectedRevision: number }
 >()
 export const pipelineEditorPendingAvailability = new Map<string, PipelineV2TemplateDisableInput>()
+export const pipelineEditorCommandStarts = new Map<string, CommandRunStart>()
 export const pipelineEditorActiveProjects = new Map<string, number>()
 export function retainPipelineEditorProject(projectId: string) {
   pipelineEditorActiveProjects.set(

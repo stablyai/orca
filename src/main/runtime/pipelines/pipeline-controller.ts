@@ -47,9 +47,16 @@ export class PipelineController {
   isAdvancing(id: string): boolean {
     return this.advancing.has(id)
   }
-  async withInvocationLock<T>(id: string, operation: () => Promise<T>): Promise<T> {
-    if (this.advancing.has(id)) {
-      throw new Error('pipeline_invocation_still_running')
+  async withInvocationLock<T>(
+    id: string,
+    operation: () => Promise<T>,
+    waitForActive = false
+  ): Promise<T> {
+    for (let pending = this.advancing.get(id); pending; pending = this.advancing.get(id)) {
+      if (!waitForActive) {
+        throw new Error('pipeline_invocation_still_running')
+      }
+      await pending.catch(() => undefined)
     }
     let release!: () => void
     this.advancing.set(

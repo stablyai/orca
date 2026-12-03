@@ -6,6 +6,9 @@ import { pipelineV2ReviewRequirements } from '../../../../shared/pipelines/v2/pi
 import { pipelineV2FindingLedger, acceptedPipelineV2Disputes } from './pipeline-v2-finding-ledger'
 import { pipelineV2FindingId } from '../../../../shared/pipelines/v2/pipeline-v2-findings'
 
+import { isWorkflowParallelRun } from '../v3/workflow-native-run-binding'
+import { isProjectedParallelStage, PARALLEL_SESSION_ID } from '../v3/pipeline-parallel-authority'
+
 export type PipelineV2CompletionResult = {
   workflowComplete: boolean
   ready: boolean
@@ -175,7 +178,13 @@ export function requirePipelineV2StageEvidence(
     return
   }
   const stage = run.definition.stages.find((value) => value.id === run.stageId)!
-  const expected = stage.kind === 'checks' ? 'checks' : stage.evidenceSchema
+  const parallel =
+    (isWorkflowParallelRun(run.id) || isProjectedParallelStage(run)) &&
+    run.invocations.some(
+      ({ id, session }) =>
+        id === run.activeInvocationId && session?.sessionId === PARALLEL_SESSION_ID
+    )
+  const expected = parallel ? 'generic' : stage.kind === 'checks' ? 'checks' : stage.evidenceSchema
   const actual = candidate.evidence.stage
   if (expected === 'changes' ? !['implement', 'fix'].includes(actual) : expected !== actual) {
     throw new Error('pipeline_stage_evidence_mismatch')

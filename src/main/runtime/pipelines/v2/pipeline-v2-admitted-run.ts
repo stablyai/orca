@@ -5,6 +5,7 @@ import { PipelineV2TemplateSelection } from '../../../../shared/pipelines/v2/pip
 import { PipelineV2Task } from '../../../../shared/pipelines/v2/pipeline-v2-contracts'
 import { pipelineV2Fingerprint } from '../../../../shared/pipelines/v2/pipeline-v2-fingerprint'
 import { pipelineCommit, pipelineSourceRevision } from '../pipeline-evidence'
+import { pipelineV2CreationIdentity } from './pipeline-v2-creation-id'
 
 export async function bindAdmittedPipelineV2(
   store: PipelineStorePort,
@@ -34,10 +35,8 @@ export async function bindAdmittedPipelineV2(
     path: worktree.path,
     hostId: 'local' as const
   }
-  const key = pipelineV2Fingerprint({ creationId })
   return await store.createV2({
-    id: `v2:${key.slice(0, 48)}`,
-    requestId: `create:${key}`,
+    ...pipelineV2CreationIdentity(creationId),
     workspace,
     definition: snapshot.definition,
     task: snapshot.task,
