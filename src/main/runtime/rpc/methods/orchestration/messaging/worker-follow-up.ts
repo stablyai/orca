@@ -29,7 +29,6 @@ import {
   chooseWorkerFollowUpPlacement,
   type WorkerFollowUpDelivery
 } from '../worker/follow-up/worker-follow-up-choice'
-import { assertInterruptDispatchSupported } from './worker-turn-interrupt'
 
 export type WorkerFollowUpPlan =
   | { kind: 'steer'; dispatchId: string }
@@ -54,17 +53,8 @@ export type FollowUpContext = Pick<
 export function planWorkerFollowUp(
   db: OrchestrationDb,
   dispatchId: string,
-  params: { type?: MessageType; interrupt?: boolean } | MessageType,
-  terminals?: { getTerminalWorkerAgent(handle: string): string | null }
+  type: MessageType = 'status'
 ): WorkerFollowUpPlan | undefined {
-  const type = typeof params === 'string' ? params : (params.type ?? 'status')
-  if (typeof params !== 'string' && params.interrupt) {
-    assertInterruptDispatchSupported(
-      db,
-      dispatchId,
-      (handle) => terminals?.getTerminalWorkerAgent(handle) ?? null
-    )
-  }
   return planSemanticWorkerFollowUp(
     dispatchId,
     db.getDispatchContextById(dispatchId),

@@ -127,7 +127,7 @@ export function describeMailboxDeliveryHold(
         ? `Queued. Orca couldn't resume ${hold.agentName} in ${hold.workspaceName ?? 'its workspace'} because the agent didn't reconnect; open its tab to try again. The message is waiting.`
         : `Queued. Open ${hold.openTab ? 'its tab' : (hold.workspaceName ?? 'its workspace')} to resume ${hold.agentName}; the message is waiting.`
     case 'stopping':
-      return `Stop requested. The message waits for ${recipient}'s current turn to end (${TERMINAL_TURN_STOP_HOLD_MS / 1000} seconds at most), then is delivered as normal mail.`
+      return `Queued. The message waits for ${recipient}'s current turn to end (${TERMINAL_TURN_STOP_HOLD_MS / 1000} seconds at most), then is delivered as normal mail.`
     case 'prompt':
       return `Queued. ${recipient} is at a prompt that needs a person; delivery is held while it stays open.`
     case 'draft':

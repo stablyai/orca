@@ -79,9 +79,16 @@ export class TerminalTurnStops {
   }
 
   /** Whether the delivery gate refuses this PTY: its Stop's turn still runs and the deadline has not passed. */
-  holds(ptyId: string): boolean {
+  holds(ptyId: string, deliveryTakesOver = false): boolean {
     const stop = this.stopsByPtyId.get(ptyId)
-    return stop !== undefined && this.isHolding(stop)
+    if (!stop || this.isHolding(stop)) {
+      return stop !== undefined
+    }
+    if (deliveryTakesOver) {
+      // The ordinary delivery pass owns the wake now.
+      this.forget(stop)
+    }
+    return false
   }
 
   /** The PTY exited or was pruned: drop its hold first, then retry its mail through the current owner. */

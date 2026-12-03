@@ -130,7 +130,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     const startsBefore = rig.starts.mock.calls.length
     const cancelSpy = vi.spyOn(rig.host, 'cancel')
 
-    await harness.call(
+    const receipt = await harness.call(
       'orchestration.send',
       {
         from: 'term_coord',
@@ -141,6 +141,8 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       },
       ctx
     )
+
+    expect(receipt).toMatchObject({ interrupt: 'stopped current turn' })
 
     await eventually(() =>
       expect(rig!.interruptTurn).toHaveBeenCalledWith({
@@ -233,7 +235,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     )
 
     const dispatchedBefore = rig.dispatch.mock.calls.length
-    const receipt = await harness.call(
+    const receipt = harness.call(
       'orchestration.send',
       {
         from: 'term_coord',
@@ -244,8 +246,10 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       },
       ctx
     )
-    expect(receipt).toMatchObject({ message: { id: expect.any(String) } })
     await eventually(() => expect(rig!.interruptTurn).toHaveBeenCalledTimes(1))
+    expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toMatchObject([
+      { subject: 'After refused interrupt', body: 'Still must arrive.' }
+    ])
 
     // Remove the idle-edge subscriber before the turn finishes so delivery depends on the refusal nudge itself.
     unsub()
@@ -256,6 +260,10 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(rig.dispatch.mock.calls.length).toBe(dispatchedBefore)
 
     refusal.resolve({ cancelled: false })
+    await expect(receipt).resolves.toMatchObject({
+      message: { id: expect.any(String) },
+      interrupt: 'not available for this agent (delivered as normal mail)'
+    })
 
     await eventually(() => {
       expect(rig!.dispatch.mock.calls.length).toBeGreaterThan(dispatchedBefore)
@@ -275,7 +283,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     const { unsub } = wireStructuredDelivery(db, runtime, rig, `dispatch:${chatDispatch.id}`)
     cleanups.push(unsub)
 
-    await harness.call(
+    const receipt = await harness.call(
       'orchestration.send',
       {
         from: 'term_coord',
@@ -287,6 +295,9 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       ctx
     )
 
+    expect(receipt).toMatchObject({
+      interrupt: 'not available for this agent (delivered as normal mail)'
+    })
     await eventually(() => {
       expect(lastDispatchedText(rig!)).toContain('Follow up')
     })
@@ -326,65 +337,44 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(notifySpy).toHaveBeenCalledWith(`dispatch:${dispatch.id}`, 'status')
   })
 
-  it('refuses a chat worker whose provider lacks turn-only interruptTurn without sending mail', async () => {
+  it('saves and delivers ordinary mail to a working chat without a provider Stop', async () => {
     rig = await createQueuedMessageTestRig({ supportsTurnInterrupt: false })
     setStructuredAgentSessionHost(rig.host)
     const { db, runtime, ctx } = harness.setup()
-    const notifySpy = vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
-
     const task = db.createTask({ spec: 'unsupported provider task' })
     const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
+    const mailbox = `dispatch:${dispatch.id}`
+    const { unsub } = wireStructuredDelivery(db, runtime, rig, mailbox)
+    cleanups.push(unsub)
 
-    await expect(
-      harness.call(
-        'orchestration.send',
-        {
-          from: 'term_coord',
-          to: `dispatch:${dispatch.id}`,
-          subject: 'Pivot',
-          body: 'Should not be saved.',
-          interrupt: true
-        },
-        ctx
-      )
-    ).rejects.toMatchObject({
-      code: 'unsupported_capability',
-      message: "interrupt isn't supported for this agent yet; the message was not sent"
+    const working = await rig.workingSend()
+    await rig.settleAccepted(working, 'working')
+    await providerTurn(rig, working, 'running')
+    await eventually(() =>
+      expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).toBe('working')
+    )
+
+    const receipt = await harness.call(
+      'orchestration.send',
+      {
+        from: 'term_coord',
+        to: mailbox,
+        subject: 'Pivot',
+        body: 'Still must arrive.',
+        interrupt: true
+      },
+      ctx
+    )
+    expect(receipt).toMatchObject({
+      message: { id: expect.any(String) },
+      interrupt: 'not available for this agent (delivered as normal mail)'
     })
-
-    expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
-    expect(notifySpy).not.toHaveBeenCalled()
-  })
-
-  it('refuses an ACP chat worker before any effect and saves no message', async () => {
-    rig = await createQueuedMessageTestRig({ supportsTurnInterrupt: false })
-    setStructuredAgentSessionHost(rig.host)
-    vi.spyOn(rig.host.mutations, 'supportsTurnInterrupt').mockReturnValue(false)
-    const { db, runtime, ctx } = harness.setup()
-    const notifySpy = vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
-    const task = db.createTask({ spec: 'antigravity acp worker task' })
-    const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
-
-    await expect(
-      harness.call(
-        'orchestration.send',
-        {
-          from: 'term_coord',
-          to: `dispatch:${dispatch.id}`,
-          subject: 'Pivot ACP',
-          body: 'Should not be saved.',
-          interrupt: true
-        },
-        ctx
-      )
-    ).rejects.toMatchObject({
-      code: 'unsupported_capability',
-      message: "interrupt isn't supported for this agent yet; the message was not sent"
-    })
-
-    expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
-    expect(notifySpy).not.toHaveBeenCalled()
+    expect(db.getAllMessagesForHandle(mailbox)).toMatchObject([
+      { subject: 'Pivot', body: 'Still must arrive.' }
+    ])
     expect(rig.interruptTurn).not.toHaveBeenCalled()
+    await providerTurn(rig, working, 'completed')
+    await eventually(() => expect(lastDispatchedText(rig!)).toContain('Still must arrive.'))
   })
 
   it('bounds concurrent --interrupt sends on one active turn to a single interruptTurn call', async () => {
@@ -410,8 +400,8 @@ describe('orchestration.send --interrupt (chat workers)', () => {
         })
     )
 
-    for (let index = 0; index < 12; index += 1) {
-      await harness.call(
+    const sends = Array.from({ length: 12 }, (_, index) =>
+      harness.call(
         'orchestration.send',
         {
           from: 'term_coord',
@@ -422,10 +412,11 @@ describe('orchestration.send --interrupt (chat workers)', () => {
         },
         ctx
       )
-    }
+    )
 
     await eventually(() => expect(rig!.interruptTurn).toHaveBeenCalledTimes(1))
     releaseInterrupt?.()
+    await Promise.all(sends)
 
     // Sequential --interrupt sends to the same unchanged turn after acknowledgment must not repeat interruptTurn
     // and must keep per-interrupt session checks O(1) without scanning unrelated sessions.
@@ -447,33 +438,6 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     }
     expect(rig.interruptTurn).toHaveBeenCalledTimes(1)
     expect(hasSessionSpy).toHaveBeenCalledTimes(10)
-  })
-
-  it('refuses a cold-startup chat worker when no structured host is installed and provider cannot be verified', async () => {
-    setStructuredAgentSessionHost(null)
-    const { db, runtime, ctx } = harness.setup()
-    const notifySpy = vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
-    const task = db.createTask({ spec: 'cold unsupported chat task' })
-    const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
-
-    await expect(
-      harness.call(
-        'orchestration.send',
-        {
-          from: 'term_coord',
-          to: `dispatch:${dispatch.id}`,
-          subject: 'Pivot',
-          body: 'Should not be saved.',
-          interrupt: true
-        },
-        ctx
-      )
-    ).rejects.toMatchObject({
-      code: 'unsupported_capability',
-      message: "interrupt isn't supported for this agent yet; the message was not sent"
-    })
-    expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
-    expect(notifySpy).not.toHaveBeenCalled()
   })
 
   it('uses published activeTurn.turnId so a successive turn is not suppressed while an earlier interrupt is pending', async () => {
@@ -504,7 +468,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       .mockImplementationOnce(() => firstInterrupt.promise)
       .mockImplementationOnce(async ({ turnId }) => ({ cancelled: true, turnId }))
 
-    await harness.call(
+    const firstSend = harness.call(
       'orchestration.send',
       {
         from: 'term_coord',
@@ -538,8 +502,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(rig.interruptTurn).toHaveBeenCalledTimes(2)
     // Late Turn A resolution must not overwrite Turn B's acknowledgement.
     firstInterrupt.resolve({ cancelled: true, turnId: 'turn-A' })
-    await Promise.resolve()
-    await Promise.resolve()
+    await firstSend
     await harness.call(
       'orchestration.send',
       {

@@ -89,15 +89,18 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     if (
       terminal &&
       isMailboxTerminalTakingInput(terminal) &&
-      this.checkDeliverySettledAndArmRecheck(ptyId) === true
+      this.checkDeliverySettledAndArmRecheck(ptyId, true) === true
     ) {
       this.orchestrationMailboxNotifications.deliverForTerminal(terminal)
     }
   }
 
   /** Edge-driven delivery needs a one-shot recheck when quiet evidence may later settle; otherwise hookless agents can strand queued mail without another title/graph/message edge. */
-  protected checkDeliverySettledAndArmRecheck(ptyId: string): boolean | 'stopping' {
-    const refusal = this.deliveryRefusal(ptyId)
+  protected checkDeliverySettledAndArmRecheck(
+    ptyId: string,
+    deliveryTakesOver = false
+  ): boolean | 'stopping' {
+    const refusal = this.deliveryRefusal(ptyId, deliveryTakesOver)
     if (refusal === null) {
       this.clearDeliveryRecheck(ptyId)
       return true
@@ -187,9 +190,13 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     )
   }
 
-  private deliveryRefusal(ptyId: string): MailboxDeliveryHold | 'no-terminal' | null {
+  private deliveryRefusal(
+    ptyId: string,
+    deliveryTakesOver = false
+  ): MailboxDeliveryHold | 'no-terminal' | null {
     // Why first: Orca pressed this agent's Stop key, and its own typing waits for that turn to end.
-    return this.ptysById.has(ptyId) && this.terminalTurnStops.holds(ptyId)
+    return this.ptysById.has(ptyId) &&
+      this.terminalTurnStops.holds(ptyId, deliveryTakesOver && this.ptysById.get(ptyId)?.connected)
       ? { kind: 'stopping' }
       : this.ordinaryDeliveryRefusal(ptyId)
   }

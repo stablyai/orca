@@ -39,7 +39,8 @@ const INCARNATIONS: Record<string, string> = {
 }
 const TITLES = {
   claude: { working: '⠋ Claude Code', idle: '✳ Claude Code' },
-  codex: { working: '⠋ Codex', idle: 'Codex done' }
+  codex: { working: '⠋ Codex', idle: 'Codex done' },
+  opencode: { working: '⠋ OpenCode', idle: 'OpenCode ready' }
 }
 
 type Agent = keyof typeof TITLES
@@ -224,7 +225,7 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
       const { db, title, send, typed } = await setUp(agent)
       try {
         const receipt = await send(true)
-        expect(JSON.stringify(receipt)).toContain('Stop requested')
+        expect(receipt).toMatchObject({ interrupt: 'stop requested' })
         await vi.advanceTimersByTimeAsync(2_000)
         expect(typed()).toEqual([ESC])
 
@@ -238,6 +239,47 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
       }
     }
   )
+
+  it('saves and delivers mail to an agent with no Stop key', async () => {
+    const { db, dispatch, title, send, typed } = await setUp('opencode')
+    try {
+      await expect(send(true)).resolves.toMatchObject({
+        message: { id: expect.any(String) },
+        interrupt: 'not available for this agent (delivered as normal mail)'
+      })
+      expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toMatchObject([
+        { subject: 'Pivot', body: 'New plan.' }
+      ])
+      await title(PTY_ID, 'idle')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(stops(typed())).toBe(0)
+      expect(pointers(typed())).toBe(1)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('does one foreground probe when an idle title arrives just before the Stop tick', async () => {
+    const { db, runtime, title, send, typed } = await setUp('codex')
+    try {
+      await send(true)
+      await vi.advanceTimersByTimeAsync(499)
+      expect(typed()).toEqual([ESC])
+
+      const observed = Promise.withResolvers<'agent'>()
+      const foreground = vi.spyOn(runtime, 'readLaunchedAgentForeground')
+      foreground.mockReturnValueOnce(observed.promise)
+      await title(PTY_ID, 'idle')
+      expect(foreground).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+      observed.resolve('agent')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(foreground).toHaveBeenCalledTimes(1)
+      expect(pointers(typed())).toBe(1)
+    } finally {
+      db.close()
+    }
+  })
 
   it('presses Stop once for a burst of 12 interrupts in one turn, then types one pointer for all', async () => {
     const { db, title, send, typed } = await setUp('codex')

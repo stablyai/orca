@@ -70,7 +70,7 @@ export function sendPointToPointMessage(args: {
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
     : undefined
-  const commitMessage = (): { receipt: unknown; nudge: () => void } => {
+  const commitMessage = () => {
     const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
     const quotedTaskId = parseMessageTaskId(params.payload)
     // A report names its Task by its Dispatch; an earlier Task of the follow-up chain is relabelled before anything reads it.
@@ -209,15 +209,14 @@ export function sendPointToPointMessage(args: {
       : commitMessage()
   if (params.interrupt) {
     // The Stop binds to the Dispatch the sender named; routing may have moved the mail elsewhere.
-    interruptWorkerTurnAndNudge(db, to, committed.nudge, (nudge) =>
+    return interruptWorkerTurnAndNudge(db, to, committed.nudge, (nudge) =>
       runtime.interruptTerminalWorkerAndNudge(
         { addressed: params.to ?? to, mailbox: to, takenByWaiter },
         nudge
       )
-    )
-  } else {
-    committed.nudge()
+    ).then((interrupt) => ({ ...committed.receipt, interrupt }))
   }
+  committed.nudge()
   return committed.receipt
 }
 

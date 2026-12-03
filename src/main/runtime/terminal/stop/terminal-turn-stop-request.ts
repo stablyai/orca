@@ -6,7 +6,10 @@ import {
 } from './terminal-turn-stops'
 import { agentTurnStopWrite } from '../../../../shared/terminal/input/agent-smart-keys'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import {
+  INTERRUPT_UNAVAILABLE,
+  type SendInterruptStatus
+} from '../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { readExactAgentForeground } from '../wait/launched-agent-foreground'
@@ -35,21 +38,14 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
   interruptTerminalWorkerAndNudge(
     send: TurnStopRoute & { takenByWaiter: boolean },
     nudge: () => void
-  ): void {
+  ): SendInterruptStatus {
     const stop = send.takenByWaiter ? null : this.tryArmTerminalTurnStop(send)
     nudge()
-    if (stop) {
-      void this.pressTerminalTurnStop(stop).catch(() => stop.lease.release())
+    if (!stop) {
+      return INTERRUPT_UNAVAILABLE
     }
-  }
-
-  /** The agent in a worker's terminal, which decides its Stop key; null when no live terminal names one. */
-  getTerminalWorkerAgent(handle: string): TerminalAgent | null {
-    try {
-      return this.getPaneTerminalAgent(this.getTerminalPtyIdForHandle(handle))
-    } catch {
-      return null
-    }
+    void this.pressTerminalTurnStop(stop).catch(() => stop.lease.release())
+    return 'stop requested'
   }
 
   /** The ordinary pass for the PTY, as a refusal's recheck runs it; only a PTY already gone sends
