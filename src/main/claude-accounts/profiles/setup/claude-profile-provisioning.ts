@@ -102,10 +102,10 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
 // Saved copies (`x.json.bak-2026-10-13`, `x~`, `settings copy.json`) and login data can hold keys.
 // Name-part rules only cover data files: settings may run any script, like
 // `$CLAUDE_CONFIG_DIR/credential-helper.ksh`, from the account folder.
-const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)([-_ ~][^.]*)?(\.[\d\-_:tz]+)*$|~$/
+const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)\d*([-_ ~][^.]*)?(\.[\d\-_:tz]+)*$|~$/
 const KEY_FILE = /\.(pem|key|p12|pfx)$|^id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$/
 const LOGIN_NAME = /^(auth|credentials?|secrets?|tokens?|api[-_]?keys?)$/
-const DATA_FILE = /\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite)$/
+const DATA_FILE = /\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)$/
 const SAVED_OR_LOGIN_PART =
   /(^settings|(^|[.\-_ ])(bak|backup|orig|old|copy|auth|credentials?|secrets?|tokens?|api[-_]?keys?))([.\-_ \d]|$)/
 
