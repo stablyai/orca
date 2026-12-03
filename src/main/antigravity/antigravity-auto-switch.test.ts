@@ -251,14 +251,8 @@ describe('createAntigravityUsageLimitAutoSwitcher', () => {
     ).toBe(false)
     expect(selectAccount).toHaveBeenCalledTimes(1)
 
-    // Turning the setting off and back on clears the latch.
-    enabled = false
-    await switcher.maybeSwitch({
-      limitedAccountId: 'acc-a',
-      knownLimitedAccountIds: new Set(['acc-a']),
-      now: NOW + 61_000
-    })
-    enabled = true
+    // Turning the setting off and back on clears the latch (including via explicit resetKeychainBlock).
+    switcher.resetKeychainBlock()
     selectAccount.mockResolvedValueOnce(undefined)
     expect(
       await switcher.maybeSwitch({
@@ -268,5 +262,32 @@ describe('createAntigravityUsageLimitAutoSwitcher', () => {
       })
     ).toBe(true)
     expect(selectAccount).toHaveBeenCalledTimes(2)
+  })
+
+  it('aborts the switch if auto-switch is disabled while readVault is pending', async () => {
+    let enabled = true
+    const selectAccount = vi.fn(async () => {})
+    const switcher = createAntigravityUsageLimitAutoSwitcher({
+      isEnabled: () => enabled,
+      signInRunning: () => false,
+      currentTarget: () => 'acc-a',
+      readVault: async () => {
+        enabled = false
+        return {
+          selectedAccountId: 'acc-a',
+          accounts: [account('acc-a'), account('acc-b')]
+        }
+      },
+      selectAccount
+    })
+
+    expect(
+      await switcher.maybeSwitch({
+        limitedAccountId: 'acc-a',
+        knownLimitedAccountIds: new Set(['acc-a']),
+        now: NOW
+      })
+    ).toBe(false)
+    expect(selectAccount).not.toHaveBeenCalled()
   })
 })

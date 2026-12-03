@@ -283,15 +283,17 @@ export class StructuredAgentSessionUsageLimitContinue {
       }
       // Publish after attribution so account or auth-method moves update loaded chats in the same tick.
       await this.publishScheduled()
-      const switched = await runUsageLimitAutoSwitches({
-        targets: autoSwitchTargets,
-        holds: this.holds,
-        autoSwitchAccount: this.deps.host.usageLimitAutoContinue?.autoSwitchAccount,
-        logger: this.deps.host.logger,
-        now: this.deps.now()
-      })
-      if (switched) {
-        this.tickAgain = true
+      if (!this.disposed) {
+        const switched = await runUsageLimitAutoSwitches({
+          targets: autoSwitchTargets,
+          holds: this.holds,
+          autoSwitchAccount: this.deps.host.usageLimitAutoContinue?.autoSwitchAccount,
+          logger: this.deps.host.logger,
+          now: this.deps.now()
+        })
+        if (switched && !this.disposed) {
+          this.tickAgain = true
+        }
       }
       due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
       // One at a time, since a cold send can start an agent process; the rest stay due for later

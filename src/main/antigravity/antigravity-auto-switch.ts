@@ -113,6 +113,7 @@ export function createAntigravityUsageLimitAutoSwitcher(
   deps: AntigravityUsageLimitAutoSwitcherDeps
 ): {
   maybeSwitch: (request: AntigravityAutoSwitchRequest) => Promise<boolean>
+  resetKeychainBlock: () => void
 } {
   const cooldownMs = deps.cooldownMs ?? ANTIGRAVITY_AUTO_SWITCH_COOLDOWN_MS
   let inFlight: Promise<boolean> | null = null
@@ -120,6 +121,9 @@ export function createAntigravityUsageLimitAutoSwitcher(
   let keychainBlockedForTarget: string | null = null
 
   return {
+    resetKeychainBlock(): void {
+      keychainBlockedForTarget = null
+    },
     async maybeSwitch(request: AntigravityAutoSwitchRequest): Promise<boolean> {
       if (!deps.isEnabled()) {
         keychainBlockedForTarget = null
@@ -153,7 +157,13 @@ export function createAntigravityUsageLimitAutoSwitcher(
       }
       const attempt = (async (): Promise<boolean> => {
         const vault = await deps.readVault().catch(() => null)
-        if (!vault || vault.selectedAccountId !== limitedSavedId || deps.signInRunning()) {
+        if (
+          !deps.isEnabled() ||
+          !vault ||
+          vault.selectedAccountId !== limitedSavedId ||
+          deps.currentTarget() !== limitedSavedId ||
+          deps.signInRunning()
+        ) {
           return false
         }
         const candidate = pickAntigravityAutoSwitchCandidate(vault, {

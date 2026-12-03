@@ -153,6 +153,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
               autoSwitchEnabled = next
               if (next) {
                 changed()
+              } else {
+                autoSwitcher.resetKeychainBlock()
               }
             }
           }) ?? (() => {})
