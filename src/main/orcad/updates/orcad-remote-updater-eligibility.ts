@@ -1,5 +1,5 @@
 // Cheap install facts only: nothing here may import the archive, staging or updater graph.
-import { access, constants, readFile, stat } from 'node:fs/promises'
+import { access, constants, readFile, realpath, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import {
   ORCAD_REMOTE_DIRNAME,
@@ -75,7 +75,9 @@ export async function classifyStandaloneOrcadInstall(
     // Not a base tarball; it may be a slot this profile activated.
   }
   const remoteRoot = resolve(join(userDataPath, ORCAD_REMOTE_DIRNAME))
-  if (parentDir !== remoteRoot) {
+  // The server resolves its own install root through links; the data root keeps its configured spelling.
+  const real = (path: string): Promise<string> => realpath(path).catch(() => path)
+  if ((await real(parentDir)) !== (await real(remoteRoot))) {
     return 'none'
   }
   // A first cutover boots the candidate before the activation record is committed.

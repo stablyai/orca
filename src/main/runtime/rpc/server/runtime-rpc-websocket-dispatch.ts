@@ -179,7 +179,11 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       return
     }
     // Use authenticated scope for dispatcher permissions, never request scope.
-    const callerScope = callerScopeOf(device)
+    const transport = authenticatedSocket?.transport
+    const callerScope = callerScopeOf(
+      device,
+      transport?.transport === 'direct' && transport.hasUpgradeOrigin === true
+    )
 
     // Relay bypasses local dispatcher checks; admit only mobile-allowlisted methods.
     if (device.scope === 'mobile' && MOBILE_RPC_METHOD_ALLOWLIST.has(request.method)) {
