@@ -40,7 +40,10 @@ type RegisterAppMenuOptions = AppMenuQuitHandlers & {
   onToggleAppearance: (key: AppearanceMenuKey) => void
   getAppearanceState: () => AppearanceMenuState
   getKeybindings?: () => KeybindingOverrides | undefined
-  toggleFocusedPageDevTools?: (focused: Electron.WebContents) => boolean
+  toggleFocusedPageDevTools?: (
+    focused: Electron.WebContents,
+    window: Electron.BrowserWindow | null
+  ) => boolean
   // app.name stays stable for Keychain; menus use the per-branch development label.
   appMenuLabel?: string
 }

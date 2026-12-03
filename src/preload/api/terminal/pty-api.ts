@@ -41,6 +41,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
 import type { PtyManagementApi } from './pty-management-api'
+import type { PtyPaneAttachApi } from './pty-pane-attach-api'
 import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { CodexSharedServerStatus } from '../../../shared/agent-launch/startup/codex-shared-server-command'
 import type {
@@ -48,7 +49,7 @@ import type {
   NewerDaemonReopenResult
 } from '../../../shared/terminal/daemon/newer-daemon-hold'
 
-export type PtyApi = {
+export type PtyApi = PtyPaneAttachApi & {
   spawn: (opts: {
     cols: number
     rows: number
@@ -118,6 +119,7 @@ export type PtyApi = {
     resumeProviderSession?: TerminalLaunchResult['resumeProviderSession']
     /** Host verdict on the shell-ready marker; absent when the execution host predates the field. */
     shellReadyArmed?: boolean
+    effectiveShellOverride?: string
   }>
   write: (id: string, data: string, inputKind: TerminalInputKind) => void
   /** Genuine xterm input admitted by a local or remote transport; carries no terminal bytes. */
@@ -129,6 +131,12 @@ export type PtyApi = {
     inputKind: TerminalInputKind,
     options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
   ) => Promise<boolean>
+  evaluateDraftHook?: (
+    id: string,
+    data: string,
+    inputKind: TerminalInputKind,
+    enter: boolean
+  ) => Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }>
   onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
   resize: (id: string, cols: number, rows: number) => void
   claimViewport: (id: string, cols: number, rows: number) => void
