@@ -84,7 +84,7 @@ export class RuntimeWorkspaceSessionController {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || !splitWorktreeId(worktreeId)) {
       return null
     }
-    if (!repos && store.getRepoRegistrations) {
+    if (store.getRepoRegistrations) {
       const registrations = store.getRepoRegistrations(repoId)
       if (registrations.length < 2) {
         return null
@@ -139,6 +139,9 @@ export class RuntimeWorkspaceSessionController {
     const preferredHostId = this.getPreferredHostId(worktreeId, store)
     if (!preferredHostId) {
       return null
+    }
+    if (parseExecutionHostId(preferredHostId)?.kind !== 'runtime') {
+      return preferredHostId
     }
     const persistedHostIds = store?.getWorkspaceSessionHostIds?.()
     if (!store.getWorkspaceSession || !persistedHostIds) {
