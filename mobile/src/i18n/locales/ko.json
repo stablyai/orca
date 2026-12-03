@@ -6847,7 +6847,6 @@
       "connect": "{{service}} 연결"
     },
     "workspaces": {
-      "heading": "워크스페이스 · {{total}}",
       "show": "{{name}}의 워크스페이스 표시",
       "hide": "{{name}}의 워크스페이스 숨기기"
     },

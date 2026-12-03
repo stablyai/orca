@@ -228,7 +228,7 @@ export function ConversationTab({
         comment,
         replyBody,
         onCommentAdded,
-        onReplied: () => setReplyingTo(null)
+        onReplied: () => setReplyingTo((current) => (current === comment.id ? null : current))
       }),
     [canUseRepoMutationContext, item, onCommentAdded, prRepo, repoPath, sourceContext]
   )

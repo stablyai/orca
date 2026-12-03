@@ -125,6 +125,14 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     return () => this.getWorkspaceSessionForWorktree(workspaceId)?.unifiedTabs?.[workspaceId]
   }
 
+  /** Desktop main: rows main writes take the OS appearance for the `system` theme, as a window's did. */
+  followSystemAppearance(
+    prefersDark: () => boolean,
+    onUpdated: (changed: () => void) => void
+  ): void {
+    this.hostMobileTerminalTheme.followSystemAppearance(prefersDark, onUpdated)
+  }
+
   protected getMobileSessionProjectionHost(): RuntimeMobileSessionProjectionHost {
     return {
       getRendererStatus: (paneKey) =>
@@ -156,7 +164,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
       pruneGroupLayout: (layout, validGroupIds) =>
         this.pruneMobileSessionTabGroupLayout(layout, validGroupIds),
       collectTabIds: (tabs) => this.collectReturnedSessionTabIds(tabs),
-      hostTerminalTheme: this.hostMobileTerminalTheme
+      hostTerminalTheme: this.hostMobileTerminalTheme.read
     }
   }
 

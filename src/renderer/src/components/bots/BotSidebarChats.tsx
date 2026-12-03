@@ -31,7 +31,6 @@ import { openBotSession } from './bot-session-open'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotsRevealRequest } from './bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle } from './BotSidebarOlderChats'
-import { BotSidebarWorkspaces } from './BotSidebarWorkspaces'
 import {
   useBotHomeFrontTab,
   useBotSidebarOlderChats,
@@ -54,8 +53,6 @@ export function BotSidebarChats({
   onStep,
   showOlder,
   onToggleOlder,
-  showAllWorkspaces,
-  onToggleWorkspaces,
   onOpen
 }: {
   bot: Bot
@@ -70,8 +67,6 @@ export function BotSidebarChats({
   onStep: (chatId: string, steps: number) => void
   showOlder: boolean
   onToggleOlder: () => void
-  showAllWorkspaces: boolean
-  onToggleWorkspaces: () => void
   onOpen: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -92,7 +87,7 @@ export function BotSidebarChats({
       workspaceChats,
       foldOf: (chatId) => foldById.get(chatId),
       stepsOf: (chatId) => steps[chatId] ?? 0,
-      activeLine
+      activeLineId: activeLine?.id ?? null
     })
   }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
@@ -241,16 +236,16 @@ export function BotSidebarChats({
     // `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus.
     <div ref={holdRef} className="contents" {...holdHandlers}>
       {rows}
-      <BotSidebarWorkspaces
-        workspaces={view.unmatchedWorkspaces}
-        activeLine={activeLine}
-        lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-        hostId={bot.hostId}
-        lineNotes={notes}
-        expanded={showAllWorkspaces}
-        onToggle={onToggleWorkspaces}
-        onOpen={onOpen}
-      />
+      {view.stray.length > 0 ? (
+        <AttachedWorktreeCards
+          roots={view.stray}
+          lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+          compactLine
+          lineOwnerHostId={bot.hostId}
+          lineNotes={notes}
+          onOpen={onOpen}
+        />
+      ) : null}
     </div>
   )
 }
