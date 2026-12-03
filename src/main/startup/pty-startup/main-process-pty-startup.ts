@@ -33,10 +33,8 @@ import {
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
 import {
   isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent,
-  isAgentStatusHooksSwitchedOnForAgent
+  isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { readAgentHookConsent } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createLocalTmuxManagedPtyResolver } from '../../agent-hooks/observations/local-tmux-managed-pty'
 import { installLocalHookRootEvidence } from '../../agent-hooks/observations/local-hook-root-evidence'
@@ -156,11 +154,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
           reconcileCodexPaneAccountsWithLivePtys(livePtyIds)
           const settings = state.store?.getSettings()
           // #16441: retained homes may each need an app-server grant; awaiting N sessions delays first paint, while shells cannot invoke Codex before provider readiness.
-          // Unanswered Codex: leave retained homes as they are (an upgrade's hooks stay, none added).
-          const codexUnanswered =
-            isAgentStatusHooksSwitchedOnForAgent(settings, 'codex') &&
-            readAgentHookConsent(settings, 'codex') === null
-          if (hasRetainedManagedHostPane && !codexUnanswered) {
+          if (hasRetainedManagedHostPane) {
             const runtimeHomePaths =
               state.core.codexRuntimeHome.getRetainedHostCodexHookHomePaths(livePtyIds)
             void Promise.all([

@@ -32156,6 +32156,7 @@
       "free": "Free: no tokens or usage.",
       "asks": "{{agent}} still asks you before acting, just like today.",
       "turnOff": "Turn off anytime in Settings › Agents.",
+      "remove": "Where Remove is available, you can remove hooks anytime in Settings › Agents.",
       "writes": "Adds Orca’s hooks to"
     },
     "whatHooksDo": "What hooks do",

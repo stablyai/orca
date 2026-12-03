@@ -25,8 +25,7 @@ import { recordManagedHookInstallFailure } from '../../../agent-hooks/installati
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 // oxfmt-ignore
-import { noteClientDeclines, removePendingClientDeclines, runtimeClientUpdateTouchesHooks, trackClientHookReconcile } from './runtime-client-hook-reconcile'
-import { agentHookConsentPatch } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { runtimeClientUpdateTouchesHooks, trackClientHookReconcile } from './runtime-client-hook-reconcile'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
@@ -86,7 +85,6 @@ export class RuntimeClientSettingsController {
       agentDefaultArgs: launchProfile.agentDefaultArgs,
       agentDefaultEnv: launchProfile.agentDefaultEnv,
       agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
-      agentHookConsent: settings.agentHookConsent ?? {},
       claudeSubagentNavigationEnabled: settings.claudeSubagentNavigationEnabled !== false,
       // Mobile honors this Copy option; absence from older hosts means on (#19770).
       terminalCopyTrimsGutter: settings.terminalCopyTrimsGutter !== false,
@@ -164,11 +162,9 @@ export class RuntimeClientSettingsController {
     }
     const beforeSettings = this.store.getSettings()
     // Legacy clients can select an agent or a shell, but cannot select None.
+    const { agentHookConsent: _agentHookConsent, ...legacyUpdates } = updates
     this.store.updateSettings(
-      {
-        ...buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
-        ...agentHookConsentPatch(beforeSettings.agentHookConsent, updates.agentHookConsent)
-      },
+      buildRuntimeClientSettingsPatch(beforeSettings, legacyUpdates, process.platform),
       { notifyListeners: true }
     )
     const settings = this.store.getSettings()
@@ -177,8 +173,7 @@ export class RuntimeClientSettingsController {
     if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
       this.notifyReposChanged?.()
     }
-    if (runtimeClientUpdateTouchesHooks(updates, beforeSettings, settings)) {
-      noteClientDeclines(updates)
+    if (runtimeClientUpdateTouchesHooks(legacyUpdates, beforeSettings, settings)) {
       await this.reconcileManagedAgentHooks()
     }
     return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
@@ -295,7 +290,6 @@ export class RuntimeClientSettingsController {
           return current !== undefined && isAgentStatusHooksEnabledForAgent(current, agent)
         }
       })
-      await removePendingClientDeclines(this.store, keepSharedEntries)
     })
     this.reconciliationTail = trackClientHookReconcile(this, reconciliation)
     return reconciliation
