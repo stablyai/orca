@@ -1,14 +1,11 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { callBotRpc } from '@/lib/bot-hosts'
-import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot, useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
+import { useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
 import { useKnownNoBot } from '@/lib/bot-known-no-bot'
-import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
@@ -17,21 +14,11 @@ import {
   getActiveSidebarWorkspaceId
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
-import {
-  getBotSidebarListRows,
-  summarizeBotGroupMembers,
-  type BotSidebarListRow
-} from '../../../../shared/bots/bot-sidebar-group-rows'
-import {
-  botGroupMemberEntryKeys,
-  botSidebarEntryKey,
-  getHostKeyedBotSidebarEntries
-} from './bot-sidebar-entry-keys'
-import { readBotHostState } from '@/lib/bot-catalog-snapshot'
+import { summarizeBotGroupMembers } from '../../../../shared/bots/bot-sidebar-group-rows'
+import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import { BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotSidebarGroupBlock } from './BotSidebarGroupBlock'
-import { getBotSidebarDragBuckets } from './bot-sidebar-drag-buckets'
-import { selectOpenBotGroupId, unfoldBotGroupHolding } from './bot-sidebar-open-group'
+import { useBotSidebarRows, type BotSidebarRow } from './use-bot-sidebar-rows'
 import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from './use-bot-group-delete'
@@ -40,7 +27,6 @@ import { BotSidebarNewMenu } from './BotSidebarNewMenu'
 import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
-import { botErrorMessage } from './bot-presentation'
 
 import {
   LazyBotGroupMembersDialog,
@@ -61,13 +47,9 @@ import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
-import type { Bot } from '../../../../shared/bot-types'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-
-type ListRow = BotSidebarListRow<Bot, BotGroup, FolderWorkspace>
 
 // An open group draws its members inside its own entry; a reveal or seek by a member's key lands there.
-const openMemberIds = (row: ListRow): readonly string[] =>
+const openMemberIds = (row: BotSidebarRow): readonly string[] =>
   row.kind === 'group' && row.open ? row.members.map((member) => member.id) : []
 
 /** Lists bots from this computer and paired servers in the sidebar. */
@@ -153,22 +135,14 @@ export function SidebarBotsSection({
     [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
   )
   const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds)
-  // Groups first, each one row of faces with its members under it while open, then bots in no group.
-  const openGroupId = useAppStore(selectOpenBotGroupId)
-  const listRows = useMemo(
-    () => getBotSidebarListRows(entries, botGroupMemberEntryKeys, openGroupId),
-    [entries, openGroupId]
-  )
-  const listRowsRef = useRef(listRows)
-  useLayoutEffect(() => {
-    listRowsRef.current = listRows
-  })
-  // A bot a search pick, reveal or rename shows may list only inside a folded group: unfold it first.
-  const unfoldGroupFor = useCallback(
-    (entryKey: string) => unfoldBotGroupHolding(listRowsRef.current, entryKey),
-    []
-  )
   const listRef = useRef<HTMLDivElement>(null)
+  const {
+    rows: listRows,
+    unfoldGroupFor,
+    buckets: dragBuckets,
+    drag,
+    join: joinDrag
+  } = useBotSidebarRows({ entries, listRef })
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
   const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot, unfoldGroupFor })
@@ -196,35 +170,6 @@ export function SidebarBotsSection({
     () => new Map(facts.map((fact) => [botSidebarEntryKey(fact.bot), fact])),
     [facts]
   )
-  // Rows reorder through the project-group header drag, each row's order saved on its host.
-  const dragBuckets = useMemo(() => getBotSidebarDragBuckets(listRows), [listRows])
-  const commitOrder = useCallback(
-    (id: string, sidebarOrder: number) => {
-      const entry = entries.find((candidate) => candidate.id === id)
-      // A disconnected server's rows keep their place; a first drop doesn't write to them.
-      if (
-        !entry ||
-        readBotHostState((entry.kind === 'bot' ? entry.bot : entry.group).hostId) !== 'live'
-      ) {
-        return
-      }
-      const saved =
-        entry.kind === 'group'
-          ? callBotRpc(entry.group, 'bots.groups.reorder', {
-              groupId: entry.group.id,
-              sidebarOrder
-            })
-          : updateBot(entry.bot, { sidebarOrder })
-      saved.catch((error: unknown) => toast.error(botErrorMessage(error)))
-    },
-    [entries]
-  )
-  const drag = useFloatingProjectGroupHeaderDrag({
-    sidebarProjectGroupHeaderIdsByBucket: dragBuckets.idsByBucket,
-    projectGroupById: dragBuckets.itemById,
-    onCommitProjectGroupTabOrder: commitOrder,
-    getScrollContainer: () => listRef.current
-  })
   const listShown = !collapsed && entries.length > 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, (entryKey) => {
     search.endForReveal()
@@ -363,7 +308,7 @@ export function SidebarBotsSection({
               <>
                 <BotSidebarVirtualRows
                   entries={listRows}
-                  draggingId={drag.state.draggingGroupId}
+                  draggingId={drag.state.draggingGroupId ?? joinDrag.draggingId}
                   revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
                   nestedIds={openMemberIds}
                   renderEntry={(row) => {
@@ -374,8 +319,20 @@ export function SidebarBotsSection({
                             ...place,
                             dragging: drag.state.draggingGroupId === row.id,
                             settling: drag.state.draggingGroupId !== null,
-                            offset: drag.state.previewOffsetsById?.get(row.id) ?? 0,
-                            onPointerDown: (event) => drag.onHandlePointerDown(event, row.id)
+                            // Over a group's row the drop joins it, so no reorder gap opens.
+                            offset: joinDrag.overGroup
+                              ? 0
+                              : (drag.state.previewOffsetsById?.get(row.id) ?? 0),
+                            onPointerDown: (event) => {
+                              if (row.kind === 'bot') {
+                                joinDrag.begin(
+                                  event,
+                                  { key: row.id, id: row.bot.id, hostId: row.bot.hostId },
+                                  false
+                                )
+                              }
+                              drag.onHandlePointerDown(event, row.id)
+                            }
                           }
                         : undefined
                     return row.kind === 'group' ? (
@@ -388,6 +345,7 @@ export function SidebarBotsSection({
                         isActive={activeGroupId === row.group.id}
                         activeWorkspaceId={activeWorkspaceId}
                         drag={entryDrag}
+                        join={draggable ? joinDrag : null}
                         renameKey={pendingRenameKey}
                         onRenameConsumed={consumeRename}
                         onOpen={onOpenBot}
@@ -407,7 +365,9 @@ export function SidebarBotsSection({
                     )
                   }}
                 />
-                {drag.state.draggingGroupId !== null && drag.state.dropIndicatorY !== null ? (
+                {drag.state.draggingGroupId !== null &&
+                drag.state.dropIndicatorY !== null &&
+                !joinDrag.overGroup ? (
                   <WorktreeSidebarDropIndicator y={drag.state.dropIndicatorY} />
                 ) : null}
               </>

@@ -1,0 +1,251 @@
+// A bot row dropped on a group's row joins that group. A bot in no group rides the reorder drag,
+// which draws its floating copy; a member's drag draws its own.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { swallowNextClickOnDragHandle } from '@/components/sidebar/worktree-list/drag/header-drag-click-swallow'
+import { useHeaderDragBodyCursor } from '@/components/sidebar/worktree-list/drag/header-drag-body-cursor'
+import { hasPointerBeenReleased } from '@/components/sidebar/worktree-list/drag/header-drag-pointer-release'
+import {
+  isProjectGroupHeaderActionTarget,
+  isProjectGroupHeaderDragHandleTarget,
+  PROJECT_GROUP_HEADER_DRAG_THRESHOLD_PX
+} from '@/components/sidebar/worktree-list/drag/project-group-header-drag-contract'
+import {
+  createSidebarDragPreview,
+  updateSidebarDragPreviewPosition
+} from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+import { refreshBotGroups } from '@/lib/bot-group-list'
+import { callBotGroupRpc } from '@/lib/bot-group-rpc'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { botGroupDropAt, type BotGroupDrop } from '../../../../shared/bots/bot-group-drop'
+import { botErrorMessage } from './bot-presentation'
+
+/** Marks a group's row as a drop target; its value is the group's row key. */
+export const BOT_GROUP_DROP_TARGET_ATTR = 'data-bot-group-drop-target'
+
+export type BotGroupJoinTarget = { group: BotGroup; memberIds: readonly string[] }
+/** The dragged bot: its row key, and its id and computer for the room's roster. */
+export type BotGroupJoinBot = { key: string; id: string; hostId: ExecutionHostId }
+type DraggedBot = BotGroupJoinBot
+
+type Session = {
+  pointerId: number
+  startX: number
+  startY: number
+  bot: DraggedBot
+  source: HTMLElement
+  /** A member's drag draws its own floating copy; a bot in no group's is the reorder drag's. */
+  floating: boolean
+  promoted: boolean
+  preview: ReturnType<typeof createSidebarDragPreview> | null
+  drop: BotGroupDrop
+}
+
+const BETWEEN: BotGroupDrop = { kind: 'between' }
+
+const sameDrop = (left: BotGroupDrop, right: BotGroupDrop): boolean =>
+  left.kind === right.kind &&
+  (left.kind === 'between' || (right.kind !== 'between' && left.groupId === right.groupId))
+
+/** Adds the bot to the group's room, as Manage members would: its whole roster plus this bot. */
+export async function joinBotGroup(group: BotGroup, botId: string): Promise<void> {
+  try {
+    await callBotGroupRpc(group, 'bots.groups.update', {
+      groupId: group.id,
+      revision: group.revision,
+      botIds: [...group.members.map((member) => member.botId), botId]
+    })
+    await refreshBotGroups()
+  } catch (error) {
+    toast.error(botErrorMessage(error))
+  }
+}
+
+export type BotGroupJoinDrag = {
+  /** The group row a drop would join; it takes the drop highlight. */
+  targetId: string | null
+  /** The pointer is on a group's row: the reorder drag shows no gap and never commits. */
+  overGroup: boolean
+  /** The member row whose floating copy is out. */
+  draggingId: string | null
+  begin: (event: React.PointerEvent<HTMLElement>, bot: DraggedBot, floating: boolean) => void
+  /** Whether the drop that just ended landed on a group's row, so its reorder must not commit. */
+  holdsDrop: () => boolean
+}
+
+export function useBotGroupJoinDrag({
+  listRef,
+  targets
+}: {
+  listRef: React.RefObject<HTMLElement | null>
+  /** Each listed group by row key. */
+  targets: ReadonlyMap<string, BotGroupJoinTarget>
+}): BotGroupJoinDrag {
+  const [drop, setDrop] = useState<BotGroupDrop>(BETWEEN)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  // A press arms the window listeners below; a promoted move makes it a drag.
+  const [armed, setArmed] = useState(false)
+  const sessionRef = useRef<Session | null>(null)
+  const heldRef = useRef(false)
+  const targetsRef = useRef(targets)
+  useEffect(() => {
+    targetsRef.current = targets
+  })
+  useHeaderDragBodyCursor(draggingId !== null)
+
+  const measure = useCallback(
+    (pointerY: number, bot: DraggedBot): BotGroupDrop => {
+      const rows = [
+        ...(listRef.current?.querySelectorAll<HTMLElement>(`[${BOT_GROUP_DROP_TARGET_ATTR}]`) ?? [])
+      ].flatMap((element) => {
+        const groupId = element.getAttribute(BOT_GROUP_DROP_TARGET_ATTR) ?? ''
+        const target = targetsRef.current.get(groupId)
+        const { top, bottom } = element.getBoundingClientRect()
+        return target
+          ? [{ groupId, hostId: target.group.hostId, memberIds: target.memberIds, top, bottom }]
+          : []
+      })
+      return botGroupDropAt(pointerY, rows, { id: bot.key, hostId: bot.hostId })
+    },
+    [listRef]
+  )
+
+  const end = useCallback((commit: boolean) => {
+    const session = sessionRef.current
+    sessionRef.current = null
+    setArmed(false)
+    setDrop(BETWEEN)
+    setDraggingId(null)
+    if (!session?.promoted) {
+      return
+    }
+    session.preview?.preview.remove()
+    if (session.floating) {
+      swallowNextClickOnDragHandle(session.source)
+    }
+    // Held while the pointer was on a group's row; the reorder drag may commit from its own
+    // pointerup after this one, so the hold lasts through this turn.
+    setTimeout(() => {
+      heldRef.current = false
+    }, 0)
+    if (!commit || session.drop.kind !== 'join') {
+      return
+    }
+    const target = targetsRef.current.get(session.drop.groupId)
+    if (target) {
+      void joinBotGroup(target.group, session.bot.id)
+    }
+  }, [])
+
+  const begin = useCallback(
+    (event: React.PointerEvent<HTMLElement>, bot: DraggedBot, floating: boolean) => {
+      if (
+        event.button !== 0 ||
+        !isProjectGroupHeaderDragHandleTarget(event.target, event.currentTarget) ||
+        isProjectGroupHeaderActionTarget(event.target, event.currentTarget)
+      ) {
+        return
+      }
+      end(false)
+      sessionRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        bot,
+        source: event.currentTarget,
+        floating,
+        promoted: false,
+        preview: null,
+        drop: BETWEEN
+      }
+      setArmed(true)
+    },
+    [end]
+  )
+
+  useEffect(() => {
+    if (!armed) {
+      return
+    }
+    const onMove = (move: PointerEvent): void => {
+      const session = sessionRef.current
+      if (!session || move.pointerId !== session.pointerId) {
+        return
+      }
+      // A release can land before these listeners do.
+      if (hasPointerBeenReleased(move)) {
+        end(false)
+        return
+      }
+      if (!session.promoted) {
+        const dx = move.clientX - session.startX
+        const dy = move.clientY - session.startY
+        const threshold = PROJECT_GROUP_HEADER_DRAG_THRESHOLD_PX
+        if (dx * dx + dy * dy < threshold * threshold) {
+          return
+        }
+        session.promoted = true
+        if (session.floating) {
+          // As the reorder drag does: the row keeps the pointer, so the drop's click lands on it.
+          try {
+            session.source.setPointerCapture(session.pointerId)
+          } catch {}
+          session.preview = createSidebarDragPreview({
+            sourceRow: session.source,
+            pointerX: move.clientX,
+            pointerY: move.clientY,
+            draggedCount: 1
+          })
+          setDraggingId(session.bot.key)
+        }
+      }
+      if (session.preview) {
+        updateSidebarDragPreviewPosition({
+          ...session.preview,
+          pointerX: move.clientX,
+          pointerY: move.clientY
+        })
+      }
+      const next = measure(move.clientY, session.bot)
+      session.drop = next
+      heldRef.current = next.kind !== 'between'
+      setDrop((current) => (sameDrop(current, next) ? current : next))
+    }
+    const onUp = (up: PointerEvent): void => {
+      if (up.pointerId === sessionRef.current?.pointerId) {
+        end(true)
+      }
+    }
+    const onCancel = (): void => end(false)
+    const onKeyDown = (key: KeyboardEvent): void => {
+      if (key.key === 'Escape') {
+        end(false)
+      }
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('blur', onCancel)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('blur', onCancel)
+    }
+  }, [armed, end, measure])
+
+  // A drag torn down mid-flight takes its floating copy with it.
+  useEffect(() => () => sessionRef.current?.preview?.preview.remove(), [])
+  const holdsDrop = useCallback(() => heldRef.current, [])
+
+  return {
+    targetId: drop.kind === 'join' ? drop.groupId : null,
+    overGroup: drop.kind !== 'between',
+    draggingId,
+    begin,
+    holdsDrop
+  }
+}

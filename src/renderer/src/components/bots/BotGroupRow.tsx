@@ -54,6 +54,7 @@ export function BotGroupRow({
   onManageMembers,
   onDelete,
   dragHandle = false,
+  dropTarget = false,
   fold = null
 }: {
   group: BotGroup
@@ -65,6 +66,8 @@ export function BotGroupRow({
   onManageMembers: () => void
   onDelete: () => void
   dragHandle?: boolean
+  /** A dragged bot is over the row and would join the group on drop. */
+  dropTarget?: boolean
   fold?: BotGroupRowFold | null
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
@@ -99,6 +102,7 @@ export function BotGroupRow({
       isActive={isActive}
       expanded={fold ? fold.open : undefined}
       dragHandle={dragHandle}
+      dropTarget={dropTarget}
       onOpen={() => {
         void openBotGroup(group)
           .then(onOpen)
