@@ -117,6 +117,9 @@ overrides:
   'i18next-cli>glob': ^14.0.6
   # @electron/universal, @eslint/config-array, app-builder-lib, and i18next-cli still require minimatch 9/10; GHSA-c859-jr93-m5j4 is fixed in 11.0.8.
   'minimatch@>=7.4.0 <=11.0.7': ^11.0.9
+  # app-builder-lib@26.15.3 and node-gyp@12.4.0 still require tar 7.x; tar@8.0.2 fixes all open 7.x advisories (tar is patched to keep streaming extract() for node-gyp).
+  'app-builder-lib@26.15.3>tar': 8.0.2
+  'node-gyp@12.4.0>tar': 8.0.2
 
 patchedDependencies:
   '@radix-ui/react-collapsible@1.1.20': config/patches/@radix-ui__react-collapsible@1.1.20.patch
@@ -147,6 +150,7 @@ patchedDependencies:
   serve-sim@0.1.47: config/patches/serve-sim@0.1.47.patch
   ssh2@1.17.0: config/patches/ssh2@1.17.0.patch
   electron-updater@6.8.12: config/patches/electron-updater@6.8.12.patch
+  tar@8.0.2: config/patches/tar@8.0.2.patch
 permissions:
   agent-browser:
     skills: false

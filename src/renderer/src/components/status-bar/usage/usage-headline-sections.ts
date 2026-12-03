@@ -4,6 +4,7 @@ import {
   formatWindowLabel
 } from './rate-limit-window-localized-label'
 import { CURSOR_MODELS_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -123,6 +124,14 @@ export function getUsageHeadlineSection(
   if (p.provider === 'cursor') {
     const primary = headlineSections(p, t, scope).find(
       (section) => section.label === CURSOR_MODELS_BUCKET_NAME
+    )
+    if (primary) {
+      return { ...primary, label: shortUsageLabel(p, primary, true, t) }
+    }
+  }
+  if (p.provider === 'copilot') {
+    const primary = headlineSections(p, t, scope).find(
+      (section) => section.label === COPILOT_AIC_BUCKET_NAME
     )
     if (primary) {
       return { ...primary, label: shortUsageLabel(p, primary, true, t) }

@@ -3254,9 +3254,6 @@
   "auto.components.settings.token.source.control.integration.cards.f3f47dc7de": {
     "ko": "이 런타임에서는 아직 Azure DevOps 상태를 사용할 수 없습니다."
   },
-  "auto.components.settings.token.source.control.integration.cards.fcbe0469fd": {
-    "ko": "공개 저장소는 Git 원격에서 감지됩니다. 비공개 저장소에는"
-  },
   "auto.components.settings.useWarpThemeImport.import_failed": {
     "ko": "테마를 가져오지 못했습니다."
   },

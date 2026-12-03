@@ -1,6 +1,6 @@
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import { createSessionInitialOutput } from './session-initial-output'
-import { isValidPtySize } from '../protocol/daemon-pty-size'
+import { normalizeResizePtySize } from '../protocol/daemon-pty-size'
 import type { SessionOutputPlane, AttachedClient } from './session-output-plane'
 import { createSessionOutputPipeline, createSessionShellReady } from './session-output-pipeline'
 import { SessionProducerPause, type StreamStallHandler } from './session-producer-pause'
@@ -152,12 +152,16 @@ export class Session extends SessionProcessInspection {
   }
 
   resize(cols: number, rows: number): void {
-    if (this._state === 'exited' || this._disposed || !isValidPtySize(cols, rows)) {
+    if (this._state === 'exited' || this._disposed) {
+      return
+    }
+    const next = normalizeResizePtySize(cols, rows)
+    if (!next) {
       return
     }
     this.repaintNudge.retire()
-    this.output.resize(cols, rows)
-    this.subprocess.resize(cols, rows)
+    this.output.resize(next.cols, next.rows)
+    this.subprocess.resize(next.cols, next.rows)
   }
 
   /** Apply PTY backpressure with separate lost-resume and stream-stall protection. */
@@ -168,6 +172,7 @@ export class Session extends SessionProcessInspection {
   }
 
   resumeProducer = (source?: 'stream'): void => this.producerPause.resumeClient(source)
+  setHandoverPaused = (paused: boolean): void => this.producerPause.setHandoverPaused(paused)
 
   /** Signal the root only after its descendant snapshot has completed. */
   signalTerminationRoot(): void {
@@ -250,19 +255,6 @@ export class Session extends SessionProcessInspection {
 
   clearScrollback = (): void =>
     this.output.clearScrollback(this.subprocess, this.shellReady.isGatingWrites)
-
-  getMasterFd = (): number | null =>
-    this.isAlive && !this._disposed ? (this.subprocess.getMasterFd?.() ?? null) : null
-  flushParsedWrites = (): Promise<void> => this.output.flushParsedWrites()
-
-  finishHandover(): void {
-    this._state = 'exited'
-    this._disposed = true
-    this.shellReady.dispose()
-    this.recoveryBarrier.dispose()
-    this.output.disposeEmulator()
-    this.subprocess.releaseMasterFdAfterHandover?.()
-  }
 
   resetInputModes = (): void =>
     this.output.applyInputModeGround(this.recoveryBarrier.groundInputModes())
@@ -368,7 +360,5 @@ export class Session extends SessionProcessInspection {
     this.onSessionExit?.(code)
   }
 
-  closeStartupQueryAuthority(): number {
-    return this.startupIngress.closeQueryAuthority()
-  }
+  closeStartupQueryAuthority = (): number => this.startupIngress.closeQueryAuthority()
 }

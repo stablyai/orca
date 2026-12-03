@@ -24,10 +24,15 @@ export function devicePrincipalOf(device: DeviceEntry): DevicePrincipal {
   }
 }
 
-export function callerScopeOf(device: DeviceEntry): RpcCallerScope {
+export function callerScopeOf(device: DeviceEntry, hasUpgradeOrigin: boolean): RpcCallerScope {
+  // WebSocket browsers send an Origin on upgrade, and the host marks session-only browser keys.
   return device.scope === 'mobile'
     ? { kind: 'mobile', delegated: device.parentDeviceId !== undefined }
-    : { kind: 'runtime-paired', grants: device.grants ?? [] }
+    : {
+        kind: 'runtime-paired',
+        grants: device.grants ?? [],
+        ...(hasUpgradeOrigin || device.ephemeral ? { browser: true } : {})
+      }
 }
 
 export function fingerprintAuthenticatedPairingCredential(token: string): string {

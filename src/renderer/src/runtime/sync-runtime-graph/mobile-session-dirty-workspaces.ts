@@ -33,14 +33,14 @@ const DIRECT_OWNER_FIELDS = [
   'runtimeEnvironmentCatalogHydrated',
   'removedRuntimeEnvironmentIds'
 ] as const satisfies readonly (keyof AppState)[]
-const OWNER_FIELDS = [
+export const OWNER_FIELDS = [
   ...DIRECT_OWNER_FIELDS,
   'repos',
   'worktreesByRepo',
   'detectedWorktreesByRepo'
 ] as const satisfies readonly (keyof AppState)[]
 // Owner rules compare these only with the workspace they resolve, so they dirty just those two.
-const ACTIVE_OWNER_FIELDS = [
+export const ACTIVE_OWNER_FIELDS = [
   'activeWorktreeId',
   'activeWorkspaceExecutionHostId'
 ] as const satisfies readonly (keyof AppState)[]

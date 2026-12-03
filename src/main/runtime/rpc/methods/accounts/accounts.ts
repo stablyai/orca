@@ -67,11 +67,17 @@ async function refreshExplicitProviderUsage(
     case 'cursor':
       await rateLimits.refreshCursor()
       return
+    case 'copilot':
+      await rateLimits.refreshCopilot()
+      return
     case 'opencode-go':
       await rateLimits.refreshOpenCodeGo()
       return
     case 'zcode':
       await rateLimits.refreshZcode()
+      return
+    case 'deepseek':
+      await rateLimits.refreshDeepSeek()
   }
 }
 
