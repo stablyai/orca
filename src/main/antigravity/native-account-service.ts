@@ -138,14 +138,6 @@ export class AntigravityAccountService {
     }
   }
 
-  /** The saved account agy's login holds; only where reading it raises no dialog (Windows). */
-  readLoginHolder(): Promise<string | null> {
-    return this.serialize(async () => {
-      const { vault, current } = await this.reconcile()
-      return current ? this.logins.view(vault, current).accountId : null
-    }, false)
-  }
-
   /** Reads agy's login even where that may raise a keychain dialog; only for an explicit request. */
   readCurrentAccount(): Promise<AntigravityAccountState> {
     return this.serialize(async () => this.state(await this.reconcile()))
@@ -287,14 +279,21 @@ export class AntigravityAccountService {
   /** `quiet`: what the caller already read without a prompt, so it isn't read twice. */
   private async reconcile(selectedId?: string, quiet?: AntigravityQuietRead) {
     const native = await this.logins.read(quiet)
-    const current = await this.rewrittenLogins.identify(
-      native.current,
-      (await this.store.read()).accounts,
-      (account, login) => this.matches(account, login)
-    )
+    let vault = await this.store.read()
+    let current = native.current
+    if (
+      current &&
+      !current.identity &&
+      vault.accounts.some((account) => account.subject) &&
+      !vault.accounts.some((account) => this.matches(account, current!))
+    ) {
+      current = await this.rewrittenLogins.identify(current, vault.accounts, (account, login) =>
+        this.matches(account, login)
+      )
+      // Re-read after network identity lookup so a delayed read never restores an older vault.
+      vault = await this.store.read()
+    }
     this.logins.note(native.fingerprint, current)
-    // Re-read after native I/O so a delayed read never restores an older vault.
-    const vault = await this.store.read()
     if (selectedId !== undefined) {
       const selected = vault.accounts.find((account) => account.id === selectedId)
       if (!selected) {
