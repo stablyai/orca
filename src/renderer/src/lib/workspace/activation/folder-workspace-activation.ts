@@ -20,7 +20,6 @@ import {
 import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-reseed'
 import { markVisited, readPreviousActive, recordShownTabFocus } from './worktree-activation-visit'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { routeWorkspaceSelectionToOwner } from '../ownership/window-ownership-client'
 import type {
   FolderWorkspaceActivationOptions,
   WorkspaceActivationOutcome
@@ -50,9 +49,6 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   const folderWorkspaceHostId =
     opts?.executionHostId ?? getFolderWorkspaceHostId(folderWorkspace, state.projectGroups)
   const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
-  if (routeWorkspaceSelectionToOwner(workspaceKey, folderWorkspaceHostId)) {
-    return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
-  }
   const runtimeEnvironmentId =
     opts && 'runtimeEnvironmentId' in opts
       ? (opts.runtimeEnvironmentId ?? null)
@@ -69,12 +65,13 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     return { refused: { reason: 'path-blocked', failureNotified: true } }
   }
 
+  const previousActive = readPreviousActive(state)
+  if (state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId) === false) {
+    return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
+  }
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }
-
-  const previousActive = readPreviousActive(state)
-  state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId)
 
   const providesInitialSurface = activationProvidesInitialSurface(opts)
   const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)

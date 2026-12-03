@@ -7,13 +7,13 @@ import { browserManager } from '../../browser/guest-lifecycle/manager/browser-ma
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, fullAppWindows } from '../app-window-registry'
 import { ownerOf } from '../app-window-routing'
-
-export type WindowSendFn = (channel: string, ...values: unknown[]) => boolean
+import type { RuntimeTrackedWindowSet } from '../runtime-tracked-windows'
 
 export type ProcessRuntimeNotifierState = {
-  readonly sendersByWindow: WeakMap<BrowserWindow, WindowSendFn>
+  trackedWindows: RuntimeTrackedWindowSet
   /** Covers tests that attach an unregistered BrowserWindow directly without app-window-registry. */
   unregisteredMainFallback: BrowserWindow | null
+  detachClientEvents: () => void
 }
 
 export function createRuntimeNotifierTargets(
@@ -38,28 +38,19 @@ export function createRuntimeNotifierTargets(
   const sendToWindow = (
     window: BrowserWindow | null,
     channel: string,
-    ...values: unknown[]
+    payload?: unknown
   ): boolean => {
-    if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
+    if (!window) {
       return false
     }
-    const managedSend = state.sendersByWindow.get(window)
-    if (managedSend) {
-      return managedSend(channel, ...values)
-    }
-    try {
-      window.webContents.send(channel, ...values)
-      return true
-    } catch {
-      return false
-    }
+    return state.trackedWindows.sendToDeliveryWindow(window, channel, payload)
   }
 
-  const sendToAllFull = (channel: string, ...values: unknown[]): boolean => {
+  const sendToAllFull = (channel: string, payload?: unknown): boolean => {
     let sent = 0
     const sentWindows = new Set<BrowserWindow>()
     for (const entry of fullAppWindows()) {
-      if (sendToWindow(entry.window, channel, ...values)) {
+      if (sendToWindow(entry.window, channel, payload)) {
         sent += 1
       }
       sentWindows.add(entry.window)
@@ -67,15 +58,15 @@ export function createRuntimeNotifierTargets(
     if (
       state.unregisteredMainFallback &&
       !sentWindows.has(state.unregisteredMainFallback) &&
-      sendToWindow(state.unregisteredMainFallback, channel, ...values)
+      sendToWindow(state.unregisteredMainFallback, channel, payload)
     ) {
       sent += 1
     }
     return sent > 0
   }
 
-  const sendToMain = (channel: string, ...values: unknown[]): boolean =>
-    sendToWindow(resolveLiveWindow(MAIN_WINDOW_KEY), channel, ...values)
+  const sendToMain = (channel: string, payload?: unknown): boolean =>
+    sendToWindow(resolveLiveWindow(MAIN_WINDOW_KEY), channel, payload)
 
   const resolveOwnerWindow = (ws: WorkspaceIdentity): BrowserWindow | null =>
     resolveLiveWindow(ownerOf(ws))
@@ -83,40 +74,49 @@ export function createRuntimeNotifierTargets(
   const sendToWorkspaceOwner = (
     ws: WorkspaceIdentity,
     channel: string,
-    ...values: unknown[]
-  ): boolean => sendToWindow(resolveOwnerWindow(ws), channel, ...values)
+    payload?: unknown
+  ): boolean => sendToWindow(resolveOwnerWindow(ws), channel, payload)
 
-  const sendToWorktreeOwner = (
-    worktreeId: string,
-    channel: string,
-    ...values: unknown[]
-  ): boolean =>
-    sendToWorkspaceOwner(runtime.resolveWorkspaceIdentity(worktreeId), channel, ...values)
+  const sendToWorktreeOwner = (worktreeId: string, channel: string, payload?: unknown): boolean =>
+    sendToWorkspaceOwner(runtime.resolveWorkspaceIdentity(worktreeId), channel, payload)
 
   const resolveWindowForWorktree = (worktreeId: string): BrowserWindow | null =>
     resolveOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
 
-  const sendToTabOwner = (tabId: string, channel: string, ...values: unknown[]): boolean => {
+  const resolveWindowForTab = (tabId: string): BrowserWindow | null => {
     const ws = runtime.findWorkspaceForTab(tabId)
-    return ws ? sendToWorkspaceOwner(ws, channel, ...values) : sendToMain(channel, ...values)
+    return ws ? resolveOwnerWindow(ws) : resolveLiveWindow(MAIN_WINDOW_KEY)
   }
 
-  const sendToPtyOwner = (ptyId: string, channel: string, ...values: unknown[]): boolean => {
+  const sendToTabOwner = (tabId: string, channel: string, payload?: unknown): boolean => {
+    const ws = runtime.findWorkspaceForTab(tabId)
+    return ws ? sendToWorkspaceOwner(ws, channel, payload) : sendToMain(channel, payload)
+  }
+
+  const sendToPtyOwner = (ptyId: string, channel: string, payload?: unknown): boolean => {
     const ws = runtime.findWorkspaceForPty(ptyId)
-    return ws ? sendToWorkspaceOwner(ws, channel, ...values) : sendToMain(channel, ...values)
+    return ws ? sendToWorkspaceOwner(ws, channel, payload) : sendToMain(channel, payload)
   }
 
   const sendToBrowserPageOwner = (
     browserPageId: string,
     channel: string,
-    ...values: unknown[]
+    payload?: unknown
   ): boolean => {
     const worktreeId = browserManager.getWorktreeIdForTab(browserPageId)
     const ws = worktreeId
       ? runtime.resolveWorkspaceIdentity(worktreeId)
       : runtime.findWorkspaceForBrowserPage(browserPageId)
-    return ws ? sendToWorkspaceOwner(ws, channel, ...values) : sendToMain(channel, ...values)
+    return ws ? sendToWorkspaceOwner(ws, channel, payload) : sendToMain(channel, payload)
   }
+
+  const revealTargetArgs = () => ({
+    mainWindow: resolveLiveWindow(MAIN_WINDOW_KEY),
+    listWorktreePtyIds: (id: string) => runtime.listPtyIdsForWorktree(id),
+    reportingWindowId: (id: string) => runtime.windowIdReportingWorkspace(id),
+    windowById: state.trackedWindows.windowById,
+    fallbackFullWindow: state.trackedWindows.fallbackFullWindow
+  })
 
   return {
     resolveLiveWindow,
@@ -126,8 +126,10 @@ export function createRuntimeNotifierTargets(
     sendToWorkspaceOwner,
     sendToWorktreeOwner,
     resolveWindowForWorktree,
+    resolveWindowForTab,
     sendToTabOwner,
     sendToPtyOwner,
-    sendToBrowserPageOwner
+    sendToBrowserPageOwner,
+    revealTargetArgs
   }
 }

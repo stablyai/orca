@@ -4,10 +4,6 @@ import type {
   NotificationDispatchResult,
   NotificationSettings
 } from '../../../shared/notifications/notification-settings-types'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { buildNotificationOptions } from './notification-options'
@@ -20,7 +16,10 @@ import {
   trackNotificationDisplay
 } from './native-notification-lifecycle'
 import { recordNotificationDeliveryOutcome } from './notification-permission-probe'
-import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
+import {
+  resolveNotificationWorkspace,
+  type NotificationWorkspaceRuntime
+} from './notification-owner-routing'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'
 import {
   cancelPendingDesktopNotification,
@@ -31,7 +30,8 @@ import {
 export function deliverNativeNotification(
   args: NotificationDispatchRequest,
   notificationOptions: ReturnType<typeof buildNotificationOptions>,
-  settings: NotificationSettings
+  settings: NotificationSettings,
+  runtime?: NotificationWorkspaceRuntime
 ): NotificationDispatchResult | Promise<NotificationDispatchResult> {
   if (getEffectiveNotificationSoundId(settings) !== 'system') {
     notificationOptions.silent = true
@@ -92,14 +92,8 @@ export function deliverNativeNotification(
   const chatTarget = args.surface === 'agent-session' ? paneTarget : null
   // Repo-less folder/floating workspaces still bind clicks through their pane target.
   const repoId = worktreeId?.includes('::') ? getRepoIdFromWorktreeId(worktreeId) : null
-  if (worktreeId && (repoId !== null || paneTarget)) {
-    const executionHostId =
-      args.workspaceExecutionHostId ??
-      (typeof args.executionHost === 'string'
-        ? parseExecutionHostId(args.executionHost)?.id
-        : undefined) ??
-      LOCAL_EXECUTION_HOST_ID
-    const workspaceIdentity = workspaceIdentityFor(worktreeId, executionHostId)
+  const workspaceIdentity = resolveNotificationWorkspace(args, runtime)
+  if (worktreeId && workspaceIdentity && (repoId !== null || paneTarget)) {
     clickHandler = () => {
       release()
       void selectWorkspace(workspaceIdentity, {

@@ -1,30 +1,29 @@
 import { randomUUID } from 'node:crypto'
-import { ipcMain, type BrowserWindow } from 'electron'
-import type { TerminalTabCreateReply } from '../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
+import { ipcMain } from 'electron'
 import type { RuntimeNotifier } from '../../runtime/client/events/runtime-notifier-contract'
+import type { TerminalTabCreateReply } from '../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
+import type { PtyRendererDelivery } from '../../ipc/pty/session'
+import {
+  bindCreatedPtyToRevealWindow,
+  resolveRevealTargetWindow,
+  type ResolveRevealTargetWindowArgs
+} from '../workspace-window-owner'
 
-type RevealTerminalSessionOpts = Parameters<
-  NonNullable<RuntimeNotifier['revealTerminalSession']>
->[1]
-type RevealTerminalSessionResult = {
+type RevealSessionOpts = Parameters<NonNullable<RuntimeNotifier['revealTerminalSession']>>[1]
+type RevealSessionResult = {
   tabId: string
   title?: string | null
   identity?: TerminalTabCreateReply['identity']
 }
 
-/** Ask the workspace's owning window to reveal a terminal session and wait for its exact reply. */
-export function revealTerminalSessionInWindow(
-  ownerWindow: BrowserWindow | null,
-  sendToWindow: (window: BrowserWindow | null, channel: string, payload: unknown) => boolean,
-  worktreeId: string,
-  opts: RevealTerminalSessionOpts
-): Promise<RevealTerminalSessionResult> {
+export function revealTerminalSessionInHoldingWindow(args: {
+  worktreeId: string
+  opts: RevealSessionOpts
+  resolveTarget: Omit<ResolveRevealTargetWindowArgs, 'worktreeId' | 'ptyId'>
+  sendToWindow: (target: PtyRendererDelivery, channel: string, payload: unknown) => boolean
+}): Promise<RevealSessionResult> {
+  const { worktreeId, opts, resolveTarget, sendToWindow } = args
   return new Promise((resolve, reject) => {
-    if (!ownerWindow || ownerWindow.isDestroyed() || ownerWindow.webContents.isDestroyed()) {
-      reject(new Error('runtime_unavailable'))
-      return
-    }
-    const targetWebContents = ownerWindow.webContents
     const requestId = randomUUID()
     const expectedIdentity = opts.expectedProcessIdentity
       ? opts.tabId && opts.leafId
@@ -35,12 +34,23 @@ export function revealTerminalSessionInWindow(
       reject(new Error('terminal_reveal_identity_required'))
       return
     }
+    const targetWindow = resolveRevealTargetWindow({
+      ...resolveTarget,
+      worktreeId,
+      ptyId: opts.ptyId
+    })
+    if (!targetWindow) {
+      reject(new Error('runtime_unavailable'))
+      return
+    }
+    bindCreatedPtyToRevealWindow(opts.ptyId, targetWindow)
+    const targetWebContents = targetWindow.webContents
     const timer = setTimeout(() => {
       ipcMain.removeListener('terminal:tabCreateReply', handler)
       reject(new Error('Terminal reveal timed out'))
     }, 10_000)
     const handler = (event: Electron.IpcMainEvent, reply: TerminalTabCreateReply): void => {
-      // Renderer-supplied request IDs confer no authority; only the owning window can satisfy reveal.
+      // Renderer-supplied request IDs confer no authority; only the holding window can satisfy reveal.
       if (event.sender !== targetWebContents || reply.requestId !== requestId) {
         return
       }
@@ -68,7 +78,7 @@ export function revealTerminalSessionInWindow(
       })
     }
     ipcMain.on('terminal:tabCreateReply', handler)
-    const sent = sendToWindow(ownerWindow, 'ui:createTerminal', {
+    const sent = sendToWindow(targetWindow, 'ui:createTerminal', {
       requestId,
       worktreeId,
       ptyId: opts.ptyId,

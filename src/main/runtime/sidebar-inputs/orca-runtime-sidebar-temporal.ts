@@ -57,7 +57,9 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
     watchRowKeys: (changed) => this.workspaceRows?.revision.onChange(changed) ?? (() => {}),
     retentionCandidates: () => this.readSidebarRetentionCandidates()
   })
-  readonly workspaceViewers = new WorkspaceViewers(Date.now)
+  readonly workspaceViewers = new WorkspaceViewers(Date.now, (worktreeId, hostId) =>
+    this.resolveWorkspaceIdentity(worktreeId, hostId)
+  )
   readonly sortStamps = new SortStampsProducer({
     store: () => this.store,
     isWriteFenced: (worktreeId) =>

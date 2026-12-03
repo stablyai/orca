@@ -6,7 +6,6 @@ import {
   getActiveWorkspaceExecutionHostId,
   reselectWorkspaceKeepingHost
 } from '../ownership/active-workspace-host'
-import { routeWorkspaceSelectionToOwner } from '../ownership/window-ownership-client'
 
 type FloatingPanelState = Pick<
   AppState,
@@ -34,23 +33,19 @@ export function revealWorkspaceSurface(
     revealFloatingWorkspacePanel(state)
     return
   }
-  if (
-    routeWorkspaceSelectionToOwner(worktreeId, getActiveWorkspaceExecutionHostId(state, worktreeId))
-  ) {
+  const previousActive = readPreviousActive(state)
+  const activated = createdTabIds
+    ? // Why the host: re-revealing the active workspace by id alone clears its selected twin.
+      state.setActiveWorktree(
+        worktreeId,
+        getActiveWorkspaceExecutionHostId(state, worktreeId) ?? undefined,
+        { createdTabIds }
+      )
+    : reselectWorkspaceKeepingHost(state, worktreeId)
+  if (activated === false) {
     return
   }
-  const previousActive = readPreviousActive(state)
   state.setActiveView('terminal')
-  if (createdTabIds) {
-    // Why the host: re-revealing the active workspace by id alone clears its selected twin.
-    state.setActiveWorktree(
-      worktreeId,
-      getActiveWorkspaceExecutionHostId(state, worktreeId) ?? undefined,
-      { createdTabIds }
-    )
-  } else {
-    reselectWorkspaceKeepingHost(state, worktreeId)
-  }
   markVisited(state, worktreeId, previousActive)
   if (!state.isNavigatingHistory) {
     state.recordWorktreeVisit(worktreeId)
@@ -66,11 +61,6 @@ export function selectWorkspaceSurface(
 ): void {
   if (isFloatingWorkspaceId(worktreeId)) {
     revealFloatingWorkspacePanel(state)
-    return
-  }
-  if (
-    routeWorkspaceSelectionToOwner(worktreeId, getActiveWorkspaceExecutionHostId(state, worktreeId))
-  ) {
     return
   }
   reselectWorkspaceKeepingHost(state, worktreeId)

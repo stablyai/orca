@@ -21,6 +21,8 @@ import { recordProcessGoneCrash } from './main-window/main-window-lifecycle-flag
 import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-crash-fallback-decision'
 import { mainProcessState as state } from './main-process-state'
 import { mainWindow } from '../window/app-window-registry'
+import { ownerWindow } from '../window/app-window-routing'
+import { setWorkspaceOwnerWindowResolver } from '../window/workspace-window-owner'
 import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder'
 import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
@@ -222,4 +224,11 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     native: desktopCoreNative(store),
     registerCleanup: (cleanup) => app.once('will-quit', cleanup)
   })
+  const runtime = state.core.runtime
+  if (runtime) {
+    // Wire M1's reveal owner resolver through O1d's ownerOf -> WindowOwnershipReader adapter.
+    setWorkspaceOwnerWindowResolver((worktreeId) =>
+      ownerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
+    )
+  }
 }

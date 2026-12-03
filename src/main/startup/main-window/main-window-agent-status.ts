@@ -17,7 +17,7 @@ import { mainProcessState as state } from '../main-process-state'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { cliWriterTopology } from '../../agent-hooks/server/cli-writer-topology'
-import { workspaceIdentityFromConnection } from '../../runtime/window-ownership/workspace-identity-resolution'
+import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 
 export type ProcessAgentStatusListenerOptions = {
   onRecordAgentState: (agentType: string, status: string) => void
@@ -26,12 +26,20 @@ export type ProcessAgentStatusListenerOptions = {
 let installed = false
 let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentState'] | null = null
 
+function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | null | undefined) {
+  const hint = { connectionId }
+  return (
+    state.core.runtime?.resolveWorkspaceIdentity(worktreeId, hint) ??
+    workspaceIdentityFor(worktreeId, hint)
+  )
+}
+
 function sendAgentStatusToFullWindows(
   statusEvent: Record<string, unknown>,
   worktreeId: string | undefined,
   connectionId: string | null | undefined
 ): void {
-  const ws = worktreeId ? workspaceIdentityFromConnection(worktreeId, connectionId) : null
+  const ws = worktreeId ? resolveAgentStatusWorkspace(worktreeId, connectionId) : null
   const ownerKey = ws ? ownerOf(ws) : MAIN_WINDOW_KEY
   let effectTarget = appWindowByKey(ownerKey)
   // If main owns the workspace while main is closed, route side effects to the focused pop-out so alerts still fire.
@@ -128,7 +136,7 @@ export function installMainWindowAgentStatusListeners(
       }
       if (worktreeId) {
         sendToOwner(
-          workspaceIdentityFromConnection(worktreeId, connectionId),
+          resolveAgentStatusWorkspace(worktreeId, connectionId),
           'agentStatus:set',
           providerSessionPayload
         )

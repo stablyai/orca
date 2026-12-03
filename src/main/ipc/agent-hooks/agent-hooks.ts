@@ -16,7 +16,7 @@ import {
   type AgentStatusRuntimeEnrichment
 } from './agent-status-ipc-boundary'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { workspaceIdentityFromConnection } from '../../runtime/window-ownership/workspace-identity-resolution'
+import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import { appWindowByKey, focusedFullWindow, windowOfSender } from '../../window/app-window-registry'
 import { ownerOf } from '../../window/app-window-routing'
 
@@ -27,7 +27,7 @@ type AgentHookHandlerDependencies = {
 // Startup auto-installs hooks; renderer removal would misleadingly revert on the next launch.
 export function registerAgentHookHandlers(
   runtime?: AgentStatusRuntimeEnrichment &
-    Partial<Pick<OrcaRuntimeService, 'terminalWorkerRestartOffers'>>,
+    Partial<Pick<OrcaRuntimeService, 'terminalWorkerRestartOffers' | 'resolveWorkspaceIdentity'>>,
   dependencies: AgentHookHandlerDependencies = {}
 ): void {
   // Allow safe re-registration independently of the outer module guard.
@@ -58,8 +58,10 @@ export function registerAgentHookHandlers(
           if (!senderWindow || !enriched.worktreeId) {
             return enriched
           }
+          const hint = { connectionId: enriched.connectionId }
           const ownerKey = ownerOf(
-            workspaceIdentityFromConnection(enriched.worktreeId, enriched.connectionId)
+            runtime?.resolveWorkspaceIdentity?.(enriched.worktreeId, hint) ??
+              workspaceIdentityFor(enriched.worktreeId, hint)
           )
           const effectTarget =
             appWindowByKey(ownerKey) ?? (ownerKey === MAIN_WINDOW_KEY ? focusedFullWindow() : null)

@@ -201,7 +201,8 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
               : null,
             readAuthorizationStatus: readNotificationAuthorizationStatus,
             recordDeliveryOutcome: recordNotificationDeliveryOutcome,
-            deliverNative: deliverNativeNotification,
+            deliverNative: (args, notificationOptions, settings) =>
+              deliverNativeNotification(args, notificationOptions, settings, runtime),
             platform: process.platform,
             now: () => Date.now(),
             wasRead: announced.wasRead,

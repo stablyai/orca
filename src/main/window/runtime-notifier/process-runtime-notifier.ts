@@ -8,13 +8,17 @@ import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/workt
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { ActivateWorktreeContext } from '../../runtime/client/events/runtime-notifier-contract'
 import { ownerOf } from '../app-window-routing'
+import {
+  getRuntimeTrackedWindowSet,
+  type RuntimeTrackedWindowSet
+} from '../runtime-tracked-windows'
 import { agentLaunchWindowNotices } from '../renderer-relays/agent-launch-tab-publish-relay'
 import { requestAgentPaneActivityFromRenderer } from '../renderer-relays/agent-pane-activity-relay'
 import { requestSessionTabCloseFromRenderer } from '../renderer-relays/session-tab-close-request-relay'
 import { resumeSleepingAgentsInWindow } from '../renderer-relays/sleeping-mail-window-relay'
 import { requestTerminalPaneMoveFromRenderer } from '../renderer-relays/terminal-pane-move-request-relay'
 import { revealTerminalPaneInWindow } from '../renderer-relays/terminal-pane-reveal-relay'
-import { revealTerminalSessionInWindow } from '../renderer-relays/terminal-session-reveal-relay'
+import { revealTerminalSessionInHoldingWindow } from '../renderer-relays/terminal-session-reveal-relay'
 import { requestTerminalTabCloseFromRenderer } from '../renderer-relays/terminal-tab-close-request-relay'
 import {
   createRuntimeNotifierTargets,
@@ -26,15 +30,18 @@ export type { ProcessRuntimeNotifierState }
 const notifierStateByRuntime = new WeakMap<OrcaRuntimeService, ProcessRuntimeNotifierState>()
 
 export function ensureProcessRuntimeNotifier(
-  runtime: OrcaRuntimeService
+  runtime: OrcaRuntimeService,
+  trackedWindows: RuntimeTrackedWindowSet = getRuntimeTrackedWindowSet(runtime)
 ): ProcessRuntimeNotifierState {
   const existing = notifierStateByRuntime.get(runtime)
   if (existing) {
+    existing.trackedWindows = trackedWindows
     return existing
   }
   const state: ProcessRuntimeNotifierState = {
-    sendersByWindow: new WeakMap(),
-    unregisteredMainFallback: null
+    trackedWindows,
+    unregisteredMainFallback: null,
+    detachClientEvents: () => {}
   }
   notifierStateByRuntime.set(runtime, state)
   const targets = createRuntimeNotifierTargets(runtime, state)
@@ -115,12 +122,13 @@ export function ensureProcessRuntimeNotifier(
         ...(opts.presentation ? { presentation: opts.presentation } : {})
       }),
     revealTerminalSession: (worktreeId, opts) =>
-      revealTerminalSessionInWindow(
-        targets.resolveWindowForWorktree(worktreeId),
-        targets.sendToWindow,
+      revealTerminalSessionInHoldingWindow({
         worktreeId,
-        opts
-      ),
+        opts,
+        sendToWindow: (target, channel, payload) =>
+          state.trackedWindows.sendToDeliveryWindow(target, channel, payload),
+        resolveTarget: targets.revealTargetArgs()
+      }),
     ...agentLaunchWindowNotices({
       resolveWindowForWorktree: targets.resolveWindowForWorktree,
       sendToWorktreeOwner: targets.sendToWorktreeOwner,
@@ -234,10 +242,7 @@ export function ensureProcessRuntimeNotifier(
     closeTerminalPane: (tabId, leafId) =>
       targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'pane', tabId, leafId }),
     closeTerminalTab: (tabId, options) => {
-      const ws = runtime.findWorkspaceForTab(tabId)
-      const ownerWindow = ws
-        ? targets.resolveOwnerWindow(ws)
-        : targets.resolveLiveWindow(MAIN_WINDOW_KEY)
+      const ownerWindow = targets.resolveWindowForTab(tabId)
       return ownerWindow
         ? requestTerminalTabCloseFromRenderer(ownerWindow, tabId, options)
         : Promise.reject(new Error('renderer_unavailable'))
@@ -274,7 +279,7 @@ export function ensureProcessRuntimeNotifier(
     }
   })
 
-  runtime.onClientEvent(
+  state.detachClientEvents = runtime.onClientEvent(
     (event) => {
       if (event.type === 'linearLinkedIssueUpdated') {
         targets.sendToAllFull('linear:linkedIssueUpdated', event)
@@ -288,7 +293,14 @@ export function ensureProcessRuntimeNotifier(
   return state
 }
 
-/** Install the process-scoped runtime notifier once; idempotent across main-window recreations. */
-export function installProcessRuntimeNotifier(runtime: OrcaRuntimeService): void {
-  ensureProcessRuntimeNotifier(runtime)
+/** Clear the runtime notifier when all tracked full windows have closed. */
+export function clearProcessRuntimeNotifier(runtime: OrcaRuntimeService): void {
+  const existing = notifierStateByRuntime.get(runtime)
+  if (!existing) {
+    return
+  }
+  existing.detachClientEvents()
+  existing.unregisteredMainFallback = null
+  notifierStateByRuntime.delete(runtime)
+  runtime.setNotifier(null)
 }

@@ -1,8 +1,4 @@
 import { BrowserWindow, type WebContents } from 'electron'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
 import type { NotificationDispatchRequest } from '../../../shared/notifications/notification-settings-types'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -14,26 +10,27 @@ import {
 } from '../../window/app-window-registry'
 import { ownerOf, ownerWindow } from '../../window/app-window-routing'
 
+export type NotificationWorkspaceRuntime = Pick<OrcaRuntimeService, 'resolveWorkspaceIdentity'>
+
 export function resolveNotificationWorkspace(
   request: NotificationDispatchRequest | undefined,
-  runtime?: Pick<OrcaRuntimeService, 'resolveWorkspaceHostId'>
+  runtime?: NotificationWorkspaceRuntime
 ): WorkspaceIdentity | null {
   if (!request?.worktreeId) {
     return null
   }
-  const hostId =
-    request.workspaceExecutionHostId ??
-    (typeof request.executionHost === 'string'
-      ? parseExecutionHostId(request.executionHost)?.id
-      : undefined) ??
-    runtime?.resolveWorkspaceHostId(request.worktreeId) ??
-    LOCAL_EXECUTION_HOST_ID
-  return workspaceIdentityFor(request.worktreeId, hostId)
+  const hint = {
+    executionHostId: request.workspaceExecutionHostId,
+    executionHost: request.executionHost
+  }
+  return runtime
+    ? runtime.resolveWorkspaceIdentity(request.worktreeId, hint)
+    : workspaceIdentityFor(request.worktreeId, hint)
 }
 
 export function findNotificationTargetWindow(
   request: NotificationDispatchRequest | undefined,
-  runtime?: Pick<OrcaRuntimeService, 'resolveWorkspaceHostId'>
+  runtime?: NotificationWorkspaceRuntime
 ): BrowserWindow | null {
   const ws = resolveNotificationWorkspace(request, runtime)
   if (ws) {
@@ -56,7 +53,7 @@ export function findNotificationTargetWindow(
 export function scopeNotificationRequestToOwner(
   sender: Pick<WebContents, 'id' | 'isDestroyed'>,
   request: NotificationDispatchRequest,
-  runtime?: Pick<OrcaRuntimeService, 'resolveWorkspaceHostId'>
+  runtime?: NotificationWorkspaceRuntime
 ): NotificationDispatchRequest {
   if (!request.isActiveWorktree) {
     return request

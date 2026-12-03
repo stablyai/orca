@@ -12,8 +12,8 @@ export function createSetActiveFolderWorkspace(
   return (folderWorkspaceId, executionHostId) => {
     const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
     if (!findKnownWorktreeById(get(), workspaceKey, executionHostId)) {
-      return
+      return false
     }
-    activateWorkspace(workspaceKey, executionHostId)
+    return activateWorkspace(workspaceKey, executionHostId)
   }
 }

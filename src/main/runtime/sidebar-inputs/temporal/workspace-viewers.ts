@@ -2,6 +2,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { ClientWorkspaceView } from '../../../../shared/rpc-contract/client-ui/client-workspace-view-params'
+import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import { ownerOfWorkspace } from '../../window-ownership/window-ownership-reader'
 import { workspaceIdentityFor } from '../../window-ownership/workspace-identity-resolution'
 
@@ -19,7 +20,13 @@ export class WorkspaceViewers {
   private readonly phoneSessions = new Map<string, number>()
   private readonly selfRaisingClients = new Set<string>()
 
-  constructor(private readonly now: () => number) {}
+  constructor(
+    private readonly now: () => number,
+    private readonly resolveIdentity: (
+      worktreeId: string,
+      hostId?: ExecutionHostId | null
+    ) => WorkspaceIdentity = (worktreeId, hostId) => workspaceIdentityFor(worktreeId, hostId)
+  ) {}
 
   /** Replaces the client's view; true the first time, so the caller ties it to the connection. */
   reportClientView(clientKey: string, view: ClientWorkspaceView, ownerWindowKey?: string): boolean {
@@ -77,7 +84,7 @@ export class WorkspaceViewers {
         continue
       }
       if (view.ownerWindowKey !== undefined) {
-        resolvedOwnerKey ??= ownerOfWorkspace(workspaceIdentityFor(worktreeId, hostId))
+        resolvedOwnerKey ??= ownerOfWorkspace(this.resolveIdentity(worktreeId, hostId))
         if (view.ownerWindowKey !== resolvedOwnerKey) {
           continue
         }

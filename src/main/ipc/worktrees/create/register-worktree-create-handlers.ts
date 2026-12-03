@@ -37,7 +37,6 @@ import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree
 import { createdWorktreeLifecycleIdentity } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../../../../shared/window-ownership/window-ownership-ipc-types'
 import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
-import { workspaceIdentityFor } from '../../../runtime/window-ownership/workspace-identity-resolution'
 import { windowOfSender } from '../../../window/app-window-registry'
 import { ownerOf, sendToSenderWindow } from '../../../window/app-window-routing'
 
@@ -122,7 +121,7 @@ export function registerWorktreeCreateHandlers(
             ...createdWorktreeLifecycleIdentity(result.worktree)
           })
 
-          const createdWorkspace = workspaceIdentityFor(
+          const createdWorkspace = runtime.resolveWorkspaceIdentity(
             result.worktree.id,
             result.worktree.hostId ?? getRepoExecutionHostId(repo)
           )

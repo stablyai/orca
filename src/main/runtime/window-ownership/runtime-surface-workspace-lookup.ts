@@ -12,13 +12,13 @@ import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
 } from '../terminal/records/runtime-terminal-state-records'
-import {
-  workspaceIdentityFor,
-  workspaceIdentityFromConnection
-} from './workspace-identity-resolution'
+import type { WorkspaceIdentityHostHint } from './workspace-identity-resolution'
 
 export type RuntimeSurfaceWorkspaceIndex = {
-  resolveWorkspaceIdentity(worktreeId: string, hostId?: ExecutionHostId | null): WorkspaceIdentity
+  resolveWorkspaceIdentity(
+    worktreeId: string,
+    hostHint?: ExecutionHostId | WorkspaceIdentityHostHint | null
+  ): WorkspaceIdentity
   tabs: ReadonlyMap<string, RuntimeSyncedTab>
   leaves: ReadonlyMap<string, RuntimeLeafRecord>
   ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
@@ -52,7 +52,7 @@ export function findRuntimeWorkspaceForTab(
     }
     for (const [worktreeId, workspace] of Object.entries(partition.layout.workspaces)) {
       if (workspace.tabs.some((tab) => tab.id === tabId)) {
-        return workspaceIdentityFor(worktreeId, hostId)
+        return index.resolveWorkspaceIdentity(worktreeId, hostId)
       }
     }
   }
@@ -66,7 +66,7 @@ export function findRuntimeWorkspaceForPty(
 ): WorkspaceIdentity | null {
   const pty = index.ptysById.get(ptyId)
   if (pty?.worktreeId) {
-    return workspaceIdentityFromConnection(pty.worktreeId, pty.connectionId)
+    return index.resolveWorkspaceIdentity(pty.worktreeId, { connectionId: pty.connectionId })
   }
   for (const leaf of index.leaves.values()) {
     if (leaf.ptyId === ptyId && leaf.worktreeId) {
@@ -81,7 +81,7 @@ export function findRuntimeWorkspaceForPty(
     for (const [worktreeId, workspace] of Object.entries(partition.layout.workspaces)) {
       for (const leaf of Object.values(workspace.leaves ?? {})) {
         if (leaf.ptyId === ptyId) {
-          return workspaceIdentityFor(worktreeId, hostId)
+          return index.resolveWorkspaceIdentity(worktreeId, hostId)
         }
       }
     }
@@ -116,7 +116,7 @@ export function findRuntimeWorkspaceForBrowserPage(
           (tab) => tab.id === browserPageId || tab.pageIds?.includes(browserPageId) === true
         )
       ) {
-        return workspaceIdentityFor(worktreeId, hostId)
+        return index.resolveWorkspaceIdentity(worktreeId, hostId)
       }
     }
   }

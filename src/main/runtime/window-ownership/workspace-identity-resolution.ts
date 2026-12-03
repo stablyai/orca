@@ -2,6 +2,7 @@ import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   normalizeHostPart,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import {
@@ -13,9 +14,42 @@ import {
   parseWorktreeHostIdentity
 } from '../../../shared/worktree/host-qualified-identity'
 
+export type WorkspaceIdentityHostHint = {
+  executionHostId?: ExecutionHostId | null
+  executionHost?: string | null
+  connectionId?: string | null
+}
+
+function resolveHostHint(
+  hostHint?: ExecutionHostId | WorkspaceIdentityHostHint | null
+): ExecutionHostId | undefined {
+  if (!hostHint) {
+    return undefined
+  }
+  if (typeof hostHint === 'string') {
+    return hostHint
+  }
+  if (hostHint.executionHostId) {
+    return hostHint.executionHostId
+  }
+  if (typeof hostHint.executionHost === 'string') {
+    const parsed = parseExecutionHostId(hostHint.executionHost)?.id
+    if (parsed) {
+      return parsed
+    }
+  }
+  const normalizedConnection = normalizeHostPart(hostHint.connectionId)
+  if (normalizedConnection) {
+    return getConnectionExecutionHostId(normalizedConnection)
+  }
+  return undefined
+}
+
+/** Single main-process builder for WorkspaceIdentity; honors qualified keys, explicit host hints, runtime lookup, then local. */
 export function workspaceIdentityFor(
   workspaceKey: string,
-  hostId?: ExecutionHostId | null
+  hostHint?: ExecutionHostId | WorkspaceIdentityHostHint | null,
+  fallbackHostId?: () => ExecutionHostId | null | undefined
 ): WorkspaceIdentity {
   if (isWorktreeHostIdentity(workspaceKey)) {
     const parsed = parseWorktreeHostIdentity(workspaceKey)
@@ -23,21 +57,6 @@ export function workspaceIdentityFor(
       return parsed
     }
   }
-  return workspaceIdentityOf(hostId ?? LOCAL_EXECUTION_HOST_ID, workspaceKey)
-}
-
-export function workspaceIdentityFromConnection(
-  worktreeId: string,
-  connectionId?: string | null
-): WorkspaceIdentity {
-  if (isWorktreeHostIdentity(worktreeId)) {
-    const parsed = parseWorktreeHostIdentity(worktreeId)
-    if (parsed) {
-      return parsed
-    }
-  }
-  return workspaceIdentityOf(
-    getConnectionExecutionHostId(normalizeHostPart(connectionId)),
-    worktreeId
-  )
+  const hostId = resolveHostHint(hostHint) ?? fallbackHostId?.() ?? LOCAL_EXECUTION_HOST_ID
+  return workspaceIdentityOf(hostId, workspaceKey)
 }

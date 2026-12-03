@@ -4,33 +4,38 @@ import type { AgentListVerdictUpdate } from '../../shared/agent-status/presentat
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { addFanoutListener } from '../runtime/events/event-listener-fanout'
 import { appWindowByKey } from './app-window-registry'
-import { createRuntimeRendererNotificationSender } from './renderer-relays/runtime-renderer-notification-sender'
 import { registerSleepingMailAvailability } from './renderer-relays/sleeping-mail-window-relay'
 import {
-  ensureProcessRuntimeNotifier,
-  installProcessRuntimeNotifier
+  clearProcessRuntimeNotifier,
+  ensureProcessRuntimeNotifier
 } from './runtime-notifier/process-runtime-notifier'
+import { getRuntimeTrackedWindowSet } from './runtime-tracked-windows'
 import { registerRendererDocumentNavigation } from './security/renderer-document-navigation'
 
-export { installProcessRuntimeNotifier }
+let runtimeNotifierTokenCounter = 0
+let activeRuntimeNotifierToken: number | null = null
 
 export function registerRuntimeWindowLifecycle(
   mainWindow: BrowserWindow,
   runtime: OrcaRuntimeService
 ): void {
-  const notifierState = ensureProcessRuntimeNotifier(runtime)
-  runtime.attachWindow(mainWindow.id)
-  const mainWebContents = mainWindow.webContents
-  const rendererNotifications = createRuntimeRendererNotificationSender({
-    isWindowDestroyed: () => mainWindow.isDestroyed(),
-    webContents: mainWebContents,
-    onFailure: (reason) => runtime.markGraphReloadFailed(mainWindow.id, reason)
+  const notifierToken = ++runtimeNotifierTokenCounter
+  activeRuntimeNotifierToken = notifierToken
+  const trackedWindows = getRuntimeTrackedWindowSet(runtime)
+  const main = trackedWindows.bindMainWindow(mainWindow, {
+    isActive: () => activeRuntimeNotifierToken === notifierToken,
+    onAllClosed: () => {
+      clearProcessRuntimeNotifier(runtime)
+      activeRuntimeNotifierToken = null
+    }
   })
-  notifierState.sendersByWindow.set(mainWindow, rendererNotifications.send)
+  const notifierState = ensureProcessRuntimeNotifier(runtime, trackedWindows)
   if (!appWindowByKey(MAIN_WINDOW_KEY)) {
     notifierState.unregisteredMainFallback = mainWindow
   }
 
+  const mainWebContents = mainWindow.webContents
+  const rendererNotifications = main.notifications
   // Only this window's live document speaks for the Agents list; a gone one leaves no verdicts behind.
   const releaseAgentListVerdicts = addFanoutListener(
     ipcMain,
@@ -68,10 +73,10 @@ export function registerRuntimeWindowLifecycle(
     releaseSleepingMailAvailability()
     runtime.setAgentListPublication(null)
     rendererNotifications.close()
-    notifierState.sendersByWindow.delete(mainWindow)
     if (notifierState.unregisteredMainFallback === mainWindow) {
       notifierState.unregisteredMainFallback = null
     }
     runtime.markGraphUnavailable(mainWindow.id)
+    trackedWindows.removeMainWindow(mainWindow.id)
   })
 }

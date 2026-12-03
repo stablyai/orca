@@ -11,6 +11,7 @@ import {
 } from '../../window/dashboard-popout-window'
 import { appWindowOfKind, mainWindowWebContents, senderIs } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
+import { mainProcessState as state } from '../../startup/main-process-state'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'
 import { isFullTrustUIRenderer } from '../ui'
@@ -130,7 +131,9 @@ export function registerDashboardPopoutHandlers(
     ) {
       return
     }
-    const workspaceIdentity = workspaceIdentityFor(args.worktreeId, args.executionHostId)
+    const workspaceIdentity =
+      state.core.runtime?.resolveWorkspaceIdentity(args.worktreeId, args.executionHostId) ??
+      workspaceIdentityFor(args.worktreeId, args.executionHostId)
     void selectWorkspace(workspaceIdentity, {
       focus: true,
       deliver: (targetWindow) => {

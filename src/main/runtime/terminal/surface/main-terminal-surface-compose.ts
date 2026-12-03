@@ -44,11 +44,13 @@ export function composeMainTerminalSurfaces(
   /** The registered terminal of that id: a saved binding alone is not a live one. */
   registered: (ptyId: string) => BoundTerminal | null,
   /** Certified exit: the pane keeps its binding in the layout but shows no terminal, as the window draws it. */
-  exited: (ptyId: string) => boolean
+  exited: (ptyId: string) => boolean,
+  /** Pre-merged mounted leaves across all live windows; avoids rebuilding a map per sync. */
+  mountedByKey?: ReadonlyMap<string, MountedLeaf>
 ): RuntimeSyncWindowGraph {
-  const mounted = new Map(
-    (graph.mountedLeaves ?? []).map((leaf) => [`${leaf.tabId}::${leaf.leafId}`, leaf])
-  )
+  const mounted =
+    mountedByKey ??
+    new Map((graph.mountedLeaves ?? []).map((leaf) => [`${leaf.tabId}::${leaf.leafId}`, leaf]))
   const notMain = (surface: { worktreeId: string }): boolean =>
     !main.worktreeIds.has(surface.worktreeId)
   return {

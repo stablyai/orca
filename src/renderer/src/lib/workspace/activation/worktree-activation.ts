@@ -26,7 +26,6 @@ import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/
 import { revealFloatingWorkspacePanel } from '../../../components/floating-terminal/workspace/floating-workspace-panel-reveal'
 import { findPendingWorktreeCreationId } from '../creation/pending-worktree-creation'
 import { buildActivationStateTransition, recordShownTabFocus } from './worktree-activation-visit'
-import { routeWorkspaceSelectionToOwner } from '../ownership/window-ownership-client'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './folder-workspace-activation'
 
 import {
@@ -56,9 +55,6 @@ export function activateAndRevealWorktreeWithOutcome(
   if (!wt || isWorktreeRetiredByRemoval(wt)) {
     return { refused: { reason: 'workspace-missing', failureNotified: false } }
   }
-  if (routeWorkspaceSelectionToOwner(worktreeId, opts?.executionHostId ?? wt.hostId)) {
-    return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
-  }
   const pendingCreationId = findPendingWorktreeCreationId(state.pendingWorktreeCreations, wt.id)
   // Why: a checkout published mid-create shows its creation progress until that creation hands off.
   if (pendingCreationId && opts?.worktreeCreationId !== pendingCreationId) {
@@ -80,12 +76,7 @@ export function activateAndRevealWorktreeWithOutcome(
     state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
     state.activeView === 'terminal'
 
-  if (state.activeView !== 'terminal') {
-    state.setActiveView('terminal')
-  }
-  noteUserWorkspaceOpen(worktreeId, opts?.navigationIntent)
-
-  state.setActiveWorktree(
+  const activated = state.setActiveWorktree(
     worktreeId,
     opts?.executionHostId,
     buildActivationStateTransition(state, worktreeId, {
@@ -95,6 +86,13 @@ export function activateAndRevealWorktreeWithOutcome(
       nextHostId: opts?.executionHostId ?? null
     })
   )
+  if (activated === false) {
+    return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
+  }
+  if (state.activeView !== 'terminal') {
+    state.setActiveView('terminal')
+  }
+  noteUserWorkspaceOpen(worktreeId, opts?.navigationIntent)
   const postActivationState = useAppStore.getState()
   const ownerRuntimeEnvironmentId =
     opts && 'runtimeEnvironmentId' in opts

@@ -1,6 +1,6 @@
-// What each client last reported it shows of the workspaces main owns (in memory only). Precedence per
-// workspace: the host window's report; another client's only when the host has no window or the window
-// has not reported that workspace. Among those, a live report outranks a reconnect refresh, then the later wins.
+// What each window and paired client last reported it shows of the workspaces main owns (in memory only).
+// Precedence per workspace: the workspace's owning window (when known) else the latest live host window's
+// report; a paired client's report only when no host window is attached or none has reported that workspace.
 
 import type {
   ReportedWorkspaceView,
@@ -9,6 +9,13 @@ import type {
 
 type ClientReport = { view: ReportedWorkspaceView; tier: 'live' | 'refresh'; order: number }
 
+type WindowViewEntry = { windowId: number; view: WindowWorkspaceView; order: number }
+
+type WindowReportState = {
+  generation: string | null
+  views: Map<string, WindowViewEntry>
+}
+
 function outranks(a: ClientReport, b: ClientReport): boolean {
   return a.tier === b.tier ? a.order > b.order : a.tier === 'live'
 }
@@ -16,27 +23,69 @@ function outranks(a: ClientReport, b: ClientReport): boolean {
 export type WorkspaceViewReport = { view: WindowWorkspaceView; fromWindow: boolean }
 
 export class WorkspaceViewReports {
-  /** Workspace key → the window's latest view, for the window generation that sent it. */
-  private fromWindow = new Map<string, WindowWorkspaceView>()
-  private windowGeneration: string | null = null
+  /** Window id → that window's latest reported workspace views for its current generation. */
+  private readonly byWindow = new Map<number, WindowReportState>()
+  /** Workspace key → highest-order live window view (O(1) lookup, never scanning N windows). */
+  private readonly latestByWorkspace = new Map<string, WindowViewEntry>()
+  /** Only populated when >1 live window concurrently reports the same workspace. */
+  private readonly overflowByWorkspace = new Map<string, Map<number, WindowViewEntry>>()
   /** Paired desktop connection id → workspace key → its report. */
   private readonly fromClients = new Map<string, Map<string, ClientReport>>()
   private order = 0
 
-  /** The window's changed workspaces, each whole; a new window generation starts from none. */
+  /** One window's changed workspaces, each whole; a new generation resets only that window's views. */
   recordWindow(
+    windowId: number,
     generation: string | null,
     views: Readonly<Record<string, WindowWorkspaceView>> | undefined
-  ): { reset: boolean } {
-    const reset = generation !== this.windowGeneration
-    if (reset) {
-      this.windowGeneration = generation
-      this.fromWindow = new Map()
+  ): { reset: boolean; changedWorkspaces: string[] } {
+    let state = this.byWindow.get(windowId)
+    const changed = new Set<string>()
+    let reset = false
+    if (!state) {
+      reset = true
+      state = { generation, views: new Map() }
+      this.byWindow.set(windowId, state)
+    } else if (generation !== state.generation) {
+      reset = true
+      for (const workspace of state.views.keys()) {
+        changed.add(workspace)
+        this.removeWindowWorkspace(workspace, windowId)
+      }
+      state.generation = generation
+      state.views = new Map()
     }
     for (const [workspace, view] of Object.entries(views ?? {})) {
-      this.fromWindow.set(workspace, view)
+      const entry: WindowViewEntry = { windowId, view, order: ++this.order }
+      state.views.set(workspace, entry)
+      this.upsertWindowWorkspace(workspace, entry)
+      changed.add(workspace)
     }
-    return { reset }
+    return { reset, changedWorkspaces: [...changed] }
+  }
+
+  /** Forgets a closed or failed window's reports; returns the workspaces whose view may have changed. */
+  dropWindow(windowId: number): string[] {
+    const state = this.byWindow.get(windowId)
+    if (!state) {
+      return []
+    }
+    this.byWindow.delete(windowId)
+    const affected: string[] = []
+    for (const workspace of state.views.keys()) {
+      this.removeWindowWorkspace(workspace, windowId)
+      affected.push(workspace)
+    }
+    return affected
+  }
+
+  /** Clears every desktop window's reports (when transitioning to headless / windowless). */
+  clearWindows(): string[] {
+    const affected = [...this.latestByWorkspace.keys()]
+    this.byWindow.clear()
+    this.latestByWorkspace.clear()
+    this.overflowByWorkspace.clear()
+    return affected
   }
 
   /** A paired desktop's report; true when it is the connection's first. A group-only report keeps
@@ -73,9 +122,14 @@ export class WorkspaceViewReports {
     return known === undefined
   }
 
-  /** The window generation whose reports are held; null before a window reported. */
-  get reportingWindowGeneration(): string | null {
-    return this.windowGeneration
+  /** The generation held for a specific window, or null before that window reported. */
+  generationOf(windowId: number | null): string | null {
+    return windowId !== null ? (this.byWindow.get(windowId)?.generation ?? null) : null
+  }
+
+  /** The window id currently supplying a desktop view for `workspace`, or null. */
+  windowIdFor(workspace: string): number | null {
+    return this.latestByWorkspace.get(workspace)?.windowId ?? null
   }
 
   /** Forgets a closed connection's reports; returns the workspaces it had reported. */
@@ -86,10 +140,22 @@ export class WorkspaceViewReports {
   }
 
   /** The report the workspace's rows follow; null when no client reported it. */
-  viewOf(workspace: string, windowAttached: boolean): WorkspaceViewReport | null {
-    const windowView = windowAttached ? this.fromWindow.get(workspace) : undefined
-    if (windowView) {
-      return { view: windowView, fromWindow: true }
+  viewOf(
+    workspace: string,
+    windowAttached: boolean,
+    ownerWindowId?: number | null
+  ): WorkspaceViewReport | null {
+    if (windowAttached) {
+      if (ownerWindowId != null) {
+        const owned = this.byWindow.get(ownerWindowId)?.views.get(workspace)
+        if (owned) {
+          return { view: owned.view, fromWindow: true }
+        }
+      }
+      const latest = this.latestByWorkspace.get(workspace)
+      if (latest) {
+        return { view: latest.view, fromWindow: true }
+      }
     }
     let best: ClientReport | undefined
     for (const reports of this.fromClients.values()) {
@@ -105,10 +171,58 @@ export class WorkspaceViewReports {
   groupFor(
     workspace: string,
     windowAttached: boolean,
-    savedGroupId: () => string | null | undefined
+    savedGroupId: () => string | null | undefined,
+    ownerWindowId?: number | null
   ): string | undefined {
-    const reported = this.viewOf(workspace, windowAttached)
+    const reported = this.viewOf(workspace, windowAttached, ownerWindowId)
     const groupId = reported ? reported.view.activeGroupId : savedGroupId()
     return groupId ?? undefined
+  }
+
+  private upsertWindowWorkspace(workspace: string, entry: WindowViewEntry): void {
+    const current = this.latestByWorkspace.get(workspace)
+    if (!current || current.windowId === entry.windowId) {
+      this.latestByWorkspace.set(workspace, entry)
+      return
+    }
+    let overflow = this.overflowByWorkspace.get(workspace)
+    if (!overflow) {
+      overflow = new Map()
+      this.overflowByWorkspace.set(workspace, overflow)
+    }
+    overflow.delete(entry.windowId)
+    overflow.set(current.windowId, current)
+    this.latestByWorkspace.set(workspace, entry)
+  }
+
+  private removeWindowWorkspace(workspace: string, windowId: number): void {
+    const current = this.latestByWorkspace.get(workspace)
+    if (!current) {
+      return
+    }
+    const overflow = this.overflowByWorkspace.get(workspace)
+    if (current.windowId !== windowId) {
+      overflow?.delete(windowId)
+      if (overflow && overflow.size === 0) {
+        this.overflowByWorkspace.delete(workspace)
+      }
+      return
+    }
+    let best: WindowViewEntry | undefined
+    for (const candidate of overflow?.values() ?? []) {
+      if (!best || candidate.order > best.order) {
+        best = candidate
+      }
+    }
+    if (!best) {
+      this.latestByWorkspace.delete(workspace)
+      this.overflowByWorkspace.delete(workspace)
+      return
+    }
+    overflow?.delete(best.windowId)
+    if (overflow && overflow.size === 0) {
+      this.overflowByWorkspace.delete(workspace)
+    }
+    this.latestByWorkspace.set(workspace, best)
   }
 }
