@@ -2,12 +2,25 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   formatFindings,
   redactTranscript,
   scanTranscriptForSecrets
 } from './pty-transcript-secret-scan.mjs'
+
+// Exact outcomes must not depend on who runs the tests or on which machine.
+function mockHost({ username, hostname }) {
+  vi.spyOn(os, 'userInfo').mockReturnValue({ ...os.userInfo(), username })
+  vi.spyOn(os, 'hostname').mockReturnValue(hostname)
+}
+
+beforeEach(() => mockHost({ username: 'qzscanuser', hostname: 'qzscanhost' }))
+afterEach(() => vi.restoreAllMocks())
+
+function kindsAndMatches(text) {
+  return scanTranscriptForSecrets(text).map((finding) => [finding.kind, finding.match])
+}
 
 describe('pty transcript secret scan', () => {
   it('finds credentials an agent may echo while signing in', () => {
@@ -116,77 +129,149 @@ describe('pty transcript secret scan', () => {
   })
 
   it('keeps approved placeholders stable on a host whose account name is one of them', () => {
-    const userInfo = vi
-      .spyOn(os, 'userInfo')
-      .mockReturnValue({ ...os.userInfo(), username: 'user' })
-    try {
-      const text = [
-        '/home/user/repo user@example.com',
-        '/Users/00000000-0000-4000-8000-000000000000/repo uuuu@example.com'
-      ].join('\n')
-      expect(scanTranscriptForSecrets(text)).toEqual([])
-      expect(redactTranscript(text).text).toBe(text)
-      // A real address still goes whole, not just the part matching this host.
-      expect(redactTranscript('mail user@corp.io').text).toBe('mail XXXXXXXXXXXX')
-    } finally {
-      userInfo.mockRestore()
-    }
+    mockHost({ username: 'user', hostname: 'qzscanhost' })
+    const text = [
+      '/home/user/repo user@example.com',
+      '/Users/00000000-0000-4000-8000-000000000000/repo uuuu@example.com'
+    ].join('\n')
+    expect(scanTranscriptForSecrets(text)).toEqual([])
+    expect(redactTranscript(text).text).toBe(text)
+    // A real address still goes whole, not just the part matching this host.
+    expect(redactTranscript('mail user@corp.io').text).toBe('mail XXXXXXXXXXXX')
   })
 
   it('lets a generic host account name hide neither a token nor the hostname around it', () => {
-    const userInfo = vi
-      .spyOn(os, 'userInfo')
-      .mockReturnValue({ ...os.userInfo(), username: 'runner' })
-    const hostname = vi.spyOn(os, 'hostname').mockReturnValue('runner-qzbox')
-    try {
-      const half = 'Q7mZ2pK9vR4tW8yB3nC6hJ1fL5dS0gA'
-      const text = [
-        `key=${half}runner${half}`,
-        'host runner-qzbox up',
-        `/home/runner/${half}${half}`,
+    mockHost({ username: 'runner', hostname: 'runner-qzbox' })
+    const half = 'Q7mZ2pK9vR4tW8yB3nC6hJ1fL5dS0gA'
+    const text = [
+      `key=${half}runner${half}`,
+      'host runner-qzbox up',
+      `/home/runner/${half}${half}`,
+      'test runner done'
+    ].join('\n')
+    expect(scanTranscriptForSecrets(text).map((finding) => finding.kind)).toEqual([
+      'opaque-token',
+      'local-hostname',
+      'opaque-token'
+    ])
+    const redacted = redactTranscript(text).text
+    expect(redacted).toBe(
+      [
+        `key=${'X'.repeat(68)}`,
+        'host xxxxxxxxxxxx up',
+        `/home/runner/${'X'.repeat(62)}`,
         'test runner done'
       ].join('\n')
-      expect(scanTranscriptForSecrets(text).map((finding) => finding.kind)).toEqual([
-        'opaque-token',
-        'local-hostname',
-        'opaque-token'
-      ])
-      const redacted = redactTranscript(text).text
-      expect(redacted).toBe(
-        [
-          `key=${'X'.repeat(68)}`,
-          'host xxxxxxxxxxxx up',
-          `/home/runner/${'X'.repeat(62)}`,
-          'test runner done'
-        ].join('\n')
-      )
-      expect(scanTranscriptForSecrets(redacted)).toEqual([])
-    } finally {
-      hostname.mockRestore()
-      userInfo.mockRestore()
-    }
+    )
+    expect(scanTranscriptForSecrets(redacted)).toEqual([])
   })
 
   it('redacts a whole address that contains the scanning user name', () => {
-    const userInfo = vi.spyOn(os, 'userInfo').mockReturnValue({ ...os.userInfo(), username: 'qzr' })
-    try {
-      const text = 'from qzr.dev@corp.io and qzr@example.com'
-      const redacted = redactTranscript(text).text
-      expect(redacted).toBe('from uuu@example.com and uuu@example.com')
-      expect(scanTranscriptForSecrets(redacted)).toEqual([])
-    } finally {
-      userInfo.mockRestore()
-    }
+    mockHost({ username: 'qzr', hostname: 'qzscanhost' })
+    const text = 'from qzr.dev@corp.io and qzr@example.com'
+    const redacted = redactTranscript(text).text
+    expect(redacted).toBe('from uuu@example.com and uuu@example.com')
+    expect(scanTranscriptForSecrets(redacted)).toEqual([])
   })
 
   it('redacts a whole recorded home name that contains the scanning user name', () => {
-    const userInfo = vi.spyOn(os, 'userInfo').mockReturnValue({ ...os.userInfo(), username: 'qzr' })
-    try {
-      const text = 'exec /Users/qzrecorder/.local/bin/claude'
-      expect(redactTranscript(text).text).toBe('exec /Users/xxxxxxxxxx/.local/bin/claude')
-    } finally {
-      userInfo.mockRestore()
-    }
+    mockHost({ username: 'qzr', hostname: 'qzscanhost' })
+    const text = 'exec /Users/qzrecorder/.local/bin/claude'
+    expect(redactTranscript(text).text).toBe('exec /Users/xxxxxxxxxx/.local/bin/claude')
+  })
+})
+
+describe('local account policy', () => {
+  it('reports a generic host account nowhere, standalone or as a home folder', () => {
+    mockHost({ username: 'runner', hostname: 'qzbox' })
+    const text = 'test runner done in /home/runner/work on qzbox'
+    expect(kindsAndMatches(text)).toEqual([['local-hostname', 'qzbox']])
+    expect(redactTranscript(text).text).toBe('test runner done in /home/runner/work on xxxxx')
+  })
+
+  it('reports a personal host account standalone but keeps approved home placeholders', () => {
+    mockHost({ username: 'qzrunner', hostname: 'qzbox' })
+    const text = 'whoami: qzrunner\n/home/user/repo /Users/Shared/cache /home/runner/work'
+    expect(kindsAndMatches(text)).toEqual([['local-username', 'qzrunner']])
+    const redacted = redactTranscript(text).text
+    expect(redacted).toBe('whoami: xxxxxxxx\n/home/user/repo /Users/Shared/cache /home/runner/work')
+    expect(redacted).toHaveLength(text.length)
+  })
+
+  it('keeps a placeholder stable when a host name is part of it, yet still finds that name elsewhere', () => {
+    mockHost({ username: 'hare', hostname: 'unn' })
+    const text = '/Users/Shared/cache /home/runner/work hare unn'
+    expect(kindsAndMatches(text)).toEqual([
+      ['local-username', 'hare'],
+      ['local-hostname', 'unn']
+    ])
+    const redacted = redactTranscript(text).text
+    expect(redacted).toBe('/Users/Shared/cache /home/runner/work xxxx xxx')
+    expect(scanTranscriptForSecrets(redacted)).toEqual([])
+  })
+})
+
+describe('hostname precedence', () => {
+  it('redacts the whole hostname even when the account name is part of it', () => {
+    mockHost({ username: 'qzr', hostname: 'qzr-mbp' })
+    const text = [
+      'qzr@qzr-mbp ~/repo % whoami',
+      'qzr',
+      'exec /Users/qzr/.local/bin/claude',
+      'mail qzr.dev@corp.io',
+      'agy --conversation=26dc1986-9eec-456a-a534-d93e5c1076c2'
+    ].join('\n')
+    expect(kindsAndMatches(text)).toEqual([
+      ['local-username', 'qzr'],
+      ['local-hostname', 'qzr-mbp'],
+      ['local-username', 'qzr'],
+      ['home-directory-user', 'qzr'],
+      ['email', 'qzr.dev@corp.io'],
+      ['uuid', '26dc1986-9eec-456a-a534-d93e5c1076c2']
+    ])
+    const redacted = redactTranscript(text).text
+    expect(redacted).toBe(
+      [
+        'xxx@xxxxxxx ~/repo % whoami',
+        'xxx',
+        'exec /Users/xxx/.local/bin/claude',
+        'mail uuu@example.com',
+        'agy --conversation=00000000-0000-4000-8000-000000000000'
+      ].join('\n')
+    )
+    expect(redacted).toHaveLength(text.length)
+    expect(scanTranscriptForSecrets(redacted)).toEqual([])
+  })
+
+  it('redacts the whole account name when the hostname is part of it', () => {
+    mockHost({ username: 'qzbox-admin', hostname: 'qzbox' })
+    const text = 'qzbox-admin@qzbox $'
+    const redacted = redactTranscript(text).text
+    expect(redacted).toBe('xxxxxxxxxxx@xxxxx $')
+    expect(scanTranscriptForSecrets(redacted)).toEqual([])
+  })
+})
+
+describe('placeholder exemptions', () => {
+  const token = 'Q7mZ2pK9vR4tW8yB3nC6hJ1fL5dS0gAe4Uo8Ix2Ny6'
+
+  it('keeps short numbered home placeholders but reports an overlong one', () => {
+    const overlong = `user${'4'.repeat(40)}`
+    const text = `/home/user1/a /Users/USER123/b /home/someuser/c\n/home/${overlong}/src`
+    expect(kindsAndMatches(text)).toEqual([['home-directory-user', overlong]])
+    const redacted = redactTranscript(text).text
+    expect(redacted).toBe(
+      `/home/user1/a /Users/USER123/b /home/someuser/c\n/home/${'x'.repeat(44)}/src`
+    )
+    expect(scanTranscriptForSecrets(redacted)).toEqual([])
+  })
+
+  it('lets no approved placeholder silence a token inside it', () => {
+    const text = `mail ${token}@example.com`
+    expect(kindsAndMatches(text)).toEqual([['opaque-token', token]])
+    const redacted = redactTranscript(text).text
+    expect(redacted).toBe(`mail ${'X'.repeat(42)}@example.com`)
+    expect(scanTranscriptForSecrets(redacted)).toEqual([])
   })
 })
 
@@ -199,6 +284,8 @@ describe('redaction', () => {
 
 describe('committed transcripts', () => {
   // Enforce in CI: recorder warnings can be skipped, while committed transcripts persist.
+  // The file-level host mock keeps this gate host-independent; home-directory-user still finds
+  // whoever recorded a transcript.
   const fixtureDir = join(
     import.meta.dirname,
     '../../..',
