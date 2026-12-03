@@ -8,6 +8,21 @@ export function* gitRepoOutput(args: string[], options: { cwd: string }): GitRep
   return yield { args, cwd: options.cwd }
 }
 
+export function readGitPathOutput(output: string): string {
+  return output.endsWith('\n') ? output.slice(0, -1) : output
+}
+
+export function* readGitWorktreeRootCommands(path: string): GitRepoCommands<string | null> {
+  const output = yield* gitRepoOutput(['rev-parse', '--is-inside-work-tree', '--show-toplevel'], {
+    cwd: path
+  })
+  const firstNewline = output.indexOf('\n')
+  if (firstNewline === -1 || output.slice(0, firstNewline).trim() !== 'true') {
+    return null
+  }
+  return readGitPathOutput(output.slice(firstNewline + 1)) || null
+}
+
 // One decision tree keeps Git failures and marker fallbacks identical across both callers.
 export async function runGitRepoCommands<T>(commands: GitRepoCommands<T>): Promise<T> {
   let step = commands.next()

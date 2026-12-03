@@ -15,6 +15,7 @@ import { SettingsSegmentedControl, SettingsSwitchRow } from '../form-controls/Se
 import { useTranslate } from '@/i18n/use-translate'
 import { RichMarkdownSpellcheckSetting } from './RichMarkdownSpellcheckSetting'
 import { MarkdownDefaultViewSetting } from './MarkdownDefaultViewSetting'
+import { DiffFileEncodingSettings } from './DiffFileEncodingSettings'
 import { DiffShowWhitespaceSetting } from './DiffShowWhitespaceSetting'
 import { EditorWordWrapSetting } from './EditorWordWrapSetting'
 import { EditorFontFamilySetting } from './EditorFontFamilySetting'
@@ -256,6 +257,7 @@ export function GeneralEditorSettingsSection({
             ]}
           />
         </SearchableSetting>
+        <DiffFileEncodingSettings settings={settings} updateSettings={updateSettings} />
         <DiffShowWhitespaceSetting settings={settings} updateSettings={updateSettings} />
         <CollapseUnchangedRegionsSetting settings={settings} updateSettings={updateSettings} />
         <SearchableSetting

@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { AI_VAULT_TITLE_AGENTS } from '../../ai-vault/contracts/ai-vault-session-title'
 import { isTerminalLeafId } from '../../workspace-layout/stable-pane-id'
 import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-file-params'
 import { NewGroupSplit } from './workspace-layout-terminal-tab-params'
@@ -107,7 +108,7 @@ export function buildWorkspaceLayoutPaneCommands() {
   })
 
   const AiVaultTitle = z.object({
-    agent: z.enum(['claude', 'codex']),
+    agent: z.enum(AI_VAULT_TITLE_AGENTS),
     sessionId: z.string(),
     title: z.string(),
     kind: z.enum(['named', 'fallback']).optional().catch(undefined)

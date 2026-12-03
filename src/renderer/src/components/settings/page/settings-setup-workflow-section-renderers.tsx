@@ -112,7 +112,6 @@ export function renderGeneralSettingsSection(
           }}
           settings={model.settings}
           updateSettings={model.updateSettings}
-          updateSettingsOrThrow={model.updateSettingsOrThrow}
           hostScope={model.settingsHostScope}
           fontSuggestions={model.terminalFontSuggestions}
           onRequestFontSuggestions={interactions.requestFontSuggestions}

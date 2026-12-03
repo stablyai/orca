@@ -21,6 +21,7 @@ type EditorPanelShellProps = {
   panelRef: Ref<HTMLDivElement>
   activeFile: OpenFile
   activeViewStateId: string | null | undefined
+  isVisible: boolean
   model: EditorPanelRenderModel
   copiedPathVisible: boolean
   showMarkdownTableOfContents: boolean
@@ -62,6 +63,7 @@ export function EditorPanelShell({
   panelRef,
   activeFile,
   activeViewStateId,
+  isVisible,
   model,
   copiedPathVisible,
   showMarkdownTableOfContents,
@@ -142,6 +144,7 @@ export function EditorPanelShell({
       <Suspense fallback={<EditorLoadingFallback />}>
         <EditorContent
           activeFile={activeFile}
+          isVisible={isVisible}
           viewStateScopeId={activeViewStateId ?? activeFile.id}
           fileContents={fileContents}
           diffContents={diffContents}
