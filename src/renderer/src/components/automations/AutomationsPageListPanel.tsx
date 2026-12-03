@@ -10,6 +10,8 @@ import type { AutomationsPageController } from './use-automations-page-controlle
 import { AutomationsListPanel } from './listing/AutomationsListPanel'
 import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
 import { nextAutomationListSort } from './listing/automation-list-view'
+import { ExternalAutomationUncheckedHostsLine } from './external/ExternalAutomationUncheckedHostsLine'
+import { externalAutomationScopeKey } from './external/external-automation-scope-keys'
 
 export function AutomationsPageListPanel({
   loadingList,
@@ -121,12 +123,26 @@ export function AutomationsPageListPanel({
           onListSearchQueryChange={setListSearchQuery}
           listFilter={listFilter}
           onListFilterChange={onListFilterChange}
-          searchCounts={{
-            ...searchCounts,
-            hostRowCount: list.visibleRows.length + list.externalAutomationEntries.length
-          }}
+          searchCounts={searchCounts}
           hostCatalog={hostCatalog}
-          externalManagersUncheckedNotice={list.externalManagersUncheckedNotice}
+          uncheckedHostsLine={(focusFallbackRef) => (
+            <ExternalAutomationUncheckedHostsLine
+              summary={list.externalManagersUnchecked}
+              focusFallbackRef={focusFallbackRef}
+              onRetry={() => {
+                for (const host of list.externalManagersUnchecked?.hosts ?? []) {
+                  if (host.entry) {
+                    hostCatalog.recover('retry', host.entry)
+                  }
+                }
+                void pageRefresh.refresh({
+                  refreshExternalScopeKeys: list.scopedExternal.failures.map((failure) =>
+                    externalAutomationScopeKey(failure.scope)
+                  )
+                })
+              }}
+            />
+          )}
           onSelectHost={hostCatalog.selectHost}
           onRecoverHost={(action, entry) => {
             hostCatalog.recover(action, entry)

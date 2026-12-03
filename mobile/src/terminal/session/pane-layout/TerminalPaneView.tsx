@@ -5,9 +5,8 @@ import { useFocusEffect } from 'expo-router'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ParsedFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
 import { terminalPaneKeyboardLayout } from './mobile-terminal-pane-layout'
-import { colors, spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import type { TerminalFrame, TerminalHostSettings } from '../../webview/terminal-webview-messages'
 import { TerminalWebView } from '../../webview/TerminalWebView'
 import { MobileNativeChatFloatingControls } from '../../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
@@ -19,6 +18,7 @@ import type {
   TerminalWebViewHandle
 } from '../../webview/terminal-webview-contract'
 import type { RuntimeMobileTerminalTheme } from '../../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { DEFAULT_TERMINAL_THEME } from '../../terminal-webview-html/theme'
 
 const PANE_HEADING_HEIGHT = 44
 
@@ -92,7 +92,7 @@ export function TerminalPaneView({
   onTextScaleChange,
   onCellBoxChange
 }: TerminalPaneViewProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   useEffect(() => () => onDocumentReleased(handle), [handle, onDocumentReleased])
   const [routeFocused, setRouteFocused] = useState(false)
@@ -168,13 +168,23 @@ export function TerminalPaneView({
           </Text>
         </Pressable>
       )}
-      <View style={styles.paneViewport}>
+      <View
+        style={[
+          styles.paneViewport,
+          // The gutter is the terminal's own ground, so the text keeps off the screen edges.
+          {
+            backgroundColor: terminalTheme?.theme.background || DEFAULT_TERMINAL_THEME.background
+          }
+        ]}
+      >
         <View
-          style={
+          style={[
             splitLayout
               ? { height: Math.max(0, splitLayout.originalHeight - headingHeight) }
-              : styles.terminalWebView
-          }
+              : styles.terminalWebView,
+            // Outside the measured frame, so the columns fit the width the text actually has.
+            styles.gutter
+          ]}
           onLayout={(event) => onFrame?.(handle, event.nativeEvent.layout)}
         >
           <TerminalWebView
@@ -224,7 +234,7 @@ export function TerminalPaneView({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   terminalPane: {
     ...StyleSheet.absoluteFill
   },
@@ -252,5 +262,8 @@ const styles = themedStyleSheet(() => ({
   },
   terminalWebView: {
     flex: 1
+  },
+  gutter: {
+    marginHorizontal: spacing.sm
   }
 }))

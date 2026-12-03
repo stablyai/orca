@@ -10,6 +10,7 @@ import {
 } from '../../../../../shared/claude-account-identity'
 import type { ClaudeRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import { translate } from '@/i18n/i18n'
+import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 import {
   getCodexStatusRuntimeKey,
   getCodexStatusRuntimeLabel,
@@ -137,12 +138,8 @@ export function buildClaudeStatusSwitchGroups(
           const account = selected ?? usable ?? representative
           const signedOut = !!account.needsSignIn
           const organization =
-            account.organizationName?.trim() ||
-            (account.organizationUuid?.trim()
-              ? translate('accounts.claude.organizationSuffix', 'Organization ···{{suffix}}', {
-                  suffix: account.organizationUuid.trim().slice(-4)
-                })
-              : translate('accounts.claude.personalOrganization', 'Personal'))
+            getClaudeAccountOrganizationLabel(account) ??
+            translate('accounts.claude.personalOrganization', 'Personal')
           return {
             id: account.id,
             usageAccountId: usable?.id ?? account.id,

@@ -15,6 +15,7 @@ import { requireStructuredHost, startBotSession } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
+import { publishMembershipRevocation } from './bot-group-membership-revocation'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
@@ -57,6 +58,7 @@ export async function createBotGroup(
       createdAt: Date.now()
     }
     groups.store.put(group)
+    groups.trackHomeFolderId?.(group.folderWorkspaceId)
     groups.changed()
     return group
   } catch (error) {
@@ -188,6 +190,8 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
     const group = groups.store.get(groupId)
     groups.store.deleteGroup(groupId)
+    groups.untrackHomeFolderId?.(group.folderWorkspaceId)
+    publishMembershipRevocation(botGroupRoomMembers(group).flat())
     groups.changed()
     await closeSessions(groups, botGroupRoomMembers(group).flat())
     await groups.runtime.deleteFolderWorkspace(group.folderWorkspaceId)
@@ -257,6 +261,7 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
       })
     }
   })
+  publishMembershipRevocation(leaving)
   await closeSessions(groups, leaving)
   groups.changed()
   return group

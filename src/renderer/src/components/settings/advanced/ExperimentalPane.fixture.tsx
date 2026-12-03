@@ -37,7 +37,9 @@ export const newUserHidesOptInOnlyExperiments = defineFixture({
 const optedInSettings = {
   ...getDefaultSettings('/home/test'),
   experimentalAgentDashboardPopout: true,
-  experimentalTerminalAttention: true
+  experimentalTerminalAttention: true,
+  worktreeCardStyleInSettings: true,
+  experimentalWorktreeCardV2: false
 }
 
 /** A user who already turned both on keeps both rows. */
@@ -45,4 +47,22 @@ export const optedInKeepsOptInOnlyExperiments = defineFixture({
   width: 760,
   store: { settings: optedInSettings },
   render: () => <Pane settings={optedInSettings} />
+})
+
+const railOffSettings = {
+  ...getDefaultSettings('/home/test'),
+  experimentalAppRail: false,
+  experimentalActivityCenter: false
+}
+
+/** Toggling Activity Center on while App rail is off asks to turn on App rail too. */
+export const activityCenterAppRailConfirm = defineFixture({
+  width: 760,
+  store: { settings: railOffSettings },
+  render: () => <Pane settings={railOffSettings} />,
+  interact: () => {
+    document
+      .querySelector<HTMLButtonElement>('#experimental-activity-center [role="switch"]')
+      ?.click()
+  }
 })

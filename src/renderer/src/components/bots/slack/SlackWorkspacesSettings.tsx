@@ -12,6 +12,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
 import { useBots, useHostBots } from '@/lib/bot-catalog'
+import { useBotHostPagesOpen } from '@/lib/bot-host-page'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -206,6 +207,7 @@ export function SlackWorkspacesSettings({
   const hostName = useBotHostLabel(hostId)
   const workspaces = slackWorkspaces(useBots().filter((bot) => botHostIds.includes(bot.hostId)))
   const [reconnecting, setReconnecting] = useState<string | null>(null)
+  const pagesOpen = useBotHostPagesOpen(hostId)
 
   const forget = async (teamId: string): Promise<void> => {
     const result = await botSlackCalls(hostId).forgetGrant({ teamId })
@@ -253,9 +255,11 @@ export function SlackWorkspacesSettings({
                 <SlackTeamDetail bots={teamBots} teamId={teamId} />
               </p>
             </div>
-            <Button size="sm" variant="outline" onClick={() => setReconnecting(teamId)}>
-              {t('bots.slack.workspaces.reconnect', 'Reconnect')}
-            </Button>
+            {pagesOpen ? (
+              <Button size="sm" variant="outline" onClick={() => setReconnecting(teamId)}>
+                {t('bots.slack.workspaces.reconnect', 'Reconnect')}
+              </Button>
+            ) : null}
             <Button size="sm" variant="ghost" onClick={() => void forget(teamId)}>
               {t('bots.slack.workspaces.forget', 'Forget')}
             </Button>

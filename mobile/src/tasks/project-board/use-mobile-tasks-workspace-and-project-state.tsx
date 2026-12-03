@@ -158,12 +158,11 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
   const [projectMutating, setProjectMutating] = useState(false)
   const [projectRepoNotInOrca, setProjectRepoNotInOrca] =
     useState<ProjectRepoNotInOrcaPrompt | null>(null)
-  const taskDetailHandoff = useBottomDrawerFollowUp(() => model.setActionItem(null))
   const projectRowHandoff = useBottomDrawerFollowUp(() => setProjectRowItem(null))
   const repoPickerHandoff = useBottomDrawerFollowUp(() => setWorkspaceRepoPickerItem(null))
 
-  return Object.assign(model, {
-    taskDetailHandoff,
+  return {
+    ...model,
     projectRowHandoff,
     repoPickerHandoff,
     workspaceRepoPickerItem,
@@ -336,7 +335,7 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     setProjectMutating,
     projectRepoNotInOrca,
     setProjectRepoNotInOrca
-  })
+  }
 }
 
 export type WorkspaceAndProjectStateModel = ReturnType<

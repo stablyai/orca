@@ -40,7 +40,7 @@ export function useMobileNativeChatImageUpload(args: {
     scope: MobileNativeChatDraftDestination,
     images: UploadedNativeChatImage[]
   ) => void
-  onAttachSuccess?: () => void
+  onUploadStart?: () => void
   onError?: () => void
 }): {
   attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
@@ -51,7 +51,7 @@ export function useMobileNativeChatImageUpload(args: {
     client,
     connState,
     getActiveWorktreeConnectionId,
-    onAttachSuccess,
+    onUploadStart,
     onError,
     onImagesUploaded,
     scopeKey,
@@ -100,6 +100,7 @@ export function useMobileNativeChatImageUpload(args: {
             started = true
             attachingCount.current += 1
             setIsAttaching(true)
+            onUploadStart?.()
           },
           fitImage: fitMobileAgentImage
         })
@@ -115,7 +116,6 @@ export function useMobileNativeChatImageUpload(args: {
       }
       if (uploadedImages.length > 0) {
         onImagesUploaded(destination, uploadedImages)
-        onAttachSuccess?.()
       }
       updateMobileNativeChatDraftInputs(destination, (inputs) => ({
         ...inputs,
@@ -153,7 +153,7 @@ export function useMobileNativeChatImageUpload(args: {
       client,
       connState,
       getActiveWorktreeConnectionId,
-      onAttachSuccess,
+      onUploadStart,
       onError,
       onImagesUploaded,
       clipboard,

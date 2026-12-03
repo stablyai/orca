@@ -22,8 +22,9 @@ export function useAutomationsListChrome(controller: AutomationsPageController) 
     allHostsLoaded &&
     !list.scopedExternal.loading &&
     list.scopedExternal.failures.length === 0 &&
-    !list.externalManagersUncheckedNotice
-      ? list.visibleRows.length + list.externalAutomationEntries.length
+    !list.externalManagersUnchecked
+      ? // Every listed automation, before search and filters (waits are never listed).
+        list.searchCounts.hostRowCount
       : null
   const tabs = (current: 'automations' | 'runs'): React.ReactNode => (
     <RailPageNav

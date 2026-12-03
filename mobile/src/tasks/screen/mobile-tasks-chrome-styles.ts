@@ -1,19 +1,14 @@
 import { themedStyleSheet } from '../../theme/themed-styles'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
 
-export const mobileTasksChromeStyles = themedStyleSheet(() => ({
+export const mobileTasksChromeStylesSheet = themedStyleSheet((colors) => ({
+  // Grey under the list's white groups in light, as Settings does.
   container: {
     flex: 1,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.groupedPage
   },
   topChrome: {
-    backgroundColor: colors.bgBase
-  },
-  iconButton: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center'
+    backgroundColor: colors.groupedPage
   },
   errorBanner: {
     paddingHorizontal: spacing.lg,

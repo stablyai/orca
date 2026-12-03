@@ -1,12 +1,12 @@
 import { StyleSheet } from 'react-native'
 
-import { colors, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 
-export const mobileSessionFrameStyles = themedStyleSheet(() => ({
+export const mobileSessionFrameStylesSheet = themedStyleSheet((colors) => ({
+  // Every tab sits on the chat's ground; only the terminal pane draws its own.
   container: {
     flex: 1,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.chatCanvas
   },
   kavInner: {
     flex: 1
@@ -20,9 +20,7 @@ export const mobileSessionFrameStyles = themedStyleSheet(() => ({
     minWidth: 0
   },
   sessionChrome: {
-    backgroundColor: colors.bgPanel,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle
+    backgroundColor: colors.chatCanvas
   },
   contentFrame: {
     flex: 1,
@@ -46,26 +44,15 @@ export const mobileSessionFrameStyles = themedStyleSheet(() => ({
   markdownFrame: {
     flex: 1,
     minHeight: 0,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.chatCanvas
   },
   browserFrame: {
     flex: 1,
     minHeight: 0,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.chatCanvas
   },
   markdownEditor: {
     flex: 1,
     position: 'relative'
-  },
-  markdownState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-    gap: spacing.md
-  },
-  markdownError: {
-    color: colors.statusRed,
-    fontSize: typography.bodySize
   }
 }))

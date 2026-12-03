@@ -16,11 +16,9 @@ import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../../worker-threads/worker-thread-entry-path'
-import type {
-  JournalSqlDatabaseRead,
-  JournalSqlDatabaseReadResult
-} from './journal-sql-database-read'
-import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
+import type { JournalSqlDatabaseRead } from './journal-sql-database-read'
+import type { JournalSqlPointRead } from './journal-sql-point-read'
+import { requestJournalSqlPoint, type BackfillPromptEligibility } from './journal-sql-point-request'
 import type { AgentSessionHistoryResult } from '../../../shared/agent-session/agent-session-wire'
 import type {
   JournalDomainHistoryFrame,
@@ -34,8 +32,7 @@ import {
   type JournalReaderRetention
 } from './journal-sql-reader-retention'
 import {
-  JournalSqlReaderBurstShrink,
-  MIN_WARM_JOURNAL_SQL_READERS,
+  JournalSqlReaderIdleShrink,
   retireJournalReaderSlot,
   shrinkIdleBurstReaders
 } from './journal-sql-reader-burst-shrink'
@@ -44,16 +41,23 @@ import {
 export class JournalSqlReaderPool {
   private readonly slots: ReaderSlot[] = []
   private readonly retiring = new Set<Promise<void>>()
-  private readonly burstShrink = new JournalSqlReaderBurstShrink(
-    () =>
+  private readonly idleShrink = new JournalSqlReaderIdleShrink({
+    onBurstShrink: () =>
       !this.closed &&
       shrinkIdleBurstReaders(
         this.slots,
         [this.forkSlot, this.conversionSlot],
         this.replaced,
         this.retiring
-      )
-  )
+      ),
+    onWarmShrink: () =>
+      !this.closed &&
+      shrinkIdleBurstReaders(this.slots, [this.forkSlot], this.replaced, this.retiring, 0, (r) => {
+        if (this.conversionSlot === r) {
+          this.conversionSlot = undefined
+        }
+      })
+  })
   private closed = false
   private closing?: Promise<void>
   private conversionSlot?: ReaderSlot
@@ -73,7 +77,8 @@ export class JournalSqlReaderPool {
       'journal-sql-reader-entry.js'
     ),
     private readonly cacheOutline?: (cache: JournalOutlineCache) => void,
-    private readonly assertReadable?: () => void
+    private readonly assertReadable?: () => void,
+    private readonly backfillPromptEligibility?: BackfillPromptEligibility
   ) {
     trackJournalReaderRetention(this)
   }
@@ -206,7 +211,7 @@ export class JournalSqlReaderPool {
     const lease = new AbortController()
     this.sourceLease = lease
     this.sourceRelease = Promise.withResolvers<void>()
-    this.burstShrink.clear()
+    this.idleShrink.clear()
     const retired = this.slots.splice(0)
     this.conversionSlot = undefined
     try {
@@ -250,25 +255,25 @@ export class JournalSqlReaderPool {
     return response.storage
   }
 
-  async database(operation: JournalSqlDatabaseRead): Promise<JournalSqlDatabaseReadResult> {
-    const response = await this.slot(false, operation).request({ kind: 'database', operation })
+  async database(operation: JournalSqlDatabaseRead, options?: { signal?: AbortSignal }) {
+    const response = await this.slot(false, operation).request(
+      { kind: 'database', operation },
+      options
+    )
     if (response.type !== 'database') {
       throw new Error('journal reader returned no database result')
     }
     return response.result
   }
 
-  async point(request: JournalSqlPointRead): Promise<JournalSqlPointReadResult> {
-    const response = await this.slot().request({ kind: 'point', request })
-    if (response.type !== 'point') {
-      throw new Error('journal reader returned no point result')
-    }
-    if (response.result.kind === 'conversation-outline' && response.result.cache) {
-      const { cache, ...result } = response.result
-      this.cacheOutline?.(cache)
-      return result
-    }
-    return response.result
+  point(request: JournalSqlPointRead, options?: { signal?: AbortSignal }) {
+    return requestJournalSqlPoint(
+      () => this.slot().request({ kind: 'point', request }, options),
+      request,
+      options?.signal,
+      this.cacheOutline,
+      this.backfillPromptEligibility
+    )
   }
 
   private slot(forFork = false, databaseRead?: JournalSqlDatabaseRead): ReaderSlot {
@@ -296,19 +301,12 @@ export class JournalSqlReaderPool {
       )
       this.slots.push(slot)
     }
-    if (this.slots.length > MIN_WARM_JOURNAL_SQL_READERS) {
-      // Only burst-slot usage extends the burst TTL; steady warm-slot reads must not starve excess reader retirement.
-      if (this.slots.indexOf(slot!) >= MIN_WARM_JOURNAL_SQL_READERS) {
-        this.burstShrink.schedule()
-      } else {
-        this.burstShrink.ensureScheduled()
-      }
-    }
+    this.idleShrink.onSlotUsed(this.slots.length, this.slots.indexOf(slot!))
     return slot!
   }
 
   close(): Promise<void> {
-    this.burstShrink.clear()
+    this.idleShrink.clear()
     this.sourceLease?.abort()
     this.closed = true
     this.forkRelease?.resolve()

@@ -45,7 +45,10 @@ import {
   AutomationHostLoadSummary
 } from '../hosts/AutomationHostFilterNotice'
 import { AutomationListEmptyView } from './AutomationListEmptyView'
-import { resolveAutomationListEmptyState } from './automation-list-empty-state'
+import {
+  offersAutomationTemplates,
+  resolveAutomationListEmptyState
+} from './automation-list-empty-state'
 import type { AutomationListSearchCounts } from './use-automation-list-search'
 import type { AutomationHostCatalogView } from '../hosts/use-automation-host-catalog'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
@@ -58,7 +61,6 @@ import { AutomationListToolbar } from './AutomationListToolbar'
 import { AutomationListGroupSection } from './AutomationListGroupSection'
 import { useAutomationListGroups } from './use-automation-list-groups'
 
-const TEMPLATE_EMPTY_STATES: ReadonlySet<string> = new Set(['host-empty', 'all-hosts-empty'])
 const EMPTY_AUTOMATION_RUNS: ReadonlyMap<string, AutomationRun> = new Map()
 export type AutomationsListPanelProps = {
   tabs: React.ReactNode
@@ -72,7 +74,8 @@ export type AutomationsListPanelProps = {
   onListFilterChange: (filter: AutomationListFilter) => void
   searchCounts: AutomationListSearchCounts
   hostCatalog: AutomationHostCatalogView
-  externalManagersUncheckedNotice: string | null
+  /** "Couldn't check {{host}}", below the host notices; given the toolbar as its focus fallback. */
+  uncheckedHostsLine: (focusFallbackRef: React.RefObject<HTMLElement | null>) => React.ReactNode
   onSelectHost: (filter: AutomationHostFilter) => void
   onRecoverHost: (
     action: AutomationHostRecoveryAction,
@@ -130,7 +133,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     onListFilterChange,
     searchCounts,
     hostCatalog,
-    externalManagersUncheckedNotice,
+    uncheckedHostsLine,
     onSelectHost,
     onRecoverHost,
     sortedListItems,
@@ -336,11 +339,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
           className="mb-2"
         />
         <AutomationHostLoadSummary {...hostCatalog.loadCounts} />
-        {externalManagersUncheckedNotice ? (
-          <p className="pb-2 text-[11px] text-muted-foreground" data-external-managers="unchecked">
-            {externalManagersUncheckedNotice}
-          </p>
-        ) : null}
+        {uncheckedHostsLine(toolbarRef)}
       </div>
       <RailPageBody>
         <RailPageScroll
@@ -392,7 +391,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
             />
           )}
 
-          {!hasListItems && TEMPLATE_EMPTY_STATES.has(emptyState.kind) ? (
+          {offersAutomationTemplates(emptyState, hasListItems) ? (
             <AutomationTemplateEmptyState onOpenCreate={openCreateDialog} />
           ) : null}
         </RailPageScroll>

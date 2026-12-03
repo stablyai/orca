@@ -7,7 +7,7 @@ import {
   type Dispatch,
   type SetStateAction
 } from 'react'
-import { FlatList, View, type ListRenderItem } from 'react-native'
+import { FlatList, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, FolderOpen, X } from 'lucide-react-native'
 import {
@@ -27,18 +27,19 @@ import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
-import type { DirectoryCache, DirectoryState, FileExplorerRow } from './file-tree'
+import type { DirectoryCache, DirectoryState } from './file-tree'
 import { spacing } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { fileDirectoryQuery, type DirectoryRead } from './mobile-file-explorer-operations'
-import { fileExplorerStyles as styles } from './mobile-file-explorer-styles'
+import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
 import { useMobileFileExplorerRows } from './mobile-file-explorer-rows'
-import { MobileFileExplorerRow } from './mobile-file-explorer-row'
-import { useMobileFileExplorerRowActions } from './mobile-file-explorer-row-actions-sheet'
+import { useFileExplorerRowRenderer } from './mobile-file-explorer-row'
+import { useMobileFileExplorerActions } from './use-mobile-file-explorer-actions'
 import { useMobileFileExplorerPaging } from './use-mobile-file-explorer-paging'
 import { useMobileFileExplorerDecorations } from './use-mobile-file-explorer-decorations'
 import { useMobileNativeChatFileSearch } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-file-search'
 import { useRefreshHint } from '../../query/refresh-hint'
+import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY } from '../../../../src/shared/file-search/mobile-file-content-search'
 import { navigateToMobileFilePreview } from '../preview/mobile-file-preview-navigation'
 import {
   MobileLoadErrorState,
@@ -49,8 +50,10 @@ import {
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { translate } from '../../i18n/mobile-i18n'
+import type { Translate } from '../../i18n/mobile-i18n'
+import { recomputeOn } from '../../hooks/recompute-on'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 const ROOT = { relativePath: '' }
 // The most the host's search returns, best first.
@@ -116,7 +119,7 @@ function useListingsVersion(queryClient: QueryClient, prefix: QueryKey): number 
 }
 
 // A folder keeps its last rows while it refreshes or fails; only an empty one shows loading or why it is empty.
-function folderState(read: FolderRead, connState: ConnectionState): DirectoryState {
+function folderState(read: FolderRead, connState: ConnectionState, t: Translate): DirectoryState {
   switch (hostScreenState(read, connState)) {
     case 'data':
       return read.data?.kind === 'directory' ? directoryState(read.data) : { entries: [] }
@@ -126,8 +129,7 @@ function folderState(read: FolderRead, connState: ConnectionState): DirectorySta
       return {
         entries: [],
         error:
-          read.error?.message ||
-          translate('files.fileExplorerPanel.loadFailed', 'Unable to load files')
+          read.error?.message || t('files.fileExplorerPanel.loadFailed', 'Unable to load files')
       }
     case 'empty-connecting':
     case 'empty-offline':
@@ -135,8 +137,8 @@ function folderState(read: FolderRead, connState: ConnectionState): DirectorySta
         entries: [],
         error:
           connState === 'connected'
-            ? translate('common.connectingToHost', 'Connecting to host…')
-            : translate('common.waitingForHost', 'Waiting for host…')
+            ? t('common.connectingToHost', 'Connecting to host…')
+            : t('common.waitingForHost', 'Waiting for host…')
       }
   }
 }
@@ -150,7 +152,7 @@ export function MobileFileExplorerPanel(props: {
   headerless?: boolean
   onRequestClose?: () => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(fileExplorerStylesSheet)
   const t = useMobileTranslation()
   const { hostId, worktreeId, name, embedded, headerless, onRequestClose } = props
   const router = useWorkspaceRouteHandoff()
@@ -174,9 +176,8 @@ export function MobileFileExplorerPanel(props: {
   )
   const [panelWidth, setPanelWidth] = useState(0)
   const [filterBarHeight, setFilterBarHeight] = useState(0)
-  const { openRowActions, rowActionsSheet } = useMobileFileExplorerRowActions()
   const insets = useSafeAreaInsets()
-  const worktreeLabel = getWorktreeLabel(name, worktreeId)
+  const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
 
   const host = { hostId, client }
   const rootQuery = useHostQuery(fileDirectoryQuery, host, target, ROOT)
@@ -209,27 +210,31 @@ export function MobileFileExplorerPanel(props: {
   )
   const listingsVersion = useListingsVersion(queryClient, listingsKey)
 
-  const directoryCache = useMemo((): DirectoryCache => {
-    if (rootRead?.kind === 'legacy') {
-      return rootRead.cache
-    }
-    // Closed folders and earlier visits stay in the cache, so reopening one shows its rows at once.
-    const cached = queryClient.getQueriesData<DirectoryRead>({ queryKey: listingsKey })
-    // fromEntries keeps a folder named __proto__ an own key; assignment would set the prototype.
-    return Object.fromEntries([
-      ...cached.flatMap(([key, data]): [string, DirectoryState][] => {
-        const relativePath = folderPathOf(key)
-        return relativePath !== undefined && data?.kind === 'directory'
-          ? [[relativePath, directoryState(data)]]
-          : []
+  const directoryCache = useMemo(
+    () =>
+      recomputeOn([listingsVersion], (): DirectoryCache => {
+        if (rootRead?.kind === 'legacy') {
+          return rootRead.cache
+        }
+        // Closed folders and earlier visits stay in the cache, so reopening one shows its rows at once.
+        const cached = queryClient.getQueriesData<DirectoryRead>({ queryKey: listingsKey })
+        // fromEntries keeps a folder named __proto__ an own key; assignment would set the prototype.
+        return Object.fromEntries([
+          ...cached.flatMap(([key, data]): [string, DirectoryState][] => {
+            const relativePath = folderPathOf(key)
+            return relativePath !== undefined && data?.kind === 'directory'
+              ? [[relativePath, directoryState(data)]]
+              : []
+          }),
+          ...folders.map(({ relativePath }, index): [string, DirectoryState] => [
+            relativePath,
+            folderState(folderReads[index], connState, t)
+          ])
+        ])
       }),
-      ...folders.map(({ relativePath }, index): [string, DirectoryState] => [
-        relativePath,
-        folderState(folderReads[index], connState)
-      ])
-    ])
     // listingsVersion marks cache writes that getQueriesData reads but nothing here observes.
-  }, [connState, folderReads, folders, listingsKey, listingsVersion, queryClient, rootRead])
+    [connState, folderReads, folders, listingsKey, listingsVersion, queryClient, rootRead, t]
+  )
 
   const search = useMobileNativeChatFileSearch({
     // An older host's root read already holds its whole file list, which the listed matches search.
@@ -238,7 +243,8 @@ export function MobileFileExplorerPanel(props: {
     limit: SEARCH_RESULT_LIMIT,
     maxAgeMs: SEARCH_MAX_AGE_MS
   })
-  const { filter, setFilter, filtering, rows, searchPending, onToggleDirectory } =
+  const searchesContents = useRouteCapability(MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY)
+  const { filter, setFilter, filtering, rows, searchPending, contentPending, onToggleDirectory } =
     useMobileFileExplorerRows({
       scope,
       directoryCache,
@@ -246,9 +252,10 @@ export function MobileFileExplorerPanel(props: {
       setExpanded,
       loadDirectory: refreshDirectory,
       search,
+      contentSearch: searchesContents ? { client, worktreeId } : null,
       connected: connState === 'connected'
     })
-  const refreshing = useRefreshHint(searchPending)
+  const refreshing = useRefreshHint(searchPending || contentPending)
   const decorate = useMobileFileExplorerDecorations({
     host,
     target,
@@ -270,7 +277,7 @@ export function MobileFileExplorerPanel(props: {
   )
 
   const previewFile = useCallback(
-    (relativePath: string, displayName: string) => {
+    (relativePath: string, displayName: string, at?: { line: number; column: number }) => {
       navigateToMobileFilePreview(
         router,
         {
@@ -278,30 +285,36 @@ export function MobileFileExplorerPanel(props: {
           worktreeId,
           relativePath,
           name: displayName,
-          worktreeName: name
+          worktreeName: name,
+          ...(at ? { line: String(at.line), column: String(at.column) } : {})
         },
         { embedded, onRequestClose }
       )
     },
     [embedded, hostId, name, onRequestClose, router, worktreeId]
   )
+  const { openRowActions, rootMenuButton, newEntry, overlays } = useMobileFileExplorerActions({
+    hostId,
+    client,
+    scope,
+    target,
+    pagedListing: rootRead?.kind === 'directory',
+    headerless: headerless === true,
+    setExpanded,
+    previewFile
+  })
 
-  const renderItem: ListRenderItem<FileExplorerRow> = ({ item }) => {
-    return (
-      <MobileFileExplorerRow
-        item={item}
-        maximumIndentation={Math.max(0, panelWidth / 3 - spacing.lg)}
-        expanded={expanded}
-        decorate={decorate}
-        onPreviewFile={previewFile}
-        onRetryDirectory={retryDirectory}
-        onToggleDirectory={onToggleDirectory}
-        onOpenActions={openRowActions}
-        folderPaging={folderPaging}
-        onShowMore={showMore}
-      />
-    )
-  }
+  const renderItem = useFileExplorerRowRenderer({
+    maximumIndentation: Math.max(0, panelWidth / 3 - spacing.lg),
+    expanded,
+    decorate,
+    onPreviewFile: previewFile,
+    onRetryDirectory: retryDirectory,
+    onToggleDirectory,
+    onOpenActions: openRowActions,
+    folderPaging,
+    onShowMore: showMore
+  })
 
   const headerBar = (
     <NavBar
@@ -321,6 +334,7 @@ export function MobileFileExplorerPanel(props: {
         )
       }
       title={t('files.fileExplorerPanel.title', 'Files')}
+      trailing={rootMenuButton}
       refreshing={refreshing}
       subtitle={
         rootRead?.kind === 'legacy' && rootRead.truncated
@@ -361,7 +375,7 @@ export function MobileFileExplorerPanel(props: {
       />
     ) : rootScreen !== 'data' ? (
       <MobileStateView loading title={t('files.fileExplorerPanel.loading', 'Loading files…')} />
-    ) : rows.length === 0 && filtering && searchPending ? (
+    ) : rows.length === 0 && filtering && (searchPending || contentPending) ? (
       <MobileStateView loading title={t('files.fileExplorerPanel.searching', 'Searching…')} />
     ) : rows.length === 0 && filtering ? (
       <MobileNoMatchState onClear={() => setFilter('')} bottomInset={filterBarHeight} />
@@ -369,13 +383,16 @@ export function MobileFileExplorerPanel(props: {
       <MobileStateView
         icon={FolderOpen}
         title={t('files.fileExplorerPanel.emptyState', 'No files found')}
+        action={newEntry.stateAction}
       />
     ) : (
       <FlatList
         data={rows}
         renderItem={renderItem}
         keyExtractor={(item) => item.id}
-        extraData={[folderPaging, decorate]}
+        windowSize={7}
+        initialNumToRender={20}
+        maxToRenderPerBatch={16}
         contentContainerStyle={[
           styles.listContent,
           treeReady && { paddingBottom: spacing.sm + filterBarHeight }
@@ -405,11 +422,14 @@ export function MobileFileExplorerPanel(props: {
           value={filter}
           onChangeText={setFilter}
           placeholder={t('files.fileExplorerPanel.searchPlaceholder', 'Search files')}
-          bottomInset={insets.bottom}
+          // Headerless, a bot's Items page holds it and has already kept clear of the home indicator.
+          bottomInset={headerless ? 0 : insets.bottom}
+          inSheet={headerless}
           onCoveredHeightChange={setFilterBarHeight}
+          primary={newEntry.searchBarButton}
         />
       ) : null}
-      {rowActionsSheet}
+      {overlays(treeReady ? filterBarHeight : insets.bottom)}
     </View>
   )
 }

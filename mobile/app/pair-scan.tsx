@@ -32,7 +32,7 @@ import { formatConnectionLogHistory } from '../src/diagnostics/connection-diagno
 import type { PairingOffer } from '../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { useRefreshHostClient } from '../src/transport/connection/host-client-hooks'
 import { spacing, pressedStyle } from '../src/theme/mobile-theme'
-import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
 import { TextInputModal } from '../src/components/sheets/TextInputModal'
 import { NavBar } from '../src/components/nav-bar/NavBar'
@@ -42,7 +42,7 @@ import {
   loadMobileOnboardingSteps,
   mobileOnboardingDestination
 } from '../src/onboarding/mobile-onboarding-plan'
-import { CAMERA_INK, pairScanStyles as styles } from '../src/pair-scan-styles'
+import { CAMERA_INK, pairScanStylesSheet } from '../src/pair-scan-styles'
 import {
   PAIRING_SUCCESS_HOLD_MS,
   PairingProgress,
@@ -50,14 +50,14 @@ import {
   ScanReticle,
   waitForBeat
 } from '../src/pairing/pairing-visuals'
-import { triggerSuccess } from '../src/platform/haptics/haptics'
+import { triggerError, triggerSelection, triggerSuccess } from '../src/platform/haptics/haptics'
 import { getPairingFailureMessage } from '../src/pairing/pairing-failure-message'
 
 // Bound initial pairing at ~25s (one connect timeout plus retry) so broken routes show an actionable error/log; live RPC retries indefinitely.
 const PAIRING_OVERALL_TIMEOUT_MS = 25_000
 
 export default function PairScanScreen() {
-  useMobileColorScheme()
+  const styles = useThemedStyles(pairScanStylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const refreshHostClient = useRefreshHostClient()
@@ -112,6 +112,7 @@ export default function PairScanScreen() {
 
       const offer = decodePairingUrl(data)
       if (!offer) {
+        triggerError()
         setStatus('error')
         setErrorMessage(getPairingScanErrorMessage(data, t))
         processingRef.current = false
@@ -119,9 +120,10 @@ export default function PairScanScreen() {
       }
 
       setDecoded(true)
+      triggerSelection()
       void waitForBeat(SCAN_DECODE_BEAT_MS).then(() => testAndSave(offer))
     },
-    [router, t]
+    [t]
   )
 
   const handlePasteSubmit = useCallback(
@@ -138,6 +140,7 @@ export default function PairScanScreen() {
 
       const offer = parsePairingCode(input)
       if (!offer) {
+        triggerError()
         setStatus('error')
         setErrorMessage(
           t(
@@ -248,6 +251,7 @@ export default function PairScanScreen() {
         return
       }
       console.warn('[pair] connect failed', err)
+      triggerError()
       setStatus('error')
       setErrorMessage(
         getPairingFailureMessage({
