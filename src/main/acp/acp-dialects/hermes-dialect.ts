@@ -110,6 +110,8 @@ export const HERMES_ACP_DIALECT: AcpDialect = {
   notification: (method, params) =>
     acpReplyNoticeFailure(method, params, NO_PROVIDER, { notSignedIn: true }),
   compactCommand: '/compress',
+  // Hermes flags a silent end as a missed reply unless the prompt says none was expected.
+  quietTurnMeta: { hermes: { replyExpected: false } },
   // Orca's /compact runs /compress, and /reset would empty the session under the chat's transcript.
   withheldCommands: ['compress', 'reset'],
   compactionReply,

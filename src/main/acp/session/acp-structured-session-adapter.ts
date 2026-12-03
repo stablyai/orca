@@ -19,6 +19,7 @@ import { applyAcpMessageOptions, mailModelCommand } from '../turns/acp-message-e
 import * as stop from '../turns/acp-structured-stop'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
+import { acpTurnSend } from '../turns/acp-turn-reply-expectation'
 import { readAcpLiveOptions } from '../options/acp-live-options'
 import { acpRunningPermission } from '../options/acp-live-permission-mode'
 import * as perm from '../options/acp-deferred-permission-mode'
@@ -167,11 +168,11 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() =>
         session.turns.dispatch(
-          {
+          acpTurnSend(input.body, {
             clientMessageId: input.clientMessageId,
             prompt,
             requestedAt: input.requestedAt ?? this.now()
-          },
+          }),
           mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
       )

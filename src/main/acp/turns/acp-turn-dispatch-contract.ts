@@ -23,6 +23,8 @@ export type AcpTurnSend = {
   prompt: ContentBlock[]
   requestedAt: number
   adopted?: true
+  /** Orca's own turn that may end with no chat reply, such as a status notice. */
+  replyExpected?: false
 }
 export type AcpSteerMode = 'mail' | 'steer' | 'cancel'
 

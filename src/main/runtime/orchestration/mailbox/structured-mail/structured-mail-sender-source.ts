@@ -17,6 +17,7 @@ import { answersConversationAsk } from '../senders/conversation-ask-answer'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import type { WorkerIdentity } from '../../workers/identity/worker-identity'
 import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
+import { structuredMailReplyExpectation } from './structured-mail-reply-expectation'
 import {
   createRunSenderCache,
   orcaStartOutcome,
@@ -253,7 +254,8 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
                 from: entry.message.from_handle
               }
             ],
-            ...(input.itemOwner ? { itemOwner: input.itemOwner } : {})
+            ...(input.itemOwner ? { itemOwner: input.itemOwner } : {}),
+            ...structuredMailReplyExpectation([entry.message])
           }
         }
       }
@@ -271,7 +273,8 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
         runId: message.run_id,
         from: message.from_handle
       })),
-      ...(input.itemOwner ? { itemOwner: input.itemOwner } : {})
+      ...(input.itemOwner ? { itemOwner: input.itemOwner } : {}),
+      ...structuredMailReplyExpectation(input.batch)
     }
   }
   const resolvedMembers: (StructuredMailSourceResult | undefined)[] = []

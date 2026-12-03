@@ -23,6 +23,7 @@ import type {
   CompactionUpdate,
   InitializeResponse,
   ModelInfo,
+  PromptRequest,
   SessionNotification,
   SessionUpdate,
   ToolCallUpdate
@@ -321,6 +322,8 @@ export type AcpDialect = {
   compactionUpdate?(update: SessionUpdate): CompactionUpdate | undefined
   /** The agent's own command for /compact. */
   compactCommand?: string
+  /** Prompt `_meta` telling the agent this turn may end with no chat reply (its silence marker). */
+  quietTurnMeta?: PromptRequest['_meta']
   /** Orca's catalog ids (the agent CLI's) its chat server names differently, as the server's ids. */
   chatModelIds?: ReadonlyMap<string, string>
   /** The CLI's `model#variant` is `model/variant` on the chat server's model option. */
