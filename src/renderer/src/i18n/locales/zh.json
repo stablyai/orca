@@ -31233,7 +31233,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "replacementCheckoutKept": "新的检出副本正在使用此文件夹，因此保留了该文件夹"
+      "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
     }
   }
 }
