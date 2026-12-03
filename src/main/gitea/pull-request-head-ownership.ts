@@ -38,7 +38,7 @@ export async function findOwnedBranchPullRequest(
     }
     const pushesTo = await (pushRepos ??= readReviewPushRepoNames(args, giteaFullName))
     // An unreadable push source proves nothing; keep the name match.
-    if (!pushesTo || pushesTo.some((name) => (head ? name === head : name !== base))) {
+    if (!pushesTo || (head !== null && pushesTo.includes(head))) {
       return raw
     }
   }

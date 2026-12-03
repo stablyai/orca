@@ -67,9 +67,31 @@ it('keeps a fork PR that this branch pushes to or that is linked', async () => {
   await expect(getGiteaPullRequestForBranchOrThrow('/repo', 'fix')).resolves.toMatchObject({
     number: 9
   })
+})
 
-  _resetGiteaPullRequestScanCache()
+it.each([undefined, 'main'])(
+  'ignores a PR from a missing fork when this branch pushes to a fork (creation base %s)',
+  async (creationBaseBranch) => {
+    const lookup = () =>
+      getGiteaPullRequestForBranchOrThrow('/repo', 'fix', null, null, { creationBaseBranch })
+    getReviewBranchSource.mockResolvedValue({ urls: ['git@gitea.example:me/repo.git'] })
+
+    servePulls(review(8, null))
+    await expect(lookup()).resolves.toBeNull()
+
+    _resetGiteaPullRequestScanCache()
+    servePulls(review(8, null), review(3, 'me/repo'))
+    await expect(lookup()).resolves.toMatchObject({ number: 3 })
+  }
+)
+
+it('keeps a PR from a missing fork that is linked or whose push source is unreadable', async () => {
   servePulls(review(8, null))
+  await expect(getGiteaPullRequestForBranchOrThrow('/repo', 'fix', 8)).resolves.toMatchObject({
+    number: 8
+  })
+
+  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
   await expect(getGiteaPullRequestForBranchOrThrow('/repo', 'fix')).resolves.toMatchObject({
     number: 8
   })
