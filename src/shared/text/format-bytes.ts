@@ -36,3 +36,9 @@ export function formatBytesOneDecimal(bytes: number): string {
     ? `${kilobytes.toFixed(1)} KB`
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
+
+/** Whole KB rounded up below a megabyte, e.g. "2 KB"; "1.9 MB" from it up, so 1048575 bytes reads "1.0 MB". */
+export function formatFileSize(bytes: number): string {
+  const kilobytes = Math.ceil(bytes / 1024)
+  return kilobytes < 1024 ? `${kilobytes} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
