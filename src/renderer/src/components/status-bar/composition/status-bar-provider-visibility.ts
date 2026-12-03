@@ -15,8 +15,8 @@ export type UsageProviderSettings = Pick<
   opencodeGoApiKeyConfigured: boolean
   grokAuthConfigured: boolean
   cursorAuthConfigured: boolean
-  // Opt-in Antigravity usage enabled with agy detected locally.
-  antigravityUsageConfigured?: boolean
+  copilotAuthConfigured: boolean
+  deepseekApiKeyConfigured?: boolean
 }
 
 type UsageProviderSnapshots = {
@@ -28,8 +28,10 @@ type UsageProviderSnapshots = {
   grok: ProviderRateLimits | null | undefined
   antigravity?: ProviderRateLimits | null
   cursor: ProviderRateLimits | null | undefined
+  copilot?: ProviderRateLimits | null
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
+  deepseek?: ProviderRateLimits | null
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
@@ -64,8 +66,9 @@ export function hasUsageProviderSettings(
     settings?.minimaxApiKeyConfigured === true ||
     settings?.grokAuthConfigured === true ||
     settings?.cursorAuthConfigured === true ||
+    settings?.copilotAuthConfigured === true ||
     settings?.zcodePlanApiKeyConfigured === true ||
-    settings?.antigravityUsageConfigured === true
+    settings?.deepseekApiKeyConfigured === true
   )
 }
 
@@ -97,11 +100,14 @@ export function hasUsageProviderSettingsForProvider(
   if (providerId === 'cursor') {
     return settings.cursorAuthConfigured === true
   }
+  if (providerId === 'copilot') {
+    return settings.copilotAuthConfigured === true
+  }
   if (providerId === 'zcode') {
     return settings.zcodePlanApiKeyConfigured === true
   }
-  if (providerId === 'antigravity') {
-    return settings.antigravityUsageConfigured === true
+  if (providerId === 'deepseek') {
+    return settings.deepseekApiKeyConfigured === true
   }
   return false
 }
@@ -113,7 +119,7 @@ export function createPendingProviderSnapshot(providerId: UsageProviderId): Prov
     weekly: null,
     ...(providerId === 'opencode-go' ? { monthly: null } : {}),
     // Bucket-backed providers need bucket-shaped pending skeletons to avoid layout changes on their first reading.
-    ...(providerId === 'cursor' ? { buckets: [] } : {}),
+    ...(providerId === 'cursor' || providerId === 'copilot' ? { buckets: [] } : {}),
     updatedAt: 0,
     error: null,
     status: 'fetching'
@@ -151,11 +157,13 @@ export function isUsageEmptyState(
     isProviderSnapshotPending(providers.minimax) ||
     isProviderSnapshotPending(providers.grok) ||
     isProviderSnapshotPending(providers.cursor) ||
+    (providers.copilot !== undefined && isProviderSnapshotPending(providers.copilot)) ||
     (providers.antigravity !== undefined &&
       providers.antigravity !== null &&
       isProviderSnapshotPending(providers.antigravity)) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
-    (providers.muse !== undefined && isProviderSnapshotPending(providers.muse))
+    (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
+    (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek))
   ) {
     return false
   }
@@ -169,8 +177,10 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.grok) &&
     !isProviderConfigured(providers.antigravity) &&
     !isProviderConfigured(providers.cursor) &&
+    !isProviderConfigured(providers.copilot) &&
     !isProviderConfigured(providers.zcode) &&
-    !isProviderConfigured(providers.muse)
+    !isProviderConfigured(providers.muse) &&
+    !isProviderConfigured(providers.deepseek)
   )
 }
 
@@ -184,39 +194,9 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.minimax,
     providers.grok,
     providers.cursor,
+    providers.copilot,
     providers.zcode,
-    providers.muse
+    providers.muse,
+    providers.deepseek
   ].some((provider) => provider?.status === 'fetching')
-}
-
-export type AntigravityStatusBarToggleState = {
-  remoteOwned: boolean
-  antigravityUsageEnabled: boolean
-  itemVisible: boolean
-}
-
-export type AntigravityStatusBarToggleAction = 'toggle-item' | 'request-enable' | 'disable-and-hide'
-
-// Remote hosts enforce their own opt-in; local workspaces require this device's opt-in too.
-export function isAntigravityStatusBarToggleChecked({
-  remoteOwned,
-  antigravityUsageEnabled,
-  itemVisible
-}: AntigravityStatusBarToggleState): boolean {
-  return (remoteOwned || antigravityUsageEnabled) && itemVisible
-}
-
-// Remote visibility toggles never mutate local polling; hiding locally also stops local polling.
-export function getAntigravityStatusBarToggleAction({
-  remoteOwned,
-  antigravityUsageEnabled,
-  itemVisible
-}: AntigravityStatusBarToggleState): AntigravityStatusBarToggleAction {
-  if (remoteOwned) {
-    return 'toggle-item'
-  }
-  if (!antigravityUsageEnabled) {
-    return 'request-enable'
-  }
-  return itemVisible ? 'disable-and-hide' : 'toggle-item'
 }

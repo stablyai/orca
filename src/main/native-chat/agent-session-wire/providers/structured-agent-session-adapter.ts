@@ -264,7 +264,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number
     command: StructuredAgentSessionCommandRun
   }): Promise<AgentSessionCommandAdmission>
-  /** Rejection proves refusal; thrown changes have unknown effects. */
+  /** Rejection proves refusal (goalsDisabled: the agent's config turns goals off); thrown changes have unknown effects. */
   changeThreadGoal?(input: {
     sessionId: string
     fence: number
@@ -273,7 +273,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     replacesGoal: boolean
     executionOptions?: AgentSessionExecutionOptions
     signal?: AbortSignal
-  }): Promise<{ ok: true } | { ok: false; rejected: string }>
+  }): Promise<{ ok: true } | { ok: false; rejected: string; goalsDisabled?: true }>
   /** Derive unanswered retained work from the live child; false without one. */
   holdsDispatch?(sessionId: string): boolean
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
@@ -373,6 +373,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   stopProviderNaming?(): void
   /** The session gained its first, or lost its last, reader that shows prompt suggestions. */
   promptSuggestionInterestChanged?(sessionId: string, wanted: boolean): void
+  /** Prepare an open provider session for chat deletion before closing it (e.g. interrupt/unsubscribe subtree). */
+  prepareChatDelete?(sessionId: string, rootThreadIds?: readonly string[]): Promise<void>
   /** True proves child exit; root/processless verdicts throw only after finalization (stopAgentSessionProviderRoot). */
   closeSession?(
     sessionId: string,

@@ -170,7 +170,7 @@ export function NativeChatUserMessageRow({
           onRefolded={onRefolded}
         />
       ) : (
-        <NativeChatUserBubble>
+        <NativeChatUserBubble className="select-text">
           {markdown ? (
             <>
               <NativeChatImageAttachments

@@ -11,6 +11,7 @@ export type StructuredAgentSessionPendingSend = {
   delivery?: 'queue-if-active'
   selection?: Readonly<Record<string, string>>
   options?: Readonly<Record<string, string>>
+  optionsAgent?: string
   usageLimitContinuationOfTurnItemId?: string
   /** Only sending is live work; settled content stays until the host records it or the chat closes. */
   phase: 'sending' | 'recorded' | 'unconfirmed'

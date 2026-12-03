@@ -50,11 +50,15 @@ export type CreateOrAttachRequest = {
     startupNotice?: string
     startupCommandDelivery?: StartupCommandDelivery
     launchAgent?: TuiAgent
+    /** Canonical agent-command classification from main so `orca-terminal-host` enforces exact root-cwd parity. */
+    isRecognizedAgentLaunch?: boolean
     /** Rejects an absent session instead of interpreting mount uncertainty as create permission. */
     attachOnly?: boolean
     /** Preserve the selected shell instead of defaulting to the daemon’s platform fallback. */
     shellOverride?: string
     terminalShellArgs?: string[]
+    /** Orca-generated wrapper startup args for plain shells hosted by `orca-terminal-host`. */
+    shellStartupArgs?: string[]
     /** Preferred WSL distro for generic `wsl.exe` launches. */
     terminalWindowsWslDistro?: string | null
     /** Preserve the selected PowerShell implementation so daemon and local spawns resolve the same executable. */
@@ -193,16 +197,6 @@ export type SessionNoticeRequest = {
   }
 }
 
-export type ExportSessionsRequest = {
-  id: string
-  type: 'exportSessions'
-  payload: {
-    targetSocketPath: string
-    targetToken: string
-    senderBinPath?: string
-  }
-}
-
 export type ShutdownRequest = {
   id: string
   type: 'shutdown'
@@ -280,7 +274,6 @@ export type DaemonRequest =
   | ConfirmShellForegroundRequest
   | TerminalBufferActionRequest
   | SessionNoticeRequest
-  | ExportSessionsRequest
   | ShutdownRequest
   | PingRequest
   | SystemResolverHealthRequest

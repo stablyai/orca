@@ -95,15 +95,16 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
   }
 
   refreshStructuredConversationTabTitle(workspaceId: string, sessionId: string): void {
-    const snapshot = this.mobileSessionTabsByWorktree.get(workspaceId)
+    const snapshotWorktreeId = this.resolveLocalStructuredSessionSnapshotWorktreeId(workspaceId)
+    const snapshot = this.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
     if (!snapshot) {
       return
     }
     // An older fork's shown name reads its source's, so the source's open forks retitle with it.
     const store = getStructuredAgentSessionHost()?.deps?.store
     const nameFor = structuredConversationTabNamer(
-      workspaceId,
-      this.savedWorkspaceTabs(workspaceId)
+      snapshotWorktreeId,
+      this.savedWorkspaceTabs(snapshotWorktreeId)
     )
     const names = new Map([[sessionId, nameFor(sessionId)]])
     for (const tab of snapshot.tabs) {
@@ -116,12 +117,20 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     }
     const next = retitleStructuredConversationTabs(snapshot, names, structuredConversationForked)
     if (next) {
-      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(workspaceId, next))
+      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(snapshotWorktreeId, next))
     }
   }
 
   private savedWorkspaceTabs(workspaceId: string) {
     return () => this.getWorkspaceSessionForWorktree(workspaceId)?.unifiedTabs?.[workspaceId]
+  }
+
+  /** Desktop main: rows main writes take the OS appearance for the `system` theme, as a window's did. */
+  followSystemAppearance(
+    prefersDark: () => boolean,
+    onUpdated: (changed: () => void) => void
+  ): void {
+    this.hostMobileTerminalTheme.followSystemAppearance(prefersDark, onUpdated)
   }
 
   protected getMobileSessionProjectionHost(): RuntimeMobileSessionProjectionHost {
@@ -155,7 +164,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
       pruneGroupLayout: (layout, validGroupIds) =>
         this.pruneMobileSessionTabGroupLayout(layout, validGroupIds),
       collectTabIds: (tabs) => this.collectReturnedSessionTabIds(tabs),
-      hostTerminalTheme: this.hostMobileTerminalTheme
+      hostTerminalTheme: this.hostMobileTerminalTheme.read
     }
   }
 

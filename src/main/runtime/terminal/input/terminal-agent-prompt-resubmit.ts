@@ -11,15 +11,22 @@ import {
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 
 /** How often a held prompt is re-read when the agent sets no blind-retry delay. */
 const HELD_PROMPT_RECHECK_MS = 1000
+/** dsh's launchpad can outlast the 30 s submit budget on a slow start; keep pressing while it still holds our prompt. */
+const DSH_LAUNCHPAD_SUBMIT_EXTENSION_MS = 4 * 60_000
+/** Once past the normal submit budget, sample activity at 2 s cadence instead of 50 ms so main-thread tail reads stay bounded. */
+const DSH_LAUNCHPAD_EXTENDED_POLL_MS = 2_000
 
 type HeldAgentPrompt = {
   baseline: AgentPromptActivity
   readActivity: () => AgentPromptActivity
+  /** Synchronous writability recheck run after the last await, immediately before retry Enter. */
+  assertWritable?: () => void
   prompt: string | undefined
   heldBudgetMs: number
 }
@@ -78,10 +85,18 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       return null
     }
     const agent = this.getPtyAgent(ptyId)
-    const openCode = agent === 'opencode' || agent === 'opencode2'
+    const assertMailNoticeWritable = (): void => {
+      if (!isCurrent()) {
+        throw new Error('terminal_handle_stale')
+      }
+      if (this.isPtyStopRequested(ptyId)) {
+        throw new Error('terminal_not_writable')
+      }
+    }
     const held: HeldAgentPrompt = {
       baseline,
       readActivity: () => this.getAgentPromptActivity(handle, ptyId),
+      assertWritable: assertMailNoticeWritable,
       prompt: notice,
       // Why one retry interval: the notice's Enter already waited out its paste.
       heldBudgetMs:
@@ -90,11 +105,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const options: RuntimeAgentPromptWriteOptions = {
       inputKind: 'orchestration',
       signal: this.getPtyLifecycleSignal(ptyId),
-      beforeWrite: () => {
-        if (!isCurrent()) {
-          throw new Error('terminal_handle_stale')
-        }
-      }
+      beforeWrite: assertMailNoticeWritable
     }
     return async () => {
       const resubmits = await this.resubmitHeldAgentPrompt(
@@ -108,7 +119,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         if (!isCurrent() || (await agentPromptSettledWithin(held, 0, options.signal))) {
           return false
         }
-        const draft = await this.readHeldPromptDraft(ptyId, openCode)
+        const draft = await this.readHeldPromptDraft(ptyId, agent)
         // An unreadable screen can't show the notice was taken: report it as one that may wait.
         return (
           isCurrent() && (draft === null || isHeldAgentPromptDraft(draft, notice, 1 + resubmits))
@@ -119,8 +130,8 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     }
   }
 
-  /** Retry blind Enter and drafts held by Windows input-record pastes, unopened dsh launchpads or
-   *  OpenCode's async paste; retries cannot fail a submitted prompt. */
+  /** Retry blind Enter and drafts held by Windows input-record pastes, starting dsh launchpads and
+   *  chat composers or OpenCode's async paste; retries cannot fail a submitted prompt. */
   private async resubmitHeldAgentPrompt(
     ptyId: string,
     generation: number,
@@ -131,22 +142,41 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const retryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
     const prompt = held.prompt
     const openCode = agent === 'opencode' || agent === 'opencode2'
+    const copilot = agent === 'copilot'
     const gated = held.heldBudgetMs > 0 && prompt !== undefined
-    // Why: the draft reader knows dsh's launchpad, which its first-run guide covers once ready.
-    const readsLaunchDraft = agent === 'dsh'
-    let blind = options.composerReady === true && !readsLaunchDraft && retryDelayMs !== undefined
+    // Why: the draft reader knows dsh's launchpad and chat composer; its first-run guide covers them once ready.
+    const readsDshDraft = agent === 'dsh'
+    let blind = options.composerReady === true && !readsDshDraft && retryDelayMs !== undefined
     if (!blind && !gated) {
       return 0
     }
     const recheckMs = retryDelayMs ?? HELD_PROMPT_RECHECK_MS
+    const retryStartedAt = Date.now()
     // Why one recheck past the budget: the burst can end just before it, and a held prompt still needs Enter then.
-    const deadline = Date.now() + held.heldBudgetMs + recheckMs
+    const initialDeadline = retryStartedAt + held.heldBudgetMs + recheckMs
+    let deadline = initialDeadline
+    // Federated orchestration dispatches stay inside the fixed budget so home attach timeouts do not expire mid-retry.
+    const launchpadExtensionMs =
+      readsDshDraft && options.inputKind !== 'orchestration' ? DSH_LAUNCHPAD_SUBMIT_EXTENSION_MS : 0
+    const hardDeadline = Math.max(deadline, retryStartedAt + launchpadExtensionMs)
     let resubmits = 0
     let gatedResubmits = 0
+    let copilotGoneReads = 0
     try {
       do {
-        const waitMs = blind ? recheckMs : Math.min(recheckMs, deadline - Date.now())
-        if (await agentPromptSettledWithin(held, Math.max(0, waitMs), options.signal)) {
+        const inExtendedWait = !blind && Date.now() >= initialDeadline
+        const stepMs = inExtendedWait
+          ? Math.max(recheckMs, DSH_LAUNCHPAD_EXTENDED_POLL_MS)
+          : recheckMs
+        const waitMs = blind ? recheckMs : Math.min(stepMs, hardDeadline - Date.now())
+        if (
+          await agentPromptSettledWithin(
+            held,
+            Math.max(0, waitMs),
+            options.signal,
+            inExtendedWait ? DSH_LAUNCHPAD_EXTENDED_POLL_MS : undefined
+          )
+        ) {
           return resubmits
         }
         this.assertAgentPromptGeneration(ptyId, generation)
@@ -154,27 +184,42 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         const holdsPrompt = async (): Promise<boolean> =>
           prompt !== undefined &&
           isHeldAgentPromptDraft(
-            (await this.readHeldPromptDraft(ptyId, openCode)) ?? undefined,
+            (await this.readHeldPromptDraft(ptyId, agent)) ?? undefined,
             prompt,
             1 + resubmits
           )
         if (!blind && !(await holdsPrompt())) {
           // Gone after a gated retry means it was taken; before one, the burst may still be read.
-          // dsh paints its draft at once and OpenCode once a file stat resolves, so gone means
-          // it was taken (or dsh's guide covers it).
-          if (gatedResubmits > 0 || readsLaunchDraft || openCode) {
+          // dsh paints its draft at once and OpenCode once a file stat resolves; Copilot requires
+          // two consecutive gone reads so a single mid-repaint frame does not abort its retry budget.
+          if (
+            gatedResubmits > 0 ||
+            readsDshDraft ||
+            openCode ||
+            (copilot && ++copilotGoneReads >= 2)
+          ) {
             return resubmits
           }
           continue
         }
+        copilotGoneReads = 0
         await options.beforeWrite?.(ptyId)
         // Recheck after yielding: read the screen before the synchronous deadline/turn checks to avoid stale writes.
-        if (!blind && (!(await holdsPrompt()) || Date.now() >= deadline)) {
-          return resubmits
+        if (!blind) {
+          if (!(await holdsPrompt())) {
+            return resubmits
+          }
+          if (Date.now() >= deadline) {
+            if (launchpadExtensionMs === 0 || Date.now() >= hardDeadline) {
+              return resubmits
+            }
+            deadline = hardDeadline
+          }
         }
         if (await agentPromptSettledWithin(held, 0, options.signal)) {
           return resubmits
         }
+        held.assertWritable?.()
         if (!this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
           return resubmits
         }
@@ -184,7 +229,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         } else {
           gatedResubmits += 1
         }
-      } while (gated && Date.now() < deadline)
+      } while (gated && Date.now() < hardDeadline)
     } catch {
       // Why: a refused retry leaves the first Enter's verdict to the verification that follows.
     }
@@ -194,15 +239,19 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
   /** The composer's text: undefined when empty, null when the screen could not be read. */
   private async readHeldPromptDraft(
     ptyId: string,
-    openCode: boolean
+    agent: TerminalAgent | null
   ): Promise<string | null | undefined> {
     // Why: this read also catches the emulator up to the latest output.
     const screen = await this.readCurrentTerminalWaitScreen(ptyId)
     if (!screen) {
       return null
     }
-    if (!openCode) {
-      return screen.draft
+    if (agent !== 'opencode' && agent !== 'opencode2') {
+      if (screen.draft !== undefined || agent !== 'copilot') {
+        return screen.draft
+      }
+      const context = this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext()
+      return readCopilotBarPasteDraft(context) ?? undefined
     }
     // Why: OpenCode's composer has no prompt glyph, so read its box from the caught-up grid.
     const context = this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext()
@@ -214,7 +263,8 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
 async function agentPromptSettledWithin(
   held: HeldAgentPrompt,
   timeoutMs: number,
-  signal: AbortSignal | undefined
+  signal: AbortSignal | undefined,
+  pollMs?: number
 ): Promise<boolean> {
   try {
     await verifyAgentPromptSubmission({
@@ -222,6 +272,7 @@ async function agentPromptSettledWithin(
       readActivity: held.readActivity,
       allowOutputEvidence: false,
       timeoutMs,
+      pollMs,
       signal
     })
     return true

@@ -9,7 +9,7 @@ import {
   type WorkspaceSessionWriteListener
 } from '../workspace-sessions/workspace-session-write-listeners'
 import { ptyBindingGenerationOf } from '../terminal-bindings/pty-binding-generations'
-import type { PartitionEditorViews } from '../workspace-sessions/layout-editor-views'
+import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
 import type { ProfileSaveDomains } from '../../profile-save-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 
@@ -75,7 +75,7 @@ type WriteSchedulingOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'activeViewPreference'
   | 'automationListProjectionCache'
-  | 'pendingAutomationRunsAfter'
+  | 'automationRunsChanges'
   | 'dirtyProfileStateDomains'
   | 'firstPendingSaveAt'
   | 'pendingWrite'
@@ -90,7 +90,7 @@ type WriteSchedulingOperationsRuntime = Pick<
   | 'worktreeMetaWriteListeners'
   | 'workspaceMetadataCursor'
   | 'ptyBindingGenerations'
-  | 'layoutEditorViews'
+  | 'heldLayouts'
   | 'state'
 >
 
@@ -134,8 +134,8 @@ export class WriteSchedulingOperations {
     return ptyBindingGenerationOf(this[writeSchedulingOperationsContext].runtime, hostId, leafId)
   }
 
-  getLayoutEditorViews(hostId: ExecutionHostId): PartitionEditorViews | undefined {
-    return this[writeSchedulingOperationsContext].runtime.layoutEditorViews.get(hostId)
+  getHeldLayouts(hostId: ExecutionHostId): PartitionHeldLayout | undefined {
+    return this[writeSchedulingOperationsContext].runtime.heldLayouts.get(hostId)
   }
 
   /** Observe save-scheduling writes; callbacks must not throw or block. */
@@ -210,12 +210,12 @@ function scheduleDomainSave(
     }
   }
   runtime.automationListProjectionCache = null
-  // A run list replaced outside the run-delta path saves as a whole row; an older pending delta is stale.
+  // A run list replaced outside the run-patch path saves as a whole row; older pending patches are stale.
   if (
-    dirtyDomains?.includes('automationRuns') &&
-    runtime.pendingAutomationRunsAfter !== runtime.state.automationRuns
+    (dirtyDomains === undefined || dirtyDomains.includes('automationRuns')) &&
+    !runtime.automationRunsChanges.isTracking(runtime.state.automationRuns)
   ) {
-    runtime.pendingAutomationRunsAfter = undefined
+    runtime.automationRunsChanges.markReplace()
   }
   const trackedDomains = runtime.dirtyProfileStateDomains
   if (dirtyDomains === undefined) {

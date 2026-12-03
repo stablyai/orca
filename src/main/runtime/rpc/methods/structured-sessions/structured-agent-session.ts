@@ -16,6 +16,7 @@ import { clientSupportsSnapshotCatchUp } from './history/structured-agent-sessio
 import { projectBackgroundTaskHistory } from './history/structured-agent-session-background-task-capability'
 import { projectTurnItemHistory } from './history/structured-agent-session-turn-item-capability'
 import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
   requireInstalledStructuredHost as requireInstalledHost,
@@ -51,6 +52,7 @@ import {
   ConversationCommandParams,
   CreateParams,
   CreateSupportParams,
+  FindParams,
   HistoryParams,
   RewindParams,
   SendParams,
@@ -92,7 +94,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: CreateSupportParams,
     handler: handleStructuredAgentSessionCreateSupport
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentSession.create',
     requires: ['accounts'],
     permission: 'workspace',
@@ -117,7 +119,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   ...STRUCTURED_AGENT_SESSION_QUEUED_METHODS,
   STRUCTURED_AGENT_SESSION_CLOSE_METHOD,
   STRUCTURED_AGENT_SESSION_DELETE_METHOD,
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentSession.sleepWorkspace',
     permission: 'workspace',
     params: SleepWorkspaceParams,
@@ -167,6 +169,22 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     }
   }),
   ...STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS,
+  defineMethod({
+    name: 'agentSession.find',
+    permission: 'workspace',
+    params: FindParams,
+    handler: async ({ sessionId, ...input }, ctx) => {
+      const host = await requireInstalledHost(ctx, sessionId)
+      const { findInStructuredAgentSession } =
+        await import('../../../../native-chat/transcript-find/structured-agent-session-find')
+      return findInStructuredAgentSession(
+        await host.journalReads(sessionId),
+        sessionId,
+        input,
+        ctx.signal
+      )
+    }
+  }),
   defineMethod({
     name: 'agentSession.history',
     permission: 'workspace',

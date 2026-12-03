@@ -111,6 +111,7 @@ export function NativeChatAssistantMessageRow({
       {shownWords ? (
         <NativeChatPacedMarkdown
           rowKey={message.id}
+          data-native-chat-find-entry={isSystem ? undefined : message.id}
           savedRevision={message.journalRevision}
           content={shownWords}
           variant="document"

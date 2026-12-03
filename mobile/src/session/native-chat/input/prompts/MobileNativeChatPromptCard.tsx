@@ -5,6 +5,7 @@ import { useReducedMotionEnabled } from '../../../../platform/accessibility/use-
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type {
   AskAnswerSelection,
+  NativeChatAnswerSendHooks,
   NativeChatAnswerSource
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
@@ -59,7 +60,7 @@ export function MobileNativeChatPromptCard({
   onAnswerAsk?: (
     prompt: AskPrompt,
     selections: AskAnswerSelection[],
-    onCreated?: (id: string) => void
+    hooks?: NativeChatAnswerSendHooks
   ) => Promise<boolean>
   requiresTerminal?: boolean
   onAnswerInTerminal?: () => void
@@ -85,8 +86,8 @@ export function MobileNativeChatPromptCard({
         prompt={ask}
         answerPending={askPending}
         answerSendSource={askSendSource}
-        onAnswer={async (selections, onCreated) => {
-          const accepted = (await onAnswerAsk?.(ask, selections, onCreated)) ?? false
+        onAnswer={async (selections, hooks) => {
+          const accepted = (await onAnswerAsk?.(ask, selections, hooks)) ?? false
           if (accepted && !ask.replyAsMessage) {
             onDismissAsk?.()
           }

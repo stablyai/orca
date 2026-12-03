@@ -1,4 +1,5 @@
 // What item writes take and give back, and the bounds every write is held to.
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   BOT_ITEM_LIMITS,
@@ -166,6 +167,19 @@ export function assertBotItemLinkRoom(held: number, adding = 1): void {
 /** The items file, next to bot-work.sqlite in the profile folder. */
 export function botItemsStoreFile(userDataPath: string): string {
   return join(userDataPath, 'bot-items.sqlite')
+}
+
+/** True when the items file exists, false only on ENOENT; rethrows EACCES/IO errors so callers fail closed. */
+export async function botItemsFileExists(path: string): Promise<boolean> {
+  try {
+    await access(path)
+    return true
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
+      return false
+    }
+    throw error
+  }
 }
 
 /** Any change the item's own chat didn't make mails that chat. */
