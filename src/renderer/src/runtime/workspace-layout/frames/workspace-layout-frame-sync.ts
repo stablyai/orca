@@ -35,6 +35,7 @@ import {
   type PendingWorkspaceChanges
 } from './workspace-layout-frame-pending'
 import { notifyLayoutFrameApplied } from '../testing/workspace-layout-frame-apply-observer'
+import { liveTitlesAcrossFlush } from '../testing/frame-apply-live-titles'
 import { createRemovedWorkspaces } from './workspace-layout-frame-removed'
 import {
   provideLayoutFrameTerminalPanes,
@@ -174,6 +175,11 @@ export function openWorkspaceLayoutFrameSync(
     const builds = { fullBuilt, workspaceBuilt, rebound }
     const patch = layoutFrameFlushPatch(base, cache, builds, holds)
     // Builds name the keys and rows they changed (chained after the rekeys), as rekeys do.
+    // Before the flush writes any title: the oracle's full build reads the layer as it stood.
+    const liveTitles =
+      import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
+        ? liveTitlesAcrossFlush(store)
+        : null
     show({ ...rekeyed, ...patch }, builtKeys)
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
@@ -205,7 +211,8 @@ export function openWorkspaceLayoutFrameSync(
         held: holds.held,
         hidesHosted: holds.hidesHosted,
         bindsRows: holds.bindsRows,
-        selectTakenMovedTabs
+        selectTakenMovedTabs,
+        ...(liveTitles ? { liveTitles } : {})
       })
     }
     followHeldTabs()

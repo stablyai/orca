@@ -5,6 +5,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { UnwatchedPartitionCache } from './unwatched-partition-cache'
 import {
   ProjectedPartition,
   runtimeLayoutLoadContext,
@@ -24,6 +25,7 @@ export type ProjectionStore = Pick<
   | 'getWorkspaceSession'
   | 'getWorkspaceSessionHostIds'
   | 'getPtyBindingGeneration'
+  | 'getPtyBindingGenerationVersion'
   | 'getHeldLayouts'
 >
 
@@ -35,6 +37,7 @@ type StaleWorkspaces = Map<ExecutionHostId, Set<string> | 'whole'> | 'all'
 export class WorkspaceLayoutProjection {
   published = new Map<string, ProjectedLayout>()
   private partitions = new Map<ExecutionHostId, ProjectedPartition>()
+  private readonly unwatched = new UnwatchedPartitionCache()
   private stale: StaleWorkspaces = 'all'
   private routedHostIds: readonly ExecutionHostId[] = []
   private routedListingToken: unknown = undefined
@@ -59,6 +62,7 @@ export class WorkspaceLayoutProjection {
 
   forgetPartitions(): void {
     this.partitions.clear()
+    this.unwatched.clear(this.deps.store())
     this.stale = 'all'
     this.routedHostIds = []
     this.routedListingToken = undefined
@@ -76,6 +80,13 @@ export class WorkspaceLayoutProjection {
     workspaces?: ReadonlySet<string>,
     refs?: ReadonlySet<string>
   ): void {
+    if (hostId !== null) {
+      const store = this.deps.store()
+      const hostIds = store?.getWorkspaceSessionHostIds?.()
+      if (store && hostIds && !hostIds.includes(hostId)) {
+        this.unwatched.delete(hostId, store)
+      }
+    }
     if (hostId === null || this.stale === 'all') {
       this.stale = 'all'
       return
@@ -112,7 +123,23 @@ export class WorkspaceLayoutProjection {
 
   /** Cache only for readers that invalidate on every write; null without a Store. */
   loaded(hostId: ExecutionHostId, keep: boolean): LoadedWorkspaceLayoutRead | null {
-    return keep ? this.cachedPartition(hostId).loaded : this.loadPartition(hostId, false).loaded
+    if (keep) {
+      return this.cachedPartition(hostId).loaded
+    }
+    const store = this.deps.store()
+    const session = store?.getWorkspaceSession?.(hostId)
+    if (!session) {
+      return null
+    }
+    return this.unwatched.read({
+      hostId,
+      session,
+      owner: store,
+      views: store?.getHeldLayouts?.(hostId),
+      bindingVersion: store?.getPtyBindingGenerationVersion?.(),
+      context: () => runtimeLayoutLoadContext(store, hostId),
+      loadFresh: () => this.loadPartition(hostId, false).loaded
+    })
   }
 
   project(): Map<string, ProjectedLayout> {
@@ -124,7 +151,9 @@ export class WorkspaceLayoutProjection {
     published: Map<string, ProjectedLayout>
     changedKeys: ReadonlySet<string> | null
   } {
-    const hostIds = this.deps.store()?.getWorkspaceSessionHostIds?.() ?? []
+    const store = this.deps.store()
+    const hostIds = store?.getWorkspaceSessionHostIds?.() ?? []
+    this.unwatched.pruneHosts(store, hostIds)
     const sameHostIds =
       hostIds.length === this.routedHostIds.length &&
       hostIds.every((id, index) => id === this.routedHostIds[index])
@@ -178,21 +207,14 @@ export class WorkspaceLayoutProjection {
   }
 
   private recordPendingRouteKeys(hostId: ExecutionHostId, keys: readonly string[] | 'whole'): void {
-    if (keys === 'whole') {
+    const existing = this.pendingRouteKeys.get(hostId)
+    if (keys === 'whole' || existing === 'whole') {
       this.pendingRouteKeys.set(hostId, 'whole')
       return
     }
-    const existing = this.pendingRouteKeys.get(hostId)
-    if (existing === 'whole') {
-      return
-    }
-    if (!existing) {
-      this.pendingRouteKeys.set(hostId, new Set(keys))
-      return
-    }
-    for (const key of keys) {
-      existing.add(key)
-    }
+    const target = existing ?? new Set<string>()
+    keys.forEach((key) => target.add(key))
+    this.pendingRouteKeys.set(hostId, target)
   }
 
   private cachedPartition(hostId: ExecutionHostId): ProjectedPartition {
