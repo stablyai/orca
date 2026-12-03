@@ -217,11 +217,21 @@ export class FreehandHookService {
         isManaged
       )
       if (edited.changed) {
-        await writeTextFileRemoteAtomic(
+        const written = await writeTextFileRemoteAtomic(
           sftp,
           remoteConfigPath,
-          `${JSON.stringify(edited.config, null, 2)}\n`
+          `${JSON.stringify(edited.config, null, 2)}\n`,
+          { computedFrom: body }
         )
+        if (!written) {
+          return {
+            agent: 'freehand',
+            state: 'error',
+            configPath: remoteConfigPath,
+            managedHooksPresent: false,
+            detail: 'Remote Freehand config.json changed during install. Retry the install.'
+          }
+        }
       }
       return {
         agent: 'freehand',

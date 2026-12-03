@@ -1,8 +1,10 @@
 import { basename, dirname, join } from 'node:path'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { stripFreehandContextBlock } from '../../../../shared/agent-hook-listener/providers/freehand/freehand-session-files'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { wslGatedReadFile } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import {
   createAccumulator,
@@ -27,10 +29,11 @@ async function readOptionalFile(filePath: string, signal?: AbortSignal): Promise
   try {
     return await waitForAiVaultScan(wslGatedReadFile(filePath, 'utf-8', 'scan', signal), signal)
   } catch (error) {
-    if (signal?.aborted) {
-      throw error
+    if (!(error instanceof WslTranscriptFsError) && isDefinitiveAbsence(error)) {
+      return null
     }
-    return null
+    // Propagate transient I/O or WSL errors so the parse cache never stores an incomplete session.
+    throw error
   }
 }
 
@@ -56,6 +59,31 @@ function normalizeEpochTimestamp(value: unknown): number | string | null {
   return null
 }
 
+function journalHasUsableMessages(journalJsonl: string | null): boolean {
+  if (!journalJsonl) {
+    return false
+  }
+  for (const rawLine of journalJsonl.split(/\r?\n/)) {
+    if (!rawLine.trim()) {
+      continue
+    }
+    const entry = parseJsonRecord(rawLine)
+    if (!entry) {
+      continue
+    }
+    const kind = extractString(entry.kind)
+    if (kind === 'user' && entry.context_only !== true) {
+      const rawText = extractString(entry.text)
+      if (rawText && stripFreehandContextBlock(rawText)) {
+        return true
+      }
+    } else if (kind === 'assistant' && extractString(entry.text)) {
+      return true
+    }
+  }
+  return false
+}
+
 export async function parseFreehandSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
@@ -69,7 +97,7 @@ export async function parseFreehandSessionFile(
     readOptionalFile(join(sessionDir, '.state', 'meta.json'), signal),
     readOptionalFile(join(sessionDir, 'log', 'journal.jsonl'), signal)
   ])
-  const messagesJson = journalJsonl
+  const messagesJson = journalHasUsableMessages(journalJsonl)
     ? null
     : await readOptionalFile(join(sessionDir, 'messages.json'), signal)
 
@@ -204,5 +232,15 @@ export function parseFreehandSessionContent(
     return null
   }
 
-  return finalizeSession(accumulator, platform)
+  const finalized = finalizeSession(accumulator, platform)
+  if (!finalized) {
+    return null
+  }
+  const logFilePath =
+    sidecars.journalJsonl !== null && sidecars.journalJsonl !== undefined
+      ? join(sessionDir, 'log', 'journal.jsonl')
+      : sidecars.messagesJson !== null && sidecars.messagesJson !== undefined
+        ? join(sessionDir, 'messages.json')
+        : null
+  return { ...finalized, logFilePath }
 }

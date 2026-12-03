@@ -30,7 +30,7 @@
 2 src/main/agent-launch/trust/agent-workspace-trust-spawn.ts
 3 src/main/agent-launch/trust/agent-workspace-trust.ts
 1 src/main/agent-launch/trust/antigravity-workspace-trust-ownership.ts
-8 src/main/agent-launch/trust/execution-host-workspace-trust.ts
+9 src/main/agent-launch/trust/execution-host-workspace-trust.ts # +1 markFreehandWorkspaceTrusted: sync read-modify-write like qwen-code/workspace-trust.ts so concurrent launches and sync hook install cannot lose entries
 3 src/main/ai-vault-search/session-search-child-service.ts
 4 src/main/ai-vault-search/session-search-enablement.ts
 2 src/main/ai-vault-search/storage/session-search-schema.ts
@@ -493,6 +493,7 @@
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
 6 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts # +1: readOpenCodeGoCredential moves the OpenCode Go credential SQLite reads off main (opencode-go-api-key-source.ts was 4 sync SQLite uses); its only sync step is the entry stat at worker spawn
 6 src/main/freehand/hook-service.ts # one-shot startup/toggle/uninstall hook install paths matching sibling ManagedAgentHookService providers
+4 src/main/freehand/workspace-trust.ts # Freehand fresh-launch trust: sync read-modify-write after async git-root lookup, matching qwen-code/workspace-trust.ts so concurrent launches and sync Freehand hook install cannot lose entries
 1 src/main/git/command-runner/git-exec-file-sync.ts
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts

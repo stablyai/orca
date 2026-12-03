@@ -62,7 +62,8 @@ export function withAiVaultHistoryPreviews(
           ...withAiVaultSessionCwdAliases(hitSession, row),
           ...(row.antigravityArtifactPath
             ? { antigravityArtifactPath: row.antigravityArtifactPath }
-            : {})
+            : {}),
+          ...(row.logFilePath !== undefined ? { logFilePath: row.logFilePath } : {})
         }
       : hitSession
     return row && hitSession.previewMessages.length === 0

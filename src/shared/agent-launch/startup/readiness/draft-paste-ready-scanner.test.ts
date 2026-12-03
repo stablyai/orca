@@ -60,7 +60,7 @@ const LEGACY_SPECS: Record<SingleSignal, LegacySpec> = {
   'freehand-composer-prompt': {
     markerAnchors: [{ enter: '\x1b[?1049h', exit: '\x1b[?1049l' }],
     marker: FREEHAND_RE,
-    quietAnchor: '\x1b[?2004h'
+    quietAnchor: null
   },
   'render-quiet-after-bracketed-paste': {
     markerAnchors: null,

@@ -126,10 +126,11 @@ const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec>
     // Keep the quiet fallback for a build or platform whose composer row differs.
     quietAnchor: DECSET_BRACKETED_PASTE
   },
+  // Freehand always enters alt screen before rendering its composer; no quiet fallback so a shell's 2004h cannot arm early.
   'freehand-composer-prompt': {
     markerAnchors: [{ enter: DECSET_ALT_SCREEN, exit: DECRST_ALT_SCREEN }],
     marker: FREEHAND_COMPOSER_READY,
-    quietAnchor: DECSET_BRACKETED_PASTE
+    quietAnchor: null
   },
   'render-quiet-after-bracketed-paste': {
     markerAnchors: null,

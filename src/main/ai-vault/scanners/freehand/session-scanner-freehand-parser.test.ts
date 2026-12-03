@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildAiVaultResumeCommand } from '../../../../shared/ai-vault/resume/ai-vault-resume-command'
+import { aiVaultSessionLogFilePath } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { parseFreehandSessionFile } from './session-scanner-freehand-parser'
 
 const tempDirs: string[] = []
@@ -85,6 +86,8 @@ describe('parseFreehandSessionFile', () => {
     expect(session?.model).toBe('claude-opus-5-5')
     expect(session?.messageCount).toBe(2)
     expect(session?.totalTokens).toBe(1540)
+    expect(session?.filePath).toBe(sessionPath)
+    expect(aiVaultSessionLogFilePath(session!)).toBe(join(sessionDir, 'log', 'journal.jsonl'))
     expect(session?.previewMessages.map((m) => [m.role, m.text])).toEqual([
       ['user', 'Check login flow'],
       ['assistant', 'Found the stale cookie check in auth.ts.']
@@ -114,5 +117,81 @@ describe('parseFreehandSessionFile', () => {
       'darwin'
     )
     expect(session).toBeNull()
+  })
+
+  it('falls back to messages.json when journal.jsonl contains only model_call entries and resolves log path to messages.json when journal is absent', async () => {
+    const rootDir = makeTempDir('orca-fh-fallback-')
+    const sessionId = '20261203-141000-abcdef'
+    const sessionDir = join(rootDir, sessionId)
+    mkdirSync(join(sessionDir, 'log'), { recursive: true })
+    const sessionPath = join(sessionDir, 'session.json')
+    writeFileSync(
+      sessionPath,
+      JSON.stringify({ id: sessionId, cwd: '/Users/dev/project', interactive: true })
+    )
+    writeFileSync(
+      join(sessionDir, 'log', 'journal.jsonl'),
+      `${JSON.stringify({ ts: 1796274210, kind: 'model_call', model: 'gpt-6.1-sol', input_tokens: 100, output_tokens: 20 })}\n`
+    )
+    writeFileSync(
+      join(sessionDir, 'messages.json'),
+      JSON.stringify([{ items: 0, text: 'Fallback prompt from messages.json', time: 1796274205 }])
+    )
+    const withEmptyJournal = await parseFreehandSessionFile(
+      { path: sessionPath, mtimeMs: 1796274210000, modifiedAt: '2026-12-03T05:03:30.000Z' },
+      'darwin'
+    )
+    expect(withEmptyJournal?.title).toBe('Fallback prompt from messages.json')
+    expect(withEmptyJournal?.messageCount).toBe(1)
+
+    rmSync(join(sessionDir, 'log', 'journal.jsonl'))
+    const messagesOnly = await parseFreehandSessionFile(
+      { path: sessionPath, mtimeMs: 1796274210000, modifiedAt: '2026-12-03T05:03:30.000Z' },
+      'darwin'
+    )
+    expect(messagesOnly?.filePath).toBe(sessionPath)
+    expect(messagesOnly?.messageCount).toBe(1)
+    expect(aiVaultSessionLogFilePath(messagesOnly!)).toBe(join(sessionDir, 'messages.json'))
+
+    // Titled session with neither journal.jsonl nor messages.json hides the log action cleanly.
+    rmSync(join(sessionDir, 'messages.json'))
+    writeFileSync(
+      sessionPath,
+      JSON.stringify({
+        id: sessionId,
+        cwd: '/Users/dev/project',
+        interactive: true,
+        title: 'Named without transcript'
+      })
+    )
+    const noTranscript = await parseFreehandSessionFile(
+      { path: sessionPath, mtimeMs: 1796274210000, modifiedAt: '2026-12-03T05:03:30.000Z' },
+      'darwin'
+    )
+    expect(noTranscript?.title).toBe('Named without transcript')
+    expect(aiVaultSessionLogFilePath(noTranscript!)).toBeNull()
+  })
+
+  it('propagates non-absence sidecar read errors instead of caching a degraded session', async () => {
+    const rootDir = makeTempDir('orca-fh-eisdir-')
+    const sessionId = '20261203-142000-eisdir'
+    const sessionDir = join(rootDir, sessionId)
+    mkdirSync(join(sessionDir, 'log', 'journal.jsonl'), { recursive: true })
+    const sessionPath = join(sessionDir, 'session.json')
+    writeFileSync(
+      sessionPath,
+      JSON.stringify({
+        id: sessionId,
+        cwd: '/Users/dev/project',
+        interactive: true,
+        title: 'Should fail on EISDIR'
+      })
+    )
+    await expect(
+      parseFreehandSessionFile(
+        { path: sessionPath, mtimeMs: 1796274210000, modifiedAt: '2026-12-03T05:03:30.000Z' },
+        'darwin'
+      )
+    ).rejects.toThrow()
   })
 })

@@ -268,9 +268,6 @@ export function normalizeProviderEvent(input: {
       if (promptText && extractedPrompt.source !== 'message') {
         resolvedPromptText = promptText
       }
-      if (snapshot.lastAssistantMessage) {
-        state.eventReplyCandidate = snapshot.lastAssistantMessage
-      }
       payload = normalizeFreehandEvent(
         state,
         eventName,
@@ -279,6 +276,9 @@ export function normalizeProviderEvent(input: {
         hookPayload,
         snapshot
       )
+      if (snapshot.lastAssistantMessage) {
+        state.eventReplyCandidate = snapshot.lastAssistantMessage
+      }
       break
     }
   }

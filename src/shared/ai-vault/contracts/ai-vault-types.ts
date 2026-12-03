@@ -133,6 +133,8 @@ export type AiVaultSession = {
   branch: string | null
   model: string | null
   filePath: string
+  /** Resolved conversation log path when distinct from a manifest `filePath`; null means no readable log exists. */
+  logFilePath?: string | null
   codexHome: string | null
   createdAt: string | null
   updatedAt: string | null

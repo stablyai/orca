@@ -133,7 +133,12 @@ async function writePreset(
         host.kimiHome || join(host.agentHome, '.kimi-code')
       )
     case 'freehand':
-      return markFreehandWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome)
+      return markFreehandWorkspaceTrusted(
+        storedPath,
+        host.agentEnv ?? {},
+        host.agentHome,
+        host.homes
+      )
   }
 }
 

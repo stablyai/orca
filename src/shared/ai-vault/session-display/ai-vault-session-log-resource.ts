@@ -78,15 +78,20 @@ const logFileResolvers = {
     kiroV3TranscriptPathForManifest(filePath) || kiroTranscriptPathForMetadata(filePath) || null,
   // Compressed .jsonl.zstd DSH logs cannot open as plain text in Monaco; match Codex's .jsonl-only policy.
   dsh: jsonlLog,
-  freehand: (filePath) => freehandJournalPathForManifest(filePath) || null
+  // Freehand transcripts live in log/journal.jsonl or fallback messages.json; rely on scanner-verified logFilePath so missing journals stay hidden.
+  freehand: () => null
 } satisfies Record<AiVaultAgent, LogFileResolver>
 
 export function aiVaultSessionLogFilePath(
-  session: Pick<AiVaultSession, 'agent' | 'filePath'>
+  session: Pick<AiVaultSession, 'agent' | 'filePath' | 'logFilePath'>
 ): string | null {
   const filePath = session.filePath.trim()
   if (!filePath || isOrcaJournalSessionPath(filePath)) {
     return null
+  }
+  if (session.logFilePath !== undefined) {
+    const resolved = session.logFilePath?.trim() ?? ''
+    return resolved.length > 0 ? resolved : null
   }
   return logFileResolvers[session.agent](filePath)
 }

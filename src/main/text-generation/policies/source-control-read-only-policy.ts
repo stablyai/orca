@@ -177,6 +177,10 @@ export function prepareSourceControlReadOnlyPlan(input: {
     if (input.agentId === 'dsh') {
       return dshPolicy(plan)
     }
+    // Freehand has no sandbox or tool-disabling flag; refuse tool-free tasks such as dictation cleanup.
+    if (input.agentId === 'freehand' && toolFree) {
+      throw new Error('The agent cannot apply the text task tool policy')
+    }
     if (input.agentId !== 'codex') {
       return plan
     }

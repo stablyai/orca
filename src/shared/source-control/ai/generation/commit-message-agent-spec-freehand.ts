@@ -1,5 +1,36 @@
-import type { CommitMessageAgentSpec } from './commit-message-agent-spec'
-import { parseLineModels } from './commit-message-model-parsers'
+import { labelFromModelId } from '../../../agent-session/options/model-catalog/model-id-label'
+import type { CommitMessageAgentSpec, CommitMessageModel } from './commit-message-agent-spec'
+import { withOpenAiThinking } from './commit-message-model-parsers'
+
+const FREEHAND_MODEL_LINE_RE = /^(\S+)(?:\s+\((.+)\))?$/
+
+/** Parses `freehand models` lines: `slug` or `slug  (Display Name)`. */
+export function parseFreehandModels(stdout: string): CommitMessageModel[] {
+  const seen = new Set<string>()
+  const models: CommitMessageModel[] = []
+  for (const rawLine of stdout.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line) {
+      continue
+    }
+    const match = FREEHAND_MODEL_LINE_RE.exec(line)
+    if (!match) {
+      continue
+    }
+    const id = match[1]
+    if (!id || seen.has(id)) {
+      continue
+    }
+    seen.add(id)
+    const displayName = match[2]?.trim()
+    models.push({
+      id,
+      label: displayName || labelFromModelId(id),
+      ...withOpenAiThinking(id)
+    })
+  }
+  return models
+}
 
 export const FREEHAND_COMMIT_MESSAGE_AGENT_SPEC: CommitMessageAgentSpec = {
   id: 'freehand',
@@ -17,8 +48,8 @@ export const FREEHAND_COMMIT_MESSAGE_AGENT_SPEC: CommitMessageAgentSpec = {
   ],
   singletonOptions: [['--model'], ['--effort']],
   modelSource: 'dynamic',
-  // `freehand models` prints one model ID per line from the active provider catalog without syncing.
-  modelDiscovery: { binary: 'freehand', args: ['models'], parse: parseLineModels },
+  // `freehand models` prints one model per line (`slug` or `slug  (display name)`) without syncing.
+  modelDiscovery: { binary: 'freehand', args: ['models'], parse: parseFreehandModels },
   models: [{ id: 'default', label: 'Config default' }],
   defaultModelId: 'default'
 }

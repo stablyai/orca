@@ -14,6 +14,17 @@ const FREEHAND_EVENT_STATES: Record<string, AgentStatusState> = {
   post_turn: 'done'
 }
 
+const turnKeyByListenerState = new WeakMap<HookListenerState, Map<string, string>>()
+
+function freehandTurnKeys(state: HookListenerState): Map<string, string> {
+  let keys = turnKeyByListenerState.get(state)
+  if (!keys) {
+    keys = new Map<string, string>()
+    turnKeyByListenerState.set(state, keys)
+  }
+  return keys
+}
+
 export function extractFreehandToolFields(
   eventName: unknown,
   hookPayload: Record<string, unknown>
@@ -40,10 +51,15 @@ export function normalizeFreehandEvent(
   promptText: string,
   paneKey: string,
   hookPayload: Record<string, unknown>,
-  sessionContext?: { model?: string; lastAssistantMessage?: string }
+  sessionContext?: {
+    prompt?: { interactionKey?: string } | null
+    model?: string
+    lastAssistantMessage?: string
+  }
 ): ParsedAgentStatusPayload | null {
   if (eventName === 'on_session_start') {
     // Idle session start binds session_id without asserting a running turn.
+    freehandTurnKeys(state).delete(paneKey)
     clearPaneTurnCacheState(state, paneKey)
     return null
   }
@@ -53,11 +69,21 @@ export function normalizeFreehandEvent(
     return null
   }
 
+  const turnKeys = freehandTurnKeys(state)
+  const turnKey = sessionContext?.prompt?.interactionKey
+  const previousTurnKey = paneKey ? turnKeys.get(paneKey) : undefined
+  const resetOnNewTurn = Boolean(
+    paneKey && turnKey && previousTurnKey !== undefined && previousTurnKey !== turnKey
+  )
+  if (paneKey && turnKey) {
+    turnKeys.set(paneKey, turnKey)
+  }
+
   const snapshot = resolveToolState(
     state,
     paneKey,
     extractFreehandToolFields(eventName, hookPayload),
-    { resetOnNewTurn: false }
+    { resetOnNewTurn }
   )
 
   const turnStatus = eventName === 'post_turn' ? readString(hookPayload, 'status') : undefined
@@ -68,7 +94,7 @@ export function normalizeFreehandEvent(
 
   return normalizeAgentStatusPayload({
     state: stateName,
-    prompt: resolvePrompt(state, paneKey, promptText, { resetOnNewTurn: false }),
+    prompt: resolvePrompt(state, paneKey, promptText, { resetOnNewTurn }),
     agentType: 'freehand',
     model: sessionContext?.model ?? readString(hookPayload, 'model'),
     toolName: snapshot.toolName,

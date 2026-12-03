@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { recognizeAgentProcessFromCommandLine } from '../../../agent-status/process/agent-process-recognition'
 import { createHookListenerState } from '../../listener-state'
+import { normalizeProviderEvent } from '../../provider-dispatch'
 import { normalizeFreehandEvent } from './freehand-events'
 import {
   isSafeFreehandSessionId,
@@ -114,6 +115,46 @@ describe('Freehand hook session safety and normalization', () => {
       agentType: 'freehand',
       lastAssistantMessage: 'All 12 tests passed.'
     })
+
+    // A later turn without bash must clear the previous turn's cached bash tool.
+    const secondTurnDone = normalizeFreehandEvent(
+      state,
+      'post_turn',
+      'Explain the error',
+      paneKey,
+      { session: sessionId, status: 'replied' },
+      {
+        prompt: { interactionKey: 'freehand-turn-2' },
+        model: 'gpt-6.1-sol',
+        lastAssistantMessage: 'No command needed.'
+      }
+    )
+    expect(secondTurnDone?.toolName).toBeUndefined()
+    expect(secondTurnDone?.toolInput).toBeUndefined()
+    expect(secondTurnDone?.lastAssistantMessage).toBe('No command needed.')
+
+    // provider-dispatch must preserve replyCandidate on post_turn instead of clearing it in resolveToolState.
+    const prevFreehandHome = process.env.FREEHAND_HOME
+    process.env.FREEHAND_HOME = freehandHome
+    try {
+      const dispatched = normalizeProviderEvent({
+        state,
+        source: 'freehand',
+        eventName: 'post_turn',
+        promptText: '',
+        paneKey,
+        hookPayload: { event: 'post_turn', session: sessionId, status: 'replied' },
+        envelope: {},
+        extractedPrompt: { text: '', source: null }
+      })
+      expect(dispatched.replyCandidate).toBe('All 12 tests passed.')
+    } finally {
+      if (prevFreehandHome === undefined) {
+        delete process.env.FREEHAND_HOME
+      } else {
+        process.env.FREEHAND_HOME = prevFreehandHome
+      }
+    }
 
     const failedTurn = normalizeFreehandEvent(
       state,

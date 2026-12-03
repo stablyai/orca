@@ -12,6 +12,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runProcessSync } from '@orca/process-host'
+import { parseFreehandModels } from '../../shared/source-control/ai/generation/commit-message-agent-spec-freehand'
+import { planCommitMessageGeneration } from '../../shared/source-control/ai/generation/commit-message-plan'
+import { prepareSourceControlReadOnlyPlan } from '../text-generation/policies/source-control-read-only-policy'
 import {
   applyFreehandManagedHooks,
   inspectFreehandHooks,
@@ -111,6 +114,7 @@ describe('Freehand managed hook config round-trip', () => {
 
 describe('markFreehandWorkspaceTrusted', () => {
   it('trusts git repository root under FREEHAND_HOME without clobbering existing config or explicit untrusted', async () => {
+    const fakeHome = makeTempDir('orca-freehand-userhome-')
     const freehandHome = makeTempDir('orca-freehand-home-')
     const repoDir = makeTempDir('orca-freehand-repo-')
     const subDir = join(repoDir, 'packages', 'app')
@@ -123,7 +127,9 @@ describe('markFreehandWorkspaceTrusted', () => {
       `${JSON.stringify({ provider: 'anthropic', model: 'claude-opus-5-5' }, null, 2)}\n`
     )
 
-    await markFreehandWorkspaceTrusted(subDir, { FREEHAND_HOME: freehandHome }, freehandHome)
+    await markFreehandWorkspaceTrusted(subDir, { FREEHAND_HOME: freehandHome }, fakeHome, [
+      fakeHome
+    ])
 
     const canonicalRepo = realpathSync.native(repoDir)
     expect(JSON.parse(readFileSync(configPath, 'utf-8'))).toMatchObject({
@@ -138,9 +144,49 @@ describe('markFreehandWorkspaceTrusted', () => {
       configPath,
       `${JSON.stringify({ projects: { [canonicalUntrusted]: 'untrusted' } }, null, 2)}\n`
     )
-    await markFreehandWorkspaceTrusted(untrustedDir, { FREEHAND_HOME: freehandHome }, freehandHome)
+    await markFreehandWorkspaceTrusted(untrustedDir, { FREEHAND_HOME: freehandHome }, fakeHome, [
+      fakeHome
+    ])
     expect(JSON.parse(readFileSync(configPath, 'utf-8'))).toEqual({
       projects: { [canonicalUntrusted]: 'untrusted' }
+    })
+  })
+
+  it('refuses to pre-trust a subdirectory whose resolved git root is the user home directory', async () => {
+    const fakeHome = makeTempDir('orca-freehand-git-home-')
+    const freehandHome = join(fakeHome, '.freehand')
+    const nestedApp = join(fakeHome, 'projects', 'app')
+    mkdirSync(nestedApp, { recursive: true })
+    execFileSync('git', ['init', '-q'], { cwd: fakeHome })
+
+    await markFreehandWorkspaceTrusted(nestedApp, { FREEHAND_HOME: freehandHome }, fakeHome, [
+      fakeHome
+    ])
+
+    expect(existsSync(join(freehandHome, 'config.json'))).toBe(false)
+  })
+
+  it('preserves concurrent trust grants for multiple workspaces without dropping entries', async () => {
+    const fakeHome = makeTempDir('orca-freehand-conc-home-')
+    const freehandHome = makeTempDir('orca-freehand-conc-cfg-')
+    const ws1 = makeTempDir('orca-freehand-conc-ws1-')
+    const ws2 = makeTempDir('orca-freehand-conc-ws2-')
+    const configPath = join(freehandHome, 'config.json')
+    writeFileSync(
+      configPath,
+      `${JSON.stringify({ hooks: { post_turn: ['~/.freehand/hooks/user.sh'] } }, null, 2)}\n`
+    )
+
+    await Promise.all([
+      markFreehandWorkspaceTrusted(ws1, { FREEHAND_HOME: freehandHome }, fakeHome, [fakeHome]),
+      markFreehandWorkspaceTrusted(ws2, { FREEHAND_HOME: freehandHome }, fakeHome, [fakeHome])
+    ])
+
+    const saved = JSON.parse(readFileSync(configPath, 'utf-8'))
+    expect(saved.hooks).toEqual({ post_turn: ['~/.freehand/hooks/user.sh'] })
+    expect(saved.projects).toMatchObject({
+      [realpathSync.native(ws1)]: 'trusted',
+      [realpathSync.native(ws2)]: 'trusted'
     })
   })
 
@@ -165,4 +211,46 @@ describe('markFreehandWorkspaceTrusted', () => {
       expect(res.code).toBe(0)
     }
   )
+})
+
+describe('Freehand text generation policy and model parsing', () => {
+  it('parses bare slugs and display-named rows from freehand models output', () => {
+    expect(
+      parseFreehandModels(
+        [
+          'gpt-6.1-sol',
+          'claude-opus-5-5  (Claude Opus 5.5)',
+          'anthropic/claude-opus-5.5  (Claude Opus 5.5 (OpenRouter))',
+          'gpt-6.1-sol',
+          ''
+        ].join('\n')
+      )
+    ).toEqual([
+      { id: 'gpt-6.1-sol', label: 'GPT 6.1 Sol' },
+      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+      { id: 'anthropic/claude-opus-5.5', label: 'Claude Opus 5.5 (OpenRouter)' }
+    ])
+  })
+
+  it('refuses tool-free Freehand runs such as dictation cleanup', async () => {
+    const planned = planCommitMessageGeneration(
+      { agentId: 'freehand', model: 'default', toolFree: true },
+      'clean this transcript'
+    )
+    expect(planned.ok).toBe(true)
+    if (!planned.ok) {
+      return
+    }
+    const outcome = prepareSourceControlReadOnlyPlan({
+      agentId: 'freehand',
+      operation: 'dictation-cleanup',
+      plan: planned.plan,
+      target: { kind: 'local', cwd: tmpdir() },
+      signal: new AbortController().signal,
+      spawnAgent: () => {
+        throw new Error('unexpected spawn')
+      }
+    })
+    await expect(outcome.result).rejects.toThrow('The agent cannot apply the text task tool policy')
+  })
 })
