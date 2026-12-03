@@ -4,6 +4,7 @@ import { workerDockSourcesFor } from './worker-dock-source-presence'
 import { OrchestrationError } from '../orchestration-error'
 import type { OrchestrationDb } from './orchestration-db'
 import { notifyPeerMailQueued } from '../federation/peer-mail/peer-mail-waiters'
+import { syncDependentsWithTaskFailure } from './tasks/failed-dependency-blocking'
 
 /** Callers own transactions so lifecycle projections and mailbox effects commit atomically together. */
 export type LifecycleEntity = 'task' | 'dispatch' | 'worker'
@@ -202,6 +203,16 @@ export function transitionLifecycleWithDb(
   }
   if (params.entity === 'worker' && current.state !== params.to) {
     workerDockSourcesFor(db)?.changedDispatch(params.id)
+  }
+  // Every path that fails or reopens a Task ends here, so dependents never wait on a failure unseen.
+  if (params.entity === 'task') {
+    syncDependentsWithTaskFailure(
+      db,
+      params.id,
+      current.state,
+      params.to,
+      transitionLifecycleWithDb
+    )
   }
   // A peer Run's change is queued home by trigger in this statement.
   notifyPeerMailQueued(db)
