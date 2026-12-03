@@ -28,7 +28,9 @@ describe('provisionClaudeProfile', () => {
       'old-statusline.sh',
       'aws-credential-export.sh',
       'credential-helper.sh',
-      'credential-helper'
+      'credential-helper',
+      'credential-helper.ksh',
+      'settings-helper.sh'
     ]
     const leaked = [
       'settings.json.bak',

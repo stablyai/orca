@@ -99,31 +99,22 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
-// Saved copies (`x.json.bak-2026-10-13`, `x~`, `x copy.json`) and login data can hold provider keys.
-// Scripts like `credential-helper.sh` stay shared: settings may run them from the account folder.
+// Saved copies (`x.json.bak-2026-10-13`, `x~`, `settings copy.json`) and login data can hold keys.
+// Name-part rules only cover data files: settings may run any script, like
+// `$CLAUDE_CONFIG_DIR/credential-helper.ksh`, from the account folder.
 const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)[\d.\-_ ]*$|~$/
 const KEY_FILE = /\.(pem|key|p12|pfx)$|^id_(rsa|dsa|ecdsa|ed25519)/
-const SAVED_COPY_JSON = /(^|[.\-_ ])(bak|backup|orig|old|copy)([.\-_ \d]|$)/
-const LOGIN_WORD = /(^|[.\-_ ])(auth|credentials?|secrets?|tokens?|api[-_]?keys?)([.\-_ \d]|$)/
 const LOGIN_NAME = /^(auth|credentials?|secrets?|tokens?|api[-_]?keys?)$/
-const SCRIPT_FILE = /\.(sh|bash|zsh|fish|ps1|cmd|bat|py|js|mjs|cjs|ts|rb|pl|exe)$/
-
-function isLoginData(lower: string): boolean {
-  // Extensionless names other than a bare login word may be helper executables.
-  return (
-    LOGIN_WORD.test(lower) &&
-    !SCRIPT_FILE.test(lower) &&
-    (lower.includes('.') || LOGIN_NAME.test(lower))
-  )
-}
+const DATA_FILE = /\.(json5?|jsonc|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist)([.\-_ \d]|$)/
+const SAVED_OR_LOGIN_PART =
+  /(^|[.\-_ ])(settings|bak|backup|orig|old|copy|auth|credentials?|secrets?|tokens?|api[-_]?keys?)([.\-_ \d]|$)/
 
 function isSavedCopyOrLogin(lower: string): boolean {
   return (
-    (lower.startsWith('settings') && lower !== 'settings.local.json') ||
     SAVED_COPY_SUFFIX.test(lower) ||
     KEY_FILE.test(lower) ||
-    (lower.includes('.json') && SAVED_COPY_JSON.test(lower)) ||
-    isLoginData(lower)
+    LOGIN_NAME.test(lower) ||
+    (lower !== 'settings.local.json' && DATA_FILE.test(lower) && SAVED_OR_LOGIN_PART.test(lower))
   )
 }
 
