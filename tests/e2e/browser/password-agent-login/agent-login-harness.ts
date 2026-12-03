@@ -1,13 +1,15 @@
 // Shared pieces of the `orca browser login` e2e specs: a local sign-in site, one made-up account,
 // and the real CLI run against the Electron build under test with the developer's Orca env removed.
 import { execFile } from 'node:child_process'
-import { mkdtempSync, readdirSync, statSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { expect } from '@stablyai/playwright-test'
 import { resolveElectronExecutable } from '../../desktop/daemon-lifecycle/daemon-generation-runtime-fixture'
+
+export { filesUnder, filesWithHits } from './leak-scan-files'
 
 // Made up for these tests only. Each must show up nowhere an agent can read.
 export const GOOD_PASSWORD = 'e2e-Vt9kq-lantern-4417-zz'
@@ -86,20 +88,6 @@ export function stringField(value: unknown, key: string): string {
 
 export function countSecrets(text: string): number {
   return SECRETS.reduce((total, secret) => total + text.split(secret).length - 1, 0)
-}
-
-export function filesUnder(dir: string): string[] {
-  const out: string[] = []
-  for (const name of readdirSync(dir)) {
-    const full = path.join(dir, name)
-    const stat = statSync(full, { throwIfNoEntry: false })
-    if (stat?.isDirectory()) {
-      out.push(...filesUnder(full))
-    } else if (stat?.isFile() && stat.size < 50 * 1024 * 1024) {
-      out.push(full)
-    }
-  }
-  return out
 }
 
 /** Saves one login in the vault the way Settings > Passwords > Add does. */
