@@ -16,6 +16,7 @@ import { sanitizeRecentTabIds, pushRecentTabId } from './state-equality-core'
 import { pruneTabGroupLayout } from '../placement/tab-group-layout-tree'
 import type { WebSessionTabsSyncState } from '../state'
 import { isSplitLandingGroup } from '../../../store/slices/tabs/split-landing-groups'
+import { buildMergedBrowserGroupRekeys } from '../tab-projection/mirrored-browser-tab-dedupe'
 
 export function prepareWebSessionTabsSnapshotGroups(
   base: ReturnType<typeof prepareWebSessionTabsSnapshotUnified>
@@ -33,6 +34,7 @@ export function prepareWebSessionTabsSnapshotGroups(
     hostGroupIdByTabId,
     terminalSurfaceTabs,
     mirroredBrowserTabs,
+    mergedBrowserUnifiedTabIds,
     mirroredEditorTabs,
     mirroredUnifiedIds,
     mirroredUnifiedTabs,
@@ -49,6 +51,10 @@ export function prepareWebSessionTabsSnapshotGroups(
     reservedEmptyPreviewFallbackTabId
   } = base
   const currentGroups = state.groupsByWorktree[worktreeId] ?? []
+  const mergedBrowserRekeyedTabIds = buildMergedBrowserGroupRekeys(
+    currentGroups,
+    mergedBrowserUnifiedTabIds
+  )
   const clientGroupIdByLocalTabId = new Map(
     mirroredBrowserTabs.flatMap((entry) =>
       entry.clientGroupId ? [[entry.unifiedTab.id, entry.clientGroupId]] : []
@@ -76,6 +82,9 @@ export function prepareWebSessionTabsSnapshotGroups(
       if (existing && existing.id !== entry.unifiedTab.id) {
         rekeyedTabIds.set(existing.id, entry.unifiedTab.id)
       }
+    }
+    for (const [mergedTabId, targetTabId] of mergedBrowserRekeyedTabIds) {
+      rekeyedTabIds.set(mergedTabId, targetTabId)
     }
     const knownGroupTabIds = new Set(
       currentGroups.flatMap((group) =>
@@ -248,7 +257,7 @@ export function prepareWebSessionTabsSnapshotGroups(
     }
     // Why: snapshots can arrive after the client staged local browser tabs, so preserve visible order and only append new host tabs.
     for (const tabId of current) {
-      push(tabId)
+      push(mergedBrowserUnifiedTabIds.get(tabId) ?? tabId)
     }
     const hostOrMirroredOrder =
       hostTabBarOrder.length > 0 ? hostTabBarOrder : mirroredUnifiedTabs.map((tab) => tab.id)

@@ -11,7 +11,6 @@ import type {
   BrowserPage,
   BrowserWorkspace
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type {
   WebSessionTabsSyncState,
   MirroredBrowserTab,
@@ -28,37 +27,12 @@ import { collectLayoutGroupIds } from '../placement/tab-group-layout-tree'
 import { buildBrowserUnifiedTab } from './tab-builders'
 import { isReadyBrowserTab } from './terminal-surfaces'
 import { createAnotherHostBrowserTabMatcher } from '../identity/mirror-row-ownership'
+import {
+  findBrowserWorkspaceForRemotePage,
+  findReclaimableBrowserWorkspaceForRemotePage
+} from './mirrored-browser-tab-dedupe'
 
-export function findBrowserWorkspaceForRemotePage(
-  state: WebSessionTabsSyncState,
-  worktreeId: string,
-  environmentId: string,
-  remotePageId: string
-): { workspace: BrowserWorkspace; page: BrowserPage; unifiedTab: Tab | null } | null {
-  const workspaces = state.browserTabsByWorktree[worktreeId] ?? []
-  for (const workspace of workspaces) {
-    const pages = state.browserPagesByWorkspace[workspace.id] ?? []
-    for (const page of pages) {
-      const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-      // A relaunch restores streamed pages without a handle; their saved server page id still names this row.
-      const identity = handle ?? {
-        environmentId: page.browserRuntimeEnvironmentId,
-        remotePageId: page.remoteBrowserPageId
-      }
-      if (identity.environmentId === environmentId && identity.remotePageId === remotePageId) {
-        return {
-          workspace,
-          page,
-          unifiedTab:
-            (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-              (tab) => tab.contentType === 'browser' && tab.entityId === workspace.id
-            ) ?? null
-        }
-      }
-    }
-  }
-  return null
-}
+export { findBrowserWorkspaceForRemotePage }
 
 export function browserWorkspaceHasRemoteEnvironmentPage(
   state: WebSessionTabsSyncState,
@@ -177,13 +151,15 @@ export function buildMirroredBrowserTabs(
   const clientGroupIds = new Set(
     (state.groupsByWorktree[snapshot.worktree] ?? []).map((group) => group.id)
   )
+  const claimedWorkspaceIds = new Set<string>()
   let namesTabOfAnotherHost: ReturnType<typeof createAnotherHostBrowserTabMatcher> | undefined
   return snapshot.tabs.filter(isReadyBrowserTab).flatMap((tab, index) => {
-    const existing = findBrowserWorkspaceForRemotePage(
+    let existing = findBrowserWorkspaceForRemotePage(
       state,
       snapshot.worktree,
       environmentId,
-      tab.browserPageId
+      tab.browserPageId,
+      tab.browserWorkspaceId
     )
     if (!existing) {
       namesTabOfAnotherHost ??= createAnotherHostBrowserTabMatcher(
@@ -194,8 +170,17 @@ export function buildMirroredBrowserTabs(
       if (namesTabOfAnotherHost(tab)) {
         return []
       }
+      existing = findReclaimableBrowserWorkspaceForRemotePage(
+        state,
+        snapshot.worktree,
+        environmentId,
+        tab.browserPageId,
+        tab.browserWorkspaceId,
+        claimedWorkspaceIds
+      )
     }
     const workspaceId = existing?.workspace.id ?? tab.browserWorkspaceId
+    claimedWorkspaceIds.add(workspaceId)
     const pageId = existing?.page.id ?? tab.browserPageId
     const createdAt = existing?.page.createdAt ?? now + sortOffset + index
     const recordedClientGroupId = peekWebSessionBrowserPlacementGroup({
@@ -218,7 +203,9 @@ export function buildMirroredBrowserTabs(
         ? preferredClientGroupId
         : undefined
     const groupId = clientGroupId ?? hostGroupId
-    const previousHandle = existing ? state.remoteBrowserPageHandlesByPageId[pageId] : undefined
+    const rawPreviousHandle = existing ? state.remoteBrowserPageHandlesByPageId[pageId] : undefined
+    const previousHandle =
+      rawPreviousHandle?.environmentId === environmentId ? rawPreviousHandle : undefined
     const presentation = browserInitializationPresentation(snapshot, tab, previousHandle)
     const { content, preservesLoading } = resolveMirroredBrowserPageContent(
       tab,
