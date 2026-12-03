@@ -109,6 +109,8 @@ export function botAccessReach(input: {
   permission: BotStartingPermission
   connector: BotAccessConnector | null
   google: readonly GoogleReachArea[] | null
+  /** Google's status hasn't loaded or failed: it may reach anything, as `google: null` says. */
+  googleUnknown?: boolean
 }): BotReachLine[] {
   return [
     { kind: 'computer' },
@@ -118,7 +120,7 @@ export function botAccessReach(input: {
       notes: botPermissionNotes(input.agent, input.permission)
     },
     ...(input.connector ? [{ kind: 'connector' as const, connector: input.connector }] : []),
-    ...(input.google === null
+    ...(input.google === null || input.googleUnknown
       ? [{ kind: 'google' as const, area: null }]
       : input.google.map((area) => ({ kind: 'google' as const, area })))
   ]

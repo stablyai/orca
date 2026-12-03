@@ -29,7 +29,6 @@ import {
   ConnectorWorkspacePicker,
   connectorSetupFor
 } from '../connector-connect-parts'
-import { GitHubSignedInLine } from '../github/github-setup-header'
 import { ConnectorTryIt } from '../ConnectorTryIt'
 import { useConfirmConnectorSignOut } from '../connector-sign-out-confirm'
 import type { useSetupStepAside } from '../connector-setup-surface'
@@ -41,6 +40,7 @@ import {
   linearWorkspaceLabel
 } from './bot-linear-copy'
 import { LinkedPeople } from './LinearSetupParts'
+import { LinearSignedInLine } from './LinearSignedInLine'
 import { botLinearSetupStep, withLinearWorkspace } from './linear-setup-step'
 import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../orca-cloud-sign-in'
 
@@ -148,11 +148,10 @@ export function BotLinearSetupFlow({
       </p>
     ) : null
   const signedIn = (workspace: ConnectorLinearWorkspace): React.JSX.Element => (
-    <GitHubSignedInLine
-      who={t('bots.linear.connect.who', '{{name}} in {{workspace}}', {
-        name: workspace.userName || workspace.userId,
-        workspace: linearWorkspaceLabel(workspace.name, workspace.urlKey)
-      })}
+    <LinearSignedInLine
+      name={workspace.userName || workspace.userId}
+      workspace={workspace.name}
+      urlKey={workspace.urlKey}
       onNotYou={() =>
         void (async () => {
           const signOut = {

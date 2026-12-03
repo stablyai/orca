@@ -205,8 +205,9 @@ export function BotAccessReachList({
 }): React.JSX.Element {
   const t = useTranslate()
   const place = useBotAccessPlace(bot.hostId)
-  const { permission, google } = useBotAccessSignals(bot)
-  const lines = botAccessReach({ agent: bot.agent, permission, connector, google })
+  const { permission, google, googleUnknown } = useBotAccessSignals(bot)
+  // Until Google's status loads (or when it fails), it may reach anything: say so, not nothing.
+  const lines = botAccessReach({ agent: bot.agent, permission, connector, google, googleUnknown })
   return (
     <ul className={className ?? 'space-y-2.5 text-sm'}>
       {lines.map((line) => {
