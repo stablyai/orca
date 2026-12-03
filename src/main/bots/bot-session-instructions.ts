@@ -26,6 +26,7 @@ type BotSessionLaunch = Pick<
   providerHandleChain: readonly unknown[]
   /** See `StructuredAgentDefinition.instructionsEachStart`. */
   instructionsEachStart: boolean
+  refreshStandingInstructions?: boolean
 }
 
 /** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
@@ -57,7 +58,8 @@ export async function botSessionInstructions(
         name: bot.name,
         delivered: rulesDelivered(record),
         recorded: record.instructionsKey ?? null,
-        rebuilt: record.instructionsEachStart
+        rebuilt: record.instructionsEachStart,
+        refreshAtLaunch: record.refreshStandingInstructions
       })
     }
   )

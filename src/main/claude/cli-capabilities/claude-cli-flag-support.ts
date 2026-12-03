@@ -43,6 +43,11 @@ export const CLAUDE_PROMPT_SUGGESTIONS_PAUSE_CONTROL: ClaudeCliFlag = {
   firstVersion: '2.1.280'
 }
 
+export const CLAUDE_SYSTEM_PROMPT_SNAPSHOT: ClaudeCliFlag = {
+  option: '--system-prompt-snapshot',
+  firstVersion: '2.1.332'
+}
+
 // Allow cold CLI startup without blocking for the full probe kill timeout.
 export const CLAUDE_CLI_FLAG_PROBE_BUDGET_MS = 1_500
 

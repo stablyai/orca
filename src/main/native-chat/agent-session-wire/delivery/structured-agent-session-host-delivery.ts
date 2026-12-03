@@ -17,7 +17,7 @@ import type { StructuredAgentSessionDeliveryOrder } from './structured-agent-ses
 import { StructuredAgentSessionDeliveryLoop } from './structured-agent-session-delivery-loop'
 
 import {
-  launchToolsRefreshDue,
+  launchInputsRefreshDue,
   type StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
@@ -117,8 +117,16 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   const owesWork = async (sessionId: string, id: string): Promise<boolean> =>
     sessions.has(sessionId) &&
     (await structuredAgentSessionChildOwesWork(retainedWork(sessionId, id)))
-  const toolsRefreshDue = launchToolsRefreshDue(launchTools, owesWork, (id, outdated, owes) =>
-    deps.adapter.keptLaunchOutgrown?.(id, outdated, owes)
+  const refreshDue = launchInputsRefreshDue(
+    launchTools,
+    owesWork,
+    (id) =>
+      deps.turnContext?.launchInstructionsChanged?.(
+        id,
+        deps.store.getRecord(id)?.instructionsKey ?? null
+      ) === true,
+    (id, outdated, owes, instructionsChanged) =>
+      deps.adapter.keptLaunchOutgrown?.(id, outdated, owes, instructionsChanged)
   )
   const retireOutgrownChild = createStructuredAgentSessionOutgrownRetirement({
     deps,
@@ -144,7 +152,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     serialize: input.serialize,
     trackStart: input.trackStart,
     startProviderChild: input.startProviderChild,
-    stopPermissionTransitionChild: (sessionId) => input.stopAgent(sessionId, { cause: 'evict' }),
+    stopPermissionTransitionChild: (sessionId, onlyIf) =>
+      input.stopAgent(sessionId, { cause: 'evict', ...(onlyIf ? { resting: true, onlyIf } : {}) }),
     retireOutgrownChild,
     commitPendingProviderSwitch: (sessionId) =>
       commitPendingProviderSwitch(sessionId, { reconcile: true }),
@@ -154,7 +163,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       return record ? structuredAgentSessionImmediatePermission(deps, record) : null
     },
     retainedWork: owesWork,
-    ...(toolsRefreshDue ? { launchToolsRefreshDue: toolsRefreshDue } : {}),
+    launchInputsRefreshDue: refreshDue,
     readiness: input.readiness,
     startFlights,
     deliveryOrder,

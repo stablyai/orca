@@ -201,5 +201,10 @@ async function openStartingClaudeSession(
     claudePermissionPickedWhileStarting(session, false)
   }
   kept?.releaseOutput()
-  return { ...result, link: session.link, newConversation: !resumesTranscript }
+  return {
+    ...result,
+    link: session.link,
+    newConversation: !resumesTranscript,
+    ...(kept ? { reusedProcess: true as const } : {})
+  }
 }

@@ -15,6 +15,8 @@ export type StructuredAgentSessionProviderOpenInput = {
 export type StructuredAgentSessionProviderOpenResult = {
   /** Actual provider creation, independent of a head already committed by rewind. */
   newConversation?: boolean
+  /** Reattached an existing process, so the proposed launch instructions were never sent. */
+  reusedProcess?: true
   link?: AgentSessionProviderHandleLink
   reportedOptions: AgentSessionOptionsResult['current']
   catalogListing?: AgentModelCatalogLiveListing

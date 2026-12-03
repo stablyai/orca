@@ -2,9 +2,13 @@ import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
-/** Why an unwritten input needs a new child: its permission mode, or tools changed since launch. */
+/** Why an unwritten input needs a new child. */
 /** `replaced`: the agent ended under this message, which a fresh agent takes as is. */
-export type StructuredAgentSessionAcquireReason = 'permission' | 'auto' | 'tools' | 'replaced'
+export type StructuredAgentSessionAcquireReason =
+  | 'permission'
+  | 'auto'
+  | 'launch-inputs'
+  | 'replaced'
 
 export type StructuredAgentSessionInputAdmission =
   | { kind: 'prepare' }
