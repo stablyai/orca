@@ -214,6 +214,7 @@ export async function installOnJournal(
       ? scheduleNativeChatVisualsSweep({
           stateDirectory: deps.stateDirectory,
           listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
+          canRemoveSession: deps.nativeChatVisuals?.canRemoveTemporarySession,
           logger: deps.logger
         })
       : undefined

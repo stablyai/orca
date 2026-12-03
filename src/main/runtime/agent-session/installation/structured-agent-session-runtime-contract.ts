@@ -51,6 +51,10 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   nativeChatVisuals?: {
     /** Read this host's preference when a chat starts a provider process. */
     isEnabled: () => boolean
+    canRemoveTemporarySession?: (
+      sessionKey: string,
+      currentPath?: string
+    ) => boolean | null | Promise<boolean | null>
   }
   /** Whether Pi chats refresh Orca's managed extensions in their agent dir. */
   piManagedExtensionsEnabled?: () => boolean
