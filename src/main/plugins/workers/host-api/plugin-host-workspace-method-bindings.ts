@@ -114,7 +114,7 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       worktree: workspaceSelector(params.workspaceId),
       ...(params.title ? { title: params.title } : {}),
       ...(params.command ? { command: params.command } : {}),
-      // A mod works beside the person: never reveal or focus the new terminal.
+      // A mod works beside the person: the new terminal gets an inactive tab and never takes focus.
       presentation: 'background'
     })
     const terminalId = terminalCreateAnswer.parse(answer).terminal.handle
