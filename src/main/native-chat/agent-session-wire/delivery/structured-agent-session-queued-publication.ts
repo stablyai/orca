@@ -22,7 +22,9 @@ import { captureHostStructuredAgentSessionWork } from '../observations/structure
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
-import { publishedQueueBatchBlock } from '../../agent-session-journal/journal-domain-queue-batch'
+import { queueBatchCompatibility } from '../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { AgentSessionJournalPosition } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 
@@ -144,6 +146,12 @@ type ListMemo = {
 /** Stable identity avoids repeated serialization on token frames. */
 const listMemos = new WeakMap<AgentSessionJournal, ListMemo>()
 const publications = new WeakMap<AgentSessionJournal, QueuePublication>()
+const batchSourceLists = new WeakMap<AgentSessionQueuedMessage[], AgentSessionQueuedMessage[]>()
+
+/** A batch-only metadata change keeps the same image source relationships. */
+export function queueBatchSourceList(cards: AgentSessionQueuedMessage[]) {
+  return batchSourceLists.get(cards) ?? cards
+}
 const batchMemos = new WeakMap<
   AgentSessionQueuedMessage[],
   {
@@ -171,9 +179,20 @@ function publishBatchBlock(
     prior.paused === paused &&
     prior.switchedAt?.epoch === switchedAt?.epoch &&
     prior.switchedAt?.sequence === switchedAt?.sequence
-  const compatibility = same
-    ? prior.compatibility
-    : publishedQueueBatchBlock(rows, paused, switchedAt)
+  let compatibility = prior?.compatibility
+  if (!same) {
+    const shown = new Set(
+      list
+        .filter(
+          (card) => queuedMessageShowsAsCard(card, paused) && !queuedMessageIsWaitingAgentMail(card)
+        )
+        .map((card) => card.messageId)
+    )
+    compatibility = queueBatchCompatibility(
+      rows.filter((row) => shown.has(row.messageId)),
+      switchedAt
+    ).block
+  }
   const block = currentBlock ?? compatibility
   if (same && prior.block === block) {
     return prior.list
@@ -183,6 +202,9 @@ function publishBatchBlock(
     : prior?.block === block
       ? prior.list
       : [{ ...first, batchBlock: block }, ...list.slice(1)]
+  if (next !== list) {
+    batchSourceLists.set(next, list)
+  }
   batchMemos.set(list, { paused, switchedAt, compatibility, block, list: next })
   return next
 }

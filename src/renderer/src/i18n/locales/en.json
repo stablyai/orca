@@ -1,4 +1,18 @@
 {
+  "queueBatch": {
+    "changed": "The queue changed. Check the latest messages and try again.",
+    "stopping": "Wait for the agent to stop before sending the queue.",
+    "working": "Wait for the agent to finish before sending the queue.",
+    "unavailable": "Wait for the conversation to be ready before sending the queue.",
+    "prompt": "Answer the pending request before sending the queue.",
+    "editing": "Finish editing the queued message before sending the queue.",
+    "held": "A queued message is held and must be sent on its own.",
+    "command": "Queued slash commands must be sent on their own.",
+    "separate": "A queued message must be delivered separately.",
+    "settings": "Queued messages use different settings.",
+    "limits": "The queued messages exceed the limits for one message.",
+    "incomplete": "The full queue must be loaded to send all messages."
+  },
   "agentLaunch": {
     "connectSsh": "Connect to this workspace’s SSH host, then try again.",
     "sshUnavailable": "Terminal launch is unavailable on this SSH host. Open a terminal in the workspace and start the agent there.",

@@ -91,7 +91,7 @@ function Queue({
         <NativeChatComposer
           terminalTabId="send-all-fixture"
           paneKey="send-all-fixture"
-          targetPtyId={null}
+          targetPtyId="send-all-fixture"
           agent="codex"
         />
       </NativeChatDock>

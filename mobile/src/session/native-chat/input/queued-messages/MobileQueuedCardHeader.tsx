@@ -14,6 +14,10 @@ import {
 } from './mobile-native-chat-queued-message-styles'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
+import {
+  queueBatchBlockText,
+  type AgentSessionQueueBatchBlock
+} from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 
 /** "Queued · N" (or "Paused · N" with its actions) over the queue card, folding it to this one line,
  *  which then names the next message. Its chevron sits in the rows' ⋯ column. */
@@ -24,8 +28,7 @@ export function MobileQueuedCardHeader({
   foldable,
   attention,
   actions,
-  actionsOnOwnLine,
-  actionReason,
+  sendAll,
   onToggle
 }: {
   cards: readonly MobileQueuedMessageCard[]
@@ -36,15 +39,35 @@ export function MobileQueuedCardHeader({
   /** A message needs attention, which a folded card says aloud. */
   attention: boolean
   actions: ReactNode
-  actionsOnOwnLine?: boolean
-  actionReason?: string
+  sendAll?: Pick<Parameters<typeof MobilePendingButton>[0], 'pending' | 'disabled' | 'onPress'> & {
+    block: AgentSessionQueueBatchBlock | undefined
+  }
   onToggle: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(queuedMessageStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const largeText = useLargeSystemText()
-  const separateActions = largeText || actionsOnOwnLine === true
+  const separateActions = largeText || (paused && sendAll !== undefined)
+  const actionReason =
+    sendAll?.block && !sendAll.pending ? queueBatchBlockText(sendAll.block, t) : undefined
+  const controls = sendAll ? (
+    <>
+      <MobilePendingButton
+        label={t('chat.queuedMessages.sendAll', 'Send all')}
+        style={styles.headerAction}
+        labelStyle={styles.actionLabel}
+        spinnerColor={colors.textPrimary}
+        pending={sendAll.pending}
+        disabled={Boolean(actionReason) || sendAll.disabled}
+        accessibilityHint={actionReason}
+        onPress={sendAll.onPress}
+      />
+      {actions}
+    </>
+  ) : (
+    actions
+  )
   const state = paused
     ? t('chat.queuedMessages.pausedState', 'Paused')
     : t('chat.queuedMessages.queuedState', 'Queued')
@@ -106,7 +129,7 @@ export function MobileQueuedCardHeader({
           ) : null}
           {!open && head ? <FoldedHead line={head.line} sender={headSender} /> : null}
         </Pressable>
-        {separateActions ? null : actions}
+        {separateActions ? null : controls}
         {foldable ? (
           // The label is the fold's one accessible control; this is its larger target.
           <Pressable
@@ -126,8 +149,8 @@ export function MobileQueuedCardHeader({
           </Pressable>
         ) : null}
       </View>
-      {separateActions && actions ? (
-        <View style={[styles.headerActionsLine, paused && styles.headerPaused]}>{actions}</View>
+      {separateActions && controls ? (
+        <View style={[styles.headerActionsLine, paused && styles.headerPaused]}>{controls}</View>
       ) : null}
       {actionReason ? (
         <Text
@@ -167,33 +190,5 @@ function FoldedHead({ line, sender }: { line: string; sender: string | null }): 
       {sender ? <Text style={styles.foldedSender}>{`${sender} `}</Text> : null}
       {line}
     </Text>
-  )
-}
-
-export function MobileQueuedSendAllButton({
-  onPress,
-  reason,
-  pending,
-  blocked
-}: {
-  onPress: () => void
-  reason: string | undefined
-  pending: boolean
-  blocked: boolean
-}): React.JSX.Element {
-  const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(queuedMessageStylesSheet)
-  return (
-    <MobilePendingButton
-      label={t('chat.queuedMessages.sendAll', 'Send all')}
-      style={styles.headerAction}
-      labelStyle={styles.actionLabel}
-      spinnerColor={colors.textPrimary}
-      pending={pending}
-      disabled={Boolean(reason) || blocked}
-      accessibilityHint={reason}
-      onPress={onPress}
-    />
   )
 }

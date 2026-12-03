@@ -5,6 +5,7 @@ import { AGENT_SESSION_GOAL_CONTROL_COPY as GOAL_COPY } from '../../../../../../
 import { agentSessionGoalControlWords } from '../../goals/agent-session-goal-control-words'
 import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type { AgentSessionMutationResult } from '../../../../../../../shared/agent-session/agent-session-wire'
 import {
   agentSessionRefusalFailure,
@@ -25,7 +26,7 @@ import {
   structuredAgentSessionStopIsJoinable
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-stop-join'
 import { useNativeChatViewRef } from '../../../pane/ownership/native-chat-view-memory'
-import { queueBatchRefusalCopy } from '../../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { queueBatchBlockText } from '../../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { QUEUE_BATCH_METHOD } from '../../../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 
 export type StructuredAgentSessionWriteOutcome<T> =
@@ -73,7 +74,7 @@ function notDone(
     kind: 'not-done',
     notice: agentSessionWriteFailureText(
       failure,
-      writeKind(fingerprintMethod, fields),
+      fingerprintMethod === QUEUE_BATCH_METHOD ? 'send' : writeKind(fingerprintMethod, fields),
       agentName ? { agentName } : {}
     ),
     failure,
@@ -161,7 +162,7 @@ export function useStructuredAgentSessionMutate(args: {
         const batchNotice =
           fingerprintMethod === QUEUE_BATCH_METHOD &&
           result.refusal.code === 'agent_session_operation_invalid'
-            ? queueBatchRefusalCopy(message)
+            ? queueBatchBlockText(message, translate)
             : undefined
         if (batchNotice) {
           outcome.notice = batchNotice

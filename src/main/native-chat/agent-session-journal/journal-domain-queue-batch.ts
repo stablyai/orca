@@ -1,21 +1,16 @@
 import type Database from '../../sqlite/sync-database'
 import { typedOnAnotherDevice } from '../../bots/bot-typed-in-orca'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
 import { otherPersonTypistOf } from '../../../shared/agent-session/journal/agent-journal-typed-by'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { queuedMessageShowsAsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import { queuedMessageIsWaitingAgentMail } from '../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import {
   AgentSessionRefusalError,
   refuseUnclassified
 } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { readAgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import {
-  queuedCardOptionsSupersededByProviderSwitch,
-  type AgentSessionJournalPosition
-} from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { queueBatchCompatibility } from '../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import { queuedMessageShowsAsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageIsWaitingAgentMail } from '../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import { SendBody } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { journalDomainHeldMessageIds } from './journal-domain-edit-leases'
 import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
@@ -63,92 +58,6 @@ export function retainQueueBatchFallback(
     recovers: input.clientMessageId,
     deliveryMode: 'queue'
   })
-}
-
-function hasIndependentDelivery({ body, unattended, recovers }: QueuedMessageRow): boolean {
-  return Boolean(
-    unattended ||
-    recovers ||
-    body.from ||
-    body.origin ||
-    body.sentAs ||
-    body.automationRun ||
-    body.connectorDelivery ||
-    body.connectorClaim ||
-    body.connectorConversation ||
-    body.asker ||
-    body.carriedAskers ||
-    body.leaveEligible ||
-    body.tookOver ||
-    body.carriedCards ||
-    body.itemOwner ||
-    body.memorySource ||
-    body.triggeredBy
-  )
-}
-
-function isQueuedSlashCommand(body: AgentJournalMessageItem): boolean {
-  const first = body.blocks.find((block) => block.type === 'text' && block.text.length > 0)
-  return body.command !== undefined || (first?.type === 'text' && first.text.startsWith('/'))
-}
-
-function batchOptions(card: QueuedMessageRow, switchedAt: AgentSessionJournalPosition | undefined) {
-  return queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, switchedAt)
-    ? null
-    : readAgentSessionExecutionOptions(card.options)
-}
-
-function queueBatchCompatibility(
-  cards: readonly QueuedMessageRow[],
-  switchedAt: AgentSessionJournalPosition | undefined
-): { options: ReturnType<typeof batchOptions> } | { block: AgentSessionQueueBatchBlock } {
-  const options = cards[0] ? batchOptions(cards[0], switchedAt) : null
-  for (const card of cards) {
-    if (card.holdReason !== null) {
-      return { block: 'held' }
-    }
-    if (isQueuedSlashCommand(card.body)) {
-      return { block: 'command' }
-    }
-    if (hasIndependentDelivery(card)) {
-      return { block: 'separate' }
-    }
-    if (!structuralValuesEqual(options, batchOptions(card, switchedAt))) {
-      return { block: 'settings' }
-    }
-  }
-  return { options }
-}
-
-function visibleBatchCard(card: QueuedMessageRow, paused: boolean, includeMail: boolean): boolean {
-  const message = {
-    body: card.body,
-    messageId: card.messageId,
-    position: card.position,
-    state: card.state === 'returned' ? ('returned' as const) : ('waiting' as const),
-    ...(card.holdReason !== null && card.state === 'waiting' ? { paused: true as const } : {})
-  }
-  return (
-    queuedMessageShowsAsCard(message, paused) &&
-    (includeMail || !queuedMessageIsWaitingAgentMail(message))
-  )
-}
-
-/** Uses the already loaded queue rows. A client that displays waiting mail checks those cards too. */
-export function publishedQueueBatchBlock(
-  rows: readonly QueuedMessageRow[],
-  paused: boolean,
-  switchedAt: AgentSessionJournalPosition | undefined
-): AgentSessionQueueBatchBlock | undefined {
-  const compatible = queueBatchCompatibility(
-    rows.filter(
-      (card) =>
-        (card.state === 'waiting' || card.state === 'returned') &&
-        visibleBatchCard(card, paused, false)
-    ),
-    switchedAt
-  )
-  return 'block' in compatible ? compatible.block : undefined
 }
 
 function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMessageItem {
@@ -251,9 +160,21 @@ export function admitJournalQueueBatch(
   const pause = visibleResumableQueuePause(pauses, liveCards)
   const paused = pause?.reason === 'stopped' || pause?.reason === 'failed'
   const requested = new Set(batch.messageIds)
-  const rows = live.filter(({ card }) =>
-    visibleBatchCard(card, paused, requested.has(card.messageId))
-  )
+  const rows = live.filter(({ card }) => {
+    const message = {
+      body: card.body,
+      messageId: card.messageId,
+      position: card.position,
+      state: card.state === 'returned' ? ('returned' as const) : ('waiting' as const),
+      ...(card.holdReason !== null && card.state === 'waiting' ? { paused: true as const } : {})
+    }
+    // Waiting mail is normally drawn in the transcript. If a client shows it as a card,
+    // keep that member in the compatibility check so the entire request is refused.
+    return (
+      queuedMessageShowsAsCard(message, paused) &&
+      (!queuedMessageIsWaitingAgentMail(message) || requested.has(card.messageId))
+    )
+  })
   if (
     rows.length < 2 ||
     rows.length !== batch.messageIds.length ||
@@ -266,7 +187,7 @@ export function admitJournalQueueBatch(
   }
   const cards = rows.map(({ card }) => card)
   const compatible = queueBatchCompatibility(cards, work.record.providerSwitchedAt)
-  if ('block' in compatible) {
+  if (compatible.block) {
     refuseBatch(compatible.block)
   }
   const { options } = compatible

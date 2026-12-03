@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, create } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import { structuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
@@ -19,7 +19,11 @@ vi.mock(
 )
 
 type Args = Parameters<typeof useMobileStructuredQueuedMessageControls>[0]
-let view: ReactTestRenderer | undefined
+type Mounted = {
+  update: (element: ReturnType<typeof createElement>) => void
+  unmount: () => void
+}
+let view: Mounted | undefined
 let controls: ReturnType<typeof useMobileStructuredQueuedMessageControls> | undefined
 
 function Queue(args: Args): null {
@@ -83,8 +87,15 @@ it('sends the paused online queue using host capability, membership and one retr
   const active = { ...args, batchCapable: newer.queueBatch }
   const paused = await show(active)
   expect(paused.sendAll?.block).toBeUndefined()
-  expect(await paused.sendAll?.send()).toBe(false)
-  expect(await paused.sendAll?.send()).toBe(false)
+  const blocked = await show({
+    ...active,
+    queuedMessages: [{ ...messages[0]!, batchBlock: 'settings' }, messages[1]!]
+  })
+  expect(blocked.cards).toBe(paused.cards)
+  expect(blocked.sendAll?.block).toBe('settings')
+  const reopened = await show(active)
+  expect(await reopened.sendAll?.send()).toBe(false)
+  expect(await reopened.sendAll?.send()).toBe(false)
   expect(sent).toHaveLength(2)
   expect(sent[0]).toEqual({
     batch: { revision: 'phone-snapshot', messageIds: ['first', 'second'] },

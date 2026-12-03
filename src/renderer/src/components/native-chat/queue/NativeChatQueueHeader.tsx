@@ -2,10 +2,11 @@ import { useId, type Ref } from 'react'
 import { AlertCircle, ChevronDown, ChevronUp, Play, Send, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { QueuedMessagesPendingAction } from './use-structured-agent-session-queued-messages'
 import { NativeChatPendingIcon } from './NativeChatPendingIcon'
 import {
-  QUEUE_BATCH_BLOCK_COPY,
+  queueBatchBlockText,
   type AgentSessionQueueBatchBlock
 } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 
@@ -38,9 +39,10 @@ export function NativeChatQueueHeader({
 }): React.JSX.Element {
   const t = useTranslate()
   const reasonId = useId()
+  const hasBatchAndPause = Boolean(sendAll && pause)
   const batchPending = queuePending === 'sendAll'
   const batchReason =
-    sendAll?.block && !batchPending ? QUEUE_BATCH_BLOCK_COPY[sendAll.block] : undefined
+    sendAll?.block && !batchPending ? queueBatchBlockText(sendAll.block, t) : undefined
   const state = pause
     ? t('components.native-chat.queuedMessages.paused', 'Paused')
     : t('components.native-chat.queuedMessages.queued', 'Queued')
@@ -52,11 +54,7 @@ export function NativeChatQueueHeader({
   return (
     <div
       data-native-chat-dock-pinned
-      className={
-        sendAll
-          ? 'flex min-h-8 flex-wrap items-center gap-1 px-1.5'
-          : 'flex h-8 items-center gap-1 px-1.5'
-      }
+      className={cn('flex items-center gap-1 px-1.5', sendAll ? 'min-h-8 flex-wrap' : 'h-8')}
     >
       {count === 0 ? (
         // Only agent mail is waiting, drawn in the transcript: nothing to fold here.
@@ -67,7 +65,10 @@ export function NativeChatQueueHeader({
         <button
           ref={foldRef}
           type="button"
-          className="group/queue-header flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            'group/queue-header flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring',
+            hasBatchAndPause && 'max-w-full min-w-36 @max-xs:basis-full'
+          )}
           aria-expanded={expanded}
           aria-controls={listId}
           onClick={onToggle}
@@ -96,7 +97,7 @@ export function NativeChatQueueHeader({
           type="button"
           variant="chat-tool"
           size="xs"
-          className="shrink-0"
+          className={cn('shrink-0', hasBatchAndPause && 'ml-auto')}
           disabled={Boolean(batchReason) || queuePending !== null}
           aria-describedby={batchReason ? reasonId : undefined}
           onClick={sendAll.onPress}

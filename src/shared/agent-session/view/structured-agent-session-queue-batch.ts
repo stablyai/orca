@@ -1,3 +1,14 @@
+import { structuralValuesEqual } from '../../collections/structural-value-equality'
+import type { AgentJournalCursor } from '../journal/agent-session-journal-identity'
+import type { AgentJournalMessageItem } from '../journal/agent-session-journal-types'
+import {
+  readAgentSessionExecutionOptions,
+  type AgentSessionExecutionOptions
+} from '../options/protocol/agent-session-execution-options'
+import {
+  queuedCardOptionsSupersededByProviderSwitch,
+  type AgentSessionJournalPosition
+} from '../lifecycle/provider-switch/agent-session-provider-switch'
 import {
   QUEUE_BATCH_BLOCK_COPY,
   type AgentSessionQueuedMessage,
@@ -14,32 +25,26 @@ export type QueueBatchControl = {
   send: () => Promise<boolean>
 }
 
-export function queueBatchClientBlock({
-  stopping,
-  prompt,
-  editing,
-  working,
-  current
-}: {
-  stopping?: boolean
-  prompt?: boolean
-  editing: boolean
-  working?: boolean
-  current: boolean
-}): AgentSessionQueueBatchBlock | undefined {
-  if (stopping) {
-    return 'stopping'
+/** A blocker update has the same card revision and does not invalidate card projections. */
+export function createQueueBatchCardSource() {
+  let source: readonly AgentSessionQueuedMessage[] | null = null
+  return (cards: readonly AgentSessionQueuedMessage[] | null) => {
+    const revision = cards?.[0]?.batchRevision
+    if (revision && source?.[0]?.batchRevision === revision && source.length === cards?.length) {
+      return source
+    }
+    source = revision ? cards : null
+    return cards
   }
-  if (prompt) {
-    return 'prompt'
-  }
-  if (editing) {
-    return 'editing'
-  }
-  if (working) {
-    return 'working'
-  }
-  return current ? undefined : 'unavailable'
+}
+
+const clientBlocks = ['stopping', 'prompt', 'editing', 'working', 'unavailable'] as const
+type ClientBatchBlock = (typeof clientBlocks)[number]
+
+export function queueBatchClientBlock(
+  state: Partial<Record<ClientBatchBlock, boolean>>
+): ClientBatchBlock | undefined {
+  return clientBlocks.find((block) => state[block])
 }
 
 export function queueBatchOffer(
@@ -88,4 +93,61 @@ export function queueBatchAttempt(
     fields: batch
   })
   return previous?.key === key ? previous : { key, operationId: newId() }
+}
+
+type QueueBatchRow = {
+  body: AgentJournalMessageItem
+  holdReason: string | null
+  queuedAt: AgentJournalCursor | null
+  options?: AgentSessionExecutionOptions
+  unattended?: boolean
+  recovers?: string
+}
+
+const ordinaryBatchFields = {
+  kind: true,
+  role: true,
+  blocks: true,
+  skills: true,
+  typedBy: true,
+  command: true,
+  state: true,
+  completedAt: true
+}
+
+function batchOptions(card: QueueBatchRow, switchedAt: AgentSessionJournalPosition | undefined) {
+  return queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, switchedAt)
+    ? null
+    : readAgentSessionExecutionOptions(card.options)
+}
+
+export function queueBatchCompatibility(
+  cards: readonly QueueBatchRow[],
+  switchedAt: AgentSessionJournalPosition | undefined
+):
+  | { options: ReturnType<typeof batchOptions>; block?: never }
+  | { block: AgentSessionQueueBatchBlock } {
+  const options = cards[0] ? batchOptions(cards[0], switchedAt) : null
+  for (const card of cards) {
+    if (card.holdReason !== null) {
+      return { block: 'held' }
+    }
+    const first = card.body.blocks.find((block) => block.type === 'text' && block.text.length > 0)
+    if (card.body.command || (first?.type === 'text' && first.text.startsWith('/'))) {
+      return { block: 'command' }
+    }
+    if (
+      card.unattended ||
+      card.recovers ||
+      Object.entries(card.body).some(
+        ([field, value]) => Boolean(value) && !Object.hasOwn(ordinaryBatchFields, field)
+      )
+    ) {
+      return { block: 'separate' }
+    }
+    if (!structuralValuesEqual(options, batchOptions(card, switchedAt))) {
+      return { block: 'settings' }
+    }
+  }
+  return { options }
 }

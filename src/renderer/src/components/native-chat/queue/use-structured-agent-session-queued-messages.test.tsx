@@ -1,10 +1,19 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { useStructuredAgentSessionQueuedMessages } from './use-structured-agent-session-queued-messages'
 
 afterEach(cleanup)
+
+let capability = 'supported'
+vi.mock(
+  '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability',
+  async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    useStructuredAgentSessionHostCapabilityState: () => capability
+  })
+)
 
 const messages: AgentSessionQueuedMessage[] = Array.from({ length: 51 }, (_, position) => ({
   messageId: `queued-${position}`,
@@ -39,7 +48,6 @@ it('sends one full ordered snapshot, preserves cards on a lost reply and retries
   }
   const args: Args = {
     enabled: true,
-    batchCapable: true,
     batchCurrent: true,
     queuedMessages: messages,
     queuePause: { reason: 'stopped' },
@@ -65,8 +73,18 @@ it('sends one full ordered snapshot, preserves cards on a lost reply and retries
     view.rerender({ ...args, queuedMessages: messages.slice(0, count) })
     expect(view.result.current.sendAll).toBeUndefined()
   }
-  view.rerender({ ...args, batchCapable: false })
+  capability = 'unsupported'
+  view.rerender(args)
   expect(view.result.current.sendAll).toBeUndefined()
+  capability = 'supported'
+  view.rerender(args)
+  const cards = view.result.current.cards
+  view.rerender({
+    ...args,
+    queuedMessages: [{ ...messages[0]!, batchBlock: 'editing' }, ...messages.slice(1)]
+  })
+  expect(view.result.current.cards).toBe(cards)
+  expect(view.result.current.sendAll?.block).toBe('editing')
   view.rerender({ ...args, hasPendingPrompt: true })
   expect(view.result.current.sendAll?.block).toBe('prompt')
   view.rerender({ ...args, isWorking: true })

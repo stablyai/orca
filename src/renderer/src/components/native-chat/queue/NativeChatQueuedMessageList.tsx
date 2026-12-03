@@ -48,7 +48,7 @@ export function NativeChatQueuedMessageList({
   const unitRef = useRef<HTMLSpanElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const moreRef = useRef<HTMLButtonElement>(null)
-  const { cards, pause } = controller
+  const { cards, pause, sendAll } = controller
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
   // The person unfolded a queue the dock had folded for room; that choice wins until the queue empties.
@@ -211,14 +211,7 @@ export function NativeChatQueuedMessageList({
               onClearAll={() => refocusAfter(controller.clear())}
               onResume={() => refocusAfter(controller.resume())}
               sendAll={
-                controller.sendAll && {
-                  block: controller.sendAll.block,
-                  onPress: () => {
-                    if (controller.sendAll) {
-                      refocusAfter(controller.sendAll.send())
-                    }
-                  }
-                }
+                sendAll && { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
               }
             />
             {cards.length > 0 ? (
