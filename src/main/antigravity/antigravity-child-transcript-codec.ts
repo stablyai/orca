@@ -4,7 +4,11 @@ import { basename } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { ToolKind } from '../acp/generated/acp-protocol.generated'
-import { readAppendedLinesResult, type FileTail } from './antigravity-brain-paths'
+import {
+  readAppendedLinesResult,
+  type FileTail,
+  type FileTailReadStatus
+} from './antigravity-brain-paths'
 
 const MAX_TITLE_PREVIEW_CHARS = 80
 // Line-anchored so a file view or grep hit quoting the phrase is not read as a spawn.
@@ -109,27 +113,22 @@ function unquoteArgsRecord(args: Record<string, unknown> | undefined): Record<st
   return normalized
 }
 
-function inferToolKind(name: string): ToolKind {
-  switch (name) {
-    case 'run_command':
-      return 'execute'
-    case 'read_file':
-    case 'view_file':
-    case 'list_dir':
-      return 'read'
-    case 'edit_file':
-    case 'write_file':
-    case 'multi_edit':
-    case 'replace_file_content':
-      return 'edit'
-    case 'grep_search':
-    case 'find_by_name':
-    case 'search_web':
-      return 'search'
-    default:
-      return 'other'
-  }
+const TOOL_KIND_BY_NAME: Readonly<Record<string, ToolKind>> = {
+  run_command: 'execute',
+  read_file: 'read',
+  view_file: 'read',
+  list_dir: 'read',
+  edit_file: 'edit',
+  write_file: 'edit',
+  multi_edit: 'edit',
+  replace_file_content: 'edit',
+  grep_search: 'search',
+  find_by_name: 'search',
+  search_web: 'search'
 }
+
+const inferToolKind = (name: string): ToolKind =>
+  Object.hasOwn(TOOL_KIND_BY_NAME, name) ? TOOL_KIND_BY_NAME[name] : 'other'
 
 function clipText(text: string, maxChars: number): string {
   const singleLine = text.replace(/\s+/g, ' ').trim()
@@ -297,15 +296,14 @@ export async function drainChildTranscript(
   nextStepCursor: number
   updates: Record<string, unknown>[]
   turnEnded?: boolean
-  observed: boolean
+  readStatus: FileTailReadStatus
 }> {
-  const { lines, observed } = await readAppendedLinesResult(transcriptPath, tail)
-  const entries = parseTranscriptLines(lines)
+  const { lines, status: readStatus } = await readAppendedLinesResult(transcriptPath, tail)
   let addedTokens = 0
   let nextStepCursor = stepCursor
   let turnEnded: boolean | undefined
   const updates: Record<string, unknown>[] = []
-  for (const entry of entries) {
+  for (const entry of parseTranscriptLines(lines)) {
     addedTokens +=
       (entry.input_tokens ?? 0) + (entry.cache_read_tokens ?? 0) + (entry.output_tokens ?? 0)
     if (entry.type !== 'PLANNER_RESPONSE') {
@@ -317,5 +315,5 @@ export async function drainChildTranscript(
     turnEnded = entry.status !== 'RUNNING' && (!entry.tool_calls || entry.tool_calls.length === 0)
     updates.push(...buildChildStepUpdates(childId, stepIndex, entry))
   }
-  return { addedTokens, nextStepCursor, updates, turnEnded, observed }
+  return { addedTokens, nextStepCursor, updates, turnEnded, readStatus }
 }

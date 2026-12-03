@@ -32,6 +32,7 @@ export type TrackedAntigravityChild = {
   needsPostReplyDrain: boolean
   turnEnded: boolean
   needsFinalDrain: boolean
+  finalDrainFailures: number
   pendingEmit?: PendingChildEmit
   pendingForceStarted: boolean
   tail: FileTail
@@ -92,6 +93,7 @@ export class AntigravityChildRoster {
       needsPostReplyDrain: false,
       turnEnded: false,
       needsFinalDrain: false,
+      finalDrainFailures: 0,
       pendingForceStarted: false,
       tail: retired?.tail ?? emptyFileTail(),
       stepCursor: retired?.stepCursor ?? 0
@@ -109,13 +111,7 @@ export class AntigravityChildRoster {
     ) {
       return
     }
-    this.retiredCursors.set(id, { tail, stepCursor: 0, tokens: 0, label })
-    if (this.retiredCursors.size > MAX_RETIRED_CURSORS) {
-      const oldest = this.retiredCursors.keys().next().value
-      if (oldest !== undefined) {
-        this.retiredCursors.delete(oldest)
-      }
-    }
+    this.rememberRetired(id, { tail, stepCursor: 0, tokens: 0, label })
   }
 
   reopenSubagent(id: string): TrackedAntigravityChild | null {
@@ -166,8 +162,10 @@ export class AntigravityChildRoster {
     child.state = member.state
     if (becameTerminal) {
       child.needsFinalDrain = true
+      child.finalDrainFailures = 0
     } else if (restarted) {
       child.needsFinalDrain = false
+      child.finalDrainFailures = 0
     }
     return { kind: 'synced', child, becameTerminal, restarted }
   }
@@ -181,11 +179,13 @@ export class AntigravityChildRoster {
     child.needsPostReplyDrain = false
     child.turnEnded = false
     child.needsFinalDrain = false
+    child.finalDrainFailures = 0
     child.state = 'working'
   }
 
   markCompleted(child: TrackedAntigravityChild, drained = true): void {
     child.state = 'completed'
+    child.finalDrainFailures = 0
     child.needsFinalDrain = !drained || child.tail.offset < child.tail.size
   }
 
@@ -194,11 +194,8 @@ export class AntigravityChildRoster {
   }
 
   hasAdmissionCapacity(): boolean {
-    if (this.maxTracked <= 0) {
-      return false
-    }
-    if (this.children.size < this.maxTracked) {
-      return true
+    if (this.maxTracked <= 0 || this.children.size < this.maxTracked) {
+      return this.maxTracked > 0
     }
     for (const candidate of this.children.values()) {
       if (this.isEvictable(candidate)) {
@@ -232,19 +229,10 @@ export class AntigravityChildRoster {
   }
 
   stopVanishedSwarmMembers(presentIds: ReadonlySet<string>): TrackedAntigravityChild[] {
-    const vanished: TrackedAntigravityChild[] = []
-    for (const child of this.children.values()) {
-      if (
-        child.kind === 'swarm' &&
-        !isTerminalChildState(child.state) &&
-        !presentIds.has(child.id)
-      ) {
-        child.state = 'stopped'
-        child.needsFinalDrain = true
-        vanished.push(child)
-      }
-    }
-    return vanished
+    return this.stopMatching(
+      (child) =>
+        child.kind === 'swarm' && !isTerminalChildState(child.state) && !presentIds.has(child.id)
+    )
   }
 
   buildStatusNotification(
@@ -275,24 +263,43 @@ export class AntigravityChildRoster {
   }
 
   stopWorkingSubagents(onlyIds?: ReadonlySet<string>): TrackedAntigravityChild[] {
-    const stopped: TrackedAntigravityChild[] = []
-    for (const child of this.children.values()) {
-      if (
+    return this.stopMatching(
+      (child) =>
         child.kind === 'subagent' &&
         child.state === 'working' &&
         (!onlyIds || onlyIds.has(child.id))
-      ) {
+    )
+  }
+
+  clear(): void {
+    this.children.clear()
+    this.retiredCursors.clear()
+  }
+
+  private stopMatching(
+    matches: (child: TrackedAntigravityChild) => boolean
+  ): TrackedAntigravityChild[] {
+    const stopped: TrackedAntigravityChild[] = []
+    for (const child of this.children.values()) {
+      if (matches(child)) {
         child.state = 'stopped'
         child.needsFinalDrain = true
+        child.finalDrainFailures = 0
         stopped.push(child)
       }
     }
     return stopped
   }
 
-  clear(): void {
-    this.children.clear()
-    this.retiredCursors.clear()
+  private rememberRetired(id: string, cursor: RetiredCursor): void {
+    this.retiredCursors.delete(id)
+    this.retiredCursors.set(id, cursor)
+    if (this.retiredCursors.size > MAX_RETIRED_CURSORS) {
+      const oldest = this.retiredCursors.keys().next().value
+      if (oldest !== undefined) {
+        this.retiredCursors.delete(oldest)
+      }
+    }
   }
 
   private isEvictable(candidate: TrackedAntigravityChild): boolean {
@@ -309,19 +316,12 @@ export class AntigravityChildRoster {
         continue
       }
       this.children.delete(id)
-      this.retiredCursors.delete(id)
-      this.retiredCursors.set(id, {
+      this.rememberRetired(id, {
         tail: candidate.tail,
         stepCursor: candidate.stepCursor,
         tokens: candidate.tokens,
         label: candidate.label
       })
-      if (this.retiredCursors.size > MAX_RETIRED_CURSORS) {
-        const oldest = this.retiredCursors.keys().next().value
-        if (oldest !== undefined) {
-          this.retiredCursors.delete(oldest)
-        }
-      }
       return true
     }
     return false

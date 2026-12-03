@@ -195,23 +195,27 @@ export function isSafeAntigravityConversationId(id: string): boolean {
   return CONVERSATION_ID.test(id)
 }
 
+export type FileTailReadStatus = 'observed' | 'missing' | 'unobserved'
+
 export async function readAppendedLinesResult(
   filePath: string,
   tail: FileTail,
   maxBytesPerTick = MAX_TAIL_BYTES_PER_TICK,
   chunkBytes = MAX_TAIL_CHUNK_BYTES
-): Promise<{ lines: string[]; observed: boolean }> {
+): Promise<{ lines: string[]; status: FileTailReadStatus }> {
   let st
   try {
     st = await stat(filePath)
-  } catch {
-    return { lines: [], observed: false }
+  } catch (error) {
+    const missing =
+      typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+    return { lines: [], status: missing ? 'missing' : 'unobserved' }
   }
   if (!st.isFile()) {
-    return { lines: [], observed: false }
+    return { lines: [], status: 'unobserved' }
   }
   if (st.mtimeMs === tail.mtimeMs && st.size === tail.size && tail.offset >= st.size) {
-    return { lines: [], observed: true }
+    return { lines: [], status: 'observed' }
   }
   const truncated = st.size < tail.offset
   let cursor = truncated ? 0 : tail.offset
@@ -223,7 +227,7 @@ export async function readAppendedLinesResult(
     if (truncated) {
       tail.remainder = Buffer.alloc(0)
     }
-    return { lines: [], observed: true }
+    return { lines: [], status: 'observed' }
   }
   const chunks: Buffer[] = []
   const handle = await open(filePath, 'r')
@@ -248,7 +252,7 @@ export async function readAppendedLinesResult(
   tail.size = st.size
   if (chunks.length === 0) {
     tail.remainder = baseRemainder
-    return { lines: [], observed: true }
+    return { lines: [], status: 'observed' }
   }
   const combined =
     baseRemainder.length > 0 ? Buffer.concat([baseRemainder, ...chunks]) : Buffer.concat(chunks)
@@ -256,14 +260,14 @@ export async function readAppendedLinesResult(
   const lastNewline = combined.lastIndexOf(0x0a)
   if (lastNewline === -1) {
     tail.remainder = combined.length > MAX_REMAINDER_BYTES ? Buffer.alloc(0) : combined
-    return { lines: [], observed: true }
+    return { lines: [], status: 'observed' }
   }
   const completeText = combined.subarray(0, lastNewline).toString('utf8')
   const trailing = combined.subarray(lastNewline + 1)
   tail.remainder = trailing.length > MAX_REMAINDER_BYTES ? Buffer.alloc(0) : Buffer.from(trailing)
   return {
     lines: completeText.split('\n').filter((line) => line.trim().length > 0),
-    observed: true
+    status: 'observed'
   }
 }
 

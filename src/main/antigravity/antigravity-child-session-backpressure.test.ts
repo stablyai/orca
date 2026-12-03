@@ -754,4 +754,111 @@ describe('antigravity child observer backpressure, roster, label, and timer inva
       observer!.dispose()
     }
   })
+
+  it('preserves final-drain retry when a vanished swarm transcript temporarily fails stat and bounds permanent deletion', async () => {
+    const brainDir = makeTempBrain()
+    const rootId = '11111111-aaaa-4fff-8bbb-000000000007'
+    const workerA = '22222222-aaaa-4fff-8bbb-000000000007'
+    const workerB = '33333333-aaaa-4fff-8bbb-000000000007'
+    const workerC = '44444444-aaaa-4fff-8bbb-000000000007'
+    const swarmDir = join(brainDir, rootId, '.system_generated', 'swarm')
+    const logA = join(brainDir, workerA, '.system_generated', 'logs', 'transcript.jsonl')
+    const logB = join(brainDir, workerB, '.system_generated', 'logs', 'transcript.jsonl')
+    mkdirSync(swarmDir, { recursive: true })
+    mkdirSync(join(brainDir, workerA, '.system_generated', 'logs'), { recursive: true })
+    mkdirSync(join(brainDir, workerB, '.system_generated', 'logs'), { recursive: true })
+    mkdirSync(join(brainDir, workerC, '.system_generated', 'logs'), { recursive: true })
+
+    writeFileSync(
+      logA,
+      `${JSON.stringify({ step_index: 0, type: 'PLANNER_RESPONSE', content: 'A initial' })}\n`
+    )
+    writeFileSync(
+      logB,
+      `${JSON.stringify({ step_index: 0, type: 'PLANNER_RESPONSE', content: 'B initial' })}\n`
+    )
+    writeFileSync(
+      join(swarmDir, 'members.json'),
+      JSON.stringify({
+        members: {
+          a: { conversation_id: workerA, role: 'worker', phase: 'RUNNING', wake_mode: 'working' }
+        }
+      })
+    )
+
+    const translator = new AcpTimelineTranslator({
+      sessionId: rootId,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    translator.openPrompt('turn-1', 1_000)
+    const events: ReturnType<AcpTimelineTranslator['notification']> = []
+    const observer = createAntigravityChildSessionObserver(
+      {
+        launch: { args: ['acp'], env: {} },
+        providerSessionId: rootId,
+        emit: (method, params) => {
+          events.push(...translator.notification(method, params, 2_000))
+        },
+        now: () => 2_000
+      },
+      { brainDir, maxTrackedChildren: 1 }
+    )
+
+    try {
+      await observer!.flushForTest!()
+      expect(translator.subagents.has(workerA)).toBe(true)
+
+      // Worker A vanishes while its transcript temporarily fails stat() (observed=false).
+      appendFileSync(
+        logA,
+        `${JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', content: 'A recovered final' })}\n`
+      )
+      const hiddenLogA = `${logA}.hidden`
+      renameSync(logA, hiddenLogA)
+      writeFileSync(join(swarmDir, 'members.json'), JSON.stringify({ members: {} }))
+      await observer!.flushForTest!()
+
+      // Once transcript is observable again, the preserved final drain emits the final bytes.
+      renameSync(hiddenLogA, logA)
+      await observer!.flushForTest!()
+      expect(
+        events.some(
+          (ev) =>
+            ev.type === 'text.delta' &&
+            ev.producer?.agentId === workerA &&
+            ev.text.includes('A recovered final')
+        )
+      ).toBe(true)
+
+      // Now track B, then permanently delete B's transcript as B vanishes and C arrives (maxTracked=1):
+      // bounded retries must eventually clear needsFinalDrain so C can evict B instead of spinning forever.
+      writeFileSync(
+        join(swarmDir, 'members.json'),
+        JSON.stringify({
+          members: {
+            b: { conversation_id: workerB, role: 'worker', phase: 'RUNNING', wake_mode: 'working' }
+          }
+        })
+      )
+      await observer!.flushForTest!()
+      expect(translator.subagents.has(workerB)).toBe(true)
+
+      rmSync(logB, { force: true })
+      writeFileSync(
+        join(swarmDir, 'members.json'),
+        JSON.stringify({
+          members: {
+            c: { conversation_id: workerC, role: 'worker', phase: 'RUNNING', wake_mode: 'working' }
+          }
+        })
+      )
+      for (let tick = 0; tick < 6; tick += 1) {
+        await observer!.flushForTest!()
+      }
+      expect(translator.subagents.has(workerC)).toBe(true)
+    } finally {
+      observer!.dispose()
+    }
+  })
 })

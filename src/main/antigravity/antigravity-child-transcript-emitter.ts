@@ -2,8 +2,14 @@
 
 import { ANTIGRAVITY_CHILD_UPDATE_METHOD } from '../acp/acp-dialects/antigravity-child-sessions'
 import { antigravityTranscriptPath } from './antigravity-brain-paths'
-import type { AntigravityChildRoster, TrackedAntigravityChild } from './antigravity-child-roster'
+import {
+  isTerminalChildState,
+  type AntigravityChildRoster,
+  type TrackedAntigravityChild
+} from './antigravity-child-roster'
 import { drainChildTranscript } from './antigravity-child-transcript-codec'
+
+const MAX_FINAL_DRAIN_RETRIES = 5
 
 export type PendingChildEmit = {
   updates: Record<string, unknown>[]
@@ -116,6 +122,16 @@ export function createAntigravityChildTranscriptEmitter(deps: {
     return !isDisposed() && !isPaused()
   }
 
+  const recordFinalDrainFailure = (child: TrackedAntigravityChild): void => {
+    if (!isTerminalChildState(child.state) || !child.needsFinalDrain) {
+      return
+    }
+    child.finalDrainFailures += 1
+    if (child.finalDrainFailures >= MAX_FINAL_DRAIN_RETRIES) {
+      child.needsFinalDrain = false
+    }
+  }
+
   const pollChildTranscript = async (child: TrackedAntigravityChild): Promise<boolean> => {
     if (isDisposed() || isPaused()) {
       return false
@@ -132,14 +148,26 @@ export function createAntigravityChildTranscriptEmitter(deps: {
         child.stepCursor
       )
     } catch {
-      // Leave needsFinalDrain intact so the next tick retries without blocking other children.
+      // Bound final-drain retries so a permanently unreadable file cannot spin active polling forever.
+      recordFinalDrainFailure(child)
       return false
     }
     if (isDisposed()) {
       return false
     }
+    if (drained.readStatus !== 'observed') {
+      const neverExisted =
+        drained.readStatus === 'missing' && child.tail.size === 0 && child.tail.mtimeMs === 0
+      if (neverExisted) {
+        roster.refreshFinalDrain(child)
+        return !isDisposed() && !isPaused()
+      }
+      recordFinalDrainFailure(child)
+      return false
+    }
+    child.finalDrainFailures = 0
     child.stepCursor = drained.nextStepCursor
-    if (drained.observed && child.tail.offset >= child.tail.size) {
+    if (child.tail.offset >= child.tail.size) {
       child.needsPostReplyDrain = false
     }
     if (drained.updates.length > 0 || drained.addedTokens > 0 || drained.turnEnded !== undefined) {
