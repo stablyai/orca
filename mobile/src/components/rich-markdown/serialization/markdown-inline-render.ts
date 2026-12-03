@@ -25,6 +25,11 @@ function imageSourceAttribute(href: string): string {
   return `${name}="${escapeAttr(href)}"`
 }
 
+function linkTarget(target: string): [string, string] {
+  const titled = target.match(/^(\S+)\s+"([^"]*)"$/)
+  return titled ? [titled[1]!, ` title="${escapeAttr(titled[2]!)}"`] : [target, '']
+}
+
 const WORD_CHAR_BEFORE = /[\p{L}\p{M}\p{N}]$/u
 const WORD_CHAR_AFTER = /^[\p{L}\p{M}\p{N}]/u
 
@@ -103,9 +108,11 @@ export function renderInline(text: string, allowLineBreaks = false, linkBareUrls
     if (token.startsWith('<')) {
       output += allowLineBreaks ? '<br />' : escapeHtml(token)
     } else if (image && isSafeUrl(image[2])) {
-      output += `<img ${imageSourceAttribute(image[2]!)} alt="${escapeAttr(image[1] ?? '')}" />`
+      const [src, title] = linkTarget(image[2]!)
+      output += `<img ${imageSourceAttribute(src)}${title} alt="${escapeAttr(image[1] ?? '')}" />`
     } else if (link && isSafeUrl(link[2])) {
-      output += `<a href="${escapeAttr(link[2]!)}">${renderInline(link[1]!, allowLineBreaks, false)}</a>`
+      const [href, title] = linkTarget(link[2]!)
+      output += `<a href="${escapeAttr(href)}"${title}>${renderInline(link[1]!, allowLineBreaks, false)}</a>`
     } else if (/^https?:\/\//i.test(token)) {
       const href = escapeAttr(token)
       output += linkBareUrls

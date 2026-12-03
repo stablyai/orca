@@ -7,6 +7,7 @@ import { browserChromeShortcutOwnsEvent } from '../describe-page/browser-overlay
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import type { BrowserDomNavDirection } from '../../../../../shared/browser/element-grab/browser-dom-navigation'
 import {
+  browserGuestToolKeyFromEvent,
   isBrowserGrabActionKey,
   isBrowserGuestToolKey,
   type BrowserAnnotateToolKey,
@@ -137,7 +138,7 @@ export function useBrowserGrabShortcuts({
         !e.altKey &&
         !e.shiftKey &&
         !e.repeat &&
-        e.key.toLowerCase() === 'x' &&
+        browserGuestToolKeyFromEvent(e) === 'x' &&
         hasSelectedElements &&
         window.getSelection()?.isCollapsed !== false
       ) {
@@ -240,7 +241,7 @@ export function useBrowserGrabShortcuts({
       ) {
         return
       }
-      const key = e.key.toLowerCase()
+      const key = browserGuestToolKeyFromEvent(e)
       if (key !== 'c' && key !== 's') {
         return
       }

@@ -7,7 +7,6 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type Database from '../../../../sqlite/sync-database'
 import { OrcaRuntimeService } from '../../../orca-runtime'
-import { announceSessionWrites } from '../../../terminal/layout/profile-session-store.test-fixture'
 import type { RuntimeWorktreeScanResult } from '../../../workspaces/catalog/repo-worktree-resolution-scan'
 import type { SleptPaneResume } from '../routing/slept-pane-resume'
 import type {
@@ -17,6 +16,7 @@ import type {
 } from '../../../terminal/recovery/restored-pane-start'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
+import { MAILBOX_REPO, mailboxLayoutStore } from './orchestration-mailbox-layout-store.test-fixture'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   bindPaneFirst,
@@ -128,39 +128,6 @@ export type MailboxNotificationHarness = {
   requestRepaint: ReturnType<typeof vi.fn>
 }
 
-const MAILBOX_REPO = {
-  id: 'repo-mailbox',
-  path: '/tmp/mailbox',
-  displayName: 'mailbox',
-  badgeColor: 'blue',
-  addedAt: 1
-}
-
-/** Keep main-owned pane bindings in the fixture's session layout. */
-function mailboxLayoutStore(): RuntimeStore {
-  const store: RuntimeStore = {
-    getRepos: () => [MAILBOX_REPO],
-    getRepo: (id) => (id === MAILBOX_REPO.id ? MAILBOX_REPO : undefined),
-    addRepo: vi.fn<RuntimeStore['addRepo']>(),
-    updateRepo: vi.fn<RuntimeStore['updateRepo']>(),
-    getAllWorktreeMeta: () => ({}),
-    getWorktreeMeta: () => undefined,
-    setWorktreeMeta: vi.fn<RuntimeStore['setWorktreeMeta']>(),
-    removeWorktreeMeta: vi.fn<RuntimeStore['removeWorktreeMeta']>(),
-    getGitHubCache: vi.fn<RuntimeStore['getGitHubCache']>(),
-    getSettings: () => ({
-      workspaceDir: '/workspaces',
-      nestWorkspaces: false,
-      refreshLocalBaseRefOnWorktreeCreate: false,
-      branchPrefix: 'none',
-      branchPrefixCustom: ''
-    })
-  }
-  // Session writes notify main, as the profile store does, so saved sleep records reach it.
-  announceSessionWrites(store)
-  return store
-}
-
 export async function createRuntime(
   db: OrchestrationDb,
   options: {
@@ -172,7 +139,8 @@ export async function createRuntime(
     getAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
     launchAgent?: TuiAgent | null
-    foregroundProcess?: string
+    foregroundProcess?: string | (() => Promise<string | null>)
+    size?: { cols: number; rows: number }
     /** A restart of that runtime's host: its saved session, no running terminal, no window. */
     restartOf?: MailboxRuntime
   } = {}
@@ -193,12 +161,18 @@ export async function createRuntime(
   )
   const write = vi.fn(() => true)
   const requestRepaint = vi.fn(async (_ptyId: string) => true)
+  const size = options.size
+  const foregroundProcess = options.foregroundProcess
   runtime.setOrchestrationDb(db)
   runtime.setPtyController({
     write,
     writeWithSettlement: settledWriteStub(write),
     kill: vi.fn(),
-    getForegroundProcess: async () => options.foregroundProcess ?? null,
+    getForegroundProcess:
+      typeof foregroundProcess === 'function'
+        ? foregroundProcess
+        : async () => foregroundProcess ?? null,
+    ...(size ? { getSize: () => size } : {}),
     requestRepaint
   })
   if (options.restartOf) {

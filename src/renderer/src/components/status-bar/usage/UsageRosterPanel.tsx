@@ -35,6 +35,7 @@ import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-perce
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageDisplayToggle, UsageValue } from './usage-meter'
 import { DetailMetric } from './usage-roster-metrics'
+import { UsageNoteInfo } from './UsageNoteInfo'
 
 type ProviderId = ProviderRateLimits['provider']
 
@@ -135,10 +136,12 @@ export function UsageRow({
   state,
   showSignInAction,
   now,
-  mode = 'verbose'
+  mode = 'verbose',
+  noteId
 }: {
   p: ProviderRateLimits
   display: UsagePercentageDisplay
+  noteId?: string
   state: UsageRosterRowState
   showSignInAction: boolean
   now: number
@@ -182,6 +185,14 @@ export function UsageRow({
             <span className="min-w-0 text-[11px] break-words text-muted-foreground">
               {state.statusLabel}
             </span>
+            {state.note ? (
+              <>
+                <UsageNoteInfo note={state.note} />
+                <span id={noteId} hidden>
+                  {state.note}
+                </span>
+              </>
+            ) : null}
             {showSignInAction ? (
               <span className="ml-auto shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground">
                 {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
@@ -255,6 +266,7 @@ export function UsageRosterPanel({
   renderRow?: (p: ProviderRateLimits, row: React.ReactNode) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const panelId = React.useId()
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
   const now = useResetCountdownClock(
     providers.flatMap((provider) =>
@@ -332,8 +344,10 @@ export function UsageRosterPanel({
         const state = getUsageRosterRowState(p, hasAnyWindow, t)
         const showSignInAction =
           actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
+        const noteId = state.note ? `${panelId}-note-${p.provider}` : undefined
         const rowNode = (
           <UsageRow
+            noteId={noteId}
             p={p}
             display={display}
             state={state}
@@ -360,6 +374,7 @@ export function UsageRosterPanel({
         return (
           <DropdownMenuItem
             key={p.provider}
+            aria-describedby={noteId}
             disabled={!actionsAvailable}
             onSelect={() => onOpenProvider(p.provider)}
             className="w-full cursor-pointer rounded-none px-3.5 py-2.5"

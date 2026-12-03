@@ -36,13 +36,17 @@ export async function isGhAuthenticated(
     await (probe.wslTarget
       ? execCommandInWslOrThrow(probe.wslTarget, `${quotePosixShell('gh')} auth status`)
       : execLocalPreflightCommandOrThrow(probe.binary ?? 'gh', ['auth', 'status'], {
-          configuredProxy: true
+          configuredProxy: true,
+          terminationBarrier: true
         }))
     if (!probe.wslTarget) {
       noteRepositoryRateLimitSpend({ host: ghHost }, 'core', 1)
     }
     return true
   } catch (error) {
+    if (error instanceof Error && 'timedOut' in error && error.timedOut === true) {
+      return false
+    }
     // Some nonzero auth results retain success markers; preserve compatibility with partial output.
     const stdout = (error as { stdout?: string }).stdout ?? ''
     const stderr = (error as { stderr?: string }).stderr ?? ''
@@ -61,10 +65,14 @@ export async function isGlabAuthenticated(probe: HostedCliAuthProbeTarget): Prom
     await (probe.wslTarget
       ? execCommandInWslOrThrow(probe.wslTarget, `${quotePosixShell('glab')} auth status`)
       : execLocalPreflightCommandOrThrow(probe.binary ?? 'glab', ['auth', 'status'], {
-          configuredProxy: true
+          configuredProxy: true,
+          terminationBarrier: true
         }))
     return true
   } catch (error) {
+    if (error instanceof Error && 'timedOut' in error && error.timedOut === true) {
+      return false
+    }
     const stdout = (error as { stdout?: string }).stdout ?? ''
     const stderr = (error as { stderr?: string }).stderr ?? ''
     const output = `${stdout}\n${stderr}`
