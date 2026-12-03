@@ -99,10 +99,10 @@ function SortableAccountRow({
       {render(
         <span
           className={cn(
-            'relative z-10 flex shrink-0 self-center',
+            'absolute left-0 top-1/2 z-10 flex -translate-y-1/2 text-muted-foreground',
             !isDragging &&
               !menuOpen &&
-              'can-hover:pointer-fine:opacity-0 group-hover/account-row:opacity-100 group-has-[:focus-visible]/account-row:opacity-100'
+              'opacity-60 group-hover/account-row:opacity-100 group-has-[:focus-visible]/account-row:opacity-100'
           )}
         >
           <DropdownMenu open={menuOpen} onOpenChange={(open) => setMenuOpen(open && !saving)}>
@@ -112,7 +112,7 @@ function SortableAccountRow({
                 type="button"
                 variant="ghost-inset"
                 size="icon-xs"
-                className="touch-none cursor-grab active:cursor-grabbing aria-disabled:cursor-default can-hover:pointer-fine:w-5"
+                className="size-6 touch-none cursor-grab active:cursor-grabbing aria-disabled:cursor-default"
                 aria-disabled={saving || undefined}
                 aria-label={t('accounts.order.handle', 'Reorder {{account}}', { account: label })}
                 onPointerDown={(event) => {
@@ -126,7 +126,7 @@ function SortableAccountRow({
                   }
                 }}
               >
-                <GripVertical className="size-3.5" aria-hidden="true" />
+                <GripVertical className="size-[15px]" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
