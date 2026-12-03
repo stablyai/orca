@@ -124,7 +124,7 @@ export function AiVaultSessionVirtualList({
   onResume: (session: AiVaultSession, worktreeId: string) => void
   onContinueInNewSession: (session: AiVaultSession, worktreeId: string) => void
   onResumeInNewChat: (session: AiVaultSession, worktreeId: string) => void
-  onResumeInNewCli: (session: AiVaultSession, worktreeId: string) => void
+  onResumeInNewCli: Parameters<typeof AiVaultVirtualRow>[0]['onResumeInNewCli']
   onCopyResume: (session: AiVaultSession, worktreeId?: string | null) => void
   onCopyId: (session: AiVaultSession) => void
   onCopyPath: (session: AiVaultSession) => void

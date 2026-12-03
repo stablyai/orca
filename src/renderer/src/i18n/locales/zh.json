@@ -23760,6 +23760,11 @@
         "sentNotesStillListed": "备注已发送，但仍在列表中。",
         "removeSentNotes": "移除"
       }
+    },
+    "aiVaultSessionRow": {
+      "resumeInNewCliSplitRight": "向右拆分",
+      "resumeInNewCliSplitDown": "向下拆分",
+      "resumeInNewCliNewTab": "新标签页"
     }
   },
   "dashboardPopout": {

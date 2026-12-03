@@ -25,6 +25,7 @@ import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
 import './ai-vault-session-worktree'
 import { aiVaultWorktreeJumpTooltip } from './ai-vault-session-worktree-affordances'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
 
 // Collapse hover actions so the prompt keeps full width until hover/focus; touch actions stay visible.
 const HOVER_ACTION_GROUP_BASE = 'flex items-center gap-1 transition-[max-width,margin,opacity]'
@@ -81,7 +82,7 @@ export function SessionRowTrailingActions({
   onContinueInNewSession?: () => void
   /** Passed through to the overflow menu only; the resting row keeps its two-icon budget. */
   onResumeInNewChat?: () => void
-  onResumeInNewCli?: () => void
+  onResumeInNewCli?: (event: Event, placement: AiVaultTerminalForkPlacement) => void
   onCopyResume?: () => void
   onCopyId: () => void
   onCopyPath?: () => void

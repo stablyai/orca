@@ -25453,6 +25453,11 @@
         "sentNotesStillListed": "Notes sent, but they're still in the list.",
         "removeSentNotes": "Remove"
       }
+    },
+    "aiVaultSessionRow": {
+      "resumeInNewCliSplitRight": "Split right",
+      "resumeInNewCliSplitDown": "Split down",
+      "resumeInNewCliNewTab": "New tab"
     }
   },
   "dashboardPopout": {

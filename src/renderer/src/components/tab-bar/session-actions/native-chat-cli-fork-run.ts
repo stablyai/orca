@@ -32,6 +32,8 @@ import type { AppState } from '@/store/types'
 import type { AiVaultAgent } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { aiVaultForkSplitTarget } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
 
 const pending = new Map<string, AbortController>()
 const listeners = new Set<() => void>()
@@ -124,6 +126,7 @@ export async function runNativeChatCliFork(args: {
   tab: { id: string; worktreeId: string }
   agent: AiVaultAgent
   onComplete?: () => void
+  placement?: AiVaultTerminalForkPlacement
 }): Promise<void> {
   const { subject, tab } = args
   const key = keyFor({ ...subject, executionHostScope: subject.request.executionHostScope })
@@ -215,8 +218,24 @@ export async function runNativeChatCliFork(args: {
       return
     }
     stop()
+    // Split beside the chat whose conversation the copy continues, not wherever focus lands next.
+    const sourceGroupId = useAppStore
+      .getState()
+      .unifiedTabsByWorktree[tab.worktreeId]?.find((item) => item.id === tab.id)?.groupId
+    const split = aiVaultForkSplitTarget(
+      subject.workspaceId,
+      args.placement ?? 'new-tab',
+      sourceGroupId
+    )
     const terminalTabId = await launchAiVaultSessionAndReveal(
-      { agent: target.agent, worktreeId: subject.workspaceId, ...startup },
+      {
+        agent: target.agent,
+        worktreeId: subject.workspaceId,
+        ...startup,
+        ...(split
+          ? { targetGroupId: split.targetGroupId, splitDirection: split.splitDirection }
+          : {})
+      },
       describeAiVaultCliForkFailure
     )
     if (terminalTabId) {

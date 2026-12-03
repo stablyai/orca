@@ -35,6 +35,8 @@ import { createNonSecureContextUuid } from '../../../../../../shared/identifiers
 import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
 import { resumeAiVaultSessionInNewChat } from './ai-vault-session-resume-in-chat-launch'
 import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
+import { aiVaultForkSplitTarget } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
+import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
 import type {
   AiVaultResumeCommandSession,
   AiVaultResumeStartup
@@ -113,7 +115,8 @@ export function useAiVaultSessionLaunchActions({
       session: AiVaultSession,
       targetWorktreeId: string | undefined,
       prepareStartup: (worktreeId: string) => Promise<AiVaultResumeStartup>,
-      describeFailure: (message: string) => string = (message) => message
+      describeFailure: (message: string) => string = (message) => message,
+      placement: AiVaultTerminalForkPlacement = 'new-tab'
     ): void => {
       const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
         sessionFilePath: session.filePath,
@@ -125,10 +128,21 @@ export function useAiVaultSessionLaunchActions({
       if (!targetId) {
         return
       }
+      const split = aiVaultForkSplitTarget(targetId.worktreeId, placement)
       void prepareStartup(targetId.worktreeId)
         .then((startup) =>
           launchAiVaultSessionAndReveal(
-            { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
+            {
+              agent: session.agent,
+              worktreeId: targetId.worktreeId,
+              ...startup,
+              ...(split
+                ? {
+                    targetGroupId: split.targetGroupId,
+                    splitDirection: split.splitDirection
+                  }
+                : {})
+            },
             describeFailure
           )
         )
@@ -160,7 +174,11 @@ export function useAiVaultSessionLaunchActions({
 
   // Native chat keeps the conversation it owns; the terminal gets a copy (see the fork builder).
   const handleResumeInNewCli = useCallback(
-    (session: AiVaultSession, targetWorktreeId: string): void => {
+    (
+      session: AiVaultSession,
+      targetWorktreeId: string,
+      placement: AiVaultTerminalForkPlacement = 'new-tab'
+    ): void => {
       const prepareStartup = async (worktreeId: string): Promise<AiVaultResumeStartup> => {
         const owner = captureAiVaultCliForkOwner(session.executionHostId)
         const state = useAppStore.getState()
@@ -189,7 +207,13 @@ export function useAiVaultSessionLaunchActions({
         }
         return startup
       }
-      launchInTerminal(session, targetWorktreeId, prepareStartup, describeAiVaultCliForkFailure)
+      launchInTerminal(
+        session,
+        targetWorktreeId,
+        prepareStartup,
+        describeAiVaultCliForkFailure,
+        placement
+      )
     },
     [launchInTerminal]
   )

@@ -14,6 +14,7 @@ import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
 import { AiVaultSessionSurfaceSwitchMenuItems } from './AiVaultSessionSurfaceSwitchMenuItems'
 import { isAiVaultFolderWorkspaceId } from './ai-vault-session-worktree-affordances'
+import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
 
 export function SessionActionMenuItems({
   menuKind = 'dropdown',
@@ -45,8 +46,8 @@ export function SessionActionMenuItems({
   onResume: () => void
   onContinueInNewSession?: () => void
   onResumeInNewChat?: () => void
-  // Offered only on rows native chat owns, where it forks: see ai-vault-session-cli-fork.
-  onResumeInNewCli?: () => void
+  // Offered where a CLI can fork the conversation into a copy: see ai-vault-session-cli-fork.
+  onResumeInNewCli?: (event: Event, placement: AiVaultTerminalForkPlacement) => void
   onJumpToOriginalPane?: () => void
   showJumpToWorktree: boolean
   jumpWorkspaceId?: string | null

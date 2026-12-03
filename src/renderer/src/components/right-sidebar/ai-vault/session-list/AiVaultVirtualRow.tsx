@@ -37,6 +37,7 @@ import {
   hasAiVaultSearchHitPath
 } from '../search/ai-vault-search-session'
 import { useTranslate } from '@/i18n/use-translate'
+import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
 
 export type AiVaultListRow =
   | { type: 'group'; group: AiVaultSessionGroup }
@@ -66,7 +67,11 @@ type AiVaultVirtualRowProps = {
   onResume: (session: AiVaultSession, worktreeId: string) => void
   onContinueInNewSession: (session: AiVaultSession, worktreeId: string) => void
   onResumeInNewChat: (session: AiVaultSession, worktreeId: string) => void
-  onResumeInNewCli: (session: AiVaultSession, worktreeId: string) => void
+  onResumeInNewCli: (
+    session: AiVaultSession,
+    worktreeId: string,
+    placement: AiVaultTerminalForkPlacement
+  ) => void
   onCopyResume: (session: AiVaultSession, worktreeId?: string | null) => void
   onCopyId: (session: AiVaultSession) => void
   onCopyPath: (session: AiVaultSession) => void
@@ -278,7 +283,8 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
           }
           onResumeInNewCli={
             resumeInNewCliWorktreeId
-              ? () => onResumeInNewCli(row.session, resumeInNewCliWorktreeId)
+              ? (_event, placement) =>
+                  onResumeInNewCli(row.session, resumeInNewCliWorktreeId, placement)
               : undefined
           }
           onResumeInWorktree={() => {

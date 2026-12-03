@@ -1,15 +1,7 @@
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 
 import type React from 'react'
-import {
-  FileJson,
-  Folder,
-  FolderGit2,
-  MessageSquare,
-  MessageSquarePlus,
-  Play,
-  SquareTerminal
-} from 'lucide-react'
+import { FileJson, Folder, FolderGit2, MessageSquare, MessageSquarePlus, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -27,7 +19,6 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { FirstPromptCard } from './ai-vault-first-prompt-card'
-import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
 import {
   sessionDetailConversationTurns,
   sessionPromptPreview
@@ -41,6 +32,7 @@ import { useAiVaultSessionAccount } from '../accounts/ai-vault-session-account'
 import { SessionAccountSection } from '../accounts/AiVaultSessionAccount'
 import { SessionReceiptSection } from './AiVaultSessionReceiptSection'
 import { ResumeInNewChatButton } from './AiVaultResumeInNewChatButton'
+import { ResumeInNewCliButton } from './AiVaultResumeInCliButton'
 import './ai-vault-session-worktree'
 import {
   aiVaultResumeInSessionWorkspaceLabel,
@@ -54,6 +46,7 @@ import {
   aiVaultWorktreeCompactPath,
   type AiVaultSessionWorktreeInfo
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
 
 export function SessionInlineDetails({
   id,
@@ -83,7 +76,7 @@ export function SessionInlineDetails({
   subagentResume?: AiVaultSubagentResumeActions | null
   onContinueInNewSession?: () => void
   onResumeInNewChat?: () => void
-  onResumeInNewCli?: () => void
+  onResumeInNewCli?: (event: Event, placement: AiVaultTerminalForkPlacement) => void
   onOpenLog?: () => void
   /** Hides the action bar; the details stay. */
   actionsHidden?: boolean
@@ -180,32 +173,7 @@ export function SessionInlineDetails({
             </Button>
           ) : null}
           {chatFirst ? null : resumeInNewChatButton}
-          {onResumeInNewCli ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="xs"
-                  draggable={false}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onResumeInNewCli()
-                  }}
-                  className="h-7 shrink-0 px-2.5 text-[11px]"
-                >
-                  <SquareTerminal className="size-3.5" />
-                  {t(
-                    'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCli',
-                    'Resume in New Terminal'
-                  )}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                <ResumeInNewCliTooltipText />
-              </TooltipContent>
-            </Tooltip>
-          ) : null}
+          {onResumeInNewCli ? <ResumeInNewCliButton onResume={onResumeInNewCli} /> : null}
           {onContinueInNewSession ? (
             <Button
               type="button"

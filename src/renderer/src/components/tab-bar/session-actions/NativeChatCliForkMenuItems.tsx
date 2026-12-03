@@ -43,9 +43,9 @@ export function NativeChatCliForkMenuItems({
         menuKind={menuKind}
         tooltipSide="right"
         cliPending={pending}
-        onResumeInNewCli={(event) => {
+        onResumeInNewCli={(event, placement) => {
           event.preventDefault()
-          void runNativeChatCliFork({ subject: chat, tab, agent, onComplete })
+          void runNativeChatCliFork({ subject: chat, tab, agent, onComplete, placement })
         }}
       />
     </>

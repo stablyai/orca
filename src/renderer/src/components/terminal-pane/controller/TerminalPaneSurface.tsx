@@ -26,6 +26,9 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/wo
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
+import { forkPaneSessionInCli } from '../session-fork/terminal-pane-cli-session-fork'
+import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
 import { useTranslate } from '@/i18n/use-translate'
 
 const TerminalContextMenu = lazy(() => import('../context-menu/TerminalContextMenu'))
@@ -49,6 +52,7 @@ export function TerminalPaneSurface({
     contextMenu,
     contextMenuCanContinueInNewSession,
     contextMenuCanResumeInChat,
+    contextMenuCanForkCliSession,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
     cwd,
@@ -124,6 +128,19 @@ export function TerminalPaneSurface({
   if (contextMenu.open && !hasOpenedContextMenu) {
     setHasOpenedContextMenu(true)
   }
+  const menuPaneLeafId = contextMenu.menuPane?.leafId ?? null
+  // Read at the click: the fork splits against the pane the menu opened over.
+  const forkCliSession =
+    contextMenuCanForkCliSession && menuPaneLeafId
+      ? (placement: AiVaultTerminalForkPlacement): void => {
+          void forkPaneSessionInCli({
+            paneKey: makePaneKey(tabId, menuPaneLeafId),
+            tabId,
+            worktreeId,
+            placement
+          })
+        }
+      : undefined
 
   return (
     <>
@@ -232,6 +249,7 @@ export function TerminalPaneSurface({
             canContinueAgentSessionInNewSession={contextMenuCanContinueInNewSession}
             onContinueAgentSessionInNewSession={contextMenu.onContinueAgentSessionInNewSession}
             onForkAgentSession={() => void contextMenu.onForkAgentSession()}
+            onForkCliSession={forkCliSession}
             canToggleNativeChat={contextMenuCanToggleChat}
             isNativeChatView={contextMenuIsChatView}
             onToggleNativeChat={handleContextMenuToggleNativeChat}

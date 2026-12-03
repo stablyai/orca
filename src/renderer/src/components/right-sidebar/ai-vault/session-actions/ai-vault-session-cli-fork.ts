@@ -10,20 +10,22 @@ import { isResumableTuiAgent } from '../../../../../../shared/agent-session/life
 import '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { getAiVaultAgentProviderSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 
-/** Offer a CLI copy only for native-owned sessions with a chat copy route or buildable CLI command (Pi needs a file). */
+/** A CLI row forks only through the CLI's own fork argv; a chat additionally forks through its adapter's copy. */
 export function aiVaultSessionCliForkWorktreeId(
   session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'filePath' | 'structuredSession'>,
   resume: { worktreeId: string | null | undefined; disabled: boolean }
 ): string | null {
-  if (!session.structuredSession || resume.disabled || !resume.worktreeId) {
+  if (resume.disabled || !resume.worktreeId) {
     return null
   }
   const providerSession = getAiVaultAgentProviderSession(session)
-  return providerSession &&
-    isResumableTuiAgent(session.agent) &&
-    (agentForksThroughChat(session.agent) || getAgentForkArgv(session.agent, providerSession))
-    ? resume.worktreeId
-    : null
+  if (!providerSession || !isResumableTuiAgent(session.agent)) {
+    return null
+  }
+  const forks =
+    Boolean(getAgentForkArgv(session.agent, providerSession)) ||
+    Boolean(session.structuredSession && agentForksThroughChat(session.agent))
+  return forks ? resume.worktreeId : null
 }
 
 /** Older host guards reject forks as second writers; ask for an update on that refusal. */
