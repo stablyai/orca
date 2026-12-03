@@ -5,7 +5,10 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Session } from 'electron'
 import { afterEach, describe, expect, it } from 'vitest'
-import { isLocalFileLinkFromLocalPage } from '../../guest-lifecycle/manager/popups/browser-manager-guest-popup-policy'
+import {
+  isCanonicalLocalFileLinkFromLocalPage,
+  isLocalFileLinkFromLocalPage
+} from '../../guest-lifecycle/manager/popups/browser-local-file-link-policy'
 import {
   attachGuestFileProtocolRequestGate,
   installBrowserSessionRequestGate,
@@ -179,7 +182,10 @@ describe('attachGuestFileProtocolRequestGate', () => {
     // Above the root, or through a symlink that escapes it, is blocked.
     expect(linkAllowed(aboveUrl)).toBe(false)
     expect(await load(aboveUrl, 'file://')).toBe(false)
-    expect(linkAllowed(escapeUrl)).toBe(false)
+    expect(await isCanonicalLocalFileLinkFromLocalPage(guest.asWebContents(), pageUrl)).toBe(true)
+    expect(await isCanonicalLocalFileLinkFromLocalPage(guest.asWebContents(), escapeUrl)).toBe(
+      false
+    )
     expect(await load(escapeUrl, 'file://')).toBe(false)
 
     // A file the user opens resets the root to its folder; the page cannot widen it back.

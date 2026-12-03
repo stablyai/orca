@@ -1,4 +1,3 @@
-import { realpathSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -39,14 +38,24 @@ export function fileUrlFolder(rawUrl: string): string | null {
   return filePath ? folderOf(filePath) : null
 }
 
-/** Sync canonical containment for navigation handlers; escaping symlinks and missing files fail. */
-export function isFileUrlInsideFolderSync(folder: string, rawUrl: string): boolean {
+/** Path-only containment for synchronous navigation handlers; symlinks need isFileUrlInsideFolder. */
+export function isFileUrlInsideFolderByPath(folder: string, rawUrl: string): boolean {
+  const targetPath = tryFileUrlToPath(rawUrl)
+  return targetPath !== null && isInsideDirectory(folder, targetPath)
+}
+
+/** Canonical containment: escaping symlinks and missing files fail. */
+export async function isFileUrlInsideFolder(folder: string, rawUrl: string): Promise<boolean> {
   const targetPath = tryFileUrlToPath(rawUrl)
   if (!targetPath) {
     return false
   }
   try {
-    return isInsideDirectory(realpathSync(folder), realpathSync(targetPath))
+    const [canonicalFolder, canonicalTarget] = await Promise.all([
+      realpath(folder),
+      realpath(targetPath)
+    ])
+    return isInsideDirectory(canonicalFolder, canonicalTarget)
   } catch {
     return false
   }
