@@ -60,8 +60,23 @@ export const header = (message: Message, name: string): string | undefined =>
 
 export const sentAt = (message: Message): number => Number(message.internalDate ?? 0)
 
-function decode(data: string | undefined): string {
-  return data ? Buffer.from(data, 'base64url').toString('utf-8') : ''
+function decode(part: Part): string {
+  const data = part.body?.data
+  if (!data) {
+    return ''
+  }
+  const bytes = Buffer.from(data, 'base64url')
+  const contentType = part.headers?.find((entry) => entry.name.toLowerCase() === 'content-type')
+  const charset = /(?:^|;)\s*charset\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(contentType?.value ?? '')
+  const label = charset?.[1] ?? charset?.[2]
+  if (label) {
+    try {
+      return new TextDecoder(label).decode(bytes)
+    } catch {
+      // Unknown labels must not prevent reading the rest of a thread.
+    }
+  }
+  return bytes.toString('utf-8')
 }
 
 /** The message's text: its plain part, else its HTML as text. */
@@ -73,9 +88,9 @@ export function bodyText(part: Part | undefined): string {
       return
     }
     if (node.mimeType === 'text/plain') {
-      plain.push(decode(node.body?.data))
+      plain.push(decode(node))
     } else if (node.mimeType === 'text/html') {
-      html.push(decode(node.body?.data))
+      html.push(decode(node))
     }
     node.parts?.forEach(walk)
   }
