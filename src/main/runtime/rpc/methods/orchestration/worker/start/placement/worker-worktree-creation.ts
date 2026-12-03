@@ -126,22 +126,6 @@ export async function resolveWorkerWorktreeName(
   return { name: generated, nameWasGenerated: true }
 }
 
-export async function verifyWorkerParent(
-  runtime: OrcaRuntimeService,
-  id: string,
-  target: WorkerWorktreeCreationTarget | undefined
-): Promise<void> {
-  if (parseWorkspaceKey(id)?.type === 'folder') {
-    return runtime.assertWorkerWorkspaceCurrent({ id })
-  }
-  const parent = await runtime.showManagedWorktree(`id:${id}`, target?.parentHostId ?? undefined, {
-    matchFolders: true
-  })
-  if (target?.parentInstanceId !== undefined && parent.instanceId !== target.parentInstanceId) {
-    throw new Error('The parent workspace changed. Retry the worker start.')
-  }
-}
-
 export async function createWorkerWorktree(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
@@ -195,7 +179,10 @@ export async function createWorkerWorktree(args: {
     observeSetupCompletion: true,
     createdWithAgent: args.agent,
     ...(args.promisedAgentChat ? { promisedAgentChat: true } : {}),
-    ...(args.onWorkspaceCreated ? { onWorkspaceCreated: args.onWorkspaceCreated } : {}),
+    onWorkspaceCreated: (worktreeId) => {
+      db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', worktreeId, effects })
+      args.onWorkspaceCreated?.(worktreeId)
+    },
     ...(args.withAgentTerminal
       ? {
           startupAgent: args.agent,
@@ -220,30 +207,37 @@ export async function createWorkerWorktree(args: {
           orchestrationContext: args.orchestrationContext
         }
   }
-  const place = async () => {
+  const runCreate = () => {
     if (parentId) {
-      await verifyWorkerParent(runtime, parentId, target)
+      runtime.assertWorkerWorkspaceCurrent({
+        id: parentId,
+        hostId: target.parentHostId,
+        instanceId: target.parentInstanceId
+      })
     }
     db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
-    const created = await runtime.createManagedWorktree(createArgs)
-    effects.push({
-      kind: 'worktree',
-      action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
-      id: created.worktree.id,
-      name: created.worktree.displayName
-    })
-    db.recordWorkerStage({
-      dispatchId,
-      stage: 'worktree_created',
-      worktreeId: created.worktree.id,
-      effects,
-      residualResources: effects
-    })
-    return created
+    return runtime.createManagedWorktree(createArgs)
   }
   const created = parentId
-    ? await admitWorkspaceWorker(runtime, () => parentId, place)
-    : await place()
+    ? await admitWorkspaceWorker(
+        runtime,
+        () => ({ id: parentId, hostId: target.parentHostId }),
+        runCreate
+      )
+    : await runCreate()
+  effects.push({
+    kind: 'worktree',
+    action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
+    id: created.worktree.id,
+    name: created.worktree.displayName
+  })
+  db.recordWorkerStage({
+    dispatchId,
+    stage: 'worktree_created',
+    worktreeId: created.worktree.id,
+    effects,
+    residualResources: effects
+  })
   const terminalHandle = created.startupTerminal?.handle
   const setupReceipt = {
     requested: params.setup ?? 'inherit',

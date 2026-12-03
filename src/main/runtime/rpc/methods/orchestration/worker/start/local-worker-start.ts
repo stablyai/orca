@@ -70,7 +70,7 @@ export async function startLocalWorker(args: {
   helperCreator?: DispatchContextRow
   followUp?: WorkerFollowUp
 }): Promise<unknown> {
-  const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
+  const { runtime, db, coordinator, callerSession, orchestrationMutation } = args
   const recordStart = prepareWorkerStartCard(runtime, callerSession)
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
   const terminal = args.params.terminal && resolveDispatchAssigneeParty(args.params.terminal, db)
@@ -113,9 +113,10 @@ export async function startLocalWorker(args: {
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
-    resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-  )
+  let resolvedWorktree: Awaited<ReturnType<typeof placeWorkerAgent>>['worktree'] | undefined =
+    await refuseUnmatchedWorkerSelector(targetLabel, () =>
+      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+    )
   if (terminal) {
     await assertExplicitWorkerUsable({
       runtime,
@@ -130,23 +131,21 @@ export async function startLocalWorker(args: {
   const host = { runtime, agent, resolvedWorktree, creationTarget, terminal: params.terminal }
   let mode = chatWorkerMode(await preflightWorkerAgentOnHost({ ...host, mode: decided }), chat)
 
+  const followUp = args.followUp
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
-  const { run, started, retained, effects } = await admitLocalWorkspaceWorker(
-    args,
-    {
-      params,
-      requestedWorktree,
-      createsWorktree,
-      mode,
-      resolvedWorktreeId: resolvedWorktree?.id,
-      creationTarget,
-      agent,
-      launchReceipt: launch.receipt
-    },
-    resolvedWorktree
-  )
+  const { run, started, retained, effects } = await admitLocalWorkspaceWorker(args, {
+    params,
+    requestedWorktree,
+    createsWorktree,
+    mode,
+    resolvedWorktreeId: resolvedWorktree?.id,
+    resolvedWorktree,
+    creationTarget,
+    agent,
+    launchReceipt: launch.receipt
+  })
   releaseRetriedWorkerTerminal(runtime, db, params)
   const task = started.task
   let terminalHandle = params.terminal
@@ -205,13 +204,14 @@ export async function startLocalWorker(args: {
     })
     // New worktrees resolve host support after creation, so the final mode receipt may differ from preflight.
     mode = placed.mode
+    resolvedWorktree = placed.worktree
     terminalHandle = placed.terminalHandle
     const { structuredSession, setupReceipt } = placed
     const { workerChat, external, created, authority } = placedWorkerParty(placed, chat, terminal)
     const setupStage = {
       db,
       dispatchId: started.dispatch.id,
-      worktreeId: placed.worktree.id,
+      worktreeId: resolvedWorktree.id,
       terminalHandle,
       setup: setupReceipt,
       effects

@@ -124,10 +124,10 @@ export function printWorktreeRemovalResult(
     children?.length && `Detached child worktrees\n${children.join('\n')}`,
     warning && `warning: ${warning}`
   ]
-  printResult({ ...response, result: receipt }, json, (value) =>
-    value.removing
+  printResult({ ...response, result: receipt }, json, (v) =>
+    v.removing
       ? 'removed: false\nOrca is still deleting the checkout in the background.'
-      : value.removed
+      : v.removed
         ? lines.filter(Boolean).join('\n')
         : 'Removal is not confirmed.'
   )

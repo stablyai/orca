@@ -1,9 +1,11 @@
 import {
+  lifecycleWorkspaceKey,
   workerWorkspaceScope,
-  withRevalidatedWorkerScope
+  withRevalidatedWorkerScope,
+  type WorkspaceRef
 } from './lifecycle/workspace-worker-lifecycle'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { explicitParentError } from './lineage/runtime-lineage-error'
-import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 import type {
   RemoteFetchResult,
   RemoteTrackingBase
@@ -90,22 +92,18 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     })
   }
 
-  readWorkerWorkspaceScope(id: string): string[] {
-    return workerWorkspaceScope(this.store, id)
+  readWorkerWorkspaceScope(id: string, hostId?: ExecutionHostId | null): string[] {
+    return workerWorkspaceScope(this.store, id, hostId)
   }
 
-  assertWorkerWorkspaceCurrent(row: Pick<ResolvedWorktree, 'id' | 'hostId' | 'instanceId'>): void {
-    const store = this.requireStore()
-    const folder = folderIdOfSelector(row.id)
-    const meta =
-      row.hostId && store.peekWorktreeMetaForHost
-        ? store.peekWorktreeMetaForHost(row.id, row.hostId)
-        : store.getWorktreeMeta(row.id)
-    if (
-      folder
-        ? !store.getFolderWorkspace?.(folder)
-        : Boolean(row.instanceId && meta?.instanceId !== row.instanceId)
-    ) {
+  assertWorkerWorkspaceCurrent(row: WorkspaceRef & { instanceId?: string }): void {
+    const s = this.requireStore()
+    const f = folderIdOfSelector(row.id)
+    const m =
+      row.hostId && s.peekWorktreeMetaForHost
+        ? s.peekWorktreeMetaForHost(row.id, row.hostId)
+        : s.getWorktreeMeta(row.id)
+    if (f ? !s.getFolderWorkspace?.(f) : row.instanceId && m?.instanceId !== row.instanceId) {
       throw new Error('The workspace changed. Retry the operation.')
     }
   }
@@ -165,12 +163,13 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
       .catch((error: unknown) => {
         throw explicitParentError(error)
       })
-    const target = parent.type === 'folder' ? { id: parent.workspaceKey } : parent.worktree
+    const target =
+      parent.type === 'folder' ? { id: parent.workspaceKey, hostId: undefined } : parent.worktree
     return withRevalidatedWorkerScope(
       this,
       () => [
-        ...this.readWorkerWorkspaceScope(child.id),
-        ...this.readWorkerWorkspaceScope(target.id)
+        ...this.readWorkerWorkspaceScope(child.id, child.hostId),
+        ...this.readWorkerWorkspaceScope(target.id, target.hostId)
       ],
       () => {
         this.assertWorkerWorkspaceCurrent(child)
@@ -184,7 +183,7 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
           }
         })
       },
-      child.id
+      lifecycleWorkspaceKey(child.id, child.hostId)
     )
   }
 

@@ -16,10 +16,7 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
-import {
-  verifyWorkerParent,
-  type WorkerWorktreeCreationTarget
-} from './placement/worker-worktree-creation'
+import type { WorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
 
 function createLocalWorkerStartDispatch(
   {
@@ -163,24 +160,27 @@ function createLocalWorkerStartDispatch(
 
 export async function admitLocalWorkspaceWorker(
   args: Parameters<typeof createLocalWorkerStartDispatch>[0],
-  start: Parameters<typeof createLocalWorkerStartDispatch>[1],
-  workspace: ResolvedWorktree | undefined
+  start: Parameters<typeof createLocalWorkerStartDispatch>[1] & {
+    resolvedWorktree?: Pick<ResolvedWorktree, 'id' | 'hostId' | 'instanceId'>
+  }
 ) {
   const { runtime } = args
   const target = start.creationTarget
   const recordedParent = target?.parentWorktreeId ?? target?.parentFolderWorkspace
+  const workspace = start.resolvedWorktree
   if (args.callerSession?.kind === 'peer' || (!workspace && !recordedParent)) {
     return createLocalWorkerStartDispatch(args, start)
   }
+  const ref = workspace ?? {
+    id: recordedParent!,
+    hostId: target?.parentHostId,
+    instanceId: target?.parentInstanceId
+  }
   return admitWorkspaceWorker(
     runtime,
-    () => workspace?.id ?? recordedParent,
-    async () => {
-      if (workspace) {
-        runtime.assertWorkerWorkspaceCurrent(workspace)
-      } else if (recordedParent) {
-        await verifyWorkerParent(runtime, recordedParent, target)
-      }
+    () => ref,
+    () => {
+      runtime.assertWorkerWorkspaceCurrent(ref)
       return createLocalWorkerStartDispatch(args, start)
     }
   )

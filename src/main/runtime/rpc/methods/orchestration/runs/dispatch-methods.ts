@@ -1,5 +1,8 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import { admitWorkspaceWorker } from '../../../../workspaces/lifecycle/workspace-worker-lifecycle'
+import {
+  admitWorkspaceWorker,
+  executionHostOfScope
+} from '../../../../workspaces/lifecycle/workspace-worker-lifecycle'
 import {
   readAgentSessionRecordStore,
   resolveLineageRunningSession
@@ -143,13 +146,16 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         if (chatAssignee) {
           const session = resolveLineageRunningSession(readAgentSessionRecordStore(), chatAssignee)
           if (session.kind !== 'unverifiable') {
-            return session.record.location.workspaceId
+            return {
+              id: session.record.location.workspaceId,
+              hostId: session.record.location.executionHostId
+            }
           }
         }
-        return (
+        const id =
           (assigneePaneKey && runtime.getTerminalWorktreeIdForPaneKey(assigneePaneKey)) ||
           runtime.getTerminalWorktreeIdForHandle(to)
-        )
+        return id ? { id, hostId: executionHostOfScope(dispatchAuthority?.hostScope) } : null
       }
       const ctx = await admitWorkspaceWorker(runtime, locate, () => {
         revalidateLegacyCoordinator?.()

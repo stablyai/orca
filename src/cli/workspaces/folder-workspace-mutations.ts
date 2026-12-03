@@ -47,7 +47,7 @@ async function showFolderWorkspace(
   client: RuntimeClient,
   folderId: string
 ): Promise<RuntimeRpcSuccess<{ worktree: RuntimeWorktreeRecord }>> {
-  return client.call('worktree.show', {
+  return client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
     worktree: folderWorkspaceKey(folderId),
     matchFolderWorkspaces: true
   })
@@ -56,17 +56,15 @@ async function showFolderWorkspace(
 /** Older Orcas edit the first folder that shares an id and delete every one, so they are refused before any change. */
 async function assertUniqueIdMutationSupported(client: RuntimeClient): Promise<RuntimeStatus> {
   const status = await client.call<RuntimeStatus>('status.get')
-  assertFolderMutationCapabilities(status.result.capabilities)
-  return status.result
-}
-
-function assertFolderMutationCapabilities(capabilities: readonly string[] | undefined): void {
-  if (!capabilities?.includes(FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY)) {
+  if (
+    !status.result.capabilities?.includes(FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY)
+  ) {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca cannot change folder workspaces from the CLI safely. Update Orca on the computer that owns the folder workspace. Nothing was changed.'
     )
   }
+  return status.result
 }
 
 function folderGone(folderId: string): RuntimeClientError {
@@ -191,7 +189,12 @@ async function removeFolderWorkspace(
     requestSelection: {
       paramsForStatus: (selected) => {
         const capabilities = readWorktreeRemovalCapabilities(selected)
-        assertFolderMutationCapabilities(capabilities)
+        if (!capabilities?.includes(FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY)) {
+          throw new RuntimeClientError(
+            'incompatible_runtime',
+            'This Orca cannot change folder workspaces from the CLI safely. Update Orca on the computer that owns the folder workspace. Nothing was changed.'
+          )
+        }
         if (runHooks && !capabilities?.includes(PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY)) {
           throw new RuntimeClientError(
             'incompatible_runtime',
