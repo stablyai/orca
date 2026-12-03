@@ -1,14 +1,24 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
+import { createRuntimePtySpawnState } from '../../../ipc/pty/runtime/spawn-state'
+import { runPtySpawn } from '../../../ipc/pty/spawn/spawn-operation'
 import { RpcDispatcher } from '../../rpc/dispatcher'
 import { SESSION_TAB_MUTATION_METHODS } from '../../rpc/methods/session-tabs/session-tab-mutation-methods'
+import { readRuntimeMetadata } from '../../rpc/server/runtime-metadata'
+import { OrcaRuntimeRpcServer } from '../../rpc/server/runtime-rpc'
+import { openFramedSession } from '../../rpc/server/runtime-rpc-test-harness'
 import { committingSpawn } from '../../terminal/layout/bind-first-pane.test-fixture'
 import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID
 } from '../../terminal/layout/orca-runtime-layout-owner-start-fixture'
+import { WorktreeTerminalMutationLock } from '../../workspaces/lifecycle/worktree-terminal-mutation-lock'
 
 // Switch off: exercises the shipped window-owned path where STA-22536 regressed.
 vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
@@ -216,6 +226,7 @@ describe('session.tabs.activate worktree lock handling (STA-22536)', () => {
 
   it('aborts a queued activation when the caller disconnects without spawning, waking, or focusing', async () => {
     const h = await createActivationHarness()
+    const acquireSpy = vi.spyOn(WorktreeTerminalMutationLock.prototype, 'acquire')
     try {
       h.stopGate.held = true
       const sleep = h.runtime.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
@@ -254,7 +265,8 @@ describe('session.tabs.activate worktree lock handling (STA-22536)', () => {
         { signal: hostAbort.signal }
       )
 
-      await new Promise((resolve) => setTimeout(resolve, 25))
+      // 1 exclusive acquire for sleep + 2 shared acquires for the queued activations.
+      await vi.waitFor(() => expect(acquireSpy).toHaveBeenCalledTimes(3))
       mobileAbort.abort()
       hostAbort.abort()
 
@@ -279,6 +291,7 @@ describe('session.tabs.activate worktree lock handling (STA-22536)', () => {
       expect(h.peerFrames.filter((frame) => frame.navigationIntent === 'follow')).toHaveLength(0)
       expect(await h.paneState()).toEqual({ status: 'pending-handle', ptyId: 'pty-1' })
     } finally {
+      acquireSpy.mockRestore()
       h.cleanup()
     }
   })
@@ -287,11 +300,13 @@ describe('session.tabs.activate worktree lock handling (STA-22536)', () => {
     'does not resurrect a %s tab closed by closeAll while an activation runs concurrently',
     async (initialState) => {
       const h = await createActivationHarness()
+      const acquireSpy = vi.spyOn(WorktreeTerminalMutationLock.prototype, 'acquire')
       try {
         h.runtime.closeHostWindow()
         if (initialState === 'pending') {
           await h.runtime.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
           expect(await h.paneState()).toEqual({ status: 'pending-handle', ptyId: 'pty-1' })
+          acquireSpy.mockClear()
         }
 
         const origCloseTab = h.runtime.closeMobileSessionTab.bind(h.runtime)
@@ -328,17 +343,25 @@ describe('session.tabs.activate worktree lock handling (STA-22536)', () => {
           { clientKind: 'mobile', pairedDeviceId: 'phone-1' }
         )
 
-        await new Promise((resolve) => setTimeout(resolve, 25))
-        releaseCloseTab()
-
-        const [closeResult, activateRes] = await Promise.all([closeAll, rpc])
-        expect(closeResult.closed).toBe(1)
-        if (initialState === 'pending') {
+        if (initialState === 'ready') {
+          const activateRes = await rpc
+          expect(activateRes.ok).toBe(true)
+          releaseCloseTab()
+          const closeResult = await closeAll
+          expect(closeResult.closed).toBe(1)
+        } else {
+          // 1 exclusive acquire for closeAll + 1 shared pre-materialize probe for activate.
+          await vi.waitFor(() => expect(acquireSpy).toHaveBeenCalledTimes(2))
+          releaseCloseTab()
+          const [closeResult, activateRes] = await Promise.all([closeAll, rpc])
+          expect(closeResult.closed).toBe(1)
           expect(activateRes.ok).toBe(false)
         }
+
         expect(h.spawn).toHaveBeenCalledTimes(1)
         expect((await h.runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)).tabs).toHaveLength(0)
       } finally {
+        acquireSpy.mockRestore()
         h.cleanup()
       }
     }
@@ -390,6 +413,162 @@ describe('session.tabs.activate worktree lock handling (STA-22536)', () => {
       expect(h.wokenEvents).toHaveLength(1)
       expect(await h.paneState()).toEqual({ status: 'ready', ptyId: 'pty-2' })
     } finally {
+      h.cleanup()
+    }
+  })
+
+  it('stops pending-terminal materialization with request_aborted if caller aborts after the lock probe and before spawn dispatch', async () => {
+    const h = await createActivationHarness()
+    try {
+      await h.runtime.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
+      expect(await h.paneState()).toEqual({ status: 'pending-handle', ptyId: 'pty-1' })
+
+      let enteredResumeLookup!: () => void
+      let releaseResumeLookup!: () => void
+      const resumeLookupStarted = new Promise<void>((resolve) => {
+        enteredResumeLookup = resolve
+      })
+      Object.assign(h.runtime, {
+        resolvePaneOwnedResumeStartup: async () => {
+          enteredResumeLookup()
+          await new Promise<void>((resolve) => {
+            releaseResumeLookup = resolve
+          })
+          return undefined
+        }
+      })
+
+      const abort = new AbortController()
+      const rpc = h.dispatcher.dispatch(
+        {
+          id: 'req-abort-in-materialize',
+          authToken: 'tok',
+          method: 'session.tabs.activate',
+          params: {
+            worktree: `id:${WORKTREE_ID}`,
+            tabId: h.tabId,
+            leafId: h.leafId,
+            navigation: 'caller',
+            notifyClients: false,
+            intent: 'user'
+          }
+        },
+        { clientKind: 'mobile', pairedDeviceId: 'phone-1', signal: abort.signal }
+      )
+
+      await resumeLookupStarted
+      abort.abort()
+      releaseResumeLookup()
+
+      const response = await rpc
+      expect(response.ok).toBe(false)
+      if (!response.ok) {
+        expect(response.error.code).toBe('request_aborted')
+      }
+      expect(h.spawn).toHaveBeenCalledTimes(1)
+      expect(h.wokenEvents).toHaveLength(0)
+      expect(await h.paneState()).toEqual({ status: 'pending-handle', ptyId: 'pty-1' })
+    } finally {
+      h.cleanup()
+    }
+  })
+
+  it('forwards the abort signal from runPtySpawn through acquireWorktreeTerminalSpawn into the worktree lock', async () => {
+    const h = await createActivationHarness()
+    const acquireSpy = vi.spyOn(WorktreeTerminalMutationLock.prototype, 'acquire')
+    const releaseLock = await h.holdExclusiveLock()
+    try {
+      const abort = new AbortController()
+      const commit = vi.fn(async () => ({ kind: 'committed' as const, result: { id: 'pty-2' } }))
+      const state = createRuntimePtySpawnState(
+        { ...makeRuntimePtySpawnTestDeps(), runtime: h.runtime },
+        { cols: 80, rows: 24, worktreeId: WORKTREE_ID, signal: abort.signal }
+      )
+      const spawning = runPtySpawn({
+        state,
+        prepare: async () => {},
+        facts: () => ({
+          sessionId: undefined,
+          savedResumePaneKey: null,
+          launchConfig: undefined,
+          suppressRefusedLaunch: () => {},
+          paneKey: null,
+          preAllocatedHandle: undefined,
+          replacedPaneOwner: null,
+          beforeProviderSpawn: () => {},
+          reportPtySpawnCommitted: () => {}
+        }),
+        commit
+      })
+
+      // 1 exclusive acquire for adoption + 1 shared acquire inside runPtySpawn -> acquireWorktreeTerminalSpawn.
+      await vi.waitFor(() => expect(acquireSpy).toHaveBeenCalledTimes(2))
+      abort.abort()
+
+      await expect(spawning).rejects.toThrow('request_aborted')
+      expect(commit).not.toHaveBeenCalled()
+    } finally {
+      releaseLock()
+      acquireSpy.mockRestore()
+      h.cleanup()
+    }
+  })
+
+  it('forwards Unix-socket disconnects to session.tabs.activate so a dropped local client never wakes or focuses', async () => {
+    const h = await createActivationHarness()
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-sta-22536-'))
+    const server = new OrcaRuntimeRpcServer({
+      runtime: h.runtime,
+      methods: SESSION_TAB_MUTATION_METHODS,
+      userDataPath
+    })
+    const acquireSpy = vi.spyOn(WorktreeTerminalMutationLock.prototype, 'acquire')
+    try {
+      await server.start()
+      const metadata = readRuntimeMetadata(userDataPath)
+      expect(metadata).not.toBeNull()
+
+      h.stopGate.held = true
+      const sleep = h.runtime.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
+      await vi.waitFor(() => expect(h.stopGate.requested).toBe(1))
+
+      const session = openFramedSession(metadata!.transports[0]!.endpoint, {
+        id: 'req-unix-disconnect',
+        authToken: metadata!.authToken,
+        method: 'session.tabs.activate',
+        params: {
+          worktree: `id:${WORKTREE_ID}`,
+          tabId: h.tabId,
+          leafId: h.leafId
+        }
+      })
+
+      // 1 exclusive acquire for sleep + 1 shared acquire for the Unix-socket activation.
+      await vi.waitFor(() => expect(acquireSpy).toHaveBeenCalledTimes(2))
+      const queuedWait = acquireSpy.mock.results[1]!.value
+      let waitAborted = false
+      void Promise.resolve(queuedWait).catch(() => {
+        waitAborted = true
+      })
+
+      session.socket.destroy()
+      await session.done
+      await vi.waitFor(() => expect(waitAborted).toBe(true))
+
+      for (const release of h.stopGate.releases) {
+        release()
+      }
+      await sleep
+
+      expect(h.spawn).toHaveBeenCalledTimes(1)
+      expect(h.wokenEvents).toHaveLength(0)
+      expect(h.focusTerminal).not.toHaveBeenCalled()
+      expect(h.peerFrames.filter((frame) => frame.navigationIntent === 'follow')).toHaveLength(0)
+      expect(await h.paneState()).toEqual({ status: 'pending-handle', ptyId: 'pty-1' })
+    } finally {
+      acquireSpy.mockRestore()
+      await server.stop()
+      rmSync(userDataPath, { recursive: true, force: true })
       h.cleanup()
     }
   })
