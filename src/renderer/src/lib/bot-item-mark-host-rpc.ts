@@ -8,7 +8,7 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../shared/bot-types'
-import { clearOwnBotItemReads, noteAnsweredBotItemMark } from './bot-item-mark-wire'
+import { clearOwnBotItemReads } from './bot-item-mark-wire'
 import {
   botItemActivityMarkBotKey,
   botItemActivityMarkKey,
@@ -106,7 +106,6 @@ export function answeredMarksPatch(
         continue
       }
       const host = normalizeBotItemActivityMark(answer?.marks.get(uid)) ?? undefined
-      noteAnsweredBotItemMark(key, host)
       if (sameMark(listed[uid], host)) {
         answerHolds.delete(key)
       } else {

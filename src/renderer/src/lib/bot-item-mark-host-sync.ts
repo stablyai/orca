@@ -22,10 +22,18 @@ import {
   sendBotItemMarks,
   type BotMarkSendOutcome
 } from './bot-item-mark-host-rpc'
-import { wireBotItemMark } from './bot-item-mark-wire'
+import {
+  dropOwnBotItemReads,
+  queuedBotItemMark,
+  requeueBotItemMarks,
+  settleOwnBotItemReads,
+  wireBotItemMarks,
+  type QueuedBotItemMark
+} from './bot-item-mark-wire'
 import { activityMarkSeedKey } from '../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
-type Marks = Readonly<Record<string, BotItemActivityMark>>
+type Mark = BotItemActivityMark
+type Marks = Readonly<Record<string, Mark>>
 type BotOnHost = Pick<Bot, 'id' | 'hostId'>
 
 const SEND_DEBOUNCE_MS = 100
@@ -40,10 +48,7 @@ let adopting = false
 const retries = createHostRetryBackoff()
 /** Bumped on stop: a send answered after it must not requeue or reschedule anything. */
 let generation = 0
-const pending = new Map<
-  string,
-  { bot: BotOnHost; marks: Record<string, BotItemActivityMark | null> }
->()
+const pending = new Map<string, { bot: BotOnHost; marks: Record<string, QueuedBotItemMark> }>()
 /** Bot hosts that answered method_not_found; they keep marks on each device as before. */
 const unsupportedHosts = new Set<string>()
 const sendTimer = createDeadlineTimer(() => flush())
@@ -71,27 +76,29 @@ function pendingEntry(hostId: string, botId: string) {
   return entry
 }
 
-/** Queues the key's edit from `previous` (by default none: the mark as it stands) to `mark`. */
-function queue(key: string, mark: BotItemActivityMark | null, previous = mark ?? undefined): void {
+/**
+ * Queues the key's edit from `previous` (undefined: an item without a mark) to `mark`. A seed send of a mark
+ * as it stands passes the mark itself, so it reads as no edit at all.
+ */
+function queue(key: string, mark: Mark | null, previous: Mark | undefined): void {
   const parts = splitKey(key)
   if (!parts || unsupportedHosts.has(parts.hostId)) {
     return
   }
-  pendingEntry(parts.hostId, parts.botId).marks[parts.uid] = wireBotItemMark(key, mark, previous)
+  const { marks } = pendingEntry(parts.hostId, parts.botId)
+  marks[parts.uid] = queuedBotItemMark(key, mark, previous, marks[parts.uid])
   scheduleFlush(Date.now() + SEND_DEBOUNCE_MS)
+}
+
+function isQueued(key: string): boolean {
+  const parts = splitKey(key)
+  const marks = parts ? pending.get(`${parts.hostId}\u0000${parts.botId}`)?.marks : undefined
+  return parts !== null && marks !== undefined && Object.hasOwn(marks, parts.uid)
 }
 
 /** A key stays this window's while an edit for it is queued or a send of it is unanswered. */
 function isProtected(key: string): boolean {
-  if (inFlight.has(key)) {
-    return true
-  }
-  const parts = splitKey(key)
-  if (!parts) {
-    return false
-  }
-  const entry = pending.get(`${parts.hostId}\u0000${parts.botId}`)
-  return entry !== undefined && Object.hasOwn(entry.marks, parts.uid)
+  return inFlight.has(key) || isQueued(key)
 }
 
 function release(key: string): void {
@@ -103,14 +110,9 @@ function release(key: string): void {
   }
 }
 
-/** A failed send goes back in the queue, unless a newer edit of the same item is already there. */
-function requeue(bot: BotOnHost, marks: Record<string, BotItemActivityMark | null>): void {
-  const entry = pendingEntry(bot.hostId, bot.id)
-  for (const [uid, mark] of Object.entries(marks)) {
-    if (!Object.hasOwn(entry.marks, uid)) {
-      entry.marks[uid] = mark
-    }
-  }
+/** A failed send goes back in the queue (`requeueBotItemMarks`). */
+function requeue(bot: BotOnHost, marks: Record<string, QueuedBotItemMark>): void {
+  requeueBotItemMarks(pendingEntry(bot.hostId, bot.id).marks, marks)
   const at = retries.fail(bot.hostId)
   // An offline host is retried when its bots are next read (adoptHostMarks), not on a timer.
   if (readBotHostState(bot.hostId) !== 'offline') {
@@ -134,6 +136,7 @@ function flush(): void {
     }
     pending.delete(botKey)
     if (unsupportedHosts.has(bot.hostId)) {
+      dropOwnBotItemReads(bot, Object.keys(marks))
       continue
     }
     sendingBots.add(botKey)
@@ -149,8 +152,9 @@ function flush(): void {
       const part = Object.fromEntries(
         uids.slice(start, start + BOT_ITEM_ACTIVITY_MARKS_PER_CALL).map((uid) => [uid, marks[uid]])
       )
+      const wire = wireBotItemMarks(bot, part)
       sends.push(
-        sendBotItemMarks(bot, part).then((outcome) => {
+        sendBotItemMarks(bot, wire).then((outcome) => {
           if (sentIn === generation) {
             if (outcome.kind === 'answered') {
               retries.succeed(bot.hostId)
@@ -159,6 +163,7 @@ function flush(): void {
             } else if (outcome.kind === 'failed') {
               requeue(bot, part)
             }
+            settleOwnBotItemReads(bot, wire, outcome, isQueued)
           }
           return outcome
         })
@@ -256,7 +261,7 @@ function adoptHostMarks(): void {
       if (isProtected(key) || isAnswerHeld(key, undefined)) {
         held = true
       } else if (seedNow) {
-        queue(key, current[key])
+        queue(key, current[key], current[key])
         seeding = true
         held = true
       } else if (!seeded) {
@@ -320,7 +325,7 @@ export function startBotItemMarkHostSync(): () => void {
     }
     for (const key of Object.keys(previous)) {
       if (!Object.hasOwn(current, key)) {
-        queue(key, null)
+        queue(key, null, previous[key])
       }
     }
   })

@@ -14,6 +14,8 @@ import { publishBotNeedsYou, publishBots } from './bot-catalog-snapshot'
 import { beginBotHostUpdate } from './bot-host-refresh'
 import { startBotItemMarkHostSync } from './bot-item-mark-host-sync'
 import { countAnswerHolds } from './bot-item-mark-host-rpc'
+import { countOwnBotItemReads } from './bot-item-mark-wire'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 
 const rpc = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/bot-hosts', () => ({ callBotRpc: rpc, botHostTarget: () => ({ kind: 'local' }) }))
@@ -391,6 +393,224 @@ it('drops the unread a read reaches when it goes out batched with an earlier cle
     )
     expect(host).toEqual({ item: { seen: 8, cleared: 7 } })
     expect(marks()).toEqual({ [key]: { seen: 8, cleared: 7 } })
+  } finally {
+    stop()
+  }
+})
+
+type MarkParams = { marks: Record<string, BotItemActivityMark | null> }
+const sentMarks = () =>
+  rpc.mock.calls.map((call) => {
+    const params: MarkParams = call[2]
+    return params.marks
+  })
+type Gate = { failNext: boolean; held: PromiseWithResolvers<void> | null }
+const hostError = (code: string) =>
+  new RuntimeRpcCallError({ id: 'mark', ok: false, error: { code, message: code } })
+
+it("sends an unmarked item's first read with a clear of an older event queued behind it", async () => {
+  vi.useFakeTimers()
+  const key = 'local\u0000fresh-bot\u0000item'
+  let host: Record<string, BotItemActivityMark> = {}
+  publishBots([hostBot('fresh-bot', () => host)], LIST_ANSWER)
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  rpc.mockImplementation(async (_bot, _method, params: MarkParams) => {
+    host = mergeBotItemActivityMarks(host, params.marks)
+    return { marks: host }
+  })
+  const stop = startBotItemMarkHostSync()
+  try {
+    const marks = () => useAppStore.getState().botItemActivityMarks
+    expect(marks()).toEqual({})
+    useAppStore.getState().applyBotItemActivityMarks({
+      [key]: readBotItemMarkPatch(marks()[key], atEvent(8))
+    })
+    useAppStore.getState().applyBotItemActivityMarks({
+      [key]: clearBotItemMarkPatch(marks()[key], atEvent(7))
+    })
+    expect(marks()).toEqual({ [key]: { seen: 8, cleared: 7 } })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(sentMarks()).toEqual([{ item: { seen: 8, cleared: 7 } }])
+    expect(host).toEqual({ item: { seen: 8, cleared: 7 } })
+    expect(marks()).toEqual({ [key]: { seen: 8, cleared: 7 } })
+    expect(countOwnBotItemReads()).toBe(0)
+  } finally {
+    stop()
+  }
+})
+
+it("sends an unmarked item's failed first read with the clear that follows it", async () => {
+  vi.useFakeTimers()
+  const prefix = 'local\u0000failed-read-bot\u0000'
+  let host: Record<string, BotItemActivityMark> = {}
+  publishBots([hostBot('failed-read-bot', () => host)], LIST_ANSWER)
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  const gate: Gate = { failNext: false, held: null }
+  rpc.mockImplementation(async (_bot, _method, params: MarkParams) => {
+    if (gate.held) {
+      await gate.held.promise
+    }
+    if (gate.failNext) {
+      gate.failNext = false
+      throw new Error('offline')
+    }
+    host = mergeBotItemActivityMarks(host, params.marks)
+    return { marks: host }
+  })
+  const stop = startBotItemMarkHostSync()
+  const marks = () => useAppStore.getState().botItemActivityMarks
+  const read = (key: string) =>
+    useAppStore
+      .getState()
+      .applyBotItemActivityMarks({ [key]: readBotItemMarkPatch(marks()[key], atEvent(8)) })
+  const clear = (key: string) =>
+    useAppStore
+      .getState()
+      .applyBotItemActivityMarks({ [key]: clearBotItemMarkPatch(marks()[key], atEvent(7)) })
+  try {
+    // The read's send fails, then the clear is made.
+    gate.failNext = true
+    read(`${prefix}a`)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(sentMarks()).toEqual([{ a: { seen: 8 } }])
+    clear(`${prefix}a`)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(sentMarks().at(-1)).toEqual({ a: { seen: 8, cleared: 7 } })
+    expect(host).toEqual({ a: { seen: 8, cleared: 7 } })
+
+    // The clear is made while the read's send is out, then that send fails.
+    gate.failNext = true
+    gate.held = Promise.withResolvers<void>()
+    read(`${prefix}b`)
+    await vi.advanceTimersByTimeAsync(100)
+    clear(`${prefix}b`)
+    const held = gate.held
+    gate.held = null
+    held.resolve()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(sentMarks().slice(-2)).toEqual([{ b: { seen: 8 } }, { b: { seen: 8, cleared: 7 } }])
+    expect(host).toEqual({ a: { seen: 8, cleared: 7 }, b: { seen: 8, cleared: 7 } })
+    expect(marks()).toEqual({
+      [`${prefix}a`]: { seen: 8, cleared: 7 },
+      [`${prefix}b`]: { seen: 8, cleared: 7 }
+    })
+    expect(countOwnBotItemReads()).toBe(0)
+  } finally {
+    stop()
+  }
+})
+
+it("keeps another device's later unread when a clear queued behind this window's landed read goes out", async () => {
+  vi.useFakeTimers()
+  const key = 'local\u0000landed-read-bot\u0000item'
+  let host: Record<string, BotItemActivityMark> = {}
+  publishBots([hostBot('landed-read-bot', () => host)], LIST_ANSWER)
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  const readOut = Promise.withResolvers<void>()
+  let sends = 0
+  rpc.mockImplementation(async (_bot, _method, params: MarkParams) => {
+    sends += 1
+    host = mergeBotItemActivityMarks(host, params.marks)
+    const answer = { marks: host }
+    if (sends === 1) {
+      await readOut.promise
+      // Once this window's read is in, another device reads e8 too and re-marks it unread.
+      host = mergeBotItemActivityMarks(host, { item: { seen: 8, unread: 8 } })
+    }
+    return answer
+  })
+  const stop = startBotItemMarkHostSync()
+  try {
+    const marks = () => useAppStore.getState().botItemActivityMarks
+    useAppStore.getState().applyBotItemActivityMarks({
+      [key]: readBotItemMarkPatch(marks()[key], atEvent(8))
+    })
+    await vi.advanceTimersByTimeAsync(100)
+    // A clear of the row still listed at e7, queued while the read's send is out.
+    useAppStore.getState().applyBotItemActivityMarks({
+      [key]: clearBotItemMarkPatch(marks()[key], atEvent(7))
+    })
+    expect(countOwnBotItemReads()).toBe(1)
+    readOut.resolve()
+    await vi.advanceTimersByTimeAsync(100)
+    // The host showed the read: the clear carries none past what it clears, and the unread stays.
+    expect(sentMarks()).toEqual([{ item: { seen: 8 } }, { item: { seen: 7, cleared: 7 } }])
+    expect(host).toEqual({ item: { seen: 8, cleared: 7, unread: 8 } })
+    expect(marks()).toEqual({ [key]: { seen: 8, cleared: 7, unread: 8 } })
+    expect(countOwnBotItemReads()).toBe(0)
+  } finally {
+    stop()
+  }
+})
+
+it('keeps a read of its own only while an edit of the item is queued or out', async () => {
+  vi.useFakeTimers()
+  const prefix = 'local\u0000own-read-bot\u0000'
+  let host: Record<string, BotItemActivityMark> = {}
+  publishBots([hostBot('own-read-bot', () => host)], LIST_ANSWER)
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  const reply = { next: async (): Promise<unknown> => ({ marks: host }) }
+  const out: Pick<Gate, 'held'> = { held: null }
+  rpc.mockImplementation(async (_bot, _method, params: MarkParams) => {
+    if (out.held) {
+      await out.held.promise
+    }
+    host = mergeBotItemActivityMarks(host, params.marks)
+    return reply.next()
+  })
+  let stop = startBotItemMarkHostSync()
+  const marks = () => useAppStore.getState().botItemActivityMarks
+  const read = (uid: string, at: number) =>
+    useAppStore.getState().applyBotItemActivityMarks({
+      [prefix + uid]: readBotItemMarkPatch(marks()[prefix + uid], atEvent(at))
+    })
+  try {
+    // An answer without the item's mark, or without marks at all: the read it carried landed.
+    reply.next = async () => ({ marks: {} })
+    read('omitted', 8)
+    await vi.advanceTimersByTimeAsync(100)
+    reply.next = async () => undefined
+    read('markless', 8)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(countOwnBotItemReads()).toBe(0)
+
+    // A refused send is not retried, so nothing is left to carry its read.
+    reply.next = async () => {
+      throw hostError('bot_not_found')
+    }
+    read('refused', 8)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(countOwnBotItemReads()).toBe(0)
+
+    // A deletion queued after the read drops it.
+    reply.next = async () => ({ marks: host })
+    read('pruned', 8)
+    useAppStore.getState().applyBotItemActivityMarks({ [`${prefix}pruned`]: null })
+    expect(countOwnBotItemReads()).toBe(0)
+    await vi.advanceTimersByTimeAsync(100)
+
+    // Stopping forgets a read still queued.
+    read('stopped', 10)
+    expect(countOwnBotItemReads()).toBe(1)
+    stop()
+    expect(countOwnBotItemReads()).toBe(0)
+    stop = startBotItemMarkHostSync()
+
+    // A host without the method (last: it stays so for this module): a read queued while the send was out
+    // is dropped with its edit.
+    reply.next = async () => {
+      throw hostError('method_not_found')
+    }
+    out.held = Promise.withResolvers<void>()
+    read('unsupported', 8)
+    await vi.advanceTimersByTimeAsync(100)
+    read('unsupported', 9)
+    expect(countOwnBotItemReads()).toBe(1)
+    const held = out.held
+    out.held = null
+    held.resolve()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(countOwnBotItemReads()).toBe(0)
   } finally {
     stop()
   }

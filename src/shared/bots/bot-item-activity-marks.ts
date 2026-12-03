@@ -157,10 +157,12 @@ function mergeMark(
 
 /**
  * A stored unread a write doesn't carry survives unless the write's own read or clear reaches it: Read, Clear
- * and Unread keep an unread on a newer event than their row, and Clear sends no read past what it clears, so
- * the payload alone says what it covers, the same on a retry or once edits are batched. A write carrying an
- * unread doesn't lower a stored one. Without per-write versions a read the device adopted rather than made
- * still counts as its own when sent as is (a re-read of a manual unread, or prune): a known limit.
+ * and Unread keep an unread on a newer event than their row, and a Clear carries no read past what it clears
+ * except a read the sending device made itself and the host hasn't shown it yet (one batched with the Clear,
+ * or one whose own send failed), so the payload alone says what it covers, the same on a retry or once edits
+ * are batched. A write carrying an unread doesn't lower a stored one. Without per-write versions a read the
+ * device adopted rather than made still counts as its own when sent as is (a re-read of a manual unread, or
+ * prune): a known limit.
  */
 function mergedUnread(
   previous: BotItemActivityMark | undefined,
