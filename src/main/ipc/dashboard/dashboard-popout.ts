@@ -7,10 +7,9 @@ import type { DashboardSnapshot } from '../../../shared/agent-status/presentatio
 import {
   createOrFocusDashboardPopout,
   closeDashboardPopout,
-  getDashboardPopoutWindow,
-  isDashboardPopoutRenderer,
   onDashboardPopoutOpenChanged
 } from '../../window/dashboard-popout-window'
+import { appWindowOfKind, senderIs } from '../../window/app-window-registry'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import { getTrustedUIRendererWindow, isTrustedUIRenderer, sendToTrustedUIRenderer } from '../ui'
@@ -84,12 +83,12 @@ export function registerDashboardPopoutHandlers(
       admitted.snapshot.repoIconsByRepoId === undefined && lastSnapshot?.repoIconsByRepoId
         ? { ...admitted.snapshot, repoIconsByRepoId: lastSnapshot.repoIconsByRepoId }
         : admitted.snapshot
-    getDashboardPopoutWindow()?.webContents.send('dashboard:snapshot', admitted.snapshot)
+    appWindowOfKind('dashboard')?.webContents.send('dashboard:snapshot', admitted.snapshot)
   })
 
   // Replay immediately, then request fresh renderer state.
   ipc.handle('dashboard:requestSnapshot', (event): void => {
-    if (!isDashboardPopoutRenderer(event.sender) || !isDashboardEnabled(store)) {
+    if (!senderIs(event.sender, 'dashboard') || !isDashboardEnabled(store)) {
       return
     }
     if (lastSnapshot) {
@@ -100,7 +99,7 @@ export function registerDashboardPopoutHandlers(
 
   ipc.handle('dashboard:getPopoutOpen', (event): boolean =>
     isTrustedUIRenderer(event.sender) && isDashboardEnabled(store)
-      ? getDashboardPopoutWindow() !== null
+      ? appWindowOfKind('dashboard') !== null
       : false
   )
 
@@ -109,7 +108,7 @@ export function registerDashboardPopoutHandlers(
     const ack = args && typeof args === 'object' ? args : {}
     const paneKey = 'paneKey' in ack ? ack.paneKey : undefined
     if (
-      !isDashboardPopoutRenderer(event.sender) ||
+      !senderIs(event.sender, 'dashboard') ||
       !isDashboardEnabled(store) ||
       !isDashboardPaneKey(paneKey)
     ) {
@@ -123,7 +122,7 @@ export function registerDashboardPopoutHandlers(
 
   ipc.handle('dashboardPopout:revealAgent', (event, args: unknown): void => {
     if (
-      !isDashboardPopoutRenderer(event.sender) ||
+      !senderIs(event.sender, 'dashboard') ||
       !isDashboardEnabled(store) ||
       !isDashboardRevealAgentArgs(args)
     ) {

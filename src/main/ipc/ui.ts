@@ -1,4 +1,5 @@
-import { BrowserWindow, ipcMain, webContents, type WebContents } from 'electron'
+import { BrowserWindow, ipcMain, type WebContents } from 'electron'
+import { mainWindow, senderIs } from '../window/app-window-registry'
 import type { Store } from '../persistence/loading-store/store'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import { isFeatureInteractionId } from '../../shared/feature-education/interactions/feature-interactions'
@@ -18,18 +19,6 @@ const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:mutateJiraSavedFilters'
 ] as const
 
-let trustedUIRendererWebContentsId: number | null = null
-
-export function setTrustedUIRendererWebContentsId(webContentsId: number | null): void {
-  trustedUIRendererWebContentsId = webContentsId
-}
-
-export function clearTrustedUIRendererWebContentsId(webContentsId: number): void {
-  if (trustedUIRendererWebContentsId === webContentsId) {
-    trustedUIRendererWebContentsId = null
-  }
-}
-
 export function sendToTrustedUIRenderer(
   channel: string,
   payload: unknown,
@@ -42,27 +31,19 @@ export function sendToTrustedUIRenderer(
 export function getTrustedUIRendererWebContents(
   excludedWebContentsId?: number
 ): WebContents | null {
-  // Target only trusted app UI; retained browser/utility windows cannot consume these events.
-  const rendererId = trustedUIRendererWebContentsId
-  if (rendererId == null || rendererId === excludedWebContentsId) {
-    return null
-  }
-  const renderer = webContents.fromId(rendererId)
-  if (!renderer || renderer.isDestroyed()) {
+  // Target only the main app UI; retained browser/utility windows cannot consume these events.
+  const renderer = mainWindow()?.webContents
+  if (!renderer || renderer.id === excludedWebContentsId) {
     return null
   }
   return renderer
 }
 
 export function getTrustedUIRendererWindow(): BrowserWindow | null {
-  const renderer = getTrustedUIRendererWebContents()
-  return renderer ? BrowserWindow.fromWebContents(renderer) : null
+  return mainWindow()
 }
 
-export function registerUIHandlers(
-  store: Store,
-  options: { isDashboardPopoutRenderer?: (sender: WebContents) => boolean } = {}
-): void {
+export function registerUIHandlers(store: Store): void {
   store.onUIChanged((ui) => sendToTrustedUIRenderer('ui:stateChanged', ui))
 
   registerLazyIpcHandleGroup(UI_JIRA_FILTER_IPC_CHANNELS, async (ipc) => {
@@ -112,10 +93,7 @@ export function registerUIHandlers(
 
   ipcMain.removeAllListeners('ui:performNativeSelectionAction')
   ipcMain.on('ui:performNativeSelectionAction', (event, action: unknown) => {
-    if (
-      !isTrustedUIRenderer(event.sender) &&
-      options.isDashboardPopoutRenderer?.(event.sender) !== true
-    ) {
+    if (!isTrustedUIRenderer(event.sender) && !senderIs(event.sender, 'dashboard')) {
       return
     }
     const target = BrowserWindow.fromWebContents(event.sender)?.webContents
@@ -128,5 +106,5 @@ export function registerUIHandlers(
 }
 
 export function isTrustedUIRenderer(sender: MainRendererSender): boolean {
-  return isTrustedMainRendererSender(sender, trustedUIRendererWebContentsId)
+  return isTrustedMainRendererSender(sender)
 }

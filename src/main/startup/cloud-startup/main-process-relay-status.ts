@@ -1,5 +1,6 @@
 import type { MobileRelayStatusDetail } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import { mainProcessState as state } from '../main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 
 export function getDesktopRelayStatus(): MobileRelayStatusDetail {
   return { ...state.core.desktopRelayStatus }
@@ -15,5 +16,5 @@ export function publishDesktopRelayStatus(
     ...(cellUrl === undefined ? {} : { cellUrl }),
     ...(clockOffsetMs === undefined ? {} : { clockOffsetMs })
   }
-  state.mainWindow?.webContents.send('mobile:relayStatusChanged', getDesktopRelayStatus())
+  mainWindow()?.webContents.send('mobile:relayStatusChanged', getDesktopRelayStatus())
 }

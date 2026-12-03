@@ -5,7 +5,7 @@ import type {
   TerminalPreviewSnapshot
 } from '../../../shared/terminal/replay/terminal-preview'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { isDashboardPopoutRenderer } from '../../window/dashboard-popout-window'
+import { senderIs } from '../../window/app-window-registry'
 import { isTrustedUIRenderer } from '../ui'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import {
@@ -21,7 +21,7 @@ function isValidPtyId(value: unknown): value is string {
 
 // Both popout and main-renderer overlay host previews; trusted UI already has ordinary PTY access.
 function isTerminalPreviewRenderer(sender: WebContents): boolean {
-  return isDashboardPopoutRenderer(sender) || isTrustedUIRenderer(sender)
+  return senderIs(sender, 'dashboard') || isTrustedUIRenderer(sender)
 }
 /** Pop-out terminal transport with an atomic snapshot/live boundary. */
 export function registerTerminalPreviewHandlers(

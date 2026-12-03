@@ -29,6 +29,7 @@ import {
   installMainWindowAgentStatusListeners
 } from './main-window-agent-status'
 import { mainProcessState as state } from '../main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import {
   clearExpectedRendererReload,
   markExpectedRendererReload,
@@ -159,7 +160,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     getFloatingWorkspaceShortcutsActive: () =>
       keybindings.committedFloatingWorkspaceShortcutsActive(),
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
-      if (state.mainWindow?.webContents.id === webContentsId) {
+      if (mainWindow()?.webContents.id === webContentsId) {
         markExpectedRendererReload(webContentsId)
       }
       recordCrashBreadcrumb('manual_reload_requested', { ignoreCache })
@@ -202,11 +203,10 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     }
   }
   window.webContents.on('did-finish-load', onFirstWindowLoad)
-  state.mainWindow = window
   state.hasOpenedMainWindow = true
   window.on('closed', () => {
-    if (state.mainWindow === window) {
-      state.mainWindow = null
+    // The registry already dropped this window; a replacement may have registered since.
+    if (!mainWindow()) {
       if (state.isServeMode) {
         applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
       }
@@ -222,7 +222,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       recordRendererReload: (ignoreCache) =>
         recordCrashBreadcrumb('renderer_reload_requested', { ignoreCache })
     })
-    if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
+    if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
       throw new Error('Main window closed while preparing services')
     }
   } catch (error) {

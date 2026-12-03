@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import { focusedWindow } from './app-window-registry'
 import {
   stepUIZoomLevel,
   type UIZoomDirection
@@ -35,6 +36,16 @@ function resolveZoomShortcut(
 export function zoomCompanionWindow(window: BrowserWindow, direction: UIZoomDirection): void {
   const contents = window.webContents
   contents.setZoomLevel(stepUIZoomLevel(contents.getZoomLevel(), direction))
+}
+
+/** Zoom the focused companion window; false lets menu zoom fall back to the main window. */
+export function zoomFocusedCompanionWindow(direction: UIZoomDirection): boolean {
+  const focused = focusedWindow()
+  if (focused?.trust !== 'companion') {
+    return false
+  }
+  zoomCompanionWindow(focused.window, direction)
+  return true
 }
 
 /** Popout and Space windows have no renderer shortcut routing, so zoom chords are handled here. */
