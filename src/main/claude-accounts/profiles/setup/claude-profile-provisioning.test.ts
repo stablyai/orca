@@ -26,7 +26,8 @@ describe('provisionClaudeProfile', () => {
       'settings.local.json',
       'statusline.sh',
       'old-statusline.sh',
-      'aws-credential-export.sh'
+      'aws-credential-export.sh',
+      'credential-helper.sh'
     ]
     const leaked = [
       'settings.json.bak',
@@ -39,7 +40,11 @@ describe('provisionClaudeProfile', () => {
       'keybindings copy 2.json',
       'statusline.sh~',
       'credentials.json',
-      'credentials.json.backup'
+      'credentials.json.backup',
+      'auth.json',
+      'api-key.json',
+      'id_rsa',
+      'server.key'
     ]
     for (const name of [...shared, ...leaked]) {
       writeFileSync(join(defaultHome, name), '{"env":{"ANTHROPIC_API_KEY":"sk-old"}}')

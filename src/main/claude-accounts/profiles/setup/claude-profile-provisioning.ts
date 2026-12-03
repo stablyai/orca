@@ -99,18 +99,19 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
-// Saved copies like `x.json.bak-2026-10-13`, `x~` or `x copy.json` can hold old provider keys.
-// Scripts like `old-statusline.sh` or `aws-credential-export.sh` stay shared: settings may run them.
+// Saved copies (`x.json.bak-2026-10-13`, `x~`, `x copy.json`) and login data can hold provider keys.
+// Scripts like `credential-helper.sh` stay shared: settings may run them from the account folder.
 const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)[\d.\-_ ]*$|~$/
-const SAVED_JSON_COPY = /(^|[.\-_ ])(bak|backup|orig|old|copy)([.\-_ \d]|$)/
-const CREDENTIALS_FILE = /^credentials?([.\-_ ]|$)/
+const KEY_FILE = /\.(pem|key|p12|pfx)$|^id_(rsa|dsa|ecdsa|ed25519)/
+const SAVED_OR_LOGIN_JSON =
+  /(^|[.\-_ ])(bak|backup|orig|old|copy|auth|credentials?|secrets?|tokens?|api[-_]?keys?)([.\-_ \d]|$)/
 
 function isSavedCopyOrLogin(lower: string): boolean {
   return (
     (lower.startsWith('settings') && lower !== 'settings.local.json') ||
-    CREDENTIALS_FILE.test(lower) ||
     SAVED_COPY_SUFFIX.test(lower) ||
-    (lower.includes('.json') && SAVED_JSON_COPY.test(lower))
+    KEY_FILE.test(lower) ||
+    (lower.includes('.json') && SAVED_OR_LOGIN_JSON.test(lower))
   )
 }
 
