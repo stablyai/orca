@@ -13,7 +13,7 @@ import {
   dispatchStarterBotId,
   linksOutsideLinkedChains
 } from '../../../bots/bot-item-dispatch-facts'
-import { defineMethod } from '../core'
+import { defineMethod, type RpcContext } from '../core'
 import { addItem } from './bots-items-add'
 import { admitBotItemFiles } from './bots-items-bot-files'
 import { BotItemError } from '../../../bots/bot-item-error'
@@ -151,72 +151,46 @@ const COMMENT = defineMethod({
   }
 })
 
+async function closeBotItem(
+  context: RpcContext,
+  params: { item: string; bot?: string; note?: string; reason?: string; force?: boolean },
+  to: 'done' | 'canceled'
+) {
+  const writer = writerOf(params, context)
+  const store = context.runtime.botItems.store()
+  const item = await resolveItem(store, params.item)
+  const { note, reason, force } = params
+  const guard = await checkBotItemCloseGuard({ context, writer, item, to, note, reason, force })
+  const actsFor = await closingChatActsFor(context, writer, item.uid)
+  const options = {
+    ...(force ? { force: true } : {}),
+    ...(to === 'done' && reason !== undefined ? { reason } : {}),
+    ...guard
+  }
+  const outcome = await store.close(
+    item.uid,
+    to,
+    to === 'done' ? note : reason,
+    writer.actor,
+    actsFor,
+    Date.now(),
+    options
+  )
+  return writeResult(context, outcome, writer)
+}
+
 const DONE = defineMethod({
   name: 'bots.items.done',
   permission: 'workspace',
   params: BotItemsDone,
-  handler: async (params, context) => {
-    const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
-    const item = await resolveItem(store, params.item)
-    const guard = await checkBotItemCloseGuard({
-      context,
-      writer,
-      item,
-      to: 'done',
-      note: params.note,
-      reason: params.reason,
-      force: params.force
-    })
-    const actsFor = await closingChatActsFor(context, writer, item.uid)
-    const outcome = await store.close(
-      item.uid,
-      'done',
-      params.note,
-      writer.actor,
-      actsFor,
-      Date.now(),
-      {
-        ...(params.force ? { force: true } : {}),
-        ...(params.reason !== undefined ? { reason: params.reason } : {}),
-        ...guard
-      }
-    )
-    return writeResult(context, outcome, writer)
-  }
+  handler: (params, context) => closeBotItem(context, params, 'done')
 })
 
 const CANCEL = defineMethod({
   name: 'bots.items.cancel',
   permission: 'workspace',
   params: BotItemsCancel,
-  handler: async (params, context) => {
-    const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
-    const item = await resolveItem(store, params.item)
-    const guard = await checkBotItemCloseGuard({
-      context,
-      writer,
-      item,
-      to: 'canceled',
-      reason: params.reason,
-      force: params.force
-    })
-    const actsFor = await closingChatActsFor(context, writer, item.uid)
-    const outcome = await store.close(
-      item.uid,
-      'canceled',
-      params.reason,
-      writer.actor,
-      actsFor,
-      Date.now(),
-      {
-        ...(params.force ? { force: true } : {}),
-        ...guard
-      }
-    )
-    return writeResult(context, outcome, writer)
-  }
+  handler: (params, context) => closeBotItem(context, params, 'canceled')
 })
 
 const LINK = defineMethod({

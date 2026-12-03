@@ -12,12 +12,10 @@ import {
   type BotItemOpenWork
 } from '../../shared/bots/bot-item-open-work'
 import { ghExecFileAsync } from '../git/command-runner/hosted-cli/gh-exec-file'
-import { classifyGhError } from '../github/api/gh-error-classification'
 import type { HostPRCacheStore } from '../github/pull-requests/refresh/host-pr-cache-recording'
 import { noteMainRecordedPREntry } from '../github/pull-requests/refresh/main-recorded-pr-entries'
 import { BotItemError } from './bot-item-error'
-import { linkWords } from './bot-items-input'
-import type { BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
+import type { BotItemRecord } from './bot-items-schema'
 
 const PR_TIMEOUT_MS = 8_000
 const PR_CONCURRENCY = 3
@@ -25,76 +23,18 @@ const PR_MAX_REFRESHES = 10
 
 export type OptionalGitHubCacheStore = Pick<HostPRCacheStore, 'getGitHubCache'> &
   Partial<Pick<HostPRCacheStore, 'setGitHubCache'>>
-export type LivePrCheckResult =
-  | {
-      kind: 'found'
-      ref: string
-      number: number
-      url: string
-      state: 'open' | 'draft' | 'merged' | 'closed'
-      title: string | null
-    }
-  | { kind: 'not_found'; ref: string }
+export type LivePrCheckResult = {
+  ref: string
+  number: number
+  url: string
+  state: 'open' | 'draft' | 'merged' | 'closed'
+  title: string | null
+}
 export type LivePrRefresher = (ref: string) => Promise<LivePrCheckResult | null>
-
-export function assertBotItemCloseForceArgs(args: {
-  to: 'done' | 'canceled'
-  note?: string
-  reason?: string
-  force?: boolean
-}): void {
-  const { to, note, reason, force } = args
-  if (to === 'canceled' && !reason?.trim()) {
-    throw new BotItemError('invalid_argument', 'Canceling needs a reason: --reason "..."')
-  }
-  if (to === 'done' && reason !== undefined && !force) {
-    throw new BotItemError('invalid_argument', '--reason goes with --force; otherwise use --note.')
-  }
-  if (to === 'done' && force && !reason?.trim() && !note?.trim()) {
-    throw new BotItemError(
-      'invalid_argument',
-      'Closing with --force needs a reason: --force --reason "..."'
-    )
-  }
-}
-
-export function resolveBotItemCloseFields(args: {
-  to: 'done' | 'canceled'
-  note?: string
-  reason?: string
-  force?: boolean
-}): { closeNote: string | null; forceReason?: string } {
-  const { to, note, reason, force } = args
-  const closeNote =
-    to === 'canceled' ? (reason ?? note ?? null) : ((note?.trim() ? note : reason) ?? null)
-  const forceReason =
-    to === 'done' && force && reason?.trim() && note?.trim() && reason.trim() !== note.trim()
-      ? reason
-      : undefined
-  return { closeNote, ...(forceReason ? { forceReason } : {}) }
-}
-
-/** Refuses a guarded close if a brand-new link arrived while the host checked PR/worker state. */
-export function assertCheckedLinksUnchanged(
-  item: BotItemRecord,
-  currentLinks: readonly BotItemLinkRecord[],
-  checkedLinks: readonly string[] | undefined
-): void {
-  if (!checkedLinks) {
-    return
-  }
-  const seen = new Set(checkedLinks)
-  if (currentLinks.some((link) => !seen.has(linkWords(link)))) {
-    throw new BotItemError(
-      'item_changed',
-      `Item ${item.number} gained new links while checking open work. Run the command again.`
-    )
-  }
-}
 
 function updateCachedPrState(
   store: OptionalGitHubCacheStore | null | undefined,
-  result: Extract<LivePrCheckResult, { kind: 'found' }>,
+  result: LivePrCheckResult,
   now: number
 ): void {
   if (!store || typeof store.setGitHubCache !== 'function') {
@@ -126,7 +66,8 @@ function updateCachedPrState(
   }
 }
 
-/** Reads one GitHub PR's live state via `gh api` and updates any matching local cache entry. */
+/** Reads one GitHub PR's live state via `gh api` and updates any matching local cache entry.
+ *  Returns null on any error (including HTTP 404 on private repos) so cached open/draft PRs fail closed. */
 export async function fetchLiveBotItemPrState(
   ref: string,
   cacheStore?: OptionalGitHubCacheStore | null,
@@ -140,7 +81,11 @@ export async function fetchLiveBotItemPrState(
   try {
     const { stdout } = await ghExecFileAsync(
       ['api', `repos/${owner}/${repo}/pulls/${parsed.number}`],
-      { host: 'github.com', timeout: PR_TIMEOUT_MS, idempotent: true }
+      {
+        host: 'github.com',
+        timeout: PR_TIMEOUT_MS,
+        idempotent: true
+      }
     )
     const raw: unknown = JSON.parse(stdout)
     if (typeof raw !== 'object' || raw === null) {
@@ -153,47 +98,35 @@ export async function fetchLiveBotItemPrState(
     const url =
       typeof r.html_url === 'string' && r.html_url ? r.html_url : (botItemPrUrl(ref) ?? ref)
     const title = typeof r.title === 'string' && r.title ? r.title : null
-    const found: Extract<LivePrCheckResult, { kind: 'found' }> = {
-      kind: 'found',
-      ref,
-      number: parsed.number,
-      url,
-      state,
-      title
-    }
+    const found: LivePrCheckResult = { ref, number: parsed.number, url, state, title }
     updateCachedPrState(cacheStore, found, now())
     return found
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error)
-    return classifyGhError(msg).type === 'not_found' ? { kind: 'not_found', ref } : null
+  } catch {
+    return null
   }
 }
 
 function applyRefreshedPr(
   pr: BotItemPullRequest | null,
   ref: string,
-  refreshed: LivePrCheckResult | null,
+  r: LivePrCheckResult | null,
   now: number
 ): BotItemPullRequest | null {
-  if (!refreshed) {
+  if (!r) {
     return pr
   }
-  if (refreshed.kind === 'not_found') {
-    return null
-  }
-  return pr?.shown
-    ? { ...pr, state: refreshed.state, title: refreshed.title ?? pr.title ?? null, checkedAt: now }
+  const base = pr?.shown
+    ? { ...pr, title: r.title ?? pr.title ?? null }
     : {
-        shown: true,
+        shown: true as const,
         ref,
-        number: refreshed.number,
-        url: refreshed.url,
-        state: refreshed.state,
+        number: r.number,
+        url: r.url,
         checks: null,
         review: null,
-        title: refreshed.title,
-        checkedAt: now
+        title: r.title
       }
+  return { ...base, state: r.state, checkedAt: now }
 }
 
 const isOpenPr = (pr: BotItemPullRequest | null): boolean =>

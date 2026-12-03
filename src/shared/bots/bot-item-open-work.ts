@@ -74,3 +74,72 @@ export const openWorkForClosingItems = (
   items: readonly Pick<BotItem, 'status' | 'links'>[]
 ): BotItemOpenWork =>
   botItemOpenWork(items.flatMap((i) => (isOpenBotItemStatus(i.status) ? i.links : [])))
+
+export type BotItemOpenWorkPreviewRow =
+  | { key: string; kind: 'draft_pr' | 'open_pr'; number: number; title: string | null }
+  | { key: string; kind: 'worker'; label: string }
+  | { key: string; kind: 'wait'; label: string }
+
+type CloseTranslate = (
+  key: string,
+  defaultValue: string,
+  options?: Record<string, string | number>
+) => string
+
+const OPEN_WORK_KIND_COPY: Record<BotItemOpenWorkPreviewRow['kind'], [string, string]> = {
+  draft_pr: ['bots.items.closeGuard.draftPr', 'Draft PR'],
+  open_pr: ['bots.items.closeGuard.openPr', 'Open PR'],
+  worker: ['bots.items.closeGuard.liveWorker', 'Live worker'],
+  wait: ['bots.items.closeGuard.activeWait', 'Active wait']
+}
+
+export const botItemOpenWorkKindLabel = (
+  kind: BotItemOpenWorkPreviewRow['kind'],
+  t: CloseTranslate
+): string => t(OPEN_WORK_KIND_COPY[kind][0], OPEN_WORK_KIND_COPY[kind][1])
+
+export function botItemCloseConfirmTitle(
+  to: 'done' | 'canceled',
+  items: readonly Pick<BotItem, 'title'>[],
+  t: CloseTranslate
+): string {
+  const count = items.length
+  const title = items[0]?.title ?? ''
+  if (to === 'done') {
+    return count === 1
+      ? t('bots.items.closeGuard.doneOne', 'Mark “{{title}}” done?', { title })
+      : t('bots.items.closeGuard.doneMany', 'Mark {{count}} items done?', { count })
+  }
+  return count === 1
+    ? t('bots.items.closeGuard.cancelOne', 'Cancel “{{title}}”?', { title })
+    : t('bots.items.closeGuard.cancelMany', 'Cancel {{count}} items?', { count })
+}
+
+/** Slices open-work blockers to at most `limit` rows before UI translation/formatting. */
+export function botItemOpenWorkPreviewRows(
+  work: BotItemOpenWork,
+  limit: number
+): { rows: BotItemOpenWorkPreviewRow[]; hidden: number } {
+  const total = work.pullRequests.length + work.workers.length + work.automations.length
+  const rows: BotItemOpenWorkPreviewRow[] = []
+  const take = (row: BotItemOpenWorkPreviewRow): boolean =>
+    rows.length < limit && (rows.push(row), true)
+  for (const { ref, state, number, title } of work.pullRequests) {
+    if (
+      !take({ key: `pr:${ref}`, kind: state === 'draft' ? 'draft_pr' : 'open_pr', number, title })
+    ) {
+      return { rows, hidden: total - rows.length }
+    }
+  }
+  for (const { ref, latest, title } of work.workers) {
+    if (!take({ key: `worker:${latest ?? ref}`, kind: 'worker', label: title ?? latest ?? ref })) {
+      return { rows, hidden: total - rows.length }
+    }
+  }
+  for (const { ref, name } of work.automations) {
+    if (!take({ key: `wait:${ref}`, kind: 'wait', label: name ?? ref })) {
+      return { rows, hidden: total - rows.length }
+    }
+  }
+  return { rows, hidden: total - rows.length }
+}

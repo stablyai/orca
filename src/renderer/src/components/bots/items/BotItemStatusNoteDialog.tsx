@@ -18,6 +18,9 @@ import {
   type BotItemStatus
 } from '../../../../../shared/bots/bot-items'
 import {
+  botItemCloseConfirmTitle,
+  botItemOpenWorkKindLabel,
+  botItemOpenWorkPreviewRows,
   hasBotItemOpenWork,
   openWorkForClosingItems,
   type BotItemOpenWork
@@ -91,48 +94,24 @@ export function BotItemOpenWorkCloseDialog({
   closing: BotItemClosingConfirm | null
   onConfirm: (closing: BotItemClosingConfirm) => void
   onClose: () => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const [shown, setShown] = useState<BotItemClosingConfirm | null>(null)
-  if (closing !== null && closing !== shown) {
-    setShown(closing)
+  if (closing === null) {
+    return null
   }
-  const count = shown?.items.length ?? 0
-  const title = shown?.items[0]?.title ?? ''
-  const to = shown?.to ?? 'done'
-  const work = shown?.openWork ?? { pullRequests: [], workers: [], automations: [] }
-  const lines = [
-    ...work.pullRequests.map((pr) => ({
-      key: `pr:${pr.ref}`,
-      kind:
-        pr.state === 'draft'
-          ? t('bots.items.closeGuard.draftPr', 'Draft PR')
-          : t('bots.items.closeGuard.openPr', 'Open PR'),
-      label: `#${pr.number}${pr.title ? ` ${pr.title}` : ''}`
-    })),
-    ...work.workers.map((w) => ({
-      key: `worker:${w.latest ?? w.ref}`,
-      kind: t('bots.items.closeGuard.liveWorker', 'Live worker'),
-      label: w.title ?? w.latest ?? w.ref
-    })),
-    ...work.automations.map((a) => ({
-      key: `wait:${a.ref}`,
-      kind: t('bots.items.closeGuard.activeWait', 'Active wait'),
-      label: a.name ?? a.ref
-    }))
-  ]
-  const visible = lines.slice(0, MAX_SHOWN_OPEN_WORK_ROWS)
-  const hidden = lines.length - visible.length
-  const heading =
-    to === 'done'
-      ? count === 1
-        ? t('bots.items.closeGuard.doneOne', 'Mark “{{title}}” done?', { title })
-        : t('bots.items.closeGuard.doneMany', 'Mark {{count}} items done?', { count })
-      : count === 1
-        ? t('bots.items.closeGuard.cancelOne', 'Cancel “{{title}}”?', { title })
-        : t('bots.items.closeGuard.cancelMany', 'Cancel {{count}} items?', { count })
+  const { to, openWork } = closing
+  const { rows, hidden } = botItemOpenWorkPreviewRows(openWork, MAX_SHOWN_OPEN_WORK_ROWS)
+  const visible = rows.map((row) => ({
+    key: row.key,
+    kind: botItemOpenWorkKindLabel(row.kind, t),
+    label:
+      row.kind === 'open_pr' || row.kind === 'draft_pr'
+        ? `#${row.number}${row.title ? ` ${row.title}` : ''}`
+        : row.label
+  }))
+  const heading = botItemCloseConfirmTitle(to, closing.items, t)
   return (
-    <Dialog open={closing !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{heading}</DialogTitle>
@@ -160,7 +139,7 @@ export function BotItemOpenWorkCloseDialog({
           <Button variant="ghost" size="sm" onClick={onClose}>
             {t('bots.items.closeGuard.keepOpen', 'Keep open')}
           </Button>
-          <Button size="sm" onClick={() => closing && onConfirm(closing)}>
+          <Button size="sm" onClick={() => onConfirm(closing)}>
             {to === 'done'
               ? t('bots.items.closeGuard.confirmDone', 'Mark done anyway')
               : t('bots.items.closeGuard.confirmCancel', 'Cancel anyway')}

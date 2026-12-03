@@ -1,7 +1,7 @@
 // What an item opens over the bot panel: a row's long-press menu hanging from the row (the desktop's
 // hover ✓ and ⋯), then the sheets its steps open: the status picker, Move to for a selection, Waiting with what it waits on, Stale's Cancel all, and
 // Snooze. Cancel, like every other move, happens at once.
-import { useState, type RefObject } from 'react'
+import { useMemo, useState, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
 import {
   CircleCheck,
@@ -20,6 +20,9 @@ import {
   type BotItemStatus
 } from '../../../../src/shared/bots/bot-items'
 import {
+  botItemCloseConfirmTitle,
+  botItemOpenWorkKindLabel,
+  botItemOpenWorkPreviewRows,
   hasBotItemOpenWork,
   openWorkForClosingItems,
   type BotItemOpenWork
@@ -132,6 +135,12 @@ export function MobileBotItemSheets({
     setMenu(sheet)
   }
   const row = menu?.item ?? null
+  const activeRowItem = sheet?.kind === 'row' ? sheet.item : null
+  // Derive once only while the row menu is actually open so dismissed-menu renders scan zero links.
+  const rowHasOpenWork = useMemo(
+    () => (activeRowItem ? hasBotItemOpenWork(openWorkForClosingItems([activeRowItem])) : false),
+    [activeRowItem]
+  )
   const rowActions: ActionSheetAction[] = row
     ? [
         ...(onSelect
@@ -150,7 +159,7 @@ export function MobileBotItemSheets({
                 id: 'done',
                 label: t('bots.items.menu.done', 'Done'),
                 icon: CircleCheck,
-                closeBeforePress: hasBotItemOpenWork(openWorkForClosingItems([row])),
+                closeBeforePress: rowHasOpenWork,
                 onPress: () => moveOrConfirm([row], 'done')
               }
             ]
@@ -179,7 +188,7 @@ export function MobileBotItemSheets({
             id: 'cancel',
             label: t('bots.items.menu.cancelShort', 'Cancel'),
             icon: CircleSlash,
-            closeBeforePress: hasBotItemOpenWork(openWorkForClosingItems([row])),
+            closeBeforePress: rowHasOpenWork,
             onPress: () => moveOrConfirm([row], 'canceled')
           }
         ]
@@ -189,36 +198,25 @@ export function MobileBotItemSheets({
   const moving = sheet?.kind === 'move' ? sheet.items : null
   const stale = sheet?.kind === 'stale' ? sheet : null
   const confirmClose = sheet?.kind === 'confirm-close' ? sheet : null
-  const confirmCloseCount = confirmClose?.items.length ?? 0
-  const confirmCloseTitle =
-    confirmClose?.to === 'canceled'
-      ? confirmCloseCount === 1
-        ? t('bots.items.closeGuard.cancelOne', 'Cancel “{{title}}”?', {
-            title: confirmClose.items[0]?.title ?? ''
-          })
-        : t('bots.items.closeGuard.cancelMany', 'Cancel {{count}} items?', {
-            count: confirmCloseCount
-          })
-      : confirmCloseCount === 1
-        ? t('bots.items.closeGuard.doneOne', 'Mark “{{title}}” done?', {
-            title: confirmClose?.items[0]?.title ?? ''
-          })
-        : t('bots.items.closeGuard.doneMany', 'Mark {{count}} items done?', {
-            count: confirmCloseCount
-          })
-  const confirmCloseSummary = confirmClose
-    ? [
-        ...confirmClose.openWork.pullRequests.map(
-          (pr) => `${pr.state === 'draft' ? 'Draft' : 'Open'} PR #${pr.number}`
-        ),
-        ...confirmClose.openWork.workers.map(
-          (w) => `Live worker (${w.title ?? w.latest ?? w.ref})`
-        ),
-        ...confirmClose.openWork.automations.map((a) => `Active wait (${a.name ?? a.ref})`)
-      ]
-        .slice(0, 4)
-        .join(' · ')
+  const confirmCloseTitle = confirmClose
+    ? botItemCloseConfirmTitle(confirmClose.to, confirmClose.items, t)
     : ''
+  const confirmCloseSummary = useMemo(() => {
+    if (!confirmClose) {
+      return ''
+    }
+    const { rows, hidden } = botItemOpenWorkPreviewRows(confirmClose.openWork, 4)
+    const parts = rows.map((r) => {
+      const kind = botItemOpenWorkKindLabel(r.kind, t)
+      return r.kind === 'open_pr' || r.kind === 'draft_pr'
+        ? `${kind} #${r.number}`
+        : `${kind} (${r.label})`
+    })
+    if (hidden > 0) {
+      parts.push(t('bots.items.closeGuard.more', 'and {{count}} more', { count: hidden }))
+    }
+    return parts.join(' · ')
+  }, [confirmClose, t])
   return (
     <>
       {menu ? (

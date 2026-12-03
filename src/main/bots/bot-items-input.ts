@@ -26,6 +26,54 @@ export type BotItemCloseOptions = {
   checkedLinks?: readonly string[]
 }
 
+type CloseForceArgs = { to: 'done' | 'canceled'; note?: string; reason?: string; force?: boolean }
+
+export function assertBotItemCloseForceArgs({ to, note, reason, force }: CloseForceArgs): void {
+  if (to === 'canceled' && !reason?.trim()) {
+    throw new BotItemError('invalid_argument', 'Canceling needs a reason: --reason "..."')
+  }
+  if (to === 'done' && reason !== undefined && !force) {
+    throw new BotItemError('invalid_argument', '--reason goes with --force; otherwise use --note.')
+  }
+  if (to === 'done' && force && !reason?.trim() && !note?.trim()) {
+    throw new BotItemError(
+      'invalid_argument',
+      'Closing with --force needs a reason: --force --reason "..."'
+    )
+  }
+}
+
+export function resolveBotItemCloseFields({ to, note, reason, force }: CloseForceArgs): {
+  closeNote: string | null
+  forceReason?: string
+} {
+  const closeNote =
+    to === 'canceled' ? (reason ?? note ?? null) : ((note?.trim() ? note : reason) ?? null)
+  const forceReason =
+    to === 'done' && force && reason?.trim() && note?.trim() && reason.trim() !== note.trim()
+      ? reason
+      : undefined
+  return { closeNote, ...(forceReason ? { forceReason } : {}) }
+}
+
+/** Refuses a guarded close if a brand-new link arrived while the host checked PR/worker state. */
+export function assertCheckedLinksUnchanged(
+  item: Pick<BotItemRecord, 'number'>,
+  currentLinks: readonly BotItemLinkInput[],
+  checkedLinks: readonly string[] | undefined
+): void {
+  if (!checkedLinks) {
+    return
+  }
+  const seen = new Set(checkedLinks)
+  if (currentLinks.some((link) => !seen.has(linkWords(link)))) {
+    throw new BotItemError(
+      'item_changed',
+      `Item ${item.number} gained new links while checking open work. Run the command again.`
+    )
+  }
+}
+
 export type BotItemAddInput = {
   ownerBotId: string
   chatId: string

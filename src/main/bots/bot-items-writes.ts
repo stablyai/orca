@@ -8,17 +8,15 @@ import {
 } from '../../shared/bots/bot-items'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
-import {
-  assertBotItemCloseForceArgs,
-  assertCheckedLinksUnchanged,
-  resolveBotItemCloseFields
-} from './bot-item-close-guard'
 import { BotItemsEdits } from './bot-items-edits'
 import { assertBotItemAttach } from './bot-items-tables'
 import {
+  assertBotItemCloseForceArgs,
   assertBotItemText,
+  assertCheckedLinksUnchanged,
   linkWords,
   mailsItemChat,
+  resolveBotItemCloseFields,
   uniqueBotItemLinks,
   type BotItemBotActor,
   type BotItemCloseOptions,

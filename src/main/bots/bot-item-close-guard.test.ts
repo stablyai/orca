@@ -53,7 +53,7 @@ function prInfo(
   }
 }
 
-describe('bot item close guard and link transfer on cancel', () => {
+describe('bot item close guard', () => {
   let db: OrchestrationDb
   let store: BotItemsStore
 
@@ -181,7 +181,6 @@ describe('bot item close guard and link transfer on cancel', () => {
       prCache: { 'repo#open': prInfo(54340, 'draft', 'Open PR') },
       automations: [{ id: 'auto_1', name: 'Watch PR #54340', enabled: true, on: [] }],
       refreshPr: async (ref) => ({
-        kind: 'found',
         ref,
         number: 54340,
         url: 'https://github.com/stablyai/orca/pull/54340',
@@ -223,7 +222,6 @@ describe('bot item close guard and link transfer on cancel', () => {
     const h = createHarness({
       prCache: { 'repo#merged': prInfo(53870, 'open', 'Already merged') },
       refreshPr: async (ref) => ({
-        kind: 'found',
         ref,
         number: 53870,
         url: 'https://github.com/stablyai/orca/pull/53870',
@@ -241,7 +239,6 @@ describe('bot item close guard and link transfer on cancel', () => {
   it('refreshes an uncached PR link and blocks when live GitHub reports it open', async () => {
     const h = createHarness({
       refreshPr: async (ref) => ({
-        kind: 'found',
         ref,
         number: 99999,
         url: 'https://github.com/stablyai/orca/pull/99999',
@@ -293,7 +290,6 @@ describe('bot item close guard and link transfer on cancel', () => {
       refreshPr: async (ref) => {
         injectConcurrentLink()
         return {
-          kind: 'found',
           ref,
           number: 800,
           url: 'https://github.com/stablyai/orca/pull/800',
@@ -310,6 +306,20 @@ describe('bot item close guard and link transfer on cancel', () => {
     await expect(
       doneMethod.handler({ item: String(item.number) }, h.context)
     ).rejects.toMatchObject({ code: 'item_changed' })
+    expect(store.getStatus(item.uid)).toBe('working')
+  })
+
+  it('keeps cached open PRs blocked when live refresh fails (e.g. private repo 404 or offline)', async () => {
+    const h = createHarness({
+      prCache: { 'repo#private': prInfo(777, 'open', 'Private PR') },
+      refreshPr: async () => null
+    })
+    const item = h.addItem('Private PR item', [{ kind: 'pr', ref: 'stablyai/orca#777' }])
+
+    await expect(
+      doneMethod.handler({ item: String(item.number) }, h.context)
+    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+    expect(h.refreshPr).toHaveBeenCalledTimes(1)
     expect(store.getStatus(item.uid)).toBe('working')
   })
 })

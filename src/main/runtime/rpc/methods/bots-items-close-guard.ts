@@ -1,10 +1,9 @@
 // RPC-side close guard enforcement for bot item writes (`done`, `cancel`, `set --status done|canceled`).
 import {
   assertBotItemCloseAllowed,
-  assertBotItemCloseForceArgs,
   inspectBotItemCloseGuard
 } from '../../../bots/bot-item-close-guard'
-import { linkWords } from '../../../bots/bot-items-input'
+import { assertBotItemCloseForceArgs, linkWords } from '../../../bots/bot-items-input'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
 import type { RpcContext } from '../core'

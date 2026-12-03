@@ -4,16 +4,14 @@ import { randomUUID } from 'node:crypto'
 import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../shared/bots/bot-items'
 import { BotItemError } from './bot-item-error'
 import {
-  assertBotItemCloseForceArgs,
-  assertCheckedLinksUnchanged,
-  resolveBotItemCloseFields
-} from './bot-item-close-guard'
-import {
   assertBotItemAddable,
+  assertBotItemCloseForceArgs,
   assertBotItemText,
+  assertCheckedLinksUnchanged,
   botItemCommentData,
   botItemWaitText,
   linkWords,
+  resolveBotItemCloseFields,
   uniqueBotItemLinks,
   mailsItemChat,
   type BotItemAddInput,
