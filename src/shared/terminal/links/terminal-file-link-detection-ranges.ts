@@ -36,7 +36,7 @@ export function readParenthesizedTerminalPathRange(
   return null
 }
 
-const PARENTHESIZED_LOCATION_PATTERN = /\((\d+)(?:,\s?(\d+))?\)(?=[:\s)\]]|$)/y
+const PARENTHESIZED_LOCATION_PATTERN = /\((\d+)(?:,\s?(\d+))?\)(?=[:\s)\],;]|\.(?:\s|$)|$)/y
 
 // tsc and MSBuild print a location as `src/a.ts(12,5): error`.
 export function readParenthesizedLocationLink(
@@ -66,7 +66,7 @@ export function cutBeforeParenthesizedLocation(
   value: string,
   startIndex: number
 ): DetectedTerminalFileLinkRange | null {
-  const end = value.search(/\(\d+(?:\)[)\]]*)?$/)
+  const end = value.search(/\(\d+(?:\)[)\]]*\.?)?$/)
   return end > 0 ? { text: value.slice(0, end), startIndex, endIndex: startIndex + end } : null
 }
 
