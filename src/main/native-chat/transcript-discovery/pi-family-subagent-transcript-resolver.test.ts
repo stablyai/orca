@@ -1,9 +1,15 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { wslHookRelayConnectionId } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { encodeSubagentTranscriptSessionId } from '../../../shared/agent-session/subagents/pi-family-subagent-transcript'
+import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 import { resolveSessionFilePath } from '../session-file-resolver'
+import { openNativeChatTranscript } from './native-chat-open-wake'
+import { toSshTranscriptPath } from '../transcript-filesystem/ssh-transcript-path'
 import { readNativeChatTranscript } from '../transcript-reader'
 import { readNativeChatTranscriptTail } from '../transcript-tail-reader'
 
@@ -20,7 +26,21 @@ describe('pi-family subagent transcript resolution and decoding', () => {
     return `${records.map((record) => JSON.stringify(record)).join('\n')}\n`
   }
 
+  function makeStatusRow(
+    overrides: Partial<AgentStatusIpcPayload> & Pick<AgentStatusIpcPayload, 'connectionId'>
+  ): AgentStatusIpcPayload {
+    return {
+      paneKey: 'tab-1:leaf-1',
+      state: 'working',
+      prompt: '',
+      receivedAt: 1_700_000_000_000,
+      stateStartedAt: 1_700_000_000_000,
+      ...overrides
+    }
+  }
+
   afterEach(async () => {
+    vi.restoreAllMocks()
     await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
   })
 
@@ -307,5 +327,158 @@ describe('pi-family subagent transcript resolution and decoding', () => {
       error: 'Transcript unavailable',
       notFound: true
     })
+
+    if (process.platform !== 'win32') {
+      await symlink(
+        join(ompSessionsDir, 'outside.jsonl'),
+        join(bucketDir, parentStem, 'EscapedLink.jsonl')
+      )
+      const symlinkSessionId = encodeSubagentTranscriptSessionId(parentId, 'EscapedLink')
+      expect(await resolveSessionFilePath('omp', symlinkSessionId, { ompSessionsDir })).toBeNull()
+    }
+  })
+
+  it('wraps unserved SSH subagent transcripts instead of reading look-alike local files', async () => {
+    const ompSessionsDir = await makeTempDir()
+    const parentId = '66666666-6666-4666-8666-666666666666'
+    const parentStem = `2026-04-01T12-15-00-000Z_${parentId}`
+    const parentFile = join(ompSessionsDir, `${parentStem}.jsonl`)
+    const localLookAlikeChild = join(ompSessionsDir, parentStem, 'FixP4.jsonl')
+    await mkdir(join(ompSessionsDir, parentStem), { recursive: true })
+    await writeFile(
+      parentFile,
+      `${JSON.stringify({ type: 'session', version: 3, id: parentId, cwd: '/workspace/orca' })}\n`
+    )
+    await writeFile(
+      localLookAlikeChild,
+      jsonl([
+        {
+          type: 'message',
+          id: 'local-1',
+          parentId: null,
+          timestamp: '2026-04-01T12:15:01.000Z',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'Wrong machine file' }] }
+        }
+      ])
+    )
+
+    vi.spyOn(agentHookServer, 'getProviderSessionSourceRowsForSessionId').mockReturnValue([
+      makeStatusRow({
+        connectionId: 'ssh:prod-box',
+        agentType: 'omp',
+        providerSession: {
+          key: 'session_id',
+          id: parentId,
+          transcriptPath: parentFile
+        }
+      })
+    ])
+
+    const encodedId = encodeSubagentTranscriptSessionId(parentId, 'FixP4')
+    const opened = openNativeChatTranscript(encodedId, localLookAlikeChild, false)
+    expect(opened).toEqual({
+      transcriptPath: toSshTranscriptPath('ssh:prod-box', localLookAlikeChild),
+      waking: null
+    })
+
+    const expectedError = new SshHostNotServedError('ssh:prod-box').message
+    expect(
+      await readNativeChatTranscriptTail({
+        agent: 'omp',
+        sessionId: encodedId,
+        transcriptPath: localLookAlikeChild,
+        ompSessionsDir,
+        limit: 20
+      })
+    ).toEqual({ error: expectedError })
+  })
+
+  it('restricts attested WSL parent fallback to matching WSL relay rows', async () => {
+    const ompSessionsDir = await makeTempDir()
+    const parentId = '77777777-7777-4777-8777-777777777777'
+    const parentStem = `2026-04-01T12-20-00-000Z_${parentId}`
+    const parentFile = join(ompSessionsDir, `${parentStem}.jsonl`)
+    const childFile = join(ompSessionsDir, parentStem, 'FixP4.jsonl')
+    await mkdir(join(ompSessionsDir, parentStem), { recursive: true })
+    await writeFile(
+      parentFile,
+      `${JSON.stringify({ type: 'session', version: 3, id: parentId, cwd: '/workspace/orca' })}\n`
+    )
+    await writeFile(
+      childFile,
+      `${JSON.stringify({ type: 'session', version: 3, id: 'child-1', cwd: '/workspace/orca' })}\n`
+    )
+
+    const encodedId = encodeSubagentTranscriptSessionId(parentId, 'FixP4')
+    const staleChildHint = join(ompSessionsDir, 'stale-hint', 'FixP4.jsonl')
+    const rowsSpy = vi.spyOn(agentHookServer, 'getProviderSessionSourceRowsForSessionId')
+
+    rowsSpy.mockReturnValue([
+      makeStatusRow({
+        connectionId: null,
+        agentType: 'omp',
+        providerSession: { key: 'session_id', id: parentId, transcriptPath: parentFile }
+      }),
+      makeStatusRow({
+        connectionId: wslHookRelayConnectionId('Debian'),
+        agentType: 'omp',
+        providerSession: { key: 'session_id', id: parentId, transcriptPath: parentFile }
+      })
+    ])
+    expect(
+      await resolveSessionFilePath('omp', encodedId, {
+        transcriptPath: staleChildHint,
+        wslDistro: 'Ubuntu',
+        ompSessionsDir
+      })
+    ).toBeNull()
+
+    if (process.platform !== 'win32') {
+      rowsSpy.mockReturnValue([
+        makeStatusRow({
+          connectionId: wslHookRelayConnectionId('Ubuntu'),
+          agentType: 'omp',
+          providerSession: { key: 'session_id', id: parentId, transcriptPath: parentFile }
+        })
+      ])
+      expect(
+        await resolveSessionFilePath('omp', encodedId, {
+          transcriptPath: staleChildHint,
+          wslDistro: 'Ubuntu',
+          ompSessionsDir
+        })
+      ).toBe(childFile)
+    }
+  })
+
+  it('bounds empty Pi run-<n> directory probes while checking the newest run first', async () => {
+    const piSessionsDir = await makeTempDir()
+    const parentId = '88888888-8888-4888-8888-888888888888'
+    const bucketDir = join(piSessionsDir, '--workspace-orca--')
+    const parentStem = `2026-04-01T12-25-00-000Z_${parentId}`
+    const stemDir = join(bucketDir, parentStem)
+    await mkdir(stemDir, { recursive: true })
+    await writeFile(
+      join(bucketDir, `${parentStem}.jsonl`),
+      `${JSON.stringify({ type: 'session', version: 3, id: parentId, cwd: '/workspace/orca' })}\n`
+    )
+
+    for (let index = 0; index <= 160; index += 1) {
+      await mkdir(join(stemDir, 'noisy-agent', `run-${index}`), { recursive: true })
+    }
+    await writeFile(
+      join(stemDir, 'noisy-agent', 'run-0', 'session.jsonl'),
+      `${JSON.stringify({ type: 'session', version: 3, id: 'noisy-agent', cwd: '/workspace/orca' })}\n`
+    )
+
+    const encodedId = encodeSubagentTranscriptSessionId(parentId, 'noisy-agent')
+    expect(await resolveSessionFilePath('pi', encodedId, { piSessionsDir })).toBeNull()
+
+    const newestRunFile = join(stemDir, 'noisy-agent', 'run-160', 'session.jsonl')
+    await writeFile(
+      newestRunFile,
+      `${JSON.stringify({ type: 'session', version: 3, id: 'noisy-agent', cwd: '/workspace/orca' })}\n`
+    )
+    expect(await resolveSessionFilePath('pi', encodedId, { piSessionsDir })).toBe(newestRunFile)
   })
 })

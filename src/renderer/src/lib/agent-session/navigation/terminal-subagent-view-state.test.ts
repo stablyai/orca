@@ -74,6 +74,31 @@ describe('terminal-subagent-view-state', () => {
 
     closeTerminalSubagentView(PANE_KEY)
 
+    const posixBackslashParent: TerminalSubagentParentSlice = {
+      agentType: 'omp',
+      providerSession: {
+        key: 'session_id',
+        id: 'parent-1',
+        transcriptPath: '/tmp/project\\name/2026-12-02T17-00-00-000Z_parent-1.jsonl'
+      },
+      subagents: posixParent.subagents
+    }
+    expect(openTerminalSubagentFromRow(PANE_KEY, posixBackslashParent, makeRow())).toBe(true)
+    const posixBackslashView = readTerminalSubagentView(PANE_KEY)!
+    expect(
+      resolveTerminalSubagentTranscriptTarget({
+        parentAgentType: posixBackslashView.parentAgentType,
+        parentSessionId: posixBackslashView.parentSessionId,
+        parentTranscriptPath: posixBackslashView.parentTranscriptPath,
+        agentId: posixBackslashView.agentId
+      })
+    ).toEqual({
+      sessionId: 'parent-1::subagent::FixP4',
+      transcriptPath: '/tmp/project\\name/2026-12-02T17-00-00-000Z_parent-1/FixP4.jsonl'
+    })
+
+    closeTerminalSubagentView(PANE_KEY)
+
     const windowsParent: TerminalSubagentParentSlice = {
       agentType: 'omp',
       providerSession: {

@@ -1,24 +1,21 @@
 import type { Dirent } from 'node:fs'
-import { posix, win32 } from 'node:path'
 import {
   isWslHookRelayConnectionId,
   WSL_HOOK_RELAY_CONNECTION_PREFIX
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import {
+  encodeSubagentTranscriptSessionId,
   isSafeSubagentFileStem,
   normalizeSubagentTranscriptPath
 } from '../../../shared/agent-session/subagents/pi-family-subagent-transcript'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
-import { isPathAbsentError } from '../../filesystem/local-file-io/filesystem-path-containment'
 import type { ResolveSessionFileOptions } from '../session-file-resolver'
-import { parseSshTranscriptPath } from '../transcript-filesystem/ssh-transcript-path'
 import {
-  readTranscriptSlice,
-  wslGatedReaddir,
-  wslGatedStat
-} from '../transcript-filesystem/wsl-transcript-fs-access'
+  nativeChatTranscriptPathOnExecutionHost,
+  parseSshTranscriptPath
+} from '../transcript-filesystem/ssh-transcript-path'
+import { readTranscriptSlice } from '../transcript-filesystem/wsl-transcript-fs-access'
 import {
   wslTranscriptFsRefusal,
   type WslTranscriptFsError
@@ -27,10 +24,20 @@ import {
   needsWslHostResolution,
   toHostReadableTranscriptPath
 } from './host-readable-transcript-path'
+import {
+  consumeSubagentProbe,
+  createSubagentStemScope,
+  existingContainedChildFile,
+  joinUnderStem,
+  probeSubagentTranscriptFs,
+  readContainedSubagentDir,
+  type SubagentFsProbeBudget,
+  type SubagentStemScope
+} from './subagent-stem-containment'
 
 const RUN_DIR_PATTERN = /^run-(\d+)$/
 const MAX_SCANNED_AGENT_DIRS = 64
-const MAX_SCANNED_SESSION_FILES = 128
+const MAX_PI_FS_PROBES = 128
 const SESSION_HEADER_READ_BYTES = 64 * 1024
 
 function throwIfUnavailable(unavailable: WslTranscriptFsError | undefined): null {
@@ -62,17 +69,31 @@ export async function resolvePiFamilySubagentSessionFile(
   if (sshHook && hookPath) {
     return normalizeSubagentTranscriptPath(sshHook.remotePath) ? hookPath : null
   }
+  const attestedWslDistro = options.wslDistro?.trim()
+  if (!attestedWslDistro) {
+    const executionHostPath = nativeChatTranscriptPathOnExecutionHost(
+      agentHookServer.getProviderSessionSourceRowsForSessionId(subagent.parentSessionId),
+      encodeSubagentTranscriptSessionId(subagent.parentSessionId, subagent.subagentId),
+      hookPath
+    )
+    if (executionHostPath && parseSshTranscriptPath(executionHostPath)) {
+      return executionHostPath
+    }
+  }
   const jsonlHookPath = normalizeSubagentTranscriptPath(hookPath)
   if (jsonlHookPath) {
     const direct = await toHostReadableTranscriptPath(jsonlHookPath, {
       signal,
-      wslDistro: options.wslDistro
+      wslDistro: attestedWslDistro
     }).catch(onRefusal)
     if (direct) {
       return direct
     }
+    if (unavailable) {
+      throw unavailable
+    }
   }
-  if (hookPath && needsWslHostResolution(hookPath)) {
+  if (hookPath && needsWslHostResolution(hookPath) && !attestedWslDistro) {
     return throwIfUnavailable(unavailable)
   }
   const parentFilePath = await resolveParentTranscriptFile(
@@ -83,14 +104,19 @@ export async function resolvePiFamilySubagentSessionFile(
     onRefusal,
     signal
   ).catch(onRefusal)
-  const stemDir = parentFilePath ? parentStemDir(parentFilePath) : null
-  if (!stemDir) {
+  const scope = parentFilePath ? createSubagentStemScope(parentFilePath) : null
+  if (!scope) {
     return throwIfUnavailable(unavailable)
   }
   const resolved =
     transcriptAgent === 'omp'
-      ? await existingChildFile(stemDir, stemDir, `${subagent.subagentId}.jsonl`, signal)
-      : await resolvePiSubagentInStemDir(stemDir, subagent.subagentId, signal)
+      ? await existingContainedChildFile(
+          scope,
+          scope.stemDir,
+          `${subagent.subagentId}.jsonl`,
+          signal
+        )
+      : await resolvePiSubagentInStemDir(scope, subagent.subagentId, signal)
   return resolved ?? throwIfUnavailable(unavailable)
 }
 
@@ -113,7 +139,7 @@ async function resolveParentTranscriptFile(
       continue
     }
     const relay = row.connectionId?.slice(WSL_HOOK_RELAY_CONNECTION_PREFIX.length) || undefined
-    if (attested && relay && relay.toLowerCase() !== attested.toLowerCase()) {
+    if (attested && relay?.toLowerCase() !== attested.toLowerCase()) {
       continue
     }
     const hostPath = await toHostReadableTranscriptPath(rawPath, {
@@ -128,52 +154,58 @@ async function resolveParentTranscriptFile(
 }
 
 async function resolvePiSubagentInStemDir(
-  stemDir: string,
+  scope: SubagentStemScope,
   subagentId: string,
   signal?: AbortSignal
 ): Promise<string | null> {
-  const directDir = joinUnder(stemDir, subagentId)
-  const directEntries = await readContainedDir(stemDir, directDir, signal)
+  const budget: SubagentFsProbeBudget = {
+    remainingProbes: MAX_PI_FS_PROBES,
+    remainingDirs: MAX_SCANNED_AGENT_DIRS
+  }
+  const directDir = joinUnderStem(scope.stemDir, subagentId)
+  const directEntries = await readContainedSubagentDir(scope, directDir, signal, budget)
   const directHit = directEntries
-    ? ((await findNewestRunTranscript(stemDir, directDir, directEntries, signal)) ??
-      (await existingChildFile(stemDir, directDir, 'session.jsonl', signal)))
+    ? ((await findNewestRunTranscript(scope, directDir, directEntries, budget, signal)) ??
+      (await existingContainedChildFile(scope, directDir, 'session.jsonl', signal, budget)))
     : null
   if (directHit) {
     return directHit
   }
-  const flatJsonl = await existingChildFile(stemDir, stemDir, `${subagentId}.jsonl`, signal)
+  const flatJsonl = await existingContainedChildFile(
+    scope,
+    scope.stemDir,
+    `${subagentId}.jsonl`,
+    signal,
+    budget
+  )
   if (flatJsonl) {
     return flatJsonl
   }
 
-  const stemEntries = await readContainedDir(stemDir, stemDir, signal)
-  let scannedDirs = 0
-  let scannedFiles = 0
+  const stemEntries = await readContainedSubagentDir(scope, scope.stemDir, signal, budget)
   for (const entry of stemEntries ?? []) {
-    if (scannedDirs >= MAX_SCANNED_AGENT_DIRS || scannedFiles >= MAX_SCANNED_SESSION_FILES) {
+    if (budget.remainingDirs <= 0 || budget.remainingProbes <= 0) {
       break
     }
     if (!entry.isDirectory() || entry.name === subagentId || !isSafeSubagentFileStem(entry.name)) {
       continue
     }
-    scannedDirs += 1
-    const agentDir = joinUnder(stemDir, entry.name)
-    const agentEntries = await readContainedDir(stemDir, agentDir, signal)
+    budget.remainingDirs -= 1
+    const agentDir = joinUnderStem(scope.stemDir, entry.name)
+    const agentEntries = await readContainedSubagentDir(scope, agentDir, signal, budget)
     for (const runDirName of sortedRunDirectories(agentEntries ?? [])) {
-      if (scannedFiles >= MAX_SCANNED_SESSION_FILES) {
+      if (budget.remainingProbes <= 0) {
         break
       }
-      const candidate = await existingChildFile(
-        stemDir,
-        joinUnder(agentDir, runDirName),
+      const candidate = await existingContainedChildFile(
+        scope,
+        joinUnderStem(agentDir, runDirName),
         'session.jsonl',
-        signal
+        signal,
+        budget
       )
-      if (candidate) {
-        scannedFiles += 1
-        if ((await readPiSessionHeaderId(candidate, signal)) === subagentId) {
-          return candidate
-        }
+      if (candidate && (await readPiSessionHeaderId(candidate, budget, signal)) === subagentId) {
+        return candidate
       }
     }
   }
@@ -181,18 +213,28 @@ async function resolvePiSubagentInStemDir(
 }
 
 async function findNewestRunTranscript(
-  stemDir: string,
+  scope: SubagentStemScope,
   parentDir: string,
   entries: readonly Dirent[],
+  budget: SubagentFsProbeBudget,
   signal?: AbortSignal
 ): Promise<string | null> {
   for (const runDirName of sortedRunDirectories(entries)) {
-    const runDir = joinUnder(parentDir, runDirName)
-    const sessionFile = await existingChildFile(stemDir, runDir, 'session.jsonl', signal)
+    if (budget.remainingProbes <= 0) {
+      break
+    }
+    const runDir = joinUnderStem(parentDir, runDirName)
+    const sessionFile = await existingContainedChildFile(
+      scope,
+      runDir,
+      'session.jsonl',
+      signal,
+      budget
+    )
     if (sessionFile) {
       return sessionFile
     }
-    const jsonlNames = ((await readContainedDir(stemDir, runDir, signal)) ?? [])
+    const jsonlNames = ((await readContainedSubagentDir(scope, runDir, signal, budget)) ?? [])
       .flatMap((e) =>
         e.isFile() && isSafeSubagentFileStem(e.name) && e.name.toLowerCase().endsWith('.jsonl')
           ? [e.name]
@@ -200,7 +242,10 @@ async function findNewestRunTranscript(
       )
       .sort((left, right) => right.localeCompare(left))
     for (const fileName of jsonlNames) {
-      const candidate = await existingChildFile(stemDir, runDir, fileName, signal)
+      if (budget.remainingProbes <= 0) {
+        break
+      }
+      const candidate = await existingContainedChildFile(scope, runDir, fileName, signal, budget)
       if (candidate) {
         return candidate
       }
@@ -225,9 +270,13 @@ function sortedRunDirectories(entries: readonly Dirent[]): string[] {
 
 async function readPiSessionHeaderId(
   filePath: string,
+  budget: SubagentFsProbeBudget,
   signal?: AbortSignal
 ): Promise<string | null> {
-  const head = await probeTranscriptFs(
+  if (!consumeSubagentProbe(budget)) {
+    return null
+  }
+  const head = await probeSubagentTranscriptFs(
     () => readTranscriptSlice(filePath, 0, SESSION_HEADER_READ_BYTES, 'exact', signal),
     signal
   )
@@ -241,75 +290,4 @@ async function readPiSessionHeaderId(
   return record?.type === 'session' && typeof record.id === 'string' && record.id.length > 0
     ? record.id
     : null
-}
-
-function pathModuleFor(filePath: string): typeof posix | typeof win32 {
-  return process.platform === 'win32' ||
-    isWslUncPath(filePath) ||
-    /^[A-Za-z]:[\\/]/.test(filePath) ||
-    filePath.startsWith('\\\\')
-    ? win32
-    : posix
-}
-
-function joinUnder(base: string, ...segments: string[]): string {
-  return pathModuleFor(base).join(base, ...segments)
-}
-
-function parentStemDir(parentFilePath: string): string | null {
-  const pathOps = pathModuleFor(parentFilePath)
-  const ext = pathOps.extname(parentFilePath)
-  const stem = ext.toLowerCase() === '.jsonl' ? pathOps.basename(parentFilePath, ext) : ''
-  return !stem || stem === '.' || stem === '..'
-    ? null
-    : pathOps.join(pathOps.dirname(parentFilePath), stem)
-}
-
-function isContainedInStemDir(stemDir: string, candidate: string): boolean {
-  const pathOps = pathModuleFor(stemDir)
-  const base = pathOps.resolve(stemDir)
-  const target = pathOps.resolve(candidate)
-  const rel = target === base ? '' : pathOps.relative(base, target)
-  return (
-    rel !== '' && rel !== '..' && !rel.startsWith(`..${pathOps.sep}`) && !pathOps.isAbsolute(rel)
-  )
-}
-
-async function probeTranscriptFs<T>(
-  task: () => Promise<T>,
-  signal?: AbortSignal
-): Promise<T | null> {
-  try {
-    return await task()
-  } catch (error) {
-    signal?.throwIfAborted()
-    if (isPathAbsentError(error)) {
-      return null
-    }
-    throw wslTranscriptFsRefusal(error)
-  }
-}
-
-async function existingChildFile(
-  stemDir: string,
-  parentDir: string,
-  fileName: string,
-  signal?: AbortSignal
-): Promise<string | null> {
-  const candidate = joinUnder(parentDir, fileName)
-  if (!isContainedInStemDir(stemDir, candidate)) {
-    return null
-  }
-  const stats = await probeTranscriptFs(() => wslGatedStat(candidate, 'exact', signal), signal)
-  return stats?.isFile() ? candidate : null
-}
-
-function readContainedDir(
-  stemDir: string,
-  dirPath: string,
-  signal?: AbortSignal
-): Promise<Dirent[] | null> {
-  return dirPath !== stemDir && !isContainedInStemDir(stemDir, dirPath)
-    ? Promise.resolve(null)
-    : probeTranscriptFs(() => wslGatedReaddir(dirPath, 'exact', signal), signal)
 }
