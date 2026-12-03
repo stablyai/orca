@@ -1875,6 +1875,10 @@
         "moveCount_one": "Move {{count}} item to",
         "moveCount_other": "Move {{count}} items to"
       },
+      "search": {
+        "matchCount_one": "{{count}} item matches",
+        "matchCount_other": "{{count}} items match"
+      },
       "snooze": {
         "inHours_one": "In {{count}} hours",
         "inHours_other": "In {{count}} hours",

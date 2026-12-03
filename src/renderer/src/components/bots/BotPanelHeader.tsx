@@ -161,7 +161,7 @@ export function BotPanelHeader({
   picture: ReturnType<typeof useBotPictureSetting>
   /** Its server is down: only the gear stays on, so its settings say what is unavailable. */
   offline?: boolean
-  /** The Items filter, before the gear. */
+  /** The Items search and filter, before the gear. */
   filter?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()

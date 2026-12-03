@@ -34,6 +34,12 @@ import {
   type BotItemFilter
 } from '../../../../shared/bots/bot-item-groups'
 import { BotItemsFilterButton, BotItemsFilterChips } from './items/BotItemsFilter'
+import {
+  BotItemsSearchButton,
+  BotItemsSearchField,
+  BotItemsSearchResults
+} from './items/BotItemsSearch'
+import { useBotItemsSearch } from './items/use-bot-items-search'
 import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
@@ -45,6 +51,8 @@ import { useBotItemWalk } from './items/use-bot-item-walk'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import { useBotItemsShownList } from './items/use-bot-items-shown-list'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
+import { BOTS_ITEM_SEARCH_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import { botHostTakes } from './bot-host-capability'
 
 /** Focus after the panel shows Activity again: the gear that opened settings. */
 function focusGearAfterClose(panel: HTMLElement | null): void {
@@ -134,6 +142,19 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
     items.landed,
     walk.uid === null && !hasPendingBotItemOpenRequest(bot)
   )
+  // The item search: its words outlive an opened item, so Back returns to its results.
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [searchReturnTo, setSearchReturnTo] = useState<string | null>(null)
+  const searchToggle = React.useRef<HTMLButtonElement | null>(null)
+  // Offline, nothing can answer: the list shows until the host is back.
+  const search = useBotItemsSearch(bot, searchOpen && !offline ? query : '', read)
+  const closeSearch = (): void => {
+    setSearchOpen(false)
+    setQuery('')
+    setSearchReturnTo(null)
+    searchToggle.current?.focus()
+  }
   const openItem = (uid: string): void => {
     setReturnTo(null)
     walk.open(uid)
@@ -142,6 +163,10 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
   useBotItemOpenRequest(bot, openItem)
   const back = (): void => {
     const left = walk.close()
+    if (search) {
+      setSearchReturnTo(left?.uid ?? null)
+      return
+    }
     const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => list.groups[id].map((item) => item.uid))
     setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
   }
@@ -189,7 +214,10 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
       <BotItemPane
         bot={bot}
         uid={uid}
-        listed={read?.items.find((item) => item.uid === uid)}
+        listed={
+          read?.items.find((item) => item.uid === uid) ??
+          search?.hits.find((hit) => hit.item.uid === uid)?.item
+        }
         walk={walk}
         offline={offline}
         onBack={back}
@@ -217,44 +245,71 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
           offline={offline}
           filter={
             read && read.items.length > 0 ? (
-              <BotItemsFilterButton items={read.items} filter={filter} onFilter={setFilter} />
+              <>
+                {/* An older host has no item search; offline, nothing can answer one. */}
+                {botHostTakes(bot, BOTS_ITEM_SEARCH_RUNTIME_CAPABILITY) && !offline ? (
+                  <BotItemsSearchButton
+                    open={searchOpen}
+                    onToggle={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+                    buttonRef={searchToggle}
+                  />
+                ) : null}
+                <BotItemsFilterButton items={read.items} filter={filter} onFilter={setFilter} />
+              </>
             ) : null
           }
         />
       </BotPanelStickyHeader>
       <fieldset disabled={offline} className={`contents ${BOT_PANEL_STICKY_HEADER_CLEARANCE}`}>
-        {read ? <BotItemsFilterChips filter={filter} onFilter={setFilter} /> : null}
-        {read && items.refreshFailed ? <BotItemsReadFailed stale onRetry={items.retry} /> : null}
-        {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
-        <BotItemsSection
-          bot={bot}
-          list={list}
-          seenEventId={seenAtOpen}
-          filter={filter}
-          onFilter={setFilter}
-          now={clock}
-          focusUid={returnTo}
-          onOpen={(item) => openItem(item.uid)}
-          botRead={items}
-          asks={asks}
-          offline={offline}
-          focusFallback={scroll}
-          scroller={scroll}
-        />
-        <BotUpcomingSection
-          bot={bot}
-          rows={automationRows}
-          hiddenKeys={hiddenCardKeys}
-          deletion={deletion}
-          panelFallback={scroll}
-          upNext={activity.upNext?.state}
-          hasAutomations={activity.automations.length + activity.waits.length > 0}
-          hasConnectorNeed={hasConnectorNeed}
-          now={clock}
-        />
-        {activity.upNext ? (
-          <BotUpNextSection key={bot.id} bot={bot} upNext={activity.upNext} />
+        {searchOpen && !offline ? (
+          <BotItemsSearchField query={query} onQuery={setQuery} onClose={closeSearch} />
         ) : null}
+        {search ? (
+          <BotItemsSearchResults
+            search={search}
+            now={clock}
+            focusUid={searchReturnTo}
+            query={query}
+            onOpen={(item) => openItem(item.uid)}
+            onClear={() => setQuery('')}
+            onClose={closeSearch}
+          />
+        ) : null}
+        {/* Hidden, not unmounted, while results show: the list keeps its folds and loaded pages. */}
+        <div className={search ? 'hidden' : 'contents'}>
+          {read ? <BotItemsFilterChips filter={filter} onFilter={setFilter} /> : null}
+          {read && items.refreshFailed ? <BotItemsReadFailed stale onRetry={items.retry} /> : null}
+          {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
+          <BotItemsSection
+            bot={bot}
+            list={list}
+            seenEventId={seenAtOpen}
+            filter={filter}
+            onFilter={setFilter}
+            now={clock}
+            focusUid={returnTo}
+            onOpen={(item) => openItem(item.uid)}
+            botRead={items}
+            asks={asks}
+            offline={offline}
+            focusFallback={scroll}
+            scroller={scroll}
+          />
+          <BotUpcomingSection
+            bot={bot}
+            rows={automationRows}
+            hiddenKeys={hiddenCardKeys}
+            deletion={deletion}
+            panelFallback={scroll}
+            upNext={activity.upNext?.state}
+            hasAutomations={activity.automations.length + activity.waits.length > 0}
+            hasConnectorNeed={hasConnectorNeed}
+            now={clock}
+          />
+          {activity.upNext ? (
+            <BotUpNextSection key={bot.id} bot={bot} upNext={activity.upNext} />
+          ) : null}
+        </div>
       </fieldset>
     </div>
   )

@@ -31566,7 +31566,19 @@
         "keep": "Cancel",
         "confirm": "Set Waiting"
       },
-      "chatDeletedFallback": "Original chat was deleted. Opens Home Chat."
+      "chatDeletedFallback": "Original chat was deleted. Opens Home Chat.",
+      "search": {
+        "open": "Search items",
+        "label": "Search items and comments",
+        "clear": "Clear search",
+        "results": "Results",
+        "failed": "Couldn't search this bot's items.",
+        "retry": "Try again",
+        "noMatch": "No items match.",
+        "more": "Showing the best {{shown}}. Add words to narrow it down.",
+        "matchCount_one": "{{count}} item matches",
+        "matchCount_other": "{{count}} items match"
+      }
     },
     "search": {
       "open": "Search bots",

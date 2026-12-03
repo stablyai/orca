@@ -4,17 +4,9 @@ import type * as React from 'react'
 import type { BotChatTreeChat } from './bot-chat-tree'
 import type { BotChatSearchResult } from './bot-chat-search'
 import { botChatSearchHits, type BotChatSearchState } from './bot-chat-tree-view'
+import { createBotHostSearchHook, type BotHostSearchAsk } from './use-bot-host-search'
 
-/** Typing pauses this long before the host is asked. */
-export const BOT_CHAT_SEARCH_DEBOUNCE_MS = 175
-
-export type BotChatSearchAsk = (query: string) => Promise<BotChatSearchResult>
-
-type Answer = {
-  query: string
-  attempt: number
-  result: BotChatSearchResult | 'failed'
-}
+export type BotChatSearchAsk = BotHostSearchAsk<BotChatSearchResult>
 
 export type BotChatSearch = BotChatSearchState & {
   /** Asks again after a failed search. */
@@ -22,12 +14,11 @@ export type BotChatSearch = BotChatSearchState & {
 }
 
 /** Built with the caller's own React: desktop and the phone bundle each resolve a different copy. */
-export function createBotChatSearchHook({
-  useCallback,
-  useEffect,
-  useMemo,
-  useState
-}: Pick<typeof React, 'useCallback' | 'useEffect' | 'useMemo' | 'useState'>) {
+export function createBotChatSearchHook(
+  react: Pick<typeof React, 'useCallback' | 'useEffect' | 'useMemo' | 'useState'>
+) {
+  const useBotHostSearch = createBotHostSearchHook(react)
+  const { useMemo } = react
   return useBotChatSearch
 
   /** Null with no query. `ask` must keep its identity while its bot and host do. */
@@ -36,53 +27,26 @@ export function createBotChatSearchHook({
     chats: readonly BotChatTreeChat[],
     query: string
   ): BotChatSearch | null {
-    const trimmed = query.trim()
-    const [answer, setAnswer] = useState<Answer | null>(null)
-    const [attempt, setAttempt] = useState(0)
-    const retry = useCallback(() => setAttempt((count) => count + 1), [])
     // A chat gone or new since the last answer (a Delete chat, say) is asked again.
     const chatIds = chats.map((chat) => chat.chatId).join('\n')
-    useEffect(() => {
-      if (!trimmed) {
-        return
-      }
-      let current = true
-      const timer = setTimeout(() => {
-        ask(trimmed)
-          .catch(() => 'failed' as const)
-          .then((result) => {
-            if (current) {
-              setAnswer({ query: trimmed, attempt, result })
-            }
-          })
-      }, BOT_CHAT_SEARCH_DEBOUNCE_MS)
-      return () => {
-        current = false
-        clearTimeout(timer)
-      }
-    }, [ask, trimmed, attempt, chatIds])
-
+    const search = useBotHostSearch(ask, query, chatIds)
     return useMemo(() => {
-      if (!trimmed) {
+      if (!search) {
         return null
       }
-      const pending = answer?.query !== trimmed || answer.attempt !== attempt
-      if (answer?.result === 'failed') {
-        return { hits: [], more: 0, pending, failed: !pending, retry }
-      }
-      // The last answer stays up while the next is asked, so rows don't blank between keys.
+      const { result, pending, failed, retry } = search
       return {
-        hits: answer
+        hits: result
           ? botChatSearchHits(
-              answer.result,
+              result,
               chats.find((chat) => chat.origin === 'home' && !chat.closed) ?? null
             )
           : [],
-        more: answer?.result.more ?? 0,
+        more: result?.more ?? 0,
         pending,
-        failed: false,
+        failed,
         retry
       }
-    }, [trimmed, answer, attempt, chats, retry])
+    }, [search, chats])
   }
 }
