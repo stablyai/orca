@@ -58,7 +58,7 @@ export function prepareLocalWorkerSend<P extends { to?: string; type?: string; p
   routing: MessageRouting,
   params: P
 ):
-  | { params: P; routing: MessageRouting; receipt?: <T extends object>(receipt: T) => T }
+  | { params: P; routing: MessageRouting; finishedReceipt?: <T extends object>(receipt: T) => T }
   | undefined {
   const finished = finishedWorkerDispatch(db, sender, routing, params.type)
   if (finished && params.type === 'worker_done') {
@@ -81,7 +81,7 @@ export function prepareLocalWorkerSend<P extends { to?: string; type?: string; p
     },
     routing: { run: db.getRun(finished.run_id), dispatchId: undefined, dispatch: undefined },
     // Older CLIs confirm a worker_done only by a verdict; the Task's recorded one stands.
-    receipt: (receipt) =>
+    finishedReceipt: (receipt) =>
       params.type === 'worker_done'
         ? {
             ...receipt,

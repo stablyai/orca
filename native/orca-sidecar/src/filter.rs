@@ -15,6 +15,8 @@ pub struct WatchFilter {
     ignore_paths: Vec<PathBuf>,
     ignore_regexes: Vec<Regex>,
     include_rel: HashSet<String>,
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    include_paths: Vec<PathBuf>,
     shallow_subdirs: Vec<PathBuf>,
 }
 
@@ -173,18 +175,29 @@ impl WatchFilter {
             .collect();
 
         let mut include_rel = HashSet::new();
+        let mut include_paths = Vec::new();
         let mut shallow_subdirs = Vec::new();
         let mut seen_subdirs: HashSet<String> = HashSet::new();
         for inc in &opts.include {
             let rel_path = PathBuf::from(inc);
             include_rel.insert(normalize_rel_key(&rel_path));
+            include_paths.push(canonical_root.join(&rel_path));
             if shallow {
-                if let Some(parent) = rel_path.parent() {
-                    if !parent.as_os_str().is_empty() {
-                        let key = normalize_rel_key(parent);
-                        if seen_subdirs.insert(key) {
-                            shallow_subdirs.push(canonical_root.join(parent));
-                        }
+                // Collect every ancestor directory top-down (e.g. `refs`, then `refs/heads`) so
+                // dynamically created nested include paths are watched at every level.
+                let mut ancestors = Vec::new();
+                let mut cur = rel_path.parent();
+                while let Some(parent) = cur {
+                    if parent.as_os_str().is_empty() {
+                        break;
+                    }
+                    ancestors.push(parent);
+                    cur = parent.parent();
+                }
+                for parent in ancestors.into_iter().rev() {
+                    let key = normalize_rel_key(parent);
+                    if seen_subdirs.insert(key) {
+                        shallow_subdirs.push(canonical_root.join(parent));
                     }
                 }
             }
@@ -197,6 +210,7 @@ impl WatchFilter {
             ignore_paths,
             ignore_regexes,
             include_rel,
+            include_paths,
             shallow_subdirs,
         }
     }
@@ -228,6 +242,20 @@ impl WatchFilter {
                 .shallow_subdirs
                 .iter()
                 .any(|sub| paths_equal_clean(sub, path))
+    }
+
+    /// Returns any included files already present under `dir` so a newly watched shallow parent
+    /// cannot miss files created in the race window between `mkdir` and `watch()`.
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    pub fn existing_included_files_under(&self, dir: &Path) -> Vec<PathBuf> {
+        if !self.shallow {
+            return Vec::new();
+        }
+        self.include_paths
+            .iter()
+            .filter(|p| p.starts_with(dir) && p.is_file() && self.should_emit(p))
+            .cloned()
+            .collect()
     }
 
     /// Evaluate all ignore/include rules purely on path strings (never calling `stat()`).
@@ -359,5 +387,85 @@ mod tests {
         assert!(filter.is_shallow_include_parent(Path::new("/repo/.git/logs")));
         assert!(!filter.should_emit(Path::new("/repo/.git/FETCH_HEAD")));
         assert!(!filter.should_emit(Path::new("/repo/.git/refs/heads/main")));
+    }
+
+    #[test]
+    fn shallow_include_registers_all_intermediate_ancestors_top_down() {
+        let root = PathBuf::from("/repo/.git");
+        let opts = WatcherSubscribeOptions {
+            ignore: vec![],
+            ignore_paths: vec![],
+            ignore_globs: vec![],
+            mode: Some("shallow".into()),
+            include: vec!["HEAD".into(), "refs/heads/main".into()],
+        };
+        let filter = WatchFilter::new(root, &opts);
+        assert!(filter.is_shallow_include_parent(Path::new("/repo/.git/refs")));
+        assert!(filter.is_shallow_include_parent(Path::new("/repo/.git/refs/heads")));
+        assert!(!filter.is_shallow_include_parent(Path::new("/repo/.git/objects")));
+        assert!(filter.should_emit(Path::new("/repo/.git/refs/heads/main")));
+        assert!(!filter.should_emit(Path::new("/repo/.git/refs/heads/other")));
+    }
+
+    #[test]
+    fn fuzz_watch_filter_adversarial_paths_invariants() {
+        let root = PathBuf::from("/repo/work");
+        let opts = WatcherSubscribeOptions {
+            ignore: vec!["node_modules".into(), ".git".into(), "target".into()],
+            ignore_paths: vec!["/repo/work/secret".into()],
+            ignore_globs: vec![r"\.swp$".into(), r"~$".into()],
+            mode: None,
+            include: vec![],
+        };
+        let filter = WatchFilter::new(root.clone(), &opts);
+        let segments = [
+            "src",
+            "node_modules",
+            ".git",
+            "target",
+            "secret",
+            "café",
+            "日本語",
+            "🚀",
+            "a.swp",
+            "b~",
+            "index.ts",
+            "nested.dir",
+            ".hidden",
+            "spaced name",
+        ];
+        let mut seed: u64 = 0x51de_ca4f_1234_5678;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+
+        assert!(!filter.should_emit(&root));
+        for _ in 0..5_000 {
+            let depth = ((next() % 5) + 1) as usize;
+            let mut p = root.clone();
+            let mut has_ignored_component = false;
+            let mut starts_with_secret = false;
+            let mut last = "";
+            for d in 0..depth {
+                let seg = segments[(next() as usize) % segments.len()];
+                if seg == "node_modules" || seg == ".git" || seg == "target" {
+                    has_ignored_component = true;
+                }
+                if d == 0 && seg == "secret" {
+                    starts_with_secret = true;
+                }
+                last = seg;
+                p.push(seg);
+            }
+            let emitted = filter.should_emit(&p);
+            if has_ignored_component || starts_with_secret || last.ends_with(".swp") || last.ends_with('~') {
+                assert!(!emitted, "ignored path must never emit: {}", p.display());
+            } else {
+                assert!(emitted, "non-ignored path must emit: {}", p.display());
+            }
+        }
     }
 }

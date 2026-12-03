@@ -16,6 +16,7 @@ import { NativeChatCopyButton } from '../actions/NativeChatCopyButton'
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { useFoldedIntoBotRequest } from '../../bot-request-folded-mail'
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
+import { NativeChatAgentMessageSenders } from '../agent-senders/NativeChatAgentMessageSenders'
 import { NativeChatConnectorAskerTag } from '../../NativeChatConnectorAskerTag'
 import { NativeChatTypedByTag } from '../../NativeChatTypedByTag'
 import {
@@ -36,11 +37,13 @@ function UserMessageMeta({
   markdown,
   timestamp,
   sending,
+  receivedBy,
   rewind
 }: {
   markdown: string
   timestamp: number | null
   sending: boolean
+  receivedBy?: string
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -58,7 +61,11 @@ function UserMessageMeta({
       ) : null}
       {sending ? (
         <span className="text-xs whitespace-nowrap text-chat-foreground-faint">
-          {t('components.native-chat.messageSending', 'Sending…')}
+          {receivedBy
+            ? t('components.native-chat.messageReceivedBy', 'Received · {{agent}} is responding…', {
+                agent: receivedBy
+              })
+            : t('components.native-chat.messageSending', 'Sending…')}
         </span>
       ) : (
         <NativeChatMessageTimestamp timestamp={timestamp} focusable />
@@ -113,8 +120,18 @@ export function NativeChatUserMessageRow({
       className={cn('group relative flex flex-col gap-0.5', from ? 'items-start' : 'items-end')}
     >
       {!from && message.asker ? <NativeChatConnectorAskerTag asker={message.asker} /> : null}
-      {!from && !message.asker && (message.typedByOther || slackPost?.state === 'posted') ? (
-        <div className="flex min-w-0 max-w-full justify-end gap-1.5">
+      {!from &&
+      !message.asker &&
+      (message.itemOwner || message.typedByOther || slackPost?.state === 'posted') ? (
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
+          {message.itemOwner ? (
+            <NativeChatAgentMessageSenders
+              itemOwner={message.itemOwner}
+              chatWorktreeId={runtimeContext?.worktreeId ?? null}
+              target={runtimeContext?.target}
+              queued
+            />
+          ) : null}
           {message.typedByOther ? <NativeChatTypedByTag typist={message.typedByOther} /> : null}
           {slackPost?.state === 'posted' ? (
             <NativeChatSlackMirrorTag nameless={message.typedByOther !== undefined} />
@@ -184,6 +201,7 @@ export function NativeChatUserMessageRow({
           markdown={markdown}
           timestamp={message.timestamp}
           sending={sending}
+          receivedBy={deliveryNotice?.receivedBy}
           {...(rewind ? { rewind: { itemId: message.id, surface: rewind } } : {})}
         />
       ) : null}

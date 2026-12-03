@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { RuntimeClient } from '../../runtime/client'
-import { RuntimeClientError } from '../../runtime/connection/types'
+import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
 import { WORKER_REPORT_FILES_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRequestSelection } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { WorkerReportFile } from '../../../shared/orchestration/workers/worker-report-file'
@@ -72,8 +72,27 @@ export async function reportReplay(client: RuntimeClient, request: string) {
   return { contentBase64: (await readWorkerReport(client, sent.message.id)).result.contentBase64 }
 }
 
-export function reportFileRecipient(params: unknown): RuntimeRequestSelection {
+export function workerReportCallOptions(
+  params: unknown,
+  replay: { contentBase64?: string } | undefined,
+  options?: RuntimeCallOptions
+): RuntimeCallOptions {
+  const reportOptions: RuntimeCallOptions = { ...options }
+  if (replay) {
+    reportOptions.orchestrationReplayOnly = true
+  }
+  if (!replay || replay.contentBase64 !== undefined) {
+    reportOptions.requestSelection = reportFileRecipient(params, options?.requestSelection)
+  }
+  return reportOptions
+}
+
+function reportFileRecipient(
+  params: unknown,
+  selection?: RuntimeRequestSelection
+): RuntimeRequestSelection {
   return {
+    ...selection,
     paramsForStatus(status) {
       const host = z.object({ capabilities: z.array(z.string()) }).safeParse(status)
       if (!host.success || !host.data.capabilities.includes(WORKER_REPORT_FILES_CAPABILITY)) {
@@ -83,7 +102,7 @@ export function reportFileRecipient(params: unknown): RuntimeRequestSelection {
           { requestSent: false, effectsApplied: false }
         )
       }
-      return params
+      return selection ? selection.paramsForStatus(status) : params
     }
   }
 }

@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { radii, spacing, typography } from '../../../theme/mobile-theme'
+import { radii, spacing, type, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
 // Dock width leaves diff ~380px at 700px breakpoint (KTD2/U4).
@@ -11,39 +11,6 @@ export const mobilePrSidebarStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgPanel,
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: colors.borderSubtle
-  },
-  // Use full-bleed panel bands separated by hairlines; header keeps title/body divider.
-  section: {
-    backgroundColor: colors.bgPanel,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  // Match desktop section header’s title/trailing control and hairline body divider.
-  sectionHeader: {
-    minHeight: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  sectionHeaderTrailing: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  sectionBody: {
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm
-  },
-  sectionLabel: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600'
   },
   checkDetailArea: {
     paddingLeft: spacing.lg,
@@ -62,13 +29,8 @@ export const mobilePrSidebarStylesSheet = themedStyleSheet((colors) => ({
     paddingTop: spacing.sm,
     gap: spacing.xs
   },
-  checkDetailGroupLabel: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5
-  },
+  // A section header in sentence case, as every list's.
+  checkDetailGroupLabel: { ...type.sectionHeader, color: colors.textSecondary },
   checkDetailLocator: {
     color: colors.textSecondary,
     fontSize: typography.metaSize,

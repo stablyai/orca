@@ -1,12 +1,12 @@
 // Daemons outlive orcad; retire only after their atomic cross-generation census proves no live sessions.
 // Busy/unresponsive daemons stay up, and orcad shutdown does not wait indefinitely.
 import {
+  countLiveDaemonSessionsAndRelays,
   releaseDaemonRetirementFence,
   requestIdleDaemonRetirement
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { DaemonIdleRetirementResult } from '../../daemon/providers/adapter/daemon-pty-runtime-state'
 import type { OrcadDaemonRetirementVerdict } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { ORCAD_DAEMON_RETIREMENT_TIMEOUT_MS } from '../host-lifecycle/managed-stop/orcad-stop-deadlines'
 
 export type OrcadDaemonRetirement = {
@@ -17,21 +17,11 @@ export type OrcadDaemonRetirement = {
   lateRetirement?: Promise<boolean>
 }
 
-/** Daemon terminals and the kept chats still running or holding output (ended records aren't). */
 export async function countLiveOrcadDaemonSessions(): Promise<number | null> {
   try {
-    const { countLiveOrcadDaemonWork } = await import('../diagnostics/orcad-terminal-census')
-    return await countLiveOrcadDaemonWork()
+    return await countLiveDaemonSessionsAndRelays()
   } catch {
     return null
-  }
-}
-
-/** Nothing left to keep: the ended agents' records go now, as retiring would take them anyway. */
-async function closeFinishedRelaysWhenIdle(): Promise<void> {
-  if ((await countLiveOrcadDaemonSessions()) === 0) {
-    const { closeFinishedRelays } = await import('./orcad-finished-relays')
-    await closeFinishedRelays()
   }
 }
 
@@ -39,57 +29,109 @@ type RetirementPorts = {
   request: typeof requestIdleDaemonRetirement
   releaseFence: typeof releaseDaemonRetirementFence
   countLiveSessions: typeof countLiveOrcadDaemonSessions
-  /** Before asking: ended agents' records would otherwise keep the daemon busy for a day. */
-  closeFinished: () => Promise<void>
   timeoutMs: number
+  signal?: AbortSignal
 }
 
 const DEFAULT_PORTS: RetirementPorts = {
   request: requestIdleDaemonRetirement,
   releaseFence: releaseDaemonRetirementFence,
   countLiveSessions: countLiveOrcadDaemonSessions,
-  closeFinished: closeFinishedRelaysWhenIdle,
   timeoutMs: ORCAD_DAEMON_RETIREMENT_TIMEOUT_MS
+}
+
+let latestRetirementAttempt = 0
+
+function raceWithTimeoutOrAbort<T, F>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+  fallback: F
+): Promise<T | F> {
+  if (signal?.aborted) {
+    return Promise.resolve(fallback)
+  }
+  return new Promise<T | F>((resolve) => {
+    let settled = false
+    const finish = (value: T | F): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      resolve(value)
+    }
+    const onAbort = (): void => finish(fallback)
+    const timer = setTimeout(() => finish(fallback), timeoutMs)
+    signal?.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => finish(value),
+      () => finish(fallback)
+    )
+  })
 }
 
 export async function retireOrcadDaemonIfIdle(
   ports: Partial<RetirementPorts> = {}
 ): Promise<OrcadDaemonRetirement> {
-  const { request, releaseFence, countLiveSessions, closeFinished, timeoutMs } = {
+  const { request, releaseFence, countLiveSessions, timeoutMs, signal } = {
     ...DEFAULT_PORTS,
     ...ports
   }
-  const attempt = withTimeout(
-    closeFinished().catch(() => {}),
-    timeoutMs,
-    undefined
-  )
-    .then(() => request())
-    .catch(() => ({ state: 'unverifiable' as const }))
-  const result = await withTimeout<DaemonIdleRetirementResult | { state: 'timed-out' }>(
+  if (signal?.aborted) {
+    return {
+      retirement: 'unverifiable',
+      liveSessions: null,
+      reason: 'The host could not prove the daemon idle before shutdown continued.'
+    }
+  }
+  const attemptId = ++latestRetirementAttempt
+  const ownsFence = (): boolean => !signal?.aborted && attemptId === latestRetirementAttempt
+  const attempt = request().catch(() => ({ state: 'unverifiable' as const }))
+  const result = await raceWithTimeoutOrAbort<DaemonIdleRetirementResult, { state: 'timed-out' }>(
     attempt,
     timeoutMs,
+    signal,
     { state: 'timed-out' }
   )
   // Keep admission fenced while retirement is pending; reopen only after a definitive late refusal.
   const lateRetirement =
     result.state === 'timed-out'
       ? attempt.then((late) => {
-          if (late.state !== 'retiring') {
+          if (late.state !== 'retiring' && ownsFence()) {
             releaseFence()
           }
           return late.state === 'retiring'
         })
       : undefined
+  if (signal?.aborted) {
+    return {
+      retirement: 'unverifiable',
+      liveSessions: null,
+      ...(lateRetirement ? { lateRetirement } : {}),
+      reason: 'The host could not prove the daemon idle before shutdown continued.'
+    }
+  }
   if (result.state === 'retiring') {
     return { retirement: 'retired', liveSessions: 0, reason: null }
   }
-  // Surviving daemons must resume terminal admission.
-  releaseFence()
+  // Surviving daemons must resume terminal admission once retirement is definitively refused.
+  if (result.state !== 'timed-out' && ownsFence()) {
+    releaseFence()
+  }
   const liveSessions =
     result.state === 'busy' && result.liveSessions !== null
       ? result.liveSessions
-      : await withTimeout(countLiveSessions(), timeoutMs, null)
+      : await raceWithTimeoutOrAbort(countLiveSessions(), timeoutMs, signal, null)
+  if (signal?.aborted) {
+    return {
+      retirement: 'unverifiable',
+      liveSessions: null,
+      ...(lateRetirement ? { lateRetirement } : {}),
+      reason: 'The host could not prove the daemon idle before shutdown continued.'
+    }
+  }
   if (liveSessions !== null && liveSessions > 0) {
     return {
       retirement: 'live',

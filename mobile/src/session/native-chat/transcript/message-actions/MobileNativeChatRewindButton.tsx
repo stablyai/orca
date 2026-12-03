@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native'
 import { Undo2 } from 'lucide-react-native'
 import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { radii } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
@@ -25,7 +25,7 @@ export function MobileNativeChatRewindButton({ itemId }: { itemId: string }) {
   const label = t('chat.messageActionsSheet.rewind', 'Rewind to here')
   return (
     <Pressable
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.button, pressed && pressedStyle]}
       hitSlop={10}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -36,13 +36,12 @@ export function MobileNativeChatRewindButton({ itemId }: { itemId: string }) {
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet(() => ({
   button: {
     width: 24,
     height: 24,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.control
-  },
-  pressed: { backgroundColor: colors.bgRaised }
+  }
 }))

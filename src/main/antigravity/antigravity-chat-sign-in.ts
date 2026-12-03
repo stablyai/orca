@@ -32,6 +32,8 @@ type Flow = {
 export type AntigravityChatSignInHost = {
   /** agy and the environment a chat on agy's own home runs it with. */
   agy(signal: AbortSignal): Promise<{ command: string; env: Record<string, string> }>
+  /** Runs synchronously before `signedIn` publishes so re-reads see invalidated caches. */
+  beforeSignedIn?: () => void
   /** agy's login changed: whatever vouched for or ran on the previous one reads it again, and an
    *  added account is saved before the flow ends. */
   signedIn(intent: accountTypes.AntigravityChatSignInIntent): Promise<void> | void
@@ -108,6 +110,7 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
   try {
     const failure = await logIn(current, host)
     if (failure === null) {
+      host.beforeSignedIn?.()
       publish(current, { phase: 'signedIn' }, 'signedIn')
       await host.signedIn(current.intent)
     } else if (!current.ended.signal.aborted) {
