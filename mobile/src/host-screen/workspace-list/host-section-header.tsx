@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { ActivityIndicator, View } from 'react-native'
-import { Pin } from 'lucide-react-native'
+import { MessagesSquare, Pin } from 'lucide-react-native'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { MobileRepoIcon } from '../../components/icons/MobileRepoIcon'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -34,7 +34,9 @@ export const HostSectionHeader = memo(function HostSectionHeader(props: {
   // A repo's own icon is the section's only repo colour once its rows hide the repo; a project
   // group (a folder of repos) has none.
   const icon =
-    props.icon === 'pin' ? (
+    props.icon === 'chat' ? (
+      <MessagesSquare size={14} color={colors.textPrimary} />
+    ) : props.icon === 'pin' ? (
       <Pin size={12} color={colors.textMuted} />
     ) : props.groupByRepo && !props.isProjectGroup ? (
       <MobileRepoIcon

@@ -2818,7 +2818,11 @@
     "groupProjects_one": "群組 · {{count}} 個專案",
     "groupProjects_other": "群組 · {{count}} 個專案",
     "groupSetupSkipped": "此群組的設定尚未在該電腦上核准，因此未執行設定。",
-    "groupCreateUnconfirmed": "電腦未回報建立了哪個工作區。建立另一個之前，請先查看你的工作區。"
+    "groupCreateUnconfirmed": "電腦未回報建立了哪個工作區。建立另一個之前，請先查看你的工作區。",
+    "kind": {
+      "worktree": "工作區",
+      "chat": "對話"
+    }
   },
   "notifications": {
     "desktopChannel": {
@@ -8261,15 +8265,15 @@
     }
   },
   "chats": {
-    "delete": {
-      "title": "要刪除這個聊天嗎？",
-      "descriptionHost": "它會從 {{host}} 永久刪除。此動作無法復原。",
-      "action": "刪除",
-      "failed": "無法刪除聊天",
-      "groupRoom": "無法刪除群組聊天室的聊天",
-      "home": "無法刪除受管代理程式的主聊天",
-      "workerOwed": "仍有編排工作在等待此聊天"
-    }
+    "remove": "移除對話",
+    "newProjectDate": "新專案-{{date}}",
+    "createdNotOpened": "對話已建立，請從「對話」中開啟。",
+    "createFailed": "無法建立對話",
+    "create": "建立對話",
+    "title": "對話",
+    "noteFailed": "無法儲存備註",
+    "agentFailed": "無法確認代理是否啟動，請先檢查對話。",
+    "updateHost": "請更新所選主機上的 Orca，以建立對話工作區。"
   },
   "mcpServers": {
     "category": {

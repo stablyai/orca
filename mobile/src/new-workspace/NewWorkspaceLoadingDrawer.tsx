@@ -1,4 +1,3 @@
-import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
@@ -7,21 +6,17 @@ import {
   PanResponder,
   Pressable,
   StyleSheet,
-  Text,
   View,
   useWindowDimensions
 } from 'react-native'
 import { BOTTOM_DRAWER_SHOW_DURATION_MS } from '../components/bottom-drawer/bottom-drawer-constants'
 import { bottomDrawerStylesSheet } from '../components/bottom-drawer/bottom-drawer-styles'
-import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
-import {
-  DownloadProgressBar,
-  downloadedMegabytesCaption
-} from '../mobile-web-shell/presentation/DownloadProgressBar'
+import { NewWorkspaceLoadProgress } from './new-workspace-load-progress'
 import type { ShellOverlayDownload } from '../mobile-web-shell/presentation/shell-overlay-load'
-import { spacing, typography } from '../theme/mobile-theme'
+import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
@@ -124,7 +119,7 @@ export function NewWorkspaceLoadingDrawer({
                 accessibilityLabel={t('newWorkspace.loadingDrawer.loading', 'Loading')}
               />
             ) : (
-              <DownloadProgress download={download} />
+              <NewWorkspaceLoadProgress download={download} />
             )}
           </View>
         </Animated.View>
@@ -133,42 +128,11 @@ export function NewWorkspaceLoadingDrawer({
   )
 }
 
-function DownloadProgress({ download }: { download: ShellOverlayDownload }) {
-  const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const styles = useThemedStyles(stylesSheet)
-  return (
-    <>
-      <DownloadProgressBar
-        feed={download.feed}
-        receivedBytes={download.receivedBytes}
-        totalBytes={download.totalBytes}
-        accessibilityLabel={t('newWorkspace.loadingDrawer.downloading', 'Downloading')}
-      />
-      <Text style={styles.caption}>
-        {t('newWorkspace.loadingDrawer.downloadProgress', 'Downloading… {{progress}}', {
-          progress: downloadedMegabytesCaption(
-            download.receivedBytes,
-            download.totalBytes,
-            t,
-            intlLocale
-          )
-        })}
-      </Text>
-    </>
-  )
-}
-
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet(() => ({
   body: {
     height: 96,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm
-  },
-  caption: {
-    fontSize: typography.metaSize,
-    color: colors.textSecondary,
-    fontVariant: ['tabular-nums']
   }
 }))

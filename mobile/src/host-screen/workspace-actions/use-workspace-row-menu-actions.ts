@@ -63,6 +63,7 @@ export function useWorkspaceRowMenuActions(args: {
   const serverUnreachable =
     server.server !== null && (server.routeHost === null || server.server.state !== 'connected')
   const isFolder = folderIdOfSelector(row.worktreeId) !== undefined
+  const isChat = actions.chatRemovalTarget(row) !== null
   const serverOwnPairing = serverOwnPairingAction({
     controller,
     server,
@@ -214,16 +215,18 @@ export function useWorkspaceRowMenuActions(args: {
           }
         ]),
     // Git can't remove a primary checkout; older hosts omit the flag.
-    ...(row.isMainWorktree === true
+    ...(row.isMainWorktree === true && !isChat
       ? []
       : [
           {
             id: 'delete',
             group: 'end',
             // Desktop's folder rows say Remove workspace: the folder stays on disk.
-            label: isFolder
-              ? t('hostScreen.deleteConfirm.removeTitle', 'Remove workspace')
-              : t('common.delete', 'Delete'),
+            label: isChat
+              ? t('chats.remove', 'Remove Chat')
+              : isFolder
+                ? t('hostScreen.deleteConfirm.removeTitle', 'Remove workspace')
+                : t('common.delete', 'Delete'),
             destructive: true,
             onPress: () => state.setConfirmDelete(row)
           }

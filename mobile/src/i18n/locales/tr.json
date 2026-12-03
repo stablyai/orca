@@ -2828,7 +2828,11 @@
     "groupProjects_one": "Grup · {{count}} proje",
     "groupProjects_other": "Grup · {{count}} proje",
     "groupSetupSkipped": "Bu grubun kurulumu o bilgisayarda henüz onaylanmadığı için kurulum çalışmadı.",
-    "groupCreateUnconfirmed": "Bilgisayar hangi çalışma alanını oluşturduğunu bildirmedi. Başka bir tane oluşturmadan önce çalışma alanlarınızı kontrol edin."
+    "groupCreateUnconfirmed": "Bilgisayar hangi çalışma alanını oluşturduğunu bildirmedi. Başka bir tane oluşturmadan önce çalışma alanlarınızı kontrol edin.",
+    "kind": {
+      "worktree": "Worktree",
+      "chat": "Sohbet"
+    }
   },
   "notifications": {
     "desktopChannel": {
@@ -8644,7 +8648,16 @@
       "groupRoom": "Grup odasının sohbeti silinemez",
       "home": "Yönetilen bir ajanın Ana sohbeti silinemez",
       "workerOwed": "Bir orkestrasyon hâlâ bu sohbeti bekliyor"
-    }
+    },
+    "remove": "Sohbeti kaldır",
+    "newProjectDate": "Yeni proje-{{date}}",
+    "createdNotOpened": "Sohbet oluşturuldu. Sohbetler bölümünden açın.",
+    "createFailed": "Sohbet oluşturulamadı",
+    "create": "Sohbet oluştur",
+    "title": "Sohbetler",
+    "noteFailed": "Not kaydedilemedi",
+    "agentFailed": "Aracı başlatılamadı. Yeniden başlatmadan önce sohbeti kontrol edin.",
+    "updateHost": "Sohbet çalışma alanı oluşturmak için seçili ana bilgisayardaki Orca’yı güncelleyin."
   },
   "hostMutation": {
     "renameOffline": "{{host}} çevrimdışı. Metniniz, kaydedebilene kadar burada kalır.",

@@ -27,6 +27,11 @@ import { withKeyboardPreview } from '../navigation/use-keyboard'
 import { useWorktreeViewportKeyboardNavigation } from './use-keyboard-navigation'
 import { useWorktreeRowGeometry } from './use-row-geometry'
 import { useWorktreeListVirtualizer } from './use-virtualizer'
+import {
+  EMPTY_DRAG_UNITS_BY_ROW,
+  WORKTREE_SIDEBAR_SCROLL_STYLE,
+  worktreeViewportContainerLayout
+} from './worktree-viewport-layout'
 import { useWorktreeNativeDrag } from '../drag/use-native-drag'
 import { useWorktreePointerDrag } from '../drag/use-pointer-drag'
 import { useWorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
@@ -40,13 +45,6 @@ import { renderWorktreeVirtualRows } from '../rows/virtual-row-dispatch'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 
 const EMPTY_HOST_OPTIONS: NonNullable<VirtualizedWorktreeViewportProps['hostOptions']> = []
-
-const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
-  // Why: TanStack Virtual owns scroll correction; native overflow anchoring fights it and causes jumps.
-  overflowAnchor: 'none'
-}
-
-const EMPTY_DRAG_UNITS_BY_ROW: ReadonlyMap<number, { identity: string }> = new Map()
 
 export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktreeViewport(
   props: VirtualizedWorktreeViewportProps
@@ -133,7 +131,6 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     [keyboardNav.keyboardPreview, props]
   )
 
-  const renderRows = rows
   const { projection, activeFamilyRoots, firstHeaderIndex } = useLineageRowProjection({
     ...rowProps,
     newCardStyle
@@ -141,7 +138,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
 
   const headerDrag = useWorktreeSidebarHeaderDrag({
     rows,
-    renderRows,
+    renderRows: rows,
     firstHeaderIndex,
     allRepoIds: props.allRepoIds,
     repoMap,
@@ -155,7 +152,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   })
 
   const virtualization = useWorktreeListVirtualizer({
-    renderRows,
+    renderRows: rows,
     projection,
     firstHeaderIndex,
     scrollRef,
@@ -206,7 +203,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     clearPendingRevealWorktreeId: props.clearPendingRevealWorktreeId,
     clearPendingRevealSidebarRow: props.clearPendingRevealSidebarRow,
     agentSendTargetWorktreeId: props.agentSendTargetWorktreeId,
-    renderRows,
+    renderRows: rows,
     virtualizer: virtualization.virtualizer,
     scrollRef,
     worktrees: props.worktrees,
@@ -232,7 +229,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   })
 
   const { virtualItems, measureVirtualRowElement } = useVirtualRowMeasurementSync({
-    renderRows,
+    renderRows: rows,
     virtualization,
     scrollRef,
     scrollOffsetRef,
@@ -298,7 +295,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     worktreeMap,
     groupBy,
     newCardStyle,
-    renderRows,
+    renderRows: rows,
     virtualItems,
     scrollRef
   })
@@ -351,7 +348,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     props: rowProps,
     projection,
     activeFamilyRoots,
-    renderRows,
+    renderRows: rows,
     firstHeaderIndex,
     virtualization,
     measureVirtualRowElement,
@@ -377,8 +374,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   return (
     <div
       data-worktree-sidebar-container
-      data-contextual-tour-target="workspace-list"
-      className="relative min-h-0 flex-1"
+      {...worktreeViewportContainerLayout(props, virtualization.virtualizer)}
     >
       <div
         ref={setScrollRootRef}
@@ -395,7 +391,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
             : rowProps.activeWorkspaceExecutionHostId,
           primaryActiveRowKey: primaryActive.primaryActiveWorktreeRow?.rowKey,
           pinnedDisplayPolicy,
-          renderRows,
+          renderRows: rows,
           virtualItems
         })}
         {...keyboardNav.containerProps}

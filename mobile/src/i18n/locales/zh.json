@@ -2821,7 +2821,11 @@
     "groupProjects_one": "分组 · {{count}} 个项目",
     "groupProjects_other": "分组 · {{count}} 个项目",
     "groupSetupSkipped": "该分组的设置尚未在那台电脑上批准，因此未运行设置。",
-    "groupCreateUnconfirmed": "电脑未告知创建了哪个工作区。再创建一个之前，请先查看你的工作区。"
+    "groupCreateUnconfirmed": "电脑未告知创建了哪个工作区。再创建一个之前，请先查看你的工作区。",
+    "kind": {
+      "worktree": "工作区",
+      "chat": "对话"
+    }
   },
   "notifications": {
     "desktopChannel": {
@@ -8804,15 +8808,15 @@
     "servers": "服务器"
   },
   "chats": {
-    "delete": {
-      "title": "要删除此聊天吗？",
-      "descriptionHost": "它将从 {{host}} 上永久删除。此操作无法撤销",
-      "action": "删除",
-      "failed": "无法删除聊天",
-      "groupRoom": "群组聊天室的聊天无法删除",
-      "home": "托管智能体的主聊天无法删除",
-      "workerOwed": "仍有编排在等待此聊天"
-    }
+    "remove": "移除对话",
+    "newProjectDate": "新项目-{{date}}",
+    "createdNotOpened": "对话已创建，请从「对话」中打开。",
+    "createFailed": "无法创建对话",
+    "create": "创建对话",
+    "title": "对话",
+    "noteFailed": "无法保存备注",
+    "agentFailed": "无法确认智能体是否启动，请先检查对话。",
+    "updateHost": "请更新所选主机上的 Orca，以创建对话工作区。"
   },
   "hostFolders": {
     "chooseFolderTitle": "选择文件夹",

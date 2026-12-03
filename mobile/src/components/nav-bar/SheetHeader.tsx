@@ -17,6 +17,7 @@ type SheetHeaderProps = {
   titleAccessibilityLabel?: string
   /** A small mark before the title, e.g. a group's faces, as NavBar's. */
   titleLeading?: ReactNode
+  titleControl?: ReactNode
   titleAboveActions?: boolean
   subtitle?: string
   /** What a screen reader hears for the subtitle, e.g. a time in full. */
@@ -45,6 +46,7 @@ export function SheetHeader({
   title,
   titleLeading,
   titleAccessibilityLabel,
+  titleControl,
   subtitle,
   subtitleAccessibilityLabel,
   leading,
@@ -107,28 +109,29 @@ export function SheetHeader({
           </View>
           {!titleAboveActions ? (
             <View style={styles.center}>
-              {title && titleLeading ? (
-                <View style={styles.titleRow}>
-                  {titleLeading}
+              {titleControl ??
+                (title && titleLeading ? (
+                  <View style={styles.titleRow}>
+                    {titleLeading}
+                    <Text
+                      style={[styles.title, styles.titleShrink]}
+                      numberOfLines={1}
+                      accessibilityRole="header"
+                      accessibilityLabel={titleAccessibilityLabel}
+                    >
+                      {title}
+                    </Text>
+                  </View>
+                ) : title ? (
                   <Text
-                    style={[styles.title, styles.titleShrink]}
+                    style={styles.title}
                     numberOfLines={1}
                     accessibilityRole="header"
                     accessibilityLabel={titleAccessibilityLabel}
                   >
                     {title}
                   </Text>
-                </View>
-              ) : title ? (
-                <Text
-                  style={styles.title}
-                  numberOfLines={1}
-                  accessibilityRole="header"
-                  accessibilityLabel={titleAccessibilityLabel}
-                >
-                  {title}
-                </Text>
-              ) : null}
+                ) : null)}
               {subtitle !== undefined ? (
                 <Text
                   style={styles.subtitle}
@@ -142,16 +145,18 @@ export function SheetHeader({
           ) : (
             <View style={styles.center} />
           )}
-          <View style={[...side, styles.trailing]}>
-            {trailing ? <TextAction action={trailing} emphasis /> : (trailingButtons ?? null)}
-            {onClose && !trailing && !trailingButtons ? (
-              <NavBarButton
-                icon={X}
-                accessibilityLabel={t('components.sheetHeader.close', 'Close')}
-                onPress={onClose}
-              />
-            ) : null}
-          </View>
+          {!titleControl || trailing || trailingButtons || onClose ? (
+            <View style={[...side, styles.trailing]}>
+              {trailing ? <TextAction action={trailing} emphasis /> : (trailingButtons ?? null)}
+              {onClose && !trailing && !trailingButtons ? (
+                <NavBarButton
+                  icon={X}
+                  accessibilityLabel={t('components.sheetHeader.close', 'Close')}
+                  onPress={onClose}
+                />
+              ) : null}
+            </View>
+          ) : null}
         </View>
       </View>
     </NavBarButtonOnSheetContext>

@@ -1,3 +1,4 @@
+import { NewChatWorkspaceMenu } from '../chat-workspaces/NewChatWorkspaceMenu'
 import React from 'react'
 import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -136,6 +137,7 @@ const SidebarNav = React.memo(function SidebarNav() {
           ))}
         </span>
       </button>
+      <NewChatWorkspaceMenu sidebarEntry />
       <SetupGuideSidebarEntry />
       {appRailVisible ? null : (
         <React.Suspense fallback={null}>

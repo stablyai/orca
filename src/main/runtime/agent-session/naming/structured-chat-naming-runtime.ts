@@ -20,6 +20,8 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../shared/source-control/ai/generation/commit-message-host-key'
 import type { resolveCommitMessageSettings as resolveTextGenerationParams } from '../../../text-generation/commit-message-text-generation'
 import { resolveGenerationTarget } from '../../../agent-hooks/first-work/first-work-generation-target'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { nameChatWorkspaceFromSession } from '../../repositories/chat-workspace-name-runtime'
 
 type StructuredChatNamingRuntime = {
   resolveWorkspace: (
@@ -29,6 +31,7 @@ type StructuredChatNamingRuntime = {
   getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
   workerTaskTitle: StructuredChatNamingDeps['workerTaskTitle']
   retitleOpenTab: StructuredChatNamingDeps['onNamed']
+  refreshProjectCatalog: (repoId: string) => void
 }
 
 export function structuredChatNamingDeps(
@@ -37,7 +40,7 @@ export function structuredChatNamingDeps(
       AgentLaunchProfileSettings &
       ReturnType<StructuredChatNamingDeps['getSettings']> &
       Pick<GlobalSettings, 'antigravityChatNaming'>
-  },
+  } & Pick<RuntimeStore, 'getRepos' | 'updateRepo'>,
   runtime: StructuredChatNamingRuntime,
   logger: StructuredAgentSessionLogger
 ): StructuredChatNamingDeps {
@@ -187,6 +190,20 @@ export function structuredChatNamingDeps(
       logger.warn(result.error, log)
       return result.canceled ? null : { error: result.error, failureOutput: result.failureOutput }
     },
+    onGenerated: (record) =>
+      nameChatWorkspaceFromSession(getStore(), runtime.resolveWorkspace, record)
+        .then((named) => {
+          if (named) {
+            runtime.refreshProjectCatalog(named)
+          }
+        })
+        .catch((error: unknown) =>
+          logger.warn('Chat workspace naming failed', {
+            scope: 'chat-workspace',
+            sessionId: record.sessionId,
+            error
+          })
+        ),
     onNamed: (workspaceId, sessionId) => {
       try {
         // Lists that show the chat without its tab, a closed one too, learn the name from the feed.

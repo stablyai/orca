@@ -1,3 +1,5 @@
+import { useHostChatSections } from './use-host-chat-sections'
+import { useHostFilterRepos, useProjectWorkspaceScope } from './use-project-workspace-scope'
 import { useCallback, useMemo, useState } from 'react'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import { buildSidebarFeedRows } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-rows'
@@ -5,10 +7,7 @@ import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { buildProjectSectionCatalog } from '../../worktree/project-sections/project-section-catalog'
 import { useWorkspaceSections } from '../../worktree/use-workspace-sections'
-import {
-  buildFilterRepos,
-  type WorkspaceSectionRepo
-} from '../../worktree/repositories/workspace-filter-repos'
+import type { WorkspaceSectionRepo } from '../../worktree/repositories/workspace-filter-repos'
 import type {
   Section,
   SectionRepo,
@@ -34,7 +33,6 @@ import { drawnHostBotSections } from '../../bots/host-bots-cap'
 import type { LastVisitedWorktreeOnHost } from '../../worktree/row-presentation/host-list-highlight'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 export type HostListSectionsInputs = {
   client: RpcClient | null
@@ -83,17 +81,6 @@ export type HostListSections = {
 
 function useCollapsedGroups(state: HostScreenState): Set<string> {
   return useMemo(() => new Set(state.view.collapsedGroups), [state.view.collapsedGroups])
-}
-
-function useFilterRepos(
-  catalogRepos: readonly SectionRepo[],
-  displayWorktrees: Worktree[]
-): WorkspaceSectionRepo[] {
-  const t = useMobileTranslation()
-  return useMemo(
-    () => buildFilterRepos(catalogRepos, displayWorktrees, t),
-    [catalogRepos, displayWorktrees, t]
-  )
 }
 
 /** The stores the host's list spans, by the identities the host checked. */
@@ -177,7 +164,7 @@ function useFeedHostListSections({
   const domains = feed?.kind === 'ready' ? feed.domains : null
   // The catalog installed with the rows; a desktop that predates it answers mobileRelay.projectSections.
   const served = domains?.projectCatalog ?? state.servedProjectSections
-  const uniqueRepos = useFilterRepos(served?.repos ?? state.desktopRepos, displayWorktrees)
+  const uniqueRepos = useHostFilterRepos(served?.repos ?? state.desktopRepos, displayWorktrees)
   const projectOrderBy = state.view.projectOrderBy ?? served?.projectOrderBy ?? 'manual'
   const catalog = useMemo(
     () => buildSidebarFeedCatalog(served, state.desktopRepos, state.hostProjectGroups),
@@ -270,11 +257,16 @@ const useBaseHostListSections = ORCA_SIDEBAR_INPUTS_IS_MAIN
   ? useFeedHostListSections
   : useLegacyHostListSections
 
-export function useHostListSections(inputs: HostListSectionsInputs): HostListSections {
+export function useHostListSections(
+  unscoped: HostListSectionsInputs
+): HostListSections & { chatRepos: readonly SectionRepo[] } {
+  const scoped = useProjectWorkspaceScope(unscoped)
+  const inputs = scoped.projects
   const { bots, displayWorktrees, state } = inputs
   const collapsedGroups = useCollapsedGroups(state)
   const lastVisited = useLastVisitedWorktreeOnHost(inputs.hostId)
   const lineageStores = useLineageStores(inputs)
+  const chats = useHostChatSections(unscoped, scoped.chatRows, scoped.chatRepos, lastVisited)
   // Show paused holds for the search it was asked in.
   const [showPausedFor, setShowPausedFor] = useState<string | null>(null)
   const botSections = useHostBotSections({
@@ -315,16 +307,14 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     const paused = botSections.pausedMatches
       ? { pausedBotMatches: botSections.pausedMatches, showPausedBots }
       : {}
-    if (botSections.sections.length === 0) {
-      return { ...base, ...paused }
-    }
-    // Only what the list draws is capped; the full section keeps its counts and statuses.
-    const drawn = drawnHostBotSections(botSections, inputs.capBots, shownAll)
+    const drawnBots = drawnHostBotSections(botSections, inputs.capBots, shownAll)
     return {
       ...base,
       ...paused,
-      sections: [...drawn, ...base.sections],
-      rawSections: [...botSections.sections, ...base.rawSections]
+      chatRepos: scoped.chatRepos,
+      sections: [...drawnBots, ...chats.sections, ...base.sections],
+      rawSections: [...botSections.sections, ...chats.rawSections, ...base.rawSections],
+      repoById: new Map([...base.repoById, ...chats.repoById])
     }
-  }, [base, botSections, showPausedBots, inputs.capBots, shownAll])
+  }, [base, botSections, chats, scoped.chatRepos, showPausedBots, inputs.capBots, shownAll])
 }

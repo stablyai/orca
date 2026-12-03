@@ -1,16 +1,12 @@
 import type { AddProjectFlow } from '../../../project-admission/use-add-project-flow'
-import {
-  AddProjectView,
-  addProjectViewBusy,
-  addProjectViewFills
-} from '../../../project-admission/AddProjectView'
+import { AddProjectView } from '../../../project-admission/AddProjectView'
 import { Text, View } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
 import type { WorkspaceSshGate } from '../workspace-ssh-gate'
 import type { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
-import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
+import { WorkspaceCreationTabs } from '../../WorkspaceCreationTabs'
 import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import {
@@ -22,7 +18,7 @@ import {
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
 import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
-import type { SetupRunPolicy } from './new-worktree-modal-types'
+import type { WorkspaceCreationKind, SetupRunPolicy } from './new-worktree-modal-types'
 import { NewWorktreeFormOptions } from './NewWorktreeFormOptions'
 import { NewWorktreeProjectTargetFields } from './NewWorktreeProjectTargetFields'
 import { NewWorkspaceSshConnectionField } from './NewWorkspaceSshConnectionField'
@@ -37,8 +33,9 @@ import { AddProjectChoices, type AddProjectWay } from '../../../project-admissio
 type Composer = ReturnType<typeof useMobileComposerSource>
 type Selection = { label: string; detail?: string }
 
-export function NewWorktreeFormSheet(props: {
-  visible: boolean
+export function NewWorktreeForm(props: {
+  creationKind?: WorkspaceCreationKind
+  onCreationKindChange?: (kind: WorkspaceCreationKind) => void
   interactive: boolean
   loading: boolean
   hasRepos: boolean
@@ -86,28 +83,6 @@ export function NewWorktreeFormSheet(props: {
   onWaitForSetupChange: (wait: boolean) => void
   onCreate: () => void
 }) {
-  const fills = props.addFlow !== null && addProjectViewFills(props.addFlow.page)
-  return (
-    <BottomDrawer
-      visible={props.visible}
-      interactive={props.interactive}
-      onClose={props.onClose}
-      dismissible={!(props.addFlow && addProjectViewBusy(props.addFlow))}
-      // The folder browser fills the drawer, as bot import's does.
-      fillAvailable={fills}
-      contentScrollable={!fills}
-      dragContentToDismiss={!fills}
-    >
-      {props.addFlow ? (
-        <AddProjectView flow={props.addFlow} />
-      ) : (
-        <NewWorktreeFormContent {...props} />
-      )}
-    </BottomDrawer>
-  )
-}
-
-function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0]) {
   const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
   const gated = props.sshGate.requiresConnection
@@ -116,11 +91,23 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
   const agentLabel = gated
     ? t('components.newWorktreeFormSheet.connectTargetFirst', 'Connect target first')
     : props.selectedAgent.label
+  if (props.addFlow) {
+    return <AddProjectView flow={props.addFlow} />
+  }
   return (
     <>
       <View style={styles.header}>
         <SheetHeader
           title={title}
+          titleControl={
+            props.onCreationKindChange ? (
+              <WorkspaceCreationTabs
+                selected={props.creationKind ?? 'worktree'}
+                disabled={props.creating}
+                onSelect={props.onCreationKindChange}
+              />
+            ) : undefined
+          }
           leading={{
             label: t('common.cancel', 'Cancel'),
             onPress: props.onClose,

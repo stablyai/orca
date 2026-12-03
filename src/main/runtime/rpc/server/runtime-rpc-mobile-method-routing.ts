@@ -248,6 +248,7 @@ export const EXECUTION_HOST_METHODS = [
   'orchestration.workerAutoClose',
   'orchestration.workerKeepOpen',
   ...MOBILE_PROJECT_RPC_METHODS,
+  'repo.createChatWorkspace',
   'settings.getAgentLaunch',
   // The host that owns the workspace scans its skills.
   'skills.discover',
