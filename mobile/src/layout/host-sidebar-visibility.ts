@@ -1,6 +1,6 @@
 export type HostSidebarVisibilityInput = {
   showSidebar: boolean
-  detailHasContent: boolean
+  detailCanCollapse: boolean
   foldSidebarWidth: number | null
   sidebarOpen: boolean
   autoCollapseOnSelect: boolean
@@ -13,18 +13,23 @@ export type HostSidebarVisibility = {
   canReveal: boolean
 }
 
+/** Only workspace session routes mount MobileSessionHeader's Show sidebar control. */
+export function isHostSessionPathname(pathname: string): boolean {
+  return /^\/h\/[^/]+\/session\/[^/]+$/.test(pathname)
+}
+
 /** Resolves wide-layout sidebar visibility, collapse triggers, and reveal affordance from layout and fold state. */
 export function resolveHostSidebarVisibility({
   showSidebar,
-  detailHasContent,
+  detailCanCollapse,
   foldSidebarWidth,
   sidebarOpen,
   autoCollapseOnSelect
 }: HostSidebarVisibilityInput): HostSidebarVisibility {
   const pinnedByFold = foldSidebarWidth !== null
-  const canHideManually = showSidebar && detailHasContent && !pinnedByFold
+  const canHideManually = showSidebar && detailCanCollapse && !pinnedByFold
   const canAutoCollapseOnSelect = showSidebar && !pinnedByFold && autoCollapseOnSelect
-  const visible = showSidebar && (sidebarOpen || !detailHasContent || pinnedByFold)
+  const visible = showSidebar && (sidebarOpen || !detailCanCollapse || pinnedByFold)
   return {
     visible,
     canHideManually,

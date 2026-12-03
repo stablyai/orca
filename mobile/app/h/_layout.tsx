@@ -16,7 +16,10 @@ import { HostScreen } from '../../src/host-screen/HostScreen'
 import { HostStack } from '../../src/navigation/host-stack'
 import { useHostSidebarAutoCollapse } from '../../src/layout/host-sidebar-auto-collapse-preference'
 import { HostSidebarRevealContext } from '../../src/layout/host-sidebar-reveal'
-import { resolveHostSidebarVisibility } from '../../src/layout/host-sidebar-visibility'
+import {
+  isHostSessionPathname,
+  resolveHostSidebarVisibility
+} from '../../src/layout/host-sidebar-visibility'
 import { HostAreaServingContext } from '../../src/mobile-web-shell/host-gates/host-area-serving'
 import { usePageOwnsHostArea } from '../../src/mobile-web-shell/routing/page-owns-host-area'
 import { isOverlayPageRoute } from '../../src/new-workspace/overlay-page-route'
@@ -76,6 +79,7 @@ export default function HostGroupLayout() {
     Platform.OS === 'web' ? pageOwnsHostArea : !(pathname === `/h/${hostId}` && hostAreaServing)
   const showSidebar = isWideLayout && !!hostId && sidebarDrawnHere
   const detailHasContent = !!hostId && pathname !== `/h/${hostId}`
+  const detailCanCollapse = detailHasContent && isHostSessionPathname(pathname)
   // Book posture: the sidebar takes the half before the fold and the detail the half after it, so
   // the terminal never runs across the crease.
   const foldSplit = useFoldSplit()
@@ -90,7 +94,7 @@ export default function HostGroupLayout() {
   const autoCollapseSidebar = useHostSidebarAutoCollapse()
   const sidebar = resolveHostSidebarVisibility({
     showSidebar,
-    detailHasContent,
+    detailCanCollapse,
     foldSidebarWidth,
     sidebarOpen,
     autoCollapseOnSelect: autoCollapseSidebar

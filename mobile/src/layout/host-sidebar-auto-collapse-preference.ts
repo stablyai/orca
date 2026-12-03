@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useShellStorage } from '../platform/shell-storage/shell-storage'
-import { persistMirrored } from '../storage/mirrored-storage-keys'
+import { persistMirroredReadBack } from '../storage/mirrored-storage-keys'
 
 export const HOST_SIDEBAR_AUTO_COLLAPSE_KEY = 'orca:hostSidebarAutoCollapse'
 
@@ -10,6 +10,7 @@ export function parseHostSidebarAutoCollapse(raw: string | null | undefined): bo
 }
 
 let current = false
+let confirmed = false
 let revision = 0
 let writeChain: Promise<void> = Promise.resolve()
 const listeners = new Set<() => void>()
@@ -35,7 +36,9 @@ async function reload(): Promise<void> {
   }
   // A choice made while reading is newer than what storage held.
   if (revision === loadRevision) {
-    publish(parseHostSidebarAutoCollapse(raw))
+    const stored = parseHostSidebarAutoCollapse(raw)
+    confirmed = stored
+    publish(stored)
   }
 }
 
@@ -43,14 +46,27 @@ async function reload(): Promise<void> {
 void reload()
 
 export function setHostSidebarAutoCollapse(enabled: boolean): Promise<void> {
-  revision += 1
+  const writeRevision = ++revision
   publish(enabled)
-  const write = writeChain
-    .then(() => persistMirrored(HOST_SIDEBAR_AUTO_COLLAPSE_KEY, String(enabled)))
-    .catch((error: unknown) => {
-      console.warn('Host sidebar auto-collapse could not be saved', error)
-    })
-  writeChain = write
+  const write = writeChain.then(async () => {
+    try {
+      const stored = await persistMirroredReadBack(HOST_SIDEBAR_AUTO_COLLAPSE_KEY, String(enabled))
+      const persisted = parseHostSidebarAutoCollapse(stored)
+      confirmed = persisted
+      if (revision === writeRevision) {
+        publish(persisted)
+      }
+      if (persisted !== enabled) {
+        throw new Error('Host sidebar auto-collapse preference was not persisted')
+      }
+    } catch (error) {
+      if (revision === writeRevision) {
+        publish(confirmed)
+      }
+      throw error
+    }
+  })
+  writeChain = write.catch(() => undefined)
   return write
 }
 

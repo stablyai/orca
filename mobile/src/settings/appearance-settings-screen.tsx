@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { Dimensions } from 'react-native'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
@@ -22,7 +23,7 @@ import {
 } from '../accounts/usage/usage-percentage-display-preference'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { SettingsScreen, SettingsSection } from './settings-screen-frame'
+import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
 import { UiLanguageSettingsSection } from './ui-language-settings-section'
 
 export function appearanceOptions(
@@ -48,6 +49,8 @@ export default function AppearanceSettingsScreen() {
   const preference = useMobileAppearancePreference()
   const usageDisplay = useUsagePercentageDisplay()
   const autoCollapseSidebar = useHostSidebarAutoCollapse()
+  const [sidebarSaveError, setSidebarSaveError] = useState(false)
+  const sidebarSaveRevisionRef = useRef(0)
   const { isWideLayout, isTabletLayout } = useResponsiveLayout()
   const { hasFoldDivision } = useReservedRegions()
   const screen = Dimensions.get('screen')
@@ -111,10 +114,21 @@ export default function AppearanceSettingsScreen() {
       {showSidebarSetting ? (
         <SettingsSection
           title={t('settings.appearance.sidebar.heading', 'Sidebar')}
-          footer={t(
-            'settings.appearance.sidebar.description',
-            'Hide the left workspace sidebar after selecting a workspace or agent tab on wide screens. Saved on this device.'
-          )}
+          footer={
+            sidebarSaveError ? (
+              <SettingsNote error>
+                {t(
+                  'settings.appearance.sidebar.saveFailed',
+                  'Could not save sidebar preference. Try again.'
+                )}
+              </SettingsNote>
+            ) : (
+              t(
+                'settings.appearance.sidebar.description',
+                'Hide the left workspace sidebar after selecting a workspace or agent tab on wide screens. Saved on this device.'
+              )
+            )
+          }
         >
           <ListRow
             key="autoCollapseSidebar"
@@ -126,7 +140,13 @@ export default function AppearanceSettingsScreen() {
                 accessibilityLabel={autoCollapseSidebarLabel}
                 value={autoCollapseSidebar}
                 onValueChange={(enabled) => {
-                  void setHostSidebarAutoCollapse(enabled)
+                  const saveRevision = ++sidebarSaveRevisionRef.current
+                  setSidebarSaveError(false)
+                  void setHostSidebarAutoCollapse(enabled).catch(() => {
+                    if (saveRevision === sidebarSaveRevisionRef.current) {
+                      setSidebarSaveError(true)
+                    }
+                  })
                 }}
               />
             }

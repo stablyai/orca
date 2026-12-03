@@ -119,17 +119,17 @@ describe('host sidebar auto-collapse preference', () => {
     expect(value).toBe(true)
   })
 
-  it('recovers the write chain after a storage write rejection', async () => {
+  it('restores the last confirmed value, rejects, and recovers the write chain after a storage write failure', async () => {
     const page = await open()
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(page.storage, 'setItem').mockRejectedValueOnce(new Error('disk full'))
 
-    await page.pref.setHostSidebarAutoCollapse(true)
-    await page.pref.setHostSidebarAutoCollapse(false)
-
-    expect(await page.stored()).toBe('false')
+    await expect(page.pref.setHostSidebarAutoCollapse(true)).rejects.toThrow('disk full')
     expect(page.shown()).toBe(false)
-    warn.mockRestore()
+    expect(await page.stored()).toBeNull()
+
+    await page.pref.setHostSidebarAutoCollapse(true)
+    expect(await page.stored()).toBe('true')
+    expect(page.shown()).toBe(true)
     page.cleanup()
   })
 })

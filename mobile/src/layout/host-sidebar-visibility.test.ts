@@ -1,15 +1,35 @@
 import { describe, expect, it } from 'vitest'
 import {
+  isHostSessionPathname,
   resolveHostSidebarVisibility,
   shouldShowHostSidebarAutoCollapseSetting
 } from './host-sidebar-visibility'
 
+describe('isHostSessionPathname', () => {
+  it('matches only workspace session routes that mount Show sidebar', () => {
+    expect(isHostSessionPathname('/h/host-1/session/wt-1')).toBe(true)
+    expect(isHostSessionPathname('/h/host%201/session/folder%3A%2Ftmp%2Fa')).toBe(true)
+
+    for (const pathname of [
+      '/h/host-1',
+      '/h/host-1/session/',
+      '/h/host-1/tasks',
+      '/h/host-1/source-control/wt-1',
+      '/h/host-1/files/wt-1',
+      '/h/host-1/review/wt-1',
+      '/h/host-1/agent-history/wt-1'
+    ]) {
+      expect(isHostSessionPathname(pathname), pathname).toBe(false)
+    }
+  })
+})
+
 describe('resolveHostSidebarVisibility', () => {
-  it('allows auto-collapse on first selection from the host placeholder while keeping the placeholder visible', () => {
+  it('allows auto-collapse on first selection from non-collapsible routes while keeping them visible', () => {
     expect(
       resolveHostSidebarVisibility({
         showSidebar: true,
-        detailHasContent: false,
+        detailCanCollapse: false,
         foldSidebarWidth: null,
         sidebarOpen: true,
         autoCollapseOnSelect: true
@@ -21,11 +41,11 @@ describe('resolveHostSidebarVisibility', () => {
       canReveal: false
     })
 
-    // If selection sets sidebarOpen false before detail mounts, the placeholder stays visible until detail opens.
+    // Non-session routes (placeholder, source control, tasks) stay visible even if sidebarOpen is false.
     expect(
       resolveHostSidebarVisibility({
         showSidebar: true,
-        detailHasContent: false,
+        detailCanCollapse: false,
         foldSidebarWidth: null,
         sidebarOpen: false,
         autoCollapseOnSelect: true
@@ -38,11 +58,11 @@ describe('resolveHostSidebarVisibility', () => {
     })
   })
 
-  it('hides the sidebar and exposes reveal once detail content is open and sidebarOpen is false', () => {
+  it('hides the sidebar and exposes reveal once a session detail route is open and sidebarOpen is false', () => {
     expect(
       resolveHostSidebarVisibility({
         showSidebar: true,
-        detailHasContent: true,
+        detailCanCollapse: true,
         foldSidebarWidth: null,
         sidebarOpen: false,
         autoCollapseOnSelect: true
@@ -59,7 +79,7 @@ describe('resolveHostSidebarVisibility', () => {
     expect(
       resolveHostSidebarVisibility({
         showSidebar: true,
-        detailHasContent: true,
+        detailCanCollapse: true,
         foldSidebarWidth: 420,
         sidebarOpen: false,
         autoCollapseOnSelect: true
@@ -76,7 +96,7 @@ describe('resolveHostSidebarVisibility', () => {
     expect(
       resolveHostSidebarVisibility({
         showSidebar: true,
-        detailHasContent: true,
+        detailCanCollapse: true,
         foldSidebarWidth: null,
         sidebarOpen: true,
         autoCollapseOnSelect: false
@@ -93,7 +113,7 @@ describe('resolveHostSidebarVisibility', () => {
     expect(
       resolveHostSidebarVisibility({
         showSidebar: false,
-        detailHasContent: true,
+        detailCanCollapse: true,
         foldSidebarWidth: null,
         sidebarOpen: false,
         autoCollapseOnSelect: true
