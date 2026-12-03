@@ -204,19 +204,6 @@ export function useMobileSessionViewMode(args: {
           return next
         })
       }
-      void onViewChosenRef.current?.(tabId, nextView).then((stored) => {
-        if (!stored && mountedRef.current) {
-          // Only this pick settles; a newer one for the tab stays pending.
-          setPendingViews((pending) => {
-            if (pending.get(tabId) !== nextView) {
-              return pending
-            }
-            const next = new Map(pending)
-            next.delete(tabId)
-            return next
-          })
-        }
-      })
       const next = { ...currentScope, overrides }
       viewOverridesStateRef.current = next
       setViewOverridesState(next)
@@ -225,6 +212,25 @@ export function useMobileSessionViewMode(args: {
       runtime.currentOverrides = overrides
       const revision = (runtime.mutationRevisions.get(tabId) ?? 0) + 1
       runtime.mutationRevisions.set(tabId, revision)
+      void onViewChosenRef.current?.(tabId, nextView).then((stored) => {
+        // Only the latest pick in this scope settles; an older refusal leaves a newer pick pending.
+        if (
+          stored ||
+          !mountedRef.current ||
+          viewOverridesRuntimeRef.current !== runtime ||
+          runtime.mutationRevisions.get(tabId) !== revision
+        ) {
+          return
+        }
+        setPendingViews((pending) => {
+          if (!pending.has(tabId)) {
+            return pending
+          }
+          const next = new Map(pending)
+          next.delete(tabId)
+          return next
+        })
+      })
       // Enqueue individual writes immediately so remounts cannot reorder them or overwrite unrelated overrides.
       void updateSessionViewOverride(hostId, worktreeId, tabId, nextView).catch(async () => {
         if (!mountedRef.current || viewOverridesRuntimeRef.current !== runtime) {

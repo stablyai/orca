@@ -12,6 +12,7 @@ import type {
   TerminalPaneLayoutNode
 } from '../../../../shared/workspace-layout/terminal-tab-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { forwardTabViewModeToWindow } from './tab-view-mode-forwarding'
 import { cloneTerminalLayoutSnapshot } from '../../terminal/surface/mobile-session-layout-projection'
 import {
   sameStringRecord,
@@ -89,9 +90,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
       args.customTitle === undefined ? undefined : args.customTitle?.trim() || null
     if (authoritativeWindow) {
       // Last, so a refused rename changes nothing; the window republishes the mode to every client.
-      if (args.viewMode !== undefined) {
-        this.notifier?.setTabViewMode?.({ worktreeId, tabId: hostTabId, viewMode: args.viewMode })
-      }
+      forwardTabViewModeToWindow(this.notifier, { ...args, worktreeId, tabId: hostTabId })
       if (customTitle !== undefined) {
         this.notifier?.renameTerminal(hostTabId, customTitle)
       }
