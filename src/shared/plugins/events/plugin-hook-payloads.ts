@@ -186,7 +186,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['command', 'argv', 'env'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` (written for `shell`) or `argv` when the event has one (Orca quotes it for `shell`, and ignores it when `shell` is `unknown` or when it is for `powershell` and an element is empty or holds a double quote; `command` wins if both change; an `argv` added to an event without one is ignored, so change `command` instead), or add `env`, with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked.'
+      "Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` (written for `shell`) or `argv` when the event has one (Orca quotes it for `shell`, and ignores it when `shell` is `unknown` or when it is for `powershell` and an element is empty or holds a double quote; `command` wins if both change; an `argv` added to an event without one is ignored; an invalid `argv` (empty, over 256 elements, or containing a non-string) discards the plugin's entire change, including `command` and `env`, so change `command` instead), or add `env`, with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked."
   },
   'agent.prompt.before': {
     payload: agentPromptBeforeHookPayloadSchema,
