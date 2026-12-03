@@ -9,6 +9,7 @@ import { SessionLaunchNote } from './session-launch-note'
 import { SessionRepaintNudge } from './session-repaint-nudge'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import type { JobTerminationOutcome } from '../../windows/windows-pty-job'
+import { readWindowsProcessCreationTime } from '../../windows/windows-process-table'
 
 export abstract class SessionProcessInspection {
   /** Main's launch note for this process; Session feeds it the output that can retire it. */
@@ -16,6 +17,7 @@ export abstract class SessionProcessInspection {
 
   readonly processNameIsSpawnFile: boolean
   readonly shellIsRootChild: boolean
+  readonly rootStartedAtMs: number | null
 
   protected readonly repaintNudge = new SessionRepaintNudge()
   protected abstract readonly recoveryBarrier: TerminalShellRecoveryBarrier
@@ -33,6 +35,8 @@ export abstract class SessionProcessInspection {
   constructor(protected readonly subprocess: SubprocessHandle) {
     this.processNameIsSpawnFile = subprocess.processNameIsSpawnFile === true
     this.shellIsRootChild = subprocess.shellIsRootChild === true
+    this.rootStartedAtMs =
+      process.platform === 'win32' ? readWindowsProcessCreationTime(subprocess.pid) : null
   }
 
   /** A PTY job result of unavailable does not prove child exit. */

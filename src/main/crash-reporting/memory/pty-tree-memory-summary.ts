@@ -1,7 +1,16 @@
 import { createHash } from 'node:crypto'
 import type { CrashReportDetailValue } from '../../../shared/crash-reporting/crash-reporting'
-import { classifyProcessCommand } from '../../memory/process-command-role'
-import { collectSubtree, type ProcIndex, type ProcRow } from '../../memory/process-index'
+import {
+  GENERIC_PROCESS_NAME_AGENTS,
+  recognizeAgentProcess
+} from '../../../shared/agent-status/process/agent-process-recognition'
+import {
+  collectSubtree,
+  executableBasename,
+  windowsStartTimeMs,
+  type ProcIndex,
+  type ProcRow
+} from '../../memory/process-index'
 import { claimPtyProcessTrees } from '../../memory/pty-process-trees'
 import type { PtyRegistration } from '../../memory/pty-registry'
 
@@ -55,10 +64,7 @@ function topByCommit(rows: readonly ProcRow[]): ProcRow[] {
 
 export type PtyTopProcess = {
   row: ProcRow
-  pty: PtyRegistration
-  rootStartTicks?: bigint
-  ancestorPids: number[]
-  ancestorAgent?: ReturnType<typeof classifyProcessCommand>['agent']
+  owner?: { pty: PtyRegistration; ancestors: ProcRow[] }
   survivedExit?: true
 }
 
@@ -71,36 +77,33 @@ export function collectPtyProcesses(
 ): { rows: ProcRow[]; top: PtyTopProcess[] } {
   const trees = claimPtyProcessTrees(
     index,
-    ptys.filter((pty) => {
-      if (!windows || pty.pid === null) {
-        return true
-      }
-      const root = index.byPid.get(pty.pid)
-      const known = previous.find(
-        (entry) => entry.pty.lifecycle !== undefined && entry.pty.lifecycle === pty.lifecycle
-      )
-      return (
-        root &&
-        (known?.rootStartTicks === undefined ||
-          root.relativeStart ||
-          root.startTicks === known.rootStartTicks)
-      )
-    })
+    ptys.filter(
+      (pty) =>
+        !windows ||
+        (pty.pid !== null &&
+          pty.lifetime &&
+          !pty.lifetime.exit &&
+          pty.rootStartedAtMs === windowsStartTimeMs(index.byPid.get(pty.pid)))
+    )
   )
   const rows = trees.flatMap((tree) => tree.rows)
   const retained = new Map<ProcRow, PtyTopProcess>()
   for (const entry of previous) {
-    const exit = entry.pty.lifecycle?.exitedAtMs
+    const pty = entry.owner?.pty
+    const exit = pty?.lifetime?.exit
     const current = index.byPid.get(entry.row.pid)
-    const root = entry.pty.pid == null ? undefined : index.byPid.get(entry.pty.pid)
+    const root = pty?.pid == null ? undefined : index.byPid.get(pty.pid)
     if (
-      exit === undefined ||
-      exit > sampledAtMs ||
+      !exit ||
+      exit.atMs > sampledAtMs ||
+      current?.pid === pty?.pid ||
       !current ||
       rows.includes(current) ||
-      absoluteStart(current) === undefined ||
-      absoluteStart(current) !== absoluteStart(entry.row) ||
-      (root && (absoluteStart(root) === undefined || absoluteStart(root) === entry.rootStartTicks))
+      windowsStartTimeMs(current) === undefined ||
+      current.startTicks !== entry.row.startTicks ||
+      (root &&
+        (windowsStartTimeMs(root) === undefined ||
+          windowsStartTimeMs(root) === pty?.rootStartedAtMs))
     ) {
       continue
     }
@@ -113,31 +116,49 @@ export function collectPtyProcesses(
     if (surviving) {
       return surviving
     }
+    if (!windows) {
+      return { row }
+    }
     const pty = trees.find((tree) => tree.rows.includes(row))!.pty
-    const ancestorPids: number[] = []
-    let ancestorAgent: PtyTopProcess['ancestorAgent']
+    const ancestors: ProcRow[] = []
     let child = row
-    while (windows && child.pid !== pty.pid && ancestorPids.length < MAX_ANCESTORS) {
+    while (child.pid !== pty.pid && ancestors.length < MAX_ANCESTORS) {
       const parent = index.byPid.get(child.ppid)
-      if (!parent || parent.pid === row.pid || ancestorPids.includes(parent.pid)) {
+      if (
+        !parent ||
+        parent.startTicks === undefined ||
+        child.startTicks === undefined ||
+        parent.relativeStart ||
+        child.relativeStart ||
+        parent.startTicks > child.startTicks ||
+        parent.pid === row.pid ||
+        ancestors.includes(parent)
+      ) {
         break
       }
-      ancestorPids.push(parent.pid)
-      ancestorAgent ??= commandRole(parent).agent
+      ancestors.push(parent)
       child = parent
     }
-    const root = pty.pid == null ? undefined : index.byPid.get(pty.pid)
-    return { row, pty, rootStartTicks: root && absoluteStart(root), ancestorPids, ancestorAgent }
+    return child.pid === pty.pid ? { row, owner: { pty, ancestors } } : { row }
   })
   return { rows, top }
 }
 
-function absoluteStart(row: ProcRow): bigint | undefined {
-  return row.relativeStart ? undefined : row.startTicks
-}
+const EXECUTABLE_CLASSES: ReadonlyMap<string, string> = new Map([
+  ...['bash', 'cmd', 'fish', 'powershell', 'pwsh', 'sh', 'wsl', 'zsh'].map(
+    (name) => [name, 'shell'] as const
+  ),
+  ...['cargo', 'cmake', 'esbuild', 'make', 'msbuild', 'tsc', 'webpack'].map(
+    (name) => [name, 'build-tool'] as const
+  ),
+  ...['jest', 'playwright', 'pytest', 'vitest'].map((name) => [name, 'test-runner'] as const),
+  ...['next', 'vite', 'webpack-dev-server'].map((name) => [name, 'dev-server'] as const),
+  ['node', 'node-script']
+])
 
-function commandRole(row: ProcRow): ReturnType<typeof classifyProcessCommand> {
-  return row.commandRole ?? classifyProcessCommand(row.name)
+function knownAgent(row: ProcRow): string | undefined {
+  const agent = recognizeAgentProcess(row.name)?.agent
+  return agent && !GENERIC_PROCESS_NAME_AGENTS.has(agent) ? agent : undefined
 }
 
 export function ptyTopProcessDetails(
@@ -145,7 +166,12 @@ export function ptyTopProcessDetails(
   windows: boolean
 ): CrashReportDetails {
   const details: CrashReportDetails = {}
-  top.forEach(({ row, pty, ancestorPids, ancestorAgent, survivedExit }, i) => {
+  if (windows) {
+    details[`${PTY_TREE_MEMORY_KEY_PREFIX}Identity`] = top.some(({ owner }) => owner)
+      ? 'verified'
+      : 'unknown'
+  }
+  top.forEach(({ row, owner, survivedExit }, i) => {
     const key = `${PTY_TREE_MEMORY_KEY_PREFIX}Top${i + 1}`
     details[`${key}MemoryMB`] = toMB(row.memory)
     if (row.privateMemory !== undefined) {
@@ -155,24 +181,32 @@ export function ptyTopProcessDetails(
       details[`${key}Name`] = row.name ?? 'unknown'
       return
     }
-    const role = commandRole(row)
-    details[`${key}Name`] = role.name
+    if (!owner) {
+      details[`${key}Identity`] = 'unknown'
+      return
+    }
+    const { pty, ancestors } = owner
+    const name = executableBasename(row.name)?.toLowerCase() ?? ''
+    const agent = knownAgent(row)
+    const commandClass = agent ? 'agent-cli' : (EXECUTABLE_CLASSES.get(name) ?? 'unknown')
+    const helper = name === 'conhost' || name === 'openconsole' ? 'console-host' : null
+    details[`${key}Name`] = agent ?? (commandClass !== 'unknown' || helper ? name : 'unknown')
     details[`${key}Pid`] = row.pid
     details[`${key}ParentPid`] = row.ppid
-    details[`${key}StartTicks`] = absoluteStart(row)?.toString() ?? null
-    details[`${key}AncestorPidsAtOwnership`] = ancestorPids.join(',')
+    details[`${key}StartTicks`] = row.startTicks?.toString() ?? null
+    details[`${key}AncestorPidsAtOwnership`] = ancestors.map((ancestor) => ancestor.pid).join(',')
     details[`${key}PtyRootPid`] = pty.pid
     // Session ids can contain workspace paths.
     details[`${key}PtySession`] = createHash('sha256')
       .update(pty.sessionId ?? pty.ptyId)
       .digest('hex')
       .slice(0, 24)
-    details[`${key}CommandClass`] = role.commandClass
-    details[`${key}Agent`] = role.agent ?? null
-    details[`${key}AncestorAgent`] = ancestorAgent ?? null
-    details[`${key}Helper`] = role.helper ?? null
-    details[`${key}PtyShutdownRequestedAtMs`] = pty.lifecycle?.shutdownRequestedAtMs ?? null
-    details[`${key}PtyExitedAtMs`] = pty.lifecycle?.exitedAtMs ?? null
+    details[`${key}CommandClass`] = commandClass
+    details[`${key}Agent`] = agent ?? null
+    details[`${key}AncestorAgent`] = ancestors.map(knownAgent).find(Boolean) ?? null
+    details[`${key}Helper`] = helper
+    details[`${key}PtyExitedAtMs`] = pty.lifetime?.exit?.atMs ?? null
+    details[`${key}PtyExitKind`] = pty.lifetime?.exit?.kind ?? null
     details[`${key}SurvivedPtyExit`] = survivedExit ?? false
   })
   return details

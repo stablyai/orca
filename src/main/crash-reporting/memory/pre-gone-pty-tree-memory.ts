@@ -76,11 +76,7 @@ function hasPtyProcessesToSample(): boolean {
   return (
     hasRegisteredPtyWithPid() ||
     (sample?.top.some(
-      ({ pty, row }) =>
-        pty.lifecycle?.exitedAtMs !== undefined &&
-        row.pid !== pty.pid &&
-        row.startTicks !== undefined &&
-        !row.relativeStart
+      ({ owner, row }) => owner?.pty.lifetime?.exit !== undefined && row.pid !== owner.pty.pid
     ) ??
       false)
   )
@@ -262,8 +258,7 @@ async function collectPtyTreeMemory(
   const index = await enumerateHostProcesses({
     trackCpu: false,
     withNames: true,
-    withStartTimes: true,
-    withCommandRoles: windows
+    withStartTimes: true
   })
   if (index.byPid.size === 0) {
     return null
@@ -312,7 +307,7 @@ export function capturePtyTreeMemoryAtIncident({
     )
   }
   if (!hasPtyProcessesToSample()) {
-    return Promise.resolve(allowCachedFallback ? formatIncidentSample(sample, nowMs) : null)
+    return Promise.resolve(null)
   }
   const currentHost = hostDetails ?? getSystemMemoryDetails(platform)
   const headroom = hostMemoryHeadroom(currentHost, platform)

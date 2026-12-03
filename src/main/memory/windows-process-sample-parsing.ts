@@ -1,5 +1,4 @@
 import { executableBasename } from './process-index'
-import { classifyProcessCommand, type ProcessCommandRole } from './process-command-role'
 import {
   iterateProcessOutputLines,
   PROCESS_OUTPUT_FIELD_SCAN_MAX_CHARS
@@ -33,7 +32,6 @@ export type WindowsProcessResourceRow = {
   name?: string
   startTicks?: bigint
   relativeStart?: true
-  commandRole?: ProcessCommandRole
 }
 
 export type WindowsCpuTimes = {
@@ -79,7 +77,6 @@ export function parseWindowsProcessSample(stdout: string): ParsedWindowsProcessS
       memory: Number.isFinite(memory) && memory > 0 ? memory : 0,
       ...(privateMemory === null ? {} : { privateMemory }),
       ...(name ? { name } : {}),
-      ...(fields[8] ? { commandRole: classifyProcessCommand(name, fields[8]) } : {}),
       ...(startTicks ? { startTicks } : {})
     })
 
@@ -103,7 +100,7 @@ function parseCimTabFields(line: string): string[] {
   if (line.length > PROCESS_OUTPUT_FIELD_SCAN_MAX_CHARS) {
     return []
   }
-  return line.split('\t', 9).map((field) => field.trim())
+  return line.split('\t', 8).map((field) => field.trim())
 }
 
 /** PageFileUsage reports KiB; missing values must remain distinct from measured zero. */

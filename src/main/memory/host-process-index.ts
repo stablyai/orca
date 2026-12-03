@@ -17,12 +17,7 @@ const PS_MAX_BUFFER = 10 * 1024 * 1024
 
 /** One whole-host sweep with per-process memory; spawns ps or PowerShell, so callers bound the rate. */
 export async function enumerateHostProcesses(
-  options: {
-    trackCpu?: boolean
-    withNames?: boolean
-    withStartTimes?: boolean
-    withCommandRoles?: boolean
-  } = {}
+  options: { trackCpu?: boolean; withNames?: boolean; withStartTimes?: boolean } = {}
 ): Promise<ProcIndex> {
   const platform = os.platform()
   const withNames = options.withNames ?? false
@@ -31,8 +26,7 @@ export async function enumerateHostProcesses(
       ? enumerateWindowsProcessResources({
           trackCpu: options.trackCpu ?? true,
           withNames,
-          withStartTimes: options.withStartTimes ?? false,
-          withCommandRoles: options.withCommandRoles ?? false
+          withStartTimes: options.withStartTimes ?? false
         })
       : enumerateUnix(withNames ? PS_NAME_COLUMN[platform] : undefined),
     platform === 'darwin' ? readDarwinProcessFootprints() : Promise.resolve(null)

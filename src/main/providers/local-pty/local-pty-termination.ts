@@ -8,7 +8,6 @@ import {
 } from '../../pty/process-retirement/posix-pty-process-groups'
 import { PendingPtyGroupSweep } from '../../pty/process-retirement/pending-pty-group-sweep'
 import { terminatePtyJob } from '../../windows/windows-pty-job'
-import { capturePtyShutdownRequest } from '../../memory/pty-registry'
 import {
   clearLocalPtyForceKillTimer,
   clearPtyState,
@@ -245,7 +244,6 @@ export async function shutdownLocalPty(
   if (!proc) {
     return
   }
-  capturePtyShutdownRequest(id)?.()
   const entry: PtyShutdownOperation = {
     promise: Promise.resolve(),
     immediate: opts.immediate === true,

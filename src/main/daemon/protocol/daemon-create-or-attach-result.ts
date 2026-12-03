@@ -10,6 +10,7 @@ export type DaemonCreateOrAttachResult = {
   isNew: boolean
   snapshot: TerminalSnapshot | null
   pid: number | null
+  rootStartedAtMs?: number
   shellState: ShellReadyState
   historySeeded?: boolean
   launchAgent?: TuiAgent
@@ -34,16 +35,19 @@ export function getDaemonSessionResultMetadata(session: {
   launchNote: { current: DaemonLaunchNote | null }
   historySeeded: boolean | undefined
   wslDistro: string | null
+  rootStartedAtMs?: number | null
 }): {
   launchAgent?: TuiAgent
   launchNote: DaemonLaunchNote | null
   historySeeded?: boolean
   wslDistro: string | null
+  rootStartedAtMs?: number
 } {
   return {
     ...(session.launchAgent ? { launchAgent: session.launchAgent } : {}),
     launchNote: session.launchNote.current,
     ...(session.historySeeded !== undefined ? { historySeeded: session.historySeeded } : {}),
+    ...(session.rootStartedAtMs != null ? { rootStartedAtMs: session.rootStartedAtMs } : {}),
     // Null identifies native sessions; only older daemons omit the field.
     wslDistro: session.wslDistro
   }

@@ -186,6 +186,7 @@ export class DaemonTerminalAdmission {
       isNew: result.isNew,
       snapshot: result.snapshot,
       pid: result.pid,
+      ...(result.rootStartedAtMs !== undefined ? { rootStartedAtMs: result.rootStartedAtMs } : {}),
       shellState: result.shellState,
       incarnationId: result.incarnationId,
       ...(result.launchAgent ? { launchAgent: result.launchAgent } : {}),

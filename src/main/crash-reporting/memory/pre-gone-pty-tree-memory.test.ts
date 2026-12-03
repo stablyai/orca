@@ -23,6 +23,8 @@ vi.mock(import('../../memory/pty-registry'), async (importOriginal) => {
   return { ...original, listRegisteredPtys: mocks.listRegisteredPtys }
 })
 
+const ticks = (ms: number): bigint => 621355968000000000n + BigInt(ms) * 10_000n
+
 function makeProcIndex(): ProcIndex {
   return buildProcessIndex(
     [
@@ -33,7 +35,7 @@ function makeProcIndex(): ProcIndex {
         memory: 64 * 1024 * 1024,
         privateMemory: 64 * 1024 * 1024,
         name: 'node.exe',
-        startTicks: 1000n
+        startTicks: ticks(1000)
       },
       {
         pid: 200,
@@ -42,7 +44,7 @@ function makeProcIndex(): ProcIndex {
         memory: 128 * 1024 * 1024,
         privateMemory: 256 * 1024 * 1024,
         name: 'pwsh.exe',
-        startTicks: 2000n
+        startTicks: ticks(2000)
       }
     ],
     null,
@@ -77,6 +79,8 @@ describe('capturePtyTreeMemoryAtIncident', () => {
       ptyId: 'p1',
       sessionId: 'repo::C:\\Private\\Workspace@@p1',
       pid: 200,
+      rootStartedAtMs: 2000,
+      incarnationId: 'incarnation-1',
       worktreeId: null,
       paneKey: null
     })
@@ -106,8 +110,7 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     expect(mocks.enumerateHostProcesses).toHaveBeenCalledWith({
       trackCpu: false,
       withNames: true,
-      withStartTimes: true,
-      withCommandRoles: true
+      withStartTimes: true
     })
 
     const cached = await mod.capturePtyTreeMemoryAtIncident({
@@ -159,15 +162,15 @@ describe('capturePtyTreeMemoryAtIncident', () => {
   })
 
   it('attributes the same large workload after its PTY exits without retaining argv or workspace paths', async () => {
-    const { capturePtyShutdownRequest, unregisterPty } = await import('../../memory/pty-registry')
+    const { noteObservedPtyProcessExit, unregisterPty } = await import('../../memory/pty-registry')
     const { capturePtyTreeMemoryAtIncident, preGonePtyTreeMemoryDetails } =
       await import('./pre-gone-pty-tree-memory')
     const host = { platform: 'win32' as const, hostDetails: healthyWindowsHost }
     const command = String.raw`"C:\Program Files\nodejs\node.exe" C:\Private\Workspace\runner.js --customer=private-marker`
     const sample = makeProcIndex()
     const { rows } = parseWindowsProcessSample(
-      `300\t200\t8192\t0\t0\t3000\t2048\tcodex.exe\n` +
-        `400\t300\t8192\t0\t0\t4000\t53400576\tnode.exe\t${command}`
+      `300\t200\t8192\t0\t0\t${ticks(3000)}\t2048\tcodex.exe\n` +
+        `400\t300\t8192\t0\t0\t${ticks(4000)}\t53400576\tnode.exe\t${command}`
     )
     const live = buildProcessIndex([...sample.byPid.values(), ...rows], null, 'working-set')
     mocks.enumerateHostProcesses.mockResolvedValueOnce(live)
@@ -176,9 +179,11 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     vi.setSystemTime(now + 10)
     const before = await capturePtyTreeMemoryAtIncident({ ...host, nowMs: now, monotonicMs: 1_000 })
 
-    const markShutdownRequested = capturePtyShutdownRequest('p1')
-    unregisterPty('p1', true)
-    markShutdownRequested?.()
+    noteObservedPtyProcessExit('p1', 'incarnation-2', 0, { kind: 'operator_close' })
+    noteObservedPtyProcessExit('p1', 'incarnation-1', -1, { kind: 'unknown', reason: 'host_lost' })
+    expect(preGonePtyTreeMemoryDetails(now + 10).ptyTreeMemoryPreGoneTop1PtyExitedAtMs).toBeNull()
+    noteObservedPtyProcessExit('p1', 'incarnation-1', 0, { kind: 'exited', exitCode: 0 })
+    unregisterPty('p1')
     const cached = preGonePtyTreeMemoryDetails(now + 20)
     expect(cached.ptyTreeMemoryPreGoneTop1PtyExitedAtMs).toEqual(expect.any(Number))
     expect(cached.ptyTreeMemoryPreGoneTop1SurvivedPtyExit).toBe(false)
@@ -195,12 +200,12 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     expect(bundle).toMatchObject({
       ptyTreeMemoryPreGoneTop1Pid: 400,
       ptyTreeMemoryPreGoneTop1ParentPid: 300,
-      ptyTreeMemoryPreGoneTop1StartTicks: '4000',
+      ptyTreeMemoryPreGoneTop1StartTicks: '621355968040000000',
       ptyTreeMemoryPreGoneTop1CommitMB: 52_149,
       ptyTreeMemoryPreGoneTop1AncestorPidsAtOwnership: '300,200',
       ptyTreeMemoryPreGoneTop1PtyRootPid: 200,
-      ptyTreeMemoryPreGoneTop1PtyShutdownRequestedAtMs: expect.any(Number),
       ptyTreeMemoryPreGoneTop1PtyExitedAtMs: expect.any(Number),
+      ptyTreeMemoryPreGoneTop1PtyExitKind: 'exited',
       ptyTreeMemoryPreGoneTop1CommandClass: 'node-script',
       ptyTreeMemoryPreGoneTop1Agent: null,
       ptyTreeMemoryPreGoneTop1AncestorAgent: 'codex',
@@ -213,15 +218,20 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     expect(JSON.stringify([before, bundle])).not.toMatch(/private-marker|runner\.js|Workspace/)
 
     mocks.enumerateHostProcesses.mockResolvedValueOnce(
-      buildProcessIndex([{ ...rows[1], startTicks: 5000n }], null, 'working-set')
+      buildProcessIndex(
+        [{ ...rows[1], relativeStart: true, startTicks: 99999900000000000n }],
+        null,
+        'working-set'
+      )
     )
-    const recycled = await capturePtyTreeMemoryAtIncident({
+    const fallback = await capturePtyTreeMemoryAtIncident({
       ...host,
       nowMs: now + 30,
       monotonicMs: 61_000
     })
-    expect(recycled?.ptyTreeMemoryPreGoneProcessCount).toBe(0)
-    expect(recycled?.ptyTreeMemoryPreGoneTop1Pid).toBeUndefined()
+    expect(fallback?.ptyTreeMemoryPreGoneIdentity).toBe('unknown')
+    expect(fallback?.ptyTreeMemoryPreGoneTop1Pid).toBeUndefined()
+    expect(preGonePtyTreeMemoryDetails(now + 40).ptyTreeMemoryPreGoneTop1Pid).toBeUndefined()
   })
 
   it('rejects a child created before the registered process holding its parent PID', async () => {
@@ -234,7 +244,7 @@ describe('capturePtyTreeMemoryAtIncident', () => {
           {
             pid: 300,
             ppid: 200,
-            startTicks: 1500n,
+            startTicks: ticks(1500),
             cpu: 0,
             memory: 0,
             privateMemory: 60 * 1024 ** 3
@@ -250,6 +260,37 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     })
     expect(result?.ptyTreeMemoryPreGoneProcessCount).toBe(1)
     expect(result?.ptyTreeMemoryPreGoneTop1Pid).toBe(200)
+  })
+
+  it('never claims the descendants of a reused root PID even on the first sample', async () => {
+    const { capturePtyTreeMemoryAtIncident } = await import('./pre-gone-pty-tree-memory')
+    const index = makeProcIndex()
+    index.byPid.get(200)!.startTicks = ticks(2100)
+    mocks.enumerateHostProcesses.mockResolvedValueOnce(
+      buildProcessIndex(
+        [
+          ...index.byPid.values(),
+          {
+            pid: 300,
+            ppid: 200,
+            startTicks: ticks(2200),
+            cpu: 0,
+            memory: 0,
+            privateMemory: 60 * 1024 ** 3,
+            name: 'node'
+          }
+        ],
+        null,
+        'working-set'
+      )
+    )
+    const result = await capturePtyTreeMemoryAtIncident({
+      platform: 'win32',
+      hostDetails: healthyWindowsHost
+    })
+    expect(result?.ptyTreeMemoryPreGoneProcessCount).toBe(0)
+    expect(result?.ptyTreeMemoryPreGoneIdentity).toBe('unknown')
+    expect(result?.ptyTreeMemoryPreGoneTop1CommandClass).toBeUndefined()
   })
 
   it('keeps the existing executable basename in Unix crash reports', async () => {
