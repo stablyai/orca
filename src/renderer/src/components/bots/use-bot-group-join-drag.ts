@@ -101,8 +101,9 @@ export function useBotGroupJoinDrag({
   // release, so a drop joins only the group row that is under the pointer.
   const track = useCallback(
     (session: Session): void => {
+      const list = listRef.current
       const rows = [
-        ...(listRef.current?.querySelectorAll<HTMLElement>(`[${BOT_GROUP_DROP_TARGET_ATTR}]`) ?? [])
+        ...(list?.querySelectorAll<HTMLElement>(`[${BOT_GROUP_DROP_TARGET_ATTR}]`) ?? [])
       ].flatMap((element) => {
         const groupId = element.getAttribute(BOT_GROUP_DROP_TARGET_ATTR) ?? ''
         const target = targetsRef.current.get(groupId)
@@ -121,7 +122,8 @@ export function useBotGroupJoinDrag({
             ]
           : []
       })
-      const next = botGroupDropAt({ x: session.pointerX, y: session.pointerY }, rows, {
+      const view = list?.getBoundingClientRect() ?? { left: 0, right: 0, top: 0, bottom: 0 }
+      const next = botGroupDropAt({ x: session.pointerX, y: session.pointerY }, view, rows, {
         id: session.bot.key,
         hostId: session.bot.hostId
       })
@@ -254,7 +256,13 @@ export function useBotGroupJoinDrag({
         track(session)
       }
     }
-    const onCancel = (): void => end(false)
+    // Only the dragging pointer's cancel ends the drag; another finger or pen leaves it running.
+    const onPointerCancel = (cancel: PointerEvent): void => {
+      if (cancel.pointerId === sessionRef.current?.pointerId) {
+        end(false)
+      }
+    }
+    const onBlur = (): void => end(false)
     const onKeyDown = (key: KeyboardEvent): void => {
       if (key.key === 'Escape') {
         end(false)
@@ -262,16 +270,16 @@ export function useBotGroupJoinDrag({
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('pointercancel', onPointerCancel)
     window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('blur', onCancel)
+    window.addEventListener('blur', onBlur)
     list?.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('pointercancel', onPointerCancel)
       window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('blur', onCancel)
+      window.removeEventListener('blur', onBlur)
       list?.removeEventListener('scroll', onScroll)
     }
   }, [armed, end, track, listRef])
