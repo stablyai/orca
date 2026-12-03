@@ -1,6 +1,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { readWorkspaceLaunchBot } from '../../../bots/bot-workspace-place'
-import { codexBotTerminalLaunchOptions } from '../../../bots/codex-bot-launch-options'
+import { codexBotTerminalLaunchDefaults } from '../../../bots/codex-bot-launch-options'
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
@@ -188,7 +188,6 @@ async function buildRuntimeAgentTerminalStartupOptions(
     agent === 'codex' && !isRemote && !opts.resumeProviderSession
       ? readWorkspaceLaunchBot(host.store, workspace.id, LOCAL_EXECUTION_HOST_ID)
       : undefined
-  const seed = codexBotTerminalLaunchOptions(owner, requested)
   const forceLine = opts.startupPromptCarry === 'force-line'
   // Create has no live PTY for later prompt delivery; refuse uncarryable text. force-line preserves createAgentSession's clean launch.
   if (opts.startupPrompt && !forceLine && !agentPromptRidesLaunchCommand(agent)) {
@@ -204,8 +203,8 @@ async function buildRuntimeAgentTerminalStartupOptions(
         ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
         ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
         shell: agentLaunchQuotingShell(runtime),
-        sessionOptions: seed,
-        ...(owner && opts.agentArgs !== undefined ? { sessionOptionsYieldToAgentArgs: true } : {}),
+        sessionOptions: requested,
+        inheritedSessionOptions: codexBotTerminalLaunchDefaults(owner, requested),
         ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
       }),
       opts.env?.PATH

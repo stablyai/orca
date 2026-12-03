@@ -194,7 +194,7 @@ export async function startLocalWorker(args: {
       resolvedWorktree,
       mode,
       parentPermission: args.parentPermission,
-      callerSession,
+      launchOwnerWorkspaceId: callerSession?.kind === 'peer' ? undefined : coordinatorWorktreeId,
       agent,
       launch,
       effects,

@@ -52,13 +52,12 @@ export function withWorkspaceCodexLaunch<T extends { supported: boolean }>(
     : support
 }
 
-export function codexBotTerminalLaunchOptions(
+export function codexBotTerminalLaunchDefaults(
   bot: Pick<Bot, 'agent' | 'launch'> | undefined,
   requested: Readonly<Record<string, SessionOptionValue>> | undefined
 ): Readonly<Record<string, SessionOptionValue>> | undefined {
-  const explicit =
-    requested &&
-    Object.fromEntries(Object.entries(requested).map(([key, value]) => [key, String(value)]))
-  const inherited = codexBotLaunchOptions(bot, undefined, explicit)
-  return inherited ? { ...requested, ...inherited } : requested
+  // An explicit legacy speed choice also owns the modern service tier.
+  const speed =
+    requested?.fastMode === undefined ? undefined : { fastMode: String(requested.fastMode) }
+  return codexBotLaunchOptions(bot, undefined, speed)
 }

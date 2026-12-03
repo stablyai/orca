@@ -222,6 +222,7 @@ export function terminalSessionOptionInputs(args: {
   agent: TuiAgent
   settings?: AgentLaunchProfileSettings | null
   sessionOptions: Readonly<Record<string, SessionOptionValue>> | undefined
+  inheritedSessionOptions?: Readonly<Record<string, SessionOptionValue>>
   yieldToAgentArgs?: boolean
   agentArgs: string | null | undefined
   shell: AgentStartupShell
@@ -272,17 +273,25 @@ export function terminalSessionOptionInputs(args: {
       ...(extras?.ok ? extras.tokens : [])
     ])
   }
+  const inherited = args.inheritedSessionOptions
+  const launchArgs =
+    inherited && args.agentArgs !== undefined ? tokenizeStartupCommand(raw ?? '', args.shell) : null
+  const inheritedValues =
+    inherited && launchArgs?.ok
+      ? yieldAgentChoicesToArgs(args.agent, inherited, launchArgs.tokens, 'field')
+      : inherited
+  const actionOptions = inheritedValues
+    ? { ...inheritedValues, ...args.sessionOptions }
+    : args.sessionOptions
   const { model: defaultModel, ...defaultOptions } = defaultValues
   const choices = resolveAgentChoiceLayers({
     agent: args.agent,
     defaults: { ...(defaultModel ? { model: defaultModel } : {}), options: defaultOptions },
-    action: args.sessionOptions
+    action: actionOptions
       ? {
-          ...(typeof args.sessionOptions.model === 'string'
-            ? { model: args.sessionOptions.model }
-            : {}),
+          ...(typeof actionOptions.model === 'string' ? { model: actionOptions.model } : {}),
           options: Object.fromEntries(
-            Object.entries(args.sessionOptions)
+            Object.entries(actionOptions)
               .filter(([id]) => !['model', 'mode', 'permissionMode'].includes(id))
               .map(([id, value]) => [id, String(value)])
           ),
