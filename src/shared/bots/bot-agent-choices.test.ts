@@ -72,13 +72,13 @@ it('offers its owner every workspace tab, and this computer’s agents', () => {
   })
 })
 
-it('offers a shared agent its owner’s agents, its own first, and only a terminal and browser', () => {
+it('offers a shared agent its owner’s agents, its own first, and a teammate’s tabs', () => {
   // This computer's own agents don't matter: the chat runs on the owner's.
   const here = settled([{ kind: 'chat', agent: 'claude' }])
   const ownerAgents = [{ agent: 'claude' as const }, { agent: 'codex' as const }]
   expect(botHomeOffers({ agent: 'codex' }, here, { ownerAgents })).toEqual({
     agents: [{ agent: 'codex' }, { agent: 'claude' }],
-    workspaceTabs: 'terminal-and-browser'
+    workspaceTabs: 'teammate'
   })
   // Until the owner's computer answers, the agent's own.
   expect(botHomeOffers({ agent: 'codex' }, here, { ownerAgents: null }).agents).toEqual([
