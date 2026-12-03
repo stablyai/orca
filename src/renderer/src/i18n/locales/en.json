@@ -17894,7 +17894,8 @@
           "publicBadge": "External network",
           "defaultDeviceName": "A device",
           "tailnetBadge": "Tailnet",
-          "pairedTailnetBody": "{{deviceName}} connected over Tailnet."
+          "pairedTailnetBody": "{{deviceName}} connected over Tailnet.",
+          "okay": "Okay"
         }
       },
       "gitlab": {

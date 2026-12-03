@@ -5,7 +5,7 @@ const noop = (): void => {}
 const resolveTrue = (): Promise<boolean> => Promise.resolve(true)
 
 export const cliOfferMobile = defineFixture({
-  width: 396,
+  width: 416,
   render: () => (
     <div className="notification-card-stack p-4">
       <DesktopPairingNotificationCard
@@ -24,7 +24,7 @@ export const cliOfferMobile = defineFixture({
 })
 
 export const devicePairedMobileLocal = defineFixture({
-  width: 396,
+  width: 416,
   render: () => (
     <div className="notification-card-stack p-4">
       <DesktopPairingNotificationCard
@@ -45,7 +45,7 @@ export const devicePairedMobileLocal = defineFixture({
 })
 
 export const devicePairedRuntimeLoopback = defineFixture({
-  width: 396,
+  width: 416,
   render: () => (
     <div className="notification-card-stack p-4">
       <DesktopPairingNotificationCard
@@ -66,7 +66,7 @@ export const devicePairedRuntimeLoopback = defineFixture({
 })
 
 export const revoked = defineFixture({
-  width: 396,
+  width: 416,
   render: () => (
     <div className="notification-card-stack p-4">
       <DesktopPairingNotificationCard

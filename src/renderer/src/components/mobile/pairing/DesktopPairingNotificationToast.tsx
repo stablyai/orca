@@ -10,7 +10,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { MOBILE_SETTING_ANCHORS } from '../../settings/mobile/mobile-pane-search'
 
-const NORMAL_PAIRING_TOAST_DURATION_MS = 10_000
 const REVOKED_TOAST_DURATION_MS = 4_500
 
 export type DesktopPairingNotificationDeps = {
@@ -38,16 +37,18 @@ function NoticeDismissButton({
   onClick: () => void
 }): React.JSX.Element {
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost-muted"
+      size="icon-xs"
       data-close-button
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="absolute -top-2.5 -start-2.5 grid size-6 cursor-pointer place-items-center rounded-full border border-[var(--notice-border)] bg-[var(--notice-surface)] text-[var(--notice-description)] transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+      className="-mt-0.5 -mr-1 size-6 shrink-0"
     >
-      <X className="size-3" aria-hidden="true" />
-    </button>
+      <X className="size-3.5" aria-hidden="true" />
+    </Button>
   )
 }
 
@@ -93,12 +94,8 @@ export function DesktopPairingNotificationCard({
     return (
       <div
         data-toast-card
-        className="relative flex w-full items-start gap-3 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-4 text-popover-foreground shadow-notice"
+        className="flex w-full items-start gap-3 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-4 text-popover-foreground shadow-notice"
       >
-        <NoticeDismissButton
-          label={t('auto.components.mobile.DesktopPairingNotificationToast.dismiss', 'Dismiss')}
-          onClick={onDismiss}
-        />
         <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-status-success-border bg-status-success-background text-status-success">
           <Check className="size-4" aria-hidden="true" />
         </div>
@@ -122,6 +119,10 @@ export function DesktopPairingNotificationCard({
                 )}
           </p>
         </div>
+        <NoticeDismissButton
+          label={t('auto.components.mobile.DesktopPairingNotificationToast.dismiss', 'Dismiss')}
+          onClick={onDismiss}
+        />
       </div>
     )
   }
@@ -219,13 +220,8 @@ export function DesktopPairingNotificationCard({
   return (
     <div
       data-toast-card
-      className="relative flex w-full flex-col gap-3 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-4 text-popover-foreground shadow-notice"
+      className="flex w-full flex-col gap-3 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-4 text-popover-foreground shadow-notice"
     >
-      <NoticeDismissButton
-        label={t('auto.components.mobile.DesktopPairingNotificationToast.dismiss', 'Dismiss')}
-        disabled={isRevoking}
-        onClick={onDismiss}
-      />
       <div className="flex items-start gap-3">
         <div
           className={cn(
@@ -267,71 +263,48 @@ export function DesktopPairingNotificationCard({
             </p>
           ) : null}
         </div>
+        <NoticeDismissButton
+          label={t('auto.components.mobile.DesktopPairingNotificationToast.dismiss', 'Dismiss')}
+          disabled={isRevoking}
+          onClick={onDismiss}
+        />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {attention ? (
-          <>
-            <Button
-              type="button"
-              variant="ghost-muted"
-              size="sm-notice"
-              disabled={isRevoking}
-              onClick={onManage}
-            >
-              {t('auto.components.mobile.DesktopPairingNotificationToast.manage', 'Manage')}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive-chip"
-              size="sm-notice"
-              disabled={isRevoking}
-              onClick={handleRevoke}
-            >
-              {isRevoking ? (
-                <>
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                  {t(
-                    'auto.components.mobile.DesktopPairingNotificationToast.revoking',
-                    'Revoking…'
-                  )}
-                </>
-              ) : (
-                t('auto.components.mobile.DesktopPairingNotificationToast.revoke', 'Revoke')
-              )}
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button
-              type="button"
-              variant="ghost-muted-destructive"
-              size="sm-notice"
-              disabled={isRevoking}
-              onClick={handleRevoke}
-            >
-              {isRevoking ? (
-                <>
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                  {t(
-                    'auto.components.mobile.DesktopPairingNotificationToast.revoking',
-                    'Revoking…'
-                  )}
-                </>
-              ) : (
-                t('auto.components.mobile.DesktopPairingNotificationToast.revoke', 'Revoke')
-              )}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm-notice"
-              disabled={isRevoking}
-              onClick={onManage}
-            >
-              {t('auto.components.mobile.DesktopPairingNotificationToast.manage', 'Manage')}
-            </Button>
-          </>
-        )}
+        <Button
+          type="button"
+          variant={attention ? 'ghost-destructive' : 'ghost-muted-destructive'}
+          size="sm-notice"
+          className="-ml-2 mr-auto"
+          disabled={isRevoking}
+          onClick={handleRevoke}
+        >
+          {isRevoking ? (
+            <>
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              {t('auto.components.mobile.DesktopPairingNotificationToast.revoking', 'Revoking…')}
+            </>
+          ) : (
+            t('auto.components.mobile.DesktopPairingNotificationToast.revoke', 'Revoke')
+          )}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="sm-notice"
+          disabled={isRevoking}
+          onClick={onManage}
+        >
+          {t('auto.components.mobile.DesktopPairingNotificationToast.manage', 'Manage')}
+        </Button>
+        <Button
+          type="button"
+          variant="default"
+          size="sm-notice"
+          disabled={isRevoking}
+          onClick={onDismiss}
+        >
+          {t('auto.components.mobile.DesktopPairingNotificationToast.okay', 'Okay')}
+        </Button>
       </div>
     </div>
   )
@@ -343,7 +316,6 @@ export function showDesktopPairingNotificationToast(
 ): void {
   // Share one toast ID per device so a first connection replaces a prior CLI-offer toast in place.
   const id = `desktop-pairing:${notification.deviceId}`
-  const attention = isAttentionNotice(notification)
 
   const dismiss = (): void => {
     toast.dismiss(id)
@@ -409,7 +381,7 @@ export function showDesktopPairingNotificationToast(
     {
       id,
       className: 'w-[var(--width)]',
-      duration: attention ? Infinity : NORMAL_PAIRING_TOAST_DURATION_MS,
+      duration: Infinity,
       closeButton: false,
       dismissible: true
     }
