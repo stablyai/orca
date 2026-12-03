@@ -8721,8 +8721,7 @@
             "title": "カードのスタイル",
             "copy": "サイドバーでのワークスペースカードの見た目を選択します。",
             "ariaLabel": "カードのスタイル",
-            "classic": "クラシック",
-            "experimental": "実験的機能"
+            "classic": "クラシック"
           },
           "appRail": {
             "title": "アプリレール",
@@ -24115,24 +24114,16 @@
       "collapse": "{{title}} を折りたたむ",
       "expand": "{{title}} を展開"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "新規",
-      "title": "ワークツリーカード",
-      "exampleChildren": "子 1 件",
-      "statusCaption": "タイトルのアイコンで Agent の対応待ちを表示",
-      "childrenCaption": "親が子ワークツリーの状態をまとめて表示",
-      "unreadCaption": "<label>青い点:</label> 未読",
-      "dismiss": "閉じる"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "新しいカードを試す",
+      "title": "新しいカードスタイルを利用できます",
       "dismiss": "後で",
-      "body": "すべてのカードに Agent の状態、未読ドット、子の概要を表示します。",
-      "switchBack": "<path>ワークスペースのオプション › カードのスタイル</path> からいつでも元に戻せます",
+      "body": "サイドバーでライブプレビュー中です。",
       "switchLabel": "カードのスタイル",
       "classic": "クラシック",
+      "current": "現在",
       "new": "新しい",
       "keep": "新しいものを使う",
+      "keepCurrent": "現在のままにする",
       "useClassic": "クラシックを使う",
       "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも新しいカードを試せます",
       "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。",

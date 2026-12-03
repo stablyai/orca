@@ -9411,8 +9411,7 @@
             "title": "Style des cartes",
             "copy": "Choisissez l'apparence des cartes d'espace de travail dans la barre latérale.",
             "ariaLabel": "Style des cartes",
-            "classic": "Classique",
-            "experimental": "Expérimental"
+            "classic": "Classique"
           },
           "appRail": {
             "title": "Barre d'application",
@@ -25011,24 +25010,16 @@
       "collapse": "Réduire {{title}}",
       "expand": "Développer {{title}}"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "Nouveau",
-      "title": "Cartes des worktrees",
-      "exampleChildren": "1 enfant",
-      "statusCaption": "Le titre signale les agents qui ont besoin de vous",
-      "childrenCaption": "Les parents résument leurs worktrees enfants",
-      "unreadCaption": "<label>Point bleu :</label> non lu",
-      "dismiss": "Ignorer"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "Essayez les nouvelles cartes",
+      "title": "Nouveau style de carte disponible",
       "dismiss": "Pas maintenant",
-      "body": "Statut des agents, points non lus et résumés des enfants sur chaque carte.",
-      "switchBack": "Revenez en arrière à tout moment dans <path>Options des espaces de travail › Style des cartes</path>",
+      "body": "Aperçu en direct dans votre barre latérale.",
       "switchLabel": "Style des cartes",
       "classic": "Classique",
+      "current": "Actuel",
       "new": "Nouveau",
       "keep": "Garder le nouveau",
+      "keepCurrent": "Garder l’actuel",
       "useClassic": "Utiliser le classique",
       "laterToast": "Essayez les nouvelles cartes à tout moment depuis Options des espaces de travail › Style des cartes",
       "saveFailedToast": "Impossible d'enregistrer le style des cartes. Réessayez.",

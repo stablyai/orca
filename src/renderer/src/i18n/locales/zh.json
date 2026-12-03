@@ -8723,8 +8723,7 @@
             "title": "卡片样式",
             "copy": "选择侧边栏中工作区卡片的样式",
             "ariaLabel": "卡片样式",
-            "classic": "经典",
-            "experimental": "实验性"
+            "classic": "经典"
           },
           "appRail": {
             "title": "应用栏",
@@ -24131,14 +24130,15 @@
   },
   "sidebar": {
     "worktreeCardsIntroNotice": {
-      "title": "试试新卡片",
+      "title": "有新的卡片样式可用",
       "dismiss": "暂不",
-      "body": "每张卡片都会显示智能体状态、未读圆点和子项摘要",
-      "switchBack": "可随时在<path>工作区选项 › 卡片样式</path>中切换回来",
+      "body": "正在侧边栏中实时预览。",
       "switchLabel": "卡片样式",
       "classic": "经典",
+      "current": "当前",
       "new": "新样式",
       "keep": "保留新样式",
+      "keepCurrent": "保留当前样式",
       "useClassic": "使用经典",
       "laterToast": "可随时在 工作区选项 › 卡片样式 中试用新卡片",
       "saveFailedToast": "无法保存卡片样式。请重试",
@@ -24151,15 +24151,6 @@
     "projectsSection": {
       "collapse": "折叠 {{title}}",
       "expand": "展开 {{title}}"
-    },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "新功能",
-      "title": "工作树卡片",
-      "exampleChildren": "1 个子项",
-      "statusCaption": "标题会标出需要你的智能体",
-      "childrenCaption": "父工作树会汇总子工作树",
-      "unreadCaption": "<label>蓝点：</label>未读",
-      "dismiss": "关闭"
     },
     "revealFiltered": {
       "title": "显示隐藏的工作区？",

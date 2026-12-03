@@ -83,24 +83,16 @@
       "collapse": "Collapse {{title}}",
       "expand": "Expand {{title}}"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "New",
-      "title": "Worktree cards",
-      "exampleChildren": "1 child",
-      "statusCaption": "Title flags agents that need you",
-      "childrenCaption": "Parents sum up child worktrees",
-      "unreadCaption": "<label>Blue dot:</label> unread",
-      "dismiss": "Dismiss"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "Try the new cards",
+      "title": "New card style available",
       "dismiss": "Not now",
-      "body": "Agent status, unread dots and child summaries on every card.",
-      "switchBack": "Switch back anytime in <path>Workspace options › Card style</path>",
+      "body": "Previewing live in your sidebar.",
       "switchLabel": "Card style",
       "classic": "Classic",
+      "current": "Current",
       "new": "New",
       "keep": "Keep new",
+      "keepCurrent": "Keep current",
       "useClassic": "Use classic",
       "laterToast": "Try the new cards any time from Workspace options › Card style",
       "saveFailedToast": "Couldn't save the card style. Try again.",
@@ -318,9 +310,12 @@
       "needYouCount": "{{count}} need you",
       "needsYou": "Needs you",
       "failed": "Failed",
-      "detailsRow": "Details row",
       "workspaceUnread": "Unread in this workspace",
-      "unreadTab": "Unread tab"
+      "unreadTab": "Unread tab",
+      "detailsRow": "Details row"
+    },
+    "agentMarkStack": {
+      "summary": "{{agents}} · {{status}}"
     }
   },
   "app": {
@@ -9935,7 +9930,8 @@
             "copy": "Choose how workspace cards look in the sidebar.",
             "ariaLabel": "Card style",
             "classic": "Classic",
-            "experimental": "Experimental"
+            "experimentalV1": "Experimental v1",
+            "experimentalV2": "Experimental v2"
           },
           "appRail": {
             "title": "App rail",

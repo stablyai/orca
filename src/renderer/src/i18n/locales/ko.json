@@ -8839,8 +8839,7 @@
             "title": "카드 스타일",
             "copy": "사이드바에서 워크스페이스 카드가 보이는 방식을 선택합니다.",
             "ariaLabel": "카드 스타일",
-            "classic": "클래식",
-            "experimental": "실험적"
+            "classic": "클래식"
           },
           "appRail": {
             "title": "앱 레일",
@@ -24411,24 +24410,16 @@
       "collapse": "{{title}} 축소",
       "expand": "{{title}} 확장"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "새 기능",
-      "title": "워크트리 카드",
-      "exampleChildren": "하위 1개",
-      "statusCaption": "제목에 사용자의 확인이 필요한 에이전트가 표시됩니다",
-      "childrenCaption": "상위 워크트리에 하위 워크트리 현황이 요약됩니다",
-      "unreadCaption": "<label>파란 점:</label> 읽지 않음",
-      "dismiss": "닫기"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "새 카드 사용해 보기",
+      "title": "새 카드 스타일을 사용할 수 있습니다",
       "dismiss": "나중에",
-      "body": "모든 카드에 에이전트 상태, 읽지 않음 점, 하위 요약이 표시됩니다.",
-      "switchBack": "<path>워크스페이스 옵션 › 카드 스타일</path>에서 언제든지 되돌릴 수 있습니다",
+      "body": "사이드바에서 실시간으로 미리 보는 중입니다.",
       "switchLabel": "카드 스타일",
       "classic": "클래식",
+      "current": "현재",
       "new": "새 카드",
       "keep": "새 카드 유지",
+      "keepCurrent": "현재 스타일 유지",
       "useClassic": "클래식 사용",
       "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 새 카드를 사용해 볼 수 있습니다",
       "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요.",
