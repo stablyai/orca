@@ -16,10 +16,18 @@
  * that does not answer, asked twice, is treated as that one until the tab loads another document.
  *
  * Both checks and both marks run synchronously, so a script command and a fill can never both pass.
+ *
+ * The filled value itself is kept beside this, in memory, until the tab is destroyed, so every reply
+ * an agent gets is scrubbed of it (browser-password-agent-filled-values.ts).
  */
 import { webContents as electronWebContents } from 'electron'
 import { BrowserError } from '../browser/browser-error'
 import { askBrowserPasswordAgentDocument } from './browser-password-agent-document-query'
+import {
+  forgetBrowserPasswordAgentFilledValues,
+  rememberBrowserPasswordAgentFilledValue,
+  resetBrowserPasswordAgentFilledValuesForTests
+} from './browser-password-agent-filled-values'
 
 export type BrowserPasswordAgentScriptKind = 'eval' | 'exec' | 'wait-fn'
 
@@ -79,7 +87,10 @@ function watchDocument(webContentsId: number): void {
   }
   // `did-navigate` fires for main-frame cross-document commits only; in-page routes keep the document.
   contents.on('did-navigate', () => browserPasswordAgentDocumentChanged(webContentsId))
-  contents.once('destroyed', () => pages.delete(webContentsId))
+  contents.once('destroyed', () => {
+    pages.delete(webContentsId)
+    forgetBrowserPasswordAgentFilledValues(webContentsId)
+  })
 }
 
 /**
@@ -182,6 +193,22 @@ export function assertBrowserPasswordAgentMayRead(webContentsId: number, what: s
 }
 
 /**
+ * Runs an agent capture of the page's pixels (screenshot, PDF) only while no fill blocks the page,
+ * checked before and after, so a fill that lands mid-capture drops the image. Pixels are refused,
+ * not scrubbed: a "show password" button or a page script can draw the value anywhere on it.
+ */
+export async function captureUnlessBrowserPasswordAgentFilled<T>(
+  webContentsId: number,
+  what: string,
+  capture: () => Promise<T>
+): Promise<T> {
+  assertBrowserPasswordAgentMayRead(webContentsId, what)
+  const result = await capture()
+  assertBrowserPasswordAgentMayRead(webContentsId, what)
+  return result
+}
+
+/**
  * `get` properties that never return a form field's value or markup. Any other one, `html`, `attr`
  * and `text` included, can: React mirrors an input's value into its `value` attribute, so a filled
  * password shows up in the page's HTML, and a page script can copy it into visible text.
@@ -209,10 +236,12 @@ export function browserPasswordAgentTaint(webContentsId: number): string | null 
 
 /**
  * Marks a fill just before the password leaves main; the same tick as the last taint check. Returns
- * this fill's mark, for `clearBrowserPasswordAgentFilled` if the preload wrote no password.
+ * this fill's mark, for `clearBrowserPasswordAgentFilled` if the preload wrote no password. The value
+ * is kept for reply scrubbing until the tab is destroyed, even if this fill wrote nothing.
  */
-export function markBrowserPasswordAgentFilled(webContentsId: number): number {
+export function markBrowserPasswordAgentFilled(webContentsId: number, password: string): number {
   const guard = guardFor(webContentsId)
+  rememberBrowserPasswordAgentFilledValue(webContentsId, password)
   const fill = nextFill++
   guard.fills.add(fill)
   guard.fillMayBeInHistory = true
@@ -231,5 +260,6 @@ export function resetBrowserPasswordAgentPageGuardsForTests(
   check: BrowserPasswordAgentDocumentCheck = askBrowserPasswordAgentDocument
 ): void {
   pages.clear()
+  resetBrowserPasswordAgentFilledValuesForTests()
   documentCheck = check
 }

@@ -1,7 +1,7 @@
 // Shared pieces of the `orca browser login` e2e specs: a local sign-in site, one made-up account,
 // and the real CLI run against the Electron build under test with the developer's Orca env removed.
 import { execFile } from 'node:child_process'
-import { mkdtempSync, readdirSync, statSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -9,10 +9,18 @@ import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { expect } from '@stablyai/playwright-test'
 import { resolveElectronExecutable } from '../../desktop/daemon-lifecycle/daemon-generation-runtime-fixture'
 
+export { filesUnder, filesWithHits } from './leak-scan-files'
+
 // Made up for these tests only. Each must show up nowhere an agent can read.
 export const GOOD_PASSWORD = 'e2e-Vt9kq-lantern-4417-zz'
 export const SAVED_WRONG_PASSWORD = 'e2e-Qx3mw-harbor-8820-yy'
 export const SECRETS = [GOOD_PASSWORD, SAVED_WRONG_PASSWORD]
+// Has every character a reply encoding writes differently (quote, &, <, >, ', +, %, space), so a
+// copy can turn up raw, JSON escaped, URL encoded or as HTML entities.
+export const REVEAL_PASSWORD = `e2e-Rv7qx "&<zqpyr>'+% 5531-kite`
+// Parts of REVEAL_PASSWORD that read the same in all those encodings: any copy, or a cut-off part
+// of one, shows at least one of them.
+const REVEAL_PIECES = ['Rv7qx', 'zqpyr', '5531-kite']
 export const USERNAME = 'e2e-alice'
 export const APPROVAL_ENV = 'ORCA_E2E_BROWSER_PASSWORD_AGENT_APPROVAL'
 
@@ -30,9 +38,36 @@ const PAGE_SHOW_LOG = `<script>addEventListener('pageshow', (e) => console.log('
 const html = (body: string): string =>
   `<!doctype html><title>Sign in</title>${body}${PAGE_SHOW_LOG}`
 
+// A sign-in form whose own buttons show and copy the password, the way real pages can: "Show
+// password" turns the field into type=text; "Echo password" copies the value into the page text,
+// the title, the URL, the console and a request; "Alert password" puts it in an alert.
+const REVEAL_FORM = `<form method="post" action="/session">
+<label>Username <input name="username" autocomplete="username"></label>
+<label>Password <input id="pw" type="password" name="password" autocomplete="current-password"></label>
+<button type="button" id="show">Show password</button>
+<button type="button" id="echo">Echo password</button>
+<button type="button" id="alert">Alert password</button>
+<button type="submit">Sign in</button></form>
+<p id="echoed"></p>
+<script>
+const pw = document.getElementById('pw')
+document.getElementById('show').onclick = () => { pw.type = pw.type === 'password' ? 'text' : 'password' }
+document.getElementById('echo').onclick = () => {
+  const v = pw.value
+  document.getElementById('echoed').textContent = 'You typed ' + v
+  document.title = 'Typed ' + v
+  history.replaceState(null, '', '/reveal?typed=' + encodeURIComponent(v))
+  console.log('typed ' + v)
+  console.error('typed ' + JSON.stringify(v))
+  fetch('/echo?p=' + encodeURIComponent(v)).catch(() => {})
+}
+document.getElementById('alert').onclick = () => alert('typed ' + pw.value)
+</script>`
+
 /**
- * Routes: `/login`, `/other`, `/home`, and `POST /session`, which signs in on the right password
- * and shows the form again otherwise.
+ * Routes: `/login`, `/other`, `/home`, `/reveal` (REVEAL_FORM), `/echo` (answers with what it was
+ * sent), and `POST /session`, which signs in on the right password and shows the form again
+ * otherwise.
  */
 export async function startLoginSite(expected: string): Promise<LoginSite> {
   let posts = 0
@@ -55,6 +90,17 @@ export async function startLoginSite(expected: string): Promise<LoginSite> {
     }
     if (request.url === '/home') {
       response.writeHead(200, { 'content-type': 'text/html' }).end(html('<h1>Welcome</h1>'))
+      return
+    }
+    if (request.url?.startsWith('/reveal')) {
+      response.writeHead(200, { 'content-type': 'text/html' }).end(html(REVEAL_FORM))
+      return
+    }
+    if (request.url?.startsWith('/echo')) {
+      const sent = new URL(request.url, 'http://site.test').searchParams.get('p') ?? ''
+      response
+        .writeHead(200, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ echo: sent }))
       return
     }
     if (request.url === '/other') {
@@ -88,18 +134,9 @@ export function countSecrets(text: string): number {
   return SECRETS.reduce((total, secret) => total + text.split(secret).length - 1, 0)
 }
 
-export function filesUnder(dir: string): string[] {
-  const out: string[] = []
-  for (const name of readdirSync(dir)) {
-    const full = path.join(dir, name)
-    const stat = statSync(full, { throwIfNoEntry: false })
-    if (stat?.isDirectory()) {
-      out.push(...filesUnder(full))
-    } else if (stat?.isFile() && stat.size < 50 * 1024 * 1024) {
-      out.push(full)
-    }
-  }
-  return out
+/** Copies of REVEAL_PASSWORD in any reply encoding, cut-off parts included. */
+export function countRevealed(text: string): number {
+  return REVEAL_PIECES.reduce((total, piece) => total + text.split(piece).length - 1, 0)
 }
 
 /** Saves one login in the vault the way Settings > Passwords > Add does. */

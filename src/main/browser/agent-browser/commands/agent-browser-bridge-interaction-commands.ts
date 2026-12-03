@@ -30,7 +30,10 @@ import {
 import { parseCdpKeyEvent } from '../../cdp/input/cdp-keyboard-us-layout'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { AgentBrowserBridgeKeyCommands } from './agent-browser-bridge-key-commands'
-import { claimBrowserPasswordAgentScript } from '../../../browser-passwords/browser-password-agent-page-guard'
+import {
+  captureUnlessBrowserPasswordAgentFilled,
+  claimBrowserPasswordAgentScript
+} from '../../../browser-passwords/browser-password-agent-page-guard'
 
 export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowserBridgeKeyCommands {
   async hover(
@@ -263,15 +266,17 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
 
   async pdf(worktreeId?: string, browserPageId?: string): Promise<BrowserPdfResult> {
     // Native printing avoids helper CDP hangs and lays out undrawn pages without a paint hold.
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
-      const wc = this.getWebContents(target.webContentsId)
-      if (!wc) {
-        throw new BrowserError('browser_no_tab', 'Tab is no longer available')
-      }
-      const buffer = await readRemoteCliAdmittedPage(wc.id, () =>
-        wc.printToPDF({ printBackground: true, preferCSSPageSize: true })
-      )
-      return { data: buffer.toString('base64') }
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, (_sessionName, target) =>
+      captureUnlessBrowserPasswordAgentFilled(target.webContentsId, '`pdf`', async () => {
+        const wc = this.getWebContents(target.webContentsId)
+        if (!wc) {
+          throw new BrowserError('browser_no_tab', 'Tab is no longer available')
+        }
+        const buffer = await readRemoteCliAdmittedPage(wc.id, () =>
+          wc.printToPDF({ printBackground: true, preferCSSPageSize: true })
+        )
+        return { data: buffer.toString('base64') }
+      })
+    )
   }
 }

@@ -16,6 +16,7 @@ import { waitForActiveWorktree, waitForSessionReady } from '../desktop/renderer-
 import {
   createAgentCli,
   filesUnder,
+  filesWithHits,
   isRecord
 } from '../browser/password-agent-login/agent-login-harness'
 
@@ -583,9 +584,10 @@ test('shared API keys: list, http with the key attached, bot launch and keys run
     // environment included), the app's logs, any file.
     const agentVisible = transcript.join('\n')
     const logs = mainLog.join('')
-    const diskHits = [...filesUnder(userDataDir), ...filesUnder(appHome), ...filesUnder(cliHome)]
-      .filter((file) => countValues(readFileSync(file).toString('latin1')) > 0)
-      .map((file) => path.relative(path.dirname(userDataDir), file))
+    const diskHits = filesWithHits(
+      [...filesUnder(userDataDir), ...filesUnder(appHome), ...filesUnder(cliHome)],
+      countValues
+    ).map((file) => path.relative(path.dirname(userDataDir), file))
     console.log(
       `[api-keys-e2e] cli runs=${transcript.length} cliOutputHits=${countValues(agentVisible)} mainLogHits=${countValues(logs)} auditBytes=${raw.length} auditHits=${countValues(raw)} diskFilesWithValue=${JSON.stringify(diskHits)}`
     )
