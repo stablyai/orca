@@ -59,11 +59,10 @@ export async function acquireCodexStructuredSession(input: {
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
 }): Promise<AgentSessionAcquisition> {
   const { input: acquireInput, deps, sessions, acquisitions, notificationRetries } = input
-  const sessionId = acquireInput.identity.sessionId
+  const { sessionId, providerHandle: provenHandle } = acquireInput.identity
   const { previousAttempt, attempt } = acquisitions.start(sessionId)
   const acquisition = attempt.window
   let unbindReadingControl: (() => void) | undefined
-  const provenHandle = acquireInput.identity.providerHandle
   let primaryThreadId =
     provenHandle &&
     isAgentSessionProviderHandleInNamespace(provenHandle, CODEX_STRUCTURED_HANDLE_NAMESPACE)
@@ -84,6 +83,7 @@ export async function acquireCodexStructuredSession(input: {
   // Codex ending on its own before acquire returns; acquire fails with it, not a generic error.
   let exitedOnItsOwn: Error | undefined
   const translator = createCodexSessionJournalTranslator({
+    providerBacked: () => Boolean(acquisition.connection?.externalSocket),
     sink: acquireInput.events,
     account: () => account,
     localClock:
@@ -137,7 +137,7 @@ export async function acquireCodexStructuredSession(input: {
           }
     acquisitions.assertCurrent(sessionId, attempt)
     account = launch.codexHome ? deps.resolveAccountKind?.(launch.codexHome) : undefined
-    const startup = { attempt, signal: acquireInput.signal }
+    const startup = { attempt, signal: acquireInput.signal, account }
     const open = codexConnectionOpener(deps, sessionId, launch, startup)
     // Read at spawn: a Windows shared open can fall back to the chat's own server.
     sharedServer = () => opensSharedCodexServer(open)
@@ -241,7 +241,7 @@ export async function acquireCodexStructuredSession(input: {
       })
     }
     acquisitions.assertCurrent(sessionId, attempt)
-    const process = await spawnIdentity.read(connection.pid)
+    const ownerProcess = await spawnIdentity.read(connection.pid, connection.externalSocket)
     acquisitions.assertCurrent(sessionId, attempt)
     if (connection.closed && exitedOnItsOwn) {
       throw exitedOnItsOwn
@@ -282,7 +282,7 @@ export async function acquireCodexStructuredSession(input: {
         },
         openInput
       )
-    return { process, acquisitionGeneration, ...codexLaunchedAccountHome(launch) }
+    return { process: ownerProcess, acquisitionGeneration, ...codexLaunchedAccountHome(launch) }
   } catch (error) {
     acquisitions.endings.retire(sessionId, acquisitionGeneration)
     if (sessions.get(sessionId)?.connection !== acquisition.connection) {

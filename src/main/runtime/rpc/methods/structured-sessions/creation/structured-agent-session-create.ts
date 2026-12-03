@@ -126,7 +126,9 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   const atRest =
     args.atRest !== undefined &&
     (priorOperation?.fingerprint === args.envelope.payloadFingerprint ||
-      (args.atRest === true && !legacyReplay))
+      (args.atRest === true &&
+        !legacyReplay &&
+        !(resolved.adopt?.externalCodex && !args.firstMessage)))
   const hostFingerprint = atRest ? args.envelope.payloadFingerprint : attachFingerprint
   if (atRest && args.options) {
     const refusal = structuredAgentSessionOptionOverridesRefusal(

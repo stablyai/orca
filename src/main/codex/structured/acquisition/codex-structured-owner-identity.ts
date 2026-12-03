@@ -25,7 +25,7 @@ export function codexSpawnedProcessIdentity(
   sharedServer: () => boolean = () => false
 ): {
   onSpawned: (pid: number) => Promise<void>
-  read: (pid: number | undefined) => Promise<AgentSessionProcessIdentity>
+  read: (pid: number | undefined, external?: string) => Promise<AgentSessionProcessIdentity>
 } {
   let spawned: Promise<AgentSessionProcessIdentity> | undefined
   const startTime = async (pid: number) => (sharedServer() ? null : readStartTime(pid))
@@ -34,7 +34,16 @@ export function codexSpawnedProcessIdentity(
       spawned = codexProcessIdentity({ ...input, pid }, startTime)
       await input.onSpawned?.(await spawned)
     },
-    read: (pid) => spawned ?? codexProcessIdentity({ ...input, pid }, startTime)
+    read: async (pid, external) =>
+      external
+        ? {
+            hostId: input.identity.hostId,
+            pid: process.pid,
+            processStartTimeMs: null,
+            spawnToken: input.spawnToken,
+            transport: 'external'
+          }
+        : (spawned ?? codexProcessIdentity({ ...input, pid }, startTime))
   }
 }
 

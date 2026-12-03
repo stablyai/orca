@@ -1,4 +1,5 @@
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
+import { configuredCodexServerSocket } from '../../app-server/shared-servers/codex-external-server'
 import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
 import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-server-names'
@@ -219,6 +220,13 @@ export function codexStructuredLaunchPart(
     return {
       launch: {
         command,
+        ...(record.location.executionHostId === 'local' &&
+        !record.location.wslDistro &&
+        !configuredProgram &&
+        !tools.appBound &&
+        !basis.readOnly
+          ? { externalSocket: configuredCodexServerSocket() ?? undefined }
+          : {}),
         prefixArgs,
         // A custom command may be a wrapper that depends on its folder; it never shares a server.
         ...(configuredProgram ? { customCommand: true } : {}),

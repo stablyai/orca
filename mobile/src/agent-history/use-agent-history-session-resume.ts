@@ -1,6 +1,10 @@
 import { useCallback, useRef, useState } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
-import { openMobileAgentHistoryChat } from './open-mobile-agent-history-chat'
+import {
+  openMobileAgentHistoryChat,
+  resumeMobileExternalCodexChat
+} from './open-mobile-agent-history-chat'
+import { mobileStructuredSessionHref } from '../session/native-chat/agent-session/open-mobile-structured-session'
 import { mobileStructuredSessionOpenMessage } from '../session/native-chat/agent-session/mobile-structured-session-open-message'
 import { prepareMobileHistoryResumeTarget } from './mobile-history-resume-target-preparation'
 import { useResumedHistoryTerminalOpener } from './open-resumed-history-terminal'
@@ -139,6 +143,22 @@ export function useAgentHistorySessionResume({
           return
         }
         const { target, platform, settings } = preparedTarget
+
+        const chatId = await resumeMobileExternalCodexChat(
+          client,
+          target.worktreeId,
+          session,
+          assertCurrentOwner
+        )
+        if (chatId) {
+          router.replace(
+            mobileStructuredSessionHref(hostId, {
+              worktreeId: target.worktreeId,
+              sessionId: chatId
+            })
+          )
+          return
+        }
 
         const preparedSession = await prepareMobileAiVaultSessionResume(client, session)
         assertCurrentOwner()

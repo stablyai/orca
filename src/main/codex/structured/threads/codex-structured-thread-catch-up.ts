@@ -34,7 +34,7 @@ import { readCodexSubagentAnnouncements } from '../background-work/codex-subagen
 
 /** Catch-up failures do not fail open; abandoned invocations cannot write. False: it was skipped. */
 export async function catchUpCodexThread(input: {
-  connection: Pick<CodexAppServerConnection, 'request'>
+  connection: Pick<CodexAppServerConnection, 'request' | 'externalSocket'>
   threadId: string
   returnedTurns?: readonly unknown[]
   paginate?: boolean
@@ -195,6 +195,7 @@ export async function catchUpCodexThread(input: {
       const turnIds = input.helper ? [...new Set([...view.known, ...missing.order])] : missing.order
       input.onTurnIds?.(turnIds, missing.starts)
       const staging = createCodexHistoryImportPlan({
+        providerBacked: Boolean(input.connection.externalSocket),
         sessionId: input.sessionId,
         threadId: input.threadId,
         epoch: history.cursor().epoch,

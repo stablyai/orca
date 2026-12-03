@@ -1,3 +1,8 @@
+import {
+  endedJournalReasoning,
+  withJournalReasoningLifecycle
+} from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
+import { withCodexContent } from './codex-content-reference'
 import { historicalTurnLifecycle } from '../../structured/journal/codex-structured-journal-translation-restore'
 import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { interruptedAgentJournalToolCall } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
@@ -117,4 +122,21 @@ export function projectCodexHistoryTurn(
     lifecycle.userItemId = userItemId
   }
   return agentJournalTurnBody(lifecycle)
+}
+
+export function completedCodexHistoryBody(
+  body: AgentJournalItemBody,
+  source: { threadId: string; providerBacked?: boolean },
+  turnId: string,
+  item: CodexThreadItem
+): AgentJournalItemBody {
+  const content = source.providerBacked
+    ? withCodexContent(body, {
+        threadId: source.threadId,
+        turnId,
+        itemId: item.id,
+        ...(typeof item.clientId === 'string' ? { clientMessageId: item.clientId } : {})
+      })
+    : body
+  return withJournalReasoningLifecycle(content, endedJournalReasoning())
 }

@@ -1,3 +1,7 @@
+import {
+  readCodexContentReference,
+  withCodexContent
+} from '../../../codex/history/journal-views/codex-content-reference'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -51,7 +55,7 @@ export function upsertJournalItem(
   getJournalInputOrder(state)?.noteItem(state, itemId)
 }
 
-/** Revisions preserve the current placement, including a handover or rejection's later move. */
+/** A submitted message keeps its authorship and placement when its provider echo arrives. */
 export function journalItemRevisionValue(
   existing: AgentJournalRenderItem,
   next: AgentJournalRenderItem
@@ -61,10 +65,12 @@ export function journalItemRevisionValue(
     existing.body.role === 'user' &&
     parseAgentJournalItemKey(existing.itemId)?.provider === 'orca'
   const { sequenceIndex: _revisedAt, ...revised } = next
+  const source = submitted ? readCodexContentReference(next.body) : undefined
+  const body = submitted ? existing.body : next.body
   return {
     ...revised,
     ...(namesAgentJournalProducer(next) ? {} : agentJournalLinkageFields(existing)),
-    body: submitted ? existing.body : next.body,
+    body: source ? withCodexContent(body, source) : body,
     sequence: existing.sequence,
     ...(existing.sequenceIndex !== undefined ? { sequenceIndex: existing.sequenceIndex } : {}),
     observedAt: existing.observedAt,

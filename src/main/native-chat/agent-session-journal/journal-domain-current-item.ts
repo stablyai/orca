@@ -1,3 +1,4 @@
+import { referencedCodexBody } from '../../codex/history/journal-views/codex-content-reference'
 import { capJournalToolOutput } from './journal-tool-output-cap'
 import { extractJournalItemOwner } from './journal-item-owner-column'
 import { isAgentSessionContextClear } from '../../../shared/agent-session/conversation-context/agent-session-context-clear'
@@ -132,9 +133,20 @@ export function writeJournalDomainCurrentItem(
   const extractedItem = extractJournalItemOwner(item)
   const extractedNext = next === item ? extractedItem : extractJournalItemOwner(next)
   const payload = JSON.stringify(extractedItem.item)
+  const retainedBody = referencedCodexBody(extractedItem.item.body)
+  const referenceOnly = retainedBody !== extractedItem.item.body
+  const storedItem = referenceOnly
+    ? { ...extractedItem.item, body: retainedBody }
+    : extractedItem.item
   const columns = journalDomainItemColumns(extractedItem.item, payload, extractedNext.item)
   const { metadata } = columns
-  const row = journalStoredItemRow(db, prefix, extractedItem.item, payload, columns.values)
+  const row = journalStoredItemRow(
+    db,
+    prefix,
+    storedItem,
+    referenceOnly ? JSON.stringify(storedItem) : payload,
+    columns.values
+  )
   writeJournalDomainItemRow(db, prefix, next.itemId, [
     ['ordinal', ordinal],
     ['revision', next.revision],
@@ -151,7 +163,21 @@ export function writeJournalDomainCurrentItem(
     ['queue_failure_witnessed_through', failure.witnessedThrough],
     ['queue_failure_report_turn_item_id', failure.reportTurnItemId],
     ['placement_json', journalDomainItemPlacement(next)],
-    ...JOURNAL_DOMAIN_ITEM_COLUMNS.map((column, index) => [column, row.values[index]] as const),
+    ...JOURNAL_DOMAIN_ITEM_COLUMNS.map(
+      (column, index) =>
+        [
+          column,
+          referenceOnly && column === 'wire_bytes'
+            ? (columns.metadata.wireBytes ?? Buffer.byteLength(payload))
+            : referenceOnly &&
+                (column === 'wire_json' ||
+                  column === 'wire_blob' ||
+                  column === 'detail_json' ||
+                  column === 'outline_source_json')
+              ? null
+              : row.values[index]
+        ] as const
+    ),
     // A rewrite of a row whose output is already saved keeps its blob.
     ...(row.keep ? [] : [['output_blob', row.blob] as const]),
     ['item_owner_json', extractedItem.ownerJson]

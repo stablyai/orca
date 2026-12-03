@@ -225,6 +225,9 @@ export async function probeAgentSessionProcessIdentity(args: {
   if (args.observedExit) {
     return { outcome: 'exit-observed' }
   }
+  if (identity.transport === 'external') {
+    return { outcome: 'indeterminate', reason: 'The external daemon is managed outside Orca' }
+  }
   const isPidPresent = deps.isPidPresent ?? defaultIsPidPresent
   if (!isPidPresent(identity.pid)) {
     return { outcome: 'pid-absent' }

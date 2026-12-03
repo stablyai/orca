@@ -1,5 +1,5 @@
 import { withSavedCutOutput } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
-import { projectCodexHistoryItem } from './codex-history-projection'
+import { completedCodexHistoryBody, projectCodexHistoryItem } from './codex-history-projection'
 import { isDeepStrictEqual } from 'node:util'
 import { CodexSubagentExecutions } from '../../structured/background-work/codex-subagent-executions'
 import {
@@ -34,13 +34,10 @@ import {
 } from '../../structured/journal/codex-structured-journal-translation-turns'
 import { codexCompactionKey } from '../../structured/journal/codex-structured-journal-compactions'
 import { readCodexSubagentAnnouncements } from '../../structured/background-work/codex-subagent-activity'
-import {
-  endedJournalReasoning,
-  withJournalReasoningLifecycle
-} from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 
 /** Reconcile each completed source group before unique projection into one checked transaction. */
 export function createCodexHistoryImportPlan(input: {
+  providerBacked?: boolean
   sessionId: string
   threadId: string
   epoch: string
@@ -235,7 +232,7 @@ export function createCodexHistoryImportPlan(input: {
       if (
         append(
           chosenIdentity,
-          withJournalReasoningLifecycle(translated, endedJournalReasoning()),
+          completedCodexHistoryBody(translated, input, turn.id, item),
           scope,
           saved
         )

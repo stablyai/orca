@@ -1,3 +1,4 @@
+import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
   spawnCodexAppServerConnection,
   spawnRelayedCodexAppServerConnection
@@ -44,14 +45,29 @@ export function codexConnectionOpener(
     | 'customCommand'
     | 'appBoundGrants'
     | 'threadConfig'
+    | 'externalSocket'
   >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
-  startup: { attempt?: { readonly cancelled: boolean }; signal?: AbortSignal | undefined } = {},
+  startup: {
+    account?: AgentSessionAccountKind
+    attempt?: { readonly cancelled: boolean }
+    signal?: AbortSignal | undefined
+  } = {},
   platform: NodeJS.Platform = process.platform,
   pool: () => Pick<ReturnType<typeof sharedCodexServerPool>, 'open'> = sharedCodexServerPool
 ): CodexConnectionOpen {
   if (deps.openConnection) {
     return deps.openConnection
+  }
+  if (launch.externalSocket && startup.account === 'system') {
+    const open: CodexConnectionOpen = (connectionLaunch, handlers = {}) =>
+      pool().open(connectionLaunch, handlers, {
+        sessionId,
+        externalSocket: launch.externalSocket,
+        skillRoots: []
+      })
+    sharedOpeners.add(open)
+    return open
   }
   // One whose tool grants end with this app starts its own too, but first reattaches the chat's
   // kept agent, so no second one ever runs beside it.

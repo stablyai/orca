@@ -6,7 +6,12 @@ import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
-import { codexSharedServerSpec } from './codex-shared-server-key'
+import { connectExternalCodexServer } from './codex-external-server'
+import {
+  externalCodexServerSpec,
+  codexSharedServerSpec,
+  type CodexSharedServerSpec
+} from './codex-shared-server-key'
 import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { CodexSharedServer } from './codex-shared-server'
 import type { CodexSharedServerProcessSweep } from './codex-shared-server-chat-workload'
@@ -33,6 +38,7 @@ import { stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
 const IDLE_SERVER_STOP_MS = 60_000
 
 export type CodexSharedServerOpenOptions = {
+  externalSocket?: string
   sessionId: string
   /** Its run may outlive this app; false for a chat whose tools end with it (a bot's). */
   keepable?: boolean
@@ -82,13 +88,32 @@ export class CodexSharedServerPool {
     return !this.connect && process.platform !== 'win32' && providerRelayRouteInstalled()
   }
 
+  /** History readers borrow the same physical connection as native-chat leases. */
+  async readExternal(
+    socket: string,
+    method: 'thread/read' | 'thread/items/read',
+    params: Record<string, unknown>
+  ) {
+    const spec = externalCodexServerSpec(socket)
+    const server = this.liveServer(spec.key) ?? this.startServer(spec)
+    this.cancelIdleStop(server)
+    try {
+      await server.ready
+      return await server.connection.request(method, params)
+    } finally {
+      this.onServerFreed(server)
+    }
+  }
+
   async open(
     launch: CodexAppServerLaunch,
     handlers: CodexAppServerConnectionHandlers,
     options: CodexSharedServerOpenOptions
   ): Promise<CodexAppServerConnection> {
     const keepable = options.keepable !== false
-    const launchSpec = await codexSharedServerSpec(launch, options.skillRoots, options.codexVersion)
+    const launchSpec: CodexSharedServerSpec = options.externalSocket
+      ? externalCodexServerSpec(options.externalSocket, launch)
+      : await codexSharedServerSpec(launch, options.skillRoots, options.codexVersion)
     // A chat whose run ends with this app (a bot's) never shares a server that outlives it.
     const spec =
       keepable || !this.relaying ? launchSpec : { ...launchSpec, key: `${launchSpec.key}:app` }
@@ -98,7 +123,8 @@ export class CodexSharedServerPool {
     }
     // A kept run is reattached where it runs, and stays kept, even when this launch's tools would
     // end with the app (its thread is open there); only a new server is chosen by keepability.
-    const run = this.relaying ? codexPooledRunOf(options.sessionId) : null
+    const run =
+      this.relaying && !options.externalSocket ? codexPooledRunOf(options.sessionId) : null
     const kept = run ? await this.kept.serverFor(options.sessionId, run, launchSpec) : null
     const server = kept ?? this.liveServer(spec.key) ?? this.startServer(spec)
     this.cancelIdleStop(server)
@@ -173,13 +199,16 @@ export class CodexSharedServerPool {
     if (windowsJob === null) {
       throw new CodexSharedServerUncontainedError()
     }
-    const connect = this.connect ?? spawnCodexAppServerConnection
+    const socket = spec.externalSocket
+    const connect: typeof spawnCodexAppServerConnection = socket
+      ? (_launch, handlers = {}) => connectExternalCodexServer(socket, handlers)
+      : (this.connect ?? spawnCodexAppServerConnection)
     const server = new CodexSharedServer(
       spec,
       (ended) => this.onServerFreed(ended),
       windowsJob ? windowsJob.connect(connect) : connect,
       this.sweep,
-      this.relaying && !windowsJob && !spec.key.endsWith(':app')
+      !spec.externalSocket && this.relaying && !windowsJob && !spec.key.endsWith(':app')
         ? { chatKey: codexSharedRelayChatKey(spec.key) }
         : undefined
     )

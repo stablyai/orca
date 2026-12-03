@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { readCodexContentReference } from '../../codex/history/journal-views/codex-content-reference'
 import { advanceJournalDomainSubmissionRevision } from './journal-domain-submission-revision'
 import { refreshJournalDomainAcceptedHandover } from './journal-domain-input-ends'
 import type {
@@ -11,7 +12,11 @@ import { isWriteFailureSubmission } from '../../../shared/agent-session/requests
 import type { JournalItemRow } from './durable-rows/journal-row-schema'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import { journalDispatchRowApplies } from './projection/journal-dispatch-settlement'
-import { readJournalDomainQueueRow } from './journal-domain-queue-rows'
+import {
+  readJournalDomainQueueRow,
+  journalDomainQueueRow,
+  replaceJournalDomainQueueRow
+} from './journal-domain-queue-rows'
 import type { JournalDomainSubmissionStoredFacts } from './journal-domain-submission-records'
 import {
   JOURNAL_DOMAIN_SUBMISSION_COLUMNS,
@@ -28,6 +33,17 @@ export function matchJournalSqlMessageEcho(
   body: AgentJournalMessageItem,
   contextBoundary: number
 ): AgentJournalSubmission | undefined {
+  const source = readCodexContentReference(body)
+  if (source) {
+    if (!source.clientMessageId) {
+      return undefined
+    }
+    const attempt = db
+      .prepare(`SELECT payload_json FROM journal_submission_attempts
+      WHERE session_id=? AND epoch=? AND message_id=? AND current=1`)
+      .get(...prefix, source.clientMessageId)
+    return attempt ? JSON.parse(String(attempt.payload_json)) : undefined
+  }
   const candidates = db
     .prepare(`SELECT attempt.payload_json FROM journal_submission_attempts AS attempt
       JOIN journal_items AS item ON item.session_id=attempt.session_id AND item.epoch=attempt.epoch AND item.item_id=attempt.item_id
@@ -68,7 +84,19 @@ export function acceptJournalSqlMessageEcho(
   }
   const current: AgentJournalSubmission = submission ?? JSON.parse(String(stored.payload_json))
   const facts: JournalDomainSubmissionStoredFacts = JSON.parse(String(stored.facts_json))
-  const retainedSource = facts.admission.sourcePlacement !== undefined
+  const content = readCodexContentReference(row.body)
+  const retainedSource = !content && facts.admission.sourcePlacement !== undefined
+  if (content && current.queuedMessageId) {
+    const target = { sessionId: prefix[0], epoch: prefix[1] }
+    const selected = journalDomainQueueRow(db, target, current.queuedMessageId)
+    if (
+      selected?.card.state === 'dispatched' &&
+      selected.card.consumedAs === current.clientMessageId
+    ) {
+      const body = { ...selected.card.body, blocks: [], codexContent: content }
+      replaceJournalDomainQueueRow(db, target, selected, { ...selected.card, body })
+    }
+  }
   if (!journalDispatchRowApplies(current)) {
     db.prepare(`UPDATE journal_submission_attempts SET echo_observed=1,
       admission_body_json=CASE WHEN ? THEN admission_body_json ELSE NULL END
