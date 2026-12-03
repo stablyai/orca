@@ -389,7 +389,7 @@ Past agent sessions in Orca's Agent Session History on this computer (WSL distri
 Keeps an image's bytes (a static PNG, JPEG or WebP up to 8 MiB and 4096 px a side) for the plugin's components panels and resolves with `src` (`orca-image:<sha256>`) for `Image` or a Markdown image. Orca keeps them in memory, while the plugin stays enabled, up to 64 MiB a plugin, dropping the least recently shown first. `invalid_params` for anything else.
 
 ```ts
-(params: { data: ArrayBuffer }) => { src: string }
+(params: { data: ArrayBuffer | Uint8Array }) => { src: string }
 ```
 
 ### `editor.readTypography`

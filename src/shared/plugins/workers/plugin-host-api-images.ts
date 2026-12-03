@@ -17,7 +17,7 @@ const imagesRegisterParams = lazyZodSchema(() =>
         'data exceeds 8 MiB'
       )
       // Names the type in the generated reference, which otherwise prints unrepresentable as JSON.
-      .meta({ type: 'ArrayBuffer' })
+      .meta({ type: ['ArrayBuffer', 'Uint8Array'] })
   })
 )
 const imagesRegisterResult = lazyZodSchema(() =>
