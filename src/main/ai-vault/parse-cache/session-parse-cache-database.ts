@@ -1,4 +1,3 @@
-import { startSpan } from '../../observability/tracer'
 // Scanner-owned per-transcript rows persist changes without rewriting or capping the full working set.
 import { isSqliteCorruption } from '../../sqlite/sqlite-read-failure'
 import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
@@ -21,6 +20,7 @@ import {
   writeScopeCwdRows
 } from './session-scope-cwds-table'
 import { parsePersistedSidecar } from './session-sidecar-stat'
+import { activeParseCacheTrace } from './session-parse-cache-trace'
 import {
   mergeSkippedTranscriptRecords,
   type SkippedTranscriptRecord
@@ -92,34 +92,38 @@ export class SessionParseCacheDatabase {
   }
 
   read(path: string): PersistedSessionParseCacheEntry | undefined {
-    return this.run((db) => {
-      const row = db
-        .prepare(
-          'SELECT mtime_ms, size_bytes, platform, sidecar, session, skipped_records FROM rows WHERE path = ?'
-        )
-        .get(path)
-      if (row === undefined) {
-        return undefined
-      }
-      const entry = parsePersistedSessionParseCacheRow([
-        path,
-        {
-          mtimeMs: row.mtime_ms,
-          sizeBytes: row.size_bytes,
-          platform: row.platform,
-          sidecar: typeof row.sidecar === 'string' ? JSON.parse(row.sidecar) : undefined,
-          session: typeof row.session === 'string' ? JSON.parse(row.session) : undefined,
-          skippedRecords:
-            typeof row.skipped_records === 'string' ? JSON.parse(row.skipped_records) : undefined
+    return this.run(
+      (db) => {
+        const row = db
+          .prepare(
+            'SELECT mtime_ms, size_bytes, platform, sidecar, session, skipped_records FROM rows WHERE path = ?'
+          )
+          .get(path)
+        if (row === undefined) {
+          return undefined
         }
-      ])
-      return entry?.[1]
-    }, undefined)
+        const entry = parsePersistedSessionParseCacheRow([
+          path,
+          {
+            mtimeMs: row.mtime_ms,
+            sizeBytes: row.size_bytes,
+            platform: row.platform,
+            sidecar: typeof row.sidecar === 'string' ? JSON.parse(row.sidecar) : undefined,
+            session: typeof row.session === 'string' ? JSON.parse(row.session) : undefined,
+            skippedRecords:
+              typeof row.skipped_records === 'string' ? JSON.parse(row.skipped_records) : undefined
+          }
+        ])
+        return entry?.[1]
+      },
+      undefined,
+      1
+    )
   }
 
   /** Read parse and scope cwds without decoding cached sessions. */
   readScopeCwds(paths: readonly string[]) {
-    const parsed = this.run((db) => readScopeCwdRows(db, paths, 'parsed'), undefined)
+    const parsed = this.run((db) => readScopeCwdRows(db, paths, 'parsed'), undefined, paths.length)
     const read = this.run((db) => readScopeCwdRows(db, paths, 'read'), undefined)
     const found = parsed ?? new Map<string, SessionScopeCwdLookup>()
     for (const [path, row] of read ?? []) {
@@ -128,49 +132,57 @@ export class SessionParseCacheDatabase {
     return { found, parsed: parsed !== undefined, read: read !== undefined }
   }
 
-  writeScopeCwds(rows: Iterable<[string, SessionScopeCwdStamp]>, seenAt: number): void {
-    this.run((db) => writeScopeCwdRows(db, rows, seenAt), undefined)
+  writeScopeCwds(rows: readonly [string, SessionScopeCwdStamp][], seenAt: number): void {
+    this.run((db) => writeScopeCwdRows(db, rows, seenAt), undefined, rows.length)
   }
 
   /** One transaction; callers chunk for event-loop fairness, and keepExisting preserves stored rows. */
   write(
-    rows: Iterable<[string, PersistedSessionParseCacheEntry]>,
+    rows: readonly [string, PersistedSessionParseCacheEntry][],
     seenAt: number,
     keepExisting = false
   ): void {
-    this.run((db) => {
-      const insert = db.prepare(
-        `INSERT OR ${keepExisting ? 'IGNORE' : 'REPLACE'} INTO rows(path, mtime_ms, size_bytes, platform, sidecar, session, skipped_records, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      db.exec('BEGIN IMMEDIATE')
-      try {
-        for (const [path, entry] of rows) {
-          insert.run(
-            path,
-            entry.mtimeMs,
-            entry.sizeBytes,
-            entry.platform,
-            entry.sidecar === undefined ? null : JSON.stringify(entry.sidecar),
-            JSON.stringify(entry.session),
-            JSON.stringify(entry.skippedRecords ?? []),
-            seenAt
-          )
+    this.run(
+      (db) => {
+        const insert = db.prepare(
+          `INSERT OR ${keepExisting ? 'IGNORE' : 'REPLACE'} INTO rows(path, mtime_ms, size_bytes, platform, sidecar, session, skipped_records, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        db.exec('BEGIN IMMEDIATE')
+        try {
+          for (const [path, entry] of rows) {
+            insert.run(
+              path,
+              entry.mtimeMs,
+              entry.sizeBytes,
+              entry.platform,
+              entry.sidecar === undefined ? null : JSON.stringify(entry.sidecar),
+              JSON.stringify(entry.session),
+              JSON.stringify(entry.skippedRecords ?? []),
+              seenAt
+            )
+          }
+          db.exec('COMMIT')
+        } catch (error) {
+          if (db.isTransaction) {
+            db.exec('ROLLBACK')
+          }
+          throw error
         }
-        db.exec('COMMIT')
-      } catch (error) {
-        if (db.isTransaction) {
-          db.exec('ROLLBACK')
-        }
-        throw error
-      }
-    }, undefined)
+      },
+      undefined,
+      rows.length
+    )
   }
 
   delete(path: string): void {
-    this.run((db) => {
-      db.prepare('DELETE FROM rows WHERE path = ?').run(path)
-      db.prepare('DELETE FROM scope_cwds WHERE path = ?').run(path)
-    }, undefined)
+    this.run(
+      (db) => {
+        db.prepare('DELETE FROM rows WHERE path = ?').run(path)
+        db.prepare('DELETE FROM scope_cwds WHERE path = ?').run(path)
+      },
+      undefined,
+      1
+    )
   }
 
   /** Return stale paths oldest first so successive batches make progress. */
@@ -204,10 +216,14 @@ export class SessionParseCacheDatabase {
   }
 
   markSeen(path: string, seenAt: number): void {
-    this.run((db) => {
-      db.prepare('UPDATE rows SET seen_at = ? WHERE path = ?').run(seenAt, path)
-      db.prepare('UPDATE scope_cwds SET seen_at = ? WHERE path = ?').run(seenAt, path)
-    }, undefined)
+    this.run(
+      (db) => {
+        db.prepare('UPDATE rows SET seen_at = ? WHERE path = ?').run(seenAt, path)
+        db.prepare('UPDATE scope_cwds SET seen_at = ? WHERE path = ?').run(seenAt, path)
+      },
+      undefined,
+      1
+    )
   }
 
   reclaimSpace(): void {
@@ -224,16 +240,20 @@ export class SessionParseCacheDatabase {
   }
 
   // Failures return misses; rebuild corruption once, then disable the database if corruption recurs.
-  private run<T>(operation: (db: SyncDatabase) => T, fallback: T): T {
+  private run<T>(operation: (db: SyncDatabase) => T, fallback: T, rowAttempts = 0): T {
     const db = this.db
     if (db === null) {
       return fallback
     }
-    const span = startSpan('aiVault.parseCache.sqlite')
+    const trace = activeParseCacheTrace()
+    const startedAt = trace ? performance.now() : 0
     try {
       return operation(db)
     } catch (error) {
-      span.fail(error instanceof Error ? error : String(error))
+      if (trace) {
+        trace.errors++
+        trace.firstError ??= error instanceof Error ? error : String(error)
+      }
       console.debug('[ai-vault] session parse cache database failed', error)
       if (isSqliteCorruption(error)) {
         this.close()
@@ -249,10 +269,14 @@ export class SessionParseCacheDatabase {
       }
       return fallback
     } finally {
+      if (trace) {
+        trace.operations++
+        trace.rowAttempts += rowAttempts
+        trace.sqliteMs += performance.now() - startedAt
+      }
       if (this.db !== null) {
         this.idleShrink.schedule(() => this.db)
       }
-      span.end()
     }
   }
 }

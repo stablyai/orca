@@ -14,6 +14,7 @@ import {
 import { sessionCandidatesFromDiscoveries } from './discovery/session-scanner-candidates'
 import { parseSessionCandidates } from './parsing/session-scanner-candidate-parse'
 import { createSessionParseStats } from './parse-cache/session-scanner-parse-cache'
+import { withSessionParseCacheTrace } from './parse-cache/session-parse-cache-trace'
 import { recordSessionScanIssue } from './parsing/session-scan-issues'
 import {
   aiVaultScanWorkload,
@@ -45,7 +46,9 @@ const SESSION_PARSE_CANDIDATE_MULTIPLIER = 2
 export async function scanAiVaultSessions(
   options: AiVaultScanOptions = {}
 ): Promise<AiVaultListResult> {
-  return withOpenCodeSqliteScanScope(() => scanAiVaultSessionStores(options))
+  return withOpenCodeSqliteScanScope(() =>
+    withSessionParseCacheTrace('scan', () => scanAiVaultSessionStores(options))
+  )
 }
 
 async function scanAiVaultSessionStores(options: AiVaultScanOptions): Promise<AiVaultListResult> {
