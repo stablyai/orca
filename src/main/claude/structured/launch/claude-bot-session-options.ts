@@ -1,7 +1,12 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
+import {
+  CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
+  CLAUDE_SYSTEM_PROMPT_SNAPSHOT,
+  type ClaudeCliLaunch
+} from '../../cli-capabilities/claude-cli-flag-support'
 import { claudeLaunchServers } from '../../../bots/bot-tools-claude'
 import { botToolsOffInstruction } from '../../../bots/bot-launch-tools'
-import type { ClaudeLaunchFlags } from './claude-structured-launch-flags'
+import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import {
@@ -12,6 +17,24 @@ import {
   type ClaudeReadOnlyOptions,
   claudeReadOnlyOptions
 } from '../../claude-structured-read-only-options'
+
+export async function resolveClaudeBotLaunchFlags(
+  deps: Parameters<typeof resolveClaudeLaunchFlags>[0],
+  sessionId: string,
+  launch: ClaudeCliLaunch,
+  isBotHome: boolean | undefined
+) {
+  const flags = await resolveClaudeLaunchFlags(deps, sessionId, launch)
+  const refreshStandingInstructions =
+    isBotHome === true &&
+    (await deps.cliFlags?.check(
+      CLAUDE_SYSTEM_PROMPT_SNAPSHOT,
+      launch,
+      CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
+      false
+    )) === 'supported'
+  return { ...flags, refreshStandingInstructions }
+}
 
 /** What a chat adds over the base launch: its instructions, a read-only session's limits, and a
  *  bot's own tools on top of the owner's (a read-only session gets none, nor one whose managed
@@ -26,10 +49,7 @@ export async function claudeBotSessionOptions(
   },
   linked: readonly LinkedSkillProject[],
   tools: SessionMcpTools,
-  {
-    refused,
-    refreshStandingInstructions
-  }: Pick<ClaudeLaunchFlags, 'refused' | 'refreshStandingInstructions'>
+  { refused, refreshStandingInstructions }: Awaited<ReturnType<typeof resolveClaudeBotLaunchFlags>>
 ): Promise<
   Pick<ClaudeAgentSdkOptions, 'systemPrompt' | 'mcpServers' | 'mcpServersDelivery'> &
     ClaudeReadOnlyOptions

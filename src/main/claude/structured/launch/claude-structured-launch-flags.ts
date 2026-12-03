@@ -9,7 +9,6 @@ import {
   CLAUDE_PLUGIN_DIR_FLAG,
   CLAUDE_PLUGIN_DIRS_ENV,
   CLAUDE_PROMPT_SUGGESTIONS_PAUSE_CONTROL,
-  CLAUDE_SYSTEM_PROMPT_SNAPSHOT,
   CLAUDE_THINKING_DISPLAY_FLAG,
   type ClaudeCliFlag,
   type ClaudeCliFlagFact,
@@ -25,7 +24,6 @@ export type ClaudeLaunchFlags = {
   visuals: { visuals: NativeChatVisualsLaunch; pluginDir: string | null } | null
   /** The host's setting allows suggestions and the CLI is new enough to be told to pause them. */
   promptSuggestions: boolean
-  refreshStandingInstructions: boolean
   /** Managed settings refused these at an earlier start, so this one leaves them out. */
   refused: { envToDelete: string[]; mcpConfig: boolean }
 }
@@ -49,8 +47,7 @@ export async function resolveClaudeLaunchFlags(
     promptSuggestions?: () => boolean
   },
   sessionId: string,
-  launch: ClaudeCliLaunch,
-  isBotHome = false
+  launch: ClaudeCliLaunch
 ): Promise<ClaudeLaunchFlags> {
   const check = async (
     flag: ClaudeCliFlag,
@@ -87,10 +84,6 @@ export async function resolveClaudeLaunchFlags(
       mcpConfig: await refused(CLAUDE_MCP_CONFIG_FLAG)
     },
     promptSuggestions: suggests,
-    refreshStandingInstructions:
-      isBotHome &&
-      (await check(CLAUDE_SYSTEM_PROMPT_SNAPSHOT, CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS, false)) ===
-        'supported',
     thinkingDisplayArgs: thinks ? THINKING_DISPLAY_ARGS : {},
     visuals: visuals ? { visuals, pluginDir: loadsPlugins ? visuals.skill.pluginDir : null } : null
   }

@@ -5,10 +5,7 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { continuingStructuredAgentSessionInput } from './structured-agent-session-handing-over'
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
-import {
-  awaitLaunchInputsRefresh,
-  retireForLaunchInputsRefresh
-} from './structured-agent-session-delivery-loop-deps'
+import { prepareLaunchInputsRetirement } from './structured-agent-session-delivery-loop-deps'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
@@ -143,14 +140,25 @@ export async function beginStructuredAgentSessionInputHandover(
             // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
             return restartFailed()
           }
-          // Outside the chat's lane, bounded: the kept child's replay acks on its own meanwhile.
-          const held =
+          const refresh =
             reason === 'launch-inputs'
-              ? await awaitLaunchInputsRefresh(launchRefresh, signal)
-              : null
-          if (held === 'pending') {
+              ? await prepareLaunchInputsRetirement({
+                  deps,
+                  sessionId,
+                  session,
+                  binding,
+                  next,
+                  isCurrent,
+                  signal,
+                  launchRefresh
+                })
+              : undefined
+          if (refresh === 'pending') {
             // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
             return restartFailed()
+          }
+          if (refresh === 'not-due') {
+            return { kind: 'ready', isCurrent }
           }
           const claim = await waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
@@ -167,22 +175,10 @@ export async function beginStructuredAgentSessionInputHandover(
                 (!!latest &&
                   (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
                     latest !== binding.permissionMode))
-              let startupOptions: Readonly<Record<string, string>> | undefined
-              if (reason === 'launch-inputs') {
-                const retired = await retireForLaunchInputsRefresh({
-                  deps,
-                  sessionId,
-                  session,
-                  binding,
-                  next,
-                  isCurrent,
-                  signal,
-                  launchRefresh
-                })
-                if (!retired) {
+              if (refresh) {
+                if (!(await refresh.retire())) {
                   return null
                 }
-                startupOptions = retired.startupOptions
               } else {
                 if (reason !== 'replaced' && !permissionAcquire) {
                   return null
@@ -203,7 +199,11 @@ export async function beginStructuredAgentSessionInputHandover(
               ) {
                 throw new Error('input continuation lost its provider binding')
               }
-              return deps.startProviderChild(sessionId, next.clientMessageId, startupOptions)
+              return deps.startProviderChild(
+                sessionId,
+                next.clientMessageId,
+                refresh?.startupOptions
+              )
             }),
             signal
           )
@@ -254,6 +254,7 @@ export async function beginStructuredAgentSessionInputHandover(
           if (rebound) {
             return rebound
           }
+          await refresh?.restore(binding)
           return { kind: 'ready', isCurrent }
         } catch (error) {
           if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {

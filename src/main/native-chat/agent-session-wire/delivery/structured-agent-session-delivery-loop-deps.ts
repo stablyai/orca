@@ -87,54 +87,72 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   turnContext?: StructuredAgentSessionTurnContext | undefined
 }
 
-/** Recheck the exact child at Stop, including work received while reading a kept child's replay. */
-export async function retireForLaunchInputsRefresh(input: {
+/** Read the retiring child's choices outside serialization, then guard the stop against new work. */
+export async function prepareLaunchInputsRetirement(input: {
   deps: StructuredAgentSessionDeliveryLoopDeps
   sessionId: string
   session: StructuredAgentSessionHostSession
   binding: StructuredAgentSessionProviderChild
   next: AgentJournalSubmission
   isCurrent: () => boolean
-  launchRefresh: () => Promise<LaunchInputsRefresh>
   signal: AbortSignal | undefined
-}): Promise<{ startupOptions?: Readonly<Record<string, string>> } | null> {
-  const { deps, session, sessionId, binding, next, isCurrent, launchRefresh, signal } = input
+  launchRefresh: () => Promise<LaunchInputsRefresh>
+}) {
+  const { deps, session, sessionId, binding, next, isCurrent, signal, launchRefresh } = input
+  const due = await awaitLaunchInputsRefresh(launchRefresh, signal)
+  if (due !== 'due') {
+    return due
+  }
   const { journal } = session
   const cursor = journal.physicalCursor()
   const revision = session.operationalRevision
-  if ((await launchRefresh()) !== 'due') {
-    return null
-  }
   const body =
     deps.record(sessionId)?.provider === 'claude'
       ? await journal.reads.itemBody(agentJournalSubmissionKey(next.clientMessageId))
       : undefined
-  // A mail wake keeps Claude's live settings instead of applying the next saved choices.
-  const live =
-    body?.kind === 'message' && orchestrationMailNotice(body.from)
-      ? ((await deps.adapter.readOptions?.({ sessionId, fence: binding.fence }))?.current ?? {})
-      : null
-  await deps.stopPermissionTransitionChild?.(
-    sessionId,
-    () =>
-      isCurrent() &&
-      !signal?.aborted &&
-      sameJournalCursor(cursor, journal.physicalCursor()) &&
-      revision === session.operationalRevision &&
-      !deps.childWorkOpen(sessionId)
-  )
-  if (isCurrent()) {
-    return null
-  }
-  return live
-    ? {
-        startupOptions: {
-          ...(live.model ? { model: live.model } : {}),
-          ...(live.effort ? { effort: live.effort } : {}),
-          ...(live.fastMode === undefined ? {} : { fastMode: String(live.fastMode) })
-        }
+  const onlyIf = () =>
+    isCurrent() &&
+    !signal?.aborted &&
+    sameJournalCursor(cursor, journal.physicalCursor()) &&
+    revision === session.operationalRevision &&
+    !deps.childWorkOpen(sessionId)
+  const mail = body?.kind === 'message' && orchestrationMailNotice(body.from)
+  const captured =
+    mail && onlyIf()
+      ? await deps.adapter.captureMailRestartOptions?.({
+          sessionId,
+          fence: binding.fence,
+          generation: binding.generation,
+          signal
+        })
+      : undefined
+  return {
+    startupOptions: mail ? (captured?.options ?? {}) : undefined,
+    retire: async () => {
+      if ((await launchRefresh()) !== 'due' || !onlyIf()) {
+        return false
       }
-    : {}
+      await deps.stopPermissionTransitionChild?.(sessionId, onlyIf)
+      return !isCurrent()
+    },
+    restore: async (replacement: StructuredAgentSessionProviderChild) => {
+      if (!captured) {
+        return
+      }
+      if (replacement.startedFor !== next.clientMessageId) {
+        throw new Error('mail settings do not belong to this provider binding')
+      }
+      await captured.restore({
+        fence: replacement.fence,
+        generation: replacement.generation,
+        isCurrent: () =>
+          deps.sessions.get(sessionId) === session &&
+          session.child === replacement &&
+          !replacement.close &&
+          !deps.childWorkOpen(sessionId)
+      })
+    }
+  }
 }
 
 export type LaunchInputsRefresh = 'due' | 'not-due' | 'pending'

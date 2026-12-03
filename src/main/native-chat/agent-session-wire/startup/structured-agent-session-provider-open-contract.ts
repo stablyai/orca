@@ -25,3 +25,20 @@ export type StructuredAgentSessionProviderOpenResult = {
 export type StructuredAgentSessionProviderOpen = (
   input: StructuredAgentSessionProviderOpenInput
 ) => Promise<StructuredAgentSessionProviderOpenResult>
+
+/** Read the retiring process and carry its choices only to this mail's replacement. */
+export type CaptureMailRestartOptions = (input: {
+  sessionId: string
+  fence: number
+  generation: string | null
+  signal: AbortSignal | undefined
+}) =>
+  | Promise<{
+      options: Readonly<Record<string, string>>
+      restore: (replacement: {
+        fence: number
+        generation: string | null
+        isCurrent: () => boolean
+      }) => Promise<void>
+    }>
+  | undefined

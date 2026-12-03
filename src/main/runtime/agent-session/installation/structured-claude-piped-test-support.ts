@@ -4,7 +4,12 @@ import { join } from 'node:path'
 import { expect, vi, type Mock } from 'vitest'
 import { createFakePipedChild } from '../../../../shared/__fixtures__/fake-spawned-child'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import { openClaudeStreamJsonConnection } from '../../../claude/claude-stream-json-connection'
+import { agentSessionMessagePayload } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  openClaudeStreamJsonConnection,
+  type ClaudeStreamJsonLaunch
+} from '../../../claude/claude-stream-json-connection'
 import {
   hostTestAttachParams,
   hostTestMessage,
@@ -13,11 +18,20 @@ import {
 import { stopStructuredAgentSessionRuntime } from './structured-agent-session-runtime'
 import { ensureTestStructuredAgentSessionHost as ensureStructuredAgentSessionHost } from '../records/agent-session-record-store-test-harness'
 
-export async function claudePipedFixture() {
+export async function claudePipedFixture(
+  options: {
+    launchArgs?: string[]
+    refreshAfterFirstLaunch?: boolean
+    initialOptions?: Readonly<Record<string, string>>
+    readSettings?: (child: number) => unknown
+  } = {}
+) {
   const directory = await mkdtemp(join(tmpdir(), 'orca-claude-kill-evidence-'))
   const children: ReturnType<typeof createFakePipedChild>[] = []
   const connections: Awaited<ReturnType<typeof openClaudeStreamJsonConnection>>[] = []
   const prompts: string[] = []
+  const launches: ClaudeStreamJsonLaunch[] = []
+  const writes: { index: number; value: unknown }[] = []
   const delivered = new Set<number>()
   const heldIdentity = new Map<number, Promise<void>>()
   const heldSpawn = new Map<number, Promise<void>>()
@@ -52,7 +66,17 @@ export async function claudePipedFixture() {
     logger: logs,
     resolveWorkspacePath: async () => directory,
     resolveClaudeCommand: () => ({ command: '/fixture/claude', prefixArgs: [] }),
-    resolveLaunchArgs: () => [],
+    resolveLaunchArgs: () => options.launchArgs ?? [],
+    claudeCliFlags: {
+      check: async () => 'supported',
+      prewarm: () => {},
+      observeExit: () => {}
+    },
+    turnContext: {
+      plan: async () => null,
+      launchInstructionsChanged: () =>
+        options.refreshAfterFirstLaunch === true && children.length === 1 && prompts.length > 0
+    },
     resolveClaudeAuthPolicy: () => ({ account: 'system' }),
     readProcessStartTime: async (pid) => {
       await heldIdentity.get(pid)
@@ -63,6 +87,7 @@ export async function claudePipedFixture() {
       const child = createFakePipedChild(9100000 + index * 100)
       Object.assign(child, { exitCode: null, signalCode: null, killed: false })
       children.push(child)
+      launches.push(launch)
       let pending = ''
       child.stdin.on('data', (bytes) => {
         pending += String(bytes)
@@ -75,6 +100,9 @@ export async function claudePipedFixture() {
           pending = pending.slice(boundary + 1)
           const sessionId = String(launch.options.sessionId ?? launch.options.resume)
           if (frame.type === 'control_request') {
+            if (frame.request.subtype === 'apply_flag_settings') {
+              writes.push({ index, value: frame.request.settings })
+            }
             emit(index, {
               type: 'control_response',
               response: {
@@ -82,7 +110,10 @@ export async function claudePipedFixture() {
                 request_id: frame.request_id,
                 response:
                   frame.request.subtype === 'get_settings'
-                    ? { model: 'claude-sonnet-5', permissionMode: 'default' }
+                    ? (options.readSettings?.(index) ?? {
+                        model: 'claude-sonnet-5',
+                        permissionMode: 'default'
+                      })
                     : { commands: [], models: [], capabilities: ['msg_lifecycle_v1'] }
               }
             })
@@ -97,6 +128,7 @@ export async function claudePipedFixture() {
             }
           } else if (frame.type === 'user') {
             prompts.push(JSON.stringify(frame.message.content))
+            writes.push({ index, value: frame.message.content })
             emit(index, { ...frame, session_id: sessionId })
             emit(index, {
               type: 'assistant',
@@ -152,6 +184,13 @@ export async function claudePipedFixture() {
         return child
       })
       connections.push(connection)
+      if (options.refreshAfterFirstLaunch) {
+        child.stdin.once('finish', () => {
+          child.emit('exit', 0, null)
+          child.stdout.end()
+          child.emit('close', 0, null)
+        })
+      }
       await heldSpawn.get(index)
       return connection
     }
@@ -163,13 +202,14 @@ export async function claudePipedFixture() {
       provider: 'claude',
       agent: 'claude',
       providerHandle: undefined,
-      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: join(directory, 'claude-home') }
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: join(directory, 'claude-home') },
+      ...(options.initialOptions ? { options: options.initialOptions } : {})
     })
     input.envelope.clientOperationId = `${Date.now()}-${(++operation).toString(16).padStart(32, '0')}`
     return input
   }
-  const send = async (text: string) => {
-    const body = hostTestMessage(text)
+  const send = async (text: string, from?: AgentMessageSource) => {
+    const body = { ...hostTestMessage(text), ...(from ? { from } : {}) }
     return host.send(caller, {
       body,
       envelope: {
@@ -179,7 +219,7 @@ export async function claudePipedFixture() {
         payloadFingerprint: computeAgentSessionPayloadFingerprint({
           method: 'agentSession.send',
           sessionId: SESSION,
-          fields: { body }
+          fields: { body: agentSessionMessagePayload(body) }
         })
       }
     })
@@ -187,6 +227,8 @@ export async function claudePipedFixture() {
   return {
     host,
     children,
+    launches,
+    writes,
     connections,
     delivered,
     heldIdentity,

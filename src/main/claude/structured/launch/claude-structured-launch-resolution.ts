@@ -1,4 +1,4 @@
-import { claudeBotSessionOptions } from './claude-bot-session-options'
+import { claudeBotSessionOptions, resolveClaudeBotLaunchFlags } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { prepareClaudeLaunchAccount, withClaudeLaunchAccountPin } from './claude-launch-account'
@@ -39,7 +39,6 @@ import type {
   ClaudeCliFlagCheck,
   ClaudeCliFlagSupport
 } from '../../cli-capabilities/claude-cli-flag-support'
-import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
@@ -202,7 +201,7 @@ export function claudeStructuredLaunchPart(
       cwd,
       env: await withClaudeLaunchAccountPin(router, probeEnv, accountHome.path)
     }
-    const launchFlags = resolveClaudeLaunchFlags(
+    const launchFlags = resolveClaudeBotLaunchFlags(
       { ...deps, prepareVisuals: basis.visuals },
       record.sessionId,
       probeLaunch,
