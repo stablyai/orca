@@ -690,6 +690,32 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
     durable.resolve()
   })
 
+  it('treats a stop through the tracked child, as an install park makes, like a supervisor stop', async () => {
+    for (const held of ['beforeArm', 'commit'] as const) {
+      const reached = Promise.withResolvers<void>()
+      const hold = Promise.withResolvers<void>()
+      const hook = async (): Promise<void> => {
+        reached.resolve()
+        await hold.promise
+      }
+      const launch = launchCandidate(
+        `${LINGER} send({ note: 'up' }); on('arm', () => { send({ note: 'armed' }); bound(); });
+         on('commit', () => send({ note: 'serving' }));`,
+        { [held]: hook }
+      )
+      await reached.promise
+      const before = held === 'commit' ? ['up', 'armed'] : ['up']
+      await vi.waitFor(() => expect(launch.notes, held).toEqual(before))
+      currentServeChild()?.stop()
+      const result = await launch.result
+      expect(result.outcome, held).toBe(held === 'commit' ? 'commit-pending' : 'interrupted')
+      hold.resolve()
+      await vi.waitFor(() => expect(exitedChild(launch.child())).toBe(true))
+      // Nothing was sent after the stop: no arm when held before it, no commit when held during it.
+      expect(launch.notes, held).toEqual([...before, 'stopping'])
+    }
+  })
+
   it('rejects a candidate whose program cannot be started instead of hanging', async () => {
     const commit = vi.fn(async () => {})
     const result = await launchForegroundCandidate({

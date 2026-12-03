@@ -88,13 +88,13 @@ export async function launchForegroundCandidate(options: {
   }
   let stopping: Promise<void> | undefined
   const stopChild = (): Promise<void> => (stopping ??= stopServeChildAndWait(child))
-  // Every stop, including an install park's, carries the escalation timer.
-  const tracked = { pid: child.pid ?? null, stop: () => void stopChild() }
   // A stop reaches the child at once in every phase, including while a hook is still running.
   const onStop = (): void => {
     void stopChild()
     ended.resolve({ kind: 'stopped' })
   }
+  // An install park stops the child through this handle; it must end the launch exactly as a supervisor stop does.
+  const tracked = { pid: child.pid ?? null, stop: onStop }
   child.once('exit', onExit)
   // A failed spawn or a send to a dead child reports here; unhandled, either would end the supervisor.
   child.on('error', () => onExit(null, null))
@@ -142,7 +142,7 @@ export async function launchForegroundCandidate(options: {
   try {
     // The deadline, a stop and the child's exit all bound the pre-arm step too.
     const armed = Promise.resolve(options.beforeArm?.(child)).then(() => {
-      if (!over && !stopSignal.aborted) {
+      if (!over && !stopping) {
         send('arm')
       }
       return bound
@@ -177,7 +177,7 @@ export async function launchForegroundCandidate(options: {
       ended.promise,
       timedOut
     ])
-    if (settled.kind !== 'committed') {
+    if (settled.kind !== 'committed' || stopping) {
       // The child must never be told to serve; whether the cutover is durable is the journal's to say.
       committed.catch(() => {})
       return await fail({ outcome: 'commit-pending', committed })
