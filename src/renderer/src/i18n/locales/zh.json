@@ -592,6 +592,11 @@
       "hideAgentDetails": "隐藏 {{agent}} 详情",
       "showAgentDetails": "显示 {{agent}} 详情",
       "doubaoSignIn": {
+        "doctorReady": "豆包已安装并登录。",
+        "doctorSignedOut": "豆包尚未登录。",
+        "doctorUnverified": "无法验证豆包的登录状态。",
+        "doctorLogin": "在此环境中运行 `doubao login`。",
+        "doctorVerify": "在此环境中运行 `doubao auth status --verify`。",
         "check": "检查登录状态",
         "checking": "正在检查登录状态…",
         "verified": "已在此主机登录",
@@ -20560,12 +20565,12 @@
           "none": "无",
           "off": "关闭",
           "fast": "快速",
-          "minimal": "Minimal",
-          "low": "Low",
-          "medium": "Medium",
-          "high": "High",
-          "xhigh": "Extra high",
-          "max": "Max",
+          "minimal": "最小",
+          "low": "低",
+          "medium": "中",
+          "high": "高",
+          "xhigh": "极高",
+          "max": "最大",
           "ultra": "极致",
           "standard": "标准",
           "ultracode": "Ultracode"
@@ -26801,9 +26806,7 @@
   "agentPicker": {
     "doubaoSshModels": {
       "action": "查看豆包模型…",
-      "title": "此 SSH 主机上的豆包模型",
-      "failed": "无法列出豆包模型。请检查 SSH 连接和此主机上的豆包 CLI，然后重试。",
-      "empty": "豆包 CLI 未返回任何模型。"
+      "title": "此 SSH 主机上的豆包模型"
     },
     "refreshModels": "刷新模型",
     "catalogUnsupportedLaunch": "此主机上无法使用 {{agent}} 模型。当前选择仍会生效",

@@ -87,6 +87,7 @@ export async function discoverRuntimeCommitMessageModels(
     ) {
       return {
         success: false,
+        code: 'capability_unsupported',
         error: translate(
           'agentLaunch.updateServer',
           'Update Orca on this workspace’s server, then try again.'

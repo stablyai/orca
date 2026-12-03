@@ -981,6 +981,11 @@
       "newAgentsTitle": "Nouveaux agents",
       "defaultSurfaceServerDescription": "Valeur par défaut pour les agents que {{host}} lance lui-même, par exemple depuis son CLI ou des workers d'orchestration. Les agents que vous ouvrez depuis cet ordinateur suivent le choix de « Cet ordinateur ».",
       "doubaoSignIn": {
+        "doctorReady": "Doubao est installé et la session est ouverte.",
+        "doctorSignedOut": "Aucune session Doubao n’est ouverte.",
+        "doctorUnverified": "Impossible de vérifier la connexion à Doubao.",
+        "doctorLogin": "Exécutez `doubao login` dans cet environnement.",
+        "doctorVerify": "Exécutez `doubao auth status --verify` dans cet environnement.",
         "check": "Vérifier la connexion",
         "checking": "Vérification de la connexion…",
         "verified": "Compte connecté sur cet hôte",
@@ -27645,9 +27650,7 @@
   "agentPicker": {
     "doubaoSshModels": {
       "action": "Afficher les modèles Doubao…",
-      "title": "Modèles Doubao sur cet hôte SSH",
-      "failed": "Impossible de lister les modèles Doubao. Vérifiez la connexion SSH et la CLI Doubao sur cet hôte, puis réessayez.",
-      "empty": "La CLI Doubao n’a renvoyé aucun modèle."
+      "title": "Modèles Doubao sur cet hôte SSH"
     },
     "refreshModels": "Actualiser les modèles",
     "catalogUnsupportedLaunch": "Les modèles de {{agent}} sont indisponibles sur cet hôte. Vos choix actuels s'appliquent toujours.",

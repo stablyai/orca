@@ -592,6 +592,11 @@
       "newAgentsTitle": "새 에이전트",
       "defaultSurfaceServerDescription": "{{host}}이(가) CLI나 오케스트레이션 워커 등으로 직접 시작하는 에이전트의 기본값입니다. 이 컴퓨터에서 여는 에이전트는 이 컴퓨터의 선택을 따릅니다.",
       "doubaoSignIn": {
+        "doctorReady": "Doubao가 설치되어 있고 로그인되어 있습니다.",
+        "doctorSignedOut": "Doubao에 로그인되어 있지 않습니다.",
+        "doctorUnverified": "Doubao 로그인 상태를 확인할 수 없습니다.",
+        "doctorLogin": "이 환경에서 `doubao login`을 실행하세요.",
+        "doctorVerify": "이 환경에서 `doubao auth status --verify`를 실행하세요.",
         "check": "로그인 상태 확인",
         "checking": "로그인 상태 확인 중…",
         "verified": "이 호스트에 로그인됨",
@@ -27160,9 +27165,7 @@
   "agentPicker": {
     "doubaoSshModels": {
       "action": "Doubao 모델 보기…",
-      "title": "이 SSH 호스트의 Doubao 모델",
-      "failed": "Doubao 모델 목록을 가져올 수 없습니다. SSH 연결과 이 호스트의 Doubao CLI를 확인한 후 다시 시도하세요.",
-      "empty": "Doubao CLI가 반환한 모델이 없습니다."
+      "title": "이 SSH 호스트의 Doubao 모델"
     },
     "refreshModels": "모델 새로고침",
     "catalogUnsupportedLaunch": "이 호스트에서는 {{agent}} 모델을 사용할 수 없습니다. 현재 선택은 그대로 적용됩니다.",

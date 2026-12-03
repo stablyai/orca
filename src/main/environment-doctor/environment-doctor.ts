@@ -130,13 +130,18 @@ async function checkAgents(
       if (agent === 'doubao') {
         const status = await checkDoubaoSignIn(deps, worktreePath)
         if (status === 'signed-in') {
-          return check('agents', 'agent.doubao', 'pass', 'Doubao is installed and signed in.')
+          return check(
+            'agents',
+            'agent.doubao.signed-in',
+            'pass',
+            'Doubao is installed and signed in.'
+          )
         }
         return status === 'signed-out'
-          ? check('agents', 'agent.doubao', 'warn', 'Doubao is not signed in.', {
+          ? check('agents', 'agent.doubao.signed-out', 'warn', 'Doubao is not signed in.', {
               remediation: 'Run `doubao login` in this environment.'
             })
-          : check('agents', 'agent.doubao', 'warn', 'Could not verify Doubao sign-in.', {
+          : check('agents', 'agent.doubao.unverified', 'warn', 'Could not verify Doubao sign-in.', {
               remediation: 'Run `doubao auth status --verify` in this environment.'
             })
       }

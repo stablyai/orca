@@ -24,13 +24,25 @@ export function agentPickerListsCliModels(
 
 export async function readAgentPickerCliModelCatalog(
   agent: AgentPickerEntry['agent'],
-  runtime: RuntimeGitContext
+  runtime: RuntimeGitContext,
+  signal?: AbortSignal
 ): Promise<AgentSessionModelCatalogResult> {
   const catalog = getAgentSessionOptionCatalog(agent)
   if (!catalog) {
     return { origin: 'unknown' }
   }
-  const result = await discoverRuntimeCommitMessageModels(runtime, agent)
+  const result = await discoverRuntimeCommitMessageModels(runtime, agent, signal)
+  if (agent === 'doubao') {
+    if (!result.success) {
+      if (result.unavailable) {
+        return { origin: 'unknown', unavailable: result.unavailable }
+      }
+      throw Object.assign(new Error(result.error), { code: result.code })
+    }
+    if (result.catalogOrigin === 'probe' && !result.models.length) {
+      return { origin: 'probe', models: [], fetchedAt: Date.now() }
+    }
+  }
   // Only a real listing may replace the seed: the picker retires saved picks missing from it.
   const discovered =
     result.success && result.catalogOrigin === 'probe'
