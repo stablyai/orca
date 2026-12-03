@@ -91,8 +91,17 @@ async function requestBody(context: HandlerContext): Promise<string | undefined>
     throw new RuntimeClientError('invalid_argument', 'Pass --data-stdin or --data-file, not both.')
   }
   if (file !== undefined) {
-    const stream = createReadStream(resolveCallerFilePath(file, context.cwd))
-    return (await readCappedRequestBody(stream)).toString('base64')
+    const path = resolveCallerFilePath(file, context.cwd)
+    try {
+      return (await readCappedRequestBody(createReadStream(path))).toString('base64')
+    } catch (error) {
+      // A file that can't be read is a bad argument, as elsewhere in the CLI; the cap keeps its own.
+      if (error instanceof RuntimeClientError) {
+        throw error
+      }
+      const reason = error instanceof Error && 'code' in error ? String(error.code) : String(error)
+      throw new RuntimeClientError('invalid_argument', `Could not read ${path}: ${reason}`)
+    }
   }
   return fromStdin ? (await readCappedRequestBody(process.stdin)).toString('base64') : undefined
 }
