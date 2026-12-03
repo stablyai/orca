@@ -70,6 +70,7 @@ export type PluginDeclarativeViewProps = {
   onOpenLink?: (href: string, gestureId: string) => void
   /** Object URL for a plugin-relative image file, or null when it cannot be shown. */
   onLoadImage?: (path: string) => Promise<string | null>
+  onReleaseImage?: PluginDeclarativeHostServices['releaseImage']
   /** Tracks where granting controls sit, so a press can be judged settled. */
   gestures?: PluginDeclarativeGestureGeometry
 }
@@ -339,11 +340,17 @@ export function PluginDeclarativeView({
   onEvent,
   onOpenLink,
   onLoadImage,
+  onReleaseImage,
   gestures
 }: PluginDeclarativeViewProps): React.JSX.Element {
   const services = useMemo<PluginDeclarativeHostServices>(
-    () => ({ openLink: onOpenLink, loadImage: onLoadImage }),
-    [onLoadImage, onOpenLink]
+    () => ({
+      openLink: onOpenLink,
+      loadImage: onLoadImage,
+      releaseImage: onReleaseImage,
+      treeKey: tree
+    }),
+    [onLoadImage, onOpenLink, onReleaseImage, tree]
   )
   const containerRef = useRef<HTMLDivElement | null>(null)
   // Every commit can move controls (a sibling grew, an ancestor reflowed), so re-measure.

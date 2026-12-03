@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { PLUGIN_DECLARATIVE_LIMITS as LIMITS } from './plugin-declarative-limits'
+import { pluginRegisteredImageSha } from '../images/plugin-registered-image'
 import {
   PLUGIN_RELATIVE_TIME_FORMATS,
   pluginRelativeTimeAt
@@ -32,6 +33,12 @@ export function isPluginDeclarativeImagePath(path: string): boolean {
   )
 }
 
+/** What `Image` and Markdown images show: a file inside the plugin, or an image its worker
+ *  registered (`orca-image:<sha256>`, see plugin-registered-image.ts). */
+export function isPluginDeclarativeImageSource(src: string): boolean {
+  return isPluginDeclarativeImagePath(src) || pluginRegisteredImageSha(src) !== null
+}
+
 const markdownProps = lazyZodSchema(() => z.object({ content: documentText }).strict())
 const codeViewProps = lazyZodSchema(() =>
   z
@@ -55,7 +62,10 @@ const imageProps = lazyZodSchema(() =>
       src: z
         .string()
         .max(512)
-        .refine(isPluginDeclarativeImagePath, 'must be an image file in the plugin'),
+        .refine(
+          isPluginDeclarativeImageSource,
+          'must be an image file in the plugin or an image its worker registered'
+        ),
       /** Empty for a purely decorative image. */
       alt: label,
       size: z.enum(['xs', 'sm', 'md', 'lg', 'full']).optional(),
