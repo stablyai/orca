@@ -45,9 +45,18 @@ export function generatedBranchPath(raw: string, slug: string): string | undefin
     return undefined
   }
   const leaf = slug.slice(type.length + 1)
-  return WINDOWS_DEVICE_COMPONENT.test(type) || WINDOWS_DEVICE_COMPONENT.test(leaf)
-    ? undefined
-    : `${type}/${leaf}`
+  return portableBranchPathWithoutPrefix(`${type}/${leaf}`)
+}
+
+export function portableBranchPathWithoutPrefix(
+  path: string,
+  prefix?: string | null
+): string | undefined {
+  const stripped = stripConfiguredBranchPrefix(path, prefix)
+  const components = stripped.split('/')
+  return components.length > 1 && components.every((part) => !WINDOWS_DEVICE_COMPONENT.test(part))
+    ? stripped
+    : undefined
 }
 
 /** Strip only a matching configured prefix from generated slugs to avoid doubled prefixes/display names. Prefix-only output becomes empty so callers skip rename; genuine leading content survives. */
