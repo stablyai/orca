@@ -102,6 +102,15 @@ export class MobileE2EEV2PhysicalChannel {
     return this.enqueueReady({ kind: 'text', plaintext })
   }
 
+  // Pipeline post-auth RPCs right behind e2ee_auth (counter 0) in the same flight; desktop E2EEChannel activates synchronously on counter 0.
+  sendEarlyText(plaintext: string): boolean {
+    if (this.state !== 'awaiting-authenticated' && this.state !== 'ready') {
+      return false
+    }
+    this.outboundQueue.enqueue({ kind: 'text', plaintext })
+    return true
+  }
+
   sendBinary(plaintext: Uint8Array): boolean {
     return this.enqueueReady({ kind: 'binary', plaintext })
   }
@@ -174,13 +183,14 @@ export class MobileE2EEV2PhysicalChannel {
       throw new Error('Invalid E2EE v2 ready')
     }
     this.state = 'awaiting-authenticated'
-    this.args.onReadyAccepted?.()
     this.outboundQueue.enqueue({
       kind: 'text',
       plaintext: JSON.stringify(
         pairedE2EEV2TokenAuth(this.args.session.transcriptHashB64, this.args.deviceToken)
       )
     })
+    // Fire after counter 0 (e2ee_auth) is queued so pipelined RPCs strictly follow auth.
+    this.args.onReadyAccepted?.()
   }
 
   private openBinary(

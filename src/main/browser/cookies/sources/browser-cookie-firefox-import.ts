@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync } from 'node:fs'
+import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
@@ -48,7 +49,8 @@ export async function importCookiesFromFirefox(
       }
     }
   } catch (err) {
-    rmSync(tmpDir, { recursive: true, force: true })
+    // A lock outlasting the retries only orphans the temp dir.
+    await removeTree(tmpDir).catch(() => {})
     const code = isMacPrivacyDenial(err) ? 'macFullDiskAccess' : 'databaseCopyFailed'
     return browserCookieImportFailure(code, { browser: 'Firefox' })
   }
@@ -78,8 +80,8 @@ export async function importCookiesFromFirefox(
         db.close()
       }
     } finally {
-      // Windows cannot delete the copied snapshot while SQLite still holds it open.
-      rmSync(tmpDir, { recursive: true, force: true })
+      // Windows cannot delete the copied snapshot while SQLite, or an AV scan, still holds it.
+      await removeTree(tmpDir).catch(() => {})
     }
 
     diag(`  Firefox source has ${rows.length} cookies`)

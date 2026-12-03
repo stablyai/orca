@@ -1,6 +1,10 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
-import { isUnsupportedMergeTreeWriteTreeError } from './git-merge-tree-capability'
 import { refreshBranchCleanupTargetRefs } from './git-branch-cleanup-fetch'
+import {
+  branchMergesIntoTargetWithoutTreeChanges,
+  branchMergesWithoutTreeChanges,
+  readBranchTreeChanges
+} from './git-branch-tree-proof'
 
 export type GitBranchCleanupExecOptions = {
   stdin?: string
@@ -88,59 +92,6 @@ async function hasBranchOnlyMergeCommits(
   return Number(stdout ?? 0) > 0
 }
 
-/** `merge-tree --write-tree` exits 1 on a conflict after printing the merged tree's ID first. */
-function printedMergedTreeId(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null || !('stdout' in error)) {
-    return false
-  }
-  const firstLine = typeof error.stdout === 'string' ? error.stdout.split('\n', 1)[0].trim() : ''
-  return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(firstLine)
-}
-
-async function branchMergesWithoutTreeChanges(
-  runGit: GitBranchCleanupExec,
-  targetOid: string,
-  branchRef: string,
-  capabilities: GitCapabilityCache
-): Promise<boolean> {
-  const args = ['merge-tree', '--write-tree', targetOid, branchRef]
-  const readMergedTree = async (): Promise<string | null> => {
-    try {
-      return await capabilities.runWithFallback(
-        'merge-tree-write-tree',
-        async () => {
-          // Why only once supported: an old Git still gets the folder, and Git < 2.35 can't prune a leftover.
-          const discardWrittenObjects = capabilities.isKnownSupported('merge-tree-write-tree')
-          try {
-            return (await runGit(args, { discardWrittenObjects })).stdout.trim() || null
-          } catch (error) {
-            // Why: a conflict still proves --write-tree ran; returning lets the cache record it.
-            if (printedMergedTreeId(error)) {
-              return null
-            }
-            throw error
-          }
-        },
-        async () => null,
-        isUnsupportedMergeTreeWriteTreeError
-      )
-    } catch {
-      return null
-    }
-  }
-  const mergedTree = await readMergedTree()
-  if (!mergedTree) {
-    return false
-  }
-  const targetTree = await readOptionalGitStdout(runGit, [
-    'rev-parse',
-    '--verify',
-    '--quiet',
-    `${targetOid}^{tree}`
-  ])
-  return Boolean(mergedTree && targetTree && mergedTree.split(/\r?\n/)[0] === targetTree)
-}
-
 async function branchOnlyCommitsArePatchEquivalent(
   runGit: GitBranchCleanupExec,
   targetOid: string,
@@ -223,9 +174,17 @@ async function branchNetPatchMatchesTargetSquashCommit(
   targetOid: string,
   branchRef: string,
   mergeBase: string,
-  branchChangedFiles: string,
   capabilities: GitCapabilityCache
 ): Promise<boolean> {
+  // Porcelain names, quoted the way the candidate `log --name-only` listing quotes them.
+  const branchChangedFiles =
+    (await readOptionalGitRawStdout(runGit, [
+      'diff',
+      '--name-only',
+      '--no-renames',
+      mergeBase,
+      branchRef
+    ])) ?? ''
   const commits = await listSquashCandidateCommits(runGit, targetOid, mergeBase, branchChangedFiles)
   if (!commits?.length) {
     return false
@@ -269,18 +228,16 @@ export async function branchHasNoUnmergedChangesOnAnyTarget(
       continue
     }
     // Shallow/unrelated histories cannot support a merge proof; avoid the expensive tree walk.
-    const mergeBase = await readOptionalGitStdout(runGit, ['merge-base', targetOid, branchRef])
+    const mergeBases =
+      (await readOptionalGitStdout(runGit, ['merge-base', '--all', targetOid, branchRef]))?.split(
+        /\s+/
+      ) ?? []
+    const mergeBase = mergeBases[0]
     if (!mergeBase) {
       continue
     }
-    const branchChanges = await readOptionalGitRawStdout(runGit, [
-      'diff',
-      '--name-only',
-      '--no-renames',
-      mergeBase,
-      branchRef
-    ])
-    if (!branchChanges) {
+    const branchChanges = await readBranchTreeChanges(runGit, mergeBase, branchRef)
+    if (!branchChanges?.length) {
       // An unchanged tree does not prove empty or reverted commits were merged.
       try {
         await runGit(['merge-base', '--is-ancestor', branchRef, targetOid])
@@ -288,7 +245,16 @@ export async function branchHasNoUnmergedChangesOnAnyTarget(
         continue
       }
     }
-    if (await branchMergesWithoutTreeChanges(runGit, targetOid, branchRef, capabilities)) {
+    if (
+      await branchMergesIntoTargetWithoutTreeChanges(
+        runGit,
+        targetOid,
+        branchRef,
+        mergeBases,
+        branchChanges ?? [],
+        capabilities
+      )
+    ) {
       return true
     }
     if (await hasBranchOnlyMergeCommits(runGit, targetOid, branchRef)) {
@@ -298,7 +264,6 @@ export async function branchHasNoUnmergedChangesOnAnyTarget(
           targetOid,
           branchRef,
           mergeBase,
-          branchChanges ?? '',
           capabilities
         )
       ) {
