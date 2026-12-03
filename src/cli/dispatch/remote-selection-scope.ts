@@ -2,6 +2,8 @@
 export function ignoresRemoteSelection(commandPath: readonly string[]): boolean {
   return (
     commandPath[0] === 'account' ||
+    // Usage comes from this host's own accounts, like `account list`.
+    commandPath[0] === 'usage' ||
     commandPath[0] === 'auth' ||
     commandPath[0] === 'artifacts' ||
     commandPath[0] === 'environment' ||
