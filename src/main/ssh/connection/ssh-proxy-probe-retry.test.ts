@@ -10,6 +10,7 @@ vi.mock('../config/ssh-g-config-resolution', () => ({ resolveWithSshG: async () 
 
 const proxyClosed = 'Connection closed by UNKNOWN port 65535'
 const serverClosed = 'Connection closed by 203.0.113.8 port 22'
+const forwardingDenied = `open failed: administratively prohibited\n${proxyClosed}`
 
 function connectionWithProbes(...outcomes: string[]): SshConnection {
   spawnProbe.mockImplementation(() => {
@@ -49,6 +50,7 @@ afterEach(() => {
 
 it.each([
   { first: proxyClosed, expected: 'connected' },
+  { first: forwardingDenied, expected: 'error' },
   { first: serverClosed, expected: 'error' }
 ])(
   'restores a cold connection after $first according to the probe result',
@@ -64,6 +66,7 @@ it.each([
 it.each([
   { outcomes: [proxyClosed, 'ready'], expected: 'connected' },
   { outcomes: [proxyClosed], expected: 'reconnection-failed' },
+  { outcomes: [forwardingDenied, 'ready'], expected: 'error' },
   { outcomes: [serverClosed, 'ready'], expected: 'error' }
 ])('finishes background reconnection in $expected', async ({ outcomes, expected }) => {
   const connection = connectionWithProbes('ready', ...outcomes)
