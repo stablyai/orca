@@ -46,29 +46,18 @@ export function resolveAntigravityManagedTimeoutSeconds(
   return existing
 }
 
-/** Matches Go encoding/json field resolution: exact lowercase key wins, otherwise last case-insensitive key. */
-export function readCaseInsensitiveProperty(
-  record: Record<string, unknown>,
-  targetLowerKey: string
-): unknown {
-  if (Object.hasOwn(record, targetLowerKey)) {
-    return record[targetLowerKey]
-  }
-  let matched: unknown
-  for (const [key, value] of Object.entries(record)) {
-    if (key.toLowerCase() === targetLowerKey) {
-      matched = value
-    }
-  }
-  return matched
-}
-
 export type ActiveCaseInsensitiveField = { key: string; value: unknown }
+
+export type RawNestedHookActiveFields = {
+  command?: ActiveCaseInsensitiveField
+  timeout?: ActiveCaseInsensitiveField
+  args?: ActiveCaseInsensitiveField
+}
 
 export type RawEntryActiveFields = {
   command?: ActiveCaseInsensitiveField
   timeout?: ActiveCaseInsensitiveField
-  hooks: Map<number, { command?: ActiveCaseInsensitiveField; timeout?: ActiveCaseInsensitiveField }>
+  hooks: Map<number, RawNestedHookActiveFields>
 }
 
 export type RawBundleFieldIndex = Map<string, Map<number, RawEntryActiveFields>>
@@ -77,8 +66,7 @@ function resolveActiveObjectField(
   objectNode: Node,
   lowerName: string
 ): ActiveCaseInsensitiveField | undefined {
-  let lastExact: ActiveCaseInsensitiveField | undefined
-  let lastAny: ActiveCaseInsensitiveField | undefined
+  let last: ActiveCaseInsensitiveField | undefined
   for (const prop of objectNode.children ?? []) {
     const keyNode = prop.children?.[0]
     const valNode = prop.children?.[1]
@@ -88,13 +76,9 @@ function resolveActiveObjectField(
     if (keyNode.value.toLowerCase() !== lowerName) {
       continue
     }
-    const field: ActiveCaseInsensitiveField = { key: keyNode.value, value: getNodeValue(valNode) }
-    lastAny = field
-    if (keyNode.value === lowerName) {
-      lastExact = field
-    }
+    last = { key: keyNode.value, value: getNodeValue(valNode) }
   }
-  return lastExact ?? lastAny
+  return last
 }
 
 /** Resolves repeated mixed-case keys in raw token order, matching Go encoding/json before JSON.parse reorders them. */
@@ -133,10 +117,7 @@ export function indexRawAntigravityBundleFields(
       if (defNode.type !== 'object') {
         continue
       }
-      const hooks = new Map<
-        number,
-        { command?: ActiveCaseInsensitiveField; timeout?: ActiveCaseInsensitiveField }
-      >()
+      const hooks = new Map<number, RawNestedHookActiveFields>()
       const hooksNode = findActiveJsonNode(defNode, ['hooks'])
       if (hooksNode?.type === 'array') {
         for (let hookIndex = 0; hookIndex < (hooksNode.children?.length ?? 0); hookIndex++) {
@@ -146,7 +127,8 @@ export function indexRawAntigravityBundleFields(
           }
           hooks.set(hookIndex, {
             command: resolveActiveObjectField(hookNode, 'command'),
-            timeout: resolveActiveObjectField(hookNode, 'timeout')
+            timeout: resolveActiveObjectField(hookNode, 'timeout'),
+            args: resolveActiveObjectField(hookNode, 'args')
           })
         }
       }
@@ -169,20 +151,33 @@ export function activeEntryField(
   if (rawField) {
     return rawField
   }
-  if (Object.hasOwn(record, lowerName)) {
-    return { key: lowerName, value: record[lowerName] }
+  let last: ActiveCaseInsensitiveField | undefined
+  for (const [key, value] of Object.entries(record)) {
+    if (key.toLowerCase() === lowerName) {
+      last = { key, value }
+    }
   }
-  const value = readCaseInsensitiveProperty(record, lowerName)
-  return value === undefined ? undefined : { key: '', value }
+  return last
 }
 
-/** Restores the raw winning key to the last matching slot so JSON.stringify keeps Go encoding/json semantics. */
-export function preserveActiveCaseInsensitiveKeyOrder(
+/** Restores raw winning keys to their last matching slots so JSON.stringify keeps Go encoding/json semantics. */
+export function preserveRecordKeyOrder(
+  record: Record<string, unknown>,
+  fields: Partial<Record<'command' | 'timeout' | 'args', ActiveCaseInsensitiveField | undefined>>
+): Record<string, unknown> {
+  let current = record
+  for (const lowerName of ['command', 'timeout', 'args'] as const) {
+    current = preserveActiveCaseInsensitiveKeyOrder(current, fields[lowerName], lowerName)
+  }
+  return current
+}
+
+function preserveActiveCaseInsensitiveKeyOrder(
   record: Record<string, unknown>,
   activeField: ActiveCaseInsensitiveField | undefined,
   lowerName: string
 ): Record<string, unknown> {
-  if (!activeField || !activeField.key || activeField.key === lowerName) {
+  if (!activeField || !activeField.key) {
     return record
   }
   const keys = Object.keys(record)
@@ -203,18 +198,22 @@ export function preserveActiveCaseInsensitiveKeyOrder(
 export function isManagedNestedHook(
   hook: Record<string, unknown>,
   commandField: ActiveCaseInsensitiveField | undefined,
+  argsField: ActiveCaseInsensitiveField | undefined,
   isManagedCommand: ManagedCommandPredicate
 ): commandField is ActiveCaseInsensitiveField & { value: string } {
   if (!commandField || typeof commandField.value !== 'string') {
     return false
   }
-  const args = hook.args
+  const args = activeEntryField(hook, argsField, 'args')?.value
   if (args !== undefined && (!Array.isArray(args) || !args.every((a) => typeof a === 'string'))) {
     return false
   }
+  const { args: _ignoredArgs, ...hookRest } = hook
   return hookDefinitionHasManagedCommand(
     {
-      hooks: [{ ...hook, type: 'command', command: commandField.value, ...(args ? { args } : {}) }]
+      hooks: [
+        { ...hookRest, type: 'command', command: commandField.value, ...(args ? { args } : {}) }
+      ]
     },
     isManagedCommand
   )
@@ -254,9 +253,10 @@ export function resolveManagedHookTimeout(
       }
       const rawHook = rawEntry?.hooks.get(hookIndex)
       const nestedCommand = activeEntryField(hook, rawHook?.command, 'command')
+      const nestedArgs = activeEntryField(hook, rawHook?.args, 'args')
       const nestedTimeout = activeEntryField(hook, rawHook?.timeout, 'timeout')?.value
       if (
-        isManagedNestedHook(hook, nestedCommand, isManagedCommand) &&
+        isManagedNestedHook(hook, nestedCommand, nestedArgs, isManagedCommand) &&
         isValidAntigravityHookTimeoutSeconds(nestedTimeout)
       ) {
         validTimeouts.push(nestedTimeout)

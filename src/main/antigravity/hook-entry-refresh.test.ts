@@ -599,4 +599,64 @@ describe('Antigravity startup hook refresh', () => {
     expect((await service.install()).state).toBe('installed')
     expect(JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status'].Stop[0].timeout).toBe(70)
   })
+
+  it('follows true Go last-key-wins order, case-insensitive Args, and field-level deletion on remove', async () => {
+    const service = new AntigravityHookService()
+    seedWindowsLaunchers()
+
+    // 1. Later "Command" overrides earlier lowercase "command".
+    const laterCommandRaw = `{"orca-status":{"Stop":[{"command":${JSON.stringify(oldCommand)},"Command":"echo user"}]}}\n`
+    seed(laterCommandRaw)
+    expect(service.getStatus()).toMatchObject({
+      state: 'not_installed',
+      managedHooksPresent: false
+    })
+    await service.refreshManagedScripts()
+    expect(readFileSync(configPath(), 'utf8')).toBe(laterCommandRaw)
+    expect((await service.remove()).state).toBe('not_installed')
+    expect(readFileSync(configPath(), 'utf8')).toBe(laterCommandRaw)
+    expect((await service.install()).state).toBe('installed')
+    const afterLaterCmdInstall = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status'].Stop
+    expect(afterLaterCmdInstall).toHaveLength(2)
+    expect(afterLaterCmdInstall[0]).toEqual({ command: oldCommand, Command: 'echo user' })
+
+    // 2. Later "Timeout" overrides earlier lowercase "timeout" on both refresh and install.
+    const laterTimeoutRaw = `{"orca-status":{"Stop":[{"type":"command","command":${JSON.stringify(oldCommand)},"timeout":15,"Timeout":70}]}}\n`
+    seed(laterTimeoutRaw)
+    await service.refreshManagedScripts()
+    expect(JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status'].Stop[0].timeout).toBe(70)
+    seed(laterTimeoutRaw)
+    expect((await service.install()).state).toBe('installed')
+    expect(JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status'].Stop[0].timeout).toBe(70)
+
+    // 3. Case-insensitive "Args" on nested hooks is respected across status, refresh, remove, and install.
+    const upperArgsRaw = `{"orca-status":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","Command":${JSON.stringify(oldCommand)},"Args":["--custom"]}]}]}}\n`
+    seed(upperArgsRaw)
+    expect(service.getStatus()).toMatchObject({
+      state: 'not_installed',
+      managedHooksPresent: false
+    })
+    await service.refreshManagedScripts()
+    expect(readFileSync(configPath(), 'utf8')).toBe(upperArgsRaw)
+    expect((await service.remove()).state).toBe('not_installed')
+    expect(readFileSync(configPath(), 'utf8')).toBe(upperArgsRaw)
+    expect((await service.install()).state).toBe('installed')
+    expect(JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status'].PreToolUse[0]).toEqual({
+      matcher: '*',
+      hooks: [{ type: 'command', Command: oldCommand, Args: ['--custom'] }]
+    })
+
+    // 4. Field-level deletion: remove() strips managed command while preserving sibling user bash field.
+    seed(
+      `{"orca-status":{"Stop":[{"command":${JSON.stringify(oldCommand)},"bash":"echo mine"}]}}\n`
+    )
+    expect(service.getStatus()).toMatchObject({ state: 'partial', managedHooksPresent: true })
+    expect(await service.remove()).toMatchObject({
+      state: 'not_installed',
+      managedHooksPresent: false
+    })
+    expect(JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status'].Stop).toEqual([
+      { bash: 'echo mine' }
+    ])
+  })
 })

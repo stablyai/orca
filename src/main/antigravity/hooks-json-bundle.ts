@@ -7,7 +7,6 @@ import {
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
   createManagedCommandMatcher,
-  removeManagedCommands,
   type ManagedCommandPredicate
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
@@ -20,43 +19,57 @@ import {
   activeEntryField,
   indexRawAntigravityBundleFields,
   isManagedNestedHook,
-  preserveActiveCaseInsensitiveKeyOrder,
+  preserveRecordKeyOrder,
   resolveManagedHookTimeout,
-  type ActiveCaseInsensitiveField,
   type RawBundleFieldIndex,
   type RawEntryActiveFields
 } from './hook-timeout-policy'
 
 export {
   getAntigravityDefaultTimeoutSeconds,
+  indexRawAntigravityBundleFields,
   isValidAntigravityHookTimeoutSeconds,
   MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS,
   resolveAntigravityManagedTimeoutSeconds,
   WINDOWS_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS
 } from './hook-timeout-policy'
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function getBundle(config: HooksConfig): Record<string, unknown> {
   const existing = config[ANTIGRAVITY_HOOK_BUNDLE_NAME]
-  return isRecord(existing) ? { ...existing } : {}
+  return isPlainObject(existing) ? { ...existing } : {}
 }
 
-export function hasManagedCommand(definitions: HookDefinition[], command: string): boolean {
-  return definitions.some(
-    (definition) =>
-      isPlainObject(definition) &&
-      (definition.command === command ||
-        (Array.isArray(definition.hooks) &&
-          definition.hooks.some(
-            (hook) =>
-              isPlainObject(hook) &&
-              hook.command === command &&
-              (!Array.isArray(hook.args) || hook.args.length === 0)
-          )))
-  )
+export function hasManagedCommand(
+  definitions: HookDefinition[],
+  command: string,
+  rawEvent?: Map<number, RawEntryActiveFields>
+): boolean {
+  return definitions.some((definition, defIndex) => {
+    if (!isPlainObject(definition)) {
+      return false
+    }
+    const rawEntry = rawEvent?.get(defIndex)
+    const directCommand = activeEntryField(definition, rawEntry?.command, 'command')
+    if (directCommand?.key === 'command' && directCommand.value === command) {
+      return true
+    }
+    if (!Array.isArray(definition.hooks)) {
+      return false
+    }
+    return definition.hooks.some((hook, hookIndex) => {
+      if (!isPlainObject(hook)) {
+        return false
+      }
+      const rawHook = rawEntry?.hooks.get(hookIndex)
+      const nestedCommand = activeEntryField(hook, rawHook?.command, 'command')
+      const nestedArgs = activeEntryField(hook, rawHook?.args, 'args')?.value
+      return (
+        nestedCommand?.key === 'command' &&
+        nestedCommand.value === command &&
+        (nestedArgs === undefined || (Array.isArray(nestedArgs) && nestedArgs.length === 0))
+      )
+    })
+  })
 }
 
 export function createAntigravityManagedCommandMatcher(): (command: string | undefined) => boolean {
@@ -107,15 +120,13 @@ export function bundleHasStaleManagedCommand(
         if (!isPlainObject(hook)) {
           continue
         }
-        const nestedCommand = activeEntryField(
-          hook,
-          rawEntry?.hooks.get(hookIndex)?.command,
-          'command'
-        )
-        if (!isManagedNestedHook(hook, nestedCommand, isManagedCommand)) {
+        const rawHook = rawEntry?.hooks.get(hookIndex)
+        const nestedCommand = activeEntryField(hook, rawHook?.command, 'command')
+        const nestedArgs = activeEntryField(hook, rawHook?.args, 'args')
+        if (!isManagedNestedHook(hook, nestedCommand, nestedArgs, isManagedCommand)) {
           continue
         }
-        const hasArgs = Array.isArray(hook.args) && hook.args.length > 0
+        const hasArgs = Array.isArray(nestedArgs?.value) && nestedArgs.value.length > 0
         if (
           nestedCommand.key !== 'command' ||
           hasArgs ||
@@ -129,82 +140,90 @@ export function bundleHasStaleManagedCommand(
   return false
 }
 
-function normalizeEntryCommandKey(
-  record: Record<string, unknown>,
-  commandField: ActiveCaseInsensitiveField | undefined,
-  timeoutField: ActiveCaseInsensitiveField | undefined,
-  isManaged: boolean
-): Record<string, unknown> {
-  if (!isManaged) {
-    const withCommandOrder = preserveActiveCaseInsensitiveKeyOrder(record, commandField, 'command')
-    return preserveActiveCaseInsensitiveKeyOrder(withCommandOrder, timeoutField, 'timeout')
-  }
-  if (!commandField || typeof commandField.value !== 'string') {
-    return record
-  }
-  const normalized: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(record)) {
-    if (key.toLowerCase() !== 'command') {
-      normalized[key] = value
-    }
-  }
-  normalized.command = commandField.value
-  return normalized
-}
-
-function normalizeDefinitionsForRemoval(
+function cleanEventDefinitions(
   definitions: readonly unknown[],
   rawEvent: Map<number, RawEntryActiveFields> | undefined,
   isManagedCommand: ManagedCommandPredicate
-): HookDefinition[] {
-  const result: HookDefinition[] = []
+): { cleaned: HookDefinition[]; removed: boolean } {
+  const cleaned: HookDefinition[] = []
+  let removed = false
   for (let defIndex = 0; defIndex < definitions.length; defIndex++) {
     const definition = definitions[defIndex]
     if (!isPlainObject(definition)) {
-      // Preserve non-object entries verbatim so removeManagedCommands keeps them untouched.
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removeManagedCommands handles non-object HookDefinition entries defensively.
-      result.push(definition as HookDefinition)
+      // Preserve non-object entries verbatim.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hooks.json is user-editable and may contain non-object array entries.
+      cleaned.push(definition as HookDefinition)
       continue
     }
     const rawEntry = rawEvent?.get(defIndex)
     const directCommand = activeEntryField(definition, rawEntry?.command, 'command')
-    const directManaged =
-      directCommand !== undefined &&
-      typeof directCommand.value === 'string' &&
-      isManagedCommand(directCommand.value)
-    const normalizedDirect = normalizeEntryCommandKey(
-      definition,
-      directCommand,
-      rawEntry?.timeout,
-      directManaged
-    )
-    if (!Array.isArray(normalizedDirect.hooks)) {
-      result.push(normalizedDirect)
+    const directCommandManaged =
+      typeof directCommand?.value === 'string' && isManagedCommand(directCommand.value)
+
+    let nextHooks: unknown[] | undefined
+    let nestedRemoved = false
+    if (Array.isArray(definition.hooks)) {
+      nextHooks = []
+      for (let hookIndex = 0; hookIndex < definition.hooks.length; hookIndex++) {
+        const hook = definition.hooks[hookIndex]
+        if (!isPlainObject(hook)) {
+          nextHooks.push(hook)
+          continue
+        }
+        const rawHook = rawEntry?.hooks.get(hookIndex)
+        const nestedCommand = activeEntryField(hook, rawHook?.command, 'command')
+        const nestedArgs = activeEntryField(hook, rawHook?.args, 'args')
+        if (isManagedNestedHook(hook, nestedCommand, nestedArgs, isManagedCommand)) {
+          nestedRemoved = true
+          continue
+        }
+        nextHooks.push(
+          preserveRecordKeyOrder(hook, {
+            command: nestedCommand,
+            timeout: rawHook?.timeout,
+            args: nestedArgs
+          })
+        )
+      }
+    }
+
+    const base = directCommandManaged
+      ? Object.fromEntries(
+          Object.entries(definition).filter(([key]) => key.toLowerCase() !== 'command')
+        )
+      : preserveRecordKeyOrder(definition, { command: directCommand, timeout: rawEntry?.timeout })
+    const nextDefinition: Record<string, unknown> = { ...base }
+    let altRemoved = false
+    for (const altKey of ['bash', 'powershell'] as const) {
+      if (typeof nextDefinition[altKey] === 'string' && isManagedCommand(nextDefinition[altKey])) {
+        delete nextDefinition[altKey]
+        altRemoved = true
+      }
+    }
+    if (nextHooks !== undefined) {
+      if (nextHooks.length > 0 || !nestedRemoved) {
+        nextDefinition.hooks = nextHooks
+      } else {
+        delete nextDefinition.hooks
+      }
+    }
+
+    const entryRemoved = directCommandManaged || altRemoved || nestedRemoved
+    if (!entryRemoved) {
+      cleaned.push(nextDefinition)
       continue
     }
-    const hooks = normalizedDirect.hooks.map((hook, hookIndex) => {
-      if (!isPlainObject(hook)) {
-        return hook
-      }
-      const rawHook = rawEntry?.hooks.get(hookIndex)
-      const nestedCommand = activeEntryField(hook, rawHook?.command, 'command')
-      const managed = isManagedNestedHook(hook, nestedCommand, isManagedCommand)
-      return normalizeEntryCommandKey(hook, nestedCommand, rawHook?.timeout, managed)
-    })
-    result.push({ ...normalizedDirect, hooks })
-  }
-  return result
-}
-
-function countHooksInDefinitions(definitions: readonly unknown[]): number {
-  let count = 0
-  for (const definition of definitions) {
-    count += 1
-    if (isPlainObject(definition) && Array.isArray(definition.hooks)) {
-      count += definition.hooks.length
+    removed = true
+    const hasRemainingCommand =
+      typeof activeEntryField(nextDefinition, undefined, 'command')?.value === 'string' ||
+      typeof nextDefinition.bash === 'string' ||
+      typeof nextDefinition.powershell === 'string' ||
+      (Array.isArray(nextDefinition.hooks) && nextDefinition.hooks.length > 0)
+    if (hasRemainingCommand) {
+      cleaned.push(nextDefinition)
     }
   }
-  return count
+  return { cleaned, removed }
 }
 
 function buildEventDefinition(
@@ -212,10 +231,9 @@ function buildEventDefinition(
   command: string,
   timeout: number
 ): HookDefinition {
-  if (event.schema === 'tool') {
-    return { matcher: '*', hooks: [buildManagedCommandHook(command, timeout)] }
-  }
-  return { type: 'command', command, timeout }
+  return event.schema === 'tool'
+    ? { matcher: '*', hooks: [buildManagedCommandHook(command, timeout)] }
+    : { type: 'command', command, timeout }
 }
 
 function removeManagedCommandsFromBundle(
@@ -229,19 +247,12 @@ function removeManagedCommandsFromBundle(
     if (!Array.isArray(definitions)) {
       continue
     }
-    const normalized = normalizeDefinitionsForRemoval(
-      definitions,
-      rawIndex?.get(eventName),
-      isManagedCommand
-    )
-    const cleaned = removeManagedCommands(normalized, isManagedCommand)
-    if (countHooksInDefinitions(cleaned) !== countHooksInDefinitions(definitions)) {
-      removed = true
-    }
-    if (cleaned.length === 0) {
+    const result = cleanEventDefinitions(definitions, rawIndex?.get(eventName), isManagedCommand)
+    removed ||= result.removed
+    if (result.cleaned.length === 0) {
       delete next[eventName]
     } else {
-      next[eventName] = cleaned
+      next[eventName] = result.cleaned
     }
   }
   return { bundle: next, removed }
@@ -271,31 +282,27 @@ export function buildInstalledConfig(
     const current = Array.isArray(bundle[event.eventName])
       ? (bundle[event.eventName] as HookDefinition[])
       : []
-    const cleaned = removeManagedCommands(current, isManagedCommand)
     bundle[event.eventName] = [
-      ...cleaned,
+      ...current,
       buildEventDefinition(event, commandForEvent(event), timeout)
     ]
   }
-
   config[ANTIGRAVITY_HOOK_BUNDLE_NAME] = bundle
 }
 
 export function removeInstalledConfig(config: HooksConfig, raw?: string | null): boolean {
-  const isManagedCommand = createAntigravityManagedCommandMatcher()
-  const rawIndex = indexRawAntigravityBundleFields(raw)
   const { bundle, removed } = removeManagedCommandsFromBundle(
     getBundle(config),
-    isManagedCommand,
-    rawIndex
+    createAntigravityManagedCommandMatcher(),
+    indexRawAntigravityBundleFields(raw)
   )
   if (!removed) {
     return false
   }
   if (Object.keys(bundle).length === 0) {
     delete config[ANTIGRAVITY_HOOK_BUNDLE_NAME]
-    return true
+  } else {
+    config[ANTIGRAVITY_HOOK_BUNDLE_NAME] = bundle
   }
-  config[ANTIGRAVITY_HOOK_BUNDLE_NAME] = bundle
   return true
 }

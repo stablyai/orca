@@ -58,18 +58,13 @@ function removeProperties(
 }
 
 function selectActiveProperty(node: Node, lowerName: string): Node | undefined {
-  let lastExact: Node | undefined
-  let lastAny: Node | undefined
+  let last: Node | undefined
   for (const property of node.children ?? []) {
-    if (!isCaseInsensitiveProperty(property, lowerName)) {
-      continue
-    }
-    lastAny = property
-    if (property.children?.[0]?.value === lowerName) {
-      lastExact = property
+    if (isCaseInsensitiveProperty(property, lowerName)) {
+      last = property
     }
   }
-  return lastExact ?? lastAny
+  return last
 }
 
 function reconcileEntryProperties(
@@ -88,7 +83,7 @@ function reconcileEntryProperties(
   removeProperties(
     node,
     (property) =>
-      (options.removeArgs && property.children?.[0]?.value === 'args') ||
+      (options.removeArgs && isCaseInsensitiveProperty(property, 'args')) ||
       (keptCommand !== undefined &&
         isCaseInsensitiveProperty(property, 'command') &&
         property !== keptCommand) ||
@@ -213,20 +208,24 @@ export function refreshAntigravityHookEntries(
         }
         const activeCommandProp = selectActiveProperty(hookNode, 'command')
         const activeCommandVal = activeCommandProp?.children?.[1]?.value
-        const args = rawHook.args
+        const activeArgsProp = selectActiveProperty(hookNode, 'args')
+        const args = activeArgsProp?.children?.[1]
+          ? getNodeValue(activeArgsProp.children[1])
+          : undefined
         const validArgs =
           args === undefined ||
           (Array.isArray(args) && args.every((arg) => typeof arg === 'string'))
         if (typeof activeCommandVal !== 'string' || !validArgs) {
           continue
         }
+        const { args: _ignoredArgs, ...hookRest } = rawHook
         const hookCandidate: HookDefinition = {
           hooks: [
             {
-              ...rawHook,
+              ...hookRest,
               type: 'command',
               command: activeCommandVal,
-              ...(args ? { args } : {})
+              ...(args !== undefined ? { args } : {})
             }
           ]
         }

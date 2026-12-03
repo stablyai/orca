@@ -36,6 +36,7 @@ import {
   getAntigravityDefaultTimeoutSeconds,
   getBundle,
   hasManagedCommand,
+  indexRawAntigravityBundleFields,
   removeInstalledConfig
 } from './hooks-json-bundle'
 import { refreshAntigravityHookEntries } from './hook-entry-refresh'
@@ -164,6 +165,7 @@ export class AntigravityHookService {
     const currentCommands = new Set(
       ANTIGRAVITY_EVENTS.map((event) => getManagedCommand(scriptPath, event))
     )
+    const rawIndex = indexRawAntigravityBundleFields(raw)
     const staleManagedPresent = bundleHasStaleManagedCommand(
       bundle,
       isManagedCommand,
@@ -176,7 +178,8 @@ export class AntigravityHookService {
       const definitions = Array.isArray(bundle[event.eventName])
         ? (bundle[event.eventName] as HookDefinition[])
         : []
-      if (hasManagedCommand(definitions, getManagedCommand(scriptPath, event))) {
+      const cmd = getManagedCommand(scriptPath, event)
+      if (hasManagedCommand(definitions, cmd, rawIndex?.get(event.eventName))) {
         presentCount += 1
       } else {
         missing.push(event.eventName)
@@ -269,13 +272,12 @@ export class AntigravityHookService {
         })
         return this.getStatus()
       } catch (error) {
-        if (error instanceof ConcurrentFileEditError) {
-          if (attempt + 1 < MAX_INSTALL_CAS_ATTEMPTS) {
-            continue
-          }
+        if (!(error instanceof ConcurrentFileEditError)) {
+          throw error
+        }
+        if (attempt + 1 >= MAX_INSTALL_CAS_ATTEMPTS) {
           return antigravityErrorStatus(configPath, error.message, 'race')
         }
-        throw error
       }
     }
     return this.getStatus()
