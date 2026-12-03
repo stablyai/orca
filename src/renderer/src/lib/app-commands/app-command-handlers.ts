@@ -4,6 +4,7 @@ import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { toast } from 'sonner'
+import { goToNextAttentionWorkspace } from '@/lib/workspace/navigation/next-attention-workspace'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
 import { workspaceRenameUnsupportedReason } from './workspace-rename-target'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
@@ -261,6 +262,7 @@ export function createAppCommandHandlers(
         })
       }
     ],
+    ['workspace.nextAttention', () => claim('workspace.nextAttention', goToNextAttentionWorkspace)],
     [
       'view.tasks',
       () => {

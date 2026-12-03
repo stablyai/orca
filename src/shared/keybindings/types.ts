@@ -32,6 +32,7 @@ export type KeybindingActionId =
   | 'worktree.palette'
   | 'worktree.navigateUp'
   | 'worktree.navigateDown'
+  | 'workspace.nextAttention'
   | 'app.settings'
   | 'app.forceReload'
   | 'workspace.create'

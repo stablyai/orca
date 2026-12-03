@@ -27234,6 +27234,7 @@
       "worktreePalette": "Search everything",
       "worktreeNavigateUp": "Previous worktree",
       "worktreeNavigateDown": "Next worktree",
+      "workspaceNextAttention": "Go to next workspace that needs you",
       "workspaceCreate": "Create worktree",
       "workspaceRename": "Rename worktree",
       "voiceDictation": "Dictation",
@@ -32112,5 +32113,8 @@
       "earlierSuffix": "(earlier note)",
       "fromSuffix": "(note from {{clock}})"
     }
+  },
+  "workspaceAttention": {
+    "nothingWaiting": "Nothing needs you right now"
   }
 }
