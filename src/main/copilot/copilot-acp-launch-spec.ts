@@ -11,6 +11,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { discardCopilotListingSession } from './copilot-listing-session-discard'
+import { COPILOT_TRANSCRIPT_IMPORT } from './copilot-transcript-import'
 
 // Chats and terminals share Copilot's session store; `--resume` also takes ID prefixes.
 const COPILOT_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -56,7 +57,7 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
   instructions: deliverCopilotInstructions,
   compaction: true,
   compactionInstructions: true,
-  transcriptImport: null,
+  transcriptImport: COPILOT_TRANSCRIPT_IMPORT,
   sessionHistory: COPILOT_SESSION_HISTORY,
   // No session/delete: a naming task's session would land in the user's Copilot history.
   keepsEverySession: true

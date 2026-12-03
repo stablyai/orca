@@ -205,6 +205,7 @@ export function createPtyShellLaunchPlan(
       {
         hasStartupCommand: Boolean(opts.command),
         inheritedXdgDataDirs: env.XDG_DATA_DIRS,
+        inheritedZdotdir: env.ZDOTDIR,
         shellArgs: userShellArgs
       }
     )

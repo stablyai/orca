@@ -72,20 +72,3 @@ export function structuredAgentSessionDeliveryNotices(args: {
   }
   return notices
 }
-
-/** Relabels rows still sending whose message the provider confirmed; touches only those rows. */
-export function withStructuredAgentSessionProviderReceipts(
-  notices: ReadonlyMap<string, NativeChatDeliveryNotice>,
-  received: ReadonlySet<string>,
-  agentName: string
-): ReadonlyMap<string, NativeChatDeliveryNotice> {
-  let relabeled: Map<string, NativeChatDeliveryNotice> | null = null
-  for (const clientMessageId of received) {
-    const id = agentJournalSubmissionKey(clientMessageId)
-    if (notices.get(id)?.sending) {
-      relabeled ??= new Map(notices)
-      relabeled.set(id, { sending: true, receivedBy: agentName })
-    }
-  }
-  return relabeled ?? notices
-}

@@ -51,7 +51,7 @@ export const GOOGLE_READ_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'from', 'to', 'calendar', 'calendars', 'page', 'account'],
     notes: [
       AS_OWNER,
-      'Starts with "Now:" in the calendar’s own time zone. Days are YYYY-MM-DD in that zone, and --to includes its day; a time needs its offset (2026-11-03T09:00:00-05:00).',
+      'Starts with "Now:" in the calendar’s own time zone. Days are YYYY-MM-DD in that zone, and --to includes its day; a time is in that zone too (2026-11-03T09:00) unless it carries an offset.',
       'Repeating events show as single occurrences. Each line: ref, time, title, replies, place and Meet link.',
       '--calendars lists the calendars this account sees; --calendar picks one by id or name.',
       CONTENT

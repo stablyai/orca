@@ -99,12 +99,12 @@ export function parseSshConfig(content: string): SshConfigHost[] {
         break
       case 'identitiesonly':
         for (const host of current) {
-          host.identitiesOnly ??= value.toLowerCase() === 'yes'
+          host.identitiesOnly ??= isSshConfigFlagOn(value)
         }
         break
       case 'gssapiauthentication':
         for (const host of current) {
-          host.gssapiAuthentication ??= value.toLowerCase() === 'yes'
+          host.gssapiAuthentication ??= isSshConfigFlagOn(value)
         }
         break
       case 'proxycommand':
@@ -115,7 +115,7 @@ export function parseSshConfig(content: string): SshConfigHost[] {
         break
       case 'proxyusefdpass':
         for (const host of current) {
-          host.proxyUseFdpass ??= value.toLowerCase() === 'yes'
+          host.proxyUseFdpass ??= isSshConfigFlagOn(value)
         }
         break
       case 'proxyjump':
@@ -183,6 +183,10 @@ function parseConfigDirective(line: string): { key: string; rawValue: string } |
     key: match[1].toLowerCase(),
     rawValue: match[2].trim()
   }
+}
+
+function isSshConfigFlagOn(value: string): boolean {
+  return /^(?:yes|true)$/i.test(value)
 }
 
 function parseScalarConfigValue(input: string): string {
