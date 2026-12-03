@@ -80,10 +80,15 @@ function subagentTranscriptPathOnExecutionHost(
   if (!row || !isSshRow(row)) {
     return requested
   }
+  const attestedRequested =
+    normalizedRequested && rowAttestsSubagentPath(row, subagent.subagentId, normalizedRequested)
+      ? normalizedRequested
+      : undefined
   const remotePath =
     normalizeSubagentTranscriptPath(
       row.subagents?.find((entry) => entry.id === subagent.subagentId)?.transcriptPath
     ) ??
+    attestedRequested ??
     deriveOmpSubagentTranscriptPath(row.providerSession?.transcriptPath, subagent.subagentId) ??
     normalizedRequested ??
     `/${subagent.subagentId}.jsonl`
