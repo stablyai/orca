@@ -21,7 +21,7 @@ import { startCodexSharedServer, type CodexSharedServerRelayed } from './codex-s
 import { CodexSharedServerTurns } from './codex-shared-server-turns'
 import { stopSharedServerLeaseWriter } from './codex-shared-server-writer-stop'
 import { CodexSharedServerRouter } from './codex-shared-server-router'
-import { retiringHungCodexServers } from './codex-shared-server-hang-watch'
+import { withCodexSharedRequestDeadlines } from './codex-shared-server-request-deadline'
 
 const RELEASE_REQUEST_TIMEOUT_MS = 5_000
 const NO_OWNER_ERROR_CODE = -32000
@@ -31,6 +31,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   readonly leases = new Set<CodexSharedServerLease>()
   /** Not offered to new chats; stops once its last chat leaves. */
   draining = false
+  private deadlineMissed = false
   private hasExited = false
   private reaping: Promise<void> | null = null
   /** Threads a leaving chat is still cleaning up; a chat resuming one waits for that. */
@@ -63,7 +64,11 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
           codexSharedRelayAs(relayed.chatKey, this.keep, relayed.attach)
         )
       : connect
-    this.ready = startCodexSharedServer(this, retiringHungCodexServers(opener), relayed)
+    this.ready = startCodexSharedServer(
+      this,
+      withCodexSharedRequestDeadlines(opener, this.requestTimedOut),
+      relayed
+    )
   }
 
   /** The transport, once connected (startCodexSharedServer sets it). */
@@ -94,6 +99,16 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       throw new Error('codex shared app-server is not running')
     }
     return this.physicalConnection
+  }
+
+  requestTimedOut = (method: string, timeoutMs: number): void => {
+    if (!this.deadlineMissed && !this.closed) {
+      this.deadlineMissed = true
+      this.draining = true
+      console.warn(
+        `[codex-shared-server] pid ${this.pid ?? '?'} did not answer ${method} within ${timeoutMs} ms; draining it`
+      )
+    }
   }
 
   claim = (threadId: string, lease: CodexSharedServerLease, opened?: boolean, history?: boolean) =>
@@ -180,6 +195,10 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
         this.turns.changed()
         this.router.openSettled()
         this.onEnded(this)
+        // A chat may have left an unproven close while a sibling still used the server.
+        if (!this.closed && this.leases.size > 0 && this.canRetireAfterDeadline()) {
+          void this.stopIfAlone(lease).catch(() => {})
+        }
       }
       for (const threadId of fenced) {
         if (this.releasingThreads.get(threadId) === released) {
@@ -284,11 +303,20 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     const others =
       [...this.leases].some((other) => other !== lease) ||
       this.physicalConnection?.relay?.reattached === true
-    if (others || !this.physicalConnection) {
+    if ((others && !this.canRetireAfterDeadline()) || !this.physicalConnection) {
       console.warn(`[codex-shared-server] pid ${this.pid ?? '?'}: chat work outlived cleanup`)
       return
     }
     await this.physicalConnection.close()
+  }
+
+  private canRetireAfterDeadline(): boolean {
+    // Kept work can outlive the app even when none of its chats are open here.
+    return (
+      this.deadlineMissed &&
+      this.physicalConnection?.relay?.reattached !== true &&
+      [...this.leases].every((lease) => !lease.open && !lease.handedOff)
+    )
   }
 
   /** Whether the process's descendants (the chats' commands) were proven gone when it closed. */
