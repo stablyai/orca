@@ -36,7 +36,10 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
   }
 
   /** One provider's applied reading, without the snapshot work `getState` does. */
-  usageReading(provider: 'claude' | 'codex'): ProviderRateLimits | null {
+  usageReading(provider: keyof typeof this.state): ProviderRateLimits | null {
+    if (provider === 'antigravity' && this.antigravityFetchTarget.runtime !== 'host') {
+      return null
+    }
     return this.state[provider]
   }
 

@@ -22,6 +22,7 @@ type OpenCodePromptFailureRequest = OpenCodePromptFailureQuery & {
 }
 
 export type ForeignSqliteReaderRequest =
+  | { id: number; kind: 'openCodeGoKey'; dbPath: string }
   | CursorProfileRequest
   | OpenCodeBinderSessionsRequest
   | OpenCodePromptFailureRequest

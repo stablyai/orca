@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { z } from 'zod'
 import { readKeychainPassword } from '../../../macos-keychain/generic-password'
 import {
@@ -51,12 +52,9 @@ const cliConfigSchema = z.object({
 const cliAuthFileSchema = z.object({ accessToken: z.unknown() }).partial()
 
 /** `cli-config.json` carries the signed-in identity for keychain-backed CLI sessions. */
-export function readCursorCliIdentity(configPath = getCursorCliConfigPath()): CursorIdentity {
-  if (!existsSync(configPath)) {
-    return emptyIdentity()
-  }
+async function readCursorCliIdentity(configPath: string): Promise<CursorIdentity> {
   try {
-    const parsed = cliConfigSchema.safeParse(JSON.parse(readFileSync(configPath, 'utf8')))
+    const parsed = cliConfigSchema.safeParse(JSON.parse(await readFile(configPath, 'utf8')))
     if (!parsed.success) {
       return emptyIdentity()
     }
@@ -88,17 +86,17 @@ async function readKeychainToken(): Promise<TokenReadResult> {
   }
 }
 
-function readCliFileToken(authPath: string): TokenReadResult {
-  if (!existsSync(authPath)) {
-    return { status: 'missing' }
-  }
+async function readCliFileToken(authPath: string): Promise<TokenReadResult> {
   try {
-    const parsed = cliAuthFileSchema.safeParse(JSON.parse(readFileSync(authPath, 'utf8')))
+    const parsed = cliAuthFileSchema.safeParse(JSON.parse(await readFile(authPath, 'utf8')))
     const token = parsed.success ? parsed.data.accessToken : null
     return typeof token === 'string' && token.length > 0
       ? { status: 'ok', token }
       : { status: 'missing' }
   } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return { status: 'missing' }
+    }
     // Filesystem errors include paths; keep usernames out of account state.
     return {
       status: 'error',
@@ -134,13 +132,12 @@ export type CursorAuthReadOptions = {
   desktopStateDbPath?: string
 }
 
-/** Prefer live CLI sessions (Keychain, then legacy auth.json), then IDE sessions; never refresh or write credentials. */
-export async function readCursorAuthSession(
+/** CLI launches use Keychain or legacy auth.json. */
+export async function readCursorCliAuthSession(
   options: CursorAuthReadOptions = {}
 ): Promise<CursorAuthReadResult> {
   const cliAuthPath = options.cliAuthPath ?? getCursorCliAuthPath()
   const cliConfigPath = options.cliConfigPath ?? getCursorCliConfigPath()
-  const desktopDbPath = options.desktopStateDbPath ?? getCursorDesktopStateDbPath()
   const errors: string[] = []
   // A live lower-priority session outranks an expired CLI token.
   let expired: CursorAuthSession | null = null
@@ -161,31 +158,20 @@ export async function readCursorAuthSession(
   }
   if (keychainRead.status === 'ok') {
     const session = takeLive(
-      sessionFrom(keychainRead.token, 'keychain', readCursorCliIdentity(cliConfigPath))
+      sessionFrom(keychainRead.token, 'keychain', await readCursorCliIdentity(cliConfigPath))
     )
     if (session) {
       return { status: 'ok', session }
     }
   }
 
-  const cliRead = readCliFileToken(cliAuthPath)
+  const cliRead = await readCliFileToken(cliAuthPath)
   if (cliRead.status === 'error') {
     errors.push(cliRead.error)
   }
   if (cliRead.status === 'ok') {
     const session = takeLive(
-      sessionFrom(cliRead.token, 'cli', readCursorCliIdentity(cliConfigPath))
-    )
-    if (session) {
-      return { status: 'ok', session }
-    }
-  }
-
-  // Busy IDE databases are transient; reporting their lock would leave unrelated IDE users with a permanent alert.
-  const desktopRead = await readCursorDesktopProfile(desktopDbPath)
-  if (desktopRead.status === 'ok' && desktopRead.profile.accessToken) {
-    const session = takeLive(
-      sessionFrom(desktopRead.profile.accessToken, 'desktop', desktopIdentity(desktopRead.profile))
+      sessionFrom(cliRead.token, 'cli', await readCursorCliIdentity(cliConfigPath))
     )
     if (session) {
       return { status: 'ok', session }
@@ -199,4 +185,27 @@ export async function readCursorAuthSession(
 
   const firstError = errors[0]
   return firstError === undefined ? { status: 'missing' } : { status: 'error', error: firstError }
+}
+
+export async function readCursorAuthSession(
+  options: CursorAuthReadOptions = {}
+): Promise<CursorAuthReadResult> {
+  const cli = await readCursorCliAuthSession(options)
+  if (cli.status === 'ok' && !isCursorSessionTokenExpired(cli.session.token)) {
+    return cli
+  }
+  const desktop = await readCursorDesktopProfile(
+    options.desktopStateDbPath ?? getCursorDesktopStateDbPath()
+  )
+  if (desktop.status === 'ok' && desktop.profile.accessToken) {
+    const session = sessionFrom(
+      desktop.profile.accessToken,
+      'desktop',
+      desktopIdentity(desktop.profile)
+    )
+    if (session && (cli.status !== 'ok' || !isCursorSessionTokenExpired(session.token))) {
+      return { status: 'ok', session }
+    }
+  }
+  return cli
 }

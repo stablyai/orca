@@ -1,3 +1,4 @@
+import { identifyQuotaReading } from '../../rate-limit-reading-identity'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import type {
   ProviderRateLimits,
@@ -128,7 +129,7 @@ export async function fetchOpenCodeGoUsage(
   const { key, tier } = apiKeyResolution
   const outcome = await fetchOpenCodeGoUsageWithApiKey(key, input.signal)
   if (outcome.kind === 'ok') {
-    return usageResult(outcome.windows, tier)
+    return identifyQuotaReading(usageResult(outcome.windows, tier), key)
   }
   if (!hasCookie) {
     return apiFailureResult(outcome, tier)

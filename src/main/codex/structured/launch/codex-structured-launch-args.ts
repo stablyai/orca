@@ -59,6 +59,35 @@ function inlineValue(token: string, option: string): string | undefined {
   return token.startsWith('--') ? token.slice(option.length + 1) : token.slice(2)
 }
 
+/** A CLI provider override wins over the selected account home's config.toml. */
+export function codexLaunchUsesOpenAiProvider(tokens: readonly string[]): boolean | undefined {
+  const args = codexStructuredLaunchArgs(tokens)
+  let usesOpenAi: boolean | undefined
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index]
+    const option = optionName(token)
+    if (option === '--oss') {
+      return false
+    }
+    if (!VALUE_OPTIONS.has(option)) {
+      continue
+    }
+    const value = inlineValue(token, option) ?? args[++index]
+    if (option === '-c' || option === '--config') {
+      const key = parseTomlKeyPath(value)
+      if (
+        key?.segments.length === 1 &&
+        key.segments[0] === 'model_provider' &&
+        value[key.end] === '='
+      ) {
+        const provider = value.slice(key.end + 1).trim()
+        usesOpenAi = ['openai', '"openai"', "'openai'"].includes(provider)
+      }
+    }
+  }
+  return usesOpenAi
+}
+
 function isPermissionConfig(value: string): boolean {
   const key = parseTomlKeyPath(value)?.segments[0]
   return CODEX_PERMISSION_CONFIG_ROOTS.some((root) => root === key)

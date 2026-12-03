@@ -1,13 +1,18 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import { readOpenCodeGoDatabaseKey } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+import {
+  isRecord,
+  keyFromCredentialRecord,
+  trimmedKey,
+  type OpenCodeCredentialDatabaseGoKeyRead
+} from '../../../foreign-sqlite-readers/opencode-go-key-result'
 import { join } from 'node:path'
 import {
   compareOpenCodeClaimPriority,
   listOpenCodeDatabases
 } from '../../../opencode-usage/opencode-database-discovery'
-import { tableExists } from '../../../opencode-usage/schema-helpers'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveOpenCodeDataDirectory } from '../../../opencode/accounts/opencode-data-directory'
-import Database from '../../../sqlite/sync-database'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import {
   detectOpenCodeCredentialBackend,
@@ -34,35 +39,11 @@ export type OpenCodeGoApiKeyResolution =
   /** A credential database failed to read while OPENCODE_API_KEY was set. */
   | { status: 'credential-database-unreadable' }
 
-export type OpenCodeCredentialDatabaseGoKeyRead =
-  | { status: 'found'; key: string }
-  | { status: 'missing' }
-  | { status: 'unreadable' }
-
 export function getOpenCodeAuthFilePath(
   environment: NodeJS.ProcessEnv = process.env,
   homeDirectory?: string
 ): string {
   return join(resolveOpenCodeDataDirectory(environment, homeDirectory), AUTH_FILE_NAME)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function keyFromCredentialRecord(value: unknown, kind: string): string | null {
-  if (!isRecord(value) || value.type !== kind) {
-    return null
-  }
-  return trimmedKey(value.key)
-}
-
-function trimmedKey(value: unknown): string | null {
-  if (typeof value !== 'string') {
-    return null
-  }
-  const trimmed = value.trim()
-  return trimmed ? trimmed : null
 }
 
 function readOpenCodeInlineGoKey(environment: NodeJS.ProcessEnv): {
@@ -87,20 +68,14 @@ function readOpenCodeInlineGoKey(environment: NodeJS.ProcessEnv): {
 }
 
 /** OpenCode 1.x /connect stores opencode-go as an api record with a key in auth.json. */
-export function readOpenCodeAuthFileGoKey(
+export async function readOpenCodeAuthFileGoKey(
   environment: NodeJS.ProcessEnv = process.env,
   homeDirectory?: string
-): string | null {
+): Promise<string | null> {
   const path = getOpenCodeAuthFilePath(environment, homeDirectory)
-  if (!existsSync(path)) {
-    return null
-  }
   try {
-    const raw = readFileSync(path, 'utf-8')
-    if (raw.length > MAX_AUTH_FILE_BYTES) {
-      return null
-    }
-    const parsed: unknown = JSON.parse(raw)
+    const raw = await readNodeFileWithinLimit(path, MAX_AUTH_FILE_BYTES, { regularFileOnly: true })
+    const parsed: unknown = JSON.parse(raw.buffer.toString('utf8'))
     if (!isRecord(parsed)) {
       return null
     }
@@ -116,33 +91,6 @@ function isMissingPathError(error: unknown): boolean {
     'code' in error &&
     (error.code === 'ENOENT' || error.code === 'ENOTDIR')
   )
-}
-
-function selectCredentialKey(database: Database.Database): string | null {
-  if (!tableExists(database, 'credential')) {
-    return null
-  }
-  // Prefer active credentials, then newest entries (packages/core/src/credential.ts).
-  const rows: unknown[] = database
-    .prepare(
-      'SELECT value FROM credential WHERE integration_id = ? ' +
-        'ORDER BY active DESC, time_created DESC LIMIT 8'
-    )
-    .all(OPENCODE_GO_INTEGRATION_ID)
-  for (const row of rows) {
-    if (!isRecord(row) || typeof row.value !== 'string') {
-      continue
-    }
-    try {
-      const key = keyFromCredentialRecord(JSON.parse(row.value), 'key')
-      if (key) {
-        return key
-      }
-    } catch {
-      continue
-    }
-  }
-  return null
 }
 
 /** OpenCode 2 imports auth.json once, then /connect writes SQLite; fresh installs can have no legacy entry.
@@ -174,21 +122,11 @@ export async function readOpenCodeCredentialDatabaseGoKey(
     if (isWslUncPath(path)) {
       continue
     }
-    let database: Database.Database | null = null
-    try {
-      database = new Database(path, { readonly: true, fileMustExist: true })
-      database.pragma('query_only = ON')
-      const key = selectCredentialKey(database)
-      if (key) {
-        return { status: 'found', key }
-      }
-    } catch {
-      // An unreadable/foreign/locked DB may hold a key; continue looking before declaring absence.
-      sawUnreadable = true
-      continue
-    } finally {
-      database?.close()
+    const result = await readOpenCodeGoDatabaseKey(path)
+    if (result.status === 'found') {
+      return result
     }
+    sawUnreadable ||= result.status === 'unreadable'
   }
   return { status: sawUnreadable ? 'unreadable' : 'missing' }
 }
@@ -225,7 +163,7 @@ export async function resolveOpenCodeGoApiKey(input: {
     return { status: 'found', key: inline.key, tier: 'opencode-auth-content' }
   }
   const fromAuthFile =
-    backend && !inline?.configured ? readOpenCodeAuthFileGoKey(environment) : null
+    backend && !inline?.configured ? await readOpenCodeAuthFileGoKey(environment) : null
   if (fromAuthFile) {
     return { status: 'found', key: fromAuthFile, tier: 'opencode-auth-file' }
   }

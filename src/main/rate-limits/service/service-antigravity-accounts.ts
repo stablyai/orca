@@ -11,6 +11,26 @@ import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
 type AntigravityAccountRead = AntigravityUsageReadStart & { target: RateLimitRuntimeTarget }
 
 export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceFetchPolicy {
+  async antigravityUsageAccountMatches(reading: ProviderRateLimits): Promise<boolean> {
+    const recorder = this.antigravityAccountUsageRecorder
+    const target = this.antigravityFetchTarget
+    if (!recorder || target.runtime !== 'host') {
+      return false
+    }
+    const current = await recorder.begin(target)
+    if (target !== this.antigravityFetchTarget || reading !== this.state.antigravity) {
+      return false
+    }
+    const account = reading.usageMetadata?.account
+    return (
+      !!account &&
+      !!current?.login &&
+      (account.id !== null || account.email !== null) &&
+      current.login.accountId === account.id &&
+      current.login.email === account.email
+    )
+  }
+
   protected async beginAntigravityAccountRead(
     recorder: AntigravityAccountUsageRecorder
   ): Promise<AntigravityAccountRead | null> {

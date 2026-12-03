@@ -1,3 +1,4 @@
+import { identifyQuotaReading } from '../../rate-limit-reading-identity'
 import { getMainHttpClient } from '../../../network/http-client'
 import type {
   ProviderRateLimits,
@@ -7,6 +8,7 @@ import type {
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import {
+  grokQuotaIdentity,
   isGrokAccessTokenFresh,
   readGrokAuthSession,
   type GrokAuthReadResult,
@@ -215,19 +217,14 @@ function billingUsageResult(
   const tier = config.subscriptionTier?.trim()
   const authLabel = session.email?.trim() || session.userId || 'Grok account'
   const provenance = tier ? `${authLabel} (${tier})` : authLabel
-  return {
-    provider: 'grok',
-    session: null,
-    weekly: windows.weekly ?? null,
-    ...(windows.monthly ? { monthly: windows.monthly } : {}),
-    updatedAt: Date.now(),
-    error: null,
-    status: 'ok',
-    usageMetadata: {
-      source: 'oauth',
-      authProvenance: provenance
-    }
-  }
+  return identifyQuotaReading(
+    {
+      ...result('ok', null, { source: 'oauth', authProvenance: provenance }),
+      weekly: windows.weekly ?? null,
+      ...(windows.monthly ? { monthly: windows.monthly } : {})
+    },
+    grokQuotaIdentity(session)
+  )
 }
 
 type GrokBillingFetchOutcome =

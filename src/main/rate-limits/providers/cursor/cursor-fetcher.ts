@@ -38,7 +38,7 @@ function usageSource(session: CursorAuthSession): UsageRateLimitSource {
 }
 
 /** Hash the account subject: renderer/mobile snapshots only need equality, not the raw identifier. */
-function accountFingerprint(session: CursorAuthSession): string {
+export function cursorAccountFingerprint(session: CursorAuthSession): string {
   return createHash('sha256').update(session.token.subject).digest('hex').slice(0, 12)
 }
 
@@ -80,7 +80,7 @@ async function fetchDashboardJson(
 ): Promise<FetchOutcome> {
   const source = usageSource(session)
   // Even failed refreshes need account provenance so switching accounts can discard stale quota.
-  const provenance = accountFingerprint(session)
+  const provenance = cursorAccountFingerprint(session)
   const res = await getMainHttpClient().fetch(url, {
     // Keep dashboard redirects visible without forwarding session credentials.
     redirect: 'manual',
@@ -203,7 +203,7 @@ function credentialFailure(readResult: CursorAuthReadResult): ProviderRateLimits
       usageMetadata: {
         source: usageSource(readResult.session),
         credentialSource: readResult.session.source,
-        authProvenance: accountFingerprint(readResult.session),
+        authProvenance: cursorAccountFingerprint(readResult.session),
         failureKind: 'stale-token'
       }
     })
@@ -225,7 +225,7 @@ export async function fetchCursorRateLimits(
   const metadata = {
     source,
     credentialSource: session.source,
-    authProvenance: accountFingerprint(session)
+    authProvenance: cursorAccountFingerprint(session)
   }
 
   try {

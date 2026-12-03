@@ -77,15 +77,19 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         this.requireStore().getSettings().nativeChatAutoContinueAfterUsageLimit === true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId) => this.isWorktreeTerminalSleepHeld(workspaceId),
-      ...usageLimitAccountSources({
-        rateLimits: () => this.accounts.usageRateLimits(),
-        settings: () => this.requireStore().getSettings(),
-        // The last capture: this runs every sweep pass and must not start a login shell.
-        shellEnvironment: () => hostShellEnvironment(true),
-        shellEnvironmentRevision: hostShellEnvironmentRevision,
-        claudeLaunchEnv: (settings) => this.structuredAgentLaunchEnv('claude', settings)
-      })
+      ...this.usageAccountSources()
     }
+  }
+
+  protected usageAccountSources() {
+    return usageLimitAccountSources({
+      rateLimits: () => this.accounts.usageRateLimits(),
+      settings: () => this.requireStore().getSettings(),
+      // The last capture: this runs every sweep pass and must not start a login shell.
+      shellEnvironment: () => hostShellEnvironment(true),
+      shellEnvironmentRevision: hostShellEnvironmentRevision,
+      claudeLaunchEnv: (settings) => this.structuredAgentLaunchEnv('claude', settings)
+    })
   }
 
   protected abstract listResolvedWorktreeSnapshot(

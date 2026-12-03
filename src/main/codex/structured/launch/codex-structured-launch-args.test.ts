@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { codexStructuredLaunchArgs } from './codex-structured-launch-args'
+import {
+  codexLaunchUsesOpenAiProvider,
+  codexStructuredLaunchArgs
+} from './codex-structured-launch-args'
 import { StructuredAgentArgumentsError } from '../../../native-chat/agent-launch/structured-agent-arguments-error'
 
 describe('codexStructuredLaunchArgs', () => {
+  it('identifies the provider selected by the effective bot launch arguments', () => {
+    expect(codexLaunchUsesOpenAiProvider(['--profile', 'work'])).toBeUndefined()
+    expect(codexLaunchUsesOpenAiProvider(['-cmodel_provider=custom'])).toBe(false)
+    expect(
+      codexLaunchUsesOpenAiProvider([
+        '-c',
+        'model_provider=custom',
+        '--config=model_provider="openai"'
+      ])
+    ).toBe(true)
+    expect(codexLaunchUsesOpenAiProvider(['--oss'])).toBe(false)
+  })
+
   it('drops permission options and config overrides owned by Orca', () => {
     expect(
       codexStructuredLaunchArgs([

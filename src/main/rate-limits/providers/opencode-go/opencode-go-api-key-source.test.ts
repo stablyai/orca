@@ -9,6 +9,12 @@ import { resolveOpenCodeGoApiKey } from './opencode-go-api-key-source'
 vi.mock('../../../opencode/accounts/opencode-credential-backend', () => ({
   detectOpenCodeCredentialBackend: vi.fn()
 }))
+// Exercise the real SQLite query inline in the isolated test process.
+vi.mock(
+  '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn',
+  () => import('../../../foreign-sqlite-readers/readers/opencode-go-key')
+)
+
 const ENVIRONMENT_KEY = 'environment-placeholder-key'
 const AUTH_FILE_KEY = 'auth-file-placeholder-key'
 const DATABASE_KEY = 'database-placeholder-key'

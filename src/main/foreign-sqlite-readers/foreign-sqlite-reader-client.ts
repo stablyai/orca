@@ -1,4 +1,8 @@
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
+import {
+  parseOpenCodeGoKeyResult,
+  type OpenCodeCredentialDatabaseGoKeyRead
+} from './opencode-go-key-result'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
 import {
   cursorProfileReadFailure,
@@ -28,12 +32,14 @@ import {
 const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Allow margin beyond observed 4–6s WAL-index rebuilds.
   cursorProfile: 10_000,
+  openCodeGoKey: 10_000,
   openCodeBinderSessions: 60_000,
   openCodePromptFailure: 2_000
 }
 // Keep workers alive across poll intervals to avoid spawning on every round.
 const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
   cursorProfile: 30_000,
+  openCodeGoKey: 30_000,
   // The binder polls once per minute.
   openCodeBinderSessions: 120_000,
   openCodePromptFailure: 30_000
@@ -129,6 +135,7 @@ export class ForeignSqliteReaderLane<T> {
 
 export class ForeignSqliteReaderClient {
   private readonly cursorProfile: ForeignSqliteReaderLane<CursorDesktopProfileReadResult>
+  private readonly openCodeGoKey: ForeignSqliteReaderLane<OpenCodeCredentialDatabaseGoKeyRead>
   private readonly openCodeBinderSessions: ForeignSqliteReaderLane<BinderSessionRow[]>
   private readonly openCodePromptFailure: ForeignSqliteReaderLane<OpenCodePromptFailureResult>
 
@@ -144,6 +151,12 @@ export class ForeignSqliteReaderClient {
       timeoutMs: options.timeoutMs ?? READ_TIMEOUT_MS[kind],
       idleTeardownMs: options.idleTeardownMs?.[kind] ?? DEFAULT_IDLE_TEARDOWN_MS[kind]
     })
+    this.openCodeGoKey = new ForeignSqliteReaderLane(
+      'openCodeGoKey',
+      parseOpenCodeGoKeyResult,
+      () => ({ status: 'unreadable' }),
+      settings('openCodeGoKey')
+    )
     this.cursorProfile = new ForeignSqliteReaderLane(
       'cursorProfile',
       parseCursorProfileReadResult,
@@ -162,6 +175,10 @@ export class ForeignSqliteReaderClient {
       openCodePromptFailureUnavailable,
       { ...settings('openCodePromptFailure'), deadlineIncludesQueue: true }
     )
+  }
+
+  readOpenCodeGoDatabaseKey(dbPath: string): Promise<OpenCodeCredentialDatabaseGoKeyRead> {
+    return this.openCodeGoKey.read(dbPath, (id) => ({ id, kind: 'openCodeGoKey', dbPath }))
   }
 
   readCursorProfile(dbPath: string): Promise<CursorDesktopProfileReadResult> {
@@ -184,6 +201,7 @@ export class ForeignSqliteReaderClient {
   }
 
   dispose(): void {
+    this.openCodeGoKey.dispose()
     this.cursorProfile.dispose()
     this.openCodeBinderSessions.dispose()
     this.openCodePromptFailure.dispose()

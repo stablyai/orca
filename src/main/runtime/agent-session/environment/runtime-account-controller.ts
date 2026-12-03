@@ -77,8 +77,13 @@ export class RuntimeAccountController {
     private readonly onClaudeAccountSelected: ClaudeAccountSelectedHandler = async () => undefined
   ) {}
 
+  watchUsage?: (rates: RateLimitService) => () => void
+  private stopUsageWatch?: () => void
+
   setServices(services: RuntimeAccountServices): void {
+    this.stopUsageWatch?.()
     this.services = services
+    this.stopUsageWatch = this.watchUsage?.(services.rateLimits)
   }
 
   setCommitMessageAgentEnvironment(resolvers: CommitMessageAgentEnvironmentResolvers): void {
