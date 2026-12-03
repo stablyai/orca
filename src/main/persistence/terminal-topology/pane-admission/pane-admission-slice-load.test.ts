@@ -14,7 +14,15 @@ import type {
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type * as Crypto from 'node:crypto'
 import type * as SliceLoad from './pane-admission-slice-load'
+import { clearCachedCommandSlices, loadPaneCommandSlice } from './pane-admission-slice-load'
 import { SLICE_FIELD_SCOPES } from './pane-admission-slice-records'
+import { reboundLeafIds } from '../pane-ownership/layout-command-binding-generations'
+import { applyPtyBinding } from '../../loading-store/terminal-bindings/pty-binding-session-update'
+import { removeWorkspaceSessionOwner } from '../../restoring-sessions/session-owner-removal'
+import {
+  buildFreshSessionRefsForSession,
+  cachedSessionRefsForSession
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import {
   admitPaneToSession,
   applyCommandToSession,
@@ -616,4 +624,157 @@ it('keeps records the slice never loaded when a sliced window-owned write rewrit
   expect(sliced.session?.terminalLayoutsByTabId.orphan).toEqual(
     whole.session?.terminalLayoutsByTabId.orphan
   )
+})
+
+describe('cached command slice and session-refs lineage invariants', () => {
+  it('reuses cached tied slice across unchanged reads and invalidates on record, ref, tombstone, and view changes', () => {
+    mode.main = true
+    mode.slice = true
+    clearCachedCommandSlices()
+    const base = fleet()
+    const ids = { workspace: key(3), tabIds: ['t3'], leafIds: [leaf(3)] }
+    const ctx = nameBasedLoadContext()
+
+    const first = loadPaneCommandSlice(LOCAL_EXECUTION_HOST_ID, base, ids, ctx)
+    const second = loadPaneCommandSlice(LOCAL_EXECUTION_HOST_ID, base, ids, ctx)
+    expect(first).not.toBeNull()
+    expect(second?.loaded).toBe(first?.loaded)
+    expect(second?.slice).toBe(first?.slice)
+
+    // Unrelated workspace edit keeps key(3)'s cached tied slice alive.
+    const otherWrite = applyCommandToSession(
+      LOCAL_EXECUTION_HOST_ID,
+      base,
+      { type: 'renameTab', workspace: key(4), tabId: 't4', kind: 'custom', title: 'other' },
+      {}
+    )
+    expect(otherWrite.session).not.toBeNull()
+    const afterOther = loadPaneCommandSlice(LOCAL_EXECUTION_HOST_ID, otherWrite.session!, ids, ctx)
+    expect(afterOther?.loaded).toBe(first?.loaded)
+
+    // Own workspace edit invalidates key(3)'s cached slice.
+    const ownWrite = applyCommandToSession(
+      LOCAL_EXECUTION_HOST_ID,
+      otherWrite.session!,
+      { type: 'renameTab', workspace: key(3), tabId: 't3', kind: 'custom', title: 'changed' },
+      {}
+    )
+    expect(ownWrite.session).not.toBeNull()
+    const afterOwn = loadPaneCommandSlice(LOCAL_EXECUTION_HOST_ID, ownWrite.session!, ids, ctx)
+    expect(afterOwn?.loaded).not.toBe(first?.loaded)
+    expect(afterOwn?.loaded.layout.workspaces[key(3)]?.tabs[0]?.customTitle).toBe('changed')
+
+    // Held-view change invalidates cached slice.
+    const withEmptyGroup = loadPaneCommandSlice(LOCAL_EXECUTION_HOST_ID, ownWrite.session!, ids, {
+      ...ctx,
+      emptyGroupsOf: (ws) => (ws === key(3) ? [{ groupId: 'empty-g' }] : undefined)
+    })
+    expect(withEmptyGroup?.loaded).not.toBe(afterOwn?.loaded)
+
+    // Cross-workspace ref collision (command naming a tab id owned by another workspace) invalidates cached slice.
+    const collision = loadPaneCommandSlice(
+      LOCAL_EXECUTION_HOST_ID,
+      ownWrite.session!,
+      { workspace: key(3), tabIds: ['t7'], leafIds: [] },
+      ctx
+    )
+    expect(collision?.loaded).not.toBe(afterOwn?.loaded)
+    expect(Object.keys(collision?.loaded.layout.workspaces ?? {})).toContain(key(7))
+  })
+
+  it('keeps cached session refs identical to a fresh build across chained commands, PTY binds, and workspace removal', () => {
+    mode.main = true
+    mode.slice = true
+    let session = fleet()
+    const checkParity = (label: string): void => {
+      const cached = cachedSessionRefsForSession(session)
+      const fresh = buildFreshSessionRefsForSession(session)
+      expect(cached, `${label}: cached`).not.toBeNull()
+      expect(fresh, `${label}: fresh`).not.toBeNull()
+      expect([...cached!.refs.keys()].sort()).toEqual([...fresh!.keys()].sort())
+      for (const ws of fresh!.keys()) {
+        expect([...(cached!.refs.get(ws) ?? [])].sort(), `${label}[${ws}]`).toEqual(
+          [...(fresh!.get(ws) ?? [])].sort()
+        )
+      }
+    }
+
+    checkParity('initial')
+    const split = admitPaneToSession(LOCAL_EXECUTION_HOST_ID, session, {
+      type: 'splitPane',
+      workspace: key(3),
+      tabId: 't3',
+      leafId: leaf(3),
+      newLeafId: leaf(701),
+      direction: 'vertical'
+    })
+    session = split.session!
+    const bound = applyPtyBinding(
+      {
+        worktreeId: key(3),
+        tabId: 't3',
+        leafId: leaf(701),
+        ptyId: 'pty-chain-701',
+        incarnationId: 'inc-701'
+      },
+      session,
+      key(3),
+      `t3:${leaf(701)}`
+    )
+    session = bound.session
+    const created = admitPaneToSession(LOCAL_EXECUTION_HOST_ID, session, {
+      type: 'createTerminalTab',
+      workspace: key(40),
+      tabId: 't40-new',
+      leafId: leaf(702)
+    })
+    session = created.session!
+    session = removeWorkspaceSessionOwner(session, key(5))!
+    // Consumes the full chained lineage without calling cachedSessionRefs between intermediate steps.
+    checkParity('after-chain')
+  })
+
+  it('reboundLeafIds detects changed and new bindings without scanning unchanged tabs', () => {
+    mode.main = true
+    const before = fleet()
+    expect(reboundLeafIds(before, before)).toEqual([])
+
+    const bound = applyPtyBinding(
+      {
+        worktreeId: key(3),
+        tabId: 't3',
+        leafId: leaf(3),
+        ptyId: 'pty-rebound-1',
+        incarnationId: 'inc-r1'
+      },
+      before,
+      key(3),
+      `t3:${leaf(3)}`
+    ).session
+    expect(reboundLeafIds(before, bound)).toEqual([leaf(3)])
+
+    const reboundAgain = applyPtyBinding(
+      {
+        worktreeId: key(3),
+        tabId: 't3',
+        leafId: leaf(3),
+        ptyId: 'pty-rebound-2',
+        incarnationId: 'inc-r2'
+      },
+      bound,
+      key(3),
+      `t3:${leaf(3)}`
+    ).session
+    expect(reboundLeafIds(bound, reboundAgain)).toEqual([leaf(3)])
+
+    // Rename does not touch terminalLayoutsByTabId.
+    const renamed = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, reboundAgain, {
+      type: 'renameTab',
+      workspace: key(3),
+      tabId: 't3',
+      kind: 'custom',
+      title: 'no-rebind'
+    }).session!
+    expect(reboundLeafIds(reboundAgain, renamed)).toEqual([])
+  })
 })

@@ -10,8 +10,10 @@ import {
   storedShareRefs
 } from './workspace-layout-load-slice'
 import {
+  buildFreshSessionRefs,
   cachedSessionRefs,
   MAX_SLICED_WORKSPACES,
+  type CachedSessionRefs,
   type SessionRefsIndex
 } from './workspace-layout-session-refs-cache'
 import type {
@@ -70,6 +72,22 @@ function memoizedWorkspaceRefs(session: WorkspaceSessionState, key: string): Set
   const refs = workspaceRefs(session, key)
   refsMemo.set(owner, { inputs, refs })
   return refs
+}
+
+export function cachedSessionRefsForSession(
+  session: WorkspaceSessionState
+): CachedSessionRefs | null {
+  return cachedSessionRefs(session, memoizedWorkspaceRefs)
+}
+
+/** Fresh full-partition refs index for cache-oracle verification against cachedSessionRefsForSession. */
+export function buildFreshSessionRefsForSession(
+  session: WorkspaceSessionState
+): SessionRefsIndex | null {
+  if (hasLegacyTombstones(session)) {
+    return null
+  }
+  return buildFreshSessionRefs(session, workspaceKeys(session), memoizedWorkspaceRefs)
 }
 
 const hasLegacyTombstones = (session: WorkspaceSessionState): boolean =>
@@ -157,7 +175,7 @@ export function tieWorkspaces(
     single && tied.size <= 1
       ? [...tied]
       : single
-        ? single.keys.filter((key) => tied.has(key))
+        ? single.keys().filter((key) => tied.has(key))
         : undefined
   return { tied, worktreeIds, refs, ...(orderedKeys ? { orderedKeys } : {}) }
 }

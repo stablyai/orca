@@ -94,6 +94,32 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   }
 
   private readBrowserTabLiveRow: BrowserTabLiveRowReader = () => NO_LIVE_PAGE
+  private worktreeMetaVersion = 0
+  private watchedWorktreeMetaStore: unknown = null
+  private stopWatchingWorktreeMeta: (() => void) | null = null
+
+  private externalRowInputToken(): string | undefined {
+    const store = this.store
+    if (store && !store.onStateWritten) {
+      return undefined
+    }
+    if (store !== this.watchedWorktreeMetaStore) {
+      this.stopWatchingWorktreeMeta?.()
+      this.stopWatchingWorktreeMeta =
+        store?.onStateWritten?.((domains) => {
+          if (
+            domains === undefined ||
+            domains.includes('worktreeMeta') ||
+            domains.includes('worktreeMetaByIdentity')
+          ) {
+            this.worktreeMetaVersion++
+          }
+        }) ?? null
+      this.watchedWorktreeMetaStore = store
+      this.worktreeMetaVersion++
+    }
+    return `${this.viewReports.version}:${this.hasHostWindow() ? 1 : 0}:${this.rendererGeneration ?? ''}:${this.mobileSessionTabsByWorktree.writeVersion}:${this.worktreeMetaVersion}`
+  }
 
   /** The browser host's reader of a tab's live row fields (its pages' guests). */
   setBrowserTabLiveRowReader(reader: BrowserTabLiveRowReader): void {
@@ -213,7 +239,8 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
       keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row),
       runtimePageIds: (worktreeId) => this.runtimeBrowserPageIds(worktreeId),
-      livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId)
+      livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId),
+      externalRowInputToken: () => this.externalRowInputToken()
     })
     return mainTerminalSurfaces(this, host)
   }

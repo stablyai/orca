@@ -52,4 +52,6 @@ export type MainTerminalSurfacesHost = {
     held: RuntimeMobileSessionTabsSnapshot,
     row: RuntimeMobileSessionBrowserTab
   ) => boolean
+  /** Opaque token that changes whenever viewOf, worktreeInstanceId, publicationEpoch, or heldRows change externally. */
+  externalRowInputToken?: () => string | number | undefined
 }

@@ -31,6 +31,9 @@ export class MainOwnedSessionRows {
   /** The worktreeIds set last checked for removed workspaces; an identical set means none left. */
   private checkedWorktrees: ReadonlySet<string> | null = null
   private checkedRevision = -1
+  private allSeeded = false
+  private readonly browserWorktrees = new Set<string>()
+  private lastExternalToken: string | number | undefined = undefined
 
   constructor(
     private readonly index: TerminalSurfaceIndex,
@@ -49,17 +52,20 @@ export class MainOwnedSessionRows {
       isMainLayoutCacheOracleEnabled()
         ? new Set(this.rowsFrom.keys())
         : null
+    const tokenBefore = this.host.externalRowInputToken?.()
     const sameWorktrees = surfaces.worktreeIds === this.checkedWorktrees
     // Forget removed workspaces whenever the owned set was rebuilt (size alone misses replacements).
     if (!sameWorktrees) {
       for (const gone of this.rowsFrom.keys()) {
         if (!surfaces.worktreeIds.has(gone)) {
           this.rowsFrom.delete(gone)
+          this.browserWorktrees.delete(gone)
           // Its last tab closed, so main holds no layout for it: no closed row may stay listed.
           this.write(gone, held.get(gone), emptyRows(gone))
         }
       }
       this.checkedWorktrees = surfaces.worktreeIds
+      this.allSeeded = false
     }
     const incrementalWorktrees =
       !targetOnly && changedOnly && sameWorktrees
@@ -68,7 +74,15 @@ export class MainOwnedSessionRows {
     if (!targetOnly) {
       this.checkedRevision = this.index.revisionNow()
     }
-    for (const worktreeId of targetOnly ?? surfaces.worktreeIds) {
+    const externalUnchanged = tokenBefore !== undefined && tokenBefore === this.lastExternalToken
+    const candidates: Iterable<string> =
+      targetOnly ??
+      (changedOnly && sameWorktrees && this.allSeeded && externalUnchanged && incrementalWorktrees
+        ? this.browserWorktrees.size === 0
+          ? incrementalWorktrees
+          : new Set([...incrementalWorktrees, ...this.browserWorktrees])
+        : surfaces.worktreeIds)
+    for (const worktreeId of candidates) {
       if (!surfaces.worktreeIds.has(worktreeId)) {
         continue
       }
@@ -108,6 +122,11 @@ export class MainOwnedSessionRows {
       const hasBrowserRows =
         (this.index.lastOwnedProjectionOf(worktreeId)?.workspace.browserTabs?.length ?? 0) > 0 ||
         (nextHeld?.tabs.some((tab) => tab.type === 'browser') ?? false)
+      if (hasBrowserRows) {
+        this.browserWorktrees.add(worktreeId)
+      } else {
+        this.browserWorktrees.delete(worktreeId)
+      }
       this.rowsFrom.set(worktreeId, {
         rowInputs,
         view: report?.view,
@@ -117,6 +136,12 @@ export class MainOwnedSessionRows {
         unreported,
         hasBrowserRows
       })
+    }
+    if (!targetOnly) {
+      this.allSeeded = true
+      this.lastExternalToken = this.host.externalRowInputToken?.()
+    } else if (this.allSeeded && externalUnchanged) {
+      this.lastExternalToken = this.host.externalRowInputToken?.()
     }
     if (
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&

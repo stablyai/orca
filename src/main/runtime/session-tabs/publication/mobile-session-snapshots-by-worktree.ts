@@ -74,6 +74,12 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   private readonly keysByIdentity = new Map<string, Set<string>>()
   private deliveryMarkSequence = 0
   private payingWorktreeId: string | null = null
+  private writeSeq = 0
+
+  /** Monotonic counter bumped on every set, delete, or non-empty clear. */
+  get writeVersion(): number {
+    return this.writeSeq
+  }
 
   worktreeIdsForPty(ptyId: string): ReadonlySet<string> {
     return this.keysFor(ptyId)
@@ -182,6 +188,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
       }
       ids.add(key)
     }
+    this.writeSeq++
     return super.set(key, value)
   }
 
@@ -192,6 +199,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     this.agentSessionRevisions.delete(key)
     const deleted = super.delete(key)
     if (deleted) {
+      this.writeSeq++
       const identity = worktreeIdentityKey(key)
       const ids = this.keysByIdentity.get(identity)
       if (ids) {
@@ -205,6 +213,9 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   }
 
   override clear(): void {
+    if (this.size > 0) {
+      this.writeSeq++
+    }
     this.owedVersions.clear()
     this.deliveryMarks.clear()
     this.contentRevisions.clear()

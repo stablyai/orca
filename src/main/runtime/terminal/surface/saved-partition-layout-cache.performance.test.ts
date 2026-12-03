@@ -244,7 +244,14 @@ describe('saved-partition-layout-cache startup scaling', () => {
 
     expect(counts.fullLoads).toBe(1)
     expect(counts.diffReports).toBe(0)
-    expect(counts.partialLoads).toBeGreaterThan(0)
+    // Clean sliced commits project directly without reloading via loadWorkspaceLayoutParts.
+    expect(counts.partialLoads).toBe(0)
     expect(counts.maxSliceWorkspaces).toBeLessThanOrEqual(2)
+    expect(
+      index.sessionTabsOf(key(CHATS))?.tabs.some((tab) => tab.id === 'agent-session:missing-0')
+    ).toBe(true)
+    expect(index.sessionTabsOf(key(0))?.tabs.some((tab) => tab.id === 'agent-session:chat-0')).toBe(
+      false
+    )
   })
 })

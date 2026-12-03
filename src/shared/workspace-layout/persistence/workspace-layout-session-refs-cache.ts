@@ -1,4 +1,4 @@
-// Cached single-session ReverseIndexedMap of workspace share refs, updated incrementally when writes touch known keys.
+// Cached single-session ReverseIndexedMap of workspace share refs, updated incrementally across a bounded lineage of scoped writes.
 
 import { ReverseIndexedMap } from '../../collections/reverse-indexed-map'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
@@ -10,30 +10,95 @@ export type SessionRefsIndex = ReverseIndexedMap<string, ReadonlySet<string>, st
 /** Past this many tied workspaces a whole load is as cheap and simpler to trust. */
 export const MAX_SLICED_WORKSPACES = 64
 
+export const MAX_SESSION_PATCH_DELTA_CHAIN = 16
+
+type SessionDeltaLog = {
+  nextRevision: number
+  entries: { revision: number; keys: readonly string[] }[]
+}
+
+/** Per-session lineage handle: holds only bounded string-key entries and never retains earlier sessions. */
+const sessionPatchRevisions = new WeakMap<
+  WorkspaceSessionState,
+  { log: SessionDeltaLog; revision: number }
+>()
+
 let lastSession: WorkspaceSessionState | null = null
 let lastSessionKeys: string[] | null = null
 let lastSessionRefs: SessionRefsIndex | null = null
+let lastMembership = new Map<string, number>()
 
-/** Single-slot pending patch delta so consecutive command commits never retain a chain of old sessions. */
-let pendingDelta: {
-  previous: WorkspaceSessionState
-  next: WorkspaceSessionState
-  keys: readonly string[]
-} | null = null
+/** Latest session recorded by noteSlicedSessionPatch, cleared when consumed by cachedSessionRefs. */
+let latestDeltaSession: WorkspaceSessionState | null = null
 
-/** Record that `next` differs from `previous` only on `keys`, so cached refs update only those keys. */
+/** Record that `next` differs from `previous` only on `keys` (empty when workspace refs are unchanged). */
 export function noteSlicedSessionPatch(
   previous: WorkspaceSessionState,
   next: WorkspaceSessionState,
   keys: readonly string[]
 ): void {
-  if (next !== previous && keys.length > 0) {
-    pendingDelta = { previous, next, keys }
+  if (next === previous) {
+    return
   }
+  const prevInfo = sessionPatchRevisions.get(previous)
+  if (prevInfo && prevInfo.revision === prevInfo.log.nextRevision) {
+    const revision = ++prevInfo.log.nextRevision
+    prevInfo.log.entries.push({ revision, keys })
+    if (prevInfo.log.entries.length > MAX_SESSION_PATCH_DELTA_CHAIN) {
+      prevInfo.log.entries.shift()
+    }
+    sessionPatchRevisions.set(next, { log: prevInfo.log, revision })
+  } else {
+    const log: SessionDeltaLog = {
+      nextRevision: 1,
+      entries: [{ revision: 1, keys }]
+    }
+    sessionPatchRevisions.set(previous, { log, revision: 0 })
+    sessionPatchRevisions.set(next, { log, revision: 1 })
+  }
+  latestDeltaSession = next
 }
 
 export function hasPendingSessionPatchDeltaFor(session: WorkspaceSessionState): boolean {
-  return pendingDelta?.next === session
+  return latestDeltaSession === session
+}
+
+/** Collect keys touched between `previous` and `current` along a single bounded lineage; null on fork, cap overflow, or unknown write. */
+function patchDeltaKeysBetween(
+  previous: WorkspaceSessionState,
+  current: WorkspaceSessionState
+): Set<string> | null {
+  const prevInfo = sessionPatchRevisions.get(previous)
+  const currInfo = sessionPatchRevisions.get(current)
+  if (
+    !prevInfo ||
+    !currInfo ||
+    prevInfo.log !== currInfo.log ||
+    currInfo.revision <= prevInfo.revision
+  ) {
+    return null
+  }
+  const { entries } = currInfo.log
+  if (
+    entries.length === 0 ||
+    currInfo.revision - prevInfo.revision > MAX_SESSION_PATCH_DELTA_CHAIN ||
+    entries[0]!.revision > prevInfo.revision + 1
+  ) {
+    return null
+  }
+  const keys = new Set<string>()
+  for (const entry of entries) {
+    if (entry.revision <= prevInfo.revision) {
+      continue
+    }
+    if (entry.revision > currInfo.revision) {
+      break
+    }
+    for (const key of entry.keys) {
+      keys.add(key)
+    }
+  }
+  return keys
 }
 
 function sameWorkspaceMaps(left: WorkspaceSessionState, right: WorkspaceSessionState): boolean {
@@ -76,7 +141,7 @@ function sameWorkspaceInputs(
   return true
 }
 
-function buildFreshRefs(
+export function buildFreshSessionRefs(
   session: WorkspaceSessionState,
   keys: readonly string[],
   refsOf: (session: WorkspaceSessionState, key: string) => Set<string> | null
@@ -92,50 +157,68 @@ function buildFreshRefs(
   return refs
 }
 
+export type CachedSessionRefs = {
+  refs: SessionRefsIndex
+  /** Partition-ordered workspace keys, computed lazily when more than one workspace is tied. */
+  keys: () => readonly string[]
+}
+
+const lazyKeys = (session: WorkspaceSessionState): (() => readonly string[]) => {
+  return () => (lastSessionKeys ??= workspaceKeys(session))
+}
+
 export function cachedSessionRefs(
   session: WorkspaceSessionState,
   refsOf: (session: WorkspaceSessionState, key: string) => Set<string> | null
-): { refs: SessionRefsIndex; keys: readonly string[] } | null {
+): CachedSessionRefs | null {
   if (Object.keys(session.terminalSurfaceTombstonesByPaneKey ?? {}).length > 0) {
     return null
   }
-  if (session === lastSession && lastSessionRefs && lastSessionKeys) {
-    return { refs: lastSessionRefs, keys: lastSessionKeys }
+  if (session === lastSession && lastSessionRefs) {
+    return { refs: lastSessionRefs, keys: lazyKeys(session) }
   }
-  const delta = pendingDelta?.next === session ? pendingDelta : null
-  if (
-    delta &&
-    delta.previous === lastSession &&
-    lastSessionRefs &&
-    lastSessionKeys &&
-    delta.keys.every(
-      (key) =>
-        lastSessionRefs!.has(key) &&
-        workspaceMembership(session, key) === workspaceMembership(delta.previous, key)
-    )
-  ) {
-    pendingDelta = null
-    for (const key of delta.keys) {
-      const held = refsOf(session, key)
-      if (!held) {
-        lastSession = null
-        lastSessionKeys = null
-        return null
+  if (lastSession && lastSessionRefs) {
+    const deltaKeys = patchDeltaKeysBetween(lastSession, session)
+    if (deltaKeys !== null) {
+      if (latestDeltaSession === session) {
+        latestDeltaSession = null
       }
-      if (lastSessionRefs.get(key) !== held) {
-        lastSessionRefs.set(key, held)
+      for (const key of deltaKeys) {
+        const membership = workspaceMembership(session, key)
+        const prevMembership = lastMembership.get(key) ?? 0
+        if (membership !== prevMembership) {
+          lastSessionKeys = null
+        }
+        if (membership === 0) {
+          lastSessionRefs.delete(key)
+          lastMembership.delete(key)
+          continue
+        }
+        lastMembership.set(key, membership)
+        const held = refsOf(session, key)
+        if (!held) {
+          lastSession = null
+          lastSessionKeys = null
+          lastMembership = new Map()
+          return null
+        }
+        if (lastSessionRefs.get(key) !== held) {
+          lastSessionRefs.set(key, held)
+        }
       }
+      lastSession = session
+      return { refs: lastSessionRefs, keys: lazyKeys(session) }
     }
-    lastSession = session
-    return { refs: lastSessionRefs, keys: lastSessionKeys }
   }
   const sameMaps = lastSession !== null && sameWorkspaceMaps(lastSession, session)
   const sameLayoutsMap =
     lastSession !== null && session.terminalLayoutsByTabId === lastSession.terminalLayoutsByTabId
-  if (sameMaps && sameLayoutsMap && lastSessionRefs && lastSessionKeys) {
-    pendingDelta = null
+  if (sameMaps && sameLayoutsMap && lastSessionRefs) {
+    if (latestDeltaSession === session) {
+      latestDeltaSession = null
+    }
     lastSession = session
-    return { refs: lastSessionRefs, keys: lastSessionKeys }
+    return { refs: lastSessionRefs, keys: lazyKeys(session) }
   }
   const keys = sameMaps && lastSessionKeys ? lastSessionKeys : workspaceKeys(session)
   // Avoid evicting a large partition's cached index when inspecting a tiny sliced session.
@@ -144,12 +227,16 @@ export function cachedSessionRefs(
     lastSessionRefs.size > MAX_SLICED_WORKSPACES &&
     keys.length <= MAX_SLICED_WORKSPACES
   ) {
-    const local = buildFreshRefs(session, keys, refsOf)
-    return local ? { refs: local, keys } : null
+    const local = buildFreshSessionRefs(session, keys, refsOf)
+    return local ? { refs: local, keys: () => keys } : null
   }
   const prevSession = lastSession
   const refs: SessionRefsIndex = (lastSessionRefs ??= new ReverseIndexedMap((value) => value))
+  const membership = sameMaps && prevSession ? lastMembership : new Map<string, number>()
   for (const key of keys) {
+    if (!sameMaps || !prevSession) {
+      membership.set(key, workspaceMembership(session, key))
+    }
     if (
       prevSession &&
       refs.has(key) &&
@@ -161,6 +248,7 @@ export function cachedSessionRefs(
     if (!held) {
       lastSession = null
       lastSessionKeys = null
+      lastMembership = new Map()
       return null
     }
     if (refs.get(key) !== held) {
@@ -172,11 +260,15 @@ export function cachedSessionRefs(
     for (const key of refs.keys()) {
       if (!kept.has(key)) {
         refs.delete(key)
+        membership.delete(key)
       }
     }
   }
-  pendingDelta = null
+  if (latestDeltaSession === session) {
+    latestDeltaSession = null
+  }
   lastSession = session
   lastSessionKeys = keys
-  return { refs, keys }
+  lastMembership = membership
+  return { refs, keys: lazyKeys(session) }
 }

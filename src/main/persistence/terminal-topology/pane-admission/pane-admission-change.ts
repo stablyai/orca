@@ -15,7 +15,11 @@ import {
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { loadPaneCommandLayout, type PaneCommandIds } from './pane-admission-slice-load'
+import {
+  loadPaneCommandLayout,
+  savedSliceBefore,
+  type PaneCommandIds
+} from './pane-admission-slice-load'
 import { rewriteSliceRecords } from './pane-admission-slice-records'
 import { isReplayingFullSlicedOracle, noteSliceUsedForOracle } from './sliced-command-load-oracle'
 
@@ -77,6 +81,7 @@ export function loadPaneChange(
   ids: PaneCommandIds
 ): {
   loaded: LoadedWorkspaceLayout
+  sliced: boolean
   write?: (after: WorkspaceSessionState) => WorkspaceSessionState | null
 } {
   const { loaded, slice } =
@@ -90,13 +95,15 @@ export function loadPaneChange(
   if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && slice !== undefined) {
     noteSliceUsedForOracle()
   }
+  const sliced = slice !== undefined
   if (!slice && !ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { loaded }
+    return { loaded, sliced }
   }
   return {
     loaded,
+    sliced,
     write: (after) => {
-      const before = saveWorkspaceLayout(loaded)
+      const before = slice ? savedSliceBefore(loaded) : saveWorkspaceLayout(loaded)
       const patched = !slice
         ? patchStoredSession(session, before, after)
         : ORCA_LAYOUT_OWNER_IS_MAIN

@@ -9,6 +9,7 @@ import {
   worktreeShareRef
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import {
+  buildFreshSessionRefsForSession,
   groupShareRef,
   loadTiedSlice,
   tabShareRef,
@@ -20,6 +21,16 @@ import type {
   WorkspaceLayoutLoadContext
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  canCacheCommandSlice,
+  clearCachedCommandSlices,
+  lookupCachedCommandSlice,
+  savedSliceBefore,
+  storeCachedCommandSlice
+} from './command-slice-cache'
+import { verifyCachedSessionRefsIndex } from './sliced-command-load-oracle'
+
+export { clearCachedCommandSlices, savedSliceBefore }
 
 /** The workspace a command targets and the tab, pane, group and terminal ids it names. */
 export type PaneCommandIds = {
@@ -57,8 +68,36 @@ export function loadPaneCommandSlice(
   ids: PaneCommandIds,
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
-  const tied = tieWorkspaces([session], [ids.workspace], commandRefs(session, ids))
-  return tied && loadTiedSlice(hostId, session, tied, context)
+  const refs = commandRefs(session, ids)
+  const cacheable = canCacheCommandSlice(context)
+  if (cacheable) {
+    const hit = lookupCachedCommandSlice(hostId, session, ids.workspace, context, refs)
+    if (hit) {
+      return hit
+    }
+  }
+  const tied = tieWorkspaces([session], [ids.workspace], refs)
+  if (!tied) {
+    return null
+  }
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyCachedSessionRefsIndex(session, tied.refs, () => buildFreshSessionRefsForSession(session))
+  }
+  const result = loadTiedSlice(hostId, session, tied, context)
+  if (result && cacheable) {
+    const keys = tied.orderedKeys ?? [...tied.tied]
+    storeCachedCommandSlice(
+      hostId,
+      session,
+      ids.workspace,
+      keys,
+      tied.tied,
+      tied.worktreeIds,
+      context,
+      result
+    )
+  }
+  return result
 }
 
 /** The sliced load when exact, with the slice it loaded; else the whole partition's. */

@@ -183,9 +183,11 @@ class MainSurfacePublisher {
   }
 
   /** A terminal registered: main's panes reflect it now, in the same push, not at a later sync. */
-  terminalRegistered(ptyId: string): void {
-    this.index.invalidateRouting()
-    this.host.reads()?.invalidateRoutes?.()
+  terminalRegistered(ptyId: string, worktreeId?: string): void {
+    const scopeWorktree = worktreeId ?? this.host.registered(ptyId)?.worktreeId
+    const scope = scopeWorktree ? [scopeWorktree] : undefined
+    this.index.invalidateRouting(scope)
+    this.host.reads()?.invalidateRoutes?.(scope)
     if (!this.started) {
       return
     }
@@ -203,14 +205,15 @@ class MainSurfacePublisher {
   /** A pane's terminal came or went: its record changes with no layout change, so reinstall.
    *  `worktreeIds`: the workspaces whose panes bind it; only their rows change (absent: every workspace). */
   terminalChanged(worktreeIds?: Iterable<string>): void {
-    this.index.invalidateRouting()
-    this.host.reads()?.invalidateRoutes?.()
+    const scope = worktreeIds ? [...worktreeIds] : undefined
+    this.index.invalidateRouting(scope)
+    this.host.reads()?.invalidateRoutes?.(scope)
     // A binding main made before its terminal connected reaches the held rows now.
-    if (!worktreeIds) {
+    if (!scope) {
       this.schedule({ force: true, refresh: 'all' })
       return
     }
-    for (const worktreeId of worktreeIds) {
+    for (const worktreeId of scope) {
       this.refreshAlso.add(worktreeId)
     }
     this.schedule({ force: true })
@@ -282,11 +285,15 @@ export function startedMainTerminalSurfaces(runtime: SurfacesOwner): MainSurface
 }
 
 /** A terminal registered: routing may move, so the index re-reads it even before any graph. */
-export function mainTerminalRegistered(runtime: SurfacesOwner, ptyId: string): void {
+export function mainTerminalRegistered(
+  runtime: SurfacesOwner,
+  ptyId: string,
+  worktreeId?: string
+): void {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return
   }
-  byRuntime.get(runtime)?.terminalRegistered(ptyId)
+  byRuntime.get(runtime)?.terminalRegistered(ptyId, worktreeId)
 }
 
 /** Main graphs include headless panes; graph membership alone no longer proves the window lists a tab. */

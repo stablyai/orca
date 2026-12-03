@@ -36,6 +36,8 @@ import {
 } from './workspace-session-write-listeners'
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
+import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 export class SessionSnapshotOperations {
   readonly [sessionSnapshotOperationsContext]: SessionSnapshotOperationsContext
@@ -100,9 +102,10 @@ export class SessionSnapshotOperations {
     written?: WrittenWorkspaceScope
   ): void {
     const resolved = resolveHostId(hostId)
+    const previous = this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(resolved)
     // Scalar patches skip topology work; membership patches retain stale-binding protections.
     let next: WorkspaceSessionState = {
-      ...this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(resolved),
+      ...previous,
       ...patch
     }
     if (workspaceSessionPatchNeedsFullNormalization(patch)) {
@@ -125,7 +128,7 @@ export class SessionSnapshotOperations {
       Object.hasOwn(patch, 'tabsByWorktree') ||
       Object.hasOwn(patch, 'tabGroups') ||
       Object.hasOwn(patch, 'unifiedTabs')
-    this.publishSession(next, resolved, written, rewrites, topologyChanged)
+    this.publishSession(next, resolved, written, rewrites, topologyChanged, previous)
   }
 
   /** Relay ids and their ownership only: no rows change, so topology is untouched, and listeners hear
@@ -143,6 +146,9 @@ export class SessionSnapshotOperations {
     let next: WorkspaceSessionState = { ...session, ...patch }
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
       next = keepWslMoveFrozenSessionsForStore(next, session)
+    }
+    if (!hasWslMoveFrozenSessions()) {
+      noteSlicedSessionPatch(session, next, [])
     }
     const written = { workspaces: new Set<string>(), refs: new Set(changedTabIds.map(rowShareRef)) }
     this.publishSession(next, resolved, written, undefined, false)
@@ -178,10 +184,15 @@ export class SessionSnapshotOperations {
     hostId: ExecutionHostId,
     written?: WrittenWorkspaceScope,
     rewrites = membershipRewritesFor(written),
-    topologyChanged = true
+    topologyChanged = true,
+    previous?: WorkspaceSessionState
   ): void {
     if (topologyChanged) {
       session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds)
+    }
+    const scope = withStoreRewrites(written, rewrites)
+    if (previous && scope && !scope.refs?.size && !hasWslMoveFrozenSessions()) {
+      noteSlicedSessionPatch(previous, session, [...scope.workspaces])
     }
     const { runtime, scheduling } = this[sessionSnapshotOperationsContext]
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
@@ -196,7 +207,7 @@ export class SessionSnapshotOperations {
       scheduling,
       hostId === LOCAL_EXECUTION_HOST_ID ? ['workspaceSession'] : ['workspaceSessionsByHostId'],
       hostId,
-      withStoreRewrites(written, rewrites)
+      scope
     )
   }
 
