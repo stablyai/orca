@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { BRANCH_SWITCH_REFUSED_CODE } from '../../../shared/git/branch-switch-target'
 import type { PluginGitHostRelay } from '../workers/host-api/plugin-host-git-bindings'
 import type { PluginGitHostDeps } from '../workers/host-api/plugin-git-host-router'
 import { callGitOnWorkspace } from '../workers/host-api/plugin-git-host-router'
@@ -164,7 +165,7 @@ describe('createPluginGitHostRelay', () => {
     })
   })
 
-  it('TC-RELAY-5 异常：传输失败原样抛出，不回落本机', async () => {
+  it('TC-RELAY-6 异常：传输失败原样抛出，不回落本机', async () => {
     const failure = new Error('unreachable')
     const found = relay({
       call: async () => {
@@ -192,5 +193,30 @@ describe('createPluginGitHostRelay', () => {
         {}
       )
     }
+  })
+
+  it('TC-009-2 异常：写方法的冲突/拒绝保留服务端原文，code 为 action_failed', async () => {
+    const message = 'Commit or stash the changes before switching branches.'
+    const found = relay({
+      call: async () => refusal(message, BRANCH_SWITCH_REFUSED_CODE)
+    })
+    await expect(
+      found.callRuntimeEnvironment('env-1', 'git.switchBranch', { worktree: 'id:a' })
+    ).rejects.toMatchObject({ code: 'action_failed', message })
+  })
+
+  it('TC-009-3 异常：写方法的其它失败用固定文案，不泄露服务端原文', async () => {
+    const found = relay({
+      call: async () => refusal('dial tcp 10.0.0.1:443: connect: refused', 'runtime_error')
+    })
+    const failure = await found
+      .callRuntimeEnvironment('env-1', 'git.fetch', { worktree: 'id:a' })
+      .catch((error: unknown) => error)
+    expect(failure).toMatchObject({
+      code: 'action_failed',
+      message: 'Orca could not complete this action',
+      detail: 'dial tcp 10.0.0.1:443: connect: refused'
+    })
+    expect(failure instanceof Error && failure.message).not.toContain('10.0.0.1')
   })
 })

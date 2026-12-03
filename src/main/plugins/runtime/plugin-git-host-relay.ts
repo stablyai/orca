@@ -1,6 +1,8 @@
+import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import { pluginRuntimeFailure } from '../workers/host-api/plugin-host-runtime-call'
 import type { PluginGitHostRelay } from '../workers/host-api/plugin-host-git-bindings'
 import type { PairedWorktreeResolution } from '../../runtime/mobile-desktop-relay/paired-worktree-lookup'
+import { BRANCH_SWITCH_REFUSED_CODE } from '../../../shared/git/branch-switch-target'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 /** A git read of a paired server: long enough for a cold history walk, short enough to fail. */
@@ -74,13 +76,20 @@ export function createPluginGitHostRelay(deps: PluginGitHostRelayDeps): PluginGi
         plugin
       )
       if (!response.ok) {
-        // The server's wording names its own paths (a GITDIR error carries the checkout path);
-        // map it like a local refusal so the plugin gets fixed text and the detail only reaches the log.
-        throw pluginRuntimeFailure(
-          Object.assign(new Error(response.error.message), { code: response.error.code })
-        )
+        // A branch refusal keeps the wording the person who asked must see; every other failure
+        // takes the same projection as a local runtime error, so its message (which can name the
+        // server's own paths) stays in the log.
+        if (response.error.code === BRANCH_SWITCH_REFUSED_CODE) {
+          throw new PluginHostCallError('action_failed', response.error.message)
+        }
+        throw pluginRuntimeFailure(serverFailure(response.error.code, response.error.message))
       }
       return response.result
     }
   }
+}
+
+/** The server's failure in the shape the local projection reads: its code decides, not its wording. */
+function serverFailure(code: string, message: string): Error & { code: string } {
+  return Object.assign(new Error(message), { code })
 }

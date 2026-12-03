@@ -55,7 +55,7 @@ describe('executePluginHostCall mutation audit', () => {
       expect(entry).toMatchObject({
         actor: 'plugin:acme.git-graph',
         method: 'git.fetch',
-        summary: ''
+        summary: 'workspace=ws-1'
       })
       expect(entry.ts).toBeTypeOf('number')
     }

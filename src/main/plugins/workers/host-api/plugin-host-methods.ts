@@ -200,6 +200,11 @@ function summarizeParams(method: string, params: unknown): string {
       const title = typeof record.title === 'string' ? record.title : ''
       return `titleChars=${title.length}`
     }
+    case 'git.fetch':
+    case 'git.pull':
+    case 'git.createBranch':
+    case 'git.switchBranch':
+      return `workspace=${String(record.workspaceId)}`
     case 'storage.set':
     case 'storage.delete':
     case 'secrets.set':
