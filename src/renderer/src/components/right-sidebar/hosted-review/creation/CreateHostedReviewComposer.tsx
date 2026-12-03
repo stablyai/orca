@@ -27,7 +27,11 @@ import {
   hostedReviewProviderSupportsDraft,
   type HostedReviewProvider
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { normalizeHostedReviewBaseRef as stripBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import {
+  hostedReviewBaseLabel,
+  hostedReviewBaseMatchesHead,
+  normalizeHostedReviewHeadRef
+} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import type { HostedReviewStackParent } from '../provider-actions/useHostedReviewStackParent'
 import type {
   DropdownActionKind,
@@ -132,7 +136,7 @@ export function CreateHostedReviewComposer({
   const effectiveDraft = supportsDraft && draft
   const ReviewIcon = provider === 'gitlab' ? GitMerge : GitPullRequestArrow
   const stackedModeAvailable = provider === 'github' && stackedCreationSupported
-  const normalizedBase = stripBaseRef(base)
+  const normalizedBase = hostedReviewBaseLabel(base)
   const stackSelectionKey = stackParentReview
     ? `${normalizedBase}:${stackParentReview.number}`
     : null
@@ -145,8 +149,8 @@ export function CreateHostedReviewComposer({
   const setStacked = (enabled: boolean): void => {
     setStackSelection({ key: stackSelectionKey ?? '', enabled })
   }
-  const strippedBranch = stripBaseRef(branch)
-  const baseSameAsBranch = normalizedBase.toLowerCase() === strippedBranch.toLowerCase()
+  const strippedBranch = normalizeHostedReviewHeadRef(branch)
+  const baseSameAsBranch = hostedReviewBaseMatchesHead(base, branch)
   const createDisabled =
     imageUploadPending ||
     primaryAction.disabled ||

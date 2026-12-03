@@ -1,4 +1,7 @@
-import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import {
+  resolveCliCommandAsync,
+  type AsyncResolveCommandOptions
+} from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   readGuestWindowsDriveMountsAsync,
@@ -41,7 +44,7 @@ export function resolveGuestNativeAgentCommand(
 
 export async function resolveGuestNativeAgentCommandAsync(
   name: string,
-  options: ResolveCommandOptions = {},
+  options: AsyncResolveCommandOptions = {},
   mounts?: readonly string[]
 ): Promise<string> {
   return (
@@ -62,7 +65,7 @@ export function resolveCodexCommand(options: ResolveCommandOptions = {}): string
 }
 
 export async function resolveCodexCommandAsync(
-  options: ResolveCommandOptions = {}
+  options: AsyncResolveCommandOptions = {}
 ): Promise<string> {
   return orUseManagedCopy('codex', await resolveGuestNativeAgentCommandAsync('codex', options))
 }
