@@ -91,4 +91,32 @@ describe('resolvePairedWorktreeId', () => {
 
     await expect(resolvePairedWorktreeId(deps, environmentId, 'inst-missing')).resolves.toBeNull()
   })
+
+  it('TC-002-15 异常：缓存行未经本次刷新确认时，被服务器替换的实例不命中旧 checkout', async () => {
+    let current: MobileRelayServerWorktreeRow[] = [row('repo::/w', 'inst-old')]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lookup reads only list().
+    const hosts = { list: async () => listing() } as unknown as MobileDesktopRelayHosts
+    const serverRows: ServerWorktreeRows = {
+      sync: async () => {},
+      refresh: async () => {
+        current = [row('repo::/w', 'inst-new')]
+        return undefined
+      },
+      rows: (environment, rowFence) =>
+        environment === environmentId && rowFence === fence ? current : null
+    }
+    const deps: PairedWorktreeLookupDeps = {
+      hosts,
+      serverRows,
+      worktreeIndex: new PairedWorktreeIndex(),
+      missFetchedAt: new Map()
+    }
+
+    // The desktop's cache still names the old instance; only rows the refresh confirms may route.
+    await expect(resolvePairedWorktreeId(deps, environmentId, 'inst-old')).resolves.toBeNull()
+    await expect(resolvePairedWorktreeId(deps, environmentId, 'inst-new')).resolves.toEqual({
+      worktreeId: 'repo::/w',
+      pairingRevision: 3
+    })
+  })
 })
