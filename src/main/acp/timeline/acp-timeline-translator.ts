@@ -57,8 +57,8 @@ export class AcpTimelineTranslator {
   private readonly agentTurns: AcpAgentTurns
 
   constructor(private readonly options: AcpTimelineTranslatorOptions) {
-    this.ownership = new AcpTimelineOwnership()
     this.dialect = options.dialect ?? GENERIC_ACP_DIALECT
+    this.ownership = new AcpTimelineOwnership(this.dialect)
     this.providerSessionId = options.sessionId
     this.injectsPromptIdentity = this.dialect.injectedPromptIdentity === true
     this.failures = new AcpTurnFailures(options.sessionId, this.dialect, options.agentName)
@@ -253,24 +253,23 @@ export class AcpTimelineTranslator {
       return events
     }
     if (standard) {
-      const messageKey =
-        this.dialect.injectedPromptIdentity || this.options.numbersMessages
-          ? this.ownership.messages.key(turn, standard.update, this.prompts.current?.turn)
-          : undefined
-      // A relayed chat's finished message leaves the text streams, as an unnumbered one would.
-      const ended = this.ownership.messages.takeEnded()
-      if (ended && this.options.numbersMessages) {
-        events.push({ type: 'text.close', item: { id: ended }, join })
-      }
+      const prepared = this.ownership.prepareUpdate({
+        turn,
+        update: standard.update,
+        running: this.prompts.current?.turn,
+        join,
+        numbersMessages: this.options.numbersMessages === true
+      })
       return [
         ...events,
+        ...prepared.events,
         ...acpSessionUpdate(standard, turn, at, {
           tools: this.ownership.tools,
           dialect: this.dialect,
           backgroundTasks: this.backgroundTasks,
           subagents: this.subagents,
           failures: this.failures,
-          messageKey
+          messageKey: prepared.messageKey
         })
       ]
     }
@@ -320,6 +319,7 @@ export class AcpTimelineTranslator {
       return []
     }
     if (this.activeTurn && this.activeTurn !== turn) {
+      this.agentTurns.demote(this.activeTurn, at)
       this.end(this.activeTurn)
     }
     operation.open(turn)

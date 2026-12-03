@@ -163,34 +163,28 @@ function scanAmbiguousTerminalTabIds(
   return ambiguous
 }
 
-const terminalTabsByWorktreeBySource = new WeakMap<
-  AppState['tabsByWorktree'],
-  ReadonlyMap<string, ReadonlyMap<string, TerminalTab>>
->()
-
-/** Tabs by id per workspace; a duplicated id in one workspace cannot prove mounted PTY ownership. */
-export function indexTerminalTabsByWorktree(
-  tabsByWorktree: AppState['tabsByWorktree']
-): ReadonlyMap<string, ReadonlyMap<string, TerminalTab>> {
-  const cached = terminalTabsByWorktreeBySource.get(tabsByWorktree)
-  if (cached) {
-    return cached
+/** Look up a mounted tab directly in its worktree without indexing every worktree in the store. */
+export function findUniqueWorktreeTerminalTab(
+  tabsByWorktree: AppState['tabsByWorktree'],
+  worktreeId: string,
+  tabId: string
+): TerminalTab | undefined {
+  const tabs = tabsByWorktree[worktreeId]
+  if (!tabs) {
+    return undefined
   }
-  const terminalTabsByWorktree = new Map<string, Map<string, TerminalTab>>()
-  for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
-    const tabsById = new Map<string, TerminalTab>()
-    for (const tab of tabs) {
+  let matched: TerminalTab | undefined
+  for (let i = 0; i < tabs.length; i += 1) {
+    const tab = tabs[i]
+    if (tab.id === tabId) {
       // Duplicate persisted tab IDs cannot prove mounted PTY ownership.
-      if (tabsById.has(tab.id)) {
-        tabsById.delete(tab.id)
-        continue
+      if (matched !== undefined) {
+        return undefined
       }
-      tabsById.set(tab.id, tab)
+      matched = tab
     }
-    terminalTabsByWorktree.set(worktreeId, tabsById)
   }
-  terminalTabsByWorktreeBySource.set(tabsByWorktree, terminalTabsByWorktree)
-  return terminalTabsByWorktree
+  return matched
 }
 
 // Structural equality under JSON-serialization semantics (undefined-valued keys are absent).

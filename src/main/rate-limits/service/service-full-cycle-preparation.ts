@@ -1,4 +1,4 @@
-import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
+import { RateLimitServiceAntigravityAccounts } from './service-antigravity-accounts'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import type { GatedUsageProvider } from './service-types'
@@ -18,7 +18,7 @@ import {
   startFullCycleProviderFetches
 } from './service-full-cycle-fetchers'
 
-export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceFetchPolicy {
+export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceAntigravityAccounts {
   protected async prepareFetchAllCycle(
     signal: AbortSignal,
     options?: { force?: boolean }

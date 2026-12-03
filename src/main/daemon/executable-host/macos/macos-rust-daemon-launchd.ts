@@ -50,7 +50,8 @@ function buildMacRustDaemonLaunchJob(
     RunAtLoad: true,
     KeepAlive: false,
     AbandonProcessGroup: true,
-    // Associate plist-launched jobs with Orca for Local Network and TCC attribution.
+    // Associate plist-launched jobs with Orca for Local Network access; TCC grants come from
+    // `Orca Terminal Host.app` carrying Orca.app's CFBundleIdentifier and designated requirement.
     AssociatedBundleIdentifiers: [LOCAL_BUILD_COMPATIBILITY_CONTRACT.appId],
     ProcessType: 'Interactive',
     // launchd disables cloud-file downloads for jobs unless asked; shells need them like Terminal.app.

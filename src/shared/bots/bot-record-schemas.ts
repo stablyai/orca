@@ -41,7 +41,8 @@ export const BOT_AGENTS = [
   'qwen-code',
   'cline',
   'devin',
-  'codebuddy'
+  'codebuddy',
+  'dsh'
 ] as const satisfies readonly Exclude<NativeChatAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>[]
 
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
@@ -208,6 +209,21 @@ export const BotSchema = lazyZodSchema(() =>
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
+    /** Activity's read / clear / unread marks on its Needs you items, by item uid, shared by every device
+     *  its owner uses. Older hosts drop it. */
+    itemActivityMarks: z
+      .record(
+        z.string().min(1),
+        z
+          .object({
+            seen: z.number().int().positive().optional(),
+            cleared: z.number().int().positive().optional(),
+            unread: z.number().int().positive().optional()
+          })
+          .strict()
+      )
+      .optional()
+      .catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
     firstRun: z.literal(true).optional(),
     /** New bots its owner created from this bot's bot-create cards, by card, so each card stays Created
