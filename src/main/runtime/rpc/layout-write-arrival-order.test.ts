@@ -6,6 +6,7 @@ import {
   setupMainOwnedWorkspace
 } from '../terminal/layout/main-owned-workspace-runtime-fixture'
 import { RpcDispatcher } from './dispatcher'
+import { defineLayoutWriteMethod } from './layout-write-method'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from './methods/eager-rpc-method-registry'
 
 vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
@@ -71,4 +72,50 @@ describe('layout writes in arrival order', () => {
     expect(session.tabsByWorktree[WORKTREE_ID]?.some((tab) => tab.id === TAB)).toBe(false)
     expect(session.closedTerminalTabTombstonesByTabId?.[TAB]?.worktreeId).toBe(WORKTREE_ID)
   })
+
+  it('a browser write main routes out does not hold the write its route waits for', async () => {
+    const fixture = await setupMainOwnedWorkspace()
+    const routedCreate = defineLayoutWriteMethod({
+      name: 'browser.testRoutedCreate',
+      permission: 'workspace',
+      params: null,
+      handler: async () => ({ routed: false })
+    })
+    const dispatcher = new RpcDispatcher({
+      runtime: fixture.runtime,
+      methods: [...DEFAULT_RPC_DISPATCH_CONFIG.methods, routedCreate],
+      lazyGroups: DEFAULT_RPC_DISPATCH_CONFIG.lazyGroups
+    })
+    // As the desktop browser bridge: the desktop that serves the command writes layout to answer it.
+    fixture.runtime.routeClientHostedBrowserRpc = async (method) => {
+      if (method !== 'browser.testRoutedCreate') {
+        return { handled: false }
+      }
+      const nested = await dispatcher.dispatch(
+        {
+          id: 'nested',
+          authToken: 'local',
+          method: 'layout.apply',
+          params: {
+            command: {
+              type: 'renameTab',
+              workspace: WORKTREE_ID,
+              tabId: 'tab-1',
+              kind: 'custom',
+              title: 'routed'
+            }
+          }
+        },
+        DESKTOP
+      )
+      return { handled: true, result: { routed: nested.ok } }
+    }
+
+    const reply = await dispatcher.dispatch(
+      { id: 'routed', authToken: 'local', method: 'browser.testRoutedCreate' },
+      DESKTOP
+    )
+
+    expect(reply.ok && reply.result).toMatchObject({ routed: true })
+  }, 5_000)
 })
