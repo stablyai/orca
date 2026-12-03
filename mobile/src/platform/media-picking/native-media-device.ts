@@ -93,16 +93,7 @@ export function nativeMediaDeviceDeps(
     incomingShare: {
       peek: () => {
         const share = incomingShareFor(readPagePathname())
-        return share === null
-          ? null
-          : {
-              text: share.text,
-              assets: share.files.map((file) => ({
-                uri: file.uri,
-                mimeType: file.mimeType,
-                name: file.name
-              }))
-            }
+        return share === null ? null : { text: share.text, assets: share.files }
       },
       take: () => {
         takeIncomingShare()

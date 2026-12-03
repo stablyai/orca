@@ -34,7 +34,7 @@ export type NativeMediaFile = {
   open: () => NativeMediaFileHandle
 }
 
-export type PickedAsset = {
+type PickedAsset = {
   readonly uri: string
   readonly mimeType?: string | null
   readonly width?: number
@@ -228,7 +228,7 @@ export function createNativeMediaVerbServer(
     }
   }
 
-  // Over the page's room, the share stays pending for a later try rather than arriving in part.
+  // Over the page's room or the staging ceiling, the share stays pending rather than arriving in part or not at all.
   function takeShare(): { text: string; items: ReturnType<MediaHandleRegistry['mint']> } {
     const share = deps.incomingShare.peek()
     if (share === null) {
@@ -240,6 +240,10 @@ export function createNativeMediaVerbServer(
         'native_media_handle_cap',
         `the share holds ${share.assets.length} items and this page has room for ${room}`
       )
+    }
+    // Weigh before taking: a refused stage discards the files it adopted, so the share would be lost.
+    for (const asset of share.assets) {
+      refuseOverStagingCeiling(deps.openFile(asset.uri).size)
     }
     deps.incomingShare.take()
     const items = deps.registry.mint(stage(share.assets))
