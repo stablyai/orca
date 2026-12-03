@@ -4,42 +4,24 @@ import { RECORD_OVERHEAD_BYTES, SpoolMemory, type HeldRecord } from './provider-
 import { SpoolReaderSlot } from './provider-relay-spool-reader-slot'
 import { SpoolKeptTail } from './provider-relay-spool-kept-tail'
 import {
-  SpoolPressureTracker,
-  type ProviderRelaySpoolOptions as SpoolOptions
-} from './provider-relay-spool-pressure'
+  RELAY_SPOOL_FILE_CAP_BYTES,
+  RELAY_SPOOL_MEMORY_CAP_BYTES
+} from './provider-relay-spool-limits'
+import { ProviderRelaySpoolState } from './provider-relay-spool-state'
+import type { ProviderRelaySpoolOptions as SpoolOptions } from './provider-relay-spool-pressure'
 import { runSpoolFlowDelivery, type SpoolFlowDriver } from './provider-relay-spool-flow'
 import { runSpoolLegacyAttach } from './provider-relay-spool-replay'
 
-/* oxlint-disable max-lines -- the public spool facade remains the compatibility boundary. */
-
-export const RELAY_SPOOL_MEMORY_CAP_BYTES = 1024 * 1024
-export const RELAY_SPOOL_FILE_CAP_BYTES = 16 * 1024 * 1024
-
-type SpoolMode = 'attached' | 'replaying' | 'detached'
-
-export class ProviderRelaySpool {
-  private nextSeqValue = 1
-  private acked = 0
-  private lostThrough = 0
-  private readonly memory: SpoolMemory
-  private readonly file: SpoolFile
-  private mode: SpoolMode = 'detached'
-  private flowControlled = false
-  private attachGeneration = 0
-  private readonly pressureState = new SpoolPressureTracker()
-  private clientAcked = 0
-  private keeping = false
-  private heldSpill: 'off' | 'memory' | 'file' = 'off'
-  truncatedThrough = 0
-  private disposed = false
-  private cancelWait: (() => void) | null = null
-  private deliveryWake: (() => void) | null = null
-  private readonly reader = new SpoolReaderSlot()
-  private readonly keptTail = new SpoolKeptTail()
-  private readonly memoryCap: number
-  private readonly fileCap: number
+export class ProviderRelaySpool extends ProviderRelaySpoolState {
+  protected readonly memory: SpoolMemory
+  protected readonly file: SpoolFile
+  protected readonly reader = new SpoolReaderSlot()
+  protected readonly keptTail = new SpoolKeptTail()
+  protected readonly memoryCap: number
+  protected readonly fileCap: number
 
   constructor(private readonly options: SpoolOptions) {
+    super()
     this.memoryCap = options.memoryCapBytes ?? RELAY_SPOOL_MEMORY_CAP_BYTES
     this.memory = new SpoolMemory(this.memoryCap)
     this.file = new SpoolFile(options.path, {
@@ -51,22 +33,6 @@ export class ProviderRelaySpool {
       pendingChanged: () => this.updatePressure()
     })
     this.fileCap = options.fileCapBytes ?? RELAY_SPOOL_FILE_CAP_BYTES
-  }
-
-  get nextSeq(): number {
-    return this.nextSeqValue
-  }
-
-  get ackedSeq(): number {
-    return this.acked
-  }
-
-  get drained(): boolean {
-    return Math.max(this.acked, this.lostThrough) >= this.nextSeqValue - 1
-  }
-
-  get streaming(): boolean {
-    return this.mode === 'attached'
   }
 
   exceedsCapBy(extraBytes: number): boolean {
