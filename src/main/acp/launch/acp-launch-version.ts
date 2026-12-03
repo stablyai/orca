@@ -42,7 +42,7 @@ export async function checkAcpLaunchVersion(
     {
       program: launch.command,
       prefixArgs: [...launch.prefixArgs, ...(spec.versionArgs ?? [])],
-      cwd: launch.cwd,
+      cwd: (await spec.processCwd?.({ cwd: launch.cwd, env: launch.env })) ?? launch.cwd,
       env: launch.env,
       operation: launch.operation
     },

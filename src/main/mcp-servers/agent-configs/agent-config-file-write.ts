@@ -139,6 +139,23 @@ export async function readAgentConfigText(
   })
 }
 
+/** The rolling `.bak` beside `path`'s published target; null when absent, symlinked or blank. */
+export async function readAgentConfigBackupText(path: string): Promise<string | null> {
+  const backup = `${await publishedPath(path)}.bak`
+  if ((await lstatIfPresent(backup))?.isSymbolicLink()) {
+    return null
+  }
+  try {
+    const text = await readFile(backup, 'utf8')
+    return isBlankFileContent(text) ? null : text
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
 /**
  * Runs `publish` with the config at `target` held aside, once its bytes are still `computedFrom`;
  * false when they aren't (put back) or when a newer file took the name meanwhile (it stays).

@@ -3622,6 +3622,8 @@
       "you": "Du",
       "sendAgainHint": "Diese Nachricht erneut senden",
       "steerHint": "Ohne Unterbrechung des Modells übermitteln",
+      "interrupt": "Unterbrechen & senden",
+      "interruptHint": "Den aktuellen Durchgang des Agents beenden und diese Nachricht jetzt senden",
       "sendNow": "Jetzt senden"
     },
     "queuedMessageComposer": {
@@ -6371,6 +6373,7 @@
       "connect": "{{service}} verbinden"
     },
     "workspaces": {
+      "heading": "Arbeitsbereiche · {{total}}",
       "show": "Arbeitsbereiche von {{name}} anzeigen",
       "hide": "Arbeitsbereiche von {{name}} ausblenden"
     },
@@ -8430,6 +8433,8 @@
     "cloningName": "{{name}} wird geklont",
     "cloneRepository": "Repository klonen",
     "clone": "Klonen",
+    "cancelClone": "Klonen abbrechen",
+    "cancelCloneUnconfirmed": "Der Abbruch konnte nicht bestätigt werden. Der Klonvorgang läuft möglicherweise noch.",
     "cloningElapsed": "Wird geklont… {{elapsed}}",
     "repositoryUrl": "Repository-URL",
     "name": "Name",

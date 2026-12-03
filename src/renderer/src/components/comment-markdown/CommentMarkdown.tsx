@@ -66,7 +66,7 @@ function remarkNativeChatFileLinks(
 }
 
 export function remarkGitHubReferences(
-  defaultRepo: GitHubRepoReference
+  defaultRepo: GitHubRepoReference | null
 ): () => (tree: Parameters<typeof linkGitHubReferences>[0]) => void {
   return () => (tree) => linkGitHubReferences(tree, defaultRepo)
 }
@@ -107,6 +107,7 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   math?: boolean
   variant?: 'compact' | 'document'
   githubRepo?: GitHubRepoReference | null
+  linkQualifiedGitHubReferences?: boolean
   onLinkClick?: CommentMarkdownLinkClickHandler
   allowFileUriLinks?: boolean
   /** Turns detected file paths into links, keeping only those this confirms exist. */
@@ -143,6 +144,7 @@ const CommentMarkdown = React.memo(
       className,
       variant = 'compact',
       githubRepo,
+      linkQualifiedGitHubReferences,
       onLinkClick,
       allowFileUriLinks = false,
       fileLinkExists,
@@ -198,11 +200,14 @@ const CommentMarkdown = React.memo(
       const withMath: RemarkPlugins = math ? [...plugins, remarkChatMath] : plugins
       const withFences = trackCodeFences ? [...withMath, remarkMarkdownClosingFence] : withMath
       const withExtension = extension ? [...withFences, ...extension.remarkPlugins] : withFences
-      return githubRepo ? [...withExtension, remarkGitHubReferences(githubRepo)] : withExtension
+      return githubRepo || linkQualifiedGitHubReferences
+        ? [...withExtension, remarkGitHubReferences(githubRepo ?? null)]
+        : withExtension
     }, [
       extension,
       fileLinkExists,
       githubRepo,
+      linkQualifiedGitHubReferences,
       math,
       trackCodeFences,
       singleTildeStrikethrough,
