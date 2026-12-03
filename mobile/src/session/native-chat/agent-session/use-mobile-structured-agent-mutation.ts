@@ -96,25 +96,16 @@ export function useMobileQueuedBatch(
     resolved: (accepted: boolean) => boolean
   }
 ): QueueBatchControl | undefined {
-  const {
-    batchCapable,
-    batchStopping,
-    batchPromptOpen,
-    batchWorking,
-    queuedMessages,
-    sessionKey,
-    mutate,
-    onSendError
-  } = args
+  const { queuedMessages, sessionKey, mutate, onSendError } = args
   const t = useMobileTranslation()
   const batchBlock = queueBatchClientBlock({
-    stopping: batchStopping,
-    prompt: batchPromptOpen,
+    stopping: args.batchStopping,
+    prompt: args.batchPromptOpen,
     editing,
-    working: batchWorking,
+    working: args.batchWorking,
     unavailable: !current
   })
-  const batchShown = batchCapable === true && cards.length >= 2
+  const batchShown = args.batchCapable === true && cards.length >= 2
   const batchOffer = useMemo(
     () => (batchShown ? queueBatchOffer(queuedMessages, cards, batchBlock) : undefined),
     [batchShown, queuedMessages, cards, batchBlock]
@@ -126,20 +117,12 @@ export function useMobileQueuedBatch(
       return false
     }
     const previous = attemptRef.current
-    const attempt = queueBatchAttempt(
-      batch,
-      previous?.sessionKey === sessionKey ? previous.attempt : null,
-      structuredSessionOperationId
-    )
+    const priorAttempt = previous?.sessionKey === sessionKey ? previous.attempt : null
+    const attempt = queueBatchAttempt(batch, priorAttempt, structuredSessionOperationId)
     const current = { sessionKey, attempt }
     attemptRef.current = current
-    const result = await mutate(
-      QUEUE_BATCH_METHOD,
-      QUEUE_BATCH_METHOD,
-      { batch },
-      undefined,
-      attempt.operationId
-    )
+    const method = QUEUE_BATCH_METHOD
+    const result = await mutate(method, method, { batch }, undefined, attempt.operationId)
     if (attemptRef.current === current) {
       if (result.status === 'rejected') {
         attemptRef.current = null
