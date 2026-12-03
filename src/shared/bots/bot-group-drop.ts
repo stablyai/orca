@@ -9,6 +9,8 @@ export type BotGroupDropRow = {
   hostId: string
   /** Its members' row keys, host-qualified. */
   memberIds: readonly string[]
+  left: number
+  right: number
   top: number
   bottom: number
 }
@@ -25,16 +27,22 @@ export type BotGroupDrop =
 export const BOT_GROUP_DROP_EDGE_FRACTION = 0.25
 
 export function botGroupDropAt(
-  pointerY: number,
+  pointer: { x: number; y: number },
   rows: readonly BotGroupDropRow[],
   bot: { id: string; hostId: string }
 ): BotGroupDrop {
-  const row = rows.find((candidate) => pointerY >= candidate.top && pointerY < candidate.bottom)
+  const row = rows.find(
+    (candidate) =>
+      pointer.x >= candidate.left &&
+      pointer.x < candidate.right &&
+      pointer.y >= candidate.top &&
+      pointer.y < candidate.bottom
+  )
   if (!row) {
     return { kind: 'between' }
   }
   const edge = (row.bottom - row.top) * BOT_GROUP_DROP_EDGE_FRACTION
-  if (pointerY < row.top + edge || pointerY >= row.bottom - edge) {
+  if (pointer.y < row.top + edge || pointer.y >= row.bottom - edge) {
     return { kind: 'between' }
   }
   if (row.memberIds.includes(bot.id)) {
