@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { validateSlackCard } from '../../shared/connector-slack-card'
 import { main } from '../index'
 
 it('serves the bundled Slack cards reference with a valid card example', async () => {
   const source = readFileSync(
-    new URL('../../../skill-guides/orca-cli/references/slack-cards.md', import.meta.url),
+    resolve(__dirname, '../../../skill-guides/orca-cli/references/slack-cards.md'),
     'utf8'
   ).replace(/\r\n/g, '\n')
   const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
