@@ -31535,7 +31535,7 @@
     "selectRows": "행 선택",
     "selectMenu": "선택 기준",
     "pickAll": "모두",
-    "pickNone": "선택 안 함",
+    "pickNone": "선택 해제",
     "pickRead": "읽음",
     "pickUnread": "읽지 않음",
     "pickedCount": "{{count}}개 선택",
