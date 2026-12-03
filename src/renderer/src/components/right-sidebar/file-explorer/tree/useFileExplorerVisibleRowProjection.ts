@@ -17,6 +17,7 @@ import {
   type FileExplorerNameFilterProjectionSource
 } from './file-explorer-name-filter-projection'
 import { useFileExplorerIgnoredPaths } from './use-file-explorer-ignored-paths'
+import { nestFileExplorerRows, type FileExplorerNesting } from './file-explorer-nested-rows'
 
 const EMPTY_RELATIVE_PATHS: string[] = []
 
@@ -24,6 +25,7 @@ type VisibleFileExplorerRowProjectionOptions = {
   ignoredSet: Set<string>
   nameFilter?: FileExplorerNameFilterProjectionSource | null
   nameFilterCollapsedPaths?: ReadonlySet<string> | null
+  nesting?: FileExplorerNesting | null
   showDotfiles: boolean
   showGitIgnoredFiles: boolean
 }
@@ -97,15 +99,22 @@ export function createVisibleFileExplorerRowProjection(
     return !options.showGitIgnoredFiles && isPathIgnored(options.ignoredSet, row.relativePath)
   }
 
+  const collapsedNestParents = new Map<string, string>()
   const visitChildren = (parentPath: string): void => {
     const cached = dirCache[parentPath]
     if (!cached?.children) {
       return
     }
-    for (const row of cached.children) {
-      if (shouldHideRow(row)) {
-        continue
+    // Hide first, so a hidden file never takes visible ones into its nest.
+    let rows = cached.children.filter((row) => !shouldHideRow(row))
+    if (options.nesting) {
+      const nested = nestFileExplorerRows(rows, parentPath, options.nesting)
+      rows = nested.rows
+      for (const [childPath, nestPath] of nested.collapsedNestParents) {
+        collapsedNestParents.set(childPath, nestPath)
       }
+    }
+    for (const row of rows) {
       visibleFlatRows.push(row)
       rowsByPath.set(row.path, row)
       if (row.isDirectory && expanded.has(row.path)) {
@@ -117,7 +126,7 @@ export function createVisibleFileExplorerRowProjection(
     visitChildren(displayRootPath)
   }
 
-  return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath)
+  return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath, collapsedNestParents)
 }
 
 function relativePathListsEqual(a: readonly string[], b: readonly string[]): boolean {
@@ -157,7 +166,8 @@ export function useFileExplorerVisibleRowProjection(
   showDotfiles: boolean,
   nameFilter: FileExplorerNameFilterProjectionSource | null,
   nameFilterCollapsedPaths: ReadonlySet<string> | null = null,
-  displayRootPath: string | null = worktreePath
+  displayRootPath: string | null = worktreePath,
+  nesting: FileExplorerNesting | null = null
 ): {
   rowProjection: FileExplorerRowProjection
   ignoredByRelativePath: Set<string>
@@ -219,6 +229,7 @@ export function useFileExplorerVisibleRowProjection(
           ignoredSet,
           nameFilter,
           nameFilterCollapsedPaths,
+          nesting,
           showDotfiles,
           showGitIgnoredFiles
         }
@@ -229,6 +240,7 @@ export function useFileExplorerVisibleRowProjection(
       ignoredSet,
       nameFilter,
       nameFilterCollapsedPaths,
+      nesting,
       showDotfiles,
       showGitIgnoredFiles,
       worktreePath,

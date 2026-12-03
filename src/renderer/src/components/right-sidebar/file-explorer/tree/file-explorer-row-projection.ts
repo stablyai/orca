@@ -13,6 +13,8 @@ export type FileExplorerRowProjection = {
   getInsertIndexAfterSubtree: (parentPath: string, worktreePath: string | null) => number
   getParentIndex: (index: number) => number | null
   getFirstChildIndex: (index: number) => number | null
+  /** The collapsed file nest hiding this path, if one does. */
+  getCollapsedNestParent: (path: string) => string | null
 }
 
 export function createFileExplorerRowProjection(
@@ -29,7 +31,8 @@ export function createFileExplorerRowProjection(
 
 export function createFileExplorerRowProjectionFromParts(
   visibleFlatRows: TreeNode[],
-  rowsByPath: ReadonlyMap<string, TreeNode>
+  rowsByPath: ReadonlyMap<string, TreeNode>,
+  collapsedNestParents?: ReadonlyMap<string, string>
 ): FileExplorerRowProjection {
   let indexByPath: Map<string, number> | null = null
   const getIndexByPathMap = (): Map<string, number> => {
@@ -64,7 +67,8 @@ export function createFileExplorerRowProjectionFromParts(
     getInsertIndexAfterSubtree: (parentPath, worktreePath) =>
       getInsertIndexAfterSubtree(visibleFlatRows, getIndexByPathMap, parentPath, worktreePath),
     getParentIndex: (index) => getParentIndex(visibleFlatRows, index),
-    getFirstChildIndex: (index) => getFirstChildIndex(visibleFlatRows, index)
+    getFirstChildIndex: (index) => getFirstChildIndex(visibleFlatRows, index),
+    getCollapsedNestParent: (path) => collapsedNestParents?.get(path) ?? null
   }
 }
 
@@ -87,7 +91,7 @@ function getParentIndex(visibleFlatRows: readonly TreeNode[], index: number): nu
 
 function getFirstChildIndex(visibleFlatRows: readonly TreeNode[], index: number): number | null {
   const current = visibleFlatRows[index]
-  if (!current || !current.isDirectory) {
+  if (!current || !(current.isDirectory || current.nest?.role === 'parent')) {
     return null
   }
   const next = visibleFlatRows[index + 1]

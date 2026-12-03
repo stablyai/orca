@@ -1,4 +1,5 @@
 import type React from 'react'
+import { useAppStore } from '@/store/index'
 import { getExplorerDisplayDepth } from '../navigation/file-explorer-display-root'
 import { Button } from '@/components/ui/button'
 import { dirname } from '@/lib/path'
@@ -221,6 +222,12 @@ export function FileExplorerFilesTreePane({
           runtimeDownloadContext={runtimeDownloadContext}
           canOpenInOrcaBrowser={canOpenWorkspaceFileBrowserForPath}
           onClick={handleRowClick}
+          onToggleNest={(node) => {
+            const { activeWorktreeId, toggleFileNest } = useAppStore.getState()
+            if (activeWorktreeId) {
+              toggleFileNest(activeWorktreeId, node.path)
+            }
+          }}
           onDoubleClick={handleDoubleClick}
           onViewFile={handleClick}
           onContextMenuSelect={preserveSelectionForContextMenu}

@@ -203,6 +203,7 @@ export function useFileExplorerKeys(opts: {
               handlers: {
                 moveSelection: moveSelectionRef.current,
                 toggleDir: toggleDirRef.current,
+                toggleFileNest: useAppStore.getState().toggleFileNest,
                 scrollToIndex: scrollToIndexRef.current,
                 focusRowAtIndex
               }

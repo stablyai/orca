@@ -226,6 +226,12 @@ export function useFileExplorerReveal({
       return
     }
 
+    const collapsedNest = rowProjection.getCollapsedNestParent(targetPath)
+    if (collapsedNest) {
+      useAppStore.getState().toggleFileNest(activeWorktreeId, collapsedNest)
+      return
+    }
+
     const fallbackPath = rowProjection.hasPath(parentDirPath) ? parentDirPath : null
     const revealPath = rowProjection.hasPath(targetPath) ? targetPath : fallbackPath
     if (!revealPath) {
