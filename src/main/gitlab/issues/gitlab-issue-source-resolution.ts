@@ -2,6 +2,7 @@ import { listCachedRemoteNames, shouldProbeGitRemote } from '../../git/remotes/r
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
 import { getProjectRefForRemoteWithSignature } from '../projects/gitlab-project-ref-resolution'
+import { UnverifiedGitLabSshProjectError } from '../projects/glab-ssh-project-ref'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 
@@ -35,6 +36,8 @@ async function getIssueProjectRefWithSignature(
     connectionId,
     localGitOptions
   )
+  // Upstream can win while the origin probe is still pending.
+  void originPromise.catch(() => {})
   if (await shouldProbeGitRemote(repoPath, 'upstream', connectionId, localGitOptions)) {
     const upstream = await getProjectRefForRemoteWithSignature(
       initialSignature,
@@ -150,5 +153,25 @@ export async function resolveIssueSource(
       localGitOptions
     ),
     fellBack: false
+  }
+}
+
+export async function resolveIssueSourceForList(
+  repoPath: string,
+  preference: IssueSourcePreference | undefined,
+  knownHosts: readonly string[],
+  connectionId: string | null | undefined,
+  localGitOptions: LocalGitExecOptions
+): Promise<ResolvedIssueSource & { unverifiedSshProject?: boolean }> {
+  try {
+    return await resolveIssueSource(repoPath, preference, knownHosts, connectionId, {
+      ...localGitOptions,
+      resolveSshHost: true
+    })
+  } catch (error) {
+    if (error instanceof UnverifiedGitLabSshProjectError) {
+      return { source: null, fellBack: false, unverifiedSshProject: true }
+    }
+    throw error
   }
 }

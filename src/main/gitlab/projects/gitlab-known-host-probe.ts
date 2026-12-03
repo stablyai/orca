@@ -8,6 +8,7 @@ import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-contr
 
 export type LocalGitExecOptions = {
   wslDistro?: string
+  resolveSshHost?: boolean
   admissionTier?: GitAdmissionTier
 }
 

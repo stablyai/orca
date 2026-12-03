@@ -30,7 +30,12 @@ vi.mock('../command-runner/hosted-cli/glab-exec-file', () => ({
     if (args[0] === 'auth' && args[1] === 'status' && args.length === 2) {
       return { stdout: '', stderr: 'Logged in to gitlab.example.test:8080 as fixture' }
     }
-    if (args[0] === 'api' && args[2]?.startsWith('projects/acme%2Fwidgets/issues?')) {
+    if (
+      args[0] === 'api' &&
+      args[2] === '--hostname' &&
+      args[3] === 'gitlab.example.test:8080' &&
+      args[4]?.startsWith('projects/acme%2Fwidgets/issues?')
+    ) {
       return {
         stdout: JSON.stringify([{ iid: 7, title: 'Fixture issue', state: 'opened' }]),
         stderr: ''

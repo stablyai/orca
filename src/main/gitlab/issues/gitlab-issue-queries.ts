@@ -9,7 +9,11 @@ import { mapGitLabIssueInfo } from '../requests/gitlab-response-mapping'
 // prettier-ignore
 import { glabApiWithHeaders, acquire, release } from '../requests/glab-request-admission'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
-import { getIssueProjectRef, resolveIssueSource } from './gitlab-issue-source-resolution'
+import {
+  getIssueProjectRef,
+  resolveIssueSource,
+  resolveIssueSourceForList
+} from './gitlab-issue-source-resolution'
 import { classifyGlabError, classifyListFetchError } from '../requests/glab-error-classification'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { glabRepoExecOptions, glabHostnameArgs } from '../projects/gitlab-project-ref-resolution'
@@ -78,7 +82,7 @@ export async function listIssues(
   const currentPage = Number.isFinite(page) ? Math.max(1, Math.trunc(page)) : 1
   const perPage = Number.isFinite(limit) ? Math.max(1, Math.trunc(limit)) : 20
   const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
-  const { source: projectRef } = await resolveIssueSource(
+  const { source: projectRef } = await resolveIssueSourceForList(
     repoPath,
     preference,
     knownHosts,
@@ -105,7 +109,8 @@ export async function listIssues(
     const scopeParam = assignee === '@me' ? '&scope=assigned_to_me' : ''
     const { body, headers } = await glabApiWithHeaders(
       [
-        ...glabHostnameArgs(projectRef, connectionId),
+        '--hostname',
+        projectRef.host,
         `projects/${encodedProject(projectRef.path)}/issues?page=${currentPage}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${scopeParam}`
       ],
       glabRepoExecOptions(repoPath, connectionId, localGitOptions)

@@ -8,10 +8,10 @@ import { mapMRToWorkItem } from '../requests/gitlab-response-mapping'
 import { acquire, glabApiWithHeaders, release } from '../requests/glab-request-admission'
 import { classifyListFetchError } from '../requests/glab-error-classification'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { parseGlabJsonList, parseGlabPaginationHeader } from '../requests/glab-api-response'
-import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
+import { resolveIssueSourceForList } from '../issues/gitlab-issue-source-resolution'
 import { encodedProject } from '../projects/project-path-encoding'
 import { readGlabViewer } from '../requests/gitlab-auth-and-rate-limit'
 import { isTaskRepositoryIneligible } from '../../git/remotes/task-repository-eligibility'
@@ -76,7 +76,7 @@ export async function listMergeRequests(
 ): Promise<ListMergeRequestsResult> {
   const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
   // Resolve the same preference-selected project as issue listings.
-  const { source: projectRef } = await resolveIssueSource(
+  const { source: projectRef, unverifiedSshProject } = await resolveIssueSourceForList(
     repoPath,
     preference,
     knownHosts,
@@ -102,7 +102,7 @@ export async function listMergeRequests(
         }
       }
     }
-    if (connectionId) {
+    if (connectionId || unverifiedSshProject) {
       // Without local cwd, an unresolved SSH project could become an unrelated glab repository.
       return {
         items: [],
@@ -169,10 +169,7 @@ export async function listMergeRequests(
     `page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc&with_merge_status_recheck=false${stateParam}${searchParam}`
   const repoId = projectRef.path
   const execOptions = glabRepoExecOptions(repoPath, connectionId, localGitOptions)
-  // A filtered list pins the project's host so the user lookup and the list share one account.
-  const hostArgs = involvement
-    ? ['--hostname', projectRef.host]
-    : glabHostnameArgs(projectRef, connectionId)
+  const hostArgs = ['--hostname', projectRef.host]
 
   await acquire()
   try {
