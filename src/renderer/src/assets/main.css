@@ -55,9 +55,6 @@
   --text-settings-heading--line-height: 1.4;
   --text-chat-code: 0.75rem;
   --text-chat-code--line-height: calc(1 / 0.75);
-  --text-pane-card-header: 0.75rem;
-  --text-pane-card-header--line-height: calc(1 / 0.75);
-  --text-pane-card-header--font-weight: 500;
 }
 
 @theme inline {
@@ -154,6 +151,10 @@
   );
   --color-terminal-pane-title-on-dark-input-bg: var(--terminal-pane-title-on-dark-input-bg);
   --color-terminal-pane-title-on-dark-separator: var(--terminal-pane-title-on-dark-separator);
+  --color-terminal-pane-title-on-dark-border: var(--terminal-pane-title-on-dark-border);
+  --color-terminal-pane-title-on-dark-border-active: var(
+    --terminal-pane-title-on-dark-border-active
+  );
   --color-terminal-pane-title-on-light-fg: var(--terminal-pane-title-on-light-fg);
   --color-terminal-pane-title-on-light-input-fg: var(--terminal-pane-title-on-light-input-fg);
   --color-terminal-pane-title-on-light-placeholder: var(--terminal-pane-title-on-light-placeholder);
@@ -163,6 +164,10 @@
   );
   --color-terminal-pane-title-on-light-input-bg: var(--terminal-pane-title-on-light-input-bg);
   --color-terminal-pane-title-on-light-separator: var(--terminal-pane-title-on-light-separator);
+  --color-terminal-pane-title-on-light-border: var(--terminal-pane-title-on-light-border);
+  --color-terminal-pane-title-on-light-border-active: var(
+    --terminal-pane-title-on-light-border-active
+  );
   --color-ai-action-accent: var(--ai-action-accent);
   --color-status-success: var(--status-success);
   --color-status-success-background: var(--status-success-background);
@@ -192,12 +197,12 @@
   --color-pill-active-fg-unfocused-group: var(--pill-active-fg-unfocused-group);
   --color-strip-bg-unfocused-group: var(--strip-bg-unfocused-group);
   --color-strip-border: var(--strip-border);
-  --color-pane-card-border: var(--pane-card-border);
-  --color-pane-card-border-active: var(--pane-card-border-active);
-  --color-pane-card-header-fg: var(--pane-card-header-fg);
-  --color-pane-card-header-active-fg: var(--pane-card-header-active-fg);
-  --color-pane-card-sub-label-fg: var(--pane-card-sub-label-fg);
-  --color-pane-card-header-border: var(--pane-card-header-border);
+  --color-pane-card-border: var(--orca-pane-title-border);
+  --color-pane-card-border-active: var(--orca-pane-title-border-active);
+  --color-pane-title-fg: var(--orca-pane-title-fg);
+  --color-pane-title-active-fg: var(--orca-pane-title-active-fg);
+  --color-pane-title-sub-label: var(--orca-pane-title-sub-label);
+  --color-pane-title-separator: var(--orca-pane-title-separator);
   /* Public tokens a theme may omit; resolved per element so unthemed tabs paint exactly as before. */
   --color-tab-bar: var(--tab-bar, var(--card));
   --color-tab-active-foreground: var(--tab-active-foreground, var(--foreground));
@@ -247,18 +252,14 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  --radius-card-frame: var(--card-frame-radius);
   --radius-card-frame-inner: var(--card-frame-inner-radius);
-  --radius-pill: var(--pill-radius);
-  --radius-pane-card: var(--pane-card-radius);
   --spacing-card-gutter: var(--card-gutter);
   --spacing-pane-card-gap: var(--pane-card-gap);
   --spacing-pane-card-inset: var(--pane-card-inset);
   --spacing-tab-strip-gap: var(--tab-strip-gap);
   --spacing-tab-strip-inset: var(--tab-strip-inset);
-  --spacing-pill-height: var(--pill-height);
+  --spacing-pill: var(--pill-height);
   --spacing-pane-card-header: var(--pane-card-header-height);
-  --font-pane-card-header: var(--pane-card-header-font-family);
 }
 
 /* Why: react-remove-scroll-bar sets this on body per modal and nothing reads it; inheriting it restyles the whole app. */
@@ -295,10 +296,6 @@
   --pill-height: 26px;
   --strip-unfocused-actions-opacity: 0.6;
   --pane-card-header-height: 28px;
-  --pane-card-header-font-family: var(--font-sans);
-  --pane-card-header-font-size: 0.75rem;
-  --pane-card-header-line-height: calc(1 / 0.75);
-  --pane-card-header-font-weight: 500;
   /* How far a split divider's invisible grab area reaches past its visible line. */
   --divider-grab-reach: 7px;
   --divider-hover-delay: 200ms;
@@ -309,10 +306,7 @@
     'SF Mono', SFMono-Regular, ui-monospace, 'Cascadia Code', Menlo, Consolas, 'Liberation Mono',
     monospace;
   --radius: 0.625rem;
-  --card-frame-radius: var(--radius);
-  --card-frame-inner-radius: calc(var(--card-frame-radius) - 1px);
-  --pill-radius: calc(var(--radius) * 0.8);
-  --pane-card-radius: calc(var(--radius) * 0.8);
+  --card-frame-inner-radius: calc(var(--radius) - 1px);
   --orca-security-background: #fff;
   --orca-security-foreground: #0a0a0a;
   --orca-security-card: #fff;
@@ -425,12 +419,15 @@
   --sidebar-border: #e5e5e5;
   --sidebar-ring: #a1a1a1;
   --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.52);
+  --terminal-pane-title-on-dark-active-fg: rgb(240 240 240);
   --terminal-pane-title-on-dark-input-fg: rgb(255 255 255 / 0.7);
   --terminal-pane-title-on-dark-placeholder: rgb(255 255 255 / 0.38);
   --terminal-pane-title-on-dark-button-fg: rgb(255 255 255);
   --terminal-pane-title-on-dark-button-hover-fg: rgb(255 255 255);
   --terminal-pane-title-on-dark-input-bg: rgb(255 255 255 / 0.04);
   --terminal-pane-title-on-dark-separator: rgb(255 255 255 / 0.06);
+  --terminal-pane-title-on-dark-border: rgb(255 255 255 / 0.08);
+  --terminal-pane-title-on-dark-border-active: rgb(255 255 255 / 0.26);
   --terminal-pane-title-on-light-fg: rgb(24 24 27 / 0.64);
   --terminal-pane-title-on-light-input-fg: rgb(24 24 27 / 0.82);
   --terminal-pane-title-on-light-placeholder: rgb(24 24 27 / 0.48);
@@ -438,18 +435,8 @@
   --terminal-pane-title-on-light-button-hover-fg: rgb(24 24 27);
   --terminal-pane-title-on-light-input-bg: rgb(24 24 27 / 0.05);
   --terminal-pane-title-on-light-separator: rgb(24 24 27 / 0.1);
-  --terminal-pane-card-on-dark-border: rgb(255 255 255 / 0.08);
-  --terminal-pane-card-on-dark-border-active: rgb(255 255 255 / 0.26);
-  --terminal-pane-card-on-dark-header-fg: rgb(255 255 255 / 0.6);
-  --terminal-pane-card-on-dark-header-active-fg: rgb(240 240 240);
-  --terminal-pane-card-on-dark-sub-label-fg: rgb(255 255 255 / 0.38);
-  --terminal-pane-card-on-dark-header-border: rgb(255 255 255 / 0.06);
-  --terminal-pane-card-on-light-border: rgb(24 24 27 / 0.12);
-  --terminal-pane-card-on-light-border-active: rgb(24 24 27 / 0.32);
-  --terminal-pane-card-on-light-header-fg: rgb(24 24 27 / 0.64);
-  --terminal-pane-card-on-light-header-active-fg: rgb(24 24 27);
-  --terminal-pane-card-on-light-sub-label-fg: rgb(24 24 27 / 0.48);
-  --terminal-pane-card-on-light-header-border: rgb(24 24 27 / 0.1);
+  --terminal-pane-title-on-light-border: rgb(24 24 27 / 0.12);
+  --terminal-pane-title-on-light-border-active: rgb(24 24 27 / 0.32);
   --git-graph-ref: #007acc;
   --git-graph-remote-ref: #b66dff;
   --git-graph-base-ref: #ea5c00;
@@ -477,7 +464,6 @@
     var(--foreground) var(--tab-contrast-mix),
     var(--tab-bar, var(--card))
   );
-  /* Group card, pill tab, and split pane-card colors; keep in sync with PLUGIN_APP_THEME_CSS_FALLBACKS. */
   --card-frame-border: color-mix(in srgb, var(--foreground) 12%, transparent);
   --card-frame-border-focused: color-mix(in srgb, var(--foreground) 32%, transparent);
   --pill-bg: transparent;
@@ -492,12 +478,6 @@
   );
   --strip-bg-unfocused-group: color-mix(in srgb, var(--foreground) 4%, var(--tab-bar, var(--card)));
   --strip-border: color-mix(in srgb, var(--foreground) 8%, transparent);
-  --pane-card-border: color-mix(in srgb, var(--foreground) 12%, transparent);
-  --pane-card-border-active: color-mix(in srgb, var(--foreground) 32%, transparent);
-  --pane-card-header-fg: color-mix(in srgb, var(--foreground) 64%, transparent);
-  --pane-card-header-active-fg: var(--foreground);
-  --pane-card-sub-label-fg: color-mix(in srgb, var(--foreground) 48%, transparent);
-  --pane-card-header-border: color-mix(in srgb, var(--foreground) 10%, transparent);
 }
 
 .light {
@@ -617,12 +597,15 @@
   --sidebar-border: rgb(255 255 255 / 0.07);
   --sidebar-ring: #525252;
   --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.52);
+  --terminal-pane-title-on-dark-active-fg: rgb(240 240 240);
   --terminal-pane-title-on-dark-input-fg: rgb(255 255 255 / 0.7);
   --terminal-pane-title-on-dark-placeholder: rgb(255 255 255 / 0.38);
   --terminal-pane-title-on-dark-button-fg: rgb(255 255 255);
   --terminal-pane-title-on-dark-button-hover-fg: rgb(255 255 255);
   --terminal-pane-title-on-dark-input-bg: rgb(255 255 255 / 0.04);
   --terminal-pane-title-on-dark-separator: rgb(255 255 255 / 0.06);
+  --terminal-pane-title-on-dark-border: rgb(255 255 255 / 0.08);
+  --terminal-pane-title-on-dark-border-active: rgb(255 255 255 / 0.26);
   --terminal-pane-title-on-light-fg: rgb(24 24 27 / 0.64);
   --terminal-pane-title-on-light-input-fg: rgb(24 24 27 / 0.82);
   --terminal-pane-title-on-light-placeholder: rgb(24 24 27 / 0.48);
@@ -630,6 +613,8 @@
   --terminal-pane-title-on-light-button-hover-fg: rgb(24 24 27);
   --terminal-pane-title-on-light-input-bg: rgb(24 24 27 / 0.05);
   --terminal-pane-title-on-light-separator: rgb(24 24 27 / 0.1);
+  --terminal-pane-title-on-light-border: rgb(24 24 27 / 0.12);
+  --terminal-pane-title-on-light-border-active: rgb(24 24 27 / 0.32);
   --git-graph-ref: #3794ff;
   --git-graph-remote-ref: #b66dff;
   --git-graph-base-ref: #ea5c00;
@@ -671,31 +656,6 @@
     var(--background)
   );
   --strip-border: color-mix(in srgb, var(--foreground) 6%, transparent);
-  --pane-card-border: color-mix(in srgb, var(--foreground) 8%, transparent);
-  --pane-card-border-active: color-mix(in srgb, var(--foreground) 26%, transparent);
-  --pane-card-header-fg: color-mix(in srgb, var(--foreground) 60%, transparent);
-  --pane-card-header-active-fg: var(--foreground);
-  --pane-card-sub-label-fg: color-mix(in srgb, var(--foreground) 38%, transparent);
-  --pane-card-header-border: color-mix(in srgb, var(--foreground) 6%, transparent);
-}
-
-/* Pane cards follow the terminal's own background polarity, independent of the app theme. */
-[data-pane-title-surface='dark'] {
-  --pane-card-border: var(--terminal-pane-card-on-dark-border);
-  --pane-card-border-active: var(--terminal-pane-card-on-dark-border-active);
-  --pane-card-header-fg: var(--terminal-pane-card-on-dark-header-fg);
-  --pane-card-header-active-fg: var(--terminal-pane-card-on-dark-header-active-fg);
-  --pane-card-sub-label-fg: var(--terminal-pane-card-on-dark-sub-label-fg);
-  --pane-card-header-border: var(--terminal-pane-card-on-dark-header-border);
-}
-
-[data-pane-title-surface='light'] {
-  --pane-card-border: var(--terminal-pane-card-on-light-border);
-  --pane-card-border-active: var(--terminal-pane-card-on-light-border-active);
-  --pane-card-header-fg: var(--terminal-pane-card-on-light-header-fg);
-  --pane-card-header-active-fg: var(--terminal-pane-card-on-light-header-active-fg);
-  --pane-card-sub-label-fg: var(--terminal-pane-card-on-light-sub-label-fg);
-  --pane-card-header-border: var(--terminal-pane-card-on-light-header-border);
 }
 
 /* Status and diff colors follow the chat scheme without copying the app palette. */
