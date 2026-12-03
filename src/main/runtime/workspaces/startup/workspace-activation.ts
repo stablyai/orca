@@ -235,6 +235,10 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
         readPty: (ptyId) => this.ptysById.get(ptyId),
         lifecycleSignal: (ptyId) => this.getPtyLifecycleSignal(ptyId),
         isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
+        readForeground: (ptyId, agent) =>
+          this.ptysById.get(ptyId)?.connectionId
+            ? this.readCommandMarkForeground(ptyId, agent)
+            : this.readLaunchedAgentForeground(ptyId, agent),
         assertRewrittenAllowed: (text) => this.assertRewrittenTerminalTextAllowed(text)
       },
       handle,

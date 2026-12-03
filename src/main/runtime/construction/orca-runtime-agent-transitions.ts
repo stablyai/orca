@@ -88,11 +88,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     readCaughtUpRuledScreen: (ptyId) => this.readCaughtUpRuledScreen(ptyId),
     readAgentType: (paneKey) => this.agentTransitions.latestRow(paneKey)?.agentType,
     isPaneWorking: (paneKey) => this.agentTransitions.phaseOf(paneKey) === 'working',
-    sendKey: (handle, key, beforeWrite) =>
-      this.sendTerminal(handle, { text: key }, { inputKind: 'orchestration', beforeWrite }).then(
-        (result) => result.accepted,
-        () => false
-      ),
+    sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),
     setTimer: unrefTimer
   })
   // The execution host observes its own panes, so local, SSH and paired-server workers are all seen.

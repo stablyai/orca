@@ -18,7 +18,10 @@ import {
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store/index'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import {
+  isWorktreeCardStyleInSettings,
+  selectDrawsNewWorktreeCards
+} from '@/store/appearance/worktree-card-style'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import {
   useChatSettingsOwnPermissions,
@@ -52,14 +55,10 @@ import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-pro
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { useTranslate } from '@/i18n/use-translate'
-import type { Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
-
-// Share Settings/Cmd+J visibility without Settings pane UI imports; an architecture test enforces this boundary.
-// Share Settings/Cmd+J visibility without Settings pane UI imports; an architecture test enforces this boundary.
 
 export function buildSettingsNavigationMetadata(
   {
@@ -75,6 +74,7 @@ export function buildSettingsNavigationMetadata(
     mobileEmulatorCreationEnabled = !isWebClient,
     showWorkspaceCardLayout = true,
     floatingWorkspaceInSettings = false,
+    worktreeCardStyleInSettings = false,
     floatingWorkspaceShortcutsActive = false,
     isDev = import.meta.env.DEV,
     showAgentDashboardExperiment = false,
@@ -99,6 +99,7 @@ export function buildSettingsNavigationMetadata(
     mobileEmulatorCreationEnabled?: boolean
     showWorkspaceCardLayout?: boolean
     floatingWorkspaceInSettings?: boolean
+    worktreeCardStyleInSettings?: boolean
     floatingWorkspaceShortcutsActive?: boolean
     isDev?: boolean
     showAgentDashboardExperiment?: boolean
@@ -114,11 +115,7 @@ export function buildSettingsNavigationMetadata(
   t?: Translate
 ): SettingsNavSection[] {
   const terminalPaneSearchEntries = getTerminalPaneSearchEntries(
-    {
-      isWindows,
-      isWindowsTerminalHost,
-      isMac
-    },
+    { isWindows, isWindowsTerminalHost, isMac },
     t
   )
   const runtimeEnvironmentsSearchEntry = isWebClient
@@ -143,6 +140,7 @@ export function buildSettingsNavigationMetadata(
     mobileEmulatorCreationEnabled,
     showWorkspaceCardLayout,
     floatingWorkspaceInSettings,
+    worktreeCardStyleInSettings,
     floatingWorkspaceShortcutsActive,
     isDev,
     optInOnlyExperiments: {
@@ -158,7 +156,6 @@ export function buildSettingsNavigationMetadata(
     projectGrouping
   }
 
-  // Match SETTINGS_NAV_GROUPS order so Settings and Cmd+J keep siblings together.
   return [
     ...buildCapabilitySettingsSections(options, t),
     ...buildSetupSettingsSections(options, t),
@@ -201,6 +198,7 @@ export function useSettingsNavigationMetadata(
     }, shallow)
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
+  const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const typedChatPermissions = useChatSettingsOwnPermissions()
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
@@ -260,6 +258,7 @@ export function useSettingsNavigationMetadata(
               mobileEmulatorCreationEnabled,
               showWorkspaceCardLayout,
               floatingWorkspaceInSettings,
+              worktreeCardStyleInSettings,
               floatingWorkspaceShortcutsActive,
               isDev: import.meta.env.DEV,
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
@@ -292,6 +291,7 @@ export function useSettingsNavigationMetadata(
       mobileEmulatorCreationEnabled,
       showWorkspaceCardLayout,
       floatingWorkspaceInSettings,
+      worktreeCardStyleInSettings,
       floatingWorkspaceShortcutsActive,
       optInOnlyExperiments.agentDashboard,
       optInOnlyExperiments.terminalAttention,

@@ -241,6 +241,7 @@ export function NativeChatNoticeRow({
     [
       'notSignedIn',
       'savedConversationMissing',
+      'claudeBackgroundSessionOwned',
       'pluginInputRequired',
       'modelUnavailable',
       'providerUnavailable',

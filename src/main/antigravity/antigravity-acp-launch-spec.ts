@@ -64,6 +64,7 @@ import {
   resolveAntigravityUserLaunchArgs
 } from './antigravity-cli-settings'
 import { resolveAntigravityProcessCwd } from './antigravity-process-cwd'
+import { publishAntigravitySessionToolEnv } from './antigravity-session-tool-env'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
 // `-c` is not refused: managed chats live elsewhere, so it would block agy for every Chat user.
@@ -216,6 +217,11 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
   observeChildSessions: observeAntigravityChildSessions,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,
+  // Concurrent `agy acp` processes run crash-recovery against each other on the shared store;
+  // strip the process-wide skip-permissions flag so mixed-mode chats share one server while Orca
+  // enforces full-access per lease, and publish per-session tool caller identity on disk.
+  sharedServer: { stripArgs: [AGY_SKIP_PERMISSIONS_FLAG] },
+  sharedToolProcess: { publishSessionEnv: publishAntigravitySessionToolEnv },
   privateTempDirectory: true,
   // `session/load` replays the whole conversation, which the chat already holds.
   resumePreference: 'resume',
