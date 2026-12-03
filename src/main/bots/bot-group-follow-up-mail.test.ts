@@ -19,8 +19,8 @@ import { runtimeBotGroups } from './bot-group-runtime'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 
 const { journal } = vi.hoisted(() => ({ journal: vi.fn() }))
-vi.mock(import('./bot-structured-host'), async (load) => ({
-  ...(await load()),
+vi.mock('./bot-structured-host', async (load) => ({
+  ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({ journalReads: () => ({ operationWindow: journal }) })
 }))
 
