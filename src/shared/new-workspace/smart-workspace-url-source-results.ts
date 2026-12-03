@@ -52,7 +52,7 @@ function isGitLabLinkIntentMatch(
   intent: SmartWorkspaceGitLabUrlIntent,
   item: GitLabWorkItem
 ): boolean {
-  const itemLink = parseGitLabIssueOrMRLink(item.url)
+  const itemLink = parseGitLabIssueOrMRLink(item.url, { allowLegacyIssuePath: true })
   return (
     itemLink !== null &&
     itemLink.type === intent.type &&

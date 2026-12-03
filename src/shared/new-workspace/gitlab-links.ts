@@ -1,9 +1,14 @@
+import { getPublicForgeProviderForHost } from '../git/remotes/public-forge-host'
 import { isWorkItemLinkQueryTooLarge } from './work-item-link-query-bounds'
 
-// Use /-/ as the GitLab signal across self-hosted instances and nested groups. Both /issues and modern /work_items name issues;
-// /merge_requests names MRs, regardless of host.
-const GL_ITEM_PATH_RE = /\/(?:issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
-const GL_ITEM_PATH_FULL_RE = /^\/(.+)\/-\/(issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
+// Both /issues and modern /work_items name issues; /merge_requests names MRs.
+const GL_SCOPED_ITEM_PATH_RE = /^\/(.+?)\/-\/(issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
+const GL_LEGACY_ITEM_PATH_RE = /^\/(.+?)\/(issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
+
+export type GitLabLinkParseOptions = {
+  /** Allow legacy self-hosted `/issues/<iid>` URLs without `/-/` only in explicit GitLab contexts. */
+  allowLegacyIssuePath?: boolean
+}
 
 /** GitLab also serves an issue at /-/issues/incident/<iid>; rewrite it to the /-/issues/<iid> route. */
 export function toGitLabIssueRoutePath(pathname: string): string {
@@ -23,8 +28,19 @@ export type GitLabLinkQuery = {
   tooLarge?: boolean
 }
 
+function parsePositiveSafeInt(raw: string): number | null {
+  if (!/^\d+$/.test(raw)) {
+    return null
+  }
+  const number = Number(raw)
+  return Number.isSafeInteger(number) && number > 0 ? number : null
+}
+
 /** Accept bare, #issue, !MR numbers or any-host GitLab issue/work_items/merge_requests URLs. */
-export function parseGitLabIssueOrMRNumber(input: string): number | null {
+export function parseGitLabIssueOrMRNumber(
+  input: string,
+  options?: GitLabLinkParseOptions
+): number | null {
   const trimmed = input.trim()
   if (!trimmed) {
     return null
@@ -32,30 +48,19 @@ export function parseGitLabIssueOrMRNumber(input: string): number | null {
 
   // Accept GitLab’s copied #issue and !MR references.
   const numeric = trimmed.startsWith('#') || trimmed.startsWith('!') ? trimmed.slice(1) : trimmed
-  if (/^\d+$/.test(numeric)) {
-    return Number.parseInt(numeric, 10)
+  const parsed = parsePositiveSafeInt(numeric)
+  if (parsed !== null) {
+    return parsed
   }
 
-  let url: URL
-  try {
-    url = new URL(trimmed)
-  } catch {
-    return null
-  }
-
-  const match = GL_ITEM_PATH_RE.exec(toGitLabIssueRoutePath(url.pathname))
-  if (!match) {
-    return null
-  }
-  // Require GitLab’s /-/ separator or the basic issue pattern also accepts GitHub URLs.
-  if (!url.pathname.includes('/-/')) {
-    return null
-  }
-  return Number.parseInt(match[1], 10)
+  return parseGitLabIssueOrMRLink(trimmed, options)?.number ?? null
 }
 
 /** Read project host/path, iid and type from a recognizable GitLab work-item URL. */
-export function parseGitLabIssueOrMRLink(input: string): {
+export function parseGitLabIssueOrMRLink(
+  input: string,
+  options?: GitLabLinkParseOptions
+): {
   slug: ProjectSlug
   number: number
   type: 'issue' | 'mr'
@@ -72,21 +77,59 @@ export function parseGitLabIssueOrMRLink(input: string): {
     return null
   }
 
-  const match = GL_ITEM_PATH_FULL_RE.exec(toGitLabIssueRoutePath(url.pathname))
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return null
+  }
+
+  const publicProvider = getPublicForgeProviderForHost(url.host)
+  const hostname = url.hostname.replace(/^www\./i, '').toLowerCase()
+  if ((publicProvider && publicProvider !== 'gitlab') || hostname === 'linear.app') {
+    return null
+  }
+
+  const pathname = toGitLabIssueRoutePath(url.pathname.replace(/\/+$/, ''))
+  let match = GL_SCOPED_ITEM_PATH_RE.exec(pathname)
+  let scoped = true
+  if (!match) {
+    match = GL_LEGACY_ITEM_PATH_RE.exec(pathname)
+    scoped = false
+  }
   if (!match) {
     return null
   }
 
   const path = match[1]
-  // Projects require group/project, unlike single-segment user/group roots.
-  if (!path.includes('/')) {
+  // Reject malformed `/-/` tails in legacy capture and single-segment roots without group/project.
+  if (
+    path === '-' ||
+    path.endsWith('/-') ||
+    !path.includes('/') ||
+    path.startsWith('/') ||
+    path.endsWith('/') ||
+    !path.split('/').every(Boolean)
+  ) {
+    return null
+  }
+
+  const kind = match[2].toLowerCase()
+  if (
+    !scoped &&
+    kind === 'issues' &&
+    publicProvider !== 'gitlab' &&
+    !options?.allowLegacyIssuePath
+  ) {
+    return null
+  }
+
+  const number = parsePositiveSafeInt(match[3])
+  if (number === null) {
     return null
   }
 
   return {
     slug: { host: url.host, path },
-    type: match[2].toLowerCase() === 'merge_requests' ? 'mr' : 'issue',
-    number: Number.parseInt(match[3], 10)
+    type: kind === 'merge_requests' ? 'mr' : 'issue',
+    number
   }
 }
 
@@ -105,7 +148,7 @@ export function normalizeGitLabLinkQuery(raw: string): GitLabLinkQuery {
     return { query: trimmed, directNumber: direct }
   }
 
-  const link = parseGitLabIssueOrMRLink(trimmed)
+  const link = parseGitLabIssueOrMRLink(trimmed, { allowLegacyIssuePath: true })
   if (!link) {
     return { query: trimmed, directNumber: null }
   }
