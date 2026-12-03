@@ -148,7 +148,7 @@ function SessionOptionPopover(props: {
   const modelLabel = pendingSwitch
     ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel)
     : liveModelLabel
-  const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
+  const liveOptionsLabel = nativeChatOptionValuesLabel(options, say, ' ')
   const optionsLabel = pendingSwitch
     ? pendingSwitch.effort
       ? nativeChatSessionChoiceShortLabel(
@@ -181,7 +181,9 @@ function SessionOptionPopover(props: {
   const modelName =
     knownModel || pendingSwitch
       ? pillAccessibleName(modelTitle, baseTooltipLabel, t)
-      : baseTooltipLabel
+      : shownAgentLabel
+        ? pillAccessibleName(modelLabel, shownAgentLabel, t)
+        : baseTooltipLabel
   const optionsTitle = nativeChatOptionsPillTitle(options, say)
   const modelReason = nativeChatSessionOptionDisabledReason(model.disabledReason, say)
   const optionsReason =
@@ -224,7 +226,6 @@ function SessionOptionPopover(props: {
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
       <NativeChatSessionOptionPickerTrigger
         agentIcon={shownAgent}
-        agentLabel={shownAgentLabel}
         modelLabel={modelLabel}
         optionsLabel={optionsLabel}
         tooltipLabel={baseTooltipLabel}
