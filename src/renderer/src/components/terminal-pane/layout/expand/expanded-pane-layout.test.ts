@@ -10,6 +10,7 @@ it('unzoom clears the root marker even after a reshape rewrapped the zoomed pane
   const paneB = document.createElement('div')
   split.append(paneA, paneB)
   root.append(split)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: applyExpandedLayoutTo reads only getPanes().id/.container.
   const manager = {
     getPanes: () => [
       { id: 1, container: paneA },
