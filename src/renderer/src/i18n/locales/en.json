@@ -1384,6 +1384,11 @@
       "newAgentsTitle": "New agents",
       "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice.",
       "doubaoSignIn": {
+        "doctorReady": "Doubao is installed and signed in.",
+        "doctorSignedOut": "Doubao is not signed in.",
+        "doctorUnverified": "Could not verify Doubao sign-in.",
+        "doctorLogin": "Run `doubao login` in this environment.",
+        "doctorVerify": "Run `doubao auth status --verify` in this environment.",
         "check": "Check sign-in",
         "checking": "Checking sign-in…",
         "verified": "Signed in on this host",
@@ -27855,9 +27860,7 @@
   "agentPicker": {
     "doubaoSshModels": {
       "action": "View Doubao models…",
-      "title": "Doubao models on this SSH host",
-      "failed": "Couldn’t list Doubao models. Check the SSH connection and the Doubao CLI on this host, then try again.",
-      "empty": "The Doubao CLI returned no models."
+      "title": "Doubao models on this SSH host"
     },
     "refreshModels": "Refresh models",
     "catalogUnsupportedLaunch": "{{agent}} models are unavailable on this host. Your current choices still apply.",

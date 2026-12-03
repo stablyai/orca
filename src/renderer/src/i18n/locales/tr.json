@@ -1331,6 +1331,11 @@
       "newAgentsTitle": "Yeni ajanlar",
       "defaultSurfaceServerDescription": "{{host}} cihazının CLI veya orkestrasyon işçileri üzerinden kendi başlattığı ajanlar için varsayılan ayar. Bu bilgisayardan açtığınız ajanlar, Bu bilgisayar seçeneğindeki ayarı kullanır.",
       "doubaoSignIn": {
+        "doctorReady": "Doubao yüklü ve oturum açık.",
+        "doctorSignedOut": "Doubao oturumu açık değil.",
+        "doctorUnverified": "Doubao oturumu doğrulanamadı.",
+        "doctorLogin": "Bu ortamda `doubao login` komutunu çalıştırın.",
+        "doctorVerify": "Bu ortamda `doubao auth status --verify` komutunu çalıştırın.",
         "check": "Oturumu denetle",
         "checking": "Oturum denetleniyor…",
         "verified": "Bu makinede oturum açık",
@@ -31146,9 +31151,7 @@
   "agentPicker": {
     "doubaoSshModels": {
       "action": "Doubao modellerini görüntüle…",
-      "title": "Bu SSH sunucusundaki Doubao modelleri",
-      "failed": "Doubao modelleri listelenemedi. SSH bağlantısını ve bu sunucudaki Doubao CLI aracını kontrol edip tekrar deneyin.",
-      "empty": "Doubao CLI hiçbir model döndürmedi."
+      "title": "Bu SSH sunucusundaki Doubao modelleri"
     },
     "refreshModels": "Modelleri yenile",
     "catalogUnsupportedLaunch": "{{agent}} modelleri bu sunucuda kullanılamıyor. Geçerli seçimleriniz uygulanmaya devam eder.",

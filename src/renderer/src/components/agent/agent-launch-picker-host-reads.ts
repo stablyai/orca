@@ -32,7 +32,7 @@ export function agentPickerModelCatalogReads(
       relist = false
     ) =>
       cliDiscoveryRuntime && agentPickerListsCliModels(entry, cliDiscoveryRuntime.connectionId)
-        ? readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime)
+        ? readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime, signal)
         : !target
           ? undefined
           : entry.agent === 'antigravity'

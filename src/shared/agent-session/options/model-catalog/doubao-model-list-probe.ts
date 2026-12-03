@@ -7,16 +7,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function parseDoubaoModelList(stdout: string): CommitMessageModel[] {
+export function readDoubaoModelList(stdout: string): CommitMessageModel[] | null {
   let response: unknown
   try {
     response = JSON.parse(stdout)
   } catch {
-    return []
+    return null
   }
   const result = isRecord(response) && response.result
   if (!isRecord(result) || result.type !== 'model_list' || !Array.isArray(result.models)) {
-    return []
+    return null
   }
   const models = new Map<string, CommitMessageModel>()
   const rows: unknown[] = result.models
@@ -38,5 +38,9 @@ export function parseDoubaoModelList(stdout: string): CommitMessageModel[] {
         : {})
     })
   }
-  return [...models.values()]
+  return rows.length && !models.size ? null : [...models.values()]
+}
+
+export function parseDoubaoModelList(stdout: string): CommitMessageModel[] {
+  return readDoubaoModelList(stdout) ?? []
 }

@@ -1,3 +1,4 @@
+import { useDeferredPending } from '@/components/native-chat/mcp/use-deferred-pending'
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { shallow } from 'zustand/shallow'
@@ -38,6 +39,9 @@ function DoubaoSignInProbe({
 }) {
   const t = useTranslate()
   const [status, setStatus] = useState<DoubaoSignInStatus | 'idle' | 'checking'>('idle')
+  const checking = useDeferredPending(status === 'checking')
+  const checkLabel = t('settings.agents.doubaoSignIn.check', 'Check sign-in')
+  const checkingLabel = t('settings.agents.doubaoSignIn.checking', 'Checking sign-in…')
   const signIn = `${command} login`
   const { copyText, status: copied } = useClipboardTextCopyFeedback(signIn)
   const verify = async () => {
@@ -63,9 +67,15 @@ function DoubaoSignInProbe({
         disabled={status === 'checking'}
         onClick={() => void verify()}
       >
-        {status === 'checking'
-          ? t('settings.agents.doubaoSignIn.checking', 'Checking sign-in…')
-          : t('settings.agents.doubaoSignIn.check', 'Check sign-in')}
+        <span className="inline-grid">
+          <span aria-hidden className="invisible col-start-1 row-start-1">
+            {checkLabel}
+          </span>
+          <span aria-hidden className="invisible col-start-1 row-start-1">
+            {checkingLabel}
+          </span>
+          <span className="col-start-1 row-start-1">{checking ? checkingLabel : checkLabel}</span>
+        </span>
       </Button>
       <span role="status" className="text-settings-detail text-muted-foreground">
         {status === 'signed-in' &&

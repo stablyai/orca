@@ -1402,6 +1402,11 @@
       "hideAgentDetails": "Скрыть сведения о {{agent}}",
       "newAgentsTitle": "Новые агенты",
       "doubaoSignIn": {
+        "doctorReady": "Doubao установлен, вход выполнен.",
+        "doctorSignedOut": "Вход в Doubao не выполнен.",
+        "doctorUnverified": "Не удалось проверить вход в Doubao.",
+        "doctorLogin": "Выполните `doubao login` в этой среде.",
+        "doctorVerify": "Выполните `doubao auth status --verify` в этой среде.",
         "check": "Проверить вход",
         "checking": "Проверяем вход…",
         "verified": "Вход на этом хосте выполнен",
@@ -31744,9 +31749,7 @@
   "agentPicker": {
     "doubaoSshModels": {
       "action": "Посмотреть модели Doubao…",
-      "title": "Модели Doubao на этом SSH-хосте",
-      "failed": "Не удалось получить список моделей Doubao. Проверьте SSH-соединение и CLI Doubao на этом хосте, затем повторите попытку.",
-      "empty": "CLI Doubao не вернул ни одной модели."
+      "title": "Модели Doubao на этом SSH-хосте"
     },
     "refreshModels": "Обновить модели",
     "catalogUnsupportedLaunch": "Модели {{agent}} недоступны на этом сервере. Текущий выбор по-прежнему применяется.",

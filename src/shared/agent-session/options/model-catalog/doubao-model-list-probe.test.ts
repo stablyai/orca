@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { parseDoubaoModelList } from './doubao-model-list-probe'
+import { parseDoubaoModelList, readDoubaoModelList } from './doubao-model-list-probe'
 
 it('keeps account defaults and supported effort levels attached to the listed model ID', () => {
   const models = parseDoubaoModelList(
@@ -42,4 +42,10 @@ it('keeps account defaults and supported effort levels attached to the listed mo
     },
     { id: '6', label: 'No effort', thinkingLevels: [] }
   ])
+})
+
+it('accepts an empty listing only when the CLI supplied a valid empty model list', () => {
+  expect(readDoubaoModelList('{"result":{"type":"model_list","models":[]}}')).toEqual([])
+  expect(readDoubaoModelList('{"result":{"type":"model_list","models":[{}]}}')).toBeNull()
+  expect(readDoubaoModelList('not json')).toBeNull()
 })
