@@ -37,8 +37,13 @@ function transcript(): { root: HTMLDivElement; outer: Map<number, HTMLElement> }
   return { root, outer }
 }
 
-function land(slots: NativeChatTranscriptSlot[], messageId: string, root: HTMLDivElement) {
-  const scrollMessageToTop = vi.fn<(element: HTMLElement) => void>()
+function land(
+  slots: NativeChatTranscriptSlot[],
+  messageId: string,
+  root: HTMLDivElement,
+  align?: (element: HTMLElement) => void
+) {
+  const scrollMessageToTop = vi.fn(align)
   const onActivate = vi.fn<(id: string) => void>()
   const release = vi.fn<(request: null) => void>()
   renderHook(() =>
@@ -80,7 +85,7 @@ describe('useNativeChatRailJumpLanding', () => {
     expect(scrollMessageToTop.mock.calls[0]?.[0]).toBe(outer.get(4))
   })
 
-  it('keeps a rail jump pinned until the folded target mounts, then focuses it once', async () => {
+  it('keeps the folded target pinned through remeasurement, then focuses it once', async () => {
     const { root, outer } = transcript()
     const slots = slotsOf(['lead'])
     const lead = slots[0]
@@ -89,15 +94,26 @@ describe('useNativeChatRailJumpLanding', () => {
     }
     const target = { ...lead.message, id: 'target' }
     slots[0] = { ...lead, updates: [lead.message, target] }
-    const { scrollMessageToTop, onActivate, release } = land(slots, target.id, root)
+    Object.defineProperties(root, {
+      scrollHeight: { value: 1000 },
+      clientHeight: { value: 240 }
+    })
+    let memberTop = 70
+    const { scrollMessageToTop, onActivate, release } = land(slots, target.id, root, () => {
+      root.scrollTop = memberTop
+      memberTop = 190
+    })
     expect(release).not.toHaveBeenCalled()
 
     const member = document.createElement('div')
     member.dataset.nativeChatBotFoldMember = target.id
     member.tabIndex = -1
+    member.getBoundingClientRect = () => new DOMRect(0, memberTop - root.scrollTop, 300, 28)
     outer.get(0)!.append(member)
     await waitFor(() => expect(document.activeElement).toBe(member))
-    expect(scrollMessageToTop).toHaveBeenCalledExactlyOnceWith(member, 'start', undefined)
+    expect(root.scrollTop).toBe(190)
+    expect(scrollMessageToTop).toHaveBeenCalledTimes(2)
+    expect(scrollMessageToTop).toHaveBeenLastCalledWith(member, 'start', undefined)
     expect(onActivate).toHaveBeenCalledExactlyOnceWith(target.id)
     expect(release).toHaveBeenCalledExactlyOnceWith(null)
   })

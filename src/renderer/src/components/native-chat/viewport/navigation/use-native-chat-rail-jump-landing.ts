@@ -12,6 +12,42 @@ export type NativeChatRailJump = {
   signal: AbortSignal
 }
 
+const MAX_FOLD_LANDING_FRAMES = 12
+
+/** Keep the target pinned through both the transcript and the expanded fold's measurements. */
+function settleFoldLanding(
+  root: HTMLDivElement,
+  member: () => HTMLElement | null,
+  align: (target: HTMLElement) => void,
+  finish: (target: HTMLElement | null) => void
+): () => void {
+  let remaining = MAX_FOLD_LANDING_FRAMES
+  let alignedFrames = -1
+  let frame = requestAnimationFrame(check)
+  function check(): void {
+    const target = member()
+    if (target) {
+      const top = target.getBoundingClientRect().top - root.getBoundingClientRect().top
+      const end = Math.max(0, root.scrollHeight - root.clientHeight)
+      const goal = Math.min(Math.max(0, root.scrollTop + top), end)
+      if (alignedFrames >= 0 && Math.abs(root.scrollTop - goal) <= 1) {
+        alignedFrames += 1
+      } else {
+        align(target)
+        alignedFrames = 0
+      }
+    } else {
+      alignedFrames = -1
+    }
+    if (alignedFrames === 2 || --remaining === 0) {
+      finish(target)
+      return
+    }
+    frame = requestAnimationFrame(check)
+  }
+  return () => cancelAnimationFrame(frame)
+}
+
 /** The transcript window's own slot row; an expanded tool run nests rows with the same `data-index`. */
 export function nativeChatTranscriptSlotRow(
   scrollRoot: HTMLElement | null,
@@ -69,43 +105,60 @@ export function useNativeChatRailJumpLanding({
         ? slot.updates?.find((update) => botUpdateMemberIds(update).includes(railJump.messageId))
             ?.id
         : undefined
-    const land = (): boolean => {
+    const targetOf = (): HTMLElement | null => {
       const row = nativeChatTranscriptSlotRow(root, index)
-      const target = memberId
-        ? row?.querySelector<HTMLElement>(
+      return memberId
+        ? (row?.querySelector<HTMLElement>(
             `[data-native-chat-bot-fold-member="${CSS.escape(memberId)}"]`
-          )
+          ) ?? null)
         : row
-      if (!target) {
-        return false
-      }
+    }
+    const finish = (target: HTMLElement | null): void => {
       servicedRef.current = railJump.requestId
-      onScroll?.()
-      scrollMessageToTop(target, 'start', railJump.offset)
-      if (memberId) {
-        target.focus({ preventScroll: true })
+      if (target) {
+        if (memberId) {
+          target.focus({ preventScroll: true })
+        }
+        onActivate(railJump.messageId)
       }
-      onActivate(railJump.messageId)
       if (!railJump.signal.aborted) {
         release(null)
       }
+    }
+    let cancelFoldLanding: (() => void) | undefined
+    const align = (target: HTMLElement): void =>
+      scrollMessageToTop(target, 'start', railJump.offset)
+    const land = (): boolean => {
+      const target = targetOf()
+      if (!target) {
+        return false
+      }
+      onScroll?.()
+      if (memberId) {
+        cancelFoldLanding = settleFoldLanding(root, targetOf, align, finish)
+      } else {
+        align(target)
+        finish(target)
+      }
       return true
     }
-    if (land()) {
-      return
-    }
     // Keep the virtualizer pin while the fold mounts its requested member.
-    const observer = new MutationObserver(() => {
-      if (!railJump.signal.aborted && land()) {
-        disconnect()
-      }
-    })
-    const disconnect = (): void => observer.disconnect()
-    observer.observe(root, { childList: true, subtree: true })
-    railJump.signal.addEventListener('abort', disconnect, { once: true })
+    const observer = land()
+      ? null
+      : new MutationObserver(() => {
+          if (!railJump.signal.aborted && land()) {
+            observer?.disconnect()
+          }
+        })
+    observer?.observe(root, { childList: true, subtree: true })
+    const cancel = (): void => {
+      observer?.disconnect()
+      cancelFoldLanding?.()
+    }
+    railJump.signal.addEventListener('abort', cancel, { once: true })
     return () => {
-      railJump.signal.removeEventListener('abort', disconnect)
-      disconnect()
+      railJump.signal.removeEventListener('abort', cancel)
+      cancel()
     }
   }, [isVisible, onActivate, onScroll, railJump, release, scrollMessageToTop, scrollRef, slots])
 }

@@ -86,9 +86,9 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
       <div
         tabIndex={-1}
         data-native-chat-bot-fold-member={message.id}
-        className="min-h-5.5 rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+        className="-mx-1.5 min-h-5.5 rounded-md px-1.5 py-0.5 focus-visible:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-theme-accent"
       >
-        {renderUpdate(message)}
+        <div className="opacity-85">{renderUpdate(message)}</div>
       </div>
     ),
     [renderUpdate]
@@ -112,7 +112,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
           data-native-chat-bot-fold-toggle=""
           aria-expanded={open}
           aria-controls={open ? detailsId : undefined}
-          className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-theme-accent"
           onClick={() => {
             // Opening by hand stops following the end, so the row stays put and opens downward.
             if (!open) {
@@ -164,7 +164,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         <ChevronRight
           aria-hidden
           className={cn(
-            'pointer-events-none relative ml-auto size-3.5 shrink-0 transition-transform motion-reduce:transition-none dark:opacity-70',
+            'pointer-events-none relative ml-auto size-3.5 shrink-0 translate-x-2 transition-transform motion-reduce:transition-none dark:opacity-70',
             open && 'rotate-90'
           )}
         />
