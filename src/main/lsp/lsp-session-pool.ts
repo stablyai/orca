@@ -4,7 +4,8 @@ import {
   type LanguageServerCommand
 } from './language-server-registry'
 import type { LspDocumentTracker } from './lsp-document-tracker'
-import { LspProcessSession, type LspProcessStats } from './lsp-process-session'
+import { LspProcessSession } from './lsp-process-session'
+import { describeSessions, type LspServiceStats, type ManagedSession } from './lsp-session-types'
 import {
   assertLocalHost,
   publishDiagnostics,
@@ -17,28 +18,7 @@ import {
 import { LspStartupFailureTracker, type LspStartupFailure } from './lsp-startup-failure'
 
 export { assertLocalHost, sessionKey, unsupportedHostReason, type SessionKey }
-
-export type ManagedSession = {
-  key: SessionKey
-  worktreePath: string
-  languageId: string
-  connectionId?: string
-  runtimeEnvironmentId?: string
-  session: LspProcessSession
-  idleTimer: ReturnType<typeof setTimeout> | null
-  activeRequests: number
-}
-
-export type LspServiceStats = {
-  activeSessions: number
-  sessions: ({
-    key: string
-    worktreePath: string
-    languageId: string
-    connectionId?: string
-    runtimeEnvironmentId?: string
-  } & LspProcessStats)[]
-}
+export type { LspServiceStats, ManagedSession }
 
 const IDLE_SESSION_TTL_MS = 60_000
 
@@ -153,17 +133,7 @@ export class LspSessionPool {
   }
 
   getStats(): LspServiceStats {
-    return {
-      activeSessions: this.sessions.size,
-      sessions: Array.from(this.sessions.values()).map((entry) => ({
-        key: entry.key,
-        worktreePath: entry.worktreePath,
-        languageId: entry.languageId,
-        connectionId: entry.connectionId,
-        runtimeEnvironmentId: entry.runtimeEnvironmentId,
-        ...entry.session.getStats()
-      }))
-    }
+    return describeSessions(this.sessions.values())
   }
 
   async disposeAll(): Promise<void> {

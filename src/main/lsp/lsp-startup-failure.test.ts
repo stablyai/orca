@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { diagnoseJdtlsStartupFailure } from './lsp-jdtls-startup-diagnosis'
+import { diagnoseJdtlsStartupFailure, extractJdtlsLogPath } from './lsp-jdtls-startup-diagnosis'
 import { LspStderrTail } from './lsp-startup-failure'
 
 describe('jdtls startup diagnosis', () => {
@@ -15,6 +15,20 @@ describe('jdtls startup diagnosis', () => {
 
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('extracts Windows log paths with and without spaces from jdtls.bat output', () => {
+    // Extract Windows backslash paths (with and without spaces) from exact jdtls.bat output.
+    expect(
+      extractJdtlsLogPath(
+        'An error has occurred. See the log file\r\nC:\\orca-test\\tools\\jdtls-1.63.0\\configuration\\1795971976595.log.\r\nPress any key to continue . . . '
+      )
+    ).toBe('C:\\orca-test\\tools\\jdtls-1.63.0\\configuration\\1795971976595.log')
+    expect(
+      extractJdtlsLogPath(
+        'An error has occurred. See the log file\r\nC:\\Program Files\\jdtls 1.63.0\\configuration\\1795971976595.log.\r\nPress any key to continue . . . '
+      )
+    ).toBe('C:\\Program Files\\jdtls 1.63.0\\configuration\\1795971976595.log')
   })
 
   it('falls back to the stderr log when the stdout log no longer exists', async () => {

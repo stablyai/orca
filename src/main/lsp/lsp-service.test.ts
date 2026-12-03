@@ -8,7 +8,7 @@ import type {
   LspLocation,
   LspRequestContext
 } from '../../shared/lsp-types'
-import { diagnoseJdtlsStartupFailure, extractJdtlsLogPath } from './lsp-jdtls-startup-diagnosis'
+import { diagnoseJdtlsStartupFailure } from './lsp-jdtls-startup-diagnosis'
 
 const mocks = vi.hoisted(() => {
   const instances: MockLspProcessSession[] = []
@@ -609,18 +609,6 @@ describe('LspService', () => {
         ].join('\r\n'),
         'utf-8'
       )
-
-      // Extract Windows backslash paths (with and without spaces) from exact jdtls.bat output.
-      expect(
-        extractJdtlsLogPath(
-          'An error has occurred. See the log file\r\nC:\\orca-test\\tools\\jdtls-1.63.0\\configuration\\1795971976595.log.\r\nPress any key to continue . . . '
-        )
-      ).toBe('C:\\orca-test\\tools\\jdtls-1.63.0\\configuration\\1795971976595.log')
-      expect(
-        extractJdtlsLogPath(
-          'An error has occurred. See the log file\r\nC:\\Program Files\\jdtls 1.63.0\\configuration\\1795971976595.log.\r\nPress any key to continue . . . '
-        )
-      ).toBe('C:\\Program Files\\jdtls 1.63.0\\configuration\\1795971976595.log')
 
       // Exit code 0 (masked by Windows jdtls.bat `pause`) still diagnoses the Java version mismatch.
       await expect(
