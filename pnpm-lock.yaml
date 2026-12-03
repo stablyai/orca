@@ -219,7 +219,6 @@ patchedDependencies:
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
   mermaid@11.17.2: eca98bdc7624d4074bc520d90046001ab0fd9e2446da76893b2a91b651430c8c
   monaco-editor@0.55.1: 53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636
-  node-gyp@12.4.0: df6d5db365cf2970dcbed3b3793a516caffd2eddcd5f61f647493e95144eba4b
   node-pty@1.1.0: a5d433185680c215bb202e9778b140b8ff7a8d55d1a156cb075ca74db7989f73
   oxlint-plugin-anti-slop@0.1.2: c10c871702365a0c2c59e9f1c5fb92df97cae5755d534c0a3d83c6368f6feafe
   pdfjs-dist@6.3.289: 424fde648e16c965ce45c55bdda49ecb3a4aa992c856900714c841c3f13f8415
@@ -229,6 +228,7 @@ patchedDependencies:
   serve-sim@0.1.47: 35fbf11ff1b4c94f4b1253d9922fed45f9f170bd7f19d4a0999df7c8c2316bc0
   sprintf-js@1.1.3: 05316a8b01f155fe19a1e0cb4042c81d43d798a76755c407684e1199a18b1e08
   ssh2@1.17.0: def1408158978a9387f38303972030c1962519b7ce563dbf4ca376deb3a308bf
+  tar@8.0.2: 50f36d9edd2ca87b61102f41014ccef47e96134ac271771814772c3a733c6131
   vitest@5.1.0: 957d1d635d13350266bce54094e8197e86da1931a62d0caf7d5339c72040d9d9
   ws@8.23.1: 9393e04dd9a90b01eb7aa35fcd5b1431b5038ce999fbbd82651136193ba51f14
 
@@ -575,7 +575,7 @@ importers:
         version: 0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636)
       node-gyp:
         specifier: 12.4.0
-        version: 12.4.0(patch_hash=df6d5db365cf2970dcbed3b3793a516caffd2eddcd5f61f647493e95144eba4b)
+        version: 12.4.0
       oxc-transform-react:
         specifier: ~0.152.0
         version: 0.152.0
@@ -695,7 +695,7 @@ importers:
         version: 4.3.5
       tar:
         specifier: 8.0.2
-        version: 8.0.2
+        version: 8.0.2(patch_hash=50f36d9edd2ca87b61102f41014ccef47e96134ac271771814772c3a733c6131)
       tldts:
         specifier: 7.4.19
         version: 7.4.19
@@ -8662,7 +8662,7 @@ snapshots:
       debug: 4.4.3(supports-color@7.2.0)
       node-abi: 4.40.0
       node-api-version: 0.2.1
-      node-gyp: 12.4.0(patch_hash=df6d5db365cf2970dcbed3b3793a516caffd2eddcd5f61f647493e95144eba4b)
+      node-gyp: 12.4.0
       read-binary-file-arch: 1.0.6(supports-color@7.2.0)
     transitivePeerDependencies:
       - '@types/picomatch'
@@ -11501,7 +11501,7 @@ snapshots:
       proper-lockfile: 4.1.2
       resedit: 1.7.2
       semver: 7.7.4
-      tar: 8.0.2
+      tar: 8.0.2(patch_hash=50f36d9edd2ca87b61102f41014ccef47e96134ac271771814772c3a733c6131)
       temp-file: 3.4.0
       tiny-async-pool: 1.3.0
       unzipper: 0.12.5
@@ -14003,7 +14003,7 @@ snapshots:
     dependencies:
       semver: 7.8.6
 
-  node-gyp@12.4.0(patch_hash=df6d5db365cf2970dcbed3b3793a516caffd2eddcd5f61f647493e95144eba4b):
+  node-gyp@12.4.0:
     dependencies:
       env-paths: 2.2.1
       exponential-backoff: 3.1.3
@@ -14011,7 +14011,7 @@ snapshots:
       nopt: 9.0.0
       proc-log: 6.1.0
       semver: 7.8.6
-      tar: 8.0.2
+      tar: 8.0.2(patch_hash=50f36d9edd2ca87b61102f41014ccef47e96134ac271771814772c3a733c6131)
       tinyglobby: 0.2.17
       undici: 6.29.1
       which: 6.0.1
@@ -15182,7 +15182,7 @@ snapshots:
 
   tapable@2.3.3: {}
 
-  tar@8.0.2: {}
+  tar@8.0.2(patch_hash=50f36d9edd2ca87b61102f41014ccef47e96134ac271771814772c3a733c6131): {}
 
   temp-file@3.4.0:
     dependencies:
