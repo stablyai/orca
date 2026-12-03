@@ -5,6 +5,7 @@ import { FilePlus, Globe, Smartphone, TerminalSquare, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAppStore } from '../../../store/index'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   ensureClientCreationActionAllowed,
@@ -243,14 +244,26 @@ export function SplitPaneLanding({
                         size="icon-xs"
                         aria-label={closePaneLabel}
                         onClick={onClosePane}
-                        // Why: cmdk's root handler picks the highlighted row on Enter; this button owns Enter/Space.
+                        // Why: cmdk and the landing key handler sit above this button; keep Enter/Space and launcher nav keys off the list while letting Tab and Escape pass through.
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' || event.key === ' ') {
+                            if (isImeCompositionKeyDown(event)) {
+                              event.stopPropagation()
+                              return
+                            }
                             event.preventDefault()
                             event.stopPropagation()
                             if (!event.repeat) {
                               onClosePane()
                             }
+                            return
+                          }
+                          if (
+                            movesLandingHighlight(event) ||
+                            event.key === 'ArrowRight' ||
+                            event.key === 'ArrowLeft'
+                          ) {
+                            event.stopPropagation()
                           }
                         }}
                       >
