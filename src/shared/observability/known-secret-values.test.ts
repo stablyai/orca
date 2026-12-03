@@ -42,4 +42,28 @@ describe('known secret values', () => {
       'plain [redacted] and [redacted:github-token]'
     )
   })
+
+  it('leaves the rest of a credential a known value starts to the detectors after it', () => {
+    rememberKnownSecretValue('abcdefgh')
+    rememberKnownSecretValue('PASSWORD')
+    expect(redactString('sent Bearer abcdefgh.privateSuffix end')).toBe(
+      'sent [redacted:labeled-kv] end'
+    )
+    expect(redactString('PASSWORD=unrelated-sensitive-value')).toBe(
+      '[redacted]=[redacted:env-value]'
+    )
+    expect(redactString('set PASSWORD=unrelated-sensitive-value')).toBe(
+      'set [redacted]=[redacted:labeled-kv]'
+    )
+    expect(redactString('ABCDEFGH_URL=https://example.test/x')).toBe(
+      'ABCDEFGH_URL=[redacted:env-value]'
+    )
+    expect(redactString('https://abcdefgh-user:pw@example.test/p')).toBe(
+      'https://[redacted]@example.test/p'
+    )
+    // Plain text keeps today's mark, and a second pass changes nothing.
+    const once = redactString('child said abcdefgh, then Bearer abcdefgh.tail')
+    expect(once).toBe('child said [redacted], then [redacted:labeled-kv]')
+    expect(redactString(once)).toBe(once)
+  })
 })
