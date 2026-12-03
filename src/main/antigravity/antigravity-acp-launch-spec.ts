@@ -41,6 +41,7 @@ import { deliverAntigravityInstructions } from '../acp/launch/acp-instructions'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from './antigravity-chat-account'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
+import { agyDirectLoginRevision, onAgySharedServersRetire } from './agy-direct-login-revision'
 import { reconcileAgyDirectLoginFromDisk } from './agy-login-store-snapshot'
 import { antigravityBillingAccountId } from './agy-usage-limit-accounts'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
@@ -240,6 +241,8 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     current: AGY_HOST_SELECTION.current,
     target: AGY_HOST_SELECTION.target,
     spawned: AGY_HOST_SELECTION.spawned,
+    directLoginRevision: agyDirectLoginRevision,
+    onSharedServersRetire: onAgySharedServersRetire,
     usedBy: (launch) =>
       !launch.antigravityChatAuth || savedChatAuthUsesAgyLogin(launch.antigravityChatAuth),
     launchedId: (launch, accountKey) =>
