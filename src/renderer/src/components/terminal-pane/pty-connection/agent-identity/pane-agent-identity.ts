@@ -278,7 +278,10 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     session.visibleForegroundSampleSettled = false
     // Hooks can suppress display sampling but cannot restore explicitly revoked byte authority.
     session.sampleVisiblePaneForegroundAgent(true)
-    if (retainPending && session.paneForegroundAgentTracker.hasReadInFlight()) {
+    // Preserve main's Shift+Enter CSI-u retention on false title exits (Esc+CR submits in Pi),
+    // while letting Ctrl+Enter-only agents drop pending authority immediately on agent exit.
+    const keepPending = usesShiftEnter || retainPending
+    if (keepPending && session.paneForegroundAgentTracker.hasReadInFlight()) {
       useAppStore.getState().setPaneForegroundAgent(session.cacheKey, {
         agent: foreground.agent,
         agentEvidence: foreground.agentEvidence,

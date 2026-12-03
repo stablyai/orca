@@ -208,7 +208,7 @@ describe('installPaneAgentIdentity Windows ConPTY reconfirmation and WSL classif
       }
     })
     confirmedProcess = 'pi'
-    session.requestKnownWindowsShiftEnterReconfirmation()
+    session.onAgentExited()
     expect(
       useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]?.routingConfirmationPending
     ).toBe(true)
