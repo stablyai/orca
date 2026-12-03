@@ -1,5 +1,5 @@
 import type * as FsPromises from 'node:fs/promises'
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -50,6 +50,32 @@ it('checks a host file outside every workspace without reading it or granting ac
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'offers an outside file only while the host can read it',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-terminal-stat-'))
+    const file = join(root, 'notes.txt')
+    const resolver = resolverForWorkspace(join(root, 'workspace'))
+    const resolve = (statOnly: boolean) =>
+      resolver.resolveTerminalPath('wt', file, null, 'client', null, true, null, statOnly)
+    try {
+      await writeFile(file, 'example', { mode: 0o000 })
+      await expect(resolve(false)).rejects.toMatchObject({ code: 'EACCES' })
+      await expect(resolve(true)).resolves.toMatchObject({ exists: false })
+
+      await chmod(file, 0o600)
+      const passive = await resolve(true)
+      expect(passive.exists).toBe(true)
+      expect(passive.openTarget).toBeUndefined()
+      await expect(resolve(false)).resolves.toMatchObject({
+        openTarget: { kind: 'absolute-file', grantId: expect.any(String) }
+      })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
 
 it('leaves an outside Windows drive-letter path unprobed without a workspace owner', async () => {
   const platform = process.platform

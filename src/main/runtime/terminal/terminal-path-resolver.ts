@@ -5,12 +5,13 @@ import {
   relativePathInsideRoot,
   resolveRuntimePath
 } from '../../../shared/file-access/cross-platform-path'
-import { stat } from 'node:fs/promises'
+import { access, constants, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { resolveTerminalAbsolutePath } from './terminal-file-path'
 import { requireRuntimeFileProvider, runtimeFileRouteForTarget } from '../files/file-target'
 import { isSafeMobileRelativePath } from '../files/mobile-file-kind'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { isPermissionError } from '../../filesystem/permission-errors'
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
 import type { RuntimeTerminalArtifacts } from './artifacts/terminal-artifacts'
 import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/terminal/runtime-terminal-file-path'
@@ -166,6 +167,9 @@ export class RuntimeTerminalPathResolver {
           return empty
         }
         const stats = await stat(absolutePath)
+        if (stats.isFile()) {
+          await access(absolutePath, constants.R_OK)
+        }
         return {
           ...empty,
           absolutePath,
@@ -180,8 +184,8 @@ export class RuntimeTerminalPathResolver {
         clientId
       })
     } catch (error) {
-      // Report genuine not-found as missing; let transport/permission errors surface so remote taps aren't all reported missing.
-      if (isENOENT(error)) {
+      // Only a passive check outside the workspace treats denied access as an unavailable link.
+      if (isENOENT(error) || (statOnly && ownedRelativePath === null && isPermissionError(error))) {
         return {
           ...empty,
           worktree: ownedWorktree.id,
