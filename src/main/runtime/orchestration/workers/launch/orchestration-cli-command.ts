@@ -74,6 +74,25 @@ export function resolveDispatchCliTarget(
   return runsInAntigravity === undefined ? target : { ...target, runsInAntigravity }
 }
 
+/** Resolve delivery target; re-checks live foreground on reused explicit terminals that may switch provider during readiness wait. */
+export async function resolveDeliveryDispatchCliTarget(
+  runtime: {
+    getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget
+    identifyLiveTerminalAgent?(handle: string): Promise<TerminalAgent | null>
+  },
+  handle: string,
+  options: { recheckLiveForeground: boolean; fallbackAgent?: string | null }
+): Promise<OrchestrationCliTarget> {
+  const observedAgent = options.recheckLiveForeground
+    ? await runtime.identifyLiveTerminalAgent?.(handle)
+    : null
+  return resolveDispatchCliTarget(
+    runtime.getTerminalOrchestrationCliTarget(handle),
+    observedAgent,
+    options.fallbackAgent
+  )
+}
+
 const UNRESOLVED_TERMINAL_CLI_TARGET: OrchestrationCliTarget = {
   cliCommand: 'orca',
   runsOnNativeWindows: false

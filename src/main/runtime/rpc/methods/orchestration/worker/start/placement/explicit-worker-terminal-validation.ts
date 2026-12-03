@@ -15,7 +15,6 @@ import {
   chatAssigneeOf,
   refuseChatSelfAssignment
 } from '../../../chat-assignee-admission'
-import type { TerminalAgent } from '../../../../../../../../shared/agent-status/identity/terminal-agent'
 
 /** Before any effects, refuse coordinator self-assignment, foreign-workspace panes and terminals without agents. */
 export async function assertExplicitWorkerTerminalUsable(args: {
@@ -24,7 +23,7 @@ export async function assertExplicitWorkerTerminalUsable(args: {
   from: string
   coordinator: OrchestrationCallerIdentity | null
   resolvedWorktreeId: string | undefined
-}): Promise<TerminalAgent | null> {
+}): Promise<void> {
   const { runtime, terminal, from, coordinator, resolvedWorktreeId } = args
   const explicitTerminal = await refuseUnmatchedWorkerSelector(
     { flag: '--terminal', value: terminal },
@@ -59,20 +58,12 @@ export async function assertExplicitWorkerTerminalUsable(args: {
       `Terminal ${terminal} does not belong to worktree ${resolvedWorktreeId}.`
     )
   }
-  let observedAgent: TerminalAgent | null = null
-  if (
-    !(await runtime.isTerminalRunningAgent(terminal, {
-      onObservedAgent: (agent) => {
-        observedAgent = agent
-      }
-    }))
-  ) {
+  if (!(await runtime.isTerminalRunningAgent(terminal))) {
     throw new OrchestrationError(
       'agent_unconfigured',
       `Terminal ${terminal} is not running a recognized agent.`
     )
   }
-  return observedAgent
 }
 
 /** `--terminal` without `--worktree` starts where that terminal or chat already is, not in the caller's workspace. */
@@ -103,13 +94,11 @@ export async function assertExplicitWorkerUsable(args: {
   from: string
   coordinator: OrchestrationCallerIdentity | null
   resolvedWorktreeId: string | undefined
-}): Promise<TerminalAgent | null> {
+}): Promise<void> {
   const chat = chatAssigneeOf(args.terminal)
-  if (chat) {
-    await assertExplicitWorkerChatUsable({ ...args, chat })
-    return null
-  }
-  return await assertExplicitWorkerTerminalUsable({ ...args, terminal: args.terminal.address })
+  await (chat
+    ? assertExplicitWorkerChatUsable({ ...args, chat })
+    : assertExplicitWorkerTerminalUsable({ ...args, terminal: args.terminal.address }))
 }
 
 /** The same refusals for a chat named by its Orca session ID: itself, unreachable, another worktree. */

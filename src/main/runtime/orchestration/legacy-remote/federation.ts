@@ -2,8 +2,7 @@ import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/
 import { waitForWorkerAgentReady } from '../../terminal/wait/launched-agent-composer-readiness'
 import { agentStartupBlockedMessage } from '../../terminal/wait/agent-startup-blocked-message'
 import { buildDispatchPreamble } from '../workers/launch/worker-dispatch-preamble'
-import { resolveDispatchCliTarget } from '../workers/launch/orchestration-cli-command'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { resolveDeliveryDispatchCliTarget } from '../workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../turn-delivery/send-agent-turn'
 import { createWorkerBriefWriteGuard } from '../../terminal/wait/launched-agent-write-guard'
 import { OrchestrationError } from '../orchestration-error'
@@ -14,10 +13,7 @@ import {
   workerStartTargetLabel
 } from '../../rpc/methods/orchestration/worker/start/worker-start-selector-refusal'
 import type { FederationEffect } from './federation-effects'
-import {
-  assertFederatedReusedTerminalUsable,
-  launchFederatedWorkerAgent
-} from './federated-worker-agent-launch'
+import { launchFederatedWorkerAgent } from './federated-worker-agent-launch'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import {
   monitorFederatedSetup,
@@ -125,7 +121,6 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
       let worktree
       let terminalHandle = params.terminal
       let terminalCreation: RuntimeTerminalCreate | undefined
-      let observedAgent: TerminalAgent | null = null
       const setupSource = createsWorktree
         ? (params.setupSource ?? (params.setup ? 'explicit_request' : 'orchestration_default'))
         : 'existing_worktree'
@@ -171,11 +166,19 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
           )
           if (terminalHandle) {
-            observedAgent = await assertFederatedReusedTerminalUsable(
-              runtime,
-              terminalHandle,
-              worktree.id
-            )
+            const terminal = await runtime.showTerminal(terminalHandle)
+            if (terminal.worktreeId !== worktree.id) {
+              throw new OrchestrationError(
+                'terminal_worktree_mismatch',
+                `Terminal ${terminalHandle} does not belong to worktree ${worktree.id}.`
+              )
+            }
+            if (!(await runtime.isTerminalRunningAgent(terminalHandle))) {
+              throw new OrchestrationError(
+                'agent_unconfigured',
+                `Terminal ${terminalHandle} is not running a recognized agent.`
+              )
+            }
             launch.receipt = reusedWorkerLaunchReceipt(runtime, launch.receipt, {
               address: terminalHandle,
               terminalHandle,
@@ -257,11 +260,10 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               // Enforce the execution host's nesting cap using its own setting.
               canDispatchSubWorkers: (params.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
               subWorkersInOwnRun: true,
-              ...resolveDispatchCliTarget(
-                runtime.getTerminalOrchestrationCliTarget(terminalHandle),
-                observedAgent,
-                params.terminal ? null : agent
-              )
+              ...(await resolveDeliveryDispatchCliTarget(runtime, terminalHandle, {
+                recheckLiveForeground: Boolean(params.terminal),
+                fallbackAgent: params.terminal ? null : agent
+              }))
             })
           }
         }).finally(() => briefGuard?.dispose())

@@ -17,8 +17,6 @@ import {
 } from './federation-effects'
 import type { FederationAttachStartInput } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
 import type { Worktree } from '../../../../shared/worktree/types'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { OrchestrationError } from '../orchestration-error'
 
 const TERMINAL_ONLY_MESSAGE = 'A federated worker starts a terminal agent only.'
 
@@ -174,30 +172,4 @@ export async function launchFederatedWorkerAgent(args: {
     throw new Error('Federated worker topology did not resolve.')
   }
   return { worktree, terminalHandle: launched.outcome.handle, terminalCreation }
-}
-
-/** Verify a reused federated terminal belongs to the worktree and runs an agent; return the observed agent. */
-export async function assertFederatedReusedTerminalUsable(
-  runtime: OrcaRuntimeService,
-  terminalHandle: string,
-  worktreeId: string
-): Promise<TerminalAgent | null> {
-  const terminal = await runtime.showTerminal(terminalHandle)
-  if (terminal.worktreeId !== worktreeId) {
-    throw new OrchestrationError(
-      'terminal_worktree_mismatch',
-      `Terminal ${terminalHandle} does not belong to worktree ${worktreeId}.`
-    )
-  }
-  let observedAgent: TerminalAgent | null = null
-  const onObservedAgent = (detected: TerminalAgent) => {
-    observedAgent = detected
-  }
-  if (!(await runtime.isTerminalRunningAgent(terminalHandle, { onObservedAgent }))) {
-    throw new OrchestrationError(
-      'agent_unconfigured',
-      `Terminal ${terminalHandle} is not running a recognized agent.`
-    )
-  }
-  return observedAgent
 }

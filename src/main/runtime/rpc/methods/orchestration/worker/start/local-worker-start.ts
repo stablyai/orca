@@ -117,16 +117,16 @@ export async function startLocalWorker(args: {
     await refuseUnmatchedWorkerSelector(targetLabel, () =>
       resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
     )
-  const observedTerminalAgent = terminal
-    ? await assertExplicitWorkerUsable({
-        runtime,
-        db,
-        terminal,
-        from: params.from,
-        coordinator,
-        resolvedWorktreeId: resolvedWorktree?.id
-      })
-    : null
+  if (terminal) {
+    await assertExplicitWorkerUsable({
+      runtime,
+      db,
+      terminal,
+      from: params.from,
+      coordinator,
+      resolvedWorktreeId: resolvedWorktree?.id
+    })
+  }
   const decided = lineageModeForResolvedAgent(runtime, args.mode, { ...args, params, agent })
   const host = { runtime, agent, resolvedWorktree, creationTarget, terminal: params.terminal }
   let mode = chatWorkerMode(await preflightWorkerAgentOnHost({ ...host, mode: decided }), chat)
@@ -278,7 +278,6 @@ export async function startLocalWorker(args: {
         requestId: orchestrationMutation?.requestId ?? started.dispatch.id,
         agent: agent ?? null,
         launchedAgent: external || workerChat ? null : (agent ?? null),
-        observedAgent: observedTerminalAgent,
         setupReceipt,
         launchReceipt: placement.launch,
         mode,

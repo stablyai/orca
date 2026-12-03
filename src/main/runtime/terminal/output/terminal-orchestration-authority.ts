@@ -295,7 +295,8 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
 
   getTerminalOrchestrationCliTarget(handle: string) {
     return resolveRuntimeTerminalOrchestrationCliTarget(handle, {
-      resolvePtyId: (handle) => this.resolveLeafForHandle(handle)?.ptyId,
+      resolvePtyId: (h) =>
+        this.getLivePtyForHandle(h)?.pty.ptyId ?? this.resolveLeafForHandle(h)?.ptyId,
       getPty: (ptyId) => this.ptysById.get(ptyId),
       getProjectRuntime: (pty) =>
         this.store

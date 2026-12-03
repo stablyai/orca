@@ -1,10 +1,10 @@
 import {
+  GENERIC_PROCESS_NAME_AGENTS,
   isAgentForegroundWrapperProcess,
   isExpectedAgentProcess,
   recognizeAgentProcess
 } from '../../../../shared/agent-status/process/agent-process-recognition'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { resolveExplicitTerminalTitleAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
 import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import { isKnownReadyPromptPreview } from '../wait/terminal-wait-detection'
@@ -86,7 +86,6 @@ export class RuntimeTerminalAgentPresence {
           ? ptyTitleProvesAgentPresence(trackedPty, paneTitle, paneClassification)
           : agentTitleProvesAgentPresence(paneTitle, paneClassification)
       ) {
-        this.reportTitleAgent(paneTitle, options)
         return true
       }
       const tabTitle = this.deps.getTabTitle(leaf.tabId)
@@ -96,7 +95,6 @@ export class RuntimeTerminalAgentPresence {
           ? ptyTitleProvesAgentPresence(trackedPty, tabTitle, tabClassification)
           : agentTitleProvesAgentPresence(tabTitle, tabClassification)
       ) {
-        this.reportTitleAgent(tabTitle, options)
         return true
       }
       const markerTitle = paneTitle ?? tabTitle
@@ -144,7 +142,6 @@ export class RuntimeTerminalAgentPresence {
       : null
     const leafClassification = classifyAgentTitle(leafTitle)
     if (ptyTitleProvesAgentPresence(pty, leafTitle, leafClassification)) {
-      this.reportTitleAgent(leafTitle, options)
       return true
     }
     const ptyTitle = getLatestAgentCandidateTitle(
@@ -153,7 +150,6 @@ export class RuntimeTerminalAgentPresence {
     )
     const ptyClassification = classifyAgentTitle(ptyTitle)
     if (leafTitle === null && ptyTitleProvesAgentPresence(pty, ptyTitle, ptyClassification)) {
-      this.reportTitleAgent(ptyTitle, options)
       return true
     }
     const managementClassification = classifyLatestAgentTitle({
@@ -162,7 +158,6 @@ export class RuntimeTerminalAgentPresence {
     })
     const markerTitle = leafTitle ?? ptyTitle
     if (isOpenCodeNativeTitle(markerTitle) && pty.launchAgent === 'opencode') {
-      options.onObservedAgent?.('opencode')
       return true
     }
     const waitText = readTerminalWaitText(pty)
@@ -197,16 +192,6 @@ export class RuntimeTerminalAgentPresence {
     )
   }
 
-  private reportTitleAgent(
-    title: string | null,
-    options: RuntimeTerminalAgentPresenceOptions
-  ): void {
-    const observed = title ? resolveExplicitTerminalTitleAgentType(title) : null
-    if (observed) {
-      options.onObservedAgent?.(observed)
-    }
-  }
-
   private async readForegroundProcess(
     ptyId: string,
     options: RuntimeTerminalAgentPresenceOptions
@@ -235,7 +220,9 @@ export class RuntimeTerminalAgentPresence {
       if (suppressClaude && isExpectedAgentProcess(recognized.processName, 'claude')) {
         return false
       }
-      onObservedAgent?.(recognized.agent)
+      if (!GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent)) {
+        onObservedAgent?.(recognized.agent)
+      }
       return true
     }
     if (!wrapper || !retryForegroundWrappers) {
@@ -250,7 +237,9 @@ export class RuntimeTerminalAgentPresence {
         if (suppressClaude && isExpectedAgentProcess(refreshedRecognition.processName, 'claude')) {
           return false
         }
-        onObservedAgent?.(refreshedRecognition.agent)
+        if (!GENERIC_PROCESS_NAME_AGENTS.has(refreshedRecognition.agent)) {
+          onObservedAgent?.(refreshedRecognition.agent)
+        }
         return true
       }
       if (!refreshed || !isAgentForegroundWrapperProcess(refreshed)) {
