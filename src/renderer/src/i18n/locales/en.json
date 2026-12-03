@@ -28859,7 +28859,7 @@
         "close": "Close",
         "checking": "Checking Linear…",
         "retry": "Try again",
-        "install": "Orca is not installed in {{workspace}} yet. A Linear admin installs it once for everyone.",
+        "install": "Orca isn’t installed yet. A Linear admin installs it once for everyone.",
         "installing": "Waiting for the install…",
         "noInstallYet": "Orca isn’t installed there yet.",
         "finish": "Done",

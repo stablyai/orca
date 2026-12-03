@@ -31325,7 +31325,7 @@
         "close": "Fechar",
         "checking": "Verificando Linear…",
         "retry": "Tentar novamente",
-        "install": "O Orca ainda não está instalado em {{workspace}}. Um admin do Linear o instala uma vez para todos.",
+        "install": "O Orca ainda não está instalado. Um admin do Linear o instala uma vez para todos.",
         "installing": "Aguardando a instalação…",
         "noInstallYet": "O Orca ainda não está instalado lá.",
         "finish": "Concluído",

@@ -27825,7 +27825,7 @@
         "close": "閉じる",
         "checking": "Linear を確認中…",
         "retry": "再試行",
-        "install": "{{workspace}} にはまだ Orca がインストールされていません。Linear の管理者が 1 回インストールすれば、全員が使えます。",
+        "install": "Orca はまだインストールされていません。Linear の管理者が 1 回インストールすれば、全員が使えます。",
         "installing": "インストールを待っています…",
         "noInstallYet": "Orca はまだそこにインストールされていません。",
         "finish": "完了",

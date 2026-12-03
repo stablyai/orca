@@ -1,19 +1,23 @@
 import React from 'react'
-import { TriangleAlert } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ChevronDown, TriangleAlert } from 'lucide-react'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
-import { botAccessSummary } from '../../../../shared/bots/bot-access-reach'
+import { botAccessSummary, type BotAccessConnector } from '../../../../shared/bots/bot-access-reach'
+import { BotAccessReachList } from './BotAccessReach'
 import { useBotAccessPlace } from './use-bot-access-place'
 
-/** Once someone else can ask: one warning line, the full control sentence on hover and for screen readers. */
+/** Once someone else can ask: one warning line that opens what they reach (permission, Google…) below
+ *  it, so it is seen before setup turns on. Screen readers get the full control sentence. */
 export function BotAccessWarningLine({
   bot,
-  others
+  others,
+  connector
 }: {
   bot: Bot
   others: readonly string[]
+  connector: BotAccessConnector
 }): React.JSX.Element {
   const t = useTranslate()
   const place = useBotAccessPlace(bot.hostId)
@@ -24,23 +28,22 @@ export function BotAccessWarningLine({
     ...place
   })
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {/* Focusable so the full sentence's tooltip opens from the keyboard too. */}
-        <p
-          tabIndex={0}
-          className="mt-2 flex min-w-0 items-center gap-1.5 rounded-sm text-xs text-status-warning-text outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-          <span aria-hidden className="min-w-0 truncate">
-            {t('bots.access.actsAsYou', BOT_ACCESS_COPY.actsAsYou, place)}
-          </span>
-          <span className="sr-only">{full}</span>
-        </p>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-72">
-        {full}
-      </TooltipContent>
-    </Tooltip>
+    <Collapsible className="mt-2">
+      <CollapsibleTrigger className="group flex max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-left text-xs text-status-warning-text outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+        <span aria-hidden className="min-w-0 truncate">
+          {t('bots.access.actsAsYou', BOT_ACCESS_COPY.actsAsYou, place)}
+        </span>
+        <span className="sr-only">{full}</span>
+        <ChevronDown
+          className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-180"
+          aria-hidden
+        />
+      </CollapsibleTrigger>
+      {/* Mounted only while open, so the reach signals aren't read at rest. */}
+      <CollapsibleContent>
+        <BotAccessReachList bot={bot} connector={connector} className="space-y-2 pt-2 text-sm" />
+      </CollapsibleContent>
+    </Collapsible>
   )
 }

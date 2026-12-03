@@ -18,11 +18,22 @@ export function GitHubSignedInLine({
   const signedInAs = t('bots.connect.signedInAs', 'Signed in as {{who}}', { who })
   return (
     <span className="flex min-w-0 items-center gap-1 whitespace-nowrap">
-      {/* relative: the sr-only text is clipped here instead of widening the dialog. */}
-      <span className="relative min-w-0 truncate" title={signedInAs}>
-        <span aria-hidden>{who}</span>
-        <span className="sr-only">{signedInAs}</span>
-      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          {/* Focusable so a truncated name opens its tooltip from the keyboard too. relative: the
+              sr-only text is clipped here instead of widening the dialog. */}
+          <span
+            tabIndex={0}
+            className="relative min-w-0 truncate rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <span aria-hidden>{who}</span>
+            <span className="sr-only">{signedInAs}</span>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="max-w-72 break-words">
+          {signedInAs}
+        </TooltipContent>
+      </Tooltip>
       {onNotYou ? (
         <>
           <span aria-hidden>·</span>

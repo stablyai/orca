@@ -30392,7 +30392,7 @@
         "close": "关闭",
         "checking": "正在检查 Linear…",
         "retry": "重试",
-        "install": "Orca 尚未安装到 {{workspace}}。Linear 管理员只需为所有人安装一次",
+        "install": "Orca 尚未安装。Linear 管理员只需为所有人安装一次",
         "installing": "正在等待安装…",
         "noInstallYet": "Orca 尚未安装到该工作区",
         "finish": "完成",

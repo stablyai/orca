@@ -238,13 +238,14 @@ export const linearNeedsAdmin = defineFixture({
   render: () => linearDialog()
 })
 
-// Needs an admin at the narrowest dialog: the install line wraps above the waiting row.
-export const linearNeedsAdminNarrow = defineFixture({
-  width: 1100,
-  setup: () => stubConnectors([linearWorkspace({ installed: false })], [orcaBotTest]),
-  render: () => linearDialog(),
-  interact: atNarrowestDialog
-})
+const northwind = (fields: { installed?: boolean }) =>
+  linearWorkspace({
+    workspaceId: 'org-northwind',
+    name: 'Northwind Global Engineering Platform',
+    urlKey: 'northwind-global-eng',
+    userName: 'Maximiliana Oyelaran-Whitfield',
+    ...fields
+  })
 
 const longLinearBot: Bot = {
   ...triage,
@@ -264,17 +265,18 @@ const longLinearBot: Bot = {
 export const linearLongNamesNarrow = defineFixture({
   width: 1100,
   setup: () => {
-    stubConnectors(
-      [
-        linearWorkspace({
-          workspaceId: 'org-northwind',
-          name: 'Northwind Global Engineering Platform',
-          urlKey: 'northwind-global-eng',
-          userName: 'Maximiliana Oyelaran-Whitfield'
-        })
-      ],
-      [orcaBotTest]
-    )
+    stubConnectors([northwind({})], [orcaBotTest])
+    publishBots([longLinearBot, scout])
+  },
+  render: () => linearDialog(longLinearBot),
+  interact: atNarrowestDialog
+})
+
+// Needs an admin, at the narrowest dialog with long names: the footer stays one row.
+export const linearNeedsAdminNarrow = defineFixture({
+  width: 1100,
+  setup: () => {
+    stubConnectors([northwind({ installed: false })], [orcaBotTest])
     publishBots([longLinearBot, scout])
   },
   render: () => linearDialog(longLinearBot),

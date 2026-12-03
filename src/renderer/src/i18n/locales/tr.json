@@ -30504,7 +30504,7 @@
         "close": "Kapat",
         "checking": "Linear denetleniyor…",
         "retry": "Yeniden deneyin",
-        "install": "Orca henüz {{workspace}} çalışma alanında kurulu değil. Bir Linear yöneticisinin Orca’yı herkes için bir kez kurması yeterlidir.",
+        "install": "Orca henüz kurulu değil. Bir Linear yöneticisinin Orca’yı herkes için bir kez kurması yeterlidir.",
         "installing": "Kurulum bekleniyor…",
         "noInstallYet": "Orca o çalışma alanında henüz kurulu değil.",
         "finish": "Tamam",

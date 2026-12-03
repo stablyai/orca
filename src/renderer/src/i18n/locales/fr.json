@@ -30762,7 +30762,7 @@
         "close": "Fermer",
         "checking": "Vérification de Linear…",
         "retry": "Réessayer",
-        "install": "Orca n’est pas encore installé dans {{workspace}}. Un administrateur Linear l’installe une fois pour tout le monde.",
+        "install": "Orca n’est pas encore installé. Un administrateur Linear l’installe une fois pour tout le monde.",
         "installing": "En attente de l’installation…",
         "noInstallYet": "Orca n’y est pas encore installé.",
         "finish": "Terminé",

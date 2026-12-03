@@ -28015,7 +28015,7 @@
         "close": "Schließen",
         "checking": "Linear wird geprüft…",
         "retry": "Erneut versuchen",
-        "install": "Orca ist in {{workspace}} noch nicht installiert. Ein Linear-Admin installiert es einmal für alle.",
+        "install": "Orca ist noch nicht installiert. Ein Linear-Admin installiert es einmal für alle.",
         "installing": "Warten auf die Installation…",
         "noInstallYet": "Orca ist dort noch nicht installiert.",
         "finish": "Fertig",

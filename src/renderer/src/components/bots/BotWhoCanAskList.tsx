@@ -250,7 +250,9 @@ export function BotWhoCanAskList({
             {t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })}
           </p>
         ) : null}
-        {compact && listed.length > 0 ? <BotAccessWarningLine bot={bot} others={others} /> : null}
+        {compact && listed.length > 0 ? (
+          <BotAccessWarningLine bot={bot} others={others} connector={service.kind} />
+        ) : null}
       </BotConnectorSection>
       {compact ? (
         service.outsiders ? null : (

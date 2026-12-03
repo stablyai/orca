@@ -170,9 +170,17 @@ export function BotLinearSetupFlow({
       }
     />
   )
+  // One row at every width: the link on the left gives way (truncates) so the actions never wrap.
+  const footerRow = 'flex-row items-center justify-end gap-2'
   const otherWorkspaceButton = (
-    <Button variant="ghost" size="xs" className="mr-auto -ml-1.5" onClick={addAnotherWorkspace}>
-      {anotherWorkspaceLabel}
+    <Button
+      variant="ghost"
+      size="xs"
+      className="mr-auto -ml-1.5 min-w-0 shrink"
+      title={anotherWorkspaceLabel}
+      onClick={addAnotherWorkspace}
+    >
+      <span className="truncate">{anotherWorkspaceLabel}</span>
       <ExternalLink />
     </Button>
   )
@@ -299,10 +307,10 @@ export function BotLinearSetupFlow({
         return (
           <div className="space-y-4">
             <p className="break-words text-sm text-muted-foreground">
+              {/* The workspace is named in the header line just above. */}
               {t(
                 'bots.linear.setup.install',
-                'Orca is not installed in {{workspace}} yet. A Linear admin installs it once for everyone.',
-                { workspace: linearWorkspaceLabel(step.workspace.name, step.workspace.urlKey) }
+                'Orca isn’t installed yet. A Linear admin installs it once for everyone.'
               )}
             </p>
             {linearAwait === 'checking' ? (
@@ -317,23 +325,23 @@ export function BotLinearSetupFlow({
             ) : null}
             {tripError}
             {/* The label lives in the text above: inside a button, a long one pushed this off the dialog. */}
-            <DialogFooter className="flex-row flex-wrap items-center justify-end gap-2">
+            {/* No Close here: the corner ✕ closes, so the footer stays one row at the narrowest width. */}
+            <DialogFooter className={footerRow}>
               {otherWorkspaceButton}
-              <div className="ml-auto flex shrink-0 items-center gap-2">
-                {closeButton}
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    void window.api.ui.writeClipboardText(step.installUrl).then(() => {
-                      void awaitLinearChange(bot.hostId)
-                      toast.success(t('bots.linear.setup.copied', 'Link copied.'))
-                    })
-                  }}
-                >
-                  <Copy />
-                  {t('bots.linear.setup.copyForAdmin', 'Copy admin link')}
-                </Button>
-              </div>
+              <Button
+                variant="outline"
+                className="shrink-0"
+                autoFocus
+                onClick={() => {
+                  void window.api.ui.writeClipboardText(step.installUrl).then(() => {
+                    void awaitLinearChange(bot.hostId)
+                    toast.success(t('bots.linear.setup.copied', 'Link copied.'))
+                  })
+                }}
+              >
+                <Copy />
+                {t('bots.linear.setup.copyForAdmin', 'Copy admin link')}
+              </Button>
             </DialogFooter>
           </div>
         )
@@ -351,9 +359,9 @@ export function BotLinearSetupFlow({
               />
             </div>
             {tripError}
-            <DialogFooter className="flex-row flex-wrap items-center justify-end gap-2">
+            <DialogFooter className={footerRow}>
               {otherWorkspaceButton}
-              <div className="ml-auto flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2">
                 {on ? null : closeButton}
                 {on ? (
                   <Button autoFocus onClick={onClose}>

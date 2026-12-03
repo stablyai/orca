@@ -28113,7 +28113,7 @@
         "close": "닫기",
         "checking": "Linear 확인 중…",
         "retry": "다시 시도",
-        "install": "{{workspace}}에 아직 Orca가 설치되지 않았습니다. Linear 관리자가 모두를 위해 한 번 설치하면 됩니다.",
+        "install": "아직 Orca가 설치되지 않았습니다. Linear 관리자가 모두를 위해 한 번 설치하면 됩니다.",
         "installing": "설치를 기다리는 중…",
         "noInstallYet": "아직 그곳에 Orca가 설치되지 않았습니다.",
         "finish": "완료",

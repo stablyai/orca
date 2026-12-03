@@ -27680,7 +27680,7 @@
         "close": "關閉",
         "checking": "正在檢查 Linear…",
         "retry": "重試",
-        "install": "Orca 尚未安裝到 {{workspace}}。Linear 管理員只需為所有人安裝一次。",
+        "install": "Orca 尚未安裝。Linear 管理員只需為所有人安裝一次。",
         "installing": "正在等待安裝…",
         "noInstallYet": "Orca 尚未安裝到該處。",
         "finish": "完成",
