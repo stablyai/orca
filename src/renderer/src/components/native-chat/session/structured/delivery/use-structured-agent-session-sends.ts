@@ -142,8 +142,10 @@ export function useStructuredAgentSessionSends(args: {
       if (!sent) {
         return false
       }
-      if (sendsTargetSelection) {
-        request?.onTargetSelectionSent?.()
+      const onTargetSelectionAccepted = request?.onTargetSelectionAccepted
+      if (sendsTargetSelection && onTargetSelectionAccepted) {
+        // Only a queued card carries the switch; a steer or refusal leaves the pick for the next send.
+        void sent.queued.then((queued) => queued && onTargetSelectionAccepted())
       }
       if (request?.onSettled) {
         void sent.outcome.then(request.onSettled)

@@ -54,8 +54,8 @@ export type StructuredAgentSessionSendRequest = Pick<
   onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void
   /** Do the other thing than the follow-up setting: Cmd/Ctrl+Enter, or the phone's hold menu. */
   alternate?: true
-  /** The send accepted this composer-only target rather than steering the current turn. */
-  onTargetSelectionSent?: () => void
+  /** The host queued this message with its picked agent, so the pick has done its job. */
+  onTargetSelectionAccepted?: () => void
 }
 
 /** Reserve the chat’s single unanswered-send slot; return null while occupied. */

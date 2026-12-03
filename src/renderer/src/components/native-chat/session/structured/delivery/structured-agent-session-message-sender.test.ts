@@ -77,8 +77,38 @@ describe('structured agent session message sender', () => {
     expect(mocks.call.mock.calls[0][2]).toMatchObject({
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
     })
-    calls[0].resolve(okSubmission(message.clientMessageId, 'accepted'))
+    calls[0].resolve({
+      ok: true,
+      replayed: false,
+      fence: 1,
+      cursor: { epoch: 'e', sequence: 1 },
+      value: {
+        clientMessageId: message.clientMessageId,
+        queued: { messageId: message.clientMessageId, position: 0, state: 'waiting' }
+      }
+    })
     expect(await message.outcome).toBe('recorded')
+    expect(await message.queued).toBe(true)
+  })
+
+  it('does not count a target the host refused or steered as taken', async () => {
+    const calls = deferredCalls()
+    const refused = send('refused', { targetSelection: { agent: 'codex' } })
+    await flush()
+    calls[0].resolve(refusedSend)
+    expect(await refused.outcome).toBe('returned')
+    expect(await refused.queued).toBe(false)
+    const steered = send('steered', { targetSelection: { agent: 'codex' } })
+    await flush()
+    calls[1].resolve(okSubmission(steered.clientMessageId, 'accepted'))
+    expect(await steered.outcome).toBe('recorded')
+    expect(await steered.queued).toBe(false)
+    const lost = send('lost', { targetSelection: { agent: 'codex' } })
+    await flush()
+    calls[2].reject(new Error('socket closed'))
+    await flush()
+    vi.advanceTimersByTime(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
+    expect(await lost.queued).toBe(false)
   })
 
   it('keeps a queued target on its exact message', async () => {
