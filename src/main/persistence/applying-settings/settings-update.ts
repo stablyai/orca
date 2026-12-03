@@ -60,6 +60,9 @@ export function updateSettings(
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
+  if ('experimentalAccountSwitching' in updates) {
+    sanitizedUpdates.experimentalAccountSwitching = updates.experimentalAccountSwitching === true
+  }
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
   if (
     'providerAccountOrder' in updates &&

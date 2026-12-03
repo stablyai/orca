@@ -51,6 +51,7 @@ describe('provider account order', () => {
     writeDataFile({
       schemaVersion: 1,
       settings: {
+        experimentalAccountSwitching: true,
         claudeManagedAccounts: [personal, wsl, work],
         codexManagedAccounts: [first, second],
         activeClaudeManagedAccountId: 'personal'
@@ -126,10 +127,29 @@ describe('provider account order', () => {
     const personal = claude('personal')
     const work = { ...claude('work'), updatedAt: 2 }
     const side = { ...claude('side'), updatedAt: 3 }
-    writeDataFile({ schemaVersion: 1, settings: { claudeManagedAccounts: [personal, work] } })
+    writeDataFile({
+      schemaVersion: 1,
+      settings: { experimentalAccountSwitching: true, claudeManagedAccounts: [personal, work] }
+    })
     const store = createStore()
     store.updateSettings({ claudeManagedAccounts: [personal, work, side] })
     expect(store.getSettings().providerAccountOrder?.claude).toEqual(['work', 'personal', 'side'])
+  })
+
+  it('rejects the reorder RPC payload and preserves saved order while the experiment is off', () => {
+    const personal = claude('personal')
+    const work = claude('work')
+    const persisted = { claude: ['work', 'personal'] }
+    writeDataFile({
+      schemaVersion: 1,
+      settings: { claudeManagedAccounts: [personal, work], providerAccountOrder: persisted }
+    })
+    const store = createStore()
+    const reorder = SettingsUpdate.parse({ providerAccountOrder: { claude: ['personal', 'work'] } })
+    expect(projectHostOwnedSettings(store.getSettings()).experimentalAccountSwitching).toBe(false)
+    expect(() => store.updateSettings(reorder)).toThrow('Account switching experiment is disabled')
+    store.updateSettings({ claudeManagedAccounts: [personal, work, claude('side')] })
+    expect(store.getSettings().providerAccountOrder).toEqual(persisted)
   })
 
   it('returns exactly the current accounts and appends missing IDs in roster order', () => {

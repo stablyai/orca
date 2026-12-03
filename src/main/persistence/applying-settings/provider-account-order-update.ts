@@ -20,6 +20,16 @@ export function applyProviderAccountOrderUpdate(
   updates: Partial<GlobalSettings>
 ): void {
   if (
+    current.experimentalAccountSwitching !== true ||
+    updates.experimentalAccountSwitching === false
+  ) {
+    if (updates.providerAccountOrder !== undefined) {
+      throw new Error('Account switching experiment is disabled')
+    }
+    delete updates.providerAccountOrder
+    return
+  }
+  if (
     !('providerAccountOrder' in updates) &&
     updates.claudeManagedAccounts === undefined &&
     updates.codexManagedAccounts === undefined
