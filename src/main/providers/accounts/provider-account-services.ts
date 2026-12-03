@@ -19,6 +19,7 @@ import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rat
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import { resolveProviderUsagePolicy } from './provider-usage-policy'
+import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
 
 export type ProviderAccountServices = {
   rateLimits: RateLimitService
@@ -38,6 +39,7 @@ export function createProviderAccountServices(
   const agentView = getClaudeAgentViewService()
   void agentView.reconcile(store.getSettings())
   const rateLimits = new RateLimitService()
+  rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
   const codexAccounts = new CodexAccountService(
     store,

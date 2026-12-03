@@ -35,6 +35,7 @@ import type { RecoveryContextCache } from '../lifecycle/structured-session-recov
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
+import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 
 /** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
 function withSavedAccounts(
@@ -58,7 +59,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     return structuredAgentLaunchEnv(agent, settings, this.accounts.hostLaunchEnvFor(agent))
   }
 
-  protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps {
+  protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps &
+    Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits'> {
     return {
       stateDirectory: getProfileUserDataPath(),
       // Resolve plain folder workspaces as well as git worktrees.
@@ -81,6 +83,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       resolveAgentCommandSettings: () => this.requireStore().getSettings(),
       resolveCodexAccountKind: (home) =>
         resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),
+      bindClaudeRateLimits: (home, accountId) =>
+        this.accounts.usageRateLimits()?.bindClaudeRateLimits(home, accountId),
       resolveAgentAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent, 'catalog'),
       ...(this.prepareCodexCatalogProbeHomeFn
         ? { prepareCodexCatalogProbeHome: this.prepareCodexCatalogProbeHomeFn }
