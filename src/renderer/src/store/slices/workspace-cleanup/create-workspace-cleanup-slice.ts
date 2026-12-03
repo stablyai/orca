@@ -75,7 +75,12 @@ export const createWorkspaceCleanupSlice: StateCreator<AppState, [], [], Workspa
     hydrateWorkspaceCleanupScanFromCache({
       hasLiveScanState: () => get().workspaceCleanupScan !== null || get().workspaceCleanupLoading,
       enrich: (candidates) => enrichWorkspaceCleanupCandidates(candidates, get()),
-      apply: (scan) => set({ workspaceCleanupScan: scan })
+      apply: (scan, expected) =>
+        set((state) =>
+          expected && (state.workspaceCleanupScan !== expected || state.workspaceCleanupLoading)
+            ? state
+            : { workspaceCleanupScan: scan }
+        )
     }),
   markWorkspaceCleanupCandidateViewed: (candidate) => {
     const now = Date.now()

@@ -23871,7 +23871,8 @@
           "stopIgnoring": "Stop ignoring",
           "stopIgnoringNamed": "Stop ignoring {{value0}}",
           "sortAscending": "ascending",
-          "sortDescending": "descending"
+          "sortDescending": "descending",
+          "activityUnknownDetail": "Orca has not recorded activity for this workspace. Cleanup eligibility is checked separately."
         },
         "scan": {
           "progress": "Scanning workspaces ({{value0}}/{{value1}})",
@@ -23891,7 +23892,8 @@
           "justNow": "Just now",
           "minutesAgo": "{{value0}}m ago",
           "hoursAgo": "{{value0}}h ago",
-          "daysAgo": "{{value0}}d ago"
+          "daysAgo": "{{value0}}d ago",
+          "unknown": "Activity unknown"
         },
         "host": {
           "label": "Host: {{value0}}",
@@ -23943,7 +23945,8 @@
           "mainCheckout": "Can't delete the project's main checkout.",
           "uncommittedFiles_one": "{{count}} uncommitted file",
           "uncommittedFiles_other": "{{count}} uncommitted files",
-          "couldntCheck": "Couldn't check for changes"
+          "couldntCheck": "Couldn't check for changes",
+          "changesNotChecked": "Changes not checked"
         },
         "group": {
           "empty": "No workspaces here.",

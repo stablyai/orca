@@ -6,7 +6,8 @@ import {
   formatUnpushedCommitCount,
   formatWorkspaceCleanupIgnoredFilesLabel,
   getUncommittedChangesLabel,
-  getUnpushedCommitsLabel
+  getUnpushedCommitsLabel,
+  getWorkspaceCleanupBlockerLabel
 } from './workspace-cleanup-candidate-labels'
 import { getWorkspaceCleanupCandidateHostLabel } from './workspace-cleanup-host-label'
 
@@ -40,10 +41,6 @@ function getLocalFileParts(candidate: WorkspaceCleanupCandidate, t: Translate): 
   const parts: string[] = []
   const blockers = candidate.blockers
   const { git } = candidate
-  const gitUnreadable =
-    blockers.includes('git-status-error') ||
-    blockers.includes('unknown-base') ||
-    git.checkedAt === null
   if (blockers.includes('dirty-files') || git.clean === false) {
     parts.push(
       git.dirtyFileCount
@@ -64,8 +61,12 @@ function getLocalFileParts(candidate: WorkspaceCleanupCandidate, t: Translate): 
         : getUnpushedCommitsLabel(t)
     )
   }
-  if (gitUnreadable) {
-    parts.push(t('components.workspace.cleanup.row.couldntCheck', "Couldn't check for changes"))
+  if (blockers.includes('unknown-base')) {
+    parts.push(getWorkspaceCleanupBlockerLabel('unknown-base'))
+  } else if (blockers.includes('git-status-error')) {
+    parts.push(getWorkspaceCleanupBlockerLabel('git-status-error'))
+  } else if (git.checkedAt === null) {
+    parts.push(t('components.workspace.cleanup.row.changesNotChecked', 'Changes not checked'))
   }
   return parts
 }

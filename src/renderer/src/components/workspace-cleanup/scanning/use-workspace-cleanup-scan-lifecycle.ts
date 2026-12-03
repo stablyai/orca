@@ -10,7 +10,9 @@ export type WorkspaceCleanupScanLifecycle = {
   startWorkspaceCleanupScan: (options?: { notifyWhenReady?: boolean }) => void
 }
 
-/** Seed persisted rows before one rescan per open; reopening mid-stream adopts the existing scan. */
+const WORKSPACE_CLEANUP_BROWSE_FRESHNESS_MS = 5 * 60_000
+
+/** Reuse recent rows; explicit Refresh still starts a new scan. */
 export function useWorkspaceCleanupScanLifecycle({
   open,
   loading,
@@ -87,7 +89,15 @@ export function useWorkspaceCleanupScanLifecycle({
   const hydrateThenScan = useCallback(() => {
     // Seed cache before rescan so streamed progress merges into complete rows.
     void Promise.allSettled([hydrateCleanupFromCache(), hydrateSpaceFromCache()]).then(() => {
-      startWorkspaceCleanupScan({ notifyWhenReady: true })
+      const state = useAppStore.getState()
+      const scannedAt = state.workspaceCleanupScan?.scannedAt
+      const age = scannedAt === undefined ? Infinity : Date.now() - scannedAt
+      if (
+        !state.workspaceCleanupLoading &&
+        (!Number.isFinite(age) || age < 0 || age >= WORKSPACE_CLEANUP_BROWSE_FRESHNESS_MS)
+      ) {
+        startWorkspaceCleanupScan({ notifyWhenReady: true })
+      }
     })
   }, [hydrateCleanupFromCache, hydrateSpaceFromCache, startWorkspaceCleanupScan])
 

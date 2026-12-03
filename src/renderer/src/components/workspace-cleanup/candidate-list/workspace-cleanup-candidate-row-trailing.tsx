@@ -104,9 +104,16 @@ export function CandidateRowTrailing({
       </div>
       <div className="flex items-center text-xs tabular-nums text-muted-foreground">
         <RowMetric
-          label={t('components.workspace.cleanup.browse.lastActive', 'Last active {{value0}}', {
-            value0: lastActivityLabel
-          })}
+          label={
+            candidate.lastActivityAt > 0
+              ? t('components.workspace.cleanup.browse.lastActive', 'Last active {{value0}}', {
+                  value0: lastActivityLabel
+                })
+              : t(
+                  'components.workspace.cleanup.browse.activityUnknownDetail',
+                  'Orca has not recorded activity for this workspace. Cleanup eligibility is checked separately.'
+                )
+          }
           value={lastActivityLabel}
         />
       </div>
@@ -131,7 +138,7 @@ function RowMetric({ label, value }: { label: string; value: string }): React.JS
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="w-16 truncate text-right" aria-label={label}>
+        <span className="min-w-16 max-w-40 truncate text-right" aria-label={label}>
           {value}
         </span>
       </TooltipTrigger>
