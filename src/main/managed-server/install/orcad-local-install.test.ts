@@ -15,6 +15,7 @@ import {
   readFile,
   rm,
   stat,
+  symlink,
   utimes,
   writeFile
 } from 'node:fs/promises'
@@ -132,6 +133,23 @@ async function completeLocalSlot(
   await writeFile(join(slot, '.version'), version)
   await writeFile(join(slot, executableName), 'original')
   await writeFile(join(slot, '.install-complete'), 'keep')
+}
+
+async function seedRecordedRuntime(
+  runtime: string,
+  conn: ReturnType<typeof createLocalOrcadHostTransport>
+) {
+  const node = join(runtime, 'bin', 'node')
+  await mkdir(join(runtime, 'bin'), { recursive: true })
+  await writeFile(node, 'fixture', { mode: 0o755 })
+  await writeFile(join(runtime, '.verified'), '')
+  const signature = (
+    await execCommand(conn, `stat -L -c '%d:%i:%s:%y:%z' ${quotePosixShell(node)}`)
+  ).trim()
+  await writeFile(
+    join(runtime, '.verified-stat'),
+    `${pinnedNodeRuntimeAsset(target).executableSha256}:${signature}\n`
+  )
 }
 
 describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
@@ -429,6 +447,56 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
   )
 
   it.skipIf(process.platform !== 'linux')(
+    'installs through a POSIX client without flock after a Linux writer used the shared home',
+    async () => {
+      const { root, slot, options } = await stagedSources()
+      await expect(installOrcadBundle(options, version, slot)).resolves.toBe('uploaded')
+      expect((await lstat(join(slot, '..', '.local-install-fence'))).isFile()).toBe(true)
+
+      const bin = join(root, 'posix-bin')
+      await mkdir(bin)
+      const base = options.conn
+      for (const command of [
+        'awk',
+        'cat',
+        'date',
+        'grep',
+        'head',
+        'mkdir',
+        'mv',
+        'rm',
+        'sed',
+        'stat',
+        'touch',
+        'tr'
+      ]) {
+        await symlink((await execCommand(base, `command -v ${command}`)).trim(), join(bin, command))
+      }
+      const conn = {
+        ...base,
+        cleanupTransport: undefined,
+        execWithClosedStdin: undefined,
+        exec: (...[command, execOptions]: Parameters<typeof base.exec>) =>
+          base.exec(`PATH=${quotePosixShell(bin)}; export PATH; ${command}`, execOptions)
+      }
+      const macHost = getRemoteHostPlatform('darwin-x64')
+      const remoteVersion = '0.1.1+222222222222'
+      const remoteSlot = join(slot, '..', `orcad-${remoteVersion}`)
+      const lock = join(remoteSlot, RELAY_INSTALL_LOCK_NAME)
+      await mkdir(lock, { recursive: true })
+      await writeFile(join(lock, '.orca-fence-owner'), 'old-ssh-writer')
+      const aged = new Date('2000-01-01T00:00:00Z')
+      await utimes(lock, aged, aged)
+
+      await expect(
+        installOrcadBundle({ ...options, conn, host: macHost }, remoteVersion, remoteSlot)
+      ).resolves.toBe('uploaded')
+      expect(await readFile(join(remoteSlot, '.version'), 'utf8')).toBe(remoteVersion)
+      await expect(lstat(lock)).rejects.toMatchObject({ code: 'ENOENT' })
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
     'blocks a POSIX contender while an owner holds the publication gate',
     async () => {
       const { slot } = await stagedSources()
@@ -523,14 +591,20 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
     }
   )
 
-  it.skipIf(process.platform !== 'linux')(
-    'pins a bundled runtime before the copy can stall and GC can run',
-    async () => {
+  it.skipIf(process.platform !== 'linux').each(['bundled', 'default'])(
+    'pins the %s runtime before the copy can stall and GC can run',
+    async (pin) => {
       const { root, source, slot, options } = await stagedSources(false)
       const bundled = join(root, 'bundled-node')
       const body = '#!/bin/sh\necho v24.99.1\n'
-      const digest = createHash('sha256').update(body).digest('hex')
-      await writeFile(bundled, body, { mode: 0o755 })
+      const digest =
+        pin === 'bundled'
+          ? createHash('sha256').update(body).digest('hex')
+          : pinnedNodeRuntimeAsset(target).executableSha256
+      const installed = remoteNodeRuntimeDir(host, slot, target, digest)
+      await (pin === 'bundled'
+        ? writeFile(bundled, body, { mode: 0o755 })
+        : seedRecordedRuntime(installed, options.conn))
       await writeFile(join(source, '.runtime-node'), `${digest}\n`)
       await mkdir(slot, { recursive: true })
       await writeFile(join(slot, '.install-complete'), '')
@@ -538,9 +612,13 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       const first = installOrcadBundle(
         {
           ...options,
-          bundledNodeExecutablePath: bundled,
-          expectedNodeSha256: digest,
-          expectedNodeVersion: '24.99.1',
+          ...(pin === 'bundled'
+            ? {
+                bundledNodeExecutablePath: bundled,
+                expectedNodeSha256: digest,
+                expectedNodeVersion: '24.99.1'
+              }
+            : { recordedNodeRuntimeProbe: true }),
           requiredArtifacts: ['.runtime-node', '.version']
         },
         version,
@@ -557,7 +635,6 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
         await expect(lstat(join(slot, '.install-complete'))).rejects.toMatchObject({
           code: 'ENOENT'
         })
-        const installed = remoteNodeRuntimeDir(host, slot, target, digest)
         const newer = remoteNodeRuntimeDir(host, slot, target, 'f'.repeat(64))
         const unused = remoteNodeRuntimeDir(host, slot, target, 'a'.repeat(64))
         for (const dir of [newer, unused]) {
@@ -575,6 +652,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
         await first
       }
       expect(await first).toBe('uploaded')
+      expect(await readFile(join(slot, '.runtime-node'), 'utf8')).toBe(`${digest}\n`)
     }
   )
 
@@ -617,18 +695,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
         await mkdir(join(path, '..'), { recursive: true })
         await writeFile(path, '')
       }
-      const runtime = remoteNodeRuntimeDir(host, slot, target)
-      const node = join(runtime, 'bin', 'node')
-      await mkdir(join(runtime, 'bin'), { recursive: true })
-      await writeFile(node, 'fixture', { mode: 0o755 })
-      await writeFile(join(runtime, '.verified'), '')
-      const signature = (
-        await execCommand(conn, `stat -L -c '%d:%i:%s:%y:%z' ${quotePosixShell(node)}`)
-      ).trim()
-      await writeFile(
-        join(runtime, '.verified-stat'),
-        `${pinnedNodeRuntimeAsset(target).executableSha256}:${signature}\n`
-      )
+      await seedRecordedRuntime(remoteNodeRuntimeDir(host, slot, target), conn)
       expect(await cachedOrcadSlotInstalled({ conn, host, target }, slot)).toBe(true)
 
       await writeFile(join(source, 'required.js'), 'candidate')

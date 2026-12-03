@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import {
+  pinnedNodeRuntimeAsset,
+  type NodeRuntimeTarget
+} from '../../../shared/node-runtime/node-runtime-pin'
 import { ensureRemoteOrcadNodeRuntime } from './orcad-remote-node-runtime'
 import { recordedRemoteNodeRuntimeProbeCommand } from './orcad-remote-node-runtime-recorded-probe'
 import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
@@ -67,13 +70,11 @@ export async function installOrcadBundle(
   const cleanupConn = options.conn.cleanupTransport
   const operationSignal = combineInstallSignals(options.conn.operationSignal, options.signal)
   if (
+    !cleanupConn &&
     options.recordedNodeRuntimeProbe &&
     !options.requiredArtifacts &&
     (await cachedOrcadSlotInstalled(options, remoteDir))
   ) {
-    if (cleanupConn) {
-      await sweepReusedLocalInstall(options.conn, options.host, remoteDir, operationSignal)
-    }
     return 'reused'
   }
   const isStandaloneSlot = await access(
@@ -82,7 +83,10 @@ export async function installOrcadBundle(
     () => true,
     () => false
   )
-  const localNodeDigest = cleanupConn && !isStandaloneSlot ? options.expectedNodeSha256 : undefined
+  const localNodeDigest =
+    cleanupConn && !isStandaloneSlot
+      ? (options.expectedNodeSha256 ?? pinnedNodeRuntimeAsset(options.target).executableSha256)
+      : undefined
   const ensureNode = () =>
     ensureRemoteOrcadNodeRuntime({
       conn: options.conn,
@@ -96,7 +100,7 @@ export async function installOrcadBundle(
       expectedNodeSha256: options.expectedNodeSha256,
       expectedNodeVersion: options.expectedNodeVersion,
       signal: operationSignal,
-      ...(options.recordedNodeRuntimeProbe && !localNodeDigest
+      ...(options.recordedNodeRuntimeProbe && !options.expectedNodeSha256
         ? { posixProbeCommand: recordedRemoteNodeRuntimeProbeCommand }
         : {})
     })
@@ -176,6 +180,7 @@ export async function installOrcadBundle(
         source: options.localOrcadDir,
         target: options.target,
         sha256: localNodeDigest,
+        requireSourceMarker: options.expectedNodeSha256 !== undefined,
         token,
         model: installModel,
         signal

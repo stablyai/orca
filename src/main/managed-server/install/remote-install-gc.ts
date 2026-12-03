@@ -158,12 +158,9 @@ export async function removeRemoteInstallVersionDir(
     const tombstone = `${dir}.gc-tombstone.${process.pid}.${Date.now()}`
     const lock = joinRemotePath(host, dir, RELAY_INSTALL_LOCK_NAME)
     const complete = quotePosixShell(joinRemotePath(host, dir, model.installCompleteFilename))
-    const guard = localInstallGateStatement(
-      host,
-      lock,
-      'exit 0',
-      `[ ! -e ${quotePosixShell(lock)} ] || { ${posixLockAgeSecondsAssignment(lock)} && [ "$age" -gt ${INSTALL_LOCK_STALE_SECONDS} ]; } || exit 0; [ -f ${complete} ] || exit 0;`
-    )
+    const guard = localInstallGateStatement(host, lock, 'exit 0', {
+      afterLock: `[ ! -e ${quotePosixShell(lock)} ] || { ${posixLockAgeSecondsAssignment(lock)} && [ "$age" -gt ${INSTALL_LOCK_STALE_SECONDS} ]; } || exit 0; [ -f ${complete} ] || exit 0;`
+    })
     const moved = await execHostCommand(
       conn,
       host,

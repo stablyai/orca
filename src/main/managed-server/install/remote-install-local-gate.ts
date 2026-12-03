@@ -9,6 +9,7 @@ import {
 import { ORCAD_INSTALL_MODEL, remoteInstallVersionDirRegex } from './remote-install-model'
 import { posixWriteBootIdentity } from './remote-install-lock-boot-identity'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
+import { ORCAD_FENCE_OWNER_FILENAME } from '../activation/orcad-activation-fence-scope'
 
 export const LOCAL_INSTALL_OWNER_PREFIX = 'local-install-'
 export const LOCAL_INSTALL_GATE_FILENAME = '.local-install-fence'
@@ -72,8 +73,7 @@ export function localInstallGateStatement(
   host: RemoteHostPlatform,
   lock: string,
   onBusy: string,
-  afterLock = '',
-  wait = false
+  { required = false, afterLock = '', wait = false } = {}
 ): string {
   if (host.os === 'win32' || !lock.endsWith(`/${RELAY_INSTALL_LOCK_NAME}`)) {
     return ''
@@ -83,8 +83,20 @@ export function localInstallGateStatement(
     return ''
   }
   const gate = localInstallGateFile(host, slot)
-  // Opt in only when the local installer has created the stable gate for this store.
-  return `if [ -e ${gate} ]; then ${lockLocalInstallGate(gate, onBusy, wait)} ${afterLock} fi;`
+  const acquire = lockLocalInstallGate(gate, onBusy, wait)
+  if (required) {
+    return `if [ -f ${gate} ]; then ${acquire} ${afterLock} fi;`
+  }
+  const owner = quotePosixShell(joinRemotePath(host, lock, ORCAD_FENCE_OWNER_FILENAME))
+  // A leftover gate alone does not opt a shared home in. Without flock, leave a local owner alone.
+  return [
+    `if [ -f ${gate} ] && [ -f ${owner} ]; then`,
+    `case "$(head -c 128 ${owner} 2>/dev/null)" in ${LOCAL_INSTALL_OWNER_PREFIX}*)`,
+    `command -v flock >/dev/null 2>&1 || { ${onBusy}; };`,
+    acquire,
+    afterLock,
+    ';; esac; fi;'
+  ].join(' ')
 }
 
 export function posixLocalTakeoverEligibility(

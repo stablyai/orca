@@ -73,6 +73,7 @@ export async function referenceLocalNodeRuntime(options: {
   slot: string
   target: NodeRuntimeTarget
   sha256: string
+  requireSourceMarker: boolean
   token: string
   model: RemoteInstallModel
   signal?: AbortSignal
@@ -80,7 +81,15 @@ export async function referenceLocalNodeRuntime(options: {
   const { conn, ownerConn, host, source, slot, target, sha256, token, model, signal } = options
   const runtime = remoteNodeRuntimeDir(host, slot, target, sha256)
   const marker = ORCAD_NODE_RUNTIME_MARKER_FILENAME
-  if ((await readFile(join(source, marker), 'utf8')).trim() !== sha256) {
+  const sourceReference = await readFile(join(source, marker), 'utf8').catch(
+    (error: NodeJS.ErrnoException) => {
+      if (options.requireSourceMarker || error.code !== 'ENOENT') {
+        throw error
+      }
+      return sha256
+    }
+  )
+  if (sourceReference.trim() !== sha256) {
     throw new Error('The local Orca bundle runtime reference does not match its Node digest.')
   }
   const reference = quotePosixShell(join(slot, marker))
@@ -196,7 +205,7 @@ export async function publishLocalOrcadInstall(options: {
       [
         `stage=${quotePosixShell(stage)}; slot=${quotePosixShell(slot)};`,
         `[ ! -e "$stage"/${RELAY_INSTALL_LOCK_NAME} ] && [ ! -L "$stage"/${RELAY_INSTALL_LOCK_NAME} ] || exit 1;`,
-        ...(pinnedNode ? [`rm -- "$stage"/${runtimeMarker} || exit 1;`] : []),
+        ...(pinnedNode ? [`rm -f -- "$stage"/${runtimeMarker} || exit 1;`] : []),
         'for entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do',
         '  [ -e "$entry" ] || [ -L "$entry" ] || continue;',
         '  name=${entry##*/}; case "$name" in .local-upload-*) exit 1;; esac;',

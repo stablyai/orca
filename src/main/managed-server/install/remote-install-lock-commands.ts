@@ -49,14 +49,16 @@ export function tryCreateInstallLockCommand(
     if (isLocalInstallOwner(owner)) {
       return [
         'local_gate_held=0;',
-        localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0', 'local_gate_held=1;'),
+        localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0', {
+          required: true,
+          afterLock: 'local_gate_held=1;'
+        }),
         posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
         posixPublishLocalLock(lockDir, owner),
         'echo OK'
       ].join(' ')
     }
     return [
-      localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0'),
       `if mkdir ${quotePosixShell(lockDir)} 2>/dev/null; then`,
       posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
       posixWriteBootIdentity(lockDir, 'current_boot_id'),
@@ -160,18 +162,22 @@ function posixStealInstallLockCommand(
     : ''
   const replaced = `if [ "$current_rebooted" = 1 ]; then echo REBOOT_OK; elif [ "$current_exited" = 1 ]; then echo EXITED_OWNER_OK;${holder.reason} else echo OK; fi;`
   return [
-    localOwner ? 'local_gate_held=0;' : '',
-    localInstallGateStatement(
-      host,
-      lockDir,
-      'echo BUSY; exit 0',
-      localOwner ? 'local_gate_held=1;' : ''
-    ),
+    ...(localOwner
+      ? [
+          'local_gate_held=0;',
+          localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0', {
+            required: true,
+            afterLock: 'local_gate_held=1;'
+          })
+        ]
+      : []),
     posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
     `${posixReadBootIdentity(lockDir, 'recorded_boot_id')}`,
     'rebooted=0;',
     'if [ -n "$recorded_boot_id" ] && [ -n "$current_boot_id" ] && [ "$recorded_boot_id" != "$current_boot_id" ]; then rebooted=1; fi;',
     `${posixLockIdentityAssignment(lockDir, 'lock_key')} && mtime=\${lock_key%%:*} && now=$(date +%s) && age=$((now - mtime)) || age=0;`,
+    // Snapshot the generation before checking its owner. A later generation must fail the recheck.
+    localOwner ? '' : localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0'),
     localOwnership,
     exitedOwnerSteal.posixCheck(lockDir, exitedOwner, 'age', 'exited'),
     ...(holder.check ? [holder.check] : []),
