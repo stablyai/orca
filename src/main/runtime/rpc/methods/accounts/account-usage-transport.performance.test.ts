@@ -71,6 +71,7 @@ it('sends one usage row for one change with 1,000 cached accounts per provider',
       }))
     )
     service.setProviderUsagePolicyResolver(() => 'enabled')
+    service.setAccountUsageDeltasEnabled(() => true)
     service.setInactiveClaudeAccountsResolver(claudeRoster)
     service.setInactiveCodexAccountsResolver(codexRoster)
     service.setClaudeAuthPreparationResolver(async () => ({

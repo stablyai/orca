@@ -24,6 +24,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
     let active = true
     let ready = false
     let rosterRevision = 0
+    let deltaRosterReady = false
     let latest: AccountsSnapshot | undefined
     let startupBase: RuntimeAccountsStreamSnapshot | undefined
     const startupUpdates = new Map<string, AccountUsageUpdate & { revision: number }>()
@@ -32,8 +33,12 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
     const selectionGeneration = () => rateLimits?.getAccountRefreshGenerations().join(':')
     let latestGeneration: string | undefined
     let latestUsageRevision = -1
-    const sendsUpdates = clientCapabilities?.includes(ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY)
-    const rosterVersion = () => (sendsUpdates ? { rosterRevision: ++rosterRevision } : {})
+    const supportsUpdates = clientCapabilities?.includes(ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY)
+    const deltaEnabled = () => rateLimits?.accountUsageDeltasEnabled() === true
+    const rosterVersion = () => {
+      deltaRosterReady = supportsUpdates === true && deltaEnabled()
+      return deltaRosterReady ? { rosterRevision: ++rosterRevision } : {}
+    }
     const unsubscribe = runtime.onAccountsChanged(
       (base) => {
         const { snapshot } = base
@@ -43,13 +48,14 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
         }
         latestGeneration = base.generations.join(':')
         latestUsageRevision = base.usageRevision
-        if (!sendsUpdates) {
-          latest = snapshot
-        }
+        latest = snapshot
         emit({ type: 'snapshot', snapshot, ...rosterVersion() })
       },
       (updates, legacy, usageRevision) => {
-        const delivered = sendsUpdates ? updates : legacy
+        if (!deltaEnabled()) {
+          return
+        }
+        const delivered = supportsUpdates ? updates : legacy
         if (!delivered.length) {
           return
         }
@@ -64,14 +70,14 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
           }
         } else if (generation === latestGeneration && usageRevision > latestUsageRevision) {
           latestUsageRevision = usageRevision
-          if (sendsUpdates) {
+          if (deltaRosterReady) {
             emit({ type: 'usageDelta', rosterRevision, updates: delivered })
           } else if (latest) {
             latest = {
               ...latest,
               rateLimits: applyAccountUsageUpdates(latest.rateLimits, delivered)
             }
-            emit({ type: 'snapshot', snapshot: latest })
+            emit({ type: 'snapshot', snapshot: latest, ...rosterVersion() })
           }
         }
       }
@@ -106,11 +112,13 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
         if (active && !signal?.aborted) {
           const generation = selectionGeneration()
           const base =
-            startupBase?.generations.join(':') === generation && startupBase ? startupBase : initial
+            startupBase && (!deltaEnabled() || startupBase.generations.join(':') === generation)
+              ? startupBase
+              : initial
           latestGeneration = base.generations.join(':')
           latestUsageRevision = base.usageRevision
           latest = base.snapshot
-          if (startupGeneration === latestGeneration) {
+          if (deltaEnabled() && startupGeneration === latestGeneration) {
             const laterUsage = [...startupUpdates.values()].filter(
               (update) => update.revision > base.usageRevision
             )
@@ -126,9 +134,6 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
           startupUpdates.clear()
           emit({ type: 'ready', subscriptionId, snapshot: latest, ...rosterVersion() })
           ready = true
-          if (sendsUpdates) {
-            latest = undefined
-          }
           void runtime.refreshAccountsForMobileSubscriber()
         }
       }

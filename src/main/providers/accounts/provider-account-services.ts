@@ -40,6 +40,9 @@ export function createProviderAccountServices(
   void agentView.reconcile(store.getSettings())
   const rateLimits = new RateLimitService()
   rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
+  rateLimits.setAccountUsageDeltasEnabled(
+    () => store.getSettings().experimentalAccountSwitching === true
+  )
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
   const codexAccounts = new CodexAccountService(
     store,
