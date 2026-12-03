@@ -278,7 +278,14 @@ export const BOT_METHODS = [
         releaseDeletedBotLinks(runtime, bot)
         await composioBotsOf(runtime).forget(bot.id)
       }
-      await dropUnreadBotRequests(runtime, params.botId, 'deleted')
+      await dropUnreadBotRequests(
+        runtime,
+        params.botId,
+        'deleted',
+        undefined,
+        undefined,
+        bot?.chatSessionId ? [bot.chatSessionId] : undefined
+      )
       googleSetupRuns().forget(params.botId)
       return deleted
     }

@@ -72,10 +72,12 @@ export function tellSender(
       claim: () => db.recordBotRequestOutcome(request.id, outcome),
       ends: true,
       // A local handoff the recipient read and ended its turn on is still its job; record the outcome
-      // passively on the sender's card/room instead of waking the sender with mail.
+      // passively on the sender's card/room instead of waking the sender with mail, unless the sender
+      // is answering another chat's request and needs to wake up to finish or bounce it.
       passiveLocally:
         why === 'ended' &&
         record.purpose === 'handoff' &&
+        !record.answersRequest &&
         (Boolean(record.group) || answeredOnCard(record))
     }) !== 'unverified'
   )
@@ -179,7 +181,9 @@ function deliverNotice(
       subject,
       body: notice.body,
       // A word that is not the request's end names no thread, so nothing keyed on it reads it.
-      ...(notice.ends ? { threadId } : {}),
+      ...(notice.ends
+        ? { threadId, payload: JSON.stringify({ botRequestNotice: { requestId: request.id } }) }
+        : {}),
       runId: sender.runId
     })
   })

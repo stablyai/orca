@@ -79,16 +79,37 @@ export function stampQuestionTakes(
 ): void {
   const key = mailTakerKey(taker)
   const placeholders = ids.map(() => '?').join(',')
+  const withdrawn = taker.kind === 'dropped' && taker.why === 'withdrawn'
   let taken = false
   for (const [table, scope, awaiting] of QUESTION_TAKE_TABLES) {
+    const effectiveScope =
+      table === 'bot_requests'
+        ? withdrawn
+          ? "purpose IN ('question', 'handoff') AND "
+          : `(purpose = 'question' OR (purpose = 'handoff' AND EXISTS (
+               SELECT 1 FROM bot_request_open_holds h
+                WHERE h.message_id = bot_requests.message_id AND h.from_session IS NOT NULL
+             ))) AND `
+        : scope
     const changes = db.db
       .prepare(
         `UPDATE ${table} SET taken_by = ?, awaiting = ${awaiting}
-         WHERE ${scope}taken_by IS NULL AND message_id IN (
+         WHERE ${effectiveScope}taken_by IS NULL AND message_id IN (
            SELECT id FROM messages WHERE id IN (${placeholders}) AND read = 0)`
       )
       .run(key, ...ids).changes
     taken ||= changes > 0
+  }
+  if (!withdrawn) {
+    // Record who actually took each open handoff (by PK) so teardown survives cross-bot Run rebinding.
+    db.db
+      .prepare(
+        `UPDATE bot_request_open_holds
+            SET handoff_taken_by = ?
+          WHERE handoff_to_bot IS NOT NULL AND handoff_taken_by IS NULL
+            AND message_id IN (SELECT id FROM messages WHERE id IN (${placeholders}) AND read = 0)`
+      )
+      .run(key, ...ids)
   }
   if (taken) {
     noteQuestionEdge({ kind: 'take', taker: key })

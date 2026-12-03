@@ -42,7 +42,13 @@ import { exposeMessage } from './mailbox-message-receipt'
 import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
-import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
+import {
+  admitBotRequestRow,
+  answersRequest,
+  askedInConversation,
+  botRequestSender,
+  botRequestStorageRow
+} from './bot-request-record'
 import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -233,20 +239,15 @@ async function admitBotRequestMail(
       }
     }
   }
-  const messageId = args.messageId ?? generateId('msg')
   // Checked before a conversation is made for it; the store checks again as it stores.
   const blocked = db.botRequestBlocked(key)
   if (blocked) {
     return blockedReceipt(blocked).receipt
   }
+  const messageId = args.messageId ?? generateId('msg')
   // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
   const payload = botRequestPayload(record, messageId, args.from, args.images)
-  const request = {
-    ...key,
-    fromBotId: record.fromBotId,
-    depth: record.depth,
-    record: JSON.stringify(record)
-  }
+  const request = botRequestStorageRow(key, record, acting, args.pairedSender)
   /** `reserved`: the request's place is already held, so only its mail is stored. */
   /** `held`: the chat a failed turn holds that this request queues in, named to the sender. */
   const admit = (address: string, reserved = false, held?: HeldChat | null) => {
@@ -280,9 +281,7 @@ async function admitBotRequestMail(
       senderPaneKey: args.senderPaneKey,
       answerSenderSnapshot: args.senderSnapshot
     }
-    const admission: BotRequestAdmission = reserved
-      ? { kind: 'sent', message: db.admitReservedBotRequest(mail, args.onAdmitted) }
-      : db.admitBotRequest({ ...request, message: mail, onAdmitted: args.onAdmitted })
+    const admission = admitBotRequestRow(db, request, mail, reserved, args.onAdmitted)
     if (admission.kind !== 'sent') {
       return blockedReceipt(admission)
     }

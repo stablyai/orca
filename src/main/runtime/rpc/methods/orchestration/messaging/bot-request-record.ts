@@ -1,4 +1,9 @@
 // The record this host wrote beside a bot request when it admitted it.
+import type {
+  BotRequestAdmission,
+  admitBotRequest
+} from '../../../../orchestration/db/bot-requests/bot-request-store'
+import type { MessageInsert } from '../../../../orchestration/db/messages/message-insert'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -6,6 +11,9 @@ import type { PairedSender } from '../../../../../../shared/orchestration/mailbo
 import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
+import type { BotRequestPurpose } from '../../../../../bots/bot-request-policy'
+import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
+import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { ActingSender } from './bot-recipient'
 
 /** The record this host wrote for a request; null for mail that isn't one. */
@@ -89,4 +97,40 @@ export function botRequestSender(
     fromBotId: bot?.id ?? null,
     fromBotName: bot?.name ?? null
   }
+}
+
+/** The storage row for a local bot request, recording the sending chat while it awaits an outcome. */
+export function botRequestStorageRow<K extends { purpose: BotRequestPurpose }>(
+  key: K,
+  record: BotRequestRecord,
+  acting: Pick<ActingSender, 'sessionId' | 'worker'>,
+  paired: PairedSender | undefined
+): K & { openFromSession: string | null; fromBotId: string | null; depth: number; record: string } {
+  const openFromSession =
+    acting.sessionId && !acting.worker && !paired && awaitsAnswer(key.purpose)
+      ? createChatOrcaSessionIdResolver()(acting.sessionId)
+      : null
+  return {
+    ...key,
+    openFromSession,
+    fromBotId: record.fromBotId,
+    depth: record.depth,
+    record: JSON.stringify(record)
+  }
+}
+
+/** Commits either a reserved (`--chat new`) or direct bot request with its open-hold marker. */
+export function admitBotRequestRow(
+  db: OrchestrationDb,
+  request: Omit<Parameters<typeof admitBotRequest>[0], 'message' | 'onAdmitted'>,
+  mail: MessageInsert & { id: string },
+  reserved: boolean,
+  onAdmitted?: () => void
+): BotRequestAdmission {
+  return reserved
+    ? {
+        kind: 'sent',
+        message: db.admitReservedBotRequest(mail, onAdmitted, request.openFromSession)
+      }
+    : db.admitBotRequest({ ...request, message: mail, onAdmitted })
 }

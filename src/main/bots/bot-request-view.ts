@@ -333,8 +333,9 @@ export function botRequestUnansweredText(
   if (why === 'failed-continues') {
     return `${failedTurn} Your ${record.purpose} hasn't been handled yet; ${bot} continues on its own when the limit resets, so don't redo it.`
   }
-  // A handoff it read is its job now: no reply yet isn't a refusal.
-  if (why === 'ended' && record.purpose === 'handoff' && (record.group || answeredOnCard(record))) {
+  // A handoff it read is its job now: no reply yet isn't a refusal unless an upstream request waits.
+  const passive = !record.answersRequest && (record.group || answeredOnCard(record))
+  if (why === 'ended' && record.purpose === 'handoff' && passive) {
     return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped. ${record.group ? `The room shows ${bot}'s turn.` : `Your owner's card reads that ${bot} has it.`}`
   }
   const what =

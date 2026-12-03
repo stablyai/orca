@@ -5,6 +5,13 @@ import type { MessageRow } from '../orchestration-records'
 import type { MessageInsert } from '../messages/message-insert'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { BotRequestPurpose } from '../../../../bots/bot-request-policy'
+import {
+  clearOpenBotRequestsFromBot,
+  clearOpenBotRequestsFromSession,
+  hasOpenOutgoingLocalBotRequest,
+  latestOpenOutgoingLocalBotRequestSequence,
+  latestOutgoingLocalBotRequestHoldSequence
+} from './bot-request-open-holds'
 
 export const BOT_REQUEST_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bot_requests (
@@ -52,6 +59,8 @@ export function admitBotRequest(
     rootKey: string
     /** The send's sender turn, target, purpose and text; absent for a send no turn names. */
     sendKey?: string
+    /** Local sending chat's lineage root while this request still awaits an outcome. */
+    openFromSession?: string | null
     fromBotId: string | null
     toBotId: string
     purpose: BotRequestPurpose
@@ -121,7 +130,7 @@ function admitWithin(
     return blocked
   }
   const message = db.insertMessage(input.message)
-  insertRequestRow(db, message.id, input)
+  insertRequestRow(db, message.id, input, message.sequence)
   return { kind: 'sent', message }
 }
 
@@ -145,7 +154,8 @@ export function reserveBotRequest(
   if (blocked) {
     return blocked
   }
-  insertRequestRow(this, input.messageId, input)
+  // Open-hold markers are written only once the message row is committed in admitReservedBotRequest.
+  insertRequestRow(this, input.messageId, { ...input, openFromSession: null }, null)
   return { kind: 'reserved' }
 }
 
@@ -153,13 +163,31 @@ export function reserveBotRequest(
 export function admitReservedBotRequest(
   this: OrchestrationDb,
   message: MessageInsert & { id: string },
-  onAdmitted?: () => void
+  onAdmitted?: () => void,
+  openFromSession?: string | null
 ): MessageRow {
-  if (!this.getBotRequest(message.id)) {
+  const reserved = this.getBotRequest(message.id)
+  if (!reserved) {
     throw new Error(`bot request ${message.id} is not reserved`)
   }
   return withinAdmission(this, () => {
     const stored = this.insertMessage(message)
+    const handoffToBot = reserved.purpose === 'handoff' ? reserved.to_bot_id : null
+    if (openFromSession || handoffToBot) {
+      this.db
+        .prepare(
+          `INSERT OR REPLACE INTO bot_request_open_holds
+             (message_id, from_session, open_sequence, from_bot_id, handoff_to_bot)
+           VALUES (?, ?, ?, ?, ?)`
+        )
+        .run(
+          stored.id,
+          openFromSession ?? null,
+          openFromSession ? stored.sequence : null,
+          reserved.from_bot_id,
+          handoffToBot
+        )
+    }
     onAdmitted?.()
     return stored
   })
@@ -176,7 +204,8 @@ export function releaseBotRequest(this: OrchestrationDb, messageId: string): voi
 function insertRequestRow(
   db: OrchestrationDb,
   messageId: string,
-  input: Omit<BotRequestReservation, 'messageId'>
+  input: Omit<BotRequestReservation, 'messageId'>,
+  messageSequence: number | null
 ): void {
   db.db
     .prepare(
@@ -194,6 +223,24 @@ function insertRequestRow(
       input.record,
       input.sendKey ?? null
     )
+  const openFromSession = input.openFromSession ?? null
+  const handoffToBot =
+    messageSequence !== null && input.purpose === 'handoff' ? input.toBotId : null
+  if (messageSequence !== null && (openFromSession || handoffToBot)) {
+    db.db
+      .prepare(
+        `INSERT OR REPLACE INTO bot_request_open_holds
+           (message_id, from_session, open_sequence, from_bot_id, handoff_to_bot)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+      .run(
+        messageId,
+        openFromSession,
+        openFromSession ? messageSequence : null,
+        input.fromBotId,
+        handoffToBot
+      )
+  }
 }
 
 export function getBotRequest(this: OrchestrationDb, messageId: string): BotRequestRow | undefined {
@@ -210,6 +257,11 @@ export type BotRequestStoreMethods = {
   releaseBotRequest: typeof releaseBotRequest
   botRequestBlocked: typeof botRequestBlocked
   getBotRequest: typeof getBotRequest
+  latestOpenOutgoingLocalBotRequestSequence: typeof latestOpenOutgoingLocalBotRequestSequence
+  latestOutgoingLocalBotRequestHoldSequence: typeof latestOutgoingLocalBotRequestHoldSequence
+  hasOpenOutgoingLocalBotRequest: typeof hasOpenOutgoingLocalBotRequest
+  clearOpenBotRequestsFromSession: typeof clearOpenBotRequestsFromSession
+  clearOpenBotRequestsFromBot: typeof clearOpenBotRequestsFromBot
 }
 
 export function attachBotRequestStore(ctor: { prototype: object }): void {
@@ -219,6 +271,11 @@ export function attachBotRequestStore(ctor: { prototype: object }): void {
     admitReservedBotRequest,
     releaseBotRequest,
     botRequestBlocked,
-    getBotRequest
+    getBotRequest,
+    latestOpenOutgoingLocalBotRequestSequence,
+    latestOutgoingLocalBotRequestHoldSequence,
+    hasOpenOutgoingLocalBotRequest,
+    clearOpenBotRequestsFromSession,
+    clearOpenBotRequestsFromBot
   })
 }
