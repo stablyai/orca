@@ -19,6 +19,7 @@ import {
   assertNotExists,
   createLocalFile
 } from '../../../filesystem/local-file-io/filesystem-create-path'
+import { assertWindowsUsableNewPath } from '../../../filesystem/windows-entry-name'
 import type {
   ImportItemResult,
   ResolveDroppedPathsResult
@@ -79,6 +80,7 @@ export function registerFilesystemMutationHandlers(
       }
       const dirPath = windowsFsPath(await resolveDesktopAuthorizedPath(args.dirPath, store))
       await assertNotExists(dirPath)
+      await assertWindowsUsableNewPath(dirPath)
       await mkdir(dirPath, { recursive: true })
     }
   )

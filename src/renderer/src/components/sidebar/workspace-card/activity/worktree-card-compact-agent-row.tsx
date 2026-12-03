@@ -189,7 +189,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     <span
       className={cn(
         'shrink-0 text-[10px] tabular-nums',
-        highlighted ? 'text-foreground/70' : 'text-muted-foreground/60'
+        highlighted ? 'text-foreground/80' : 'text-muted-foreground/85'
       )}
     >
       {shortTime}
@@ -198,7 +198,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
 
   // Focused fills wash out muted text; brighten the lead while preserving unread emphasis.
   const leadClassName = cn(
-    isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground/90',
+    isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-foreground/80',
     highlighted && !isUnvisited && 'text-foreground'
   )
 
@@ -207,7 +207,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
       <span
         className={cn(
           'min-w-0 max-w-24 truncate font-mono text-3xs',
-          highlighted ? 'text-foreground/70' : 'text-muted-foreground/70'
+          highlighted ? 'text-foreground/80' : 'text-muted-foreground'
         )}
         title={model}
       >
@@ -221,7 +221,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     >
       <span className={leadClassName}>{shownNode(leadingText)}</span>
       {trailingText && (
-        <span className={highlighted ? 'text-foreground/70' : 'text-muted-foreground/65'}>
+        <span className={highlighted ? 'text-foreground/80' : 'text-muted-foreground'}>
           {' '}
           - {shownNode(trailingText)}
         </span>
@@ -238,7 +238,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             row={agent.childRow}
             now={now}
             leadClassName={leadClassName}
-            trailClassName={highlighted ? 'text-foreground/70' : 'text-muted-foreground/65'}
+            trailClassName={highlighted ? 'text-foreground/80' : 'text-muted-foreground'}
             separator=" - "
             dotTitle={sendTargetDisabledReason ? null : undefined}
             tooltipSide="right"
@@ -277,7 +277,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
         <span
           className={cn(
             'inline-flex shrink-0 items-center gap-0.5 text-[10px] tabular-nums',
-            highlighted ? 'text-foreground/70' : 'text-muted-foreground/70'
+            highlighted ? 'text-foreground/80' : 'text-muted-foreground'
           )}
         >
           {collapsedChildAgentsState && (
