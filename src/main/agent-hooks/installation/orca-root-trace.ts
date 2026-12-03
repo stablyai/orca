@@ -1,6 +1,6 @@
-import { opendirSync } from 'node:fs'
 import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { openDirectorySync } from '../../../shared/open-directory'
 import type { AgentHookFootprint } from './agent-hook-footprint-file'
 
 let traceAtEntry: AgentHookFootprint = 'unknown'
@@ -10,7 +10,7 @@ export function readOrcaRootTrace(roots: readonly string[]): AgentHookFootprint 
   let result: AgentHookFootprint = 'absent'
   for (const root of roots) {
     try {
-      const directory = opendirSync(root)
+      const directory = openDirectorySync(root)
       try {
         if (directory.readSync() !== null) {
           return 'present'
