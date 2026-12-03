@@ -160,6 +160,7 @@ function FileExplorerFiles(): React.JSX.Element {
       toggleShowDotfilesForWorktree(activeWorktreeId)
     }
   }, [activeWorktreeId, toggleShowDotfilesForWorktree])
+
   const isMac = useMemo(() => navigator.userAgent.includes('Mac'), [])
   const selection = useFileExplorerSelection(rowProjection, isMac, openInOwner)
   const selectedNode = selection.selectedPath
@@ -206,6 +207,24 @@ function FileExplorerFiles(): React.JSX.Element {
     pathOwner: openInOwner
   })
   const { inlineInputState, rowScrolling } = paneState
+  const startNewEntry = inlineInputState.startNew
+  // New entries land in the selected directory, falling back to the displayed project root.
+  const newEntryParentPath = selectedNode?.isDirectory
+    ? selectedNode.path
+    : (displayRootPath ?? worktreePath)
+  const newEntryDepth = selectedNode?.isDirectory ? selectedNode.depth + 1 : displayDepth
+  const handleNewFile = useCallback(() => {
+    if (!isFilesViewActive || !newEntryParentPath) {
+      return
+    }
+    startNewEntry('file', newEntryParentPath, newEntryDepth)
+  }, [isFilesViewActive, newEntryDepth, newEntryParentPath, startNewEntry])
+  const handleNewFolder = useCallback(() => {
+    if (!isFilesViewActive || !newEntryParentPath) {
+      return
+    }
+    startNewEntry('folder', newEntryParentPath, newEntryDepth)
+  }, [isFilesViewActive, newEntryDepth, newEntryParentPath, startNewEntry])
   const {
     bgMenuOpen,
     setBgMenuOpen,
@@ -256,6 +275,9 @@ function FileExplorerFiles(): React.JSX.Element {
           {...getRouteForLocalPathOpenOwner(openInOwner)}
           workspaceId={activeWorktreeId}
           refresh={manualRefresh}
+          canCreate={isFilesViewActive}
+          onNewFile={handleNewFile}
+          onNewFolder={handleNewFolder}
           canRefresh={isFilesViewActive}
           canCollapseAll={canCollapseAll}
           onCollapseAll={handleCollapseAll}

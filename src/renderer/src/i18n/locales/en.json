@@ -25816,6 +25816,10 @@
       "folderLoadError": "Could not load this folder:",
       "emptyFolder": "No files in this folder"
     },
+    "toolbar": {
+      "newFile": "New File",
+      "newFolder": "New Folder"
+    },
     "trashFailed": {
       "titleRecycleBin": "Couldn't move '{{name}}' to the Recycle Bin. Delete it permanently?",
       "titleTrash": "Couldn't move '{{name}}' to the Trash. Delete it permanently?",

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Ellipsis, ListCollapse, Loader2, RefreshCw } from 'lucide-react'
+import { Ellipsis, FilePlus2, FolderPlus, ListCollapse, Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -28,6 +28,9 @@ type FileExplorerToolbarProps = {
     showRefreshSpinner: boolean
     handleRefresh: () => void
   }
+  canCreate: boolean
+  onNewFile: () => void
+  onNewFolder: () => void
   canRefresh: boolean
   canCollapseAll: boolean
   onCollapseAll: () => void
@@ -56,6 +59,9 @@ export function FileExplorerToolbar({
   ownerUnresolved,
   workspaceId,
   refresh,
+  canCreate,
+  onNewFile,
+  onNewFolder,
   canRefresh,
   canCollapseAll,
   onCollapseAll,
@@ -83,27 +89,50 @@ export function FileExplorerToolbar({
             size="icon-xs"
             className={cn(
               'text-muted-foreground hover:text-foreground',
-              !canCollapseAll && 'cursor-not-allowed opacity-50'
+              !canCreate && 'cursor-not-allowed opacity-50'
             )}
-            aria-label={t(
-              'auto.components.right.sidebar.FileExplorerToolbar.6026b16950',
-              'Collapse All'
-            )}
-            aria-disabled={!canCollapseAll}
-            // Native disabled buttons suppress Radix tooltip triggers in Chromium.
+            aria-label={t('fileExplorer.toolbar.newFile', 'New File')}
+            aria-disabled={!canCreate}
             onClick={(event) => {
-              if (!canCollapseAll) {
+              if (!canCreate) {
                 event.preventDefault()
                 return
               }
-              onCollapseAll()
+              onNewFile()
             }}
           >
-            <ListCollapse className="size-3" />
+            <FilePlus2 className="size-4" />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={4}>
-          {t('auto.components.right.sidebar.FileExplorerToolbar.6026b16950', 'Collapse All')}
+          {t('fileExplorer.toolbar.newFile', 'New File')}
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className={cn(
+              'text-muted-foreground hover:text-foreground',
+              !canCreate && 'cursor-not-allowed opacity-50'
+            )}
+            aria-label={t('fileExplorer.toolbar.newFolder', 'New Folder')}
+            aria-disabled={!canCreate}
+            onClick={(event) => {
+              if (!canCreate) {
+                event.preventDefault()
+                return
+              }
+              onNewFolder()
+            }}
+          >
+            <FolderPlus className="size-4" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={4}>
+          {t('fileExplorer.toolbar.newFolder', 'New Folder')}
         </TooltipContent>
       </Tooltip>
       <Tooltip>
@@ -131,14 +160,45 @@ export function FileExplorerToolbar({
             }}
           >
             {refresh.showRefreshSpinner ? (
-              <Loader2 className="size-3 animate-spin" />
+              <Loader2 className="size-4 animate-spin" />
             ) : (
-              <RefreshCw className="size-3" />
+              <RefreshCw className="size-4" />
             )}
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={4}>
           {t('auto.components.right.sidebar.FileExplorerToolbar.d95e30fe28', 'Refresh Explorer')}
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className={cn(
+              'text-muted-foreground hover:text-foreground',
+              !canCollapseAll && 'cursor-not-allowed opacity-50'
+            )}
+            aria-label={t(
+              'auto.components.right.sidebar.FileExplorerToolbar.6026b16950',
+              'Collapse All'
+            )}
+            aria-disabled={!canCollapseAll}
+            // Native disabled buttons suppress Radix tooltip triggers in Chromium.
+            onClick={(event) => {
+              if (!canCollapseAll) {
+                event.preventDefault()
+                return
+              }
+              onCollapseAll()
+            }}
+          >
+            <ListCollapse className="size-4" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={4}>
+          {t('auto.components.right.sidebar.FileExplorerToolbar.6026b16950', 'Collapse All')}
         </TooltipContent>
       </Tooltip>
       <DropdownMenu>
@@ -155,7 +215,7 @@ export function FileExplorerToolbar({
                   'More Explorer Actions'
                 )}
               >
-                <Ellipsis className="size-3" />
+                <Ellipsis className="size-4" />
               </Button>
             </DropdownMenuTrigger>
           </TooltipTrigger>
