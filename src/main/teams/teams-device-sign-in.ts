@@ -4,8 +4,9 @@
 // same on a desktop, a headless server and over SSH.
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { TeamsSignInPrompt } from '../../shared/teams/teams-connect-types'
-import type { CallerOwnedSignInChannel } from '../runtime/caller-owned-sign-in-flows'
+import type { CallerOwnedSignInChannel } from '../runtime/caller-owned-sign-in-contract'
 import { saveTeamsAccount, type TeamsAccountRecord } from './teams-credential-store'
 import { teamsSignInScopes } from './teams-scopes'
 
@@ -36,26 +37,34 @@ const authority = (tenantId: string) =>
   `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0`
 export const teamsTokenUrl = (tenantId: string) => `${authority(tenantId)}/token`
 
-const DeviceCode = z.object({
-  device_code: z.string().min(1),
-  user_code: z.string().min(1),
-  verification_uri: z.string().url(),
-  expires_in: z.number().positive(),
-  interval: z.number().positive().optional()
-})
-const Tokens = z.object({
-  access_token: z.string().min(1),
-  refresh_token: z.string().min(1).optional(),
-  expires_in: z.number().positive(),
-  scope: z.string().optional()
-})
-const OAuthError = z.object({ error: z.string(), error_description: z.string().optional() })
-const Me = z.object({
-  id: z.string().min(1),
-  displayName: z.string().nullable().optional(),
-  mail: z.string().nullable().optional(),
-  userPrincipalName: z.string().nullable().optional()
-})
+const DeviceCode = lazyZodSchema(() =>
+  z.object({
+    device_code: z.string().min(1),
+    user_code: z.string().min(1),
+    verification_uri: z.string().url(),
+    expires_in: z.number().positive(),
+    interval: z.number().positive().optional()
+  })
+)
+const Tokens = lazyZodSchema(() =>
+  z.object({
+    access_token: z.string().min(1),
+    refresh_token: z.string().min(1).optional(),
+    expires_in: z.number().positive(),
+    scope: z.string().optional()
+  })
+)
+const OAuthError = lazyZodSchema(() =>
+  z.object({ error: z.string(), error_description: z.string().optional() })
+)
+const Me = lazyZodSchema(() =>
+  z.object({
+    id: z.string().min(1),
+    displayName: z.string().nullable().optional(),
+    mail: z.string().nullable().optional(),
+    userPrincipalName: z.string().nullable().optional()
+  })
+)
 
 // Microsoft's AADSTS codes that say what to fix in the app registration.
 const APP_PROBLEMS: Record<string, string> = {
