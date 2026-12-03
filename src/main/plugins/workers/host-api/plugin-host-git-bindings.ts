@@ -7,6 +7,7 @@ import { PluginHostCallError } from './plugin-host-call-scope'
 import { pluginHostRpc } from './plugin-host-runtime-call'
 import { callGitOnWorkspace, type PluginGitHostDeps } from './plugin-git-host-router'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
+import type { PairedWorktreeResolution } from '../../../runtime/mobile-desktop-relay/paired-worktree-lookup'
 
 const api = PLUGIN_HOST_API
 
@@ -127,7 +128,10 @@ export type PluginGitHostRelay =
   NonNullable<PluginGitHostDeps['callRuntimeEnvironment']> extends never
     ? never
     : {
-        resolvePairedWorktreeId(environmentId: string, instanceId: string): Promise<string | null>
+        resolvePairedWorktreeId(
+          environmentId: string,
+          instanceId: string
+        ): Promise<PairedWorktreeResolution | null>
         callRuntimeEnvironment(
           environmentId: string,
           method: string,
@@ -146,12 +150,8 @@ function gitHostDeps(ctx: PluginHostMethodContext): PluginGitHostDeps {
     callLocal: (method, params, signal) => rpc(method, params, signal ? { signal } : {}),
     ...(relay
       ? {
-          resolvePairedWorktreeId: async (environmentId: string, instanceId: string) => {
-            // The relay answers the raw id alone today, so the resolution leaves the revision
-            // absent; the shared contract above already carries one when the relay supplies it.
-            const worktreeId = await relay.resolvePairedWorktreeId(environmentId, instanceId)
-            return worktreeId === null ? null : { worktreeId }
-          },
+          resolvePairedWorktreeId: (environmentId: string, instanceId: string) =>
+            relay.resolvePairedWorktreeId(environmentId, instanceId),
           callRuntimeEnvironment: (
             environmentId: string,
             method: string,
