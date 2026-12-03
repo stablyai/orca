@@ -76,7 +76,7 @@ export function createMarkdownLinkAction(
       }
       const target = resolveMarkdownLinkTarget(rawHref, ctx.sourceFilePath, ctx.worktreeRoot)
       if (!target) {
-        // Why: only a refused link gets the toast; an in-document anchor is not a failure.
+        // Why: a link the resolver refused names no file; explain it only when the href exists.
         if (rawHref) {
           showRefusedMarkdownFileLinkToast(rawHref, ctx.sourceFilePath)
         }
