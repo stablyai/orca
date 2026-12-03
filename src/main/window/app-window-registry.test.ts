@@ -9,13 +9,17 @@ vi.mock('electron', () => ({
 }))
 
 import {
+  appWindowByKey,
+  appWindows,
   focusedWindow,
   mainWindow,
+  onAppWindowsChanged,
   registerAppWindow,
   resetAppWindowRegistryForTests,
   senderIs,
   windowOfSender,
-  type AppWindowKind
+  type AppWindowKind,
+  type AppWindowsChangedEvent
 } from './app-window-registry'
 import { isTrustedMainRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 
@@ -43,10 +47,14 @@ class FakeWindow extends EventEmitter {
   }
 }
 
-function open(kind: AppWindowKind): FakeWindow {
+function open(kind: AppWindowKind, windowKey?: string): FakeWindow {
   const window = new FakeWindow()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registry reads only the members FakeWindow implements
-  registerAppWindow(window as unknown as BrowserWindow, { kind, restore: 'none' })
+  registerAppWindow(window as unknown as BrowserWindow, {
+    kind,
+    restore: 'none',
+    ...(windowKey !== undefined ? { windowKey } : {})
+  })
   return window
 }
 
@@ -131,5 +139,38 @@ describe('app window registry', () => {
 
     expect(isTrustedMainRendererSender(dashboard.webContents)).toBe(false)
     expect(isTrustedMainRendererSender(unregistered)).toBe(true)
+  })
+
+  it('lists live windows, resolves by key, emits lifecycle changes, and rejects duplicate keys', () => {
+    const events: AppWindowsChangedEvent[] = []
+    const unsubscribe = onAppWindowsChanged((event) => events.push(event))
+
+    const main = open('main')
+    const project = open('project', 'proj-key-1')
+    expect(appWindows().map((entry) => entry.windowKey)).toEqual(['main', 'proj-key-1'])
+    expect(appWindowByKey('proj-key-1')?.window).toBe(project)
+    expect(appWindowByKey('missing')).toBeNull()
+
+    expect(() => open('project', 'proj-key-1')).toThrow(
+      'App window key "proj-key-1" is already registered'
+    )
+    expect(() => open('workspace', 'main')).toThrow('App window key "main" is already registered')
+
+    project.close()
+    expect(appWindowByKey('proj-key-1')).toBeNull()
+    expect(appWindows().map((entry) => entry.windowKey)).toEqual(['main'])
+    expect(events.map((event) => `${event.type}:${event.entry.windowKey}`)).toEqual([
+      'registered:main',
+      'registered:proj-key-1',
+      'unregistered:proj-key-1'
+    ])
+
+    // Reusing a key after the previous window closed is allowed.
+    const reopened = open('project', 'proj-key-1')
+    expect(appWindowByKey('proj-key-1')?.window).toBe(reopened)
+
+    unsubscribe()
+    main.close()
+    reopened.close()
   })
 })

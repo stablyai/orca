@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserWindow, type WebContents } from 'electron'
 
-export type AppWindowKind = 'main' | 'workspace' | 'project' | 'tab' | 'dashboard' | 'space'
+export type FullAppWindowKind = 'main' | 'project' | 'workspace' | 'tab'
+export type CompanionAppWindowKind = 'dashboard' | 'space'
+export type AppWindowKind = FullAppWindowKind | CompanionAppWindowKind
 
 // Full windows run the whole app renderer; companion windows get only their kind's channel allowlist.
 export type AppWindowTrust = 'full' | 'companion'
@@ -18,6 +20,11 @@ export type AppWindowEntry = {
   readonly window: BrowserWindow
 }
 
+export type AppWindowsChangedEvent = {
+  readonly type: 'registered' | 'unregistered'
+  readonly entry: AppWindowEntry
+}
+
 const TRUST_BY_KIND: Record<AppWindowKind, AppWindowTrust> = {
   main: 'full',
   workspace: 'full',
@@ -31,6 +38,10 @@ export function appWindowTrust(kind: AppWindowKind): AppWindowTrust {
   return TRUST_BY_KIND[kind]
 }
 
+export function isFullAppWindowKind(kind: unknown): kind is FullAppWindowKind {
+  return kind === 'main' || kind === 'project' || kind === 'workspace' || kind === 'tab'
+}
+
 // Singletons key by kind so the key stays stable across launches without persistence.
 const SINGLETON_KINDS: ReadonlySet<AppWindowKind> = new Set(['main', 'dashboard', 'space'])
 
@@ -39,6 +50,20 @@ export function isSingletonAppWindowKind(kind: AppWindowKind): boolean {
 }
 
 const entriesByWebContentsId = new Map<number, AppWindowEntry>()
+const changeListeners = new Set<(event: AppWindowsChangedEvent) => void>()
+
+function emitWindowsChanged(event: AppWindowsChangedEvent): void {
+  for (const listener of Array.from(changeListeners)) {
+    listener(event)
+  }
+}
+
+export function onAppWindowsChanged(listener: (event: AppWindowsChangedEvent) => void): () => void {
+  changeListeners.add(listener)
+  return () => {
+    changeListeners.delete(listener)
+  }
+}
 
 export function registerAppWindow(
   window: BrowserWindow,
@@ -46,8 +71,16 @@ export function registerAppWindow(
 ): AppWindowEntry {
   const { kind } = options
   const contents = window.webContents
+  const windowKey = options.windowKey ?? (isSingletonAppWindowKind(kind) ? kind : randomUUID())
+  if (windowKey.trim().length === 0) {
+    throw new Error('App window key must be non-empty')
+  }
+  const existingWithKey = appWindowByKey(windowKey)
+  if (existingWithKey && !(isSingletonAppWindowKind(kind) && existingWithKey.kind === kind)) {
+    throw new Error(`App window key "${windowKey}" is already registered`)
+  }
   const entry: AppWindowEntry = {
-    windowKey: options.windowKey ?? (isSingletonAppWindowKind(kind) ? kind : randomUUID()),
+    windowKey,
     kind,
     trust: appWindowTrust(kind),
     restore: options.restore,
@@ -59,15 +92,37 @@ export function registerAppWindow(
   const unregister = (): void => {
     if (entriesByWebContentsId.get(entry.webContentsId) === entry) {
       entriesByWebContentsId.delete(entry.webContentsId)
+      emitWindowsChanged({ type: 'unregistered', entry })
     }
   }
   window.once('closed', unregister)
   contents.once('destroyed', unregister)
+  emitWindowsChanged({ type: 'registered', entry })
   return entry
 }
 
 function isLive(entry: AppWindowEntry): boolean {
   return !entry.window.isDestroyed() && !entry.window.webContents.isDestroyed()
+}
+
+export function appWindows(): AppWindowEntry[] {
+  const entries: AppWindowEntry[] = []
+  for (const entry of entriesByWebContentsId.values()) {
+    if (isLive(entry)) {
+      entries.push(entry)
+    }
+  }
+  return entries
+}
+
+export function appWindowByKey(windowKey: string): AppWindowEntry | null {
+  let matched: AppWindowEntry | null = null
+  for (const entry of entriesByWebContentsId.values()) {
+    if (entry.windowKey === windowKey && isLive(entry)) {
+      matched = entry
+    }
+  }
+  return matched
 }
 
 export function appWindowsOfKind(kind: AppWindowKind): AppWindowEntry[] {
@@ -122,4 +177,5 @@ export function hasFullTrustWindow(): boolean {
 
 export function resetAppWindowRegistryForTests(): void {
   entriesByWebContentsId.clear()
+  changeListeners.clear()
 }

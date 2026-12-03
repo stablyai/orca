@@ -27,6 +27,7 @@ import type { WindowRect } from './presentation/window-bounds-validation'
 
 export type OpenAppWindowOptions = {
   kind: AppWindowKind
+  windowKey?: string
   html: string
   // Companion windows get an isolated session so Chromium's per-origin zoom stays local; full windows share the main session.
   partition?: string
@@ -70,7 +71,6 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     ? restorableWindowBounds(options.bounds.saved, minimum, `${kind}-window`)
     : null
 
-  // Serve-only: these windows list saved WSL hosts and their Connect, as the main window does.
   const window = new BrowserWindow({
     width: savedBounds?.width ?? size.width,
     height: savedBounds?.height ?? size.height,
@@ -90,7 +90,11 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       additionalArguments: sharedPreloadWindowArguments()
     }
   })
-  registerAppWindow(window, { kind, restore: options.restore })
+  registerAppWindow(window, {
+    kind,
+    restore: options.restore,
+    ...(options.windowKey !== undefined ? { windowKey: options.windowKey } : {})
+  })
   installPrivilegedWindowNavigationPolicy(window.webContents)
   if (companion) {
     // Isolated sessions do not inherit the main session's deny-by-default permission policy.

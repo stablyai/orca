@@ -181,7 +181,7 @@ export function createMainWindow(
   const rendererWebContentsId = mainWindow.webContents.id
   installWindowsPathRegistryChangeListener(mainWindow)
   // Privileged IPC trusts only registered full-window renderers, never embedded guests.
-  registerAppWindow(mainWindow, { kind: 'main', restore: 'own' })
+  registerAppWindow(mainWindow, { kind: 'main', restore: 'window-list' })
 
   // Unlike query-session-end, session-end cannot be canceled before this signal is recorded.
   if (process.platform === 'win32') {
