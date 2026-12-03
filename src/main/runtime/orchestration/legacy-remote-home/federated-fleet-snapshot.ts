@@ -246,7 +246,10 @@ export function applyFederatedFleetObservations(
       }
       continue
     }
-    if (settled || (worker.liveness.verdict === 'exited' && observation.status !== 'exited')) {
+    if (
+      (settled && observation.status !== 'live') ||
+      (worker.liveness.verdict === 'exited' && observation.status !== 'exited')
+    ) {
       continue
     }
     worker.liveness =

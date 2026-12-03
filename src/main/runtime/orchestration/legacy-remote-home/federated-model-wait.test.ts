@@ -122,6 +122,35 @@ function projectFailedPreterminalWorker() {
 }
 
 describe('federated observations for failed pre-terminal starts', () => {
+  it('accepts a live remote observation for a settled failed start', () => {
+    const { durable, fleet } = projectFailedPreterminalWorker()
+    const modelWait = { since: FAILED_PRETERMINAL_NOW - 1_000 }
+
+    applyFederatedFleetObservations(
+      fleet,
+      {
+        observations: new Map([
+          [FAILED_PRETERMINAL_DISPATCH_ID, { status: 'live', exactWorker: true, modelWait }]
+        ]),
+        errors: [],
+        hosts: new Map([[FAILED_PRETERMINAL_DISPATCH_ID, 'env_fed_failed_preterminal']])
+      },
+      new Map([[FAILED_PRETERMINAL_DISPATCH_ID, durable]]),
+      FAILED_PRETERMINAL_NOW
+    )
+
+    expect(fleet.workers[0].liveness).toEqual({
+      verdict: 'live',
+      observedAt: FAILED_PRETERMINAL_NOW,
+      source: 'execution_host'
+    })
+    expect(fleet.workers[0].stage.modelWait).toEqual(modelWait)
+    expect(fleet.workers[0].attention).toEqual({
+      categories: ['failure'],
+      requiresAction: true
+    })
+  })
+
   it('keeps unsupervised_settled when the remote host cannot verify the worker', () => {
     const { durable, fleet } = projectFailedPreterminalWorker()
     const durableMap = new Map([[FAILED_PRETERMINAL_DISPATCH_ID, durable]])
