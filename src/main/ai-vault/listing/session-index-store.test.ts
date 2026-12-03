@@ -20,7 +20,7 @@ it('resumes an ordered host view across a restart and repairs a missing row from
     const alice = historySession({ id: 'a', totalTokens: 11 })
     const bob = historySession({ id: 'b', totalTokens: 20 })
     const first = { ...listResult(), sessions: [alice, bob], hiddenRowCount: 2 }
-    store.record('project', first, store.beginScan())
+    store.record('project', first, store.beginScan('project'))
     store.close()
     store = new SessionIndexStore(path)
     const base = store.read('project')!
@@ -36,7 +36,7 @@ it('resumes an ordered host view across a restart and repairs a missing row from
     const repair = indexedAiVaultHostReader()
     await repair('host', {}, read)
     const newRows = [{ ...bob, totalTokens: 41 }, alice]
-    current = store.record('project', { ...first, sessions: newRows }, store.beginScan())
+    current = store.record('project', { ...first, sessions: newRows }, store.beginScan('project'))
     const sent = conditionalAiVaultListResult(
       current,
       conditionalAiVaultListResult(base, null).fingerprint,
@@ -62,7 +62,7 @@ it('resumes an ordered host view across a restart and repairs a missing row from
       expect(() => store.read('project')).toThrow('Invalid session index revisions')
       db.exec("UPDATE views SET revision=1000, project_revision=2 WHERE scope='project'")
       expect(() => store.read('project')).toThrow('Invalid session index revisions')
-      store.record('project', first, store.beginScan())
+      store.record('project', first, store.beginScan('project'))
       expect(store.read('project')).toMatchObject({
         sessions: first.sessions,
         sessionIndex: { hostIndex: 3, projectIndex: 1 }
@@ -70,9 +70,9 @@ it('resumes an ordered host view across a restart and repairs a missing row from
     } finally {
       db.close()
     }
-    const ticket = store.beginScan()
+    const ticket = store.beginScan('project')
     store.invalidate()
-    store.record('project', first, ticket)
+    expect(() => store.record('project', first, ticket)).toThrow('cancelled')
     expect(store.read('project')).toBeNull()
   } finally {
     store.close()
@@ -84,11 +84,11 @@ it('commits overlapping scans of independent projects and rejects a superseded s
   const store = new SessionIndexStore(':memory:')
   try {
     const first = listResult()
-    store.record('a', first, store.beginScan())
-    store.record('b', first, store.beginScan())
-    const old = store.beginScan()
-    const a = store.beginScan()
-    const b = store.beginScan()
+    store.record('a', first, store.beginScan('a'))
+    store.record('b', first, store.beginScan('b'))
+    const old = store.beginScan('a')
+    const a = store.beginScan('a')
+    const b = store.beginScan('b')
     store.record('a', { ...first, hiddenRowCount: 1 }, a)
     store.record('b', { ...first, hiddenRowCount: 2 }, b)
     store.record('a', first, old)
@@ -114,16 +114,29 @@ it('keeps the latest successful observation across scanner connections even when
     const original = listResult()
     const intermediate = { ...original, sessions: [historySession({ id: 'transient' })] }
     const latest = { ...original, scannedAt: '2026-08-12T00:00:00.000Z' }
-    const base = first.record('project', original, first.beginScan())
+    const base = first.record('project', original, first.beginScan('project'))
 
-    const early = first.beginScan()
-    second.record('project', latest, second.beginScan())
+    const staleBodyScan = first.beginScan('project')
+    const corrupt = new SyncDatabase(path)
+    try {
+      corrupt.exec("UPDATE rows SET body='{}' WHERE scope='project'")
+      expect(() => first.read('project')).toThrow('Invalid cached session digest')
+      const restored = second.record('project', original, second.beginScan('project'))
+      expect(restored.sessionIndex).toEqual(base.sessionIndex)
+      expect(first.read('project')).toEqual(base)
+      expect(first.record('project', intermediate, staleBodyScan)).toEqual(base)
+    } finally {
+      corrupt.close()
+    }
+
+    const early = first.beginScan('project')
+    second.record('project', latest, second.beginScan('project'))
     const superseded = first.record('project', intermediate, early)
     expect(superseded).toEqual({ ...latest, sessionIndex: base.sessionIndex })
     expect(first.read('project')).toEqual(superseded)
 
-    const change = first.beginScan()
-    const reversion = second.beginScan()
+    const change = first.beginScan('project')
+    const reversion = second.beginScan('project')
     first.record('project', intermediate, change)
     second.record('project', latest, reversion)
     expect(first.read('project')).toMatchObject({
@@ -131,13 +144,45 @@ it('keeps the latest successful observation across scanner connections even when
       sessionIndex: { hostIndex: 3, projectIndex: 3 }
     })
 
-    const successful = first.beginScan()
-    second.record('project', { ...latest, cancelled: true }, second.beginScan())
+    const successful = first.beginScan('project')
+    second.record('project', { ...latest, cancelled: true }, second.beginScan('project'))
     first.record('project', intermediate, successful)
     expect(second.read('project')?.sessions).toEqual(intermediate.sessions)
   } finally {
     second.close()
     first.close()
     await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it('revokes only the evicted or invalidated scope and keeps unrelated cold scans writable', () => {
+  const store = new SessionIndexStore(':memory:')
+  try {
+    const result = listResult()
+    for (let n = 1; n <= 8; n++) {
+      const key = String(n)
+      store.record(key, { ...result, scannedAt: `2026-08-0${key}` }, store.beginScan(key))
+    }
+    const evicted = store.beginScan('1')
+    const cold = store.beginScan('cold')
+    store.record('9', result, store.beginScan('9'))
+    expect(() => store.record('1', result, evicted)).toThrow('cancelled')
+    expect(store.read('1')).toBeNull()
+    store.record('cold', result, cold)
+    expect(store.read('cold')?.sessions).toEqual(result.sessions)
+
+    const beforeScopeRemoval = store.beginScan('new')
+    const live = store.beginScan('live')
+    store.invalidate('new')
+    expect(() => store.record('new', result, beforeScopeRemoval)).toThrow('cancelled')
+    store.record('live', result, live)
+    expect(store.read('live')?.sessions).toEqual(result.sessions)
+
+    const beforeGlobalRemoval = store.beginScan('new')
+    store.invalidate()
+    expect(() => store.record('new', result, beforeGlobalRemoval)).toThrow('cancelled')
+    expect(store.read('new')).toBeNull()
+  } finally {
+    store.close()
   }
 })

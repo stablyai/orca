@@ -3,7 +3,10 @@ import { SessionIndexStore } from '../listing/session-index-store'
 import { buildAiVaultServiceEnv } from './session-scanner-service-env'
 import { aiVaultScanWork, trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
 import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
-import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  isAiVaultScanCancelledError,
+  type AiVaultListResult
+} from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { scanAiVaultSessions } from '../session-scanner'
 import { readFile } from 'node:fs/promises'
 import type {
@@ -73,26 +76,36 @@ export function createSessionScannerCatalog(
       }
     } catch (error) {
       console.warn('[ai-vault] session index read failed', error)
-      try {
-        index?.invalidate(scope)
-      } catch {
-        index = undefined
-      }
     }
     try {
-      ticket = index?.beginScan()
+      ticket = index?.beginScan(scope)
     } catch (error) {
       console.warn('[ai-vault] session index scan ticket unavailable', error)
     }
-    const result = await scan()
-    if (index && ticket !== undefined && !signal.aborted) {
-      try {
-        return index.record(scope, result, ticket)
-      } catch (error) {
-        console.warn('[ai-vault] session index write failed', error)
+    try {
+      const result = await scan()
+      if (index && ticket !== undefined && !signal.aborted) {
+        try {
+          const recorded = index.record(scope, result, ticket)
+          ticket = undefined
+          return recorded
+        } catch (error) {
+          if (isAiVaultScanCancelledError(error)) {
+            throw error
+          }
+          console.warn('[ai-vault] session index write failed', error)
+        }
+      }
+      return result
+    } finally {
+      if (ticket !== undefined) {
+        try {
+          index?.releaseScan(ticket)
+        } catch (error) {
+          console.warn('[ai-vault] session index scan ticket cleanup failed', error)
+        }
       }
     }
-    return result
   }
 
   return {
