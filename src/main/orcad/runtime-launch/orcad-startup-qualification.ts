@@ -2,7 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { release } from 'node:os'
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import process from 'node:process'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { ORCAD_REMOTE_DIRNAME } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
@@ -13,6 +13,8 @@ import {
   remoteInstallVersionDirRegex
 } from '../../managed-server/install/remote-install-model'
 import { listOrcadArtifactFilenames } from '../artifact-slots/orcad-artifact-identity'
+import { fileStatSignature } from '../../filesystem/file-stat-signature'
+import { canonicalPath } from '../../filesystem/nearest-existing-realpath'
 import { detectNativeHostAbi } from '../native-runtime/native-host-abi'
 
 export const ORCAD_STARTUP_QUALIFIED_FILENAME = '.orcad-startup-qualified'
@@ -31,17 +33,19 @@ const ORCAD_STARTUP_QUALIFICATION_ENV = [
  * server staged under its own profile, may hold the marker; app bundles, base packages and
  * resources stay unwritten, as with the compile cache.
  */
-export function isQualifiableOrcadSlot(
+export async function isQualifiableOrcadSlot(
   directory: string,
   env: NodeJS.ProcessEnv = process.env,
   resourcesPath: string | undefined = process.resourcesPath
-): boolean {
+): Promise<boolean> {
   const userData = env.ORCA_USER_DATA
-  const profileOwned =
+  // The slot is seen with links resolved while the data root keeps its configured spelling.
+  const profileOwned = async (): Promise<boolean> =>
     !!userData &&
-    dirname(directory) === resolve(userData, ORCAD_REMOTE_DIRNAME) &&
-    remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).test(basename(directory))
-  if (!env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV] && !profileOwned) {
+    remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).test(basename(directory)) &&
+    (await canonicalPath(dirname(directory))) ===
+      (await canonicalPath(join(userData, ORCAD_REMOTE_DIRNAME)))
+  if (!env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV] && !(await profileOwned())) {
     return false
   }
   if (!resourcesPath) {
@@ -66,7 +70,7 @@ export async function orcadStartupQualificationKey(
   const stats = await mapWithConcurrency(filenames, ARTIFACT_STAT_CONCURRENCY, (filename) =>
     stat(join(directory, filename))
   )
-  const runtimeFile = await stat(runtime)
+  const runtimeFile = fileStatSignature(await stat(runtime, { bigint: true }))
   const files = createHash('sha256')
   for (const [index, { size, mtimeMs, ctimeMs, ino }] of stats.entries()) {
     files.update(JSON.stringify([filenames[index], size, mtimeMs, ctimeMs, ino]))
@@ -84,7 +88,7 @@ export async function orcadStartupQualificationKey(
     // The executable that ran: a slot re-pointed at another Node build must re-qualify.
     execPath: runtime,
     // The same path can be given other bytes, and flags change what the runtime loads.
-    runtimeFile: [runtimeFile.size, runtimeFile.mtimeMs, runtimeFile.ctimeMs, runtimeFile.ino],
+    runtimeFile,
     execArgv: process.execArgv,
     abi,
     kernel: release(),

@@ -1,6 +1,6 @@
-import { readFile, stat, utimes, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import {
   consumeOrcadStartupQualification,
@@ -10,6 +10,11 @@ import {
   recordOrcadStartupQualification
 } from './orcad-startup-qualification'
 import { createQualifiableOrcadSlot } from './testing/qualifiable-orcad-slot-fixture'
+
+const cleanups: (() => Promise<void>)[] = []
+afterEach(async () => {
+  await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()))
+})
 
 /** Same length and same mtime: only the inode change time tells the files apart. */
 async function rewriteInPlace(path: string): Promise<void> {
@@ -24,16 +29,39 @@ describe('startup qualification of a standalone slot', () => {
     const { userDataPath, slotDir } = await createQualifiableOrcadSlot()
     const profile = { ORCA_USER_DATA: userDataPath }
 
-    expect(isQualifiableOrcadSlot(slotDir, profile, undefined)).toBe(true)
+    expect(await isQualifiableOrcadSlot(slotDir, profile, undefined)).toBe(true)
     expect(
-      isQualifiableOrcadSlot(slotDir, { ORCA_USER_DATA: join(userDataPath, 'other') }, undefined)
+      await isQualifiableOrcadSlot(
+        slotDir,
+        { ORCA_USER_DATA: join(userDataPath, 'other') },
+        undefined
+      )
     ).toBe(false)
     expect(
-      isQualifiableOrcadSlot(join(userDataPath, '.orca-remote', 'runtimes'), profile, undefined)
+      await isQualifiableOrcadSlot(
+        join(userDataPath, '.orca-remote', 'runtimes'),
+        profile,
+        undefined
+      )
     ).toBe(false)
-    expect(isQualifiableOrcadSlot('/opt/orca-server/orcad', profile, undefined)).toBe(false)
+    expect(await isQualifiableOrcadSlot('/opt/orca-server/orcad', profile, undefined)).toBe(false)
+
+    // A data root configured through a link owns the same slots, whichever spelling the slot has.
+    const alias = `${userDataPath}-alias`
+    await symlink(userDataPath, alias)
+    cleanups.push(() => rm(alias, { force: true }))
+    const aliased = { ORCA_USER_DATA: alias }
+    expect(await isQualifiableOrcadSlot(slotDir, aliased, undefined)).toBe(true)
     expect(
-      isQualifiableOrcadSlot(
+      await isQualifiableOrcadSlot(
+        join(alias, '.orca-remote', basename(slotDir)),
+        profile,
+        undefined
+      )
+    ).toBe(true)
+    expect(await isQualifiableOrcadSlot('/opt/orca-server/orcad', aliased, undefined)).toBe(false)
+    expect(
+      await isQualifiableOrcadSlot(
         '/opt/orca-server/orcad',
         { [ORCAD_MANAGED_ACTIVATION_ROOT_ENV]: '/x' },
         undefined

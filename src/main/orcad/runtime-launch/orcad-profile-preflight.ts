@@ -51,7 +51,7 @@ export async function preflightBundledOrcadStartup(): Promise<boolean> {
   const identity = await readInstalledVersion(directory)
   // Windows' child also proves the process identity table, which depends on host services.
   const key =
-    process.platform === 'win32' || !isQualifiableOrcadSlot(directory)
+    process.platform === 'win32' || !(await isQualifiableOrcadSlot(directory))
       ? null
       : await orcadStartupQualificationKey(directory, identity).catch(() => null)
   if (key && (await consumeOrcadStartupQualification(directory, key))) {
@@ -76,7 +76,7 @@ export async function discardBundledOrcadStartupQualification(): Promise<void> {
   // A record still renaming its marker into place would recreate it after an earlier unlink.
   await markerRecording
   const directory = resolveBundledOrcadSlot()
-  if (process.platform !== 'win32' && isQualifiableOrcadSlot(directory)) {
+  if (process.platform !== 'win32' && (await isQualifiableOrcadSlot(directory))) {
     await discardOrcadStartupQualification(directory)
   }
 }
@@ -162,7 +162,7 @@ export async function runOrcadProfilePreflight(
     options.nativeFeatures === true &&
     process.env[ORCAD_RECORD_STARTUP_QUALIFICATION_ENV] === '1' &&
     process.platform !== 'win32' &&
-    isQualifiableOrcadSlot(directory) &&
+    (await isQualifiableOrcadSlot(directory)) &&
     bundled
       ? await readInstalledVersion(directory)
       : null

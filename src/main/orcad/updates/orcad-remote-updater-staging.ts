@@ -1,5 +1,5 @@
-import { readFile, realpath, rm } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { readFile, rm } from 'node:fs/promises'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
@@ -11,6 +11,7 @@ import {
   orcadPendingActivationPath,
   parseOrcadPendingActivationIntent
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { canonicalPath } from '../../filesystem/nearest-existing-realpath'
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
 import { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import { readOrcadActivationRecordStrict } from '../../managed-server/activation/orcad-activation-record-store'
@@ -54,18 +55,6 @@ function cancellableTransport(
   return signal && conn.operationSignal !== signal
     ? (conn.withOperationSignal?.(signal) ?? conn)
     : conn
-}
-
-/** Resolves links through the nearest ancestor that still exists: a deleted file under a symlinked data root must not look like it lives elsewhere. */
-async function canonicalPath(path: string): Promise<string> {
-  const absolute = resolve(path)
-  let existing = absolute
-  let real = await realpath(existing).catch(() => null)
-  while (real === null && dirname(existing) !== existing) {
-    existing = dirname(existing)
-    real = await realpath(existing).catch(() => null)
-  }
-  return real === null ? absolute : join(real, relative(existing, absolute))
 }
 
 type SlotOwner = { version: string } | 'unknown' | 'outside'
