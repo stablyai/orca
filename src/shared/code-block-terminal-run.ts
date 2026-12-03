@@ -61,7 +61,8 @@ export function codeBlockRunOutput(
   const shown = trimmed.slice(startAt + 1, doneAt === -1 ? undefined : doneAt)
   const match = doneAt === -1 ? null : donePattern.exec(trimmed[doneAt] ?? '')
   return {
-    output: shown.join('\n').trim(),
+    // Only the wrapper's own blank line before the done mark goes; the output keeps its indentation.
+    output: (shown.at(-1) === '' ? shown.slice(0, -1) : shown).join('\n'),
     exitCode: match ? Number(match[1]) : null,
     started: true
   }
