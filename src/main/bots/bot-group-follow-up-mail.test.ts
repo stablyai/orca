@@ -52,14 +52,15 @@ function open() {
     ]
   }
   const runtime = { getOrchestrationDb: () => db, bots }
-  const groups = {
+  const groupHost = {
     store,
     runtime,
     changed: () => {},
     queues: new Map(),
     deliveries: new Set()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these flows use only the store, queue, delivery set and runtime mock above.
-  } as unknown as BotGroupRuntime
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these flows use only the store, queue, delivery set and runtime mock above.
+  const groups = groupHost as unknown as BotGroupRuntime
   return { store, groups }
 }
 
