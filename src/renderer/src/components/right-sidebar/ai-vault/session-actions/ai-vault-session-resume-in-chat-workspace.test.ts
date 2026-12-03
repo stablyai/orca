@@ -6,11 +6,28 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
+import {
+  teammateViewHostId,
+  teammateViewOwner
+} from '../../../../../../shared/workspace/identity/teammate-view-owner-name'
+import {
+  compatibilityEntry,
+  runtimeCompatibilityChecks
+} from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { AiVaultSessionResumeTargetState } from './ai-vault-session-resume'
 
 const PAIRED_HOST = toRuntimeExecutionHostId('paired-mac')
 const FOLDER_KEY = folderWorkspaceKey('folder-a')
+const TEAMMATE_PERSON_KEY = personWorkspaceKey({
+  folderWorkspaceId: 'folder-a',
+  botId: 'bot-1',
+  accountId: 'acct-mate'
+})
+const TEAMMATE_VIEW_OWNER = teammateViewOwner(TEAMMATE_PERSON_KEY)
+const TEAMMATE_VIEW_HOST = teammateViewHostId(TEAMMATE_PERSON_KEY)
 
 const { getStoreState, runtimeStatuses, launchFeasible, awaitHostAnswer } = vi.hoisted(() => ({
   getStoreState: vi.fn(),
@@ -21,11 +38,15 @@ const { getStoreState, runtimeStatuses, launchFeasible, awaitHostAnswer } = vi.h
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: getStoreState } }))
 vi.mock('@/store/slices/runtime-status/views/runtime-status-owner', () => ({
-  readRuntimeStatuses: () => runtimeStatuses
+  readRuntimeStatuses: () => runtimeStatuses,
+  readRuntimeHostStatusEntry: (environmentId: string) =>
+    runtimeHostStatusEntry(runtimeStatuses, environmentId)
 }))
 vi.mock('@/lib/agent-session/launch/routing/agent-launch-route-input', () => ({
   hostCapabilitiesFrom: (_statuses: unknown, hostId: string) =>
-    hostId === PAIRED_HOST ? [STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY] : null,
+    hostId === PAIRED_HOST || hostId === TEAMMATE_VIEW_HOST
+      ? [STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY]
+      : null,
   worktreeLaunchWorkspace: (worktreeId: string) => ({ kind: 'folder', worktreeId })
 }))
 vi.mock('@/lib/agent-session/launch/routing/agent-session-launch-plan', () => ({
@@ -98,6 +119,7 @@ function resumeInChat(folderWorkspaces: AiVaultSessionResumeTargetState['folderW
 beforeEach(() => {
   getStoreState.mockReset()
   runtimeStatuses.clear()
+  runtimeCompatibilityChecks.clear()
   launchFeasible.mockReturnValue(true)
   awaitHostAnswer.mockClear()
 })
@@ -128,4 +150,48 @@ it('does not wait for a paired host that is offline', () => {
   const eligibility = resumeInChat([pairedFolder])
   expect(eligibility.available ? undefined : eligibility.waitForHost?.()).toBeNull()
   expect(awaitHostAnswer).not.toHaveBeenCalled()
+})
+
+it('waits for a live teammate-view host whose status resolves via readRuntimeHostStatusEntry', () => {
+  launchFeasible.mockReturnValue(false)
+  runtimeCompatibilityChecks.set(
+    TEAMMATE_VIEW_OWNER,
+    compatibilityEntry({
+      runtimeId: 'teammate-runtime',
+      rendererGraphEpoch: 1,
+      graphStatus: 'ready',
+      authoritativeWindowId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0
+    })
+  )
+  const teammateFolder = makeFolderWorkspace({
+    id: 'folder-a',
+    folderPath: '/remote/a',
+    executionHostId: TEAMMATE_VIEW_HOST
+  })
+  const targetState: AiVaultSessionResumeTargetState = {
+    folderWorkspaces: [teammateFolder],
+    projectGroups: [],
+    repos: [],
+    worktreesByRepo: {}
+  }
+  getStoreState.mockReturnValue({
+    ...targetState,
+    activeWorktreeId: FOLDER_KEY,
+    activeWorkspaceExecutionHostId: TEAMMATE_VIEW_HOST
+  })
+  const eligibility = resolveAiVaultHistoryRowResume({
+    session: piSession(TEAMMATE_VIEW_HOST),
+    worktreeInfo: null,
+    activeWorktreeId: FOLDER_KEY,
+    worktrees: [],
+    repos: [],
+    targetState,
+    settings: undefined
+  }).resumeInChat
+  expect(eligibility).toMatchObject({ available: false, reason: 'workspace' })
+  const answer = Promise.resolve()
+  awaitHostAnswer.mockReturnValue(answer)
+  expect(eligibility.available ? null : eligibility.waitForHost?.()).toBe(answer)
 })

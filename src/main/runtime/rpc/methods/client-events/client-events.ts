@@ -33,6 +33,7 @@ import type { RpcContext } from '../../core'
 
 function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
   return ctx.clientKind === 'runtime' &&
+    ctx.callerScope?.kind !== 'bot-share' &&
     ctx.caller?.kind === 'paired-device' &&
     !ctx.caller.agent &&
     ctx.clientCapabilities?.includes(LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY)
