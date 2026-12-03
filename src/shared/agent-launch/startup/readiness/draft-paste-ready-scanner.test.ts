@@ -33,6 +33,11 @@ const LEGACY_SPECS: Record<SingleSignal, LegacySpec> = {
     marker: '❯',
     quietAnchor: '\x1b[?2004h'
   },
+  'zen-composer-prompt': {
+    markerAnchors: [{ enter: '\x1b[?1049h', exit: '\x1b[?1049l' }],
+    marker: '\x1b]1337;zen-composer-ready\x07',
+    quietAnchor: null
+  },
   'claude-composer-prompt': {
     markerAnchors: [{ enter: '\x1b[?2031h', exit: '\x1b[?2031l' }],
     marker: '❯\u00a0',
