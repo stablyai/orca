@@ -274,7 +274,7 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     session.visibleForegroundSampleSettled = false
     // Hooks can suppress display sampling but cannot restore explicitly revoked byte authority.
     session.sampleVisiblePaneForegroundAgent(true)
-    if (usesShiftEnter && session.paneForegroundAgentTracker.hasReadInFlight()) {
+    if (session.paneForegroundAgentTracker.hasReadInFlight()) {
       useAppStore.getState().setPaneForegroundAgent(session.cacheKey, {
         agent: foreground.agent,
         agentEvidence: foreground.agentEvidence,
