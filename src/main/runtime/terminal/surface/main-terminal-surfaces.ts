@@ -185,6 +185,7 @@ class MainSurfacePublisher {
   /** A terminal registered: main's panes reflect it now, in the same push, not at a later sync. */
   terminalRegistered(ptyId: string): void {
     this.index.invalidateRouting()
+    this.host.reads()?.invalidateRoutes?.()
     if (!this.started) {
       return
     }
@@ -203,6 +204,7 @@ class MainSurfacePublisher {
    *  `worktreeIds`: the workspaces whose panes bind it; only their rows change (absent: every workspace). */
   terminalChanged(worktreeIds?: Iterable<string>): void {
     this.index.invalidateRouting()
+    this.host.reads()?.invalidateRoutes?.()
     // A binding main made before its terminal connected reaches the held rows now.
     if (!worktreeIds) {
       this.schedule({ force: true, refresh: 'all' })
