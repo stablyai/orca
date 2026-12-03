@@ -13,7 +13,7 @@ type MarkdownNode = {
   data?: unknown
   position?: {
     start: { offset?: number }
-    end: { offset?: number }
+    end?: { offset?: number }
   }
   children?: MarkdownNode[]
 }
@@ -21,20 +21,34 @@ type MarkdownNode = {
 /** The source text the tree was parsed from, so `\#123` can be told from a bare `#123`. */
 export type ReferenceSourceText = string
 
+/**
+ * Written into a text value right before the `#` of an escaped reference. Later passes split and
+ * rebuild text nodes without positions, so the escape has to travel inside the text itself.
+ */
+const ESCAPED_HASH = ''
+
 const GITHUB_REFERENCE_PATTERN = /(?:\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b/g
 
+function isSkippedNode(node: MarkdownNode): boolean {
+  return node.type === 'link' || node.type === 'linkReference' || node.type === 'image'
+}
+
 /**
- * Maps each character of a parsed text node back to its index in the source, or null when the
- * node cannot be lined up. Entities and backslash escapes shrink the text, so offsets drift.
+ * Maps each character of a parsed text node up to `stopAt` back to its index in the source, or null
+ * when the node cannot be lined up. Backslash escapes and entities shrink the text, so offsets drift.
  */
-function alignTextToSource(node: MarkdownNode, source: ReferenceSourceText): number[] | null {
+function alignTextToSource(
+  node: MarkdownNode,
+  source: ReferenceSourceText,
+  stopAt: number
+): number[] | null {
   const { value, position } = node
   if (value === undefined || position?.start.offset === undefined) {
     return null
   }
   const map: number[] = []
   let at = position.start.offset
-  for (let index = 0; index < value.length; index += 1) {
+  for (let index = 0; index <= stopAt && index < value.length; index += 1) {
     const want = value[index]
     if (source[at] === '\\' && source[at + 1] === want) {
       at += 2
@@ -54,23 +68,59 @@ function alignTextToSource(node: MarkdownNode, source: ReferenceSourceText): num
   return map
 }
 
-function isEscapedReference(
-  map: readonly number[] | null,
-  valueIndex: number,
-  source: ReferenceSourceText
-): boolean {
-  if (!map) {
-    return false
-  }
-  const at = map[valueIndex]
-  if (at === undefined) {
-    return false
-  }
+/** Backslashes written directly before the source offset of the `#`. */
+function backslashesBefore(source: ReferenceSourceText, at: number): number {
   let backslashes = 0
   for (let index = at - 1; index >= 0 && source[index] === '\\'; index -= 1) {
     backslashes += 1
   }
-  return backslashes % 2 === 1
+  return backslashes
+}
+
+/**
+ * Marks escaped references before a later pass rebuilds text nodes. Runs on the parse, while text
+ * nodes still carry positions into the source; escape parity is decided at the `#` itself, so
+ * `acme/widgets\#1` is escaped while `\acme/widgets#1` still links.
+ */
+export function markEscapedGitHubReferences(node: MarkdownNode, source: ReferenceSourceText): void {
+  if (!node.children || isSkippedNode(node)) {
+    return
+  }
+  for (const child of node.children) {
+    if (child.type !== 'text' || child.value === undefined) {
+      markEscapedGitHubReferences(child, source)
+      continue
+    }
+    const value = child.value
+    const lastHash = value.lastIndexOf('#')
+    if (lastHash === -1) {
+      continue
+    }
+    // Node rebuilding passes keep the text as they split it, so marked text is already done.
+    if (value.includes(ESCAPED_HASH)) {
+      continue
+    }
+    const map = alignTextToSource(child, source, lastHash)
+    if (!map) {
+      continue
+    }
+    let marked = ''
+    let cursor = 0
+    let found = false
+    for (let hashIndex = value.indexOf('#'); hashIndex !== -1;) {
+      const at = map[hashIndex]
+      if (at !== undefined && backslashesBefore(source, at) % 2 === 1) {
+        // The escape resolves to the `#` itself, so the marker goes right in front of it.
+        marked += value.slice(cursor, hashIndex) + ESCAPED_HASH
+        cursor = hashIndex
+        found = true
+      }
+      hashIndex = value.indexOf('#', hashIndex + 1)
+    }
+    if (found) {
+      child.value = marked + value.slice(cursor)
+    }
+  }
 }
 
 export function githubReferenceRepo(identityKey: string | null): GitHubRepoReference | null {
@@ -89,14 +139,15 @@ function isEmbeddedGitHubReference(value: string, index: number): boolean {
   if (index === 0) {
     return false
   }
-  return /[A-Za-z0-9_./-]/.test(value[index - 1] ?? '')
+  return /[A-Za-z0-9_.\/-]/.test(value[index - 1] ?? '')
 }
+
+const stripped = (value: string): string =>
+  value.includes(ESCAPED_HASH) ? value.split(ESCAPED_HASH).join('') : value
 
 function splitGitHubReferenceText(
   value: string,
-  defaultRepo: GitHubRepoReference | null,
-  source: ReferenceSourceText | undefined,
-  map: readonly number[] | null
+  defaultRepo: GitHubRepoReference | null
 ): MarkdownNode[] {
   const parts: MarkdownNode[] = []
   let cursor = 0
@@ -104,10 +155,7 @@ function splitGitHubReferenceText(
   for (const match of value.matchAll(GITHUB_REFERENCE_PATTERN)) {
     const label = match[0]
     const index = match.index ?? 0
-    if (isEmbeddedGitHubReference(value, index)) {
-      continue
-    }
-    if (source && isEscapedReference(map, index, source)) {
+    if (isEmbeddedGitHubReference(value, index) || value[index - 1] === ESCAPED_HASH) {
       continue
     }
 
@@ -119,7 +167,7 @@ function splitGitHubReferenceText(
     }
 
     if (index > cursor) {
-      parts.push({ type: 'text', value: value.slice(cursor, index) })
+      parts.push({ type: 'text', value: stripped(value.slice(cursor, index)) })
     }
     parts.push({
       type: 'link',
@@ -131,26 +179,31 @@ function splitGitHubReferenceText(
   }
 
   if (cursor === 0) {
-    return [{ type: 'text', value }]
+    return [{ type: 'text', value: stripped(value) }]
   }
   if (cursor < value.length) {
-    parts.push({ type: 'text', value: value.slice(cursor) })
+    parts.push({ type: 'text', value: stripped(value.slice(cursor)) })
   }
   return parts
+}
+
+/** Drops every escape marker left under a node the link pass does not read. */
+function stripMarkersDeep(node: MarkdownNode): void {
+  if (node.value !== undefined && node.value.includes(ESCAPED_HASH)) {
+    node.value = stripped(node.value)
+  }
+  for (const child of node.children ?? []) {
+    stripMarkersDeep(child)
+  }
 }
 
 /** Turns `#123` and `owner/repo#123` in an mdast tree's text into issue links, in place. */
 export function linkGitHubReferences(
   node: MarkdownNode,
-  defaultRepo: GitHubRepoReference | null,
-  source?: ReferenceSourceText
+  defaultRepo: GitHubRepoReference | null
 ): void {
-  if (
-    !node.children ||
-    node.type === 'link' ||
-    node.type === 'linkReference' ||
-    node.type === 'image'
-  ) {
+  if (!node.children || isSkippedNode(node)) {
+    stripMarkersDeep(node)
     return
   }
 
@@ -158,13 +211,14 @@ export function linkGitHubReferences(
   for (const child of node.children) {
     // Text an earlier pass drew as something else, such as a mention chip, stays as drawn.
     if (child.type === 'text' && child.value !== undefined && child.data === undefined) {
-      const map = source ? alignTextToSource(child, source) : null
       // Agent replies can contain thousands of issue refs; append iteratively to avoid V8’s argument limit.
-      for (const part of splitGitHubReferenceText(child.value, defaultRepo, source, map)) {
+      for (const part of child.value.includes('#')
+        ? splitGitHubReferenceText(child.value, defaultRepo)
+        : [{ type: 'text', value: stripped(child.value) }]) {
         nextChildren.push(part)
       }
     } else {
-      linkGitHubReferences(child, defaultRepo, source)
+      linkGitHubReferences(child, defaultRepo)
       nextChildren.push(child)
     }
   }

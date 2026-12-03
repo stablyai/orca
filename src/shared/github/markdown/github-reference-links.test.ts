@@ -1,10 +1,13 @@
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { expect, it } from 'vitest'
-import { linkGitHubReferences } from './github-reference-links'
+import { linkGitHubReferences, markEscapedGitHubReferences } from './github-reference-links'
+
+type Node = { type: string; value?: string; children?: Node[] }
 
 function linkedParagraph(markdown: string): unknown {
   const tree = unified().use(remarkParse).parse(markdown)
+  markEscapedGitHubReferences(tree, markdown)
   linkGitHubReferences(tree, { owner: 'acme', repo: 'widgets' })
   return tree.children[0]
 }
@@ -22,12 +25,6 @@ it('keeps the author target of a reference-style link', () => {
   })
 })
 
-function linksIn(markdown: string, source: string | undefined = markdown): unknown {
-  const tree = unified().use(remarkParse).parse(markdown)
-  linkGitHubReferences(tree, { owner: 'acme', repo: 'widgets' }, source)
-  return tree.children[0]
-}
-
 const issueLink = (label: string, number: number): unknown => ({
   type: 'link',
   url: `https://github.com/acme/widgets/issues/${number}`,
@@ -36,21 +33,21 @@ const issueLink = (label: string, number: number): unknown => ({
 })
 
 it('keeps an escaped reference as text', () => {
-  expect(linksIn('row \\#1 here')).toMatchObject({
+  expect(linkedParagraph('row \\#1 here')).toMatchObject({
     type: 'paragraph',
     children: [{ type: 'text', value: 'row #1 here' }]
   })
 })
 
 it('still links the unescaped reference beside an escaped one', () => {
-  expect(linksIn('\\#1 then #2')).toMatchObject({
+  expect(linkedParagraph('a \\#1 then #2')).toMatchObject({
     type: 'paragraph',
-    children: [{ type: 'text', value: '#1 then ' }, issueLink('#2', 2)]
+    children: [{ type: 'text', value: 'a #1 then ' }, issueLink('#2', 2)]
   })
 })
 
 it('reads an even run of backslashes as a plain escape before the reference', () => {
-  expect(linksIn('\\\\#3')).toMatchObject({
+  expect(linkedParagraph('\\\\#3')).toMatchObject({
     type: 'paragraph',
     children: [{ type: 'text', value: '\\' }, issueLink('#3', 3)]
   })
@@ -58,8 +55,56 @@ it('reads an even run of backslashes as a plain escape before the reference', ()
 
 it('links references again once an entity before them shifts the text off its source offsets', () => {
   const markdown = 'a &amp; b #4'
-  expect(linksIn(markdown)).toMatchObject({
+  expect(linkedParagraph(markdown)).toMatchObject({
     type: 'paragraph',
     children: [{ type: 'text', value: 'a & b ' }, issueLink('#4', 4)]
+  })
+})
+
+it('decides escaping at the hash, so an escape before the owner still links', () => {
+  expect(linkedParagraph('\\acme/widgets#1')).toMatchObject({
+    type: 'paragraph',
+    children: [{ type: 'text', value: '\\' }, issueLink('acme/widgets#1', 1)]
+  })
+})
+
+it('keeps a qualified reference escaped when the backslash sits on its hash', () => {
+  expect(linkedParagraph('acme/widgets\\#1')).toMatchObject({
+    type: 'paragraph',
+    children: [{ type: 'text', value: 'acme/widgets#1' }]
+  })
+})
+
+it('leaves a Windows path in front of an escaped reference as written', () => {
+  expect(linkedParagraph('C:\\x\\stablyai/orca\\#7')).toMatchObject({
+    type: 'paragraph',
+    children: [{ type: 'text', value: 'C:\\x\\stablyai/orca#7' }]
+  })
+})
+
+it('keeps the escape through text a mention pass rebuilt without positions', () => {
+  const markdown = 'row \\#1 and #2'
+  const tree = unified().use(remarkParse).parse(markdown)
+  markEscapedGitHubReferences(tree, markdown)
+  // Mimic the mention pass: split the paragraph text into fresh nodes that carry no position.
+  const paragraph = tree.children[0] as Node
+  paragraph.children = (paragraph.children ?? []).flatMap((child) => {
+    if (child.type !== 'text' || child.value === undefined) {
+      return [child]
+    }
+    return child.value
+      .split(/( and )/)
+      .filter((part) => part.length > 0)
+      .map((part) => ({ type: 'text', value: part }))
+  })
+  linkGitHubReferences(tree, { owner: 'acme', repo: 'widgets' })
+
+  expect(paragraph).toMatchObject({
+    type: 'paragraph',
+    children: [
+      { type: 'text', value: 'row #1' },
+      { type: 'text', value: ' and ' },
+      issueLink('#2', 2)
+    ]
   })
 })
