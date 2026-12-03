@@ -225,6 +225,8 @@ export function FileExplorerFilesTreePane({
           onToggleNest={(node) => {
             const { activeWorktreeId, toggleFileNest } = useAppStore.getState()
             if (activeWorktreeId) {
+              // Select it like a folder toggle, so keyboard actions never hit an unselected row.
+              selection.setSingleSelectedPath(node.path)
               toggleFileNest(activeWorktreeId, node.path)
             }
           }}

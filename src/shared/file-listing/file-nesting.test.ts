@@ -47,6 +47,10 @@ describe('groupNestedFiles', () => {
 
   it('leaves cycles top-level and never nests a file under itself', () => {
     expect(nest(['a.x', 'a.y'], { '*.x': '${capture}.y', '*.y': '${capture}.x' })).toEqual({})
+    expect(nest(['a', 'b', 'c'], { '*': '*' })).toEqual({})
+    expect(nest(['b.y', 'a.x', 'r.y'], { '*.x': 'b.y', '*.y': 'a.x', 'r.y': 'a.x' })).toEqual({
+      'r.y': ['b.y', 'a.x']
+    })
     expect(nest(['a.ts', 'a.d.ts'], { '*.ts': '${capture}.*.ts' })).toEqual({
       'a.ts': ['a.d.ts']
     })

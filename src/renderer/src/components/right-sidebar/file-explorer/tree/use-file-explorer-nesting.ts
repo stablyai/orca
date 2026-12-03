@@ -58,7 +58,9 @@ function listingRulesOutSettings(listing: DirCache): boolean {
   return (
     !listing.more &&
     listing.children.length > 0 &&
-    listing.children.every((child) => child.name !== '.vscode' && !/[\\/]/.test(child.relativePath))
+    listing.children.every(
+      (child) => child.name.toLowerCase() !== '.vscode' && !/[\\/]/.test(child.relativePath)
+    )
   )
 }
 

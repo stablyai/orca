@@ -152,6 +152,35 @@ function findDirectParents(
   return parentsByChild
 }
 
+/** Files from which following parents reaches a file that has none. */
+function findNamesReachingRoot(
+  names: readonly string[],
+  parentsByChild: ReadonlyMap<string, readonly string[]>
+): Set<string> {
+  const childrenByParent = new Map<string, string[]>()
+  for (const [child, parents] of parentsByChild) {
+    for (const parent of parents) {
+      const children = childrenByParent.get(parent)
+      if (children) {
+        children.push(child)
+      } else {
+        childrenByParent.set(parent, [child])
+      }
+    }
+  }
+  const reached = new Set(names.filter((name) => !parentsByChild.has(name)))
+  const queue = [...reached]
+  for (let i = 0; i < queue.length; i += 1) {
+    for (const child of childrenByParent.get(queue[i]) ?? []) {
+      if (!reached.has(child)) {
+        reached.add(child)
+        queue.push(child)
+      }
+    }
+  }
+  return reached
+}
+
 /**
  * Groups one folder's files into parent → nested names, both in listing order. Nests are one level
  * deep, and files that parent each other in a cycle stay top-level.
@@ -166,8 +195,10 @@ export function groupNestedFiles(
     ? (name: string) => name.toLowerCase()
     : (name: string) => name
   const parentsByChild = findDirectParents(names, dirName, patterns, fold)
+  const reachesRoot = findNamesReachingRoot(names, parentsByChild)
   const findRoot = (name: string, seen: Set<string>): string | null => {
-    if (seen.has(name)) {
+    // Skipping files that lead to no root keeps all-cyclic patterns like `"*": "*"` linear.
+    if (seen.has(name) || !reachesRoot.has(name)) {
       return null
     }
     seen.add(name)
