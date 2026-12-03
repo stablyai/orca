@@ -1,8 +1,10 @@
 // Shared API keys end to end, against a local test API: `keys list` shows no value and leaves out a
 // `never` key, `http --key` reaches the API with the key attached and scrubs it from the answer, an
-// off-list host is refused, a bot launch gets only the keys that allow that bot, `keys run` hands a
-// script the key and scrubs it from what the script prints, and the made-up keys show up nowhere:
-// not in CLI output, the app's logs, the sealed record file, or any other file.
+// off-list host is refused, a method the key does not allow is refused before anyone is asked, a bot
+// allowed without asking is asked again past the key's daily limit, a bot launch gets only the keys
+// that allow that bot, `keys run` hands a script the key and scrubs it from what the script prints,
+// and the made-up keys show up nowhere: not in CLI output, the app's logs, the sealed record file, or
+// any other file.
 import { createServer, type Server } from 'node:http'
 import path from 'node:path'
 import { readFileSync } from 'node:fs'
@@ -28,7 +30,8 @@ const VALUES = {
   WEATHER_KEY: 'e2e-key-Wq7Lm2-thistle-5531-vv',
   BOT_KEY: 'e2e-key-Rt4Nx8-copper-9902-kk',
   HIDDEN_KEY: 'e2e-key-Hd1Zp6-meadow-3317-qq',
-  NOENV_KEY: 'e2e-key-Ne5Bc3-cinder-7746-jj'
+  NOENV_KEY: 'e2e-key-Ne5Bc3-cinder-7746-jj',
+  CAP_KEY: 'e2e-key-Cp2Lx9-harbor-6618-mm'
 } as const
 const VALUE_BY_NAME: Record<string, string> = { ...VALUES }
 const countValues = (text: string): number =>
@@ -113,7 +116,9 @@ test('shared API keys: list, http with the key attached, bot launch env, keys ru
     service: 'Test API',
     allowedHosts: [api.host],
     attach: { kind: 'header', header: 'X-Api-Key' } as const,
-    agentAccess: { mode: 'ask' } as const
+    agentAccess: { mode: 'ask' } as const,
+    allowedMethods: ['GET', 'HEAD', 'POST'] satisfies ApiKeyAddInput['allowedMethods'],
+    dailyLimit: 100
   }
 
   try {
@@ -157,7 +162,10 @@ test('shared API keys: list, http with the key attached, bot launch env, keys ru
       allowedHosts: [api.host],
       attach: { kind: 'header', header: 'X-Api-Key' },
       envAllowed: true,
-      envName: 'WEATHER_KEY'
+      envName: 'WEATHER_KEY',
+      allowedMethods: ['GET', 'HEAD', 'POST'],
+      dailyLimit: 100,
+      usedToday: 0
     })
 
     // 2. http --key: the API gets the key in its header; the echo comes back scrubbed.
@@ -202,6 +210,77 @@ test('shared API keys: list, http with the key attached, bot launch env, keys ru
     await electronApp.evaluate((_electron, name) => {
       process.env[name] = 'allow'
     }, APPROVAL_ENV)
+
+    // 4b. What a key lets an agent do. A method the key does not allow is refused before anyone is
+    // asked. A bot allowed without asking uses its key up to the daily limit; past it each use asks,
+    // so with every confirm saying no the third call is refused, and once a person says yes it goes.
+    const setApproval = (answer: 'allow' | 'deny') =>
+      electronApp.evaluate(
+        (_electron, args) => {
+          process.env[args.name] = args.answer
+        },
+        { name: APPROVAL_ENV, answer }
+      )
+    const hitsBefore = api.hits().length
+    const deleted = resultOf(
+      await cli([
+        'http',
+        '--key',
+        'WEATHER_KEY',
+        '--method',
+        'DELETE',
+        `http://${api.host}/v1/items/7`,
+        '--json'
+      ])
+    )
+    expect(deleted.status).toBe('method_not_allowed')
+    expect(JSON.stringify(deleted)).toContain('GET, HEAD, POST')
+    await addKey({
+      ...base,
+      name: 'CAP_KEY',
+      envAllowed: false,
+      agentAccess: {
+        mode: 'allow',
+        callers: [{ kind: 'bot', botId: ALLOWED_BOT.id }]
+      },
+      dailyLimit: 2,
+      value: VALUES.CAP_KEY
+    })
+    await setApproval('deny')
+    for (const n of [1, 2]) {
+      expect(
+        (await http('CAP_KEY', `http://${api.host}/cap/${n}`, asBot(ALLOWED_BOT))).status
+      ).toBe('ok')
+    }
+    const capped = await http('CAP_KEY', `http://${api.host}/cap/3`, asBot(ALLOWED_BOT))
+    expect(capped.status).toBe('denied')
+    expect(JSON.stringify(capped)).toContain('daily limit without asking is 2')
+    await setApproval('allow')
+    expect((await http('CAP_KEY', `http://${api.host}/cap/4`, asBot(ALLOWED_BOT))).status).toBe(
+      'ok'
+    )
+    expect(api.hits().slice(hitsBefore)).toEqual([
+      { path: '/cap/1', sent: 'CAP_KEY' },
+      { path: '/cap/2', sent: 'CAP_KEY' },
+      { path: '/cap/4', sent: 'CAP_KEY' }
+    ])
+    const capListed = resultOf(await cli(['keys', 'list', '--json']))
+    const capKey = (Array.isArray(capListed.keys) ? capListed.keys.filter(isRecord) : []).find(
+      (key) => key.name === 'CAP_KEY'
+    )
+    expect(capKey).toMatchObject({ dailyLimit: 2, usedToday: 3 })
+    const limitRecords = (
+      (await orcaPage.evaluate(() => window.api.apiKeys.listAudit({}))) ?? []
+    ).map((record) => `${record.keyName} ${record.method} ${record.approval} ${record.result}`)
+    console.log(`[api-keys-e2e] limit records ${JSON.stringify(limitRecords)}`)
+    expect(limitRecords).toEqual(
+      expect.arrayContaining([
+        'WEATHER_KEY DELETE none method_not_allowed',
+        'CAP_KEY GET allow-rule 200',
+        'CAP_KEY GET denied denied',
+        'CAP_KEY GET dialog 200'
+      ])
+    )
 
     // 5. A bot launch's env, through the same path a launch takes: only keys that allow that bot and
     // may go into env. Only whether each value matches comes back here, never a value.
