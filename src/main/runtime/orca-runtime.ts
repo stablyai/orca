@@ -5,7 +5,7 @@ import * as botGroups from '../bots/bot-group-runtime'
 import * as botGroupRemote from '../bots/bot-group-remote-answers'
 import { chatReplyFollowUp } from './rpc/methods/orchestration/messaging/reply-follow-up'
 import type { SessionOptionValue } from '../../shared/native-chat/input/native-chat-session-options'
-import { botSessionHooks } from '../bots/bot-turn-ended'
+import { installRuntimeBots } from '../bots/bot-runtime-install'
 import type { RuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { installRuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { publishNativeChatPreferenceChanges } from './agent-session/launch/runtime-native-chat-preference-events'
@@ -65,7 +65,6 @@ import type { scrubBotToolSecrets } from './rpc/methods/bots-tools'
 import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mail/peer-mail-relay'
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
 import { structuredAgentSessionHostTabId } from '../../shared/agent-session/view/structured-agent-session-host-tab-id'
-import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
 import { publishActivityMarkChanges } from './client/activity-marks/activity-mark-registry'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
@@ -207,8 +206,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
     publishActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
-    this.botSessions = botSessionHooks(this)
-    this.botChatTreeIndex = runtimeBotChatTreeIndex(this)
+    installRuntimeBots(this, this.accounts, () => this.usageAccountSources())
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
   }

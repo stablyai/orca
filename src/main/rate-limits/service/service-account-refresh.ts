@@ -47,7 +47,12 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
   }
 
   /** One provider's applied reading, without the snapshot work `getState` does. */
-  usageReading(provider: 'claude' | 'codex'): ProviderRateLimits | null {
+  usageReading(provider: keyof typeof this.state): ProviderRateLimits | null {
+    if (provider !== 'claude' && provider !== 'codex') {
+      return provider === 'antigravity' && this.antigravityFetchTarget.runtime !== 'host'
+        ? null
+        : this.state[provider]
+    }
     const current = this.state[provider]
     return current === providerDisabledUsageSnapshot(provider)
       ? this.providerUsageGate.peekSuspendedReading(provider)
@@ -74,11 +79,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     if (provider === 'claude' && !this.isClaudeOAuthUsageEnabled()) {
       return false
     }
-    const current = this.state[provider]
-    const limits =
-      current === providerDisabledUsageSnapshot(provider)
-        ? this.providerUsageGate.peekSuspendedReading(provider)
-        : current
+    const limits = this.usageReading(provider)
     const now = Date.now()
     if (this.isFetching || this.isRetryAfterActive(limits)) {
       return false

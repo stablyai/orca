@@ -83,7 +83,7 @@ function parseBucket(
   if (raw.disabled === true) {
     return null
   }
-  const usedPercent = Math.min(100, Math.max(0, Math.round((1 - fraction) * 100)))
+  const usedPercent = Math.min(100, Math.max(0, 100 - fraction * 100))
   const windowName = readString(raw.name)
   return {
     id,

@@ -15,11 +15,12 @@ type AccountUsageReader = NonNullable<
 >
 
 /** Billing that bypasses the account's subscription windows, so its reading says nothing. */
-const CLAUDE_NON_SUBSCRIPTION_ENV = [
+export const CLAUDE_NON_SUBSCRIPTION_ENV = [
   ...CLAUDE_AUTH_ENV_VARS,
   'ANTHROPIC_BASE_URL',
   'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX'
+  'CLAUDE_CODE_USE_VERTEX',
+  'CLAUDE_CODE_USE_FOUNDRY'
 ]
 
 /** Orca's managed account behind a reading; a different login in the same home changes it. Null

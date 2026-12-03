@@ -1,3 +1,4 @@
+import { identifyQuotaReading } from '../../rate-limit-reading-identity'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import type {
   ProviderRateLimits,
@@ -157,7 +158,7 @@ async function fetchConsoleLoginUsage(
   recordConsoleGoVerdict(orgId, outcome)
   input.onApiKeyResolved?.(consoleOrgsWithGo.has(orgId) ? resolution : { status: 'missing' })
   if (outcome.kind === 'ok') {
-    return usageResult(outcome.windows, tier)
+    return identifyQuotaReading(usageResult(outcome.windows, tier), JSON.stringify([orgId, key]))
   }
   // Unproven sign-ins answer exactly as having no Go credential does.
   return consoleOrgsWithGo.has(orgId) ? apiFailureResult(outcome, tier) : fetchWithoutApiKey(input)
@@ -206,7 +207,7 @@ export async function fetchOpenCodeGoUsage(
     return emptyResult('OpenCode Go usage request cancelled', 'unavailable')
   }
   if (outcome.kind === 'ok') {
-    return usageResult(outcome.windows, tier)
+    return identifyQuotaReading(usageResult(outcome.windows, tier), key)
   }
   if (!hasCookie) {
     return apiFailureResult(outcome, tier)
