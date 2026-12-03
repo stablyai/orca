@@ -74,7 +74,10 @@ export function createMarkdownLinkAction(
       }
       const target = resolveMarkdownLinkTarget(rawHref, ctx.sourceFilePath, ctx.worktreeRoot)
       if (!target) {
-        showRefusedMarkdownFileLinkToast(rawHref, ctx.sourceFilePath)
+        // Why: a link the resolver refused names no file; explain it only when the href exists.
+        if (rawHref) {
+          showRefusedMarkdownFileLinkToast(rawHref, ctx.sourceFilePath)
+        }
         return
       }
       if (target.kind === 'anchor') {
