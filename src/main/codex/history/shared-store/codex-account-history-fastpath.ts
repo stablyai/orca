@@ -15,7 +15,10 @@ import {
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { HISTORY_CLEANUP_MANIFEST } from './codex-account-history-cleanup-manifest'
 import { readEntries } from './codex-account-history-folder-listing'
-import { areMergeFoldersSettled } from './codex-account-history-settled-conflicts'
+import {
+  areMergeFoldersSettled,
+  isCopiesTrashFolder
+} from './codex-account-history-settled-conflicts'
 import { hasExpectedSharedSqliteHome } from './codex-account-sqlite-home-config'
 import { WRITER_LOCKS } from './codex-thread-writer-locks'
 
@@ -154,7 +157,7 @@ export async function isCodexAccountHistoryCleanlyLinked(
     if (entry.name === UNSHARE_PENDING) {
       return false
     }
-    if (entry.name.endsWith(MERGE_PENDING_SUFFIX)) {
+    if (entry.name.endsWith(MERGE_PENDING_SUFFIX) && !isCopiesTrashFolder(entry)) {
       mergeFolders.push(entry)
     }
     if (entry.isFile() && entry.name === HISTORY_CLEANUP_MANIFEST) {

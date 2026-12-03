@@ -1,25 +1,33 @@
-import { randomUUID } from 'node:crypto'
 import type { Dirent } from 'node:fs'
-import { readFile, unlink, writeFile } from 'node:fs/promises'
+import { readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { MERGE_PENDING_SUFFIX } from '../../../filesystem/merged-directory-link'
+import { COPIES_TRASH_DIR, writeFileByStagedRename } from './codex-account-history-cleanup-manifest'
 import { readEntries } from './codex-account-history-folder-listing'
 import { WRITER_LOCKS } from './codex-thread-writer-locks'
 
 /** Merge folders a shared pass left holding only kept conflicts, so repeat passes skip their walk. */
 export const SETTLED_CONFLICTS_FILE = '.orca-history-settled-conflicts.json'
-// The store may drop a conflicting name later (a deleted thread); look again about once a day.
-export const SETTLED_CONFLICTS_RECHECK_MS = 24 * 60 * 60_000
+// The store may drop a conflicting name later (a deleted thread), so look again now and then; the
+// jitter keeps homes settled in one launch from all walking again in one later launch.
+const RECHECK_MS = 7 * 24 * 60 * 60_000
+const RECHECK_JITTER_MS = 24 * 60 * 60_000
+export const SETTLED_CONFLICTS_MAX_RECHECK_MS = RECHECK_MS + RECHECK_JITTER_MS
 
-type SettledConflicts = { version: 1; storeHome: string; settledAt: number; folders: string[] }
+type SettledConflicts = { version: 1; storeHome: string; recheckAt: number; folders: string[] }
+
+/** Copies cleanup's own folder: no pass drains it, the next cleanup puts its entries back. */
+export function isCopiesTrashFolder(entry: Dirent): boolean {
+  return entry.name === COPIES_TRASH_DIR
+}
 
 // A kept thread lock decides whether a pass is busy, so it is always probed.
 function isSettleableMergeFolder(entry: Dirent): boolean {
   return (
     entry.isDirectory() &&
     entry.name.endsWith(MERGE_PENDING_SUFFIX) &&
+    !isCopiesTrashFolder(entry) &&
     entry.name !== `${WRITER_LOCKS}${MERGE_PENDING_SUFFIX}`
   )
 }
@@ -32,8 +40,8 @@ function isSettledConflicts(value: unknown): value is SettledConflicts {
     value.version === 1 &&
     'storeHome' in value &&
     typeof value.storeHome === 'string' &&
-    'settledAt' in value &&
-    typeof value.settledAt === 'number' &&
+    'recheckAt' in value &&
+    typeof value.recheckAt === 'number' &&
     'folders' in value &&
     Array.isArray(value.folders) &&
     value.folders.every((name) => typeof name === 'string')
@@ -68,8 +76,9 @@ export async function areMergeFoldersSettled(
   if (!settled || settled.storeHome !== storeHome) {
     return false
   }
-  const age = now - settled.settledAt
-  if (age < 0 || age >= SETTLED_CONFLICTS_RECHECK_MS) {
+  // A recheck further out than any record sets means the clock moved back: look again.
+  const remaining = settled.recheckAt - now
+  if (remaining <= 0 || remaining > SETTLED_CONFLICTS_MAX_RECHECK_MS) {
     return false
   }
   const known = new Set(settled.folders)
@@ -100,16 +109,8 @@ export async function recordSettledConflicts(
   const record: SettledConflicts = {
     version: 1,
     storeHome,
-    settledAt: now,
+    recheckAt: now + RECHECK_MS + Math.floor(Math.random() * RECHECK_JITTER_MS),
     folders: folders.map((entry) => entry.name).sort()
   }
-  const target = join(accountHome, SETTLED_CONFLICTS_FILE)
-  const staged = `${target}.${randomUUID()}.tmp`
-  await writeFile(staged, JSON.stringify(record))
-  try {
-    await renameFileWithWindowsRetryAsync(staged, target)
-  } catch (error) {
-    await unlink(staged).catch(() => {})
-    throw error
-  }
+  await writeFileByStagedRename(join(accountHome, SETTLED_CONFLICTS_FILE), JSON.stringify(record))
 }
