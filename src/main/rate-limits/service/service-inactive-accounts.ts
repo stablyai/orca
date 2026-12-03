@@ -1,3 +1,4 @@
+import { pruneInactiveAccountCache } from './inactive-account-cache'
 import { RateLimitServicePolling } from './service-polling'
 import {
   INACTIVE_CODEX_PROBE_STAGGER_MS,
@@ -9,6 +10,70 @@ import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-dela
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
+  /** Reads only an explicitly opted-in fallback account without selecting it. */
+  async readUsageLimitFallbackAccount(
+    provider: 'claude' | 'codex',
+    accountId: string
+  ): Promise<ProviderRateLimits | null> {
+    if (this.providerUsageGate.getPolicy(provider, false, true) === 'disabled') {
+      return null
+    }
+    const cache = provider === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache
+    if (this.isRetryAfterActive(cache.get(accountId) ?? null)) {
+      return null
+    }
+    const controller = this.beginFetchCycle()
+    try {
+      if (provider === 'codex') {
+        const account = this.inactiveCodexAccountsResolver?.().find((a) => a.id === accountId)
+        if (!account || !this.isCurrentInactiveCodexAccount(accountId)) {
+          return null
+        }
+        const generation = this.inactiveCodexAccountsGeneration
+        const home = await account.resolveHome()
+        if (home.kind === 'skip' || generation !== this.inactiveCodexAccountsGeneration) {
+          return null
+        }
+        await this.readInactiveCodexAccount(
+          account,
+          home,
+          generation,
+          this.providerUsageFetchSignal(provider, controller.signal)
+        )
+        return generation === this.inactiveCodexAccountsGeneration
+          ? (cache.get(accountId) ?? null)
+          : null
+      }
+      if (!this.isClaudeOAuthUsageEnabled()) {
+        return null
+      }
+      const account = this.inactiveClaudeAccountsResolver?.().find((a) => a.id === accountId)
+      if (!account || !this.isCurrentInactiveClaudeAccount(accountId)) {
+        return null
+      }
+      const generation = this.inactiveClaudeAccountsGeneration
+      const { fetchInactiveClaudeAccountUsage } =
+        await import('../providers/claude/claude-managed-account-usage')
+      const reading = await fetchInactiveClaudeAccountUsage(account, {
+        allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
+        networkProxySettings: this.networkProxySettingsResolver?.(),
+        rejectedTokensByHome: this.inactiveClaudeRejectedTokens,
+        signal: this.claudeUsageFetchSignal(controller.signal)
+      })
+      if (
+        generation !== this.inactiveClaudeAccountsGeneration ||
+        !this.isCurrentInactiveClaudeAccount(accountId)
+      ) {
+        return null
+      }
+      cache.set(accountId, reading)
+      this.pushToRenderer()
+      return reading
+    } finally {
+      this.finishFetchCycle(controller)
+    }
+  }
+
   async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false): Promise<void> {
     const isEnabled = (): boolean =>
       this.isClaudeOAuthUsageEnabled() &&
@@ -231,35 +296,19 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   }
 
   protected pruneInactiveClaudeState(): void {
-    const currentIds = new Set(
-      (this.inactiveClaudeAccountsResolver?.() ?? []).map((account) => account.id)
+    pruneInactiveAccountCache(
+      this.inactiveClaudeAccountsResolver?.() ?? [],
+      this.inactiveClaudeCache,
+      this.inactiveClaudeFetching
     )
-    for (const accountId of this.inactiveClaudeCache.keys()) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveClaudeCache.delete(accountId)
-      }
-    }
-    for (const accountId of this.inactiveClaudeFetching) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveClaudeFetching.delete(accountId)
-      }
-    }
   }
 
   protected pruneInactiveCodexState(): void {
-    const currentIds = new Set(
-      (this.inactiveCodexAccountsResolver?.() ?? []).map((account) => account.id)
+    pruneInactiveAccountCache(
+      this.inactiveCodexAccountsResolver?.() ?? [],
+      this.inactiveCodexCache,
+      this.inactiveCodexFetching
     )
-    for (const accountId of this.inactiveCodexCache.keys()) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveCodexCache.delete(accountId)
-      }
-    }
-    for (const accountId of this.inactiveCodexFetching) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveCodexFetching.delete(accountId)
-      }
-    }
   }
 
   evictInactiveCodexCache(accountId: string): void {

@@ -1,3 +1,4 @@
+import type { NativeChatAccountFallbackSettings } from '../native-chat/settings/native-chat-account-fallback'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-preferences'
@@ -63,6 +64,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   NativeChatIdleStopSettings &
   SharedCodexServersSettings &
   NativeChatUsageLimitAutoContinueSettings &
+  NativeChatAccountFallbackSettings &
   WorktreeDeletionPreferences &
   WorktreeCardDisplaySettings &
   ClaudeAccountSwitchSettings &

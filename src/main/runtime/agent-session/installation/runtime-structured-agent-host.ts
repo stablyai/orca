@@ -1,3 +1,4 @@
+import { UsageLimitAccountFallback } from './usage-limit-account-fallback'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import { ensureStructuredAgentModelCatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
@@ -44,6 +45,17 @@ function withSavedAccounts(
 }
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
+  private readonly usageLimitAccountFallback = new UsageLimitAccountFallback({
+    settings: () => this.requireStore().getSettings(),
+    usage: () => this.accounts.usageRateLimits(),
+    select: async (provider, id) => {
+      await (provider === 'codex'
+        ? this.accounts.selectCodex(id)
+        : this.accounts.selectClaude(id, { movesRunningSessions: true }))
+    },
+    launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity')
+  })
+
   /** Apply the host-owning desktop's account overlay to configured agent environment. */
   protected structuredAgentLaunchEnv(
     agent: StructuredAgentId,
@@ -90,6 +102,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
     return {
+      prepareAccountFallback: this.usageLimitAccountFallback.prepare,
       isEnabled: () =>
         this.requireStore().getSettings().nativeChatAutoContinueAfterUsageLimit === true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),

@@ -1,3 +1,4 @@
+import { UsageLimitAccountFallbackSetting } from '../UsageLimitAccountFallbackSetting'
 import { Loader2, Plus, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -304,6 +305,16 @@ export function renderClaudeAccountsSection(
             onChange={(value) => updateSettings({ claudeAccountSwitchRunningSessions: value })}
           />
         )}
+        {accountRuntime.runtime === 'host' ? (
+          <UsageLimitAccountFallbackSetting
+            provider="claude"
+            accounts={visibleClaudeAccounts}
+            settings={settings}
+            owner={accountOwner}
+            updateSettings={model.updateSettingsOrThrow}
+            available={!accountRuntimeUnavailable}
+          />
+        ) : null}
       </SettingsGroup>
     </div>
   )

@@ -1,3 +1,4 @@
+import { UsageLimitAccountFallbackSetting } from '../UsageLimitAccountFallbackSetting'
 import { AlertTriangle, Loader2, Plus, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -263,6 +264,16 @@ export function renderCodexAccountsSection(
             />
           </div>
         </SearchableSetting>
+        {accountRuntime.runtime === 'host' ? (
+          <UsageLimitAccountFallbackSetting
+            provider="codex"
+            accounts={visibleCodexAccounts}
+            settings={model.settings}
+            owner={accountOwner}
+            updateSettings={model.updateSettingsOrThrow}
+            available={!accountRuntimeUnavailable}
+          />
+        ) : null}
       </SettingsGroup>
     </div>
   )

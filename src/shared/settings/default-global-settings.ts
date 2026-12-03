@@ -1,3 +1,4 @@
+import { DEFAULT_NATIVE_CHAT_ACCOUNT_FALLBACK } from '../native-chat/settings/native-chat-account-fallback'
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
@@ -162,6 +163,7 @@ export function buildDefaultSettings(args: {
     nativeChatResumeWorkOnRestart: true,
     nativeChatQueueFollowUps: true,
     nativeChatAutoContinueAfterUsageLimit: true,
+    nativeChatUsageLimitAccountFallback: DEFAULT_NATIVE_CHAT_ACCOUNT_FALLBACK,
     nativeChatAutoContinueAfterUsageLimitDefaultedOn: true,
     nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
     nativeChatInlineVisuals: true,
