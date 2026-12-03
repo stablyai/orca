@@ -48,7 +48,7 @@ it('ignores an oversized rollout cache before parsing it at launch', async () =>
   try {
     writeFileSync(
       join(userData.dir, 'rollout-flags.json'),
-      ' '.repeat(64 * 1024) + '{"shared-codex-servers":{"state":"on"}}'
+      `${' '.repeat(64 * 1024)}{"shared-codex-servers":{"state":"on"}}`
     )
     await loadCachedRolloutConfig()
     expect(cachedRolloutConfig()).toBeNull()
