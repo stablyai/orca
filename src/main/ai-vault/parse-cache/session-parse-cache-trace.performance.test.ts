@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { setActiveSink } from '../../observability/tracer'
+import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import {
   isolatedScanRoots,
   writeJsonlFile
@@ -43,23 +44,14 @@ it.each([5, 50])('reports one SQLite span when a scan reuses %i persisted rows',
     const records: unknown[] = []
     setActiveSink({ push: (record) => records.push(record), flush() {}, close() {} })
     expect((await scanAiVaultSessions(options)).sessions).toHaveLength(rows)
-    expect(records).toContainEqual(
-      expect.objectContaining({
-        name: 'aiVault.scan',
-        attributes: expect.objectContaining({ reused: rows, fullParses: 0 })
-      })
-    )
-    expect(
-      records.filter(
-        (record) =>
-          typeof record === 'object' &&
-          record !== null &&
-          'name' in record &&
-          record.name === 'aiVault.parseCache.sqlite'
-      )
-    ).toMatchObject([
+    const spans = records.filter(isRecord)
+    const scan = spans.find((span) => span.name === 'aiVault.scan')
+    expect(scan).toMatchObject({ attributes: { reused: rows, fullParses: 0 } })
+    expect(spans.filter((span) => span.name === 'aiVault.parseCache.sqlite')).toMatchObject([
       { attributes: { operation: 'prune' } },
       {
+        traceId: scan?.traceId,
+        parentSpanId: scan?.spanId,
         attributes: {
           operation: 'scan',
           rowAttempts: rows,

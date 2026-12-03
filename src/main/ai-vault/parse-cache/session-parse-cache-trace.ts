@@ -11,10 +11,23 @@ type ParseCacheTrace = {
 }
 
 const sqliteTrace = new AsyncLocalStorage<ParseCacheTrace>()
+const UNSCOPED_ERROR_INTERVAL_MS = 1_000
+let lastUnscopedErrorAt = Number.NEGATIVE_INFINITY
 
 export function activeParseCacheTrace() {
   const trace = sqliteTrace.getStore()
   return trace?.active ? trace : undefined
+}
+
+export function traceUnscopedParseCacheError(error: unknown): void {
+  const now = performance.now()
+  if (!hasActiveTraceSink() || now - lastUnscopedErrorAt < UNSCOPED_ERROR_INTERVAL_MS) {
+    return
+  }
+  lastUnscopedErrorAt = now
+  startSpan('aiVault.parseCache.sqlite', { attributes: { operation: 'unscoped' } }).fail(
+    error instanceof Error ? error : String(error)
+  )
 }
 
 export async function withSessionParseCacheTrace<T>(

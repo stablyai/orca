@@ -20,7 +20,7 @@ import {
   writeScopeCwdRows
 } from './session-scope-cwds-table'
 import { parsePersistedSidecar } from './session-sidecar-stat'
-import { activeParseCacheTrace } from './session-parse-cache-trace'
+import { activeParseCacheTrace, traceUnscopedParseCacheError } from './session-parse-cache-trace'
 import {
   mergeSkippedTranscriptRecords,
   type SkippedTranscriptRecord
@@ -253,6 +253,8 @@ export class SessionParseCacheDatabase {
       if (trace) {
         trace.errors++
         trace.firstError ??= error instanceof Error ? error : String(error)
+      } else {
+        traceUnscopedParseCacheError(error)
       }
       console.debug('[ai-vault] session parse cache database failed', error)
       if (isSqliteCorruption(error)) {
