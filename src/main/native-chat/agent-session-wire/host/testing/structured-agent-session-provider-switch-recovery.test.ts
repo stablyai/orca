@@ -476,13 +476,15 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     expect(record?.pendingProviderSwitch).toBeUndefined()
     expect(record?.providerSwitchedAtFence).toBeUndefined()
     const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    if (!page.ok) {
+      throw new Error('history refused')
+    }
     expect(
-      page.ok &&
-        page.page.items.some(
-          (item) =>
-            item.body.kind === 'status' &&
-            item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
-        )
+      page.page.items.some(
+        (item) =>
+          item.body.kind === 'status' &&
+          item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+      )
     ).toBe(false)
     expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(
       'Still on Claude'
