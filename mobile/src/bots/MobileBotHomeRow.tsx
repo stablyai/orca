@@ -158,7 +158,13 @@ export function MobileBotHomeRow({
               }
               accessibilityState={{ expanded: !view.lineageCollapsed }}
               aria-expanded={!view.lineageCollapsed}
-              style={({ pressed }) => [styles.fold, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.fold,
+                pressFeedbackStyle('button', pressed, {
+                  fill: colors.translucentFill,
+                  reduceMotion: false
+                })
+              ]}
             >
               {view.lineageCollapsed ? (
                 // The status of its most urgent live workspace, then how many it has in all.
