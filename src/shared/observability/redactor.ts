@@ -7,6 +7,11 @@ import { redactKnownSecretValues } from './known-secret-values'
 
 const STANDALONE_BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
 
+// Stands in for a known value until the detectors below have run. Why this shape: upper-case
+// letters only fit a Bearer token, an assignment value, URL userinfo and a .env name, so each
+// detector still sees the text around it, and the SECRET ending reads as a credential label.
+const KNOWN_VALUE_MARK = 'ORCAREDACTEDKNOWNSECRET'
+
 // Match specific providers first so sk-ant- retains its Anthropic tag.
 const PROVIDER_PATTERNS: { tag: string; re: RegExp }[] = [
   { tag: 'anthropic-key', re: /sk-ant-[a-zA-Z0-9_-]{40,}/g },
@@ -95,7 +100,8 @@ export function redactString(input: string): string {
   }
   // Exact values Orca handed to a program first: no pattern below knows their shape. A provider
   // token overlapping one goes whole here, or the value's redaction would split it past matching.
-  let out = redactKnownSecretValues(input, PROVIDER_PATTERNS)
+  // A value inside a longer credential gets a mark the detectors below still match across.
+  let out = redactKnownSecretValues(input, PROVIDER_PATTERNS, KNOWN_VALUE_MARK)
 
   // Assignment rewrites can otherwise erase the markers identifying whole credentials.
   // Redaction tags are stable identifiers used by external NDJSON tools.
@@ -111,7 +117,7 @@ export function redactString(input: string): string {
   // Labeled redaction wins over coincidental .env-shaped substrings.
   out = redactEnvironmentLines(out)
 
-  return out
+  return out.replaceAll(KNOWN_VALUE_MARK, '[redacted]')
 }
 
 /** Scan ASCII whitespace directly; defer non-ASCII semantics to the regex engine. */
