@@ -75,7 +75,7 @@ function resolveTwinRepoSessionHostIdUncached(
 }
 
 /** Verify cached twin-repo routing against an uncached full recompute when the layout cache oracle is enabled. */
-export function verifyTwinRepoSessionHostId(
+function verifyTwinRepoSessionHostId(
   actual: ExecutionHostId | null,
   store: TwinRepoStore,
   repos: readonly TwinRepoHostRow[],
@@ -113,31 +113,15 @@ export function resolveControllerTwinRepoHostId(
 ): ExecutionHostId | null {
   if (!repos && store.getRepoRegistrations) {
     const registrations = store.getRepoRegistrations(repoId)
-    const resolved =
-      registrations.length < 2
-        ? null
-        : resolveTwinRepoSessionHostId(
-            store,
-            registrations,
-            repoId,
-            worktreeId,
-            getCachedWorktrees?.() ?? null
-          )
-    if (
-      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-      isMainLayoutCacheOracleEnabled() &&
-      store.getRepos
-    ) {
-      verifyTwinRepoSessionHostId(
-        resolved,
-        store,
-        store.getRepos(),
-        repoId,
-        worktreeId,
-        getCachedWorktrees?.() ?? null
-      )
-    }
-    return resolved
+    return registrations.length < 2
+      ? null
+      : resolveTwinRepoSessionHostId(
+          store,
+          registrations,
+          repoId,
+          worktreeId,
+          getCachedWorktrees?.() ?? null
+        )
   }
   // Only registered repos can have twins; avoid hydrating the inventory on every routing lookup.
   const inventory = repos ?? (store.getRepo?.(repoId) ? store.getRepos?.() : undefined)

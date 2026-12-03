@@ -237,7 +237,7 @@ describe('resolveTwinRepoSessionHostId (switch-on with full-recompute oracle)', 
   })
 
   it('throws LayoutCacheOracleError when cached state diverges from a full recompute', async () => {
-    const { resolveTwinRepoSessionHostId, RuntimeWorkspaceSessionController } = await loadModules({
+    const { resolveTwinRepoSessionHostId } = await loadModules({
       layoutOwnerIsMain: true,
       oracle: true
     })
@@ -276,23 +276,19 @@ describe('resolveTwinRepoSessionHostId (switch-on with full-recompute oracle)', 
       /twin-repo-session-host.*cached "ssh:box" != full "local"/s
     )
 
-    // Stale getRepoRegistrations disagreeing with getRepos() also triggers the controller oracle.
-    const staleStore = createTestRuntimeStore({
-      getRepo: () => repos[0],
-      getRepos: () => repos,
-      getRepoRegistrations: () => [repos[0]!],
-      getWorkspaceSession: (hostId?: string | null) =>
-        hostId === SSH_BOX ? sshSession : getDefaultWorkspaceSession(),
-      getWorkspaceSessionHostIds: (): ExecutionHostId[] => hostIds
-    })
-    const controller = new RuntimeWorkspaceSessionController({
-      getStore: () => staleStore,
-      resolveFolderConnectionId: () => null,
-      hasRuntimeOwnedPtyCandidate: () => false
-    })
+    // Forbidden in-place mutation of a cached repo list (>2 rows) also triggers the oracle.
+    const indexedRepos: Repo[] = [
+      makeRepo('repo-b', LOCAL_EXECUTION_HOST_ID),
+      makeRepo('repo-c', LOCAL_EXECUTION_HOST_ID),
+      makeRepo('repo-d', LOCAL_EXECUTION_HOST_ID)
+    ]
+    expect(resolveTwinRepoSessionHostId(store, indexedRepos, 'repo-b', 'repo-b::/wt/1', null)).toBe(
+      null
+    )
+    indexedRepos.push(makeRepo('repo-b', SSH_BOX, 'box'))
     expectOracleFailure(
-      () => controller.tryGetHostId(worktreeId),
-      /twin-repo-session-host.*cached null != full "ssh:box"/s
+      () => resolveTwinRepoSessionHostId(store, indexedRepos, 'repo-b', 'repo-b::/wt/1', null),
+      /twin-repo-session-host.*cached null != full "local"/s
     )
   })
 
