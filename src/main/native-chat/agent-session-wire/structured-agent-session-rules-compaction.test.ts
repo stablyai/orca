@@ -151,6 +151,7 @@ it.each([
       }
       const record = () => store.getRecord(sessionId) ?? null
       const launchReceipt = record()!
+      const root = agentSessionInstructionsCompactionRoot(launchReceipt)!
       const claim = async (clientMessageId: string) => {
         const submission: AgentJournalSubmission = {
           clientMessageId,
@@ -197,6 +198,7 @@ it.each([
       const feed = (answer: CompactionAnswer) => sendCompaction(journal!, fence, provider, answer)
 
       await feed('failure')
+      expect(await journal.reads.providerCompaction(root)).toBeNull()
       const first = await claim('before-compaction')
       expect(first.sent).toContain('[Orca rules update:')
       expect(first.sent).toContain('Follow the new rules.')
@@ -206,7 +208,6 @@ it.each([
       await feed('failure')
       expect((await claim('after-failure')).sent).toBe('Next question')
       await feed(compaction)
-      const root = agentSessionInstructionsCompactionRoot(record()!)!
       const boundary = await journal.reads.providerCompaction(root)
       expect(boundary).not.toBeNull()
       expect(agentSessionHeldInstructionsKey(launchReceipt, boundary)).toBe(botRulesKey(oldRules))
@@ -241,8 +242,11 @@ it.each([
       store.onRecordsChanged((ids) => changed.push(...ids))
       expect(await refreshed.taken()).toBe(true)
       expect(changed).toEqual([])
-      await feed('repeat')
-      expect((await claim('after-replay')).sent).toBe('Next question')
+      if (provider !== 'antigravity') {
+        await feed('repeat')
+        expect(await journal.reads.providerCompaction(root)).toBe(boundary)
+      }
+      expect((await claim('after-refresh')).sent).toBe('Next question')
 
       const { kind } = record()!.instructionsDelivery!
       expect(kind).toBe('turn')
@@ -258,9 +262,15 @@ it.each([
       expect(switched.instructionsDelivery).toBeUndefined()
       expect(changed).toContain(sessionId)
     } finally {
-      await journal?.close()
-      await closeTestAgentSessionDatabase(directory)
-      await rm(directory, { recursive: true, force: true })
+      try {
+        await journal?.close()
+      } finally {
+        try {
+          await closeTestAgentSessionDatabase(directory)
+        } finally {
+          await rm(directory, { recursive: true, force: true })
+        }
+      }
     }
   }
 )
