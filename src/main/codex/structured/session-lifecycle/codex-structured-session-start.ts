@@ -50,8 +50,9 @@ import {
   type CodexStructuredSessionAdapterDeps
 } from './codex-structured-session-state'
 import type { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
+import { createCodexSessionSubagentAssignments } from './codex-session-subagent-assignments'
 
-type CodexOpenContext = {
+export type CodexOpenContext = {
   input: StructuredAgentSessionAcquireInput
   deps: CodexStructuredSessionAdapterDeps
   launch: CodexStructuredLaunch
@@ -261,7 +262,8 @@ export async function openCodexStructuredSession(
     backgroundTasks: new CodexBackgroundTaskTracker(
       opened.threadId,
       start.subagentExecutions,
-      codexChildWorkSink(sessionId, deps, input.events)
+      codexChildWorkSink(sessionId, deps, input.events),
+      createCodexSessionSubagentAssignments(start, opened.threadId)
     ),
     forceCloseUnexpected: (reason) =>
       start.forceCloseUnexpected(sessionId, input.fence, generation, reason),
