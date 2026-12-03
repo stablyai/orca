@@ -53,6 +53,15 @@ it('lists a file just under a megabyte in MB, not as 1024 KB', () => {
   expect(sizeOf(1024 * 1024)).toContain(' · 1.0 MB')
 })
 
+it('notes an incomplete Drive search even when no files came back', () => {
+  expect(
+    formatDriveList(
+      { account: 'ada@acme.dev', files: [], incompleteSearch: true },
+      'orca drive search Report'
+    )
+  ).toContain('[Orca: Google did not search every drive; some files may be missing.]')
+})
+
 it('keeps the account in every continuation command', () => {
   const file = { id: 'file-1', name: 'Report', mimeType: 'text/plain' }
   expect(

@@ -122,12 +122,6 @@ export function endAbandonedWorkerChild(
     return
   }
   onWorkerLost?.()
-  if (child instanceof WorkerThreadChildProcess && child.spawnOutcomeUnverified) {
-    if (lifetimeEndsOnLoss) {
-      onTerminated()
-    }
-    return
-  }
   const killed = killAbandonedWorkerChildTree(child)
   if (lifetimeEndsOnLoss) {
     onTerminated()
