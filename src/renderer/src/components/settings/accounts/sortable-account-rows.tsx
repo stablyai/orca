@@ -99,7 +99,7 @@ function SortableAccountRow({
       {render(
         <span
           className={cn(
-            'absolute left-0.5 top-1/2 z-10 flex -translate-y-1/2 text-muted-foreground',
+            'absolute left-0 top-1/2 z-10 flex -translate-y-1/2 text-muted-foreground',
             !isDragging &&
               !menuOpen &&
               'opacity-60 group-hover/account-row:opacity-100 group-has-[:focus-visible]/account-row:opacity-100'
@@ -126,7 +126,7 @@ function SortableAccountRow({
                   }
                 }}
               >
-                <GripVertical className="size-5" aria-hidden="true" />
+                <GripVertical className="size-[15px]" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
