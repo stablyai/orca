@@ -4,9 +4,12 @@ import {
   type RecognizedAgentProcess
 } from '../../../../../../../shared/agent-status/process/agent-process-recognition'
 import { resolveCompatibleAgentTypeForOwner } from '../../../../../../../shared/agent-status/title/agent-title-owner'
-import { isShellProcess } from '../../../../../../../shared/agent-status/process/shell-process-detection'
 import type { TerminalAgent } from '../../../../../../../shared/agent-status/identity/terminal-agent'
 import { createPaneForegroundProcessReader } from './pane-foreground-process-reader'
+import {
+  confirmDiscoveredAgentForRouting,
+  settleUnrecognizedForegroundRead
+} from './pane-foreground-read-settlement'
 import { FOREGROUND_COMMAND_READS } from '../../../../../../../shared/terminal/pty/foreground/foreground-command-settle'
 import type {
   ForegroundReadReason,
@@ -136,6 +139,35 @@ export function createPaneForegroundAgentTracker(deps: PaneForegroundAgentTracke
           ? null
           : recognizeAgentProcess(processName)
     if (recognized) {
+      if (
+        !requiresRoutingConfirmation &&
+        !remote &&
+        deps.needsRoutingConfirmationForAgent?.(recognized.agent) === true
+      ) {
+        await confirmDiscoveredAgentForRouting({
+          ptyId,
+          reason,
+          recognized,
+          readProcess,
+          isFenced: (confirmedRemote, confirmedIncarnationId) =>
+            disposed ||
+            generation !== readGeneration ||
+            trackablePtyId() !== ptyId ||
+            (confirmedRemote && deps.getExpectedIncarnationId?.() !== confirmedIncarnationId),
+          settleAborted: () => settleAbortedRead(generation),
+          hasPriorAgentEvidence: () => hasForegroundAgentEvidence || hasKnownAgentEvidence,
+          markForegroundAgent: () => {
+            hasForegroundAgentEvidence = true
+            hasAgentExpectation = false
+          },
+          clearAgentEvidence,
+          clearAgentExpectation: () => {
+            hasAgentExpectation = false
+          },
+          deps
+        })
+        return
+      }
       hasForegroundAgentEvidence = true
       hasAgentExpectation = false
       deps.publish({
@@ -169,53 +201,17 @@ export function createPaneForegroundAgentTracker(deps: PaneForegroundAgentTracke
       scheduleRead(retryDelay, retryIndex + 1, reason)
       return
     }
-    if (reason === 'command') {
-      if (remoteEvidenceVerdict !== null && remoteEvidenceVerdict !== 'live') {
+    settleUnrecognizedForegroundRead({
+      reason,
+      processName,
+      remoteEvidenceVerdict,
+      hasPriorAgentEvidence: hasForegroundAgentEvidence || hasKnownAgentEvidence,
+      clearAgentEvidence,
+      clearAgentExpectation: () => {
         hasAgentExpectation = false
-        return
-      }
-      hasAgentExpectation = false
-      deps.publish({ agent: null, shellForeground: false })
-      return
-    }
-    if (reason === 'visible-pty') {
-      if (
-        (hasForegroundAgentEvidence || hasKnownAgentEvidence) &&
-        processName !== null &&
-        isShellProcess(processName)
-      ) {
-        clearAgentEvidence()
-        deps.publish({ agent: null, shellForeground: true })
-        deps.onConfirmedShellForeground?.(reason)
-        deps.onVisibleForegroundSettled?.('shell')
-      } else {
-        deps.onVisibleForegroundSettled?.('inconclusive')
-      }
-      return
-    }
-    if (reason === 'command-finished') {
-      if (processName === null) {
-        if (remoteEvidenceVerdict !== null && remoteEvidenceVerdict !== 'live') {
-          deps.onCommandFinishedUnavailable?.()
-          return
-        }
-        // Unverifiable inspection is not shell proof; retire stale routing after the bounded D ladder without asserting shell truth.
-        clearAgentEvidence()
-        deps.publish({ agent: null, shellForeground: false })
-        deps.onCommandFinishedUnavailable?.()
-        return
-      }
-      if ((hasForegroundAgentEvidence || hasKnownAgentEvidence) && !isShellProcess(processName)) {
-        // Settle any visible confirmation this read replaced, or its retained capability has no remaining owner to release it.
-        deps.onVisibleForegroundSettled?.('inconclusive')
-        return
-      }
-      // 133;D plus no foreground agent proves exit; reset evidence to restore ordinary commands’ no-RPC finish path.
-      clearAgentEvidence()
-      deps.publish({ agent: null, shellForeground: true })
-      // Clear stale agent titles that the shell does not repaint.
-      deps.onConfirmedShellForeground?.(reason)
-    }
+      },
+      deps
+    })
   }
 
   return {

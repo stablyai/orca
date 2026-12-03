@@ -25,6 +25,10 @@ import {
 } from './pane-launch-agent-candidate'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { clearStaleAgentTabTitleOnConfirmedShell } from './confirmed-shell-agent-title'
+import {
+  agentUsesWindowsConptyCsiURouting,
+  shouldSkipVisibleForegroundSamplingForLiveHook
+} from './windows-conpty-routing-policy'
 
 export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
   // Share expected-agent derivation between 133;D confirmation and visible resampling so their identity guards cannot drift.
@@ -137,6 +141,15 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
       executionHostId: session.executionHostId
     })
   }
+  const isLocalWindowsConptyPane = (): boolean => {
+    const ptyId = session.transport.getPtyId()
+    return Boolean(
+      ptyId &&
+      !isRemoteExecutionHostPtyId(ptyId) &&
+      navigator.userAgent.includes('Windows') &&
+      session.isForegroundTrackingAllowed(ptyId)
+    )
+  }
   session.paneForegroundAgentTracker = createPaneForegroundAgentTracker({
     getPtyId: () => session.transport.getPtyId(),
     isTrackablePtyId: session.isForegroundTrackingAllowed,
@@ -156,6 +169,8 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     onAgentProcessRead: (process) =>
       session.agentCompletionCoordinator?.observeForegroundAgentProcess(process),
     hasKnownAgentIdentity: session.paneHasKnownAgentIdentity,
+    needsRoutingConfirmationForAgent: (agent) =>
+      agentUsesWindowsConptyCsiURouting(agent) && isLocalWindowsConptyPane(),
     onConfirmedShellForeground: (reason) => settlePaneShellForeground(session, reason),
     // Wrap callbacks so caller arguments cannot become options that reconcile an unproven exit.
     onCommandFinishedUnavailable: () => session.settleDeferredCommandFinishedStatusDrop(),
@@ -228,7 +243,17 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     if (foreground?.agent && foreground.routingTrusted === true) {
       return
     }
-    if (!forceRoutingConfirmation && session.paneHasLiveHookAgentIcon(state)) {
+    const hookAgent = agentTypeToIconAgent(
+      state.agentStatusByPaneKey.get(session.cacheKey)?.agentType
+    )
+    if (
+      shouldSkipVisibleForegroundSamplingForLiveHook({
+        forceRoutingConfirmation,
+        hasLiveHookAgentIcon: session.paneHasLiveHookAgentIcon(state),
+        hookAgent,
+        isLocalWindowsConpty: isLocalWindowsConptyPane()
+      })
+    ) {
       return
     }
     const expectsAgent = session.paneExpectsLaunchAgent(state)
