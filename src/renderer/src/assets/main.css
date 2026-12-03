@@ -151,6 +151,10 @@
   );
   --color-terminal-pane-title-on-dark-input-bg: var(--terminal-pane-title-on-dark-input-bg);
   --color-terminal-pane-title-on-dark-separator: var(--terminal-pane-title-on-dark-separator);
+  --color-terminal-pane-title-on-dark-border: var(--terminal-pane-title-on-dark-border);
+  --color-terminal-pane-title-on-dark-border-active: var(
+    --terminal-pane-title-on-dark-border-active
+  );
   --color-terminal-pane-title-on-light-fg: var(--terminal-pane-title-on-light-fg);
   --color-terminal-pane-title-on-light-input-fg: var(--terminal-pane-title-on-light-input-fg);
   --color-terminal-pane-title-on-light-placeholder: var(--terminal-pane-title-on-light-placeholder);
@@ -160,6 +164,10 @@
   );
   --color-terminal-pane-title-on-light-input-bg: var(--terminal-pane-title-on-light-input-bg);
   --color-terminal-pane-title-on-light-separator: var(--terminal-pane-title-on-light-separator);
+  --color-terminal-pane-title-on-light-border: var(--terminal-pane-title-on-light-border);
+  --color-terminal-pane-title-on-light-border-active: var(
+    --terminal-pane-title-on-light-border-active
+  );
   --color-ai-action-accent: var(--ai-action-accent);
   --color-status-success: var(--status-success);
   --color-status-success-background: var(--status-success-background);
@@ -179,6 +187,22 @@
   --color-workspace-status-progress: var(--workspace-status-progress);
   --color-tab-active: var(--tab-active);
   --color-tab-inactive: var(--tab-inactive);
+  --color-card-frame-border: var(--card-frame-border);
+  --color-card-frame-border-focused: var(--card-frame-border-focused);
+  --color-pill-bg: var(--pill-bg);
+  --color-pill-hover-bg: var(--pill-hover-bg);
+  --color-pill-active-bg: var(--pill-active-bg);
+  --color-pill-active-border: var(--pill-active-border);
+  --color-pill-active-bg-unfocused-group: var(--pill-active-bg-unfocused-group);
+  --color-pill-active-fg-unfocused-group: var(--pill-active-fg-unfocused-group);
+  --color-strip-bg-unfocused-group: var(--strip-bg-unfocused-group);
+  --color-strip-border: var(--strip-border);
+  --color-pane-card-border: var(--orca-pane-title-border);
+  --color-pane-card-border-active: var(--orca-pane-title-border-active);
+  --color-pane-title-fg: var(--orca-pane-title-fg);
+  --color-pane-title-active-fg: var(--orca-pane-title-active-fg);
+  --color-pane-title-sub-label: var(--orca-pane-title-sub-label);
+  --color-pane-title-separator: var(--orca-pane-title-separator);
   /* Public tokens a theme may omit; resolved per element so unthemed tabs paint exactly as before. */
   --color-tab-bar: var(--tab-bar, var(--card));
   --color-tab-active-foreground: var(--tab-active-foreground, var(--foreground));
@@ -228,6 +252,14 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-card-frame-inner: var(--card-frame-inner-radius);
+  --spacing-card-gutter: var(--card-gutter);
+  --spacing-pane-card-gap: var(--pane-card-gap);
+  --spacing-pane-card-inset: var(--pane-card-inset);
+  --spacing-tab-strip-gap: var(--tab-strip-gap);
+  --spacing-tab-strip-inset: var(--tab-strip-inset);
+  --spacing-pill: var(--pill-height);
+  --spacing-pane-card-header: var(--pane-card-header-height);
 }
 
 /* Why: react-remove-scroll-bar sets this on body per modal and nothing reads it; inheriting it restyles the whole app. */
@@ -256,6 +288,14 @@
 
 :root {
   --workspace-tab-row-height: 32px;
+  --card-gutter: 8px;
+  --pane-card-gap: 4px;
+  --pane-card-inset: 4px;
+  --tab-strip-gap: 6px;
+  --tab-strip-inset: 6px;
+  --pill-height: 26px;
+  --strip-unfocused-actions-opacity: 0.6;
+  --pane-card-header-height: 28px;
   /* How far a split divider's invisible grab area reaches past its visible line. */
   --divider-grab-reach: 7px;
   --divider-hover-delay: 200ms;
@@ -266,6 +306,7 @@
     'SF Mono', SFMono-Regular, ui-monospace, 'Cascadia Code', Menlo, Consolas, 'Liberation Mono',
     monospace;
   --radius: 0.625rem;
+  --card-frame-inner-radius: calc(var(--radius) - 1px);
   --orca-security-background: #fff;
   --orca-security-foreground: #0a0a0a;
   --orca-security-card: #fff;
@@ -375,12 +416,15 @@
   --sidebar-border: #e5e5e5;
   --sidebar-ring: #a1a1a1;
   --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.52);
+  --terminal-pane-title-on-dark-active-fg: rgb(240 240 240);
   --terminal-pane-title-on-dark-input-fg: rgb(255 255 255 / 0.7);
   --terminal-pane-title-on-dark-placeholder: rgb(255 255 255 / 0.38);
   --terminal-pane-title-on-dark-button-fg: rgb(255 255 255);
   --terminal-pane-title-on-dark-button-hover-fg: rgb(255 255 255);
   --terminal-pane-title-on-dark-input-bg: rgb(255 255 255 / 0.04);
   --terminal-pane-title-on-dark-separator: rgb(255 255 255 / 0.06);
+  --terminal-pane-title-on-dark-border: rgb(255 255 255 / 0.08);
+  --terminal-pane-title-on-dark-border-active: rgb(255 255 255 / 0.26);
   --terminal-pane-title-on-light-fg: rgb(24 24 27 / 0.64);
   --terminal-pane-title-on-light-input-fg: rgb(24 24 27 / 0.82);
   --terminal-pane-title-on-light-placeholder: rgb(24 24 27 / 0.48);
@@ -388,6 +432,8 @@
   --terminal-pane-title-on-light-button-hover-fg: rgb(24 24 27);
   --terminal-pane-title-on-light-input-bg: rgb(24 24 27 / 0.05);
   --terminal-pane-title-on-light-separator: rgb(24 24 27 / 0.1);
+  --terminal-pane-title-on-light-border: rgb(24 24 27 / 0.12);
+  --terminal-pane-title-on-light-border-active: rgb(24 24 27 / 0.32);
   --git-graph-ref: #007acc;
   --git-graph-remote-ref: #b66dff;
   --git-graph-base-ref: #ea5c00;
@@ -415,6 +461,20 @@
     var(--foreground) var(--tab-contrast-mix),
     var(--tab-bar, var(--card))
   );
+  --card-frame-border: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --card-frame-border-focused: color-mix(in srgb, var(--foreground) 32%, transparent);
+  --pill-bg: transparent;
+  --pill-hover-bg: color-mix(in srgb, var(--foreground) 5%, transparent);
+  --pill-active-bg: color-mix(in srgb, var(--foreground) var(--tab-contrast-mix), transparent);
+  --pill-active-border: color-mix(in srgb, var(--foreground) 14%, transparent);
+  --pill-active-bg-unfocused-group: color-mix(in srgb, var(--foreground) 4%, transparent);
+  --pill-active-fg-unfocused-group: color-mix(
+    in srgb,
+    var(--tab-active-foreground, var(--foreground)) 78%,
+    transparent
+  );
+  --strip-bg-unfocused-group: color-mix(in srgb, var(--foreground) 4%, var(--tab-bar, var(--card)));
+  --strip-border: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
 .light {
@@ -532,12 +592,15 @@
   --sidebar-border: rgb(255 255 255 / 0.07);
   --sidebar-ring: #525252;
   --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.52);
+  --terminal-pane-title-on-dark-active-fg: rgb(240 240 240);
   --terminal-pane-title-on-dark-input-fg: rgb(255 255 255 / 0.7);
   --terminal-pane-title-on-dark-placeholder: rgb(255 255 255 / 0.38);
   --terminal-pane-title-on-dark-button-fg: rgb(255 255 255);
   --terminal-pane-title-on-dark-button-hover-fg: rgb(255 255 255);
   --terminal-pane-title-on-dark-input-bg: rgb(255 255 255 / 0.04);
   --terminal-pane-title-on-dark-separator: rgb(255 255 255 / 0.06);
+  --terminal-pane-title-on-dark-border: rgb(255 255 255 / 0.08);
+  --terminal-pane-title-on-dark-border-active: rgb(255 255 255 / 0.26);
   --terminal-pane-title-on-light-fg: rgb(24 24 27 / 0.64);
   --terminal-pane-title-on-light-input-fg: rgb(24 24 27 / 0.82);
   --terminal-pane-title-on-light-placeholder: rgb(24 24 27 / 0.48);
@@ -545,6 +608,8 @@
   --terminal-pane-title-on-light-button-hover-fg: rgb(24 24 27);
   --terminal-pane-title-on-light-input-bg: rgb(24 24 27 / 0.05);
   --terminal-pane-title-on-light-separator: rgb(24 24 27 / 0.1);
+  --terminal-pane-title-on-light-border: rgb(24 24 27 / 0.12);
+  --terminal-pane-title-on-light-border-active: rgb(24 24 27 / 0.32);
   --git-graph-ref: #3794ff;
   --git-graph-remote-ref: #b66dff;
   --git-graph-base-ref: #ea5c00;
@@ -569,6 +634,23 @@
   );
   --tab-inactive: var(--tab-bar, var(--card));
   --tab-decoration-deleted: color-mix(in srgb, white 35%, var(--git-decoration-deleted));
+  --card-frame-border: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --card-frame-border-focused: color-mix(in srgb, var(--foreground) 26%, transparent);
+  --pill-hover-bg: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --pill-active-bg: color-mix(in srgb, var(--foreground) 14%, transparent);
+  --pill-active-border: color-mix(in srgb, var(--foreground) 18%, transparent);
+  --pill-active-bg-unfocused-group: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --pill-active-fg-unfocused-group: color-mix(
+    in srgb,
+    var(--tab-active-foreground, var(--foreground)) 82%,
+    transparent
+  );
+  --strip-bg-unfocused-group: color-mix(
+    in srgb,
+    var(--tab-bar, var(--card)) 55%,
+    var(--background)
+  );
+  --strip-border: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 
 /* Status and diff colors follow the chat scheme without copying the app palette. */

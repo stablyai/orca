@@ -24,6 +24,15 @@ Read only when the task touches the topic:
 - Never hardcode a hex value in component code if a variable already covers it. A new token goes in `main.css` in both `:root` and `.dark`, is exposed in `@theme inline`, then used.
 - Need a tint? `color-mix(in srgb, var(--token) N%, var(--background))` against an existing token, never a new hex, so light/dark parity stays automatic.
 
+### Group cards, pill tabs, and pane cards
+
+Canonical token definitions live in `main.css` (group frames, pills, and layout spacing) and `terminal.css` (terminal-surface pane tokens):
+
+- **Group card frames:** shown only when two or more split groups are open; a single group stays edge to edge. Radii reuse `rounded-lg`, with `rounded-card-frame-inner` for overlay hosts clipping inside the border.
+- **Pill tabs and strip:** tabs render as pills (`rounded-md`, `h-pill`) with no underline; unfocused groups signal state through a dimmed strip background, softer active pill, and muted strip actions rather than group opacity.
+- **Pane cards:** appear only inside split terminal tabs (single-pane tabs stay edge to edge), using gaps in place of split dividers and a sans header (`h-pane-card-header`, `font-sans text-xs font-medium`).
+- **Terminal surface polarity:** pane-card borders, headers, and sub-labels follow the terminal's own background polarity via `[data-pane-title-surface]` rather than the app theme, keeping custom light or dark terminal themes legible.
+
 ## Color
 
 Tokens pair a **surface** with a **foreground** that meets contrast on it; always use them together. Role summary (full table in [color.md](./styleguide/color.md)):
