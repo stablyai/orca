@@ -50,7 +50,7 @@ export function createSessionScannerCatalog(
   ): Promise<AiVaultListResult> {
     let scope = ''
     let index: SessionIndexStore | undefined
-    let generation: number | undefined
+    let ticket: number | undefined
     if (!catalogPath) {
       return scan()
     }
@@ -65,7 +65,6 @@ export function createSessionScannerCatalog(
         .update(JSON.stringify([catalogVersion, revision, buildAiVaultServiceEnv(), options]))
         .digest('hex')
       index = sessionIndex()
-      generation = index?.generation()
       if (mode === 'read') {
         const cached = index?.read(scope)
         if (cached) {
@@ -76,15 +75,19 @@ export function createSessionScannerCatalog(
       console.warn('[ai-vault] session index read failed', error)
       try {
         index?.invalidate(scope)
-        generation = index?.generation()
       } catch {
         index = undefined
       }
     }
+    try {
+      ticket = index?.beginScan()
+    } catch (error) {
+      console.warn('[ai-vault] session index scan ticket unavailable', error)
+    }
     const result = await scan()
-    if (index && generation !== undefined && !signal.aborted) {
+    if (index && ticket !== undefined && !signal.aborted) {
       try {
-        return index.record(scope, result, generation)
+        return index.record(scope, result, ticket)
       } catch (error) {
         console.warn('[ai-vault] session index write failed', error)
       }

@@ -20,7 +20,7 @@ it('resumes an ordered host view across a restart and repairs a missing row from
     const alice = historySession({ id: 'a', totalTokens: 11 })
     const bob = historySession({ id: 'b', totalTokens: 20 })
     const first = { ...listResult(), sessions: [alice, bob], hiddenRowCount: 2 }
-    store.record('project', first, store.generation())
+    store.record('project', first, store.beginScan())
     store.close()
     store = new SessionIndexStore(path)
     const base = store.read('project')!
@@ -36,7 +36,7 @@ it('resumes an ordered host view across a restart and repairs a missing row from
     const repair = indexedAiVaultHostReader()
     await repair('host', {}, read)
     const newRows = [{ ...bob, totalTokens: 41 }, alice]
-    current = store.record('project', { ...first, sessions: newRows }, store.generation())
+    current = store.record('project', { ...first, sessions: newRows }, store.beginScan())
     const sent = conditionalAiVaultListResult(
       current,
       conditionalAiVaultListResult(base, null).fingerprint,
@@ -62,7 +62,7 @@ it('resumes an ordered host view across a restart and repairs a missing row from
       expect(() => store.read('project')).toThrow('Invalid session index revisions')
       db.exec("UPDATE views SET revision=1000, project_revision=2 WHERE scope='project'")
       expect(() => store.read('project')).toThrow('Invalid session index revisions')
-      store.record('project', first, store.generation())
+      store.record('project', first, store.beginScan())
       expect(store.read('project')).toMatchObject({
         sessions: first.sessions,
         sessionIndex: { hostIndex: 3, projectIndex: 1 }
@@ -70,9 +70,9 @@ it('resumes an ordered host view across a restart and repairs a missing row from
     } finally {
       db.close()
     }
-    const generation = store.generation()
+    const ticket = store.beginScan()
     store.invalidate()
-    store.record('project', first, generation)
+    store.record('project', first, ticket)
     expect(store.read('project')).toBeNull()
   } finally {
     store.close()
@@ -84,12 +84,14 @@ it('commits overlapping scans of independent projects and rejects a superseded s
   const store = new SessionIndexStore(':memory:')
   try {
     const first = listResult()
-    store.record('a', first, store.generation())
-    store.record('b', first, store.generation())
-    const start = store.generation()
-    store.record('a', { ...first, hiddenRowCount: 1 }, start)
-    store.record('b', { ...first, hiddenRowCount: 2 }, start)
-    store.record('a', first, start)
+    store.record('a', first, store.beginScan())
+    store.record('b', first, store.beginScan())
+    const old = store.beginScan()
+    const a = store.beginScan()
+    const b = store.beginScan()
+    store.record('a', { ...first, hiddenRowCount: 1 }, a)
+    store.record('b', { ...first, hiddenRowCount: 2 }, b)
+    store.record('a', first, old)
     expect(store.read('a')).toMatchObject({
       hiddenRowCount: 1,
       sessionIndex: { hostIndex: 3, projectIndex: 2 }
@@ -100,5 +102,42 @@ it('commits overlapping scans of independent projects and rejects a superseded s
     })
   } finally {
     store.close()
+  }
+})
+
+it('keeps the latest successful observation across scanner connections even when its contents did not change', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-session-index-race-'))
+  const path = join(directory, 'index.sqlite')
+  const first = new SessionIndexStore(path)
+  const second = new SessionIndexStore(path)
+  try {
+    const original = listResult()
+    const intermediate = { ...original, sessions: [historySession({ id: 'transient' })] }
+    const latest = { ...original, scannedAt: '2026-08-12T00:00:00.000Z' }
+    const base = first.record('project', original, first.beginScan())
+
+    const early = first.beginScan()
+    second.record('project', latest, second.beginScan())
+    const superseded = first.record('project', intermediate, early)
+    expect(superseded).toEqual({ ...latest, sessionIndex: base.sessionIndex })
+    expect(first.read('project')).toEqual(superseded)
+
+    const change = first.beginScan()
+    const reversion = second.beginScan()
+    first.record('project', intermediate, change)
+    second.record('project', latest, reversion)
+    expect(first.read('project')).toMatchObject({
+      sessions: latest.sessions,
+      sessionIndex: { hostIndex: 3, projectIndex: 3 }
+    })
+
+    const successful = first.beginScan()
+    second.record('project', { ...latest, cancelled: true }, second.beginScan())
+    first.record('project', intermediate, successful)
+    expect(second.read('project')?.sessions).toEqual(intermediate.sessions)
+  } finally {
+    second.close()
+    first.close()
+    await rm(directory, { recursive: true, force: true })
   }
 })
