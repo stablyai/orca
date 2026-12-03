@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest'
+import { callApiWithKey, listApiKeysForAgent } from './api-key-agent'
+import { bot, ENTRIES, entry, setup, terminalAgent, VALUES } from './api-key-agent.test-fixtures'
+
+const http = (key: string) => ({
+  key,
+  url: 'https://api.svc.test/v1',
+  method: 'GET',
+  headers: []
+})
+
+describe('listApiKeysForAgent', () => {
+  it('lists names, hosts and how each is attached, hides never keys, and holds no value', async () => {
+    const { deps } = setup()
+    const result = await listApiKeysForAgent(deps, terminalAgent)
+    expect(result.status === 'ok' && result.keys.map((key) => key.name)).toEqual([
+      'ASK',
+      'ALLOW',
+      'NOENV'
+    ])
+    expect(result.status === 'ok' && result.keys[0]).toEqual({
+      name: 'ASK',
+      service: 'Svc',
+      allowedHosts: ['api.svc.test'],
+      attach: { kind: 'header', header: 'X-Api-Key' },
+      envAllowed: true,
+      envName: 'ASK',
+      allowedMethods: ['GET', 'HEAD', 'POST'],
+      dailyLimit: 100,
+      usedToday: 0
+    })
+    const text = JSON.stringify(result)
+    for (const value of Object.values(VALUES)) {
+      expect(text).not.toContain(value)
+    }
+  })
+
+  it('refuses a paired device', async () => {
+    expect((await listApiKeysForAgent(setup().deps, { pairedDeviceId: 'phone' })).status).toBe(
+      'denied'
+    )
+  })
+})
+
+describe('callApiWithKey access', () => {
+  it('asks a person for a terminal agent on an ask key, then sends and records host and method only', async () => {
+    const { deps, decide, fetch, audit, counted } = setup()
+    const result = await callApiWithKey(deps, terminalAgent, http('ASK'))
+    expect(result).toMatchObject({ status: 'ok', response: { status: 200 } })
+    expect(decide).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(counted).toEqual(['ask'])
+    expect(audit).toEqual([
+      expect.objectContaining({
+        action: 'key-http',
+        keyName: 'ASK',
+        host: 'api.svc.test',
+        method: 'GET',
+        approval: 'touch-id',
+        result: '200',
+        caller: { kind: 'agent-session', id: 'session-1', verified: false }
+      })
+    ])
+    expect(JSON.stringify(audit)).not.toContain(VALUES.ask)
+  })
+
+  it('sends nothing when the person declines', async () => {
+    const { deps, fetch, audit } = setup({
+      allowed: false,
+      reason: 'declined'
+    })
+    expect(await callApiWithKey(deps, terminalAgent, http('ASK'))).toMatchObject({
+      status: 'denied'
+    })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(audit[0]).toMatchObject({ approval: 'denied', result: 'denied' })
+  })
+
+  it('refuses a never key without asking', async () => {
+    const { deps, decide, fetch } = setup()
+    expect(await callApiWithKey(deps, bot('bot-1'), http('NEVER'))).toMatchObject({
+      status: 'denied'
+    })
+    expect(decide).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('lets a listed bot through an allow key without asking', async () => {
+    const { deps, decide, audit } = setup()
+    expect(await callApiWithKey(deps, bot('bot-1'), http('ALLOW'))).toMatchObject({ status: 'ok' })
+    expect(decide).not.toHaveBeenCalled()
+    expect(audit[0]).toMatchObject({
+      approval: 'allow-rule',
+      caller: { kind: 'bot', id: 'bot-1', verified: true }
+    })
+  })
+
+  it('asks for an allow key when the caller is another bot, an ended bot run, or not a bot', async () => {
+    for (const caller of [
+      bot('bot-2'),
+      { ...terminalAgent, bot: { kind: 'ended' } as const },
+      terminalAgent
+    ]) {
+      const { deps, decide } = setup()
+      await callApiWithKey(deps, caller, http('ALLOW'))
+      expect(decide).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('checks the target before asking anyone', async () => {
+    const { deps, decide, audit } = setup()
+    const result = await callApiWithKey(deps, terminalAgent, {
+      ...http('ASK'),
+      url: 'https://evil.test/'
+    })
+    expect(result).toMatchObject({ status: 'host_not_allowed' })
+    expect(decide).not.toHaveBeenCalled()
+    expect(audit[0]).toMatchObject({
+      approval: 'none',
+      result: 'host_not_allowed',
+      host: 'evil.test'
+    })
+  })
+
+  it('sends nothing when the key is edited to other hosts or another slot while the person decides', async () => {
+    for (const edited of [
+      { allowedHosts: ['api.other.test'] },
+      { attach: { kind: 'query', param: 'key' } as const }
+    ]) {
+      let current = ENTRIES
+      const { deps, decide, fetch, audit } = setup(undefined, () => current)
+      decide.mockImplementationOnce(async () => {
+        current = ENTRIES.map((one) => (one.id === 'ask' ? entry('ask', edited) : one))
+        return { allowed: true, via: 'touch-id' }
+      })
+      expect(await callApiWithKey(deps, terminalAgent, http('ASK'))).toMatchObject({
+        status: 'denied',
+        detail: expect.stringMatching(/changed ASK/)
+      })
+      expect(fetch).not.toHaveBeenCalled()
+      expect(audit[0]).toMatchObject({ approval: 'touch-id', result: 'denied' })
+    }
+  })
+
+  it('still sends when only the value or the note changed while the person decides', async () => {
+    let current = ENTRIES
+    const { deps, decide, fetch } = setup(undefined, () => current)
+    decide.mockImplementationOnce(async () => {
+      current = ENTRIES.map((one) => (one.id === 'ask' ? { ...one, updatedAt: 2 } : one))
+      return { allowed: true, via: 'touch-id' }
+    })
+    expect(await callApiWithKey(deps, terminalAgent, http('ASK'))).toMatchObject({ status: 'ok' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends nothing when a use the person allowed cannot be counted', async () => {
+    const { deps, decide, fetch, audit } = setup()
+    deps.store.countUse = async () => ({ ok: false, reason: 'unavailable', message: 'disk full' })
+    expect(await callApiWithKey(deps, terminalAgent, http('ASK'))).toMatchObject({
+      status: 'failed',
+      detail: expect.stringMatching(/could not count/)
+    })
+    expect(decide).toHaveBeenCalledTimes(1)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(audit[0]).toMatchObject({ approval: 'touch-id', result: 'failed' })
+  })
+
+  it('says no_key for an unknown name, and refuses a paired device', async () => {
+    const { deps } = setup()
+    expect(await callApiWithKey(deps, terminalAgent, http('MISSING'))).toMatchObject({
+      status: 'no_key'
+    })
+    expect(
+      await callApiWithKey(deps, { ...terminalAgent, pairedDeviceId: 'phone' }, http('ASK'))
+    ).toMatchObject({ status: 'denied' })
+  })
+})
