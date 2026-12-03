@@ -211,8 +211,21 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
     return {
       setting: { state: 'ready', value: resolveHostOwnedSetting(localSettings, settingKey) },
       update: updateLocal,
-      updateFromLatest: (change) =>
-        updateLocal(change(resolveHostOwnedSetting(localSettings, settingKey)))
+      updateFromLatest: async (change) => {
+        try {
+          await updateLatestHostSetting({
+            environmentId: 'local',
+            settingKey,
+            read: async () => resolveHostOwnedSetting(await window.api.settings.get(), settingKey),
+            update: change,
+            write: async (value) => {
+              await updateLocalSettings({ [settingKey]: value })
+            }
+          })
+        } catch (error) {
+          toast.error(updateFailedMessage, { description: errorMessage(error) })
+        }
+      }
     }
   }
   return {
