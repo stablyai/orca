@@ -19,7 +19,9 @@ import type { BotAgent } from '../../../../shared/bot-types'
 import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import { BotAgentChoices } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { getActivePolicyRefreshState } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   detectAgentsOnHost,
   HOST_DEFAULT_AGENT_DETECTION
@@ -133,10 +135,25 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
   name: 'bots.agentChoices',
   permission: 'workspace',
   share: SHARE_SCOPED,
-  params: null,
-  handler: async (_params, context) => {
-    const choices = await hostBotAgentChoices(context.runtime)
+  params: BotAgentChoices,
+  handler: async ({ proposedName }, context) => {
     const share = botShareScopedView(context)?.['bots.agentChoices']
-    return share ? share(choices) : choices
+    if (share) {
+      return share(await hostBotAgentChoices(context.runtime))
+    }
+    const { runtime } = context
+    if (proposedName === undefined) {
+      return hostBotAgentChoices(runtime)
+    }
+    const wanted = proposedName.toLowerCase()
+    const offer = {
+      botsEnabled: runtime.bots.enabled(),
+      nameTaken: runtime.bots.list().some((bot) => bot.name.toLowerCase() === wanted),
+      accountReady: getActivePolicyRefreshState() !== undefined
+    }
+    if (!offer.botsEnabled || offer.nameTaken || !offer.accountReady) {
+      return { agents: [], offer }
+    }
+    return { ...(await hostBotAgentChoices(runtime)), offer }
   }
 })

@@ -30,6 +30,10 @@ import { sendEnvelopedOneShotCall } from './runtime-environment-runtime-pinned-s
 import { resumeAfterIdleStop } from './runtime-environment-idle-stop-resume'
 import { answerSharedHostFirst } from './runtime-environment-shared-hosts'
 import { openRelayHostLink } from '../connections/runtime-environment-relay-host-link'
+import {
+  isRuntimeEnvironmentManuallyDisconnected,
+  runtimeEnvironmentManualDisconnectReason
+} from '../connectivity/runtime-environment-manual-disconnect'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 
@@ -41,6 +45,8 @@ type CallOptions = {
   preparation?: ManagedRuntimeCallPreparation
   /** Support-routed reply budget once the host is reachable; timeoutMs still bounds connect and handshake. */
   responseTimeoutMs?: number
+  /** A preflight read that must not leave a control connection or status retries behind. */
+  observeOnly?: true
   /** A poll, not the user: it is no use of an idle host. */
   background?: boolean
   /** The user asked for it: it may wake a WSL host Orca stopped idle (#46567). */
@@ -67,7 +73,7 @@ export async function callPairedRuntimeEnvironment(
   envelope?: Rpc.RuntimeOrchestrationEnvelope,
   options?: CallOptions
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
-  if (method === 'status.get') {
+  if (method === 'status.get' && !options?.observeOnly) {
     let statusOptions = options
     // Why: the status probe dials on its own, so a no-start caller's WSL host is checked first.
     if (options?.preparation) {
@@ -104,6 +110,39 @@ export async function callPairedRuntimeEnvironment(
       method,
       () =>
         resumeAfterIdleStop(async () => {
+          if (options?.observeOnly) {
+            const current = await resolveEnvironment(userDataPath, environment.id)
+            const replacement = runtimeEnvironmentRevisionFailure(
+              current,
+              expectedEnvironmentPairingRevision,
+              method,
+              options.expectedEnvironmentRuntimeId
+            )
+            if (replacement) {
+              return replacement
+            }
+            if (isRuntimeEnvironmentManuallyDisconnected(current.id)) {
+              return {
+                id: method,
+                ok: false,
+                error: {
+                  code: 'runtime_manually_disconnected',
+                  message: runtimeEnvironmentManualDisconnectReason(current.id)
+                }
+              }
+            }
+            const connection = getPreferredPairedRuntimeConnection(current)
+            endpoint = connection.endpoint
+            return sendRemoteRuntimeRequestAbortable(
+              connection,
+              method,
+              params,
+              timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
+              envelope,
+              options.signal,
+              ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+            )
+          }
           const prepared = await prepareFencedRuntimeRequest(
             userDataPath,
             environment.id,

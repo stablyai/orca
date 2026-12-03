@@ -134,6 +134,15 @@ function workerPr(worker: BotWorkerSummary): string {
   return worker.pr ? ` · PR #${worker.pr.number}` : ''
 }
 
+function quietLabel(wait: BotWorkerSummary['modelWait']): string {
+  if (!wait) {
+    return ''
+  }
+  const tool = wait.kind === 'tool-quiet' ? ` on ${wait.toolName || 'a tool'}` : ''
+  const since = new Date(wait.since).toISOString().slice(0, 16).replace('T', ' ')
+  return ` (quiet since ${since} UTC${tool})`
+}
+
 /** The section and its key (rows' ids, states and text, sorted; no times or checks), so a turn resends it only
  *  when the work changed. With nothing live it says so, so a chat that saw work hears it ended. */
 export function botActiveWorkSection(
@@ -164,7 +173,15 @@ export function botActiveWorkSection(
       links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref, link.latest ?? link.ref] : []))
     )
   )
-  const own = workers.filter((worker) => !linked.has(worker.dispatchId))
+  const own: BotWorkerSummary[] = []
+  const quietByDispatch = new Map<string, NonNullable<BotWorkerSummary['modelWait']>>()
+  for (const worker of workers) {
+    if (!linked.has(worker.dispatchId)) {
+      own.push(worker)
+    } else if (worker.state === 'working' && !worker.idle && worker.modelWait) {
+      quietByDispatch.set(worker.dispatchId, worker.modelWait)
+    }
+  }
   // Rank: what waits on the owner first (oldest wait first), then what runs, then the rest.
   const rows: Row[] = [
     ...items
@@ -178,7 +195,7 @@ export function botActiveWorkSection(
         workerRow(
           worker,
           worker.state === 'working'
-            ? 'working'
+            ? `working${quietLabel(worker.idle ? undefined : worker.modelWait)}`
             : worker.state === null
               ? "state can't be read"
               : 'out of contact'
@@ -187,7 +204,18 @@ export function botActiveWorkSection(
     ...items
       .filter((item) => item.status === 'working')
       .toSorted((a, b) => b.lastActivityAt - a.lastActivityAt)
-      .map((item) => itemRow(item, 'in progress')),
+      .map((item) => {
+        let quiet: BotWorkerSummary['modelWait']
+        for (const link of item.links) {
+          if (link.kind === 'dispatch') {
+            const wait = quietByDispatch.get(link.latest ?? link.ref)
+            if (wait && (!quiet || wait.since < quiet.since)) {
+              quiet = wait
+            }
+          }
+        }
+        return itemRow(item, `in progress${quietLabel(quiet)}`)
+      }),
     ...items
       .filter((item) => item.status === 'waiting')
       .toSorted((a, b) => a.lastActivityAt - b.lastActivityAt)

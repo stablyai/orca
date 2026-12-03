@@ -784,6 +784,7 @@ describe('the share guard', () => {
         'agentSession.queuedMessageSend',
         'agentSession.queuedMessageUpdate',
         'agentSession.queuedMessagesResume',
+        'agentSession.queuedMessagesSendAll',
         'agentSession.readVisual',
         'agentSession.respondToApproval',
         'agentSession.respondToQuestion',
