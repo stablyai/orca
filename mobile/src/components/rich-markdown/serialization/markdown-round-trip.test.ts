@@ -329,6 +329,28 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(reopened.scope)).toBe(saved)
   })
 
+  it('renders an image inside a link as a linked image, like a README badge', () => {
+    const markdown =
+      '[![CI](https://example.com/ci.svg)](https://example.com/actions) [![docs](docs/logo.png)](docs/README.md)'
+    const { scope, editor } = surface(markdown)
+
+    const links = editor.querySelectorAll('a')
+    expect(links).toHaveLength(2)
+    expect(links[0]!.getAttribute('href')).toBe('https://example.com/actions')
+    expect(links[0]!.innerHTML).toBe('<img src="https://example.com/ci.svg" alt="CI">')
+    expect(links[1]!.getAttribute('href')).toBe('docs/README.md')
+    expect(links[1]!.querySelector('img')?.getAttribute('alt')).toBe('docs')
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('renders link text without reading another link in it, so stacked link openers stay shallow', () => {
+    const scope = createRichMarkdownEditorScope(quietRichMarkdownEditorHost())
+    const html = markdownToHtml(scope, '[![a](b)'.repeat(10_000))
+
+    expect(html.match(/<a /g)).toHaveLength(1)
+    expect(html.match(/<img /g)).toHaveLength(9_999)
+  })
+
   it('round-trips a table cell that holds a pipe, and the backslash that hid it', () => {
     // Escape cell backslashes before pipes so literal pipe remains distinct from row separator.
     const markdown = ['| a \\| b | c\\\\d |', '| --- | --- |', '| 1 \\| 2 | 3 |'].join('\n')

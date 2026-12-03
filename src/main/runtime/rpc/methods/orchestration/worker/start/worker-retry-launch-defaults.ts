@@ -8,11 +8,13 @@ import {
   createPendingWorkerLaunchReceipt,
   formatDroppedRetryLaunchWarning,
   joinWorkerStartWarnings,
-  parseRecordedWorkerLaunchOptions,
   resolveFederatedWorkerLaunchPreferences,
-  type OrchestrationWorkerLaunchReceipt,
-  type RecordedWorkerLaunchOptions
+  type OrchestrationWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
+import {
+  parseRecordedWorkerLaunchOptions,
+  type RecordedWorkerLaunchOptions
+} from './launch/recorded-worker-launch-options'
 
 type RetryLaunchRuntime = Partial<Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher'>>
 
