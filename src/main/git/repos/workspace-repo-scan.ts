@@ -1,4 +1,4 @@
-import { lstat, readdir, readFile, stat } from 'node:fs/promises'
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { basename, join, posix, relative, resolve, sep } from 'node:path'
 
 /**
@@ -150,8 +150,11 @@ export async function scanWorkspaceRepos(rootPath: string): Promise<ScannedWorks
   if (!rootInfo?.isDirectory()) {
     throw new Error('workspace root is not a directory')
   }
+  // Why the real path: the root can itself be a symlink to the checkout (a linked workspace), and
+  // the per-entry `lstat` guard below would reject the link this scan was asked to read.
+  const root = await realpath(rootPath)
   const found: ScannedWorkspaceRepo[] = []
-  const queue: { dir: string; depth: number }[] = [{ dir: rootPath, depth: 0 }]
+  const queue: { dir: string; depth: number }[] = [{ dir: root, depth: 0 }]
   for (let cursor = 0; cursor < queue.length; cursor += 1) {
     const { dir, depth } = queue[cursor]
     // lstat, not stat: a path queued as a directory can be replaced with a symlink before it is
@@ -162,8 +165,8 @@ export async function scanWorkspaceRepos(rootPath: string): Promise<ScannedWorks
     }
     if (await isGitDirectory(dir)) {
       const { branch, head } = await readRepoHead(dir)
-      const relPath = toPosixRelative(rootPath, dir)
-      found.push({ relPath, name: posix.basename(relPath) || lastSegment(rootPath), branch, head })
+      const relPath = toPosixRelative(root, dir)
+      found.push({ relPath, name: posix.basename(relPath) || lastSegment(root), branch, head })
       // Keep walking: a repository nested inside another (a vendored checkout, a submodule, a
       // monorepo of separate repositories) is its own workspace-reachable repository.
     }

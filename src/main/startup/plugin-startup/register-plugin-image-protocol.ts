@@ -96,8 +96,15 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     createPluginGitHostRelay({
       userDataPath: getRuntimeEnvironmentRegistryRoot(),
       // A plugin call can arrive before any workspace context read, so a miss refreshes once.
-      resolvePairedWorktreeId: (environmentId, instanceId) =>
-        runtime.pairedWorktreeIdResolved(toRuntimeExecutionHostId(environmentId), instanceId),
+      // The relay's own dependency type still names the raw id alone; it takes the resolution
+      // struct, revision included, once that module is rebuilt for it.
+      resolvePairedWorktreeId: async (environmentId, instanceId) =>
+        (
+          await runtime.pairedWorktreeIdResolved(
+            toRuntimeExecutionHostId(environmentId),
+            instanceId
+          )
+        )?.worktreeId ?? null,
       callRuntimeEnvironment
     })
   )

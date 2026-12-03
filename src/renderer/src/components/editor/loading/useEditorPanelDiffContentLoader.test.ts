@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import {
   getRuntimeGitBranchDiff,
+  getRuntimeGitCommitDiff,
   getRuntimeGitDiff
 } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
@@ -59,6 +60,43 @@ it('TC-014-1 a nested repository staged rename sends the repository-relative old
       staged: true,
       compareAgainstHead: false,
       oldPath: 'src/old.ts',
+      repoPath: 'pkg/sub'
+    },
+    expect.anything()
+  )
+})
+
+it('TC-014-3 a nested repository commit diff keeps the old path the commit recorded', async () => {
+  vi.mocked(getRuntimeGitCommitDiff).mockResolvedValueOnce(diff)
+  const file = makeOpenFile({
+    id: 'diff-tab',
+    worktreeId: 'wt-1',
+    filePath: '/repo/pkg/sub/src/a.ts',
+    relativePath: 'pkg/sub/src/a.ts',
+    repoPath: 'pkg/sub',
+    // The commit diff already names the repository-relative path; stripping `repoPath` from it
+    // would delete a same-named leading directory of the real path.
+    branchOldPath: 'pkg/sub/src/old.ts',
+    mode: 'diff',
+    diffSource: 'commit',
+    commitCompare: {
+      commitOid: '1'.repeat(40),
+      parentOid: '2'.repeat(40),
+      compareRef: 'main',
+      baseRef: '2'.repeat(40),
+      compareVersion: 'v1'
+    }
+  })
+
+  await renderLoader().current(file)
+
+  expect(getRuntimeGitCommitDiff).toHaveBeenCalledWith(
+    expect.anything(),
+    {
+      commitOid: '1'.repeat(40),
+      parentOid: '2'.repeat(40),
+      filePath: 'src/a.ts',
+      oldPath: 'pkg/sub/src/old.ts',
       repoPath: 'pkg/sub'
     },
     expect.anything()
