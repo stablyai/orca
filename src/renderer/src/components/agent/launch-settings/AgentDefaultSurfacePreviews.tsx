@@ -43,10 +43,10 @@ function MiniWindow({
         className
       )}
     >
-      <div className="flex h-7 shrink-0 items-center border-b border-strip-border bg-tab-bar px-1.5">
+      <div className="flex h-7 shrink-0 items-center border-b border-strip-border bg-tab-bar px-tab-strip-inset">
         <span
           className={cn(
-            'relative flex h-[22px] max-w-[150px] min-w-0 shrink-0 items-center px-2 text-[10.5px]',
+            'relative flex h-[calc(var(--pill-height)_-_4px)] max-w-[150px] min-w-0 shrink-0 items-center px-2 text-[10.5px]',
             getTabRootStateClasses(true)
           )}
         >
