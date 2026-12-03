@@ -1,4 +1,4 @@
-import type { OptionalProjectItemField } from './project-view-cache'
+import { OPTIONAL_PROJECT_ITEM_FIELDS, type OptionalProjectItemField } from './project-view-cache'
 import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
 import { githubProjectHost } from '../../../shared/github/projects/project-identity'
 import {
@@ -32,6 +32,28 @@ export function extractGraphqlErrors(stderr: string, stdout: string): GhGraphqlE
   return []
 }
 
+const OPTIONAL_FIELD_ERROR_NAME: Record<OptionalProjectItemField, string> = {
+  parent: 'parent',
+  subIssuesSummary: 'subIssuesSummary',
+  linkedPullRequests: 'ProjectV2ItemFieldPullRequestValue',
+  issueFieldValues: 'ProjectV2ItemIssueFieldValue'
+}
+
+const SCHEMA_MISS_CODES = [
+  'FIELDNOTFOUND',
+  'UNDEFINEDFIELD',
+  'FIELDERRORS',
+  'UNDEFINEDTYPE',
+  'UNKNOWNTYPE',
+  'FRAGMENTONNONCOMPOSITE'
+]
+
+function schemaMissMessage(message: string): boolean {
+  return /doesn't exist|does not exist|cannot query field|unknown field|undefined field|unknown type|no such type|invalid fragment/i.test(
+    message
+  )
+}
+
 export function unsupportedItemFieldsFromErrors(
   errors: GhGraphqlError[],
   stderr: string
@@ -40,21 +62,17 @@ export function unsupportedItemFieldsFromErrors(
   if (/preview/i.test(stderr) && /\bparent\b/i.test(stderr)) {
     unsupported.add('parent')
   }
+  if (/projectv2itemissuefieldvalue/i.test(stderr) && schemaMissMessage(stderr)) {
+    unsupported.add('issueFieldValues')
+  }
   for (const error of errors) {
     const code = (error.type ?? error.extensions?.code ?? '').replace(/_/g, '').toUpperCase()
     const message = error.message ?? ''
-    const missing =
-      /doesn't exist|does not exist|cannot query field|unknown field|undefined field|no such type/i.test(
-        message
-      )
-    if (
-      !['FIELDNOTFOUND', 'UNDEFINEDFIELD', 'FIELDERRORS', 'UNDEFINEDTYPE'].includes(code) &&
-      !(code === '' && missing)
-    ) {
+    if (!SCHEMA_MISS_CODES.includes(code) && !(code === '' && schemaMissMessage(message))) {
       continue
     }
-    for (const field of ['parent', 'subIssuesSummary', 'linkedPullRequests'] as const) {
-      const name = field === 'linkedPullRequests' ? 'ProjectV2ItemFieldPullRequestValue' : field
+    for (const field of OPTIONAL_PROJECT_ITEM_FIELDS) {
+      const name = OPTIONAL_FIELD_ERROR_NAME[field]
       if (
         error.path?.at(-1) === name ||
         error.extensions?.fieldName === name ||

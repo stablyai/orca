@@ -62,13 +62,31 @@ export function itemContentSelection(
 }
 
 // At 100 items × 100 fields, ten linked PRs add at most 100k nodes to the 500k query budget.
-export function fieldValuesSelection(includeLinkedPullRequests: boolean): string {
+export function fieldValuesSelection(
+  includeLinkedPullRequests: boolean,
+  includeIssueFieldValues = true
+): string {
   const linkedPullRequestsFrag = includeLinkedPullRequests
     ? `
       ... on ProjectV2ItemFieldPullRequestValue {
         pullRequests(first:10) {
           totalCount
           nodes { number title url }
+        }
+      }
+    `
+    : ''
+  // String and Float both expose `value`; GitHub rejects that shared response key.
+  const issueFieldValuesFrag = includeIssueFieldValues
+    ? `
+      ... on ProjectV2ItemIssueFieldValue {
+        field { ...FieldConfig }
+        issueFieldValue {
+          __typename
+          ... on IssueFieldTextValue { text: value }
+          ... on IssueFieldNumberValue { number: value }
+          ... on IssueFieldDateValue { date: value }
+          ... on IssueFieldSingleSelectValue { name color optionId value }
         }
       }
     `
@@ -86,6 +104,7 @@ export function fieldValuesSelection(includeLinkedPullRequests: boolean): string
       ... on ProjectV2ItemFieldLabelValue        { field { ...FieldConfig } labels(first:10) { nodes { name color } } }
       ... on ProjectV2ItemFieldUserValue         { field { ...FieldConfig } users(first:5) { nodes { login name avatarUrl } } }
       ${linkedPullRequestsFrag}
+      ${issueFieldValuesFrag}
     }
   }
 `

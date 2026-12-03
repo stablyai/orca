@@ -117,6 +117,92 @@ export type RawFieldValue = {
     totalCount?: number
     nodes?: ({ number?: number; title?: string; url?: string } | null)[]
   }
+  issueFieldValue?: {
+    __typename?: string
+    text?: string
+    number?: number
+    date?: string
+    name?: string
+    color?: string
+    optionId?: string | null
+    value?: string
+  } | null
+}
+
+// Sort and board columns key off project option ids, which issue values may omit.
+function issueSingleSelectOptionId(
+  field: RawProjectV2Field | undefined,
+  value: { optionId?: string | null; name?: string; value?: string }
+): string | null {
+  const options = (field?.options ?? []).flatMap((option) =>
+    typeof option.id === 'string' ? [option] : []
+  )
+  const given =
+    typeof value.optionId === 'string' && value.optionId.length > 0 ? value.optionId : null
+  if (given && options.some((option) => option.id === given)) {
+    return given
+  }
+  const matched = options.find(
+    (option) =>
+      (typeof value.name === 'string' && option.name === value.name) ||
+      (typeof value.value === 'string' &&
+        (option.id === value.value || option.name === value.value))
+  )
+  if (typeof matched?.id === 'string') {
+    return matched.id
+  }
+  if (given) {
+    return given
+  }
+  if (typeof value.value === 'string' && value.value.length > 0) {
+    return value.value
+  }
+  if (typeof value.name === 'string' && value.name.length > 0) {
+    return value.name
+  }
+  return null
+}
+
+function normalizeIssueFieldValue(
+  raw: RawFieldValue,
+  fieldId: string
+): GitHubProjectFieldValue | null {
+  const issue = raw.issueFieldValue
+  if (!issue) {
+    return null
+  }
+  switch (issue.__typename) {
+    case 'IssueFieldDateValue':
+      return {
+        kind: 'date',
+        fieldId,
+        date: typeof issue.date === 'string' ? issue.date : '',
+        ...(typeof raw.field?.name === 'string' ? { fieldName: raw.field.name } : {})
+      }
+    case 'IssueFieldNumberValue':
+      if (typeof issue.number !== 'number') {
+        return null
+      }
+      return { kind: 'number', fieldId, number: issue.number }
+    case 'IssueFieldTextValue':
+      return { kind: 'text', fieldId, text: typeof issue.text === 'string' ? issue.text : '' }
+    case 'IssueFieldSingleSelectValue': {
+      const optionId = issueSingleSelectOptionId(raw.field, issue)
+      if (!optionId) {
+        return null
+      }
+      return {
+        kind: 'single-select',
+        fieldId,
+        optionId,
+        name: typeof issue.name === 'string' ? issue.name : '',
+        color: typeof issue.color === 'string' ? issue.color : ''
+      }
+    }
+    case undefined:
+    default:
+      return null
+  }
 }
 
 export function normalizeFieldValue(
@@ -177,6 +263,8 @@ export function normalizeFieldValue(
         .filter((u): u is GitHubProjectUser => u !== null)
       return { kind: 'users', fieldId, users }
     }
+    case 'ProjectV2ItemIssueFieldValue':
+      return normalizeIssueFieldValue(raw, fieldId)
     case undefined:
     default:
       // Ignore future field types rather than treating compatible schema additions as drift.
