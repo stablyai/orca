@@ -280,8 +280,3 @@ export function fenceWindowSessionEntriesPatch(
     windowViewUpdate
   }
 }
-
-export {
-  createWindowSessionFencer,
-  type WindowSessionOwnershipAdapter
-} from './window-view-session-fencer'
