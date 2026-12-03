@@ -397,7 +397,9 @@ export default function DiffViewer({
 
   return (
     // Why: the overview ruler column is unpainted; it shows this editor surface, not the app's.
-    <div className={`flex flex-col flex-1 min-h-0 ${MONACO_CARD_INSET_CLASS}`}>
+    <div
+      className={`flex flex-col flex-1 min-h-0 ${renderLimit.limited ? '' : MONACO_CARD_INSET_CLASS}`}
+    >
       <div className="flex-1 min-h-0 relative">
         {renderLimit.limited ? (
           <LargeDiffFallback
