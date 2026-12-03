@@ -2,7 +2,6 @@
 // the host's offer and the relay resume credential. Kept apart from the paired-server registry, which
 // older builds read and would dial as a paired server. It holds each share's keys, so a save keeps
 // every field and entry this build can't read, as written.
-import { randomUUID } from 'node:crypto'
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -104,7 +103,7 @@ const SharedBotHostEntry = lazyZodSchema(() =>
 )
 export type SharedBotHostEntry = z.infer<typeof SharedBotHostEntry>
 
-/** A share seen for the first time: a fresh environment id, and fresh keys this device keeps for it. */
+/** A share seen for the first time: a stable environment id from its share id, and fresh keys this device keeps for it. */
 export function newSharedBotHostEntry(share: {
   shareId: string
   botId: string
@@ -116,7 +115,7 @@ export function newSharedBotHostEntry(share: {
   const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64')
   return {
     shareId: share.shareId,
-    environmentId: randomUUID(),
+    environmentId: `shared-bot-${share.shareId}`,
     botId: share.botId,
     botName: share.botName,
     ownerName: share.ownerName,
@@ -280,6 +279,7 @@ export class SharedBotHostStore {
       console.warn('[shared-agents] not keeping a second entry for a share this Orca cannot read')
       return
     }
+    this.removed.delete(entry.environmentId)
     this.write([...this.entries.filter((other) => other.shareId !== entry.shareId), entry])
   }
 

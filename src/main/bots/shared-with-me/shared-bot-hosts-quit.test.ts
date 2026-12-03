@@ -119,4 +119,63 @@ describe('the agents kept on this computer', () => {
     await service.flushed()
     expect(service.store.list()).toEqual([])
   })
+
+  it('keep the same environment id across sign-out and sign-in without retaining a removed tombstone', async () => {
+    let account: string | null = 'ada'
+    let signedIn = true
+    const { service, before } = await kept(
+      async () => (signedIn ? { ok: true, value: { v: 1, shares: [accepted] } } : SIGNED_OUT),
+      () => account
+    )
+    const initialEnvironmentId = before[0]!.environmentId
+    expect(initialEnvironmentId).toBe(`shared-bot-${accepted.shareId}`)
+
+    account = null
+    signedIn = false
+    await service.refresh()
+    expect(service.store.list()).toEqual([])
+    expect(service.store.wasRemoved(initialEnvironmentId)).toBe(true)
+
+    account = 'ada'
+    signedIn = true
+    await service.refresh()
+    service.stop()
+    await service.flushed()
+
+    expect(service.store.get(accepted.shareId)?.environmentId).toBe(initialEnvironmentId)
+    expect(service.store.wasRemoved(initialEnvironmentId)).toBe(false)
+    expect(await service.endedAnswer(initialEnvironmentId, 'bots.list')).toBeNull()
+  })
+
+  it('keep legacy random environment ids across load and refresh without renaming them', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'shared-bot-legacy-env-'))
+    dirs.push(dir)
+    const legacyEnvironmentId = '7c730a7f-1111-4222-8333-444444444444'
+    const store = new SharedBotHostStore(dir)
+    await store.load()
+    store.put({
+      ...newSharedBotHostEntry(accepted),
+      environmentId: legacyEnvironmentId,
+      acceptedAt: 500
+    })
+    await store.flushed()
+
+    const cloud: SharedBotsCloud = {
+      mine: async () => ({ ok: true, value: { v: 1, shares: [accepted] } }),
+      accept: async () => ({ ok: true, value: { status: 'queued' } }),
+      decline: async () => ({ ok: true, value: { status: 'declined' } }),
+      hold: async () => ({ ok: true, value: { status: 'held' } })
+    }
+    const service = new SharedBotHosts({
+      userDataPath: dir,
+      account: () => 'ada',
+      cloud: () => cloud,
+      publish: () => {},
+      now: () => 1_000
+    })
+    await service.refresh()
+    service.stop()
+    await service.flushed()
+    expect(service.store.get(accepted.shareId)?.environmentId).toBe(legacyEnvironmentId)
+  })
 })

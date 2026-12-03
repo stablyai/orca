@@ -19,6 +19,7 @@ import {
   partitionRowsTheWriteWontReturn,
   workspaceIdsNamedByPartition
 } from '../../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
+import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../../shared/workspace-session/workspace-session-browser-dedupe'
 import { mergeWorkspaceSessionsWithHostShadow } from './workspace-session-host-contention'
 
 import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-session-host-split'
@@ -248,7 +249,7 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     }
   }
   return {
-    session,
+    session: dedupeWorkspaceSessionBrowserWorkspaces(session),
     // Derive owners from surviving merged rows, never parked raw rows, or startup creates runtime placeholders for local winners.
     runtimeHostIdByWorkspaceSessionKey: buildRuntimeHostIdByWorkspaceSessionKey(merged.slices),
     contestedHostWorkspaceSessions: shadow,
