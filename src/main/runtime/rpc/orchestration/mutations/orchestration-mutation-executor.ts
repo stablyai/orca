@@ -27,7 +27,8 @@ import {
   readPendingCheckpoint,
   readPromptBindingPayloadHash,
   replayStableCallerParams,
-  shouldObserveCompletedMutation
+  shouldObserveCompletedMutation,
+  stripMutationReplayNudge
 } from './orchestration-mutation-receipt'
 
 export type DurableMutationInvocation = {
@@ -176,11 +177,8 @@ export class OrchestrationMutationExecutor {
       }
       const receipt = JSON.parse(begun.row.receipt ?? 'null')
       if (promptBindingChanged) {
-        return attachMutationReceipt(
-          markReplayedPromptIncarnationReplaced(receipt),
-          requestId,
-          true
-        )
+        const replaced = markReplayedPromptIncarnationReplaced(receipt)
+        return attachMutationReceipt(replaced, requestId, true)
       }
       if (!shouldObserveCompletedMutation(request.method, params, receipt)) {
         return attachMutationReceipt(receipt, requestId, true)
@@ -208,7 +206,7 @@ export class OrchestrationMutationExecutor {
         return replayed
       } catch {
         // Observation-only replay cannot reopen an already-durable mutation for retry or resend.
-        return attachMutationReceipt(receipt, requestId, true)
+        return attachMutationReceipt(stripMutationReplayNudge(receipt), requestId, true)
       } finally {
         this.inFlight.delete(key)
       }

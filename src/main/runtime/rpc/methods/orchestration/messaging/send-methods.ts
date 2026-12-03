@@ -41,6 +41,7 @@ import {
   settledDispatchId
 } from './settled-worker-follow-through'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
+import { captureSentSessionRequest } from './sent-session-request-journal'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -149,6 +150,8 @@ export const ORCHESTRATION_SEND_METHODS = [
 
       const sendWarnings: SendRecipientWarning[] = []
       let messageRunId = routing.run?.id
+      const capture = captureSentSessionRequest(orchestrationCaller, params)
+      const sentSessionRequest = capture && (await capture)
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
@@ -260,7 +263,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         }
         // Before storing, as arrival does: a waiter the nudge resolves is gone by the time the receipt reads.
         const takenByWaiter = runtime.hasMessageWaiterFor(to, params.type ?? 'status')
-        const sent = sendPointToPointMessage({
+        const { receipt: sent, published } = sendPointToPointMessage({
           params,
           runtime,
           db,
@@ -274,6 +277,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           revalidateLegacyCoordinator,
           recordMutationReceipt,
           markWorkerDoneMutationEffectFree: context.markWorkerDoneMutationEffectFree,
+          sentSessionRequest: federatedTarget ? null : sentSessionRequest,
           withSendWarnings: (sent) =>
             finished?.receipt(withSendWarnings(sent)) ?? withSendWarnings(sent)
         })
@@ -283,9 +287,11 @@ export const ORCHESTRATION_SEND_METHODS = [
           params.type === 'worker_done' ? settledDispatchId(sent) : undefined
         )
         // Read only once the mail is stored: an await before it could let the worker settle and miss it.
-        return federatedTarget || params.type === 'worker_done' || params.type === 'heartbeat'
-          ? sent
-          : withDeliveryHoldWarning(sent, runtime, db, to, takenByWaiter)
+        const deliveryReceipt =
+          federatedTarget || params.type === 'worker_done' || params.type === 'heartbeat'
+            ? sent
+            : withDeliveryHoldWarning(sent, runtime, db, to, takenByWaiter)
+        return published ? published.then(() => deliveryReceipt) : deliveryReceipt
       }
       return sendGroupMessage({
         params,

@@ -9,6 +9,10 @@ import {
 import { replayMutationNudge } from './mutation-replay-nudge'
 import type { SendParams } from './send-params'
 import { followThroughWorkerReport, settledDispatchId } from './settled-worker-follow-through'
+import {
+  SentSessionRequestPublicationSchema,
+  publishSentSessionRequest
+} from './sent-session-request-journal'
 
 /** An accepted send's replay redelivers its nudge and follow-through; undefined when it carries none. */
 export function replayAcceptedSend(
@@ -27,6 +31,11 @@ export function replayAcceptedSend(
   if (!replayNudge) {
     return undefined
   }
+  const publication =
+    replayNudge.kind === 'messages' && replayNudge.sentSessionRequest !== undefined
+      ? SentSessionRequestPublicationSchema.safeParse(replayNudge.sentSessionRequest)
+      : null
+  const published = publication?.success ? publishSentSessionRequest(publication.data) : null
   const db = runtime.getOrchestrationDb()
   replayMutationNudge(runtime, replayNudge)
   const settled =
@@ -36,5 +45,6 @@ export function replayAcceptedSend(
     runtime.notifyMessageArrived(target.to, target.type)
   }
   followThroughWorkerReport(runtime, db, settled)
-  return { receipt: stripMutationReplayNudge(replayedMutationReceipt) }
+  const receipt = stripMutationReplayNudge(replayedMutationReceipt)
+  return { receipt: published ? published.then(() => receipt) : receipt }
 }

@@ -25,6 +25,13 @@ import {
   type WorkerReportRefusal
 } from '../../../../orchestration/workers/reports/worker-report-admission'
 import { interruptRunningChatWorkerTurnAndNudge } from './worker-turn-interrupt'
+import {
+  prepareSentSessionRequest,
+  publishSentSessionRequest,
+  sentSessionRequestReplayNudge,
+  type SentSessionRequestPublication,
+  type captureSentSessionRequest
+} from './sent-session-request-journal'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
@@ -44,8 +51,9 @@ export function sendPointToPointMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   markWorkerDoneMutationEffectFree: (() => void) | undefined
+  sentSessionRequest: Awaited<ReturnType<typeof captureSentSessionRequest>>
   withSendWarnings: SendReceipt
-}): unknown {
+}): { receipt: unknown; published: Promise<void> | undefined } {
   const {
     params,
     runtime,
@@ -60,6 +68,7 @@ export function sendPointToPointMessage(args: {
     revalidateLegacyCoordinator,
     recordMutationReceipt,
     markWorkerDoneMutationEffectFree,
+    sentSessionRequest,
     withSendWarnings
   } = args
   revalidateLegacyCoordinator?.()
@@ -67,7 +76,11 @@ export function sendPointToPointMessage(args: {
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
     : undefined
-  const commitMessage = (): { receipt: unknown; nudge: () => void } => {
+  const commitMessage = (): {
+    receipt: unknown
+    nudge: () => void
+    publication?: SentSessionRequestPublication
+  } => {
     const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
     const quotedTaskId = parseMessageTaskId(params.payload)
     // A report names its Task by its Dispatch; an earlier Task of the follow-up chain is relabelled before anything reads it.
@@ -192,9 +205,20 @@ export function sendPointToPointMessage(args: {
       )
     }
     const receipt = withReportWarnings({ message: exposeMessage(msg) })
-    return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-      runtime.notifyMessageArrived(msg.to_handle, msg.type)
-    )
+    const prepared =
+      sentSessionRequest && prepareSentSessionRequest(runtime, to, sentSessionRequest)
+    const publication = prepared
+      ? { ...prepared, messageId: msg.id, observedAt: Date.parse(msg.created_at) }
+      : undefined
+    return {
+      ...recordReceiptForPostCommitNudge(
+        recordMutationReceipt,
+        receipt,
+        () => runtime.notifyMessageArrived(msg.to_handle, msg.type),
+        sentSessionRequestReplayNudge(publication, msg)
+      ),
+      publication
+    }
   }
   // Wake the Run only after worker_done mail, settlement and replay receipt commit atomically.
   if (messageType === 'worker_done') {
@@ -204,12 +228,13 @@ export function sendPointToPointMessage(args: {
     messageType === 'worker_done'
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
+  const published = committed.publication && publishSentSessionRequest(committed.publication)
   if (params.interrupt) {
     interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge)
   } else {
     committed.nudge()
   }
-  return committed.receipt
+  return { receipt: committed.receipt, published }
 }
 
 type LifecycleRefusal = {
