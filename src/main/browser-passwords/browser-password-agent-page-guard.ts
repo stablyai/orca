@@ -155,13 +155,19 @@ export function browserPasswordAgentTaint(webContentsId: number): string | null 
   return null
 }
 
-/** Marks a fill just before the password leaves main; the same tick as the last taint check. */
-export function markBrowserPasswordAgentFilled(webContentsId: number): void {
+/**
+ * Marks a fill just before the password leaves main; the same tick as the last taint check. Returns
+ * whether the page was already protected (an earlier fill, or a document check still out), which a
+ * reply that wrote nothing this time must leave in place.
+ */
+export function markBrowserPasswordAgentFilled(webContentsId: number): boolean {
   const guard = guardFor(webContentsId)
+  const alreadyProtected = isBlocked(guard)
   guard.filled = true
   guard.fillMayBeInHistory = true
   // The answer about the document before this fill no longer says anything.
   guard.pendingDocumentCheck = null
+  return alreadyProtected
 }
 
 /** The preload answered that it wrote no password, so the page holds nothing to protect. */

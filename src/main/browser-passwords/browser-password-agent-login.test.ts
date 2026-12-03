@@ -259,6 +259,19 @@ describe('loginWithBrowserPasswordForAgent', () => {
     expect(t.vault.markUsed).not.toHaveBeenCalled()
   })
 
+  it('keeps an earlier fill protected when a later login on the same page wrote no password', async () => {
+    const first = setup({ verdict: 'failed' })
+    await loginWithBrowserPasswordForAgent(first.input(), first.deps)
+    const second = setup({ fill: 'challenge' })
+    expect((await loginWithBrowserPasswordForAgent(second.input(), second.deps)).status).toBe(
+      'needs_human'
+    )
+    expect(() => claimBrowserPasswordAgentScript(GUEST_ID, 'eval')).toThrow(
+      expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+    )
+    expect(() => assertBrowserPasswordAgentMayRead(GUEST_ID, '`get value`')).toThrow()
+  })
+
   it('needs_human when a code or passkey screen follows the submit', async () => {
     const t = setup({ verdict: 'succeeded', challengeAfter: true })
     expect((await loginWithBrowserPasswordForAgent(t.input(), t.deps)).status).toBe('needs_human')
