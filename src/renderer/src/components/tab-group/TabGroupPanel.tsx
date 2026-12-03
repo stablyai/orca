@@ -123,7 +123,7 @@ export default function TabGroupPanel({
   isVisible: boolean
   isFocused: boolean
   hasSplitGroups: boolean
-  /** A rounded card with a focus-tinted border; set at 2+ main-window groups. */
+  /** A borderless rounded tile on a recessed canvas; set at 2+ main-window groups. */
   framed?: boolean
   tabStrip?: TabGroupPanelTabStrip
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */

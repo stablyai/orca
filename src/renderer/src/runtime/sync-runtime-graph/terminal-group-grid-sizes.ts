@@ -8,6 +8,10 @@ import { mountedTerminalTabEntries } from '../hosted-terminals/mounted-surfaces/
 
 type GridSize = { cols: number; rows: number }
 
+function cssPixels(value: string | undefined): number {
+  return Number.parseFloat(value ?? '') || 0
+}
+
 /** Height the pane header adds over a bare pane's top padding; split panes always reserve one. */
 function paneHeaderExtraHeight(host: HTMLElement): number {
   const style = getComputedStyle(host)
@@ -16,8 +20,8 @@ function paneHeaderExtraHeight(host: HTMLElement): number {
   return (Number.parseFloat(style.marginTop) || 0) - paddingY
 }
 
-/** Metrics a new tab's pane will have, read from a mounted pane shaped like one: default font size
- *  (a zoomed pane has its own cells), no deferred metric updates, no banner, and its header and card border removed. */
+/** Metrics a new tab's pane will have, read from a mounted pane shaped like one: default font size,
+ *  unzoomed (a zoomed pane drops its card), no deferred metric updates, no banner, and its header removed. */
 function readDefaultPaneFit(
   defaultFontSize: number
 ): { metrics: TerminalFitMetrics; inset: { width: number; height: number } } | null {
@@ -30,6 +34,7 @@ function readDefaultPaneFit(
       const cell = readTerminalStableCellSize(terminal)
       if (
         terminal.options.fontSize !== defaultFontSize ||
+        container.hasAttribute('data-pane-zoomed') ||
         container.querySelector(':scope > .pane-top-banner') ||
         !terminal.element ||
         !cell ||
@@ -45,6 +50,8 @@ function readDefaultPaneFit(
       }
       const paneRect = container.getBoundingClientRect()
       const style = getComputedStyle(terminal.element)
+      const root = container.closest<HTMLElement>('.terminal-pane-root')
+      const rootStyle = root ? getComputedStyle(root) : null
       return {
         metrics: {
           cell: { width: cell.width, height: cell.height },
@@ -57,14 +64,19 @@ function readDefaultPaneFit(
           scrollback: terminal.options.scrollback,
           scrollbar: terminal.options.scrollbar
         },
-        // A split pane's card border is gone on the new tab's single pane.
+        // The new tab's single pane keeps the card border and the root's card inset, but no header.
         inset: {
-          width: paneRect.width - hostRect.width - 2 * container.clientLeft,
+          width:
+            paneRect.width -
+            hostRect.width +
+            cssPixels(rootStyle?.paddingLeft) +
+            cssPixels(rootStyle?.paddingRight),
           height:
             paneRect.height -
             hostRect.height -
-            paneHeaderExtraHeight(host) -
-            2 * container.clientTop
+            paneHeaderExtraHeight(host) +
+            cssPixels(rootStyle?.paddingTop) +
+            cssPixels(rootStyle?.paddingBottom)
         }
       }
     }

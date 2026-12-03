@@ -459,8 +459,9 @@
     var(--foreground) var(--tab-contrast-mix),
     var(--tab-bar, var(--card))
   );
-  /* Group tiles have no border, so light themes recess the canvas below even the unfocused tile fill. */
-  --card-canvas: color-mix(in srgb, var(--foreground) 9%, var(--tab-bar, var(--card)));
+  /* Group tiles have no border, so light themes recess the canvas below even the unfocused tile fill.
+     Black, like the unfocused tint, keeps that step on themes with soft or tinted ink. */
+  --card-canvas: color-mix(in srgb, black 9%, var(--tab-bar, var(--card)));
   --pill-hover-mix: 5%;
   --pill-active-border-mix: 14%;
   --pill-active-unfocused-mix: 65%;

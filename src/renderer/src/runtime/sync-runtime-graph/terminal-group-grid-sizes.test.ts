@@ -33,7 +33,12 @@ vi.mock('@/lib/pane-manager/terminal-fit/pane-metric-options-deferral', () => ({
   hasDeferredPaneMetricOptions: (pane: FakeMeasurablePane) => deferredPanes.has(pane)
 }))
 
-type PaneChrome = { paddingY: number; headerHeight?: number; cardBorder?: number }
+type PaneChrome = {
+  paddingY: number
+  headerHeight?: number
+  cardBorder?: number
+  cardInset?: number
+}
 
 function mountMeasurablePane(
   fontSize = 14,
@@ -47,25 +52,31 @@ function mountMeasurablePane(
   body.dataset.tabGroupBodyId = 'group-1'
   body.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
 
-  const container = document.createElement('div')
-  container.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
-  const host = document.createElement('div')
-  // Mirrors terminal.css: a header replaces the top padding with its own height.
-  const top = chrome ? (chrome.headerHeight ?? chrome.paddingY) : 0
-  // A split pane's card border sits outside the host on every side.
+  // Mirrors terminal.css: the pane root insets its card, the card's border sits outside the host,
+  // and a header replaces the host's top padding with its own height.
+  const inset = chrome?.cardInset ?? 0
   const border = chrome?.cardBorder ?? 0
-  const hostHeight = (chrome ? 600 - top - chrome.paddingY : 600) - 2 * border
+  const top = chrome ? (chrome.headerHeight ?? chrome.paddingY) : 0
+  const root = document.createElement('div')
+  root.className = 'terminal-pane-root'
+  root.style.padding = `${inset}px`
+  const container = document.createElement('div')
+  const paneWidth = 800 - 2 * inset
+  const paneHeight = 600 - 2 * inset
+  container.getBoundingClientRect = () => new DOMRect(inset, inset, paneWidth, paneHeight)
+  const host = document.createElement('div')
+  const hostHeight = paneHeight - 2 * border - (chrome ? top + chrome.paddingY : 0)
   if (chrome) {
     host.style.setProperty('--pane-padding-y', `${chrome.paddingY}px`)
     host.style.marginTop = `${top}px`
   }
-  Object.defineProperty(container, 'clientLeft', { value: border })
-  Object.defineProperty(container, 'clientTop', { value: border })
-  host.getBoundingClientRect = () => new DOMRect(border, top + border, 800 - 2 * border, hostHeight)
+  host.getBoundingClientRect = () =>
+    new DOMRect(inset + border, inset + border + top, paneWidth - 2 * border, hostHeight)
   const termEl = document.createElement('div')
   host.appendChild(termEl)
   container.appendChild(host)
-  body.appendChild(container)
+  root.appendChild(container)
+  body.appendChild(root)
   workbench.appendChild(body)
   document.body.appendChild(workbench)
 
@@ -190,18 +201,33 @@ describe('getCachedTerminalGroupGridSizes', () => {
     }
   })
 
+  it('predicts the grid of a new tab whose single pane is an inset, bordered card', () => {
+    // Inset and border exaggerated so a missed term shifts the grid by whole cells.
+    const card = mountMeasurablePane(14, { paddingY: 4, cardBorder: 8, cardInset: 20 })
+    try {
+      // Host box 744x536: (744 - 14px scrollbar) / 8px cells, 536 / 16px cells.
+      expect(getCachedTerminalGroupGridSizes(14)?.groups['group-1']).toEqual({ cols: 91, rows: 33 })
+    } finally {
+      card.cleanup()
+    }
+  })
+
   it.each([4, 40])(
-    'a bordered split card with a header gives the same new-tab grid as a bare pane (padding %ipx)',
+    'a split card with a header gives the same new-tab grid as a single card (padding %ipx)',
     (paddingY) => {
-      const bare = mountMeasurablePane(14, { paddingY })
-      const bareGrid = getCachedTerminalGroupGridSizes(14)
-      bare.cleanup()
+      const single = mountMeasurablePane(14, { paddingY, cardBorder: 8, cardInset: 20 })
+      const singleGrid = getCachedTerminalGroupGridSizes(14)
+      single.cleanup()
       resetTerminalGroupGridSizesForTests()
-      // Border exaggerated so a missed subtraction shifts the grid by whole cells.
-      const headed = mountMeasurablePane(14, { paddingY, headerHeight: 28, cardBorder: 8 })
+      const headed = mountMeasurablePane(14, {
+        paddingY,
+        headerHeight: 28,
+        cardBorder: 8,
+        cardInset: 20
+      })
       try {
-        expect(bareGrid?.groups['group-1']).toBeDefined()
-        expect(getCachedTerminalGroupGridSizes(14)).toEqual(bareGrid)
+        expect(singleGrid?.groups['group-1']).toBeDefined()
+        expect(getCachedTerminalGroupGridSizes(14)).toEqual(singleGrid)
       } finally {
         headed.cleanup()
       }
