@@ -7,6 +7,7 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
+import { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
 import { fenceWindowViewRecord, type WorkspaceOwnerLookup } from './window-view-record-fence'
 import {
   fenceWindowSessionEntriesPatch,
@@ -23,6 +24,7 @@ export type WindowSessionOwnershipAdapter = {
 
 /** Bound view-save fence helpers that also forward non-main selection updates to windowOwnership. */
 export function createWindowSessionFencer(ownership: WindowSessionOwnershipAdapter) {
+  const closeIntentProvenance = new CloseIntentProvenanceTracker()
   const apply = (key: string, update: FencedWindowViewUpdate | null): void => {
     if (update && key !== MAIN_WINDOW_KEY) {
       ownership.updateWindowView(key, update)
@@ -31,13 +33,24 @@ export function createWindowSessionFencer(ownership: WindowSessionOwnershipAdapt
   const ownerOf: WorkspaceOwnerLookup = (ws) => ownership.ownerOf(ws)
   const hasSecondary = (): boolean => ownership.hasSecondaryClaims()
   return {
+    noteHydrated: (key: string, session: WorkspaceSessionState): void => {
+      closeIntentProvenance.noteHydrated(key, session)
+    },
     fenceState: (
       stored: WorkspaceSessionState,
       incoming: WorkspaceSessionState,
       hostId: string | null | undefined,
       key: string
     ): WorkspaceSessionState => {
-      const r = fenceWindowSessionStateSave(stored, incoming, hostId, key, ownerOf, hasSecondary())
+      const r = fenceWindowSessionStateSave(
+        stored,
+        incoming,
+        hostId,
+        key,
+        ownerOf,
+        hasSecondary(),
+        closeIntentProvenance
+      )
       apply(key, r.windowViewUpdate)
       return r.state
     },
@@ -47,7 +60,15 @@ export function createWindowSessionFencer(ownership: WindowSessionOwnershipAdapt
       hostId: string | null | undefined,
       key: string
     ): WorkspaceSessionPatch => {
-      const r = fenceWindowSessionPatch(stored, incoming, hostId, key, ownerOf, hasSecondary())
+      const r = fenceWindowSessionPatch(
+        stored,
+        incoming,
+        hostId,
+        key,
+        ownerOf,
+        hasSecondary(),
+        closeIntentProvenance
+      )
       apply(key, r.windowViewUpdate)
       return r.patch
     },
@@ -63,7 +84,8 @@ export function createWindowSessionFencer(ownership: WindowSessionOwnershipAdapt
         hostId,
         key,
         ownerOf,
-        hasSecondary()
+        hasSecondary(),
+        closeIntentProvenance
       )
       apply(key, r.windowViewUpdate)
       return r.entriesPatch

@@ -62,8 +62,13 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   const fencer = createWindowSessionFencer(runtime.windowOwnership)
 
   // Optional hostId preserves local-partition behavior for older renderers.
-  ipcMain.handle('session:get', (_event, hostId?: string | null) => {
-    return store.getWorkspaceSession(hostId)
+  ipcMain.handle('session:get', (event, hostId?: string | null) => {
+    const session = store.getWorkspaceSession(hostId)
+    const senderWindowKey = resolveFullWindowKey(event)
+    if (senderWindowKey) {
+      fencer.noteHydrated(senderWindowKey, session)
+    }
+    return session
   })
 
   // Repo catalogs omit folder-only SSH hosts; enumerate session partitions directly (#12723).
