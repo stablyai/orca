@@ -198,6 +198,7 @@ it('retains exact workflow admission across schedule replay, provider redelivery
       store: {
         listAutomations: () => state.automations,
         listAutomationRuns: () => state.automationRuns,
+        getAutomationScheduleSpreadMs: () => 0,
         getLatestAutomationOccurrence: () => now
       },
       runs: {
@@ -206,6 +207,7 @@ it('retains exact workflow admission across schedule replay, provider redelivery
         updateRun: async (result) => updateAutomationRun(history, result),
         advanceNextRun: async (id, time) =>
           advanceAutomationNextRun(state, () => {}, id, 'desktop', time),
+        commitRun: unexpected,
         repeatSkip: unexpected,
         foldEvent: unexpected
       },

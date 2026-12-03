@@ -1,4 +1,5 @@
-import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
+import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 import { WorktreeCreate } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
 import {
   finishAutomationWorkspaceProvenanceRequest,
@@ -13,7 +14,7 @@ import { workflowWorkspaceCreateAuthority } from '../pipelines/pipeline-v3-workf
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 
-export const WORKTREE_CREATE_METHOD = defineMethod({
+export const WORKTREE_CREATE_METHOD = defineLayoutWriteMethod({
   name: 'worktree.create',
   permission: 'workspace',
   params: WorktreeCreate,
@@ -21,8 +22,10 @@ export const WORKTREE_CREATE_METHOD = defineMethod({
     const workflow = params.pipeline && 'release' in params.pipeline
     // Mobile retries after migration share clientMutationId; return the same pending/created worktree. Desktop/CLI without keys run plainly.
     return context.runtime.dedupeWorktreeCreate(
-      params,
-      workflow ? undefined : params.clientMutationId,
+      worktreeCreateDedupeOptions(
+        workflow ? { ...params, clientMutationId: undefined } : params,
+        context.pairedDeviceId
+      ),
       async () => {
         const { runtime } = context
         const repo = await runtime.showRepo(worktreeCreateRepoSelector(params))

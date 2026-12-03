@@ -43,7 +43,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     generation: number,
     pastePayload: string,
     options: RuntimeAgentPromptWriteOptions
-  ): Promise<{ submits: number; prompt?: RuntimeTerminalPromptDelivery }>
+  ): Promise<{ submits: number; bytesWritten: number; prompt?: RuntimeTerminalPromptDelivery }>
   /** The opt-in path (`onPermission: 'wait'`, `expectedBinding`), pinned to `ptyId`. */
   protected abstract submitTerminalAgentPrompt(
     handle: string,
@@ -79,7 +79,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
       return { ...(await this.sendTerminalAfterPluginHooks(target, action, options)), handle }
     }
     // Before resolving the target: a terminal closed or replaced during the wait is then refused, not written.
-    await this.waitForPtyEndpointReattach(this.handlePtyId(handle), options.signal)
+    await this.waitForPtyEndpointReattach(this.handlePtyId(handle), options)
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {
       if (!pty.pty.connected) {
@@ -187,10 +187,9 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
       const target = await starting
       return { ...(await this.sendAgentPromptAfterPluginHooks(target, prompt, options)), handle }
     }
-    await this.waitForPtyEndpointReattach(
-      this.handlePtyId(handle),
-      agentPromptObservationSignal(options)
-    )
+    await this.waitForPtyEndpointReattach(this.handlePtyId(handle), {
+      signal: agentPromptObservationSignal(options)
+    })
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {
       if (!pty.pty.connected) {
@@ -223,11 +222,10 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
           })
         }
       )
-      const bytesWritten = Buffer.byteLength(payload, 'utf8') + delivery.submits
       return {
         handle,
         accepted: true,
-        bytesWritten,
+        bytesWritten: delivery.bytesWritten,
         ...(delivery.prompt ? { prompt: delivery.prompt } : {})
       }
     }
@@ -262,11 +260,10 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
         promptForSchedule: prompt
       })
     })
-    const bytesWritten = Buffer.byteLength(payload, 'utf8') + delivery.submits
     return {
       handle,
       accepted: true,
-      bytesWritten,
+      bytesWritten: delivery.bytesWritten,
       ...(delivery.prompt ? { prompt: delivery.prompt } : {})
     }
   }

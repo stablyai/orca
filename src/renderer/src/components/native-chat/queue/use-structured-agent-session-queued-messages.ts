@@ -1,10 +1,12 @@
+import { runWithFinally } from '@/lib/run-with-finally'
 import {
   useStructuredAgentSessionQueuedReorder,
   type QueuedMessageReorder
 } from './use-structured-agent-session-queued-reorder'
 // Host owns durable queued drafts; this pane routes card/header actions and holds only open-edit typing.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -67,6 +69,8 @@ export type StructuredAgentSessionQueuedMessagesController = {
   steerHead: (() => boolean) | undefined
   /** The agent is working, so a card's send steers into its turn. */
   isWorking: boolean
+  /** A send into the running turn cancels it first: the agent takes no message mid-turn. */
+  steerInterrupts?: boolean
   /** The host still holds this message: a card here, or another agent's mail the transcript draws. */
   holds: (messageId: string) => boolean
   /** Other agents' waiting mail, drawn after the chat's live activity instead of as cards. */
@@ -92,6 +96,8 @@ function alreadySentNotice(): void {
   )
 }
 
+const NONE_IN_FLIGHT: ReadonlyMap<string, QueuedMessagesPendingAction> = new Map()
+
 export function useStructuredAgentSessionQueuedMessages(args: {
   /** Host advertises `agent-session.queued-messages.v2` and the transport has a fence. */
   enabled: boolean
@@ -101,6 +107,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   hasPendingPrompt: boolean
   /** A turn is running, whoever started it, or the queue is about to send its next card. */
   isWorking: boolean
+  steerInterrupts: boolean
   stopping: boolean
   /** The pane draws a transcript, where other agents' waiting mail is drawn. */
   transcriptShown: boolean
@@ -166,10 +173,11 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     heldRef.current = allCards
   }, [allCards])
 
-  // Refs close same-frame double-click/chord races before disabled state renders.
-  const inFlightRef = useRef(new Map<string, QueuedMessagesPendingAction>())
-  const [inFlight, setInFlight] = useState<ReadonlyMap<string, QueuedMessagesPendingAction>>(
-    () => new Map()
+  // Kept with the chat tab: a view released mid-request returns still excluding what that request holds.
+  // Read synchronously, so same-frame double clicks and chords are refused before disabled state renders.
+  const [inFlight, setInFlight, readInFlight] = useNativeChatViewGuard(
+    'queue-in-flight',
+    NONE_IN_FLIGHT
   )
   const run = useCallback(
     async <T>(
@@ -177,20 +185,19 @@ export function useStructuredAgentSessionQueuedMessages(args: {
       pending: QueuedMessagesPendingAction,
       action: () => Promise<T>
     ): Promise<T | false> => {
-      const held = inFlightRef.current
+      const held = readInFlight()
       if (keys.some((key) => held.has(key))) {
         return false
       }
-      keys.forEach((key) => held.set(key, pending))
-      setInFlight(new Map(held))
-      try {
-        return await action()
-      } finally {
-        keys.forEach((key) => held.delete(key))
-        setInFlight(new Map(held))
-      }
+      setInFlight((current) => new Map([...current, ...keys.map((key) => [key, pending] as const)]))
+      return await runWithFinally(action, () => {
+        setInFlight((current) => {
+          const next = new Map([...current].filter(([key]) => !keys.includes(key)))
+          return next.size === 0 ? NONE_IN_FLIGHT : next
+        })
+      })
     },
-    []
+    [readInFlight, setInFlight]
   )
 
   const steer = useCallback(
@@ -231,12 +238,12 @@ export function useStructuredAgentSessionQueuedMessages(args: {
       return false
     }
     const head = headSteerableQueuedMessageCard(steerOrder)
-    if (!head || editingMessageId === head.messageId || inFlightRef.current.has(head.messageId)) {
+    if (!head || editingMessageId === head.messageId || readInFlight().has(head.messageId)) {
       return false
     }
     void steer(head.messageId)
     return true
-  }, [editingMessageId, enabled, steerOrder, steer])
+  }, [editingMessageId, enabled, readInFlight, steerOrder, steer])
   const steerableHead = enabled ? headSteerableQueuedMessageCard(steerOrder) : null
   // The same checks as the press, read from rendered state, so the composer never offers a dead steer.
   const headSteers =
@@ -329,6 +336,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     editor: editing.editor,
     steerHead: headSteers ? steerHead : undefined,
     isWorking,
+    steerInterrupts: args.steerInterrupts,
     holds: mail.holds,
     stopping: args.stopping,
     agentMail: mail.agentMail,

@@ -84,6 +84,17 @@ export async function describeScheduledTickRefusal(
   )
 }
 
+export function describeScheduledLauncherRefusal(
+  store: Store,
+  target: AutomationRunTargetResult,
+  launchers: Parameters<typeof canDispatchTo>[0]
+): Promise<AutomationRunFailure | null> {
+  return describeScheduledTickRefusal(store, {
+    target,
+    canDispatch: canDispatchTo(launchers, target)
+  })
+}
+
 /** Record refused manual attempts so run history agrees with the caller’s typed conflict. */
 export async function recordRefusedAutomationRun(input: {
   store: Store
@@ -150,9 +161,11 @@ export function missedBeyondGrace(input: {
   scheduledFor: number
   now: number
   wakeGateDelayMs: number
+  /** A scheduled run's spread after its occurrence, which is not lateness. */
+  spreadMs?: number
 }): boolean {
   const graceMs = input.automation.missedRunGraceMinutes * 60 * 1000
-  const lateMs = input.now - input.wakeGateDelayMs - input.scheduledFor
+  const lateMs = input.now - input.wakeGateDelayMs - input.scheduledFor - (input.spreadMs ?? 0)
   return lateMs > graceMs + LATE_START_TOLERANCE_MS
 }
 

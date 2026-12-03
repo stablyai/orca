@@ -1,7 +1,15 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { structuredWorkerLaunchOptions } from '../launch/worker-launch-preferences'
+import { structuredLaunchModelSeedOptions } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { structuredWorkerLaunchOptions } from '../launch/structured-worker-launch-options'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { CoordinatorChatPermission } from '../worker-chat-permission'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import {
+  agentChatPermissionModes,
+  savedChatPermissionMode
+} from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
@@ -96,11 +104,36 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   worktreeId: string
   agent: TuiAgent
   dispatchId: string
-  /** Explicit worker choices override the chat's saved model and permission defaults. */
+  parentPermission: CoordinatorChatPermission | undefined
+  /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
   launchPreferences?: AgentLaunchPreferences
   effects: WorkerEffect[]
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
-  const options = structuredWorkerLaunchOptions(args.launchPreferences)
+  const requested = structuredWorkerLaunchOptions(args.launchPreferences)
+  const selection = requested?.model
+    ? supportedStructuredSeedOptions(
+        args.agent,
+        structuredLaunchModelSeedOptions(args.runtime.requireStore().getSettings(), args.agent, {
+          ...requested,
+          model: requested.model
+        })
+      )
+    : requested
+  const support = agentChatPermissionModes(args.agent)
+  const { parentPermission } = args
+  // Another agent's own settings say nothing about this one's: it takes the new-chat default.
+  const inheritedMode =
+    parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
+      ? undefined
+      : parentPermission?.mode
+  const permissionMode =
+    requested?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] ??
+    (support && inheritedMode !== undefined
+      ? savedChatPermissionMode(support, inheritedMode)
+      : undefined)
+  const options = permissionMode
+    ? { ...selection, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode }
+    : selection
   const created = await createStructuredWorkerSession({
     runtime: args.runtime,
     worktreeId: args.worktreeId,
@@ -170,7 +203,8 @@ export function monitorWorkerSetup(args: {
           effect.kind === 'setup' ? { ...effect, state: setupState } : effect
         )
       })
-      if (!evidence.changed) {
+      // Why: success needs no action and worker-show already reads setup_state; only failure wakes.
+      if (!evidence.changed || setupState === 'succeeded') {
         return
       }
       const dispatch = args.db.getDispatchContextById(args.dispatchId)
@@ -178,9 +212,9 @@ export function monitorWorkerSetup(args: {
         runId: args.runId,
         from: `dispatch:${args.dispatchId}`,
         to: dispatch ? dispatchReportMailbox(args.db, dispatch) : `run:${args.runId}`,
-        subject: `Setup ${setupState} for worker ${args.dispatchId}`,
+        subject: `Setup failed for worker ${args.dispatchId}`,
         type: 'status',
-        priority: setupState === 'failed' ? 'high' : 'normal',
+        priority: 'high',
         payload: JSON.stringify({
           dispatchId: args.dispatchId,
           setupState,

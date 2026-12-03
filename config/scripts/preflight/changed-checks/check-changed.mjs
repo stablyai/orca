@@ -1,8 +1,6 @@
 // Pre-handoff gate: runs the checks a change's paths need, in parallel, printing failures in full.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { setMaxListeners } from 'node:events'
-import { createRequire } from 'node:module'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
@@ -339,21 +337,6 @@ function buildTasks(
   return tasks
 }
 
-function loadAdmittedProcessHost(root, signal) {
-  // The runner also supervises the build of process-host's own dist.
-  const packageRequire = createRequire(path.join(root, 'src/packages/process-host/package.json'))
-  const { require: loadSource } = packageRequire('tsx/cjs/api')
-  const supervisor = loadSource('./src/run-process.ts', packageRequire.resolve('./package.json'))
-  return {
-    runProcessSync: supervisor.runProcessSync,
-    runProcess: (spec, capture) =>
-      supervisor.runProcess(
-        { ...spec, signal, terminationBarrier: 'wait-for-posix-group' },
-        capture
-      )
-  }
-}
-
 async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
   const startedAt = performance.now()
   let output = ''
@@ -383,47 +366,8 @@ async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
 }
 
 export async function main(root, argv) {
-  const options = parseArgs(argv)
-  if (process.platform === 'win32') {
-    return runChangedChecks(root, options)
-  }
-  const setting = spawnSync(
-    'git',
-    ['config', '--local', '--bool', '--get', 'orca.serializeChangedChecks'],
-    {
-      cwd: root,
-      encoding: 'utf8'
-    }
-  )
-  if (setting.status === 1 || setting.stdout?.trim() === 'false') {
-    return runChangedChecks(root, options)
-  }
-  if (setting.status !== 0) {
-    throw new Error(setting.stderr || 'Could not read Orca check settings')
-  }
-  const { acquireChangedCheckSlot } = await import('./check-changed-slot.mjs')
-  const release = await acquireChangedCheckSlot()
-  const controller = new AbortController()
-  setMaxListeners(0, controller.signal)
-  const interrupt = () => controller.abort(130)
-  const terminate = () => controller.abort(143)
-  const hangup = () => controller.abort(129)
-  process.on('SIGINT', interrupt)
-  process.on('SIGTERM', terminate)
-  process.on('SIGHUP', hangup)
-  try {
-    const code = await runChangedChecks(root, options, controller.signal)
-    return controller.signal.aborted ? controller.signal.reason : code
-  } finally {
-    process.off('SIGINT', interrupt)
-    process.off('SIGTERM', terminate)
-    process.off('SIGHUP', hangup)
-    release()
-  }
-}
-
-async function runChangedChecks(root, options, signal) {
   const startedAt = performance.now()
+  const options = parseArgs(argv)
   const { ref, mergeBase } = resolveMergeBase(root, options.base)
   const files = collectChangedFiles(root, mergeBase)
   if (files.length === 0) {
@@ -470,33 +414,13 @@ async function runChangedChecks(root, options, signal) {
   if (process.stdout.isTTY) {
     delete env.NO_COLOR
   }
-  const admittedHost = signal ? loadAdmittedProcessHost(root, signal) : null
   if (
     plan.typecheckProjects.length > 0 ||
     plan.unitTests.related.length + plan.unitTests.colocated.length > 0
   ) {
-    if (admittedHost) {
-      const result = await admittedHost.runProcess(
-        {
-          program: process.execPath,
-          args: ['config/scripts/workspace-package-build/build-workspace-packages.mjs'],
-          cwd: root,
-          env,
-          timeoutMs: null
-        },
-        'tail'
-      )
-      if (signal.aborted) {
-        return signal.reason
-      }
-      if (result.code !== 0) {
-        throw new Error(tail(result.stdout + result.stderr) || 'Workspace package build failed.')
-      }
-    } else {
-      buildWorkspacePackages(root, env)
-    }
+    buildWorkspacePackages(root, env)
   }
-  const { runProcess, runProcessSync } = admittedHost ?? (await import('@orca/process-host'))
+  const { runProcess, runProcessSync } = await import('@orca/process-host')
   const { resolvePinnedBunExecutable } =
     await import('../../tool-invocation/pinned-bun-executable.mjs')
   const bun = () => resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun'

@@ -103,7 +103,7 @@ export async function isolatedGenerationConnection(runtime: ConnectionRuntime, a
       }
     }
     const base = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
-    const { command, env, prefixArgs } = metadata.chatProgram.resolve(base, settings)
+    const { command, env, prefixArgs } = await metadata.chatProgram.resolve(base, settings)
     if (prefixArgs.length) {
       return commandOverride
     }

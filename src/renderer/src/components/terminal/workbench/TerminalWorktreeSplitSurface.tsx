@@ -112,6 +112,7 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
             needsBrowserGuestPaint
           })}
           mountEmulatorOverlay={isVisible || !hasPendingBackgroundMounts}
+          useWindowChatSurface
         />
       </div>
     </div>

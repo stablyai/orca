@@ -1,4 +1,5 @@
 import { ipcMain, app } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import type {
   CreateWorktreeArgs,
@@ -38,10 +39,13 @@ import { PipelineStart } from '../../../../shared/pipelines/pipeline-contracts'
 import { workflowWorkspaceCreateAuthority } from '../../../runtime/rpc/methods/pipelines/pipeline-v3-workflow-launch'
 import { isTrustedMainRendererSender } from '../../renderer-requests/main-renderer-sender-trust'
 
-export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): void {
+export function registerWorktreeCreateHandlers(
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   const { mainWindow, store, runtime, options } = context
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:create',
     async (event, rawArgs: CreateWorktreeArgs): Promise<CreateWorktreeResult> => {
       const args = normalizeLinkedWorkItemFields(rawArgs)
@@ -148,7 +152,7 @@ export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): voi
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:runApprovedSetup',
     (_event, args: RunApprovedWorktreeSetupArgs): Promise<RunApprovedWorktreeSetupResult> =>
       // A click on the trust prompt is the user's act, so it may start the repo's WSL distro.
@@ -157,7 +161,7 @@ export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): voi
       })
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:adoptProvisionedRoot',
     async (_event, rawArgs: AdoptProvisionedRootArgs): Promise<CreateWorktreeResult> => {
       const args = normalizeLinkedWorkItemFields(rawArgs)

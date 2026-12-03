@@ -1,6 +1,10 @@
+import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import type { TaskRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
-import { taskNotStartableError } from '../../coordinator/dispatch/task-dispatch-refusal'
+import {
+  taskNotFoundError,
+  taskNotStartableError
+} from '../../coordinator/dispatch/task-dispatch-refusal'
 import {
   getLiveRemotePlacement,
   retireRemotePlacement
@@ -18,7 +22,7 @@ import {
 export function claimTaskForStart(
   db: OrchestrationDb,
   task: TaskRow,
-  start: { retryOf?: string; onServer?: string }
+  start: { retryOf?: string; onServer?: string; retriesAttemptHere?: boolean }
 ): { priorFailures: number } {
   const placement = getLiveRemotePlacement(db, task.id)
   if (placement?.state === 'reserved') {
@@ -28,7 +32,8 @@ export function claimTaskForStart(
       task
     )
   }
-  if (start.onServer !== undefined) {
+  // A retry of an attempt that ran here is checked as a retry here, wherever it is placed.
+  if (start.onServer !== undefined && !start.retriesAttemptHere) {
     // The server checks the rest of the retry chain on its own attempt; here it must be the Task's latest.
     if (
       start.retryOf !== undefined &&
@@ -90,7 +95,8 @@ export function claimTaskForStart(
       // A later attempt on a paired server, not the local one named, is the Task's latest.
       placement?.dispatch_id != null ||
       !priorSettled ||
-      !['failed', 'blocked'].includes(task.status)
+      // A worker that exited put its Task back to ready; retrying from it is retrying that attempt.
+      !['failed', 'blocked', 'ready'].includes(task.status)
     ) {
       throw taskNotStartableError(
         db,
@@ -115,5 +121,32 @@ function requireReadyTask(db: OrchestrationDb, task: TaskRow): void {
       `Task ${task.id} is ${task.status}; only a ready Task can start.`,
       task
     )
+  }
+}
+
+/** A Task its paired coordinator reopened gets a new attempt here once its latest attempt settled. */
+export function reopenSettledAdoptedTask(
+  db: OrchestrationDb,
+  task: TaskRow,
+  runId: string | undefined
+): void {
+  if (task.run_id !== runId) {
+    throw taskNotFoundError(`Task ${task.id} was not found in Run ${runId ?? ''}.`, {
+      taskId: task.id
+    })
+  }
+  const latest = db.getDispatchContext(task.id)
+  const worker = latest ? db.getWorkerDispatch(latest.id) : undefined
+  const settled = worker
+    ? ['succeeded', 'failed', 'stopped', 'abandoned'].includes(worker.state)
+    : !latest || ['completed', 'failed', 'circuit_broken'].includes(latest.status)
+  // A pending Task still waits on its dependencies; the ordinary promotion readies it.
+  if (settled && task.status !== 'ready' && task.status !== 'pending') {
+    transitionLifecycleWithDb(db.db, {
+      entity: 'task',
+      id: task.id,
+      from: task.status,
+      to: 'ready'
+    })
   }
 }

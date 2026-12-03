@@ -16,10 +16,7 @@ import {
   journalRunningOrcaVersion
 } from './journal-host-database'
 import { tryFoldJournalTextTails } from '../journal-text-tail'
-import {
-  JOURNAL_DOMAIN_SCHEMA_VERSION,
-  migrateJournalDomainSchema
-} from './journal-domain-migrations'
+import { JOURNAL_DOMAIN_SCHEMA_VERSION, migrateJournalDomainSchema } from '../journal-domain-schema'
 import { importJournalDomainProfile } from './journal-domain-profile-import'
 import { openJournalLegacySource } from './journal-legacy-source'
 import {
@@ -57,17 +54,7 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
           source.close()
         }
       }
-      const meta = db.prepare(
-        'INSERT OR REPLACE INTO agent_session_store_meta (key, value) VALUES (?, ?)'
-      )
-      meta.run(JOURNAL_LEGACY_SOURCE_RECEIPT, JSON.stringify(sourceReceipt))
-      meta.run(JOURNAL_LEGACY_REVISIONS_KEPT, '1')
-      // An unknown version is no later than any, and waits for a launch that knows its own.
-      meta.run(JOURNAL_LEGACY_CONVERTED_BY, journalRunningOrcaVersion() ?? 'unknown')
-      const checkpoint = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
-      if (checkpoint?.busy !== 0 || checkpoint.log !== checkpoint.checkpointed) {
-        throw new Error('chat initialization could not fold its private WAL')
-      }
+      writeJournalInitMetaAndCheckpoint(db, sourceReceipt)
     } finally {
       db.close()
     }
@@ -82,6 +69,24 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
     return destination
   } finally {
     rmSync(temporary, { recursive: true, force: true })
+  }
+}
+
+/** Keep prepared statements in a child frame so they are unreachable before `db.close()` finalizes under Bun. */
+function writeJournalInitMetaAndCheckpoint(
+  db: ReturnType<typeof openJournalDomainDatabase>['db'],
+  sourceReceipt: ReturnType<typeof captureJournalLegacySourceReceipt>
+): void {
+  const meta = db.prepare(
+    'INSERT OR REPLACE INTO agent_session_store_meta (key, value) VALUES (?, ?)'
+  )
+  meta.run(JOURNAL_LEGACY_SOURCE_RECEIPT, JSON.stringify(sourceReceipt))
+  meta.run(JOURNAL_LEGACY_REVISIONS_KEPT, '1')
+  // An unknown version is no later than any, and waits for a launch that knows its own.
+  meta.run(JOURNAL_LEGACY_CONVERTED_BY, journalRunningOrcaVersion() ?? 'unknown')
+  const checkpoint = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+  if (checkpoint?.busy !== 0 || checkpoint.log !== checkpoint.checkpointed) {
+    throw new Error('chat initialization could not fold its private WAL')
   }
 }
 

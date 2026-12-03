@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
@@ -22,6 +23,8 @@ export function useMobileStructuredAgentMutate(args: {
   agentName?: string
 }): MobileStructuredAgentMutate {
   const { agentName, client, enabled, onSendError, sessionId, stateRef } = args
+  // A refusal only a newer Orca fixes names the chat's computer.
+  const hostUpdate = useHostUpdateToast().message
   return useCallback(
     async <TValue>(
       method: string,
@@ -41,6 +44,7 @@ export function useMobileStructuredAgentMutate(args: {
         sessionId,
         expectedRuntimeFence: targetFence,
         fields,
+        hostUpdate,
         ...(agentName ? { agentName } : {})
       })
       if (result.status === 'accepted') {
@@ -56,8 +60,8 @@ export function useMobileStructuredAgentMutate(args: {
       if (shouldReportError?.() !== false) {
         onSendError(result.message)
       }
-      return { status: 'rejected' }
+      return { status: 'rejected', failure: result.failure }
     },
-    [agentName, client, enabled, onSendError, sessionId, stateRef]
+    [agentName, client, enabled, hostUpdate, onSendError, sessionId, stateRef]
   )
 }

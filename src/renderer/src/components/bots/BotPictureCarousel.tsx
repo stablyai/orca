@@ -8,6 +8,7 @@ import { cn } from '@/lib/class-names'
 import type { BotMascotId } from '../../../../shared/bot-avatar'
 import { BotAvatarTile } from './BotAvatar'
 import type { BotOutfitArt } from './bot-mascot-look'
+import type { BotOutfitSprite } from './bot-outfit-art'
 import { BotMascotBitmapTile } from './BotMascotBitmapTile'
 import { BotPictureVeil } from './BotPictureIntakeLine'
 
@@ -22,7 +23,7 @@ export type BotPictureFace =
       outfit?: BotOutfitArt | null
       fallback: string
       /** A mascot, drawn from its bitmap instead of `src`. */
-      mascot?: { id: BotMascotId; color: string | null; face?: string | null }
+      mascot?: { id: BotMascotId; color: string | null; face?: BotOutfitSprite | null }
       render?: undefined
     }
   | { key: string; render: (current: boolean) => React.ReactNode; label: string }
@@ -67,6 +68,7 @@ export function BotPictureCarousel({
   index,
   description,
   dropping,
+  badge,
   onIndexChange
 }: {
   faces: readonly BotPictureFace[]
@@ -75,6 +77,8 @@ export function BotPictureCarousel({
   dropping: boolean
   /** Announced when the picture changes, e.g. "Mascot 3 of 20". */
   description: string
+  /** Pinned to the current face's bottom-right corner, as the dialog's pencil is to its picture. */
+  badge?: React.ReactNode
   onIndexChange: (index: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -204,6 +208,10 @@ export function BotPictureCarousel({
           )
         })}
       </div>
+      {badge ? (
+        // Outside the clipped strip so it can overhang the face by 4 px, within the carousel's height.
+        <div className="absolute top-[calc(50%+36px)] left-[calc(50%+36px)] z-30">{badge}</div>
+      ) : null}
       <ArrowButton
         label={t('bots.new.nextPicture', 'Next picture')}
         side="right"

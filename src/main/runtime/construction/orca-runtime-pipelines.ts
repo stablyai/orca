@@ -1,8 +1,8 @@
-import { OrcaRuntimeWithRelayHostNotices } from './orca-runtime-relay-host-notices'
+import { OrcaRuntimeWithClosedTabReopen } from '../session-tabs/reopen/closed-tab-reopen-runtime'
 import { PipelineRuntime } from '../pipelines/pipeline-runtime'
 import type { OrcaRuntimeService } from '../orca-runtime'
 
-export abstract class OrcaRuntimeWithPipelines extends OrcaRuntimeWithRelayHostNotices {
+export abstract class OrcaRuntimeWithPipelines extends OrcaRuntimeWithClosedTabReopen {
   protected abstract get pipelineHost(): OrcaRuntimeService
   private _pipelineRuntime?: PipelineRuntime
   peekPipelineRuntime(): PipelineRuntime | undefined {

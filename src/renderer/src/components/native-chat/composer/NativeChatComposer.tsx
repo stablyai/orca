@@ -12,10 +12,7 @@ export const NativeChatComposer = forwardRef<NativeChatComposerHandle, NativeCha
   function NativeChatComposer(props, ref): React.JSX.Element {
     const worktreeId = useNativeChatTabOwnerWorktreeId(props.terminalTabId)
     return (
-      <NativeChatTextAttachmentScope
-        key={props.paneKey}
-        enabled={Boolean(props.structuredTransport)}
-      >
+      <NativeChatTextAttachmentScope enabled={Boolean(props.structuredTransport)}>
         {!props.editSession && !props.launchPrompt && !props.workspacePending && (
           <PipelineSessionControls
             worktreeId={worktreeId}

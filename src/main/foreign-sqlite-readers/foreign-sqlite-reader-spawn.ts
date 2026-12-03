@@ -11,6 +11,7 @@ import {
   locateForeignSqliteReaderEntry
 } from './foreign-sqlite-reader-entry-path'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
+import type { OpenCodeGoStoredCredentialRead } from './opencode-go-credential-result'
 import type {
   OpenCodePromptFailureQuery,
   OpenCodePromptFailureResult
@@ -118,6 +119,13 @@ export async function readCursorDesktopProfile(
     lastCursorProfileByPath.delete(dbPath)
   }
   return result
+}
+
+/** OpenCode writes this database during every session, so a stat stamp would rarely skip the worker. */
+export async function readOpenCodeGoCredential(
+  dbPath: string
+): Promise<OpenCodeGoStoredCredentialRead> {
+  return (await getSharedClient()).readOpenCodeGoCredential(dbPath)
 }
 
 export async function readOpenCodePromptFailure(

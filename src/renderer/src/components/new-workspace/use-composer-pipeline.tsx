@@ -322,6 +322,12 @@ export function useComposerPipeline(
       </div>
     ) : undefined
   return {
+    launchLabel: workflow
+      ? t('workspaceComposer.workflow.createAndStart', 'Create worktree and start pipeline')
+      : undefined,
+    launchText: workflow
+      ? t('workspaceComposer.workflow.createAndStartShort', 'Create and start pipeline')
+      : undefined,
     picker,
     blocked,
     selected: Boolean(selection),

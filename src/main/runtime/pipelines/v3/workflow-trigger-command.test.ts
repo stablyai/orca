@@ -161,6 +161,7 @@ it.skipIf(!supportsWorkspaceCommandHost())(
       automationCapturedHostIssue: (automation: Automation) =>
         automationCapturedHostIssue(state, 'desktop', automation),
       getProjectHostSetups: () => state.projectHostSetups ?? [],
+      getAutomationScheduleSpreadMs: () => 0,
       getLatestAutomationOccurrence: (automation: Automation, now: number) =>
         getLatestAutomationOccurrence(automation, 'desktop', now)
     }
@@ -399,6 +400,7 @@ process.stdout.write(JSON.stringify(input))
             updateRun: async (update) => updateAutomationRun(history, update),
             advanceNextRun: async (id, now) =>
               advanceAutomationNextRun(state, flush, id, 'desktop', now),
+            commitRun: unexpected,
             foldEvent: unexpected,
             repeatSkip: unexpected
           },

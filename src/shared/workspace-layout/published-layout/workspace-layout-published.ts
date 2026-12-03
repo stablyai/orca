@@ -1,3 +1,4 @@
+import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 // Explicit layout.subscribe wire projection includes terminal startup inputs and permits live pane titles/status. Persistence-only records and view selection stay private.
 
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
@@ -33,7 +34,12 @@ export type PublishedPane = {
   statusReason?: string
   /** Unsaved outcome for the terminal main started; absent on older hosts/plain starts and removed when that terminal changes. */
   resumeOutcome?: PaneResumeOutcome
+  /** Unsaved: the "working" status the agent main launched in a window tab starts with, while that terminal stays bound. */
+  launchStatus?: PaneLaunchStatus
 }
+
+/** The agent and prompt a launch shows as working until the agent reports its own status. */
+export type PaneLaunchStatus = { agent: TuiAgent; prompt: string }
 
 /** restored: resumed the agent; resume-unavailable: unverifiable agent session forced a fresh start. */
 export type PaneResumeOutcome = 'restored' | 'resume-unavailable'
@@ -201,7 +207,8 @@ export function publishWorkspaceLayout(
         'label',
         'sessionProfileId',
         'sessionPartition',
-        'pageIds'
+        'pageIds',
+        'clientHost'
       ])
     }))
   }

@@ -26,8 +26,11 @@ import {
   nodeGypRebuildInvocation,
   stageWindowsProcessTreeNodeAddonApiHeaders,
   windowsProcessTreeAddonHasBreakawayLauncher,
+  windowsProcessTreeAddonHasWalkCompletion,
   KILL_ON_CLOSE_JOB_EXPORT,
   PIPED_JOB_EXPORT,
+  RELEASE_JOB_EXPORT,
+  SPAWN_IN_JOB_EXPORT,
   WINDOWS_PROCESS_TREE_PACKAGE_DIR as INSTALLED_PACKAGE_DIR
 } from './windows-process-tree-gyp-rebuild.mjs'
 
@@ -141,7 +144,11 @@ function assertPatchApplied() {
     ['binding.gyp', '"src/process_job.cc"'],
     ['src/addon.cc', `exports.Set("${KILL_ON_CLOSE_JOB_EXPORT}"`],
     ['src/process_job.cc', 'JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE'],
-    ['binding.gyp', '"src/piped_job.cc"'],
+    // Windows chat relays release a finished agent's job so what it launched keeps running.
+    ['src/addon.cc', `exports.Set("${RELEASE_JOB_EXPORT}"`],
+    // They start each agent suspended, outside the daemon's own job, in its own job.
+    ['src/addon.cc', `exports.Set("${SPAWN_IN_JOB_EXPORT}"`],
+    ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB'][('binding.gyp', '"src/piped_job.cc"')],
     ['src/addon.cc', `exports.Set("${PIPED_JOB_EXPORT}"`],
     ['src/piped_job.cc', 'PROC_THREAD_ATTRIBUTE_JOB_LIST'],
     ['src/piped_job.cc', 'PROC_THREAD_ATTRIBUTE_PARENT_PROCESS']
@@ -486,9 +493,17 @@ function main() {
         'which refuses to launch it for a standard user.'
     )
   }
-  if (!readFileSync(built).includes(KILL_ON_CLOSE_JOB_EXPORT)) {
+  for (const name of [KILL_ON_CLOSE_JOB_EXPORT, RELEASE_JOB_EXPORT, SPAWN_IN_JOB_EXPORT]) {
+    if (!readFileSync(built).includes(name)) {
+      throw new Error(
+        `The built addon does not export ${name}, so it was built without the job patch.`
+      )
+    }
+  }
+
+  if (!windowsProcessTreeAddonHasWalkCompletion(built)) {
     throw new Error(
-      `The built addon does not export ${KILL_ON_CLOSE_JOB_EXPORT}, so it was built without the job patch.`
+      'The built addon can return a partial process list, so it was built without the walk-completion patch.'
     )
   }
   if (!readFileSync(built).includes(PIPED_JOB_EXPORT)) {

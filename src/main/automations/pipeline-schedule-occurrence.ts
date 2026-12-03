@@ -8,12 +8,14 @@ export type ScheduledPipelineAdmission = (
   isActive: () => boolean
 ) => Promise<PipelineTriggerResult>
 
-export function pipelineScheduleContext(
-  pending: Set<string>,
-  admit: ScheduledPipelineAdmission | undefined,
-  isActive: () => boolean
-): Pick<AutomationTriggerRunContext, 'admitScheduledPipeline' | 'launchPipelineOccurrence'> {
-  return {
+type PipelineScheduleContext = Pick<
+  AutomationTriggerRunContext,
+  'admitScheduledPipeline' | 'launchPipelineOccurrence'
+>
+
+export function createPipelineScheduleContext(admit: ScheduledPipelineAdmission | undefined) {
+  const pending = new Set<string>()
+  return (isActive: () => boolean): PipelineScheduleContext => ({
     admitScheduledPipeline: admit
       ? (automation, scheduledFor) => admit(automation, scheduledFor, isActive)
       : undefined,
@@ -26,5 +28,14 @@ export function pipelineScheduleContext(
         .catch((error: unknown) => console.error('[automations] workflow schedule failed', error))
         .finally(() => pending.delete(id))
     }
+  })
+}
+
+export function requireManualAutomation(automation: Automation | undefined): Automation {
+  if (!automation || automation.pipelineTrigger) {
+    throw new Error(
+      automation ? 'pipeline_trigger_manual_request_required' : 'Automation not found.'
+    )
   }
+  return automation
 }

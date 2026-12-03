@@ -3,16 +3,23 @@ import { callerScopeOf, devicePrincipalOf } from './pairing/device-principal'
 import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
 import { exchangeSocketPairingTicket } from './runtime-rpc-pairing-ticket-exchange'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
-import type { RpcRequest } from '../core'
+import type { RpcContext, RpcRequest } from '../core'
+import type { DeviceEntry } from './pairing/device-entry'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
-import { PIPELINE_EVENT_STREAM_METHODS } from '../../../../shared/pipelines/v2/pipeline-event-stream-contract'
-import { PIPELINE_WEB_FIXTURE_METHODS } from '../../../../shared/rpc-contract/pipeline-v3-web-fixture-params'
+import {
+  pipelineSocketAuthorization,
+  socketDeviceReader
+} from './runtime-rpc-pipeline-authorization'
 import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
 import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
-import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
+import {
+  effectiveStagedReplyCapabilities,
+  RuntimeRpcStagedReplies
+} from './runtime-rpc-staged-replies'
+import { readTerminalStreamFrameId } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowlist'
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { isUntaggedTrackerCall, withDefaultScopeServer } from './runtime-rpc-mobile-tracker-methods'
@@ -107,7 +114,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
           clientCapabilities: () => socket.clientCapabilities,
           reply,
           sendBinary: (bytes) => {
-            sendBinary(bytes)
+            sendBinary(bytes, { compressible: readTerminalStreamFrameId(bytes) !== null })
           }
         },
         target.environmentId,
@@ -159,18 +166,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
     }
     // E2EE already proves channel identity; request fields cannot substitute credentials.
     const token = boundToken ?? requestToken
-    if (!token && !authenticatedSocket) {
-      reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Missing device token')))
-      return
-    }
     // Recheck device/credential revision per request so revocation refuses immediately, before socket close.
-    const resolveDevice = () =>
-      authenticatedSocket
-        ? this.deviceRegistry?.resolveAuthenticatedPrincipal(authenticatedSocket.device)
-        : this.deviceRegistry?.validateToken(token ?? '')
+    const resolveDevice = socketDeviceReader(this.deviceRegistry, authenticatedSocket, token)
     const device = resolveDevice()
     if (!device) {
-      reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device token')))
+      const reason = token || authenticatedSocket ? 'Invalid device token' : 'Missing device token'
+      reply(JSON.stringify(this.buildError(request.id, 'unauthorized', reason)))
       return
     }
     const principal = devicePrincipalOf(device)
@@ -178,7 +179,11 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       return
     }
     // Use authenticated scope for dispatcher permissions, never request scope.
-    const callerScope = callerScopeOf(device)
+    const transport = authenticatedSocket?.transport
+    const callerScope = callerScopeOf(
+      device,
+      transport?.transport === 'direct' && transport.hasUpgradeOrigin === true
+    )
 
     // Relay bypasses local dispatcher checks; admit only mobile-allowlisted methods.
     if (device.scope === 'mobile' && MOBILE_RPC_METHOD_ALLOWLIST.has(request.method)) {
@@ -220,17 +225,15 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
 
     const abortRegistration = ws ? this.registerWebSocketDispatchAbort(ws) : null
 
+    const relayed = device.scope === 'mobile' && device.parentDeviceId !== undefined
+    const caps = effectiveStagedReplyCapabilities(authenticatedSocket?.clientCapabilities, relayed)
+
     // Older pairings lack scope metadata; stamp authenticated scope on status.get.
     const boundedReply = limitRuntimeRpcReplySize(
       request.id,
       reply,
       (id, code, message) => this.buildError(id, code, message),
-      this.stagedReplies.stagerFor(
-        authenticatedSocket?.clientCapabilities,
-        request.id,
-        device.deviceId,
-        abortRegistration?.signal
-      )
+      this.stagedReplies.stagerFor(caps, request.id, device.deviceId, abortRegistration?.signal)
     )
     const replyForRequest =
       request.method === 'status.get'
@@ -238,6 +241,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         : boundedReply
 
     const connectionId = ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined
+    const authorizePipeline = pipelineSocketAuthorization(request.method, resolveDevice, device)
     try {
       await this.dispatcher.dispatchStreaming(request, replyForRequest, {
         // Validated credentials preserve federation ownership without trusting request fields.
@@ -249,22 +253,14 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         // Diet only mobile payloads; retain full web/desktop replies.
         clientKind: device.scope,
         callerScope,
-        assertCurrentAuthorization:
-          request.method === PIPELINE_EVENT_STREAM_METHODS.subscribe ||
-          Object.values(PIPELINE_WEB_FIXTURE_METHODS).some((method) => method === request.method)
-            ? () => {
-                const current = resolveDevice()
-                if (current?.deviceId !== device.deviceId || current.scope !== device.scope) {
-                  throw new Error('permission_denied')
-                }
-              }
-            : undefined,
-        clientCapabilities: authenticatedSocket?.clientCapabilities,
+        assertCurrentAuthorization: authorizePipeline,
+        clientCapabilities: caps,
         capabilitySource: authenticatedSocket?.capabilitySource,
         updateClientCapabilities:
           authenticatedSocket && device.scope === 'mobile'
-            ? (clientCapabilities) => {
-                authenticatedSocket.clientCapabilities = clientCapabilities
+            ? (next) => {
+                authenticatedSocket.clientCapabilities =
+                  effectiveStagedReplyCapabilities(next, relayed) ?? next
               }
             : undefined,
         pairing: socketPairingRpcContext(this.mobileRelayPairingProvider, authenticatedSocket),
@@ -303,10 +299,14 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         delegatedMobileDevices:
           device.scope === 'runtime'
             ? {
-                sync: (phones) =>
-                  this.syncDelegatedMobileDevices(device.deviceId, phones, connectionId)
+                sync: (phones, clientInstanceId) =>
+                  this.syncDelegatedMobileDevices(device.deviceId, phones, {
+                    connectionId,
+                    clientInstanceId
+                  })
               }
             : undefined,
+        delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device),
         signal: abortRegistration?.signal,
         sendBinary,
         registerBinaryStreamHandler: (streamId, handler) =>
@@ -318,5 +318,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       abortRegistration?.dispose()
       this.releaseLongPoll(longPoll, device.deviceId)
     }
+  }
+
+  // Pairing lives above this class in the server chain; RuntimeRpcMobilePairing provides it.
+  protected delegatedPhoneServerOffers(
+    _device: DeviceEntry
+  ): RpcContext['delegatedPhoneServerOffers'] {
+    return undefined
   }
 }

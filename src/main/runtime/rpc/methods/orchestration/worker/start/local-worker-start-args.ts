@@ -13,6 +13,8 @@ import type { WorkerStartMutation } from './worker-start-mutation'
 import type { WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 import type { SystemWorkerCoordinator } from '../system-worker-coordinator'
 
+import type { CoordinatorChatPermission } from './worker-chat-permission'
+
 export type LocalWorkerStartArgs = {
   params: WorkerStartInput
   runtime: OrcaRuntimeService
@@ -25,6 +27,7 @@ export type LocalWorkerStartArgs = {
   existingTask?: TaskRow
   orchestrationMutation?: WorkerStartMutation
   mode: WorkerStartModeReceipt
+  parentPermission?: CoordinatorChatPermission
   /** Stamped on the Dispatch so the workers this one starts start as chats too. */
   chatLineage?: boolean
   /** Set when a worker starts its own helper; the helper reports to this Dispatch. */

@@ -6,7 +6,10 @@ import type { RpcMessageContext, RpcTransport } from '../transport'
 import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../../shared/remote-runtime/rpc/local-runtime-rpc-limits'
 
 const RUNTIME_RPC_SOCKET_IDLE_TIMEOUT_MS = 30_000
-const MAX_RUNTIME_RPC_CONNECTIONS = 32
+import { AGENT_WAIT_LONG_POLL_CAP } from '../server/runtime-rpc-long-poll'
+
+// 32 baseline connections (16 shared long polls + 16 short RPCs) plus the separate agent-wait pool.
+export const MAX_RUNTIME_RPC_CONNECTIONS = 32 + AGENT_WAIT_LONG_POLL_CAP
 const DEFAULT_KEEPALIVE_INTERVAL_MS = 10_000
 
 export type UnixSocketTransportOptions = {

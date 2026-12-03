@@ -10,6 +10,7 @@ const TOP_LEVEL_VIEW_LOOKUP: Record<TopLevelView, true> = {
   pipelines: true,
   space: true,
   skills: true,
+  plugins: true,
   artifacts: true,
   mobile: true
 }

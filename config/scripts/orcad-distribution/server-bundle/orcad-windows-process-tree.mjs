@@ -29,10 +29,11 @@ export function stageOrcadWindowsProcessTree(
       join(root, 'node_modules', '@vscode', 'windows-process-tree')
     )
   }
+  // Either source may predate a patch (an earlier .build output or package build); stage only a current one.
   const defect = windowsProcessTreeAddonDefect(source, arch)
   if (defect !== null) {
     throw new Error(
-      `Orcad ${target} cannot stage the patched process addon because ${defect}. On Windows, run: ` +
+      `Orcad ${target} cannot stage the process reader at ${source}: ${defect}. On Windows, run: ` +
         `node config/scripts/native-build/windows/build-windows-process-tree-addon.mjs --arch=${arch}`
     )
   }
