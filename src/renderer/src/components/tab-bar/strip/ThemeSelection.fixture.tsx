@@ -12,7 +12,7 @@ import type { CSSProperties } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { TooltipProvider } from '../../ui/tooltip'
 import { ActivityBarButton } from '../../right-sidebar/activity-bar/activity-bar-buttons'
-import { ACTIVE_TAB_INDICATOR_CLASSES, getTabRootStateClasses } from './drop-indicator'
+import { getTabRootStateClasses } from './drop-indicator'
 
 type ThemeVariables = CSSProperties & Record<`--${string}`, string>
 
@@ -62,15 +62,16 @@ function SelectionPreview({ palette }: { palette?: ThemeVariables }): React.JSX.
   return (
     <TooltipProvider>
       <div style={palette} className="bg-background p-4 text-foreground">
-        <div className="mb-4 flex items-center justify-between border-b border-border">
-          <div className="flex h-10 bg-card">
+        <div className="mb-4 flex items-center justify-between border-b border-strip-border">
+          <div className="flex h-(--workspace-tab-row-height) items-center gap-tab-strip-gap bg-tab-bar px-tab-strip-inset">
             <div
-              className={`relative flex items-center px-4 text-xs ${getTabRootStateClasses(true)}`}
+              className={`relative flex h-pill-height items-center px-3 text-xs ${getTabRootStateClasses(true)}`}
             >
               Greeting
-              <span className={ACTIVE_TAB_INDICATOR_CLASSES} />
             </div>
-            <div className={`flex items-center px-4 text-xs ${getTabRootStateClasses(false)}`}>
+            <div
+              className={`flex h-pill-height items-center px-3 text-xs ${getTabRootStateClasses(false)}`}
+            >
               main.go
             </div>
           </div>
@@ -132,7 +133,7 @@ const store: Partial<AppState> = {
   ptyIdsByTabId: { [activeTab.id]: [activeTab.ptyId], [idleTab.id]: [idleTab.ptyId] }
 }
 
-// A plugin theme with accent tokens: the active tool and tab lines take --tab-active-indicator.
+// A plugin theme with accent tokens: pill tabs derive from the theme while activity bar buttons keep --tab-active-indicator.
 export const pluginAccents = defineFixture({
   width: 760,
   store,

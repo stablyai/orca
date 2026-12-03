@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../store/index'
 import TabBar from '../../tab-bar/TabBar'
 import { TabGroupStripActions } from './TabGroupStripActions'
@@ -76,7 +77,10 @@ export function TabGroupHeaderStrip({
 
   return (
     <div
-      className="flex h-(--workspace-tab-row-height) shrink-0 items-stretch border-b border-border bg-tab-bar"
+      className={cn(
+        'flex h-(--workspace-tab-row-height) shrink-0 items-stretch border-b border-strip-border',
+        hasSplitGroups && !isFocused ? 'bg-strip-bg-unfocused-group' : 'bg-tab-bar'
+      )}
       data-tab-group-strip-id={groupId}
       data-worktree-id={worktreeId}
       onPointerDownCapture={holdTabStripPointerGesture}

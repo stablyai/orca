@@ -511,8 +511,8 @@
   );
 }
 
-.light .bg-tab-inactive,
-.dark .bg-tab-active {
+.light .bg-pill-active-bg,
+.dark .bg-pill-active-bg {
   --tab-status-ink: var(--tab-status-mixed-ink);
 }
 
@@ -1600,17 +1600,6 @@ body[data-modal-overlay-open]
 .terminal-tab-strip[data-active-tab-dock-disabled] > [data-active-tab-dock] {
   position: relative;
   z-index: auto;
-}
-
-/* Why: tabs only draw a right border, so a tab docked at the end has no seam against the tab it covers. */
-.terminal-tab-strip[data-active-tab-docked-at-end] > [data-active-tab-dock]::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: 1px;
-  background: var(--border);
-  z-index: 30;
 }
 
 /* SortableTab renders activity as a DOM child, reserving ::before/::after for drop-indicator feedback. */

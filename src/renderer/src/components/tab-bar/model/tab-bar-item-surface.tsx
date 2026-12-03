@@ -11,7 +11,7 @@ import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from './use-tab-bar-runtime-model'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import TabBarItemRow from './TabBarItemRow'
-import { TAB_STRIP_WINDOW_SLOT_PX, type TabStripSegment } from '../strip/tab-strip-window'
+import { computeTabStripGapWidthPx, type TabStripSegment } from '../strip/tab-strip-window'
 
 export type TabBarItemSurfaceProps = Pick<
   TabBarProps,
@@ -43,7 +43,6 @@ export function renderTabBarItems({
   runtime,
   actions,
   dropIndicatorByVisibleId,
-  includeTopTabBorder,
   activeClientHostedBrowserRowId,
   segments,
   itemOffset = 0
@@ -57,7 +56,6 @@ export function renderTabBarItems({
   runtime: TabBarItemSurfaceRuntime
   actions: TabBarItemActions
   dropIndicatorByVisibleId: Map<string, DropIndicator>
-  includeTopTabBorder: boolean
   activeClientHostedBrowserRowId: string | null
 }): React.ReactNode[] {
   const {
@@ -148,7 +146,6 @@ export function renderTabBarItems({
         isExpanded={item.type === 'terminal' && expandedPaneByTabId[item.id] === true}
         liveAgent={item.type === 'agent-session' ? tabAgentTypesByTabId[item.id] : undefined}
         dropIndicator={dropIndicatorByVisibleId.get(item.id) ?? null}
-        includeTopTabBorder={includeTopTabBorder}
         canToggleViewMode={canToggleViewMode}
         isChatView={isChatView}
         viewModeTabId={viewModeTabId}
@@ -172,7 +169,7 @@ export function renderTabBarItems({
           data-tab-strip-gap-start={segment.start}
           data-tab-strip-gap-end={segment.end}
           className="flex-none"
-          style={{ width: (segment.end - segment.start) * TAB_STRIP_WINDOW_SLOT_PX }}
+          style={{ width: computeTabStripGapWidthPx(segment.end - segment.start) }}
         />
       )
       continue
