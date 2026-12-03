@@ -213,13 +213,13 @@ function useStableBotRefOrNull(bot: BotRef | null): BotRef | null {
  */
 export function useBotSlack(
   bot: BotRef | null,
-  awaitInstall = false,
+  awaitInstall: boolean | ((view: BotSlackView) => boolean) = false,
   returnUrl: string | null = null
 ): BotSlackView {
   const ref = useStableBotRefOrNull(bot)
   const view = useShownBotSlack(ref)
   const following =
-    awaitInstall ||
+    (typeof awaitInstall === 'function' ? awaitInstall(view) : awaitInstall) ||
     (view.status === 'ready' && [view.slack, ...(view.slack.teams ?? [])].some(awaitsInstall))
   useEffect(
     () => (ref && following ? follow(ref, returnUrl) : undefined),
