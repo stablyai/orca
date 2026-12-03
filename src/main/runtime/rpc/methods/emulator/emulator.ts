@@ -6,6 +6,7 @@ import {
   AttachParams,
   AxParams,
   ButtonParams,
+  CaptureTargetParams,
   EmulatorAvailabilityParams,
   EmulatorListDevicesParams,
   EmulatorListSimulatorsParams,
@@ -17,6 +18,7 @@ import {
   ListParams,
   LogcatParams,
   PermissionsParams,
+  ReadCaptureParams,
   RotateParams,
   ShutdownParams,
   TapParams,
@@ -90,6 +92,19 @@ export const EMULATOR_METHODS = [
     permission: 'workspace',
     params: RotateParams,
     handler: async (params, { runtime }) => runtime.emulatorRotate(params)
+  }),
+  defineMethod({
+    name: 'emulator.screenshot',
+    permission: 'workspace',
+    params: CaptureTargetParams,
+    handler: async (params, { runtime }) =>
+      runtime.emulatorCapture({ ...params, action: 'screenshot' })
+  }),
+  defineMethod({
+    name: 'emulator.readCapture',
+    permission: 'workspace',
+    params: ReadCaptureParams,
+    handler: async (params, { runtime }) => runtime.emulatorCapture({ ...params, action: 'read' })
   }),
   defineMethod({
     name: 'emulator.exec',

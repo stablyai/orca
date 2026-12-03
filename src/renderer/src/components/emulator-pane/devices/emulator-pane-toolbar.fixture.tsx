@@ -31,6 +31,8 @@ function toolbarFixture(width: number, isLive: boolean) {
           onShutdown={() => {}}
           onHome={() => {}}
           onRotate={() => {}}
+          isCapturing={false}
+          onScreenshot={() => {}}
         />
       </div>
     )

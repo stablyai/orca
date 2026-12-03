@@ -4,6 +4,7 @@ import { runWithRequestedPageUrl } from '../../browser/cdp/input/browser-expecte
 import type { RuntimeBrowserCommandHost } from '../browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../browser/commands/browser-commands'
 import type { RuntimeEmulatorCommands } from '../emulator/runtime-emulator-commands'
+import type { RuntimeEmulatorCapture } from '../emulator/runtime-emulator-capture'
 import type { RuntimeBrowserScreencastController } from '../browser/screencast/runtime-browser-screencast-controller'
 import { createRuntimeBrowserCommands } from '../browser/installation/runtime-browser-commands-factory'
 import type { RuntimeJiraCommands } from '../integrations/jira/runtime-jira-commands'
@@ -32,7 +33,7 @@ type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreen
 
 export type RuntimeEdgeCommandSurface = BrowserSurface &
   PublicMethods<RuntimeJiraCommands> &
-  PublicMethods<RuntimeEmulatorCommands>
+  PublicMethods<RuntimeEmulatorCommands> & { emulatorCapture: RuntimeEmulatorCapture['run'] }
 
 type ScreencastDependencies = ConstructorParameters<typeof RuntimeBrowserScreencastController>[0]
 type EmulatorHost = ConstructorParameters<typeof RuntimeEmulatorCommands>[0]
@@ -168,6 +169,7 @@ export class RuntimeEdgeCommandController {
   private emulatorInstance: RuntimeEmulatorCommands | null = null
   private emulatorPromise: Promise<RuntimeEmulatorCommands> | null = null
   private readonly emulatorHost: EmulatorHost
+  private emulatorCapturePromise: Promise<RuntimeEmulatorCapture> | null = null
   private readonly browser: RuntimeBrowserCommands
   private screencasts: RuntimeBrowserScreencastController | null = null
   private screencastsPromise: Promise<RuntimeBrowserScreencastController> | null = null
@@ -197,6 +199,7 @@ export class RuntimeEdgeCommandController {
           : { ok: true },
       ...bindBrowserMethods(this.browser, BROWSER_COMMAND_NAMES),
       ...bindLazyAsyncMethods(() => this.loadEmulator(), EMULATOR_COMMAND_NAMES),
+      emulatorCapture: async (params) => (await this.loadEmulatorCapture()).run(params),
       browserScreencast: async (params, options) =>
         (await this.loadScreencasts()).start(params, options)
     } as RuntimeEdgeCommandSurface
@@ -239,6 +242,20 @@ export class RuntimeEdgeCommandController {
         })
     }
     return this.emulatorPromise
+  }
+
+  // Capture holds screenshots until they are paged out, so it loads once beside the emulator commands.
+  private loadEmulatorCapture(): Promise<RuntimeEmulatorCapture> {
+    this.emulatorCapturePromise ??= Promise.all([
+      import('../emulator/runtime-emulator-capture'),
+      this.loadEmulator()
+    ])
+      .then(([{ RuntimeEmulatorCapture }]) => new RuntimeEmulatorCapture(this.emulatorHost))
+      .catch((error: unknown) => {
+        this.emulatorCapturePromise = null
+        throw error
+      })
+    return this.emulatorCapturePromise
   }
 
   private loadScreencasts(): Promise<RuntimeBrowserScreencastController> {

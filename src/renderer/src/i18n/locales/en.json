@@ -18353,7 +18353,8 @@
                 "81b3571a07": "Connect",
                 "868c0f2938": "Working…",
                 "statusConnected": "Connected",
-                "statusNotConnected": "Not connected"
+                "statusNotConnected": "Not connected",
+                "screenshot": "Screenshot"
               }
             },
             "screen": {
@@ -18413,6 +18414,9 @@
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "Paste is too large for emulator keyboard input.",
             "pasteTargetUnavailable": "Emulator keyboard paste failed because the device is not ready."
+          },
+          "capture": {
+            "screenshotFailed": "Couldn't take a screenshot."
           }
         }
       },

@@ -1,4 +1,4 @@
-import { Home, Power, RotateCw, Smartphone } from 'lucide-react'
+import { Camera, Home, Power, RotateCw, Smartphone } from 'lucide-react'
 import { EmulatorDevicePicker } from './emulator-device-picker'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -18,6 +18,8 @@ type EmulatorPaneToolbarProps = {
   onShutdown: () => void
   onHome: () => void
   onRotate: () => void
+  isCapturing: boolean
+  onScreenshot: () => void
 }
 
 export function EmulatorPaneToolbar({
@@ -31,7 +33,9 @@ export function EmulatorPaneToolbar({
   onAttach,
   onShutdown,
   onHome,
-  onRotate
+  onRotate,
+  isCapturing,
+  onScreenshot
 }: EmulatorPaneToolbarProps) {
   const t = useTranslate()
   // Show preview/control connection state rather than CoreSimulator boot state.
@@ -40,6 +44,10 @@ export function EmulatorPaneToolbar({
     : loading
       ? t('auto.components.emulator.pane.emulator.pane.toolbar.868c0f2938', 'Working…')
       : t('auto.components.emulator.pane.emulator.pane.toolbar.statusNotConnected', 'Not connected')
+  const screenshotLabel = t(
+    'auto.components.emulator.pane.emulator.pane.toolbar.screenshot',
+    'Screenshot'
+  )
   const subtleStatus = isLive || loading
   const statusClassName = subtleStatus
     ? 'text-muted-foreground'
@@ -88,6 +96,23 @@ export function EmulatorPaneToolbar({
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={4}>
           {t('auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a', 'Rotate')}
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon-toolbar"
+            onClick={onScreenshot}
+            disabled={!isLive || loading || isCapturing}
+            aria-label={screenshotLabel}
+          >
+            <Camera className="size-3.5" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={4}>
+          {screenshotLabel}
         </TooltipContent>
       </Tooltip>
       <Tooltip>
