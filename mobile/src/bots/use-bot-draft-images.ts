@@ -167,10 +167,13 @@ export function useBotDraftImages({
     session: string
   ): Promise<void> => {
     // A long screenshot becomes several readable tiles; they land together as one pick (#52258).
-    const tiles = await fitPickedImages(
-      picked,
-      AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - read(draftKey).length
-    )
+    const spareSlots = (): number => AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - read(draftKey).length
+    const tiles = await fitPickedImages(picked, spareSlots())
+    // A single ordinary photo passes the fitter's check whatever the slots left, and another pick
+    // can land while this one fits, so count again against the draft the chips are about to join.
+    if (tiles.length > spareSlots()) {
+      throw new MobileImageCountError()
+    }
     const pickedIds = tiles.map(() => `draft-image-${(added += 1)}`)
     const chips = tiles.map((tile, index): BotDraftImage => ({
       id: pickedIds[index]!,
@@ -204,7 +207,13 @@ export function useBotDraftImages({
     const draft = mobileNativeChatDraftDestination(draftKey)
     pick(draftKey, 1)
     try {
+      const photos: PickedMobileImage[] = []
       for await (const picked of picker.pickImages('library')) {
+        photos.push(picked)
+      }
+      // Two picks from the same attach() each fit against the draft as it was, so fitting them one
+      // after another is what keeps their chips together inside the limit.
+      for (const picked of photos) {
         if (!draft.active) {
           return
         }
