@@ -64,6 +64,16 @@ export function NativeChatQuestionAnswerField({
           disabled={disabled}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          // Shift+Enter inserts its own newline; a plain Enter submits, as the chat composer does.
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              // A held Enter would answer each following no-option step in turn.
+              if (!e.repeat) {
+                onEnter()
+              }
+            }
+          }}
           onClick={onPointerChoose}
           placeholder={placeholder}
           className="scrollbar-sleek max-h-[12lh] min-h-16 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent [field-sizing:content] text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50"

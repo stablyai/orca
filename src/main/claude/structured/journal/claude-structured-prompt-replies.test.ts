@@ -64,6 +64,40 @@ describe('Claude question replies', () => {
     })
   })
 
+  it('gives the Other field a multiline answer so a list can keep its line breaks', () => {
+    const { prompt, questions } = askUserQuestion()
+    const body = claudeQuestionItems({ sessionId: 'session-1', prompt })[0]!.body
+
+    expect(questions.map((question) => question.freeTextInput)).toEqual([
+      { multiline: true },
+      { multiline: true },
+      { multiline: true }
+    ])
+    // The legacy top-level fields mirror the only question when there is just one.
+    const single = claudeQuestionItems({
+      sessionId: 'session-1',
+      prompt: new ClaudePromptRegistry().register({
+        requestId: 'request-2',
+        toolName: 'AskUserQuestion',
+        toolUseId: 'tool-2',
+        input: {
+          questions: [
+            {
+              question: 'Which database?',
+              header: 'Database',
+              multiSelect: false,
+              options: [{ label: 'Postgres' }, { label: 'SQLite' }]
+            }
+          ]
+        },
+        suggestions: [],
+        settle: () => {}
+      })!
+    })[0]!.body
+    expect(single.freeTextInput).toEqual({ multiline: true })
+    expect(body.questions).toHaveLength(3)
+  })
+
   it('refuses a set with nothing answered', () => {
     const { prompt, questions } = askUserQuestion()
     const skipped = questions.map((question) => ({ questionId: question.id, optionIds: [] }))
