@@ -23000,7 +23000,7 @@
         "composerSpellcheckSearchSpelling": "맞춤법 검사",
         "composerSpellcheckSearchAutocorrect": "자동 고침",
         "usageLimitContinueTitle": "사용 한도가 재설정되면 채팅을 자동으로 계속하기",
-        "usageLimitContinueCopy": "한도가 재설정되면 Orca가 \"Continue where you left off.\"를 보냅니다. 재설정 시간을 알 수 있는 모든 채팅에 적용됩니다.",
+        "usageLimitContinueCopy": "한도가 재설정되면 Orca가 \"Continue where you left off. Retry with the same models you were using, including for subagents.\"를 보냅니다. 재설정 시간을 알 수 있는 모든 채팅에 적용됩니다.",
         "usageLimitContinueSearchLimit": "사용 한도",
         "usageLimitContinueSearchReset": "재설정",
         "usageLimitContinueToggleLabel": "사용 한도 재설정 시 채팅 계속하기 전환",
