@@ -15,24 +15,27 @@ import { getCustomAppIconPath } from './custom-app-icon'
 
 const isMac = process.platform === 'darwin'
 
-const BUILTIN_ICON_PATHS = {
-  classic: app.isPackaged ? classicIcon : isMac ? classicDevMacIcon : classicDevIcon,
-  watercolor: isMac ? watercolorMacIcon : watercolorIcon,
-  blue: blueIcon
-} satisfies Record<BuiltInAppIconId, string>
+function builtinIconPath(iconId: BuiltInAppIconId): string {
+  const paths: Record<BuiltInAppIconId, string> = {
+    classic: app?.isPackaged ? classicIcon : isMac ? classicDevMacIcon : classicDevIcon,
+    watercolor: isMac ? watercolorMacIcon : watercolorIcon,
+    blue: blueIcon
+  }
+  return paths[iconId]
+}
 
 /** Resolve the window icon path without synchronous fs calls. */
 export async function resolveAsyncWindowIconPath(value: unknown): Promise<string> {
   const iconId = normalizeAppIconId(value)
   if (iconId !== CUSTOM_APP_ICON_ID) {
-    return BUILTIN_ICON_PATHS[iconId]
+    return builtinIconPath(iconId)
   }
   const customPath = getCustomAppIconPath()
   try {
     await access(customPath)
     return customPath
   } catch {
-    return BUILTIN_ICON_PATHS.classic
+    return builtinIconPath('classic')
   }
 }
 
