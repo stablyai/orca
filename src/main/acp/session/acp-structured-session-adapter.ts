@@ -17,6 +17,7 @@ import type { AcpStructuredSession } from './acp-structured-session-contract'
 import { applyAcpMessageOptions, mailModelCommand } from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
+import { acpTurnSend } from '../turns/acp-turn-reply-expectation'
 import {
   ACP_STOP_GRACE_MS,
   type AcpStructuredSessionAdapterDeps
@@ -169,11 +170,11 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() =>
         session.turns.dispatch(
-          {
+          acpTurnSend(input.body, {
             clientMessageId: input.clientMessageId,
             prompt,
             requestedAt: input.requestedAt ?? this.now()
-          },
+          }),
           mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
       )

@@ -7,6 +7,7 @@ import { acpCompactPrompt } from './acp-compaction-turn'
 import { settleAcpAgentPromptError } from './acp-agent-prompt-error'
 import { acpPromptErrorDetail, acpPromptRejection } from './acp-prompt-failure'
 import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-contract'
+import { acpTurnPromptMeta } from './acp-turn-reply-expectation'
 
 export type AcpInFlightTurn = {
   send: AcpTurnSend
@@ -42,9 +43,11 @@ export function sendAcpTurnPrompt(
   },
   earlier?: Promise<PromptResponse>
 ): void {
-  const meta = deps.lane.translator.injectsPromptIdentity
-    ? { promptId, requestId: promptId }
-    : undefined
+  const meta = acpTurnPromptMeta(
+    deps.dialect,
+    entry.send,
+    deps.lane.translator.injectsPromptIdentity ? { promptId, requestId: promptId } : undefined
+  )
   let settled = false
   const onResult = (result: PromptResponse): void => {
     if (settled) {
