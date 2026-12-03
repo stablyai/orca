@@ -21850,7 +21850,7 @@
         "antigravityUpdated": "Antigravity CLI mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version.",
         "orcaStopReboot": "{{machine}} a redémarré pendant cette réponse.",
         "orcaStopRebootUnnamed": "Le serveur distant a redémarré pendant cette réponse.",
-        "harnessSwitched": "Passage de {{from}} à {{to}} effectué"
+        "harnessSwitched": "Changement d’agent effectué. Avant : {{from}}. Maintenant : {{to}}."
       },
       "providerFrame": {
         "byteCount_one": "{{count}} octet",

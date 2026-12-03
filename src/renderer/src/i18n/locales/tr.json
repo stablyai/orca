@@ -23228,8 +23228,8 @@
         "title": "Sohbete başlamak için {{agent}} oturumunuzu açın"
       },
       "harnessSwitch": {
-        "switchTo": "Ajanı değiştir: {{agent}}",
-        "pendingNextTurn": "Sonraki mesajda ajan değişir: {{agent}}",
+        "switchTo": "Ajana geç: {{agent}}",
+        "pendingNextTurn": "Sonraki mesajınızda bu ajana geçilecek: {{agent}}",
         "failed": "Ajan değiştirilemedi"
       }
     },

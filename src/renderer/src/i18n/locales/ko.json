@@ -22461,7 +22461,7 @@
       },
       "harnessSwitch": {
         "switchTo": "전환하기: {{agent}}",
-        "pendingNextTurn": "다음 메시지에서 전환: {{agent}}",
+        "pendingNextTurn": "다음 메시지에서 전환됩니다: {{agent}}",
         "failed": "에이전트를 전환하지 못했습니다"
       }
     },
