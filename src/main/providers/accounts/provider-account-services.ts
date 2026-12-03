@@ -1,5 +1,9 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
+// oxfmt-ignore
+import { ensureAgentHookBirthProof, runAfterAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof-pending'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
@@ -37,7 +41,10 @@ export function createProviderAccountServices(
   }
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
-  void agentView.reconcile(store.getSettings())
+  // A profile created by this launch has no route yet; its first Agent View pass waits for one.
+  runAfterAgentHookBirthProof(ensureAgentHookBirthProof(store, getProfileUserDataPath()), () => {
+    void agentView.reconcile(store.getSettings())
+  })
   const rateLimits = new RateLimitService()
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
   const codexAccounts = new CodexAccountService(
@@ -103,7 +110,10 @@ export function createProviderAccountServices(
     store.getSettings()
   )
   store.onSettingsChanged((updates, settings) => {
-    void agentView.reconcile(settings)
+    const birthProof = pendingAgentHookBirthProof()
+    runAfterAgentHookBirthProof(birthProof, () => {
+      void agentView.reconcile(birthProof ? store.getSettings() : settings)
+    })
     if (
       'disabledTuiAgents' in updates ||
       'claudeManagedAccounts' in updates ||
