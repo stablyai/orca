@@ -9,7 +9,10 @@ import {
 import type { PtyRendererDelivery } from '../ipc/pty/session'
 import { partialRuntimeStore } from '../runtime/construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { setWindowOwnershipReader } from '../runtime/window-ownership/window-ownership-reader'
+import { workspaceIdentityOf } from '../../shared/window-ownership/window-claims'
 import { registerAppWindow, resetAppWindowRegistryForTests } from './app-window-registry'
+import { ownerWindow } from './app-window-routing'
 import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
 import { setWorkspaceOwnerWindowResolver } from './workspace-window-owner'
 
@@ -128,6 +131,7 @@ function replyRevealFrom(window: FakeWindow, tabId = 'tab-revealed'): void {
 describe('runtime terminal reveal routing and window lifecycle (M1 F3/F4)', () => {
   beforeEach(() => {
     resetAppWindowRegistryForTests()
+    setWindowOwnershipReader(null)
     setWorkspaceOwnerWindowResolver(null)
     disposeActivePtyWindowHolders()
   })
@@ -137,6 +141,7 @@ describe('runtime terminal reveal routing and window lifecycle (M1 F3/F4)', () =
       window.destroy()
     }
     setWorkspaceOwnerWindowResolver(null)
+    setWindowOwnershipReader(null)
     disposeActivePtyWindowHolders()
     resetAppWindowRegistryForTests()
   })
@@ -255,5 +260,64 @@ describe('runtime terminal reveal routing and window lifecycle (M1 F3/F4)', () =
 
     mainWin3.destroy()
     expect(runtime.activeNotifier).toBeNull()
+  })
+
+  it('clears the runtime notifier when the sole main window closes so headless fallbacks fire, then restores it on reopen', async () => {
+    const mainWin1 = makeWindow(1, 101)
+    registerAppWindow(asBrowserWindow(mainWin1), { kind: 'main', restore: 'none' })
+    const runtime = new RevealTestRuntime(partialRuntimeStore({}))
+    registerRuntimeWindowLifecycle(asBrowserWindow(mainWin1), runtime)
+    expect(runtime.activeNotifier).not.toBeNull()
+
+    mainWin1.destroy()
+    expect(runtime.activeNotifier).toBeNull()
+    await expect(
+      runtime.applyAgentPaneActivity({ kind: 'read', paneKeys: ['pane-1'] })
+    ).rejects.toThrow('agent_activity_needs_desktop_window')
+
+    const mainWin2 = makeWindow(2, 202)
+    registerAppWindow(asBrowserWindow(mainWin2), { kind: 'main', restore: 'none' })
+    registerRuntimeWindowLifecycle(asBrowserWindow(mainWin2), runtime)
+    expect(runtime.activeNotifier).not.toBeNull()
+  })
+
+  it('routes M1 reveal through WindowOwnershipReader when wired via ownerWindow', async () => {
+    const mainWin = makeWindow(1, 101)
+    const ownerWin = makeWindow(2, 202)
+    registerAppWindow(asBrowserWindow(mainWin), { kind: 'main', restore: 'none' })
+    registerAppWindow(asBrowserWindow(ownerWin), {
+      kind: 'workspace',
+      restore: 'window-list',
+      windowKey: 'win-owner'
+    })
+    wireHolders(mainWin)
+    const runtime = new RevealTestRuntime(partialRuntimeStore({}))
+    registerRuntimeWindowLifecycle(asBrowserWindow(mainWin), runtime)
+
+    const ownedIdentity = workspaceIdentityOf('local', 'repo::/ws-owned')
+    setWindowOwnershipReader({
+      ownerOf: (ws) => (ws === ownedIdentity ? 'win-owner' : 'main'),
+      claimsSnapshot: () => ({ claims: [], ownerByWorkspace: { [ownedIdentity]: 'win-owner' } })
+    })
+    setWorkspaceOwnerWindowResolver((worktreeId) =>
+      ownerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
+    )
+
+    const revealPromise = runtime.activeNotifier!.revealTerminalSession!('repo::/ws-owned', {
+      ptyId: 'pty-owned'
+    })!
+    expect(ownerWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(1)
+    expect(mainWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(0)
+    replyRevealFrom(ownerWin, 'tab-owned')
+    await expect(revealPromise).resolves.toMatchObject({ tabId: 'tab-owned' })
+
+    // Closing the owner window fails closed even while main is still open.
+    ownerWin.destroy()
+    await expect(
+      runtime.activeNotifier!.revealTerminalSession!('repo::/ws-owned', {
+        ptyId: 'pty-owned'
+      })
+    ).rejects.toThrow('runtime_unavailable')
+    expect(mainWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(0)
   })
 })

@@ -12,6 +12,7 @@ import type {
   WorktreeSetupLaunch
 } from '../../../shared/worktree/creation/launch-types'
 import { browserFindSubscriptions } from '../../renderer/renderer-runtime'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { PreloadApi } from '../../api-types'
 
 export const uiTabAndBrowserCommandsApi = {
@@ -209,8 +210,9 @@ export const uiTabAndBrowserCommandsApi = {
   },
   onActivateWorktree: (
     callback: (data: {
-      repoId: string
+      repoId?: string
       worktreeId: string
+      executionHostId?: ExecutionHostId
       setup?: WorktreeSetupLaunch
       startup?: { command: string; env?: Record<string, string> }
       defaultTabs?: WorktreeDefaultTabsLaunch
@@ -220,8 +222,9 @@ export const uiTabAndBrowserCommandsApi = {
     const listener = (
       _event: Electron.IpcRendererEvent,
       data: {
-        repoId: string
+        repoId?: string
         worktreeId: string
+        executionHostId?: ExecutionHostId
         setup?: WorktreeSetupLaunch
         startup?: { command: string; env?: Record<string, string> }
         defaultTabs?: WorktreeDefaultTabsLaunch

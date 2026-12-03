@@ -35,6 +35,10 @@ import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-proje
 import { applyWorkspaceCreatePluginHook } from '../../../plugins/hooks/workspace-create-plugin-hook'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { createdWorktreeLifecycleIdentity } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
+import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../../../../shared/window-ownership/window-ownership-contracts'
+import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
+import { windowOfSender } from '../../../window/app-window-registry'
+import { ownerOf, sendToSenderWindow } from '../../../window/app-window-routing'
 
 export function registerWorktreeCreateHandlers(
   context: WorktreeIpcContext,
@@ -44,7 +48,7 @@ export function registerWorktreeCreateHandlers(
 
   ipc.handle(
     'worktrees:create',
-    async (_event, rawArgs: CreateWorktreeArgs): Promise<CreateWorktreeResult> => {
+    async (event, rawArgs: CreateWorktreeArgs): Promise<CreateWorktreeResult> => {
       const args = normalizeLinkedWorkItemFields(rawArgs)
       // Parent Git spans without recording user branch names or remote URLs.
       return withWorktreeSpan({ stage: 'create' }, async (span) => {
@@ -116,6 +120,19 @@ export function registerWorktreeCreateHandlers(
             branch: result.worktree.branch,
             ...createdWorktreeLifecycleIdentity(result.worktree)
           })
+
+          const createdWorkspace = runtime.resolveWorkspaceIdentity(
+            result.worktree.id,
+            result.worktree.hostId ?? getRepoExecutionHostId(repo)
+          )
+          const creatorWindowKey = windowOfSender(event.sender)?.windowKey ?? MAIN_WINDOW_KEY
+          const ownerWindowKey = ownerOf(createdWorkspace)
+          if (creatorWindowKey !== ownerWindowKey) {
+            sendToSenderWindow(event.sender, OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, {
+              workspace: createdWorkspace,
+              windowKey: ownerWindowKey
+            })
+          }
 
           // Stamp after the create notification bumps generation so the reply names its resulting catalog.
           return { ...result, catalogVersion: getLocalWorktreeCatalogVersion(repo.id) }

@@ -24,12 +24,13 @@ import { setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
 import { showRendererRecoveryPrompt } from './main-window-renderer-recovery-prompt'
 import { attachMainWindowCoreServices } from './main-window-core-services'
-import {
-  clearMainWindowAgentStatusListeners,
-  installMainWindowAgentStatusListeners
-} from './main-window-agent-status'
+import { installMainWindowAgentStatusListeners } from './main-window-agent-status'
 import { mainProcessState as state } from '../main-process-state'
-import { isFullTrustWindowSender, mainWindow } from '../../window/app-window-registry'
+import {
+  hasFullTrustWindow,
+  isFullTrustWindowSender,
+  mainWindow
+} from '../../window/app-window-registry'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import {
   clearExpectedRendererReload,
@@ -218,7 +219,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       }
     }
     clearExpectedRendererReload(rendererWebContentsId)
-    clearMainWindowAgentStatusListeners()
+    if (!hasFullTrustWindow()) {
+      stopSyntheticTitleSpinnerTimer()
+    }
   })
   const hostInitialization = Promise.withResolvers<void>()
   try {
@@ -260,7 +263,6 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('show', () => setTrayAttention(false))
   window.on('restore', () => setTrayAttention(false))
   installMainWindowAgentStatusListeners({
-    window,
     onRecordAgentState: (agentType, status) =>
       recordCoalescedCrashBreadcrumb({
         name: 'agent_state_changed',

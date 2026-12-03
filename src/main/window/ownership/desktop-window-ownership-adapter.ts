@@ -4,13 +4,14 @@ import type { WindowBoundsRect } from '../../../shared/window-ownership/window-o
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { clearPtyWindowHolder, movePtyToWindow } from '../../ipc/pty/delivery/pty-window-holder'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
 import {
   isBackgroundLaunch,
   showWindowWithoutStealingFocus
 } from '../activation/foreground-activation-policy'
 import { openAppWindow } from '../app-window-factory'
 import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from '../app-window-registry'
-import { sendToAllFullWindows } from '../app-window-routing'
+import { ownerWindow, sendToAllFullWindows } from '../app-window-routing'
 import { setWorkspaceOwnerWindowResolver } from '../workspace-window-owner'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import { minimumSizeForAppWindowKind } from '../window-list/window-list-types'
@@ -277,12 +278,11 @@ export function installDesktopWindowOwnershipAdapter(
     }
   })
 
-  // Wire authoritative workspace ownership into M1's reveal-routing resolver (final once installed).
-  setWorkspaceOwnerWindowResolver((worktreeId) => {
-    const ownerKey = runtime.ownerWindowKeyForWorkspaceKey(worktreeId)
-    const entry = appWindowByKey(ownerKey)
-    return entry ? { windowKey: entry.windowKey, window: entry.window } : null
-  })
+  // Wire live ownership into O1d's reader adapter and M1's reveal-routing resolver (final once installed).
+  setWindowOwnershipReader(runtime.windowOwnership)
+  setWorkspaceOwnerWindowResolver((worktreeId) =>
+    ownerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
+  )
 
   // Register P4 restore filter and stage-1 openers BEFORE restoreSecondaryWindowsAfterPrimary (§6.5 step 5).
   const unregisterRestore = registerDesktopWindowOwnershipRestore({
@@ -301,6 +301,7 @@ export function installDesktopWindowOwnershipAdapter(
   return {
     dispose: () => {
       setWorkspaceOwnerWindowResolver(null)
+      setWindowOwnershipReader(null)
       ipc.dispose()
       unregisterRestore()
       unsubscribeRegistry()

@@ -1,6 +1,5 @@
 import { ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron'
 import {
-  MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowWorkspaceRef
 } from '../../../shared/window-ownership/window-claims'
@@ -8,10 +7,9 @@ import type {
   OwnershipReleaseRequest,
   OwnershipReleaseResponse
 } from '../../../shared/window-ownership/window-ownership-contracts'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
-import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-window-registry'
+import { appWindowByKey, isFullTrustWindowSender } from '../app-window-registry'
+import { selectWorkspace } from './workspace-selection'
 
 const TIMED_OUT_RELEASE_TTL_MS = 10_000
 
@@ -206,34 +204,20 @@ export function installDesktopWindowOwnershipIpc(deps: {
       if (!isFullTrustWindowSender(event.sender)) {
         throw new Error('Unauthorized ownership:select sender')
       }
-      const identity = workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
-      const ownerKey = runtime.windowOwnership.ownerOf(identity)
-      let targetEntry = appWindowByKey(ownerKey)
-      if (!targetEntry && ownerKey === MAIN_WINDOW_KEY) {
-        const win = await Promise.resolve(openMainWindow())
-        targetEntry = windowOfSender(win.webContents)
-      }
-      if (!targetEntry) {
+      if (
+        !isPlainObject(workspace) ||
+        typeof workspace.hostId !== 'string' ||
+        typeof workspace.workspaceKey !== 'string' ||
+        workspace.workspaceKey.length === 0
+      ) {
         return { ok: false }
       }
-      // Temporary activation payload; O1d unifies ownership:select behind selectWorkspace.
-      const repoId = workspace.workspaceKey.includes('::')
-        ? getRepoIdFromWorktreeId(workspace.workspaceKey)
-        : null
-      if (repoId !== null) {
-        targetEntry.window.webContents.send('ui:activateWorktree', {
-          repoId,
-          worktreeId: workspace.workspaceKey
-        })
-      }
-      if (options?.focus !== false && !isBackgroundLaunch()) {
-        if (targetEntry.window.isMinimized()) {
-          targetEntry.window.restore()
-        }
-        targetEntry.window.show()
-        targetEntry.window.focus()
-      }
-      return { ok: true }
+      const identity = workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
+      const ok = await selectWorkspace(identity, {
+        focus: options?.focus !== false,
+        openMainWindow
+      })
+      return { ok }
     }
   )
 

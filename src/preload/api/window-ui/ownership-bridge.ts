@@ -4,10 +4,12 @@ import {
   readWindowKeyArgument,
   readWindowKindArgument
 } from '../../../shared/window-ownership/window-identity-arguments'
-import type {
-  OwnershipMoveFailedNotice,
-  OwnershipMovedNotice,
-  OwnershipReleaseRequest
+import {
+  OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
+  type OwnershipCreatedElsewhereNotice,
+  type OwnershipMoveFailedNotice,
+  type OwnershipMovedNotice,
+  type OwnershipReleaseRequest
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipApi } from './ownership-api'
 
@@ -32,6 +34,14 @@ export const ownershipApi: WindowOwnershipApi = {
       callback(notice)
     ipcRenderer.on('ownership:moveFailed', listener)
     return () => ipcRenderer.removeListener('ownership:moveFailed', listener)
+  },
+  onCreatedElsewhere: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      notice: OwnershipCreatedElsewhereNotice
+    ): void => callback(notice)
+    ipcRenderer.on(OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, listener)
   },
   select: (workspace, options) => ipcRenderer.invoke('ownership:select', workspace, options),
   onRelease: (callback) => {

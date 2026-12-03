@@ -1,4 +1,4 @@
-import { app, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { createStoreNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
@@ -9,15 +9,11 @@ import {
   closeDashboardPopout,
   onDashboardPopoutOpenChanged
 } from '../../window/dashboard-popout-window'
-import {
-  appWindowOfKind,
-  mainWindow,
-  mainWindowWebContents,
-  senderIs
-} from '../../window/app-window-registry'
+import { appWindowOfKind, mainWindowWebContents, senderIs } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
-import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
-import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
+import { mainProcessState as state } from '../../startup/main-process-state'
+import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
+import { selectWorkspace } from '../../window/ownership/workspace-selection'
 import { isFullTrustUIRenderer } from '../ui'
 import {
   admitDashboardSnapshot,
@@ -135,18 +131,14 @@ export function registerDashboardPopoutHandlers(
     ) {
       return
     }
-    const targetWindow = mainWindow()
-    if (!targetWindow) {
-      return
-    }
-    safelyRevealWindow(targetWindow)
-    targetWindow.webContents.send('ui:revealDashboardAgent', args)
-    if (!isBackgroundLaunch()) {
-      try {
-        app.focus({ steal: true })
-      } catch {
-        // Best-effort; the per-window focus above may still bring it forward.
+    const workspaceIdentity =
+      state.core.runtime?.resolveWorkspaceIdentity(args.worktreeId, args.executionHostId) ??
+      workspaceIdentityFor(args.worktreeId, args.executionHostId)
+    void selectWorkspace(workspaceIdentity, {
+      focus: true,
+      deliver: (targetWindow) => {
+        targetWindow.webContents.send('ui:revealDashboardAgent', args)
       }
-    }
+    })
   })
 }

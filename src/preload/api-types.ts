@@ -181,7 +181,6 @@ export type PreloadApi = {
   fs: FilesystemApi['fs']
   git: Merged<GitInspectionApi & GitOperationApi>
   ui: Merged<UiCommandEventApi & UiWindowApi & BotLinkEventApi & StartupDraftUiApi>
-  ownership?: WindowOwnershipApi
   runtime: RuntimeApi['runtime']
   runtimeEnvironments: RuntimeApi['runtimeEnvironments']
   rateLimits: RateLimitsApi
@@ -201,6 +200,8 @@ export type PreloadApi = {
   legacyRelayBridge?: LegacyRelayBridgeApi
   /** Desktop only: heavy background work paused after repeated crashes. */
   backgroundWorker?: BackgroundWorkerApi
+  /** Desktop only: multi-window workspace ownership snapshot and cross-window selection. */
+  ownership?: WindowOwnershipApi
   automations: AutomationsApi
   wsl: RuntimeApi['wsl']
   wslMove: WslMoveApi

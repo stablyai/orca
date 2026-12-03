@@ -1,16 +1,5 @@
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  getConnectionExecutionHostId,
-  normalizeHostPart,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
-import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { onOwnershipItemGone } from '../../persistence/window-ownership-item-gone'
 import { OrcaRuntimeWithClosedTabReopen } from '../session-tabs/reopen/closed-tab-reopen-runtime'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
@@ -83,10 +72,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
 
   /** Bind only on PTY creation or workspace/connection change, never per output chunk (F6). */
   protected override onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
-    const hostHint = pty.connectionId
-      ? getConnectionExecutionHostId(normalizeHostPart(pty.connectionId))
-      : undefined
-    const ws = this.resolveWorkspaceIdentity(pty.worktreeId, hostHint)
+    const ws = this.resolveWorkspaceIdentity(pty.worktreeId, { connectionId: pty.connectionId })
     if (this.windowOwnership.workspaceOfPty(pty.ptyId) !== ws) {
       this.windowOwnership.bindPty(pty.ptyId, ws)
     }
@@ -140,19 +126,6 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
 
   getKnownWorktreeIdForPty(ptyId: string): string | null {
     return this.ptysById.get(ptyId)?.worktreeId ?? null
-  }
-
-  /** Single workspace-identity resolver for ownership, layout subscriptions, and PTY binding (F11). */
-  resolveWorkspaceIdentity(
-    worktreeId: string,
-    hostHint?: ExecutionHostId | null
-  ): WorkspaceIdentity {
-    const hostId =
-      hostHint ??
-      getExecutionHostIdFromWorktreeHostIdentity(worktreeId) ??
-      this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId) ??
-      LOCAL_EXECUTION_HOST_ID
-    return workspaceIdentityOf(hostId, normalizeWorkspaceSessionKeyToWorkspaceId(worktreeId))
   }
 
   ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {

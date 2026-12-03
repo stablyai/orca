@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type { SleepingMailChange } from '../../../../shared/workspace/lifecycle/sleeping-mail-change'
 import type { BotChangeScope } from '../../../../shared/bots/bot-change-scope'
@@ -45,6 +46,12 @@ import type {
   AgentPaneActivityChange
 } from '../../../../shared/agent-status/presentation/agent-list-status'
 
+export type ActivateWorktreeContext = {
+  hostId?: ExecutionHostId
+  fromCreate?: true
+  creatorWindowKey?: string
+}
+
 export type RuntimeNotifier = {
   automationsChanged?(payload: {
     selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
@@ -73,7 +80,8 @@ export type RuntimeNotifier = {
     setup?: CreateWorktreeResult['setup'],
     startup?: WorktreeStartupLaunch,
     defaultTabs?: CreateWorktreeResult['defaultTabs'],
-    providesInitialSurface?: boolean
+    providesInitialSurface?: boolean,
+    context?: ActivateWorktreeContext
   ): boolean | void
   createTerminal(
     worktreeId: string,

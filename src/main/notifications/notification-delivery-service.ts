@@ -23,7 +23,7 @@ type NativeNotificationReservation = {
 
 export type NotificationDeliveryDependencies = {
   readNotificationSettings: () => NotificationSettings
-  findActiveWindow: () => BrowserWindow | null
+  findActiveWindow: (request?: NotificationDispatchRequest) => BrowserWindow | null
   isWindowVisible: (window: BrowserWindow | null) => boolean
   setTrayAttention: (attention: boolean) => void
   isNotificationSupported: () => boolean
@@ -100,7 +100,7 @@ export function createNotificationDeliveryService(
       }
       // Desktop gates must not suppress tray attention.
       if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
-        if (!deps.isWindowVisible(deps.findActiveWindow())) {
+        if (!deps.isWindowVisible(deps.findActiveWindow(request))) {
           deps.setTrayAttention(true)
         }
       }
@@ -182,7 +182,7 @@ export function createNotificationDeliveryService(
         }
       }
 
-      const browserWindow = deps.findActiveWindow()
+      const browserWindow = deps.findActiveWindow(request)
       if (
         settings.suppressWhenFocused &&
         request.isActiveWorktree &&

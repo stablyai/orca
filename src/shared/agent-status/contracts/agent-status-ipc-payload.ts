@@ -106,6 +106,8 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   paneOwner?: { agent: AgentType; session: string }
   /** A re-send of a cached row (reconnect or listener replay), not a new transition. */
   isReplay?: boolean
+  /** Main sends side-effect authority to one window; non-owning windows update status UI only. */
+  observeOnly?: true
   /** Present on rows the structured session host projects; `owned` keeps them fresh past the
    *  staleness window because the host still runs the provider child. */
   structuredHost?: StructuredHostStatus

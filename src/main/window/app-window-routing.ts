@@ -1,16 +1,20 @@
 import { BrowserWindow, type WebContents } from 'electron'
 import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom-level'
+import type { WorkspaceIdentity } from '../../shared/window-ownership/window-claims'
 import {
   setFullWindowBroadcaster,
   type BroadcastableWindow
 } from '../host/full-window-broadcast-port'
+import { ownerOfWorkspace } from '../runtime/window-ownership/window-ownership-reader'
 import {
+  appWindowByKey,
   appWindows,
   focusedFullWindow,
   focusedWindow,
   fullAppWindows,
   mainWindowWebContents,
-  windowOfSender
+  windowOfSender,
+  type AppWindowEntry
 } from './app-window-registry'
 import { zoomCompanionWindow } from './companion-window-zoom'
 
@@ -55,6 +59,21 @@ export function sendToSenderWindow(
 /** Main-only: send to the main window (returns false when no main window is live). */
 export function sendToMainWindow(channel: string, ...args: unknown[]): boolean {
   return safeSend(mainWindowWebContents(), channel, args)
+}
+
+/** Workspace-owner: resolve the window key that currently owns a workspace. */
+export function ownerOf(ws: WorkspaceIdentity): string {
+  return ownerOfWorkspace(ws)
+}
+
+/** Workspace-owner: resolve the live window entry that owns a workspace, or null if closed. */
+export function ownerWindow(ws: WorkspaceIdentity): AppWindowEntry | null {
+  return appWindowByKey(ownerOf(ws))
+}
+
+/** Workspace-owner: send directly to the live window owning a workspace. */
+export function sendToOwner(ws: WorkspaceIdentity, channel: string, ...args: unknown[]): boolean {
+  return safeSend(ownerWindow(ws)?.window.webContents, channel, args)
 }
 
 /** Focused-window: send to the focused full window, falling back to last-focused full or main. */

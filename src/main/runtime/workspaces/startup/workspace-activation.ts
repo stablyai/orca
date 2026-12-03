@@ -100,7 +100,15 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
     if (targetsHost || targetsClients) {
       // Inactive renderer-owned panes may need desktop activation to gain PTYs.
       if (targetsHost) {
-        const requested = this.notifyHostActivateWorktree(repo.id, worktree.id)
+        const requested = this.notifyHostActivateWorktree(
+          repo.id,
+          worktree.id,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          { hostId: getRepoExecutionHostId(repo) }
+        )
         hostWindow = requested
           ? 'requested'
           : this.hasAuthoritativeWindow()

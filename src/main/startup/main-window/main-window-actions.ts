@@ -45,6 +45,7 @@ import { isHoldingForNewerProtocolDaemon } from '../../daemon/providers/routing/
 import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import type { DesktopActivationRequest } from '../serve-launch/serve-desktop-activation'
+import { setSelectWorkspaceMainWindowOpener } from '../../window/ownership/workspace-selection'
 
 // Inject the opener to avoid an actions/lifecycle import cycle.
 let openWindow: (options?: MainWindowOpenOptions) => BrowserWindow | Promise<BrowserWindow>
@@ -52,6 +53,13 @@ export function setMainWindowOpener(
   opener: (options?: MainWindowOpenOptions) => BrowserWindow | Promise<BrowserWindow>
 ): void {
   openWindow = opener
+  setSelectWorkspaceMainWindowOpener({
+    canOpen: () =>
+      !isWindowRevealBlocked() &&
+      !isQuittingForUpdate() &&
+      !isBlockingInstallDirAclRepairInFlight(),
+    open: () => openWindow()
+  })
 }
 
 // Not isQuittingForUpdate: preflight and deferred staging can abort or stall with the app still in use.
@@ -303,13 +311,13 @@ function resolveMenuTargetRenderer(targetWindow?: BrowserWindow | null): WebCont
   if (invokingWindow && !isCompanion && !isNativeBrowserPopupWindow(invokingWindow)) {
     return invokingWindow.webContents
   }
-  const main = mainWindow()
-  if (!main) {
+  const fallback = focusedFullWindow()?.window ?? mainWindow()
+  if (!fallback) {
     return undefined
   }
-  // Why: companion windows, browser popups, and windowless menu clicks need the main window.
-  safelyRevealWindow(main)
-  return main.webContents
+  // Why: companion windows, browser popups, and windowless menu clicks need a full window.
+  safelyRevealWindow(fallback)
+  return fallback.webContents
 }
 
 export function sendOpenFeatureTour(targetWindow?: BrowserWindow | null): void {
@@ -325,21 +333,5 @@ export function sendOpenCrashReport(targetWindow?: BrowserWindow | null): void {
 }
 
 export function sendOpenWorktreePalette(targetWindow?: BrowserWindow | null): void {
-  if (isWindowRevealBlocked()) {
-    return
-  }
-  const invokingWindow = targetWindow && !targetWindow.isDestroyed() ? targetWindow : null
-  const isFullInvoking =
-    invokingWindow && windowOfSender(invokingWindow.webContents)?.trust === 'full'
-  if (isFullInvoking) {
-    invokingWindow.webContents.send('ui:toggleWorktreePalette', { openOnly: true })
-    return
-  }
-  const focused = focusedFullWindow()?.window
-  if (focused) {
-    safelyRevealWindow(focused)
-    focused.webContents.send('ui:toggleWorktreePalette', { openOnly: true })
-    return
-  }
   resolveMenuTargetRenderer(targetWindow)?.send('ui:toggleWorktreePalette', { openOnly: true })
 }

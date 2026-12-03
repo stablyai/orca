@@ -51,7 +51,7 @@ import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
 import { registerDroppedPathPreparation } from './file-drop/dropped-path-preparation-ipc'
 import { isPluginFramePermissionRequest } from './security/host-frame-permission-policy'
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
-import { isFullTrustWindowSender } from './app-window-registry'
+import { hasFullTrustWindow, isFullTrustWindowSender } from './app-window-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { workspaceIdentityOf } from '../../shared/window-ownership/window-claims'
 import { registerAppReloadHandler } from './app-reload-ipc'
@@ -86,7 +86,7 @@ export async function attachMainWindowServices(
     onWorktreeLifecycle?: (event: RuntimeWorktreeLifecycleEvent) => void
   }
 ): Promise<void> {
-  registerAppReloadHandler(mainWindow, options?.onBeforeRendererReload)
+  registerAppReloadHandler(options?.onBeforeRendererReload)
   registerRepoHandlers(mainWindow, store, runtime)
   // Repo IPC mutations must invalidate paired-client catalogs too (#11994).
   setRepoRemoteClientNotifier(runtime)
@@ -179,7 +179,7 @@ export async function attachMainWindowServices(
   } else {
     await sshReady
   }
-  registerDroppedPathPreparation(mainWindow, async () => {
+  registerDroppedPathPreparation(async () => {
     const [{ ensureStructuredAgentSessionHostUnlessRefused }, { getAgentSessionAttachmentStore }] =
       await Promise.all([
         import('../runtime/agent-session/installation/structured-agent-session-host-refusal'),
@@ -222,11 +222,7 @@ export async function attachMainWindowServices(
       const permissionName: string = permission
       // Only a full-trust app frame's font picker may list fonts; not subframes or other default-session pages.
       if (permissionName === 'local-fonts') {
-        return (
-          !!webContents &&
-          (isFullTrustWindowSender(webContents) || webContents.id === mainWindow.webContents.id) &&
-          details.isMainFrame === true
-        )
+        return !!webContents && isFullTrustWindowSender(webContents) && details.isMainFrame === true
       }
       if (permission !== 'media') {
         return allowedPermissions.has(permission)
@@ -235,11 +231,16 @@ export async function attachMainWindowServices(
     }
   )
 
+  const mainWebContentsId = mainWindow.webContents.id
   // A reloaded window starts with no tab muted; main's copy of its mutes follows.
   mainWindow.webContents.on('did-navigate', () => browserManager.windowPageRows.clearTabMutes())
   mainWindow.on('closed', () => {
-    // Drop guest registrations so stale tab/webContents IDs cannot survive close or hot reload.
-    browserManager.unregisterAll()
+    // Drop only this window's guests while other full windows remain open; full reset when none remain.
+    if (hasFullTrustWindow()) {
+      browserManager.unregisterGuestsForRenderer(mainWebContentsId)
+    } else {
+      browserManager.unregisterAll()
+    }
     detachMainPtyWindow(mainWindow)
   })
 }

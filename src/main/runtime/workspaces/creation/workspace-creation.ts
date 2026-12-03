@@ -108,7 +108,11 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     })
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.notifyActivateWorktree.bind(this),
-      args.navigation
+      args.navigation,
+      {
+        hostId: getRepoExecutionHostId(repo),
+        ...(args.creatorWindowKey ? { creatorWindowKey: args.creatorWindowKey } : {})
+      }
     )
     // Match IPC routing: executionHostId-only SSH repos must not create locally.
     const createRoute = resolveWorktreeCreateRoute(repo)

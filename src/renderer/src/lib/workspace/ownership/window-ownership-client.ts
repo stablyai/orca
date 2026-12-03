@@ -1,0 +1,150 @@
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import {
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf,
+  type WindowOwnershipSnapshot,
+  type WindowWorkspaceRef,
+  type WorkspaceIdentity
+} from '../../../../../shared/window-ownership/window-claims'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity,
+  isWorktreeHostIdentity,
+  parseWorktreeHostIdentity
+} from '../../../../../shared/worktree/host-qualified-identity'
+
+const EMPTY_SNAPSHOT: WindowOwnershipSnapshot = {
+  claims: [],
+  ownerByWorkspace: {}
+}
+
+let currentSnapshot: WindowOwnershipSnapshot = EMPTY_SNAPSHOT
+
+function isValidOwnershipSnapshot(value: unknown): value is WindowOwnershipSnapshot {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  if (!('claims' in value) || !('ownerByWorkspace' in value)) {
+    return false
+  }
+  return (
+    Array.isArray(value.claims) &&
+    typeof value.ownerByWorkspace === 'object' &&
+    value.ownerByWorkspace !== null
+  )
+}
+
+export function currentWindowKey(): string {
+  const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKey : undefined
+  return typeof raw === 'string' && raw.length > 0 ? raw : MAIN_WINDOW_KEY
+}
+
+export function getWindowOwnershipSnapshot(): WindowOwnershipSnapshot {
+  return currentSnapshot
+}
+
+export function setWindowOwnershipSnapshot(snapshot: WindowOwnershipSnapshot): void {
+  currentSnapshot = isValidOwnershipSnapshot(snapshot) ? snapshot : EMPTY_SNAPSHOT
+}
+
+export function workspaceRefForRenderer(
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null
+): WindowWorkspaceRef {
+  if (isWorktreeHostIdentity(workspaceKey)) {
+    const parsed = parseWorktreeHostIdentity(workspaceKey)
+    if (parsed) {
+      return {
+        hostId:
+          getExecutionHostIdFromWorktreeHostIdentity(parsed) ??
+          executionHostId ??
+          LOCAL_EXECUTION_HOST_ID,
+        workspaceKey: getWorktreeIdFromHostIdentity(parsed)
+      }
+    }
+  }
+  return {
+    hostId: executionHostId ?? LOCAL_EXECUTION_HOST_ID,
+    workspaceKey
+  }
+}
+
+export function workspaceIdentityForRenderer(
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null
+): WorkspaceIdentity {
+  const ref = workspaceRefForRenderer(workspaceKey, executionHostId)
+  return workspaceIdentityOf(ref.hostId, ref.workspaceKey)
+}
+
+export function ownerWindowKeyOfWorkspace(
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null
+): string {
+  const owners = currentSnapshot.ownerByWorkspace
+  const identity = workspaceIdentityForRenderer(workspaceKey, executionHostId)
+  return owners[identity] ?? MAIN_WINDOW_KEY
+}
+
+export function isWorkspaceOwnedByThisWindow(
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null
+): boolean {
+  const thisKey = currentWindowKey()
+  const owners = currentSnapshot.ownerByWorkspace
+  // Fast path with one window: empty non-main map means main owns everything.
+  if (thisKey === MAIN_WINDOW_KEY && Object.keys(owners).length === 0) {
+    return true
+  }
+  return ownerWindowKeyOfWorkspace(workspaceKey, executionHostId) === thisKey
+}
+
+/** Route selection to the workspace's owning window when this window does not own it; returns true if routed elsewhere. */
+export function routeWorkspaceSelectionToOwner(
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null
+): boolean {
+  if (isWorkspaceOwnedByThisWindow(workspaceKey, executionHostId)) {
+    return false
+  }
+  const ref = workspaceRefForRenderer(workspaceKey, executionHostId)
+  const select = typeof window !== 'undefined' ? window.api?.ownership?.select : undefined
+  if (select) {
+    void select(ref, { focus: true }).catch((error: unknown) => {
+      console.warn('[ownership] Failed to route workspace selection to owner window:', error)
+    })
+  }
+  return true
+}
+
+/** Subscribe to main's ownership snapshot pushes and hydrate on boot. */
+export function startWindowOwnershipClientSync(unsubs: (() => void)[]): void {
+  const ownership = typeof window !== 'undefined' ? window.api?.ownership : undefined
+  if (!ownership) {
+    return
+  }
+  let disposed = false
+  let receivedPush = false
+  const stopChanged = ownership.onChanged((snapshot) => {
+    if (!isValidOwnershipSnapshot(snapshot)) {
+      return
+    }
+    receivedPush = true
+    setWindowOwnershipSnapshot(snapshot)
+  })
+  unsubs.push(() => {
+    disposed = true
+    stopChanged()
+  })
+  void ownership
+    .get()
+    .then((snapshot) => {
+      if (!disposed && !receivedPush && isValidOwnershipSnapshot(snapshot)) {
+        setWindowOwnershipSnapshot(snapshot)
+      }
+    })
+    .catch(() => {})
+}

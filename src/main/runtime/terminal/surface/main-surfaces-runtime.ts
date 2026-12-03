@@ -1,7 +1,20 @@
 // Layout-owner builds: the runtime's main surfaces, which answer pane questions from main's layout
 // and write the session.tabs rows of the workspaces main owns.
 
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import {
+  workspaceIdentityFor,
+  type WorkspaceIdentityHostHint
+} from '../../window-ownership/workspace-identity-resolution'
+import {
+  defaultWorkspaceSessionHostIds,
+  findRuntimeWorkspaceForBrowserPage,
+  findRuntimeWorkspaceForPty,
+  findRuntimeWorkspaceForTab,
+  type RuntimeSurfaceWorkspaceIndex
+} from '../../window-ownership/runtime-surface-workspace-lookup'
 import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as TouchMobileSessionTabsForWorktreeMethods } from '../../session-tabs/restoration/mobile-session-membership'
 import { OrcaRuntimeWithSyncWindowGraph } from '../../session-graph/session-window-graph'
 import { mainTerminalSurfaces, startedMainTerminalSurfaces } from './main-terminal-surfaces'
@@ -225,4 +238,37 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     worktreeId: string,
     existing: RuntimeMobileSessionTabsSnapshot
   ): void
+
+  resolveWorkspaceIdentity(
+    worktreeId: string,
+    hostHint?: ExecutionHostId | WorkspaceIdentityHostHint | null
+  ): WorkspaceIdentity {
+    return workspaceIdentityFor(worktreeId, hostHint, () =>
+      this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
+    )
+  }
+
+  private surfaceWorkspaceIndex(): RuntimeSurfaceWorkspaceIndex {
+    return {
+      resolveWorkspaceIdentity: (id, hostHint) => this.resolveWorkspaceIdentity(id, hostHint),
+      tabs: this.tabs,
+      leaves: this.leaves,
+      ptysById: this.ptysById,
+      mobileSessionTabsByWorktree: this.mobileSessionTabsByWorktree,
+      getHostIds: () => defaultWorkspaceSessionHostIds(this.store?.getWorkspaceSessionHostIds?.()),
+      readLayoutPartition: (hostId) => this.workspaceLayoutReads.readPartition(hostId)
+    }
+  }
+
+  findWorkspaceForTab(tabId: string): WorkspaceIdentity | null {
+    return findRuntimeWorkspaceForTab(this.surfaceWorkspaceIndex(), tabId)
+  }
+
+  findWorkspaceForPty(ptyId: string): WorkspaceIdentity | null {
+    return findRuntimeWorkspaceForPty(this.surfaceWorkspaceIndex(), ptyId)
+  }
+
+  findWorkspaceForBrowserPage(browserPageId: string): WorkspaceIdentity | null {
+    return findRuntimeWorkspaceForBrowserPage(this.surfaceWorkspaceIndex(), browserPageId)
+  }
 }
