@@ -115,6 +115,8 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.tools.problems',
   'bots.tools.remove',
   'bots.tools.setHostMcpServers',
+  'bots.env.list',
+  'bots.env.save',
   'bots.tools.signIn.cancel',
   'bots.tools.signIn.finish',
   'bots.tools.signIn.start',

@@ -107,6 +107,9 @@ function stub(bot: Bot = builder): void {
       inherited: ['linear', 'github', 'notion', 'context7', 'local-notes'].map((name) => ({ name }))
     }),
     'bots.tools.problems': () => ({ problems: {} }),
+    'bots.env.list': () => ({
+      env: ['AWS_PROFILE', 'GITHUB_TOKEN'].map((key) => ({ key, configured: true }))
+    }),
     'bots.skillProjects.scan': (params) => ({
       projects: (Array.isArray(params.repoIds) ? params.repoIds : []).map((id) => ({
         repoId: String(id),
@@ -259,6 +262,7 @@ export const toolsInherited = {
     await new Promise((resolve) => setTimeout(resolve, 150))
   }
 }
+export const environment = at('panel', 'environment')
 export const skills = at('panel', 'skills')
 export const sharing = at('panel', 'sharing')
 export const sharingNarrow = at('panel', 'sharing', 260)
