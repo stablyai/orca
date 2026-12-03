@@ -7,7 +7,6 @@
 import type { PtyRendererDelivery } from '../ipc/pty/session'
 import {
   isPtyRendererWindowLive,
-  movePtyToWindow,
   resolvePtyHolderWindow
 } from '../ipc/pty/delivery/pty-window-holder'
 
@@ -102,18 +101,4 @@ export function resolveRevealTargetWindow(
   }
   const fallback = args.fallbackFullWindow?.() ?? null
   return isPtyRendererWindowLive(fallback) ? fallback : null
-}
-
-// Pre-O1 reveal-time stand-in for D11's bindPty; O1c removes this rather than layering bindPty on top.
-export function bindCreatedPtyToRevealWindow(
-  ptyId: string | null | undefined,
-  targetWindow: PtyRendererDelivery
-): void {
-  if (!ptyId) {
-    return
-  }
-  const current = resolvePtyHolderWindow(ptyId)
-  if (!isSameWindow(current, targetWindow)) {
-    movePtyToWindow(ptyId, targetWindow)
-  }
 }

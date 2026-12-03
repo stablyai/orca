@@ -11,6 +11,7 @@ import {
 import { openAppWindow } from '../app-window-factory'
 import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from '../app-window-registry'
 import { sendToAllFullWindows } from '../app-window-routing'
+import { setWorkspaceOwnerWindowResolver } from '../workspace-window-owner'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import { minimumSizeForAppWindowKind } from '../window-list/window-list-types'
 import {
@@ -267,6 +268,13 @@ export function installDesktopWindowOwnershipAdapter(
     }
   })
 
+  // Wire authoritative workspace ownership into M1's reveal-routing resolver (final once installed).
+  setWorkspaceOwnerWindowResolver((worktreeId) => {
+    const ownerKey = runtime.ownerWindowKeyForWorkspaceKey(worktreeId)
+    const entry = appWindowByKey(ownerKey)
+    return entry ? { windowKey: entry.windowKey, window: entry.window } : null
+  })
+
   // Register P4 restore filter and stage-1 openers BEFORE restoreSecondaryWindowsAfterPrimary (§6.5 step 5).
   const unregisterRestore = registerDesktopWindowOwnershipRestore({
     ownership: runtime.windowOwnership,
@@ -283,6 +291,7 @@ export function installDesktopWindowOwnershipAdapter(
 
   return {
     dispose: () => {
+      setWorkspaceOwnerWindowResolver(null)
       ipc.dispose()
       unregisterRestore()
       unsubscribeRegistry()
