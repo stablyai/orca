@@ -52,7 +52,6 @@ export function useNativeChatNavigation({
   roster,
   journalItems,
   subagentId,
-  sessionKey,
   transcriptKey,
   session,
   isVisible,
@@ -76,7 +75,6 @@ export function useNativeChatNavigation({
   journalItems: readonly AgentJournalRenderItem[] | undefined
   /** A subagent's view, which pages older history until the agent's spawn is loaded. */
   subagentId: string | null
-  sessionKey: string
   /** This transcript within its chat tab: session, subagent and conversation. */
   transcriptKey: string
   session: Pick<NativeChatLiveSession, 'sessionId' | 'readPhase' | 'returnToLive'>
@@ -156,7 +154,7 @@ export function useNativeChatNavigation({
       }
       return step === 'cleared' ? 'stop' : step
     },
-    sessionKey,
+    sessionKey: request.ownerKey,
     isVisible,
     loadEarlier
   })
@@ -225,6 +223,7 @@ export function useNativeChatNavigation({
     sessionId,
     startHistoryJump,
     beginNavigation,
+    cancelRailJump,
     releaseHistory,
     scrollToBottom
   })

@@ -243,7 +243,7 @@ export function NativeChatMessageList({
       ),
     [allSlots, journalItems, stopping, journalSubmissions, latestTurn, hostWork]
   )
-  const navigationRequest = useNativeChatNavigationRequest(slots)
+  const navigationRequest = useNativeChatNavigationRequest(slots, transcriptKey, isVisible)
   const newRows = useNativeChatNewRowsMarker(
     slots,
     waitingSlots,
@@ -309,7 +309,6 @@ export function NativeChatMessageList({
     roster: subagentRoster,
     journalItems,
     subagentId,
-    sessionKey: `${session.agent}:${session.sessionId}`,
     transcriptKey,
     session,
     isVisible,

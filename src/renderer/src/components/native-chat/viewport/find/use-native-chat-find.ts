@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject
@@ -66,9 +67,13 @@ export function useNativeChatFind(
     | (Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
         Partial<Pick<NativeChatMessageListHandle, 'revealFindRow'>>)
     | null
-  >
+  >,
+  scopeKey?: string
 ): NativeChatFind {
-  const tabId = useContext(NativeChatViewTabContext)?.tabId
+  const tab = useContext(NativeChatViewTabContext)
+  const key = scopeKey ?? tab?.tabId
+  const conversation = tab?.conversation
+  const focusOwner = useMemo(() => ({ key, conversation }), [key, conversation])
   // Kept with the chat tab: a released view returns with Find open on the same query.
   const [isOpen, setIsOpen] = useNativeChatViewState('find-open', false)
   const [query, setQuery] = useNativeChatViewState('find-query', '')
@@ -77,17 +82,19 @@ export function useNativeChatFind(
   const focusBeforeOpenRef = useRef<HTMLElement | null>(null)
   const foldBeforeOpenRef = useRef<string | undefined>(undefined)
   const restoreFocusFrame = useRef(0)
-  const openedHereRef = useRef(false)
+  const openedHereRef = useRef<typeof focusOwner | null>(null)
   useLayoutEffect(() => {
     focusBeforeOpenRef.current = null
-    openedHereRef.current = false
-  }, [tabId])
+    foldBeforeOpenRef.current = undefined
+    openedHereRef.current = null
+    return () => cancelAnimationFrame(restoreFocusFrame.current)
+  }, [focusOwner])
+  const isOpenedHere = useCallback(() => openedHereRef.current === focusOwner, [focusOwner])
   const takeOpenFocus = useCallback(() => {
-    const opened = openedHereRef.current
-    openedHereRef.current = false
+    const opened = isOpenedHere()
+    openedHereRef.current = null
     return opened
-  }, [])
-  const isOpenedHere = useCallback(() => openedHereRef.current, [])
+  }, [isOpenedHere])
 
   const close = useCallback(() => {
     const root = rootRef.current
@@ -152,12 +159,11 @@ export function useNativeChatFind(
       foldBeforeOpenRef.current = returnFocusTo?.matches('[data-native-chat-bot-fold-toggle]')
         ? returnFocusTo.closest<HTMLElement>('[data-native-chat-row-key]')?.dataset.nativeChatRowKey
         : undefined
-      openedHereRef.current = true
+      openedHereRef.current = focusOwner
       setIsOpen(true)
     },
-    [rootRef, setIsOpen]
+    [focusOwner, rootRef, setIsOpen]
   )
-  useEffect(() => () => cancelAnimationFrame(restoreFocusFrame.current), [])
 
   useEffect(() => {
     // Out of scope in the web client: the browser's own find keeps Mod+F there.
