@@ -25,6 +25,8 @@ const TEXT_ITEM_TYPES: ReadonlySet<string> = new Set([
   'plan'
 ])
 
+const TERMINAL_ITEM_STATUSES: ReadonlySet<unknown> = new Set(['completed', 'failed', 'declined'])
+
 function isToolItemType(type: unknown): boolean {
   return typeof type === 'string' && !TEXT_ITEM_TYPES.has(type)
 }
@@ -243,7 +245,7 @@ export function watchCodexSilentTurns(
   )
   if (kept) {
     const open = kept.items.filter(
-      (item) => isToolItemType(item.type) && item.status === 'inProgress'
+      (item) => isToolItemType(item.type) && !TERMINAL_ITEM_STATUSES.has(item.status)
     )
     watch.observeTurnStarted(
       kept.turnId,
