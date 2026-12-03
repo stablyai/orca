@@ -194,7 +194,7 @@ describe('CodexSilentTurnWatch', () => {
     ]
     const sessions = new Map([['s', h.session]])
     const mcp = { id: 'mcp', type: 'mcpToolCall', status: 'inProgress' }
-    const sleep = { id: 'sleep', type: 'sleep' }
+    const sleep = { id: 'sleep', type: 'sleep', status: 'inProgress' }
     const done = { id: 'cmd', type: 'commandExecution', status: 'completed' }
     const held = watchCodexSilentTurns(h.session, sessions, 's', kept([mcp]), {})
     await vi.advanceTimersByTimeAsync(BUDGET * 2)
@@ -204,6 +204,29 @@ describe('CodexSilentTurnWatch', () => {
     await vi.advanceTimersByTimeAsync(BUDGET * 2)
     expect(h.request).not.toHaveBeenCalled()
     sleeping.dispose()
+    const missing = watchCodexSilentTurns(
+      h.session,
+      sessions,
+      's',
+      kept([{ id: 'web', type: 'webSearch' }]),
+      {}
+    )
+    await vi.advanceTimersByTimeAsync(BUDGET)
+    expect(h.request).toHaveBeenCalledTimes(1)
+    missing.dispose()
+    h.session.abortedTurnIds?.clear()
+    h.request.mockClear()
+    const interrupted = watchCodexSilentTurns(
+      h.session,
+      sessions,
+      's',
+      kept([{ id: 'collab', type: 'collaborationAgent', status: 'interrupted' }]),
+      {}
+    )
+    await vi.advanceTimersByTimeAsync(BUDGET)
+    expect(h.request).toHaveBeenCalledTimes(1)
+    interrupted.dispose()
+    h.session.abortedTurnIds?.clear()
     const watch = watchCodexSilentTurns(h.session, sessions, 's', kept([done]), {})
     await vi.advanceTimersByTimeAsync(BUDGET)
     expect(h.request).toHaveBeenCalledWith(

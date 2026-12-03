@@ -105,6 +105,21 @@ describe('a turn/start written while a turn runs', () => {
     expect(request).toHaveBeenCalledTimes(1)
   })
 
+  it('starts after the interrupted-turn grace expires without a completion', async () => {
+    const { host, request } = hostWith('turn-1', 'turn-2')
+    host.abortedTurnIds.add('turn-1')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start path reads only these host fields here.
+    const codexHost = host as unknown as Parameters<typeof startCodexTurn>[0]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send with only the fields the start reads.
+    const send = { clientMessageId: 'c-grace', body, requestedAt: 1 } as unknown as Parameters<
+      typeof startCodexTurn
+    >[1]
+    await startCodexTurn(codexHost, send)
+    expect(host.turnOpenWaits.wait).toHaveBeenCalledTimes(2)
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith('turn/start', expect.anything(), expect.anything())
+  })
+
   it('retries when a turn becomes aborted during fresh-send admission', async () => {
     const { host, request } = hostWith(null, 'turn-2')
     let admitted = false

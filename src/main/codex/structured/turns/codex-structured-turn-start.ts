@@ -40,21 +40,21 @@ export async function startCodexTurn(
     onReply?: () => void
   }
 ): Promise<{ turnId: string | null; via: AgentJournalTurnJoin } | false> {
-  // Arm before writing: echoes and turn/started can arrive before the reply.
   if (!host.dispatchEchoes.arm(input.clientMessageId, input.requestedAt)) {
     return false
   }
-  // Interrupt-acknowledged turns cannot take steers while awaiting completion.
   const steerable = (turnId: string | null | undefined): turnId is string =>
     typeof turnId === 'string' && turnId !== '' && !host.abortedTurnIds?.has(turnId)
+  const staleAbortedTurnIds = new Set<string>()
   let runningTurnId: string | null
   try {
     runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
-    // `turn/start` can join an aborted turn, so wait for its terminal boundary before sending.
     while (runningTurnId && host.abortedTurnIds?.has(runningTurnId)) {
       await host.turnOpenWaits.wait(runningTurnId, CODEX_TURN_OPEN_WAIT_MS, input.signal)
       checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-      runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
+      const stale = staleAbortedTurnIds.has(runningTurnId)
+      staleAbortedTurnIds.add(runningTurnId)
+      runningTurnId = stale ? null : await codexRunningOrOpeningTurn(host, input.signal)
     }
   } catch (error) {
     host.dispatchEchoes.disarm(input.clientMessageId)
@@ -70,21 +70,20 @@ export async function startCodexTurn(
   if (steered) {
     return steered
   }
-  let previousApplied = host.appliedTurnOptions
-  let previousInput = host.appliedTurnInputOptions
+  let previousApplied = host.appliedTurnOptions,
+    previousInput = host.appliedTurnInputOptions
   let previousOptions: Map<string, string> | null | undefined
-  let requested: Readonly<Record<string, string>> = {}
-  let inputChoices: Readonly<Record<string, string | undefined>> = {}
+  let requested: Readonly<Record<string, string>> = {},
+    inputChoices: Readonly<Record<string, string | undefined>> = {}
   let requestControls: Record<string, string> = {}
-  let enqueued = false
-  let discardSettingsAttempt: (() => void) | undefined
+  let enqueued = false,
+    discardSettingsAttempt: (() => void) | undefined
   const enqueue = (
     permission: Parameters<Parameters<typeof admitCodexTurnPermission>[2]>[0],
     body = input.body,
     mode = host.permissions?.acquiredMode
   ) => {
     checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-    // turn/start can steer too; a refused steer must not bypass the final policy boundary.
     if (
       host.permissions &&
       mode &&
@@ -138,9 +137,9 @@ export async function startCodexTurn(
     host.appliedTurnOptions = known
     host.appliedTurnInputOptions = knownInput
     discardSettingsAttempt = host.appliedSettings?.attempt(requested)
-    // turn/start can steer into a running turn, or one Codex answered but Orca has not yet seen
-    // start: an echo in one of these joined it.
-    const open = host.activeTurnIds ?? new Set<string>()
+    const open = new Set(
+      [...(host.activeTurnIds ?? [])].filter((turnId) => !staleAbortedTurnIds.has(turnId))
+    )
     const aborted = [...open].find((turnId) => host.abortedTurnIds?.has(turnId))
     if (aborted) {
       throw new CodexAbortedTurnOpenError(aborted)
@@ -201,7 +200,6 @@ export async function startCodexTurn(
             ...permission,
             sandbox: permission.sandboxPolicy
           })
-          // Successful fresh-turn policy is applied evidence, not a provider readback.
           if (applied && host.reportedOptions) {
             host.reportedOptions.reportedPermissionMode = applied
           }
@@ -218,6 +216,7 @@ export async function startCodexTurn(
       if (error instanceof CodexAbortedTurnOpenError && !enqueued) {
         await host.turnOpenWaits.wait(error.turnId, CODEX_TURN_OPEN_WAIT_MS, input.signal)
         checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+        staleAbortedTurnIds.add(error.turnId)
         continue
       }
       if (!enqueued) {
