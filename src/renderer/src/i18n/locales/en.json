@@ -11341,7 +11341,8 @@
           "2318e07c68": "Theme mode",
           "3a05b51211": "Dark divider color",
           "3d91303d0d": "Light theme",
-          "44a006ab99": "Dark theme"
+          "44a006ab99": "Dark theme",
+          "match_dark_mode_theme_description": "Share the dark terminal theme in light mode."
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI magenta color",

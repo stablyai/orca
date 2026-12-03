@@ -31,6 +31,7 @@ type RetainedPaneHostProps = {
   onShown?: (host: HTMLElement) => void
   children: React.ReactNode
   'data-terminal-overlay-tab-id'?: string
+  'data-framed-group'?: ''
   'data-structured-agent-session-overlay-tab-id'?: string
 }
 

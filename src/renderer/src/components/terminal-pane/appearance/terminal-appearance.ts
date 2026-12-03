@@ -268,7 +268,6 @@ export function applyTerminalAppearance(
     inactivePaneOpacity: paneStyles.inactivePaneOpacity,
     activePaneOpacity: paneStyles.activePaneOpacity,
     opacityTransitionMs: paneStyles.opacityTransitionMs,
-    dividerThicknessPx: paneStyles.dividerThicknessPx,
     focusFollowsMouse: paneStyles.focusFollowsMouse,
     paddingX: settings.terminalPaddingX,
     paddingY: settings.terminalPaddingY

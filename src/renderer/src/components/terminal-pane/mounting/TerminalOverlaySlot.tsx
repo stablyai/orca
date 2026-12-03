@@ -23,6 +23,8 @@ type TerminalOverlaySlotProps = {
   hiddenPrewarm?: HiddenTerminalPrewarm | null
   /** Visible on the unfocused side of a split. */
   dimmed?: boolean
+  /** Two or more groups are open, so each group is framed and split panes sit inset in it. */
+  inFramedGroup?: boolean
   activityTerminalPortal: ActivityTerminalPortalTarget | null
   onFocusOwningGroup: ((groupId: string) => void) | undefined
   consumeSuppressedPtyExit: (ptyId: string) => boolean
@@ -42,6 +44,7 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
   isActive,
   hiddenPrewarm = null,
   dimmed = false,
+  inFramedGroup = false,
   activityTerminalPortal,
   onFocusOwningGroup,
   consumeSuppressedPtyExit,
@@ -110,6 +113,7 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
       measureWhileHidden={shouldMeasureHiddenStartup || prewarm !== null}
       fitTerminal
       dimmed={dimmed}
+      data-framed-group={inFramedGroup ? '' : undefined}
       data-terminal-overlay-tab-id={terminalTabId}
       onFocusOwningGroup={onFocusOwningGroup}
     >

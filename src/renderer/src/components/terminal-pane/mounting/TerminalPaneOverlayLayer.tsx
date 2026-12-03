@@ -175,6 +175,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
             // Why not over a backdrop: group dimming also fades terminal and chat text.
             dimmed={groups.length > 1 && isVisible && !isActive && !backdropActive}
+            inFramedGroup={groups.length > 1}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}
             consumeSuppressedPtyExit={consumeSuppressedPtyExit}

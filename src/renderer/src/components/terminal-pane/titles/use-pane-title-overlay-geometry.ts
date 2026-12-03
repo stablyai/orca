@@ -50,10 +50,12 @@ export function usePaneTitleOverlayGeometry({
       if (paneRect.width <= 0 || paneRect.height <= 0) {
         continue
       }
+      // A card pane's header sits inside its border.
+      const { clientLeft: borderX, clientTop: borderY } = pane.container
       nextRects[pane.id] = {
-        left: paneRect.left - containerRect.left,
-        top: paneRect.top - containerRect.top,
-        width: paneRect.width
+        left: paneRect.left - containerRect.left + borderX,
+        top: paneRect.top - containerRect.top + borderY,
+        width: paneRect.width - 2 * borderX
       }
     }
     setPaneTitleOverlayRects((previous) =>

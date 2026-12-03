@@ -415,7 +415,7 @@
   --sidebar-accent-foreground: #171717;
   --sidebar-border: #e5e5e5;
   --sidebar-ring: #a1a1a1;
-  --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.52);
+  --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.6);
   --terminal-pane-title-on-dark-active-fg: rgb(240 240 240);
   --terminal-pane-title-on-dark-input-fg: rgb(255 255 255 / 0.7);
   --terminal-pane-title-on-dark-placeholder: rgb(255 255 255 / 0.38);
@@ -591,7 +591,7 @@
   --sidebar-accent-foreground: #f0f0f0;
   --sidebar-border: rgb(255 255 255 / 0.07);
   --sidebar-ring: #525252;
-  --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.52);
+  --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.6);
   --terminal-pane-title-on-dark-active-fg: rgb(240 240 240);
   --terminal-pane-title-on-dark-input-fg: rgb(255 255 255 / 0.7);
   --terminal-pane-title-on-dark-placeholder: rgb(255 255 255 / 0.38);
@@ -1715,8 +1715,7 @@ html.native-shell .app-layout {
   content: '';
   position: absolute;
   border-radius: 1px;
-  /* Set only when Settings changed the divider color from its default. */
-  background: var(--split-divider-setting, var(--split-divider));
+  background: var(--split-divider);
   transition: background 100ms ease;
 }
 
@@ -1809,7 +1808,7 @@ html.native-shell .app-layout {
 .panel-drag-handle-band::before {
   content: '';
   position: absolute;
-  background-color: var(--split-divider-setting, var(--split-divider));
+  background-color: var(--split-divider);
   transition:
     background-color 120ms ease,
     opacity 120ms ease,
