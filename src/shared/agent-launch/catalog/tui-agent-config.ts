@@ -273,17 +273,17 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // Why: Hermes delivers the prompt via its startup-query contract, submitting only after the composer is ready.
     promptInjectionMode: 'hermes-query'
   },
-  openclaw: {
-    detectCmd: 'openclaw',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  // prettier-ignore
+  openclaw: { detectCmd: 'openclaw', promptInjectionMode: 'stdin-after-start' },
   copilot: {
     detectCmd: 'copilot',
     // Why: `--prompt` exits on completion (kills the hosted session); `-i/--interactive` keeps it interactive.
     promptInjectionMode: 'flag-interactive',
     // Why: first-launch trust menu swallows the bracketed paste; pre-write trust so it skips (see agent-trust-presets.ts).
     preflightTrust: 'copilot',
-    draftPasteReadySignal: 'copilot-composer-prompt'
+    draftPasteReadySignal: 'copilot-composer-prompt',
+    // Why: org-managed Copilot accounts reject early Enter while policy loads, holding [Paste #1 - N lines] (#44248).
+    submitRetryBudgetMs: 15_000
   },
   grok: {
     detectCmd: 'grok',
@@ -333,6 +333,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   devin: { detectCmd: 'devin', promptInjectionMode: 'argv', argvPromptSeparator: '--' },
   // prettier-ignore
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
+  // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
+  // prettier-ignore
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
   // Positional argv stops at `--` and collides with subcommands/flags; inject into the ready composer instead.
   // prettier-ignore
   freehand: { detectCmd: 'freehand', promptInjectionMode: 'stdin-after-start', preflightTrust: 'freehand', draftPasteReadySignal: 'freehand-composer-prompt', workerStartReadsComposerMarker: true, draftPasteReadyTimeoutMs: 20_000 }

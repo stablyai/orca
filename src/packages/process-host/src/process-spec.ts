@@ -46,8 +46,6 @@ export type ProcessSpec = {
 export type LaunchedProcess = {
   child: ChildProcess
   withdrawPendingLaunch: () => void
-  /** A launcher that lost contact can report an error before the PID of a started child arrives. */
-  spawnOutcomeUnverified?: () => boolean
   /** When the launcher owns a POSIX process group on another thread, runProcess delegates stop/close here. */
   ownedGroup?: {
     stop: () => Promise<boolean>

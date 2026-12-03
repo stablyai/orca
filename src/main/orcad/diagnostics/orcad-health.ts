@@ -116,6 +116,7 @@ export async function collectOrcadHealth(
     terminalDaemon: await collectTerminalDaemonHealth(),
     ...(profileStateAuthority ? { profileStateAuthority } : {}),
     stopRequests: ORCAD_STOP_REQUESTS_CAPABILITY,
+    fencedManagedStop: true,
     ...(previousIdleStop !== undefined ? { previousIdleStop } : {}),
     previousUnexpectedExit: orcadPreviousUnexpectedExit()
   }

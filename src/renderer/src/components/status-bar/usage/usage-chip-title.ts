@@ -1,6 +1,7 @@
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import type { Translate } from '@/i18n/use-translate'
 import type { StatusBarUsageSection } from '../composition/status-bar-usage-sections'
 import { formatUsagePercentageLabel } from './usage-percentage-label'
@@ -17,7 +18,9 @@ export function formatUsageChipTitle(
 ): string {
   const providerName = getProviderDisplayName(p.provider)
   if (!headline) {
-    return providerName
+    return p.prepaidBalance
+      ? `${providerName} ${formatPrepaidBalanceSummary(p.prepaidBalance)}`
+      : providerName
   }
   const name = headline.label
   const subject =

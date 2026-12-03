@@ -10,7 +10,7 @@ export type SessionRow = {
   session_id: string
   file_path: string
   codex_home: string | null
-  log_file_path: string | null
+  log_file_path?: string | null
   title: string
   cwd: string | null
   branch: string | null
@@ -37,13 +37,13 @@ export type RankedSession = {
   duplicateCount: number
 }
 
-/** Rank and fold forks across the full candidate list before the engine slices cursor pages. */
+/** Rank and fold duplicates across the full candidate list before the engine slices cursor pages. */
 export function rankSessionHits(
   sessions: readonly SessionRow[],
   matches: ReadonlyMap<number, MessageRow>,
   sort: SessionSearchSort
 ): RankedSession[] {
-  const scored = collapseForks(
+  const scored = collapseDuplicates(
     sessions.map((session) => {
       const message = matches.get(session.id) ?? null
       return {
@@ -64,8 +64,8 @@ export function rankSessionHits(
   return scored
 }
 
-/** Fold matching prefixes at query time so per-file indexing cursors and deletion remain independent. */
-function collapseForks(scored: RankedSession[]): RankedSession[] {
+/** Fold identical transcripts at query time so per-file indexing cursors and deletion remain independent. */
+function collapseDuplicates(scored: RankedSession[]): RankedSession[] {
   const groups = new Map<string, RankedSession[]>()
   for (const entry of scored) {
     const { content_hash: hash, content_hash_count: count, id } = entry.session

@@ -155,6 +155,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://github.com/1jehuang/jcode'
     },
     {
+      id: 'reasonix',
+      label: translate('auto.lib.agent.catalog.reasonix_label', 'Reasonix'),
+      cmd: 'reasonix',
+      searchAliases: ['deepseek'],
+      homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
       id: 'freehand',
       label: translate('auto.lib.agent.catalog.freehand_label', 'Freehand'),
       cmd: 'freehand',
