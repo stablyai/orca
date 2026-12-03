@@ -56,7 +56,6 @@ export function useMobileStructuredAgentSession(
   const {
     agent,
     client,
-    hostId,
     pairedHostClient: paired,
     connected,
     sessionId,
@@ -87,7 +86,7 @@ export function useMobileStructuredAgentSession(
   const turnId = runningStructuredAgentSessionTurnId(state)
   const options = useMobileStructuredAgentOptions({
     agent,
-    modelCatalogCache: useHostModelCatalogCache({ hostId, client, agent, enabled }),
+    modelCatalogCache: useHostModelCatalogCache({ hostId: args.hostId, client, agent, enabled }),
     client,
     sessionId,
     enabled,
@@ -222,6 +221,7 @@ export function useMobileStructuredAgentSession(
   })
   const queued = useMobileStructuredQueuedMessageControls({
     ...args,
+    appendComposerText: args.appendComposerText,
     sessionKey,
     agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined,
     journalItems: state.items,
