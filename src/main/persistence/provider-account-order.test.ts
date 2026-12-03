@@ -70,10 +70,15 @@ describe('provider account order', () => {
       'work',
       'personal'
     ])
-    store.updateSettings(SettingsUpdate.parse({ providerAccountOrder: { claude: next } }))
-    store.updateSettings(
-      SettingsUpdate.parse({ providerAccountOrder: { codex: ['second', 'first'] } })
-    )
+    store.updateSettings({
+      providerAccountOrder: SettingsUpdate.parse({ providerAccountOrder: { claude: next } })
+        .providerAccountOrder
+    })
+    store.updateSettings({
+      providerAccountOrder: SettingsUpdate.parse({
+        providerAccountOrder: { codex: ['second', 'first'] }
+      }).providerAccountOrder
+    })
     expect(store.getSettings().providerAccountOrder).toEqual({
       claude: ['work', 'wsl', 'personal'],
       codex: ['second', 'first']
@@ -147,7 +152,9 @@ describe('provider account order', () => {
     const store = createStore()
     const reorder = SettingsUpdate.parse({ providerAccountOrder: { claude: ['personal', 'work'] } })
     expect(projectHostOwnedSettings(store.getSettings()).experimentalAccountSwitching).toBe(false)
-    expect(() => store.updateSettings(reorder)).toThrow('Account switching experiment is disabled')
+    expect(() =>
+      store.updateSettings({ providerAccountOrder: reorder.providerAccountOrder })
+    ).toThrow('Account switching experiment is disabled')
     store.updateSettings({ claudeManagedAccounts: [personal, work, claude('side')] })
     expect(store.getSettings().providerAccountOrder).toEqual(persisted)
   })
