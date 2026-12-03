@@ -56,10 +56,10 @@ function withEarlierRows(
 }
 
 const isEffortLevels = (descriptor: SessionOptionDescriptor): boolean =>
-  descriptor.category === 'thought_level' &&
-  descriptor.kind.type === 'select' &&
-  !descriptor.action &&
-  !isReadOnlySessionOptionValue(descriptor)
+  descriptor.category === 'thought_level' && descriptor.kind.type === 'select' && !descriptor.action
+
+const isSpeedRow = (descriptor: SessionOptionDescriptor): boolean =>
+  descriptor.id === 'fastMode' || descriptor.id === 'serviceTier'
 
 function LevelSegment(props: {
   optionId: string
@@ -311,7 +311,7 @@ export function NativeChatSessionOptionRows({
                   <NativeChatEffortChipPlaceholder kind="ultracode" className="order-3" />
                 </>
               ) : null}
-              {layout === 'inline' && !rows.some((row) => !isEffortLevels(row)) ? (
+              {layout === 'inline' && !rows.some(isSpeedRow) ? (
                 <NativeChatEffortChipPlaceholder kind="fast" className="order-2" />
               ) : null}
               {rows.map((descriptor) => {

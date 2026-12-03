@@ -2,7 +2,10 @@ import { useState } from 'react'
 import { Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Toggle } from '@/components/ui/toggle'
-import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import {
+  isReadOnlySessionOptionValue,
+  type SessionOptionDescriptor
+} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
   nativeChatSessionChoiceShortLabel,
@@ -79,7 +82,8 @@ export function NativeChatEffortControl({
   if (current !== undefined && !ultracodeOn && current !== remembered) {
     setRemembered(current)
   }
-  const off = gone || !descriptor.settable
+  // A single read-only level still shows on the track, as a disabled slider.
+  const off = gone || !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
   const level = ultracodeOn ? effortLevelUnderUltracode(stops, remembered) : current
   const slider = (
     <NativeChatSessionOptionWriteGroup

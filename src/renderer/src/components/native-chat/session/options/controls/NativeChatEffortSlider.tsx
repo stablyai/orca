@@ -30,6 +30,10 @@ const KEY_STEPS: Readonly<Record<string, number>> = {
   PageDown: -1
 }
 
+// Thumb and fill glide on the compositor, so a busy main thread (a level being applied) cannot stall them.
+const GLIDE =
+  'pointer-events-none absolute inset-y-0 left-0 w-[calc(100%-22px)] transition-transform duration-180 ease-[cubic-bezier(.22,.8,.3,1)] group-data-[dragging]/effort:transition-none motion-reduce:transition-none'
+
 const along = (fraction: number, inset: number): string =>
   `calc(${inset}px + ${fraction} * (100% - ${THUMB_PX}px))`
 
@@ -51,6 +55,7 @@ export function NativeChatEffortSlider({
   const [picked, setPicked] = useState<{ index: number; from: string | undefined } | null>(null)
   const count = stops.length
   const off = disabled || count === 0
+  const empty = count === 0
   const fractionOf = (index: number): number => (count <= 1 ? 0 : index / (count - 1))
   const valueIndex = Math.max(
     0,
@@ -58,8 +63,9 @@ export function NativeChatEffortSlider({
   )
   const restIndex = picked && picked.from === value && busy ? picked.index : valueIndex
   const index = drag ? drag.index : restIndex
-  const f = off ? 0 : drag ? drag.f : fractionOf(index)
-  const current = off ? undefined : stops[index]
+  const f = empty ? 0 : drag ? drag.f : fractionOf(index)
+  const current = empty ? undefined : stops[index]
+  const glide = { transform: `translateX(${f * 100}%)` }
 
   const commit = (next: number): void => {
     const stop = stops[next]
@@ -86,7 +92,7 @@ export function NativeChatEffortSlider({
         className={cn(
           'w-12 shrink-0 truncate text-xs font-medium transition-opacity duration-180 ease-out motion-reduce:transition-none',
           off ? 'text-muted-foreground' : 'text-foreground',
-          (dimmed || off) && 'opacity-50'
+          dimmed && !off && 'opacity-50'
         )}
       >
         {current?.label ?? '—'}
@@ -97,11 +103,11 @@ export function NativeChatEffortSlider({
         aria-label={ariaLabel}
         aria-orientation="horizontal"
         aria-disabled={off || undefined}
-        aria-valuemin={off ? undefined : 0}
-        aria-valuemax={off ? undefined : count - 1}
-        aria-valuenow={off ? undefined : index}
+        aria-valuemin={empty ? undefined : 0}
+        aria-valuemax={empty ? undefined : count - 1}
+        aria-valuenow={empty ? undefined : index}
         aria-valuetext={current?.label ?? emptyReason}
-        title={off ? emptyReason : undefined}
+        title={empty ? emptyReason : undefined}
         tabIndex={off ? undefined : 0}
         data-dragging={drag?.moved || undefined}
         className={cn(
@@ -162,15 +168,15 @@ export function NativeChatEffortSlider({
         <span
           aria-hidden
           className={cn(
-            'absolute inset-x-0 top-1.5 h-4 rounded-full bg-primary/20 transition-colors duration-150 ease-out',
+            'absolute inset-x-0 top-1.5 h-4 overflow-hidden rounded-full bg-primary/20 transition-colors duration-150 ease-out',
             !off && 'group-hover/effort:bg-primary/28'
           )}
-        />
-        <span
-          aria-hidden
-          className="absolute left-0 top-1.5 h-4 min-w-4 rounded-full bg-primary transition-[width] duration-180 ease-[cubic-bezier(.22,.8,.3,1)] group-data-[dragging]/effort:transition-none motion-reduce:transition-none"
-          style={{ width: along(f, THUMB_PX / 2) }}
-        />
+        >
+          <span className={GLIDE} style={glide}>
+            {/* Ends under the thumb's centre; the track clips its far-left overhang. */}
+            <span className="absolute inset-y-0 right-[calc(100%-11px)] w-[1000%] rounded-full bg-primary" />
+          </span>
+        </span>
         {stops.map((stop, stopIndex) => (
           <span
             key={stop.value}
@@ -181,16 +187,17 @@ export function NativeChatEffortSlider({
             style={{ left: along(fractionOf(stopIndex), THUMB_PX / 2) }}
           />
         ))}
-        <span
-          aria-hidden
-          className={cn(
-            'absolute top-0.75 size-5.5 rounded-full bg-primary-foreground shadow-sm ring-1 ring-primary/40 outline-ring/50 outline-offset-1',
-            'transition-[left,box-shadow,outline-color] duration-180 ease-[cubic-bezier(.22,.8,.3,1)] group-data-[dragging]/effort:transition-[box-shadow] motion-reduce:transition-none',
-            !off &&
-              'group-hover/effort:shadow-md group-hover/effort:ring-primary/65 group-data-[dragging]/effort:shadow-md group-data-[dragging]/effort:ring-primary/65 group-focus-visible/effort:outline-3 group-focus-visible/effort:ring-primary/65'
-          )}
-          style={{ left: along(f, 0) }}
-        />
+        <span aria-hidden className={GLIDE} style={glide}>
+          <span
+            data-effort-thumb=""
+            className={cn(
+              'absolute left-0 top-0.75 size-5.5 rounded-full bg-primary-foreground shadow-sm ring-1 ring-primary/40 outline-ring/50 outline-offset-1',
+              'transition-[box-shadow,outline-color] duration-180 ease-out motion-reduce:transition-none',
+              !off &&
+                'group-hover/effort:shadow-md group-hover/effort:ring-primary/65 group-data-[dragging]/effort:shadow-md group-data-[dragging]/effort:ring-primary/65 group-focus-visible/effort:outline-3 group-focus-visible/effort:ring-primary/65'
+            )}
+          />
+        </span>
       </div>
     </div>
   )

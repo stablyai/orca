@@ -1,0 +1,128 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { NativeChatEffortSlider, type NativeChatEffortStop } from './NativeChatEffortSlider'
+import { effortSliderLevels } from './native-chat-effort-levels'
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+const level = (value: string) => ({ value, label: value })
+const STOPS: NativeChatEffortStop[] = ['low', 'medium', 'high', 'xhigh', 'max'].map(level)
+
+function renderSlider(props: Partial<Parameters<typeof NativeChatEffortSlider>[0]> = {}) {
+  const onValueChange = vi.fn()
+  render(
+    <NativeChatEffortSlider
+      stops={STOPS}
+      value="medium"
+      onValueChange={onValueChange}
+      ariaLabel="Effort"
+      emptyReason="No effort levels"
+      {...props}
+    />
+  )
+  return { onValueChange, slider: screen.getByRole('slider', { name: 'Effort' }) }
+}
+
+it('orders each agent’s levels into stops, with the agent default first and Ultracode apart', () => {
+  const claude = effortSliderLevels(
+    ['max', 'default', 'ultracode', 'low', 'xhigh', 'medium', 'high'].map(level)
+  )
+  expect(claude.stops.map((stop) => stop.value)).toEqual([
+    'default',
+    'low',
+    'medium',
+    'high',
+    'xhigh',
+    'max'
+  ])
+  expect(claude.ultracode?.value).toBe('ultracode')
+  // Agents may report levels highest-first.
+  const codex = effortSliderLevels(['xhigh', 'high', 'medium', 'low'].map(level))
+  expect(codex.stops.map((stop) => stop.value)).toEqual(['low', 'medium', 'high', 'xhigh'])
+  expect(codex.ultracode).toBeUndefined()
+  expect(effortSliderLevels(['low', 'high'].map(level)).stops).toHaveLength(2)
+  expect(effortSliderLevels([]).stops).toHaveLength(0)
+})
+
+it('draws one stop per level and reports the level as its value text', () => {
+  const { slider } = renderSlider()
+  expect(slider.querySelectorAll('[data-effort-stop]')).toHaveLength(5)
+  expect(slider.getAttribute('aria-valuenow')).toBe('1')
+  expect(slider.getAttribute('aria-valuemax')).toBe('4')
+  expect(slider.getAttribute('aria-valuetext')).toBe('medium')
+})
+
+it('steps with the arrow keys and jumps with Home and End', () => {
+  const { slider, onValueChange } = renderSlider()
+  fireEvent.keyDown(slider, { key: 'ArrowRight' })
+  expect(onValueChange).toHaveBeenLastCalledWith('high')
+  fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+  expect(onValueChange).toHaveBeenLastCalledWith('low')
+  fireEvent.keyDown(slider, { key: 'End' })
+  expect(onValueChange).toHaveBeenLastCalledWith('max')
+  fireEvent.keyDown(slider, { key: 'Home' })
+  expect(onValueChange).toHaveBeenLastCalledWith('low')
+})
+
+it('picks the stop nearest a click, once, on release', () => {
+  const { slider, onValueChange } = renderSlider()
+  // 222px wide: stop centres sit 11px in from each end, 50px apart.
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 222, 28))
+  fireEvent.pointerDown(slider, { clientX: 158, button: 0, pointerId: 1 })
+  expect(onValueChange).not.toHaveBeenCalled()
+  fireEvent.pointerUp(slider, { clientX: 158, pointerId: 1 })
+  expect(onValueChange).toHaveBeenCalledTimes(1)
+  expect(onValueChange).toHaveBeenCalledWith('xhigh')
+})
+
+it('turns a mode off when its level is picked again while dimmed', () => {
+  const { slider, onValueChange } = renderSlider({ dimmed: true })
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 222, 28))
+  fireEvent.pointerDown(slider, { clientX: 61, button: 0, pointerId: 1 })
+  fireEvent.pointerUp(slider, { clientX: 61, pointerId: 1 })
+  expect(onValueChange).toHaveBeenCalledWith('medium')
+})
+
+it('is a disabled full-length track with no stops when the model has no levels', () => {
+  const { slider, onValueChange } = renderSlider({ stops: [], value: undefined })
+  expect(slider.getAttribute('aria-disabled')).toBe('true')
+  expect(slider.hasAttribute('tabindex')).toBe(false)
+  expect(slider.getAttribute('aria-valuetext')).toBe('No effort levels')
+  expect(slider.querySelectorAll('[data-effort-stop]')).toHaveLength(0)
+  expect(slider.className).toContain('flex-1')
+  expect(screen.getByText('—')).toBeTruthy()
+  fireEvent.keyDown(slider, { key: 'End' })
+  fireEvent.pointerDown(slider, { clientX: 100, button: 0, pointerId: 1 })
+  fireEvent.pointerUp(slider, { clientX: 100, pointerId: 1 })
+  expect(onValueChange).not.toHaveBeenCalled()
+})
+
+it('paints only with theme tokens, so theme plugins recolor it', () => {
+  const { slider } = renderSlider()
+  const root = slider.parentElement!
+  const elements = [root, ...root.querySelectorAll('*')]
+  const colorUtility = /^(?:[^:\s]+:)*(?:bg|text|ring|outline|border|shadow)-([a-z-]+?)(?:\/\d+)?$/
+  const tokens = new Set([
+    'primary',
+    'primary-foreground',
+    'ring',
+    'foreground',
+    'muted-foreground'
+  ])
+  const nonColor =
+    /^(?:none|sm|md|xs|lg|\d|offset|hidden|\[|x-|y-|t$|b$|l$|r$)|^(?:transparent|current)$/
+  for (const element of elements) {
+    const style = element.getAttribute('style') ?? ''
+    expect(style).not.toMatch(/#[0-9a-f]{3,8}\b|rgb|hsl|oklch|color-mix/i)
+    for (const cls of (element.getAttribute('class') ?? '').split(/\s+/)) {
+      const color = colorUtility.exec(cls)?.[1]
+      if (color && !nonColor.test(color)) {
+        expect(tokens, `${cls} on ${element.tagName}`).toContain(color)
+      }
+    }
+  }
+})
