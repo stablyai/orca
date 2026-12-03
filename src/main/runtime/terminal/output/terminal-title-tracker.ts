@@ -22,6 +22,9 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
   protected abstract createTerminalSideEffectCommandCodeDetector(
     ptyId: string
   ): NonNullable<RuntimePtyTitleTrackerEntry['commandCodeDetector']>
+  protected abstract createTerminalSideEffectBobApprovalDetector(
+    ptyId: string
+  ): NonNullable<RuntimePtyTitleTrackerEntry['bobApprovalDetector']>
 
   protected getUnpersistedTrackedTitleForPty(ptyId: string | null): string | null {
     if (!ptyId || this.getTrackedRawTitleForPty(ptyId) !== null) {
@@ -192,7 +195,10 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
       commandCodeDetector: this.createTerminalSideEffectCommandCodeDetector(ptyId),
       programActivity: null,
       // The persisted title is already normalized, so it stands for both forms.
-      lastTitle: initialTitle !== null ? { raw: initialTitle, normalized: initialTitle } : null
+      lastTitle: initialTitle !== null ? { raw: initialTitle, normalized: initialTitle } : null,
+      // Why unconditional: unlike commandCodeDetector, this drives agent status (worktree ps,
+      // mobile, notifications), not a renderer-only side-effect fact, so headless serve needs it too.
+      bobApprovalDetector: this.createTerminalSideEffectBobApprovalDetector(ptyId)
     }
     this.ptyTitleTrackersByPtyId.set(ptyId, entry)
     return entry

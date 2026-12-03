@@ -4,14 +4,15 @@ import { runCliFsReadsAsync } from '../../shell/command-resolution/cli-fs-reads'
 
 // Why: detection may precede shell-PATH hydration, but the fallback stays bounded. Its reads are
 // async so a host's agent check never blocks the process it runs in.
-export async function detectCommandsInInstallDirs(
+export async function resolveCommandsInInstallDirs(
   commands: readonly string[],
   /** The PATH detection searched; defaults to this process's own. */
   pathEnv?: string,
   options?: { skipPathSearch?: boolean }
-): Promise<Set<string>> {
+): Promise<Map<string, string>> {
+  const resolved = new Map<string, string>()
   if (commands.length === 0) {
-    return new Set()
+    return resolved
   }
   try {
     const resolvedCommands = await runCliFsReadsAsync(
@@ -20,10 +21,22 @@ export async function detectCommandsInInstallDirs(
         ...(options?.skipPathSearch ? { skipPathSearch: true } : {})
       })
     )
-    return new Set(
-      commands.filter((command) => path.isAbsolute(resolvedCommands.get(command) ?? command))
-    )
+    for (const command of commands) {
+      const candidate = resolvedCommands.get(command) ?? command
+      if (path.isAbsolute(candidate)) {
+        resolved.set(command, candidate)
+      }
+    }
   } catch {
-    return new Set()
+    // Why: an unreadable install dir means "not found", never a thrown detection.
   }
+  return resolved
+}
+
+export async function detectCommandsInInstallDirs(
+  commands: readonly string[],
+  pathEnv?: string,
+  options?: { skipPathSearch?: boolean }
+): Promise<Set<string>> {
+  return new Set((await resolveCommandsInInstallDirs(commands, pathEnv, options)).keys())
 }

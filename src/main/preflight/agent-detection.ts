@@ -41,7 +41,7 @@ import { invalidateWslGuestEnvironment } from '../wsl/execution/wsl-guest-enviro
 import { prunePreflightWslCache } from '../wsl/discovery/preflight-wsl-cache'
 import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
 import {
-  detectInstalledAgents,
+  detectInstalledAgentsAfterPathRefresh,
   type InstalledAgentDetectionOptions
 } from './installed-agent-detection'
 export { detectAgentCommandsOnHost } from './agent-command-detection'
@@ -151,7 +151,7 @@ export async function refreshShellPathAndDetectAgents(
   if (wslTarget) {
     // Discard cached guest PATH before detecting a newly installed WSL CLI.
     invalidateWslGuestEnvironment(wslTarget.distro)
-    const agents = await detectInstalledAgents(context, options)
+    const agents = await detectInstalledAgentsAfterPathRefresh(context, options)
     return {
       agents,
       addedPathSegments: [],
@@ -163,7 +163,7 @@ export async function refreshShellPathAndDetectAgents(
 
   const hydration = await hydrateShellPath({ force: true })
   const added = hydration.ok ? mergePathSegments(hydration.segments) : []
-  const agents = await detectInstalledAgents(context, options)
+  const agents = await detectInstalledAgentsAfterPathRefresh(context, options)
   return {
     agents,
     addedPathSegments: added,

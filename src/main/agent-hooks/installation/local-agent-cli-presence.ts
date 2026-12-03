@@ -24,7 +24,7 @@ import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-en
 import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-merge'
 import {
   isUnderWindowsDriveMount,
-  readGuestWindowsDriveMounts
+  readGuestWindowsDriveMountsAsync
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 export type LocalCliPresenceState = 'found' | 'missing' | 'unknown'
@@ -186,6 +186,37 @@ async function resolveSearchPath(
   return env[resolvePathEnvKey(env, platform)] ?? ''
 }
 
+async function presenceSearchDirs(
+  options: DetectOptions,
+  platform: NodeJS.Platform
+): Promise<string[]> {
+  const delimiter = options.pathDelimiter ?? pathApiForPlatform(platform).delimiter
+  const guestMounts = options.guestWindowsDriveMounts ?? (await readGuestWindowsDriveMountsAsync())
+  return pathEntries(await resolveSearchPath(options, platform), delimiter, platform).filter(
+    (dir) => !isUnderWindowsDriveMount(dir, guestMounts)
+  )
+}
+
+/** Resolves one command exactly as presence detection does (`~` expanded, same filtered PATH). */
+export async function resolveLocalAgentCommand(
+  command: string,
+  options: DetectOptions = {}
+): Promise<string | null> {
+  const platform = options.platform ?? process.platform
+  const fileProbe = options.fileProbe ?? {
+    isExecutableFile: (filePath: string) => isRunnableCommandAsync(platform, filePath)
+  }
+  if (hasPathSeparatorToken(command)) {
+    const expanded = expandHomePathToken(command, platform, options.homeDir ?? homedir())
+    return isPlatformAbsolutePath(expanded, platform) &&
+      (await fileProbe.isExecutableFile(expanded))
+      ? expanded
+      : null
+  }
+  const dirs = await presenceSearchDirs(options, platform)
+  return probePathCandidate(command, dirs, platform, fileProbe, options.pathExt)
+}
+
 export async function detectLocalManagedAgentCliPresence<K extends string = AgentHookTarget>(
   targets: readonly CliPresenceTarget<K>[],
   settings: CommandOverrideSettings,
@@ -193,11 +224,7 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
 ): Promise<LocalCliPresenceByAgent<K>> {
   await maybeHydrateShellPath(options)
   const platform = options.platform ?? process.platform
-  const delimiter = options.pathDelimiter ?? pathApiForPlatform(platform).delimiter
-  const guestMounts = options.guestWindowsDriveMounts ?? readGuestWindowsDriveMounts()
-  const dirs = pathEntries(await resolveSearchPath(options, platform), delimiter, platform).filter(
-    (dir) => !isUnderWindowsDriveMount(dir, guestMounts)
-  )
+  const dirs = await presenceSearchDirs(options, platform)
   const homeDir = options.homeDir ?? homedir()
   const fileProbe = options.fileProbe ?? {
     isExecutableFile: (filePath: string) => isRunnableCommandAsync(platform, filePath)

@@ -29,6 +29,7 @@ import { normalizeGrokEvent } from './providers/grok/grok-events'
 import { normalizeCopilotEvent } from './providers/copilot/copilot-events'
 import { normalizeHermesEvent } from './providers/hermes/hermes-events'
 import { normalizeDevinEvent } from './providers/devin/devin-events'
+import { normalizeBobEvent } from './providers/bob/bob-events'
 import { normalizeKimiEvent } from './providers/kimi/kimi-events'
 import { normalizeMuseEvent } from './providers/muse/muse-events'
 import { normalizeDshEvent } from './providers/dsh/dsh-events'
@@ -241,6 +242,9 @@ export function normalizeProviderEvent(input: {
       break
     case 'zcode':
       payload = normalizeZCodeEvent(state, eventName, promptText, paneKey, hookPayload)
+      break
+    case 'bob':
+      payload = normalizeBobEvent(state, eventName, promptText, paneKey, hookPayload)
       break
     case 'jcode': {
       const transcriptPrompt = readJcodeTurnPrompt(state, eventName, paneKey, hookPayload)

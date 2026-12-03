@@ -57,13 +57,16 @@ function seedWorkspace(initialTitle = 'Initial terminal') {
     activeTabId: tabId,
     tabOrder: [tabId]
   }
+  // Settings first: the default disabled-agent list is a change that drops the inventory seeded below.
   useAppStore.setState({
-    repos: [TEST_REPO],
-    worktreesByRepo: { [TEST_REPO.id]: [worktree] },
     settings: {
       ...getDefaultSettings('/synthetic'),
       nativeChatProviders: {}
-    },
+    }
+  })
+  useAppStore.setState({
+    repos: [TEST_REPO],
+    worktreesByRepo: { [TEST_REPO.id]: [worktree] },
     activeWorktreeId: worktree.id,
     activeGroupIdByWorktree: { [worktree.id]: groupId },
     groupsByWorktree: { [worktree.id]: [group] },
