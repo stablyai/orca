@@ -285,6 +285,8 @@ function parseTomlBasicStringEscape(
     case '"':
     case '\\':
       return { value: escaped, nextIndex: slashIndex + 2 }
+    case 'x':
+      return parseTomlUnicodeEscape(line, slashIndex + 2, 2)
     case 'u':
       return parseTomlUnicodeEscape(line, slashIndex + 2, 4)
     case 'U':

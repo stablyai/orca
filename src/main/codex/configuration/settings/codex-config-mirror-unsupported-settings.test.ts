@@ -31,6 +31,20 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
     expect(mirror(output)).toBe(output)
   })
 
+  it('matches escaped TOML keys and retains distinct literal key spellings', () => {
+    const input = [
+      String.raw`"sandbox\x5fworkspace_write" = { "\x6Eotify" = true, '\x6Eotify' = true }`,
+      String.raw`[computer_use."\x77indows"]`,
+      String.raw`"always_allowed_app_\x69ds" = { editor = true }`,
+      'enabled = true'
+    ].join('\n')
+
+    expect(parseToml(mirror(input))).toEqual({
+      sandbox_workspace_write: { [String.raw`\x6Eotify`]: true },
+      computer_use: { windows: { enabled: true } }
+    })
+  })
+
   it('keeps multiline sibling values and quoted dotted keys in an inline parent', () => {
     const input = [
       '[computer_use]',
