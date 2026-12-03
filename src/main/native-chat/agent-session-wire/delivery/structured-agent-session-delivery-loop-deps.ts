@@ -19,6 +19,7 @@ import type { StructuredAgentSessionRanRecorder } from '../options/structured-ag
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
+import type { StructuredAgentSessionMailRestart } from '../startup/structured-agent-session-provider-open-contract'
 import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
 import type {
   StructuredAgentSessionProviderChild,
@@ -39,7 +40,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   startProviderChild: (
     sessionId: string,
     startedFor: string,
-    startupOptions?: Readonly<Record<string, string>>
+    mailRestart?: StructuredAgentSessionMailRestart
   ) => Promise<StructuredAgentSessionStartClaim>
   /** Retire mismatched login/permission children under serialization. */
   retireOutgrownChild: (
@@ -116,41 +117,29 @@ export async function prepareLaunchInputsRetirement(input: {
     sameJournalCursor(cursor, journal.physicalCursor()) &&
     revision === session.operationalRevision &&
     !deps.childWorkOpen(sessionId)
+  if (!onlyIf()) {
+    return 'not-due' as const
+  }
   const mail = body?.kind === 'message' && orchestrationMailNotice(body.from)
-  const captured =
-    mail && onlyIf()
-      ? await deps.adapter.captureMailRestartOptions?.({
-          sessionId,
-          fence: binding.fence,
-          generation: binding.generation,
-          signal
-        })
-      : undefined
+  const captured = mail
+    ? await deps.adapter.captureMailRestartOptions?.({
+        sessionId,
+        fence: binding.fence,
+        generation: binding.generation,
+        signal
+      })
+    : undefined
+  if (mail && !captured) {
+    throw new Error('Could not capture the retiring Claude process settings')
+  }
   return {
-    startupOptions: mail ? (captured?.options ?? {}) : undefined,
+    mailRestart: captured,
     retire: async () => {
       if ((await launchRefresh()) !== 'due' || !onlyIf()) {
         return false
       }
       await deps.stopPermissionTransitionChild?.(sessionId, onlyIf)
       return !isCurrent()
-    },
-    restore: async (replacement: StructuredAgentSessionProviderChild) => {
-      if (!captured) {
-        return
-      }
-      if (replacement.startedFor !== next.clientMessageId) {
-        throw new Error('mail settings do not belong to this provider binding')
-      }
-      await captured.restore({
-        fence: replacement.fence,
-        generation: replacement.generation,
-        isCurrent: () =>
-          deps.sessions.get(sessionId) === session &&
-          session.child === replacement &&
-          !replacement.close &&
-          !deps.childWorkOpen(sessionId)
-      })
     }
   }
 }

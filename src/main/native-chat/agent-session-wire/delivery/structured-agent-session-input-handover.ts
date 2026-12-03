@@ -199,11 +199,7 @@ export async function beginStructuredAgentSessionInputHandover(
               ) {
                 throw new Error('input continuation lost its provider binding')
               }
-              return deps.startProviderChild(
-                sessionId,
-                next.clientMessageId,
-                refresh?.startupOptions
-              )
+              return deps.startProviderChild(sessionId, next.clientMessageId, refresh?.mailRestart)
             }),
             signal
           )
@@ -254,7 +250,6 @@ export async function beginStructuredAgentSessionInputHandover(
           if (rebound) {
             return rebound
           }
-          await refresh?.restore(binding)
           return { kind: 'ready', isCurrent }
         } catch (error) {
           if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {

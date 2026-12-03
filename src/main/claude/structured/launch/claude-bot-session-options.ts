@@ -1,7 +1,7 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
 import {
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
-  CLAUDE_SYSTEM_PROMPT_SNAPSHOT,
+  type ClaudeCliFlag,
   type ClaudeCliLaunch
 } from '../../cli-capabilities/claude-cli-flag-support'
 import { claudeLaunchServers } from '../../../bots/bot-tools-claude'
@@ -17,6 +17,11 @@ import {
   type ClaudeReadOnlyOptions,
   claudeReadOnlyOptions
 } from '../../claude-structured-read-only-options'
+
+const CLAUDE_SYSTEM_PROMPT_SNAPSHOT: ClaudeCliFlag = {
+  option: '--system-prompt-snapshot',
+  firstVersion: '2.1.332'
+}
 
 export async function resolveClaudeBotLaunchFlags(
   deps: Parameters<typeof resolveClaudeLaunchFlags>[0],

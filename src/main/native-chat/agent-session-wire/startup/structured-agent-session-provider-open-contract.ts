@@ -32,13 +32,20 @@ export type CaptureMailRestartOptions = (input: {
   fence: number
   generation: string | null
   signal: AbortSignal | undefined
-}) =>
-  | Promise<{
-      options: Readonly<Record<string, string>>
-      restore: (replacement: {
-        fence: number
-        generation: string | null
-        isCurrent: () => boolean
-      }) => Promise<void>
-    }>
-  | undefined
+}) => Promise<StructuredAgentSessionMailRestart> | undefined
+
+export type StructuredAgentSessionMailRestart = {
+  options: Readonly<Record<string, string>>
+  restore: (replacement: {
+    fence: number
+    generation: string
+    signal: AbortSignal
+    isCurrent: () => boolean
+  }) => Promise<void>
+}
+
+/** The outcome identifies the same start flight even if it retries with a new attempt ID. */
+export const mailRestorationsByStart = new WeakMap<
+  Promise<unknown>,
+  StructuredAgentSessionMailRestart['restore']
+>()

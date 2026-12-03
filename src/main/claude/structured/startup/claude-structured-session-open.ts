@@ -225,18 +225,21 @@ export function captureClaudeMailRestartOptions(
   requestTimeoutMs: number | undefined
 ): CaptureMailRestartOptions {
   const timeoutMs = Math.min(requestTimeoutMs ?? 5_000, 5_000)
-  return async ({ sessionId, fence, generation, signal }) => {
-    signal?.throwIfAborted()
+  return async ({ sessionId, fence, generation, signal: captureSignal }) => {
+    captureSignal?.throwIfAborted()
     const session = sessions.get(sessionId)
     if (session?.fence !== fence || session.acquisitionGeneration !== generation) {
       throw new Error('Claude session changed before reading its settings')
     }
     const sequence = session.optionMutationSequence
     const settings = await waitForPromiseWithSignal(
-      readClaudeStructuredSessionSettings(session.connection, timeoutMs),
-      signal
+      session.connection.getSettings({ timeoutMs }),
+      captureSignal
     )
-    signal?.throwIfAborted()
+    captureSignal?.throwIfAborted()
+    if (settings == null) {
+      throw new Error('Claude returned no settings to preserve on restart')
+    }
     if (
       sessions.get(sessionId) !== session ||
       session.connection.closed ||
@@ -256,13 +259,13 @@ export function captureClaudeMailRestartOptions(
     }
     return {
       options,
-      restore: async ({ fence: nextFence, generation: nextGeneration, isCurrent }) => {
+      restore: async ({ fence: nextFence, generation: nextGeneration, isCurrent, signal }) => {
         const next = sessions.get(sessionId)
         if (!next) {
           throw new Error('Claude replacement ended before restoring mail settings')
         }
         const assertCurrent = () => {
-          signal?.throwIfAborted()
+          signal.throwIfAborted()
           if (
             next === session ||
             next.fence !== nextFence ||
@@ -283,7 +286,7 @@ export function captureClaudeMailRestartOptions(
             continue
           }
           if (!(await waitForPromiseWithSignal(claudeTakesFlagSettings(next), signal))) {
-            break
+            throw new Error('Claude cannot restore deferred mail settings')
           }
           await waitForPromiseWithSignal(
             setClaudeStructuredOption(next, { key, value }, timeoutMs, assertCurrent),

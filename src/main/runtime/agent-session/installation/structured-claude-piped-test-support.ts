@@ -13,6 +13,7 @@ import {
 import {
   hostTestAttachParams,
   hostTestMessage,
+  hostTestSubmission,
   HOST_TEST_SESSION as SESSION
 } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { stopStructuredAgentSessionRuntime } from './structured-agent-session-runtime'
@@ -24,6 +25,7 @@ export async function claudePipedFixture(
     refreshAfterFirstLaunch?: boolean
     initialOptions?: Readonly<Record<string, string>>
     readSettings?: (child: number) => unknown
+    rejectControl?: (child: number, request: Record<string, unknown>) => boolean
   } = {}
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'orca-claude-kill-evidence-'))
@@ -42,6 +44,7 @@ export async function claudePipedFixture(
     error: vi.fn()
   }
   let operation = 0
+  let lastSendId: string | undefined
   let processless = false
   const emit = (index: number, frame: unknown) =>
     children[index]!.stdout.write(`${JSON.stringify(frame)}\n`)
@@ -74,6 +77,7 @@ export async function claudePipedFixture(
     },
     turnContext: {
       plan: async () => null,
+      launchedInstructions: () => ({ key: `fixture-prompt-${children.length}`, rebuilt: true }),
       launchInstructionsChanged: () =>
         options.refreshAfterFirstLaunch === true && children.length === 1 && prompts.length > 0
     },
@@ -102,6 +106,17 @@ export async function claudePipedFixture(
           if (frame.type === 'control_request') {
             if (frame.request.subtype === 'apply_flag_settings') {
               writes.push({ index, value: frame.request.settings })
+            }
+            if (options.rejectControl?.(index, frame.request)) {
+              emit(index, {
+                type: 'control_response',
+                response: {
+                  subtype: 'error',
+                  request_id: frame.request_id,
+                  error: 'The fixture refused the control'
+                }
+              })
+              continue
             }
             emit(index, {
               type: 'control_response',
@@ -210,11 +225,12 @@ export async function claudePipedFixture(
   }
   const send = async (text: string, from?: AgentMessageSource) => {
     const body = { ...hostTestMessage(text), ...(from ? { from } : {}) }
+    lastSendId = `${Date.now()}-${(++operation).toString(16).padStart(32, '0')}`
     return host.send(caller, {
       body,
       envelope: {
         sessionId: SESSION,
-        clientOperationId: `${Date.now()}-${(++operation).toString(16).padStart(32, '0')}`,
+        clientOperationId: lastSendId,
         expectedRuntimeFence: record().lease.runtimeFence,
         payloadFingerprint: computeAgentSessionPayloadFingerprint({
           method: 'agentSession.send',
@@ -239,6 +255,7 @@ export async function claudePipedFixture(
     directory,
     record,
     send,
+    lastSubmission: () => (lastSendId ? hostTestSubmission(host, lastSendId) : undefined),
     emit,
     caller,
     params,

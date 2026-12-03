@@ -91,8 +91,8 @@ export class StructuredAgentSessionHost {
       serialize: (sessionId, task) => this.serialize(sessionId, task),
       // Quit drains tracked starts before eviction so their children are stopped.
       trackStart: (start) => this.tasks.trackAttach(start),
-      startProviderChild: (id, startedFor, startupOptions) =>
-        claimAgent(this.attachContext(), id, startedFor, undefined, startupOptions),
+      startProviderChild: (id, startedFor, mailRestart) =>
+        claimAgent(this.attachContext(), id, startedFor, undefined, mailRestart),
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
       clientDelivery: this.clientDelivery
