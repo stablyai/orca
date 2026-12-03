@@ -1406,9 +1406,6 @@
     "browserUse": {
       "teamDisabled": "你的团队已关闭浏览器使用"
     },
-    "keepAwake": {
-      "teamDisabled": "你的团队已关闭“防止电脑休眠”"
-    },
     "artifacts": {
       "teamDisabled": "你的团队已关闭产物分享"
     },
@@ -2179,9 +2176,6 @@
             "creation": {
               "f3785eddc2": "新浏览器选项卡"
             }
-          },
-          "availability": {
-            "desktopOnly": "仅在桌面应用中可用"
           }
         }
       },
@@ -3657,26 +3651,8 @@
           "participant": "参与者",
           "teamMember": "团队成员"
         },
-        "statusMergedInto": "已合并到 {{base}}",
-        "statusChecksFailing_other": "{{count}} 项检查未通过",
-        "statusNeedsLocalRepo": "需要本地仓库",
-        "readyForReview": "标记为可供评审",
-        "mergeOptions": "合并选项",
-        "moreActions": "更多操作",
-        "markedReady": "拉取请求已标记为可供评审",
-        "markReadyFailed": "无法标记为可供评审",
-        "filesTab": "文件",
-        "hideWhitespace": "隐藏空白字符",
-        "diffUnified": "内联",
-        "diffSplit": "并排",
-        "filesViewedShort": "已查看 {{viewed}}/{{count}}",
-        "diffOptions": "差异选项",
-        "wrapLines": "自动换行",
         "eb722a5a8c": "全部展开",
-        "dd94111c18": "全部折叠",
-        "openFileOnGitHub": "在 GitHub 上打开文件",
-        "review": "评审",
-        "reviewOnGitHub": "在 GitHub 上评审"
+        "dd94111c18": "全部折叠"
       },
       "QuickOpen": {
         "1dbd3f59ff": "移动",
@@ -5430,10 +5406,6 @@
             "active": "生效中",
             "inactive": "未生效",
             "ariaLabel": "{{title}}，{{status}}",
-            "tooltipOn": "防止电脑休眠：开启",
-            "tooltipAutoActive": "防止电脑休眠：生效中",
-            "tooltipAutoIdle": "防止电脑休眠：空闲",
-            "tooltipOff": "防止电脑休眠：关闭",
             "onDescription": "始终防止此电脑进入睡眠状态",
             "autoDescription": "代理工作时防止电脑进入睡眠状态",
             "offDescription": "允许系统正常进入睡眠状态"
@@ -9658,10 +9630,7 @@
           "pairedTwice": "与 {{value0}} 是同一台服务器，被配对了两次，请移除其中一个，以便编辑其项目",
           "serverReplaced": "{{value0}} 不是此计算机配对的 Orca 服务器：Orca 正以其他 SSH 用户连接主机，或者其服务器已重新安装。请在此处打开 ⋯ 菜单并选择“遗忘…”，然后连接 SSH 主机以配对当前服务器",
           "6f303a89a3": "切换服务器",
-          "4ae8a4a381": "删除服务器",
-          "removeDefaultServerRowMenuDescription": "此服务器是新项目的默认主机。请先在某个服务器的 ⋯ 菜单中更改默认主机，再移除它。现有的主机会话不受影响",
-          "connectedNewProjectsRowMenuHint": "已连接到 {{value0}}。如需默认在该服务器上创建新项目，请在其 ⋯ 菜单中选择“在此打开新项目”",
-          "removeDefaultServerRowMenuBlocked": "此服务器是新项目的默认主机。请先在某个服务器的 ⋯ 菜单中更改默认主机，再移除它"
+          "4ae8a4a381": "删除服务器"
         },
         "RuntimePairingGeneratedUrlRows": {
           "0495f68959": "复制 {{value0}}"
@@ -12421,9 +12390,7 @@
         "providerAccountScope": {
           "remoteServer": "远程服务器：{{value0}}",
           "remoteServerRateLimit": "{{value0}} API 额度从这台远程服务器上的 CLI 获取，要查看其他主机的额度，请在“设置”顶部的主机菜单中选择",
-          "localRateLimit": "{{value0}} API 额度从这台桌面客户端上的 CLI 获取，要查看服务器的额度，请在“设置”顶部的主机菜单中选择",
-          "remoteServerCredentialsDefaultHost": "此提供商的凭据和账户检查归属于此远程服务器。要使用其他主机，请在“设置 > 远程 Orca 服务器”中更改默认主机",
-          "localCredentialsDefaultHost": "此提供商的凭据和账户检查归属于这台桌面客户端。要使用服务器，请在“设置 > 远程 Orca 服务器”中更改默认主机"
+          "localRateLimit": "{{value0}} API 额度从这台桌面客户端上的 CLI 获取，要查看服务器的额度，请在“设置”顶部的主机菜单中选择"
         },
         "settingOwnership": {
           "clientDefault": "客户端默认",
@@ -12855,8 +12822,7 @@
           "pinnedUpdateUnsupportedHelp": "远程更新已关闭：此服务器版本过旧，无法执行你的团队的更新策略。请先在服务器上手动更新一次 Orca，以启用自动更新",
           "updatesDisabledByPolicyHelp": "远程更新已关闭：你的团队已禁用 Orca 更新",
           "devBuildHelp": "远程更新已关闭：此服务器运行的是开发版本。请从其源码目录更新。",
-          "legacyHelp": "此服务器无法远程更新，请在服务器主机上更新 Orca",
-          "managedOverSshRowMenuHelp": "此桌面端通过 SSH 更新该服务器。请在“远程 Orca 服务器”中，从其 ⋯ 菜单选择“更新此主机上的 Orca”"
+          "legacyHelp": "此服务器无法远程更新，请在服务器主机上更新 Orca"
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Orca 内置浏览器中打开 Orca 各处的 http(s) 链接。登录页面和 {{shortcut}} 始终使用系统浏览器",
@@ -13710,8 +13676,7 @@
             "snapshotSpace": "未完成：此主机没有足够空间存放 Orca 在更新前创建的副本，请释放主机空间后重试",
             "policyRefused": "未完成：Orca 不会在此主机上激活此构建版本，请检查主机后重新更新；如果上次运行它的是较新的 Orca 版本，请先更新 Orca",
             "hostNewer": "未完成：上次运行此主机服务器的是较新的 Orca 版本，请更新 Orca 后重试",
-            "preflightFailed": "未完成：新的 Orca 服务器未通过此主机上的启动检查，因此 Orca 未改动此主机",
-            "defaultServerRowMenu": "未完成：此服务器是新项目的默认主机。请先在某个服务器的 ⋯ 菜单中更改默认主机，再停止它"
+            "preflightFailed": "未完成：新的 Orca 服务器未通过此主机上的启动检查，因此 Orca 未改动此主机"
           },
           "reassurance": "在各个主机上运行，通过你自己的 SSH 连接访问，你的代码和文件留在原处，只有 Orca 的项目、标签页和终端列表会移到该主机"
         },
@@ -13968,14 +13933,6 @@
           "share": "共享",
           "serversCaption": "服务器",
           "updatesCount_other": "有 {{count}} 个可用更新",
-          "defaultHostFallback": "新项目将在 {{name}} 上打开",
-          "useThisComputer": "使用此电脑",
-          "notShared": "未分享",
-          "sharedLinks_other": "已分享 · {{count}} 个链接",
-          "add": "添加",
-          "noServers": "没有服务器",
-          "makeLocalDefault": "在此电脑上打开新项目",
-          "updateArrow": "→ {{version}}",
           "addServer": "添加服务器",
           "pasteAccessLink": "粘贴访问链接",
           "checkForUpdates": "检查更新",
@@ -19721,8 +19678,7 @@
           "openAccountSettings": "打开账户设置",
           "deleteManyDescription_other": "{{count}} 个产物将无法再通过其公开链接访问",
           "deleteNamedFailed": "无法删除“{{name}}”",
-          "deleteBatchStopped_other": "无法删除“{{name}}”，另有 {{count}} 个未删除",
-          "deleted_other": "已删除 {{count}} 个产物"
+          "deleteBatchStopped_other": "无法删除“{{name}}”，另有 {{count}} 个未删除"
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "分享为产物",
@@ -21864,8 +21820,7 @@
         "unavailable": "此页面没有预览"
       },
       "workers": {
-        "stopUnconfirmed": "Orca 无法确认工作者已停止",
-        "stopHelperUnconfirmed": "Orca 无法确认 {{agent}} 的某个辅助进程已停止"
+        "stopUnconfirmed": "Orca 无法确认工作者已停止"
       },
       "connectorAsker": {
         "anApp": "某个应用",
@@ -25605,16 +25560,6 @@
       "save": "保存",
       "unsupportedHost": "请更新 {{host}} 上的 Orca 以在那里更改此设置"
     },
-    "lastSignedInTooltip": "上次登录：{{value0}}",
-    "search": {
-      "placeholder": "搜索账户…",
-      "ariaLabel": "搜索账户",
-      "noMatches": "没有与“{{value0}}”匹配的账户",
-      "resultsStatus": "{{value1}} 个账户中有 {{value0}} 个匹配",
-      "matchCount": "{{value0}}/{{value1}}",
-      "clear": "清除搜索",
-      "clearButton": "清除"
-    },
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "暂时还不能把这台主机的 WSL 账户切回系统默认",
       "claudeWslLanesNotReset": "暂时还不能从这里重置 WSL 的 Claude 账户",
@@ -29125,14 +29070,6 @@
         "notSentYet": "尚未发送",
         "recommended": "推荐",
         "suggested": "建议",
-        "other": "其他…",
-        "yourAnswer": "你的回答…",
-        "otherLabel": "其他回答",
-        "otherToBox": "按 Shift+Enter 在评论框中回答，以便附加文件",
-        "sendOther": "发送回答",
-        "answered": "已回答",
-        "answeredCount": "已回答 {{count}}/{{total}}",
-        "change": "更改",
         "replaced": "智能体提出了新问题。请先阅读，再回复",
         "replacedByNewer": "已由较新的问题取代",
         "skipped": "已跳过",
