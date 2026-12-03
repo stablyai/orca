@@ -3,7 +3,7 @@ import type { GitHubCommentResult, PRComment } from '../../../shared/github/comm
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../shared/github/repositories/repository-identity'
-import { resolveExistingIssueExecution } from '../repositories/github-api-repository'
+import { resolveVerifiedIssueExecution } from '../repositories/github-api-repository'
 import { acquire, release } from '../execution/github-operation-slots'
 import { classifyGhError } from '../api/gh-error-classification'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
@@ -22,7 +22,7 @@ export async function addIssueComment(
   localGitOptions: LocalGitExecOptions = {},
   preference?: IssueSourcePreference
 ): Promise<GitHubCommentResult> {
-  const { ownerRepo, ghOptions } = await resolveExistingIssueExecution(
+  const { ownerRepo, ghOptions } = await resolveVerifiedIssueExecution(
     repoPath,
     ownerRepoOverride,
     preference,

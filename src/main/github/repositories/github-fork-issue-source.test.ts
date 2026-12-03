@@ -111,6 +111,9 @@ it('keeps edits and comments on the selected issue after the fork-parent cache e
         stderr: ''
       }
     }
+    if (args.some((arg) => arg.startsWith('search/issues?'))) {
+      return { stdout: '[]', stderr: '' }
+    }
     const endpoint = args.find((arg) => arg.startsWith('repos/'))
     const issue = endpoint && issues.get(endpoint.replace(/\/comments$/, ''))
     if (!issue || typeof options?.stdin !== 'string') {
@@ -138,12 +141,11 @@ it('keeps edits and comments on the selected issue after the fork-parent cache e
       resolveRepo: async () => repo,
       getLocalGitArgs: () => []
     })
-    const parent = await queries.getRepoIssueSource(repo.id)
+    const parent = (await queries.listRepoWorkItems(repo.id, 1, 'is:issue')).sources.issues
     expect(parent).toEqual({ owner: 'parent', repo: 'project', host: 'github.com' })
     parentAvailable = false
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(Date.now() + 6 * 60_000)
-    await expect(queries.getRepoIssueSource(repo.id)).rejects.toThrow('unverifiable')
     expect(await runtime.updateRepoIssue(repo.id, 22, { body: 'unbound edit' })).toMatchObject({
       ok: false
     })
@@ -205,7 +207,7 @@ it('discovers the fork on its owning server and refuses same-path unserved SSH t
       getLocalGitArgs: () => []
     })
     const parent = { owner: 'org', repo: 'project', host: 'github.com' }
-    expect(await queries.getRepoIssueSource(repo.id)).toEqual(parent)
+    expect(await queries.getRepoIssueSource(repo.id, 'upstream')).toEqual(parent)
     expect((await queries.listRepoWorkItems(repo.id, 1, 'is:issue')).sources.issues).toEqual(parent)
     for (const host of [
       { executionHostId: 'ssh:build' },

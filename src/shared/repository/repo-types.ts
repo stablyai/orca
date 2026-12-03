@@ -15,8 +15,7 @@ import type { RepoWorkspaceCleanupPolicy } from '../workspace-cleanup/workspace-
 
 export type RepoKind = 'git' | 'folder'
 
-/** Auto uses upstream, including a discovered GitHub fork parent, then origin.
- * Explicit upstream falls back to origin with a toast when upstream is unavailable. */
+/** Auto prefers configured upstream over origin. Tasks also checks for a GitHub fork parent. */
 export type IssueSourcePreference = 'upstream' | 'origin' | 'auto'
 export type ExternalWorktreeVisibility = 'hide' | 'show'
 

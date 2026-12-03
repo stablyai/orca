@@ -35,41 +35,6 @@ export type GitHubRepoExecution = {
   ghOptions: GitHubRepoExecOptions
 }
 
-/** Hosted mirror of getIssueOwnerRepo: issues prefer `upstream` over `origin`. */
-export async function getIssueGitHubApiRepository(
-  repoPath: string,
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {},
-  ...probe: [] | [GitHubRemoteIdentityProbeOptions]
-): Promise<GitHubApiRepository | null> {
-  return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
-    const originPromise = getOriginGitHubApiRepository(
-      repoPath,
-      connectionId,
-      localGitOptions,
-      ...probe
-    ).then(
-      (value) => ({ status: 'fulfilled' as const, value }),
-      (reason: unknown) => ({ status: 'rejected' as const, reason })
-    )
-    const upstream = await getGitHubApiRepositoryForRemote(
-      repoPath,
-      'upstream',
-      connectionId,
-      localGitOptions,
-      ...probe
-    )
-    if (upstream) {
-      return upstream
-    }
-    const origin = await originPromise
-    if (origin.status === 'rejected') {
-      throw origin.reason
-    }
-    return origin.value
-  })
-}
-
 export type GitHubApiRepositoryCandidates = {
   candidates: GitHubApiRepository[]
   headRepo: GitHubApiRepository | null
@@ -163,7 +128,10 @@ export async function resolveIssueGitHubApiRepositorySource(
   preference: IssueSourcePreference | undefined,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  probeOptions: GitHubRemoteIdentityProbeOptions = {}
+  {
+    includeForkParent = true,
+    ...probeOptions
+  }: GitHubRemoteIdentityProbeOptions & { includeForkParent?: boolean } = {}
 ): Promise<ResolvedGitHubApiRepositorySource> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     if (preference !== 'origin') {
@@ -184,8 +152,8 @@ export async function resolveIssueGitHubApiRepositorySource(
       localGitOptions,
       probeOptions
     )
-    if (preference === 'origin') {
-      return { source: origin, fellBack: false }
+    if (preference === 'origin' || !includeForkParent) {
+      return { source: origin, fellBack: preference === 'upstream' && origin !== null }
     }
     const parent =
       origin &&
@@ -202,18 +170,20 @@ export async function resolveIssueGitHubApiRepositorySource(
   })
 }
 
-export function resolveExistingIssueExecution(
+export function resolveVerifiedIssueExecution(
   repoPath: string,
   repository: GitHubApiRepository | null | undefined,
   preference: IssueSourcePreference | undefined,
   connectionId: string | null | undefined,
-  localGitOptions: LocalGitExecOptions
+  localGitOptions: LocalGitExecOptions,
+  { includeForkParent = true } = {}
 ): Promise<GitHubRepoExecution> {
   return resolveGitHubRepoExecution(
     repoPath,
     repository ??
       (() =>
         resolveIssueGitHubApiRepositorySource(repoPath, preference, connectionId, localGitOptions, {
+          includeForkParent,
           requireVerifiedProbe: true
         }).then(
           ({ source }) => source,
