@@ -6,6 +6,7 @@ import { makeTestBot } from '../../shared/bots/bot.test-fixture'
 import { applyBotUpdates, type BotUpdateParams } from '../../shared/rpc-contract/bots-params'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
+  HOST_TEST_LOCATION,
   HOST_TEST_SESSION as SESSION,
   hostTestMessage,
   hostTestOperationId
@@ -23,6 +24,7 @@ import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { BOT_METHODS } from '../runtime/rpc/methods/bots'
 import { botChatSessions, runtimeBotChats } from './bot-chat-session'
+import { botStartOptions } from './bot-start-options'
 
 const INITIAL_OPTIONS = { interactionMode: 'plan', effort: 'low', model: 'gpt-previous' }
 const PICKED_LAUNCH = { model: 'gpt-next', options: { effort: 'high' } }
@@ -36,9 +38,13 @@ afterEach(async () => {
   rig = undefined
 })
 
+async function freshRig(): Promise<RestTestRig> {
+  rig = await createRestTestRig({ idleSweep: { intervalMs: 3_600_000 } })
+  return rig
+}
+
 async function savedChat(overrides: Partial<AgentSessionRecord> = {}) {
-  const current = await createRestTestRig({ idleSweep: { intervalMs: 3_600_000 } })
-  rig = current
+  const current = await freshRig()
   const record = agentSessionRecordFixture({
     sessionId: SESSION,
     provider: 'codex',
@@ -71,8 +77,8 @@ function directSync(
   }).syncEmptyLaunch(BOT.id)
 }
 
-function botRpc({ host }: RestTestRig) {
-  let bot = BOT
+function botRpc({ host }: RestTestRig, initialBot = BOT) {
+  let bot = initialBot
   const runtime = new OrcaRuntimeService(null)
   setStructuredAgentSessionHost(host)
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
@@ -84,6 +90,10 @@ function botRpc({ host }: RestTestRig) {
   })
   vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
   vi.spyOn(runtime.bots, 'list').mockImplementation(() => [bot])
+  vi.spyOn(runtime.bots, 'setChatSession').mockImplementation(async (_id, sessionId) => {
+    bot = { ...bot, chatSessionId: sessionId }
+    return bot
+  })
   vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, edit) => {
     const updates = typeof edit === 'function' ? edit(bot) : edit
     bot = updates ? applyBotUpdates(bot, updates) : bot
@@ -105,12 +115,13 @@ function botRpc({ host }: RestTestRig) {
 
 describe('blank Home Chat launch sync', () => {
   it('publishes new model and effort from bots.update on an unloaded chat and restores defaults on null', async () => {
-    const current = await savedChat()
+    const savedOptions = { ...INITIAL_OPTIONS, personality: 'pragmatic' }
+    const current = await savedChat({ options: savedOptions })
     const { runtime, update } = botRpc(current)
     expect(current.host.hasSession(SESSION)).toBe(false)
 
     expect(await update({ sidebarOrder: 4 })).toMatchObject({ ok: true })
-    expect(current.store.getRecord(SESSION)?.options).toEqual(INITIAL_OPTIONS)
+    expect(current.store.getRecord(SESSION)?.options).toEqual(savedOptions)
     expect(current.host.hasSession(SESSION)).toBe(false)
     expect(current.publishStatus).not.toHaveBeenCalled()
 
@@ -121,7 +132,8 @@ describe('blank Home Chat launch sync', () => {
     expect(picked.options).toEqual({
       model: 'gpt-next',
       effort: 'high',
-      interactionMode: 'plan'
+      interactionMode: 'plan',
+      personality: 'pragmatic'
     })
     await vi.waitFor(() =>
       expect(current.statusEvents).toContainEqual({
@@ -139,7 +151,8 @@ describe('blank Home Chat launch sync', () => {
       model: 'gpt-chat-default',
       effort: 'medium',
       serviceTier: 'flex',
-      interactionMode: 'plan'
+      interactionMode: 'plan',
+      personality: 'pragmatic'
     })
     await vi.waitFor(() =>
       expect(current.statusEvents).toContainEqual({
@@ -153,6 +166,84 @@ describe('blank Home Chat launch sync', () => {
     )
     await expect(runtimeBotChats(runtime).syncEmptyLaunch(BOT.id)).resolves.toBe(false)
     expect(current.publishStatus.mock.calls).toEqual([[SESSION], [SESSION]])
+  })
+
+  it('syncs an RPC launch update that saves while the first Home Chat is being created', async () => {
+    const current = await freshRig()
+    const { host, store, clock } = current
+    const { runtime, update } = botRpc(current, {
+      ...BOT,
+      chatSessionId: null,
+      launch: { model: 'gpt-previous' }
+    })
+    const savingPointer = Promise.withResolvers<string>()
+    const releasePointer = Promise.withResolvers<void>()
+    const chats = botChatSessions({
+      bots: {
+        list: () => runtime.bots.list(),
+        setChatSession: async (botId, sessionId) => {
+          savingPointer.resolve(sessionId)
+          await releasePointer.promise
+          return runtime.bots.setChatSession(botId, sessionId)
+        }
+      },
+      host: async () => host,
+      createChat: async (bot, sessionId) => {
+        await store.founding.commit({
+          sessionId,
+          location: HOST_TEST_LOCATION,
+          provider: bot.agent,
+          accountHome: { variable: 'CODEX_HOME', path: '/home/dev/.codex' },
+          options: botStartOptions(() => ({}), bot, false),
+          expectedFence: null,
+          spawnToken: '',
+          claimKeyId: 'key-1',
+          handoffOperationId: null,
+          probe: { outcome: 'reservation-unused' },
+          operation: {
+            callerKey: 'owner',
+            operationId: hostTestOperationId(),
+            fingerprint: 'create'
+          },
+          now: clock.now
+        })
+      },
+      showTab: async () => {},
+      closeChat: async () => {
+        throw new Error('First creation has no Home Chat to close')
+      },
+      dropUnreadMail: async () => {}
+    })
+
+    const opening = chats.ensure(BOT.id)
+    const sessionId = await Promise.race([savingPointer.promise, opening])
+    const updating = update({ launch: PICKED_LAUNCH })
+    try {
+      await vi.waitFor(() =>
+        expect(runtime.bots.list()[0]).toMatchObject({ chatSessionId: null, launch: PICKED_LAUNCH })
+      )
+      expect(store.getConversation(sessionId)).toMatchObject({ options: { model: 'gpt-previous' } })
+    } finally {
+      releasePointer.resolve()
+    }
+    const [opened, response] = await Promise.all([opening, updating])
+    expect(opened).toBe(sessionId)
+    expect(response).toMatchObject({ ok: true })
+    expect(runtime.bots.list()[0].chatSessionId).toBe(sessionId)
+    expect(store.getConversation(sessionId)).toMatchObject({
+      neverStarted: true,
+      options: { model: 'gpt-next', effort: 'high' }
+    })
+  })
+
+  it('returns false without installing the host for a bot with no Home Chat', async () => {
+    const runtime = new OrcaRuntimeService(null)
+    vi.spyOn(runtime.bots, 'list').mockReturnValue([{ ...BOT, chatSessionId: null }])
+    const install = vi
+      .spyOn(runtime, 'ensureStructuredAgentSessionHost')
+      .mockResolvedValue(undefined)
+    await expect(runtimeBotChats(runtime).syncEmptyLaunch(BOT.id)).resolves.toBe(false)
+    expect(install).not.toHaveBeenCalled()
   })
 
   it('treats identical entries in a different order as a no-op', async () => {
@@ -246,6 +337,28 @@ describe('blank Home Chat launch sync', () => {
     expect(current.store.getConversation(SESSION)?.neverStarted).toBe(true)
     await expect(directSync(current)).resolves.toBe(false)
     expect(current.store.getRecord(SESSION)?.options).toEqual(INITIAL_OPTIONS)
+    expect(current.publishStatus).not.toHaveBeenCalled()
+  })
+
+  it('protects a Home Chat with visible history from an Orca status line', async () => {
+    const current = await savedChat()
+    const { host, store, clock } = current
+    const { journal } = await host.conversation(SESSION)
+    const destination = await host.captureAgentStartDestination(SESSION)
+    expect(destination).not.toBeNull()
+    expect(
+      await host.appendAgentStart(
+        destination!,
+        { messageId: 'look-around', body: { kind: 'status', text: 'Look around turned off' } },
+        clock.now
+      )
+    ).toBe(true)
+    expect(await journal.reads.hasItems()).toBe(true)
+    expect(await journal.reads.sendFingerprints()).toEqual([])
+    expect(await journal.queuedMessages.list()).toEqual([])
+    expect(store.getConversation(SESSION)?.neverStarted).toBe(true)
+    await expect(directSync(current)).resolves.toBe(false)
+    expect(store.getRecord(SESSION)?.options).toEqual(INITIAL_OPTIONS)
     expect(current.publishStatus).not.toHaveBeenCalled()
   })
 

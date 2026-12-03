@@ -9,7 +9,10 @@ import {
   createStructuredAgentSessionOptionState
 } from '../../../../shared/agent-session/options/structured-agent-session-options'
 import { structuredAgentSessionOptionSnapshot } from '../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
-import { structuredAgentSessionMessageSelection } from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
+import {
+  structuredAgentSessionMessageSelection,
+  structuredAgentSessionShownSnapshot
+} from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { optionRefreshHost } from '../host/testing/structured-agent-session-option-refresh.test-fixture'
 
 // `agy models` 1.5.15 lists each level as its own id.
@@ -81,6 +84,35 @@ it('keeps a model the listing does not group as its own row', async () => {
     expect(sent.model).toBe(model)
   }
 })
+
+it.each([true, false])(
+  'applies an unknown Antigravity default after clearing the model (never started: %s)',
+  (sessionNeverStarted) => {
+    const model = 'gemini-4-hydrogen'
+    const seed = getAgentSessionOptionCatalog('antigravity')!
+    const state = applyStructuredAgentSessionOptions(
+      createStructuredAgentSessionOptionState('antigravity', seed),
+      seed,
+      {
+        models: LISTED,
+        current: { model, defaulted: [], acceptedInputSources: { model: 'saved' } }
+      }
+    )
+    const shownModel = (view: typeof state) =>
+      structuredAgentSessionShownSnapshot(view).find((option) => option.id === 'model')?.kind
+        .currentValue
+    expect(shownModel(state)).toBe(model)
+    expect(structuredAgentSessionMessageSelection(state).model).toBe(model)
+
+    const cleared = applyStructuredAgentSessionOptions(state, seed, {
+      models: LISTED,
+      current: { defaulted: [], acceptedInputSources: {} },
+      sessionNeverStarted
+    })
+    expect(shownModel(cleared)).toBe(sessionNeverStarted ? undefined : model)
+    expect(structuredAgentSessionMessageSelection(cleared)).not.toHaveProperty('model')
+  }
+)
 
 it("answers a live Antigravity chat's saved level id as the family row and level", async () => {
   const host = antigravityHost({ model: 'gemini-4-neon-high' })

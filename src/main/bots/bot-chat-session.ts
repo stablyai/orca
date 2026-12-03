@@ -146,12 +146,17 @@ export function botChatSessions(deps: BotChatDependencies) {
     underLock(botId, async (host, bot) => shown(host, bot, await replace(host, bot)))
 
   const syncEmptyLaunch = (botId: string): Promise<boolean> =>
-    underLock(botId, async (host, bot) => {
-      const { chatSessionId } = bot
+    runKeyedSerializedOperation(queues, botId, async () => {
+      const bot = deps.bots.list().find((entry) => entry.id === botId)
       const { resolveEmptyChatOptions } = deps
+      if (!bot?.chatSessionId || !resolveEmptyChatOptions) {
+        return false
+      }
+      const { chatSessionId } = bot
+      const host = await deps.host()
       const { store } = host.deps
       const { replaceSessionOptions } = store
-      if (!chatSessionId || !resolveEmptyChatOptions || !replaceSessionOptions) {
+      if (!replaceSessionOptions) {
         return false
       }
       const readBlankRecord = () => {
@@ -176,16 +181,15 @@ export function botChatSessions(deps: BotChatDependencies) {
         if (
           !record ||
           journal.isClosed ||
+          (await journal.reads.hasItems()) ||
           (await journal.reads.sendFingerprints()).length > 0 ||
           (await journal.queuedMessages.list()).length > 0
         ) {
           return false
         }
-        const desired = resolveEmptyChatOptions(bot, record.options)
-        const definition = host.deps.agents.definition(bot.agent)
-        const entries = Object.entries(desired).filter(
-          ([key]) => !definition || definition.restingOptions.acceptsKey(key)
-        )
+        const wanted = resolveEmptyChatOptions(bot, record.options)
+        const resting = host.deps.agents.definition(bot.agent)?.restingOptions
+        const entries = Object.entries(wanted).filter(([key]) => resting?.acceptsKey(key) ?? true)
         const current = record.options ?? {}
         if (
           entries.length === Object.keys(current).length &&
@@ -340,10 +344,10 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
       const { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: _permissionMode, ...chatDefaults } =
         runtime.structuredAgentSessionLaunchSeedOptions(bot.agent) ?? {}
       const base = launch.model ? launch : { ...chatDefaults, ...launch }
-      const interactionMode = existing?.interactionMode
-      return interactionMode !== undefined && base.interactionMode === undefined
-        ? { ...base, interactionMode }
-        : base
+      const carried = Object.entries(existing ?? {}).filter(
+        ([key]) => key === 'interactionMode' || key === 'personality'
+      )
+      return { ...Object.fromEntries(carried), ...base }
     }
   })
 }

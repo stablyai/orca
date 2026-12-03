@@ -54,7 +54,7 @@ async function updateBot(params: BotUpdateParams, context: RpcContext) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
   const bot = await context.runtime.bots.update(params.botId, params.updates)
-  if (params.updates.launch !== undefined && bot.chatSessionId && context.runtime.bots.enabled()) {
+  if (params.updates.launch !== undefined && context.runtime.bots.enabled()) {
     await runtimeBotChats(context.runtime)
       .syncEmptyLaunch(bot.id)
       .catch((error: unknown) =>
