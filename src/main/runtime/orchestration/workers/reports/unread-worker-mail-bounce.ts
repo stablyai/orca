@@ -64,13 +64,14 @@ export function bounceUnreadWorkerMail(
   kind: UnreadWorkerMailBounceKind
 ): boolean {
   const dispatch = db.getDispatchContextById(dispatchId)
+  if (!dispatch) {
+    return false
+  }
   const h = `dispatch:${dispatchId}`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow projection selects count.
-  const count = dispatch
-    ? ((db.db.prepare(SQL_COUNT).get(h) as { count: number } | undefined)?.count ?? 0)
-    : 0
+  const count = (db.db.prepare(SQL_COUNT).get(h) as { count: number } | undefined)?.count ?? 0
   const latest = count > 0 ? pickBoundary(db.db.prepare(SQL_LATEST), h, true) : null
-  if (!dispatch || !latest) {
+  if (!latest) {
     return false
   }
   const hash = createHash('sha256')
