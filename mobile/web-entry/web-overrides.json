@@ -167,7 +167,7 @@
     },
     {
       "file": "src/platform/file-sharing/file-sharer.web.ts",
-      "reason": "The page cannot hand a file to the system share sheet: the shell origin is not a secure context on iOS and Android WebView has no Web Share, and a workspace file can pass the frame cap many times over. This one asks the shell through native.file.share, which downloads the file itself and opens the share sheet, cancels that download when the user backs out, and returns null on shells that do not grant the verb so the Files browser offers no Share."
+      "reason": "The page cannot hand a file to the system share sheet: the shell origin is not a secure context on iOS and Android WebView has no Web Share, and a workspace file can pass the frame cap many times over. This one asks the shell through native.file.share, which downloads the file itself and opens the share sheet, cancels that download when the user backs out, and returns null on shells that do not grant the verb so the Files browser offers no Share. A host file outside every workspace (a chat or terminal link) goes through native.artifact.share the same way, read through the grant the host issued, and gets no Share on shells without that verb."
     },
     {
       "file": "src/platform/image-actions/image-actions.web.ts",

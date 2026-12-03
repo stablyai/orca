@@ -22,6 +22,7 @@ import {
   clipboardWriteResultSchema,
   pdfViewResultSchema,
   fileShareResultSchema,
+  type BridgeArtifactShareParams,
   type BridgeFileShareParams,
   type BridgeClipboardMime,
   type BridgeNativeVerb,
@@ -66,6 +67,8 @@ export type NativeVerbs = {
   canShareFiles: boolean
   shareFile: (params: BridgeFileShareParams) => Promise<void>
   cancelFileShare: () => Promise<void>
+  canShareArtifacts: boolean
+  shareArtifact: (params: BridgeArtifactShareParams) => Promise<void>
   canActOnImages: boolean
   stageImage: (offset: number, base64: string) => Promise<void>
   runImageAction: (params: BridgeImageRunParams) => Promise<void>
@@ -205,6 +208,10 @@ export function useNativeVerbs(): NativeVerbs {
       },
       cancelFileShare: async () => {
         await call('native.file.share', { action: 'cancel' }, fileShareResultSchema)
+      },
+      canShareArtifacts: has('native.artifact.share'),
+      shareArtifact: async (params) => {
+        await call('native.artifact.share', { action: 'open', ...params }, fileShareResultSchema)
       },
       canActOnImages: has('native.image.act'),
       stageImage: async (offset, base64) => {

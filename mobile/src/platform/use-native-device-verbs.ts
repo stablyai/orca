@@ -23,6 +23,7 @@ export type NativeDeviceVerb = Exclude<
   | 'native.storage.read'
   | 'native.pdf.view'
   | 'native.file.share'
+  | 'native.artifact.share'
   | 'native.image.act'
   | typeof BRIDGE_STORE_VERB
 >

@@ -35,8 +35,10 @@ type Props = {
 }
 
 type Options = Omit<Props, 'source' | 'preview' | 'draft'> & {
-  /** Set for a workspace file; artifacts and chat files have no share or session tab. */
+  /** Set for a workspace file; artifacts and chat files have no session tab. */
   worktreeId: string | undefined
+  /** A host file outside the workspace (a chat or terminal link): shared through its grant. */
+  granted: { worktreeId: string; absolutePath: string; grantId: string } | undefined
   /** The text on screen, or null when nothing textual is loaded. */
   text: string | null
   truncated: boolean
@@ -51,6 +53,14 @@ export function MobileFilePreviewMoreButton({ source, preview, draft, ...props }
   const actions = useMobileFilePreviewActions({
     ...props,
     worktreeId: source?.source === 'worktree' ? source.worktreeId : undefined,
+    granted:
+      source?.source === 'terminalArtifact'
+        ? {
+            worktreeId: source.worktreeId,
+            absolutePath: source.absolutePath,
+            grantId: source.grantId
+          }
+        : undefined,
     text: draft ?? loaded?.content ?? null,
     truncated: draft === null && loaded?.truncated === true
   })
@@ -79,8 +89,13 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
   const router = useWorkspaceRouteHandoff()
   const clipboard = useClipboardWriter()
   const onPairedHost = useWorkspaceOnPairedHost()
-  const { worktreeId, path, name, text, truncated, showToast, client } = options
-  const sharing = useMobileFileExplorerShare(path, worktreeId ?? '', showToast)
+  const { worktreeId, granted, path, name, text, truncated, showToast, client } = options
+  const sharing = useMobileFileExplorerShare(
+    path,
+    worktreeId ?? granted?.worktreeId ?? '',
+    showToast
+  )
+  const canShare = sharing && (worktreeId || (granted && sharing.canShareGrantedFiles))
   // The open in flight. Leaving or covering the preview (the stack keeps it mounted under a pushed
   // file) drops it, so a late reply neither switches the session's tab nor navigates.
   const attemptRef = useRef<object | null>(null)
@@ -164,7 +179,7 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
       disabled: path.length === 0,
       onPress: () => copy(path, t('session.useMarkdownActions.pathCopied', 'Path copied'))
     },
-    ...(sharing && worktreeId
+    ...(canShare
       ? [
           {
             id: 'share',
@@ -173,7 +188,7 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
             loading: sharing.sharing !== null,
             // The share sheet opens over the page; the menu goes first, as iOS can't stack them.
             closeBeforePress: true,
-            onPress: () => sharing.share({ name, relativePath: path }, () => {})
+            onPress: () => sharing.share({ name, relativePath: path }, () => {}, granted)
           }
         ]
       : []),

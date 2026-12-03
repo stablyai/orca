@@ -7,6 +7,7 @@ import {
   downloadMobileFileMedia,
   MobileMediaHostOutdatedError,
   MobileMediaTooLargeError,
+  type MobileHostFileAddress,
   type MobileMediaSink
 } from '../../files/media/mobile-file-media-download'
 import {
@@ -19,11 +20,7 @@ import { discardUnreturnedMediaFile, freshCacheFolder } from '../media-picking/n
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { recomputeOn } from '../../hooks/recompute-on'
 
-export type HostFileRequest = {
-  worktreeId: string
-  relativePath: string
-  executionHost?: `runtime:${string}`
-}
+export type HostFileRequest = MobileHostFileAddress & { executionHost?: `runtime:${string}` }
 
 function cacheFileSink(file: FsFile): MobileMediaSink {
   file.create({ overwrite: true })
@@ -59,7 +56,7 @@ export function createNativeHostFileHandoff(options: {
 }) {
   let current: AbortController | null = null
   return {
-    open: async ({ worktreeId, relativePath, executionHost }: HostFileRequest): Promise<void> => {
+    open: async ({ executionHost, ...address }: HostFileRequest): Promise<void> => {
       if (!options.isFocused()) {
         throw new Error(`the ${options.noun} page is not focused`)
       }
@@ -72,11 +69,11 @@ export function createNativeHostFileHandoff(options: {
       current = controller
       const file = new FsFile(
         freshCacheFolder(options.folder),
-        getRuntimePathBasename(relativePath)
+        getRuntimePathBasename('grantId' in address ? address.absolutePath : address.relativePath)
       )
       const uri = await downloadMobileFileMedia(
         executionHost ? scopeRpcClientToExecutionHost(client, executionHost) : client,
-        { worktreeId, relativePath },
+        address,
         cacheFileSink(file),
         controller.signal,
         () => {},

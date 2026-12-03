@@ -46,6 +46,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.storage.read',
   'native.pdf.view',
   'native.file.share',
+  'native.artifact.share',
   'native.image.act',
   BRIDGE_SPEECH_VERB,
   BRIDGE_STORE_VERB,
@@ -120,6 +121,24 @@ export type BridgeFileShareParams = Omit<
   'action'
 >
 
+// As native.file.share, for a host file outside every workspace (a chat or terminal link): the
+// shell reads it through the grant the host issued, so shells without the verb offer no Share there.
+export const artifactShareParamsSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('open'),
+    worktreeId: z.string().min(1),
+    absolutePath: z.string().min(1),
+    grantId: z.string().min(1),
+    executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
+  }),
+  z.strictObject({ action: z.literal('cancel') })
+])
+
+export type BridgeArtifactShareParams = Omit<
+  Extract<z.infer<typeof artifactShareParamsSchema>, { action: 'open' }>,
+  'action'
+>
+
 // The page has no announce call of its own (RNW's is a no-op); the shell speaks for it. Long text is a page bug, so it is refused.
 export const a11yAnnounceParamsSchema = z.strictObject({ message: z.string().min(1).max(500) })
 // announced:false when the shell leaves it to the page's live region (Android, where TalkBack reads it).
@@ -179,6 +198,11 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   },
   'native.file.share': {
     params: fileShareParamsSchema,
+    result: fileShareResultSchema,
+    desktop: true
+  },
+  'native.artifact.share': {
+    params: artifactShareParamsSchema,
     result: fileShareResultSchema,
     desktop: true
   },
