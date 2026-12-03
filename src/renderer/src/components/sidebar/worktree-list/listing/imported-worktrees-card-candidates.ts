@@ -8,13 +8,28 @@ import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices
 import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
 import { getHiddenExternalWorktrees as getHiddenImportedWorktrees } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import { isRepoHidden } from '../../../../../../shared/project/catalog/hidden-projects'
+import {
+  indexHiddenProjects,
+  isRepoHidden,
+  withoutHiddenFilterRepoIds
+} from '../../../../../../shared/project/catalog/hidden-projects'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import '../../../../../../shared/worktree/visibility/ownership'
 import {
   effectiveExternalWorktreeVisibility,
   isLegacyRepoForExternalWorktreeVisibility
 } from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
 import type { ImportedWorktreesCardCandidate } from '../../../../../../shared/sidebar-list/row-types'
+
+/** A filter naming only hidden projects selects nothing listed, so notices ignore it as rows do. */
+export function getExternalWorktreeNoticeFilterRepoIds(
+  filterRepoIds: readonly string[],
+  repos: readonly Repo[]
+): readonly string[] {
+  return filterRepoIds.length === 0
+    ? filterRepoIds
+    : withoutHiddenFilterRepoIds(filterRepoIds, indexHiddenProjects(repos, LOCAL_EXECUTION_HOST_ID))
+}
 
 export function buildImportedWorktreesCardCandidates(args: {
   repos: readonly Repo[]

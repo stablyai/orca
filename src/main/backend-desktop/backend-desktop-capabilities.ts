@@ -1,28 +1,23 @@
 import {
   BrowserWindow,
-  MessageChannelMain,
   type IpcMainInvokeEvent,
   type UtilityProcess,
   type WebContents,
   type WebFrameMain
 } from 'electron'
-import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { claudeProfileTranscriptDirs } from '../claude-usage/transcript-file-discovery'
+import { managedOpenCodeAccountDataDirs } from '../opencode/accounts/opencode-managed-account-data-dirs'
 import { readUsageWorktreeCatalog } from '../usage/worktree-attribution/usage-worktree-metadata'
 import { isTelemetryEnabled } from '../telemetry/client'
 import { captureAgentTokenUsageDaily } from '../telemetry/agent-token-usage-capture'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
-import { currentWorkerEntryLayout } from '../worker-threads/worker-thread-entry-path'
+import { desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
 import { isRendererDocumentNavigation } from '../window/security/renderer-document-navigation'
-import {
-  BACKEND_PORT_DELIVERY,
-  type BackendConnectionPurpose,
-  type BackendDocumentAdmission,
-  type BackendDocumentRole,
-  type BackendPortDelivery
+import type {
+  BackendConnectionPurpose,
+  BackendDocumentRole
 } from '../../shared/backend/backend-service-contract'
 
 /** The trusted renderer page this document is, or null when it may not hold a backend port. */
@@ -35,11 +30,10 @@ export function backendDocumentRole(contents: WebContents): BackendDocumentRole 
     return null
   }
   const url = contents.getURL()
-  const layout = currentWorkerEntryLayout(__dirname)
   const roots = process.env.ELECTRON_RENDERER_URL
     ? [process.env.ELECTRON_RENDERER_URL]
     : ['index.html', 'space.html', 'popout.html'].map(
-        (name) => pathToFileURL(join(layout.moduleDir, '../renderer', name)).href
+        (name) => pathToFileURL(desktopRendererHtmlPath(name)).href
       )
   if (!roots.some((root) => isRendererDocumentNavigation(root, url))) {
     return null
@@ -57,6 +51,9 @@ export function createBackendDesktopCapabilities(
     }
     if (method === 'usage.claudeProfileDirs') {
       return claudeProfileTranscriptDirs()
+    }
+    if (method === 'usage.openCodeAccountDataDirs') {
+      return managedOpenCodeAccountDataDirs()
     }
     if (method === 'usage.telemetry.enabled') {
       return isTelemetryEnabled()
@@ -95,71 +92,77 @@ export function admitBackendPortRequest(
   return { sender, senderFrame, role, token, purpose }
 }
 
-/** Hands one end to the backend bound to the document main minted, the other to that document. */
-export function deliverBackendDocumentPort(
-  child: Pick<UtilityProcess, 'postMessage'>,
-  document: BackendDocument,
-  incarnation: string
+export const BACKEND_IDLE_STOP_MS = 2 * 60_000
+
+/** Schedules one-shot idle teardown when no renderer documents or control calls remain. */
+export class BackendIdleStopTimer {
+  private timer: ReturnType<typeof setTimeout> | undefined
+
+  constructor(private readonly delayMs = BACKEND_IDLE_STOP_MS) {}
+
+  schedule(onIdle: () => void): void {
+    this.clear()
+    this.timer = setTimeout(() => {
+      this.timer = undefined
+      onIdle()
+    }, this.delayMs)
+    this.timer.unref?.()
+  }
+
+  clear(): void {
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer)
+      this.timer = undefined
+    }
+  }
+}
+
+/** Cleanly closes the control RPC channel and kills the backend child if it does not exit in time. */
+export async function stopBackendUtilityChild(args: {
+  child: UtilityProcess | null
+  control: { close(): void } | null
+  exited: Promise<void>
+  isCurrentChild: (child: UtilityProcess) => boolean
+  deadlineMs: number
+}): Promise<void> {
+  if (!args.child) {
+    return
+  }
+  const child = args.child
+  const deadline = setTimeout(() => {
+    if (args.isCurrentChild(child)) {
+      child.kill()
+    }
+  }, args.deadlineMs)
+  args.control?.close()
+  await args.exited
+  clearTimeout(deadline)
+}
+
+export function terminateBackendChild(
+  child: UtilityProcess,
+  control: { close(): void } | null
 ): void {
-  const { port1, port2 } = new MessageChannelMain()
-  const admission: BackendDocumentAdmission = {
-    type: 'client',
-    incarnation,
-    document: { id: document.id, role: document.role }
-  }
-  child.postMessage(admission, [port1])
-  const delivery: BackendPortDelivery = { token: document.token, incarnation }
-  document.frame.postMessage(BACKEND_PORT_DELIVERY, delivery, [port2])
+  control?.close()
+  try {
+    child.kill()
+  } catch {}
 }
 
-/** One admitted renderer document; `id` is minted here and is what the backend binds a port to. */
-export type BackendDocument = {
-  contents: WebContents
-  frame: WebFrameMain
-  token: string
-  id: string
-  role: BackendDocumentRole
-  retire(): void
+export type BackendChildMessage = {
+  type?: string
+  protocol?: number
+  capabilities?: string[]
+  incarnation?: string
 }
 
-export function trackBackendDocument(
-  documents: Map<number, BackendDocument>,
-  contents: WebContents,
-  frame: WebFrameMain,
-  admission: { token: string; role: BackendDocumentRole },
-  retireDocument: (id: string) => void
-): BackendDocument {
-  documents.get(contents.id)?.retire()
-  const document: BackendDocument = {
-    contents,
-    frame,
-    ...admission,
-    id: randomUUID(),
-    retire: () => {}
-  }
-  const retire = (): void => {
-    if (documents.get(contents.id) !== document) {
-      return
-    }
-    documents.delete(contents.id)
-    retireDocument(document.id)
-    contents.off('did-frame-navigate', navigation)
-    contents.off('destroyed', retire)
-  }
-  const navigation = (
-    _event: unknown,
-    _url: string,
-    _httpCode: number,
-    _httpStatus: string,
-    mainFrame: boolean
-  ): void => {
-    if (mainFrame) {
-      retire()
-    }
-  }
-  document.retire = retire
-  documents.set(contents.id, document)
-  contents.on('did-frame-navigate', navigation)
-  contents.once('destroyed', retire)
-  return document
+export function isBackendReadyMessage(
+  message: BackendChildMessage
+): message is BackendChildMessage & { incarnation: string } {
+  return (
+    message.type === 'ready' &&
+    message.protocol === 1 &&
+    Boolean(message.capabilities?.includes('usage')) &&
+    typeof message.incarnation === 'string'
+  )
 }

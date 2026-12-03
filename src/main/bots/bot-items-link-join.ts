@@ -1,6 +1,8 @@
 // An item's links joined with live state, read-only: each linked Dispatch by its lineage's newest
 // worker with its times and report, PRs and issues from the host's GitHub caches (PRs with the cache's
 // own read time).
+import type { AutomationEventTrigger } from '../../shared/automation-event-triggers'
+import type { AutomationLabelTrigger } from '../../shared/automations/automation-wait-label'
 import {
   botItemPrRefOfUrl,
   botItemPrUrl,
@@ -21,7 +23,7 @@ type CacheRecord<T> = Readonly<Record<string, { data: T | null; fetchedAt: numbe
 export type BotItemGitHubCache = () => { pr: CacheRecord<PRInfo>; issue: CacheRecord<IssueInfo> }
 
 /** The host's automations, read on use. */
-export type BotItemAutomations = () => readonly Pick<Automation, 'id' | 'name' | 'enabled'>[]
+export type BotItemAutomations = () => readonly Pick<Automation, 'id' | 'name' | 'enabled' | 'on'>[]
 
 type CacheEntry<T> = { data: T; fetchedAt: number }
 
@@ -49,6 +51,8 @@ const issuesByUrl = urlIndex<IssueInfo>((url) => url.toLowerCase())
 
 export type WorkerRead = LinkedWorkerState & { pr: BotItemPullRequest | null }
 
+const MAX_STALE_RETRIES = 2
+
 export class BotItemLinkJoin {
   private readonly states: LinkedWorkerStates
 
@@ -64,7 +68,8 @@ export class BotItemLinkJoin {
    *  `pullRequests: false` skips the workspace and PR reads, for a caller that only needs states. */
   async readLinkedWorkers(
     refs: readonly string[],
-    { pullRequests = true }: { pullRequests?: boolean } = {}
+    { pullRequests = true }: { pullRequests?: boolean } = {},
+    attempt = 0
   ): Promise<Map<string, WorkerRead>> {
     const unique = [...new Set(refs)]
     const reads = new Map<string, WorkerRead>()
@@ -105,8 +110,8 @@ export class BotItemLinkJoin {
         reads.set(ref, { ...state, pr: await pr })
       })
     )
-    if (stale()) {
-      return this.readLinkedWorkers(refs, { pullRequests })
+    if (stale() && attempt < MAX_STALE_RETRIES) {
+      return this.readLinkedWorkers(refs, { pullRequests }, attempt + 1)
     }
     setImmediate(keep)
     return reads
@@ -224,7 +229,8 @@ export class BotItemLinkJoin {
           kind: 'automation',
           ref: link.ref,
           name: automation?.name ?? null,
-          active: automation?.enabled === true
+          active: automation?.enabled === true,
+          ...(automation?.on?.length ? { on: automation.on.map(labelTrigger) } : {})
         }
       }
     }
@@ -242,4 +248,12 @@ function workerState(worker: BotWorkWorker | null): BotItemWorkerState {
     return 'stopped'
   }
   return worker.state === 'unverifiable' ? 'unknown' : worker.state
+}
+
+function labelTrigger(trigger: AutomationEventTrigger): AutomationLabelTrigger {
+  return {
+    source: trigger.source,
+    event: trigger.event,
+    ...('subject' in trigger && trigger.subject ? { subject: trigger.subject } : {})
+  }
 }

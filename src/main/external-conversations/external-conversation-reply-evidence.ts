@@ -26,6 +26,7 @@ import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requ
 import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '../../shared/agent-session/journal/journal-connector-reply'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import { DISPATCH_DOUBT_PROVIDER_EXITED } from '../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
+import { rejectedSendVerdict } from './external-conversation-failure'
 
 // What the journal proves about reply outbox rows (Phase 1): which cut a row is in, what its claim's
 // continuation became, and the verdict a turn carries, derived ones included.
@@ -80,8 +81,9 @@ export async function readReplyEvidence(
     withoutToolOutput: true
   })
   // A row's message by the stamp it carries: a queued card's handed-off message carries it too.
+  // The newest: a send its card took back and a later run of that card both carry it.
   const messageOf = (row: Unfilled) =>
-    snapshot.items.find(
+    snapshot.items.findLast(
       (item) =>
         item.body.kind === 'message' &&
         item.body.connectorDelivery?.account === row.account &&
@@ -296,7 +298,7 @@ export function rowVerdict(
   const submission = view.submissionOf(row)
   if (submission && !submission.answeredInTurn) {
     if (submission.dispatchState === 'rejected') {
-      return { outcome: 'failed', ...rejectionOf(submission) }
+      return rejectedSendVerdict(submission, rejectionOf)
     }
     if (
       submission.dispatchState === 'unknown' &&

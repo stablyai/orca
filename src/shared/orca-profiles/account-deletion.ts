@@ -1,0 +1,43 @@
+import type { OrcaProfileAuthStatus } from './orca-profiles'
+
+export const ORCA_CLOUD_ACCOUNT_SELF_DELETE_CAPABILITY = 'account.selfDelete'
+
+export type AccountDeletionTeamBlocker = {
+  name: string | null
+  role: 'owner' | 'member'
+}
+
+export type AccountDeletionBlockerReason = 'team' | 'catch_all'
+
+export type AccountDeletionPreview = {
+  email: string
+  blocked: boolean
+  blockerReason: AccountDeletionBlockerReason | null
+  teams: AccountDeletionTeamBlocker[]
+}
+
+export type AccountDeletionPreviewResult =
+  | { status: 'ok'; preview: AccountDeletionPreview }
+  | { status: 'unconfigured' | 'reconnect-required' | 'rate-limited' }
+  | { status: 'failed'; error: string }
+
+export type AccountDeletionStartArgs = {
+  email: string
+}
+
+export type AccountDeletionStartResult =
+  | { status: 'deleting' }
+  | { status: 'started_with_problem' }
+  | { status: 'blocked'; blockerReason?: AccountDeletionBlockerReason | null }
+  | { status: 'cancelled' }
+  | { status: 'failed'; error: string; errorCode?: string }
+
+/** UI gate only: the server enforces eligibility on GET/POST /v1/desktop/account/deletion. */
+export function isOrcaAccountSelfDeleteAvailable(
+  auth: OrcaProfileAuthStatus | null | undefined
+): boolean {
+  return (
+    auth?.state === 'connected' &&
+    auth.capabilities?.flags[ORCA_CLOUD_ACCOUNT_SELF_DELETE_CAPABILITY] === true
+  )
+}

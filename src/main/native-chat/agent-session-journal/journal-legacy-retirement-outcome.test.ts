@@ -427,11 +427,11 @@ it('never sends a refused report once a later one returned to what was already s
       return true
     }
   }
-  const first = new LegacyJournalRetirementReporter(writer, '1.0.1', false)
+  const first = new LegacyJournalRetirementReporter(writer, '1.0.1', () => false)
   first.saved(null)
   await first.report({ outcome: 'proof_complete' })
   // A later launch: a passing storage error while reports are refused, then the saved proof again.
-  const later = new LegacyJournalRetirementReporter(writer, '1.0.1', false)
+  const later = new LegacyJournalRetirementReporter(writer, '1.0.1', () => false)
   later.saved(saved)
   accepts = false
   await later.report({ outcome: 'proving', error: 'storage' })

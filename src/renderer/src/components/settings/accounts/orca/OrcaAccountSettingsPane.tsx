@@ -98,7 +98,7 @@ export function OrcaAccountHeader({
             </Badge>
           ) : null}
         </div>
-        <p className="truncate text-xs text-muted-foreground">{line}</p>
+        <p className="text-xs text-muted-foreground wrap-anywhere">{line}</p>
       </div>
       {children}
     </div>
@@ -168,6 +168,15 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
           )}
           {connected ? null : <OrcaSignInWaitNotice className="basis-full" />}
         </OrcaAccountHeader>
+
+        {authStatus?.managedGate?.managed && (
+          <p className="text-settings-detail text-muted-foreground">
+            {t(
+              'auto.components.settings.orcaAccount.mdmManaged',
+              'Sign-in is required on this device by your organization.'
+            )}
+          </p>
+        )}
 
         {policy && (
           <div className="flex items-center gap-1 text-settings-detail text-muted-foreground">

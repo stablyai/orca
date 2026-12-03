@@ -10,6 +10,7 @@ import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecy
 import { join } from 'node:path'
 import { getManagedWslCliDir, getWslCliCommandName } from '../../cli/wsl/wsl-managed-cli'
 import type { McpLaunchEntry } from '../mcp-host-list-launch'
+import { resolveWslDefaultDistro } from '../../wsl/discovery/wsl-default-distro'
 import { settleWslAutomountRoot } from '../../wsl/filesystem/wsl-automount-root'
 import { wslGuestDrivePath } from './terminal-mcp-launch-files'
 
@@ -34,15 +35,26 @@ function managedWslLauncher(): string | null {
   return launchers.get(userDataPath) ?? null
 }
 
-/** Reads where `distro` mounts Windows drives when not yet read since it started; a failed read
- *  leaves the default (`/mnt/`), and the launch goes on. */
-export async function settleWslMountRoot(distro: string | null): Promise<void> {
-  if (distro === null) {
-    return
+/** Names the distro `distro` targets: `distro` itself, or WSL's default distro when null. */
+export async function resolveWslDistroName(distro: string | null): Promise<string | null> {
+  if (distro !== null) {
+    return distro
   }
-  await settleWslAutomountRoot(distro)?.catch((error: unknown) => {
+  const resolved = await resolveWslDefaultDistro().catch(() => null)
+  return typeof resolved === 'string' && resolved.length > 0 ? resolved : null
+}
+
+/** Reads where `distro` mounts Windows drives when not yet read since it started; a failed read
+ *  leaves the default (`/mnt/`), and the launch goes on. Returns the resolved distro name. */
+export async function settleWslMountRoot(distro: string | null): Promise<string | null> {
+  const resolved = await resolveWslDistroName(distro)
+  if (resolved === null) {
+    return null
+  }
+  await settleWslAutomountRoot(resolved)?.catch((error: unknown) => {
     console.warn(`[mcp-servers] ${String(error)}; guest paths assume /mnt/`)
   })
+  return resolved
 }
 
 /** The guest path of this Orca's `orca` launcher for `distro`; null when it has none there. */
@@ -58,8 +70,8 @@ export type WslServerLaunch = {
   launcher: string | null
 }
 
-/** `orca mcp connect <id>` in the guest; the workspace crosses interop through WSLENV, since an
- *  agent starts its servers with a trimmed environment. */
+/** `orca mcp connect <id>` in the guest, naming the launch's workspace outright as the env wrapper
+ *  does, so both resolve it the same way (mcp-caller-workspace.ts). */
 export function wslConnectServer(
   entry: McpLaunchEntry,
   launch: WslServerLaunch
@@ -70,12 +82,20 @@ export function wslConnectServer(
   return {
     name: entry.server.name,
     command: launch.launcher,
-    args: ['mcp', 'connect', entry.id, '--agent', launch.agent],
-    env: launch.workspaceId
-      ? { ORCA_WORKSPACE_ID: launch.workspaceId, WSLENV: 'ORCA_WORKSPACE_ID' }
-      : {}
+    args: [
+      'mcp',
+      'connect',
+      entry.id,
+      '--agent',
+      launch.agent,
+      ...(launch.workspaceId ? ['--workspace', launch.workspaceId] : ['--outside-workspace'])
+    ]
   }
 }
+
+/** What an agent that starts its servers with a trimmed environment must pass on for the guest's
+ *  `orca` to reach Windows: the interop socket, and the distro its bridge names. */
+export const WSL_INTEROP_ENV = ['WSL_INTEROP', 'WSL_DISTRO_NAME'] as const
 
 /** The command server in the guest, its saved env read from this Orca by the wrapper. */
 export function wslSavedEnvServer(

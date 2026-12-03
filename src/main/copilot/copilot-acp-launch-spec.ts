@@ -10,6 +10,8 @@ import {
   sessionFileResumeTargetMatches,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { discardCopilotListingSession } from './copilot-listing-session-discard'
+import { COPILOT_TRANSCRIPT_IMPORT } from './copilot-transcript-import'
 
 // Chats and terminals share Copilot's session store; `--resume` also takes ID prefixes.
 const COPILOT_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -42,16 +44,20 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
   // Earlier ACP sessions ran without the enterprise's managed settings (policy, MCP, permissions).
   minimumVersions: ['1.0.88'],
-  // Only a session lists the models a plan allows, and Copilot cannot delete a listing session.
+  // Only a session lists the models a plan allows, and Copilot cannot delete sessions over ACP,
+  // so it lists in a private temp folder on demand and removes that session's files after exit.
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'Copilot lists the models a plan allows only inside a session'
+    kind: 'session',
+    listingNamesConfiguredModel: false,
+    inPrivateFolder: true,
+    listsOnDemand: true,
+    discardSession: discardCopilotListingSession
   },
   skillRoots: loadCopilotSkillRoots,
   instructions: deliverCopilotInstructions,
   compaction: true,
   compactionInstructions: true,
-  transcriptImport: null,
+  transcriptImport: COPILOT_TRANSCRIPT_IMPORT,
   sessionHistory: COPILOT_SESSION_HISTORY,
   // No session/delete: a naming task's session would land in the user's Copilot history.
   keepsEverySession: true

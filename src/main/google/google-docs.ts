@@ -2,6 +2,7 @@
 // finds the text in a fresh read and refuses an edit whose text isn't there exactly once (unless
 // --all). With --suggest, edits land as suggestions the doc's owner accepts or rejects in Docs.
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { DocsReadView, DocsWriteView } from '../../shared/google/google-files-types'
 import { pageOfText } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
@@ -48,9 +49,11 @@ export async function readDoc(
   args: { ref: string; offset?: number }
 ): Promise<DocsReadView> {
   const doc = await getDocument(api, args.ref)
-  const [rendered, comments] = await Promise.all([
+  const laterPage = (args.offset ?? 0) > 0
+  // Later pages show no comments, so one comment page is enough for their count.
+  const [rendered, { comments, more }] = await Promise.all([
     Promise.resolve(renderDocument(doc)),
-    openComments(api, doc.documentId)
+    openComments(api, doc.documentId, laterPage ? 1 : undefined)
   ])
   const page = pageOfText(rendered.text, args.offset)
   return {
@@ -59,7 +62,7 @@ export async function readDoc(
     title: doc.title,
     link: docLink(doc.documentId),
     text: page.text,
-    ...(page.nextOffset !== undefined || (args.offset ?? 0) > 0
+    ...(page.nextOffset !== undefined || laterPage
       ? {
           part: {
             from: Math.min(args.offset ?? 0, page.total),
@@ -71,8 +74,9 @@ export async function readDoc(
     ...(page.nextOffset !== undefined ? { nextOffset: page.nextOffset } : {}),
     suggestions: rendered.suggestions,
     // Later pages repeat no comments: the first page already showed what fits.
-    comments: (args.offset ?? 0) > 0 ? [] : commentsInBudget(comments),
-    openComments: comments.length
+    comments: laterPage ? [] : commentsInBudget(comments),
+    openComments: comments.length,
+    ...(more ? { moreComments: true } : {})
   }
 }
 
@@ -84,7 +88,7 @@ export async function createDoc(
   const folder = args.folder ? await resolveFolder(api, args.folder) : undefined
   const url = allDrives(new URL(`${DRIVE_UPLOAD}/files`))
   url.searchParams.set('uploadType', 'multipart')
-  url.searchParams.set('fields', 'id,name,webViewLink')
+  url.searchParams.set('fields', 'id,name,mimeType,webViewLink')
   const file = await api.send(
     'drive',
     {
@@ -112,25 +116,42 @@ export async function createDoc(
   }
 }
 
-const BatchSchema = z.object({
-  replies: z
-    .array(
-      z.object({
-        replaceAllText: z.object({ occurrencesChanged: z.number().optional() }).optional()
-      })
-    )
-    .default([]),
-  // A comment request answers 200 even when Google didn't keep the comment; this says which.
-  commentUpdateState: z.string().optional()
-})
+const BatchSchema = lazyZodSchema(() =>
+  z.object({
+    replies: z
+      .array(
+        z.object({
+          replaceAllText: z.object({ occurrencesChanged: z.number().optional() }).optional()
+        })
+      )
+      .default([]),
+    // A comment request answers 200 even when Google didn't keep the comment; this says which.
+    commentUpdateState: z.string().optional()
+  })
+)
 
-async function batchUpdate(api: GoogleApi, id: string, requests: unknown[], suggest = false) {
+async function batchUpdate(
+  api: GoogleApi,
+  doc: GoogleDocument,
+  requests: unknown[],
+  suggest = false
+) {
   return api.send(
     'docs',
     {
       method: 'POST',
-      url: `${DOCS}/${encodeURIComponent(id)}:batchUpdate`,
-      json: { requests, ...(suggest ? { writeControl: { writeMode: 'SUGGEST' } } : {}) }
+      url: `${DOCS}/${encodeURIComponent(doc.documentId)}:batchUpdate`,
+      json: {
+        requests,
+        ...(doc.revisionId || suggest
+          ? {
+              writeControl: {
+                ...(doc.revisionId ? { requiredRevisionId: doc.revisionId } : {}),
+                ...(suggest ? { writeMode: 'SUGGEST' } : {})
+              }
+            }
+          : {})
+      }
     },
     parseGoogleJson(BatchSchema)
   )
@@ -147,14 +168,14 @@ export async function appendDoc(
   const last = content.at(-1)
   // The body always ends with a newline; new text goes just before it.
   const endIndex = last?.endIndex ?? 2
-  const lastText = (last?.paragraph?.elements ?? [])
-    .map((part) => part.textRun?.content ?? '')
-    .join('')
-  const tabId = first?.tabProperties?.tabId
-  const requests = appendRequests(args.markdown, endIndex - 1, lastText.trim().length > 0).map(
-    (request) => withTab(request, tabId)
+  const hasContent = (last?.paragraph?.elements ?? []).some(
+    (part) => !part.textRun || (part.textRun.content ?? '').trim().length > 0
   )
-  await batchUpdate(api, doc.documentId, requests)
+  const tabId = first?.tabProperties?.tabId
+  const requests = appendRequests(args.markdown, endIndex - 1, hasContent).map((request) =>
+    withTab(request, tabId)
+  )
+  await batchUpdate(api, doc, requests)
   return written(api, doc, 'Added to the end')
 }
 
@@ -203,7 +224,7 @@ export async function replaceInDoc(
   }
   const answer = await batchUpdate(
     api,
-    doc.documentId,
+    doc,
     args.pairs.map((pair) => ({
       replaceAllText: {
         containsText: { text: pair.old, matchCase: args.matchCase === true },
@@ -254,7 +275,7 @@ export async function commentOnDoc(
   }
   const startIndex = only.text.at[only.start] ?? 0
   const endIndex = (only.text.at[only.start + args.on.length - 1] ?? startIndex) + 1
-  const answer = await batchUpdate(api, doc.documentId, [
+  const answer = await batchUpdate(api, doc, [
     {
       insertComment: {
         content: args.text,

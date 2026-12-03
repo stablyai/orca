@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { openClientPageTabFirst } from './browser-client-page-tab-record'
 import { BrowserError } from '../../../browser/browser-error'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { retireFailedBrowserClientPagePublication } from './browser-client-page-close'
@@ -37,7 +38,8 @@ export type BrowserClientPageOpeningHost = Pick<
   | 'markHeadlessBrowserSessionTabActive'
   | 'notifyHeadlessBrowserSessionTabsChanged'
   | 'retireRuntimeOwnedBrowserSessionTab'
->
+> &
+  Partial<Pick<RuntimeBrowserCommandHost, 'serveBrowserTabs' | 'getAvailableAuthoritativeWindowId'>>
 
 type ResolvedWorkspace = Awaited<ReturnType<RuntimeBrowserCommandHost['resolveBrowserWorkspace']>>
 
@@ -47,6 +49,8 @@ export type BrowserClientPageCreateParams = {
   activate?: boolean
   navigation?: RuntimeNavigationTarget
   targetGroupId?: string
+  /** Layout owner: the server tab the new tab follows in its group. */
+  afterTabId?: string
   placement: { kind: 'client'; browserHostClientId: string }
 }
 
@@ -61,14 +65,25 @@ export const DEFAULT_BROWSER_PROFILE_ID = 'default'
 export const BROWSER_HOST_UNAVAILABLE_MESSAGE =
   'No paired Orca desktop is hosting browser pages for this server. Keep an Orca desktop paired with this server connected, then retry. If it renders remote pages on the server, set Settings › Browser › Remote server workspaces to "This device". Older desktops host only after you open a browser tab in one of this server\'s workspaces.'
 
+export type BrowserClientPageContext = {
+  worktree: ResolvedWorkspace | undefined
+  browserProfileId: string
+  caller: BrowserClientPageCaller | undefined
+}
+
 export async function createBrowserClientPage(
   host: BrowserClientPageOpeningHost,
   params: BrowserClientPageCreateParams,
-  context: {
-    worktree: ResolvedWorkspace | undefined
-    browserProfileId: string
-    caller: BrowserClientPageCaller | undefined
-  }
+  context: BrowserClientPageContext
+): Promise<{ browserPageId: string }> {
+  const start = (page = params.page) => startBrowserClientPage(host, { ...params, page }, context)
+  return openClientPageTabFirst(host, params, context, start) ?? start()
+}
+
+async function startBrowserClientPage(
+  host: BrowserClientPageOpeningHost,
+  params: BrowserClientPageCreateParams,
+  context: BrowserClientPageContext
 ): Promise<{ browserPageId: string }> {
   const { worktree, browserProfileId, caller } = context
   if (!caller?.pairedDeviceId) {
@@ -161,21 +176,6 @@ export async function createBrowserClientPage(
   return { browserPageId }
 }
 
-export function openBrowserUrlOnClient(
-  host: BrowserClientPageOpeningHost,
-  params: { url: string; worktree: string },
-  signal?: AbortSignal
-): Promise<{ browserPageId: string }> {
-  assertClientOpenableUrl(params.url)
-  return createBrowserPageOnPairedHost(
-    host,
-    { url: params.url, worktree: params.worktree, activate: true, navigation: 'caller' },
-    DEFAULT_BROWSER_PROFILE_ID,
-    undefined,
-    signal
-  )
-}
-
 export function assertClientOpenableUrl(url: string): void {
   const protocol = new URL(url).protocol
   if (protocol !== 'http:' && protocol !== 'https:') {
@@ -196,9 +196,13 @@ export async function createBrowserPageOnPairedHost(
   let lease: BrowserHostLease
   try {
     // With a fallback, ask a desktop even while it hosts: its own setting decides, and a sleeping one times out.
-    lease = await acquirePairedPageHost(host, worktree?.id, fallback !== undefined)
+    // An older desktop can't be asked, so one already hosting keeps the page.
+    const askDesktop = fallback !== undefined && host.getBrowserHostRequestRegistry().hasVolunteer()
+    lease = await acquirePairedPageHost(host, worktree?.id, askDesktop)
   } catch (error) {
     if (fallback && error instanceof BrowserError && error.code === 'browser_host_unavailable') {
+      // A caller gone while the desktop was asked must not open, or move every screen to, a page.
+      signal?.throwIfAborted()
       return fallback()
     }
     throw error
