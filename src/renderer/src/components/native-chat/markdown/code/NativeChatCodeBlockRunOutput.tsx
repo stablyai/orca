@@ -3,7 +3,38 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { CodeBlockRunState } from '../../../../../../shared/code-block-terminal-run'
+import { codeBlockRunOutputSegments } from '../../../../../../shared/code-block-run-output-links'
+import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
 import { NativeChatCodeBlockRunInput } from './NativeChatCodeBlockRunInput'
+
+/** The output's web links open like the chat's other links; the rest stays plain text. */
+function RunOutputText({ output }: { output: string }): React.JSX.Element {
+  const onLinkClick = useNativeChatLinkClick()
+  const segments = React.useMemo(() => codeBlockRunOutputSegments(output), [output])
+  return (
+    <>
+      {segments.map((segment, index) =>
+        segment.url ? (
+          <a
+            key={index}
+            href={segment.url}
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-2"
+            onClick={(event) => {
+              event.stopPropagation()
+              onLinkClick?.(event, segment.url)
+            }}
+          >
+            {segment.text}
+          </a>
+        ) : (
+          <React.Fragment key={index}>{segment.text}</React.Fragment>
+        )
+      )}
+    </>
+  )
+}
 
 /** A Play run's output, under its code block. */
 export function NativeChatCodeBlockRunOutput({
@@ -36,7 +67,7 @@ export function NativeChatCodeBlockRunOutput({
     <div className="border-t border-chat-code-border px-3.5 py-2" aria-live="polite">
       {state.output && !hidden ? (
         <pre className="scrollbar-sleek m-0 max-h-80 overflow-auto font-mono text-chat-code text-chat-foreground-faint">
-          {state.output}
+          <RunOutputText output={state.output} />
         </pre>
       ) : null}
       <div
