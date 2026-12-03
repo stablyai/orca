@@ -12,6 +12,7 @@ import {
   resolveMarkdownLinkTarget
 } from '../../markdown/link-routing/markdown-internal-links'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
+import { showRefusedMarkdownFileLinkToast } from '../../markdown/link-routing/markdown-refused-file-link-toast'
 import {
   getMarkdownPreviewLinkTarget,
   isMarkdownPreviewSystemBrowserModifier
@@ -69,9 +70,14 @@ export function handleMarkdownPreviewSystemLinkClick({
   }
   const openInEditor = markdownPreviewLinkEditorOpener(href, filePath, context)
   const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
+  if (!classified) {
+    // Why: a refused link (e.g. a bare `:30`) must not reach the OS as its raw URL.
+    showRefusedMarkdownFileLinkToast(href, filePath)
+    return true
+  }
   if (
-    classified?.kind === 'markdown' ||
-    (classified?.kind === 'file' && classified.line !== undefined)
+    classified.kind === 'markdown' ||
+    (classified.kind === 'file' && classified.line !== undefined)
   ) {
     const cleanUri = absolutePathToFileUri(classified.absolutePath)
     // A click is a user act: it may start the link's stopped WSL distro.

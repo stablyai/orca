@@ -11,6 +11,7 @@ import {
   resolveMarkdownLinkTarget
 } from '../../markdown/link-routing/markdown-internal-links'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
+import { showRefusedMarkdownFileLinkToast } from '../../markdown/link-routing/markdown-refused-file-link-toast'
 import { scrollToAnchorInEditor } from '../../markdown/navigation/markdown-anchor-scroll'
 import { getRichMarkdownCommentAtPos } from '../review/rich-markdown-review-annotations'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -219,6 +220,7 @@ function openShiftModifiedMarkdownLink({
   }
   const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
   if (!classified) {
+    showRefusedMarkdownFileLinkToast(href, filePath)
     return
   }
   if (classified.kind === 'external') {

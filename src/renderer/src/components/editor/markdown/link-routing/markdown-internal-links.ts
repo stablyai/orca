@@ -74,6 +74,23 @@ function extractTrailingLineCol(path: string): { path: string; line?: number; co
   }
 }
 
+// Matches a path ending in a separator, `.` or `..`, i.e. one that names no file.
+const PATH_WITHOUT_FILE_NAME = /(?:^|[\\/])\.{0,2}$/
+
+/** True for the file links resolveMarkdownLinkTarget refuses because their `:line` suffix leaves no file name. */
+export function isMarkdownLineLinkWithoutFileName(
+  rawHref: string,
+  sourceFilePath: string
+): boolean {
+  const resolved = resolveRelativeToSource(rawHref, sourceFilePath)
+  const absolutePath = resolved?.protocol === 'file:' ? fileUrlToAbsolutePath(resolved) : null
+  if (absolutePath === null) {
+    return false
+  }
+  const { path, line } = extractTrailingLineCol(absolutePath)
+  return line !== undefined && PATH_WITHOUT_FILE_NAME.test(path)
+}
+
 function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL | null {
   try {
     if (isWindowsAbsolutePathLike(rawHref)) {
@@ -124,6 +141,10 @@ export function resolveMarkdownLinkTarget(
   const hashParsed = parseLineHashFragment(resolved.hash)
   // Why: a #L fragment wins for line/column, but a trailing :line suffix must still leave the path.
   const { path: pathForClassification, ...trailing } = extractTrailingLineCol(rawAbsolutePath)
+  if (trailing.line !== undefined && PATH_WITHOUT_FILE_NAME.test(pathForClassification)) {
+    // Why: a bare `:30`, `docs/:30` or `..:30` names no file; never resolve it to the directory.
+    return null
+  }
   const line = hashParsed?.line ?? trailing.line
   const column = hashParsed ? (hashParsed.column ?? undefined) : trailing.column
 
