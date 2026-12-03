@@ -259,10 +259,11 @@ function workspaceOfFile(
  * routed to the host that owns it; null when no Perforce workspace holds the file. A folder project
  * not yet marked Perforce is detected here, so a save made before the sidebar's check still works.
  */
-export async function perforceTargetForFile(
+/** The Perforce target a file could belong to, without asking p4; null when it can't be Perforce. */
+export function perforceCandidateForFile(
   context: RuntimeGitContext,
   absolutePath?: string
-): Promise<PerforceWorkspaceTarget | null> {
+): { target: PerforceWorkspaceTarget; confirmed: boolean } | null {
   const state = useAppStore.getState()
   const workspace = workspaceOfFile(state, context, absolutePath)
   if (!workspace?.repo) {
@@ -279,8 +280,19 @@ export async function perforceTargetForFile(
       defaultTuiAgent: state.settings?.defaultTuiAgent
     }
   )
-  if (isPerforceRepo(workspace.repo)) {
-    return target
+  return { target, confirmed: isPerforceRepo(workspace.repo) }
+}
+
+export async function perforceTargetForFile(
+  context: RuntimeGitContext,
+  absolutePath?: string
+): Promise<PerforceWorkspaceTarget | null> {
+  const candidate = perforceCandidateForFile(context, absolutePath)
+  if (!candidate) {
+    return null
   }
-  return (await isPerforceWorkspaceForFiles(target)) ? target : null
+  if (candidate.confirmed) {
+    return candidate.target
+  }
+  return (await isPerforceWorkspaceForFiles(candidate.target)) ? candidate.target : null
 }
