@@ -3073,7 +3073,8 @@
           "opencode2_label": "OpenCode 2",
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
-          "jcode_label": "Jcode"
+          "jcode_label": "Jcode",
+          "reasonix_label": "Reasonix"
         },
         "skill": {
           "cli": {
@@ -8491,6 +8492,8 @@
           "b667b59632": "Some projects could not be removed from Orca",
           "groupDeleteFailed": "Failed to delete group",
           "groupDeleteFailedDesc": "Something went wrong while deleting the group. No projects were removed.",
+          "groupCreateFailed": "Failed to create group",
+          "groupCreateFailedDesc": "Orca could not confirm the new group with the project's host. Recheck the groups after reconnecting before you try again.",
           "groupRenameFailed": "Failed to rename group",
           "groupRenameFailedDesc": "Orca could not confirm the new name with the group's host. Recheck the group after reconnecting.",
           "failedNestWorkspace": "Failed to nest workspace",
@@ -22782,6 +22785,9 @@
       "visualUnavailable": "Visualization unavailable",
       "visualLoading": "Loading visualization",
       "visualOpenInNewTab": "Open in new tab",
+      "promptSuggestion": {
+        "accept": "Accept suggestion"
+      },
       "queuedMessages": {
         "steer": "Steer",
         "send": "Send",

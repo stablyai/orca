@@ -30,7 +30,7 @@ type PartitionRefs = {
   byKey: ReverseIndexedMap<string, ReadonlySet<string>, string>
   /** Partition order as of the last whole load or tied reload, and map membership. */
   rank: Map<string, number>
-  membership: ReadonlyMap<string, number>
+  membership: Map<string, number>
   subsumedByKey: Map<string, ReadonlyMap<string, string>>
 }
 
@@ -99,12 +99,16 @@ export function reloadWorkspaces(
   if (!tied) {
     return null
   }
+  // A new workspace, or one whose map membership changed, can take another place in partition order.
+  const moved = [...tied.keys()].some(
+    (key) => !refs.rank.has(key) || workspaceMembership(session, key) !== refs.membership.get(key)
+  )
   // With no workspace tied, the empty slice still refreshes partition-wide view selections.
-  if (tied.size > 1) {
-    // Tied workspaces load in partition order, which a write may have changed (a frozen workspace is re-added last).
-    refs.rank = new Map(workspaceKeys(session).map((key, rank) => [key, rank]))
-  }
-  const keys = [...tied.keys()].sort((left, right) => refs.rank.get(left)! - refs.rank.get(right)!)
+  // Tied workspaces load in partition order, which a write may have changed (a frozen workspace is re-added last).
+  // Kept apart until the reload succeeds: a bail-out leaves the previous load's refs as they were.
+  const rank =
+    tied.size > 1 || moved ? new Map(workspaceKeys(session).map((key, at) => [key, at])) : refs.rank
+  const keys = [...tied.keys()].sort((left, right) => rank.get(left)! - rank.get(right)!)
   const subsumedElsewhere = new Map<string, string>()
   for (const [key, subsumed] of refs.subsumedByKey) {
     if (!tied.has(key)) {
@@ -115,7 +119,9 @@ export function reloadWorkspaces(
   const part = loadWorkspaceLayoutParts(
     hostId,
     sliceWorkspaceSession(session, keys, worktreeIds),
-    context,
+    // A lone chooser's workspace has no saved record, so it never ties into a slice (a write naming it
+    // finds no stored refs and loads whole): the slice places none.
+    { ...context, emptyGroupKeys: () => [] },
     subsumedElsewhere
   )
   const nextRefs = new Map<string, ReadonlySet<string>>()
@@ -135,9 +141,11 @@ export function reloadWorkspaces(
     }
     nextRefs.set(key, all)
   }
-  const loaded = mergeReloaded(previous.loaded, part.loaded, keys, refs.byKey)
+  const loaded = mergeReloaded(previous.loaded, part.loaded, keys, refs.byKey, moved ? rank : null)
+  refs.rank = rank
   for (const [key, all] of nextRefs) {
     refs.byKey.set(key, all)
+    refs.membership.set(key, workspaceMembership(session, key))
     const subsumed = part.subsumedByKey.get(key)
     if (subsumed) {
       refs.subsumedByKey.set(key, subsumed)
@@ -148,7 +156,7 @@ export function reloadWorkspaces(
   return { load: { loaded, refs }, keys }
 }
 
-/** The written workspaces closed under shared refs, old and new, with their stored refs; null past the cap or for a workspace whose place or legacy rows only a whole load resolves. */
+/** The written workspaces closed under shared refs, old and new, with their stored refs; null past the cap or for a workspace whose legacy rows only a whole load resolves. */
 function tiedWorkspaces(
   refs: PartitionRefs,
   session: WorkspaceSessionState,
@@ -161,9 +169,6 @@ function tiedWorkspaces(
   const queued = new Set(written)
   const queue = [...written]
   for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
-    if (!refs.rank.has(key) || workspaceMembership(session, key) !== refs.membership.get(key)) {
-      return null
-    }
     const stored = storedShareRefs(session, key)
     if (!stored) {
       return null
@@ -200,7 +205,9 @@ function mergeReloaded(
   previous: LoadedWorkspaceLayoutRead,
   part: LoadedWorkspaceLayout,
   keys: readonly string[],
-  previousRefs: ReverseIndexedMap<string, ReadonlySet<string>, string>
+  previousRefs: ReverseIndexedMap<string, ReadonlySet<string>, string>,
+  /** Set when a reloaded workspace may have moved: the workspaces then follow partition order. */
+  rank: ReadonlyMap<string, number> | null
 ): LoadedWorkspaceLayoutRead {
   const workspaces = { ...previous.layout.workspaces }
   const view = {
@@ -246,5 +253,19 @@ function mergeReloaded(
   assignOwn(facts.browserTabs, part.facts.browserTabs)
   assignOwn(facts.terminalRows, part.facts.terminalRows)
   assignOwn(facts.scrollback, part.facts.scrollback)
-  return { layout: { hostId: previous.layout.hostId, workspaces }, desktopView: view, facts }
+  const ordered = rank
+    ? Object.fromEntries(
+        // A lone chooser's workspace has no saved rank: it stays after the saved ones, as a whole load puts it.
+        Object.entries(workspaces).sort(
+          ([left], [right]) =>
+            (rank.get(left) ?? Number.MAX_SAFE_INTEGER) -
+            (rank.get(right) ?? Number.MAX_SAFE_INTEGER)
+        )
+      )
+    : workspaces
+  return {
+    layout: { hostId: previous.layout.hostId, workspaces: ordered },
+    desktopView: view,
+    facts
+  }
 }
