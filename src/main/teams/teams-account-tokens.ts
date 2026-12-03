@@ -80,7 +80,7 @@ export async function teamsAccount(
   const saved = await readTeamsAccount()
   if (!saved) {
     throw new TeamsNotConnectedError(
-      'Microsoft Teams is not connected on this computer. Your owner connects it with `orca teams connect`.'
+      'Microsoft Teams is not connected on this computer. Connect it with `orca teams connect` (owner only).'
     )
   }
   const outcome = await refresherFor(saved.tenantId).refresh(

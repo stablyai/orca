@@ -36,6 +36,9 @@ export const channelPath = (place: { teamId: string; channelId: string }) =>
   `/teams/${id(place.teamId)}/channels/${id(place.channelId)}`
 
 export function chatLabel(chat: GraphChat, userId: string): string {
+  if (chat.id === '48:notes') {
+    return 'Notes to self'
+  }
   const others = (chat.members ?? [])
     .filter((member) => member.userId !== userId)
     .map((member) => member.displayName?.trim())

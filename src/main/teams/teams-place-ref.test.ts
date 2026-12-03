@@ -9,6 +9,8 @@ const CHAT =
 describe('parseTeamsPlace', () => {
   it('reads back every ref it prints', () => {
     for (const ref of [
+      'teams:chat/48:notes',
+      'teams:chat/48:notes/1732550000000',
       `teams:chat/${CHAT}`,
       `teams:chat/${CHAT}/1732550000000`,
       `teams:channel/${TEAM}/${CHANNEL}`,
