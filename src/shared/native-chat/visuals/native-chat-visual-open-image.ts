@@ -1,0 +1,54 @@
+/** A click on an image inside a visual asks the host to show it larger; the host owns the viewer. */
+export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE = 'orca-visual-open-image'
+
+const MAX_IMAGE_DATA_URL_LENGTH = 8 * 1024 * 1024
+const MAX_IMAGE_ALT_LENGTH = 200
+// An image inside one of these already has a click of its own.
+const OWN_CLICK_TARGETS = 'a[href],button,label,summary,[onclick],[role=button]'
+
+// :where keeps both rules as easy to override as any other shell default.
+export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_CSS = `img{cursor:zoom-in}:where(${OWN_CLICK_TARGETS}) img{cursor:inherit}`
+
+/** Runs inside the shell's bootstrap closure, which provides `send`. */
+export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT = `// Bubble phase, so a page that handles its own image clicks can cancel this.
+document.addEventListener('click', function (event) {
+  var image = event.target
+  if (!event.isTrusted || event.defaultPrevented || event.button !== 0) return
+  if (!image || image.tagName !== 'IMG' || image.closest(${JSON.stringify(OWN_CLICK_TARGETS)})) return
+  var src = image.currentSrc || image.src || ''
+  if (src.slice(0, 11) !== 'data:image/') {
+    // The host cannot load this opaque origin's blob: URLs; a cross-origin image taints the canvas and stays put.
+    try {
+      var canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      canvas.getContext('2d').drawImage(image, 0, 0)
+      src = canvas.toDataURL('image/png')
+    } catch (_) { return }
+  }
+  send({ type: ${JSON.stringify(NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE)}, src: src, alt: image.alt || '' })
+})`
+
+/** The image a visual's shell asked to open on `channel`, or null for anything else.
+ *  Only inline image data passes, so a visual cannot point the host at a file or URL of its choosing. */
+export function readNativeChatVisualOpenImage(
+  data: unknown,
+  channel: string
+): { src: string; alt: string } | null {
+  if (typeof data !== 'object' || data === null || !('channel' in data) || !('type' in data)) {
+    return null
+  }
+  if (data.channel !== channel || data.type !== NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE) {
+    return null
+  }
+  const src = 'src' in data ? data.src : undefined
+  if (
+    typeof src !== 'string' ||
+    !src.startsWith('data:image/') ||
+    src.length > MAX_IMAGE_DATA_URL_LENGTH
+  ) {
+    return null
+  }
+  const alt = 'alt' in data && typeof data.alt === 'string' ? data.alt : ''
+  return { src, alt: alt.slice(0, MAX_IMAGE_ALT_LENGTH) }
+}

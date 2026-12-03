@@ -1,4 +1,8 @@
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
+import {
+  NATIVE_CHAT_VISUAL_OPEN_IMAGE_CSS,
+  NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT
+} from './native-chat-visual-open-image'
 
 /** Shared Electron-free sandbox document. Parse CSP before visual markup so later HTML cannot loosen it.
  * Allow pinned-CDN scripts/styles/fonts/images only; block fetch/sockets/frames/forms. Allowed-CDN requests can still carry data: disclosed accepted risk, not a no-egress guarantee. */
@@ -97,7 +101,10 @@ export function nativeChatVisualThemeCss(theme: NativeChatVisualTheme): string {
 
 // Grow frames to fit, hide their scrollbar and inherit the thread background; later visual CSS may override defaults.
 function visualBaseCss(fitFrame: boolean): string {
-  const scrollbars = fitFrame ? ';scrollbar-width:none}html::-webkit-scrollbar{display:none}' : '}'
+  // Only the fitted chat frame runs the shell that opens a clicked image.
+  const scrollbars = fitFrame
+    ? `;scrollbar-width:none}html::-webkit-scrollbar{display:none}${NATIVE_CHAT_VISUAL_OPEN_IMAGE_CSS}`
+    : '}'
   return `html{background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.5${scrollbars}body{margin:0}code,pre,kbd,samp{font-family:var(--font-mono)}`
 }
 
@@ -153,6 +160,7 @@ document.addEventListener('click', function (event) {
   try { url = new URL(href, document.baseURI) } catch (_) { return }
   if (url.protocol === 'http:' || url.protocol === 'https:') send({ type: C.link, url: url.href })
 }, true)
+${NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT}
 document.addEventListener('submit', function (event) { event.preventDefault() }, true)
 // Only the host window may restyle the visual, or ask whether this document still runs the shell.
 var themeStyle = document.getElementById('orca-visual-theme')
