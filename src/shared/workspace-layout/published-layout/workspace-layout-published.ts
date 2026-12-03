@@ -194,7 +194,7 @@ function publishTab(
   return published
 }
 
-function publishEditorDrafts(
+export function publishEditorDrafts(
   editorFiles: readonly LayoutEditorFile[] | undefined,
   editorDrafts: Readonly<Record<string, EditorDraft>> | undefined
 ): Record<string, EditorDraft> | undefined {

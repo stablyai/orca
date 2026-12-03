@@ -250,6 +250,38 @@ describe('layout-frame editor draft hydration across window moves (H1-H4)', () =
     expect(winA.store.getState().editorDrafts[FILE_A]).toBe('local-typing v3')
   })
 
+  it('H5: ABA local edit back to baseline text does not adopt a lagging echo of the intermediate keystroke', () => {
+    const winA = createWindow('main')
+    const winB = createWindow('workspace-b')
+
+    const baseSession = buildMainSession([
+      {
+        filePath: FILE_A,
+        relativePath: 'server.ts',
+        dirtyDraftContent: 'abc',
+        lastKnownDiskSignature: 'sig-1'
+      }
+    ])
+    deliverOwnerTransfer(winB, winA, baseSession)
+    expect(winA.store.getState().editorDrafts[FILE_A]).toBe('abc')
+
+    // User types 'd' (debounced write of 'abcd' goes out), then backspaces back to 'abc' before echo arrives.
+    winA.store.getState().setEditorDraft(FILE_A, 'abcd')
+    winA.store.getState().setEditorDraft(FILE_A, 'abc')
+
+    const laggingEchoSession = buildMainSession([
+      {
+        filePath: FILE_A,
+        relativePath: 'server.ts',
+        dirtyDraftContent: 'abcd',
+        lastKnownDiskSignature: 'sig-1'
+      }
+    ])
+    deliverRecordsUpdate(winA, laggingEchoSession)
+
+    expect(winA.store.getState().editorDrafts[FILE_A]).toBe('abc')
+  })
+
   it('H3: lastKnownDiskSignature survives a window move so saving does not trigger a false conflict', () => {
     const winA = createWindow('main')
     const winB = createWindow('workspace-b')

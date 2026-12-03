@@ -16,6 +16,7 @@ import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layou
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
+import { runWithDraftWriteWindow } from '../terminal/surface/window-layout-editor-drafts'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 
@@ -314,32 +315,42 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
     expect(h.service.ownerOf(ID_1)).toBe(validReopen.windowKey)
   })
 
-  it('H4/H2/H3: WorkspaceLayoutStream carries flushed editorDrafts and disk signatures across owner changes and late writes', () => {
+  it('H4/H2/H3/H6: WorkspaceLayoutStream sends per-file editorDrafts records to desktop windows only, omits drafts on tab-group changes and non-window streams, and suppresses self-echoes', () => {
     let ownerWindowKey = 'win-popout'
     const writeListeners = new Set<
       (hostId: ExecutionHostId | null, workspaces?: ReadonlySet<string>) => void
     >()
     const opEndListeners = new Set<(hostIds: readonly ExecutionHostId[] | null) => void>()
-    const filePath = '/ws1/server.ts'
-    const draftKey = editorFileKey({ filePath })
-    const initialOpenFile = {
-      filePath,
+    const fileA = '/ws1/server.ts'
+    const fileB = '/ws1/config.ts'
+    const draftKeyA = editorFileKey({ filePath: fileA })
+    const draftKeyB = editorFileKey({ filePath: fileB })
+    const openFileA = {
+      filePath: fileA,
       relativePath: 'server.ts',
       worktreeId: WS_1,
       language: 'typescript',
-      dirtyDraftContent: 'draft v1',
-      lastKnownDiskSignature: 'sig-1'
+      dirtyDraftContent: 'draft A v1',
+      lastKnownDiskSignature: 'sig-a1'
+    }
+    const openFileB = {
+      filePath: fileB,
+      relativePath: 'config.ts',
+      worktreeId: WS_1,
+      language: 'typescript',
+      dirtyDraftContent: 'draft B v1',
+      lastKnownDiskSignature: 'sig-b1'
     }
     let session: WorkspaceSessionState = {
       ...getDefaultWorkspaceSession(),
       openFilesByWorktree: {
-        [WS_1]: [initialOpenFile]
+        [WS_1]: [openFileA, openFileB]
       },
       unifiedTabs: {
         [WS_1]: [
           {
             id: 'tab-server',
-            entityId: filePath,
+            entityId: fileA,
             groupId: 'grp-1',
             worktreeId: WS_1,
             contentType: 'editor',
@@ -349,6 +360,19 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
             sortOrder: 0,
             createdAt: 1,
             lastFocusedAt: 1
+          },
+          {
+            id: 'tab-config',
+            entityId: fileB,
+            groupId: 'grp-1',
+            worktreeId: WS_1,
+            contentType: 'editor',
+            label: 'config.ts',
+            customLabel: null,
+            color: null,
+            sortOrder: 1,
+            createdAt: 2,
+            lastFocusedAt: 2
           }
         ]
       },
@@ -358,12 +382,23 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
             id: 'grp-1',
             worktreeId: WS_1,
             activeTabId: 'tab-server',
-            tabOrder: ['tab-server']
+            tabOrder: ['tab-server', 'tab-config']
           }
         ]
       },
       tabGroupLayouts: {
         [WS_1]: { type: 'leaf', groupId: 'grp-1' }
+      }
+    }
+
+    const flushWrite = (writerWindowKey: string | null): void => {
+      runWithDraftWriteWindow(writerWindowKey, () => {
+        for (const listener of writeListeners) {
+          listener(LOCAL_EXECUTION_HOST_ID, new Set([WS_1]))
+        }
+      })
+      for (const listener of opEndListeners) {
+        listener([LOCAL_EXECUTION_HOST_ID])
       }
     }
 
@@ -384,6 +419,11 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
       liveTitle: () => null
     })
 
+    // Non-window subscriber (phones / web / paired clients) must never receive unsaved draft text.
+    const nonWindowEvents: WorkspaceLayoutStreamEvent[] = []
+    const nonWindowSub = stream.subscribe((event) => nonWindowEvents.push(event))
+    expect(nonWindowSub.snapshot[0]?.layout.editorDrafts).toBeUndefined()
+
     const mainEvents: WorkspaceLayoutStreamEvent[] = []
     const mainSub = stream.subscribeForWindow({
       windowKey: MAIN_WINDOW_KEY,
@@ -392,7 +432,7 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
     })
     expect(mainSub.snapshot).toEqual([])
 
-    // Transfer ownership from pop-out -> main.
+    // Transfer ownership from pop-out -> main: desktop window gets full drafts; non-window gets none.
     ownerWindowKey = MAIN_WINDOW_KEY
     stream.publishOwnerChange([ID_1])
     expect(mainEvents).toHaveLength(1)
@@ -408,43 +448,97 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
           ? moveFrame.layout
           : undefined
     expect(movedLayout?.editorDrafts).toEqual({
-      [draftKey]: { dirtyDraftContent: 'draft v1', lastKnownDiskSignature: 'sig-1' }
+      [draftKeyA]: { dirtyDraftContent: 'draft A v1', lastKnownDiskSignature: 'sig-a1' },
+      [draftKeyB]: { dirtyDraftContent: 'draft B v1', lastKnownDiskSignature: 'sig-b1' }
     })
 
-    // Late write updates draft to v2 + sig-2 in main's session store.
+    // Tab-group reorder while both files are dirty must NOT resend any editorDrafts.
+    const mainCountBeforeReorder = mainEvents.length
     session = {
       ...session,
-      openFilesByWorktree: {
+      tabGroups: {
         [WS_1]: [
           {
-            ...initialOpenFile,
-            dirtyDraftContent: 'draft v2 late',
-            lastKnownDiskSignature: 'sig-2'
+            id: 'grp-1',
+            worktreeId: WS_1,
+            activeTabId: 'tab-config',
+            tabOrder: ['tab-config', 'tab-server']
           }
         ]
       }
     }
-    for (const listener of writeListeners) {
-      listener(LOCAL_EXECUTION_HOST_ID, new Set([WS_1]))
+    flushWrite(MAIN_WINDOW_KEY)
+    expect(mainEvents.length).toBe(mainCountBeforeReorder + 1)
+    const reorderFrame = mainEvents.at(-1)!
+    if (reorderFrame.type === 'records') {
+      const wsChange = reorderFrame.workspaces.find((w) => w.key === WS_1)
+      expect(wsChange?.change).toBe('records')
+      if (wsChange?.change === 'records') {
+        expect(wsChange.editorDrafts).toBeUndefined()
+        expect('editorDrafts' in (wsChange.workspace ?? {})).toBe(false)
+      }
     }
-    for (const listener of opEndListeners) {
-      listener([LOCAL_EXECUTION_HOST_ID])
+
+    // Late write (non-main writer) updates ONLY file B: ships per-file editorDrafts record for file B only, never file A, never to non-window subscribers.
+    const nonWindowCountBeforeDraft = nonWindowEvents.length
+    session = {
+      ...session,
+      openFilesByWorktree: {
+        [WS_1]: [
+          openFileA,
+          {
+            ...openFileB,
+            dirtyDraftContent: 'draft B v2 late',
+            lastKnownDiskSignature: 'sig-b2'
+          }
+        ]
+      }
     }
+    flushWrite(null)
+    expect(nonWindowEvents.length).toBe(nonWindowCountBeforeDraft)
     const lateFrame = mainEvents.at(-1)
     const lateChange =
       lateFrame?.type === 'records'
         ? lateFrame.workspaces.find((w) => w.key === WS_1 && w.change === 'records')
         : undefined
-    const lateDrafts =
-      lateChange?.change === 'records'
-        ? lateChange.workspace?.editorDrafts
-        : lateFrame?.type === 'workspace'
-          ? lateFrame.layout.editorDrafts
-          : undefined
-    expect(lateDrafts).toEqual({
-      [draftKey]: { dirtyDraftContent: 'draft v2 late', lastKnownDiskSignature: 'sig-2' }
-    })
+    expect(lateChange?.change).toBe('records')
+    if (lateChange?.change === 'records') {
+      expect(lateChange.workspace).toBeUndefined()
+      expect(lateChange.editorDrafts).toEqual({
+        set: [
+          {
+            key: draftKeyB,
+            dirtyDraftContent: 'draft B v2 late',
+            lastKnownDiskSignature: 'sig-b2'
+          }
+        ]
+      })
+    }
+
+    // Self-write from main (normal typing) must not echo a draft frame back to main or non-window subscribers.
+    const mainCountBeforeSelfWrite = mainEvents.length
+    session = {
+      ...session,
+      openFilesByWorktree: {
+        [WS_1]: [
+          {
+            ...openFileA,
+            dirtyDraftContent: 'draft A typed locally',
+            lastKnownDiskSignature: 'sig-a1'
+          },
+          {
+            ...openFileB,
+            dirtyDraftContent: 'draft B v2 late',
+            lastKnownDiskSignature: 'sig-b2'
+          }
+        ]
+      }
+    }
+    flushWrite(MAIN_WINDOW_KEY)
+    expect(mainEvents.length).toBe(mainCountBeforeSelfWrite)
+    expect(nonWindowEvents.length).toBe(nonWindowCountBeforeDraft)
 
     mainSub.unsubscribe()
+    nonWindowSub.unsubscribe()
   })
 })

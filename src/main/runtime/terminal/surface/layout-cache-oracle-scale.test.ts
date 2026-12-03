@@ -254,14 +254,7 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       // 2. Incremental stream records frames vs fresh publishWorkspaceLayout
       const expectedPublished = new Map<string, PublishedWorkspaceLayout>()
       for (const [wsKey, ws] of Object.entries(fullLoaded.layout.workspaces)) {
-        expectedPublished.set(
-          wsKey,
-          publishWorkspaceLayout(
-            ws,
-            LOCAL_EXECUTION_HOST_ID,
-            fullLoaded.desktopView.editorDrafts[wsKey]
-          )
-        )
+        expectedPublished.set(wsKey, publishWorkspaceLayout(ws, LOCAL_EXECUTION_HOST_ID))
       }
       expect(
         diffStringSets(`${label}.stream.keys`, clientCache.keys(), expectedPublished.keys())

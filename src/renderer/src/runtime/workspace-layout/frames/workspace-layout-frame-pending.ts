@@ -70,7 +70,13 @@ function notePendingRecordChange(
   after: PublishedWorkspaceLayout,
   change: Extract<WorkspaceLayoutRecordChange, { change: 'records' }>
 ): void {
-  if (change.workspace || change.tabs || change.editorFiles || change.browserTabs) {
+  if (
+    change.workspace ||
+    change.tabs ||
+    change.editorFiles ||
+    change.editorDrafts ||
+    change.browserTabs
+  ) {
     pending.rebuild = true
   }
   if (change.paneTrees?.removed?.length) {

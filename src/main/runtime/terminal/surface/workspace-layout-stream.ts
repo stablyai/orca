@@ -8,13 +8,15 @@ import type { WorkspaceIdentity } from '../../../../shared/window-ownership/wind
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type {
-  WorkspaceLayoutEvent,
-  WorkspaceLayoutStreamEvent
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type * as PaneStartStatuses from './pane-start-statuses'
-import { laidLayout, shownLayouts, updateShownLayouts } from './shown-workspace-layouts'
+import {
+  buildRecordsWorkspaceChanges,
+  laidLayout,
+  shownLayouts,
+  updateShownLayouts
+} from './shown-workspace-layouts'
 import {
   captureObservedShown,
   notifyLayoutStreamState,
@@ -28,7 +30,6 @@ import {
 import { isLayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
   WindowLayoutSubscriptionPool,
-  buildRecordsWorkspaceChanges,
   type LayoutListener,
   type WindowLayoutSubscriptionOptions
 } from './window-layout-subscription-pool'
@@ -45,13 +46,6 @@ export type WorkspaceLayoutReads = Pick<
 
 type StreamStore = ProjectionStore &
   Pick<RuntimeStore, 'onWorkspaceSessionWritten' | 'onWorkspaceSessionOperationEnded'>
-
-function addDirty(dirty: DirtyPartitions | null, hostId: ExecutionHostId | null): DirtyPartitions {
-  if (hostId === null || dirty === 'all') {
-    return 'all'
-  }
-  return new Set([...(dirty ?? []), hostId])
-}
 
 export class WorkspaceLayoutStream {
   private readonly listeners = new Set<LayoutListener>()
@@ -85,6 +79,7 @@ export class WorkspaceLayoutStream {
     this.windowPool = new WindowLayoutSubscriptionPool({
       epoch: this.epoch,
       getShownLayout: (key) => this.shown.get(key)?.layout,
+      getWorkspaceEditorDrafts: (key) => this.projection.editorDraftsOf(key),
       homeHostId: deps.homeHostId,
       logFailure: (what, error) => this.logFailure(what, error)
     })
@@ -120,6 +115,7 @@ export class WorkspaceLayoutStream {
         // A flush already queued finds nothing to project.
         this.dirty = false
         this.liveRefs.clear()
+        this.windowPool.clearPendingDraftWrites()
         this.recheckAll = false
         this.shown.clear()
         this.watch()
@@ -148,11 +144,10 @@ export class WorkspaceLayoutStream {
 
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
   markLiveTitlesDirty(ref: string): void {
-    if (!this.projecting) {
-      return
+    if (this.projecting) {
+      this.liveRefs.add(ref)
+      this.schedule()
     }
-    this.liveRefs.add(ref)
-    this.schedule()
   }
 
   /** Per-window subscription with gapless local sequence (D7). */
@@ -162,11 +157,10 @@ export class WorkspaceLayoutStream {
 
   /** Publish ownership transfers synchronously: new owner gets full layout, old owner gets removed. */
   publishOwnerChange(workspaces: readonly WorkspaceIdentity[]): void {
-    if (!this.projecting || workspaces.length === 0) {
-      return
+    if (this.projecting && workspaces.length > 0) {
+      this.flush()
+      this.windowPool.publishOwnerChange(workspaces, this.listeners, () => ++this.seq)
     }
-    this.flush()
-    this.windowPool.publishOwnerChange(workspaces, this.listeners, () => ++this.seq)
   }
 
   /** The only reply naming a frame: once the request and the writes it queued settle, the frame that shows them. A refusal passes through, a failure throws. */
@@ -229,9 +223,15 @@ export class WorkspaceLayoutStream {
     refs?: ReadonlySet<string>
   ): void {
     this.projection.invalidate(hostId, workspaces, refs)
-    this.dirty ||= this.projecting
+    if (this.projecting) {
+      this.dirty = true
+      this.windowPool.noteDraftWrite(workspaces)
+    }
     if (this.commitListeners.size > 0) {
-      this.touched = addDirty(this.touched, hostId)
+      this.touched =
+        hostId === null || this.touched === 'all'
+          ? 'all'
+          : new Set([...(this.touched ?? []), hostId])
     }
     this.schedule()
   }
@@ -245,6 +245,9 @@ export class WorkspaceLayoutStream {
       // A failed projection is logged once; it never reaches the write that notified it.
       try {
         this.reconcile(dirty, liveRefs)
+        if (dirty) {
+          this.windowPool.flushPendingEditorDrafts()
+        }
       } catch (error) {
         if (
           (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
@@ -291,14 +294,12 @@ export class WorkspaceLayoutStream {
     })
     // Switch point: a window-owned build sends each workspace whole, one frame each.
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || !this.epoch) {
-      this.deliverEach([
-        ...removed.map((key): WorkspaceLayoutEvent => ({ type: 'removed', key })),
-        ...[...changed].map(([key, { current }]): WorkspaceLayoutEvent => ({
-          type: 'workspace',
-          key,
-          layout: current.layout
-        }))
-      ])
+      for (const key of removed) {
+        this.deliver({ type: 'removed', key, seq: ++this.seq })
+      }
+      for (const [key, { current }] of changed) {
+        this.deliver({ type: 'workspace', key, layout: current.layout, seq: ++this.seq })
+      }
       return
     }
     // The first subscriber's own projection reaches no one: its snapshot holds it.
@@ -317,23 +318,16 @@ export class WorkspaceLayoutStream {
   }
 
   private freshLayouts(): Map<string, PublishedWorkspaceLayout> {
-    const fresh = new Map<string, PublishedWorkspaceLayout>()
-    for (const [key, { layout }] of this.projection.projectFresh()) {
-      fresh.set(key, laidLayout(layout, this.deps))
-    }
-    return fresh
-  }
-
-  private deliverEach(events: WorkspaceLayoutEvent[]): void {
-    for (const unsequenced of events) {
-      // Assign sequence numbers only when sending so failures cannot leave gaps.
-      this.deliver({ ...unsequenced, seq: ++this.seq })
-    }
+    return new Map(
+      [...this.projection.projectFresh()].map(([key, { layout }]) => [
+        key,
+        laidLayout(layout, this.deps)
+      ])
+    )
   }
 
   private deliver(event: WorkspaceLayoutStreamEvent): void {
     for (const listener of this.listeners) {
-      // Isolate listener failures so peers still receive the published frame.
       try {
         listener(event)
       } catch (error) {

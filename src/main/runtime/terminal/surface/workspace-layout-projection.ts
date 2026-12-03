@@ -11,6 +11,7 @@ import type {
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import {
+  publishEditorDrafts,
   publishWorkspaceLayout,
   type PublishedWorkspaceLayout
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -76,9 +77,8 @@ class ProjectedPartition {
   workspaces(): Map<string, ProjectedLayout> {
     if (!this.published) {
       this.published = new Map()
-      const draftsByWorkspace = this.loaded?.desktopView.editorDrafts
       for (const [key, workspace] of Object.entries(this.loaded?.layout.workspaces ?? {})) {
-        this.published.set(key, publish(workspace, this.hostId, draftsByWorkspace?.[key]))
+        this.published.set(key, publish(workspace, this.hostId))
       }
     }
     return this.published
@@ -90,12 +90,8 @@ class ProjectedPartition {
       return new ProjectedPartition(this.hostId, load, this.published)
     }
     const published = new Map(this.published)
-    const draftsByWorkspace = load.loaded.desktopView.editorDrafts
     for (const key of keys) {
-      published.set(
-        key,
-        publish(load.loaded.layout.workspaces[key]!, this.hostId, draftsByWorkspace[key])
-      )
+      published.set(key, publish(load.loaded.layout.workspaces[key]!, this.hostId))
     }
     return new ProjectedPartition(this.hostId, load, published)
   }
@@ -106,12 +102,8 @@ class ProjectedPartition {
   }
 }
 
-function publish(
-  workspace: WorkspaceLayout,
-  hostId: ExecutionHostId,
-  editorDrafts?: Readonly<Record<string, EditorDraft>>
-): ProjectedLayout {
-  const layout = publishWorkspaceLayout(workspace, hostId, editorDrafts)
+function publish(workspace: WorkspaceLayout, hostId: ExecutionHostId): ProjectedLayout {
+  const layout = publishWorkspaceLayout(workspace, hostId)
   return { layout, json: stableJson(layout) }
 }
 
@@ -195,6 +187,20 @@ export class WorkspaceLayoutProjection {
   projectFresh(): Map<string, ProjectedLayout> {
     const hostIds = this.deps.store()?.getWorkspaceSessionHostIds?.() ?? []
     return this.route(new Map(hostIds.map((hostId) => [hostId, this.loadPartition(hostId, false)])))
+  }
+
+  /** Read a workspace's writable dirty drafts from its cached owning partition (desktop windows only, H6). */
+  editorDraftsOf(key: string): Record<string, EditorDraft> | undefined {
+    const home = this.homeOf(key, new Set())
+    if (!home) {
+      return undefined
+    }
+    const loaded = this.partitions.get(home)?.loaded
+    const workspace = loaded?.layout.workspaces[key]
+    if (!loaded || !workspace) {
+      return undefined
+    }
+    return publishEditorDrafts(workspace.editorFiles, loaded.desktopView.editorDrafts[key])
   }
 
   private cachedPartition(hostId: ExecutionHostId): ProjectedPartition {

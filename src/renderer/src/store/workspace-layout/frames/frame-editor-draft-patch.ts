@@ -117,16 +117,20 @@ export function buildLayoutFrameEditorDraftPatch(params: {
     }
   }
 
-  const setBaseline = (fileId: string, next: EditorDraft | null): void => {
+  const setBaseline = (fileId: string, next: EditorDraft | null, locallyEdited: boolean): void => {
     if (baselines === undefined) {
       return
     }
     const current = baselines[fileId]
-    if (current !== undefined && sameDraftBaseline(current, next)) {
+    if (
+      current !== undefined &&
+      current.locallyEdited === locallyEdited &&
+      sameDraftBaseline(current.draft, next)
+    ) {
       return
     }
     baselines = baselines === state.frameEditorDraftsByFileId ? { ...baselines } : baselines
-    baselines[fileId] = next
+    baselines[fileId] = { draft: next, locallyEdited }
   }
 
   for (const fileId of droppedFileIds) {
@@ -143,7 +147,7 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   for (const file of addedFiles) {
     const nextBaseline = frameDraftBaselineOf(file, built.editorDrafts)
     setDraftEntry(file.id, nextBaseline?.dirtyDraftContent)
-    setBaseline(file.id, nextBaseline)
+    setBaseline(file.id, nextBaseline, false)
   }
 
   if (keptFiles.length > 0 && built.openFiles.length > 0 && editorDrafts !== undefined) {
@@ -158,8 +162,9 @@ export function buildLayoutFrameEditorDraftPatch(params: {
       const localBaseline = localDraftBaselineOf(file, editorDrafts)
       if (
         prevBaseline !== undefined &&
-        sameDraftBaseline(localBaseline, prevBaseline) &&
-        !sameDraftBaseline(nextBaseline, prevBaseline)
+        !prevBaseline.locallyEdited &&
+        sameDraftBaseline(localBaseline, prevBaseline.draft) &&
+        !sameDraftBaseline(nextBaseline, prevBaseline.draft)
       ) {
         const bufferPatch = {
           isDirty: nextBaseline !== null,
@@ -184,8 +189,10 @@ export function buildLayoutFrameEditorDraftPatch(params: {
           )
         }
         setDraftEntry(file.id, nextBaseline?.dirtyDraftContent)
+        setBaseline(file.id, nextBaseline, false)
+        continue
       }
-      setBaseline(file.id, nextBaseline)
+      setBaseline(file.id, nextBaseline, prevBaseline?.locallyEdited ?? false)
     }
   }
 

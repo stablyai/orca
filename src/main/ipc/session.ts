@@ -4,6 +4,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { hasFullTrustWindow, windowOfSender } from '../window/app-window-registry'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-session-fencer'
+import { runWithDraftWriteWindow } from '../runtime/terminal/surface/window-layout-editor-drafts'
 import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
@@ -145,7 +146,9 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       const relayHostId = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
       const applied = relays ? relayApplier([relayHostId])(relayHostId, relays, next) : null
       // One publish for the snapshot and the relay ids that ride with it.
-      store.setWorkspaceSession({ ...next, ...applied?.patch }, hostId)
+      runWithDraftWriteWindow(senderWindowKey, () => {
+        store.setWorkspaceSession({ ...next, ...applied?.patch }, hostId)
+      })
       applied?.stored()
       const status = carriedRelayStatus(applied)
       return status ? { status: 'applied', relays: status } : { status: 'applied' }
@@ -194,7 +197,9 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       return { status: 'unchanged', ...withRelays }
     }
     // One publish for the entries and the relay ids that ride with them.
-    store.patchWorkspaceSession({ ...save, ...applied?.patch }, hostId, written)
+    runWithDraftWriteWindow(senderWindowKey, () => {
+      store.patchWorkspaceSession({ ...save, ...applied?.patch }, hostId, written)
+    })
     applied?.stored()
     return { status: 'applied', ...withRelays, ...(unkept ? { unkept } : {}) }
   }
