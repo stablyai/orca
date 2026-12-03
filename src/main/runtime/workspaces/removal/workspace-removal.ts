@@ -284,7 +284,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     try {
       const accepted = await removal
       // A background removal emits this when Git finishes instead.
-      if (!accepted.removing) {
+      if (!accepted.removing && !accepted.replacementCheckoutAtPath) {
         emitRemoved()
       }
       if (!options.waitForBackgroundRemoval) {

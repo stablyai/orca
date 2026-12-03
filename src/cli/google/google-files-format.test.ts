@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { formatDocsRead, formatDriveList } from './google-files-format'
+import {
+  formatDocsRead,
+  formatDriveList,
+  formatDriveRead,
+  formatSheetsRead
+} from './google-files-format'
 
 const view = {
   account: 'ada@acme.dev',
@@ -34,4 +39,41 @@ it('lists a file just under a megabyte in MB, not as 1024 KB', () => {
   expect(sizeOf(1023 * 1024)).toContain(' · 1023 KB')
   expect(sizeOf(1024 * 1024 - 1)).toContain(' · 1.0 MB')
   expect(sizeOf(1024 * 1024)).toContain(' · 1.0 MB')
+})
+
+it('keeps the account in every continuation command', () => {
+  const file = { id: 'file-1', name: 'Report', mimeType: 'text/plain' }
+  expect(
+    formatDriveList(
+      { account: 'ada@acme.dev', files: [file], nextPageToken: 'p2' },
+      'orca drive list "root"'
+    )
+  ).toContain('Next page: orca drive list "root" --page p2 --account ada@acme.dev')
+  expect(
+    formatDriveRead({
+      account: 'ada@acme.dev',
+      file,
+      source: 'plain text',
+      text: 'Body',
+      nextOffset: 16000
+    })
+  ).toContain('More: orca drive read file-1 --offset 16000 --account ada@acme.dev')
+  expect(formatDocsRead({ ...view, openComments: 1, nextOffset: 16000 })).toContain(
+    `More: orca docs read ${view.id} --offset 16000 --account ada@acme.dev`
+  )
+  expect(
+    formatSheetsRead({
+      account: 'ada@acme.dev',
+      id: 'sheet-1',
+      title: 'Plan',
+      link: 'https://docs.google.com/spreadsheets/d/sheet-1/edit',
+      tabs: [{ title: 'Data', rows: 2, columns: 1 }],
+      range: 'Data!A1:A1',
+      values: [['x']],
+      origin: { row: 1, column: 1 },
+      nextRange: 'A2:A2'
+    })
+  ).toContain(
+    'More rows: orca sheets read sheet-1 --tab "Data" --range A2:A2 --account ada@acme.dev'
+  )
 })

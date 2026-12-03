@@ -95,15 +95,19 @@ function readFailure(result: Awaited<ReturnType<typeof runProcess>>): Error {
 }
 
 /** agy's keychain item as its attributes describe it, read without the secret so macOS asks for no
- *  access. `fingerprint` hashes them; they change (`mdat`) whenever agy rewrites its login. */
+ *  access. `fingerprint` hashes all attributes (changes on `mdat` for any rewrite, including token
+ *  refreshes); `createdAt` (`cdat`) changes only when the keychain item is recreated (new login). */
 export type AntigravityKeychainRevision = {
   fingerprint: string
+  /** Item creation timestamp (`cdat`, UTC `YYYYMMDDHHMMSSZ`); stays stable across in-place token refreshes. */
+  createdAt?: string
   /** `mdat` counts whole seconds, so another write before this time keeps the fingerprint. */
   stableFrom: number
   /** Read at or after `stableFrom`: no later write can share the fingerprint. */
   settled: boolean
 }
 
+const CDAT = /"cdat"<timedate>=0x[0-9A-Fa-f]+\s+"(\d{14}Z)/
 const MDAT = /"mdat"<timedate>=0x[0-9A-Fa-f]+\s+"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z/
 const KEYCHAIN_PATH = /^keychain:\s+"(.+)"$/m
 // SecKeychainGetStatus reads kSecUnlockStateStatus (bit 0) without ever showing an unlock dialog.
@@ -187,8 +191,10 @@ export async function readAntigravityMacOSCredentialRevision(
     }
     if (result.code === 0 && result.stdout) {
       const stable = stableFrom(result.stdout)
+      const createdAt = CDAT.exec(result.stdout)?.[1]
       return {
         fingerprint: createHash('sha256').update(result.stdout).digest('hex'),
+        ...(createdAt ? { createdAt } : {}),
         stableFrom: stable,
         settled: startedAt >= stable
       }

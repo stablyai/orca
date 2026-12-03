@@ -33,12 +33,22 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   /** Whether a send would start a turn now; asked before the first card waits or folds. */
   idle: () => Promise<boolean>,
   /** Whether the chat still owns the mailbox: a takeover leaves the rest to the next pass. */
-  owned: () => boolean
+  owned: () => boolean,
+  runningAgentOnly = false
 ): Promise<StructuredMailAdmitStep> {
   const { ctx, ready, settled, stop } = startItemReads(base, db, batch)
   const admissionCache: StructuredMailAdmissionCache = { provenance: new Map() }
   const admit = (members: MessageRow[]) =>
-    admitStructuredMailCard(ctx, db, mailboxHandle, target, members, senderSnapshot, admissionCache)
+    admitStructuredMailCard(
+      ctx,
+      db,
+      mailboxHandle,
+      target,
+      members,
+      senderSnapshot,
+      admissionCache,
+      runningAgentOnly
+    )
   try {
     // One turn of the event loop: reads with nothing to fetch finish; a slow item store does not hold.
     await new Promise<void>((resolve) => setImmediate(resolve))

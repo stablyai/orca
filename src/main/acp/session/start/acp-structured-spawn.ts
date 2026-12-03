@@ -8,6 +8,7 @@ import {
   acpLaunchConnect,
   currentAcpLaunchAccount
 } from '../../launch/acp-structured-launch-preparation'
+import { acpProcessCwd } from '../../launch/acp-launch-invocation'
 import {
   acpProcessEnvironment,
   type AcpStructuredLaunch
@@ -27,6 +28,7 @@ type SpawnSlot = {
   lane: AcpStructuredLane | null
   reattaching: boolean
   history: AcpLoadHistory | null
+  disposeChildObserver?: () => void
 }
 
 /** Acquires the account's startup window, spawns (or reattaches) the ACP connection, and hands
@@ -70,10 +72,16 @@ export async function spawnAcpStructuredConnection(input: {
       closedBeforeSpawn()
     },
     async (releaseWindow, handoff) => {
+      const processCwd = await acpProcessCwd(launch)
       // Keep the last abort check and spawn synchronous when no temp directory is needed.
       const connect = await acpLaunchConnect(deps, launch, closedBeforeSpawn)
-      const { command, args, cwd } = launch
-      const processLaunch = { command, args, cwd, ...acpProcessEnvironment(launch) }
+      const { command, args } = launch
+      const processLaunch = {
+        command,
+        args,
+        cwd: processCwd,
+        ...acpProcessEnvironment(launch)
+      }
       const shared = acpSharedToolLaunch(launch, { sessionId })
       const relayed = await shared.relay((kept) =>
         launchRelayedAcpAgent(input, kept, processLaunch)
@@ -99,6 +107,7 @@ export async function spawnAcpStructuredConnection(input: {
           // Only a chat can show a URL request's card, so other connections never advertise it.
           clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
           retryBusyPrompts: spec.agent === 'omp',
+          concurrentPrompts: spec.dialect.promptSteers === true,
           ...(spec.signIn ? { signIn: spec.signIn } : {}),
           ...acpRunRequests(launch, input.getSession, input.prompts),
           onExtensionNotification: (method, params) =>
@@ -118,12 +127,14 @@ export async function spawnAcpStructuredConnection(input: {
             }),
           // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
           onClose: (error) => {
+            slot.disposeChildObserver?.()
             const session = input.getSession()
             session?.historyCatchUp?.abort()
             input.onConnectionLost(session, error)
           },
           // Read final diagnostics at process exit, which may follow stdout EOF.
           onExit: () => {
+            slot.disposeChildObserver?.()
             releaseWindow()
             sharedTools?.end()
             const session = input.getSession()
