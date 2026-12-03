@@ -29,6 +29,8 @@ const HostOwnedSettingsSchema = z.object({
   terminalThemeDark: z.string().max(TERMINAL_THEME_NAME_MAX_LENGTH),
   terminalThemeLight: z.string().max(TERMINAL_THEME_NAME_MAX_LENGTH),
   terminalUseSeparateLightTheme: z.boolean(),
+  // The host that runs a worker decides whether an agent may allow that worker's prompts.
+  orchestrationCoordinatorApprovalsEnabled: z.boolean(),
   // Retired with Orca's Antigravity server; still accepted so older clients' updates don't fail.
   antigravityGoogleSignIn: z.enum(['auto', 'agy', 'orca']),
   antigravityServerAutoUpdateEnabled: z.boolean()
@@ -56,6 +58,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   terminalThemeDark: DEFAULT_TERMINAL_THEME_DARK,
   terminalThemeLight: DEFAULT_TERMINAL_THEME_LIGHT,
   terminalUseSeparateLightTheme: true,
+  orchestrationCoordinatorApprovalsEnabled: false,
   antigravityGoogleSignIn: 'auto',
   antigravityServerAutoUpdateEnabled: true
 }

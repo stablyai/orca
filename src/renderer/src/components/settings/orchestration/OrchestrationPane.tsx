@@ -30,6 +30,7 @@ import {
 } from './nested-worker-depth-copy'
 import { OrchestrationWorkerAutoReleaseSetting } from './OrchestrationWorkerAutoReleaseSetting'
 import { OrchestrationCoordinatorApprovalsSetting } from './OrchestrationCoordinatorApprovalsSetting'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 const EXAMPLE_ICONS = {
@@ -47,11 +48,14 @@ function resolveOrchestrationExampleIcon(example: SkillUsageExample): LucideIcon
 type OrchestrationPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  /** The host whose workers the orchestration settings apply to. */
+  hostScope: SettingsHostScope
 }
 
 export function OrchestrationPane({
   settings,
-  updateSettings
+  updateSettings,
+  hostScope
 }: OrchestrationPaneProps): React.JSX.Element {
   const t = useTranslate()
   const [skillPromptOpen, setSkillPromptOpen] = useState(false)
@@ -174,6 +178,7 @@ export function OrchestrationPane({
           <OrchestrationCoordinatorApprovalsSetting
             settings={settings}
             updateSettings={updateSettings}
+            hostScope={hostScope}
           />
         ) : null}
       </SettingsGroup>
