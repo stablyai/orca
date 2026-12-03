@@ -108,7 +108,7 @@ export async function fetchCommandCodeRateLimits(input: {
   if (rejected) {
     const status = rejected.read.kind === 'failed' ? rejected.read.status : undefined
     return failed(
-      `Command Code rejected the saved API key (${rejected.label} returned HTTP ${status ?? 401})`,
+      `Command Code rejected the API key (${rejected.label} returned HTTP ${status ?? 401})`,
       'missing-credentials'
     )
   }
