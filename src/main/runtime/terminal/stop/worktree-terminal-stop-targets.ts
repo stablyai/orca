@@ -11,6 +11,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
+import { markPaneSleeping } from '../surface/pane-start-statuses'
 
 // Overlapping inventories can invalidate post-stop checks; retry within a fresh list budget before calling confirmed exits unverifiable.
 const POST_STOP_LIVENESS_RETRY_MS = PTY_CONTROLLER_LIST_TIMEOUT_MS
@@ -245,6 +246,13 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
     }
     if (newlyCommittedPtyIds.length === 0) {
       return
+    }
+    for (const ptyId of newlyCommittedPtyIds) {
+      const paneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
+      if (paneKey) {
+        // A slept pane still names its stopped terminal: views must wake it, never wait for it to bind.
+        markPaneSleeping(this.paneStartStatuses, paneKey)
+      }
     }
     this.emitClientEvent({
       type: 'worktreeTerminalSleepState',

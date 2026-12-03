@@ -1,10 +1,11 @@
 import { realpathSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { basename, isAbsolute, join, relative, toNamespacedPath } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, toNamespacedPath } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type * as WindowsSecurityModule from '@orca/windows-security'
 import { ORCAD_WINDOWS_SECURITY_FILENAME } from '../remote-runtime/orcad-distribution/orcad-artifacts'
+import { isBunCompiledExecutable } from '../runtime/bun-compiled-executable'
 
 export type WindowsSecurityAddon = typeof WindowsSecurityModule
 
@@ -20,16 +21,20 @@ export const WINDOWS_FILE_ALL_ACCESS = 0x1f01ff
 /** FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, what icacls calls `(RX)`. */
 export const WINDOWS_FILE_READ_EXECUTE = 0x1200a9
 
-const nativeLookupDirectory =
-  basename(__dirname) === 'secure-storage' &&
-  (basename(__filename) === 'windows-security-addon.ts' ||
-    basename(__filename) === 'windows-security-addon.js')
+const compiledExecutable = isBunCompiledExecutable()
+const nativeLookupDirectory = compiledExecutable
+  ? dirname(process.execPath)
+  : basename(__dirname) === 'secure-storage' &&
+      (basename(__filename) === 'windows-security-addon.ts' ||
+        basename(__filename) === 'windows-security-addon.js')
     ? join(__dirname, '..')
     : __dirname
 const requireFromHere = createRequire(
-  nativeLookupDirectory === __dirname
-    ? __filename
-    : new URL(`../${basename(__filename)}`, pathToFileURL(__filename))
+  compiledExecutable
+    ? join(nativeLookupDirectory, 'package.json')
+    : nativeLookupDirectory === __dirname
+      ? __filename
+      : new URL(`../${basename(__filename)}`, pathToFileURL(__filename))
 )
 
 let loaded: WindowsSecurity | { error: string } | null = null
@@ -64,7 +69,9 @@ async function loadOnceAsync(): Promise<WindowsSecurity | { error: string }> {
   const failures: string[] = []
   const candidates = [
     () => join(nativeLookupDirectory, ORCAD_WINDOWS_SECURITY_FILENAME),
-    () => join(nativeLookupDirectory, '..', '..', ORCAD_WINDOWS_SECURITY_FILENAME),
+    ...(compiledExecutable
+      ? []
+      : [() => join(nativeLookupDirectory, '..', '..', ORCAD_WINDOWS_SECURITY_FILENAME)]),
     () => trustedPackagePathAsync(requireFromHere.resolve('@orca/windows-security'), appRoots())
   ]
   for (const candidate of candidates) {
@@ -98,7 +105,9 @@ function loadOnce(): WindowsSecurity | { error: string } {
   const failures: string[] = []
   const candidates = [
     () => join(nativeLookupDirectory, ORCAD_WINDOWS_SECURITY_FILENAME),
-    () => join(nativeLookupDirectory, '..', '..', ORCAD_WINDOWS_SECURITY_FILENAME),
+    ...(compiledExecutable
+      ? []
+      : [() => join(nativeLookupDirectory, '..', '..', ORCAD_WINDOWS_SECURITY_FILENAME)]),
     () => trustedPackagePath(requireFromHere.resolve('@orca/windows-security'), appRoots())
   ]
   for (const candidate of candidates) {
@@ -115,6 +124,9 @@ function loadOnce(): WindowsSecurity | { error: string } {
 
 /** Packaged resources or checkout root; electron-vite chunks sit one level deeper in out/main/chunks. */
 function appRoots(): string[] {
+  if (compiledExecutable) {
+    return [nativeLookupDirectory]
+  }
   const checkout =
     basename(nativeLookupDirectory) === 'chunks'
       ? join(nativeLookupDirectory, '..', '..', '..')

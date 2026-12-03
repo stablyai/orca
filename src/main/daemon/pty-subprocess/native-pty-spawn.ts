@@ -10,14 +10,10 @@ import {
   wrapShellSpawnForMacosTccAttribution
 } from '../../providers/shell-launch/macos/tcc-login-shell'
 import type { WindowsShellSpawnAttempt } from '../../providers/shell-launch/windows/shell-fallback-chain'
+import { spawnUnifiedPty } from '../../pty/rust-pty-host/pty-backend'
 import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
 import { wrapPtySpawnInTerminalScope } from '../process-scopes/terminal-scopes-runtime'
 import { spawnConptyWithInputReader, type ConptyStartupEvents } from './conpty-startup-input-reader'
-import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
-
-async function loadNodePty(): Promise<typeof pty> {
-  return import('node-pty')
-}
 
 export type DisposableNativePty = pty.IPty & {
   destroy?: () => void
@@ -72,7 +68,6 @@ export async function spawnNativeDaemonPty(args: {
     assertWslDistroAllowed(shellPath, shellArgs)
     const tcc = wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, args.env)
     const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
-    const nodePty = await loadNodePty()
     // Establish the host job before spawning so Windows PTYs inherit membership.
     if (process.platform === 'win32') {
       assignHostProcessToKillOnCloseJob()
@@ -82,25 +77,19 @@ export async function spawnNativeDaemonPty(args: {
     const attempt = Promise.withResolvers<PtyCreationDisposition>()
     args.creationWork?.join(attempt.promise)
     let proc: pty.IPty
-    const spawnPty = (useConptyDll: boolean): pty.IPty => {
-      const spawned = nodePty.spawn(wrapped.file, wrapped.args, {
+    try {
+      proc = await spawnUnifiedPty(wrapped.file, wrapped.args, {
         name: args.env.TERM ?? 'xterm-256color',
         cols: args.cols,
         rows: args.rows,
         cwd,
         env: wrapped.env,
-        // Bundled ConPTY provides the wrap-marker behavior xterm expects.
-        ...(process.platform === 'win32' ? { useConptyDll } : {})
+        ...(args.signal ? { signal: args.signal } : {})
       })
       // Linux-only, and an older process-host left by a partial update lacks it (#51055).
       if (process.platform === 'linux') {
-        dropInheritedNiceBoost(spawned.pid)
+        dropInheritedNiceBoost(proc.pid)
       }
-      return spawned
-    }
-    try {
-      // Retries on the system ConPTY when the bundled one cannot start (#47506).
-      proc = spawnWithSystemConptyFallback(spawnPty, shellPath)
     } catch (error) {
       attempt.resolve({ kind: 'failed', completion: Promise.resolve() })
       throw error
@@ -114,6 +103,10 @@ export async function spawnNativeDaemonPty(args: {
       recover: physical.recover
     })
     physical.observeExit()
+    if (args.signal?.aborted) {
+      await physical.recover()
+      args.signal.throwIfAborted()
+    }
     reportsChildExitStatus = hostReportsChildExitStatus(tcc.file)
     try {
       args.onMacosTccSpawnStrategy?.(tcc.file === shellPath ? 'direct' : 'wrapped')

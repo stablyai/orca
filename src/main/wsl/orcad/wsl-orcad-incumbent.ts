@@ -31,9 +31,9 @@ export type WslOrcadIncumbent = {
   /** The incumbent's proven readiness; null when it could not be started or proven. */
   readiness: ServeReadiness | null
   /** Recount without wake and close terminal admission before activation stops the incumbent; unreadable never means zero. */
-  recount: () => Promise<OrcadTerminalCensus>
+  recount: (admissionFenceId?: string) => Promise<OrcadTerminalCensus>
   /** Reopens the admission `recount` closed, when the incumbent keeps running. */
-  releaseAdmission: () => Promise<void>
+  releaseAdmission: (admissionFenceId?: string) => Promise<void>
 }
 
 type IncumbentArgs = {
