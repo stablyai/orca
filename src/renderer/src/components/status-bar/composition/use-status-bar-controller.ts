@@ -107,13 +107,15 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleCursor = getVisibleUsageProvider('cursor', cursor, usageSettings)
   const visibleZcode = getVisibleUsageProvider('zcode', zcode, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', muse, usageSettings)
+  const isUsageItemAvailable = (
+    id: 'claude' | 'codex' | 'antigravity' | 'kimi' | 'grok' | 'muse' | 'zcode'
+  ): boolean =>
+    (id === 'zcode' && rateLimits.zcodePlanApiKeyConfigured) ||
+    isStatusBarItemAvailable(id, detectedAgentIds, rateLimits[id])
   const showCliProvider = (
     id: 'claude' | 'codex' | 'antigravity' | 'kimi' | 'grok' | 'muse',
     visible: ProviderRateLimits | null
-  ): boolean =>
-    visible !== null &&
-    statusBarItems.includes(id) &&
-    isStatusBarItemAvailable(id, detectedAgentIds)
+  ): boolean => visible !== null && statusBarItems.includes(id) && isUsageItemAvailable(id)
   const showClaude = showCliProvider('claude', visibleClaude)
   const showCodex = showCliProvider('codex', visibleCodex)
   const showKimi = showCliProvider('kimi', visibleKimi)
@@ -125,9 +127,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showCursor = visibleCursor !== null && statusBarItems.includes('cursor')
   // A saved ZCode Coding Plan key establishes usage independently of CLI detection.
   const showZcode =
-    visibleZcode !== null &&
-    statusBarItems.includes('zcode') &&
-    (rateLimits.zcodePlanApiKeyConfigured || isStatusBarItemAvailable('zcode', detectedAgentIds))
+    visibleZcode !== null && statusBarItems.includes('zcode') && isUsageItemAvailable('zcode')
   const showMuse = showCliProvider('muse', visibleMuse)
   // OpenCode Go usage can use web credentials independently of CLI detection.
   const visibleOpencodeGo = getVisibleUsageProvider('opencode-go', opencodeGo, usageSettings)
@@ -227,7 +227,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     anyFetching,
     anyVisible,
     canSignInFromUsageRow,
-    detectedAgentIds,
+    isUsageItemAvailable,
     floatingTerminalActionLabel,
     floatingTerminalShortcut,
     handleManageAccounts: () => handleOpenProviderAccounts(null),
