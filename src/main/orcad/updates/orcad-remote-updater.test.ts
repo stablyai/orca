@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -286,6 +286,48 @@ describe('operation ownership', () => {
       expect(order).toEqual(['work running', 'work stopped', 'host stopped'])
       expect(() => server.updater.check('runtime')).toThrow(/stopping/)
       expect(() => server.updater.download('runtime')).toThrow(/stopping/)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'host shutdown ends a blocked install probe and its child before it returns',
+    async () => {
+      // The probe runs `sh` from PATH; this one starts a child and never answers.
+      const bin = await mkdtemp(join(tmpdir(), 'orcad-probe-bin-'))
+      cleanups.push(() => rm(bin, { recursive: true, force: true }))
+      const pids = join(bin, 'pids')
+      await writeFile(join(bin, 'sh'), `#!/bin/sh\nsleep 300 &\necho "$$ $!" > ${pids}\nwait\n`, {
+        mode: 0o755
+      })
+      const path = process.env.PATH
+      process.env.PATH = `${bin}:${path}`
+      cleanups.push(async () => {
+        process.env.PATH = path
+      })
+      const server = await makeServer({ isSlotComplete: undefined })
+      await server.download()
+
+      const installing = server.updater.install('runtime')
+      const refused = expect(installing).rejects.toThrow()
+      await vi.waitFor(() => expect(existsSync(pids)).toBe(true))
+      const [shell, child] = (await readFile(pids, 'utf8')).trim().split(' ').map(Number)
+      expect(() => process.kill(child, 0)).not.toThrow()
+
+      await server.updater.close()
+      await refused
+
+      const gone = (pid: number): boolean => {
+        try {
+          process.kill(pid, 0)
+          return false
+        } catch {
+          return true
+        }
+      }
+      await vi.waitFor(() => expect([gone(shell), gone(child)]).toEqual([true, true]))
+      expect(existsSync(server.intentPath)).toBe(false)
+      // The staged build is still there for the next start: a cancelled probe proves nothing missing.
+      expect(server.state()).toBe('error')
     }
   )
 })

@@ -10,10 +10,8 @@ import { installOrcadProcessErrorGuards } from '../host-lifecycle/orcad-process-
 import { installOrcadStopRequestListeners } from '../host-lifecycle/managed-stop/orcad-stop-request-listener'
 import { prepareOrcadManagedStop } from '../host-lifecycle/managed-stop/orcad-managed-stop-admission'
 import { ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS } from '../host-lifecycle/managed-stop/orcad-stop-deadlines'
-import {
-  abortOrcadCandidateCommit,
-  takeOrcadSupervisorChannel
-} from '../host-lifecycle/orcad-supervisor-channel'
+import { stopOrcadAfterStartup } from '../host-lifecycle/orcad-stop-after-startup'
+import { takeOrcadSupervisorChannel } from '../host-lifecycle/orcad-supervisor-channel'
 import { bindOrcadIdleShutdown } from '../host-lifecycle/idle-exit/orcad-managed-idle-exit-host'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
@@ -58,11 +56,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   // Fire-and-forget startup work can reject before its first await completes.
   installOrcadProcessErrorGuards(() => shutdownTrigger)
   const startup = startOrcad(options)
-  const requestShutdown = installOrcadShutdownSignals(async () => {
-    // An uncommitted candidate would otherwise hold startup, and so this stop, until the deadline.
-    abortOrcadCandidateCommit('stop requested')
-    return (await startup).stop()
-  })
+  const requestShutdown = installOrcadShutdownSignals(() => stopOrcadAfterStartup(startup))
   shutdownTrigger = requestShutdown
   const handle = await startup
   // Stop requests must name the runtime/instance established by startup.

@@ -69,17 +69,19 @@ export async function createOrcadRemoteUpdaterController(
   const gcSlots = options.gcUnpinnedSlots ?? gcStandaloneOrcadSlots
   const writeIntent = options.writeIntent ?? writePendingOrcadActivationIntent
   const host = getRemoteHostPlatform(arch === 'arm64' ? 'linux-arm64' : 'linux-x64')
+  const lifetime = new AbortController()
+  const { signal } = lifetime
   const isSlotComplete =
     options.isSlotComplete ??
     ((remoteDir: string) =>
       isRemoteInstallComplete(
-        createLocalOrcadHostTransport(),
+        // Bound to the host's lifetime: a stop ends the probe's process group instead of waiting on it.
+        createLocalOrcadHostTransport({ signal }),
         { ...ORCAD_INSTALL_MODEL, requiredArtifacts: () => [...ORCAD_TARBALL_CORE_ARTIFACTS] },
         remoteDir,
-        host
+        host,
+        { signal }
       ))
-  const lifetime = new AbortController()
-  const { signal } = lifetime
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
   let checkedRelease: OrcadReleaseTarget | null = null
   let stagedCandidate: StagedOrcadCandidate | null = null
