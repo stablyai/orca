@@ -254,23 +254,35 @@
 
 :root {
   --orca-pane-title-height: 24px;
+}
+
+:root,
+[data-pane-title-surface='dark'] {
   --orca-pane-title-fg: var(--terminal-pane-title-on-dark-fg);
+  --orca-pane-title-active-fg: var(--terminal-pane-title-on-dark-active-fg);
+  --orca-pane-title-sub-label: var(--terminal-pane-title-on-dark-placeholder);
   --orca-pane-title-input-fg: var(--terminal-pane-title-on-dark-input-fg);
   --orca-pane-title-placeholder: var(--terminal-pane-title-on-dark-placeholder);
   --orca-pane-title-button-fg: var(--terminal-pane-title-on-dark-button-fg);
   --orca-pane-title-button-hover-fg: var(--terminal-pane-title-on-dark-button-hover-fg);
   --orca-pane-title-input-bg: var(--terminal-pane-title-on-dark-input-bg);
   --orca-pane-title-separator: var(--terminal-pane-title-on-dark-separator);
+  --orca-pane-title-border: var(--terminal-pane-title-on-dark-border);
+  --orca-pane-title-border-active: var(--terminal-pane-title-on-dark-border-active);
 }
 
 [data-pane-title-surface='light'] {
   --orca-pane-title-fg: var(--terminal-pane-title-on-light-fg);
+  --orca-pane-title-active-fg: var(--terminal-pane-title-on-light-button-fg);
+  --orca-pane-title-sub-label: var(--terminal-pane-title-on-light-placeholder);
   --orca-pane-title-input-fg: var(--terminal-pane-title-on-light-input-fg);
   --orca-pane-title-placeholder: var(--terminal-pane-title-on-light-placeholder);
   --orca-pane-title-button-fg: var(--terminal-pane-title-on-light-button-fg);
   --orca-pane-title-button-hover-fg: var(--terminal-pane-title-on-light-button-hover-fg);
   --orca-pane-title-input-bg: var(--terminal-pane-title-on-light-input-bg);
   --orca-pane-title-separator: var(--terminal-pane-title-on-light-separator);
+  --orca-pane-title-border: var(--terminal-pane-title-on-light-border);
+  --orca-pane-title-border-active: var(--terminal-pane-title-on-light-border-active);
 }
 
 /* Reserve title-strip height so the terminal’s first row remains visible. */
@@ -293,7 +305,7 @@
   padding: 0 8px;
   font-size: 13px;
   font-family: var(--font-mono);
-  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.52));
+  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.6));
   background: var(--orca-pane-title-bg, #000);
   border-bottom: 1px solid var(--orca-pane-title-separator, rgb(255 255 255 / 0.06));
   pointer-events: auto;
