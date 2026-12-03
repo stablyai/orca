@@ -12,13 +12,26 @@ export type AgentHookConsent = Partial<Record<AgentHookTarget, AgentHookConsentD
 // Keep the consent surfaces off until all execution hosts can enforce admission.
 export const AGENT_HOOK_CONSENT_ACTIVE = false
 
+/** Version 1 came from builds that still installed by default, so it proves nothing. */
+export type AgentHookAdmission =
+  | { version: 1; state: 'candidate' | 'new' }
+  | { version: 2; state: 'new' }
+
+export const AGENT_HOOK_BIRTH_ADMISSION = { version: 2, state: 'new' } as const
+
 export type AgentHookConsentGlobalSettings = {
-  agentHookAdmission?: { version: 1; state: 'candidate' | 'new' }
+  agentHookAdmission?: AgentHookAdmission
   /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
   agentHookConsent?: AgentHookConsent
 }
 
 type ConsentSettings = AgentHookConsentGlobalSettings | null | undefined
+
+/** Only a profile born on a clean computer under a consent build is asked; every other profile keeps installing by default. */
+export function isAgentHookConsentProfile(settings: ConsentSettings): boolean {
+  const admission = settings?.agentHookAdmission
+  return AGENT_HOOK_CONSENT_ACTIVE && admission?.version === 2 && admission.state === 'new'
+}
 
 export function isAgentHookTarget(value: unknown): value is AgentHookTarget {
   return AGENT_HOOK_TARGETS.some((agent) => agent === value)
