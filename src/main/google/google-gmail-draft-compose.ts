@@ -185,7 +185,7 @@ export async function composeRevision(
       cc: args.cc.length > 0 ? args.cc : splitAddresses(header(existing, 'Cc')),
       bcc: args.bcc.length > 0 ? args.bcc : splitAddresses(header(existing, 'Bcc')),
       subject: args.subject ?? header(existing, 'Subject') ?? '',
-      body: args.body ?? bodyText(existing.payload),
+      body: args.body ?? bodyText(existing.payload, { preserveWhitespace: true }),
       ...(inReplyTo ? { inReplyTo } : {}),
       ...(references ? { references } : {}),
       attachments: await savedAttachments(api, existing)

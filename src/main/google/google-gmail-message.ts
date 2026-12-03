@@ -65,7 +65,10 @@ function decode(data: string | undefined): string {
 }
 
 /** The message's text: its plain part, else its HTML as text. */
-export function bodyText(part: Part | undefined): string {
+export function bodyText(
+  part: Part | undefined,
+  options: { preserveWhitespace?: boolean } = {}
+): string {
   const plain: string[] = []
   const html: string[] = []
   const walk = (node: Part): void => {
@@ -82,7 +85,8 @@ export function bodyText(part: Part | undefined): string {
   if (part) {
     walk(part)
   }
-  return (plain.length > 0 ? plain.join('\n') : html.map(htmlToText).join('\n')).trim()
+  const text = plain.length > 0 ? plain.join('\n') : html.map(htmlToText).join('\n')
+  return options.preserveWhitespace ? text : text.trim()
 }
 
 export function attachmentsOf(message: Message): GmailAttachment[] {
