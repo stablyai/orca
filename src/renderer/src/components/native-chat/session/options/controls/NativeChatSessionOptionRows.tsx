@@ -24,7 +24,11 @@ import { sayNativeChatSessionOptionTranslated as say } from './native-chat-sessi
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatSessionSpeedButton } from './NativeChatSessionSpeedButton'
 import { speedButtonTiers } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-speed-tiers'
-import { orderEffortLevels } from '../../../../../../../shared/agent-session/options/view/effort-level-order'
+import {
+  NativeChatEffortChipPlaceholder,
+  NativeChatEffortControl,
+  NativeChatNoEffortSlider
+} from './NativeChatEffortControl'
 
 type NativeChatSessionOptionRowsProps = {
   /** The current model's options, in display order. */
@@ -50,6 +54,12 @@ function withEarlierRows(
   const gone = earlier.filter((row) => !current.some((option) => option.id === row.id))
   return gone.length === 0 ? current : sortNativeChatSessionOptions([...current, ...gone])
 }
+
+const isEffortLevels = (descriptor: SessionOptionDescriptor): boolean =>
+  descriptor.category === 'thought_level' &&
+  descriptor.kind.type === 'select' &&
+  !descriptor.action &&
+  !isReadOnlySessionOptionValue(descriptor)
 
 function LevelSegment(props: {
   optionId: string
@@ -212,13 +222,7 @@ function OptionRow(props: {
         layout === 'menu' && 'pl-2'
       )}
     >
-      <span
-        id={labelId}
-        className={cn(
-          'text-xs text-muted-foreground',
-          layout === 'inline' && descriptor.category === 'thought_level' && 'sr-only'
-        )}
-      >
+      <span id={labelId} className="text-xs text-muted-foreground">
         {label}
       </span>
       <ToggleGroup
@@ -241,10 +245,7 @@ function OptionRow(props: {
         // Why -ml-2: a wrapped group lines its first label up under the row's.
         className={cn('flex-wrap', layout !== 'inline' && '-ml-2')}
       >
-        {(descriptor.category === 'thought_level'
-          ? orderEffortLevels(descriptor.kind.choices)
-          : descriptor.kind.choices
-        ).map((choice) => (
+        {descriptor.kind.choices.map((choice) => (
           <LevelSegment key={choice.value} optionId={descriptor.id} choice={choice} />
         ))}
       </ToggleGroup>
@@ -288,44 +289,86 @@ export function NativeChatSessionOptionRows({
     <div
       ref={frame}
       className={cn(
-        'h-(--option-rows-height) shrink-0 overflow-hidden transition-[height] duration-150 ease-out motion-reduce:transition-none',
-        layout !== 'menu' && rows.length === 0 && 'hidden'
+        // Why clip with a margin: the effort thumb's focus halo reaches 4px past the row.
+        'h-(--option-rows-height) shrink-0 overflow-clip [overflow-clip-margin:4px] transition-[height] duration-150 ease-out motion-reduce:transition-none',
+        layout === 'settings' && rows.length === 0 && 'hidden'
       )}
     >
       <div ref={content}>
-        {rows.length > 0 ? (
+        {rows.length > 0 || layout === 'inline' ? (
           <div className={cn(divided && 'border-t border-border', layout === 'menu' && 'p-1')}>
             <div
               className={cn(
-                layout === 'inline'
-                  ? 'flex flex-wrap items-center gap-x-2 gap-y-1'
-                  : 'flex flex-col',
+                // Inline is one footer line: effort, then Fast and Ultracode in fixed slots.
+                layout === 'inline' ? 'flex items-center gap-1.5' : 'flex flex-col',
                 layout === 'menu' && 'gap-0.5',
                 layout === 'settings' && 'gap-2.5'
               )}
             >
+              {layout === 'inline' && !rows.some(isEffortLevels) ? (
+                <>
+                  <NativeChatNoEffortSlider className="order-1 mr-1" />
+                  <NativeChatEffortChipPlaceholder kind="ultracode" className="order-3" />
+                </>
+              ) : null}
+              {layout === 'inline' && !rows.some((row) => !isEffortLevels(row)) ? (
+                <NativeChatEffortChipPlaceholder kind="fast" className="order-2" />
+              ) : null}
               {rows.map((descriptor) => {
                 const reason = nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)
+                const gone = !options.some((option) => option.id === descriptor.id)
+                const busy = pendingIds.has(descriptor.id)
+                const reasonRow =
+                  reason && !descriptor.settable && reason !== shownReason ? (
+                    <div className="px-2 pb-1 text-xs text-muted-foreground">{reason}</div>
+                  ) : null
+                if (isEffortLevels(descriptor)) {
+                  const control = (
+                    <NativeChatEffortControl
+                      descriptor={descriptor}
+                      gone={gone}
+                      busy={busy}
+                      inline={layout === 'inline'}
+                      reason={reason}
+                      onSet={(value) => onSet(descriptor, value)}
+                    />
+                  )
+                  return layout === 'inline' ? (
+                    <div key={descriptor.id} data-option-id={descriptor.id} className="contents">
+                      {control}
+                    </div>
+                  ) : (
+                    <div key={descriptor.id} data-option-id={descriptor.id}>
+                      <div
+                        className={cn(
+                          'flex min-h-7 items-center gap-2.5',
+                          layout === 'menu' && 'pl-2 pr-1'
+                        )}
+                      >
+                        <span className="sr-only">
+                          {nativeChatSessionOptionLabel(descriptor, say)}
+                        </span>
+                        {control}
+                      </div>
+                      {reasonRow}
+                    </div>
+                  )
+                }
                 return (
                   <NativeChatSessionOptionWriteGroup
                     key={descriptor.id}
-                    busy={pendingIds.has(descriptor.id)}
-                    className={cn(
-                      layout === 'inline' &&
-                        (descriptor.category === 'thought_level' ? 'min-w-0 flex-1' : 'ml-auto')
-                    )}
+                    busy={busy}
+                    className={cn(layout === 'inline' && 'order-2 shrink-0')}
                   >
                     <div data-option-id={descriptor.id}>
                       <OptionRow
                         descriptor={descriptor}
                         layout={layout}
-                        gone={!options.some((option) => option.id === descriptor.id)}
+                        gone={gone}
                         onSet={(value) => onSet(descriptor, value)}
                         onAction={() => onAction(descriptor)}
                       />
-                      {reason && !descriptor.settable && reason !== shownReason ? (
-                        <div className="px-2 pb-1 text-xs text-muted-foreground">{reason}</div>
-                      ) : null}
+                      {layout === 'inline' ? null : reasonRow}
                     </div>
                   </NativeChatSessionOptionWriteGroup>
                 )

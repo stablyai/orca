@@ -255,21 +255,19 @@ function HarnessSwitcherBody({
               </Button>
             </NativeChatSessionOptionWriteGroup>
           )}
-          {orderedInlineOptions.length > 0 ? (
-            <div className="flex min-h-9 min-w-0 shrink-0 items-center border-t border-border px-2.5 py-1.5">
-              <div className="min-w-0 flex-1">
-                <NativeChatSessionOptionRows
-                  options={orderedInlineOptions}
-                  shownReason={model.settable ? null : modelReason}
-                  pendingIds={pendingIds}
-                  divided={false}
-                  layout="inline"
-                  onSet={onSetOption}
-                  onAction={onAction}
-                />
-              </div>
+          <div className="flex min-h-9 min-w-0 shrink-0 items-center border-t border-border px-2.5 py-1.5">
+            <div className="min-w-0 flex-1">
+              <NativeChatSessionOptionRows
+                options={orderedInlineOptions}
+                shownReason={model.settable ? null : modelReason}
+                pendingIds={pendingIds}
+                divided={false}
+                layout="inline"
+                onSet={onSetOption}
+                onAction={onAction}
+              />
             </div>
-          ) : null}
+          </div>
           {extraOptions.length > 0 ? (
             <NativeChatSessionOptionRows
               options={extraOptions}
