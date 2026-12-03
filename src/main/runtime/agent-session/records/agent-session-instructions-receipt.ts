@@ -6,6 +6,7 @@ import {
   type AgentSessionProviderHandleLink
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionCompactionRoot } from '../../../../shared/agent-session/journal/agent-journal-status-item-fields'
 
 /** Which provider context a record names: a /clear, a rewind or another provider conversation (a
  *  new handle root; a moved resume cursor is the same one) starts another. */
@@ -19,30 +20,69 @@ export function agentSessionInstructionsContext(record: AgentSessionRecord): str
   ])
 }
 
-export type AgentSessionInstructionsReceipt = {
-  sessionId: string
-  fence: number
-  /** The key the turn sent, taken when it was planned. */
-  key: string
-  /** `agentSessionInstructionsContext` when the turn was planned. */
-  context: string
+export function agentSessionInstructionsCompactionRoot(record: AgentSessionRecord): string | null {
+  const handle = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
+  return handle &&
+    handle.agent === record.provider &&
+    ['claude', 'codex', 'antigravity'].includes(handle.agent)
+    ? agentSessionCompactionRoot(handle.agent, handle.nativeId)
+    : null
 }
+
+export function agentSessionHeldInstructionsKey(
+  record: AgentSessionRecord,
+  compaction: string | null
+): string | null {
+  const { instructionsKey, instructionsDelivery: delivery } = record
+  if (delivery?.key === instructionsKey && delivery?.kind === 'launch') {
+    return instructionsKey ?? null
+  }
+  const deliveredThrough =
+    delivery?.key === instructionsKey && delivery?.kind === 'turn' ? delivery.compaction : null
+  return deliveredThrough === compaction ? (instructionsKey ?? null) : null
+}
+
+export type AgentSessionInstructionsGiven = { key: string; kind: 'launch' | 'turn' }
+
+export type AgentSessionInstructionsClaim = {
+  context: string
+  compaction: string | null
+}
+
+export type AgentSessionInstructionsReceipt = AgentSessionInstructionsGiven &
+  AgentSessionInstructionsClaim & {
+    sessionId: string
+    fence: number
+  }
 
 /** Unchanged when another owner holds the session or its context changed since the turn was planned. */
 export function recordAgentSessionInstructionsKey(
   record: AgentSessionRecord,
   receipt: AgentSessionInstructionsReceipt
-): AgentSessionRecord {
+): { record: AgentSessionRecord; result: boolean } {
   const { lease } = record
   if (
     lease.runtimeFence !== receipt.fence ||
     lease.claimStatus !== 'live' ||
-    agentSessionInstructionsContext(record) !== receipt.context ||
-    record.instructionsKey === receipt.key
+    agentSessionInstructionsContext(record) !== receipt.context
   ) {
-    return record
+    return { record, result: false }
   }
-  return { ...record, instructionsKey: receipt.key }
+  const { key, kind, compaction } = receipt
+  if (
+    record.instructionsDelivery?.key === key &&
+    agentSessionHeldInstructionsKey(record, compaction) === key
+  ) {
+    return { record, result: true }
+  }
+  return {
+    record: {
+      ...record,
+      instructionsKey: key,
+      instructionsDelivery: kind === 'turn' ? { key, kind, compaction } : { key, kind }
+    },
+    result: true
+  }
 }
 
 /** A confirmed open's receipt: an agent that rebuilds its prompt, or a new conversation, was given the
@@ -53,12 +93,16 @@ export function withOpenedAgentSessionInstructionsKey(
   opened: AgentSessionProviderHandleLink
 ): AgentSessionRecord {
   return launched && (launched.rebuilt || opened.origin === 'created')
-    ? { ...record, instructionsKey: launched.key }
+    ? {
+        ...record,
+        instructionsKey: launched.key,
+        instructionsDelivery: { key: launched.key, kind: 'launch' }
+      }
     : record
 }
 
 /** A context the record no longer vouches for: the next confirmed start or taken update sets it again. */
 export function withoutAgentSessionInstructionsKey(record: AgentSessionRecord): AgentSessionRecord {
-  const { instructionsKey: _dropped, ...rest } = record
+  const { instructionsKey: _key, instructionsDelivery: _delivery, ...rest } = record
   return rest
 }

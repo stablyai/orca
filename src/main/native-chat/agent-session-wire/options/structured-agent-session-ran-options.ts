@@ -9,6 +9,10 @@ import type {
   StructuredAgentSessionProviderChild
 } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionOptionOverridesRefusal } from './structured-agent-session-option-intent'
+import type {
+  AgentSessionInstructionsClaim,
+  AgentSessionInstructionsGiven
+} from '../../../runtime/agent-session/records/agent-session-instructions-receipt'
 
 type RanOptionsContext = {
   deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger' | 'agents' | 'modelCatalog'>
@@ -110,7 +114,10 @@ export type StructuredAgentSessionRanRecorder = (
   prepareInput?: () => void
   checkpoint?: () => void
   /** The host instructions the taken turn vouched for, by this owner; resolves whether written. */
-  instructions?: (key: string, context: string) => Promise<boolean>
+  instructions?: (
+    given: AgentSessionInstructionsGiven,
+    claim: AgentSessionInstructionsClaim
+  ) => Promise<boolean>
 }
 
 /** Capture report identity at input to preserve early reports and avoid stale fallbacks. */
@@ -134,13 +141,12 @@ export function createStructuredAgentSessionRanRecorder(
         const child = currentChild(context, sessionId, fence)
         checkpoint = { reported: child ? childRuns.get(child)?.reported : undefined }
       },
-      instructions: (key: string, instructionsContext: string) =>
+      instructions: (given: AgentSessionInstructionsGiven, claim: AgentSessionInstructionsClaim) =>
         context.deps.store
           .updateRecord(sessionId, {
             kind: 'instructions-key',
-            receipt: { sessionId, fence, key, context: instructionsContext }
+            receipt: { sessionId, fence, ...given, ...claim }
           })
-          .then((record) => record.instructionsKey === key)
           .catch((error: unknown) => {
             context.deps.logger.warn('recording the instructions a turn carried failed', {
               scope: 'ran-options',

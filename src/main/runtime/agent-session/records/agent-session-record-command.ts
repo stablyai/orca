@@ -111,9 +111,11 @@ export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand>
   kind: 'user-name'
 }
   ? { record: AgentSessionRecord; applied: boolean }
-  : C extends { kind: 'name-if-current' | 'sleep' }
-    ? AgentSessionRecord | null
-    : AgentSessionRecord
+  : C extends { kind: 'instructions-key' }
+    ? boolean
+    : C extends { kind: 'name-if-current' | 'sleep' }
+      ? AgentSessionRecord | null
+      : AgentSessionRecord
 
 export function applyAgentSessionRecordCommand(
   record: AgentSessionRecord,
@@ -187,8 +189,7 @@ export function applyAgentSessionRecordCommand(
       )
       break
     case 'instructions-key':
-      next = recordAgentSessionInstructionsKey(record, command.receipt)
-      break
+      return recordAgentSessionInstructionsKey(record, command.receipt)
     case 'resume-point':
       next = reviseAgentSessionProviderResumePoint({ ...command.args, record })
       break

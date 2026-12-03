@@ -82,7 +82,7 @@ export function withBotRulesUpdate(
       ...(send ? [`${COPY}\n\n${rulesText(rules)}`] : []),
       ...(plan?.text ? [plan.text] : [])
     ].join('\n\n'),
-    instructionsKey: key,
+    instructions: { key, kind: send ? 'turn' : 'launch' },
     given: (receipt) => {
       plan?.given(receipt)
       if (receipt.instructionsRecorded) {

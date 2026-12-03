@@ -253,6 +253,7 @@ export const storedItemBody = lazyZodSchema(() =>
     questionBody,
     statusBody.extend({
       ...storedBotStatusNotes,
+      compactionRoot: text,
       failure: storedFailureFact.optional(),
       turnLifecycle: turnBody.omit({ kind: true }).optional()
     }),

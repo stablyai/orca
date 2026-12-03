@@ -161,6 +161,9 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   forkedFrom?: AgentSessionForkedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
+  instructionsDelivery?:
+    | { key: string; kind: 'launch' }
+    | { key: string; kind: 'turn'; compaction: string | null }
   lease: AgentSessionLease
   createdAt: number
   updatedAt: number

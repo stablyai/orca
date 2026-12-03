@@ -13,7 +13,12 @@ import {
 } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
-import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
+import {
+  agentSessionHeldInstructionsKey,
+  agentSessionInstructionsCompactionRoot,
+  agentSessionInstructionsContext,
+  type AgentSessionInstructionsClaim
+} from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AutomationResultNote } from '../../../shared/bots/bot-automation-result-note'
 import {
@@ -73,7 +78,7 @@ export function structuredAgentSessionRideAlong(
   let results: AutomationResultNote[] = []
   let mentions: string | null = null
   /** The provider context the plan was read against; its receipt lands only in that one. */
-  let context: string | null = null
+  let instructionsClaim: AgentSessionInstructionsClaim | null = null
   let held: string | null | undefined
   let replacementTarget:
     | { linkId: string; beforeFence: number; wslDistro: string | null }
@@ -100,8 +105,18 @@ export function structuredAgentSessionRideAlong(
         replacementPreparedLinkId = undefined
         catchUp = null
       }
-      context = record ? agentSessionInstructionsContext(record) : null
-      held = record ? (record.instructionsKey ?? null) : undefined
+      const root =
+        record &&
+        scope.kind === 'thread' &&
+        !isPromptCommand(body) &&
+        ctx.turnContext?.launchedInstructions?.(ctx.sessionId)
+          ? agentSessionInstructionsCompactionRoot(record)
+          : null
+      const compaction = root ? await ctx.journal.reads.providerCompaction(root) : null
+      instructionsClaim = record
+        ? { context: agentSessionInstructionsContext(record), compaction }
+        : null
+      held = record ? agentSessionHeldInstructionsKey(record, compaction) : undefined
       const [read, named] = await Promise.all([
         readPlan(scope),
         agentSessionSendDeliversStoppedHistory(submission, body)
@@ -165,11 +180,11 @@ export function structuredAgentSessionRideAlong(
       if (!plan) {
         return
       }
-      const key = plan.instructionsKey
+      const { instructions } = plan
       // At least once: a crash before this write sends them again, which is harmless.
       const instructionsRecorded =
-        key !== undefined && context !== null && writeReceipt
-          ? await writeReceipt(key, context)
+        instructions && instructionsClaim && writeReceipt
+          ? await writeReceipt(instructions, instructionsClaim)
           : false
       plan.given({ instructionsRecorded })
       if (!plan.note) {

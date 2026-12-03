@@ -39,6 +39,7 @@ import {
 
 export type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
+import { readJournalProviderCompaction } from './journal-provider-compactions'
 
 /** Point procedures decode only the named entity and its captured incarnations. */
 export function readJournalSqlPoint(
@@ -79,6 +80,11 @@ function read(
       }
     case 'saved-content':
       return { kind: operation.kind, content: readJournalDomainSavedContent(scope) }
+    case 'provider-compaction':
+      return {
+        kind: operation.kind,
+        boundary: readJournalProviderCompaction(scope.db, scope.sessionId, operation.root)
+      }
     case 'conversation-outline':
       return {
         kind: operation.kind,

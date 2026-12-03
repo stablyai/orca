@@ -55,6 +55,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     sleptAt,
     lastTurn,
     instructionsKey,
+    instructionsDelivery,
     asyncQuestionsSkippedThrough: skipped,
     ...rest
   } = record
@@ -64,11 +65,20 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     instructionsKey.length > 0 &&
     instructionsKey.length <= 128
   const lease = normalizeLegacyHandoffLease(record.lease)
+  const validDelivery =
+    validKey &&
+    instructionsDelivery?.key === instructionsKey &&
+    (instructionsDelivery.kind === 'launch' ||
+      (instructionsDelivery.kind === 'turn' &&
+        (instructionsDelivery.compaction === null ||
+          (typeof instructionsDelivery.compaction === 'string' &&
+            instructionsDelivery.compaction.length <= 256))))
   return {
     record: {
       ...rest,
       ...(validSleep ? { sleptAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
+      ...(validDelivery ? { instructionsDelivery } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
       providerHandleChain,
@@ -77,7 +87,8 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     normalized:
       leaseCarriesLegacyHandoffValues(record.lease) ||
       (sleptAt !== undefined && !validSleep) ||
-      (instructionsKey !== undefined && !validKey)
+      (instructionsKey !== undefined && !validKey) ||
+      (instructionsDelivery !== undefined && !validDelivery)
   }
 }
 

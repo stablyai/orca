@@ -9,6 +9,8 @@ import { appendCodexLifecycleItem, publishCodexLifecycle } from './codex-structu
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
+import { agentSessionCompactionRoot } from '../../../../shared/agent-session/journal/agent-journal-status-item-fields'
+import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 
 function isCodexCompactionComplete(method: string, params: unknown): boolean {
   return (
@@ -49,11 +51,19 @@ export class CodexJournalCompactions {
     if (previous === 'item' || previous === source) {
       return CODEX_JOURNAL_ADMITTED
     }
+    const attribution = this.attributionFor(event.threadId, turnId)
     const admission = appendCodexLifecycleItem(
       this.sink,
       { provider: 'orca', clientMessageId: `codex-compaction:${key}` },
-      { kind: 'status', text: 'Context compacted', presentation: 'compaction' },
-      this.attributionFor(event.threadId, turnId)
+      {
+        kind: 'status',
+        text: 'Context compacted',
+        presentation: 'compaction',
+        ...(isRootAgentJournalItem(attribution)
+          ? { compactionRoot: agentSessionCompactionRoot('codex', event.threadId) }
+          : {})
+      },
+      attribution
     )
     if (!admission.accepted) {
       return admission

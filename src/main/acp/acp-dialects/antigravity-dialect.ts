@@ -292,6 +292,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   withheldCommands: ['logout'],
   // agy acp yields an active prompt on a concurrent session/prompt without cancelling background work.
   promptSteers: true,
+  manualCompactionProvider: 'antigravity',
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
   familyEfforts: antigravityFamilyEfforts,

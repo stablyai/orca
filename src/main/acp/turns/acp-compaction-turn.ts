@@ -8,6 +8,7 @@ import type {
 import { providerDiagnostic } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import { agentSessionCompactionRoot } from '../../../shared/agent-session/journal/agent-journal-status-item-fields'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { structuredCompactionOutcome } from '../../native-chat/agent-session-wire/operations/structured-conversation-command-outcome'
 import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
@@ -174,9 +175,17 @@ export function acpCompactionEnd(
     return [end('cancellation')]
   }
   const failure = verdict.failure
+  const provider = input.dialect.manualCompactionProvider
   const body =
     verdict.outcome === 'success' || !failure
-      ? { kind: 'status' as const, text: 'Context compacted', presentation: 'compaction' as const }
+      ? {
+          kind: 'status' as const,
+          text: 'Context compacted',
+          presentation: 'compaction' as const,
+          ...(verdict.outcome === 'success' && provider
+            ? { compactionRoot: agentSessionCompactionRoot(provider, input.thread) }
+            : {})
+        }
       : {
           kind: 'status' as const,
           ...agentSessionFailureWords(failure, {

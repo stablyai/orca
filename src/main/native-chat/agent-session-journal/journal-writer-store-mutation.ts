@@ -23,6 +23,8 @@ import {
 import type { AgentSessionStoreState } from '../../runtime/agent-session/records/agent-session-store-state'
 import { isReadableAgentSessionStoreOperation } from '../../runtime/agent-session/records/agent-session-store-row-rules'
 import { JournalSqlScope } from './journal-sql-scope'
+import { readJournalProviderCompaction } from './journal-provider-compactions'
+import { agentSessionInstructionsCompactionRoot } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
 import { readJournalSqlUsageLimitStopWithdrawal } from './journal-sql-status-cuts'
 import {
@@ -159,6 +161,13 @@ export function resolveJournalWriterStoreMutation(
     }
   }
   const draft = copyAgentSessionStoreCache(state)
+  let instructionsStale = false
+  if (mutation.kind === 'record' && mutation.command.kind === 'instructions-key') {
+    const record = state.records.get(mutation.sessionId)
+    const root = record && agentSessionInstructionsCompactionRoot(record)
+    const current = root ? readJournalProviderCompaction(db, mutation.sessionId, root) : null
+    instructionsStale = current !== mutation.command.receipt.compaction
+  }
   const action = mutation.kind === 'operation' ? mutation.record : undefined
   const head =
     mutation.kind === 'rewind-complete' ||
@@ -201,7 +210,7 @@ export function resolveJournalWriterStoreMutation(
         )))
   let value = sleepingWithPendingInput
     ? null
-    : forgetRefused
+    : forgetRefused || instructionsStale
       ? false
       : applyAgentSessionStoreMutation(draft, mutation, at, {
           planMode,

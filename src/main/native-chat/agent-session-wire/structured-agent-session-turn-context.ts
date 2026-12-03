@@ -8,6 +8,7 @@ import type {
 import type { AgentSessionTurnCompletion } from '../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { JournalSqlReads } from '../agent-session-journal/journal-sql-reads'
 import { readJournalTurnOpenerRows } from '../agent-session-journal/journal-turn-opener-rows'
+import type { AgentSessionInstructionsGiven } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 
 export type StructuredAgentSessionTurnContextPlan = {
   /** Goes ahead of the person's words, before any automation results. */
@@ -16,9 +17,9 @@ export type StructuredAgentSessionTurnContextPlan = {
   note?: AgentJournalPlainStatusItem
   /** The host-owned instructions key this turn vouches for (it carries their update, or the launch
    *  gave them); recorded on the session once the agent took the turn. */
-  instructionsKey?: string
+  instructions?: AgentSessionInstructionsGiven
   /** The agent took the turn: what was sent is now what it has. `instructionsRecorded` says whether
-   *  `instructionsKey`'s receipt was written; when not, the next turn sends them again. */
+   *  the instructions receipt was written; when not, the next turn sends them again. */
   given: (receipt: { instructionsRecorded: boolean }) => void
 }
 

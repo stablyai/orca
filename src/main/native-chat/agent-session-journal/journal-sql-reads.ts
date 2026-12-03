@@ -153,6 +153,8 @@ export function journalSqlReads(
     lastActivityAt: async () => (await metadata()).lastActivityAt,
     historyOrigin: async (signal) => (await metadata(signal)).historyOrigin,
     item,
+    providerCompaction: async (root) =>
+      (await read({ kind: 'provider-compaction', root })).boundary,
     itemDetail: async (itemId) => (await read({ kind: 'item-detail', itemId })).item,
     itemBody: async (itemId) => (await item(itemId))?.body ?? null,
     itemFence: async (itemId) => {

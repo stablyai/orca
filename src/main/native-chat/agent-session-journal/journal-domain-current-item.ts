@@ -31,6 +31,8 @@ import { readAgentJournalItemBody } from '../../../shared/agent-session/journal/
 import { AgentSessionJournalError } from './writing/journal-write-guards'
 import { foldJournalTurnTextTails } from './journal-text-tail'
 import { writeJournalDomainItemRow } from './journal-domain-item-row-write'
+import { recordJournalProviderCompaction } from './journal-provider-compactions'
+import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import {
   hydrateJournalStoredItem,
   journalStoredItemRow,
@@ -78,13 +80,19 @@ export function writeJournalDomainCurrentItem(
     ...write,
     item: hydrateJournalStoredItem(db, [target.sessionId, target.epoch], write.item)
   }
-  const body = normalizeJournalDomainItemBody(
+  let body = normalizeJournalDomainItemBody(
     db,
     target,
     input.item,
     input.previous?.item,
     input.stopSettle
   )
+  let compactionRoot: string | undefined
+  if (body.kind === 'status' && body.compactionRoot !== undefined) {
+    const { compactionRoot: root, ...status } = body
+    compactionRoot = root
+    body = status
+  }
   const item = capJournalToolOutput(
     body === input.item.body ? input.item : { ...input.item, body },
     input.previous?.item
@@ -121,6 +129,9 @@ export function writeJournalDomainCurrentItem(
   })
   const next = stopNote.item
   const sequence = input.writtenSequence ?? next.sequence
+  if (compactionRoot && !input.previous && !input.hidden && isRootAgentJournalItem(item)) {
+    recordJournalProviderCompaction(db, target, compactionRoot, item.itemId, sequence)
+  }
   const failure = journalDomainQueueFailure(db, target, item, input.previous?.item, sequence)
   const previousReport =
     input.previous && reportedTurnItemId(input.previous.item) !== null

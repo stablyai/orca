@@ -7,10 +7,16 @@ import type {
   AgentJournalThreadGoalState
 } from './agent-session-journal-types'
 
+export function agentSessionCompactionRoot(agent: string, nativeId: string): string {
+  return JSON.stringify([agent, nativeId])
+}
+
 export type AgentJournalStatusItemFields = {
   kind: 'status'
   /** Optional display hints; unknown values retain the ordinary text fallback. */
   presentation?: string
+  /** Live provider evidence, consumed by the journal writer before storing the status row. */
+  compactionRoot?: string
   contextClear?: AgentSessionProviderContextBoundary
   tone?: string
   /** Legacy carrier of a turn record: written by hosts before v3, and published
