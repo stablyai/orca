@@ -51,6 +51,7 @@ export class RpcSessionLivenessWatchdog {
   private probeId: string | null = null
   private probeSequence = 0
   private probingDecisively = false
+  private activeDecisiveMissedLimit = 1
   private missedProbes = 0
   private lastInboundAt = 0
   private lastVoluntaryProbeAt: number | null = null
@@ -85,22 +86,18 @@ export class RpcSessionLivenessWatchdog {
   }
 
   // Wall-clock evidence survives JS suspension; initialized at start and refreshed only by authenticated frames.
-  getLastInboundAt(): number {
-    return this.lastInboundAt
-  }
+  getLastInboundAt = (): number => this.lastInboundAt
 
   noteAuthenticatedInbound(identity: RpcSessionIdentity): void {
-    if (this.identity !== identity) {
-      return
+    if (this.identity === identity) {
+      this.lastInboundAt = this.now()
     }
-    this.lastInboundAt = this.now()
   }
 
   noteProbeReply(identity: RpcSessionIdentity, id: string): void {
-    if (this.identity !== identity || this.probeId !== id) {
-      return
+    if (this.identity === identity && this.probeId === id) {
+      this.settleProbe(identity)
     }
-    this.settleProbe(identity)
   }
 
   // A decisive probe ends the session quickly when suspension or a network handoff may have killed the link.
@@ -113,9 +110,8 @@ export class RpcSessionLivenessWatchdog {
   }
 
   // A distinct background stay invalidates recent health evidence, but not an already running deadline.
-  probeAfterBackground(identity: RpcSessionIdentity): void {
+  probeAfterBackground = (identity: RpcSessionIdentity): void =>
     this.requestProbe(identity, DECISIVE_PROBE_TIMEOUT_MS, true, 1)
-  }
 
   private requestProbe(
     identity: RpcSessionIdentity,
@@ -124,10 +120,17 @@ export class RpcSessionLivenessWatchdog {
     decisiveMissedLimit = 1
   ): void {
     const decisive = decisiveTimeoutMs !== null
-    if (
-      this.identity !== identity ||
-      (this.probeId !== null && (!decisive || this.probingDecisively))
-    ) {
+    if (this.identity !== identity) {
+      return
+    }
+    if (this.probeId !== null && (!decisive || this.probingDecisively)) {
+      // Returning from background tightens an active multi-strike network check without extending its deadline.
+      if (afterBackground && this.probingDecisively) {
+        this.activeDecisiveMissedLimit = Math.min(
+          this.activeDecisiveMissedLimit,
+          decisiveMissedLimit
+        )
+      }
       return
     }
     const now = this.now()
@@ -156,6 +159,8 @@ export class RpcSessionLivenessWatchdog {
     this.lastVoluntaryProbeAt = now
     if (decisive) {
       this.lastDecisiveProbeAt = now
+      // A decisive check replacing an idle probe starts its own miss budget (e.g. Tailscale 2x4s roam).
+      this.missedProbes = 0
     }
     this.startProbe(identity, decisiveTimeoutMs, decisiveMissedLimit)
   }
@@ -222,6 +227,7 @@ export class RpcSessionLivenessWatchdog {
     this.clearActiveTimer()
     this.probeId = `${LIVENESS_REQUEST_ID_PREFIX}${++this.probeSequence}`
     this.probingDecisively = decisiveTimeoutMs !== null
+    this.activeDecisiveMissedLimit = decisiveMissedLimit
     const sentAt = this.now()
     let sent = false
     try {
@@ -234,7 +240,7 @@ export class RpcSessionLivenessWatchdog {
       return
     }
     this.timer = this.setTimer(
-      () => this.handleProbeTimeout(identity, sentAt, decisiveTimeoutMs, decisiveMissedLimit),
+      () => this.handleProbeTimeout(identity, sentAt, decisiveTimeoutMs),
       decisiveTimeoutMs ?? this.probeTimeoutMs
     )
   }
@@ -242,8 +248,7 @@ export class RpcSessionLivenessWatchdog {
   private handleProbeTimeout(
     identity: RpcSessionIdentity,
     sentAt: number,
-    decisiveTimeoutMs: number | null,
-    decisiveMissedLimit = 1
+    decisiveTimeoutMs: number | null
   ): void {
     this.timer = null
     if (this.identity !== identity) {
@@ -257,14 +262,14 @@ export class RpcSessionLivenessWatchdog {
         elapsedMs,
         timeoutMs
       })
-      this.startProbe(identity, decisiveTimeoutMs, decisiveMissedLimit)
+      this.startProbe(identity, decisiveTimeoutMs, this.activeDecisiveMissedLimit)
       return
     }
     // Frames heard within the window prove the link alive; on a slow link the reply queues behind them (#42588).
     if (decisiveTimeoutMs !== null && this.lastInboundAt > sentAt) {
       const heardAt = this.lastInboundAt
       this.timer = this.setTimer(
-        () => this.handleProbeTimeout(identity, heardAt, decisiveTimeoutMs, decisiveMissedLimit),
+        () => this.handleProbeTimeout(identity, heardAt, decisiveTimeoutMs),
         Math.max(1, heardAt + decisiveTimeoutMs - this.now())
       )
       return
@@ -278,7 +283,7 @@ export class RpcSessionLivenessWatchdog {
     }
     this.missedProbes += 1
     const missedProbeLimit =
-      decisiveTimeoutMs === null ? this.missedProbeLimit : decisiveMissedLimit
+      decisiveTimeoutMs === null ? this.missedProbeLimit : this.activeDecisiveMissedLimit
     if (this.missedProbes >= missedProbeLimit) {
       this.terminateCurrent(identity, 'probe-timeout', missedProbeLimit)
       return
@@ -288,7 +293,7 @@ export class RpcSessionLivenessWatchdog {
       missedProbes: this.missedProbes,
       missedProbeLimit
     })
-    this.startProbe(identity, decisiveTimeoutMs, decisiveMissedLimit)
+    this.startProbe(identity, decisiveTimeoutMs, this.activeDecisiveMissedLimit)
   }
 
   private terminateCurrent(
