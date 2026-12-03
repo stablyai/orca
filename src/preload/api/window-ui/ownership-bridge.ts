@@ -1,0 +1,52 @@
+import { ipcRenderer } from 'electron'
+import type { WindowOwnershipSnapshot } from '../../../shared/window-ownership/window-claims'
+import {
+  readWindowKeyArgument,
+  readWindowKindArgument
+} from '../../../shared/window-ownership/window-identity-arguments'
+import type {
+  OwnershipMoveFailedNotice,
+  OwnershipMovedNotice,
+  OwnershipReleaseRequest
+} from '../../../shared/window-ownership/window-ownership-contracts'
+import type { WindowOwnershipApi } from './ownership-api'
+
+export const ownershipApi: WindowOwnershipApi = {
+  windowKey: readWindowKeyArgument(process.argv),
+  windowKind: readWindowKindArgument(process.argv),
+  get: () => ipcRenderer.invoke('ownership:get'),
+  onChanged: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, snapshot: WindowOwnershipSnapshot): void =>
+      callback(snapshot)
+    ipcRenderer.on('ownership:changed', listener)
+    return () => ipcRenderer.removeListener('ownership:changed', listener)
+  },
+  onMoved: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, notice: OwnershipMovedNotice): void =>
+      callback(notice)
+    ipcRenderer.on('ownership:moved', listener)
+    return () => ipcRenderer.removeListener('ownership:moved', listener)
+  },
+  onMoveFailed: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, notice: OwnershipMoveFailedNotice): void =>
+      callback(notice)
+    ipcRenderer.on('ownership:moveFailed', listener)
+    return () => ipcRenderer.removeListener('ownership:moveFailed', listener)
+  },
+  select: (workspace, options) => ipcRenderer.invoke('ownership:select', workspace, options),
+  onRelease: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: OwnershipReleaseRequest): void =>
+      callback(request)
+    ipcRenderer.on('ownership:release', listener)
+    return () => ipcRenderer.removeListener('ownership:release', listener)
+  },
+  onReleaseAborted: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: { transferId: string }): void =>
+      callback(payload)
+    ipcRenderer.on('ownership:releaseAborted', listener)
+    return () => ipcRenderer.removeListener('ownership:releaseAborted', listener)
+  },
+  replyReleased: (response) => {
+    ipcRenderer.send('ownership:released', response)
+  }
+}

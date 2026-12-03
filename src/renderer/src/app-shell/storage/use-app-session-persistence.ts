@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { useAppStore } from '../../store/index'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { createSessionWriteSubscriber } from '../../lib/workspace/persistence/session-write-subscriber'
+import { installWindowOwnershipReleaseListener } from '../../runtime/window-ownership/window-ownership-release-listener'
 import { buildActiveViewUnloadPatch } from '../startup/active-view-persist'
 import {
   isIntentionalAppRestartInProgress,
@@ -59,9 +60,13 @@ export function useAppSessionPersistence(): void {
     forgetWindowLayoutCopies()
     forgetAcknowledgedDesktopRelays()
     probeDesktopRelays(window.api.session)
-    return createSessionWriteSubscriber({
+    let flushPendingSessionWrite: () => Promise<void> = () => Promise.resolve()
+    const unsubscribePersistence = createSessionWriteSubscriber({
       store: useAppStore,
       onPersistError: (error) => console.warn('[session] Session patch failed:', error),
+      onReady: ({ flushNow }) => {
+        flushPendingSessionWrite = flushNow
+      },
       persist: ({ patch }) => {
         // Route each host’s workspace slice to its own partition.
         return patchWorkspaceSessionByHost(
@@ -72,6 +77,13 @@ export function useAppSessionPersistence(): void {
         ).written
       }
     })
+    const unsubscribeRelease = installWindowOwnershipReleaseListener({
+      flushPendingSessionWrite: () => flushPendingSessionWrite()
+    })
+    return () => {
+      unsubscribeRelease()
+      unsubscribePersistence()
+    }
   }, [])
 
   // Capture renderer-owned state into one synchronous shutdown checkpoint.

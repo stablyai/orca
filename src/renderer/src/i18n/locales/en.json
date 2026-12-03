@@ -5019,7 +5019,8 @@
         "61ed600d29": "\"{{value0}}\" has unsaved changes. Do you want to save before closing?",
         "5b2c1a9e44": "No agent CLI detected — install one or pick a default agent in Settings.",
         "quitSnapshotSaveFailed": "Quit canceled: the session snapshot could not be saved ({{value0}}).",
-        "reloadSnapshotSaveFailed": "Reload canceled: the session snapshot could not be saved ({{value0}})."
+        "reloadSnapshotSaveFailed": "Reload canceled: the session snapshot could not be saved ({{value0}}).",
+        "heldInputRefusedDuringMove": "Some terminal input could not be delivered while moving windows ({{value0}})."
       },
       "TerminalSearch": {
         "db234b7519": "Close",

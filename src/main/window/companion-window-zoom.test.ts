@@ -27,6 +27,7 @@ vi.mock('electron', async () => {
   return {
     app: { isPackaged: true, on: vi.fn(), removeListener: vi.fn() },
     BrowserWindow: FakeBrowserWindow,
+    ipcMain: { on: vi.fn(), off: vi.fn(), removeListener: vi.fn() },
     nativeTheme: { shouldUseDarkColors: false }
   }
 })

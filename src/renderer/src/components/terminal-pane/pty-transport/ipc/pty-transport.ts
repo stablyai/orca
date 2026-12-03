@@ -7,6 +7,10 @@ import { markTerminalProviderSessionLive } from '../../../terminal/provider-snap
 import { createPtyInputWriteQueue } from '../input/pty-input-write-queue'
 import { createPtyOutputProcessor } from '../output/pty-output-processor'
 import { createPtyPreconnectInputBuffer } from '../input/pty-preconnect-input-buffer'
+import {
+  writeAcceptedPtyOrHoldDuringRelease,
+  writePtyOrHoldDuringRelease
+} from '../../../../runtime/window-ownership/pty-ownership-release-hold'
 import type { IpcPtyTransportOptions, PtyTransport } from '../pty-transport-types'
 import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
 
@@ -38,8 +42,8 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
 
   const inputWriteQueue = createPtyInputWriteQueue({
     isWritable: (id) => !destroyed && connected && ptyId === id,
-    write: (id, data, inputKind) => window.api.pty.write(id, data, inputKind),
-    writeAccepted: (id, data, inputKind) => window.api.pty.writeAccepted(id, data, inputKind),
+    write: writePtyOrHoldDuringRelease,
+    writeAccepted: writeAcceptedPtyOrHoldDuringRelease,
     onDrainFailure: (id) => {
       if (ptyId === id) {
         storedCallbacks.onWriteUnavailable?.()
