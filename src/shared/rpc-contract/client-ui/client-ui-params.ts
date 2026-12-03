@@ -1,7 +1,7 @@
 import { GitHistoryRefName } from '../source-control/git-params'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { ClientUiStatusBarFields } from './client-ui-status-bar-params'
+import { ClientUiStatusBarFields, StatusBarItem } from './client-ui-status-bar-params'
 import { BotItemActivityMarksParam, BotSidebarViewParam } from './client-ui-bot-params'
 import { isFeatureTipSeenId } from '../../feature-education/feature-tips'
 import {
@@ -25,6 +25,10 @@ import { ClientUiWorkspaceFilterFields } from './client-ui-workspace-filter-fiel
 import { TaskResumeState } from './task-resume-state-params'
 import { WorkspaceCleanup } from '../workspace-cleanup/workspace-cleanup-ui-params'
 import { omitUndefinedValues, tolerateUnknownValues } from './ui-update-value-tolerance-params'
+
+export const UiSetStatusBarItem = lazyZodSchema(() =>
+  z.object({ item: StatusBarItem, enabled: z.boolean() }).strict()
+)
 
 export const NullableString = lazyZodSchema(() => z.string().nullable())
 

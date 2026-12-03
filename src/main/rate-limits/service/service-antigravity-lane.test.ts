@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { StatusBarItem } from '../../../shared/ui-chrome/ui-chrome-types'
+import { resolveProviderUsagePolicy } from '../../providers/accounts/provider-usage-policy'
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
 import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
@@ -144,6 +146,40 @@ it('does not block Claude account OAuth refresh or manual refresh behind a slow 
     })
   } finally {
     slowAgy.resolve(antigravityOk(42, 'host'))
+    service.stop()
+  }
+})
+
+it('refreshes Antigravity when re-enabled during an in-flight Codex fetch', async () => {
+  const service = new RateLimitService()
+  let statusBarItems: StatusBarItem[] = ['codex']
+  service.setProviderUsagePolicyResolver((provider, context) =>
+    resolveProviderUsagePolicy(
+      provider,
+      { disabledTuiAgents: [], claudeManagedAccounts: [], codexManagedAccounts: [] },
+      { statusBarVisible: true, statusBarItems },
+      context
+    )
+  )
+  const releaseViewer = service.addUsageViewer()
+  const codex = Promise.withResolvers<ProviderRateLimits>()
+  const codexStarted = Promise.withResolvers<void>()
+  vi.mocked(fetchCodexRateLimits).mockImplementationOnce(() => {
+    codexStarted.resolve()
+    return codex.promise
+  })
+  vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(15, 'host'))
+  const inFlight = service.refreshForCodexAccountChange()
+  try {
+    await codexStarted.promise
+    statusBarItems = ['codex', 'antigravity']
+    service.reconcileProviderUsage()
+    await vi.advanceTimersByTimeAsync(0)
+    expect((await service.getState()).antigravity?.weekly?.usedPercent).toBe(15)
+  } finally {
+    codex.resolve(await unavailable('codex')())
+    await inFlight
+    releaseViewer()
     service.stop()
   }
 })

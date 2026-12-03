@@ -775,6 +775,40 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
     }
   })
 
+  it('replaces an aborted Antigravity probe when toggled back on while the shared lane is idle', async () => {
+    const service = new RateLimitService()
+    const policyState: PolicyHarnessState = {
+      disabledTuiAgents: [],
+      statusBarItems: ['antigravity']
+    }
+    wirePolicy(service, policyState)
+    const releaseViewer = service.addUsageViewer()
+    const started = Promise.withResolvers<AbortSignal | undefined>()
+    const pending = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchAntigravityRateLimits).mockImplementationOnce((options) => {
+      started.resolve(options?.signal)
+      return pending.promise
+    })
+    try {
+      await service.refresh()
+      const signal = await started.promise
+      policyState.statusBarItems = []
+      service.reconcileProviderUsage()
+      expect(signal?.aborted).toBe(true)
+      policyState.statusBarItems = ['antigravity']
+      service.reconcileProviderUsage()
+      expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
+      pending.resolve(okReading('antigravity', 91))
+      await vi.advanceTimersByTimeAsync(0)
+      expect((await service.getState()).antigravity?.session?.usedPercent).toBe(15)
+      expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(2)
+    } finally {
+      pending.resolve(okReading('antigravity', 91))
+      releaseViewer()
+      service.stop()
+    }
+  })
+
   it('enables Antigravity usage by default and respects disabled/hidden policy', async () => {
     const service = new RateLimitService()
     const policyState: PolicyHarnessState = {

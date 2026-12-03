@@ -130,6 +130,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   protected async fetchAntigravityOnly(options?: {
     force?: boolean
     allowDisabled?: boolean
+    queueIfBusy?: boolean
   }): Promise<void> {
     const allowDisabled = options?.allowDisabled === true
     if (!allowDisabled && !this.isProviderUsageEnabled('antigravity')) {
@@ -140,9 +141,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       return
     }
     if (this.isAntigravityFetching) {
-      if (options?.force) {
+      if (options?.force || options?.queueIfBusy) {
         this.antigravityFetchQueued = {
-          force: true,
+          force: this.antigravityFetchQueued?.force === true || options.force === true,
           allowDisabled: this.antigravityFetchQueued?.allowDisabled || allowDisabled
         }
         return this.waitForAntigravityFetchIdle()

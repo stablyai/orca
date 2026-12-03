@@ -10,6 +10,7 @@ import {
   type PairedUiState
 } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
+import { setStatusBarItemEnabled } from '../../../../../shared/status-bar/status-bar-item-selection'
 import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orcad-migration-client-state-value-validation'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
@@ -23,6 +24,7 @@ import {
 } from '../../../../../shared/rpc-contract/client-ui/client-settings-params'
 import {
   FeatureInteractionIdParam,
+  UiSetStatusBarItem,
   UiUpdate
 } from '../../../../../shared/rpc-contract/client-ui/client-ui-params'
 import { UiSetWorkspaceNotificationMuted } from '../../../../../shared/rpc-contract/client-ui/client-ui-notification-mute-params'
@@ -203,6 +205,20 @@ export const CLIENT_UI_METHODS = [
         ...ownPhoneFilter
       } as Partial<PersistedUIState>
       return { ui: uiForCaller(context.runtime.updateUIState(updates), context) }
+    }
+  }),
+  defineMethod({
+    name: 'ui.setStatusBarItem',
+    permission: 'workspace',
+    params: UiSetStatusBarItem,
+    handler: ({ item, enabled }, context) => {
+      const ui = context.runtime.getUIState()
+      const statusBarItems = setStatusBarItemEnabled(ui.statusBarItems, item, enabled)
+      const updated =
+        statusBarItems === ui.statusBarItems
+          ? ui
+          : context.runtime.updateUIState({ statusBarItems })
+      return { ui: uiForCaller(updated, context) }
     }
   }),
   defineMethod({

@@ -136,7 +136,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
-    const { nextState, stateChanged, reEnabled, configuredOnlyChanged } =
+    const { nextState, stateChanged, reEnabled, antigravityReEnabled, configuredOnlyChanged } =
       this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (provider) => {
         this.activeFailureStreakByProvider[provider] = 0
         if (provider === 'antigravity') {
@@ -152,6 +152,9 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       (reEnabled || configuredOnlyChanged) &&
       this.shouldBackgroundPoll()
     ) {
+      if (antigravityReEnabled && (this.isFetching || this.isAntigravityFetching)) {
+        void this.fetchAntigravityOnly({ queueIfBusy: true }).catch(() => {})
+      }
       if (this.isFetching) {
         if (configuredOnlyChanged || this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none') {
           this.fullFetchQueued ??= { force: false }

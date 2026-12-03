@@ -32,6 +32,10 @@ import { noteRuntimeEnvironmentSharedControlContact } from '../status/runtime-en
 import { declareWslHostClient } from '../../../wsl/host-lifecycle/wsl-host-client-declaration'
 import { onWslHostIdleStopCleared } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { declarePairedDesktopAccount } from './paired-desktop-account-declaration'
+import {
+  syncRemoteAntigravityUsageForConnections,
+  syncRemoteAntigravityUsageOnReady
+} from './remote-antigravity-usage-sync'
 
 type CachedRuntimeConnection = {
   pairingKey: string
@@ -46,6 +50,9 @@ type CachedSharedControlConnection = {
 
 const requestConnections = new Map<string, CachedRuntimeConnection>()
 const sharedControlConnections = new Map<string, CachedSharedControlConnection>()
+export function syncPairedRemoteAntigravityUsage(enabled: boolean): void {
+  syncRemoteAntigravityUsageForConnections(enabled, sharedControlConnections.values())
+}
 
 export const {
   getRuntimeEnvironmentStatusOwner,
@@ -279,6 +286,7 @@ function getSharedControlConnection(
           const request = (method: string, params: unknown, timeoutMs: number) =>
             connection.request(method, params, timeoutMs)
           declarePairedDesktopAccount(request)
+          syncRemoteAntigravityUsageOnReady(environmentId, connection)
           await declareWslHostClient(environmentId, request)
         },
         // Wall-clock time includes suspend, expiring pre-sleep answers.

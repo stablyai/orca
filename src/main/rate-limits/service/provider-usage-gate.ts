@@ -205,11 +205,13 @@ export class ProviderUsageGate {
     nextState: InternalRateLimitState
     stateChanged: boolean
     reEnabled: boolean
+    antigravityReEnabled: boolean
     configuredOnlyChanged: boolean
   } {
     const nextState: InternalRateLimitState = { ...state }
     let stateChanged = false
     let reEnabled = false
+    let antigravityReEnabled = false
     let configuredOnlyChanged = false
 
     for (const [provider, slot] of GATED_PROVIDER_STATE_SLOTS) {
@@ -251,9 +253,10 @@ export class ProviderUsageGate {
         nextState[slot] = this.takeSuspendedReading(provider)
         stateChanged = true
         reEnabled = true
+        antigravityReEnabled ||= provider === 'antigravity'
       }
     }
 
-    return { nextState, stateChanged, reEnabled, configuredOnlyChanged }
+    return { nextState, stateChanged, reEnabled, antigravityReEnabled, configuredOnlyChanged }
   }
 }

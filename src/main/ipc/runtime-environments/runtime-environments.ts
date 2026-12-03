@@ -19,8 +19,10 @@ import {
 import { isRuntimeEnvironmentManuallyDisconnected } from './connectivity/runtime-environment-manual-disconnect'
 import {
   closeRemoteRuntimeRequestConnection,
-  getRuntimeEnvironmentStatusOwner
+  getRuntimeEnvironmentStatusOwner,
+  syncPairedRemoteAntigravityUsage
 } from './connections/runtime-environment-request-connections'
+import { initializeRemoteAntigravityUsageSync } from './connections/remote-antigravity-usage-sync'
 import { setRefusedPairingHandlers } from './pairing/runtime-environment-pairing-refusal-registry'
 import { setManagedOrcadPairingRepairedListener } from '../../managed-server/lifecycle/orcad-managed-pairing-repaired-listener'
 import { forgetManagedOrcadAutomaticFailures } from '../../managed-server/lifecycle/orcad-managed-tunnel'
@@ -146,12 +148,23 @@ async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
 
 const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
 let stopPreferenceWatch: (() => void) | undefined
+let stopAntigravityUsageWatch: (() => void) | undefined
 
 export async function registerRuntimeEnvironmentHandlers(
   store: Store,
   hostInitialization?: Promise<void>
 ): Promise<void> {
   stopPreferenceWatch?.()
+  stopAntigravityUsageWatch?.()
+  initializeRemoteAntigravityUsageSync()
+  let antigravityUsageEnabled = store.getUI().statusBarItems.includes('antigravity')
+  stopAntigravityUsageWatch = store.onUIChanged(({ statusBarItems }) => {
+    const enabled = statusBarItems.includes('antigravity')
+    if (enabled !== antigravityUsageEnabled) {
+      antigravityUsageEnabled = enabled
+      syncPairedRemoteAntigravityUsage(enabled)
+    }
+  })
   stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), async () => {
     // CLI and recipe removals skip the Settings path; drop their session partitions here too.
     await retireStateOfRemovedEnvironments(store)
