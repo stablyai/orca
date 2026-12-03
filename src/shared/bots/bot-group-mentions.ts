@@ -3,11 +3,12 @@ import { replaceImageReferences } from '../native-chat/attachments/native-chat-i
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { BotFailureError } from './bot-failure-copy'
+import { responsibleMember } from './bot-group-responsibility'
 
-type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
+type Room = Pick<BotGroup, 'members' | 'replyMode' | 'responsibility'> & {
   remoteMembers?: readonly Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'name'>[]
 }
-type Named = Pick<Bot, 'id' | 'name'>
+type Named = Pick<Bot, 'id' | 'name'> & Partial<Pick<Bot, 'paused'>>
 
 export type BotGroupMention = {
   start: number
@@ -123,13 +124,17 @@ function roomMentions(
   unaddressed = UNADDRESSED_PROSE
 ): BotGroupMention[] {
   return botGroupMentions(
-    text
-      .replace(FILE_REFERENCE, (file) => ' '.repeat(file.length))
-      .replace(unaddressed, (prose) => ' '.repeat(prose.length)),
+    addressableProse(text, unaddressed),
     roomNamed(group, bots),
     roomMemberIds(group),
     nameEnd
   )
+}
+
+function addressableProse(text: string, unaddressed = UNADDRESSED_PROSE): string {
+  return text
+    .replace(FILE_REFERENCE, (file) => ' '.repeat(file.length))
+    .replace(unaddressed, (prose) => ' '.repeat(prose.length))
 }
 
 /** The other members a member's reply hands off to, each with where it is first named: every
@@ -193,7 +198,11 @@ export function botGroupReplyDraft(
 
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
  *  `@word` past the leading list stays plain text. */
-export function botGroupAudience(text: string, group: Room, bots: readonly Named[]): string[] {
+export function botGroupAudience(
+  text: string,
+  group: Room,
+  bots: readonly Named[]
+): { ids: string[]; responsibilityRouted?: true } {
   const mentions = roomMentions(text, group, bots)
   if (mentions.some((mention) => mention.match === 'ambiguous')) {
     throw new BotFailureError('groupMentionAmbiguous')
@@ -203,13 +212,20 @@ export function botGroupAudience(text: string, group: Room, bots: readonly Named
   }
   const targets = unique(mentions)
   if (targets.length > 0) {
-    return targets
+    return { ids: targets }
+  }
+  if (group.responsibility) {
+    const id = responsibleMember(addressableProse(text), group, bots)
+    if (!id) {
+      throw new BotFailureError('groupResponsibilityUnresolved')
+    }
+    return { ids: [id], responsibilityRouted: true }
   }
   const fallback = replyModeAudience(group)
   if (group.replyMode.kind === 'bot' && fallback.length === 0) {
     throw new BotFailureError('groupReplierNotMember')
   }
-  return fallback
+  return { ids: fallback }
 }
 
 /** Who a draft reaches; `addressed` once it mentions someone. A mention still being typed at the
@@ -218,7 +234,7 @@ export function botGroupDraftAudience(
   draft: string,
   group: Room,
   bots: readonly Named[]
-): { ids: string[]; addressed: boolean } | 'invalid' {
+): { ids: string[]; addressed: boolean; needsMention?: true } | 'invalid' {
   const prose = replaceImageReferences(draft, () => '')
   const mentions = roomMentions(prose, group, bots).filter(
     (mention) => !(mention.match === 'none' && mention.end === prose.length)
@@ -231,9 +247,17 @@ export function botGroupDraftAudience(
     return 'invalid'
   }
   const ids = unique(mentions)
-  return ids.length > 0
-    ? { ids, addressed: true }
-    : { ids: replyModeAudience(group), addressed: false }
+  if (ids.length > 0) {
+    return { ids, addressed: true }
+  }
+  if (group.responsibility) {
+    if (!prose.trim()) {
+      return { ids: [], addressed: false }
+    }
+    const id = responsibleMember(addressableProse(prose), group, bots)
+    return id ? { ids: [id], addressed: false } : { ids: [], addressed: false, needsMention: true }
+  }
+  return { ids: replyModeAudience(group), addressed: false }
 }
 
 export type BotGroupLabelTranslate = (
@@ -253,6 +277,12 @@ export function formatBotGroupAudience(
     return t('bots.groups.correctMention', 'Correct mention')
   }
   const { ids } = audience
+  if (audience.needsMention) {
+    return t('bots.groups.mentionToChoose', 'Mention a bot')
+  }
+  if (group.responsibility && ids.length === 0) {
+    return t('bots.groups.byResponsibility', 'By responsibility')
+  }
   if (!audience.addressed && group.replyMode.kind === 'all') {
     return t('bots.groups.allBots', 'All bots')
   }

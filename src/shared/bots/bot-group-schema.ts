@@ -41,6 +41,8 @@ const BotGroupTurnSchema = lazyZodSchema(() =>
     agent: BotAgentReadSchema,
     sessionId: z.string(),
     mailbox: z.literal(true).optional(),
+    /** A peer's work for a responsibility-routed post. Its answer goes to the asker by mail. */
+    internal: z.literal(true).optional(),
     /** Read from the worker relation, never stored on the message. */
     workerDispatchIds: z.array(z.string()).optional(),
     error: z.string().optional(),
@@ -112,6 +114,7 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     text: z.string(),
     images: z.array(BotGroupMessageImageSchema).optional(),
     createdAt: z.number(),
+    responsibilityRouted: z.literal(true).optional(),
     rootRequestId: z.string().optional(),
     rootSequence: z.number().optional(),
     /** The member whose explicit peer request this mail turn answers; `told` when it was only status. */

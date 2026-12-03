@@ -193,6 +193,8 @@ export function reserveGroupMailTurn(
       )
   // Own-request mail's line is its own root, saved now.
   const ownRequest = ownRequestMail(first, member)
+  const root = ownRequest ? null : groups.store.message(first.rootRequestId)
+  const internal = root?.responsibilityRouted && root.turns[0]?.sessionId !== member.sessionId
   const fromItems = ownRequest === 'items'
   // The asker's own mail is the asked member's reply; a worker report has the member at both ends.
   const asker = first.sourceSessionId === member.sessionId
@@ -231,7 +233,8 @@ export function reserveGroupMailTurn(
         ...(bot.avatarOutfit ? { avatarOutfit: bot.avatarOutfit } : {}),
         agent: bot.agent,
         sessionId: member.sessionId,
-        mailbox: true
+        mailbox: true,
+        ...(internal ? { internal: true } : {})
       }
     ]
   })

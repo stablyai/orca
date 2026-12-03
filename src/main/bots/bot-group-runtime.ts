@@ -25,11 +25,11 @@ import {
 } from './bot-group-membership'
 import {
   assertGroupQueuedMessageAllowed,
-  readBotGroup,
   resumePendingGroupDeliveries,
   sendBotGroupMessage,
   type SendBotGroupMessageOptions
 } from './bot-group-delivery'
+import { readBotGroup } from './bot-group-read'
 import { stopBotGroup } from './bot-group-stop'
 import { renameBotGroupThread } from './bot-group-thread-rename'
 import { pausedBotChatHoldsMail } from './bot-paused-mail'
@@ -249,7 +249,8 @@ export class BotGroupRuntime {
     messages: T[]
   ) => narrowGroupMailBatch(this, sessionId, messages)
   captureWorkerOperation = (sessionId: string) => liveGroupOperation(this, sessionId)
-  answerTurn = (sessionId: string, text: string) => groupAnswerTurn(this, sessionId, text)
+  answerTurn = (sessionId: string, text: string, rootRequestId: string) =>
+    groupAnswerTurn(this, sessionId, text, rootRequestId)
   noteMailed = (operationId: string | undefined, botId: string) =>
     noteGroupTurnMailed(this, operationId, botId)
   saveAnswer = (operationId: string, text: string) => saveGroupPeerAnswer(this, operationId, text)
