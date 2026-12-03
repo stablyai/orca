@@ -244,7 +244,14 @@ function matchesCacheKeyPath(key: string, targetPath: string): boolean {
   const normalizedTarget = targetPath.replace(/\\/g, '/')
   const lastIndex = key.lastIndexOf('\0')
   const keyPath = lastIndex === -1 ? key : key.slice(lastIndex + 1)
-  return keyPath.replace(/\\/g, '/') === normalizedTarget
+  const normalizedKey = keyPath.replace(/\\/g, '/')
+  if (normalizedKey === normalizedTarget) {
+    return true
+  }
+  return (
+    /^[A-Za-z]:\//.test(normalizedTarget) &&
+    normalizedKey.toLowerCase() === normalizedTarget.toLowerCase()
+  )
 }
 
 function isImageFilePath(filePath: string): boolean {

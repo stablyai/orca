@@ -130,4 +130,17 @@ describe('local-image-src-cache', () => {
     expect(blobUrlCache.get(key)).toBe('blob:fig-1')
     expect(getLocalImageCacheGeneration()).toBe(genBefore)
   })
+
+  it('matches Windows image cache keys case-insensitively against worktree paths', () => {
+    const winKey = 'client\0\0local\0\0\0\0\0\0roots\0\0C:\\Worktree\\Diagram.PNG'
+    const posixKey = 'client\0\0local\0\0\0\0\0\0roots\0\0/worktree/Diagram.PNG'
+    cacheLocalImageBlob(winKey, 'blob:win-1', 100)
+    cacheLocalImageBlob(posixKey, 'blob:posix-1', 100)
+
+    invalidateLocalImageCache('c:/worktree/diagram.png')
+    expect(blobUrlCache.has(winKey)).toBe(false)
+
+    invalidateLocalImageCache('/worktree/diagram.png')
+    expect(blobUrlCache.get(posixKey)).toBe('blob:posix-1')
+  })
 })
