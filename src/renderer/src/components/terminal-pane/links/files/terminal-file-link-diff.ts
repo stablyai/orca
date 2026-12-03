@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
+import { findWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { useAppStore } from '@/store'
@@ -15,6 +16,8 @@ import {
 import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { terminalFileSourceHost } from './terminal-worktree-path-link'
 import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import type { TerminalFileLinkActionDeps } from './terminal-file-link-actions'
@@ -32,16 +35,22 @@ export function fileLinkDiffAction(
   if (!executionHostId) {
     return null
   }
-  const worktree = state.getKnownWorktreeById(deps.worktreeId, executionHostId)
+  const owner = findWorkspaceFileRoute(state, executionHostId, filePath)
+  const worktree = state.getKnownWorktreeById(owner?.worktreeId ?? deps.worktreeId, executionHostId)
   const relativePath = getRelativePathInsideRoot(filePath, worktree?.path ?? null)
-  if (!worktree || !relativePath) {
+  if (
+    !worktree ||
+    !relativePath ||
+    isFloatingWorkspaceId(worktree.id) ||
+    parseWorkspaceKey(worktree.id)?.type === 'folder'
+  ) {
     return null
   }
   const comparisonPath = normalizeRuntimePathForComparison(filePath)
   const matchesPath = (path: string | undefined): boolean =>
     path !== undefined &&
     normalizeRuntimePathForComparison(joinPath(worktree.path, path)) === comparisonPath
-  const gitContext = { ...context, worktreePath: worktree.path }
+  const gitContext = { ...context, worktreeId: worktree.id, worktreePath: worktree.path }
   const isAvailable = async (): Promise<boolean> => {
     try {
       return !(await statRuntimePath(gitContext, filePath)).isDirectory
