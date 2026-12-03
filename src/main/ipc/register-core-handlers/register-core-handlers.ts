@@ -123,7 +123,7 @@ export async function registerCoreHandlers(
       registerLazyCrashReportingHandlers(crashReports)
     }
     registerStatsHandlers(stats)
-    registerLspHandlers()
+    registerLspHandlers(store)
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
     registerLazySkillsHandlers(store, runtime)

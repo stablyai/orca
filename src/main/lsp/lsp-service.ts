@@ -104,7 +104,7 @@ export class LspService {
     if (!existing) {
       if (tracked) {
         const recreated = await this.sessions.getOrCreate(tracked)
-        await recreated.session.changeDocument(args.filePath, args.content)
+        await this.syncTrackedDocument(recreated, args.filePath)
       }
       return
     }
@@ -121,7 +121,7 @@ export class LspService {
       }
       const recreated = await this.sessions.getOrCreate(tracked)
       try {
-        await recreated.session.changeDocument(args.filePath, args.content)
+        await this.syncTrackedDocument(recreated, args.filePath)
       } catch (retryError) {
         if (recreated.session.isDisposed()) {
           await this.sessions.disposeBroken(recreated)
@@ -155,27 +155,31 @@ export class LspService {
   }
 
   async completion(args: LspRequestContext): Promise<LspCompletionResult | null> {
-    return this.runLocalRequest(args, (entry) =>
-      entry.session.completion(args.filePath, args.position, args.content)
+    return this.runLocalRequest(args, (entry, content) =>
+      entry.session.completion(args.filePath, args.position, content)
     )
   }
 
   async hover(args: LspRequestContext): Promise<LspHover | null> {
-    return this.runLocalRequest(args, (entry) =>
-      entry.session.hover(args.filePath, args.position, args.content)
+    return this.runLocalRequest(args, (entry, content) =>
+      entry.session.hover(args.filePath, args.position, content)
     )
   }
 
   async definition(args: LspRequestContext): Promise<LspLocation[]> {
-    return this.runLocalRequest(args, (entry) =>
-      entry.session.definition(args.filePath, args.position, args.content)
+    return this.runLocalRequest(args, (entry, content) =>
+      entry.session.definition(args.filePath, args.position, content)
     )
   }
 
   async references(args: LspReferenceRequestContext): Promise<LspLocation[]> {
-    return this.runLocalRequest(args, (entry) =>
-      entry.session.references(args.filePath, args.position, args.includeDeclaration, args.content)
+    return this.runLocalRequest(args, (entry, content) =>
+      entry.session.references(args.filePath, args.position, args.includeDeclaration, content)
     )
+  }
+
+  setWorkspaceRootAuthorizer(authorize: (worktreePath: string) => Promise<void>): void {
+    this.sessions.setWorkspaceRootAuthorizer(authorize)
   }
 
   getStats(): LspServiceStats {
@@ -186,9 +190,26 @@ export class LspService {
     await this.sessions.disposeAll()
   }
 
+  /** Recovery already replayed tracked text; never resend an edit whose last view has closed. */
+  private async syncTrackedDocument(entry: ManagedSession, filePath: string): Promise<void> {
+    const latest = this.documents.get(entry.key, filePath)
+    if (latest) {
+      await entry.session.changeDocument(filePath, latest.content)
+    }
+  }
+
+  private async trackRequest<T>(entry: ManagedSession, run: () => Promise<T>): Promise<T> {
+    this.sessions.beginRequest(entry)
+    try {
+      return await run()
+    } finally {
+      this.sessions.endRequest(entry)
+    }
+  }
+
   private async runLocalRequest<T>(
     args: LspRequestContext,
-    request: (entry: ManagedSession) => Promise<T>
+    request: (entry: ManagedSession, content: string | undefined) => Promise<T>
   ): Promise<T> {
     assertLocalHost(args)
     const sessionArgs: LspDocumentContext = {
@@ -198,15 +219,19 @@ export class LspService {
     }
     const session = await this.sessions.getOrCreate(sessionArgs)
     try {
-      return await request(session)
+      return await this.trackRequest(session, () => request(session, args.content))
     } catch (error) {
       if (!session.session.isDisposed()) {
         throw error
       }
       await this.sessions.disposeBroken(session)
       const retried = await this.sessions.getOrCreate(sessionArgs)
+      // The replacement replayed tracked text; the request's older snapshot would roll it back.
+      const latest = this.documents.get(retried.key, args.filePath)
       try {
-        return await request(retried)
+        return await this.trackRequest(retried, () =>
+          request(retried, latest ? undefined : args.content)
+        )
       } catch (retryError) {
         if (retried.session.isDisposed()) {
           await this.sessions.disposeBroken(retried)
