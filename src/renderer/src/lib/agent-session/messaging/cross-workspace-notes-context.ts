@@ -1,3 +1,4 @@
+import type { AgentSessionAttachmentPathUploadResult } from '../../../../../shared/agent-session/agent-session-attachments'
 import type { BotItemStatus } from '../../../../../shared/bots/bot-items'
 import type {
   DiffComment,
@@ -162,4 +163,49 @@ export function formatCrossWorkspaceNotesPrompt(
   }
 
   return `${lines.join('\n')}\n\n${trimmedPrompt}`
+}
+
+/** Appends a text-only fallback note when a paired host lacks chat image upload capability. */
+export function formatUnsupportedHostImageUploadPrompt(prompt: string): string {
+  return `${prompt}\n\nNote: Screenshots could not be attached because this paired host does not support chat image uploads; the local image paths above are not accessible from this host.`
+}
+
+/** Rewrites uploaded screenshot paths and annotates any unattached images; refuses if zero images upload. */
+export function resolveCrossHostNoteImageUpload(
+  prompt: string,
+  uploadResult: AgentSessionAttachmentPathUploadResult
+): { ok: true; prompt: string; attachmentPaths: string[] } | { ok: false } {
+  const unattached = [
+    ...uploadResult.failed.map((entry) => ({
+      sourcePath: sanitizePathValue(entry.sourcePath),
+      reason: sanitizeInlineValue(entry.reason) || 'upload failed'
+    })),
+    ...uploadResult.skipped.map((entry) => ({
+      sourcePath: sanitizePathValue(entry.sourcePath),
+      reason: `skipped: ${sanitizeInlineValue(entry.reason)}`
+    }))
+  ]
+
+  if (uploadResult.uploaded.length === 0 && unattached.length > 0) {
+    return { ok: false }
+  }
+
+  let rewrittenPrompt = prompt
+  for (const entry of uploadResult.uploaded) {
+    rewrittenPrompt = rewrittenPrompt.replaceAll(entry.sourcePath, entry.path)
+  }
+
+  if (unattached.length > 0) {
+    const noteLines = [
+      'Note: Some screenshots could not be attached and their local paths above are not accessible from this host:',
+      ...unattached.map((entry) => `- ${entry.sourcePath} (${entry.reason})`)
+    ]
+    rewrittenPrompt = `${rewrittenPrompt}\n\n${noteLines.join('\n')}`
+  }
+
+  return {
+    ok: true,
+    prompt: rewrittenPrompt,
+    attachmentPaths: uploadResult.uploaded.map((entry) => entry.path)
+  }
 }

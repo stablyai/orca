@@ -230,6 +230,50 @@ describe('bot-family-notes-send-targets', () => {
       ]
     }
     expect(resolveBotItemForWorktree(worktreeId, [legacyHostItem], chatTree)?.number).toBe(77)
+
+    // Worker read failed (`worktreeId: null`): still recovers via `chatTree` dispatchId.
+    const nullWorktreeItem = makeItem({
+      uid: 'null-wt-1',
+      number: 78,
+      links: [
+        {
+          kind: 'dispatch',
+          ref: 'ctx_root',
+          latest: 'ctx_followup',
+          title: 'Worker with null worktreeId',
+          state: 'working',
+          host: null,
+          startedAt: 1000,
+          settledAt: null,
+          report: null,
+          worktreeId: null,
+          pr: null
+        }
+      ]
+    })
+    expect(resolveBotItemForWorktree(worktreeId, [nullWorktreeItem], chatTree)?.number).toBe(78)
+
+    // Explicit different `worktreeId` stays authoritative even if `chatTree` shares the dispatchId.
+    const otherWorktreeItem = makeItem({
+      uid: 'other-wt-1',
+      number: 79,
+      links: [
+        {
+          kind: 'dispatch',
+          ref: 'ctx_root',
+          latest: 'ctx_followup',
+          title: 'Worker on another worktree',
+          state: 'working',
+          host: null,
+          startedAt: 1000,
+          settledAt: null,
+          report: null,
+          worktreeId: 'repo::/tmp/wt-other',
+          pr: null
+        }
+      ]
+    })
+    expect(resolveBotItemForWorktree(worktreeId, [otherWorktreeItem], chatTree)).toBeNull()
   })
 
   it('routes parent bot to linked item liveSessionId after /clear, and falls back when chat is closed', () => {

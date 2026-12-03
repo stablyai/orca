@@ -7,6 +7,10 @@ import type { StructuredAgentSessionAttachment } from '../../../../../shared/age
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
 import type { AgentMessageTarget } from './agent-message-target'
+import {
+  formatUnsupportedHostImageUploadPrompt,
+  resolveCrossHostNoteImageUpload
+} from './cross-workspace-notes-context'
 import { sendNotesToActiveAgentSession } from './terminal/active-agent-note-send'
 import { relaunchFailedStructuredAgentSessionWithMessage } from '../launch/structured-agent-session-launch-message'
 import { getStructuredAgentSessionLaunchLifecycle } from '../launch/structured-agent-session-launch-registry'
@@ -59,23 +63,21 @@ async function prepareStructuredNoteImages(input: {
     }
     const prepared = await prepareNativeChatSessionAttachmentUpload(owner)
     if (!prepared.ok) {
-      return { ok: false, result: { status: 'not-writable', code: 'session-send-refused' } }
+      return {
+        ok: true,
+        prompt: formatUnsupportedHostImageUploadPrompt(input.prompt),
+        attachments: []
+      }
     }
     const uploadResult = await uploadNativeChatSessionAttachmentPaths(uniquePaths, prepared.target)
-    if (
-      uploadResult.uploaded.length === 0 &&
-      (uploadResult.failed.length > 0 || uploadResult.skipped.length > 0)
-    ) {
+    const resolved = resolveCrossHostNoteImageUpload(input.prompt, uploadResult)
+    if (!resolved.ok) {
       return { ok: false, result: { status: 'not-writable', code: 'session-send-refused' } }
-    }
-    let rewrittenPrompt = input.prompt
-    for (const entry of uploadResult.uploaded) {
-      rewrittenPrompt = rewrittenPrompt.replaceAll(entry.sourcePath, entry.path)
     }
     return {
       ok: true,
-      prompt: rewrittenPrompt,
-      attachments: uploadResult.uploaded.map((entry) => ({ path: entry.path, previewUri: '' }))
+      prompt: resolved.prompt,
+      attachments: resolved.attachmentPaths.map((path) => ({ path, previewUri: '' }))
     }
   }
   // Remote/SSH source images live on another host that this client cannot upload from; keep paths in text only.

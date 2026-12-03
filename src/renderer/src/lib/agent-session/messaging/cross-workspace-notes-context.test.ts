@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   extractDiffNotesContext,
-  formatCrossWorkspaceNotesPrompt
+  formatCrossWorkspaceNotesPrompt,
+  formatUnsupportedHostImageUploadPrompt,
+  resolveCrossHostNoteImageUpload
 } from './cross-workspace-notes-context'
 
 describe('cross-workspace-notes-context', () => {
@@ -93,5 +95,51 @@ describe('cross-workspace-notes-context', () => {
         workspaceName: 'demo'
       })
     ).toBe('')
+  })
+
+  it('handles unsupported host fallback, partial image upload failures, and total upload failure', () => {
+    const prompt = 'Check /tmp/shot-1.png and /tmp/shot-2.png and /tmp/shot-3.png'
+
+    expect(formatUnsupportedHostImageUploadPrompt(prompt)).toBe(
+      `${prompt}\n\nNote: Screenshots could not be attached because this paired host does not support chat image uploads; the local image paths above are not accessible from this host.`
+    )
+
+    expect(
+      resolveCrossHostNoteImageUpload(prompt, {
+        uploaded: [{ sourcePath: '/tmp/shot-1.png', path: '/remote/shot-1.png' }],
+        failed: [{ sourcePath: '/tmp/shot-2.png', reason: 'EACCES\npermission denied' }],
+        skipped: [{ sourcePath: '/tmp/shot-3.png', reason: 'missing' }]
+      })
+    ).toEqual({
+      ok: true,
+      prompt: [
+        'Check /remote/shot-1.png and /tmp/shot-2.png and /tmp/shot-3.png',
+        '',
+        'Note: Some screenshots could not be attached and their local paths above are not accessible from this host:',
+        '- /tmp/shot-2.png (EACCES permission denied)',
+        '- /tmp/shot-3.png (skipped: missing)'
+      ].join('\n'),
+      attachmentPaths: ['/remote/shot-1.png']
+    })
+
+    expect(
+      resolveCrossHostNoteImageUpload(prompt, {
+        uploaded: [{ sourcePath: '/tmp/shot-1.png', path: '/remote/shot-1.png' }],
+        failed: [],
+        skipped: []
+      })
+    ).toEqual({
+      ok: true,
+      prompt: 'Check /remote/shot-1.png and /tmp/shot-2.png and /tmp/shot-3.png',
+      attachmentPaths: ['/remote/shot-1.png']
+    })
+
+    expect(
+      resolveCrossHostNoteImageUpload(prompt, {
+        uploaded: [],
+        failed: [{ sourcePath: '/tmp/shot-1.png', reason: 'network error' }],
+        skipped: []
+      })
+    ).toEqual({ ok: false })
   })
 })

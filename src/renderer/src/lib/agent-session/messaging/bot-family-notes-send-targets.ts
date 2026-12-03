@@ -69,7 +69,7 @@ export function findParentBotAndHome(
 /**
  * Resolves the Bot item linked to a child worktree.
  * Matches dispatch links directly via `link.worktreeId`, falling back to matching `chatTree`
- * worker dispatch ids when connected to an older host that omits `link.worktreeId`.
+ * worker dispatch ids when `link.worktreeId` is omitted or null.
  */
 export function resolveBotItemForWorktree(
   worktreeId: string,
@@ -99,7 +99,7 @@ export function resolveBotItemForWorktree(
       }
       const directMatch = link.worktreeId === worktreeId
       const fallbackMatch =
-        link.worktreeId === undefined &&
+        link.worktreeId == null &&
         (worktreeDispatchIds.has(link.ref) ||
           (link.latest !== null && worktreeDispatchIds.has(link.latest)))
       if (directMatch || fallbackMatch) {

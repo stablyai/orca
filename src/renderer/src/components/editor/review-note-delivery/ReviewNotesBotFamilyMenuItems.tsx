@@ -1,5 +1,4 @@
 import React, { useMemo } from 'react'
-import { shallow } from 'zustand/shallow'
 import type { Bot } from '../../../../../shared/bot-types'
 import { formatBotItemNumber } from '../../../../../shared/bots/bot-items'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -11,14 +10,6 @@ import { BotAvatar } from '@/components/bots/BotAvatar'
 import { useBotOwnChatTree } from '@/components/bots/use-bot-chat-tree'
 import { useBotItems } from '@/components/bots/items/use-bot-items'
 import { useBotWorkerWorkspaces } from '@/components/bots/use-bot-worker-statuses'
-import {
-  selectLiveAgentStatusEntriesForWorktree,
-  selectTerminalLayoutsForWorktree
-} from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
-import {
-  selectLivePtyIdsForWorktree,
-  selectRuntimePaneTitlesForWorktree
-} from '@/components/sidebar/workspace-card/activity/worktree-card-status-inputs'
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -32,27 +23,22 @@ import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agen
 import {
   collectSiblingWorkspaces,
   deriveParentBotSendTarget,
-  deriveSiblingWorktreeSendTargets,
   resolveBotItemForWorktree,
   type ParentBotNotesSendTarget,
   type SiblingNotesSendAgentTarget
 } from '@/lib/agent-session/messaging/bot-family-notes-send-targets'
 import { useBotHostOffline } from '@/lib/bot-host-views'
-import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilities/send-approval-guard-hosts'
-import { getStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
+import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
+import {
+  createExtraWorktreesSelector,
+  createSiblingTargetsSelector,
+  type SiblingTargetRow
+} from './review-notes-bot-family-selectors'
 
 const MAX_INLINE_SIBLING_TARGETS = 6
 const INLINE_SIBLING_TARGETS_WHEN_OVERFLOW = 5
-
-type SiblingTargetRow = {
-  target: SiblingNotesSendAgentTarget
-  dotState: 'working' | 'waiting' | 'permission' | 'idle'
-}
 
 export function ReviewNotesBotFamilyMenuItems({
   bot,
@@ -109,26 +95,11 @@ export function ReviewNotesBotFamilyMenuItems({
     return [...ids].sort().join('\n')
   }, [chatTree.chats, sourceWorktreeId])
 
-  const extraWorktrees = useAppStateValue(
-    useMemo(() => {
-      const ids = chatTreeRunningWorktreeIdsKey ? chatTreeRunningWorktreeIdsKey.split('\n') : []
-      let previous: Worktree[] = []
-      return (state: AppState) => {
-        if (ids.length === 0) {
-          return previous.length === 0 ? previous : (previous = [])
-        }
-        const next = ids.flatMap((id) => {
-          const wt = selectKnownWorktreeById(state, id)
-          return wt ? [wt] : []
-        })
-        if (next.length === previous.length && next.every((wt, idx) => wt === previous[idx])) {
-          return previous
-        }
-        previous = next
-        return previous
-      }
-    }, [chatTreeRunningWorktreeIdsKey])
+  const selectExtraWorktrees = useMemo(
+    () => createExtraWorktreesSelector(chatTreeRunningWorktreeIdsKey),
+    [chatTreeRunningWorktreeIdsKey]
   )
+  const extraWorktrees = useAppStateValue(selectExtraWorktrees)
 
   const siblingWorktrees = useMemo(
     () =>
@@ -148,63 +119,11 @@ export function ReviewNotesBotFamilyMenuItems({
     ]
   )
 
-  const selectSiblingTargets = useMemo(() => {
-    let inputs: unknown[] = []
-    let previous: SiblingTargetRow[] = []
-    return (state: AppState, statuses: RuntimeStatuses) => {
-      const guardIds = selectSendApprovalGuardEnvironmentIds(statuses)
-      const nextInputs: unknown[] = [guardIds, state.agentStatusEpoch]
-      for (const sibling of siblingWorktrees) {
-        nextInputs.push(
-          state.tabsByWorktree[sibling.id],
-          state.unifiedTabsByWorktree[sibling.id],
-          selectLiveAgentStatusEntriesForWorktree(state, sibling.id),
-          selectTerminalLayoutsForWorktree(state, sibling.id),
-          selectLivePtyIdsForWorktree(state, sibling.id),
-          selectRuntimePaneTitlesForWorktree(state, sibling.id)
-        )
-      }
-      if (shallow(inputs, nextInputs)) {
-        return previous
-      }
-      inputs = nextInputs
-      const derived = deriveSiblingWorktreeSendTargets({
-        state: {
-          agentStatusByPaneKey: state.agentStatusByPaneKey,
-          tabsByWorktree: state.tabsByWorktree,
-          unifiedTabsByWorktree: state.unifiedTabsByWorktree,
-          terminalLayoutsByTabId: state.terminalLayoutsByTabId,
-          ptyIdsByTabId: state.ptyIdsByTabId,
-          runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
-          sendApprovalGuardEnvironmentIds: guardIds
-        },
-        siblingWorktrees,
-        chatNames: getStructuredChatTabNames()
-      })
-      const next: SiblingTargetRow[] = derived.map((target) => {
-        const entry = state.agentStatusByPaneKey.get(target.paneKey)
-        const dotState: SiblingTargetRow['dotState'] =
-          entry?.state === 'blocked'
-            ? 'permission'
-            : entry?.state === 'working'
-              ? 'working'
-              : entry?.state === 'waiting'
-                ? 'waiting'
-                : 'idle'
-        return { target, dotState }
-      })
-      if (
-        next.length !== previous.length ||
-        next.some(
-          (row, idx) =>
-            row.dotState !== previous[idx]?.dotState || !shallow(row.target, previous[idx]?.target)
-        )
-      ) {
-        previous = next
-      }
-      return previous
-    }
-  }, [siblingWorktrees])
+  const chatNames = useStructuredChatTabNames()
+  const selectSiblingTargets = useMemo(
+    () => createSiblingTargetsSelector(siblingWorktrees, chatNames),
+    [siblingWorktrees, chatNames]
+  )
 
   const siblingRows = useAppStateValueWithHostStatuses(selectSiblingTargets)
 
@@ -279,7 +198,7 @@ export function ReviewNotesBotFamilyMenuSections({
                   }
                 )}
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="min-w-[240px]">
+              <DropdownMenuSubContent scrollable className="min-w-[240px]">
                 {overflowSiblings.map(({ target, dotState }) => (
                   <SiblingAgentTargetMenuItem
                     key={`${target.targetWorktreeId}:${target.paneKey}`}
