@@ -245,7 +245,9 @@ export function configureOrcaUserDataPathEnv(): void {
   const userDataPath = app.getPath('userData')
   captureOrcaRootTraceAtEntry(
     [userDataPath, join(homedir(), '.orca')],
-    [join(userDataPath, 'orca-profile-index.json'), join(userDataPath, 'orca-data.json')]
+    ['orca-profile-index.json', 'orca-profile-index.json.bak', 'orca-data.json'].map((name) =>
+      join(userDataPath, name)
+    )
   )
   // Validate final userData before instance locking; preflight catches refusals and exits serve.
   const serveProfileRefusal = checkServeUserDataPath({
