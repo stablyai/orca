@@ -262,6 +262,10 @@ async function signIn(
   if (taintAfter) {
     return { status: 'page_tainted', entryId: entry.id, detail: taintAfter }
   }
+  // Why again: the user can turn agent use off for this login while the prompt is up.
+  if (exactEntries(vault, origin).some((now) => now.id === entry.id && isAgentUseOff(now))) {
+    return { status: 'denied', entryId: entry.id, detail: BROWSER_PASSWORD_AGENT_ACCESS_OFF_DETAIL }
+  }
   const password = vault.getPassword(entry.id)
   if (!password.ok) {
     throw new BrowserError(

@@ -244,6 +244,24 @@ describe('loginWithBrowserPasswordForAgent', () => {
     expect(t.fillRequests).toEqual([])
   })
 
+  it('fills nothing when the user turned agent use off while confirming', async () => {
+    const entries: NonNullable<Scenario['entries']> = [
+      { id: 'e1', origin: ORIGIN, username: 'alice' }
+    ]
+    const t = setup({
+      entries,
+      duringDecision: () => (entries[0] = { ...entries[0], agentAccess: { mode: 'never' } })
+    })
+    expect(await loginWithBrowserPasswordForAgent(t.input({ submit: false }), t.deps)).toEqual({
+      status: 'denied',
+      entryId: 'e1',
+      detail: expect.stringContaining('Agent use is off for this saved login')
+    })
+    expect(t.decide).toHaveBeenCalledTimes(1)
+    expect(t.vault.getPassword).not.toHaveBeenCalled()
+    expect(t.fillRequests).toEqual([])
+  })
+
   it('fills nothing when the page changed origin during the prompt', async () => {
     const t = setup({ duringDecision: (frame) => (frame.origin = 'https://evil.example.test') })
     expect((await loginWithBrowserPasswordForAgent(t.input(), t.deps)).status).toBe('no_login_form')
