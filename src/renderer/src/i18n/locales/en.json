@@ -2514,6 +2514,74 @@
         "configureServerUrlPrompt": "and enter your Gitea server URL below (or set",
         "configureServerUrlPromptSuffix": ") for private repositories."
       }
+    },
+    "deleteAccount": {
+      "groupTitle": "Orca account",
+      "error": {
+        "rateLimitedTitle": "Too many requests",
+        "expiredTitle": "Session expired",
+        "previewTitle": "Couldn’t check your account",
+        "previewDetail": "Try again, or email <mail>help@stably.ai</mail>.",
+        "rateLimitedDetail": "Wait a minute and try again.",
+        "expiredDetail": "Sign in again to check your account. If you started a deletion, check your email.",
+        "startRateLimitedDetail": "Nothing was changed. Wait a minute and try again.",
+        "alreadyFrozenTitle": "Account already locked",
+        "alreadyFrozenDetail": "Email <mail>help@stably.ai</mail> for help.",
+        "afterFreezeTitle": "Deletion started, but hit a problem",
+        "afterFreezeDetail": "We’ve been notified. Check your email or contact <mail>help@stably.ai</mail>.",
+        "afterFreezeToast": "We’ve been notified. Check your email or contact help@stably.ai.",
+        "unknownOutcomeDetail": "Check your email or check again before retrying. Questions: <mail>help@stably.ai</mail>.",
+        "startTitle": "Couldn’t start deletion",
+        "startDetail": "Nothing was changed. Try again, or email <mail>help@stably.ai</mail>.",
+        "unknownOutcomeTitle": "Couldn’t confirm deletion"
+      },
+      "toast": {
+        "title": "Deleting your Orca account",
+        "description": "You’re signed out. We emailed {{email}}.",
+        "descriptionSignOutFailed": "We emailed {{email}}. Sign out manually to clear this device."
+      },
+      "dialogTitle": "Delete your Orca account?",
+      "dialogDescription": "This permanently deletes your Orca account (<email>{{email}}</email>) and its cloud data. You can’t undo it.",
+      "teamBlockedDescription": "Self-serve deletion is for accounts that aren’t in a team.",
+      "catchAllBlockedDescription": "We can’t delete this account automatically.",
+      "dialogDescriptionNoEmail": "This permanently deletes your Orca account and its cloud data. You can’t undo it.",
+      "localDataStays": "Projects and files on this computer stay.",
+      "confirmEmailLabel": "Type <email>{{email}}</email> to confirm",
+      "close": "Close",
+      "cancel": "Cancel",
+      "checkAgain": "Check again",
+      "tryAgain": "Try again",
+      "confirmButton": "Delete account",
+      "checking": "Checking your account…",
+      "readyAnnouncement": "Account check finished. Type your email to confirm.",
+      "blocker": {
+        "manualSupportDetail": "We’ll help you delete it by email.",
+        "emailSupport": "Email help@stably.ai",
+        "ownerTitle": "You own {{name}}",
+        "ownerTitleGeneric": "You own a team",
+        "memberTitle": "You’re in {{name}}",
+        "memberTitleGeneric": "You’re in a team",
+        "ownerDetail": "Make someone else the owner and ask them to remove you, or delete the team.",
+        "memberDetail": "Ask an admin at {{name}} to remove you from the team, then delete your account.",
+        "memberDetailGeneric": "Ask a team admin to remove you from the team, then delete your account.",
+        "openTeam": "Open team"
+      },
+      "title": "Delete Orca account",
+      "description": "Permanently deletes your Orca account and its cloud data.",
+      "triggerButton": "Delete account…",
+      "keywords": {
+        "deleteAccount": "delete account",
+        "removeAccount": "remove account",
+        "erase": "erase",
+        "closeAccount": "close account",
+        "gdpr": "GDPR"
+      },
+      "nativeConfirm": {
+        "confirm": "Delete account",
+        "cancel": "Cancel",
+        "message": "Delete Orca account {{email}}?",
+        "detail": "This permanently deletes your Orca cloud account and signs you out on every device. You can’t undo this."
+      }
     }
   },
   "menu": {
@@ -21674,6 +21742,7 @@
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
         "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
+        "autoPermissionUnavailable": "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
         "fullAccessAsRoot": "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
         "botToolsNeedStatusHooks": "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
         "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
@@ -21940,6 +22009,7 @@
         "moreControls": "More chat controls",
         "exitPlanMode": "Exit plan mode",
         "alternateSteerHint": "{{shortcut}} to steer",
+        "alternateInterruptHint": "{{shortcut}} to interrupt & send",
         "previewQueue": "Queue",
         "previewSteer": "Steer",
         "previewSteerQueued": "Steer queued",
@@ -22273,6 +22343,7 @@
       "find": {
         "label": "Find in chat",
         "noResults": "No results",
+        "incomplete": "Chat search incomplete",
         "previousMatch": "Previous match",
         "nextMatch": "Next match",
         "close": "Close"
@@ -22592,6 +22663,7 @@
       "addSelectionToChat": "Add to chat",
       "messageNotSent": "Message not sent",
       "messageSending": "Sending…",
+      "messageReceivedBy": "Received · {{agent}} is responding…",
       "userMessage": {
         "showFull": "Show full message",
         "showLess": "Show less"
@@ -22603,6 +22675,8 @@
         "steer": "Steer",
         "send": "Send",
         "steerHint": "Send now, while the agent keeps working",
+        "interrupt": "Interrupt & send",
+        "interruptHint": "Stop the agent's current turn and send this message now",
         "sendHint": "Send this message now",
         "delete": "Delete",
         "moveChanged": "The queue changed before this move. Try dragging the message again.",
@@ -26141,11 +26215,15 @@
         "strandedOne": "1 Antigravity session may still be on {{previous}}. Restart it manually to switch.",
         "strandedOther": "{{count}} Antigravity sessions may still be on {{previous}}. Restart them manually to switch.",
         "settingTitle": "When you switch accounts while agy is running in terminals",
-        "settingDescription": "Restarting continues each terminal conversation on the new account, or starts a new one when Orca doesn't know it. Busy sessions stop their current work.",
+        "settingDescription": "Idle resumable sessions move automatically. Busy sessions or ones without a saved chat stay running with an option to restart.",
         "unsavedLogin": "agy's earlier login",
         "freshRestarts_one": "{{count}} starts a new conversation, because Orca doesn't know which one it was in.",
         "freshRestarts_other": "{{count}} start new conversations, because Orca doesn't know which ones they were in."
-      }
+      },
+      "openSwitcherAria": "Open Antigravity details and account switcher",
+      "lastReadAgo": "Last read {{time}}",
+      "notReadYet": "Not read yet",
+      "notReadYetHint": "Updates when this account is active"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",
@@ -26176,12 +26254,12 @@
         "busy": "Working",
         "idle": "Idle",
         "settingTitle": "When you switch accounts while Claude is running in terminals",
-        "settingDescription": "Restarting continues each terminal conversation on the new account. Busy sessions stop their current work.",
+        "settingDescription": "Idle sessions resume automatically on the new account. Busy sessions stay running with an option to restart.",
         "keyword": {
           "restart": "restart",
           "running": "running"
         },
-        "settingAsk": "Ask",
+        "settingAsk": "Restart idle sessions",
         "settingRestart": "Always restart",
         "settingKeep": "Never restart",
         "restartingOne": "Restarting 1 Claude session on {{account}}",
@@ -26214,7 +26292,14 @@
         "reviewBody_other": "{{count}} Claude sessions weren't moved to {{next}}.",
         "body_one": "{{count}} Claude session is still running on {{previous}}. Restarting continues the conversation on {{next}}. Busy sessions stop their current work and restart now.",
         "body_other": "{{count}} Claude sessions are still running on {{previous}}. Restarting continues each conversation on {{next}}. Busy sessions stop their current work and restart now.",
-        "restartCount_one": "Restart {{count}} session"
+        "restartCount_one": "Restart {{count}} session",
+        "heldBusyAndFresh": "{{count}} sessions stayed running ({{busy}} working, {{fresh}} would start a new chat).",
+        "heldBusyOne": "1 session is working and stayed running.",
+        "heldBusyOther": "{{count}} sessions are working and stayed running.",
+        "heldFreshOne": "1 session has no saved chat to resume and stayed running.",
+        "heldFreshOther": "{{count}} sessions have no saved chat to resume and stayed running.",
+        "restartNowOne": "Restart now",
+        "restartNowOther": "Restart {{count}}"
       },
       "oauthUsage": {
         "title": "Claude usage polling",
@@ -31900,6 +31985,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "Command copied",
     "commandNotCopied": "Could not copy the command",
     "copyCommand": "Copy",
@@ -32039,7 +32125,19 @@
     "pickedCount": "{{count}} selected",
     "unreads": "Unreads",
     "rowUnread": "Unread",
-    "rowRead": "Read"
+    "rowRead": "Read",
+    "noMatchingActivity": "No matching activity",
+    "clearFilters": "Clear filters",
+    "statusAll": "All",
+    "statusAttention": "Needs you",
+    "statusDone": "Done",
+    "statusFailed": "Failed",
+    "filterByStatus": "Filter by status",
+    "statusAllFull": "All statuses",
+    "search": "Search activity",
+    "searchPlaceholder": "Filter activity…",
+    "clearSearch": "Clear search",
+    "filterByStatusActive": "Filter: {{status}}"
   },
   "agentHookConsent": {
     "safe": {
@@ -32099,6 +32197,7 @@
       "removing": "Removing…",
       "installed": "Installed",
       "inWsl": "Approved, added inside WSL",
+      "removeWslUnavailable": "Remove isn’t available for WSL yet",
       "pending": "Added when it next starts",
       "approved": "Approved, not added yet",
       "notInstalled": "Not installed",
@@ -32146,6 +32245,11 @@
     "progressNote": {
       "earlierSuffix": "(earlier note)",
       "fromSuffix": "(note from {{clock}})"
+    }
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
     }
   }
 }

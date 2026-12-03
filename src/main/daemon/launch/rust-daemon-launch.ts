@@ -58,9 +58,10 @@ export function rustDaemonCandidates(
 }
 
 export async function resolveRustDaemonBinary(): Promise<string | null> {
-  // Default ON on macOS, Linux, and Windows (`ORCA_USE_RUST_DAEMON=0` kill switch).
-  const enabled = process.env.ORCA_USE_RUST_DAEMON !== '0'
-  if (!enabled) {
+  const bunCompiledExecutable = isBunCompiledExecutable()
+  // Standalone orcad ships without node-pty, so Rust is its only terminal host.
+  const useRustDaemon = process.env.ORCA_USE_RUST_DAEMON ?? (bunCompiledExecutable ? '1' : '0')
+  if (useRustDaemon !== '1') {
     trackRustNativeDaemonLaunch({
       daemon: 'terminal_host',
       outcome: 'fallback_node',
@@ -72,7 +73,7 @@ export async function resolveRustDaemonBinary(): Promise<string | null> {
     requiresMacSignedTerminalHostBundle({
       platform: process.platform,
       terminalHostBinOverride: process.env.ORCA_TERMINAL_HOST_BIN,
-      bunCompiledExecutable: isBunCompiledExecutable(),
+      bunCompiledExecutable,
       packaged: hasAppEnvironment() && getAppEnvironment().isPackaged()
     })
   ) {
@@ -222,7 +223,6 @@ async function spawnAndWaitForRustDaemon(
   return { child, client, shutdown: () => terminateLaunchedDaemonChild(child) }
 }
 
-/** Launcher for `native/orca-terminal-host` (default ON on macOS/Linux; opt-in on Windows). */
 export async function tryLaunchRustDaemon(
   params: RustDaemonLaunchParams,
   resolvedBinPath?: string | null
