@@ -20,8 +20,13 @@ export type FrameEditorDraftStoreState = Pick<AppState, 'openFiles'> &
   >
 
 export type FrameEditorDraftPatch = Partial<
-  Pick<AppState, 'openFiles' | 'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId'>
+  Pick<AppState, 'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId'>
 >
+
+export type FrameEditorDraftResult = {
+  readonly files: OpenFile[]
+  readonly patch: FrameEditorDraftPatch
+}
 
 function frameDraftBaselineOf(
   file: OpenFile,
@@ -77,7 +82,7 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   readonly keptFiles: readonly OpenFile[]
   readonly addedFiles: readonly OpenFile[]
   readonly droppedFileIds: readonly string[]
-}): FrameEditorDraftPatch {
+}): FrameEditorDraftResult {
   const { state, built, keptFiles, addedFiles, droppedFileIds } = params
   let openFiles: OpenFile[] = [...keptFiles, ...addedFiles]
   let editorDrafts = state.editorDrafts
@@ -185,12 +190,6 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   }
 
   const patch: FrameEditorDraftPatch = {}
-  if (
-    openFiles.length !== state.openFiles.length ||
-    openFiles.some((file, index) => file !== state.openFiles[index])
-  ) {
-    patch.openFiles = openFiles
-  }
   if (editorDrafts !== state.editorDrafts) {
     patch.editorDrafts = editorDrafts
   }
@@ -200,5 +199,5 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   if (baselines !== state.frameEditorDraftsByFileId) {
     patch.frameEditorDraftsByFileId = baselines
   }
-  return patch
+  return { files: openFiles, patch }
 }

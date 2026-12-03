@@ -188,16 +188,21 @@ export function buildLayoutFrameStorePatch(
     }
   }
   const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
-  const editorPatch = buildLayoutFrameEditorDraftPatch({
+  const { files, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
     state,
     built,
     keptFiles,
     addedFiles,
     droppedFileIds
   })
-  const files = editorPatch.openFiles ?? [...keptFiles, ...addedFiles]
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
     verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities)
+  }
+  if (
+    files.length !== state.openFiles.length ||
+    files.some((file, index) => file !== state.openFiles[index])
+  ) {
+    patch.openFiles = files
   }
   Object.assign(patch, editorPatch)
 
