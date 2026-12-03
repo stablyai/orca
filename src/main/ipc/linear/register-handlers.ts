@@ -13,8 +13,15 @@ import { registerLinearIssueHandlers } from './issue-handlers'
 import { registerLinearProjectHandlers } from './project-handlers'
 import { registerLinearCustomViewHandlers } from './custom-view-handlers'
 import { registerLinearTeamHandlers } from './team-handlers'
+import { withLinearRequestCaller } from '../../linear/requests/linear-request-caller'
 
-export function registerLinearHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerLinearHandlers(registrar: IpcHandleRegistrar = ipcMain): void {
+  const ipc: IpcHandleRegistrar = {
+    handle: (channel, listener) =>
+      registrar.handle(channel, (event, ...args) =>
+        withLinearRequestCaller(channel, () => listener(event, ...args))
+      )
+  }
   ipc.handle('linear:connect', async (_event, args: { apiKey: string }) => {
     if (typeof args?.apiKey !== 'string' || !args.apiKey.trim()) {
       return { ok: false, error: 'Invalid API key' }

@@ -56,12 +56,7 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommentCommands {
       result: updated
     } = await this.runLinearAgentAction(
       async (signal) => {
-        const target = await this.resolveLinearAgentWriteTarget(params, signal)
-        const current = await this.readLinearAgentIssueWriteRecord(
-          target.issue.id,
-          target.workspaceId,
-          signal
-        )
+        const { target, current } = await this.resolveLinearAgentIssueWriteRecord(params, signal)
         const fields = await this.buildLinearSaveUpdate(params, current, target.workspaceId, signal)
         if (Object.keys(fields).length === 0) {
           throw linearError('linear_write_failed', 'No issue fields were provided to save.')
@@ -116,12 +111,7 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommentCommands {
       result: finalRecord
     } = await this.runLinearAgentAction(
       async (signal) => {
-        const target = await this.resolveLinearAgentWriteTarget(params, signal)
-        const current = await this.readLinearAgentIssueWriteRecord(
-          target.issue.id,
-          target.workspaceId,
-          signal
-        )
+        const { target, current } = await this.resolveLinearAgentIssueWriteRecord(params, signal)
         const update = await this.buildLinearTaskUpdate(params, current, target.workspaceId, signal)
         if (!update) {
           throw linearError('linear_write_failed', 'No Linear task field update was requested.')

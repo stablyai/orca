@@ -3,9 +3,10 @@ import {
   getTeamStatesOrThrow as getLinearTeamStatesOrThrow
 } from '../../../linear/teams/linear-team-queries'
 import { isLinearUuid } from '../../../../shared/linear/uuid'
-import { getIssueByUuidForAgent as getLinearIssueByUuidForAgent } from '../../../linear/issues/linear-issue-lookups'
+import type { LinearAgentIssueUpdate } from '../../../linear/issues/linear-issue-mutations'
+import type { LinearIssueWriteRecord } from '../../../linear/issues/linear-issue-write-support'
 import { linearError } from '../../../linear/issues/context/linear-access-errors'
-import { readLinearIssueContext } from '../../../linear/issues/context/read-issue-context'
+import { resolveLinearIssueContextTarget } from '../../../linear/issues/context/read-issue-context'
 import type {
   LinearIssueTaskUpdateRequest,
   LinearSaveIssueRequest,
@@ -41,36 +42,26 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
     return exact ?? states.find((state) => state.type.toLowerCase() === normalized) ?? null
   }
 
-  public async readLinearAgentIssueWriteRecord(
-    issueId: string,
-    workspaceId: string,
+  public async resolveLinearAgentIssueWriteRecord(
+    params: Parameters<RuntimeLinearTaskFieldCommands['resolveLinearAgentWriteTarget']>[0],
     signal?: AbortSignal
-  ): Promise<NonNullable<Awaited<ReturnType<typeof getLinearIssueByUuidForAgent>>>> {
-    signal?.throwIfAborted()
-    const issue = await this.readLinearWriteLookup(() =>
-      getLinearIssueByUuidForAgent(issueId, workspaceId, signal)
-    )
-    if (!issue) {
+  ): Promise<{
+    target: LinearAgentWriteTarget
+    current: LinearIssueWriteRecord
+  }> {
+    const target = await this.resolveLinearAgentWriteTarget(params, signal, 'record')
+    if (!target.record) {
       throw linearError('linear_issue_not_found', 'Linear issue was not found.')
     }
-    return issue
+    return { target, current: target.record }
   }
 
   public async buildLinearTaskUpdate(
     params: LinearIssueTaskUpdateRequest,
-    current: NonNullable<Awaited<ReturnType<typeof getLinearIssueByUuidForAgent>>>,
+    current: LinearIssueWriteRecord,
     workspaceId: string,
     signal?: AbortSignal
-  ): Promise<{
-    fields: {
-      assigneeId?: string | null
-      priority?: number
-      estimate?: number | null
-      dueDate?: string | null
-      labelIds?: string[]
-    }
-    labels?: { id: string; name: string }[]
-  } | null> {
+  ): Promise<{ fields: LinearAgentIssueUpdate } | null> {
     signal?.throwIfAborted()
     if (params.operation === 'assignee') {
       const assigneeId = params.assigneeMe
@@ -107,16 +98,13 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
       }
       const labels = await this.resolveLinearLabelsForIssue(current, inputs, workspaceId, signal)
       const requestedIds = labels.map((label) => label.id)
-      const existingIds = current.labelIds ?? current.labels?.map((label) => label.id) ?? []
-      const nextIds =
-        mode === 'set'
-          ? requestedIds
-          : mode === 'add'
-            ? Array.from(new Set([...existingIds, ...requestedIds]))
-            : existingIds.filter((id) => !requestedIds.includes(id))
-      return {
-        fields: { labelIds: nextIds },
-        labels: labelsForIds(nextIds, [...(current.labels ?? []), ...labels])
+      switch (mode) {
+        case 'add':
+          return { fields: { addedLabelIds: requestedIds } }
+        case 'remove':
+          return { fields: { removedLabelIds: requestedIds } }
+        case 'set':
+          return { fields: { labelIds: requestedIds } }
       }
     }
     return null
@@ -124,7 +112,7 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
 
   public async buildLinearSaveUpdate(
     params: LinearSaveIssueRequest,
-    current: NonNullable<Awaited<ReturnType<typeof getLinearIssueByUuidForAgent>>>,
+    current: LinearIssueWriteRecord,
     workspaceId: string,
     signal?: AbortSignal
   ): Promise<LinearIssueUpdate> {
@@ -255,37 +243,16 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
       workspaceId?: string
       context?: LinearCurrentIssueContextHints
     },
-    signal?: AbortSignal
-  ): Promise<LinearAgentWriteTarget> {
+    signal?: AbortSignal,
+    write: 'reference' | 'record' = 'reference'
+  ): Promise<LinearAgentWriteTarget & { record?: LinearIssueWriteRecord }> {
     signal?.throwIfAborted()
-    const result = await readLinearIssueContext(
-      {
-        input: params.input,
-        current: params.current,
-        workspaceId: params.workspaceId,
-        include: {
-          comments: false,
-          children: false,
-          attachments: false,
-          relations: false,
-          activity: false
-        },
-        depth: 0,
-        context: params.context
-      },
+    const { resolved } = await resolveLinearIssueContextTarget(
+      params,
       (context) => this.linearResolveCurrentIssue(context, signal),
-      signal
+      signal,
+      write
     )
-    return { issue: result.issue, workspaceId: result.meta.resolved.workspaceId }
+    return { issue: resolved.issue, workspaceId: resolved.workspace.id, record: resolved.record }
   }
-}
-
-function labelsForIds(
-  ids: string[],
-  labels: { id?: string | null; name?: string | null; color?: string | null }[]
-): { id: string; name: string; color?: string | null }[] {
-  return ids.map((id) => {
-    const label = labels.find((candidate) => candidate.id === id)
-    return { id, name: label?.name ?? id, ...(label?.color ? { color: label.color } : {}) }
-  })
 }

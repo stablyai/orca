@@ -19,6 +19,8 @@ import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-s
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
+import { isAgentRpcCaller } from './callers/rpc-caller-identity'
+import { withLinearRpcCaller } from '../../linear/requests/linear-request-caller'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
@@ -266,24 +268,26 @@ export class RpcDispatcher {
         return runWithActiveRpcCaller(
           context.caller,
           () =>
-            method.handler(effectiveParams, {
-              ...context,
-              authenticatedCallerFingerprint:
-                mutation?.identity.callerFingerprint ?? callerFingerprint,
-              recordMutationReceipt: mutation?.recordReceipt,
-              markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
-              markMutationEffectPossible: mutation?.markEffectPossible,
-              checkpointMutationReceipt: mutation?.checkpointReceipt,
-              pendingMutationCheckpoint: mutation?.pendingCheckpoint,
-              orchestrationMutation: mutation?.identity,
-              replayedMutationReceipt: mutation?.replayedReceipt,
-              legacyCoordinatorRunId,
-              legacyCoordinatorAuthority: legacyCoordinator?.authority,
-              revalidateLegacyCoordinator: legacyCoordinator?.revalidate,
-              orchestrationCompatibilityCallerAuthority:
-                compatibility.orchestrationCompatibilityCallerAuthority,
-              orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
-            }),
+            withLinearRpcCaller(method.name, isAgentRpcCaller(context.caller), () =>
+              method.handler(effectiveParams, {
+                ...context,
+                authenticatedCallerFingerprint:
+                  mutation?.identity.callerFingerprint ?? callerFingerprint,
+                recordMutationReceipt: mutation?.recordReceipt,
+                markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
+                markMutationEffectPossible: mutation?.markEffectPossible,
+                checkpointMutationReceipt: mutation?.checkpointReceipt,
+                pendingMutationCheckpoint: mutation?.pendingCheckpoint,
+                orchestrationMutation: mutation?.identity,
+                replayedMutationReceipt: mutation?.replayedReceipt,
+                legacyCoordinatorRunId,
+                legacyCoordinatorAuthority: legacyCoordinator?.authority,
+                revalidateLegacyCoordinator: legacyCoordinator?.revalidate,
+                orchestrationCompatibilityCallerAuthority:
+                  compatibility.orchestrationCompatibilityCallerAuthority,
+                orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
+              })
+            ),
           request.orchestrationCompatibilityEvidence?.agentSessionId,
           context.deviceSelf?.clientInstanceId()
         )

@@ -1,3 +1,4 @@
+import type { LinearAgentIssueUpdate } from '../../../linear/issues/linear-issue-mutations'
 import type { getIssueByUuidForAgent as getLinearIssueByUuidForAgent } from '../../../linear/issues/linear-issue-lookups'
 import type { LinearIssueTaskUpdateRequest } from '../../../../shared/linear/agent-access'
 import type {
@@ -74,15 +75,7 @@ export class RuntimeLinearLabelWriteCommands extends RuntimeLinearProjectWriteCo
   public linearTaskFieldAlreadySet(
     operation: LinearIssueTaskUpdateRequest['operation'],
     record: NonNullable<Awaited<ReturnType<typeof getLinearIssueByUuidForAgent>>>,
-    update: {
-      fields: {
-        assigneeId?: string | null
-        priority?: number
-        estimate?: number | null
-        dueDate?: string | null
-        labelIds?: string[]
-      }
-    }
+    update: { fields: LinearAgentIssueUpdate }
   ): boolean {
     if (operation === 'assignee') {
       return (record.assignee?.id ?? null) === update.fields.assigneeId
@@ -98,7 +91,14 @@ export class RuntimeLinearLabelWriteCommands extends RuntimeLinearProjectWriteCo
     }
     if (operation === 'labels') {
       const recordLabelIds = record.labelIds ?? record.labels?.map((label) => label.id) ?? []
-      return sameStringSet(recordLabelIds, update.fields.labelIds ?? [])
+      const { addedLabelIds, removedLabelIds, labelIds } = update.fields
+      if (addedLabelIds || removedLabelIds) {
+        const existingIds = new Set(recordLabelIds)
+        return addedLabelIds
+          ? addedLabelIds.every((id) => existingIds.has(id))
+          : removedLabelIds?.every((id) => !existingIds.has(id)) === true
+      }
+      return sameStringSet(recordLabelIds, labelIds ?? [])
     }
     return false
   }

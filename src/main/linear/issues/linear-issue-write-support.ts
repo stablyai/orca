@@ -1,6 +1,7 @@
 import type { LinearClient } from '@linear/sdk'
-import { createLinearClient } from '../requests/linear-sdk'
+import { createLinearClient, loadLinearSdk } from '../requests/linear-sdk'
 import { acquire, release } from '../requests/linear-request-concurrency'
+import { findLinearRateLimitError } from '../requests/linear-rate-limit'
 import { clearToken } from '../accounts/linear-token-store'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'
 import type {
@@ -127,6 +128,13 @@ export async function runLinearWrite<T>(
     beforeInvoke?.()
     return await write(client)
   } catch (error) {
+    const rateLimit = findLinearRateLimitError(error)
+    if (rateLimit) {
+      if (rateLimit.mutationMayHaveCommitted) {
+        throw new LinearWriteFailure('unconfirmed', rateLimit.message, rateLimit)
+      }
+      throw rateLimit
+    }
     if (error instanceof LinearWriteFailure) {
       throw error
     }
@@ -177,6 +185,60 @@ export async function confirmLinearWrite<T>(
     return await readback()
   } catch (error) {
     throw new LinearWriteFailure('unconfirmed', message, error)
+  }
+}
+
+function isLinearMutationData(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+export async function readLinearMutationPayload<Fields>(
+  client: LinearClient,
+  query: string,
+  variables: Record<string, unknown>,
+  mutation: string
+): Promise<{ success: boolean; fields?: Fields }> {
+  try {
+    const result = await client.client.rawRequest<
+      Record<string, ({ success: boolean } & Fields) | null | undefined>,
+      Record<string, unknown>
+    >(query, variables)
+    const payload = result.data?.[mutation]
+    if (typeof payload?.success !== 'boolean') {
+      throw new LinearWriteFailure('unconfirmed', 'Linear omitted the write confirmation.')
+    }
+    return { success: payload.success, fields: payload }
+  } catch (error) {
+    if (
+      error instanceof SyntaxError ||
+      (error instanceof TypeError && classifyLinearWriteFailure(error).kind === 'failed')
+    ) {
+      throw new LinearWriteFailure('unconfirmed', 'Linear returned an unreadable write response.')
+    }
+    if (error instanceof loadLinearSdk().LinearError) {
+      const data = error.data
+      const payload = isLinearMutationData(data) ? data[mutation] : undefined
+      if (
+        payload &&
+        typeof payload === 'object' &&
+        'success' in payload &&
+        payload.success === true
+      ) {
+        return { success: true }
+      }
+      const status = error.status ?? 0
+      if (status >= 200 && status < 300 && !error.errors?.length) {
+        throw new LinearWriteFailure('unconfirmed', 'Linear omitted the write confirmation.')
+      }
+      if (error.errors?.some(({ path }) => path?.[0] === mutation && path.length > 1)) {
+        throw new LinearWriteFailure(
+          'unconfirmed',
+          'Linear omitted part of the write result.',
+          error
+        )
+      }
+    }
+    throw error
   }
 }
 

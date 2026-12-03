@@ -7,7 +7,7 @@ import { linearPriorityLabel } from '../../../../shared/linear/priority-label'
 
 export type RawIssueResponse = {
   issue?: RawIssue | null
-  searchIssues?: { nodes?: RawIssue[]; totalCount?: number }
+  searchIssues?: { nodes?: RawIssue[]; totalCount?: number; pageInfo?: RawPageInfo }
 }
 
 export type RawIssue = {
@@ -163,9 +163,14 @@ export const SEARCH_QUERY = `
   query OrcaAgentLinearSearch($term: String!, $first: Int) {
     searchIssues(term: $term, first: $first) {
       nodes {
-        ${ISSUE_FIELDS}
+        id identifier title url updatedAt priority estimate dueDate
+        state { id name type color }
+        team { id name key color }
+        project { id name color }
+        assignee { id displayName avatarUrl }
       }
       totalCount
+      pageInfo { hasNextPage }
     }
   }
 `
