@@ -38,6 +38,8 @@ import {
   type DroidHooksFile
 } from './droid-hook-config-files'
 
+export { getFactoryDir as getDroidHookConfigDirectory }
+
 function getFactoryDir(): string {
   return join(homedir(), '.factory')
 }

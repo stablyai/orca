@@ -44,6 +44,8 @@ import {
 } from './hooks-json-bundle'
 import { refreshAntigravityHookEntries } from './hook-entry-refresh'
 
+export { getConfigPath as getAntigravityHookConfigPath }
+
 function getConfigPath(): string {
   return join(homedir(), '.gemini', 'config', 'hooks.json')
 }

@@ -1,0 +1,122 @@
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { buildCodexHookCommand } from '../../codex/hooks/definitions/codex-hook-command-form'
+import {
+  computeOrcaCodexHookHashes,
+  getManagedScriptPath
+} from '../../codex/hooks/definitions/codex-hook-definition'
+import { getRealHomeHookKeySourcePaths } from '../../codex/hooks/reconciliation/codex-real-home-hooks-json'
+import type { LocalAgentHookAccountPaths } from './local-agent-hook-account-footprint'
+import { createLocalAgentHookAdmission } from './local-agent-hook-admission'
+import { readLocalAgentHookFootprint } from './local-agent-hook-footprint'
+
+const roots: string[] = []
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+function fixture(): LocalAgentHookAccountPaths {
+  const root = mkdtempSync(join(tmpdir(), 'orca-hook-footprint-'))
+  roots.push(root)
+  const userHome = join(root, 'home')
+  vi.stubEnv('HOME', userHome)
+  vi.stubEnv('USERPROFILE', userHome)
+  vi.stubEnv('APPDATA', join(userHome, 'AppData', 'Roaming'))
+  vi.stubEnv('HERMES_HOME', join(userHome, '.hermes'))
+  vi.stubEnv('GROK_HOME', join(userHome, '.grok'))
+  vi.stubEnv('COPILOT_HOME', join(userHome, '.copilot'))
+  vi.stubEnv('KIMI_CODE_HOME', join(userHome, '.kimi-code'))
+  vi.stubEnv('KIRO_HOME', join(userHome, '.kiro'))
+  vi.stubEnv('ZCODE_CLI_SETTINGS_FILE', undefined)
+  vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'profile'))
+  return {
+    userHome,
+    dataRoot: join(root, 'profile'),
+    claudeHomes: [],
+    codexHomes: [],
+    observedClaudeConfigDirsPath: join(root, 'profile', 'claude-observed-config-dirs.json')
+  }
+}
+
+function write(path: string, content: string): void {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, content)
+}
+
+describe('readLocalAgentHookFootprint', () => {
+  it('keeps a saved profile on the legacy route without consulting broken hook settings', async () => {
+    const paths = fixture()
+    write(join(paths.userHome, '.claude', 'settings.json'), '{')
+    const readAdmission = createLocalAgentHookAdmission(() => ({
+      agentHookAdmission: undefined,
+      codexManagedAccounts: []
+    }))
+
+    await expect(readAdmission()).resolves.toBe('legacy')
+  })
+
+  it('counts a retired registration in a retained home even if another config is unreadable', () => {
+    const paths = fixture()
+    write(join(paths.userHome, '.claude', 'settings.json'), '{')
+    const config = join(paths.dataRoot, 'codex-accounts', 'inactive', 'home', 'hooks.json')
+    const retired = JSON.stringify({
+      hooks: {
+        Stop: [
+          { hooks: [{ type: 'command', command: '/bin/sh "/old/agent-hooks/codex-hook.sh"' }] }
+        ]
+      }
+    })
+    write(config, retired)
+
+    expect(readLocalAgentHookFootprint(paths)).toBe('present')
+    expect(readFileSync(config, 'utf8')).toBe(retired)
+  })
+
+  it('counts a known approval but cannot infer absence from an unattributed positional approval', () => {
+    const paths = fixture()
+    const home = join(paths.userHome, '.codex')
+    const config = join(home, 'config.toml')
+    mkdirSync(home, { recursive: true })
+    const [source] = getRealHomeHookKeySourcePaths(join(home, 'hooks.json'))
+    const command = buildCodexHookCommand(getManagedScriptPath())
+    const hash = computeOrcaCodexHookHashes(command).stop
+    const approvalKey = JSON.stringify(`${source}:stop:0:0`)
+    write(config, `[hooks.state.${approvalKey}]\ntrusted_hash = "sha256:unattributed"\n`)
+    expect(readLocalAgentHookFootprint(paths)).toBe('unknown')
+
+    write(config, `[hooks.state.${approvalKey}]\ntrusted_hash = "${hash}"\n`)
+    expect(readLocalAgentHookFootprint(paths)).toBe('present')
+  })
+
+  it('distinguishes user-authored hooks from malformed settings and a retained Claude status line', () => {
+    const paths = fixture()
+    const path = join(paths.userHome, '.claude', 'settings.json')
+    write(path, '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"printf user-hook"}]}]}}')
+    expect(readLocalAgentHookFootprint(paths)).toBe('absent')
+
+    write(path, '{"hooks":{"Stop":[null]}}')
+    expect(readLocalAgentHookFootprint(paths)).toBe('unknown')
+
+    write(
+      join(paths.dataRoot, 'claude-profiles', 'inactive', 'home', 'settings.json'),
+      '{"statusLine":{"type":"command","command":"/bin/sh /old/agent-hooks/claude-statusline.sh"}}'
+    )
+    expect(readLocalAgentHookFootprint(paths)).toBe('present')
+  })
+
+  it('counts a script-only footprint and distinguishes it from an unrelated script', () => {
+    const paths = fixture()
+    const scripts = join(paths.userHome, '.orca', 'agent-hooks')
+    write(join(scripts, 'user-hook.sh'), '#!/bin/sh\n')
+    expect(readLocalAgentHookFootprint(paths)).toBe('absent')
+
+    write(join(scripts, 'jcode-hook.sh'), '#!/bin/sh\n')
+    expect(readLocalAgentHookFootprint(paths)).toBe('present')
+  })
+})
