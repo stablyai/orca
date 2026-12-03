@@ -4,6 +4,7 @@ import { noopUnsubscribe } from '../web-storage'
 export const WEB_PENDING_LINK_API = {
   onOpenSkillShare: () => noopUnsubscribe,
   consumePendingSkillShare: () => Promise.resolve(null),
+  onWorktreeLinkOutcome: () => noopUnsubscribe,
   onBotLinkPending: () => noopUnsubscribe,
   consumePendingBotLink: () => Promise.resolve(null),
   onOpenPluginInstallLink: () => noopUnsubscribe,

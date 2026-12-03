@@ -1,5 +1,6 @@
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
 import type { BotDeepLinkOutcome } from '../../../shared/bot-deep-link'
+import type { WorktreeDeepLinkOutcome } from '../../../shared/worktree-deep-link-outcome'
 import type { BrowserTabCreateRequest } from '../../../shared/browser/workspaces/browser-tab-create-request'
 import { ipcRenderer } from 'electron'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
@@ -48,6 +49,12 @@ export const uiStateAndMenuCommandsApi = {
   },
   consumePendingSkillShare: (): Promise<string | null> =>
     ipcRenderer.invoke('ui:consumePendingSkillShare'),
+  onWorktreeLinkOutcome: (callback: (outcome: WorktreeDeepLinkOutcome) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, outcome: WorktreeDeepLinkOutcome): void =>
+      callback(outcome)
+    ipcRenderer.on('ui:worktreeLinkOutcome', listener)
+    return () => ipcRenderer.removeListener('ui:worktreeLinkOutcome', listener)
+  },
   onBotLinkPending: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
     ipcRenderer.on('ui:botLinkPending', listener)
