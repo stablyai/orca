@@ -8,6 +8,11 @@ import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.te
 import { replyEventsOf } from '../connector-cloud/connector-reply-outbox'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import { ConnectorAccountTransport } from '../connector-cloud/connector-transport'
+import type { ConnectorTransport } from '../connector-cloud/connector-machine'
+import { postConnectorReply, type ConnectorReplyBody } from '../connector-cloud/connector-replies'
+import { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import { CONNECTOR_METHODS } from '../runtime/rpc/methods/connectors/connector'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { actAsBot } from '../runtime/rpc/methods/connector-act'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
@@ -448,6 +453,103 @@ describe('directed human Slack requests', () => {
           outcome: action === 'aborted' || action === 'removed' ? 'no_answer' : 'quiet',
           head: 'ask'
         }
+      })
+    }
+  )
+
+  it.each(['stopped', 'lost'] as const)(
+    'keeps a reply acknowledgement only if the reply may have reached Slack (%s)',
+    async (action) => {
+      const p = start({ bot: true })
+      await ingress(p).send(request('ask', CHANNEL, 'member', { mentioned: true }))
+      const opener = p.message('ask')
+      const stopped = new AbortController()
+      if (action === 'stopped') {
+        stopped.abort()
+      }
+      const transport = new ConnectorAccountTransport(
+        'https://connector.test',
+        async () => ({
+          ok: true,
+          value: { connectorToken: 'fixture', expiresAt: 4_102_444_800_000 }
+        }),
+        async () => {
+          // The client stops while the post is on the wire: it may have reached Slack.
+          stopped.abort()
+          throw new TypeError('network lost')
+        }
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only this chat's published turn and journal are in play.
+      setStructuredAgentSessionHost({
+        publishedWork: () => ({
+          activeTurn: { item: { itemId: 'turn' } },
+          activeTurnOpener: opener,
+          promptStandings: { cursor: { epoch: target.epoch, sequence: 1 } }
+        }),
+        deps: {
+          store: {
+            getConversation: () => ({ location: { workspaceId: folderWorkspaceKey('workspace') } }),
+            connectorReplies: () => ({
+              acknowledge: async (
+                evidence: Parameters<typeof updateJournalConnectorAcknowledgement>[1]
+              ) => updateJournalConnectorAcknowledgement(p.db, evidence)
+            })
+          }
+        }
+      } as unknown as NonNullable<Parameters<typeof setStructuredAgentSessionHost>[0]>)
+      const runtime = {
+        getRuntimeId: () => 'test-runtime',
+        bots: {
+          enabled: () => true,
+          list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
+        },
+        getExternalConversationSeam: () => ({
+          replyTarget: () => ({
+            key: { source: 'slack', externalId: CHANNEL },
+            turnId: NOW,
+            worktreeId: folderWorkspaceKey('workspace'),
+            bot: { kind: 'bot', botId: 'bot' },
+            place: 'Slack'
+          })
+        }),
+        getConnectorCloud: () => ({
+          cloudFeatures: () => new Set(),
+          reply: (
+            body: ConnectorReplyBody,
+            proceed?: () => boolean,
+            observe?: (sent: ConnectorTransport) => ConnectorTransport
+          ) =>
+            postConnectorReply(
+              observe ? observe(transport) : transport,
+              body,
+              stopped.signal,
+              () => 0,
+              proceed
+            )
+        })
+      }
+      try {
+        const dispatcher = new RpcDispatcher({
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: provides the reply route's bot, conversation and cloud seams.
+          runtime: runtime as unknown as OrcaRuntimeService,
+          methods: CONNECTOR_METHODS
+        })
+        await expect(
+          dispatcher.dispatch({
+            id: 'reply',
+            authToken: 'test-token',
+            method: 'connector.reply',
+            params: { sessionId: target.sessionId, replyId: 'reply', text: 'On it.' }
+          })
+        ).resolves.toMatchObject({ ok: false })
+      } finally {
+        setStructuredAgentSessionHost(null)
+      }
+      const restarted = start({ bot: true })
+      restarted.show([opener, ...restarted.turn('turn', 'ask', 'completed', 'NO_REPLY')])
+      await restarted.recovery.boot()
+      expect(restarted.outcomes()).toEqual({
+        ask: { outcome: action === 'stopped' ? 'no_answer' : 'quiet', head: 'ask' }
       })
     }
   )

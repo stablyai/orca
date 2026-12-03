@@ -12,13 +12,14 @@ import type {
 } from '../../shared/connector-action-contract'
 
 /** A cancelled token wait sent nothing, but a loss after an HTTP attempt may have reached Slack. */
-export function observeSlackAction(cloud: ConnectorTransport, signal: AbortSignal) {
+export function observeSlackAction(cloud: ConnectorTransport, signal?: AbortSignal) {
+  let current = signal
   let started = false
   let attempted = false
   let uncertain = false
   const requests: ConnectorCallObserver = {
     requestStarted: () => {
-      started = !signal.aborted
+      started = current?.aborted !== true
       attempted ||= started
     },
     callStarted: () => {
@@ -30,6 +31,7 @@ export function observeSlackAction(cloud: ConnectorTransport, signal: AbortSigna
   }
   const transport: ConnectorTransport = {
     async call(path, body, schema, options) {
+      current = signal ?? options?.signal
       const result = await cloud.call(path, body, schema, { ...options, requests })
       uncertain ||=
         started &&
