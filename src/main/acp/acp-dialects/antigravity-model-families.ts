@@ -1,6 +1,11 @@
 import type { ModelInfo } from '../generated/acp-protocol.generated'
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import type { AcpListedModelChoice, AcpModelVariantFamilies } from './acp-dialect'
+import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
+import type {
+  AcpAdvertisedEfforts,
+  AcpListedModelChoice,
+  AcpModelVariantFamilies
+} from './acp-dialect'
 import {
   ANTIGRAVITY_EFFORT_LEVELS,
   parseAntigravityLevelModelId,
@@ -32,6 +37,33 @@ function familyLabel(name: string, separator: '-' | ':', level: AntigravityEffor
     : stripped
 }
 
+function collectOrderedEfforts(
+  levels: ReadonlyMap<AntigravityEffortLevel, string>
+): AgentSessionOptionChoice[] {
+  return ANTIGRAVITY_EFFORT_LEVELS.flatMap((value) => {
+    const label = levels.get(value)
+    return label !== undefined ? [{ value, label }] : []
+  })
+}
+
+function hasMultipleColonVariants(family: string, models: readonly { id: string }[]): boolean {
+  const prefix = `${family}:`
+  let count = 0
+  for (const model of models) {
+    if (!model.id.startsWith(prefix)) {
+      continue
+    }
+    const parsed = parseAntigravityLevelModelId(model.id)
+    if (parsed?.separator === ':' && parsed.family === family) {
+      count += 1
+      if (count > 1) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 function colonFamilyCounts(models: readonly { id: string }[]): Map<string, number> {
   const counts = new Map<string, number>()
   for (const model of models) {
@@ -44,31 +76,84 @@ function colonFamilyCounts(models: readonly { id: string }[]): Map<string, numbe
 }
 
 function colonVariantEfforts(family: string, models: readonly { id: string; label: string }[]) {
-  const efforts = ANTIGRAVITY_EFFORT_LEVELS.flatMap((value) => {
-    const variant = models.find((model) => model.id === `${family}:${value}`)
-    return variant ? [{ value, label: effortLabel(variant.label, value) }] : []
-  })
-  return efforts.length > 1 ? { efforts } : undefined
+  const prefix = `${family}:`
+  const levels = new Map<AntigravityEffortLevel, string>()
+  for (const model of models) {
+    if (!model.id.startsWith(prefix)) {
+      continue
+    }
+    const parsed = parseAntigravityLevelModelId(model.id)
+    if (parsed?.separator === ':' && parsed.family === family && !levels.has(parsed.level)) {
+      levels.set(parsed.level, effortLabel(model.label, parsed.level))
+    }
+  }
+  return levels.size > 1 ? { efforts: collectOrderedEfforts(levels) } : undefined
 }
 
-/** Efforts of a listed model family from per-effort variants (`<family>:<level>` with or without a
+function indexColonVariantEfforts(
+  models: readonly { id: string; label: string }[]
+): Map<string, AcpAdvertisedEfforts> {
+  const byFamily = new Map<string, Map<AntigravityEffortLevel, string>>()
+  for (const model of models) {
+    const parsed = parseAntigravityLevelModelId(model.id)
+    if (parsed?.separator !== ':') {
+      continue
+    }
+    let levels = byFamily.get(parsed.family)
+    if (!levels) {
+      levels = new Map()
+      byFamily.set(parsed.family, levels)
+    }
+    if (!levels.has(parsed.level)) {
+      levels.set(parsed.level, effortLabel(model.label, parsed.level))
+    }
+  }
+  const result = new Map<string, AcpAdvertisedEfforts>()
+  for (const [family, levels] of byFamily) {
+    if (levels.size > 1) {
+      result.set(family, { efforts: collectOrderedEfforts(levels) })
+    }
+  }
+  return result
+}
+
+/** Efforts of listed model families from per-effort variants (`<family>:<level>` with or without a
  *  base entry, or `<family>-<level>` when `<family>` is not itself a model). */
-export function antigravityFamilyEfforts(family: string, models: readonly ModelInfo[]) {
-  const colon = colonVariantEfforts(
-    family,
-    models.map((model) => ({ id: model.modelId, label: model.name }))
-  )
-  if (colon) {
-    return colon
+export function antigravityFamilyEfforts(
+  models: readonly ModelInfo[]
+): Map<string, AcpAdvertisedEfforts> {
+  const ids = new Set<string>()
+  const colonByFamily = new Map<string, Map<AntigravityEffortLevel, string>>()
+  const hyphenByFamily = new Map<string, Map<AntigravityEffortLevel, string>>()
+  for (const model of models) {
+    ids.add(model.modelId)
+    const parsed = parseAntigravityLevelModelId(model.modelId)
+    if (!parsed) {
+      continue
+    }
+    const target = parsed.separator === ':' ? colonByFamily : hyphenByFamily
+    let levels = target.get(parsed.family)
+    if (!levels) {
+      levels = new Map()
+      target.set(parsed.family, levels)
+    }
+    if (!levels.has(parsed.level)) {
+      levels.set(parsed.level, effortLabel(model.name, parsed.level))
+    }
   }
-  if (models.some((model) => model.modelId === family)) {
-    return undefined
+  const result = new Map<string, AcpAdvertisedEfforts>()
+  for (const [family, levels] of hyphenByFamily) {
+    if (!ids.has(family) && levels.size > 0) {
+      result.set(family, { efforts: collectOrderedEfforts(levels) })
+    }
   }
-  const efforts = ANTIGRAVITY_EFFORT_LEVELS.flatMap((value) => {
-    const variant = models.find((model) => model.modelId === `${family}-${value}`)
-    return variant ? [{ value, label: effortLabel(variant.name, value) }] : []
-  })
-  return efforts.length > 0 ? { efforts } : undefined
+  // Colon variants outrank hyphen variants for the same family.
+  for (const [family, levels] of colonByFamily) {
+    if (levels.size > 1) {
+      result.set(family, { efforts: collectOrderedEfforts(levels) })
+    }
+  }
+  return result
 }
 
 /** The model choices a chat offers: a family for levels listed as `<family>-<level>` (two or more,
@@ -150,12 +235,12 @@ export const ANTIGRAVITY_MODEL_VARIANT_FAMILIES: AcpModelVariantFamilies = {
     if (parsed?.separator !== ':') {
       return null
     }
-    return (colonFamilyCounts(rawModels).get(parsed.family) ?? 0) > 1
+    return hasMultipleColonVariants(parsed.family, rawModels)
       ? { model: parsed.family, effort: parsed.level }
       : null
   },
   resolveModelId: (family, effort, rawModels, currentRawModel) => {
-    if ((colonFamilyCounts(rawModels).get(family) ?? 0) <= 1) {
+    if (!hasMultipleColonVariants(family, rawModels)) {
       return null
     }
     if (effort !== undefined) {
@@ -183,5 +268,6 @@ export const ANTIGRAVITY_MODEL_VARIANT_FAMILIES: AcpModelVariantFamilies = {
       })?.id ?? null
     )
   },
-  efforts: (family, rawModels) => colonVariantEfforts(family, rawModels)
+  efforts: (family, rawModels) => colonVariantEfforts(family, rawModels),
+  effortsByFamily: indexColonVariantEfforts
 }
