@@ -50,6 +50,7 @@ export function connectMobileRelayRpcSession(args: {
   const requestTimeoutMs = args.requestTimeoutMs ?? 30_000
   const pending = new RelayPendingRequests()
   const stateListeners = new Set<(state: ConnectionState) => void>()
+  const inboundListeners = new Set<() => void>()
   let state: ConnectionState = 'connecting'
   let lastConnectedAt: number | null = null
   let attachDeadlineAt: number | null = null
@@ -106,11 +107,11 @@ export function connectMobileRelayRpcSession(args: {
       publishState('connected')
     },
     onText: (plaintext) => {
-      livenessWatchdog.noteAuthenticatedInbound(livenessIdentity)
+      noteInbound()
       handleText(plaintext)
     },
     onBinary: (plaintext) => {
-      livenessWatchdog.noteAuthenticatedInbound(livenessIdentity)
+      noteInbound()
       streams.handleBinary(plaintext)
     },
     onError: fail
@@ -146,34 +147,33 @@ export function connectMobileRelayRpcSession(args: {
     getReconnectAttempt: () => 0,
     getLastConnectedAt: () => lastConnectedAt,
     getLastInboundAt: () => livenessWatchdog.getLastInboundAt() || null,
-    onStateChange(listener) {
-      stateListeners.add(listener)
-      return () => stateListeners.delete(listener)
-    },
+    onInbound: (listener) => (
+      inboundListeners.add(listener),
+      () => inboundListeners.delete(listener)
+    ),
+    onStateChange: (listener) => (
+      stateListeners.add(listener),
+      () => stateListeners.delete(listener)
+    ),
     notifyForeground: (reason = 'focus') => {
       if (state !== 'connected') {
         return
       }
       if (reason === 'app-resume') {
         livenessWatchdog.probeAfterBackground(livenessIdentity)
-      } else {
-        livenessWatchdog.probeNow(
-          livenessIdentity,
-          reason === 'network-change' ? DECISIVE_PROBE_TIMEOUT_MS : null
-        )
+        return
       }
+      livenessWatchdog.probeNow(
+        livenessIdentity,
+        reason === 'network-change' ? DECISIVE_PROBE_TIMEOUT_MS : null
+      )
     },
     close() {
       connectWaiters.releaseAll()
       if (closed) {
         return
       }
-      closed = true
-      settleResumeConfirmed(null)
-      livenessWatchdog.stop(livenessIdentity)
-      link.close()
-      pending.rejectAll(new Error('Client closed'))
-      streams.clear()
+      teardownSession(new Error('Client closed'))
       publishState('disconnected')
     },
     getDialStage: () => dialStage.getDialStage(),
@@ -222,10 +222,14 @@ export function connectMobileRelayRpcSession(args: {
     }
   }
 
+  function noteInbound(): void {
+    livenessWatchdog.noteAuthenticatedInbound(livenessIdentity)
+    inboundListeners.forEach((listener) => listener())
+  }
+
   function settleResumeConfirmed(value: DeviceResumeConfirmed | null): void {
-    const resolve = resolveResumeConfirmed
+    resolveResumeConfirmed?.(value)
     resolveResumeConfirmed = null
-    resolve?.(value)
   }
 
   function publishState(next: ConnectionState): void {
@@ -233,9 +237,7 @@ export function connectMobileRelayRpcSession(args: {
       return
     }
     state = next
-    for (const listener of stateListeners) {
-      listener(next)
-    }
+    stateListeners.forEach((listener) => listener(next))
   }
 
   function sendRpc(
@@ -294,17 +296,21 @@ export function connectMobileRelayRpcSession(args: {
     } catch {}
   }
 
-  function fail(error: Error): void {
-    if (closed) {
-      return
-    }
+  function teardownSession(error: Error): void {
     closed = true
-    failure = error
     settleResumeConfirmed(null)
     livenessWatchdog.stop(livenessIdentity)
     streams.clear()
     link.close()
     pending.rejectAll(error)
+  }
+
+  function fail(error: Error): void {
+    if (closed) {
+      return
+    }
+    failure = error
+    teardownSession(error)
     publishState(error instanceof MobileE2EEAuthenticationError ? 'auth-failed' : 'disconnected')
   }
 }

@@ -40,3 +40,55 @@ export async function confirmMobileRelayResume(args: {
   await capsPromise
   return result.resumeConfirmation
 }
+
+export type ResumeConfirmationWaitOutcome<T> =
+  | { status: 'confirmed'; value: T }
+  | { status: 'failed' }
+  | { status: 'released-early' }
+
+export function waitForResumeConfirmationWithAbort<T>(
+  promise: Promise<T | null>,
+  aborted: () => boolean,
+  subscribeAbort: (check: () => void) => () => void,
+  shouldReleaseEarly?: () => boolean
+): Promise<ResumeConfirmationWaitOutcome<T>> {
+  if (aborted()) {
+    return Promise.reject(new Error('migration superseded'))
+  }
+  if (shouldReleaseEarly?.()) {
+    return Promise.resolve({ status: 'released-early' })
+  }
+  return new Promise<ResumeConfirmationWaitOutcome<T>>((resolve, reject) => {
+    let settled = false
+    const unsubscribe = subscribeAbort(() => {
+      if (settled) {
+        return
+      }
+      if (aborted()) {
+        settled = true
+        unsubscribe()
+        reject(new Error('migration superseded'))
+      } else if (shouldReleaseEarly?.()) {
+        settled = true
+        unsubscribe()
+        resolve({ status: 'released-early' })
+      }
+    })
+    void promise.then(
+      (value) => {
+        if (!settled) {
+          settled = true
+          unsubscribe()
+          resolve(value ? { status: 'confirmed', value } : { status: 'failed' })
+        }
+      },
+      (error: unknown) => {
+        if (!settled) {
+          settled = true
+          unsubscribe()
+          reject(error)
+        }
+      }
+    )
+  })
+}

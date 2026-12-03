@@ -59,6 +59,7 @@ type DirectGrace = Clearable & { arm(): void; stop(): void }
 
 export class MobileRelayBackgroundGrace {
   private foregroundState = true
+  private resumedFromBackground = true
   private retainedRelaySuspended = false
   private readonly timer: MobileRelayBackgroundGraceTimer
   private hedgeTimer: ReturnType<typeof setTimeout> | null = null
@@ -84,22 +85,30 @@ export class MobileRelayBackgroundGrace {
     return this.foregroundState
   }
 
-  setForeground(foreground: boolean): void {
+  setForeground(foreground: boolean, fromBackground = true): void {
     const wasForeground = this.foregroundState
     this.foregroundState = foreground
     if (foreground) {
       this.foreground()
-      this.relayReconnect.handleForeground(this.logical, wasForeground)
-      if (!wasForeground) {
+      // Consume a genuine background return once even if route focus already flipped foregroundState.
+      const isBackgroundReturn = fromBackground && (!wasForeground || !this.resumedFromBackground)
+      if (isBackgroundReturn) {
+        this.resumedFromBackground = true
+      }
+      this.relayReconnect.handleForeground(this.logical, wasForeground, isBackgroundReturn)
+      if (isBackgroundReturn) {
         this.armForegroundHedge()
       }
       this.directProbe.schedule(0)
       this.directGrace.arm()
-      if (!wasForeground) {
+      if (!wasForeground || isBackgroundReturn) {
         this.onForegroundReturn()
       }
-    } else if (wasForeground) {
-      this.background()
+    } else {
+      this.resumedFromBackground = false
+      if (wasForeground) {
+        this.background()
+      }
     }
   }
 

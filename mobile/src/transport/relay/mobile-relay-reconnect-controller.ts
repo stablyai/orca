@@ -84,11 +84,17 @@ export class RelayReconnectController {
     this.evidence.reportTo(logical)
   }
 
-  handleForeground(logical: StableLogicalRpcClient, wasForeground: boolean): void {
+  handleForeground(
+    logical: StableLogicalRpcClient,
+    wasForeground: boolean,
+    isBackgroundReturn = !wasForeground
+  ): void {
     this.retryTimer.forgetPause()
-    if (!wasForeground) {
-      this.lastForegroundReturnAt = this.dependencies.now()
-      this.activeSession?.notifyForeground('app-resume')
+    if (isBackgroundReturn || !wasForeground) {
+      if (isBackgroundReturn) {
+        this.lastForegroundReturnAt = this.dependencies.now()
+      }
+      this.activeSession?.notifyForeground(isBackgroundReturn ? 'app-resume' : 'focus')
       this.reprobe.resetCadence()
       this.reset(true)
     } else if (this.recoveryGate === 'external-signal') {
@@ -106,13 +112,12 @@ export class RelayReconnectController {
       this.reset(true)
     }
     if (
-      this.recoveryGate !== 'fresh-credential' &&
-      logical.getActivePath() === 'relay' &&
-      logical.getState() === 'connected'
+      this.recoveryGate === 'fresh-credential' ||
+      logical.getActivePath() !== 'relay' ||
+      logical.getState() !== 'connected'
     ) {
-      return
+      this.onRetry()
     }
-    this.onRetry()
   }
 
   handleStateFailure(logical: StableLogicalRpcClient, state: ConnectionState): Error | null {
@@ -138,9 +143,7 @@ export class RelayReconnectController {
         this.registerFailure(failure)
       } else {
         this.lastForegroundReturnAt = this.activeRelayConnectedAt = null
-        if (failure) {
-          this.nextAttemptAt = this.retryAfterUntil
-        }
+        this.nextAttemptAt = failure ? this.retryAfterUntil : this.nextAttemptAt
       }
     }
     this.onRetry()
@@ -176,10 +179,10 @@ export class RelayReconnectController {
       this.recoveryGate = 'fresh-credential'
       this.reprobe.reset()
       this.retryTimer.clear()
-    } else {
-      this.reset()
+      return true
     }
-    return needsRefresh
+    this.reset()
+    return false
   }
 
   // A refreshed or promoted credential supersedes every refused version.
@@ -278,11 +281,11 @@ export class RelayReconnectController {
   }
 
   handleDemand(logical: StableLogicalRpcClient): boolean {
-    const down = this.needsRecovery(logical.getState())
-    if (down) {
-      this.restartBackoff()
+    if (!this.needsRecovery(logical.getState())) {
+      return false
     }
-    return down
+    this.restartBackoff()
+    return true
   }
 
   restartBackoff(): void {
@@ -308,11 +311,8 @@ export class RelayReconnectController {
     this.activeSession = this.activeRelayConnectedAt = null
   }
 
-  private scheduleRetry(delayMs?: number): void {
-    this.retryTimer.scheduleRetry(
-      delayMs ?? Math.max(0, this.nextAttemptAt - this.dependencies.now()),
-      () => this.onRetry()
-    )
+  private scheduleRetry(delayMs = Math.max(0, this.nextAttemptAt - this.dependencies.now())): void {
+    this.retryTimer.scheduleRetry(delayMs, () => this.onRetry())
   }
 
   private holdGate(scheduleRetry: boolean, gate = this.recoveryGate): void {

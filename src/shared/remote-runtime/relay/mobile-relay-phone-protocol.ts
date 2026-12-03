@@ -5,7 +5,9 @@ const EpochMsSchema = lazyZodSchema(() =>
   z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 )
 
-export const RELAY_PHONE_AUTH_HEADER = 'x-orca-relay-auth'
+// Use standard Authorization Bearer so iOS/Android HTTP stacks strip credentials on cross-origin redirects.
+export const RELAY_PHONE_AUTH_HEADER = 'authorization'
+export const encodeRelayPhoneAuthHeader = (credential: string): string => `Bearer ${credential}`
 export const RELAY_PHONE_E2EE_HELLO_HEADER = 'x-orca-e2ee-hello'
 export const RELAY_HOST_DATA_TICKET_HEADER = 'x-orca-host-data-ticket'
 export const RELAY_HOST_DATA_GENERATION_HEADER = 'x-orca-host-data-generation'

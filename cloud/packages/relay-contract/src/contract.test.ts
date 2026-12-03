@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAX_EARLY_E2EE_HEADER_BYTES,
-  decodeEarlyE2eeHeader
+  decodeEarlyE2eeHeader,
+  decodeRelayPhoneAuthHeader
 } from './control-messages.js'
 import { RelayAuthSchema } from './credential-messages.js'
 import {
@@ -44,5 +45,10 @@ describe('relay protocol contract', () => {
     expect(
       RelayAuthSchema.safeParse({ v: 1, mode: 'connect', credential: 'A'.repeat(43) }).success
     ).toBe(true)
+    expect(decodeRelayPhoneAuthHeader(`Bearer ${'A'.repeat(43)}`)).toBe('A'.repeat(43))
+    expect(decodeRelayPhoneAuthHeader(`bearer ${'B'.repeat(43)}`)).toBe('B'.repeat(43))
+    expect(decodeRelayPhoneAuthHeader('A'.repeat(43))).toBeNull()
+    expect(decodeRelayPhoneAuthHeader('Bearer ')).toBeNull()
+    expect(decodeRelayPhoneAuthHeader(null)).toBeNull()
   })
 })

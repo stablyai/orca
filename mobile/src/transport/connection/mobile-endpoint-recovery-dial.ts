@@ -30,6 +30,7 @@ export function createSupervisorSessionEstablisher(args: {
   adoptBundle: (bundle: MobileRelayCredentialBundle) => void
   clearRotationPending: () => void
   logRelay: RelayRecoveryLog
+  subscribeAbort?: (check: () => void) => () => void
 }): MobileRelaySessionEstablisher {
   return new MobileRelaySessionEstablisher({
     logical: args.logical,
@@ -58,7 +59,8 @@ export function createSupervisorSessionEstablisher(args: {
     scheduleDirectProbe: () => args.directProbe().schedule(),
     onBookkeepingError: (error) =>
       args.logRelay('relay bookkeeping failed after migration', error.message.slice(0, 80)),
-    onDialFailure: (error) => relayDiagnosticLog.logRelayDialFailure(args.logRelay, error)
+    onDialFailure: (error) => relayDiagnosticLog.logRelayDialFailure(args.logRelay, error),
+    subscribeAbort: args.subscribeAbort
   })
 }
 
@@ -90,7 +92,6 @@ export function createSupervisorCredentialRotator(args: {
 }
 
 export type RelayRecoveryDialOutcome = {
-  bundle: MobileRelayCredentialBundle | null
   clearPendingReplace: boolean
   setPendingReplace: boolean
   retryAfterOperation: boolean
@@ -98,7 +99,7 @@ export type RelayRecoveryDialOutcome = {
 }
 
 export async function executeRelayRecoveryDial(args: {
-  bundle: MobileRelayCredentialBundle | null
+  getBundle: () => MobileRelayCredentialBundle | null
   forceReplacement: boolean
   ownsRecovery: boolean
   extraAbort?: () => boolean
@@ -110,20 +111,26 @@ export async function executeRelayRecoveryDial(args: {
   isActive: () => boolean
   logRelay: RelayRecoveryLog
 }): Promise<RelayRecoveryDialOutcome> {
+  const initialBundle = args.getBundle()
   const selection = await selectDialableRelayCredentials({
-    bundle: args.bundle,
+    bundle: initialBundle,
     controller: args.relayReconnect,
     readBundle: args.readBundle,
     onAdoptedFresherBundle: () => args.logRelay('adopted fresher durable credential bundle')
   })
-  // Adopt before dialing so sessionEstablisher reads the freshly loaded bundle during keychain-late starts.
-  args.adoptBundle(selection.bundle)
+  // Adopt only if disk restored a newer bundle and no concurrent direct rotation replaced memory mid-read.
+  if (
+    selection.bundle !== null &&
+    selection.bundle !== initialBundle &&
+    args.getBundle() === initialBundle
+  ) {
+    args.adoptBundle(selection.bundle)
+  }
   if (selection.credentials.length === 0) {
     args.logical.setRecoveryPath(null)
     relayDiagnosticLog.logRelayCredentialUnavailable(args.logRelay, selection.bundle !== null)
     args.relayReconnect.armCredentialReprobe()
     return {
-      bundle: selection.bundle,
       clearPendingReplace: false,
       setPendingReplace: args.ownsRecovery,
       retryAfterOperation: false,
@@ -134,7 +141,6 @@ export async function executeRelayRecoveryDial(args: {
     args.forceReplacement || args.relayReconnect.needsRecovery(args.logical.getState())
   if (!args.isActive() || !recoveryNeeded || args.extraAbort?.()) {
     return {
-      bundle: selection.bundle,
       clearPendingReplace: false,
       setPendingReplace: false,
       retryAfterOperation: false,
@@ -145,7 +151,6 @@ export async function executeRelayRecoveryDial(args: {
   const dialed = await args.sessionEstablisher.dialEligible(selection.credentials, args.extraAbort)
   if (dialed.outcome === 'established') {
     return {
-      bundle: selection.bundle,
       clearPendingReplace: true,
       setPendingReplace: false,
       retryAfterOperation: args.logical.getState() !== 'connected',
@@ -155,7 +160,6 @@ export async function executeRelayRecoveryDial(args: {
   if (dialed.outcome === 'aborted') {
     args.logical.setRecoveryPath(null)
     return {
-      bundle: selection.bundle,
       clearPendingReplace: false,
       setPendingReplace: false,
       retryAfterOperation: false,
@@ -169,7 +173,6 @@ export async function executeRelayRecoveryDial(args: {
     suspendRelayIfStillConnected(args.relayReconnect, args.logical)
   }
   return {
-    bundle: selection.bundle,
     clearPendingReplace: false,
     setPendingReplace: false,
     retryAfterOperation: false,

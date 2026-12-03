@@ -15,6 +15,8 @@ import type { RelayReconnectController } from './mobile-relay-reconnect-controll
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { RELAY_HOST_CLOSE_REASON } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
+import { waitForAuthenticated } from './replacement-session-authentication'
+import { waitForResumeConfirmationWithAbort } from './mobile-relay-resume-confirmation'
 
 function isDirectorRefusal(error: Error | null): boolean {
   return error instanceof RelayDirectorHttpError && error.status === 401
@@ -58,6 +60,7 @@ export class MobileRelaySessionEstablisher {
       scheduleDirectProbe: () => void
       onBookkeepingError: (error: Error) => void
       onDialFailure: (error: Error) => void
+      subscribeAbort?: (check: () => void) => () => void
     }
   ) {
     this.relay = args.relay
@@ -214,9 +217,41 @@ export class MobileRelaySessionEstablisher {
       return { ok: false, error: toError(error) }
     }
     try {
+      // Replacing a live connected session must wait for resume confirmation before cutover so a broker hiccup never retires a working relay.
+      if (
+        args.logical.getState() === 'connected' &&
+        !session.getResumeConfirmation() &&
+        session.whenResumeConfirmed
+      ) {
+        const subscribeAbort = (check: () => void): (() => void) => {
+          const unsubState = args.logical.onStateChange(() => check())
+          const unsubInbound = args.logical.onInbound?.(check)
+          const unsubExternal = args.subscribeAbort?.(check)
+          return () => {
+            unsubState()
+            unsubInbound?.()
+            unsubExternal?.()
+          }
+        }
+        await waitForAuthenticated(session, 12_000, aborted, subscribeAbort)
+        if (aborted()) {
+          throw new Error('migration superseded')
+        }
+        const confirmWait = await waitForResumeConfirmationWithAbort(
+          session.whenResumeConfirmed(),
+          aborted,
+          subscribeAbort,
+          // If the incumbent drops mid-wait, stop holding the authenticated replacement back and cut over immediately.
+          () => args.logical.getState() !== 'connected'
+        )
+        if (confirmWait.status === 'failed') {
+          throw session.getFailure() ?? new Error('relay resume confirmation missing')
+        }
+      }
       // Why: backgrounding, a direct winner, or a proven-live retained relay withdraws this dial before cutover.
-      await args.logical.migrateTo(session, 'relay', undefined, aborted)
+      await args.logical.migrateTo(session, 'relay', undefined, aborted, args.subscribeAbort)
     } catch (error) {
+      session.close()
       if (aborted()) {
         return { ok: false, error: new RelayDialAbortedError() }
       }

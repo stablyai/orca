@@ -1,4 +1,5 @@
 import {
+  encodeRelayPhoneAuthHeader,
   RELAY_PHONE_AUTH_HEADER,
   RELAY_PHONE_E2EE_HELLO_HEADER,
   RelayPhoneHelloSchema,
@@ -67,7 +68,7 @@ export class MobileRelayE2eeLink {
       relayHostId: options.endpoint.relayHostId
     })
     const upgradeHeaders: Record<string, string> = {
-      [RELAY_PHONE_AUTH_HEADER]: options.credential,
+      [RELAY_PHONE_AUTH_HEADER]: encodeRelayPhoneAuthHeader(options.credential),
       [RELAY_PHONE_E2EE_HELLO_HEADER]: encodeBase64Url(
         new TextEncoder().encode(JSON.stringify(session.hello))
       )
@@ -123,7 +124,7 @@ export class MobileRelayE2eeLink {
 
   private bindSocket(): void {
     this.socket.onopen = () => {
-      // Always send relay-auth for older relays that ignore x-orca-relay-auth; new relays drop this single redundant frame.
+      // Always send relay-auth for older relays that ignore Authorization header auth; new relays drop this single redundant frame.
       if (!this.outerReady) {
         try {
           this.socket.send(

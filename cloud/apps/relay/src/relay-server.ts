@@ -13,6 +13,7 @@ import {
   RELAY_PHONE_AUTH_HEADER,
   RELAY_PHONE_E2EE_HELLO_HEADER,
   decodeEarlyE2eeHeader,
+  decodeRelayPhoneAuthHeader,
   parseRelayHostCapabilities
 } from '@orca-cloud/relay-contract/control-messages'
 import { RELAY_CLOSE_CODE } from '@orca-cloud/relay-contract/close-codes'
@@ -828,7 +829,7 @@ export function createRelayServer(
             const auth = RelayAuthSchema.safeParse({
               v: 1,
               mode: 'connect',
-              credential: earlyAuthHeader
+              credential: decodeRelayPhoneAuthHeader(earlyAuthHeader) ?? ''
             })
             void handlePhoneAuth(webSocket, auth, {
               e2eeHello: earlyE2eeHello,

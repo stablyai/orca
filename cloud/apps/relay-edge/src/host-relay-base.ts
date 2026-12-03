@@ -194,8 +194,13 @@ export abstract class HostRelayBase extends DurableObject<Env> {
   }
 
   protected async saveSession(session: Session): Promise<void> {
-    this.sessionCache = session
-    await this.ctx.storage.put<Session>('session', session)
+    try {
+      await this.ctx.storage.put<Session>('session', session)
+      this.sessionCache = session
+    } catch (error) {
+      this.sessionCache = undefined
+      throw error
+    }
   }
 
   protected async readSweepAt(): Promise<number | undefined> {
@@ -206,8 +211,13 @@ export abstract class HostRelayBase extends DurableObject<Env> {
   }
 
   protected async saveSweepAt(at: number): Promise<void> {
-    this.sweepAtCache = at
-    await this.ctx.storage.put(SWEEP_AT_KEY, at)
+    try {
+      await this.ctx.storage.put(SWEEP_AT_KEY, at)
+      this.sweepAtCache = at
+    } catch (error) {
+      this.sweepAtCache = undefined
+      throw error
+    }
   }
 
 

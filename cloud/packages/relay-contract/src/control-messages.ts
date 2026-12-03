@@ -57,7 +57,8 @@ export const RELAY_HOST_CAPABILITY_CLIENT_KEEPALIVE = 'client-keepalive-v1'
 // Host accepts an optional e2eeHello on conn-open and can attach with early auth/e2ee_ready headers.
 export const RELAY_HOST_CAPABILITY_EARLY_E2EE_HELLO = 'early-e2ee-hello-v1'
 // Fast-connect WebSocket upgrade headers (strictly additive; older peers ignore them and use frame auth).
-export const RELAY_PHONE_AUTH_HEADER = 'x-orca-relay-auth'
+// Phone auth uses standard Authorization Bearer so mobile HTTP clients strip it on cross-origin redirects.
+export const RELAY_PHONE_AUTH_HEADER = 'authorization'
 export const RELAY_PHONE_E2EE_HELLO_HEADER = 'x-orca-e2ee-hello'
 export const RELAY_HOST_DATA_TICKET_HEADER = 'x-orca-host-data-ticket'
 export const RELAY_HOST_DATA_GENERATION_HEADER = 'x-orca-host-data-generation'
@@ -68,6 +69,15 @@ export const MAX_EARLY_E2EE_HEADER_BYTES = 4096
 
 const EARLY_E2EE_HEADER_B64URL_RE = /^[A-Za-z0-9_-]+$/
 const EARLY_E2EE_TEXT_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false })
+const RELAY_PHONE_BEARER_RE = /^Bearer\s+(\S+)$/i
+
+export function decodeRelayPhoneAuthHeader(header: string | null | undefined): string | null {
+  if (!header) {
+    return null
+  }
+  const match = RELAY_PHONE_BEARER_RE.exec(header.trim())
+  return match?.[1] ?? null
+}
 
 export function decodeEarlyE2eeHeader(
   header: string | null | undefined,

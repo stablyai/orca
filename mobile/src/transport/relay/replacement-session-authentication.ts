@@ -24,7 +24,8 @@ export class ReplacementAuthenticationTimeoutError extends Error {
 export function waitForAuthenticated(
   session: RpcClient,
   timeoutMs: number,
-  shouldAbort?: () => boolean
+  shouldAbort?: () => boolean,
+  subscribeAbort?: (check: () => void) => () => void
 ): Promise<void> {
   if (shouldAbort?.()) {
     return Promise.reject(new Error('migration superseded'))
@@ -37,6 +38,7 @@ export function waitForAuthenticated(
     let settled = false
     let unsubscribe: (() => void) | null = null
     let unsubscribeStage: (() => void) | null = null
+    let unsubscribeAbort: (() => void) | null = null
     let timer: ReturnType<typeof setTimeout> | null = null
     const abortIfSuperseded = (): boolean => {
       if (!shouldAbort?.()) {
@@ -72,6 +74,15 @@ export function waitForAuthenticated(
         }
       })
     }
+    if (!settled && subscribeAbort) {
+      unsubscribeAbort = subscribeAbort(() => {
+        abortIfSuperseded()
+      })
+      if (settled) {
+        unsubscribeAbort()
+        unsubscribeAbort = null
+      }
+    }
 
     function arm(stage: RelayDialStage | null): void {
       if (settled) {
@@ -101,6 +112,8 @@ export function waitForAuthenticated(
       unsubscribe = null
       unsubscribeStage?.()
       unsubscribeStage = null
+      unsubscribeAbort?.()
+      unsubscribeAbort = null
     }
   })
 }

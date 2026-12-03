@@ -45,7 +45,7 @@ export function createSupervisorNudgeRouter(args: {
   controller: RelayReconnectController
   isStopped: () => boolean
   isForeground: () => boolean
-  setForeground: (foreground: boolean) => void
+  setForeground: (foreground: boolean, fromBackground?: boolean) => void
   directProbe: () => DirectReturnProbe
   directGrace: () => MobileRelayDirectGraceTimer
   readLocalNetwork: MobileEndpointSupervisorDependencies['readLocalNetwork']
@@ -61,6 +61,26 @@ export function createSupervisorNudgeRouter(args: {
     onNetworkChange: () => void args.directGrace().refreshLastGoodPath(),
     onLocalNetworkArrival: () => args.directProbe().arrive()
   })
+}
+
+export function createDialAbortController(): {
+  epoch: () => number
+  abortAll: () => void
+  subscribe: (check: () => void) => () => void
+} {
+  let currentEpoch = 0
+  const listeners = new Set<() => void>()
+  return {
+    epoch: () => currentEpoch,
+    abortAll: () => {
+      currentEpoch += 1
+      listeners.forEach((listener) => listener())
+    },
+    subscribe: (check) => {
+      listeners.add(check)
+      return () => listeners.delete(check)
+    }
+  }
 }
 
 export function isForegroundHedgeSuperseded(
@@ -90,10 +110,20 @@ export type SupervisorRuntime = {
   logRelay: RelayRecoveryLog
 }
 
-export function bindSupervisorLogicalState(runtime: SupervisorRuntime): () => void {
-  return runtime.logical.onStateChange((state) =>
+export function bindSupervisorLogicalState(
+  runtime: SupervisorRuntime,
+  connectedGenerationAtStart: number | null
+): () => void {
+  const unsubscribe = runtime.logical.onStateChange((state) =>
     handleSupervisorLogicalStateChange({ state, ...runtime })
   )
+  if (
+    runtime.logical.getState() === 'connected' &&
+    runtime.logical.getGeneration() !== connectedGenerationAtStart
+  ) {
+    handleSupervisorLogicalStateChange({ state: 'connected', ...runtime })
+  }
+  return unsubscribe
 }
 
 export function handleSupervisorLogicalStateChange(args: {

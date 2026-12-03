@@ -2,6 +2,7 @@ import type { MobileEndpointSupervisorDependencies } from './mobile-endpoint-sup
 import type { DirectReturnProbe } from '../relay/mobile-direct-return-probe'
 import {
   bindSupervisorLogicalState,
+  createDialAbortController,
   createSupervisorDirectReturnProbe,
   createSupervisorNudgeRouter,
   isForegroundHedgeSuperseded,
@@ -38,6 +39,7 @@ export class MobileEndpointSupervisor {
   private pendingHedge: { inboundBefore: number; resumeGeneration: number } | null = null
   private replaceQueuedBehindRecovery = false
   private recoveryQueuedBehindOperation = false
+  private readonly dialAbort = createDialAbortController()
   private readonly nudgeRouter: MobileEndpointNudgeRouter
   private relayRotationPending = false
   private lastDemandAt = Number.NEGATIVE_INFINITY
@@ -75,14 +77,15 @@ export class MobileEndpointSupervisor {
       controller: this.relayReconnect,
       isStopped: () => this.stopped,
       isActive: () => this.isActive(),
+      isForeground: () => this.backgroundGrace.isForeground(),
+      directProbe: () => this.directProbe,
       bundle: () => this.bundle,
-      adoptBundle: (bundle: MobileRelayCredentialBundle) => (this.bundle = bundle)
+      adoptBundle: (bundle: MobileRelayCredentialBundle) => (this.bundle = bundle),
+      logRelay: this.logRelay
     }
     this.nudgeRouter = createSupervisorNudgeRouter({
       ...shared,
-      isForeground: () => this.backgroundGrace.isForeground(),
-      setForeground: (foreground) => this.setForeground(foreground),
-      directProbe: () => this.directProbe,
+      setForeground: this.setForeground.bind(this),
       directGrace: () => this.directGrace,
       readLocalNetwork: dependencies.readLocalNetwork
     })
@@ -102,10 +105,8 @@ export class MobileEndpointSupervisor {
       relay,
       hysteresis: this.hysteresis,
       leaseRotation: this.leaseRotation,
-      directProbe: () => this.directProbe,
-      isForeground: () => this.backgroundGrace.isForeground(),
       clearRotationPending: () => (this.relayRotationPending = false),
-      logRelay: this.logRelay
+      subscribeAbort: this.dialAbort.subscribe
     })
     this.credentialRotator = createSupervisorCredentialRotator({
       ...shared,
@@ -113,10 +114,8 @@ export class MobileEndpointSupervisor {
       recoverRelay: () => this.recoverRelay()
     })
     this.directProbe = createSupervisorDirectReturnProbe({
-      dependencies,
+      ...shared,
       hysteresis: this.hysteresis,
-      logical,
-      isActive: shared.isActive,
       isOperationInFlight: () => this.operationOwner !== 'none',
       onBeginOperation: () => (this.operationOwner = 'direct-probe'),
       onDirectMigrated: async () => {
@@ -134,14 +133,15 @@ export class MobileEndpointSupervisor {
       this.directProbe,
       this.directGrace,
       () => this.nudgeRouter.onForegroundReturn(),
-      (inboundBefore, resumeGeneration) =>
-        void this.hedgeForegroundResume(inboundBefore, resumeGeneration)
+      (inbound, gen) => void this.hedgeForegroundResume(inbound, gen)
     )
   }
 
   async start(): Promise<void> {
     // Overlap keychain bundle read with path-memory load so off-LAN cold starts do not wait serially.
-    const pathLoad = this.directGrace.loadLastGoodPath()
+    const connectedGeneration =
+      this.logical.getState() === 'connected' ? this.logical.getGeneration() : null
+    void this.directGrace.loadLastGoodPath()
     this.bundle = await this.dependencies.readBundle(this.hostId).catch(() => null)
     if (this.stopped) {
       return
@@ -149,18 +149,20 @@ export class MobileEndpointSupervisor {
     if (!this.bundle) {
       this.logRelay('credential bundle unavailable at start; recovery will re-read')
     }
-    this.unsubscribeState = bindSupervisorLogicalState({
-      logical: this.logical,
-      backgroundGrace: this.backgroundGrace,
-      directGrace: this.directGrace,
-      directProbe: this.directProbe,
-      relayReconnect: this.relayReconnect,
-      credentialRotator: this.credentialRotator,
-      getBundle: () => this.bundle,
-      clearPendingReplace: () => (this.pendingReplace = false),
-      logRelay: this.logRelay
-    })
-    void pathLoad
+    this.unsubscribeState = bindSupervisorLogicalState(
+      {
+        logical: this.logical,
+        backgroundGrace: this.backgroundGrace,
+        directGrace: this.directGrace,
+        directProbe: this.directProbe,
+        relayReconnect: this.relayReconnect,
+        credentialRotator: this.credentialRotator,
+        getBundle: () => this.bundle,
+        clearPendingReplace: () => (this.pendingReplace = false),
+        logRelay: this.logRelay
+      },
+      connectedGeneration
+    )
     if (this.relayReconnect.needsRecovery(this.logical.getState())) {
       await this.recoverRelay()
     } else {
@@ -174,16 +176,16 @@ export class MobileEndpointSupervisor {
   setHeld = (held: boolean): void => this.relayReconnect.setHeld(held)
 
   private clearQueuedWork(): void {
-    this.replaceQueuedBehindRecovery = false
-    this.recoveryQueuedBehindOperation = false
+    this.dialAbort.abortAll()
+    this.replaceQueuedBehindRecovery = this.recoveryQueuedBehindOperation = false
     this.pendingHedge = null
   }
 
-  setForeground(foreground: boolean): void {
+  setForeground(foreground: boolean, fromBackground = true): void {
     if (!foreground) {
       this.clearQueuedWork()
     }
-    this.backgroundGrace.setForeground(foreground)
+    this.backgroundGrace.setForeground(foreground, fromBackground)
     if (foreground && this.relayRotationPending) {
       void this.recoverRelay(true)
     }
@@ -191,10 +193,8 @@ export class MobileEndpointSupervisor {
 
   demand = (): void => {
     const now = this.dependencies.now()
-    if (!this.isActive() || now - this.lastDemandAt < 5_000) {
-      return
-    }
-    if (this.relayReconnect.handleDemand(this.logical)) {
+    const eligible = this.isActive() && now - this.lastDemandAt >= 5_000
+    if (eligible && this.relayReconnect.handleDemand(this.logical)) {
       this.lastDemandAt = now
     }
   }
@@ -232,9 +232,9 @@ export class MobileEndpointSupervisor {
       this.directProbe.abort()
       return Promise.resolve()
     }
-    const superseded = () =>
+    return this.recoverRelay(true, false, () =>
       isForegroundHedgeSuperseded(this.logical, inboundBefore, resumeGeneration)
-    return this.recoverRelay(true, false, superseded)
+    )
   }
 
   // forceReplacement bypasses live-direct guards; ownsRecovery books cooldown and retires stale sessions on failure.
@@ -270,14 +270,15 @@ export class MobileEndpointSupervisor {
     }
     this.operationOwner = 'relay'
     this.replaceQueuedBehindRecovery = this.recoveryQueuedBehindOperation = false
+    const startEpoch = this.dialAbort.epoch()
     let retryAfterOperation = false
     let withdrewWithoutDial = false
     try {
       const outcome = await executeRelayRecoveryDial({
-        bundle: this.bundle,
+        getBundle: () => this.bundle,
         forceReplacement,
         ownsRecovery,
-        extraAbort,
+        extraAbort: () => this.dialAbort.epoch() !== startEpoch || Boolean(extraAbort?.()),
         logical: this.logical,
         relayReconnect: this.relayReconnect,
         sessionEstablisher: this.sessionEstablisher,
@@ -286,7 +287,6 @@ export class MobileEndpointSupervisor {
         isActive: this.isActive,
         logRelay: this.logRelay
       })
-      this.bundle = outcome.bundle
       if (outcome.clearPendingReplace || outcome.setPendingReplace) {
         this.pendingReplace = outcome.setPendingReplace
       }
