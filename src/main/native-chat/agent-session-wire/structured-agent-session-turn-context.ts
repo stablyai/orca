@@ -43,6 +43,8 @@ export type StructuredAgentSessionTurnContext = {
   /** The host instructions key this session's launch rendered, and whether its start gives them to
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */
   launchedInstructions?: (sessionId: string) => { key: string; rebuilt: boolean } | null
+  /** Whether new standing instructions need a fresh process before the next idle send. */
+  launchInstructionsChanged?: (sessionId: string, held: string | null) => boolean
   /** What this person's message alone needs said, such as who the bots it names are; rides with
    *  it whatever the turn, attachments too. Null adds nothing. */
   mentions?: (sessionId: string, message: AgentJournalMessageItem) => Promise<string | null>

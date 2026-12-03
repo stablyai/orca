@@ -248,6 +248,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     return reader(input)
   }
 
+  captureMailRestartOptions: NonNullable<Adapter['captureMailRestartOptions']> = (input) =>
+    this.liveOwnerOrNull(input.sessionId)?.captureMailRestartOptions?.(input)
+
   generateText: NonNullable<Adapter['generateText']> = (input) => {
     const { adapter } = this.requireAgent(input)
     if (!adapter.generateText) {

@@ -1,7 +1,7 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
-  LaunchToolsRefresh,
+  LaunchInputsRefresh,
   StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
@@ -16,7 +16,7 @@ export function createFreshInputAdmission(
   next: AgentJournalSubmission,
   getBinding: () => StructuredAgentSessionProviderChild,
   validate: (signal?: AbortSignal) => Promise<void>,
-  toolsRefresh: () => Promise<LaunchToolsRefresh>
+  launchRefresh: () => Promise<LaunchInputsRefresh>
 ): StructuredAgentSessionAdmitHostInput {
   return async (enqueue, signal, prepare, kind = 'fresh') => {
     let admission: StructuredAgentSessionInputAdmission | undefined
@@ -32,11 +32,9 @@ export function createFreshInputAdmission(
       ) {
         return { kind: 'acquire' as const, reason: 'permission' as const }
       }
-      // A new turn after Orca changed the bot's tools starts a child that has them; a send that
-      // joins work still owed goes to this child with the tools it has.
-      // Pending too: an outgrown kept child gets no input until it can be replaced.
-      if ((await toolsRefresh()) !== 'not-due') {
-        return { kind: 'acquire' as const, reason: 'tools' as const }
+      // An idle child needs the current tools and standing instructions before it takes a new turn.
+      if ((await launchRefresh()) !== 'not-due') {
+        return { kind: 'acquire' as const, reason: 'launch-inputs' as const }
       }
       const retained = await deps.retainedWork?.(sessionId, next.clientMessageId)
       await validate(signal)

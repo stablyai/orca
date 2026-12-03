@@ -1,7 +1,10 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { structuredAgentSessionImmediatePermission } from '../options/structured-agent-session-launch-permission'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
+import type { StructuredAgentSessionStartFlights } from './structured-agent-session-start-flight'
+import { mailRestorationsByStart } from './structured-agent-session-provider-open-contract'
 import {
   settleStructuredAgentSessionProviderStarted,
   type StructuredAgentSessionProviderStartedContext
@@ -22,10 +25,14 @@ export type StructuredAgentSessionFailStartingChild = (
   openMs: number
 ) => Promise<void>
 
+type ProviderOpenContext = StructuredAgentSessionProviderStartedContext & {
+  runtimeState: { startFlights: Pick<StructuredAgentSessionStartFlights, 'get' | 'ownsChild'> }
+}
+
 /** The one owner of a starting child's outcome: it awaits the adapter's open and the start's
  *  required settlement outside serialization, then gives the start its verdict once. */
 export async function openStructuredAgentSessionProviderChild(
-  context: StructuredAgentSessionProviderStartedContext & {
+  context: ProviderOpenContext & {
     failStartingChild: StructuredAgentSessionFailStartingChild
   },
   sessionId: string,
@@ -89,7 +96,7 @@ export async function openStructuredAgentSessionProviderChild(
 }
 
 async function openAndSettle(
-  context: StructuredAgentSessionProviderStartedContext,
+  context: ProviderOpenContext,
   sessionId: string,
   child: StructuredAgentSessionProviderChildIdentity,
   signal: AbortSignal
@@ -99,6 +106,12 @@ async function openAndSettle(
   if (acquisitionGeneration === null) {
     throw new Error('An unopened provider child has no acquisition generation')
   }
+  const { startFlights, startupAttempts } = context.runtimeState
+  const flight = startFlights.get(sessionId)
+  const restore =
+    flight && startFlights.ownsChild(sessionId, child)
+      ? mailRestorationsByStart.get(flight.outcome)
+      : undefined
   const result = await waitForPromiseWithSignal(
     context.deps.adapter.open({
       sessionId,
@@ -112,6 +125,23 @@ async function openAndSettle(
     }),
     signal
   )
+  if (restore) {
+    const isCurrent = () => {
+      const current = context.sessions.get(sessionId)?.child
+      return (
+        current?.phase === 'starting' &&
+        !current.close &&
+        sameProviderChild(current, child) &&
+        startFlights.get(sessionId) === flight &&
+        startupAttempts.onClock(sessionId, child)
+      )
+    }
+    // Restore before committing the launch receipt or lifting the startup delivery barrier.
+    await waitForPromiseWithSignal(
+      restore({ fence: child.fence, generation: acquisitionGeneration, signal, isCurrent }),
+      signal
+    )
+  }
   return waitForPromiseWithSignal(
     settleStructuredAgentSessionProviderStarted(
       context,

@@ -51,12 +51,13 @@ import type {
 import type { AgentSessionCreatePhaseRecorder } from '../../../observability/agent-session-instrumentation'
 import type { AgentSessionStartFailure } from '../startup/structured-agent-session-start-failure'
 import type {
+  CaptureMailRestartOptions,
   StructuredAgentSessionProviderOpen,
   StructuredAgentSessionProviderOpenResult
 } from '../startup/structured-agent-session-provider-open-contract'
 
 import type {
-  StructuredAgentSessionLiveOptions,
+  StructuredAgentSessionLiveOptions as LiveOptions,
   StructuredAgentSessionOptionProjection
 } from '../options/structured-agent-session-option-models'
 
@@ -339,10 +340,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     options: Readonly<Record<string, string>>
   ): StructuredAgentSessionOptionProjection | undefined
   /** Memory projection only; optional native observations belong to provider activity. */
-  readOptions?(input: {
-    sessionId: string
-    fence: number
-  }): Promise<StructuredAgentSessionLiveOptions>
+  readOptions?(input: { sessionId: string; fence: number }): Promise<LiveOptions>
+  captureMailRestartOptions?: CaptureMailRestartOptions
   /** A fresh independent text task; never acquires or writes a turn in the chat. */
   generateText?(input: {
     agent: string

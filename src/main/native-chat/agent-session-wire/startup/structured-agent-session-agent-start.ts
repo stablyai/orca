@@ -21,6 +21,10 @@ import type { StructuredAgentSessionAttachContext } from '../acquisition/structu
 import { attachStructuredAgentSessionForStart } from '../acquisition/structured-agent-session-attach-orchestration'
 import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
 import {
+  mailRestorationsByStart,
+  type StructuredAgentSessionMailRestart
+} from './structured-agent-session-provider-open-contract'
+import {
   failedStructuredAgentSessionStart,
   registerStructuredAgentSessionStart,
   structuredAgentSessionStartStillQueued
@@ -71,7 +75,8 @@ export async function claimStructuredAgentSessionAgent(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
   startedFor?: string,
-  telemetryCallerKey?: string
+  telemetryCallerKey?: string,
+  mailRestart?: StructuredAgentSessionMailRestart
 ): Promise<StructuredAgentSessionStartClaim> {
   try {
     context.deps.store.requireWritableRecord(sessionId)
@@ -87,21 +92,34 @@ export async function claimStructuredAgentSessionAgent(
   }
   const child = context.sessions.get(sessionId)?.child
   const flight = context.runtimeState.startFlights.get(sessionId)
+  if (mailRestart && (flight || (child && !child.close))) {
+    return { outcome: Promise.resolve(failedStructuredAgentSessionStart()) }
+  }
   if (flight) {
     return { outcome: flight.outcome }
   }
   if (child && !child.close) {
     return { outcome: Promise.resolve({ ok: true }) }
   }
-  return {
-    outcome: registerStructuredAgentSessionStart(
-      context,
-      sessionId,
-      startedFor,
-      (lock, attemptId) =>
-        runStart(context, sessionId, startedFor, lock, attemptId, telemetryCallerKey)
-    )
+  const outcome = registerStructuredAgentSessionStart(
+    context,
+    sessionId,
+    startedFor,
+    (lock, attemptId) =>
+      runStart(
+        context,
+        sessionId,
+        startedFor,
+        lock,
+        attemptId,
+        telemetryCallerKey,
+        mailRestart?.options
+      )
+  )
+  if (mailRestart) {
+    mailRestorationsByStart.set(outcome, mailRestart.restore)
   }
+  return { outcome }
 }
 
 export async function startStructuredAgentSessionAgent(
@@ -153,7 +171,8 @@ async function runStart(
   startedFor: string | undefined,
   lock: StructuredAgentSessionAttachLock,
   attemptId: string,
-  telemetryCallerKey?: string
+  telemetryCallerKey?: string,
+  startupOptionsOverride?: Readonly<Record<string, string>>
 ): Promise<StructuredAgentSessionResumeOutcome> {
   // Never start beside a closing child; unverifiable exit refuses the restart.
   const closed = await joinClosingStructuredAgentSessionChild(context, sessionId, lock)
@@ -175,7 +194,8 @@ async function runStart(
   if (!eligible.ok) {
     return eligible
   }
-  const { params, startupOptions } = eligible
+  const { params } = eligible
+  const startupOptions = startupOptionsOverride ?? eligible.startupOptions
   let attached: AgentSessionMutationResult<AgentSessionAttachResult>
   let acquisitionError: unknown
   let aborted = false

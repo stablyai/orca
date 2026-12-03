@@ -5,7 +5,7 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { continuingStructuredAgentSessionInput } from './structured-agent-session-handing-over'
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
-import { awaitToolsRefresh } from './structured-agent-session-delivery-loop-deps'
+import { prepareLaunchInputsRetirement } from './structured-agent-session-delivery-loop-deps'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
@@ -45,9 +45,8 @@ export async function beginStructuredAgentSessionInputHandover(
   const ownsInput = () => deps.sessions.get(sessionId) === session
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
   const isCurrent = () => isBound() && !binding.close
-  const toolsRefresh = async () =>
-    (await deps.launchToolsRefreshDue?.(sessionId, next.clientMessageId)) ?? 'not-due'
-  const toolsDue = async () => (await toolsRefresh()) === 'due'
+  const launchRefresh = async () =>
+    (await deps.launchInputsRefreshDue?.(sessionId, next.clientMessageId)) ?? 'not-due'
   const validate = (signal?: AbortSignal) =>
     assertStructuredAgentSessionInputReady({
       deps,
@@ -92,7 +91,7 @@ export async function beginStructuredAgentSessionInputHandover(
         next,
         () => binding,
         validate,
-        toolsRefresh
+        launchRefresh
       ),
       continueInput: async (signal, rebind, reason = 'auto') => {
         const failed = (
@@ -107,14 +106,14 @@ export async function beginStructuredAgentSessionInputHandover(
             fence,
             startKey
           )
-        // Never reached a child; a kept child lacking the launch's tools gets nothing, so a retry works.
+        // The unwritten input is safe to retry when the kept child cannot be replaced.
         const restartFailed = () =>
           deps.serialize(sessionId, () => failed(neverReachedAgent(), binding.fence))
         try {
           const mode = await waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
               await validate(signal)
-              return reason === 'tools' || reason === 'replaced'
+              return reason === 'launch-inputs' || reason === 'replaced'
                 ? null
                 : deps.immediatePermission?.(sessionId)
             }),
@@ -141,11 +140,25 @@ export async function beginStructuredAgentSessionInputHandover(
             // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
             return restartFailed()
           }
-          // Outside the chat's lane, bounded: the kept child's replay acks on its own meanwhile.
-          const held = reason === 'tools' ? await awaitToolsRefresh(toolsRefresh, signal) : null
-          if (held === 'pending') {
+          const refresh =
+            reason === 'launch-inputs'
+              ? await prepareLaunchInputsRetirement({
+                  deps,
+                  sessionId,
+                  session,
+                  binding,
+                  next,
+                  isCurrent,
+                  signal,
+                  launchRefresh
+                })
+              : undefined
+          if (refresh === 'pending') {
             // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
             return restartFailed()
+          }
+          if (refresh === 'not-due') {
+            return { kind: 'ready', isCurrent }
           }
           const claim = await waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
@@ -162,15 +175,18 @@ export async function beginStructuredAgentSessionInputHandover(
                 (!!latest &&
                   (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
                     latest !== binding.permissionMode))
-              // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
-              const acquire =
-                reason === 'tools' ? await toolsDue() : reason === 'replaced' || permissionAcquire
-              if (!acquire) {
-                return null
+              if (refresh) {
+                if (!(await refresh.retire())) {
+                  return null
+                }
+              } else {
+                if (reason !== 'replaced' && !permissionAcquire) {
+                  return null
+                }
+                await (deps.stopPermissionTransitionChild
+                  ? deps.stopPermissionTransitionChild(sessionId)
+                  : deps.retireOutgrownChild(sessionId, next.clientMessageId))
               }
-              await (deps.stopPermissionTransitionChild
-                ? deps.stopPermissionTransitionChild(sessionId)
-                : deps.retireOutgrownChild(sessionId, next.clientMessageId))
               signal?.throwIfAborted()
               const ended = session.lastEndedChild
               if (
@@ -183,7 +199,7 @@ export async function beginStructuredAgentSessionInputHandover(
               ) {
                 throw new Error('input continuation lost its provider binding')
               }
-              return deps.startProviderChild(sessionId, next.clientMessageId)
+              return deps.startProviderChild(sessionId, next.clientMessageId, refresh?.mailRestart)
             }),
             signal
           )

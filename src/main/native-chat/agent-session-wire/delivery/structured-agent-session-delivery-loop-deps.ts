@@ -1,5 +1,8 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
@@ -16,8 +19,10 @@ import type { StructuredAgentSessionRanRecorder } from '../options/structured-ag
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
+import type { StructuredAgentSessionMailRestart } from '../startup/structured-agent-session-provider-open-contract'
 import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
 import type {
+  StructuredAgentSessionProviderChild,
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChildIdentity
 } from '../host/structured-agent-session-host-types'
@@ -34,7 +39,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   trackStart: <T>(start: Promise<T>) => Promise<T>
   startProviderChild: (
     sessionId: string,
-    startedFor: string
+    startedFor: string,
+    mailRestart?: StructuredAgentSessionMailRestart
   ) => Promise<StructuredAgentSessionStartClaim>
   /** Retire mismatched login/permission children under serialization. */
   retireOutgrownChild: (
@@ -47,12 +53,11 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   /** Clears pending provider handoff after the new harness accepts a turn. */
   clearProviderHandoff?: (sessionId: string) => Promise<void>
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null
-  stopPermissionTransitionChild?: (sessionId: string) => Promise<void>
+  stopPermissionTransitionChild?: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
   retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>
-  /** `due`: this chat's tools changed since its child launched and it owes no work (see
-   *  `launchToolsRefreshDue`), so the input needs a child that has them; `pending`: it does, but
+  /** `due`: the child needs current launch inputs and owes no work; `pending`: it does, but
    *  the kept child's replay isn't durable yet, so the input reaches neither child for now. */
-  launchToolsRefreshDue?: (sessionId: string, continuingId: string) => Promise<LaunchToolsRefresh>
+  launchInputsRefreshDue?: (sessionId: string, continuingId: string) => Promise<LaunchInputsRefresh>
   readiness: (
     sessionId: string,
     child: StructuredAgentSessionProviderChildIdentity
@@ -83,14 +88,70 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   turnContext?: StructuredAgentSessionTurnContext | undefined
 }
 
-export type LaunchToolsRefresh = 'due' | 'not-due' | 'pending'
+/** Read the retiring child's choices outside serialization, then guard the stop against new work. */
+export async function prepareLaunchInputsRetirement(input: {
+  deps: StructuredAgentSessionDeliveryLoopDeps
+  sessionId: string
+  session: StructuredAgentSessionHostSession
+  binding: StructuredAgentSessionProviderChild
+  next: AgentJournalSubmission
+  isCurrent: () => boolean
+  signal: AbortSignal | undefined
+  launchRefresh: () => Promise<LaunchInputsRefresh>
+}) {
+  const { deps, session, sessionId, binding, next, isCurrent, signal, launchRefresh } = input
+  const due = await awaitLaunchInputsRefresh(launchRefresh, signal)
+  if (due !== 'due') {
+    return due
+  }
+  const { journal } = session
+  const cursor = journal.physicalCursor()
+  const revision = session.operationalRevision
+  const body =
+    deps.record(sessionId)?.provider === 'claude'
+      ? await journal.reads.itemBody(agentJournalSubmissionKey(next.clientMessageId))
+      : undefined
+  const onlyIf = () =>
+    isCurrent() &&
+    !signal?.aborted &&
+    sameJournalCursor(cursor, journal.physicalCursor()) &&
+    revision === session.operationalRevision &&
+    !deps.childWorkOpen(sessionId)
+  if (!onlyIf()) {
+    return 'not-due' as const
+  }
+  const mail = body?.kind === 'message' && orchestrationMailNotice(body.from)
+  const captured = mail
+    ? await deps.adapter.captureMailRestartOptions?.({
+        sessionId,
+        fence: binding.fence,
+        generation: binding.generation,
+        signal
+      })
+    : undefined
+  if (mail && !captured) {
+    throw new Error('Could not capture the retiring Claude process settings')
+  }
+  return {
+    mailRestart: captured,
+    retire: async () => {
+      if ((await launchRefresh()) !== 'due' || !onlyIf()) {
+        return false
+      }
+      await deps.stopPermissionTransitionChild?.(sessionId, onlyIf)
+      return !isCurrent()
+    }
+  }
+}
+
+export type LaunchInputsRefresh = 'due' | 'not-due' | 'pending'
 
 /**
  * `launchTools.outdated` (no I/O) says Orca wrote some tools a chat may use since its child launched;
  * only `changed` says they are this chat's, so an edit to tools it doesn't get never restarts it.
  * Owed work is read once, and only when a refresh could follow.
  */
-export function launchToolsRefreshDue(
+export function launchInputsRefreshDue(
   launchTools:
     | {
         outdated: (sessionId: string) => boolean
@@ -98,48 +159,48 @@ export function launchToolsRefreshDue(
       }
     | undefined,
   owesWork: (sessionId: string, continuingId: string) => Promise<boolean>,
+  instructionsChanged: (sessionId: string) => boolean,
   /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`. */
   keptLaunchOutgrown?: (
     sessionId: string,
-    toolsOutdated: boolean,
+    launchOutdated: boolean,
     owesWork: () => Promise<boolean>
   ) => boolean | 'pending' | undefined | Promise<boolean | 'pending' | undefined>
-): ((sessionId: string, continuingId: string) => Promise<LaunchToolsRefresh>) | undefined {
-  if (!launchTools && !keptLaunchOutgrown) {
-    return undefined
-  }
+): (sessionId: string, continuingId: string) => Promise<LaunchInputsRefresh> {
   return async (sessionId, continuingId) => {
     let owed: Promise<boolean> | undefined
     const owes = () => (owed ??= owesWork(sessionId, continuingId))
     const outdated = launchTools?.outdated(sessionId) === true
-    const kept = await keptLaunchOutgrown?.(sessionId, outdated, owes)
-    if (kept === 'pending') {
+    const rulesChanged = instructionsChanged(sessionId)
+    const kept = await keptLaunchOutgrown?.(sessionId, outdated || rulesChanged, owes)
+    // A kept child with stale instructions must finish replay before replacement.
+    if (kept === 'pending' || (kept === false && rulesChanged && !(await owes()))) {
       return 'pending'
     }
     const outgrown = kept === true
     const due =
       kept !== false &&
-      (outgrown || outdated) &&
+      (outgrown || outdated || rulesChanged) &&
       !(await owes()) &&
-      (outgrown || (await launchTools?.changed(sessionId)) === true)
+      (outgrown || rulesChanged || (await launchTools?.changed(sessionId)) === true)
     return due ? 'due' : 'not-due'
   }
 }
 
 /** How long a send waits for an outgrown kept child's replay to be durable before it fails. */
-const TOOLS_REFRESH_HOLD_MS = 30_000
-const TOOLS_REFRESH_RECHECK_MS = 250
+const LAUNCH_REFRESH_HOLD_MS = 30_000
+const LAUNCH_REFRESH_RECHECK_MS = 250
 
 /** Asks again until the answer isn't `pending`, within the bound; the last answer is returned. */
-export async function awaitToolsRefresh(
-  refresh: () => Promise<LaunchToolsRefresh>,
+export async function awaitLaunchInputsRefresh(
+  refresh: () => Promise<LaunchInputsRefresh>,
   signal: AbortSignal | undefined
-): Promise<LaunchToolsRefresh> {
-  const until = Date.now() + TOOLS_REFRESH_HOLD_MS
+): Promise<LaunchInputsRefresh> {
+  const until = Date.now() + LAUNCH_REFRESH_HOLD_MS
   let answer = await waitForPromiseWithSignal(refresh(), signal)
   while (answer === 'pending' && Date.now() < until) {
     await waitForPromiseWithSignal(
-      new Promise((resolve) => setTimeout(resolve, TOOLS_REFRESH_RECHECK_MS)),
+      new Promise((resolve) => setTimeout(resolve, LAUNCH_REFRESH_RECHECK_MS)),
       signal
     )
     answer = await waitForPromiseWithSignal(refresh(), signal)

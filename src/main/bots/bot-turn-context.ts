@@ -21,9 +21,8 @@ import {
   NO_BOT_TURN_LINKED_SKILLS,
   relinkedSkills
 } from './bot-turn-linked-skills'
-import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
-import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
-import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-update'
+import type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
+import { botTurnRuleDelivery } from './bot-turn-rules-update'
 import { type BotTurnGiven as Given, launchedBotTurnGiven } from './bot-turn-given'
 import { writesHomeFile } from './bot-turn-source'
 import {
@@ -93,12 +92,13 @@ export function createBotTurnContext(
     }
     return given.get(sessionId) ?? entry
   }
-  /** Orca's Tools and Rules, under the bot's current name, go first, where they outrank memory. */
-  const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) => {
-    const known = { ...entry.orcaRules, name: currentBotName(entry.botId) ?? entry.orcaRules.name }
-    return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
-  }
+  const { withOrcaRules, ...ruleReceipts } = botTurnRuleDelivery(
+    (sessionId) => given.get(sessionId),
+    currentBotName,
+    (sessionId, orcaRules) => update(sessionId, { orcaRules })
+  )
   return {
+    ...ruleReceipts,
     launched: (sessionId, botId, folder, files, delivered, orcaRules) => {
       record.started(botId, files.memory)
       given.set(
@@ -125,10 +125,6 @@ export function createBotTurnContext(
       update(sessionId, { skillsNow: section, skills: delivered ? fingerprint(section) : null }),
     // A worker's report or an attachment starts turns too; the skills replacement must not wait for
     // a person's words.
-    launchedInstructions: (sessionId) => {
-      const entry = given.get(sessionId)
-      return entry ? botLaunchedInstructions(entry.orcaRules) : null
-    },
     launchUpdate: async (sessionId, held) => {
       const stored = given.get(sessionId)
       if (!stored) {

@@ -9,9 +9,7 @@ import {
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import { agentDrivesSession } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
   createNativeChatVisualsDelivery,
@@ -19,6 +17,7 @@ import {
   type PrepareNativeChatVisuals
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
+import { admittedLaunchRecord } from './structured-agent-launch-record'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
 import {
@@ -41,6 +40,7 @@ export type StructuredAgentLaunchSources = {
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
+  isBotHome?: (workspaceId: string) => boolean
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
   resolveInstructions?: (
     record: AgentSessionRecord,
@@ -48,7 +48,8 @@ export type StructuredAgentLaunchSources = {
     /** How to use the linked projects' skills, as `linkedSkillsSection` writes it; null for none. */
     linkedSkills: string | null,
     /** See `StructuredAgentDefinition.instructionsEachStart`. */
-    eachStart: boolean
+    eachStart: boolean,
+    refreshStandingInstructions?: boolean
   ) => Promise<string | null>
   /** Rereads the base environment after a lookup that started at `askedAt` found no program in
    *  it; absent never retries. */
@@ -83,8 +84,12 @@ export type StructuredAgentLaunchBasis = {
   environment(): Promise<Record<string, string>>
   /** Null when the chat gets no visuals. */
   visuals(): Promise<NativeChatVisualsLaunch | null>
-  /** Null when there are none. A resumed conversation keeps the ones it started with, in both agents. */
-  instructions(linkedSkills?: string | null): Promise<string | null>
+  isBotHome?: boolean
+  /** Null when there are no standing instructions. */
+  instructions(
+    linkedSkills?: string | null,
+    refreshStandingInstructions?: boolean
+  ): Promise<string | null>
   /** The MCP servers Orca adds (a bot's own and the host's list); none for a read-only session.
    *  `relays`: the part starts this launch's agent under the terminal daemon; the first call decides. */
   toolServers(relays?: boolean): Promise<SessionMcpTools>
@@ -156,35 +161,6 @@ function once<A extends unknown[], T>(read: (...args: A) => T): (...args: A) => 
   return (...args) => (result ??= { value: read(...args) }).value
 }
 
-function admittedRecord(
-  definition: StructuredAgentDefinition,
-  store: StructuredAgentLaunchSources['store'],
-  sessionId: string
-): AgentSessionRecord {
-  if (store.selectWritableRecord(sessionId).kind === 'missing') {
-    throw new Error(`no durable agent-session record for ${sessionId}`)
-  }
-  const record = store.requireWritableRecord(sessionId)
-  if (record.provider !== definition.agent) {
-    throw new Error(`session ${sessionId} is a ${record.provider} session`)
-  }
-  const { location } = record
-  // A session pinned elsewhere belongs to that host; local launch would create a second provider-session writer.
-  if (!isNativeLocalLocation(location)) {
-    throw new Error(
-      `${definition.agent} structured sessions run on the local host, not ${location.executionHostId}`
-    )
-  }
-  const agents = { definition: (agent: string) => (agent === definition.agent ? definition : null) }
-  if (!agentDrivesSession(agents, record)) {
-    const pin = definition.accountHomeVariable ?? definition.accountLocatorKind
-    throw new Error(
-      `session ${sessionId}'s account home or handles are not ${definition.agent}'s: its sessions pin ${pin} and hold ${definition.handleTransport} handles`
-    )
-  }
-  return record
-}
-
 async function composedPart<L>(
   definition: StructuredAgentDefinition,
   sources: StructuredAgentLaunchSources,
@@ -196,7 +172,7 @@ async function composedPart<L>(
   spawnToken: string | undefined
 ): Promise<StructuredAgentLaunchPart<L> & { cwd: string }> {
   const read = spawnToken === undefined
-  const record = admittedRecord(definition, sources.store, identity.sessionId)
+  const record = admittedLaunchRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
   // The launch after one refused its daemon front gets its tools at the app's own address.
@@ -221,17 +197,19 @@ async function composedPart<L>(
     visuals: once(async () =>
       readOnly ? null : ((await sources.prepareVisuals?.(record.sessionId)) ?? null)
     ),
+    isBotHome: sources.isBotHome?.(record.location.workspaceId) === true,
     // A launch asks once; the section is the first call's.
     instructions: (() => {
       let read: Promise<string | null> | null = null
-      return (linkedSkills: string | null = null) =>
+      return (linkedSkills: string | null = null, refreshStandingInstructions = false) =>
         (read ??= (async () =>
           sources.resolveInstructions
             ? sources.resolveInstructions(
                 record,
                 await launchDirectory(),
                 linkedSkills,
-                definition.instructionsEachStart
+                definition.instructionsEachStart,
+                refreshStandingInstructions
               )
             : linkedSkills)())
     })(),
@@ -294,7 +272,7 @@ export function composeStructuredLaunch<L>(
       inheritedEnvToDelete,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
-    admittedRecord(definition, sources.store, identity.sessionId)
+    admittedLaunchRecord(definition, sources.store, identity.sessionId)
     return {
       ...launch,
       cwd,
@@ -319,7 +297,7 @@ export function composeStructuredLaunchRead<L>(
       undefined,
       undefined
     )
-    admittedRecord(definition, sources.store, identity.sessionId)
+    admittedLaunchRecord(definition, sources.store, identity.sessionId)
     return { ...launch, cwd, env, envToDelete: [...inheritedEnvToDelete] }
   }
 }
@@ -342,6 +320,7 @@ export function structuredAgentLaunchSources(
     ...(deps.resolveSessionInstructions
       ? { resolveInstructions: deps.resolveSessionInstructions }
       : {}),
+    ...(deps.isBotHome ? { isBotHome: deps.isBotHome } : {}),
     ...(deps.readOnlySession ? { readOnlySession: deps.readOnlySession } : {}),
     ...(deps.resolveSessionToolServers
       ? { resolveToolServers: deps.resolveSessionToolServers }

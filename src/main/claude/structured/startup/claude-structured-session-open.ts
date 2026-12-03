@@ -2,11 +2,22 @@ import { withStructuredHistoryInvocation } from '../../../native-chat/agent-sess
 import { claudePermissionPickedWhileStarting } from '../permissions/claude-permission-picks'
 import { usableJournalHistoryOrigin } from '../../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
 import type {
+  CaptureMailRestartOptions,
   StructuredAgentSessionProviderOpenInput,
   StructuredAgentSessionProviderOpenResult
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { readClaudeStructuredSessionSettings } from '../launch/claude-structured-session-acquisition-options'
+import {
+  readClaudeSettingsApplied,
+  readClaudeSettingsEffort,
+  readClaudeSettingsFastMode
+} from '../launch/claude-structured-session-options'
+import {
+  claudeTakesFlagSettings,
+  setClaudeStructuredOption
+} from '../launch/claude-structured-options'
+import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
 import { openClaudeSession, readClaudeStartupFacts } from './claude-structured-session-startup'
 import { catchUpClaudeTranscript } from '../../transcripts/claude-transcript-catch-up'
 import { readyClaudePromptSuggestionPause } from '../claude-prompt-suggestion-pause'
@@ -201,5 +212,89 @@ async function openStartingClaudeSession(
     claudePermissionPickedWhileStarting(session, false)
   }
   kept?.releaseOutput()
-  return { ...result, link: session.link, newConversation: !resumesTranscript }
+  return {
+    ...result,
+    link: session.link,
+    newConversation: !resumesTranscript,
+    ...(kept ? { reusedProcess: true as const } : {})
+  }
+}
+
+export function captureClaudeMailRestartOptions(
+  sessions: ReadonlyMap<string, ClaudeSession>,
+  requestTimeoutMs: number | undefined
+): CaptureMailRestartOptions {
+  const timeoutMs = Math.min(requestTimeoutMs ?? 5_000, 5_000)
+  return async ({ sessionId, fence, generation, signal: captureSignal }) => {
+    captureSignal?.throwIfAborted()
+    const session = sessions.get(sessionId)
+    if (session?.fence !== fence || session.acquisitionGeneration !== generation) {
+      throw new Error('Claude session changed before reading its settings')
+    }
+    const sequence = session.optionMutationSequence
+    const settings = await waitForPromiseWithSignal(
+      session.connection.getSettings({ timeoutMs }),
+      captureSignal
+    )
+    captureSignal?.throwIfAborted()
+    if (settings == null) {
+      throw new Error('Claude returned no settings to preserve on restart')
+    }
+    if (
+      sessions.get(sessionId) !== session ||
+      session.connection.closed ||
+      session.optionMutationSequence !== sequence ||
+      session.settingsObservation?.pending
+    ) {
+      throw new Error('Claude session changed while reading its settings')
+    }
+    const model =
+      readClaudeSettingsApplied(settings)?.model ?? claudeExecutionObservations(session).model
+    const effort = readClaudeSettingsEffort(settings)
+    const fastMode = readClaudeSettingsFastMode(settings)
+    const options: Readonly<Record<string, string>> = {
+      ...(model ? { model } : {}),
+      ...(effort ? { effort } : {}),
+      ...(fastMode === null ? {} : { fastMode: String(fastMode) })
+    }
+    return {
+      options,
+      restore: async ({ fence: nextFence, generation: nextGeneration, isCurrent, signal }) => {
+        const next = sessions.get(sessionId)
+        if (!next) {
+          throw new Error('Claude replacement ended before restoring mail settings')
+        }
+        const assertCurrent = () => {
+          signal.throwIfAborted()
+          if (
+            next === session ||
+            next.fence !== nextFence ||
+            next.acquisitionGeneration !== nextGeneration ||
+            sessions.get(sessionId) !== next ||
+            next.connection.closed ||
+            next.dispatchSequence !== 0 ||
+            !isCurrent()
+          ) {
+            throw new Error('Claude replacement changed before restoring mail settings')
+          }
+        }
+        // Fast can change effort, so restore it before checking whether effort needs a write.
+        for (const key of ['fastMode', 'effort'] as const) {
+          assertCurrent()
+          const value = options[key]
+          if (value === undefined || next.appliedInputOptions.get(key) === value) {
+            continue
+          }
+          if (!(await waitForPromiseWithSignal(claudeTakesFlagSettings(next), signal))) {
+            throw new Error('Claude cannot restore deferred mail settings')
+          }
+          await waitForPromiseWithSignal(
+            setClaudeStructuredOption(next, { key, value }, timeoutMs, assertCurrent),
+            signal
+          )
+        }
+        assertCurrent()
+      }
+    }
+  }
 }

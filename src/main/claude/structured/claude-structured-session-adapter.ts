@@ -16,6 +16,7 @@ import { supportsClaudeStructuredLocation } from './launch/claude-structured-loc
 import * as claudeOptions from './launch/claude-structured-options'
 import { dispatchClaudeMessage } from './launch/claude-structured-message-options'
 import { readClaudeStructuredSessionOptions } from './launch/claude-structured-session-options'
+import { captureClaudeMailRestartOptions } from './startup/claude-structured-session-open'
 import {
   ClaudeAcquisitionRegistry,
   type ClaudeSession,
@@ -53,9 +54,11 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   /** Sessions a reader shows prompt suggestions for; a process for any other is paused. */
   private readonly suggestionReaders = new Set<string>()
   private readonly childWork: ClaudeChildWorkPublisher
+  readonly captureMailRestartOptions
 
   constructor(private readonly deps: ClaudeStructuredSessionAdapterDeps) {
     const { namingInputs: snapshot, requestTimeoutMs: timeoutMs } = deps
+    this.captureMailRestartOptions = captureClaudeMailRestartOptions(this.sessions, timeoutMs)
     this.childWork = new ClaudeChildWorkPublisher(deps, (id) => this.sessions.get(id))
     this.naming = snapshot && new ClaudeConversationNaming({ snapshot, timeoutMs })
     this.atRestCommands = deps.atRestCommands
@@ -230,7 +233,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       input,
       this.deps.requestTimeoutMs
     )
-  open: NonNullable<StructuredAgentSessionAdapter['open']> = (request) =>
+  open: StructuredAgentSessionAdapter['open'] = (request) =>
     openClaudeStart({
       request,
       sessions: this.sessions,
@@ -245,6 +248,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     claudeOptions.noteClaudeModelPick(this.sessions, input, this.emit.bind(this))
   readOptions = (input: { sessionId: string; fence: number }) =>
     readClaudeStructuredSessionOptions(this.session(input.sessionId))
+
   releaseAcquisition = (input: acquisitionRelease.ClaudeReleaseRequest): Promise<boolean> => {
     this.endings.retire(input.sessionId)
     return this.afterClose(input.sessionId, () => this.releaseProviderSession(input))

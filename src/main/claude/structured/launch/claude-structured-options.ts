@@ -138,7 +138,8 @@ export function setClaudeStructuredSessionOption(
 export async function setClaudeStructuredOption(
   session: ClaudeSession,
   input: { key: string; value: string },
-  timeoutMs: number | undefined
+  timeoutMs: number | undefined,
+  assertCurrent?: () => void
 ): Promise<Readonly<Record<string, string>>> {
   const fastMode =
     input.key === 'fastMode'
@@ -182,6 +183,7 @@ export async function setClaudeStructuredOption(
       throw new AgentSessionOptionRejectedError('claude fast mode must be encoded as true or false')
     }
   }
+  assertCurrent?.()
   const mutationSequence = beginClaudeInputWrite(session, input.key, input.value)
   // Read with the fence bump, so a write that lands after an earlier one's bookkeeping compares against it.
   const held = session.options.get(input.key)

@@ -15,6 +15,8 @@ export type StructuredAgentSessionProviderOpenInput = {
 export type StructuredAgentSessionProviderOpenResult = {
   /** Actual provider creation, independent of a head already committed by rewind. */
   newConversation?: boolean
+  /** Reattached an existing process, so the proposed launch instructions were never sent. */
+  reusedProcess?: true
   link?: AgentSessionProviderHandleLink
   reportedOptions: AgentSessionOptionsResult['current']
   catalogListing?: AgentModelCatalogLiveListing
@@ -23,3 +25,27 @@ export type StructuredAgentSessionProviderOpenResult = {
 export type StructuredAgentSessionProviderOpen = (
   input: StructuredAgentSessionProviderOpenInput
 ) => Promise<StructuredAgentSessionProviderOpenResult>
+
+/** Read the retiring process and carry its choices only to this mail's replacement. */
+export type CaptureMailRestartOptions = (input: {
+  sessionId: string
+  fence: number
+  generation: string | null
+  signal: AbortSignal | undefined
+}) => Promise<StructuredAgentSessionMailRestart> | undefined
+
+export type StructuredAgentSessionMailRestart = {
+  options: Readonly<Record<string, string>>
+  restore: (replacement: {
+    fence: number
+    generation: string
+    signal: AbortSignal
+    isCurrent: () => boolean
+  }) => Promise<void>
+}
+
+/** The outcome identifies the same start flight even if it retries with a new attempt ID. */
+export const mailRestorationsByStart = new WeakMap<
+  Promise<unknown>,
+  StructuredAgentSessionMailRestart['restore']
+>()
