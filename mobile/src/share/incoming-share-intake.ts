@@ -10,6 +10,7 @@ import {
   offerIncomingShare,
   type IncomingSharePayload
 } from './incoming-share'
+import { moveSharedFilesOutOfAppGroup } from './incoming-share-app-group-files'
 
 function sameShare(
   left: readonly IncomingSharePayload[],
@@ -38,9 +39,10 @@ async function readNativeShare(): Promise<boolean> {
     if (!sameShare(getSharedPayloads(), raw) || !sameShare(payloads, raw)) {
       continue
     }
-    // expo-sharing keeps the intent until cleared; clearing makes every share read once.
+    const readable = Platform.OS === 'ios' ? moveSharedFilesOutOfAppGroup(payloads) : payloads
+    // expo-sharing keeps the share until cleared; clearing makes every share read once.
     clearSharedPayloads()
-    const share = normalizeIncomingShare(payloads)
+    const share = normalizeIncomingShare(readable)
     if (!share) {
       return false
     }
@@ -54,8 +56,7 @@ let lastRead: Promise<boolean> = Promise.resolve(false)
 
 // Resolves true when this call found a new share waiting for the user to pick its destination.
 export function receiveIncomingShare(): Promise<boolean> {
-  // ponytail: Android only; an iOS share extension needs expo-sharing's ios config and an app group.
-  if (Platform.OS !== 'android') {
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
     return Promise.resolve(false)
   }
   lastRead = lastRead.then(readNativeShare).catch(() => false)

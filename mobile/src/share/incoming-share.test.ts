@@ -17,7 +17,34 @@ vi.mock('expo-sharing', () => ({
     native.intent = null
   }
 }))
-vi.mock('react-native', () => ({ Platform: { OS: 'android' } }))
+const platform = vi.hoisted(() => ({ OS: 'android' }))
+vi.mock('react-native', () => ({ Platform: platform }))
+// A path-keyed stand-in disk: iOS share extensions leave files in the app group container.
+const disk = vi.hoisted(() => new Set<string>())
+vi.mock('expo-file-system', () => {
+  const join = (...parts: unknown[]) =>
+    parts.map((part) => (typeof part === 'string' ? part : (part as { uri: string }).uri)).join('/')
+  class File {
+    uri: string
+    constructor(...parts: unknown[]) {
+      this.uri = join(...parts)
+    }
+    get exists() {
+      return disk.has(this.uri)
+    }
+    get name() {
+      return this.uri.split('/').pop() ?? ''
+    }
+    move(target: File) {
+      disk.delete(this.uri)
+      disk.add(target.uri)
+    }
+  }
+  class Directory extends File {
+    create() {}
+  }
+  return { File, Directory, Paths: { cache: 'file:///app/Caches' } }
+})
 
 const { normalizeIncomingShare, offerIncomingShare, takeIncomingShare } =
   await import('./incoming-share')
@@ -43,6 +70,8 @@ const galleryPhotoCopy: IncomingSharePayload = {
 }
 
 afterEach(() => {
+  platform.OS = 'android'
+  disk.clear()
   native.intent = null
   takeIncomingShare()
 })
@@ -136,6 +165,33 @@ describe('incoming share intake', () => {
 
     expect(await receiveIncomingShare()).toBe(true)
     expect(takeIncomingShare()).toEqual({ text: chromeUrl.value, files: [] })
+    expect(native.intent).toBeNull()
+  })
+
+  // expo-sharing's clearSharedPayloads may delete the app group files the composer reads later.
+  it('moves an iOS shared file out of the app group before clearing the share', async () => {
+    platform.OS = 'ios'
+    const appGroupPdf = 'file:///AppGroup/Library/Caches/expo-sharing/A1/paper.pdf'
+    disk.add(appGroupPdf)
+    native.intent = {
+      raw: [{ value: appGroupPdf, shareType: 'file', mimeType: 'application/pdf' }],
+      resolve: async () => [
+        {
+          value: appGroupPdf,
+          shareType: 'file',
+          mimeType: 'application/pdf',
+          contentUri: appGroupPdf,
+          contentSize: 4096,
+          originalName: 'paper.pdf'
+        }
+      ]
+    }
+
+    expect(await receiveIncomingShare()).toBe(true)
+    const [file] = takeIncomingShare()?.files ?? []
+    expect(file?.uri).toMatch(/^file:\/\/\/app\/Caches\/incoming-share\/[^/]+\/paper\.pdf$/)
+    expect(disk.has(file?.uri ?? '')).toBe(true)
+    expect(disk.has(appGroupPdf)).toBe(false)
     expect(native.intent).toBeNull()
   })
 

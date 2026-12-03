@@ -12,7 +12,7 @@ import { triggerMediumImpact } from '../platform/haptics'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { useOpenMobileTasks } from '../tasks/use-open-mobile-tasks'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
-import { colors } from '../theme/mobile-theme'
+import { colors, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
@@ -131,7 +131,16 @@ export function MobileHomeScreen() {
         <View style={styles.fill} />
       ) : data.hostCatalog.length === 0 ? (
         <>
-          {pendingShare ? <MobileHomeShareCard share={pendingShare} /> : null}
+          {pendingShare ? (
+            <View
+              style={[
+                styles.shareCardGutter,
+                isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
+              ]}
+            >
+              <MobileHomeShareCard share={pendingShare} needsDesktop />
+            </View>
+          ) : null}
           <MobileHomeEmptyState contentMaxWidth={contentMaxWidth} isWideLayout={isWideLayout} />
           <MobileHomePairBar
             bottomInset={insets.bottom}
@@ -248,5 +257,7 @@ export function MobileHomeScreen() {
 
 const styles = themedStyleSheet(() => ({
   container: { flex: 1, backgroundColor: colors.bgBase },
-  fill: { flex: 1 }
+  fill: { flex: 1 },
+  // Matches the host list's gutter, which frames the card once a desktop is paired.
+  shareCardGutter: { paddingHorizontal: spacing.lg }
 }))

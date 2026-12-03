@@ -547,6 +547,7 @@
     },
     "shareCard": {
       "title": "Open a workspace chat to add this",
+      "titleNeedsDesktop": "Pair your desktop, then open a chat to add this",
       "cancel": "Cancel share"
     },
     "sections": {

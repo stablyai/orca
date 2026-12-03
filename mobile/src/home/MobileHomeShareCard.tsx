@@ -7,7 +7,14 @@ import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 // Home doubles as the share destination picker; this says why the user landed here.
-export function MobileHomeShareCard({ share }: { share: IncomingShare }) {
+export function MobileHomeShareCard({
+  share,
+  needsDesktop = false
+}: {
+  share: IncomingShare
+  // With no paired desktop there is no chat to open yet.
+  needsDesktop?: boolean
+}) {
   const t = useMobileTranslation()
   useMobileColorScheme()
   const preview = [share.text.split('\n', 1)[0], ...share.files.map((file) => file.name)]
@@ -18,7 +25,12 @@ export function MobileHomeShareCard({ share }: { share: IncomingShare }) {
       <Share size={20} color={colors.accentBlue} />
       <View style={styles.text}>
         <Text style={styles.title}>
-          {t('home.shareCard.title', 'Open a workspace chat to add this')}
+          {needsDesktop
+            ? t(
+                'home.shareCard.titleNeedsDesktop',
+                'Pair your desktop, then open a chat to add this'
+              )
+            : t('home.shareCard.title', 'Open a workspace chat to add this')}
         </Text>
         <Text style={styles.preview} numberOfLines={2}>
           {preview}

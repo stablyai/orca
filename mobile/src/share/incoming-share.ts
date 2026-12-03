@@ -30,12 +30,12 @@ const SHARE_URL = /^[a-z][a-z0-9+.-]*:\/\/expo-sharing(?:[/?#]|$)/i
 const STREAM_URI = /^(?:content:\/\/|file:\/)\S+$/i
 const UNKNOWN_MIME = 'application/octet-stream'
 
-// expo-sharing announces an Android share as <scheme>://expo-sharing.
+// expo-sharing announces a share as <scheme>://expo-sharing (Android intent and iOS share extension alike).
 export function isIncomingShareUrl(url: string): boolean {
   return SHARE_URL.test(url)
 }
 
-function isSharedStream(payload: IncomingSharePayload): boolean {
+export function isSharedStream(payload: IncomingSharePayload): boolean {
   const value = payload.value ?? ''
   return (
     (payload.shareType !== undefined &&
