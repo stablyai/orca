@@ -42,6 +42,24 @@ export function apiKeyReachChanged(current: ApiKeyEntry, input: ApiKeyFields): b
   )
 }
 
+/**
+ * Whether two copies of a key have the same reach and limits: the fields `apiKeyReachChanged` weighs.
+ * The usage count and timestamps change on every use, so they are left out.
+ */
+export function sameApiKeyReach(a: ApiKeyEntry, b: ApiKeyEntry): boolean {
+  const reach = (entry: ApiKeyEntry): string =>
+    canonicalJson([
+      entry.allowedHosts,
+      entry.attach,
+      entry.envAllowed,
+      entry.envName ?? null,
+      entry.agentAccess ?? { mode: 'ask' },
+      entry.allowedMethods,
+      entry.dailyLimit
+    ])
+  return reach(a) === reach(b)
+}
+
 /** JSON with object keys sorted, so two equal values read from different places compare equal. */
 function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, inner: unknown) =>

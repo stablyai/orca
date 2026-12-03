@@ -113,6 +113,35 @@ describe('ApiKeyStore', () => {
     expect(await store.valueWithEntry(id)).toEqual({ ok: false, reason: 'not-found' })
   })
 
+  it('refuses a save checked against a copy whose reach changed since, and keeps the newer one', async () => {
+    const store = newStore()
+    const added = await store.add(input)
+    const before = added.ok ? added.entry : null
+    if (!before) {
+      throw new Error('add failed')
+    }
+    const { value: _value, note: _note, ...fields } = input
+    const revoked = { mode: 'never' as const }
+    expect((await newStore().update({ ...fields, id: before.id, agentAccess: revoked })).ok).toBe(
+      true
+    )
+    expect(
+      await store.update({ ...fields, id: before.id, note: 'stale form' }, before)
+    ).toMatchObject({
+      ok: false,
+      reason: 'invalid',
+      message: expect.stringMatching(/another window/)
+    })
+    const listed = await store.list()
+    expect(listed.ok && listed.value[0].agentAccess).toEqual(revoked)
+    expect(await store.note(before.id)).toEqual({ ok: true, value: 'billing account 7' })
+    const now = listed.ok ? listed.value[0] : before
+    await store.countUse(before.id, 100)
+    expect(
+      (await store.update({ ...fields, id: before.id, agentAccess: revoked, note: 'n' }, now)).ok
+    ).toBe(true)
+  })
+
   it('counts uses in flight together one at a time, so none goes past the limit', async () => {
     const added = await newStore().add(input)
     const id = added.ok ? added.entry.id : ''

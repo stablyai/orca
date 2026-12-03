@@ -29,7 +29,7 @@ import {
   unsealApiKeyValue,
   type ApiKeyVaultFile
 } from './api-key-vault-file'
-import { withoutAskAccess } from './api-key-reach'
+import { sameApiKeyReach, withoutAskAccess } from './api-key-reach'
 
 /** Today's count after a use was counted, or the count that is already at the limit. */
 export type ApiKeyUseCount =
@@ -166,13 +166,19 @@ export class ApiKeyStore {
     return written.ok ? { ok: true, entry } : written
   }
 
-  update(input: ApiKeyUpdateInput): Promise<ApiKeySaveResult> {
-    return this.inOrder((file) => this.updateIn(file, input))
+  /**
+   * `weighed`: the copy of the key Settings weighed this save against when it decided whether to ask
+   * the owner. A save is refused when the stored key's reach or limits differ from it by then, so a
+   * form opened before another window took a bot off the list can't put the bot back unasked.
+   */
+  update(input: ApiKeyUpdateInput, weighed?: ApiKeyEntry): Promise<ApiKeySaveResult> {
+    return this.inOrder((file) => this.updateIn(file, input, weighed))
   }
 
   private async updateIn(
     file: ApiKeyVaultFile,
-    input: ApiKeyUpdateInput
+    input: ApiKeyUpdateInput,
+    weighed: ApiKeyEntry | undefined
   ): Promise<ApiKeySaveResult> {
     const read = await file.read()
     if (!read.ok) {
@@ -181,6 +187,14 @@ export class ApiKeyStore {
     const current = read.value.entries.find((entry) => entry.id === input.id)
     if (!current) {
       return { ok: false, reason: 'not-found' }
+    }
+    if (weighed && !sameApiKeyReach(current, weighed)) {
+      return {
+        ok: false,
+        reason: 'invalid',
+        message:
+          'This key was changed in another window while you edited it. Close and open it again.'
+      }
     }
     const checked = checkApiKeyFields(input)
     if (!checked.ok) {

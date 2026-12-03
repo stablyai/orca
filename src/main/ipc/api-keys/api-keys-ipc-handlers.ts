@@ -168,13 +168,17 @@ export function registerApiKeysIpcHandlers(ipc: IpcHandleRegistrar = ipcMain): v
       }
       const value = optionalText(raw.value)
       const note = optionalText(raw.note)
-      return apiKeyStore().update({
-        ...fields,
-        id,
-        // An empty value box keeps the saved key.
-        ...(value ? { value } : {}),
-        ...(note !== undefined ? { note } : {})
-      })
+      // `current` is what the owner was asked about, or not; the store refuses if it changed since.
+      return apiKeyStore().update(
+        {
+          ...fields,
+          id,
+          // An empty value box keeps the saved key.
+          ...(value ? { value } : {}),
+          ...(note !== undefined ? { note } : {})
+        },
+        current
+      )
     },
     UNTRUSTED
   )
