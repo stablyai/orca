@@ -10,7 +10,10 @@ import {
   type OrcadSlotIdentity,
   type OrcadSlotOptions
 } from './orcad-recovery-slot'
-import { recoverOrcadIncumbent } from './orcad-incumbent-recovery'
+import {
+  recoverOrcadIncumbent,
+  type OrcadIncumbentRecoveryOptions
+} from './orcad-incumbent-recovery'
 import { errorMessage } from '../../../shared/errors/error-message'
 
 /** Return null on proven exit; otherwise retain the fence when a delivered stop may still change the host. */
@@ -53,7 +56,7 @@ export async function restartAfterSnapshotFailure(
 
 /** Restore changed state and incumbent only after both slots prove exit; refusal retains the fence. */
 export async function putTransactionIncumbentBack(
-  options: OrcadSlotOptions,
+  options: OrcadIncumbentRecoveryOptions,
   lock: OrcadActivationLockControl,
   input: {
     transactionStartedAt: string
@@ -62,12 +65,14 @@ export async function putTransactionIncumbentBack(
     restoreState: OrcadSnapshotVerdict | null
     launchedFromState?: OrcadSnapshotVerdict | null
     candidateProcess?: OrcadCandidateProcess
-  }
+  },
+  /** False when the caller saw only its own child exit: the slots are then probed again. */
+  slotsProvenExited = true
 ): Promise<string | null> {
   try {
     const recovery = await recoverOrcadIncumbent(withoutAbortSignal(options), {
       ...input,
-      slotsProvenExited: true
+      slotsProvenExited
     })
     if (recovery.outcome === 'refused') {
       lock.retain()
