@@ -171,7 +171,8 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           repo!.path,
           removalTarget.path,
           force,
-          localWorktreeGitOptions
+          localWorktreeGitOptions,
+          Boolean(removedMeta)
         )
         if (!registeredWorktree) {
           return mods.removeRuntimeUnregisteredWorktree({

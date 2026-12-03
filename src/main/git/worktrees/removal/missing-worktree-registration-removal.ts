@@ -146,7 +146,9 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   }
   try {
     await verifyAfterStage?.()
-    if (!(await doesLinkedWorktreeAdminMatchPath(stagedDir, worktreePath, adminOptions))) {
+    if (
+      !(await doesLinkedWorktreeAdminMatchPath(stagedDir, worktreePath, adminOptions, adminDir))
+    ) {
       throw new Error(
         `Worktree registration changed during deletion: ${worktreePath}. Retry deletion.`
       )
@@ -182,7 +184,7 @@ export async function verifyRegistrationRemovedFromGit(
 export async function removeMissingWorktreeRegistration(
   repoPath: string,
   worktreePath: string,
-  options: GitWorktreeExecOptions = {}
+  options: GitWorktreeExecOptions & { force?: boolean } = {}
 ): Promise<void> {
   const { adminDir, adminOptions } = await resolveLinkedWorktreeAdminDir(
     repoPath,
@@ -198,7 +200,7 @@ export async function removeMissingWorktreeRegistration(
       adminDir,
       adminOptions,
       options,
-      force: true,
+      force: options.force === true,
       verifyBeforeStage: async () => {
         if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
           throw new Error(

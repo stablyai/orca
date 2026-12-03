@@ -94,7 +94,8 @@ export async function executeWorktreeRemoval(
     repo.path,
     worktreePath,
     args.force ?? false,
-    localWorktreeGitOptions
+    localWorktreeGitOptions,
+    Boolean(removedMeta)
   )
   if (!registeredWorktree) {
     return removeUnregisteredWorktree(

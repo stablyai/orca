@@ -1,7 +1,10 @@
 import { lstat } from 'node:fs/promises'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
+import {
+  assertWorktreeUnlockedForRemoval,
+  differentCheckoutAtPathError
+} from '../../../../shared/worktree/removal/removal'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { removeUnregisteredHostCheckout } from '../../../filesystem/host-tree-removal'
 import { withSpan } from '../../../observability/tracer'
@@ -25,6 +28,7 @@ import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-worktree-removal'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
+import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
 import {
@@ -72,8 +76,12 @@ export async function removeWorktree(
     bumpWorktreeScanGeneration(repoPath)
   }
   // The caller can purge path-keyed state on success, so check after branch cleanup.
-  // Markerless admissions intentionally preserve non-empty unverified folders on disk.
-  if (usesNativeWindowsRemoval(worktreePath, options) && !options.forbidAnyMarker) {
+  // Markerless admissions preserve non-empty folders, but still refuse if a live checkout appeared meanwhile.
+  if (options.forbidAnyMarker) {
+    if ((await readCheckoutMarkerState(worktreePath, options)).kind !== 'absent') {
+      throw differentCheckoutAtPathError(worktreePath)
+    }
+  } else if (usesNativeWindowsRemoval(worktreePath, options)) {
     await assertWindowsCheckoutMissing(worktreePath)
   }
   return result
@@ -143,7 +151,7 @@ async function performRemoveWorktree(
         )
       ) {
         await assertWindowsCheckoutMissing(worktreePath)
-        await removeMissingWorktreeRegistration(repoPath, worktreePath, options)
+        await removeMissingWorktreeRegistration(repoPath, worktreePath, { ...options, force })
       }
     } else {
       try {

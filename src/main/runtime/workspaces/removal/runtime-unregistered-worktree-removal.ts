@@ -61,7 +61,10 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   }
   const canCleanOrphanedDirectory = orphanGuard !== null
   const native = usesNativeWindowsRemoval(target.path, args.localOptions)
-  if (canCleanOrphanedDirectory || (native && removedMeta)) {
+  const markerAbsent =
+    !canCleanOrphanedDirectory &&
+    (await readCheckoutMarkerState(target.path, args.localOptions)).kind === 'absent'
+  if (canCleanOrphanedDirectory || (native && removedMeta && !markerAbsent)) {
     assertWorktreeDoesNotContainRegisteredWorktree(target.path, registeredWorktrees)
     if (canCleanOrphanedDirectory && !args.force) {
       throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
