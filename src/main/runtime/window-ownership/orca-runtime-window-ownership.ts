@@ -12,7 +12,7 @@ import { onOwnershipItemGone } from '../../persistence/window-ownership-item-gon
 import { OrcaRuntimeWithClosedTabReopen } from '../session-tabs/reopen/closed-tab-reopen-runtime'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
 import type { WorkspaceRowsProducer } from '../sidebar-inputs/workspace-rows/workspace-rows-producer'
-import type { RuntimePtyWorktreeRecord } from '../terminal/identity/pty-worktree-record'
+import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-stream'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
 import { WindowOwnershipService } from './window-ownership'

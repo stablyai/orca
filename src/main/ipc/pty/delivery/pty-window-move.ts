@@ -1,4 +1,5 @@
 import type { PtyIpcSession, PtyRendererDelivery } from '../session'
+import { tryGetProviderForPty } from '../provider/registry'
 import { clearDeliveryResyncProbeForSlot } from './accounting'
 import {
   clearDispatcherReadyWatchdogForSlot,
@@ -9,6 +10,7 @@ import { detachPtyHiddenGateStateForWindowMove } from './pty-hidden-delivery-gat
 import { writeHeldInputAfterMove } from './pty-held-input-drain'
 import {
   isPtyRendererWindowLive,
+  isPtyWindowSlotLive,
   type MovePtyToWindowOptions,
   type PtyWindowDeliverySlot
 } from './pty-window-holder'

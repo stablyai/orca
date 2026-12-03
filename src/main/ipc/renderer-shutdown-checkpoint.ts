@@ -2,6 +2,7 @@ import { ipcMain } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { hasFullTrustWindow, windowOfSender } from '../window/app-window-registry'
 import type {
+  RendererCheckpointStage,
   RendererShutdownCapture,
   RendererShutdownCheckpointService,
   ShutdownCheckpointResult
@@ -22,7 +23,7 @@ export function registerRendererShutdownCheckpointHandler(
       : hasFullTrustWindow()
         ? null
         : MAIN_WINDOW_KEY
-    let staged: ShutdownCheckpointResult
+    let staged: RendererCheckpointStage['staged']
     if (!senderWindowKey) {
       staged = { ok: false, error: 'Unauthorized shutdown checkpoint sender' }
     } else {

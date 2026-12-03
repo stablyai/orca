@@ -17,6 +17,7 @@ import {
   collectOwnedTabAndLeafIds,
   filterRecordByKeys,
   isOwnedBySender,
+  mergeOwnedWorkspaceMaps,
   type WorkspaceOwnerLookup
 } from './window-view-record-fence'
 
@@ -32,109 +33,17 @@ const WORKSPACE_KEYED_FIELD_SET: ReadonlySet<string> = new Set([
   'browserPagesByWorkspace'
 ])
 
+const UNKEYED_SELECTION_KEYS: readonly (keyof WorkspaceSessionPatch)[] = [
+  'activeRepoId',
+  'activeWorkspaceKey',
+  'activeWorkspaceExecutionHostId',
+  'activeWorktreeId',
+  'activeTabId'
+]
+
 export type FencedWindowViewUpdate = {
   readonly activeWorkspace?: WindowOwnershipView['activeWorkspace']
   readonly activeRepoId?: WindowOwnershipView['activeRepoId']
-}
-
-function mergeOwnedRecord<T>(
-  stored: Readonly<Record<string, T>> | undefined,
-  incoming: Readonly<Record<string, T>> | undefined,
-  isOwned: (key: string) => boolean
-): Record<string, T> | undefined {
-  if (incoming === undefined) {
-    return stored ? { ...stored } : undefined
-  }
-  const merged: Record<string, T> = {}
-  for (const [key, value] of Object.entries(stored ?? {})) {
-    if (!isOwned(key)) {
-      Object.defineProperty(merged, key, {
-        value,
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
-    }
-  }
-  for (const [key, value] of Object.entries(incoming)) {
-    if (isOwned(key)) {
-      Object.defineProperty(merged, key, {
-        value,
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
-    }
-  }
-  return merged
-}
-
-function mergeOwnedWorkspaceMaps(
-  stored: WorkspaceSessionState,
-  incoming: WorkspaceSessionPatch,
-  next: WorkspaceSessionPatch,
-  ownsWorkspace: (key: string) => boolean,
-  ownsTab: (tabId: string) => boolean,
-  requireOwnProperty: boolean
-): void {
-  const has = (key: keyof WorkspaceSessionPatch): boolean =>
-    !requireOwnProperty || Object.hasOwn(incoming, key)
-  if (has('activeFileIdByWorktree') && incoming.activeFileIdByWorktree !== undefined) {
-    next.activeFileIdByWorktree = mergeOwnedRecord(
-      stored.activeFileIdByWorktree,
-      incoming.activeFileIdByWorktree,
-      ownsWorkspace
-    )
-  }
-  if (has('activeBrowserTabIdByWorktree') && incoming.activeBrowserTabIdByWorktree !== undefined) {
-    next.activeBrowserTabIdByWorktree = mergeOwnedRecord(
-      stored.activeBrowserTabIdByWorktree,
-      incoming.activeBrowserTabIdByWorktree,
-      ownsWorkspace
-    )
-  }
-  if (has('activeTabTypeByWorktree') && incoming.activeTabTypeByWorktree !== undefined) {
-    next.activeTabTypeByWorktree = mergeOwnedRecord(
-      stored.activeTabTypeByWorktree,
-      incoming.activeTabTypeByWorktree,
-      ownsWorkspace
-    )
-  }
-  if (has('activeTabIdByWorktree') && incoming.activeTabIdByWorktree !== undefined) {
-    next.activeTabIdByWorktree = mergeOwnedRecord(
-      stored.activeTabIdByWorktree,
-      incoming.activeTabIdByWorktree,
-      ownsWorkspace
-    )
-  }
-  if (has('activeGroupIdByWorktree') && incoming.activeGroupIdByWorktree !== undefined) {
-    next.activeGroupIdByWorktree = mergeOwnedRecord(
-      stored.activeGroupIdByWorktree,
-      incoming.activeGroupIdByWorktree,
-      ownsWorkspace
-    )
-  }
-  if (has('lastVisitedAtByWorktreeId') && incoming.lastVisitedAtByWorktreeId !== undefined) {
-    next.lastVisitedAtByWorktreeId = mergeOwnedRecord(
-      stored.lastVisitedAtByWorktreeId,
-      incoming.lastVisitedAtByWorktreeId,
-      ownsWorkspace
-    )
-  }
-  if (has('browserPagesByWorkspace') && incoming.browserPagesByWorkspace !== undefined) {
-    next.browserPagesByWorkspace = mergeOwnedRecord(
-      stored.browserPagesByWorkspace,
-      incoming.browserPagesByWorkspace,
-      ownsWorkspace
-    )
-  }
-  if (has('localOnlyScrollbackByTabId') && incoming.localOnlyScrollbackByTabId !== undefined) {
-    next.localOnlyScrollbackByTabId = mergeOwnedRecord(
-      stored.localOnlyScrollbackByTabId,
-      incoming.localOnlyScrollbackByTabId,
-      ownsTab
-    )
-  }
 }
 
 export function extractWindowSelectionUpdate(
@@ -190,23 +99,14 @@ export function fenceWindowSessionStateSave(
     isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
   const { ownedTabIds } = collectOwnedTabAndLeafIds(stored, ownerOf, senderWindowKey, partition)
   const next: WorkspaceSessionState = { ...incoming }
-  mergeOwnedWorkspaceMaps(
-    stored,
-    incoming,
-    next,
-    ownsWorkspace,
-    (tabId) => ownedTabIds.has(tabId),
-    false
-  )
+  mergeOwnedWorkspaceMaps(stored, incoming, next, ownsWorkspace, (id) => ownedTabIds.has(id), false)
 
   let windowViewUpdate: FencedWindowViewUpdate | null = null
   if (senderWindowKey !== MAIN_WINDOW_KEY) {
     windowViewUpdate = extractWindowSelectionUpdate(incoming, partition)
-    next.activeRepoId = stored.activeRepoId
-    next.activeWorkspaceKey = stored.activeWorkspaceKey
-    next.activeWorkspaceExecutionHostId = stored.activeWorkspaceExecutionHostId
-    next.activeWorktreeId = stored.activeWorktreeId
-    next.activeTabId = stored.activeTabId
+    for (const key of UNKEYED_SELECTION_KEYS) {
+      Object.assign(next, { [key]: stored[key] })
+    }
   }
   return { state: next, windowViewUpdate }
 }
@@ -227,23 +127,14 @@ export function fenceWindowSessionPatch(
     isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
   const { ownedTabIds } = collectOwnedTabAndLeafIds(stored, ownerOf, senderWindowKey, partition)
   const next: WorkspaceSessionPatch = { ...incoming }
-  mergeOwnedWorkspaceMaps(
-    stored,
-    incoming,
-    next,
-    ownsWorkspace,
-    (tabId) => ownedTabIds.has(tabId),
-    true
-  )
+  mergeOwnedWorkspaceMaps(stored, incoming, next, ownsWorkspace, (id) => ownedTabIds.has(id), true)
 
   let windowViewUpdate: FencedWindowViewUpdate | null = null
   if (senderWindowKey !== MAIN_WINDOW_KEY) {
     windowViewUpdate = extractWindowSelectionUpdate(incoming, partition)
-    delete next.activeRepoId
-    delete next.activeWorkspaceKey
-    delete next.activeWorkspaceExecutionHostId
-    delete next.activeWorktreeId
-    delete next.activeTabId
+    for (const key of UNKEYED_SELECTION_KEYS) {
+      Reflect.deleteProperty(next, key)
+    }
   }
   return { patch: next, windowViewUpdate }
 }

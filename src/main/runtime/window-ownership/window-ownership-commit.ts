@@ -6,13 +6,10 @@ import {
   type WindowOwnershipView,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import type {
-  ProjectRootLookup,
-  WorkspaceOwnerDiff
-} from '../../../shared/window-ownership/window-owner-resolution'
+import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window-owner-resolution'
 import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
-import type { WindowOwnershipState } from './window-ownership-state'
+import type { ProjectRootLookup, WindowOwnershipState } from './window-ownership-state'
 
 export async function quiesceAffectedSources(params: {
   readonly state: WindowOwnershipState

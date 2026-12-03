@@ -8,11 +8,14 @@ import { openAppWindow } from './app-window-factory'
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
   class FakeWebContents extends EventEmitter {
+    id = 1
     zoomLevel = 0
     session = { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn() }
     getZoomLevel = (): number => this.zoomLevel
     setZoomLevel = (level: number): void => void (this.zoomLevel = level)
     setWindowOpenHandler = vi.fn()
+    setWebRTCIPHandlingPolicy = vi.fn()
+    setBackgroundThrottling = vi.fn()
     getURL = (): string => ''
     isDestroyed = (): boolean => false
     send = vi.fn()
@@ -25,10 +28,11 @@ vi.mock('electron', async () => {
     setTitle = vi.fn()
   }
   return {
-    app: { isPackaged: true, on: vi.fn(), removeListener: vi.fn() },
+    app: { isPackaged: true, on: vi.fn(), off: vi.fn(), removeListener: vi.fn() },
     BrowserWindow: FakeBrowserWindow,
     ipcMain: { on: vi.fn(), off: vi.fn(), removeListener: vi.fn() },
-    nativeTheme: { shouldUseDarkColors: false }
+    nativeTheme: { shouldUseDarkColors: false },
+    powerMonitor: { on: vi.fn(), off: vi.fn() }
   }
 })
 

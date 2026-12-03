@@ -14,7 +14,10 @@ import {
   resolveRootlessTerminalLayoutLeafId
 } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  WorkspaceSessionPatch,
+  WorkspaceSessionState
+} from '../../../shared/workspace-session/workspace-session-state-types'
 
 export type WorkspaceOwnerLookup = (workspace: WorkspaceIdentity) => string
 
@@ -80,6 +83,135 @@ export function filterRecordByKeys<T>(
     }
   }
   return filtered
+}
+
+export function mergeOwnedRecord<T>(
+  stored: Readonly<Record<string, T>> | undefined,
+  incoming: Readonly<Record<string, T>> | undefined,
+  isOwned: (key: string) => boolean
+): Record<string, T> | undefined {
+  if (incoming === undefined) {
+    return stored ? { ...stored } : undefined
+  }
+  const merged: Record<string, T> = {}
+  for (const [key, value] of Object.entries(stored ?? {})) {
+    if (!isOwned(key)) {
+      Object.defineProperty(merged, key, {
+        value,
+        enumerable: true,
+        configurable: true,
+        writable: true
+      })
+    }
+  }
+  for (const [key, value] of Object.entries(incoming)) {
+    if (isOwned(key)) {
+      Object.defineProperty(merged, key, {
+        value,
+        enumerable: true,
+        configurable: true,
+        writable: true
+      })
+    }
+  }
+  return merged
+}
+
+function mergeField<K extends keyof WorkspaceSessionPatch, V>(
+  incoming: WorkspaceSessionPatch,
+  next: WorkspaceSessionPatch,
+  field: K,
+  storedMap: Readonly<Record<string, V>> | undefined,
+  incomingMap: Readonly<Record<string, V>> | undefined,
+  isOwned: (key: string) => boolean,
+  requireOwn: boolean
+): void {
+  if ((requireOwn && !Object.hasOwn(incoming, field)) || incomingMap === undefined) {
+    return
+  }
+  Object.assign(next, { [field]: mergeOwnedRecord(storedMap, incomingMap, isOwned) })
+}
+
+export function mergeOwnedWorkspaceMaps(
+  stored: WorkspaceSessionState,
+  incoming: WorkspaceSessionPatch,
+  next: WorkspaceSessionPatch,
+  ownsWorkspace: (key: string) => boolean,
+  ownsTab: (tabId: string) => boolean,
+  requireOwn: boolean
+): void {
+  mergeField(
+    incoming,
+    next,
+    'activeFileIdByWorktree',
+    stored.activeFileIdByWorktree,
+    incoming.activeFileIdByWorktree,
+    ownsWorkspace,
+    requireOwn
+  )
+  mergeField(
+    incoming,
+    next,
+    'activeBrowserTabIdByWorktree',
+    stored.activeBrowserTabIdByWorktree,
+    incoming.activeBrowserTabIdByWorktree,
+    ownsWorkspace,
+    requireOwn
+  )
+  mergeField(
+    incoming,
+    next,
+    'activeTabTypeByWorktree',
+    stored.activeTabTypeByWorktree,
+    incoming.activeTabTypeByWorktree,
+    ownsWorkspace,
+    requireOwn
+  )
+  mergeField(
+    incoming,
+    next,
+    'activeTabIdByWorktree',
+    stored.activeTabIdByWorktree,
+    incoming.activeTabIdByWorktree,
+    ownsWorkspace,
+    requireOwn
+  )
+  mergeField(
+    incoming,
+    next,
+    'activeGroupIdByWorktree',
+    stored.activeGroupIdByWorktree,
+    incoming.activeGroupIdByWorktree,
+    ownsWorkspace,
+    requireOwn
+  )
+  mergeField(
+    incoming,
+    next,
+    'lastVisitedAtByWorktreeId',
+    stored.lastVisitedAtByWorktreeId,
+    incoming.lastVisitedAtByWorktreeId,
+    ownsWorkspace,
+    requireOwn
+  )
+  mergeField(
+    incoming,
+    next,
+    'browserPagesByWorkspace',
+    stored.browserPagesByWorkspace,
+    incoming.browserPagesByWorkspace,
+    ownsWorkspace,
+    requireOwn
+  )
+  mergeField(
+    incoming,
+    next,
+    'localOnlyScrollbackByTabId',
+    stored.localOnlyScrollbackByTabId,
+    incoming.localOnlyScrollbackByTabId,
+    ownsTab,
+    requireOwn
+  )
 }
 
 /** Fence a WindowViewRecord so a sender only writes view/facts for workspaces it owns. */

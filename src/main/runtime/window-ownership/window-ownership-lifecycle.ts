@@ -1,7 +1,4 @@
-import {
-  EMPTY_PROJECT_MEMBERSHIP_ROOTS,
-  resolveProjectMembershipRoots
-} from '../../../shared/window-ownership/project-membership-roots'
+import { resolveProjectMembershipRoots } from '../../../shared/window-ownership/project-membership-roots'
 import {
   dropClaimsForItemGone,
   pruneStaleClaimsForRows,
@@ -12,13 +9,14 @@ import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership
 import {
   claimItemIdentity,
   cloneWindowClaim,
+  hasProjectClaim,
   type WindowClaim,
   type WindowClaims
 } from '../../../shared/window-ownership/window-claims'
 import {
+  EMPTY_PROJECT_MEMBERSHIP_ROOTS,
   desiredOwners,
-  diffWorkspaceOwners,
-  hasProjectClaim
+  diffWorkspaceOwners
 } from '../../../shared/window-ownership/window-owner-resolution'
 import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'

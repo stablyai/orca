@@ -1,8 +1,7 @@
 import {
-  EMPTY_PROJECT_MEMBERSHIP_ROOTS,
-  resolveProjectMembershipRoots
+  resolveProjectMembershipRoots,
+  type ProjectRef
 } from '../../../shared/window-ownership/project-membership-roots'
-import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-claim-mutations'
 import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
@@ -10,7 +9,7 @@ import {
   claimItemIdentity,
   cloneWindowClaim,
   encodeWindowOwnershipPayload,
-  ownerByWorkspaceRecord,
+  hasProjectClaim,
   type ClaimItemIdentity,
   type WindowClaim,
   type WindowClaims,
@@ -20,13 +19,16 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import {
+  EMPTY_PROJECT_MEMBERSHIP_ROOTS,
   desiredOwners,
   diffWorkspaceOwners,
-  hasProjectClaim,
+  ownerByWorkspaceRecord,
+  parentWindowKeyOfClaim,
   type OwnershipWorkspaceRow,
-  type ProjectRootLookup,
   type WorkspaceOwnerDiff
 } from '../../../shared/window-ownership/window-owner-resolution'
+
+export type ProjectRootLookup = ReadonlyMap<WorkspaceIdentity, ProjectRef | null>
 import type {
   ClosedWindowRecord,
   WindowBoundsRect,

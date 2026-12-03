@@ -11,11 +11,13 @@ import {
   type WorkspaceLayoutRecordChange
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import { shownRecordsOf, type ShownWorkspaceLayout } from './shown-workspace-layouts'
+import { shownRecordsOf } from './shown-workspace-layouts'
+
+type ShownLayoutEntry = Parameters<typeof shownRecordsOf>[0]
 
 export function buildRecordsWorkspaceChanges(
   removed: readonly string[],
-  changed: ReadonlyMap<string, { previous?: ShownWorkspaceLayout; current: ShownWorkspaceLayout }>
+  changed: ReadonlyMap<string, { previous?: ShownLayoutEntry; current: ShownLayoutEntry }>
 ): WorkspaceLayoutRecordChange[] {
   const workspaces: WorkspaceLayoutRecordChange[] = removed.map((key) => ({
     key,

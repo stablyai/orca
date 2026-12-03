@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import {
-  assignWindowClaim,
-  parentWindowKeyOfClaim
-} from '../../../shared/window-ownership/window-claim-mutations'
+import { assignWindowClaim } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   claimItemIdentity,
@@ -11,9 +8,9 @@ import {
   type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import type {
-  ProjectRootLookup,
-  WorkspaceOwnerDiff
+import {
+  parentWindowKeyOfClaim,
+  type WorkspaceOwnerDiff
 } from '../../../shared/window-ownership/window-owner-resolution'
 import type {
   ClaimOptions,
@@ -23,7 +20,7 @@ import type {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import { commitOwnershipTransferSync, quiesceAffectedSources } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
-import type { WindowOwnershipState } from './window-ownership-state'
+import type { ProjectRootLookup, WindowOwnershipState } from './window-ownership-state'
 import {
   initialViewForClaim,
   validateWindowClaimRequest,
