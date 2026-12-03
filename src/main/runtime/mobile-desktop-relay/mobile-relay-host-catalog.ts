@@ -206,7 +206,7 @@ export class MobileRelayHostCatalog {
     if (!rows) {
       return undefined
     }
-    this.worktreeIndex.note(environmentId, rows)
+    this.worktreeIndex.note(environmentId, relayHostFence(current), rows)
     const key = worktreeIdentityKey(worktreeId)
     const pending = this.options.pendingVmCheckouts?.()
     for (const raw of rows) {

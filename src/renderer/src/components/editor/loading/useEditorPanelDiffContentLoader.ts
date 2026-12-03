@@ -101,6 +101,12 @@ export function useEditorPanelDiffContentLoader({
               repoPath && file.relativePath.startsWith(`${repoPath}/`)
                 ? file.relativePath.slice(repoPath.length + 1)
                 : file.relativePath
+            // Reads that run inside the repository take the old path in the same form; the branch
+            // diff below runs in the workspace root and keeps `branchOldPath` as it is.
+            const diffOldPath =
+              repoPath && file.branchOldPath?.startsWith(`${repoPath}/`)
+                ? file.branchOldPath.slice(repoPath.length + 1)
+                : file.branchOldPath
             const branchCompare =
               file.branchCompare?.baseOid &&
               file.branchCompare.headOid &&
@@ -160,7 +166,7 @@ export function useEditorPanelDiffContentLoader({
                           commitOid: commitCompare.commitOid,
                           parentOid: commitCompare.parentOid,
                           filePath: diffFilePath,
-                          oldPath: file.branchOldPath,
+                          oldPath: diffOldPath,
                           ...(repoPath ? { repoPath } : {})
                         },
                         readOptions
@@ -197,8 +203,8 @@ export function useEditorPanelDiffContentLoader({
                           filePath: taskFolderMember?.relativePath ?? diffFilePath,
                           staged: effectiveDiffSource === 'staged',
                           compareAgainstHead,
-                          ...(effectiveDiffSource === 'staged' && file.branchOldPath
-                            ? { oldPath: file.branchOldPath }
+                          ...(effectiveDiffSource === 'staged' && diffOldPath
+                            ? { oldPath: diffOldPath }
                             : {}),
                           ...(repoPath ? { repoPath } : {})
                         },
