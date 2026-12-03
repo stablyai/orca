@@ -54,8 +54,7 @@ export function reportWorkerModelWait(
     return false
   }
   const toolName = notice.toolName ? modelWaitLastSeenLine(notice.toolName) : undefined
-  const reportedAt = Date.now()
-  const since = notice.toolReturnedAt ?? reportedAt - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
+  const since = notice.toolReturnedAt ?? Date.now() - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
   if (notice.kind !== 'retrying' && notice.onStallRecorded) {
     const clear = recordWorkerModelWaitStall(
       dispatchId,
@@ -78,13 +77,6 @@ export function reportWorkerModelWait(
     dispatchId,
     handle: notice.from,
     modelWait: notice.kind,
-    ...(notice.kind === 'tool-quiet'
-      ? {
-          modelWaitSince: since,
-          modelWaitReportedAt: reportedAt,
-          ...(toolName ? { toolName } : {})
-        }
-      : {}),
     ...(notice.lastSeen ? { lastSeen: modelWaitLastSeenLine(notice.lastSeen) } : {}),
     ...(notice.toolReturnedAt !== undefined
       ? { toolReturnedAt: new Date(notice.toolReturnedAt).toISOString() }

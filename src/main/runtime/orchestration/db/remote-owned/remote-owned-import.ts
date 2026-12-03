@@ -17,18 +17,13 @@ import {
   abandonRemoteDispatchStop,
   isRemoteDispatchTerminal,
   recordRemoteDispatchReport,
-  recordRemoteDispatchState,
-  type RemoteDispatchRow
+  recordRemoteDispatchState
 } from './remote-dispatch-records'
 import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
 import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
 import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
 import { workerReportSignInMessage } from '../../workers/launch/worker-agent-computer-words'
-import {
-  observeImportedRemoteQuietReport,
-  observeImportedRemoteQuietState
-} from '../../workers/turn-stops/worker-model-wait-stalls'
 import {
   closeRemoteRunLink,
   getRemoteRunLink,
@@ -66,7 +61,7 @@ export function importRemoteOwnedItem(
   } = { name: server.environment_id }
 ): ImportedRemoteOwnedMail | undefined {
   const parsed = parseRemoteOwnedItem(item)
-  const applied = runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
+  return runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
     const link = getRemoteRunLink(db, item.conversationId)
     if (!link || link.environment_id !== server.environment_id) {
       throw unreadable(item, `it names no Run this Orca placed on ${server.environment_id}`)
@@ -97,19 +92,10 @@ export function importRemoteOwnedItem(
       )
     }
     noteRemoteRunLinkPeerRun(db, link.conversation_id, parsed.value.peerRunId)
-    return {
-      mail:
-        parsed.kind === 'worker_mail'
-          ? importWorkerMail(db, link, parsed.value, options.deletedChat)
-          : importWorkerState(db, link, parsed.value)
-    }
+    return parsed.kind === 'worker_mail'
+      ? importWorkerMail(db, link, parsed.value, options.deletedChat)
+      : importWorkerState(db, link, parsed.value)
   })
-  if (applied && parsed.kind === 'worker_state') {
-    observeImportedRemoteQuietState(db, parsed.value, item.conversationId)
-  } else if (applied?.mail && parsed.kind === 'worker_mail') {
-    observeImportedRemoteQuietReport(db, parsed.value, applied.mail.record)
-  }
-  return applied?.mail?.notification
 }
 
 type ParsedItem =
@@ -177,10 +163,9 @@ function importWorkerMail(
   link: RemoteRunLinkRow,
   mail: RemoteOwnedWorkerMail,
   deletedChat: ((run: RunRow) => string | undefined) | undefined
-): { notification: ImportedRemoteOwnedMail; record?: RemoteDispatchRow } | undefined {
-  let record: RemoteDispatchRow | undefined
+): ImportedRemoteOwnedMail | undefined {
   if (mail.dispatchId && mail.taskId) {
-    record = adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
+    adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
     if (mail.message.type === 'worker_done') {
       recordRemoteDispatchReport(db, mail.dispatchId, mail.message.subject)
     }
@@ -230,7 +215,7 @@ function importWorkerMail(
     const run = db.getRun(link.run_id)
     dropReaderlessRunQuestions(db, link.run_id, run && deletedChat?.(run))
   }
-  return { notification: { to, type: mail.message.type }, record }
+  return { to, type: mail.message.type }
 }
 
 function importWorkerState(

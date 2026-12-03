@@ -11,22 +11,6 @@ let state: SystemPowerState = 'awake'
  *  either changes may no longer describe the machine. */
 let suspends = 0
 let generation = 0
-let suspendedAt: number | undefined
-let sleptMs = 0
-
-export function systemSleepMs(now: number): number {
-  return sleptMs + (suspendedAt === undefined ? 0 : Math.max(0, now - suspendedAt))
-}
-
-export function hasOpenSystemSleepSample(): boolean {
-  return suspendedAt !== undefined
-}
-
-/** Close the duration sample without changing the reported power state. */
-export function finishSystemSleepSample(at: number): void {
-  sleptMs = systemSleepMs(at)
-  suspendedAt = undefined
-}
 
 export function systemSuspendCount(): number {
   return suspends
@@ -59,7 +43,6 @@ export function subscribeSystemPowerLifecycle(listener: SystemPowerLifecycleList
 }
 
 export function publishSystemSuspend(): void {
-  suspendedAt ??= Date.now()
   state = 'suspended'
   suspends += 1
   generation += 1
@@ -71,7 +54,6 @@ export function publishSystemSuspend(): void {
 }
 
 export function publishSystemResume(): void {
-  finishSystemSleepSample(Date.now())
   state = 'awake'
   generation += 1
   for (const listener of Array.from(listeners)) {

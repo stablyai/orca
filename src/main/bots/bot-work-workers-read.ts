@@ -6,7 +6,6 @@ import {
 } from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
 import { sessionWorkerIsWorking } from '../../shared/orchestration-session-workers'
 import { readServerOwnedWorker } from './bot-work-server-owned-worker'
-import { cleanBotWorkText } from './bot-work-turn-note'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
 
@@ -60,18 +59,6 @@ export async function readWorkers(
           : await readServerOwnedWorker(runtime, dispatchId).catch(() => undefined)
       if (owned !== undefined) {
         workers.set(dispatchId, owned)
-        if (includeModelWait && owned?.state === 'working') {
-          const report = db.remoteQuietReports.get(dispatchId)
-          if (report) {
-            const toolName = report.toolName ? cleanBotWorkText(report.toolName) : ''
-            owned.modelWait = {
-              since: report.since,
-              kind: 'tool-quiet',
-              lastReported: true,
-              ...(toolName ? { toolName } : {})
-            }
-          }
-        }
       }
       continue
     }

@@ -32,13 +32,8 @@ import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
-import {
-  checkRemoteQuietReportOwner,
-  type RemoteQuietReport
-} from '../workers/turn-stops/worker-model-wait-stalls'
 
 class OrchestrationDbCore {
-  readonly remoteQuietReports = new Map<string, RemoteQuietReport>()
   readonly crewChanges = new CrewChanges()
   db: Database.Database
   // Keep the 32 MiB page cache warm across active read-heavy periods; shrink after 5m of write idleness.
@@ -211,13 +206,6 @@ class OrchestrationDbCore {
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
     installWorkerStatusNotice(this.db, (dispatchId, change) => {
       this.idleShrink.schedule(this.getShrinkableDb)
-      if (
-        dispatchId &&
-        this.remoteQuietReports.size > 0 &&
-        this.workerProgressOnlyNoticeDepth === 0
-      ) {
-        checkRemoteQuietReportOwner(this as unknown as OrchestrationDb, dispatchId)
-      }
       if (this.workerStatusNoticeSuppressedDepth > 0) {
         return
       }
@@ -297,7 +285,6 @@ class OrchestrationDbCore {
   }
 
   close(): void {
-    this.remoteQuietReports.clear()
     this.closed = true
     this.idleShrink.clear()
     for (const listener of this.closeListeners) {

@@ -20,9 +20,8 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-// Incident: a chat worker's tool streaming its output commits its row on every chunk, and each
-// commit read the row again (#46628 follow-up). Reads per item now coalesce to one in flight.
-it('reads a streaming tool row once per read in flight, not once per commit', async () => {
+// A tool streaming output can commit on every chunk. Dispatch reads belong to the deadline.
+it('does not look up Dispatch ownership for each streaming tool commit', async () => {
   const db = new OrchestrationDb(':memory:')
   const run = db.createRun({
     objective: 'ship',
@@ -40,40 +39,29 @@ it('reads a streaming tool row once per read in flight, not once per commit', as
     input: { command: 'make' },
     state: 'running'
   }
-  let reads = 0
-  const answers: (() => void)[] = []
-  const answerReads = async () => {
-    while (answers.length > 0) {
-      answers.shift()?.()
-      await vi.advanceTimersByTimeAsync(0)
-    }
-  }
-  const feed: { onItems?: (ids: readonly string[] | null) => void } = {}
+  let revision = 0
+  const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
   const journal: ChatModelWaitJournal = {
     observe: (_sessionId, listener) => {
       feed.onItems = listener
       return () => {}
-    },
-    item: (_sessionId, itemId) => {
-      reads += 1
-      // The test answers each read, so commits pile up while one is in flight.
-      return new Promise((resolve) => {
-        answers.push(() =>
-          resolve({ itemId, body, revision: reads, observedAt: Date.now(), sequence: reads })
-        )
-      })
     }
   }
+  const publish = () =>
+    feed.onItems?.([
+      { itemId: 'tool-1', body, revision: ++revision, observedAt: Date.now(), sequence: revision }
+    ])
   const watch = new ChatWorkerModelWait(
     { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
     journal
   )
   watch.observe(SESSION, 'working')
+  const ownershipReads = vi.spyOn(db, 'getActiveDispatchForTerminal')
   for (let chunk = 0; chunk < 100; chunk++) {
-    feed.onItems?.(['tool-1'])
+    publish()
   }
-  await answerReads()
-  expect(reads).toBe(2)
+  expect(ownershipReads).not.toHaveBeenCalled()
+  ownershipReads.mockRestore()
 
   await vi.advanceTimersByTimeAsync(15 * MINUTE)
   expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
@@ -84,8 +72,7 @@ it('reads a streaming tool row once per read in flight, not once per commit', as
 
   // The latest revision still lands: the tool's end restarts the stopwatch.
   body = { ...body, state: 'completed' }
-  feed.onItems?.(['tool-1'])
-  await answerReads()
+  publish()
   await vi.advanceTimersByTimeAsync(10 * MINUTE)
   expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(2)
   watch.dispose()

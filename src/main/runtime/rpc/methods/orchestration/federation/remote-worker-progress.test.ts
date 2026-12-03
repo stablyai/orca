@@ -10,7 +10,6 @@ import { reserveRemotePlacement } from '../../../../orchestration/db/remote-owne
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { remoteWorkerShow } from '../../../../orchestration/federation/remote-owned/remote-owned-reads'
-import { reportWorkerModelWait } from '../../../../orchestration/workers/turn-stops/worker-model-wait-report'
 
 const pairing = 'fingerprint_home'
 const paired = {
@@ -127,39 +126,6 @@ it('relays a paired worker status as progress at home and still wakes for action
       remoteWorkerShow(computer.runtime, getRemoteDispatch(computer.db, dispatch.id)!)
     ).resolves.toMatchObject({ dispatch: { progressNote: 'Compiling: Step 2 of 3' } })
 
-    expect(
-      reportWorkerModelWait(
-        server.db,
-        { kind: 'local', dispatch: server.db.getDispatchContextById(dispatch.id)! },
-        {
-          from: 'term_worker',
-          kind: 'tool-quiet',
-          stretchKey: 'tool',
-          waitedMs: 15 * 60_000,
-          toolName: 'Bash'
-        },
-        {
-          getDb: () => server.db,
-          notify: (handle, type) => server.runtime.notifyMessageArrived(handle, type),
-          isWaitingForMail: () => false
-        }
-      )
-    ).toBe(true)
-    await vi.waitFor(() => expect(wakes).toHaveBeenCalledTimes(1))
-    const quietMessage = wakes.mock.calls[0]?.[2]
-    expect(computer.db.remoteQuietReports.get(dispatch.id)).toMatchObject({
-      since: expect.any(Number),
-      reportedAt: expect.any(Number),
-      toolName: 'Bash'
-    })
-    await send({ type: 'status', subject: 'Compiler is printing output' })
-    await vi.waitFor(() =>
-      expect(getRemoteDispatch(computer.db, dispatch.id)?.progress_note).toBe(
-        'Compiler is printing output'
-      )
-    )
-    expect(computer.db.remoteQuietReports.get(dispatch.id)).toBeUndefined()
-
     await send({ type: 'question', subject: 'Keep the flag?' })
     await send({ type: 'status', threadId: 'msg_waiting', subject: 'Re: Question' })
     const sendReceipt = z.object({ message: z.object({ id: z.string() }) })
@@ -173,14 +139,13 @@ it('relays a paired worker status as progress at home and still wakes for action
       payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome: 'succeeded' })
     })
     await vi.waitFor(() => {
-      expect(wakes).toHaveBeenCalledTimes(5)
+      expect(wakes).toHaveBeenCalledTimes(4)
       expect(getRemoteDispatch(computer.db, dispatch.id)).toMatchObject({
         progress_note: null,
         progress_updated_at: null
       })
     })
     expect(wakes.mock.calls).toEqual([
-      [`run:${home.id}`, 'escalation', quietMessage],
       [`run:${home.id}`, 'question'],
       [`run:${home.id}`, 'status'],
       [`run:${home.id}`, 'escalation', escalation.message.id],

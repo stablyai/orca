@@ -1,6 +1,5 @@
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { quietToolAwakeNow } from '../../../../power/host-sleep-gap'
 
 export type RunningChatTool = {
   itemId: string
@@ -16,6 +15,7 @@ export class ChatWorkerQuietTools {
   readonly running = new Map<string, RunningChatTool>()
   private readonly linksByItem = new Map<string, ToolCallLink>()
   private readonly linksByCall = new Map<string, ToolCallLink>()
+  private pausedAt?: number
 
   clear(): void {
     this.running.clear()
@@ -61,7 +61,7 @@ export class ChatWorkerQuietTools {
         itemId,
         name: body.name,
         lastOutputAt: now,
-        quietFrom: quietToolAwakeNow(now)
+        quietFrom: now
       })
     }
   }
@@ -85,6 +85,21 @@ export class ChatWorkerQuietTools {
       ref = link.parentRef
     }
     return undefined
+  }
+
+  updatePause(paused: boolean, now: number): boolean {
+    if (paused) {
+      this.pausedAt ??= now
+      return false
+    }
+    if (this.pausedAt === undefined) {
+      return false
+    }
+    for (const tool of this.running.values()) {
+      tool.quietFrom += now - Math.max(this.pausedAt, tool.quietFrom)
+    }
+    this.pausedAt = undefined
+    return true
   }
 
   quietest(): RunningChatTool | undefined {

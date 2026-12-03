@@ -2,44 +2,15 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 export type ChatModelWaitJournal = {
-  /** Reports changed and removed ids, or null on journal replacement. */
+  /** Reports one commit's changed rows and removals, or null on journal replacement. */
   observe: (
     sessionId: string,
-    onItems: (itemIds: readonly string[] | null, removedIds?: ReadonlySet<string>) => void,
+    onItems: (
+      items: readonly AgentJournalRenderItem[] | null,
+      removedIds?: readonly string[]
+    ) => void,
     onRunningTool: (item: AgentJournalRenderItem) => void
   ) => () => void
-  item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
-}
-export type ChatModelWaitItemReads = Map<string, { changed: boolean }>
-
-export function readChatModelWaitItem(
-  journal: ChatModelWaitJournal,
-  sessionId: string,
-  reading: ChatModelWaitItemReads,
-  itemId: string,
-  onItem: (item: AgentJournalRenderItem) => void
-): void {
-  const pending = { changed: false }
-  const current = () => reading.get(itemId) === pending
-  reading.set(itemId, pending)
-  void journal
-    .item(sessionId, itemId)
-    .then((item) => {
-      if (item && current()) {
-        onItem(item)
-      }
-    })
-    .catch((error: unknown) => {
-      console.warn('[orchestration] reading a chat model-wait item failed', sessionId, error)
-    })
-    .finally(() => {
-      if (current()) {
-        reading.delete(itemId)
-        if (pending.changed) {
-          readChatModelWaitItem(journal, sessionId, reading, itemId, onItem)
-        }
-      }
-    })
 }
 
 export const hostJournal: ChatModelWaitJournal = {
@@ -76,22 +47,18 @@ export const hostJournal: ChatModelWaitJournal = {
                 }
               })
           }
-        } else if (commit) {
-          const removedIds = commit.publication?.removedItemIds
-          let removed = removedIds?.length ? new Set(removedIds) : undefined
-          const changed: string[] = []
-          for (const item of commit.items) {
-            seed?.changed.add(item.itemId)
-            if (item.deleted) {
-              removed ??= new Set()
-              removed.add(item.itemId)
-            } else {
-              changed.push(item.itemId)
+        } else if (commit?.publication) {
+          const { items, removedItemIds } = commit.publication
+          if (seed) {
+            for (const { itemId } of items) {
+              seed.changed.add(itemId)
+            }
+            for (const id of removedItemIds ?? []) {
+              seed.changed.add(id)
             }
           }
-          if (changed.length || removed?.size) {
-            removed?.forEach((id) => seed?.changed.add(id))
-            onItems(changed, removed)
+          if (items.length || removedItemIds?.length) {
+            onItems(items, removedItemIds)
           }
         }
       },
@@ -101,7 +68,5 @@ export const hostJournal: ChatModelWaitJournal = {
       seed?.abort.abort()
       release?.()
     }
-  },
-  item: async (sessionId, itemId) =>
-    (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null
+  }
 }

@@ -9,19 +9,6 @@ import * as botWorkWorkersRead from './bot-work-workers-read'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import { LinkedWorkerStates } from './bot-items-linked-worker-states'
 import type { BotWorkRuntime } from './bot-work-runtime'
-import { importRemoteOwnedItem } from '../runtime/orchestration/db/remote-owned/remote-owned-import'
-import {
-  openRemoteRunLink,
-  remoteServerPin
-} from '../runtime/orchestration/db/remote-owned/remote-run-links'
-import type {
-  RemoteOwnedWorkerMail,
-  RemoteOwnedWorkerState
-} from '../../shared/orchestration/remote-owned-wire'
-
-type RemoteWorkerReportFields =
-  | Omit<RemoteOwnedWorkerMail, 'v' | 'id' | 'homeRunId' | 'peerRunId'>
-  | Omit<RemoteOwnedWorkerState, 'v' | 'id' | 'homeRunId' | 'peerRunId'>
 
 let db: OrchestrationDb
 
@@ -63,90 +50,6 @@ function createRuntime(): BotWorkRuntime {
 }
 
 describe('batched bot linked-worker reads & cache isolation contract', () => {
-  it.each([20, 200])(
-    'reads %i remote workers repeatedly with no message-history SQL',
-    async (count) => {
-      const run = db.createRun({
-        objective: 'work',
-        coordinatorHandle: 'term_home',
-        coordinatorPaneKey: null
-      })
-      const host = { environmentId: 'server', name: 'Server', peerFingerprint: 'peer' }
-      const link = openRemoteRunLink(db, run.id, host)
-      const ids = Array.from({ length: count }, (_, index) => `dispatch-${index}`)
-      let sequence = 0
-      for (const id of ids) {
-        const task = db.createTask({ spec: 'work', runId: run.id })
-        const header = { v: 1, homeRunId: run.id, peerRunId: 'run_peer' }
-        const deliver = (
-          kind: 'worker_mail' | 'worker_state',
-          messageId: string,
-          fields: RemoteWorkerReportFields
-        ) =>
-          importRemoteOwnedItem(db, remoteServerPin(host), {
-            conversationId: link.conversation_id,
-            sequence: ++sequence,
-            messageId,
-            kind,
-            payload: JSON.stringify({ ...header, id: messageId, ...fields })
-          })
-        deliver('worker_state', `state_${id}`, {
-          dispatch: {
-            id,
-            taskId: task.id,
-            status: 'dispatched',
-            workerState: 'ready',
-            lastFailure: null,
-            agent: 'codex'
-          },
-          task: { status: 'dispatched', result: null },
-          correctedUnobservedPrompt: false,
-          removed: null
-        })
-        deliver('worker_mail', `msg_stop_${id}`, {
-          dispatchId: id,
-          taskId: task.id,
-          message: {
-            from: 'term_worker',
-            type: 'escalation',
-            subject: 'Quiet tool',
-            body: 'No output',
-            priority: 'high',
-            threadId: null,
-            payload: JSON.stringify({
-              modelWait: 'tool-quiet',
-              modelWaitSince: 1000,
-              modelWaitReportedAt: 901000,
-              toolName: 'Bash'
-            })
-          }
-        })
-      }
-      const prepare = vi.spyOn(db.db, 'prepare')
-      const lookup = vi.spyOn(db.remoteQuietReports, 'get')
-      const runtime = createRuntime()
-      for (let repeat = 0; repeat < 2; repeat += 1) {
-        const rows = await botWorkWorkersRead.readWorkers(runtime, ids)
-        expect(
-          [...rows.values()].filter((row) => row?.modelWait?.toolName === 'Bash')
-        ).toHaveLength(count)
-      }
-      expect(lookup).toHaveBeenCalledTimes(count * 2)
-      const states = await botWorkWorkersRead.readWorkers(runtime, ids, undefined, {
-        includeModelWait: false
-      })
-      expect([...states.values()].some((row) => row?.modelWait)).toBe(false)
-      expect(lookup).toHaveBeenCalledTimes(count * 2)
-      expect(
-        prepare.mock.calls.filter(([sql]) =>
-          /\b(?:messages|message_dispatch_provenance)\b/i.test(sql)
-        )
-      ).toEqual([])
-      db.resetMessages()
-      expect(db.remoteQuietReports.size).toBe(0)
-    }
-  )
-
   it('resolves hardcoded lineage IDs across follow-up chains and custody transfers', () => {
     const chain = createWorkerChain(4)
     const transferredFrom = createWorkerChain(1)[0]
@@ -255,8 +158,8 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
     let createdFollowUpId: string | null = null
     const readSpy = vi
       .spyOn(botWorkWorkersRead, 'readWorkers')
-      .mockImplementation(async (rt, ids, lineageOf, options) => {
-        const result = await origReadWorkers(rt, ids, lineageOf, options)
+      .mockImplementation(async (rt, ids, lineageOf) => {
+        const result = await origReadWorkers(rt, ids, lineageOf)
         if (createdFollowUpId === null) {
           // Simulate follow-up C created while the first readWorkers([refB]) awaited.
           const task = db.createTask({ runId: 'run_legacy_local', spec: 'Follow-up C' })

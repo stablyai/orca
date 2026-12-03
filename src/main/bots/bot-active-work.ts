@@ -137,8 +137,7 @@ function quietLabel(wait: BotWorkerSummary['modelWait']): string {
     return ''
   }
   const tool = wait.kind === 'tool-quiet' ? ` on ${wait.toolName || 'a tool'}` : ''
-  const quiet = wait.lastReported ? 'last reported quiet' : 'quiet'
-  return ` (${quiet} since ${new Date(wait.since).toISOString().slice(11, 16)} UTC${tool})`
+  return ` (quiet since ${new Date(wait.since).toISOString().slice(11, 16)} UTC${tool})`
 }
 
 /** The section and its key (rows' ids, states and text, sorted; no times or checks), so a turn resends it only
