@@ -8,7 +8,7 @@ import { hasListedLocalBotGroups, readBotGroups } from '../../bot-group-catalog-
 import { BotGroupRoomUnavailableError, openBotGroupRoom } from '../../bot-group-catalog'
 import { refreshBotHostGroups, whenLocalBotGroupsListed } from '../../bot-group-list'
 import { botGroupRoomOfRow } from '../../bot-group-room-history'
-import { cancelPendingBotThreadOpen } from './bot-thread-open-lifecycle'
+import { botThreadOpenRevision, cancelPendingBotThreadOpen } from './bot-thread-open-lifecycle'
 import type { ChatOpenUnavailable } from './chat-open-failure-toast'
 
 type GroupMemberOpenOptions = {
@@ -52,10 +52,17 @@ export async function openBotGroupMemberSession(
   if (options.signal?.aborted) {
     return false
   }
+  const openRevision = options.signal ? null : botThreadOpenRevision()
+  if (openRevision !== null) {
+    cancelPendingBotThreadOpen()
+  }
   let room = botGroupRoomOfRow(readBotGroups(), session)
   if (!room) {
     const listed = await loadBotHostGroups(options.hostId())
     if (options.signal?.aborted) {
+      return false
+    }
+    if (openRevision !== null && botThreadOpenRevision() !== openRevision) {
       return false
     }
     room = botGroupRoomOfRow(readBotGroups(), session)
@@ -67,19 +74,18 @@ export async function openBotGroupMemberSession(
       return false
     }
   }
-  if (!options.signal) {
-    cancelPendingBotThreadOpen()
-  }
   try {
-    await openBotGroupRoom(room.group, room.roomId, room.label)
+    await (options.signal
+      ? openBotGroupRoom(room.group, room.roomId, room.label, { signal: options.signal })
+      : openBotGroupRoom(room.group, room.roomId, room.label))
   } catch (error: unknown) {
     if (error instanceof BotGroupRoomUnavailableError) {
-      if (!error.userNotified) {
+      if (!error.userNotified && !options.signal?.aborted) {
         toast.error(error.message)
       }
       return false
     }
     throw error
   }
-  return true
+  return !options.signal?.aborted
 }

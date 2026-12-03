@@ -7,13 +7,23 @@ const mocks = vi.hoisted(() => {
   return {
     groups,
     hasListedLocal: false,
+    revision: 0,
     readBotGroups: vi.fn<() => readonly BotGroup[]>(),
     hasListedLocalBotGroups: vi.fn<() => boolean>(),
     whenLocalBotGroupsListed: vi.fn<() => Promise<boolean>>(),
     refreshBotHostGroups: vi.fn<(hostId: ExecutionHostId) => Promise<void>>(),
-    openBotGroupRoom: vi.fn<(group: BotGroup, roomId: string, label: string) => Promise<void>>(),
+    openBotGroupRoom:
+      vi.fn<
+        (
+          group: BotGroup,
+          roomId: string,
+          label: string,
+          options?: { signal?: AbortSignal }
+        ) => Promise<void>
+      >(),
     openDesktopStructuredSessionInteraction: vi.fn(),
     showChatOpenUnavailable: vi.fn(),
+    botThreadOpenRevision: vi.fn<() => number>(),
     cancelPendingBotThreadOpen: vi.fn(),
     toastError: vi.fn()
   }
@@ -48,6 +58,7 @@ vi.mock('./chat-open-failure-toast', () => ({
   showChatOpenUnavailable: mocks.showChatOpenUnavailable
 }))
 vi.mock('./bot-thread-open-lifecycle', () => ({
+  botThreadOpenRevision: mocks.botThreadOpenRevision,
   cancelPendingBotThreadOpen: mocks.cancelPendingBotThreadOpen
 }))
 
@@ -94,8 +105,10 @@ describe('activateAiVaultStructuredSession', () => {
     vi.clearAllMocks()
     mocks.groups = []
     mocks.hasListedLocal = false
+    mocks.revision = 0
     mocks.readBotGroups.mockImplementation(() => mocks.groups)
     mocks.hasListedLocalBotGroups.mockImplementation(() => mocks.hasListedLocal)
+    mocks.botThreadOpenRevision.mockImplementation(() => mocks.revision)
     mocks.whenLocalBotGroupsListed.mockResolvedValue(true)
     mocks.refreshBotHostGroups.mockResolvedValue(undefined)
     mocks.openBotGroupRoom.mockResolvedValue(undefined)
@@ -170,8 +183,142 @@ describe('activateAiVaultStructuredSession', () => {
     )
 
     expect(opened).toBe(true)
-    expect(mocks.openBotGroupRoom).toHaveBeenCalledWith(group, 'group-1', 'Release Crew')
+    expect(mocks.openBotGroupRoom).toHaveBeenCalledWith(group, 'group-1', 'Release Crew', {
+      signal: controller.signal
+    })
     expect(mocks.cancelPendingBotThreadOpen).not.toHaveBeenCalled()
+  })
+
+  it('cancels older pending thread opens synchronously before awaiting and avoids cancelling again after await', async () => {
+    const group = makeGroup({
+      id: 'group-1',
+      name: 'Release Crew',
+      hostId: 'local',
+      members: [makeMember('bot-group-member-sync-cancel')]
+    })
+    let resolveLoad!: (listed: boolean) => void
+    mocks.hasListedLocal = false
+    mocks.whenLocalBotGroupsListed.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveLoad = resolve
+        })
+    )
+
+    const openPromise = activateAiVaultStructuredSession({
+      structuredSession: {
+        workspaceId: 'folder:bot-home',
+        sessionId: 'bot-group-member-sync-cancel'
+      }
+    })
+
+    expect(mocks.cancelPendingBotThreadOpen).toHaveBeenCalledTimes(1)
+
+    mocks.groups = [group]
+    resolveLoad(true)
+
+    await expect(openPromise).resolves.toBe(true)
+    expect(mocks.cancelPendingBotThreadOpen).toHaveBeenCalledTimes(1)
+    expect(mocks.openBotGroupRoom).toHaveBeenCalledWith(group, 'group-1', 'Release Crew')
+  })
+
+  it('yields silently without cancelling newer bot-thread links or opening room when revision advances during refresh', async () => {
+    const group = makeGroup({
+      id: 'group-1',
+      name: 'Release Crew',
+      hostId: 'local',
+      members: [makeMember('bot-group-member-newer-link')]
+    })
+    let resolveLoad!: (listed: boolean) => void
+    mocks.hasListedLocal = false
+    mocks.whenLocalBotGroupsListed.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveLoad = resolve
+        })
+    )
+
+    const openPromise = activateAiVaultStructuredSession({
+      structuredSession: {
+        workspaceId: 'folder:bot-home',
+        sessionId: 'bot-group-member-newer-link'
+      }
+    })
+    expect(mocks.cancelPendingBotThreadOpen).toHaveBeenCalledTimes(1)
+    mocks.cancelPendingBotThreadOpen.mockClear()
+
+    // Simulate a newer external bot-thread link starting while the group list was loading.
+    mocks.revision += 1
+    mocks.groups = [group]
+    resolveLoad(true)
+
+    await expect(openPromise).resolves.toBe(false)
+    expect(mocks.cancelPendingBotThreadOpen).not.toHaveBeenCalled()
+    expect(mocks.openBotGroupRoom).not.toHaveBeenCalled()
+    expect(mocks.showChatOpenUnavailable).not.toHaveBeenCalled()
+    expect(mocks.openDesktopStructuredSessionInteraction).not.toHaveBeenCalled()
+  })
+
+  it('yields without reporting unavailable when revision advances during a miss refresh', async () => {
+    let resolveRefresh!: () => void
+    mocks.hasListedLocal = true
+    mocks.refreshBotHostGroups.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveRefresh = resolve
+        })
+    )
+
+    const openPromise = activateAiVaultStructuredSession({
+      structuredSession: {
+        workspaceId: 'folder:bot-home',
+        sessionId: 'bot-group-member-newer-link-miss'
+      }
+    })
+    mocks.cancelPendingBotThreadOpen.mockClear()
+
+    mocks.revision += 1
+    resolveRefresh()
+
+    await expect(openPromise).resolves.toBe(false)
+    expect(mocks.cancelPendingBotThreadOpen).not.toHaveBeenCalled()
+    expect(mocks.openBotGroupRoom).not.toHaveBeenCalled()
+    expect(mocks.showChatOpenUnavailable).not.toHaveBeenCalled()
+  })
+
+  it('forwards options.deps.signal to openBotGroupRoom and returns false when aborted during room open', async () => {
+    const group = makeGroup({
+      id: 'group-1',
+      name: 'Release Crew',
+      hostId: 'local',
+      members: [makeMember('bot-group-member-open-abort')]
+    })
+    mocks.groups = [group]
+    const controller = new AbortController()
+    mocks.openBotGroupRoom.mockImplementationOnce(async () => {
+      controller.abort()
+    })
+
+    const opened = await activateAiVaultStructuredSession(
+      {
+        structuredSession: {
+          workspaceId: 'folder:bot-home',
+          sessionId: 'bot-group-member-open-abort'
+        }
+      },
+      {
+        deps: makeDeps({ signal: controller.signal }),
+        retry: async () => false
+      }
+    )
+
+    expect(opened).toBe(false)
+    expect(mocks.openBotGroupRoom).toHaveBeenCalledWith(group, 'group-1', 'Release Crew', {
+      signal: controller.signal
+    })
+    expect(mocks.cancelPendingBotThreadOpen).not.toHaveBeenCalled()
+    expect(mocks.toastError).not.toHaveBeenCalled()
+    expect(mocks.showChatOpenUnavailable).not.toHaveBeenCalled()
   })
 
   it('waits for local group list on cold-start miss, re-reads groups, and opens the room when found', async () => {
