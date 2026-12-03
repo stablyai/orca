@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 import {
   findLanguageServerCommandPath,
   resetLanguageServerDiscoveryCache,
@@ -43,7 +43,8 @@ describe('language-server-registry', () => {
   beforeEach(() => {
     originalPath = process.env.PATH
     dir = mkdtempSync(join(tmpdir(), 'orca-lsp-registry-'))
-    process.env.PATH = originalPath ? `${dir}${delimiter}${originalPath}` : dir
+    // Language servers installed on the developer machine must not change discovery results.
+    process.env.PATH = dir
     resetLanguageServerDiscoveryCache()
   })
 
@@ -112,6 +113,16 @@ describe('language-server-registry', () => {
     await expect(resolveLanguageServerCommand('rust')).resolves.toEqual({
       ok: true,
       command: { name: 'rust-analyzer', command: commandPath, args: [] }
+    })
+  })
+
+  it('discovers pyright-langserver without starting it as a probe', async () => {
+    // Real pyright-langserver exits 1 for --version/--help because no transport is selected.
+    const commandPath = createFakeCommand(dir, 'pyright-langserver', 1)
+
+    await expect(resolveLanguageServerCommand('python')).resolves.toEqual({
+      ok: true,
+      command: { name: 'pyright-langserver', command: commandPath, args: ['--stdio'] }
     })
   })
 

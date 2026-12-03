@@ -65,7 +65,8 @@ const LANGUAGE_SERVER_CANDIDATES: Record<string, LanguageServerCandidate[]> = {
   c: [{ command: 'clangd', args: [], probeArgs: ['--version'] }],
   cpp: [{ command: 'clangd', args: [], probeArgs: ['--version'] }],
   go: [{ command: 'gopls', args: [], probeArgs: ['version'] }],
-  python: [{ command: 'pyright-langserver', args: ['--stdio'], probeArgs: ['--version'] }],
+  // pyright-langserver has no finite probe: every flag starts the server, which exits 1 without a transport.
+  python: [{ command: 'pyright-langserver', args: ['--stdio'] }],
   typescript: [
     {
       command: 'tsgo',
