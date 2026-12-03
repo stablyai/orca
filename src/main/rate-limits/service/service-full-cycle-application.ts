@@ -20,7 +20,13 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       ? EMPTY_COMMAND_CODE_KEY_RESULT
       : await this.resolveCommandCodeApiKey()
     // A key change mid-read queued its own refresh; this read may hold the old key.
-    if (signal.aborted || blocked || generationAtStart !== this.commandCodeFetchGeneration) {
+    if (
+      signal.aborted ||
+      blocked ||
+      providerSignal.aborted ||
+      !this.isProviderUsageEnabled('command-code') ||
+      generationAtStart !== this.commandCodeFetchGeneration
+    ) {
       return
     }
     const previous = this.state.commandCode
@@ -65,13 +71,17 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'muse'),
       onBeforeFetch: (muse) => this.updateState({ ...this.state, muse })
     })
-    const commandCodeCycle = this.runCommandCodeCycle(signal)
+    const commandCodeCycleAbort = new AbortController()
+    const commandCodeCycle = this.runCommandCodeCycle(
+      AbortSignal.any([signal, commandCodeCycleAbort.signal])
+    )
     let prepared
     try {
       prepared = await this.prepareFetchAllCycle(signal, options)
     } finally {
       if (!prepared) {
         museCycle.abort()
+        commandCodeCycleAbort.abort()
         await Promise.all([museResultPromise, commandCodeCycle])
       }
     }
