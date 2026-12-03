@@ -7,8 +7,8 @@
 import type { PtyRendererDelivery } from '../ipc/pty/session'
 import {
   isPtyRendererWindowLive,
-  resolvePtyHolderWindow,
-  setPtyWindowHolder
+  movePtyToWindow,
+  resolvePtyHolderWindow
 } from '../ipc/pty/delivery/pty-window-holder'
 
 /** Matches AppWindowEntry's window identity and delivery surface without requiring Electron types in tests. */
@@ -114,6 +114,6 @@ export function bindCreatedPtyToRevealWindow(
   }
   const current = resolvePtyHolderWindow(ptyId)
   if (!isSameWindow(current, targetWindow)) {
-    setPtyWindowHolder(ptyId, targetWindow)
+    movePtyToWindow(ptyId, targetWindow)
   }
 }
