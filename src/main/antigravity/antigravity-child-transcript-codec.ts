@@ -53,8 +53,10 @@ export const transcriptLineSchema = lazyZodSchema(() =>
 export type TranscriptLine = z.infer<typeof transcriptLineSchema>
 
 export type ParentTranscriptDirective =
-  | { kind: 'pending-label'; label: string }
-  | { kind: 'spawned'; id: string }
+  | { kind: 'clear-pending-labels' }
+  | { kind: 'pending-label'; label: string; expectedStepIndex?: number }
+  | { kind: 'tool-result-settled'; stepIndex: number }
+  | { kind: 'spawned'; id: string; stepIndex?: number }
   | { kind: 'child-message'; id: string }
   | { kind: 'wake'; id: string }
   | { kind: 'idle'; id: string }
@@ -167,44 +169,62 @@ export function isChildTriggerUpdate(update: unknown): boolean {
 export function parseParentTranscriptEntry(entry: TranscriptLine): ParentTranscriptDirective[] {
   const directives: ParentTranscriptDirective[] = []
   const content = entry.content ?? ''
-  if (entry.type === 'PLANNER_RESPONSE' && entry.tool_calls) {
-    for (const call of entry.tool_calls) {
-      if (call.name === 'invoke_subagent' && call.args) {
-        const label =
-          unquoteTranscriptArg(call.args.Role) ||
-          unquoteTranscriptArg(call.args.TypeName) ||
-          'Subagent'
-        directives.push({ kind: 'pending-label', label })
-      } else if (call.name === 'send_message' && call.args) {
-        const recipient = unquoteTranscriptArg(call.args.Recipient).trim()
-        if (recipient) {
-          directives.push({ kind: 'wake', id: recipient })
-        }
-      } else if (call.name === 'manage_subagents' && call.args) {
-        const action = unquoteTranscriptArg(call.args.Action)
-        if (action === 'kill_all') {
-          directives.push({ kind: 'stop-all' })
-        } else if (action === 'kill') {
-          const ids = new Set(
-            [...unquoteTranscriptArg(call.args.ConversationIds).matchAll(/[0-9a-f-]{36}/gi)].map(
-              (match) => match[0]
+  if (entry.type === 'USER_INPUT') {
+    directives.push({ kind: 'clear-pending-labels' })
+    return directives
+  }
+  if (entry.type === 'PLANNER_RESPONSE') {
+    directives.push({ kind: 'clear-pending-labels' })
+    if (entry.tool_calls) {
+      for (let idx = 0; idx < entry.tool_calls.length; idx += 1) {
+        const call = entry.tool_calls[idx]
+        if (call.name === 'invoke_subagent' && call.args) {
+          const label =
+            unquoteTranscriptArg(call.args.Role) ||
+            unquoteTranscriptArg(call.args.TypeName) ||
+            'Subagent'
+          const expectedStepIndex =
+            entry.step_index !== undefined ? entry.step_index + 1 + idx : undefined
+          directives.push({
+            kind: 'pending-label',
+            label,
+            ...(expectedStepIndex !== undefined ? { expectedStepIndex } : {})
+          })
+        } else if (call.name === 'send_message' && call.args) {
+          const recipient = unquoteTranscriptArg(call.args.Recipient).trim()
+          if (recipient) {
+            directives.push({ kind: 'wake', id: recipient })
+          }
+        } else if (call.name === 'manage_subagents' && call.args) {
+          const action = unquoteTranscriptArg(call.args.Action)
+          if (action === 'kill_all') {
+            directives.push({ kind: 'stop-all' })
+          } else if (action === 'kill') {
+            const ids = new Set(
+              [...unquoteTranscriptArg(call.args.ConversationIds).matchAll(/[0-9a-f-]{36}/gi)].map(
+                (match) => match[0]
+              )
             )
-          )
-          if (ids.size > 0) {
-            directives.push({ kind: 'stop-ids', ids })
+            if (ids.size > 0) {
+              directives.push({ kind: 'stop-ids', ids })
+            }
           }
         }
       }
     }
   } else if (entry.type === 'GENERIC') {
     const marker = SPAWN_RESULT_LINE.exec(content)
-    if (marker) {
-      const id = /"conversationId"\s*:\s*"([^"]+)"/.exec(
-        content.slice(marker.index + marker[0].length)
-      )?.[1]
-      if (id) {
-        directives.push({ kind: 'spawned', id })
-      }
+    const id = marker
+      ? /"conversationId"\s*:\s*"([^"]+)"/.exec(content.slice(marker.index + marker[0].length))?.[1]
+      : undefined
+    if (id) {
+      directives.push({
+        kind: 'spawned',
+        id,
+        ...(entry.step_index !== undefined ? { stepIndex: entry.step_index } : {})
+      })
+    } else if (entry.step_index !== undefined) {
+      directives.push({ kind: 'tool-result-settled', stepIndex: entry.step_index })
     }
   } else if (entry.type === 'SYSTEM_MESSAGE' && content) {
     const idleId = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i.exec(content)?.[1]

@@ -227,6 +227,10 @@ export type AcpChildSessionObserver = {
   observeUpdate(update: unknown): void
   /** Begins polling and emission after a deferred attach load completes. */
   start?(): void
+  /** Suspends transcript polling and emission while downstream journal writes are backpressured. */
+  pause?(): void
+  /** Resumes transcript polling and triggers a catch-up pass once backpressure clears. */
+  resume?(): void
   dispose(): void
 }
 

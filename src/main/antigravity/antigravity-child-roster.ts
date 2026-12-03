@@ -6,6 +6,7 @@ import {
   isSafeAntigravityConversationId,
   type FileTail
 } from './antigravity-brain-paths'
+import { hasPendingChildEmit, type PendingChildEmit } from './antigravity-child-transcript-emitter'
 
 const DEFAULT_MAX_TRACKED_CHILDREN = 64
 const MAX_RETIRED_CURSORS = 256
@@ -30,6 +31,8 @@ export type TrackedAntigravityChild = {
   repliedToParent: boolean
   turnEnded: boolean
   needsFinalDrain: boolean
+  pendingEmit?: PendingChildEmit
+  pendingForceStarted: boolean
   tail: FileTail
   stepCursor: number
 }
@@ -87,6 +90,7 @@ export class AntigravityChildRoster {
       repliedToParent: false,
       turnEnded: false,
       needsFinalDrain: false,
+      pendingForceStarted: false,
       tail: retired?.tail ?? emptyFileTail(),
       stepCursor: retired?.stepCursor ?? 0
     }
@@ -186,11 +190,27 @@ export class AntigravityChildRoster {
     child.needsFinalDrain = isTerminalChildState(child.state) && child.tail.offset < child.tail.size
   }
 
+  hasAdmissionCapacity(): boolean {
+    if (this.maxTracked <= 0) {
+      return false
+    }
+    if (this.children.size < this.maxTracked) {
+      return true
+    }
+    for (const candidate of this.children.values()) {
+      if (this.isEvictable(candidate)) {
+        return true
+      }
+    }
+    return false
+  }
+
   hasActiveWork(): boolean {
     for (const child of this.children.values()) {
       if (
         child.state === 'working' ||
         child.needsFinalDrain ||
+        hasPendingChildEmit(child) ||
         (!isTerminalChildState(child.state) && child.tail.offset < child.tail.size)
       ) {
         return true
@@ -206,6 +226,22 @@ export class AntigravityChildRoster {
       }
     }
     return false
+  }
+
+  stopVanishedSwarmMembers(presentIds: ReadonlySet<string>): TrackedAntigravityChild[] {
+    const vanished: TrackedAntigravityChild[] = []
+    for (const child of this.children.values()) {
+      if (
+        child.kind === 'swarm' &&
+        !isTerminalChildState(child.state) &&
+        !presentIds.has(child.id)
+      ) {
+        child.state = 'stopped'
+        child.needsFinalDrain = true
+        vanished.push(child)
+      }
+    }
+    return vanished
   }
 
   buildStatusNotification(
@@ -256,9 +292,17 @@ export class AntigravityChildRoster {
     this.retiredCursors.clear()
   }
 
+  private isEvictable(candidate: TrackedAntigravityChild): boolean {
+    return (
+      isTerminalChildState(candidate.state) &&
+      !candidate.needsFinalDrain &&
+      !hasPendingChildEmit(candidate)
+    )
+  }
+
   private evictOldestTerminal(): boolean {
     for (const [id, candidate] of this.children) {
-      if (!isTerminalChildState(candidate.state) || candidate.needsFinalDrain) {
+      if (!this.isEvictable(candidate)) {
         continue
       }
       this.children.delete(id)
