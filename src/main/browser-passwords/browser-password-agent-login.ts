@@ -283,7 +283,7 @@ async function signIn(
   // Listen before sending: the submit can reach the tracker before the fill reply reaches us.
   const verdict = input.submit ? awaitBrowserPasswordAgentVerdict(deps.wait, tracker) : null
   // Same tick as the last taint check; from here script and value reads are refused on this page.
-  const alreadyProtected = markBrowserPasswordAgentFilled(guest.id)
+  const fill = markBrowserPasswordAgentFilled(guest.id)
   clearFocus()
   const reply = readBrowserPasswordAgentFillReply(
     await deps.request(
@@ -294,9 +294,9 @@ async function signIn(
     ),
     request.requestId
   )
-  // Why only then: a password an earlier fill put in this document is still there to protect.
-  if (reply && browserPasswordAgentFillWroteNoPassword(reply.outcome) && !alreadyProtected) {
-    clearBrowserPasswordAgentFilled(guest.id)
+  // Only this fill's mark: an earlier or overlapping login may have put a password here.
+  if (reply && browserPasswordAgentFillWroteNoPassword(reply.outcome)) {
+    clearBrowserPasswordAgentFilled(guest.id, fill)
   }
   if (reply?.outcome === 'filled') {
     vault.markUsed(entry.id)
