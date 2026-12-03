@@ -1,6 +1,7 @@
 import { createBranch } from '../../git/worktrees/checkout/create-branch'
 import { applyCommit, recoverSequencer } from '../../git/worktrees/checkout/commit-actions'
 import { gitSyncForkDefaultBranch } from '../../git/remotes/fork-sync'
+import { fetchGitHubForkParent } from '../../github/client/fetch/repo-slug-upstream'
 import type { GitRuntimeOptions } from '../../git/command-runner/git-runtime-options'
 import { checkIgnoredPaths } from '../../git/source-control/ignores/check-ignored-paths'
 import { checkoutBranch, listLocalBranches } from '../../git/worktrees/checkout/checkout'
@@ -158,7 +159,14 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       gitPullRebaseFromBase(worktreePath, baseRef, interactive),
     fetchRemote: (worktreePath, pushTarget) => gitFetch(worktreePath, pushTarget, interactive),
     syncForkDefaultBranch: (worktreePath, expectedUpstream) =>
-      gitSyncForkDefaultBranch(worktreePath, expectedUpstream, interactive),
+      gitSyncForkDefaultBranch(worktreePath, expectedUpstream, {
+        ...interactive,
+        resolveForkParent: (_originPath, signal) =>
+          fetchGitHubForkParent(worktreePath, null, {
+            localGitExecOptions: interactive,
+            signal
+          })
+      }),
     getCommitDiff: (worktreePath, args) =>
       getCommitDiff(worktreePath, args, { ...interactive, ...diffEncoding }),
     listWorktrees: (repoPath, listOptions) =>
