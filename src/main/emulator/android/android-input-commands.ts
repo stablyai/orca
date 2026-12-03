@@ -108,15 +108,17 @@ export async function androidRotate(
   serial: string,
   orientation: string
 ): Promise<void> {
-  // The same shell reads the base display size, so finding rotation 0 adds no adb round trip.
-  const { stdout } = ensureAdbOk(
+  ensureAdbOk(
     await runner(
       sdk.adb,
-      androidShellArgs(serial, ['settings put system accelerometer_rotation 0 && wm size'])
+      androidShellArgs(serial, ['settings', 'put', 'system', 'accelerometer_rotation', '0'])
     ),
     'adb rotate'
   )
-  const baseSize = parseWmSize(stdout)
+  // Only the size probe is best-effort: a failed `wm size` must not block the rotation the user
+  // asked for now that the device is already locked, so fall back to a portrait-natural offset.
+  const probe = await runner(sdk.adb, androidShellArgs(serial, ['wm', 'size']))
+  const baseSize = probe.code === 0 ? parseWmSize(probe.stdout) : null
   // user_rotation counts from the panel's natural orientation, and DisplayRotation.configure
   // makes a landscape panel's portrait ROTATION_270, so portrait-natural codes shift by three.
   const naturalOffset = baseSize && baseSize.width > baseSize.height ? 3 : 0

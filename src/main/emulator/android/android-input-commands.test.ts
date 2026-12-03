@@ -33,4 +33,31 @@ describe('androidRotate', () => {
     const overridden = 'Physical size: 1080x2400\nOverride size: 2400x1080\n'
     expect(await writtenRotations(overridden)).toEqual(landscapeNatural)
   })
+
+  it('still rotates when the wm size probe fails', async () => {
+    const written: string[] = []
+    const runner: AndroidCommandRunner = async (_binary, args) => {
+      const command = args.join(' ')
+      if (command.includes('wm size')) {
+        return { stdout: '', stderr: 'error: device offline', code: 1 }
+      }
+      if (command.includes('user_rotation')) {
+        written.push(args.at(-1) ?? '')
+      }
+      return { stdout: '', stderr: '', code: 0 }
+    }
+    const sdk = { sdkRoot: null, adb: 'adb', emulator: null }
+    await androidRotate(runner, sdk, 'emulator-5554', 'landscape_left')
+    expect(written).toEqual(['1'])
+  })
+
+  it('fails when rotation cannot be unlocked', async () => {
+    const runner: AndroidCommandRunner = async (_binary, args) => ({
+      stdout: '',
+      stderr: args.join(' ').includes('wm size') ? '' : 'error: device offline',
+      code: args.join(' ').includes('wm size') ? 0 : 1
+    })
+    const sdk = { sdkRoot: null, adb: 'adb', emulator: null }
+    await expect(androidRotate(runner, sdk, 'emulator-5554', 'landscape_left')).rejects.toThrow()
+  })
 })
