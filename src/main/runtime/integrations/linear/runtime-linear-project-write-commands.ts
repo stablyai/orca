@@ -15,6 +15,7 @@ import {
   type LinearProjectCreateRequest
 } from '../../../../shared/linear/agent-access'
 import type { LinearProjectCreateResult } from '../../../../shared/linear/agent-result-types'
+import { quotePosixShellUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { RuntimeLinearTeamWriteCommands } from './runtime-linear-team-write-commands'
 
 export class RuntimeLinearProjectWriteCommands extends RuntimeLinearTeamWriteCommands {
@@ -62,7 +63,7 @@ export class RuntimeLinearProjectWriteCommands extends RuntimeLinearTeamWriteCom
           'Linear may have created the project, but Orca could not confirm it.',
           {
             nextSteps: [
-              `Run \`orca linear project list --query ${JSON.stringify(name)} --workspace ${workspaceId} --json\` before retrying.`
+              `Run \`orca linear project list --query ${quotePosixShellUnlessPlain(name)} --workspace ${quotePosixShellUnlessPlain(workspaceId)} --json\` before retrying.`
             ],
             ...(cause ? { cause } : {})
           }
