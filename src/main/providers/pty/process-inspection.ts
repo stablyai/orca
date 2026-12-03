@@ -7,7 +7,10 @@ import {
   type TerminalProcessInspection as PtyProcessInspection
 } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 
-type CompletionSensitivePtyProvider = IPtyProvider & {
+type CompletionSensitivePtyProvider = Pick<
+  IPtyProvider,
+  'getForegroundProcess' | 'hasChildProcesses' | 'hasPty'
+> & {
   inspectProcess?: (
     id: string,
     options?: PtyProcessInspectionOptions
@@ -43,7 +46,7 @@ export function steadyPollJudgesByJobMembership(
 }
 
 export async function inspectPtyProviderProcess(
-  provider: IPtyProvider,
+  provider: CompletionSensitivePtyProvider,
   ptyId: string,
   options?: PtyProcessInspectionOptions
 ): Promise<PtyProcessInspection> {
@@ -51,14 +54,27 @@ export async function inspectPtyProviderProcess(
   if (options?.includeUnattached !== true && provider.hasPty?.(ptyId) === false) {
     throw new Error('terminal_gone')
   }
-  const inspectProcess = (provider as CompletionSensitivePtyProvider).inspectProcess
+  const inspectProcess = provider.inspectProcess
   if (inspectProcess) {
     return options
       ? inspectProcess.call(provider, ptyId, options)
       : inspectProcess.call(provider, ptyId)
   }
-  const foregroundProcess = await provider.getForegroundProcess(ptyId)
-  const hasChildProcesses = await provider.hasChildProcesses(ptyId)
+  return inspectLegacyPtyProcess(provider, ptyId, options?.foregroundOnly)
+}
+
+/** Providers and controllers without native inspection have separate foreground and child reads. */
+export async function inspectLegacyPtyProcess(
+  source: Pick<IPtyProvider, 'getForegroundProcess'> &
+    Partial<Pick<IPtyProvider, 'hasChildProcesses'>>,
+  ptyId: string,
+  foregroundOnly = false
+): Promise<PtyProcessInspection> {
+  const foregroundProcess = await source.getForegroundProcess(ptyId)
+  if (foregroundOnly) {
+    return { foregroundProcess, hasChildProcesses: true, childProcessEvidence: 'unverifiable' }
+  }
+  const hasChildProcesses = (await source.hasChildProcesses?.(ptyId)) ?? false
   return { foregroundProcess, hasChildProcesses }
 }
 

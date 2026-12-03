@@ -40,6 +40,10 @@ export const TerminalHandle = lazyZodSchema(() =>
   })
 )
 
+export const TerminalAgentStatusParams = lazyZodSchema(() =>
+  TerminalHandle.extend({ inspectForegroundOnAbsence: z.literal(true).optional() })
+)
+
 export const TerminalClose = lazyZodSchema(() =>
   TerminalHandle.extend({
     originalPresentation: TerminalSurfaceCloseCapture.optional()

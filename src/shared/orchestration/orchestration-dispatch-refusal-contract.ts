@@ -88,12 +88,33 @@ export function buildInjectRejectionMessage(terminal: string): string {
   )
 }
 
-export type InjectRejectionReason = 'no_agent_detected'
+export type InjectRejectionReason =
+  | 'no_agent_detected'
+  | 'agent_status_unavailable'
+  | 'terminal_gone'
 
 export function injectRejectedRefusal(
   terminal: string,
   reason: InjectRejectionReason
 ): DispatchRefusalReceipt {
+  if (reason !== 'no_agent_detected') {
+    const gone = reason === 'terminal_gone'
+    return {
+      code: 'inject_rejected',
+      message: gone
+        ? `Terminal ${terminal} is gone.`
+        : `Orca could not verify the foreground process in terminal ${terminal}.`,
+      data: {
+        terminal,
+        reason,
+        nextSteps: [
+          gone
+            ? 'List terminals and choose the running agent pane.'
+            : 'Check the terminal connection and retry once Orca can observe its agent.'
+        ]
+      }
+    }
+  }
   return {
     code: 'inject_rejected',
     message: buildInjectRejectionMessage(terminal),

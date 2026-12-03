@@ -1,3 +1,7 @@
+import {
+  agentObservationDeadline,
+  inspectTerminalAgentAbsence
+} from '../../../terminal/terminal-agent-absence'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -121,9 +125,18 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
 
       // Require a detected agent before injection so a bare shell cannot execute the preamble.
       if (params.inject && !chatAssignee) {
-        const hasAgent = await runtime.isTerminalRunningAgent(to)
-        if (!hasAgent) {
-          throw injectRejectedError(to, 'no_agent_detected')
+        const deadline = agentObservationDeadline()
+        // Dispatch may already retry a foreground wrapper; never shorten its positive detection window.
+        if (!(await runtime.isTerminalRunningAgent(to))) {
+          const absence = await inspectTerminalAgentAbsence(runtime, to, deadline)
+          throw injectRejectedError(
+            to,
+            absence === 'no-agent'
+              ? 'no_agent_detected'
+              : absence === 'gone'
+                ? 'terminal_gone'
+                : 'agent_status_unavailable'
+          )
         }
       }
 
