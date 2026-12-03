@@ -20,7 +20,6 @@ import TabBar from '../tab-bar/TabBar'
 import { TabBarAgentPickerEntry } from '../tab-bar/create-entry/TabBarAgentPickerEntry'
 import { findPinnedHomeTabId } from '../tab-bar/model/pinned-home-tab'
 import type { TabBarItem } from '../tab-bar/model/tab-bar-item-model'
-import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
 import { canCloseChatPane } from '../native-chat/pane/actions/use-structured-chat-pane-actions'
 import BotChatsPanel from './BotChatsPanel'
 import { BotHomeChat } from './BotHomeChat'
@@ -71,23 +70,6 @@ const MATE_SIDE_SESSION = 'mate-side-session'
 const OWNER_SIDE_SESSION = 'owner-side-session'
 
 const EMPTY_PICKER_INVENTORY: [] = []
-
-const SETTLED_AGENT_MENU: NewTabAgentMenuModel = {
-  state: 'settled',
-  rows: [
-    { kind: 'chat', agent: 'claude' },
-    { kind: 'chat', agent: 'codex' }
-  ],
-  detection: {
-    detectedIds: ['claude', 'codex'],
-    isLoading: false,
-    detectionFailed: false,
-    isRefreshing: false,
-    needsServerUpdate: false,
-    refresh: async () => ['claude', 'codex']
-  },
-  terminalPending: false
-}
 
 const VIEW_ENV_STATUS = {
   runtimeId: 'rt-view-1',
@@ -616,7 +598,7 @@ describe('workspace-scoped agent resolution', () => {
               excludedTabId={null}
               menuOpen
               menuOptions={[]}
-              botHome={{ bot: agentInView, agentMenu: SETTLED_AGENT_MENU }}
+              botHome={{ bot: agentInView, agents: [{ agent: 'claude' }, { agent: 'codex' }] }}
               onOpenDefaultTerminal={() => {}}
               onOpenEntry={async () => {}}
               onSelectMenuOption={() => {}}
