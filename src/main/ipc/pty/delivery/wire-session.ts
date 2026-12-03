@@ -1,9 +1,7 @@
 import { resetHiddenRendererPtyDeliveryDebugCounters } from './pty-hidden-delivery-gate'
 import {
   setReadPtyRendererDeliveryDebugSnapshot,
-  setResetPtyRendererDeliveryDebugSnapshot,
-  setResetRendererDeliveryAccountingForLifecycleReset,
-  setClearRendererDispatcherReadyWatchdog
+  setResetPtyRendererDeliveryDebugSnapshot
 } from './debug'
 import {
   setInvalidatePendingPtyDrainPolicy,
@@ -51,13 +49,14 @@ import {
   transitionSpawnHiddenRendererPtyDeliveryState
 } from './hidden-transition'
 import { requestSerializedBuffer } from '../ipc/serialize-buffer'
+import { createPtyWriteInput } from '../ipc/write-input'
 import { shutdownProviderAndDetectExit } from '../provider/shutdown-detect'
 import {
   handleWindowSlotDestroyed,
-  movePtyToWindow,
   resetWindowDeliveryForLifecycleReset,
   resetWindowDeliveryGateState
 } from './lifecycle-reset'
+import { movePtyToWindow, setDefaultPtyWindow } from './pty-window-move'
 import { setActivePtyWindowHolderBridges } from './pty-window-holder'
 import type { PtyIpcSession } from '../session'
 
@@ -108,7 +107,14 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     writeOffLostRendererDelivery(session, slot, report)
   session.getRendererInFlightCharsForPty = (id, slot) =>
     getRendererInFlightCharsForPty(session, id, slot)
-  session.movePtyToWindow = (ptyId, targetWindow) => movePtyToWindow(session, ptyId, targetWindow)
+  const { writePtyInput } = createPtyWriteInput({
+    ptyWindowHolders: session.ptyWindowHolders,
+    runtime: session.runtime
+  })
+  session.writePtyInput = writePtyInput
+  session.movePtyToWindow = (ptyId, targetWindow, options) =>
+    movePtyToWindow(session, ptyId, targetWindow, options)
+  session.setDefaultWindow = (window) => setDefaultPtyWindow(session, window)
 
   session.ptyWindowHolders.setLifecycleCallbacks({
     onLifecycleReset: (slot) => resetWindowDeliveryForLifecycleReset(session, slot),
@@ -121,10 +127,11 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
   }
   setActivePtyWindowHolderBridges({
     resolveHolderWindow: (ptyId) => session.ptyWindowHolders.resolveLiveWindow(ptyId),
-    movePtyToWindow: (ptyId, targetWindow) => session.movePtyToWindow(ptyId, targetWindow),
+    movePtyToWindow: (ptyId, targetWindow, options) =>
+      session.movePtyToWindow(ptyId, targetWindow, options),
     clearHolder: (ptyId) => session.ptyWindowHolders.clearHolder(ptyId),
     setDefaultWindow: (window) => {
-      session.ptyWindowHolders.setDefaultWindow(window)
+      session.setDefaultWindow(window)
     },
     dispose: () => session.ptyWindowHolders.dispose()
   })
@@ -148,27 +155,6 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     resetHiddenRendererPtyDeliveryDebugCounters()
     seedPtyRendererDeliveryPeaksFromCurrentState(session)
   })
-  setResetRendererDeliveryAccountingForLifecycleReset(() => {
-    // Replacement views restore from main's authoritative history, so dead-page pending delivery can be discarded.
-    session.lastLifecycleResetClearedChars = session.rendererInFlightTotalChars
-    session.rendererLifecycleResetCount += 1
-    // Resume producers before discarding the dead page's pending bytes and credits.
-    session.producerFlowControl.releaseAll()
-    session.clearDeliveryResyncProbe()
-    session.ptyWindowHolders.forEachSlot((slot) => {
-      slot.deliveryResyncUnansweredWarnLogged = false
-      slot.deliveryAccountingByPty.clear()
-      slot.inFlightTotalChars = 0
-      slot.dispatcherReady = false
-      session.armDispatcherReadyWatchdog(slot)
-    })
-    session.rendererInFlightTotalChars = 0
-    session.clearPendingPtyData()
-    session.pendingOverflowMarkedPtys.clear()
-    session.rendererDeliveryRestoreNeededPtys.clear()
-  })
-  // Re-registration must be able to cancel this closure's readiness watchdog.
-  setClearRendererDispatcherReadyWatchdog(() => session.clearDispatcherReadyWatchdog())
   setInvalidatePendingPtyDrainPriority((id, schedule) =>
     invalidatePendingPtyDrainClassification(session, id, schedule)
   )

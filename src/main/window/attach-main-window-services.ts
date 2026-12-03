@@ -14,7 +14,11 @@ import { setRepoRemoteClientNotifier } from '../ipc/repos/repos-changed-notifica
 import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
 import { registerWorktreeHandlers } from '../ipc/worktrees'
 import { registerWorkspaceCleanupHandlers } from '../ipc/workspace-cleanup/workspace-cleanup'
-import { registerPtyHandlers } from '../ipc/pty/register-handlers'
+import {
+  attachMainPtyWindow,
+  detachMainPtyWindow,
+  installPtyIpc
+} from '../ipc/pty/register-handlers'
 import type {
   CodexHomePtySpawnedLifecycleArgs,
   GetSelectedCodexHomePath,
@@ -99,14 +103,13 @@ export async function attachMainWindowServices(
   // Folder projects have no watcher target; poll for external git init so they upgrade without restart (#11477).
   startLazyFolderRepoGitUpgradeWatch(store, mainWindow)
   registerWorkspaceCleanupHandlers(store, () => runtime.getExistingOrchestrationDb(), runtime)
-  registerPtyHandlers(
-    mainWindow,
+  installPtyIpc({
     runtime,
     getSelectedCodexHomePath,
-    () => store.getSettings(),
+    getSettings: () => store.getSettings(),
     prepareClaudeAuth,
     store,
-    {
+    options: {
       prepareCodexSessionResume: options?.prepareCodexSessionResume,
       awaitLocalPtyStartup: options?.awaitLocalPtyStartup,
       awaitLocalPtyProviderStartup: options?.awaitLocalPtyProviderStartup,
@@ -115,7 +118,10 @@ export async function attachMainWindowServices(
       onPtyExit: options?.onPtyExit,
       systemPrefersDark: () => nativeTheme.shouldUseDarkColors
     }
-  )
+  })
+  attachMainPtyWindow(mainWindow, {
+    isRecoveryReloadInFlight: options?.isRecoveryReloadInFlight
+  })
   // Register after PTY handlers so macOS reactivation reinstalls management IPC (docs/daemon-staleness-ux.md §Phase 1).
   registerLazyDaemonManagementHandlers()
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
@@ -228,6 +234,7 @@ export async function attachMainWindowServices(
     } else {
       browserManager.unregisterAll()
     }
+    detachMainPtyWindow(mainWindow)
   })
 }
 

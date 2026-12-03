@@ -1,4 +1,5 @@
 // Layout-owner build: a main-owned pane's view attaches to the terminal main started; it never starts one.
+import type { IpcMainInvokeEvent } from 'electron'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import {
@@ -18,11 +19,19 @@ const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
 export async function attachPaneView(
   deps: PtySpawnIpcDeps,
-  raw: unknown
+  raw: unknown,
+  event?: IpcMainInvokeEvent
 ): Promise<PaneAttachReply<PtySpawnResult>> {
   const request = parsePaneAttachRequest(raw)
   if (!ORCA_LAYOUT_OWNER_IS_MAIN || !request || !deps.runtime) {
     throw new Error('pane_attach_request_invalid')
+  }
+  if (
+    event &&
+    deps.ptyWindowHolders &&
+    deps.ptyWindowHolders.resolveSlotForSender(event.sender) === null
+  ) {
+    return { state: 'unknown' }
   }
   await deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(null))
   const { worktreeId, tabId, leafId, cols, rows, initiallyHidden } = request
@@ -32,6 +41,13 @@ export async function attachPaneView(
     return { state: 'unknown' }
   }
   if (found.ptyId) {
+    if (
+      event &&
+      deps.ptyWindowHolders &&
+      !deps.ptyWindowHolders.isHoldingOrUnheldFullWindowEvent(event, found.ptyId)
+    ) {
+      return { state: 'unknown' }
+    }
     const sessionId = found.ptyId
     const attach = (): Promise<PtySpawnResult> =>
       runPtyIpcSpawn(deps, {

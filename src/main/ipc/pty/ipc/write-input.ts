@@ -42,11 +42,11 @@ export function createPtyWriteInput(deps: {
   const { ptyWindowHolders, runtime } = deps
 
   const sendPtyWriteUnavailable = (id: string): void => {
-    const window = ptyWindowHolders.resolveLiveWindow(id)
-    if (!window) {
+    const slot = ptyWindowHolders.resolveLiveSlot(id)
+    if (!slot) {
       return
     }
-    window.webContents.send('pty:writeUnavailable', { id })
+    slot.webContents.send('pty:writeUnavailable', { id })
   }
 
   const reportUnavailablePtyWrite = (id: string, error: unknown): void => {
