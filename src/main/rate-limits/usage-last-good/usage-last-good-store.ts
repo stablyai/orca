@@ -18,8 +18,10 @@ const PROVIDER_BY_KEY: Record<ProviderKey, ProviderRateLimits['provider']> = {
   grok: 'grok',
   antigravity: 'antigravity',
   cursor: 'cursor',
+  copilot: 'copilot',
   zcode: 'zcode',
-  muse: 'muse'
+  muse: 'muse',
+  deepseek: 'deepseek'
 }
 
 export const USAGE_PROVIDER_KEYS: readonly ProviderKey[] = [
@@ -31,8 +33,10 @@ export const USAGE_PROVIDER_KEYS: readonly ProviderKey[] = [
   'grok',
   'antigravity',
   'cursor',
+  'copilot',
   'zcode',
-  'muse'
+  'muse',
+  'deepseek'
 ]
 
 const WindowSchema = lazyZodSchema(() =>
