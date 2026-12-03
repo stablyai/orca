@@ -12,6 +12,7 @@ import {
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orcad-migration-client-state-value-validation'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
+import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/bot-team-policy'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
@@ -115,6 +116,13 @@ export const CLIENT_UI_METHODS = [
           (callerScope?.kind === 'runtime-paired' && callerScope.browser))
       ) {
         throw new InvalidArgumentError('Change artifact publishing from the Orca desktop app.')
+      }
+      // Unstamped callers are the host's own CLI, which agents can run.
+      if (
+        !(callerScope?.kind === 'runtime-paired' && !callerScope.browser) &&
+        PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS.some((key) => params[key] !== undefined)
+      ) {
+        throw new InvalidArgumentError('Change this setting from the Orca desktop app.')
       }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()

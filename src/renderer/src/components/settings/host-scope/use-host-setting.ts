@@ -12,6 +12,7 @@ import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { HostNotificationSettings } from '../../../../../shared/notifications/notification-settings-types'
 import {
+  hostAcceptsSettingWrite,
   readHostOwnedSetting,
   resolveHostOwnedSetting,
   type HostOwnedSettingKey,
@@ -24,6 +25,9 @@ export type HostSetting<V> =
   | { state: 'unsupported' }
   | { state: 'error' }
   | { state: 'ready'; value: V }
+
+/** `read-only`: the host reports its value but would refuse a write (an older host). */
+export type HostOwnedSetting<V> = HostSetting<V> | { state: 'read-only'; value: V }
 
 /** What settings.get/update answer with: this host's client-visible settings. */
 export type HostSettingsReply = Partial<GlobalSettings> & {
@@ -201,13 +205,18 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   updateLocalSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
   updateFailedMessage: string
 }): {
-  setting: HostSetting<HostOwnedSettings[K]>
+  setting: HostOwnedSetting<HostOwnedSettings[K]>
   update: (value: HostOwnedSettings[K]) => Promise<void>
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
   const read = useCallback(
-    (settings: HostSettingsReply) => readHostOwnedSetting(settings, settingKey),
+    (settings: HostSettingsReply) => {
+      const value = readHostOwnedSetting(settings, settingKey)
+      return value === undefined
+        ? undefined
+        : { value, writable: hostAcceptsSettingWrite(settings, settingKey) }
+    },
     [settingKey]
   )
   const remote = useServerSettingValue({ environmentId, read, updateFailedMessage })
@@ -224,9 +233,13 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
       }
     }
   }
+  const reported = remote.setting
   return {
-    setting: remote.setting,
-    update: (value) => remote.update({ [settingKey]: value }, value)
+    setting:
+      reported.state === 'ready'
+        ? { state: reported.value.writable ? 'ready' : 'read-only', value: reported.value.value }
+        : reported,
+    update: (value) => remote.update({ [settingKey]: value }, { value, writable: true })
   }
 }
 
