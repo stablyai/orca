@@ -78,6 +78,9 @@ export function withoutStructuredAgentSessionReceivedSends(
   notices: ReadonlyMap<string, NativeChatDeliveryNotice>,
   received: ReadonlySet<string>
 ): ReadonlyMap<string, NativeChatDeliveryNotice> {
+  if (notices.size === 0 || received.size === 0) {
+    return notices
+  }
   let delivered: Map<string, NativeChatDeliveryNotice> | null = null
   for (const clientMessageId of received) {
     const id = agentJournalSubmissionKey(clientMessageId)

@@ -194,7 +194,11 @@ function settledTurnsOf(
   }
   for (const submission of submissions) {
     const userItemId = agentJournalSubmissionKey(submission.clientMessageId)
-    if (submission.dispatchState === 'rejected' && !settled.has(userItemId)) {
+    // A send that ended in doubt or was refused opened no turn, so its local clock times nothing.
+    if (
+      (submission.dispatchState === 'rejected' || submission.dispatchState === 'unknown') &&
+      !settled.has(userItemId)
+    ) {
       settled.set(userItemId, null)
     }
   }

@@ -2,23 +2,25 @@ import { useCallback, useSyncExternalStore } from 'react'
 
 // Per local chat, the client message ids the provider confirmed it holds, kept across tab switches
 // for recent chats. Memory only: a lost or evicted receipt keeps "Sending…" until the echo. A chat on
-// screen is never evicted, so a shown label is never taken back. Claude has at most 64 sends in
+// screen is never evicted, so a cleared "Sending…" never comes back. Claude has at most 64 sends in
 // flight per chat.
 const MAX_RECEIPTS_PER_SESSION = 64
 const MAX_SESSIONS = 32
 const NONE: ReadonlySet<string> = new Set()
 const bySession = new Map<string, ReadonlySet<string>>()
 const listeners = new Map<string, Set<() => void>>()
+// Held chats no one is watching, oldest first, so eviction never walks watched chats.
+const unwatched = new Set<string>()
 
-/** Drops the oldest chats no one is watching until the cache is back within its bound. */
-function trimUnwatched(): void {
-  for (const id of bySession.keys()) {
-    if (bySession.size <= MAX_SESSIONS) {
+function markUnwatched(sessionId: string): void {
+  unwatched.delete(sessionId)
+  unwatched.add(sessionId)
+  for (const id of unwatched) {
+    if (unwatched.size <= MAX_SESSIONS) {
       return
     }
-    if (!listeners.has(id)) {
-      bySession.delete(id)
-    }
+    unwatched.delete(id)
+    bySession.delete(id)
   }
 }
 
@@ -34,9 +36,10 @@ export function noteStructuredAgentSessionProviderReceived(
   if (held.has(clientMessageId)) {
     return
   }
-  bySession.delete(sessionId)
   bySession.set(sessionId, new Set([...held, clientMessageId].slice(-MAX_RECEIPTS_PER_SESSION)))
-  trimUnwatched()
+  if (!listeners.has(sessionId)) {
+    markUnwatched(sessionId)
+  }
   notify(sessionId)
 }
 
@@ -47,11 +50,14 @@ export function subscribeStructuredAgentSessionProviderReceipts(
   const set = listeners.get(sessionId) ?? new Set()
   set.add(listener)
   listeners.set(sessionId, set)
+  unwatched.delete(sessionId)
   return () => {
     set.delete(listener)
     if (set.size === 0 && listeners.get(sessionId) === set) {
       listeners.delete(sessionId)
-      trimUnwatched()
+      if (bySession.has(sessionId)) {
+        markUnwatched(sessionId)
+      }
     }
   }
 }
