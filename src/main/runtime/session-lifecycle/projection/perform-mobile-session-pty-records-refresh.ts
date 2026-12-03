@@ -169,9 +169,6 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
       opts.beforeActivate?.({ sessionId, worktreeId: actualWorktreeId })
     check(tab.type === 'agent-session' ? tab.sessionId : undefined)
     if (tab.type === 'terminal') {
-      const publicTab = this.toMobileSessionTabsResult(snapshot!).tabs.find(
-        (candidate) => candidate.type === 'terminal' && candidate.id === tab.id
-      )
       // Serve-created/restored tabs may lack renderer adoption; materialize locally even when phone-only navigation suppresses desktop focus.
       const automatic = isAutomaticTabActivation(opts.intent)
       const pane = { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId }
@@ -179,6 +176,10 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
         // An open during a sleep waits it out, so main's record decides, not a terminal being stopped.
         await this.settleWorktreeTerminalSleep(worktreeId)
       }
+      // Read after the wait: a terminal the sleep stopped meanwhile no longer reads ready.
+      const publicTab = this.toMobileSessionTabsResult(snapshot!).tabs.find(
+        (candidate) => candidate.type === 'terminal' && candidate.id === tab.id
+      )
       const session = this.getWorkspaceSessionForWorktree(worktreeId)
       const shouldMaterializePendingTerminal =
         publicTab?.type === 'terminal' &&

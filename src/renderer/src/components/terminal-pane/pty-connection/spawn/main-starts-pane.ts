@@ -30,6 +30,9 @@ export function mainStartsLocalPane(
   session: ConnectPanePtySession,
   startup: ConnectPanePtySession['paneStartup'] = session.paneStartup
 ): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return false
+  }
   if (!mainStartsPane(session) || session.unservedSshTargetId || session.legacyRelayBridgePtyId) {
     return false
   }
@@ -65,6 +68,9 @@ export function mainRunsPaneStart(paneKey: string): boolean {
 
 /** A hidden pane's start through main waits for its first view, as a hidden agent resume does (#29459). */
 export function startMainPaneOnFirstView(session: ConnectPanePtySession, start: () => void): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
   session.mainPaneStartOnReveal = () => {
     session.mainPaneStartOnReveal = null
     start()

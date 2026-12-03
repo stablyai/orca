@@ -12,7 +12,12 @@ import { resolveHostLayoutOwner, settleServerLayoutOwnerEnv } from './host-layou
 
 type Env = Record<string, string | undefined>
 
-function runBanner(input: { argv: string[]; env: Env; flag?: string }): Env {
+function runBanner(input: {
+  argv: string[]
+  env: Env
+  flag?: string
+  buildEnabled?: boolean
+}): Env {
   const env = { ...input.env }
   const fakeRequire = (id: string): unknown => {
     if (id === 'node:path') {
@@ -34,12 +39,13 @@ function runBanner(input: { argv: string[]; env: Env; flag?: string }): Env {
     throw new Error(`unexpected require ${id}`)
   }
   const fakeProcess = { env, argv: input.argv, platform: 'darwin' }
-  new Function('require', 'process', 'globalThis', 'console', createLayoutOwnerBanner())(
-    fakeRequire,
-    fakeProcess,
-    {},
-    { warn: () => {} }
-  )
+  new Function(
+    'require',
+    'process',
+    'globalThis',
+    'console',
+    createLayoutOwnerBanner(input.buildEnabled ?? true)
+  )(fakeRequire, fakeProcess, {}, { warn: () => {} })
   return env
 }
 
@@ -56,10 +62,22 @@ describe('host layout owner', () => {
       // A parent's resolved value is never this host's.
       { ORCA_LAYOUT_OWNER_RESOLVED: 'main' }
     ]
-    for (const server of [false, true]) {
+    for (const [buildEnabled, server] of [false, true].flatMap((b) => [
+      [b, false],
+      [b, true]
+    ])) {
       for (const flag of [undefined, 'main\n', 'window', 'junk']) {
         for (const env of envs) {
-          const expected = resolveHostLayoutOwner({ server, env, readFlag: () => flag }).owner
+          const expected = resolveHostLayoutOwner({
+            server,
+            env,
+            readFlag: () => flag,
+            buildEnabled
+          }).owner
+          // A shipped build never takes the new path, whatever its setting says.
+          if (!buildEnabled) {
+            expect(expected).toBe('window')
+          }
           // Electron's own flag, and the CLI form preflight normalizes later (serve-mode-argv.ts).
           const argvs = server
             ? [
@@ -68,14 +86,15 @@ describe('host layout owner', () => {
               ]
             : [['orca']]
           for (const argv of argvs) {
-            const settled = runBanner({ argv, env, flag })
-            expect(settled.ORCA_LAYOUT_OWNER_RESOLVED, JSON.stringify({ argv, flag, env })).toBe(
-              expected
-            )
+            const settled = runBanner({ argv, env, flag, buildEnabled })
+            expect(
+              settled.ORCA_LAYOUT_OWNER_RESOLVED,
+              JSON.stringify({ argv, flag, env, buildEnabled })
+            ).toBe(expected)
           }
           if (server) {
             const orcadEnv = { ...env }
-            settleServerLayoutOwnerEnv(orcadEnv)
+            settleServerLayoutOwnerEnv(orcadEnv, buildEnabled)
             expect(orcadEnv.ORCA_LAYOUT_OWNER_RESOLVED).toBe(expected)
             expect(orcadEnv.ORCA_LAYOUT_OWNER).toBeUndefined()
           }

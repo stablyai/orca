@@ -29,6 +29,9 @@ export function startPaneThroughMain(
   session: ConnectPanePtySession,
   handlers: MainPaneStartHandlers
 ): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return false
+  }
   const tabId = parsePaneKey(session.cacheKey)?.tabId
   if (!tabId) {
     return false
@@ -62,6 +65,9 @@ export function startPaneThroughMainThenAttach(
   session: ConnectPanePtySession,
   today: () => Promise<string | null>
 ): Promise<string | null> {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return today()
+  }
   if (!mainStartsPane(session)) {
     return today()
   }
@@ -100,6 +106,9 @@ export function defersToMainPaneStart(
   session: ConnectPanePtySession,
   connect: () => void
 ): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return false
+  }
   if (waitsForMainPaneStart(session, connect)) {
     return true
   }

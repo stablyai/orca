@@ -1,3 +1,4 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { TabClose } from '../../../../../shared/rpc-contract/browser/browser-params'
 import {
@@ -29,7 +30,9 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
     handler: async (params, { runtime }) => {
       const closed = await runtime.browserTabClose(params)
       // A served page's close is applied through a tracked write; the reply waits for it.
-      await runtime.serveBrowserTabs.closesSettled()
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        await runtime.serveBrowserTabs.closesSettled()
+      }
       return closed
     }
   })

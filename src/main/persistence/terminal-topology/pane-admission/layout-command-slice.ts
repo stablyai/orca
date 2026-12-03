@@ -105,14 +105,15 @@ export function loadLayoutCommand(
   command: LayoutCommand,
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; sliced: boolean } {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, context), sliced: false }
+  }
   const forceFull =
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
     isReplayingFullSlicedOracle()
   // A lone chooser's workspace has no saved record for a slice to name; others' slices never load one.
   const ids =
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    !forceFull &&
-    !context.emptyGroupKeys?.().includes(command.workspace)
+    !forceFull && !context.emptyGroupKeys?.().includes(command.workspace)
       ? layoutCommandSliceIds(command)
       : null
   const slice = ids
@@ -131,6 +132,9 @@ export function slicedRecords(
   loaded: LoadedWorkspaceLayout,
   after: WorkspaceSessionState
 ): WorkspaceSessionState | null {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return null
+  }
   const patched = patchSlicedSession(session, saveWorkspaceLayout(loaded), after)
   return patched === session ? null : patched
 }
@@ -141,6 +145,9 @@ export function withSliceViews(
   slice: WorkspaceLayoutModel,
   changed: PartitionHeldLayout
 ): PartitionHeldLayout {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return views
+  }
   const next: Record<string, PartitionHeldLayout[string]> = { ...views }
   for (const key of Object.keys(slice.workspaces)) {
     delete next[key]
