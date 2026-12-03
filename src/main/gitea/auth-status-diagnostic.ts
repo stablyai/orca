@@ -97,12 +97,12 @@ async function readGiteaAuthDiagnostic(response: Response): Promise<string | und
       return undefined
     }
     const message = data.message.trim()
-    if (
-      /^token does not have at least one of required scope\(s\), required=\[read:user\](?:, token scope=|$)/i.test(
+    const requiredScope =
+      /^(token does not have at least one of required scope\(s\), required=\[read:user\])(?:, token scope=|$)/i.exec(
         message
       )
-    ) {
-      return 'Gitea requires read:user.'
+    if (requiredScope) {
+      return requiredScope[1]
     }
     if (
       /^(?:unauthorized|forbidden|invalid access token|invalid token|token (?:has expired|is expired|is revoked))[.!]?$/i.test(

@@ -17,7 +17,10 @@ it('reports the required Gitea scope when the configured token cannot read the u
   const status = await authFailure(
     'token does not have at least one of required scope(s), required=[read:user], token scope=write:package,write:issue'
   )
-  expect(status).toMatchObject({ authenticated: false, authError: 'Gitea requires read:user.' })
+  expect(status).toMatchObject({
+    authenticated: false,
+    authError: 'token does not have at least one of required scope(s), required=[read:user]'
+  })
 })
 
 it.each([
