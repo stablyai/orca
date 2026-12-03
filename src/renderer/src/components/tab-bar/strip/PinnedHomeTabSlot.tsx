@@ -20,11 +20,11 @@ export function PinnedHomeTabSlot({
         data-pinned-home-slot=""
         // Read by the pane header: with side tabs beside it, Home adds a second 40px floor its action budget must keep.
         data-pinned-home-with-strip={withStrip ? '' : undefined}
-        // Why: Home keeps its usual 144px (+ left inset) while the strip beside it shrinks and scrolls; narrower,
-        // Home drops its label (hidden whole once it no longer fits), then its color dot, down to the usual 40px tab floor.
+        // Why: Home keeps a compact 116px basis (+ left inset) above its 114px label-hide threshold while the strip beside it shrinks and scrolls;
+        // narrower, Home drops its label (hidden whole once it no longer fits), then its color dot, down to the usual 40px tab floor.
         // No overflow-hidden so the drop marker centered in the gap after Home is never clipped; sr-only keeps "Home" as the accessible name.
         // Thresholds measure the content box (excluding pl-tab-strip-inset): 114 = 84 idle titled tab + 16 working/unread dot + 14 color dot; 74 = 44 icon tab + 16 + 14.
-        className="@container/pinned-home group/tab-strip flex h-full min-h-0 min-w-10 shrink grow-0 basis-[calc(144px_+_var(--tab-strip-inset))] items-center pl-tab-strip-inset [&>[data-tab-strip-slot]]:w-full [&>[data-tab-strip-slot]]:max-w-none [&>[data-tab-strip-slot]]:min-w-0 @max-[114px]/pinned-home:[&_.tab-label]:sr-only @max-[74px]/pinned-home:[&_[data-tab-color-dot]]:hidden"
+        className="@container/pinned-home group/tab-strip flex h-full min-h-0 min-w-10 shrink grow-0 basis-[calc(116px_+_var(--tab-strip-inset))] items-center pl-tab-strip-inset [&>[data-tab-strip-slot]]:w-full [&>[data-tab-strip-slot]]:max-w-none [&>[data-tab-strip-slot]]:min-w-0 @max-[114px]/pinned-home:[&_.tab-label]:sr-only @max-[74px]/pinned-home:[&_[data-tab-color-dot]]:hidden"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
         <TabStripTooltipProvider>{children}</TabStripTooltipProvider>

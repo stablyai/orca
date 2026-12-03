@@ -302,7 +302,7 @@ export const nonAgentTabsOverflowing = defineFixture({
 })
 
 export const constrainedFiles = defineFixture({
-  width: 590,
+  width: 380,
   render: () => (
     <TabWidthFixture
       count={0}

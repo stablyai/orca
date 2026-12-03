@@ -71,7 +71,6 @@ export default function SortableTab({
   nativeChat,
   namingFailure,
   closable = true,
-  sizing = 'terminal',
   canPin = true,
   isBotHome = false,
   canContinueInTerminal = true,
@@ -178,7 +177,7 @@ export default function SortableTab({
     disabled: isEditing
   })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
-  const slotProps = useTabStripSlotProps(tab.id, isActive, sizing)
+  const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
   const titleNode = fork ? <ForkMarkedName name={displayTitle} narrowIcon /> : displayTitle
   const tabRoot = (

@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest'
 import {
   findOffscreenOpenedTabStripSlot,
   isDockedTabStripElement,
-  revealTabStripSlot
+  revealTabStripSlot,
+  updateTabStripDockAttributes
 } from './tab-strip-slot-geometry'
 import { TAB_STRIP_GAP_PX, TAB_STRIP_INSET_PX } from './tab-strip-pill-metrics'
+import { TAB_PILL_MIN_WIDTH_PX } from './tab-width-rules'
 
 function rect(left: number, width: number): DOMRect {
   return {
@@ -94,5 +96,33 @@ describe('tab-strip-slot-geometry inset edges', () => {
     expect(findOffscreenOpenedTabStripSlot(strip, new Set(['a', 'b']))).toBeUndefined()
 
     strip.remove()
+  })
+
+  it('disables the sticky active dock only when another compact pill cannot fit beside it', () => {
+    const minInnerWidth = TAB_PILL_MIN_WIDTH_PX * 2 + TAB_STRIP_GAP_PX
+    const minClientWidth = minInnerWidth + TAB_STRIP_INSET_PX * 2
+    const fits = makeStrip({
+      clientWidth: minClientWidth,
+      scrollLeft: 0,
+      slots: [
+        { id: 'a', width: TAB_PILL_MIN_WIDTH_PX, activeDock: true },
+        { id: 'b', width: TAB_PILL_MIN_WIDTH_PX }
+      ]
+    })
+    updateTabStripDockAttributes(fits.strip)
+    expect(fits.strip.hasAttribute('data-active-tab-dock-disabled')).toBe(false)
+    fits.strip.remove()
+
+    const tooNarrow = makeStrip({
+      clientWidth: minClientWidth - 1,
+      scrollLeft: 0,
+      slots: [
+        { id: 'a', width: TAB_PILL_MIN_WIDTH_PX, activeDock: true },
+        { id: 'b', width: TAB_PILL_MIN_WIDTH_PX }
+      ]
+    })
+    updateTabStripDockAttributes(tooNarrow.strip)
+    expect(tooNarrow.strip.hasAttribute('data-active-tab-dock-disabled')).toBe(true)
+    tooNarrow.strip.remove()
   })
 })

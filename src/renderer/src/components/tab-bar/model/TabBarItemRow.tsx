@@ -245,7 +245,6 @@ function TabBarItemRow({
         namingFailure={effectiveItem.data.customLabel ? null : namingFailure}
         fork={fork}
         closable={!isBotChat}
-        sizing={isBotChat ? 'content' : 'terminal'}
         canPin={!ruledSideChat}
         isBotHome={ruledHome}
         canContinueInTerminal={bot === null}
