@@ -2,6 +2,7 @@
 // Main-owned layouts emit one records frame per operation, coalescing unscoped writes per task; window-owned layouts emit whole workspaces.
 
 import { randomUUID } from 'node:crypto'
+import { afterRequestWrites } from '../../../persistence/request-write-scope'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
@@ -23,7 +24,8 @@ import {
   updateShownLayouts
 } from './shown-workspace-layouts'
 import {
-  workspaceLayoutFrameObserver,
+  captureObservedShown,
+  notifyLayoutStreamState,
   workspaceLayoutPartitionReadObserver
 } from './workspace-layout-frame-observer'
 import {
@@ -31,6 +33,7 @@ import {
   type DirtyPartitions,
   type ProjectionStore
 } from './workspace-layout-projection'
+import { isLayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 
 type LayoutListener = (event: WorkspaceLayoutStreamEvent) => void
 
@@ -147,9 +150,17 @@ export class WorkspaceLayoutStream {
     this.schedule()
   }
 
-  settledSeq(): number {
+  /** The only reply naming a frame: once the request and the writes it queued settle, the frame that shows them. A refusal passes through, a failure throws. */
+  async replyAfterCommit<T extends object>(
+    request: () => Promise<T>
+  ): Promise<T & { frameSeq: number }> {
+    // Switch point: a window-owned build answers as before, without waiting on the request's writes.
+    const result = await (ORCA_LAYOUT_OWNER_IS_MAIN ? afterRequestWrites(request) : request())
     this.flush()
-    return this.seq
+    if (this.projecting && !this.recheckAll) {
+      notifyLayoutStreamState(this.shown, () => this.freshLayouts(), 'replyAfterCommit')
+    }
+    return { ...result, frameSeq: this.seq }
   }
 
   private watch(): void {
@@ -212,6 +223,12 @@ export class WorkspaceLayoutStream {
       try {
         this.reconcile(dirty, liveRefs)
       } catch (error) {
+        if (
+          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+          isLayoutCacheOracleError(error)
+        ) {
+          throw error
+        }
         // A partial cache update requires reprojection of every partition on the next write.
         this.projection.forgetPartitions()
         this.recheckAll = true
@@ -241,8 +258,9 @@ export class WorkspaceLayoutStream {
     const next = reproject ? this.projection.project() : this.projection.published
     const recheckAll = this.recheckAll
     this.recheckAll = false
-    const observe = workspaceLayoutFrameObserver()
-    const before = observe ? new Map(this.shown) : null
+    const before = captureObservedShown(this.shown)
+    const phase = reproject ? 'reconcile' : 'reconcile-titles'
+    const fresh = () => this.freshLayouts()
     const { removed, changed } = updateShownLayouts(this.shown, next, this.deps, {
       liveRefs,
       reprojected: reproject,
@@ -262,6 +280,7 @@ export class WorkspaceLayoutStream {
     }
     // The first subscriber's own projection reaches no one: its snapshot holds it.
     if (this.listeners.size === 0) {
+      notifyLayoutStreamState(this.shown, fresh, `${phase}-initial`)
       return
     }
     const workspaces: WorkspaceLayoutRecordChange[] = removed.map((key) => ({
@@ -282,16 +301,12 @@ export class WorkspaceLayoutStream {
       }
     }
     if (workspaces.length === 0) {
+      notifyLayoutStreamState(this.shown, fresh, `${phase}-empty`)
       return
     }
     const frame = { type: 'records' as const, epoch: this.epoch, seq: ++this.seq, workspaces }
     this.deliver(frame)
-    observe?.({
-      frame,
-      before: new Map([...(before ?? [])].map(([key, { layout }]) => [key, layout])),
-      fresh: () => this.freshLayouts(),
-      titlesOnly: !reproject
-    })
+    notifyLayoutStreamState(this.shown, fresh, `${phase}-frame`, frame, before, !reproject)
   }
 
   private freshLayouts(): Map<string, PublishedWorkspaceLayout> {
