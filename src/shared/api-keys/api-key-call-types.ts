@@ -22,6 +22,8 @@ export type ApiKeyCallFailureStatus =
   | 'denied'
   | 'no_key'
   | 'host_not_allowed'
+  /** The key is not set to allow this HTTP method (Settings > API keys). */
+  | 'method_not_allowed'
   | 'timeout'
   | 'too_large'
   | 'invalid_request'

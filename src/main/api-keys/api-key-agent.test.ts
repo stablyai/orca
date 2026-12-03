@@ -24,9 +24,12 @@ function entry(id: string, fields: Partial<ApiKeyEntry> = {}): ApiKeyEntry {
     allowedHosts: ['api.svc.test'],
     attach: { kind: 'header', header: 'X-Api-Key' },
     envAllowed: true,
+    allowedMethods: ['GET', 'HEAD', 'POST'],
+    dailyLimit: 100,
     createdAt: 1,
     updatedAt: 1,
     lastUsedAt: null,
+    usage: null,
     ...fields
   }
 }
@@ -49,11 +52,13 @@ function setup(decision: AgentSecretDecision = { allowed: true, via: 'touch-id' 
   const decide = vi.fn(async () => decision)
   const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('ok', { status: 200 }))
   const touched: string[] = []
+  const counted: string[] = []
   const deps: ApiKeyAgentDeps = {
     store: {
       list: () => ({ ok: true, value: ENTRIES }),
       value: (id) => ({ ok: true, value: VALUES[id] }),
-      touch: (id) => void touched.push(id)
+      touch: (id) => void touched.push(id),
+      countUse: (id) => ({ ok: true, count: counted.push(id) })
     },
     audit: { append: async (record) => void audit.push(record) },
     decide,
@@ -62,7 +67,7 @@ function setup(decision: AgentSecretDecision = { allowed: true, via: 'touch-id' 
     allowLoopbackHttp: false,
     rememberSecret: (value) => void remembered.push(value)
   }
-  return { deps, audit, decide, fetch, remembered, touched }
+  return { deps, audit, decide, fetch, remembered, touched, counted }
 }
 
 const terminalAgent: ApiKeyAgentCaller = {
@@ -97,7 +102,10 @@ describe('listApiKeysForAgent', () => {
       allowedHosts: ['api.svc.test'],
       attach: { kind: 'header', header: 'X-Api-Key' },
       envAllowed: true,
-      envName: 'ASK'
+      envName: 'ASK',
+      allowedMethods: ['GET', 'HEAD', 'POST'],
+      dailyLimit: 100,
+      usedToday: 0
     })
     const text = JSON.stringify(result)
     for (const value of Object.values(VALUES)) {
@@ -112,12 +120,12 @@ describe('listApiKeysForAgent', () => {
 
 describe('callApiWithKey access', () => {
   it('asks a person for a terminal agent on an ask key, then sends and records host and method only', async () => {
-    const { deps, decide, fetch, audit, touched } = setup()
+    const { deps, decide, fetch, audit, counted } = setup()
     const result = await callApiWithKey(deps, terminalAgent, http('ASK'))
     expect(result).toMatchObject({ status: 'ok', response: { status: 200 } })
     expect(decide).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledTimes(1)
-    expect(touched).toEqual(['ask'])
+    expect(counted).toEqual(['ask'])
     expect(audit).toEqual([
       expect.objectContaining({
         action: 'key-http',

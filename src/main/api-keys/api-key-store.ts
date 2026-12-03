@@ -20,6 +20,7 @@ import {
   apiKeyValueProblem,
   checkApiKeyFields
 } from '../../shared/api-keys/api-key-validation'
+import { apiKeyLocalDay, apiKeyUsesToday } from '../../shared/api-keys/api-key-use-limits'
 import {
   browserPasswordProtectionFailure,
   type BrowserPasswordStoreFailure
@@ -34,6 +35,12 @@ import {
   type ApiKeyVaultState
 } from './api-key-vault-file'
 import { withoutAskAccess } from './api-key-reach'
+
+/** Today's count after a use was counted, or the count that is already at the limit. */
+export type ApiKeyUseCount =
+  | { ok: true; count: number }
+  | { ok: false; reason: 'over-limit'; count: number }
+  | ApiKeyStoreFailure
 
 export const API_KEYS_DIRECTORY = 'api-keys'
 export const API_KEYS_FILE = 'api-keys.json'
@@ -129,7 +136,8 @@ export class ApiKeyStore {
       ...withoutAskAccess(fields),
       createdAt: at,
       updatedAt: at,
-      lastUsedAt: null
+      lastUsedAt: null,
+      usage: null
     }
     const notes = { ...read.value.notes }
     const noteSet = setNote(notes, id, input.note)
@@ -187,7 +195,8 @@ export class ApiKeyStore {
       ...withoutAskAccess(fields),
       createdAt: current.createdAt,
       updatedAt: this.now(),
-      lastUsedAt: current.lastUsedAt
+      lastUsedAt: current.lastUsedAt,
+      usage: current.usage
     }
     const written = this.write({
       entries: read.value.entries.map((candidate) =>
@@ -229,6 +238,35 @@ export class ApiKeyStore {
         entry.id === id ? { ...entry, lastUsedAt: at } : entry
       )
     })
+  }
+
+  /**
+   * Counts one use on the user's local day and stamps lastUsedAt, in one synchronous read and write,
+   * so two calls in flight can't both take the last use under the limit. With a `limit`, a day already
+   * at it counts nothing and says so.
+   */
+  countUse(id: string, limit: number | null): ApiKeyUseCount {
+    const read = this.read()
+    if (!read.ok) {
+      return read
+    }
+    const current = read.value.entries.find((entry) => entry.id === id)
+    if (!current) {
+      return { ok: false, reason: 'not-found' }
+    }
+    const at = this.now()
+    const used = apiKeyUsesToday(current.usage, at)
+    if (limit !== null && used >= limit) {
+      return { ok: false, reason: 'over-limit', count: used }
+    }
+    const usage = { day: apiKeyLocalDay(at), count: used + 1 }
+    const written = this.write({
+      ...read.value,
+      entries: read.value.entries.map((entry) =>
+        entry.id === id ? { ...entry, lastUsedAt: at, usage } : entry
+      )
+    })
+    return written.ok ? { ok: true, count: usage.count } : written
   }
 
   private read(): ApiKeyStoreResult<ApiKeyVaultState> {

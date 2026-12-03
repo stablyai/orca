@@ -12,16 +12,8 @@ import type { ApiKeyAttach, ApiKeyEntry } from '../../shared/api-keys/api-keys-t
 import { isReservedApiKeyHeader } from '../../shared/api-keys/api-key-validation'
 import { scrubApiKeyText } from '../../shared/api-keys/api-key-scrub'
 
-export const API_KEY_HTTP_METHODS = [
-  'GET',
-  'HEAD',
-  'POST',
-  'PUT',
-  'PATCH',
-  'DELETE',
-  'OPTIONS'
-] as const
 export const API_KEY_HTTP_MAX_HEADERS = 64
+const SHOWN_TARGET_MAX = 300
 
 type RuleFailure = {
   ok: false
@@ -75,6 +67,19 @@ export function checkApiKeyTarget(
     }
   }
   return { ok: true, url }
+}
+
+/**
+ * The request as the person approving it sees it: scheme, host and path, and the query's names with
+ * their values left out (`?limit=&cursor=`). Shown in the confirm only; the record keeps host and
+ * method. Names are re-encoded so a decoded line break can't draw a fake line in the dialog.
+ */
+export function describeApiKeyRequestTarget(url: URL): string {
+  const names = [...new Set(url.searchParams.keys())]
+  const query =
+    names.length > 0 ? `?${names.map((name) => `${encodeURIComponent(name)}=`).join('&')}` : ''
+  const shown = `${url.protocol}//${url.host}${url.pathname}${query}`
+  return shown.length > SHOWN_TARGET_MAX ? `${shown.slice(0, SHOWN_TARGET_MAX - 1)}…` : shown
 }
 
 export type ApiKeyHeaderCheck = { ok: true; headers: [string, string][] } | RuleFailure

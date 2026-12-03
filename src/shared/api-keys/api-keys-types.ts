@@ -11,6 +11,7 @@ import type {
   BrowserPasswordAgentAuditApproval,
   BrowserPasswordAgentAuditCaller
 } from '../browser/passwords/browser-password-agent-access'
+import type { ApiKeyDayUsage, ApiKeyHttpMethod } from './api-key-use-limits'
 
 /** The same rule saved logins use: ask (default), never, or allow listed verified bots. */
 export type ApiKeyAgentAccess = BrowserPasswordAgentAccess
@@ -35,9 +36,15 @@ export type ApiKeyEntry = {
   envName?: string
   /** Absent means ask. */
   agentAccess?: ApiKeyAgentAccess
+  /** Methods `orca http --key` may send; any other is refused before anyone is asked. */
+  allowedMethods: ApiKeyHttpMethod[]
+  /** Uses a day an `allow` rule covers; past it each use that day asks a person. Null: no limit. */
+  dailyLimit: number | null
   createdAt: number
   updatedAt: number
   lastUsedAt: number | null
+  /** Uses on one local day, rewritten on each use. Null until the first use. */
+  usage: ApiKeyDayUsage | null
 }
 
 /** What `orca keys list` shows an agent. No value, no prefix, no note. */
@@ -48,6 +55,10 @@ export type ApiKeyAgentView = {
   attach: { kind: 'header'; header: string } | { kind: 'query'; param: string }
   envAllowed: boolean
   envName: string
+  allowedMethods: ApiKeyHttpMethod[]
+  dailyLimit: number | null
+  /** Uses so far on the user's local day. */
+  usedToday: number
 }
 
 /** Fields Settings writes on add and edit. */
@@ -59,6 +70,8 @@ export type ApiKeyFields = {
   envAllowed: boolean
   envName?: string
   agentAccess: ApiKeyAgentAccess
+  allowedMethods: ApiKeyHttpMethod[]
+  dailyLimit: number | null
 }
 
 export type ApiKeyAddInput = ApiKeyFields & { value: string; note?: string }

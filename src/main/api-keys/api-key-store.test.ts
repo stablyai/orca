@@ -38,6 +38,8 @@ const input: ApiKeyAddInput = {
   attach: { kind: 'query', param: 'appid' },
   envAllowed: false,
   agentAccess: { mode: 'ask' },
+  allowedMethods: ['GET', 'HEAD', 'POST'],
+  dailyLimit: 100,
   value: KEY,
   note: 'billing account 7'
 }
@@ -82,9 +84,12 @@ describe('ApiKeyStore', () => {
       allowedHosts: ['api.openweathermap.org'],
       attach: { kind: 'query', param: 'appid' },
       envAllowed: false,
+      allowedMethods: ['GET', 'HEAD', 'POST'],
+      dailyLimit: 100,
       createdAt: 1000,
       updatedAt: 1000,
-      lastUsedAt: null
+      lastUsedAt: null,
+      usage: null
     })
   })
 
@@ -112,9 +117,12 @@ describe('apiKeyReachChanged', () => {
     allowedHosts: ['api.openweathermap.org'],
     attach: { kind: 'query' as const, param: 'appid' },
     envAllowed: false,
+    allowedMethods: ['GET' as const, 'HEAD' as const, 'POST' as const],
+    dailyLimit: 100,
     createdAt: 1,
     updatedAt: 1,
-    lastUsedAt: null
+    lastUsedAt: null,
+    usage: null
   }
   const { value: _value, note: _note, ...fields } = input
 
@@ -137,6 +145,17 @@ describe('apiKeyReachChanged', () => {
         agentAccess: { mode: 'allow', callers: [{ kind: 'bot', botId: 'b' }] }
       })
     ).toBe(true)
+  })
+
+  it('is true for an added method or a higher or no daily limit, and false for narrowing', () => {
+    expect(
+      apiKeyReachChanged(entry, { ...fields, allowedMethods: ['GET', 'POST', 'DELETE'] })
+    ).toBe(true)
+    expect(apiKeyReachChanged(entry, { ...fields, dailyLimit: 101 })).toBe(true)
+    expect(apiKeyReachChanged(entry, { ...fields, dailyLimit: null })).toBe(true)
+    expect(apiKeyReachChanged(entry, { ...fields, allowedMethods: ['GET'], dailyLimit: 5 })).toBe(
+      false
+    )
   })
 })
 

@@ -14,7 +14,8 @@ describe('loadApiKeyAgentDeps', () => {
       store: {
         list: () => ({ ok: true, value: [] }),
         value: () => ({ ok: false, reason: 'not-found' }),
-        touch: () => undefined
+        touch: () => undefined,
+        countUse: () => ({ ok: false, reason: 'not-found' })
       },
       audit: { append: async () => undefined },
       decide: async () => ({ allowed: false, reason: 'declined' }),

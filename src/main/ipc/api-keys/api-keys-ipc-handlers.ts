@@ -16,6 +16,7 @@ import type {
   ApiKeyStoreResult
 } from '../../../shared/api-keys/api-keys-types'
 import { readBrowserPasswordAgentAccess } from '../../../shared/browser/passwords/browser-password-agent-access'
+import { readApiKeyMethods } from '../../../shared/api-keys/api-key-use-limits'
 import { confirmBrowserPasswordOwner } from '../../browser-passwords/browser-password-reauth'
 import { apiKeyAuditLog } from '../../api-keys/api-key-audit-log'
 import { apiKeyReachChanged } from '../../api-keys/api-key-reach'
@@ -56,7 +57,16 @@ function readAttach(value: unknown): ApiKeyAttach | null {
 function readFields(raw: Record<string, unknown>): ApiKeyFields | null {
   const attach = readAttach(raw.attach)
   const agentAccess = readBrowserPasswordAgentAccess(raw.agentAccess)
-  if (!attach || !agentAccess || !Array.isArray(raw.allowedHosts)) {
+  const allowedMethods = readApiKeyMethods(raw.allowedMethods)
+  const dailyLimit = raw.dailyLimit
+  // A missing limit is refused, not read as none: no limit is only ever chosen.
+  if (
+    !attach ||
+    !agentAccess ||
+    !Array.isArray(raw.allowedHosts) ||
+    !allowedMethods ||
+    !(dailyLimit === null || typeof dailyLimit === 'number')
+  ) {
     return null
   }
   const envName = text(raw.envName).trim()
@@ -67,7 +77,10 @@ function readFields(raw: Record<string, unknown>): ApiKeyFields | null {
     attach,
     envAllowed: raw.envAllowed === true,
     ...(envName ? { envName } : {}),
-    agentAccess
+    agentAccess,
+    // The store refuses no method at all, or a limit out of range.
+    allowedMethods,
+    dailyLimit
   }
 }
 

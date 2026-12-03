@@ -12,6 +12,13 @@ import type {
   ApiKeyStoreFailure,
   ApiKeyStoreResult
 } from '../../shared/api-keys/api-keys-types'
+import {
+  API_KEY_DEFAULT_DAILY_LIMIT,
+  API_KEY_DEFAULT_METHODS,
+  isApiKeyDailyLimit,
+  readApiKeyDayUsage,
+  readApiKeyMethods
+} from '../../shared/api-keys/api-key-use-limits'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 
@@ -126,6 +133,8 @@ function readEntry(value: unknown): ApiKeyEntry | null {
   }
   // A malformed or `ask` access reads as absent: a person confirms every agent use.
   const access = readBrowserPasswordAgentAccess(value.agentAccess)
+  // Files saved before methods and a daily limit existed read with the defaults a new key gets.
+  const methods = readApiKeyMethods(value.allowedMethods)
   return {
     id: value.id,
     name: value.name,
@@ -135,9 +144,14 @@ function readEntry(value: unknown): ApiKeyEntry | null {
     envAllowed: value.envAllowed,
     ...(typeof value.envName === 'string' ? { envName: value.envName } : {}),
     ...(access && access.mode !== 'ask' ? { agentAccess: access } : {}),
+    allowedMethods: methods && methods.length > 0 ? methods : [...API_KEY_DEFAULT_METHODS],
+    dailyLimit: isApiKeyDailyLimit(value.dailyLimit)
+      ? value.dailyLimit
+      : API_KEY_DEFAULT_DAILY_LIMIT,
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
-    lastUsedAt: value.lastUsedAt
+    lastUsedAt: value.lastUsedAt,
+    usage: readApiKeyDayUsage(value.usage)
   }
 }
 

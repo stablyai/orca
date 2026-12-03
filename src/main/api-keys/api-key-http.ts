@@ -10,7 +10,6 @@ import {
   type ApiKeyHttpResult
 } from '../../shared/api-keys/api-key-call-types'
 import {
-  API_KEY_HTTP_METHODS,
   attachApiKey,
   checkApiKeyTarget,
   checkCallerHeaders,
@@ -19,6 +18,7 @@ import {
   scrubbedResponseHeaders
 } from './api-key-http-rules'
 import { scrubApiKeyBytes } from '../../shared/api-keys/api-key-scrub'
+import { API_KEY_HTTP_METHODS } from '../../shared/api-keys/api-key-use-limits'
 
 export type ApiKeyHttpRequest = {
   entry: ApiKeyEntry
@@ -81,6 +81,13 @@ export async function sendApiKeyRequest(
     return {
       status: 'invalid_request',
       detail: `Method must be one of ${API_KEY_HTTP_METHODS.join(', ')}.`
+    }
+  }
+  // Before the host and before anyone is asked: the key's owner never let it do this.
+  if (!request.entry.allowedMethods.some((allowed) => allowed === method)) {
+    return {
+      status: 'method_not_allowed',
+      detail: `${request.entry.name} may not be sent with ${method}; it allows ${request.entry.allowedMethods.join(', ')}. The user can change this in Settings > API keys.`
     }
   }
   const target = checkApiKeyTarget(request.url, request.entry, deps.allowLoopbackHttp)

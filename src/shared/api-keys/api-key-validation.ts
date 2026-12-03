@@ -4,6 +4,7 @@
  */
 import { readBrowserPasswordAgentAccess } from '../browser/passwords/browser-password-agent-access'
 import type { ApiKeyAttach, ApiKeyFields } from './api-keys-types'
+import { isApiKeyDailyLimit, readApiKeyMethods } from './api-key-use-limits'
 
 export const API_KEY_MAX_HOSTS = 16
 export const API_KEY_VALUE_MAX = 8192
@@ -165,6 +166,13 @@ export function checkApiKeyFields(input: ApiKeyFields): ApiKeyFieldsCheck {
   if (!agentAccess) {
     return { ok: false, message: 'Agent access is not valid.' }
   }
+  const allowedMethods = readApiKeyMethods(input.allowedMethods)
+  if (!allowedMethods || allowedMethods.length === 0) {
+    return { ok: false, message: 'Pick at least one HTTP method.' }
+  }
+  if (!isApiKeyDailyLimit(input.dailyLimit)) {
+    return { ok: false, message: 'Daily limit must be a whole number from 1 to 1000000.' }
+  }
   return {
     ok: true,
     fields: {
@@ -174,7 +182,9 @@ export function checkApiKeyFields(input: ApiKeyFields): ApiKeyFieldsCheck {
       attach,
       envAllowed: input.envAllowed === true,
       ...(envName && envName !== name ? { envName } : {}),
-      agentAccess
+      agentAccess,
+      allowedMethods,
+      dailyLimit: input.dailyLimit
     }
   }
 }

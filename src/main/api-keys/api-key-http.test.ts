@@ -5,6 +5,7 @@ import {
   checkApiKeyTarget,
   checkCallerHeaders,
   checkQueryCollision,
+  describeApiKeyRequestTarget,
   encodeResponseBody,
   scrubbedResponseHeaders
 } from './api-key-http-rules'
@@ -21,7 +22,10 @@ const headerKey: ApiKeyEntry = {
   envAllowed: false,
   createdAt: 1,
   updatedAt: 1,
-  lastUsedAt: null
+  lastUsedAt: null,
+  allowedMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  dailyLimit: null,
+  usage: null
 }
 const queryKey: ApiKeyEntry = {
   ...headerKey,
@@ -72,6 +76,25 @@ describe('checkApiKeyTarget', () => {
     expect(checkApiKeyTarget('api.weather.test/v1', headerKey)).toMatchObject({
       status: 'invalid_request'
     })
+  })
+})
+
+describe('describeApiKeyRequestTarget', () => {
+  it('shows the path and the query names without their values', () => {
+    expect(
+      describeApiKeyRequestTarget(new URL('https://api.weather.test/v1/items?limit=5&a=1&a=2#x'))
+    ).toBe('https://api.weather.test/v1/items?limit=&a=')
+    expect(describeApiKeyRequestTarget(new URL('https://api.weather.test'))).toBe(
+      'https://api.weather.test/'
+    )
+  })
+
+  it('keeps a decoded line break in a name from drawing a new dialog line', () => {
+    const shown = describeApiKeyRequestTarget(
+      new URL('https://api.weather.test/x?a%0AKey%3A%20OTHER=1')
+    )
+    expect(shown).not.toContain('\n')
+    expect(shown).toBe('https://api.weather.test/x?a%0AKey%3A%20OTHER=')
   })
 })
 
