@@ -28,9 +28,7 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
   const { agentName, pending, submissions } = args
   // Only rejection wording needs journal items; pending delivery comes from submissions alone.
-  const hasRejected = submissions.some(
-    (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
-  )
+  const hasRejected = useStructuredAgentSessionHasRefusedSend(submissions)
   const loadedFailures = useStructuredAgentSessionStartFailureFacts(
     args.journalItems,
     hasRejected && args.startFailures === undefined,
@@ -62,6 +60,19 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
     previousRef.current = stable
   }, [stable])
   return stable
+}
+
+/** Whether a send was refused; held per submission list so a receipt's render rescans nothing. */
+export function useStructuredAgentSessionHasRefusedSend(
+  submissions: readonly AgentJournalSubmission[]
+): boolean {
+  return useMemo(
+    () =>
+      submissions.some(
+        (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
+      ),
+    [submissions]
+  )
 }
 
 const NO_COMMANDS: ReadonlySet<string> = new Set()
