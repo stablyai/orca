@@ -1,17 +1,8 @@
-import type { DeviceEntry } from '../server/pairing/device-entry'
 import type { DeviceRegistry } from '../server/pairing/device-registry'
-import { devicePrincipalOf } from '../server/pairing/device-principal'
+import { toAuthenticatedDevice } from '../server/pairing/device-principal'
 import type { E2EEAuthenticatedDevice } from '../server/mobile-e2ee-authenticated-device'
 import type { DeviceKeyResolution } from './e2ee/mobile-e2ee-auth-validation'
 import type { MobileSocketTransportMetadata } from './mobile-socket-wiring'
-
-function toAuthenticatedDevice(device: DeviceEntry): E2EEAuthenticatedDevice {
-  return {
-    ...devicePrincipalOf(device),
-    pairingReach: device.pairingReach,
-    ...(device.token !== undefined ? { deviceToken: device.token } : {})
-  }
-}
 
 export function createMobileDeviceAuthResolvers(
   deviceRegistry: DeviceRegistry,
@@ -30,7 +21,7 @@ export function createMobileDeviceAuthResolvers(
       if (metadata.transport === 'relay' && metadata.relayDeviceId !== device.deviceId) {
         return null
       }
-      return toAuthenticatedDevice(device)
+      return toAuthenticatedDevice(device, token)
     },
     resolveAuthenticatedDeviceKey: (deviceId) => {
       const lookup = deviceRegistry.lookupDeviceKey(deviceId)

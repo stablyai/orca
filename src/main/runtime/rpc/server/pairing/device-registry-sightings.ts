@@ -1,6 +1,13 @@
 import { withDeviceSighting, type DeviceSightingFraming } from './device-sighting'
 import { DeviceRegistryStore } from './device-registry-store'
 import type { DeviceEntry } from './device-entry'
+import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import {
+  expiredPairingOffers,
+  hasPendingMobileOfferRequiringRotation,
+  pendingPairingOffers
+} from './pairing-offer-expiry'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
 
 // Coalesce reconnect bookkeeping: each Windows save otherwise spawns synchronous ACL PowerShell twice.
@@ -15,6 +22,30 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
   private readonly pendingFirstPairingNotifications = new Set<string>()
   private firstSightingRetryPending = false
 
+  /** A paired client's offers only when `createdByDeviceId` is given; the owner's call sees every one. */
+  listPendingDevices(scope: DeviceScope, createdByDeviceId?: string): DeviceEntry[] {
+    const offers = pendingPairingOffers(this.devices, scope, this.seenDeviceIds)
+    return createdByDeviceId === undefined
+      ? offers
+      : offers.filter((offer) => offer.createdByDeviceId === createdByDeviceId)
+  }
+
+  listExpiredPairingOffers(scope: DeviceScope): DeviceEntry[] {
+    return expiredPairingOffers(this.devices, this.seenDeviceIds).filter((d) => d.scope === scope)
+  }
+
+  hasPendingMobileOfferRequiringRotation(
+    connectionMode: MobilePairingConnectionMode,
+    hasReusablePending: boolean,
+    createdByDeviceId?: string
+  ): boolean {
+    return hasPendingMobileOfferRequiringRotation(
+      this.listPendingDevices('mobile', createdByDeviceId),
+      connectionMode,
+      hasReusablePending
+    )
+  }
+
   updateLastSeen(
     deviceId: string,
     sourceClass?: NetworkSourceClass,
@@ -22,6 +53,10 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
   ): void {
     // Persist first sighting inline or rotation could delete a paired row still pending on disk.
     this.seenDeviceIds.add(deviceId)
+    const current = this.devices.find((d) => d.deviceId === deviceId)
+    if (current && current.parentDeviceId === undefined) {
+      this.sessionTokens.delete(deviceId)
+    }
     const seenAt = Date.now()
     const sight = ({ offerExpiresAt: _paired, ...device }: DeviceEntry): DeviceEntry => {
       const firstSighting =
