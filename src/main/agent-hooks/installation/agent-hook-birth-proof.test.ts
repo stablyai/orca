@@ -93,4 +93,7 @@ it('treats any entry in an Orca folder as a trace, and a missing or empty folder
   expect(readOrcaRootTrace([join(root, 'missing'), empty])).toBe('absent')
   expect(readOrcaRootTrace([empty, used])).toBe('present')
   expect(readOrcaRootTrace([join(file, 'child')])).toBe('absent')
+  // A saved profile is recognized from its own file, without opening any folder.
+  expect(readOrcaRootTrace([join(root, 'missing')], [join(used, 'orca-data.json')])).toBe('present')
+  expect(readOrcaRootTrace([empty], [join(empty, 'orca-data.json')])).toBe('absent')
 })

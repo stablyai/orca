@@ -243,7 +243,10 @@ function areSameE2EHomePath(left: string, right: string): boolean {
 
 export function configureOrcaUserDataPathEnv(): void {
   const userDataPath = app.getPath('userData')
-  captureOrcaRootTraceAtEntry([userDataPath, join(homedir(), '.orca')])
+  captureOrcaRootTraceAtEntry(
+    [userDataPath, join(homedir(), '.orca')],
+    [join(userDataPath, 'orca-profile-index.json'), join(userDataPath, 'orca-data.json')]
+  )
   // Validate final userData before instance locking; preflight catches refusals and exits serve.
   const serveProfileRefusal = checkServeUserDataPath({
     isServeMode: process.argv.includes('--serve'),
