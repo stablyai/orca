@@ -16,6 +16,7 @@ import {
   releaseAgentStartupDeliveryAttempt
 } from '@/lib/agent-session/launch/startup/agent-startup-delayed-delivery'
 
+import { mainRunsPaneStart } from '../spawn/main-starts-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 import { installCommandInferredPaneAgent } from '../agent-identity/command-inferred-pane-agent'
@@ -99,7 +100,12 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
   session.startupDraftDeliveryClaimed = false
   session.startupDraftPasteAttempted = false
   session.claimStartupDraftPasteDelivery = (): boolean => {
-    if (!session.startupDraftPromptNeedsPaste || session.launchToken === undefined) {
+    // Main pastes the draft of a pane it starts, or is asked to, though the pane captured it too.
+    if (
+      !session.startupDraftPromptNeedsPaste ||
+      session.launchToken === undefined ||
+      mainRunsPaneStart(session.cacheKey)
+    ) {
       return false
     }
     if (session.startupDraftDeliveryClaimed) {
@@ -160,11 +166,17 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
         // Why: re-mounting a parked pane must not demote this session's own read of the same agent.
         const keepsRead =
           current?.agent === metadata.launchAgent && current.agentEvidence === 'process-read'
+        const preserveRoutingRevoked =
+          current?.routingRevoked === true ||
+          (current?.agent === null && current?.shellForeground === true)
         state.setPaneForegroundAgent(session.cacheKey, {
           agent: metadata.launchAgent,
           agentEvidence: keepsRead ? 'process-read' : 'launch-record',
+          ...(preserveRoutingRevoked ? { routingRevoked: true } : {}),
           shellForeground: false
         })
+        // Demoting routing trust must re-arm visible confirmation for this pane.
+        session.visibleForegroundSampleSettled = false
       }
       return
     }

@@ -96,7 +96,10 @@ export function createDaemonPtyPhysicalOwner(proc: pty.IPty, shellPath: string) 
     }
     if (process.platform !== 'win32') {
       nativeProc.kill = () => {}
-    } else if (nodePtyKillIssued) {
+    } else if (
+      nodePtyKillIssued &&
+      !('isRustPtyHost' in nativeProc && nativeProc.isRustPtyHost === true)
+    ) {
       return
     }
     groupSweep.afterSettled(destroy)
