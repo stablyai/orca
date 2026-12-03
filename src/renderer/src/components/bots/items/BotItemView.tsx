@@ -3,7 +3,7 @@
 // BotItemPane holds it under the back row and sends typing from anywhere in it to the comment box.
 // The comment box always stays at the bottom: a reply to the agent's question is a comment, typed there
 // or picked from the question's quick replies.
-import { useDeferredValue, useEffect, useMemo, useRef } from 'react'
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -203,8 +203,11 @@ export function BotItemBody({
     )
   const notes = useBotItemStatusNotes((_items, to, note) => setStatus(to, note))
   const pending = useBotItemPendingComments(bot, item.uid, view.events)
-  // The header and comment box paint first; the Activity, the costly part, renders right after.
-  const activityMounted = useDeferredValue(true, false)
+  const [activityMounted, setActivityMounted] = useState(false)
+  // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
+  useEffect(() => {
+    startTransition(() => setActivityMounted(true))
+  }, [])
   const follow = useBotTranscriptFollow({
     itemCount: view.events.length + pending.shown.length,
     isWorking: false,

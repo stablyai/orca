@@ -92,6 +92,7 @@ export function runTaskkill(
         // Process creation blocks its thread on Windows; keep cleanup off main like the Git it ends.
         killer = spawnProcessOnWorkerThread(
           { program: taskkill, args, withdrawWhenSet },
+          undefined,
           workerRoot
         )
         killer.stdin.end()

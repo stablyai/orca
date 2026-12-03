@@ -143,10 +143,13 @@ describe('floating workspace default cohort', () => {
         searchKeybindingSeed: settings.searchKeybindingSeed,
         nonMacSearchKeybindingSeed: settings.nonMacSearchKeybindingSeed,
         experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle,
+        experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2,
+        worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings,
         experimentalAppRail: settings.experimentalAppRail,
         showMobileButton: settings.showMobileButton,
         worktreeCardsIntroNoticeSeen: ui.worktreeCardsIntroNoticeSeen,
         worktreeCardsUpdateNoticeSeen: ui.worktreeCardsUpdateNoticeSeen,
+        worktreeCardsV2IntroNoticeSeen: ui.worktreeCardsV2IntroNoticeSeen,
         nativeChatMarkNewMessages: settings.nativeChatMarkNewMessages,
         nativeChatResumeWorkOnRestart: settings.nativeChatResumeWorkOnRestart,
         floatingWorkspaceInSettings: settings.floatingWorkspaceInSettings,
@@ -165,10 +168,13 @@ describe('floating workspace default cohort', () => {
       searchKeybindingSeed: 'done',
       nonMacSearchKeybindingSeed: 'done',
       experimentalNewWorktreeCardStyle: true,
+      experimentalWorktreeCardV2: true,
+      worktreeCardStyleInSettings: false,
       experimentalAppRail: false,
       showMobileButton: false,
       worktreeCardsIntroNoticeSeen: true,
       worktreeCardsUpdateNoticeSeen: true,
+      worktreeCardsV2IntroNoticeSeen: true,
       nativeChatMarkNewMessages: false,
       nativeChatResumeWorkOnRestart: false,
       floatingWorkspaceInSettings: false,
@@ -293,8 +299,54 @@ describe('floating workspace default cohort', () => {
       sanitizeRendererSettingsUpdate({
         floatingWorkspaceInSettings: true,
         floatingTerminalDefaultedForAllUsers: false,
+        worktreeCardStyleInSettings: true,
         floatingTerminalEnabled: true
       })
     ).toEqual({ floatingTerminalEnabled: true })
+  })
+
+  it('keeps existing v1/classic profiles on their card style with switcher, while new profiles get v2 without switcher', async () => {
+    // Existing v1 profile: stays on v1, keeps switcher, v2 intro notice remains unseen.
+    writeDataFile({
+      repos: [makeRepo()],
+      settings: { experimentalNewWorktreeCardStyle: true },
+      ui: { worktreeCardsIntroNoticeSeen: true, worktreeCardsUpdateNoticeSeen: true }
+    })
+    const existingV1 = createStore()
+    expect(existingV1.getSettings()).toMatchObject({
+      experimentalNewWorktreeCardStyle: true,
+      experimentalWorktreeCardV2: false,
+      worktreeCardStyleInSettings: true
+    })
+    expect(existingV1.getUI().worktreeCardsV2IntroNoticeSeen).not.toBe(true)
+    await closeTestStores()
+
+    // Existing Classic profile: stays on classic, keeps switcher.
+    rmSync(testState.dir, { recursive: true, force: true })
+    writeDataFile({
+      repos: [makeRepo()],
+      settings: { experimentalNewWorktreeCardStyle: false }
+    })
+    const existingClassic = createStore()
+    expect(existingClassic.getSettings()).toMatchObject({
+      experimentalNewWorktreeCardStyle: false,
+      experimentalWorktreeCardV2: false,
+      worktreeCardStyleInSettings: true
+    })
+    await closeTestStores()
+
+    // Fresh profile: starts on v2 with no switcher and all notices marked seen.
+    rmSync(testState.dir, { recursive: true, force: true })
+    const fresh = createStore()
+    expect(fresh.getSettings()).toMatchObject({
+      experimentalNewWorktreeCardStyle: true,
+      experimentalWorktreeCardV2: true,
+      worktreeCardStyleInSettings: false
+    })
+    expect(fresh.getUI()).toMatchObject({
+      worktreeCardsIntroNoticeSeen: true,
+      worktreeCardsUpdateNoticeSeen: true,
+      worktreeCardsV2IntroNoticeSeen: true
+    })
   })
 })
