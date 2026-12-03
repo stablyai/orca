@@ -45,10 +45,13 @@ export async function isHostFreeOfOrca(
     if (!host || isWindowsRemoteHost(host)) {
       return false
     }
-    return isCleanOrcaHostTraceAnswer(
+    const clean = isCleanOrcaHostTraceAnswer(
       await execOrcadRemote({ conn, host, signal }, orcaHostTraceProbeCommand())
     )
-  } catch {
+    console.log(`[agent-hooks] checked the SSH host before setup: new to Orca = ${clean}`)
+    return clean
+  } catch (error) {
+    console.warn('[agent-hooks] could not check the SSH host before setup:', error)
     return false
   }
 }

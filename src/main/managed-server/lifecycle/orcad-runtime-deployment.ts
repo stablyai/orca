@@ -27,6 +27,7 @@ import { readOrcadActivationRecord } from '../activation/orcad-activation-record
 import { resolveOrcadRemoteContext, type OrcadRemoteContext } from '../install/orcad-remote-context'
 import { deployOrcad } from '../install/orcad-remote-deploy'
 import { isAgentHookConsentProfile } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof-pending'
 import { isHostFreeOfOrca } from '../host-state/orca-host-trace-probe'
 import { holdWslForSshUpgrade } from '../../wsl/execution/wsl-ssh-upgrade-hold'
 import {
@@ -102,6 +103,8 @@ export async function createManagedOrcadEnvironment(
       const connection = await connectionManager.connect(claimed)
       // Before this deploy's first write: afterwards its own files would pass for an earlier Orca's.
       // Only a desktop profile that is itself asked first checks; every other deploy sends nothing extra.
+      // A profile created by this launch may still be getting its record; saved profiles never wait.
+      await pendingAgentHookBirthProof()
       const freshHost =
         !registered &&
         !args.migration &&
