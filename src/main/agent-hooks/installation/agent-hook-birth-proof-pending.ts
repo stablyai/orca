@@ -6,11 +6,14 @@ export function pendingAgentHookBirthProof(): Promise<void> | null {
 }
 
 export function trackAgentHookBirthProof(proof: Promise<void>): Promise<void> {
-  const tracked = proof.finally(() => {
-    if (pendingProof === tracked) {
-      pendingProof = null
-    }
-  })
+  // Never rejects: hook setup waits on this, and a failed record must leave it on the default route.
+  const tracked = proof
+    .catch((error: unknown) => console.warn('[agent-hooks] new-profile check failed:', error))
+    .then(() => {
+      if (pendingProof === tracked) {
+        pendingProof = null
+      }
+    })
   pendingProof = tracked
   return tracked
 }
