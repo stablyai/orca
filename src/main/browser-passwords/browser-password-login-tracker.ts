@@ -12,6 +12,11 @@ export type BrowserPasswordSucceededLogin = {
   username: string | null
 }
 
+/** How a submitted login ended: worked, rejected by the site, or the tab moved on before a verdict. */
+export type BrowserPasswordLoginOutcome = 'succeeded' | 'failed' | 'abandoned'
+
+type OutcomeListener = (outcome: BrowserPasswordLoginOutcome) => void
+
 type Attempt = {
   origin: string
   capture: BrowserPasswordGuestCapture
@@ -20,6 +25,7 @@ type Attempt = {
   // started; loaded: the next document is ready and we wait to see if the form comes back.
   stage: 'submitted' | 'navigating' | 'loaded'
   cancelTimer: (() => void) | null
+  listener: OutcomeListener | null
 }
 
 type UsernameCandidate = { site: string; username: string; at: number }
@@ -68,8 +74,25 @@ export class BrowserPasswordLoginTracker {
   private pendingCapture: { origin: string; capture: BrowserPasswordGuestCapture } | null = null
   private attempt: Attempt | null = null
   private usernameCandidates: UsernameCandidate[] = []
+  private nextAttemptListener: OutcomeListener | null = null
 
   constructor(private readonly options: BrowserPasswordLoginTrackerOptions) {}
+
+  /**
+   * Hears, once, how the next attempt to start ends. Returns a cancel. An agent login sets this
+   * just before Orca submits, so the verdict it gets is for its own submit and no earlier one.
+   */
+  awaitNextAttemptOutcome(listener: OutcomeListener): () => void {
+    this.nextAttemptListener = listener
+    return () => {
+      if (this.nextAttemptListener === listener) {
+        this.nextAttemptListener = null
+      }
+      if (this.attempt?.listener === listener) {
+        this.attempt.listener = null
+      }
+    }
+  }
 
   typed(origin: string, capture: BrowserPasswordGuestCapture): void {
     if (hasSecret(capture)) {
@@ -92,7 +115,7 @@ export class BrowserPasswordLoginTracker {
     this.startAttempt(origin, capture, 'submitted')
     this.schedule(SAME_DOCUMENT_FAILURE_MS, () => {
       if (this.attempt?.stage === 'submitted') {
-        this.dropAttempt()
+        this.endAttempt('failed')
       }
     })
   }
@@ -109,7 +132,7 @@ export class BrowserPasswordLoginTracker {
       return
     }
     this.pendingCapture = null
-    this.dropAttempt()
+    this.endAttempt('abandoned')
   }
 
   navigated(httpStatus: number): void {
@@ -117,7 +140,7 @@ export class BrowserPasswordLoginTracker {
       return
     }
     if (httpStatus >= 400) {
-      this.dropAttempt()
+      this.endAttempt('failed')
     }
   }
 
@@ -136,7 +159,7 @@ export class BrowserPasswordLoginTracker {
   pageForms(forms: BrowserPasswordFormSummary[]): void {
     const attempt = this.attempt
     if (attempt?.stage === 'loaded' && forms.some((form) => isSameForm(form, attempt.capture))) {
-      this.dropAttempt()
+      this.endAttempt('failed')
     }
   }
 
@@ -152,7 +175,8 @@ export class BrowserPasswordLoginTracker {
   }
 
   dispose(): void {
-    this.dropAttempt()
+    this.endAttempt('abandoned')
+    this.nextAttemptListener = null
     this.pendingCapture = null
     this.usernameCandidates = []
   }
@@ -164,7 +188,11 @@ export class BrowserPasswordLoginTracker {
   ): void {
     this.cancelTimer()
     this.pendingCapture = null
-    this.attempt = { origin, capture, stage, cancelTimer: null }
+    // A newer submit replaces the old attempt, which then never gets a verdict of its own.
+    this.attempt?.listener?.('abandoned')
+    const listener = this.nextAttemptListener
+    this.nextAttemptListener = null
+    this.attempt = { origin, capture, stage, cancelTimer: null, listener }
   }
 
   private awaitSettle(): void {
@@ -188,17 +216,20 @@ export class BrowserPasswordLoginTracker {
     this.attempt = null
     this.pendingCapture = null
     const username = attempt.capture.username || this.takeUsername(attempt.origin)
+    attempt.listener?.('succeeded')
     this.options.onLoginSucceeded({ origin: attempt.origin, capture: attempt.capture, username })
   }
 
   navigationFailed(): void {
-    this.dropAttempt()
+    this.endAttempt('abandoned')
   }
 
-  private dropAttempt(): void {
+  private endAttempt(outcome: Exclude<BrowserPasswordLoginOutcome, 'succeeded'>): void {
+    const listener = this.attempt?.listener
     this.cancelTimer()
     this.pendingCapture = null
     this.attempt = null
+    listener?.(outcome)
   }
 
   private schedule(delayMs: number, run: () => void): void {
