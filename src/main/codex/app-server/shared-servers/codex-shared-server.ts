@@ -243,10 +243,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     if (!workloadGone && !this.hasExited) {
       await this.stopIfAlone(lease)
     }
-    if (this.hasExited) {
-      return this.reapedVerdict()
-    }
-    return { writerStopped: true, workloadGone }
+    return this.hasExited ? this.reapedVerdict() : { writerStopped: true, workloadGone }
   }
 
   private async reapedVerdict(): Promise<CodexLeaseRelease> {
