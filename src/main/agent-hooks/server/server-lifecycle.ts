@@ -198,12 +198,10 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         res.end()
       }
     }
-    // Node ignores handler promises; handleRequest catches request errors internally.
-    this.server = createServer((req, res) => {
-      void handleRequest(req, res)
-    })
-    const server = this.server
+    // Held, there is no server object yet: work that keys off it cannot start before the open.
     const openIngress = async (): Promise<void> => {
+      // Node ignores handler promises; handleRequest catches request errors internally.
+      const server = (this.server = createServer((req, res) => void handleRequest(req, res)))
       try {
         await listenForAgentHooks(
           server,
@@ -238,12 +236,12 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
 
   /** Opens the listener, endpoint file and replay polls a `holdIngress` start left closed. */
   async openHeldIngress(): Promise<void> {
-    const open = this.heldIngress
+    await this.heldIngress?.()
     this.heldIngress = null
-    await open?.()
   }
 
   private rollbackTransportStart(): void {
+    this.heldIngress = null
     this.replayTranscriptPolls.clear()
     this.server?.close()
     this.server = null

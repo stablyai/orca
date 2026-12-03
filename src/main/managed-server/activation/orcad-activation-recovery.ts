@@ -118,9 +118,6 @@ async function reconcileOrcadTransaction(
   ) {
     return reconcileOrcadDecommission(options, plan)
   }
-  if (plan.action === 'finish-commit') {
-    await writeOrcadActivationRecord(options, plan.record)
-  }
   if (plan.action === 'stabilize-committed' || plan.action === 'finish-commit') {
     const activeVersion = plan.action === 'finish-commit' ? plan.record.active : plan.activeVersion
     if (!activeVersion) {
@@ -139,6 +136,9 @@ async function reconcileOrcadTransaction(
             `not be confirmed stopped (${candidateStop}) and the profile still has an owner. ${owner.reason}`
         }
       }
+    }
+    if (plan.action === 'finish-commit') {
+      await writeOrcadActivationRecord(options, plan.record)
     }
     return {
       outcome: 'recovered',

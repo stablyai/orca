@@ -39,7 +39,8 @@ import {
 async function strandCutover(
   profile: CandidateProfile,
   options: {
-    committed?: boolean
+    /** `journal-only`: the commit was journaled but the record was never written. */
+    committed?: boolean | 'journal-only'
     identity?: (real: OrcadCandidateProcess) => OrcadCandidateProcess
     /** Written once the snapshot exists, as a starting server writes its own state. */
     changesState?: boolean
@@ -84,7 +85,9 @@ async function strandCutover(
           '1.4.301'
         )
         transaction = withOrcadActivationCandidateReady(transaction, after, now)
-        await writeOrcadActivationRecord(slotOpts, after)
+        if (options.committed === true) {
+          await writeOrcadActivationRecord(slotOpts, after)
+        }
       }
       await writeOrcadActivationTransaction(slotOpts, transaction)
       if (options.changesState) {
@@ -118,8 +121,9 @@ describe.skipIf(process.platform === 'win32')(
     })
 
     it('never signals a process that only reuses the journaled pid, and keeps the fence, committed or not', async () => {
-      for (const committed of [false, true]) {
+      for (const committed of [false, true, 'journal-only'] as const) {
         const profile = await createCandidateProfile()
+        const before = await profile.record()
         const stranded = await strandCutover(profile, {
           committed,
           identity: (real) => ({
@@ -132,6 +136,10 @@ describe.skipIf(process.platform === 'win32')(
         expect(await profile.select()).toMatchObject({ kind: 'blocked', retry: false })
         expect(alive(stranded.pid!)).toBe(true)
         expect(existsSync(profile.paths.journal)).toBe(true)
+        // The record moves only with the commit that was already durable.
+        expect(await profile.record()).toEqual(
+          committed === true ? expect.objectContaining({ active: CANDIDATE }) : before
+        )
       }
     })
 

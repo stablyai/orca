@@ -25,6 +25,22 @@ const EXIT_POLL_MS = 100
 /** A killed process still needs a moment to leave the process table. */
 const KILL_SETTLE_MS = 5_000
 
+/** `stat` is read last, so the ticks are the freshest fact about whichever process holds the pid. */
+async function readLinux(
+  pid: number
+): Promise<(OrcadCandidateProcess & { zombie: boolean }) | null> {
+  const bootId = (await readFile('/proc/sys/kernel/random/boot_id', 'utf8').catch(() => '')).trim()
+  const stat = await readLinuxStat(pid)
+  const linuxStartTicks = stat.status === 'present' ? parseLinuxStartTicks(stat.value) : null
+  if (stat.status !== 'present' || !linuxStartTicks || !bootId) {
+    return null
+  }
+  // The state follows the last `)`: a command name may itself contain `) Z `.
+  const zombie =
+    stat.value.slice(stat.value.lastIndexOf(')') + 2, stat.value.lastIndexOf(')') + 3) === 'Z'
+  return { pid, startedAtMs: null, linuxStartTicks, bootId, zombie }
+}
+
 /** Linux start ticks and boot id never drift; elsewhere the start time is all there is. Null when neither can be read. */
 export async function readOrcadCandidateProcess(
   pid: number
@@ -33,10 +49,15 @@ export async function readOrcadCandidateProcess(
     const startedAtMs = await readMacosProcessStartedAtMs(pid)
     return startedAtMs === null ? null : { pid, startedAtMs }
   }
-  const stat = await readLinuxStat(pid)
-  const linuxStartTicks = stat.status === 'present' ? parseLinuxStartTicks(stat.value) : null
-  const bootId = (await readFile('/proc/sys/kernel/random/boot_id', 'utf8').catch(() => '')).trim()
-  return linuxStartTicks && bootId ? { pid, startedAtMs: null, linuxStartTicks, bootId } : null
+  const linux = await readLinux(pid)
+  return (
+    linux && {
+      pid,
+      startedAtMs: null,
+      linuxStartTicks: linux.linuxStartTicks,
+      bootId: linux.bootId
+    }
+  )
 }
 
 async function probe(
@@ -45,12 +66,9 @@ async function probe(
   if (!isProcessAlive(candidate.pid)) {
     return 'gone'
   }
-  const stat = process.platform === 'linux' ? await readLinuxStat(candidate.pid) : null
-  // A zombie holds no file or lock; only its parent's wait is outstanding.
-  if (stat?.status === 'missing' || (stat?.status === 'present' && /\) Z /u.test(stat.value))) {
-    return 'gone'
-  }
-  const now = await readOrcadCandidateProcess(candidate.pid)
+  const linux = process.platform === 'linux' ? await readLinux(candidate.pid) : null
+  const now =
+    linux ?? (process.platform === 'linux' ? null : await readOrcadCandidateProcess(candidate.pid))
   if (!now) {
     return isProcessAlive(candidate.pid) ? 'unknown' : 'gone'
   }
@@ -59,7 +77,8 @@ async function probe(
     : now.startedAtMs !== null &&
       candidate.startedAtMs !== null &&
       startTimesWithinTolerance(now.startedAtMs, candidate.startedAtMs, START_TIME_TOLERANCE_MS)
-  return same ? 'same' : 'other'
+  // A zombie holds no file or lock; only its parent's wait is outstanding.
+  return same ? (linux?.zombie ? 'gone' : 'same') : 'other'
 }
 
 export async function stopRecordedOrcadCandidate(

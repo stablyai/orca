@@ -18,6 +18,7 @@ import {
 } from '../host-state/orcad-state-snapshot'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
 import {
+  dataRootOwnerAdmission,
   ensureOrcadSlotServing,
   launchOrcadSlot,
   quiesceInterruptedOrcadSlot,
@@ -77,6 +78,18 @@ export async function recoverOrcadIncumbent(
         : await quiesceInterruptedOrcadSlot(options, input.launchedVersion, input.incumbent)
     // With no incumbent there is no older reader to protect; the record names nothing to serve.
     if (quiescence === 'exited' && input.restoreState && input.incumbent) {
+      // Slot PID files say nothing about a foreground server, so the profile's own owner records must be clear.
+      const owner = options.holdExclusiveState
+        ? await dataRootOwnerAdmission(options, input.incumbent.remoteDir)
+        : null
+      if (owner && owner.decision !== 'proceed') {
+        return {
+          outcome: 'refused',
+          verdict: 'live',
+          code: owner.code,
+          reason: owner.reason
+        } as const
+      }
       const decision = input.launchedVersion
         ? await decideChangedStateRestore(options, input.launchedFromState ?? input.restoreState)
         : 'restore'

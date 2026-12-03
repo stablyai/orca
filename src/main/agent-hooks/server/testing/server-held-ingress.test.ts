@@ -1,4 +1,5 @@
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -44,10 +45,14 @@ describe('a hook server started with its ingress held', () => {
     )
   })
 
-  it('never opens after a stop that arrived while it was held', async () => {
+  it('never binds after a stop that arrived while it was held', async () => {
+    const listen = vi.spyOn(Server.prototype, 'listen')
     await server.start({ env: 'production', userDataPath: join(root, 'orca'), holdIngress: true })
+    // Enabling status hooks must not start listener-bound work on a held server either.
+    server.setStatusHooksEnabled(true)
     server.stop()
     await server.openHeldIngress()
+    expect(listen).not.toHaveBeenCalled()
     expect(server.buildPtyEnv().ORCA_AGENT_HOOK_PORT).toBeUndefined()
     expect(existsSync(server.endpointFilePath ?? '')).toBe(false)
   })
