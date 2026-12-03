@@ -159,3 +159,82 @@ it('admits an immediately available positive observation in the last timer turn 
   }
   await expect(guardResult(() => new Promise(() => {}), status)).resolves.toBe('sent')
 })
+
+it.each([true, false])(
+  'a slow negative returned just before the final window cannot skip the reserved checks (agent starts: %s)',
+  async (starts) => {
+    const negative = { handle: 'term_current', isRunningAgent: false, status: null }
+    const firstStatus = Promise.withResolvers<typeof negative>()
+    const laterStatus = Promise.withResolvers<typeof negative>()
+    const shell = Promise.withResolvers<TerminalProcessInspection>()
+    let initial = true
+    let ready = false
+    let waitingForStatus = false
+    let waitingForInspection = false
+    const status = async () => {
+      if (initial) {
+        initial = false
+        return firstStatus.promise
+      }
+      if (!ready) {
+        return negative
+      }
+      waitingForStatus = true
+      return laterStatus.promise
+    }
+    const inspect = () => {
+      waitingForInspection = true
+      return shell.promise
+    }
+    const advance = async () => {
+      await vi.advanceTimersByTimeAsync(899)
+      firstStatus.resolve(negative)
+      await vi.advanceTimersByTimeAsync(31)
+      if (waitingForInspection)
+        shell.resolve({ foregroundProcess: 'zsh', hasChildProcesses: false })
+      await vi.advanceTimersByTimeAsync(20)
+      ready = starts
+      await vi.advanceTimersByTimeAsync(35)
+      if (waitingForStatus) laterStatus.resolve({ ...negative, isRunningAgent: true })
+      await vi.advanceTimersByTimeAsync(65)
+    }
+    await expect(guardResult(inspect, status, advance)).resolves.toBe(starts ? 'sent' : 'no-agent')
+  }
+)
+
+it('starts the final inspection even when the first status retry inside its window never replies', async () => {
+  const negative = { handle: 'term_current', isRunningAgent: false, status: null }
+  const beforeWindow = Promise.withResolvers<typeof negative>()
+  let initial = true
+  const status = () => {
+    if (initial) {
+      initial = false
+      return beforeWindow.promise
+    }
+    return new Promise<never>(() => {})
+  }
+  const advance = async () => {
+    await vi.advanceTimersByTimeAsync(899)
+    beforeWindow.resolve(negative)
+    await vi.advanceTimersByTimeAsync(151)
+  }
+  await expect(
+    guardResult(
+      async () => ({ foregroundProcess: 'bash', hasChildProcesses: false }),
+      status,
+      advance
+    )
+  ).resolves.toBe('no-agent')
+})
+
+it('does not lose foreground evidence when an earlier status retry stays pending across the final window', async () => {
+  let firstRead: number | undefined
+  const status = async () => {
+    firstRead ??= Date.now()
+    if (Date.now() - firstRead >= 750) return new Promise<never>(() => {})
+    return { handle: 'term_current', isRunningAgent: false, status: null }
+  }
+  await expect(
+    guardResult(async () => ({ foregroundProcess: 'bash', hasChildProcesses: false }), status)
+  ).resolves.toBe('no-agent')
+})

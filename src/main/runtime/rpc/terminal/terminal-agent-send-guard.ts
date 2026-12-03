@@ -28,77 +28,95 @@ export async function assertTerminalAgentSendable(
   options: AssertTerminalAgentSendableOptions
 ): Promise<void> {
   const deadline = agentObservationDeadline()
+  const finalWindowStarts = deadline - AGENT_STATUS_RECHECK_INTERVAL_MS
   let nextFinalRead = 0
   let inspection: Promise<{ absence: TerminalAgentAbsence } | { error: unknown }> | undefined
-  while (performance.now() < deadline) {
-    options.assertWritable()
-    let agentStatus
-    try {
-      agentStatus = await readAgentStatusBefore(
-        () => options.runtime.getTerminalAgentStatus(options.handle),
-        deadline
-      )
-    } catch (error) {
-      if (isTerminalAgentStatusNotWritable(error)) {
-        throw new Error('terminal_guard_not_writable')
-      }
-      if (
-        error instanceof Error &&
-        error.message === 'terminal_guard_status_unavailable' &&
-        performance.now() >= deadline
-      ) {
-        break
-      }
-      throw error
-    }
-    options.assertWritable()
-    if (agentStatus.isRunningAgent) {
-      if (agentStatus.status === 'permission') {
-        throw new Error('terminal_guard_permission')
-      }
-      if (
-        await readAgentStatusBefore(
-          () => options.runtime.isTerminalAgentApprovalUnseen(options.handle),
+  let inspectionTimer: ReturnType<typeof setTimeout> | undefined
+  const beginInspection = () => {
+    inspection ??= inspectTerminalAgentAbsence(options.runtime, options.handle, deadline).then(
+      (absence) => ({ absence }),
+      (error: unknown) => ({ error })
+    )
+  }
+  try {
+    while (performance.now() < deadline) {
+      options.assertWritable()
+      let agentStatus
+      try {
+        agentStatus = await readAgentStatusBefore(
+          () => options.runtime.getTerminalAgentStatus(options.handle),
           deadline
         )
-      ) {
-        throw new Error('terminal_guard_approval_unseen')
-      }
-      options.assertWritable()
-      return
-    }
-    const remainingMs = deadline - performance.now()
-    if (remainingMs <= 0) {
-      break
-    }
-    let recheckInMs = Math.ceil(Math.min(AGENT_STATUS_RECHECK_INTERVAL_MS, remainingMs))
-    if (remainingMs <= AGENT_STATUS_RECHECK_INTERVAL_MS) {
-      inspection ??= inspectTerminalAgentAbsence(options.runtime, options.handle, deadline).then(
-        (absence) => ({ absence }),
-        (error: unknown) => ({ error })
-      )
-      while (nextFinalRead < FINAL_STATUS_READ_LEADS_MS.length) {
-        const lead = FINAL_STATUS_READ_LEADS_MS[nextFinalRead++]!
-        if (lead < remainingMs) {
-          recheckInMs = Math.ceil(remainingMs - lead)
+      } catch (error) {
+        if (isTerminalAgentStatusNotWritable(error)) {
+          throw new Error('terminal_guard_not_writable')
+        }
+        if (
+          error instanceof Error &&
+          error.message === 'terminal_guard_status_unavailable' &&
+          performance.now() >= deadline
+        ) {
           break
         }
+        throw error
+      }
+      options.assertWritable()
+      if (agentStatus.isRunningAgent) {
+        if (agentStatus.status === 'permission') {
+          throw new Error('terminal_guard_permission')
+        }
+        if (
+          await readAgentStatusBefore(
+            () => options.runtime.isTerminalAgentApprovalUnseen(options.handle),
+            deadline
+          )
+        ) {
+          throw new Error('terminal_guard_approval_unseen')
+        }
+        options.assertWritable()
+        return
+      }
+      const checkedAt = performance.now()
+      if (checkedAt >= deadline) {
+        break
+      }
+      let nextReadAt = Math.min(checkedAt + AGENT_STATUS_RECHECK_INTERVAL_MS, finalWindowStarts)
+      if (checkedAt >= finalWindowStarts) {
+        beginInspection()
+        nextReadAt = deadline
+        while (nextFinalRead < FINAL_STATUS_READ_LEADS_MS.length) {
+          const checkpoint = deadline - FINAL_STATUS_READ_LEADS_MS[nextFinalRead++]!
+          if (checkpoint > checkedAt) {
+            nextReadAt = checkpoint
+            break
+          }
+        }
+      } else if (inspectionTimer === undefined) {
+        // A later status call may still be in flight when the final observation window opens.
+        inspectionTimer = setTimeout(beginInspection, Math.ceil(finalWindowStarts - checkedAt))
+      }
+      const waitMs = Math.ceil(nextReadAt - performance.now())
+      if (waitMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, waitMs))
       }
     }
-    await new Promise((resolve) => setTimeout(resolve, recheckInMs))
-  }
 
-  const result = await inspection
-  options.assertWritable()
-  if (result && 'error' in result) {
-    throw result.error
+    const result = await inspection
+    options.assertWritable()
+    if (result && 'error' in result) {
+      throw result.error
+    }
+    if (result?.absence === 'gone') {
+      throw new Error('terminal_guard_not_writable')
+    }
+    throw new Error(
+      result?.absence === 'no-agent'
+        ? 'terminal_guard_no_agent'
+        : 'terminal_guard_status_unavailable'
+    )
+  } finally {
+    clearTimeout(inspectionTimer)
   }
-  if (result?.absence === 'gone') {
-    throw new Error('terminal_guard_not_writable')
-  }
-  throw new Error(
-    result?.absence === 'no-agent' ? 'terminal_guard_no_agent' : 'terminal_guard_status_unavailable'
-  )
 }
 
 function isTerminalAgentStatusNotWritable(error: unknown): boolean {
