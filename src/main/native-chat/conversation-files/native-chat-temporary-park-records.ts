@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import {
   temporaryDirectoryEntries,
   type TemporaryScanBudget
-} from './native-chat-temporary-entry-state.ts'
+} from './native-chat-temporary-scan-budget.ts'
 
 import { syncDirectory } from '../../../shared/file-write/sync-directory.ts'
 

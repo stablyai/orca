@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -18,12 +18,19 @@ function deps(stateDirectory: string, held: readonly string[] | null): NativeCha
   }
 }
 
-it("removes the temporary data of a chat that is gone and keeps a retained chat's", async () => {
+it("removes an unreferenced chat's temporary data and keeps fresh retained data and unverified folders", async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2100-01-01T00:00:00Z'))
   const state = mkdtempSync(join(tmpdir(), 'orca-temporary-sweep-'))
   try {
     const kept = await prepareChatTemporaryFolder(state, nativeChatScratchFolderName('chat-kept'))
     const gone = await prepareChatTemporaryFolder(state, nativeChatScratchFolderName('chat-gone'))
     writeFileSync(join(kept, 'build.bin'), 'in use')
+    utimesSync(
+      join(kept, 'build.bin'),
+      new Date('2100-01-01T00:00:00Z'),
+      new Date('2100-01-01T00:00:00Z')
+    )
     writeFileSync(join(gone, 'build.bin'), 'left behind')
 
     expect(await sweepNativeChatTemporaryFolders(deps(state, ['chat-kept']))).toEqual({
@@ -41,5 +48,6 @@ it("removes the temporary data of a chat that is gone and keeps a retained chat'
     expect(existsSync(unknown)).toBe(true)
   } finally {
     rmSync(state, { recursive: true, force: true })
+    vi.useRealTimers()
   }
 })
