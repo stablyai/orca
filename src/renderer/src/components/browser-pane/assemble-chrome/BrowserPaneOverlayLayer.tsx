@@ -110,6 +110,7 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
       // Clip without scrolling: a squeezed toolbar must neither cover the divider nor slide when a hidden control takes focus.
       className={`relative flex min-h-0 flex-1 flex-col overflow-clip${framed ? ` ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
       data-browser-overlay-tab-id={browserTab.id}
+      data-framed-group-overlay={framed ? '' : undefined}
       onPointerDown={handleFocus}
       onFocusCapture={handleFocus}
     >
@@ -293,6 +294,7 @@ function ClientHostedBrowserRowOverlaySlot({
       style={style}
       className={`flex min-h-0 flex-col${framed ? ` overflow-clip ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
       data-client-hosted-browser-host-row-pane={selectedRow.browserPageId}
+      data-framed-group-overlay={framed ? '' : undefined}
     >
       <ClientHostedBrowserHostRowPane row={selectedRow} />
     </div>
