@@ -299,3 +299,30 @@ describe('ssh config flag values', () => {
     })
   })
 })
+
+describe('ssh config IdentityFile', () => {
+  it('ignores IdentityFile none and keeps the first real identity file', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host no-key',
+        '  HostName no-key.example.com',
+        '  IdentityFile none',
+        'Host no-key-caps',
+        '  IdentityFile None',
+        'Host multi-key',
+        '  IdentityFile /keys/primary',
+        '  IdentityFile /keys/fallback',
+        'Host none-then-key',
+        '  IdentityFile none',
+        '  IdentityFile /keys/explicit'
+      ].join('\n')
+    )
+
+    expect(hosts.map((entry) => ({ host: entry.host, identityFile: entry.identityFile }))).toEqual([
+      { host: 'no-key', identityFile: undefined },
+      { host: 'no-key-caps', identityFile: undefined },
+      { host: 'multi-key', identityFile: '/keys/primary' },
+      { host: 'none-then-key', identityFile: '/keys/explicit' }
+    ])
+  })
+})
