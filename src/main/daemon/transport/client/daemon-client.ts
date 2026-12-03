@@ -64,6 +64,8 @@ export class DaemonClient {
   private connectionClosedListeners = new DaemonClientListeners<(explicit: boolean) => void>()
   /** Run after each completed hello; `getDaemonIdentity()` then names the daemon start it reached. */
   readonly connectedListeners = new DaemonClientListeners<() => void>()
+  /** From the last control hello: the host spawns Unix interactive shells from the client's plan. */
+  expectsClientShellLaunchPlan = false
   private requestCounter = 0
   private cleanupSocketListeners: (() => void) | null = null
 
@@ -192,6 +194,7 @@ export class DaemonClient {
       this.daemonIdentity = controlHello.identity
       this.daemonResizeModel = controlHello.resizeModel
       this.visibleProjectionSnapshots = controlHello.visibleProjectionSnapshots
+      this.expectsClientShellLaunchPlan = controlHello.clientShellLaunchPlan
       this.disconnectArmed = true
       this.connectionGeneration++
 

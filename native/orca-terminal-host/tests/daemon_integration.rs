@@ -134,6 +134,7 @@ mod unix_tests {
         let hello_ctrl = read_json_line(&mut ctrl_r);
         assert_eq!(hello_ctrl["ok"], true);
         assert_eq!(hello_ctrl["visibleProjectionSnapshots"], true);
+        assert_eq!(hello_ctrl["clientShellLaunchPlan"], true);
         assert_eq!(hello_ctrl["daemonIdentity"]["launchNonce"], "test-nonce-1");
 
         // 2. Connect stream socket with binary-v1 framing

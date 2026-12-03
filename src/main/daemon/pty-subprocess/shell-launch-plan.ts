@@ -22,7 +22,10 @@ import {
   ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV,
   resolveWindowsShellLaunchArgs
 } from '../../providers/shell-launch/windows/shell-args'
-import { resolveUnixShellPath } from '../../providers/local-pty/local-pty-executable-spawn'
+import {
+  resolveUnixShellPath,
+  resolveUnixShellPathAsync
+} from '../../providers/local-pty/local-pty-executable-spawn'
 import { selectShellStartupFeatures } from '../../pty/shell-startup/shell-startup-features'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { addTerminalHandleToWslEnv, addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
@@ -36,7 +39,12 @@ import {
   CLAUDE_PROFILE_POINTER_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { WINDOWS_GIT_BASH_SHELL } from '../../../shared/shell/launch/windows-terminal-shell'
-import { getShellLaunchConfig, resolvePtyShellPath } from '../shell-readiness/shell-ready'
+import {
+  getShellLaunchConfig,
+  prepareShellLaunchAsync,
+  resolvePtyShellPath,
+  type PreparedShellLaunch
+} from '../shell-readiness/shell-ready'
 import { resolveWslSessionContext } from './wsl-session-context'
 import { finalizeDaemonPtyEnvironment, rescrubDaemonPtyEnvironment } from './spawn-environment'
 import type { PtySubprocessOptions } from './pty-subprocess'
@@ -49,6 +57,85 @@ export type PtyShellLaunchPlan = {
   startupCommandDeliveredInShellArgs: boolean
   windowsFallbackAttempts: WindowsShellSpawnAttempt[]
   startupAgentRecognition: RecognizedAgentProcess | null
+}
+
+type UnixShellLaunchRequest = Pick<
+  PtySubprocessOptions,
+  'shellOverride' | 'env' | 'command' | 'launchAgent' | 'terminalShellArgs'
+>
+
+function noteUnixShellFallback(
+  env: Record<string, string>,
+  preferredShellPath: string,
+  shellPath: string
+): void {
+  env.SHELL = shellPath
+  console.warn(
+    `[daemon/pty] Preferred shell "${preferredShellPath}" is unavailable, fell back to "${shellPath}"`
+  )
+}
+
+function resolveUnixShellLaunch(
+  shellPath: string,
+  env: Record<string, string | undefined>,
+  opts: UnixShellLaunchRequest,
+  prepared?: PreparedShellLaunch
+): { args: string[]; env: Record<string, string> } {
+  const waitsForShellReady = Boolean(opts.command)
+  const userShellArgs = !opts.command && !opts.launchAgent ? opts.terminalShellArgs : undefined
+  const shellLaunch = getShellLaunchConfig(
+    shellPath,
+    selectShellStartupFeatures({
+      shellPath,
+      env,
+      hasStartupCommand: Boolean(opts.command),
+      waitsForShellReady,
+      emitsStartupIdentity: waitsForShellReady
+    }),
+    {
+      hasStartupCommand: Boolean(opts.command),
+      inheritedXdgDataDirs: env.XDG_DATA_DIRS,
+      shellArgs: userShellArgs,
+      prepared
+    }
+  )
+  return { args: userShellArgs ?? shellLaunch.args ?? ['-l'], env: shellLaunch.env }
+}
+
+export type ClientUnixShellLaunch = {
+  shellPath: string
+  shellArgs: string[] | undefined
+  env: Record<string, string>
+}
+
+/**
+ * The Node daemon's Unix shell launch (resolved shell, login/wrapper args, wrapper env), computed
+ * client-side for hosts that spawn `shellOverride` + `terminalShellArgs` verbatim
+ * (orca-terminal-host). Their environment is inherited from this process plus the pane env.
+ */
+export async function createClientUnixShellLaunch(
+  opts: UnixShellLaunchRequest
+): Promise<ClientUnixShellLaunch> {
+  const env = { ...opts.env }
+  const preferredShellPath = opts.shellOverride || resolvePtyShellPath(env)
+  const shellPath = await resolveUnixShellPathAsync(preferredShellPath)
+  const fellBack = shellPath !== preferredShellPath
+  if (fellBack) {
+    noteUnixShellFallback(env, preferredShellPath, shellPath)
+  }
+  // Configured args target the missing shell; the fallback gets its own login/wrapper args.
+  const request = fellBack ? { ...opts, terminalShellArgs: undefined } : opts
+  if (request.command) {
+    // The host runs startup commands with `-c` and has no ready barrier for wrapped shells.
+    return { shellPath, shellArgs: request.terminalShellArgs, env }
+  }
+  const shellLaunch = resolveUnixShellLaunch(
+    shellPath,
+    { ...env, XDG_DATA_DIRS: env.XDG_DATA_DIRS ?? process.env.XDG_DATA_DIRS },
+    request,
+    await prepareShellLaunchAsync()
+  )
+  return { shellPath, shellArgs: shellLaunch.args, env: { ...env, ...shellLaunch.env } }
 }
 
 export function createPtyShellLaunchPlan(
@@ -180,31 +267,12 @@ export function createPtyShellLaunchPlan(
     const preferredShellPath = shellPath
     shellPath = resolveUnixShellPath(shellPath)
     if (shellPath !== preferredShellPath) {
-      env.SHELL = shellPath
-      console.warn(
-        `[daemon/pty] Preferred shell "${preferredShellPath}" is unavailable, fell back to "${shellPath}"`
-      )
+      noteUnixShellFallback(env, preferredShellPath, shellPath)
     }
-    const waitsForShellReady = Boolean(opts.command)
     delete env.ORCA_SHELL_FEATURES
-    const userShellArgs = !opts.command && !opts.launchAgent ? opts.terminalShellArgs : undefined
-    const shellLaunch = getShellLaunchConfig(
-      shellPath,
-      selectShellStartupFeatures({
-        shellPath,
-        env,
-        hasStartupCommand: Boolean(opts.command),
-        waitsForShellReady,
-        emitsStartupIdentity: waitsForShellReady
-      }),
-      {
-        hasStartupCommand: Boolean(opts.command),
-        inheritedXdgDataDirs: env.XDG_DATA_DIRS,
-        shellArgs: userShellArgs
-      }
-    )
+    const shellLaunch = resolveUnixShellLaunch(shellPath, env, opts)
     Object.assign(env, shellLaunch.env)
-    shellArgs = userShellArgs ?? shellLaunch.args ?? ['-l']
+    shellArgs = shellLaunch.args
   }
 
   seedStartupPromptSuppressionEnv(env, {

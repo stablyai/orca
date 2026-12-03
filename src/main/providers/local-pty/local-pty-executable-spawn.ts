@@ -1,5 +1,6 @@
 import { basename, isAbsolute, join } from 'node:path'
 import { existsSync, accessSync, statSync, chmodSync, constants as fsConstants } from 'node:fs'
+import { access } from 'node:fs/promises'
 import type * as pty from 'node-pty'
 import {
   nodePtyNativeBuildEntryDir,
@@ -53,20 +54,43 @@ export function getShellValidationError(shellPath: string): string | null {
   return null
 }
 
+function unixShellPathCandidates(shellPath: string): string[] {
+  return [shellPath, ...UNIX_SHELL_FALLBACKS.filter((candidate) => candidate !== shellPath)]
+}
+
+function noExecutableUnixShellError(candidates: readonly string[]): Error {
+  return new Error(`No executable Unix shell found (tried: ${candidates.join(', ')})`)
+}
+
 /** Resolve absolute Unix paths before fork; leave bare/relative commands to execvp PATH/cwd lookup. */
 export function resolveUnixShellPath(shellPath: string): string {
   if (!isAbsolute(shellPath)) {
     return shellPath
   }
-  const candidates = [
-    shellPath,
-    ...UNIX_SHELL_FALLBACKS.filter((candidate) => candidate !== shellPath)
-  ]
+  const candidates = unixShellPathCandidates(shellPath)
   const resolved = candidates.find((candidate) => getShellValidationError(candidate) === null)
   if (resolved) {
     return resolved
   }
-  throw new Error(`No executable Unix shell found (tried: ${candidates.join(', ')})`)
+  throw noExecutableUnixShellError(candidates)
+}
+
+/** Same fallback as resolveUnixShellPath for callers on the main thread's spawn path. */
+export async function resolveUnixShellPathAsync(shellPath: string): Promise<string> {
+  if (!isAbsolute(shellPath)) {
+    return shellPath
+  }
+  const candidates = unixShellPathCandidates(shellPath)
+  for (const candidate of candidates) {
+    try {
+      // X_OK fails for a missing path too, matching the existence-then-executable check.
+      await access(candidate, fsConstants.X_OK)
+      return candidate
+    } catch {
+      // Try the next fallback shell.
+    }
+  }
+  throw noExecutableUnixShellError(candidates)
 }
 
 /** Packaged macOS asar can lose spawn-helper +x and cause first-launch EACCES; other platforms do not use it. */
