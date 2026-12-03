@@ -3,7 +3,10 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { readRepoWorktreeAdminFingerprint } from './repo-worktree-admin-fingerprint'
+import {
+  createLocalAdminFingerprintVerifier,
+  readRepoWorktreeAdminFingerprint
+} from './repo-worktree-admin-fingerprint'
 
 let tempDir = ''
 
@@ -82,4 +85,28 @@ describe('repo worktree admin fingerprint', () => {
       expect(after).not.toBe(before)
     }
   )
+
+  it('starts a fresh probe after an in-flight one instead of joining reads that began earlier', async () => {
+    const repoDir = path.join(makeTempDir(), 'repo')
+    mkdirSync(path.join(repoDir, '.git', 'refs', 'heads'), { recursive: true })
+    writeFileSync(path.join(repoDir, '.git', 'HEAD'), 'ref: refs/heads/main\n')
+    const verifier = createLocalAdminFingerprintVerifier({ id: 'fresh-probe-repo', path: repoDir })
+
+    const order: string[] = []
+    const shared = verifier.probe().then((result) => {
+      order.push('shared')
+      return result
+    })
+    // A plain reader joins the in-flight probe; a fresh one waits for it and reads on its own.
+    const joined = verifier.probe()
+    const fresh = verifier.probe({ fresh: true }).then((result) => {
+      order.push('fresh')
+      return result
+    })
+    const [sharedResult, joinedResult, freshResult] = await Promise.all([shared, joined, fresh])
+    expect(joinedResult).toBe(sharedResult)
+    expect(freshResult).not.toBe(sharedResult)
+    expect(freshResult).toEqual({ fingerprint: await readRepoWorktreeAdminFingerprint(repoDir) })
+    expect(order).toEqual(['shared', 'fresh'])
+  })
 })
