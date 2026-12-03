@@ -3,6 +3,7 @@ import type { MessageRow, WorkerReportOutcome } from '../../db/orchestration-rec
 import { workerReportObservation } from '../reports/worker-report-observation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import { readLifecycleRejectionMarker } from '../../db/lifecycle-rejection-marker'
 
 // Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
 function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
@@ -90,23 +91,21 @@ function parseObjectPayload(msg: MessageRow, onInvalidJson: () => void): Record<
   }
 }
 
-function getPersistedLifecycleRejection(
+function reconcileRejectionMarker(
+  db: OrchestrationDb,
+  msg: MessageRow,
   payload: Record<string, unknown>
 ): LifecycleRejectionResult | undefined {
-  const rejection = payload._orcaLifecycleRejection
-  if (
-    !rejection ||
-    typeof rejection !== 'object' ||
-    typeof (rejection as { code?: unknown }).code !== 'string' ||
-    typeof (rejection as { reason?: unknown }).reason !== 'string'
-  ) {
+  if (!readLifecycleRejectionMarker(payload)) {
     return undefined
   }
-  // Reject the reserved persistence marker even when a caller supplies it.
+  const reason = `${msg.type} payload contains Orca's reserved lifecycle rejection marker.`
+  const stored = db.convertLifecycleMessageToRejection(msg.id, 'invalid_payload', reason)
+  const marker = readLifecycleRejectionMarker(stored?.payload ?? null)
   return {
     action: 'rejected',
-    code: (rejection as { code: LifecycleRejectionCode }).code,
-    reason: (rejection as { reason: string }).reason
+    code: (marker?.code ?? 'invalid_payload') as LifecycleRejectionCode,
+    reason: marker?.reason ?? reason
   }
 }
 
@@ -144,7 +143,7 @@ function reconcileHeartbeatMessage(
   const payload = parseObjectPayload(msg, () => {
     onLog(`Heartbeat from ${msg.from_handle} has invalid JSON payload; ignored`)
   })
-  const persistedRejection = getPersistedLifecycleRejection(payload)
+  const persistedRejection = reconcileRejectionMarker(db, msg, payload)
   if (persistedRejection) {
     // Send-path reconciliation has no logger, so reread must surface the rejection.
     onLog(`Heartbeat rejected: ${persistedRejection.reason}`)
@@ -188,7 +187,7 @@ function reconcileWorkerDoneMessage(
     invalidPayload = true
     onLog(`Warning: invalid payload in worker_done from ${msg.from_handle}`)
   })
-  const persistedRejection = getPersistedLifecycleRejection(payload)
+  const persistedRejection = reconcileRejectionMarker(db, msg, payload)
   if (persistedRejection) {
     // Send-path reconciliation has no logger, so reread must surface the rejection.
     onLog(`Warning: worker_done rejected: ${persistedRejection.reason}`)

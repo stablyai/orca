@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import { recordMessageSenderDispatch } from '../../db/messages/message-sender-dispatch'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { reconcileLifecycleMessage } from './lifecycle-reconciliation'
 
@@ -110,3 +111,52 @@ it('keeps the original rejection on replay when old mail has no recorded sender 
     db.close()
   }
 })
+
+it.each(['decision_gate', 'escalation', 'worker_done', 'heartbeat'] as const)(
+  'delivers the first rejection of a recorded %s even when the incoming report looks rejected',
+  (type) => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
+      const dispatch = createRootDispatch(db, task.id, 'term_worker')
+      const message = db.insertMessage({
+        from: 'term_worker',
+        to: 'term_coordinator',
+        runId: task.run_id,
+        type,
+        priority: 'high',
+        subject: `Rejected ${type}: previous report`,
+        body: `Orca rejected this ${type}: previous reason`,
+        payload: JSON.stringify({
+          _orcaLifecycleRejection: { code: 'stale_dispatch', reason: 'previous reason' }
+        })
+      })
+      // A paired-server import records the actual sender after inserting its mail, including heartbeats.
+      recordMessageSenderDispatch(db, message.id, dispatch.id)
+
+      const report = type === 'worker_done' || type === 'heartbeat'
+      if (report) {
+        expect(reconcileLifecycleMessage(db, message)).toMatchObject({
+          action: 'rejected',
+          code: 'invalid_payload'
+        })
+      } else {
+        expect(
+          db.convertLifecycleMessageToRejection(message.id, 'sender_not_assignee', 'Wrong worker.')
+        ).toMatchObject({ type: 'status' })
+      }
+      const originalRejection = db.getMessageById(message.id)
+      expect(
+        db.convertLifecycleMessageToRejection(message.id, 'stale_dispatch', 'Later reason.')
+      ).toEqual(originalRejection)
+      const notices = db.getUnreadMessages(`dispatch:${dispatch.id}`)
+      expect(notices).toMatchObject([{ from_handle: 'orca', type: 'status', run_id: task.run_id }])
+      expect(JSON.parse(notices[0]!.payload!)).toMatchObject({
+        rejectedMessageId: message.id,
+        code: report ? 'invalid_payload' : 'sender_not_assignee'
+      })
+    } finally {
+      db.close()
+    }
+  }
+)
