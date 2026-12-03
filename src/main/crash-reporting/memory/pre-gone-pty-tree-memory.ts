@@ -44,6 +44,7 @@ type PtyTreeMemorySample = {
   details: CrashReportDetails
   sampledAtMs: number
   top: PtyTopProcess[]
+  candidates: PtyTopProcess[]
   windows: boolean
 }
 
@@ -75,7 +76,7 @@ let activeSweep: Promise<PtyTreeMemorySample | null> | null = null
 function hasPtyProcessesToSample(): boolean {
   return (
     hasRegisteredPtyWithPid() ||
-    (sample?.top.some(
+    (sample?.candidates.some(
       ({ owner, row }) => owner?.pty.lifetime?.exit !== undefined && row.pid !== owner.pty.pid
     ) ??
       false)
@@ -201,6 +202,9 @@ function startSharedSweep(
       if (startedGeneration !== generation) {
         return null
       }
+      if (next === undefined) {
+        return null
+      }
       if (!next) {
         admission.consecutiveFailures += 1
         return null
@@ -252,9 +256,11 @@ async function collectPtyTreeMemory(
   daemonPid: number | null,
   sampledAtMs: number,
   platform: NodeJS.Platform
-): Promise<PtyTreeMemorySample | null> {
+): Promise<PtyTreeMemorySample | null | undefined> {
   const windows = platform === 'win32'
-  const previous = windows ? (sample?.top ?? []) : []
+  const previous = windows ? (sample?.candidates ?? []) : []
+  const activePtys = windows ? ptys.filter((pty) => !pty.lifetime?.exit) : ptys
+  const activeCandidates = previous.filter(({ owner }) => !owner?.pty.lifetime?.exit)
   const index = await enumerateHostProcesses({
     trackCpu: false,
     withNames: true,
@@ -263,11 +269,27 @@ async function collectPtyTreeMemory(
   if (index.byPid.size === 0) {
     return null
   }
-  const { rows, top } = collectPtyProcesses(index, ptys, previous, sampledAtMs, windows)
+  const { rows, top, candidates } = collectPtyProcesses(
+    index,
+    activePtys,
+    previous,
+    sampledAtMs,
+    windows
+  )
   await readExecutableNames(top.map(({ row }) => row))
+  if (
+    windows &&
+    sample &&
+    (activePtys.some((pty) => pty.lifetime?.exit) ||
+      activeCandidates.some(({ owner }) => owner?.pty.lifetime?.exit))
+  ) {
+    // A snapshot already in flight cannot prove survival past a newly observed exit.
+    return undefined
+  }
   return {
     sampledAtMs,
     top,
+    candidates,
     windows,
     details: summarizePtyTreeMemory(index, ptys, daemonPid, rows, windows)
   }

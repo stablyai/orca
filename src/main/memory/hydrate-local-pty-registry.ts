@@ -187,7 +187,7 @@ async function hydrateLocalPtyRegistry(
       ptyId: info.sessionId,
       worktreeId,
       sessionId: info.sessionId,
-      ...(info.rootStartedAtMs !== undefined
+      ...(info.incarnationId
         ? { rootStartedAtMs: info.rootStartedAtMs, incarnationId: info.incarnationId }
         : {}),
       // Unmounted, so no pane owns it yet: pane-matching consumers keep seeing null.

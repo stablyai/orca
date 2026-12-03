@@ -232,6 +232,124 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     expect(fallback?.ptyTreeMemoryPreGoneIdentity).toBe('unknown')
     expect(fallback?.ptyTreeMemoryPreGoneTop1Pid).toBeUndefined()
     expect(preGonePtyTreeMemoryDetails(now + 40).ptyTreeMemoryPreGoneTop1Pid).toBeUndefined()
+
+    mocks.enumerateHostProcesses.mockResolvedValueOnce(
+      buildProcessIndex([rows[1]], null, 'working-set')
+    )
+    const recovered = await capturePtyTreeMemoryAtIncident({
+      ...host,
+      nowMs: now + 40,
+      monotonicMs: 91_000
+    })
+    expect(recovered?.ptyTreeMemoryPreGoneTop1Pid).toBe(400)
+    expect(recovered?.ptyTreeMemoryPreGoneTop1SurvivedPtyExit).toBe(true)
+  })
+
+  it('keeps the last valid sample when an exit races an in-flight sweep', async () => {
+    const { noteObservedPtyProcessExit, unregisterPty } = await import('../../memory/pty-registry')
+    const { capturePtyTreeMemoryAtIncident, preGonePtyTreeMemoryDetails } =
+      await import('./pre-gone-pty-tree-memory')
+    const host = { platform: 'win32' as const, hostDetails: healthyWindowsHost }
+    const child = {
+      pid: 400,
+      ppid: 200,
+      cpu: 0,
+      memory: 2048,
+      privateMemory: 4096 * 1024 ** 2,
+      startTicks: ticks(4000),
+      name: 'node'
+    }
+    const live = buildProcessIndex([...makeProcIndex().byPid.values(), child], null, 'working-set')
+    let finishSweep!: (index: ProcIndex) => void
+    mocks.enumerateHostProcesses.mockResolvedValueOnce(live).mockImplementationOnce(
+      () =>
+        new Promise<ProcIndex>((resolve) => {
+          finishSweep = resolve
+        })
+    )
+    await capturePtyTreeMemoryAtIncident({ ...host, nowMs: 10_000, monotonicMs: 1_000 })
+    const pending = capturePtyTreeMemoryAtIncident({ ...host, nowMs: 40_000, monotonicMs: 31_000 })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(40_001)
+    noteObservedPtyProcessExit('p1', 'incarnation-1', 0, { kind: 'exited', exitCode: 0 })
+    unregisterPty('p1')
+    finishSweep(live)
+
+    expect(await pending).toBeNull()
+    expect(preGonePtyTreeMemoryDetails(40_002)).toMatchObject({
+      ptyTreeMemoryPreGoneSampleAgeMs: 30_002,
+      ptyTreeMemoryPreGoneTop1Pid: 400,
+      ptyTreeMemoryPreGoneTop1PtyExitedAtMs: 40_001,
+      ptyTreeMemoryPreGoneTop1SurvivedPtyExit: false
+    })
+  })
+
+  it.each(['typeperf', 'older daemon'])(
+    'keeps memory totals with unknown identity from %s',
+    async (source) => {
+      const { registerPty, unregisterPty } = await import('../../memory/pty-registry')
+      const { capturePtyTreeMemoryAtIncident } = await import('./pre-gone-pty-tree-memory')
+      const rows = [
+        ...makeProcIndex().byPid.values(),
+        {
+          pid: 400,
+          ppid: 200,
+          cpu: 0,
+          memory: 128 * 1024 ** 2,
+          privateMemory: 4096 * 1024 ** 2,
+          startTicks: ticks(4000),
+          name: 'node'
+        }
+      ]
+      if (source === 'older daemon') {
+        unregisterPty('p1')
+        registerPty({
+          ptyId: 'legacy',
+          sessionId: 'legacy',
+          pid: 200,
+          worktreeId: null,
+          paneKey: null,
+          incarnationId: 'legacy-incarnation'
+        })
+      }
+      const sampled =
+        source === 'typeperf' ? rows.map((row) => ({ ...row, relativeStart: true as const })) : rows
+      mocks.enumerateHostProcesses.mockResolvedValueOnce(
+        buildProcessIndex(sampled, null, 'working-set')
+      )
+      const details = await capturePtyTreeMemoryAtIncident({
+        platform: 'win32',
+        hostDetails: healthyWindowsHost
+      })
+      expect(details).toMatchObject({
+        ptyTreeMemoryPreGoneProcessCount: 2,
+        ptyTreeMemoryPreGoneMemoryMB: 256,
+        ptyTreeMemoryPreGoneCommitMB: 4352,
+        ptyTreeMemoryPreGoneIdentity: 'unknown',
+        ptyTreeMemoryPreGoneTop1CommitMB: 4096,
+        ptyTreeMemoryPreGoneTop1Identity: 'unknown'
+      })
+      expect(details?.ptyTreeMemoryPreGoneTop1Pid).toBeUndefined()
+      expect(details?.ptyTreeMemoryPreGoneTop1CommandClass).toBeUndefined()
+      unregisterPty('legacy')
+    }
+  )
+
+  it('keeps an acknowledged close registered until its matching observed exit', async () => {
+    const { listRegisteredPtys, noteObservedPtyProcessExit, unregisterPty } =
+      await import('../../memory/pty-registry')
+    const registration = listRegisteredPtys().find(({ ptyId }) => ptyId === 'p1')!
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(15_000)
+    unregisterPty('p1', true)
+    noteObservedPtyProcessExit('p1', 'incarnation-2', 0, { kind: 'operator_close' })
+    noteObservedPtyProcessExit('p1', 'incarnation-1', -1, { kind: 'unknown', reason: 'host_lost' })
+    expect(listRegisteredPtys()).toContain(registration)
+    expect(registration.lifetime?.exit).toBeUndefined()
+
+    noteObservedPtyProcessExit('p1', 'incarnation-1', 0, { kind: 'operator_close' })
+    expect(listRegisteredPtys()).not.toContain(registration)
+    expect(registration.lifetime?.exit).toEqual({ atMs: 15_000, kind: 'operator_close' })
   })
 
   it('rejects a child created before the registered process holding its parent PID', async () => {

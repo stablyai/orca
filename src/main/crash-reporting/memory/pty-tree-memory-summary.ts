@@ -74,17 +74,30 @@ export function collectPtyProcesses(
   previous: readonly PtyTopProcess[],
   sampledAtMs: number,
   windows: boolean
-): { rows: ProcRow[]; top: PtyTopProcess[] } {
+): { rows: ProcRow[]; top: PtyTopProcess[]; candidates: PtyTopProcess[] } {
+  const verifiedRoots = new Set<PtyRegistration>()
   const trees = claimPtyProcessTrees(
     index,
-    ptys.filter(
-      (pty) =>
-        !windows ||
-        (pty.pid !== null &&
-          pty.lifetime &&
-          !pty.lifetime.exit &&
-          pty.rootStartedAtMs === windowsStartTimeMs(index.byPid.get(pty.pid)))
-    )
+    ptys.filter((pty) => {
+      if (!windows) {
+        return true
+      }
+      const root = pty.pid === null ? undefined : index.byPid.get(pty.pid)
+      if (!root) {
+        return false
+      }
+      const startedAtMs = windowsStartTimeMs(root)
+      if (startedAtMs === undefined || pty.rootStartedAtMs === undefined) {
+        return true
+      }
+      if (startedAtMs !== pty.rootStartedAtMs) {
+        return false
+      }
+      if (pty.lifetime) {
+        verifiedRoots.add(pty)
+      }
+      return true
+    })
   )
   const rows = trees.flatMap((tree) => tree.rows)
   const retained = new Map<ProcRow, PtyTopProcess>()
@@ -120,6 +133,9 @@ export function collectPtyProcesses(
       return { row }
     }
     const pty = trees.find((tree) => tree.rows.includes(row))!.pty
+    if (!verifiedRoots.has(pty)) {
+      return { row }
+    }
     const ancestors: ProcRow[] = []
     let child = row
     while (child.pid !== pty.pid && ancestors.length < MAX_ANCESTORS) {
@@ -141,7 +157,18 @@ export function collectPtyProcesses(
     }
     return child.pid === pty.pid ? { row, owner: { pty, ancestors } } : { row }
   })
-  return { rows, top }
+  const candidates = top.filter(({ owner }) => owner)
+  for (const entry of previous) {
+    if (candidates.length === TOP_PROCESS_COUNT) {
+      break
+    }
+    const current = index.byPid.get(entry.row.pid)
+    // A fallback cannot verify the prior identity. Keep it only for a future absolute match.
+    if (current && windowsStartTimeMs(current) === undefined) {
+      candidates.push(entry)
+    }
+  }
+  return { rows, top, candidates }
 }
 
 const EXECUTABLE_CLASSES: ReadonlyMap<string, string> = new Map([
