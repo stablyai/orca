@@ -23,6 +23,8 @@ export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCau
   'no-rule-matched': 'no rule matched',
   waiting: 'waiting',
   'recently-active': 'used recently',
+  'activity-unknown': 'activity unknown',
+  'local-activity-unknown': 'could not verify activity of local changes',
   'active-workspace': 'active workspace',
   'agent-running': 'agent running',
   'bot-work-active': 'bot work still active',

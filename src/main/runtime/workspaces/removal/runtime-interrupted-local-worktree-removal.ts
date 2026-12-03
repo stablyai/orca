@@ -3,6 +3,7 @@ import {
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import { assertCleanupDiscardResumeAllowed } from '../../../workspaces/removal/worktree-cleanup-discard-resume'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
@@ -62,6 +63,8 @@ type InterruptedWorktreeRemovalHost = {
   preservedBranchCleanup: Pick<RuntimePreservedBranchCleanup, 'preserveHead' | 'remember'>
   /** A retry's teardown: terminals opened in the folder before the user removed it. */
   stopPtys?: () => Promise<void>
+  /** Only a new explicit manual force retry; never reconstructed from a saved force bit. */
+  explicitCleanupDiscardRetry?: boolean
   /** Drops the worktree's host state (metadata, history, caches), as every removal path does. */
   purge: (record: WorktreeRemovalRecord) => void | Promise<void>
   onRemoved: (record: WorktreeRemovalRecord) => void
@@ -82,6 +85,7 @@ export function interruptedLocalWorktreeRemovalJob(
     )?.pushTarget
   return {
     run: async (stopSignal) => {
+      assertCleanupDiscardResumeAllowed(record, host.explicitCleanupDiscardRetry)
       const removedPushTarget = resolveRemovedPushTarget()
       const { result, notifyRemoved } = await finishInterruptedLocalWorktreeRemoval({
         record,
@@ -134,7 +138,8 @@ async function finishInterruptedLocalWorktreeRemoval(
   args: InterruptedLocalWorktreeRemovalArgs
 ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> {
   const { record, store } = args
-  const repo = localRemovalRepo(store, record.repoId)
+  const owner = resolveWorktreeRemovalRepoOwner(store, record.repoId, LOCAL_EXECUTION_HOST_ID)
+  const repo = owner.kind === 'resolved' ? owner.repo : undefined
   if (!repo) {
     console.warn(`[worktrees] dropping removal of ${record.worktreePath}: its repo is gone`)
     return { result: {}, notifyRemoved: true }
@@ -312,9 +317,4 @@ async function finishInterruptedLocalWorktreeRemoval(
     await gate.finish(removed)
   }
   return completeIfNotReplaced(result, Boolean(record.trashPath))
-}
-
-function localRemovalRepo(store: RuntimeStore, repoId: string) {
-  const owner = resolveWorktreeRemovalRepoOwner(store, repoId, LOCAL_EXECUTION_HOST_ID)
-  return owner.kind === 'resolved' ? owner.repo : undefined
 }
