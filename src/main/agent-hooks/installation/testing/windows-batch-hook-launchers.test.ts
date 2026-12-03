@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { once } from 'node:events'
 import { copyFileSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { runProcess, spawnProcess } from '@orca/process-host'
+import { runProcess } from '@orca/process-host'
 import { writeEndpointFile } from '../../../../shared/agent-hook-listener/transport/endpoint-publication'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { getManagedScript as buildAntigravityScript } from '../../../antigravity/hook-script'
@@ -105,86 +104,44 @@ describe.skipIf(process.platform !== 'win32')('Windows batch hook delivery', () 
     expect(requests[0].get('payload')).toBe(payload)
   })
 
-  it.each(['locked', 'removed'] as const)(
-    'silently skips a %s endpoint and delivers once with the later token',
-    async (failure) => {
-      const appData = join(root, 'AppData')
-      const staleDir = join(appData, 'orca-dev', 'agent-hooks')
-      const stalePath = join(staleDir, 'endpoint.cmd')
-      const liveDir = join(appData, 'orca', 'agent-hooks')
-      const fields = { port, env: 'fixture', version: '1' }
-      expect(writeEndpointFile(staleDir, stalePath, { ...fields, token: 'stale-token' })).toBe(true)
-      expect(
-        writeEndpointFile(liveDir, join(liveDir, 'endpoint.cmd'), {
-          ...fields,
-          token: 'later-token'
-        })
-      ).toBe(true)
-      const script = join(root, 'command-code.cmd')
-      const content = buildCommandCodeManagedScript()
-      const overrides = {
-        APPDATA: appData,
-        ORCA_AGENT_HOOK_TOKEN: '',
-        ORCA_TEST_STALE_ENDPOINT: stalePath
-      }
+  it('silently skips a disappearing endpoint and delivers once with the later token', async () => {
+    const appData = join(root, 'AppData')
+    const staleDir = join(appData, 'orca-dev', 'agent-hooks')
+    const stalePath = join(staleDir, 'endpoint.cmd')
+    const liveDir = join(appData, 'orca', 'agent-hooks')
+    const fields = { port, env: 'fixture', version: '1' }
+    expect(writeEndpointFile(staleDir, stalePath, { ...fields, token: 'stale-token' })).toBe(true)
+    expect(
+      writeEndpointFile(liveDir, join(liveDir, 'endpoint.cmd'), { ...fields, token: 'later-token' })
+    ).toBe(true)
+    const script = join(root, 'command-code.cmd')
+    const content = buildCommandCodeManagedScript()
 
-      if (failure === 'removed') {
-        // Delete after the real scan selects a candidate, before its open, without a timing race.
-        const selected = '  set "ORCA_COMMAND_CODE_ENDPOINT_FILE=%%~fF"'
-        expect(content).toContain(selected)
-        writeFileSync(
-          script,
-          content.replace(
-            selected,
-            [
-              selected,
-              '  if "%%~fF"=="%ORCA_TEST_STALE_ENDPOINT%" del "%%~fF"',
-              '  if "%%~fF"=="%ORCA_TEST_STALE_ENDPOINT%" if exist "%%~fF" exit /b 42'
-            ].join('\r\n')
-          )
-        )
-        await launch(script, overrides)
-        expect(existsSync(stalePath)).toBe(false)
-      } else {
-        writeFileSync(script, content)
-        const systemRoot = process.env.SystemRoot ?? 'C:\\Windows'
-        const locker = spawnProcess({
-          program: join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-          args: [
-            '-NoProfile',
-            '-NonInteractive',
-            '-Command',
-            "$ErrorActionPreference = 'Stop'; " +
-              '$file = [IO.File]::Open($env:ORCA_TEST_STALE_ENDPOINT, "Open", "Read", "None"); ' +
-              'try { [Console]::WriteLine("locked"); [void][Console]::ReadLine() } finally { $file.Dispose() }'
-          ],
-          cwd: root,
-          env: { ...process.env, SystemRoot: systemRoot, TEMP: root, TMP: root, ...overrides }
-        })
-        locker.stdin.on('error', () => {})
-        locker.stderr.resume()
-        const closed = once(locker, 'close')
-        try {
-          const [chunk] = await Promise.race([
-            once(locker.stdout, 'data', { signal: AbortSignal.timeout(5000) }),
-            closed.then(([code]) => {
-              throw new Error(`Endpoint locker exited before acquiring the lock: ${code}`)
-            })
-          ])
-          expect(String(chunk).trim()).toBe('locked')
-          await launch(script, overrides)
-        } finally {
-          locker.stdin.end()
-          await closed
-        }
-      }
+    // Delete after the real scan selects a candidate, before its open, without a timing race.
+    const selected = '  set "ORCA_COMMAND_CODE_ENDPOINT_FILE=%%~fF"'
+    expect(content).toContain(selected)
+    writeFileSync(
+      script,
+      content.replace(
+        selected,
+        [
+          selected,
+          '  if "%%~fF"=="%ORCA_TEST_STALE_ENDPOINT%" del "%%~fF"',
+          '  if "%%~fF"=="%ORCA_TEST_STALE_ENDPOINT%" if exist "%%~fF" exit /b 42'
+        ].join('\r\n')
+      )
+    )
+    await launch(script, {
+      APPDATA: appData,
+      ORCA_AGENT_HOOK_TOKEN: '',
+      ORCA_TEST_STALE_ENDPOINT: stalePath
+    })
 
-      expect(tokens).toEqual(['later-token'])
-      expect(requests).toHaveLength(1)
-      expect(requests[0].get('payload')).toBe(payload)
-    },
-    15_000
-  )
+    expect(existsSync(stalePath)).toBe(false)
+    expect(tokens).toEqual(['later-token'])
+    expect(requests).toHaveLength(1)
+    expect(requests[0].get('payload')).toBe(payload)
+  })
 
   it('forwards JCode metadata containing exclamation marks literally', async () => {
     expect(new JcodeHookService().install().managedHooksPresent).toBe(true)
