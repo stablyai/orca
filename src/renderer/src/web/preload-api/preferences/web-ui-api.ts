@@ -177,6 +177,7 @@ export function createWebUiApi(): WebUiApi {
     onAgentSessionUploadRemoved: () => noopUnsubscribe,
     readClipboardImageThumbnail: () => readClipboardImageThumbnail().catch(() => null),
     writeClipboardText: writeWebClipboardText,
+    writeClipboardChatMessage: writeWebClipboardText,
     writeTerminalClipboardText: writeWebClipboardText,
     writeSecretClipboardText: writeWebSecretClipboardText,
     writeSelectionClipboardText: () =>

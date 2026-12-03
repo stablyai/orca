@@ -4,13 +4,14 @@ import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import { readNativeChatQuotableSelection } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
+import type { ClipboardChatMessage } from '../../../../../../shared/clipboard/clipboard-paste-content'
 
 export type NativeChatContextMenuTarget = {
   /** The selection the "Add to chat" offer would quote. */
   quoteText: string | null
   link: FileLinkActions | null
   codeText: string | null
-  messageText: string | null
+  messageText: string | ClipboardChatMessage | null
   rewindItemId: string | null
   /** A message of the owner's posted to the chat's Slack thread, which Delete from Slack takes back. */
   slackPostedItemId: string | null

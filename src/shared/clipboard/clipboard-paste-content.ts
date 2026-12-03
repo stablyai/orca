@@ -1,6 +1,11 @@
 import type { ReadClipboardTextOptions } from './clipboard-text'
 
+export const CHAT_CLIPBOARD_HTML_ATTRIBUTE = 'data-orca-chat-attachments'
+
+export type ClipboardChatMessage = { text: string; paths: string[] }
+
 export type ReadClipboardPasteContentOptions = ReadClipboardTextOptions & {
+  chatMessage?: boolean
   /** Also return the HTML flavor when it may carry links. */
   linkHtml?: boolean
   /** Skip the copied-file list when the paste event already supplied it. */
@@ -32,6 +37,7 @@ export function shouldProbeClipboardPasteImage(
 
 /** Everything one paste needs, read from a single clipboard snapshot. */
 export type ClipboardPasteContent = {
+  chatMessage?: boolean
   text: string
   /** Empty if no files were copied or the host cannot list them. */
   filePaths: string[]

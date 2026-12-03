@@ -49,7 +49,24 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     )
     return next
   }
-  function publish<T>(retainedBytes: number, operation: () => T | Promise<T>): Promise<T> {
+  async function writeWaylandClipboard(input: string, args?: string[]): Promise<void> {
+    const result = await deps.run({
+      program: await deps.helperPath(),
+      input,
+      args,
+      timeoutMs: 2000,
+      stdio: ['pipe', 'ignore', 'ignore']
+    })
+    if (result.code !== 0 || result.timedOut) {
+      throw new Error(WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR)
+    }
+    // Discard any rejected Chromium source after the helper has established the actual owner.
+    deps.clearCache()
+  }
+  function publish<T>(
+    retainedBytes: number,
+    operation: (writeWayland?: typeof writeWaylandClipboard) => T | Promise<T>
+  ): Promise<T> {
     if (
       operationCount >= MAX_PENDING_CLIPBOARD_WRITES ||
       retainedBytes > MAX_PENDING_CLIPBOARD_OPERATION_BYTES - operationBytes
@@ -60,7 +77,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     operationBytes += retainedBytes
     return enqueue(async () => {
       try {
-        return await operation()
+        return await operation(deps.isWayland() ? writeWaylandClipboard : undefined)
       } finally {
         operationCount -= 1
         operationBytes -= retainedBytes
@@ -91,17 +108,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
           await deps.write(safeText, kind)
           return
         }
-        const result = await deps.run({
-          program: await deps.helperPath(),
-          input: safeText,
-          timeoutMs: 2000,
-          stdio: ['pipe', 'ignore', 'ignore']
-        })
-        if (result.code !== 0 || result.timedOut) {
-          throw new Error(WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR)
-        }
-        // Discard any rejected Chromium source after the helper has established the actual owner.
-        deps.clearCache()
+        await writeWaylandClipboard(safeText)
       } finally {
         count -= 1
         queuedCodeUnits -= text.length
