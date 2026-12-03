@@ -57,7 +57,11 @@ function formatList(result: ApiKeyListResult): string {
       const attach =
         key.attach.kind === 'header' ? `header ${key.attach.header}` : `query ${key.attach.param}`
       const env = key.envAllowed ? `env ${key.envName}` : 'no env'
-      return `${key.name}  ${key.service}  ${key.allowedHosts.join(',')}  ${attach}  ${env}`
+      const uses =
+        key.dailyLimit === null
+          ? `${key.usedToday} used today`
+          : `${key.usedToday}/${key.dailyLimit} used today`
+      return `${key.name}  ${key.service}  ${key.allowedHosts.join(',')}  ${attach}  ${env}  ${key.allowedMethods.join(',')}  ${uses}`
     })
     .join('\n')
 }

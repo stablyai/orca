@@ -48,7 +48,8 @@ export const API_KEY_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       "https only, and only to the key's allowed hosts. Redirects are returned, not followed.",
       "Don't set the key's own header or query parameter; Orca adds it. Any copy of the key in the answer reads [redacted].",
-      'Status is ok (with the API status, headers and body), or denied, no_key, host_not_allowed, invalid_request, too_large, timeout or failed.'
+      'Only the methods the key allows (`allowedMethods` in `orca keys list`); any other returns method_not_allowed before anyone is asked.',
+      'Status is ok (with the API status, headers and body), or denied, no_key, host_not_allowed, method_not_allowed, invalid_request, too_large, timeout or failed.'
     ],
     examples: [
       'orca http --key KALODATA_API_KEY https://api.kalodata.com/v1/me --json',
