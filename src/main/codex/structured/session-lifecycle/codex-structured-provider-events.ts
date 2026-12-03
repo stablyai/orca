@@ -2,10 +2,18 @@ import type { CodexAppServerServerRequest } from '../../app-server/codex-app-ser
 import { disposeCodexServerRequest } from '../prompts/codex-server-request-disposition'
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
 import * as codexRewind from '../threads/codex-structured-rewind'
-import type { CodexSession, CodexStructuredSessionEvent } from './codex-structured-session-state'
-import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
+import type {
+  CodexSession,
+  CodexStructuredSessionAdapterDeps,
+  CodexStructuredSessionEvent
+} from './codex-structured-session-state'
+import { readCodexThreadId, readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
+import { startCodexTerminalStopProbe } from '../background-work/codex-background-terminals'
+import * as turnEnd from '../turns/codex-structured-turn-end-settlement'
+import { settleCodexRequestEndWaiters } from '../turns/codex-request-end-wait'
+import type { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 
-type EmitCodexEvent = (
+export type EmitCodexEvent = (
   session: CodexSession,
   event: CodexStructuredSessionEvent
 ) => CodexJournalTranslationAdmission
@@ -20,17 +28,33 @@ export function translateCodexNotification(input: {
   emit: EmitCodexEvent
 }): CodexJournalTranslationAdmission {
   const { sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt } = input
+  const turnId =
+    session.retryBudget &&
+    (method === 'error' || method === 'turn/started' || method === 'turn/completed') &&
+    (readCodexThreadId(params) ?? session.threadId) === session.threadId
+      ? readCodexTurnId(params)
+      : null
+  const stalled = turnId !== null && session.retryBudget?.failed(turnId) === true
+  if (stalled && method !== 'turn/completed') {
+    return { accepted: true }
+  }
   codexRewind.observeCodexRewindActivity(session, method, params)
   session.turnOpenWaits.observe(session.threadId, method, params)
-  return deliverCodexNotification(
+  const afterStall = stalled && method === 'turn/completed'
+  const admission = deliverCodexNotification(
     sessionId,
     session,
     method,
     params,
     input.emit,
     observedAt,
-    dispatchSequenceAtReceipt
+    dispatchSequenceAtReceipt,
+    afterStall
   )
+  if (admission.accepted && afterStall) {
+    session.retryBudget?.interruptEnded(turnId)
+  }
+  return admission
 }
 
 export function deliverCodexNotification(
@@ -40,7 +64,8 @@ export function deliverCodexNotification(
   params: unknown,
   emit: EmitCodexEvent,
   observedAt?: number,
-  dispatchSequenceAtReceipt?: number
+  dispatchSequenceAtReceipt?: number,
+  afterStall?: boolean
 ): CodexJournalTranslationAdmission {
   if (!session) {
     return { accepted: true }
@@ -53,9 +78,44 @@ export function deliverCodexNotification(
     threadId,
     method,
     params,
+    ...(afterStall ? { stalledEndAlreadyPublished: true } : {}),
     ...(observedAt !== undefined ? { observedAt } : {}),
     ...(dispatchSequenceAtReceipt !== undefined ? { dispatchSequenceAtReceipt } : {})
   })
+}
+
+/** Journal first so observers never see an event ahead of its durable row. */
+export function emitCodexSessionEvent(
+  session: CodexSession,
+  event: CodexStructuredSessionEvent,
+  sessions: Map<string, CodexSession>,
+  deps: CodexStructuredSessionAdapterDeps,
+  predictions: CodexComposerPredictions
+): CodexJournalTranslationAdmission {
+  if (event.type === 'notification') {
+    turnEnd.noteCodexTurnOpened(session, event.method, event.params)
+    if (event.method === 'skills/changed') {
+      session.skillReport?.refresh(true)
+    }
+  }
+  const admission = session.translator?.handle(event) ?? { accepted: true }
+  if (!admission.accepted) {
+    return admission
+  }
+  if (event.type === 'notification') {
+    turnEnd.publishCodexTurnOpened(session, event, sessions)
+    if (!event.stalledEndAlreadyPublished) {
+      turnEnd.settleCodexSendsInEndedTurn(session, event)
+    }
+    // Child records observe refused frames only after a retry reaches the journal.
+    session.backgroundTasks.observe(event, session.prompts.takeAbandonedCommands())
+    session.backgroundTasks.publishChildWork()
+    startCodexTerminalStopProbe(sessions, event.sessionId, session, deps)
+    predictions.observe(session, event)
+  }
+  settleCodexRequestEndWaiters(session)
+  deps.onEvent?.(event)
+  return admission
 }
 
 export function deliverCodexServerRequest(

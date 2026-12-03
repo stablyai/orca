@@ -50,6 +50,7 @@ type TurnBoundaryEvent = {
   params: unknown
   observedAt?: number
   dispatchSequenceAtReceipt?: number
+  stalledEndAlreadyPublished?: true
 }
 
 type TurnTerminal = {
@@ -214,7 +215,7 @@ export class CodexJournalTurnBoundaries {
         (prompt) => prompt.threadId === event.threadId && prompt.turnId === turnId
       )
     const turnLifecycle =
-      this.ownsRecord(event.threadId, turnId) && !ranNothing
+      !event.stalledEndAlreadyPublished && this.ownsRecord(event.threadId, turnId) && !ranNothing
         ? this.settled(event.threadId, turnId, {
             state: codexTurnLifecycleState(status),
             outcome: codexTurnOutcome(status),
@@ -243,6 +244,7 @@ export class CodexJournalTurnBoundaries {
       ...(this.deps.clearPromptTurn ? { clearPromptTurn: this.deps.clearPromptTurn } : {}),
       attributionFor: this.deps.attributionFor,
       commandEnd: commandEnd.mutations,
+      settlesAfterStall: event.stalledEndAlreadyPublished,
       reuse: this.deps.commands.settlementReuse(event.threadId, turnId)
     })
     if (admission.accepted) {

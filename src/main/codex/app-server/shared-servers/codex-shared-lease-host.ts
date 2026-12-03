@@ -128,7 +128,7 @@ export function dispatchCodexLeaseFrame(
     } else if (frame.kind === 'unhandled') {
       handlers.onUnhandledFrame?.(frame.frameKind, frame.payload)
     } else {
-      handlers.onNotification?.(frame.method, frame.params)
+      handlers.onNotification?.(frame.method, frame.params, frame.replayed)
     }
   } catch (error) {
     fail(error instanceof Error ? error : new Error(String(error)))

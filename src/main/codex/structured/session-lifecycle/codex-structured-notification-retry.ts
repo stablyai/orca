@@ -11,6 +11,7 @@ type PendingNotification = {
   bytes: number
   observedAt?: number
   dispatchSequenceAtReceipt?: number
+  liveGeneration?: string
 }
 type RetryState = {
   connection: CodexAppServerConnection
@@ -29,7 +30,8 @@ export function createCodexStructuredNotificationRetry(deps: {
     method: string,
     params: unknown,
     observedAt?: number,
-    dispatchSequenceAtReceipt?: number
+    dispatchSequenceAtReceipt?: number,
+    liveGeneration?: string
   ) => CodexJournalTranslationAdmission
 }) {
   const states = new Map<string, RetryState>()
@@ -61,7 +63,8 @@ export function createCodexStructuredNotificationRetry(deps: {
           pending.method,
           pending.params,
           pending.observedAt,
-          pending.dispatchSequenceAtReceipt
+          pending.dispatchSequenceAtReceipt,
+          pending.liveGeneration
         )
         if (!admission.accepted) {
           if (admission.reason === 'backpressure') {
@@ -112,7 +115,8 @@ export function createCodexStructuredNotificationRetry(deps: {
     method: string,
     params: unknown,
     observedAt: number | undefined,
-    dispatchSequenceAtReceipt: number | undefined
+    dispatchSequenceAtReceipt: number | undefined,
+    liveGeneration: string | undefined
   ): void => {
     const bytes = Buffer.byteLength(JSON.stringify({ method, params }), 'utf8')
     let state = states.get(sessionId)
@@ -129,7 +133,8 @@ export function createCodexStructuredNotificationRetry(deps: {
       params,
       bytes,
       ...(observedAt !== undefined ? { observedAt } : {}),
-      ...(dispatchSequenceAtReceipt !== undefined ? { dispatchSequenceAtReceipt } : {})
+      ...(dispatchSequenceAtReceipt !== undefined ? { dispatchSequenceAtReceipt } : {}),
+      ...(liveGeneration !== undefined ? { liveGeneration } : {})
     })
     state.bytes += bytes
     connection.pauseReading?.()
@@ -141,7 +146,8 @@ export function createCodexStructuredNotificationRetry(deps: {
       method: string,
       params: unknown,
       observedAt?: number,
-      dispatchSequenceAtReceipt?: number
+      dispatchSequenceAtReceipt?: number,
+      liveGeneration?: string
     ): CodexJournalTranslationAdmission => {
       const session = deps.sessionFor(sessionId)
       if (!session) {
@@ -149,7 +155,15 @@ export function createCodexStructuredNotificationRetry(deps: {
       }
       const state = states.get(sessionId)
       if (state && state.events.length > 0) {
-        enqueue(sessionId, state.connection, method, params, observedAt, dispatchSequenceAtReceipt)
+        enqueue(
+          sessionId,
+          state.connection,
+          method,
+          params,
+          observedAt,
+          dispatchSequenceAtReceipt,
+          liveGeneration
+        )
         retry(sessionId, state.connection)
         return { accepted: false, reason: 'backpressure' }
       }
@@ -159,7 +173,8 @@ export function createCodexStructuredNotificationRetry(deps: {
         method,
         params,
         observedAt,
-        dispatchSequenceAtReceipt
+        dispatchSequenceAtReceipt,
+        liveGeneration
       )
       if (!admission.accepted) {
         enqueue(
@@ -168,7 +183,8 @@ export function createCodexStructuredNotificationRetry(deps: {
           method,
           params,
           observedAt,
-          dispatchSequenceAtReceipt
+          dispatchSequenceAtReceipt,
+          liveGeneration
         )
         retry(sessionId, session.connection)
       }

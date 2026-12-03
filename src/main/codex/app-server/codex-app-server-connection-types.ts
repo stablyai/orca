@@ -5,7 +5,7 @@ export type CodexAppServerServerRequest = {
 }
 
 export type CodexAppServerConnectionHandlers = {
-  onNotification?: (method: string, params: unknown) => void
+  onNotification?: (method: string, params: unknown, replayed?: true) => void
   onServerRequest?: (request: CodexAppServerServerRequest) => void
   onUnhandledFrame?: (kind: string, payload: unknown) => void
   /** Root exit, reported once; expected if close began, including after an unproven close. */

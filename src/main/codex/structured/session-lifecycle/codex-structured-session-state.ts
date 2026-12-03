@@ -11,6 +11,7 @@ import type { AgentJournalDispatchRejection } from '../../../../shared/agent-ses
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { openCodexAppServerConnection } from '../../app-server/codex-app-server-connection'
 import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
+import type { CodexProviderRetryBudget } from '../turns/codex-provider-retry-budget'
 import type { CodexBotLaunchOptions } from '../launch/codex-bot-launch-options'
 import { AgentSessionStartEndings } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import {
@@ -80,6 +81,8 @@ export type CodexStructuredSessionEvent =
       observedAt?: number
       /** Highest dispatch sequence armed when this turn-start was first received. */
       dispatchSequenceAtReceipt?: number
+      stalled?: true
+      stalledEndAlreadyPublished?: true
     }
   | { type: 'server-request'; sessionId: string; threadId: string; method: string; params: unknown }
   | { type: 'provider-frame'; sessionId: string; threadId: string; kind: string; payload: unknown }
@@ -174,6 +177,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
   activeTurnIds?: Set<string>
   /** Interrupt-acknowledged turns cannot accept steers while awaiting turn/completed. */
   abortedTurnIds?: Set<string>
+  retryBudget?: CodexProviderRetryBudget
   turnOpenWaits: CodexTurnOpenWaits
   dispatchPending?: boolean
   prompts: CodexAcquisitionWindow['prompts']

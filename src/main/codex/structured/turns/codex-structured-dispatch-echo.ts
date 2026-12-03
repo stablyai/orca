@@ -62,6 +62,7 @@ export type CodexDispatchEchoes = {
   published: (threadId: string, turnId: string) => void
   /** An error naming a never-opened turn counts as its end. */
   hasOpened: (threadId: string, turnId: string) => boolean
+  hasEnded?: (threadId: string, turnId: string) => boolean
   /** Latest answered turn still unopened after its wait was exhausted. */
   answeredTurnLeftUnopened: (threadId: string, openTurnIds: ReadonlySet<string>) => string | null
   /** Settle bound sends on failure or interruption; completed turns leave missing echoes for recovery. */
@@ -239,6 +240,7 @@ export function createCodexDispatchEchoes(
         }
       }),
     hasOpened: (threadId, turnId) => openedTurns.has(turnKey(threadId, turnId)),
+    hasEnded: (threadId, turnId) => endedTurns.has(turnKey(threadId, turnId)),
     endTurn: (threadId, turnId, end) =>
       reporting(() => {
         const turn = turnKey(threadId, turnId)

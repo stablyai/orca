@@ -218,9 +218,15 @@ function createCodexTranslation(
         if (event.method === 'turn/started') {
           return turnBoundaries.start(event)
         }
+        if (event.stalledEndAlreadyPublished) {
+          return turnBoundaries.complete(event)
+        }
         const turnId = readCodexTurnId(event.params) ?? activeTurns.current(event.threadId)
-        const failure = genericFrames.appendCompletionFailure(event.params, event.threadId, (id) =>
-          commands.errorShown(event.threadId, { turnId: id })
+        const failure = genericFrames.appendCompletionFailure(
+          event.params,
+          event.threadId,
+          (id) => commands.errorShown(event.threadId, { turnId: id }),
+          event.stalled
         )
         if (!failure.accepted) {
           return failure

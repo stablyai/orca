@@ -3,7 +3,7 @@ import type { CodexAppServerServerRequest } from '../codex-app-server-connection
 import { readCodexSubagentAnnouncements } from '../../structured/background-work/codex-subagent-activity'
 
 export type CodexSharedServerFrame =
-  | { kind: 'notification'; method: string; params: unknown }
+  | { kind: 'notification'; method: string; params: unknown; replayed?: true }
   | { kind: 'request'; request: CodexAppServerServerRequest }
   /** A frame Codex sent that no handler could read; journaled by the chat it reaches. */
   | { kind: 'unhandled'; frameKind: string; payload: unknown }

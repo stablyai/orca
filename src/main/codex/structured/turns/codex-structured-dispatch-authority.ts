@@ -1,7 +1,10 @@
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 
 export function checkDispatchAuthority(
   host: CodexTurnHost,
@@ -24,6 +27,19 @@ export function checkDispatchAuthority(
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',
       ...codexDispatchRejection(agentSessionFailureFact('cancelled', { neverReachedAgent: true }))
+    })
+  }
+  // turn/start can steer into the failed turn until Codex acknowledges its interrupt.
+  if (host.retryBudget?.interrupting) {
+    host.dispatchEchoes.disarm(id)
+    throw new StructuredAgentSessionInputNotAdmitted({
+      state: 'rejected',
+      ...codexDispatchRejection(
+        agentSessionFailureFact('providerRejected', {
+          detail: providerDiagnostic('The previous turn is still stopping.', 'person'),
+          neverReachedAgent: true
+        })
+      )
     })
   }
 }

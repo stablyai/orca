@@ -41,16 +41,21 @@ export async function startCodexSharedServer(
   const connection = await connect(server.spec.launch, {
     onNotification: (method, params) => {
       server.turns.observe(method, params)
-      if (method === 'thread/closed' && !replayed(server)) {
+      const relay = server.physicalConnection?.relay
+      const seq = relay?.recordSeq?.() ?? null
+      const replayThrough = relay?.replayThrough?.()
+      const replayed = relay?.reattached === true && seq !== null && seq <= (replayThrough ?? 0)
+      if (method === 'thread/closed' && !replayed) {
         const threadId = codexFrameThreadId(params)
         if (threadId) {
           server.threadClosings.closed(threadId)
         }
       }
-      if (REBUILT_BY_RESUME.has(method) && replayed(server)) {
+      if (REBUILT_BY_RESUME.has(method) && replayed) {
         return
       }
-      server.router.onNotification(method, params)
+      const unproven = relay?.reattached === true && (seq === null || replayThrough === undefined)
+      server.router.onNotification(method, params, replayed || unproven ? true : undefined)
     },
     onServerRequest: (request) => server.router.onServerRequest(request),
     onUnhandledFrame: (kind, payload) => {
@@ -87,11 +92,4 @@ export async function startCodexSharedServer(
     // Its replay flows once the kept answer to initialize is in.
     connection.relay.releaseOutput()
   }
-}
-
-/** The line being read now came from a kept server's replay (spooled before this attach). */
-function replayed(server: CodexSharedServer): boolean {
-  const relay = server.physicalConnection?.relay
-  const seq = relay?.recordSeq?.() ?? null
-  return relay?.reattached === true && seq !== null && seq <= (relay.replayThrough?.() ?? 0)
 }

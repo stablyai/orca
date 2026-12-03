@@ -117,8 +117,10 @@ export class CodexSharedServerRouter {
       // A held frame can name helpers of its own; claim them (and replay theirs) before delivery.
       if (frame.kind === 'notification') {
         this.discover(frame.method, frame.params)
+        lease.deliver({ ...frame, replayed: true })
+      } else {
+        lease.deliver(frame)
       }
-      lease.deliver(frame)
     }
     // Its early frames were dropped to bound memory: the chat reopens it from Codex's history
     // rather than run on with events missing.
@@ -181,12 +183,12 @@ export class CodexSharedServerRouter {
     }
   }
 
-  onNotification(method: string, params: unknown): void {
+  onNotification(method: string, params: unknown, replayed?: true): void {
     if (method === 'serverRequest/resolved') {
       this.requests?.resolved(params)
     }
     this.discover(method, params)
-    this.route({ kind: 'notification', method, params })
+    this.route({ kind: 'notification', method, params, ...(replayed ? { replayed } : {}) })
   }
 
   /** Helper threads this frame hands to its parent's chat. */

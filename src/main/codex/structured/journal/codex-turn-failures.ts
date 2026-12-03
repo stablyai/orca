@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
   readCodexErrorInfo,
@@ -86,7 +89,8 @@ export class CodexTurnFailures {
     payload: unknown,
     errorPayload: unknown,
     threadId: string,
-    ifAbsent?: true
+    ifAbsent?: true,
+    stalled?: true
   ): CodexJournalTranslationAdmission {
     const translated = unhandledProviderFrameJournalItem('codex', kind, payload, undefined, {
       reportsFailure: true
@@ -94,7 +98,12 @@ export class CodexTurnFailures {
     if (!translated) {
       return CODEX_JOURNAL_ADMITTED
     }
-    const failure = this.failure(errorPayload, threadId, this.deps.account?.())
+    const classified = this.failure(errorPayload, threadId, this.deps.account?.())
+    const detail = stalled ? failureText(errorPayload) : undefined
+    const failure =
+      detail && classified.kind === 'providerResponseFailed'
+        ? { ...classified, detail: providerDiagnostic(detail, 'person') }
+        : classified
     const admission = this.deps.append(threadId, payload, {
       ...translated,
       body: {
@@ -122,7 +131,8 @@ export class CodexTurnFailures {
   appendCompletion(
     payload: unknown,
     threadId: string,
-    onShown: (turnId: string) => void
+    onShown: (turnId: string) => void,
+    stalled?: true
   ): CodexJournalTranslationAdmission {
     const turn = readRecord(readRecord(payload).turn)
     const status = readCodexTurnStatus(payload)
@@ -138,7 +148,8 @@ export class CodexTurnFailures {
       payload,
       errorPayload,
       threadId,
-      this.repeatsTerminal(errorPayload, threadId, turnId) ? true : undefined
+      this.repeatsTerminal(errorPayload, threadId, turnId) ? true : undefined,
+      stalled
     )
     if (admission.accepted) {
       onShown(turnId)

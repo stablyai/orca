@@ -12,6 +12,7 @@ import {
 /** Stamp provider receipt before pre-publication buffering or retry. */
 export function codexAcquisitionNotificationHandler(input: {
   acquisition: CodexAcquisitionWindow
+  acquisitionGeneration: string
   sessionId: string
   dispatchEchoes: CodexDispatchEchoes
   primaryThreadId: () => string | null
@@ -24,8 +25,10 @@ export function codexAcquisitionNotificationHandler(input: {
   ) => void
   now: () => number
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
-  return (method, params) => {
+  return (method, params, replayed) => {
     const observedAt = CODEX_RECEIPT_TIMED_METHODS.has(method) ? input.now() : undefined
+    const liveGeneration =
+      !replayed && isLiveCodexReceipt(input.acquisition) ? input.acquisitionGeneration : undefined
     const dispatchSequenceAtReceipt =
       method === 'turn/started' ? input.dispatchEchoes.latestSequence() : undefined
     // Stamp status on receipt so buffering cannot reorder it relative to replies.
@@ -51,9 +54,23 @@ export function codexAcquisitionNotificationHandler(input: {
           method,
           params,
           observedAt,
-          dispatchSequenceAtReceipt
+          dispatchSequenceAtReceipt,
+          liveGeneration
         ),
       Buffer.byteLength(JSON.stringify(params ?? null), 'utf8')
     )
   }
+}
+
+function isLiveCodexReceipt(acquisition: CodexAcquisitionWindow): boolean {
+  if (!acquisition.isPublished) {
+    return false
+  }
+  const relay = acquisition.connection?.relay
+  if (relay?.reattached !== true) {
+    return true
+  }
+  const seq = relay.recordSeq?.()
+  const replayThrough = relay.replayThrough?.()
+  return seq != null && replayThrough !== undefined && seq > replayThrough
 }

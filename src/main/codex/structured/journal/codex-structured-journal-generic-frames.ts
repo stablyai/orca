@@ -102,9 +102,10 @@ export class CodexJournalGenericFrames {
   appendCompletionFailure(
     payload: unknown,
     threadId: string,
-    onShown: (turnId: string) => void
+    onShown: (turnId: string) => void,
+    stalled?: true
   ): CodexJournalTranslationAdmission {
-    return this.failures.appendCompletion(payload, threadId, onShown)
+    return this.failures.appendCompletion(payload, threadId, onShown, stalled)
   }
 
   /** The frame being handled: its receipt time, as its turn's boundary reads it. */

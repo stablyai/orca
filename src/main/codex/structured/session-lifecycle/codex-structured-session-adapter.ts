@@ -11,7 +11,6 @@ import type {
   StructuredAgentSessionAdapter as SessionAdapter,
   StructuredAgentSessionSetOptionInput
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
 import { dispatchCodexTurn } from '../turns/codex-structured-turn-start'
 import { isCodexTurnOptionKey } from '../turns/codex-turn-option-keys'
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
@@ -23,26 +22,25 @@ import {
   requireLiveCodexSession,
   type CodexAcquisitionAttempt,
   type CodexSession,
-  type CodexStructuredSessionAdapterDeps,
-  type CodexStructuredSessionEvent
+  type CodexStructuredSessionAdapterDeps
 } from './codex-structured-session-state'
 import * as ev from './codex-structured-provider-events'
 import { createCodexStructuredNotificationRetry } from './codex-structured-notification-retry'
 import { acquireCodexStructuredSession } from '../acquisition/codex-structured-session-acquire'
 import * as requestEndWait from '../turns/codex-request-end-wait'
 import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
-import { startCodexTerminalStopProbe } from '../background-work/codex-background-terminals'
 import * as backgroundStops from '../background-work/codex-background-task-stops'
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
 import { approveCodexAutoReviewDenial } from './codex-auto-review-approval'
 import * as codexRewind from '../threads/codex-structured-rewind'
-import * as turnEnd from '../turns/codex-structured-turn-end-settlement'
 import { codexAcquireFailure } from '../../app-server/codex-startup-outcome'
 import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-start-verdict'
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
+import { createCodexRetryBudgetTranslator } from './codex-stalled-retry-settlement'
+import { withCodexRetryStop } from '../turns/codex-provider-retry-budget'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -55,16 +53,12 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.atRestCommands = deps.atRestCommands
     this.notificationRetries = createCodexStructuredNotificationRetry({
       sessionFor: (sessionId) => this.sessions.get(sessionId),
-      translate: (sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt) =>
-        ev.translateCodexNotification({
-          sessionId,
-          session,
-          method,
-          params,
-          observedAt,
-          dispatchSequenceAtReceipt,
-          emit: (current, event) => this.emit(current, event)
-        })
+      translate: createCodexRetryBudgetTranslator(
+        this.sessions,
+        deps,
+        () => this.notificationRetries,
+        this.emit
+      )
     })
     this.teardown = new CodexStructuredSessionTeardown({
       sessions: this.sessions,
@@ -150,36 +144,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     }
   }
 
-  /** Journal first so observers never see an event ahead of its durable row. */
-  private emit(
-    session: CodexSession,
-    event: CodexStructuredSessionEvent
-  ): CodexJournalTranslationAdmission {
-    if (event.type === 'notification') {
-      turnEnd.noteCodexTurnOpened(session, event.method, event.params)
-      if (event.method === 'skills/changed') {
-        session.skillReport?.refresh(true)
-      }
-    }
-    const admission = session.translator?.handle(event) ?? { accepted: true }
-    if (!admission.accepted) {
-      return admission
-    }
-    if (event.type === 'notification') {
-      turnEnd.publishCodexTurnOpened(session, event, this.sessions)
-      // Only an admitted turn end settles; a refused one settles on the retry that lands.
-      turnEnd.settleCodexSendsInEndedTurn(session, event)
-      // Child records observe refused frames only after a retry reaches the journal.
-      session.backgroundTasks.observe(event, session.prompts.takeAbandonedCommands())
-      // After the journal and the parent's republished row, never ahead of either.
-      session.backgroundTasks.publishChildWork()
-      startCodexTerminalStopProbe(this.sessions, event.sessionId, session, this.deps)
-      this.predictions.observe(session, event)
-    }
-    requestEndWait.settleCodexRequestEndWaiters(session)
-    this.deps.onEvent?.(event)
-    return admission
-  }
+  private emit: ev.EmitCodexEvent = (session, event) =>
+    ev.emitCodexSessionEvent(session, event, this.sessions, this.deps, this.predictions)
 
   /** Test-only compatibility roster; host decisions use durable child records. */
   backgroundTaskState = (sessionId: string): AgentSessionBackgroundTaskState | null | undefined =>
@@ -249,14 +215,18 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   }
 
   cancelTurn: SessionAdapter['cancelTurn'] = (request) =>
-    prompts.cancelCodexStructuredTurn({
-      request,
-      sessions: this.sessions,
-      requestTimeoutMs: this.deps.requestTimeoutMs
-    })
+    withCodexRetryStop(this.sessions, request, () =>
+      prompts.cancelCodexStructuredTurn({
+        request,
+        sessions: this.sessions,
+        requestTimeoutMs: this.deps.requestTimeoutMs
+      })
+    )
 
   interruptTurn: NonNullable<SessionAdapter['interruptTurn']> = (request) =>
-    prompts.interruptCodexStructuredTurn(request, this.sessions, this.deps.requestTimeoutMs)
+    withCodexRetryStop(this.sessions, request, () =>
+      prompts.interruptCodexStructuredTurn(request, this.sessions, this.deps.requestTimeoutMs)
+    )
 
   awaitStoppedRequestEnd = requestEndWait.codexStoppedRequestEndWait(this.sessions)
 

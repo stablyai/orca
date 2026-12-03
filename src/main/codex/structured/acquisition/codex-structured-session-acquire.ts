@@ -152,6 +152,7 @@ export async function acquireCodexStructuredSession(input: {
       {
         onNotification: codexAcquisitionNotificationHandler({
           acquisition,
+          acquisitionGeneration,
           sessionId,
           dispatchEchoes,
           primaryThreadId: () => primaryThreadId,
