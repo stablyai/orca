@@ -26,8 +26,14 @@ export function diagnoseLease(
 }
 
 function estimatePayloadBytes(value: unknown): number {
+  if (value instanceof Error) {
+    return (
+      Buffer.byteLength(value.message, 'utf8') + Buffer.byteLength(value.stack ?? '', 'utf8') + 64
+    )
+  }
   try {
-    return (JSON.stringify(value)?.length ?? 0) + 64
+    const serialized = JSON.stringify(value)
+    return (serialized ? Buffer.byteLength(serialized, 'utf8') : 0) + 64
   } catch {
     return 1_024
   }
@@ -148,6 +154,11 @@ export class AcpLeaseEventDispatcher {
   private reportedUpdateAnomaly = false
   registeredSessionId: string | null = null
 
+  constructor(
+    private readonly options: AcpAgentConnectionOptions,
+    private readonly diagnose: (message: string) => void
+  ) {}
+
   subscribe(listener: (event: AcpSessionEvent) => void): () => void {
     this.listeners.add(listener)
     return () => void this.listeners.delete(listener)
@@ -164,17 +175,13 @@ export class AcpLeaseEventDispatcher {
     this.paused = true
   }
 
-  resume(
-    isClosed: () => boolean,
-    options: AcpAgentConnectionOptions,
-    diagnose: (message: string) => void
-  ): void {
+  resume(isClosed: () => boolean): void {
     this.paused = false
     while (!this.paused && !isClosed() && this.pausedQueue.length > 0) {
       const next = this.pausedQueue.shift()!
       this.pausedBytes = Math.max(0, this.pausedBytes - next.bytes)
       if (next.kind === 'notification') {
-        this.dispatch(next.method, next.params, options, diagnose)
+        this.dispatch(next.method, next.params)
       } else {
         next.run()
       }
@@ -184,6 +191,7 @@ export class AcpLeaseEventDispatcher {
   /** Runs a lease RPC settlement in FIFO order behind any paused notifications for this lease. */
   deliverSettlement(
     run: () => void,
+    payload: unknown,
     isClosed: () => boolean,
     onOverflow: (err: Error) => void
   ): void {
@@ -194,17 +202,20 @@ export class AcpLeaseEventDispatcher {
       run()
       return
     }
-    this.enqueue({ kind: 'settlement', run, bytes: 64 }, onOverflow)
+    this.enqueue({ kind: 'settlement', run, bytes: estimatePayloadBytes(payload) }, onOverflow)
   }
 
   bind(host: AcpSharedServerHost, lease: AcpSharedServerLease, sessionId: string): void {
     const previous = this.registeredSessionId
     // Register before unbinding any previous id so a conflict leaves existing routes intact.
-    host.registerSession(sessionId, lease)
+    const buffered = host.registerSession(sessionId, lease)
     if (previous && previous !== sessionId) {
       host.unregisterSession(previous, lease)
     }
     this.registeredSessionId = sessionId
+    for (const entry of buffered) {
+      lease.deliverNotification(entry.method, entry.params)
+    }
   }
 
   unbind(host: AcpSharedServerHost, lease: AcpSharedServerLease): void {
@@ -218,8 +229,6 @@ export class AcpLeaseEventDispatcher {
     closed: boolean,
     method: string,
     params: unknown,
-    options: AcpAgentConnectionOptions,
-    diagnose: (message: string) => void,
     onOverflow: (err: Error) => void
   ): void {
     if (closed) {
@@ -232,7 +241,7 @@ export class AcpLeaseEventDispatcher {
       )
       return
     }
-    this.dispatch(method, params, options, diagnose)
+    this.dispatch(method, params)
   }
 
   private enqueue(item: PausedDelivery, onOverflow: (err: Error) => void): void {
@@ -247,18 +256,13 @@ export class AcpLeaseEventDispatcher {
     this.pausedBytes += item.bytes
   }
 
-  private dispatch(
-    method: string,
-    params: unknown,
-    options: AcpAgentConnectionOptions,
-    diagnose: (message: string) => void
-  ): void {
+  private dispatch(method: string, params: unknown): void {
     dispatchAcpSessionNotification(
       method,
       params,
       this.listeners,
-      options.onExtensionNotification,
-      diagnose,
+      this.options.onExtensionNotification,
+      this.diagnose,
       () => !this.reportedUpdateAnomaly && ((this.reportedUpdateAnomaly = true), true)
     )
   }
@@ -268,9 +272,7 @@ export class AcpLeaseEventDispatcher {
     startedSessionId: string | undefined,
     method: string,
     params: unknown,
-    context: AcpRequestContext,
-    options: AcpAgentConnectionOptions,
-    diagnose: (message: string) => void
+    context: AcpRequestContext
   ): unknown {
     if (closed) {
       if (method === 'session/request_permission') {
@@ -278,6 +280,13 @@ export class AcpLeaseEventDispatcher {
       }
       throw new AcpConnectionClosedError()
     }
-    return handleAcpSessionRequest(method, params, context, startedSessionId, options, diagnose)
+    return handleAcpSessionRequest(
+      method,
+      params,
+      context,
+      startedSessionId,
+      this.options,
+      this.diagnose
+    )
   }
 }

@@ -171,24 +171,72 @@ export async function resolveSharedServerTempRoot(dataRoot: string): Promise<str
   }
 }
 
+/** Races `promise` against `signal` abort and always detaches the abort listener. */
+export function awaitWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    return Promise.reject(new AcpConnectionClosedError('ACP shared server open aborted'))
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      reject(new AcpConnectionClosedError('ACP shared server open aborted'))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+  })
+}
+
 /** Closes adapter children/tasks first, then shuts down any shared ACP servers cleanly. */
 export async function closeAdapterWithSharedServers(
   children: {
     endings: { clear(): void }
+    sessions: { size: number }
+    starts: { failedSessionIds(): string[] }
     closeAll(tasks: (Promise<boolean | void> | undefined)[]): Promise<void>
   },
   tasks: (Promise<boolean | void> | undefined)[],
   sharedServers: { closeAll(): Promise<boolean> } | undefined
 ): Promise<void> {
   children.endings.clear()
+  // Track task failures independently so a proven shared-server exit never masks an unproven task.
+  let taskFailed = false
+  const trackedTasks = tasks.map((task) =>
+    task?.then((result) => {
+      if (result === false) {
+        taskFailed = true
+      }
+      return result
+    })
+  )
   let primaryError: unknown
   try {
-    await children.closeAll(tasks)
+    await children.closeAll(trackedTasks)
   } catch (error) {
     primaryError = error
   }
   if (sharedServers) {
     const stopped = await sharedServers.closeAll()
+    if (
+      stopped &&
+      !taskFailed &&
+      primaryError instanceof Error &&
+      primaryError.message === 'an ACP agent child could not be proven stopped' &&
+      children.sessions.size === 0 &&
+      children.starts.failedSessionIds().length === 0
+    ) {
+      primaryError = undefined
+    }
     if (!stopped && primaryError === undefined) {
       primaryError = new Error('a shared ACP server could not be proven stopped')
     }

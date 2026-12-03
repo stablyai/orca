@@ -90,7 +90,7 @@ export function withNativeChatVisualsEnv(
 
 /** Per-chat scratch folder instruction for shared servers that cannot set ORCA_CHAT_SCRATCH_DIR in process env. */
 export function nativeChatVisualsScratchNote(scratchFolder: string): string {
-  return `Use \`${scratchFolder}\` as this chat's \`ORCA_CHAT_SCRATCH_DIR\` scratch folder (save inline visual HTML files directly there).`
+  return `\`ORCA_CHAT_SCRATCH_DIR\` is intentionally unset in this shared server process environment; ignore any check for it and save inline visual HTML files directly to \`${scratchFolder}\`.`
 }
 
 /** Standing instructions that point an agent which cannot load skills at the visuals skill. */

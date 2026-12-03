@@ -1,42 +1,16 @@
-// Session-open and per-session RPC helpers for AcpSharedServerLease.
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import {
-  PromptResponseSchema,
-  SessionIdSchema,
-  SetSessionConfigOptionResponseSchema,
-  SetSessionModelResponseSchema,
-  type CancelNotification,
-  type PromptRequest,
-  type PromptResponse,
-  type SetSessionConfigOptionRequest,
-  type SetSessionConfigOptionResponse,
-  type SetSessionModelRequest,
-  type SetSessionModelResponse
-} from '../generated/acp-protocol.generated'
-import type { AcpPromptRequest } from '../protocol/acp-prompt-request'
-import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
+// Session-open and unclosed-session teardown helpers for AcpSharedServerLease.
 import {
   setupAcpSession,
   type AcpSessionStarted,
   type AcpSessionStartOptions
 } from '../protocol/acp-session-setup'
-import { AcpConnectionClosedError } from '../transport/acp-errors'
+import {
+  AcpAgentError,
+  AcpAuthRequiredError,
+  AcpConnectionClosedError
+} from '../transport/acp-errors'
+import type { LeaseInvoker } from './acp-shared-server-lease-rpc'
 import type { AcpSharedServerHost } from './acp-shared-server-types'
-
-export type AcpMeta = PromptRequest['_meta']
-const withAcpMeta = (meta: AcpMeta): { _meta?: AcpMeta } => (meta ? { _meta: meta } : {})
-const ForkSessionResponseSchema = lazyZodSchema(() => z.looseObject({ sessionId: SessionIdSchema }))
-const ORPHAN_SESSION_CLOSE_TIMEOUT_MS = 5_000
-
-export type LeaseInvoker = <T>(
-  method: string,
-  params: unknown,
-  schema: z.ZodType<T>,
-  received?: (r: T) => void,
-  timeoutMs?: number | null,
-  options?: AcpSessionCallOptions
-) => Promise<T>
 
 export function extractSessionIdFromResult(result: unknown): string | null {
   if (typeof result !== 'object' || result === null || !('sessionId' in result)) {
@@ -45,118 +19,6 @@ export function extractSessionIdFromResult(result: unknown): string | null {
   return typeof result.sessionId === 'string' && result.sessionId.length > 0
     ? result.sessionId
     : null
-}
-
-export async function sendLeaseFork(
-  invoke: LeaseInvoker,
-  sessionId: string,
-  cwd: string
-): Promise<string> {
-  return (
-    await invoke('session/fork', { sessionId, cwd, mcpServers: [] }, ForkSessionResponseSchema)
-  ).sessionId
-}
-
-export async function sendLeaseSessionFreeExtension(
-  initialize: () => Promise<unknown>,
-  requestRaw: (method: string, params: unknown, timeoutMs: number | null) => Promise<unknown>,
-  method: string,
-  params: unknown,
-  timeoutMs: number | null
-): Promise<unknown> {
-  if (!method.includes('/') || method.startsWith('session/')) {
-    throw new Error(`Not an ACP extension method: ${method}`)
-  }
-  await initialize()
-  return requestRaw(method, params, timeoutMs)
-}
-
-export function sendLeaseExtension(
-  requestRaw: (method: string, params: unknown, timeoutMs: number) => Promise<unknown>,
-  method: string,
-  params: unknown,
-  timeoutMs: number
-): Promise<unknown> {
-  if (!method.startsWith('_')) {
-    throw new Error('ACP extension methods require an underscore')
-  }
-  return requestRaw(method, params, timeoutMs)
-}
-
-export function sendLeaseCancel(
-  prompts: AcpPromptRequest,
-  notify: (method: string, params: unknown) => Promise<void>,
-  sessionId: string,
-  options: { meta?: CancelNotification['_meta'] }
-): Promise<void> {
-  prompts.cancel()
-  return notify('session/cancel', { sessionId, ...withAcpMeta(options.meta) })
-}
-
-export function sendLeasePrompt(
-  prompts: AcpPromptRequest,
-  invoke: LeaseInvoker,
-  sessionId: string,
-  prompt: PromptRequest['prompt'],
-  meta: AcpMeta,
-  received?: (response: PromptResponse) => void,
-  rejected?: (error: unknown) => void
-): Promise<PromptResponse> {
-  const params: PromptRequest = { sessionId, prompt, ...withAcpMeta(meta) }
-  return prompts.run((release) =>
-    invoke(
-      'session/prompt',
-      params,
-      PromptResponseSchema,
-      (res) => {
-        release()
-        received?.(res)
-      },
-      null,
-      {
-        rejected: (err) => {
-          if (!prompts.willRetry(err)) {
-            release()
-            rejected?.(err)
-          }
-        }
-      }
-    )
-  )
-}
-
-export function sendLeaseSetModel(
-  invoke: LeaseInvoker,
-  sessionId: string,
-  modelId: string,
-  meta: AcpMeta,
-  timeoutMs: number | null
-): Promise<SetSessionModelResponse> {
-  const params: SetSessionModelRequest = { sessionId, modelId, ...withAcpMeta(meta) }
-  return invoke('session/set_model', params, SetSessionModelResponseSchema, undefined, timeoutMs)
-}
-
-export function sendLeaseSetConfigOption(
-  invoke: LeaseInvoker,
-  sessionId: string,
-  configId: SetSessionConfigOptionRequest['configId'],
-  value: SetSessionConfigOptionRequest['value'],
-  meta: AcpMeta,
-  received: ((response: SetSessionConfigOptionResponse) => void) | undefined,
-  timeoutMs: number | null
-): Promise<SetSessionConfigOptionResponse> {
-  const params = { configId, sessionId, ...withAcpMeta(meta) }
-  const request =
-    typeof value === 'boolean'
-      ? ({ ...params, value, type: 'boolean' } satisfies SetSessionConfigOptionRequest)
-      : ({ ...params, value } satisfies SetSessionConfigOptionRequest)
-  return invoke(
-    'session/set_config_option',
-    request,
-    SetSessionConfigOptionResponseSchema,
-    received,
-    timeoutMs
-  )
 }
 
 /** Proves teardown only on confirmed root exit or a successful `session/close` reply — never on a
@@ -189,11 +51,67 @@ export function awaitBounded(promise: Promise<void>, timeoutMs: number): Promise
   })
 }
 
-function closeRejectedOrOrphanSession(host: AcpSharedServerHost, sessionId: string): void {
-  if (!host.closed) {
-    void host
-      .requestRaw('session/close', { sessionId }, ORPHAN_SESSION_CLOSE_TIMEOUT_MS)
-      .catch(() => undefined)
+export class AcpLeaseSessionTracker {
+  private readonly unclosed = new Set<string>()
+  private readonly inFlight = new Map<string, Promise<boolean>>()
+
+  get size(): number {
+    return this.unclosed.size
+  }
+
+  add(sessionId: string | null | undefined): void {
+    if (sessionId) {
+      this.unclosed.add(sessionId)
+    }
+  }
+
+  delete(sessionId: string): void {
+    this.unclosed.delete(sessionId)
+  }
+
+  clear(): void {
+    this.unclosed.clear()
+  }
+
+  closeOne(host: AcpSharedServerHost, sessionId: string, timeoutMs: number): Promise<boolean> {
+    const existing = this.inFlight.get(sessionId)
+    if (existing) {
+      return existing
+    }
+    const run = closeSharedServerLeaseSession(host, sessionId, timeoutMs)
+      .then((closed) => {
+        if (closed || host.exited) {
+          this.unclosed.delete(sessionId)
+          return true
+        }
+        return false
+      })
+      .finally(() => {
+        if (this.inFlight.get(sessionId) === run) {
+          this.inFlight.delete(sessionId)
+        }
+      })
+    this.inFlight.set(sessionId, run)
+    return run
+  }
+
+  async closeAll(host: AcpSharedServerHost, timeoutMs: number): Promise<boolean> {
+    for (const sessionId of Array.from(this.unclosed)) {
+      if (host.exited) {
+        break
+      }
+      const existing = this.inFlight.get(sessionId)
+      if (existing) {
+        await existing
+      }
+      if (this.unclosed.has(sessionId) && !host.exited) {
+        await this.closeOne(host, sessionId, timeoutMs)
+      }
+    }
+    if (host.exited) {
+      this.unclosed.clear()
+    }
+    return this.unclosed.size === 0 || host.exited
   }
 }
 
@@ -206,6 +124,8 @@ export async function openSharedServerLeaseSession(input: {
   call: LeaseInvoker
   bindSessionId: (sessionId: string) => void
   unbindSessionId: () => void
+  sessions: AcpLeaseSessionTracker
+  closeTrackedSession: (sessionId: string) => void
   onStarted: (started: AcpSessionStarted) => void
   received?: (started: AcpSessionStarted) => void
 }): Promise<AcpSessionStarted> {
@@ -223,6 +143,10 @@ export async function openSharedServerLeaseSession(input: {
   if (options.sessionId !== undefined) {
     input.bindSessionId(options.sessionId)
     bound = true
+    if (input.isClosed()) {
+      input.unbindSessionId()
+      throw new AcpConnectionClosedError()
+    }
   } else {
     host.beginSessionCreate()
   }
@@ -230,35 +154,75 @@ export async function openSharedServerLeaseSession(input: {
     return await setupAcpSession(
       initialized,
       options,
-      (method, params, schema, onResponse) =>
-        method === 'authenticate' &&
-        typeof params === 'object' &&
-        params !== null &&
-        'methodId' in params &&
-        typeof params.methodId === 'string'
-          ? input.trackPending(
-              host.authenticate(params.methodId).then((res) => {
-                const parsed = schema.parse(res)
-                onResponse?.(parsed)
-                return parsed
-              })
-            )
-          : input.call(method, params, schema, onResponse),
+      (method, params, schema, onResponse) => {
+        if (
+          method === 'authenticate' &&
+          typeof params === 'object' &&
+          params !== null &&
+          'methodId' in params &&
+          typeof params.methodId === 'string'
+        ) {
+          return input.trackPending(
+            host.authenticate(params.methodId).then((res) => {
+              const parsed = schema.parse(res)
+              onResponse?.(parsed)
+              return parsed
+            })
+          )
+        }
+        const resumingId =
+          (method === 'session/resume' || method === 'session/load') &&
+          options.sessionId !== undefined
+            ? options.sessionId
+            : null
+        if (resumingId) {
+          input.sessions.add(resumingId)
+        }
+        const req = input.call(method, params, schema, onResponse)
+        return resumingId
+          ? req.catch((error: unknown) => {
+              // Only drop teardown tracking if the live server explicitly refused to resume it.
+              if (error instanceof AcpAgentError || error instanceof AcpAuthRequiredError) {
+                input.sessions.delete(resumingId)
+              }
+              throw error
+            })
+          : req
+      },
       (started) => {
+        const rejectStarted = (): void => {
+          if (bound) {
+            input.unbindSessionId()
+            bound = false
+          }
+          input.sessions.add(started.sessionId)
+          input.closeTrackedSession(started.sessionId)
+        }
         if (input.isClosed()) {
-          closeRejectedOrOrphanSession(host, started.sessionId)
+          rejectStarted()
           throw new AcpConnectionClosedError()
         }
         // If bind conflicts with another lease owning `started.sessionId`, throw without closing it.
-        input.bindSessionId(started.sessionId)
+        try {
+          input.bindSessionId(started.sessionId)
+        } catch (error) {
+          input.sessions.delete(started.sessionId)
+          throw error
+        }
         bound = true
+        if (input.isClosed()) {
+          rejectStarted()
+          throw new AcpConnectionClosedError()
+        }
         try {
           input.received?.(started)
         } catch (error) {
-          input.unbindSessionId()
-          bound = false
-          closeRejectedOrOrphanSession(host, started.sessionId)
+          rejectStarted()
           throw error
+        }
+        if (input.isClosed()) {
+          rejectStarted()
+          throw new AcpConnectionClosedError()
         }
         // Only commit `started` after `received` accepts, so rejected resumes fall back cleanly to session/new.
         accepted = true

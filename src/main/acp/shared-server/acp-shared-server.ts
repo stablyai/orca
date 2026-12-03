@@ -40,6 +40,7 @@ import type {
 } from './acp-shared-server-types'
 
 const HANDSHAKE_TIMEOUT_MS = 60_000
+const MAX_LATE_CREATE_CLEANUP_HANDLERS = 256
 
 export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisitionConnection {
   readonly leases = new Set<AcpSharedServerLease>()
@@ -225,10 +226,14 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
     for (const entry of entries) {
       this.peer.calls.abandon(entry.id, error, entry.onLateReply)
     }
+    // Never silently drop orphan session/new cleanup handlers while keeping the server reusable.
+    if (this.peer.calls.lateResultCount >= MAX_LATE_CREATE_CLEANUP_HANDLERS) {
+      this.markRetired()
+    }
   }
   beginSessionCreate = (): void => this.router.beginSessionCreate()
   endSessionCreate = (): void => this.router.endSessionCreate()
-  registerSession = (sessionId: string, lease: AcpSharedServerLease): void =>
+  registerSession = (sessionId: string, lease: AcpSharedServerLease) =>
     this.router.register(sessionId, lease)
   unregisterSession = (sessionId: string, lease: AcpSharedServerLease): void =>
     this.router.unregister(sessionId, lease)

@@ -46,7 +46,10 @@ export type AcpSharedServerHost = {
   ): void
   beginSessionCreate(): void
   endSessionCreate(): void
-  registerSession(sessionId: string, lease: AcpSharedServerLease): void
+  registerSession(
+    sessionId: string,
+    lease: AcpSharedServerLease
+  ): { method: string; params: unknown }[]
   unregisterSession(sessionId: string, lease: AcpSharedServerLease): void
   retireIfSolo(lease: AcpSharedServerLease): void
   releaseLease(lease: AcpSharedServerLease): void

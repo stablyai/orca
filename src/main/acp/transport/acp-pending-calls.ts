@@ -1,7 +1,5 @@
 import type { AcpPendingResponse, AcpRequestOptions, AcpResponse } from './acp-response-settlement'
 
-const MAX_LATE_RESULT_HANDLERS = 256
-
 /**
  * A peer's outstanding calls by id. An agent kept running across an app restart already saw the
  * earlier app's ids, so this app's start above them and can wait on an earlier app's call.
@@ -47,6 +45,10 @@ export class AcpPendingCalls {
     })
   }
 
+  get lateResultCount(): number {
+    return this.lateResults.size
+  }
+
   /** Removes a call from pending capacity immediately; optional `onLateReply` handles a late reply. */
   abandon(
     id: number,
@@ -60,12 +62,6 @@ export class AcpPendingCalls {
     this.pending.delete(id)
     clearTimeout(pending.timer)
     if (onLateReply) {
-      if (this.lateResults.size >= MAX_LATE_RESULT_HANDLERS) {
-        const oldest = this.lateResults.keys().next().value
-        if (oldest !== undefined) {
-          this.lateResults.delete(oldest)
-        }
-      }
       this.lateResults.set(id, onLateReply)
     }
     pending.reject(error)

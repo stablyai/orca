@@ -5,8 +5,8 @@ import { AcpConnectionClosedError } from '../transport/acp-errors'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
 import {
   awaitBounded,
-  closeSharedServerLeaseSession,
-  extractSessionIdFromResult
+  extractSessionIdFromResult,
+  type AcpLeaseSessionTracker
 } from './acp-shared-server-lease-session-open'
 import type { AcpLeaseEventDispatcher, AcpLeasePendingCalls } from './acp-shared-server-lease-state'
 import type { AcpSharedServerHost } from './acp-shared-server-types'
@@ -18,10 +18,10 @@ export type InFlightSessionCreate = {
 
 export function createInFlightSessionCreate(input: {
   host: AcpSharedServerHost
-  closeTimeoutMs: number
   isClosing: () => boolean
-  setCloseSessionId: (id: string) => void
-  clearCloseSessionIdIf: (id: string) => void
+  sessions: AcpLeaseSessionTracker
+  closeOrphanSession: (id: string) => Promise<boolean>
+  onOrphanSettled: () => void
   setCurrent: (entry: InFlightSessionCreate | null) => void
   isCurrent: (entry: InFlightSessionCreate) => boolean
 }): {
@@ -44,19 +44,17 @@ export function createInFlightSessionCreate(input: {
     clear: finish,
     onLateReply: (result, hasResult) => {
       const sid = hasResult ? extractSessionIdFromResult(result) : null
-      if (sid) {
-        input.setCloseSessionId(sid)
-        if (!input.isClosing() && !input.host.closed) {
-          void closeSharedServerLeaseSession(input.host, sid, input.closeTimeoutMs).then(
-            (closed) => {
-              if (closed) {
-                input.clearCloseSessionIdIf(sid)
-              }
-            }
-          )
-        }
-      }
+      input.sessions.add(sid)
       finish()
+      if (sid && !input.isClosing() && !input.host.closed) {
+        void input.closeOrphanSession(sid).then((closed) => {
+          if (closed) {
+            input.onOrphanSettled()
+          }
+        })
+      } else if (!sid) {
+        input.onOrphanSettled()
+      }
     }
   }
 }
@@ -70,6 +68,7 @@ export function invokeOrderedLeaseCall<T>(input: {
   onOverflow: (err: Error) => void
   onAuthAnswered: ((signedIn: boolean) => void) | undefined
   beginCreate: () => ReturnType<typeof createInFlightSessionCreate>
+  onCreatedSessionId: (id: string) => void
   method: string
   params: unknown
   schema: z.ZodType<T>
@@ -81,53 +80,76 @@ export function invokeOrderedLeaseCall<T>(input: {
     return Promise.reject(new AcpConnectionClosedError())
   }
   let untrack: (() => void) | undefined
+  let settled = false
   const create = input.method === 'session/new' ? input.beginCreate() : null
   const onId = (id: number): void => {
     untrack = input.pending.trackId(id, create?.onLateReply)
     input.options?.onId?.(id)
   }
-  const raw = input.host
-    .invoke(
+  // Deliver settlements synchronously from the frame parser (or enqueue in FIFO order while paused)
+  // so a same-chunk session/update never overtakes an earlier prompt's end_turn response.
+  const ordered = new Promise<T>((resolve, reject) => {
+    const onWireReceived = (value: T): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      untrack?.()
+      if (create) {
+        const sid = extractSessionIdFromResult(value)
+        if (sid) {
+          input.onCreatedSessionId(sid)
+        }
+        create.clear()
+      }
+      input.events.deliverSettlement(
+        () => {
+          try {
+            input.received?.(value)
+            resolve(value)
+          } catch (err) {
+            reject(err)
+          }
+        },
+        value,
+        input.isClosed,
+        input.onOverflow
+      )
+    }
+    const onWireRejected = (err: unknown): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      untrack?.()
+      if (!input.isClosed()) {
+        create?.clear()
+      }
+      input.events.deliverSettlement(
+        () => {
+          input.options?.rejected?.(err)
+          reject(err)
+        },
+        err,
+        input.isClosed,
+        input.onOverflow
+      )
+    }
+    const raw = input.host.invoke(
       input.lease,
       input.method,
       input.params,
       input.schema,
       input.onAuthAnswered,
-      undefined,
+      onWireReceived,
       input.timeoutMs,
-      { ...input.options, rejected: undefined, onId }
+      { ...input.options, rejected: onWireRejected, onId }
     )
-    .finally(() => untrack?.())
-  // Order per-lease settlements behind any paused notifications so end_turn never overtakes chunks.
-  const ordered = new Promise<T>((resolve, reject) => {
     raw.then(
-      (value) => {
-        create?.clear()
-        input.events.deliverSettlement(
-          () => {
-            try {
-              input.received?.(value)
-              resolve(value)
-            } catch (err) {
-              reject(err)
-            }
-          },
-          input.isClosed,
-          input.onOverflow
-        )
-      },
+      () => untrack?.(),
       (err: unknown) => {
-        if (!input.isClosed()) {
-          create?.clear()
-        }
-        input.events.deliverSettlement(
-          () => {
-            input.options?.rejected?.(err)
-            reject(err)
-          },
-          input.isClosed,
-          input.onOverflow
-        )
+        untrack?.()
+        onWireRejected(err)
       }
     )
   })
@@ -158,7 +180,7 @@ export async function closeSharedLease(input: {
   host: AcpSharedServerHost
   closeTimeoutMs: number
   getInFlightCreate: () => InFlightSessionCreate | null
-  getCloseSessionId: () => string | null
+  sessions: AcpLeaseSessionTracker
   onProven: () => void
 }): Promise<boolean> {
   const create = input.getInFlightCreate()
@@ -168,11 +190,7 @@ export async function closeSharedLease(input: {
       return false
     }
   }
-  const proven = await closeSharedServerLeaseSession(
-    input.host,
-    input.getCloseSessionId(),
-    input.closeTimeoutMs
-  )
+  const proven = await input.sessions.closeAll(input.host, input.closeTimeoutMs)
   if (!proven && !input.host.exited) {
     return false
   }

@@ -181,30 +181,36 @@ export async function spawnAcpStructuredConnection(input: {
                 : undefined
               const stripArgs =
                 typeof spec.sharedServer === 'object' ? spec.sharedServer.stripArgs : undefined
-              opened = await input.sharedServers.open({
-                launch: { ...processLaunch, cwd },
-                prefixArgs: spawning.prefixArgs,
-                stripArgs,
-                options: connectionOptions,
-                version: spawning.version,
-                accountKey,
-                authSignature,
-                sharedToolProvider: spec.sharedToolProcess ? spec.agent : undefined,
-                privateTempDirectory: spec.privateTempDirectory,
-                agent: spec.agent,
-                dataDirectory: deps.dataDirectory,
-                launchGate: spec.launchGate,
-                clientInfo: connectionOptions.clientInfo,
-                clientCapabilities: connectionOptions.clientCapabilities,
-                closedBeforeSpawn,
-                resolveCwd: spec.processCwd,
-                logger: deps.logger,
-                onServerSpawned: (server) =>
-                  spec.launchAccount?.spawned?.(server, {
-                    sessionId,
-                    ...(accountKey === undefined ? {} : { key: accountKey })
-                  })
-              })
+              try {
+                opened = await input.sharedServers.open({
+                  launch: { ...processLaunch, cwd },
+                  prefixArgs: spawning.prefixArgs,
+                  stripArgs,
+                  options: connectionOptions,
+                  version: spawning.version,
+                  accountKey,
+                  authSignature,
+                  sharedToolProvider: spec.sharedToolProcess ? spec.agent : undefined,
+                  privateTempDirectory: spec.privateTempDirectory,
+                  agent: spec.agent,
+                  dataDirectory: deps.dataDirectory,
+                  launchGate: spec.launchGate,
+                  clientInfo: connectionOptions.clientInfo,
+                  clientCapabilities: connectionOptions.clientCapabilities,
+                  signal: acquire.signal,
+                  closedBeforeSpawn,
+                  resolveCwd: spec.processCwd,
+                  logger: deps.logger,
+                  onServerSpawned: (server) =>
+                    spec.launchAccount?.spawned?.(server, {
+                      sessionId,
+                      ...(accountKey === undefined ? {} : { key: accountKey })
+                    })
+                })
+              } catch (error) {
+                await spawning.release?.().catch(() => undefined)
+                throw error
+              }
               if (spawning.release) {
                 const releaseFiles = spawning.release
                 opened.onExit(() => void releaseFiles().catch(() => undefined))

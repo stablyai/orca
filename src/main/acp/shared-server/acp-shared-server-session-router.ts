@@ -31,7 +31,7 @@ export class AcpSharedServerSessionRouter {
     }
   }
 
-  register(sessionId: string, lease: AcpSharedServerLease): void {
+  register(sessionId: string, lease: AcpSharedServerLease): { method: string; params: unknown }[] {
     const existing = this.sessions.get(sessionId)
     if (existing && existing !== lease) {
       throw new Error(`ACP session ${sessionId} is already bound to another lease`)
@@ -39,12 +39,10 @@ export class AcpSharedServerSessionRouter {
     this.sessions.set(sessionId, lease)
     const buffered = this.earlyBySession.get(sessionId)
     if (!buffered) {
-      return
+      return []
     }
     this.earlyBySession.delete(sessionId)
-    for (const entry of buffered) {
-      lease.deliverNotification(entry.method, entry.params)
-    }
+    return buffered
   }
 
   unregister(sessionId: string, lease: AcpSharedServerLease): void {
