@@ -35,6 +35,7 @@ import { mainProcessState as state } from '../main-process-state'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { PluginStatusBarState } from '../../plugins/status-bar/plugin-status-bar-state'
+import { PluginRegisteredImages } from '../../plugins/media/plugin-registered-images'
 import { createDesktopPluginAppearance } from '../../plugins/appearance/desktop-plugin-appearance'
 import { bindPluginEditorTypography } from '../../plugins/appearance/plugin-editor-typography'
 import { bindDesktopPluginNotices } from './desktop-plugin-notices'
@@ -114,6 +115,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
       )
   }
   const bundledPluginRoot = bundledPluginRootForApp(app)
+  const registeredImages = new PluginRegisteredImages()
   core.pluginService = new PluginService({
     userDataPath: app.getPath('userData'),
     hostVersion: pluginHostVersion(app.getVersion()),
@@ -135,11 +137,16 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged),
     getDesktopFrameServices: getPluginDesktopFrameServices,
     statusBar: new PluginStatusBarState(),
+    registeredImages,
     appearance: createDesktopPluginAppearance(store, () => core.pluginService),
     editorTypography: bindPluginEditorTypography(store, () => core.pluginService),
     bundledPluginRoot
   })
   const pluginService = core.pluginService
+  // Disable and removal both notify a change; a refresh in flight is not one of them.
+  pluginService.onChanged(() =>
+    registeredImages.prune((pluginKey) => !!pluginService.findApprovedPlugin(pluginKey, true))
+  )
   core.stopTeamPluginPolicy?.()
   core.stopTeamPluginPolicy = watchTeamPluginPolicy(
     pluginService,

@@ -40,6 +40,13 @@ export function usePluginDeclarativeImages(
             : null
         )
         .catch(() => null)
+        .then((url) => {
+          // Not kept: an `orca-image:` Orca dropped shows again once the worker registers it.
+          if (url === null && cache.current.get(path) === pending) {
+            cache.current.delete(path)
+          }
+          return url
+        })
       cache.current.set(path, pending)
       return pending
     },

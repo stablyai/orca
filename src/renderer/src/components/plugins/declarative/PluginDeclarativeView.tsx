@@ -342,8 +342,8 @@ export function PluginDeclarativeView({
   gestures
 }: PluginDeclarativeViewProps): React.JSX.Element {
   const services = useMemo<PluginDeclarativeHostServices>(
-    () => ({ openLink: onOpenLink, loadImage: onLoadImage }),
-    [onLoadImage, onOpenLink]
+    () => ({ openLink: onOpenLink, loadImage: onLoadImage, treeKey: tree }),
+    [onLoadImage, onOpenLink, tree]
   )
   const containerRef = useRef<HTMLDivElement | null>(null)
   // Every commit can move controls (a sibling grew, an ancestor reflowed), so re-measure.

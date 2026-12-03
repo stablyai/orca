@@ -9,6 +9,7 @@ import { PLUGIN_HOST_API_MAJOR } from '../../workers/plugin-host-api-major'
 import { missingPluginParamCapability } from '../../capabilities/plugin-capability-gate'
 
 import { hostError } from './testing-host-error'
+import { answerImagesRegister } from './testing-registered-image'
 import { resolvePluginEditorTypography } from '../../workers/plugin-host-api-editor-typography'
 import {
   createMockPluginData,
@@ -59,6 +60,7 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
   'notifications.show': { delivered: true },
   'shell.openExternal': { opened: true },
   'files.saveAs': { status: 'saved' },
+  'images.register': answerImagesRegister,
   'agents.list': { agents: [] },
   'project.list': { projects: [], truncated: false },
   // Echoes the request, as a host that changed the copy does.
