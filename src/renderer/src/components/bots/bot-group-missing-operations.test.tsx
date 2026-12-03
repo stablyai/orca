@@ -354,7 +354,11 @@ describe('bot-group missing-operation gating, rejected ops, and room-order legac
       sequence: 75,
       observedAt: 75,
       turnScope: { kind: 'turn', turnItemId },
-      body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Still working' }] }
+      body: {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'text', text: 'Still working' }]
+      }
     }
     const journal = createBotGroupJournalIndexer()(
       { items: [tail], submissions: [] },
