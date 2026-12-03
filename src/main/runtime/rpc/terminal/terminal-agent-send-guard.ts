@@ -8,6 +8,12 @@ import {
 } from './terminal-agent-absence'
 
 const AGENT_STATUS_RECHECK_INTERVAL_MS = 150
+// Leave time for host replies, then one final in-memory status read before expiry.
+const FINAL_STATUS_READ_LEADS_MS = [
+  AGENT_STATUS_RECHECK_INTERVAL_MS / 2,
+  AGENT_STATUS_RECHECK_INTERVAL_MS / 4,
+  1
+] as const
 
 type AssertTerminalAgentSendableOptions = {
   runtime: Pick<
@@ -22,6 +28,7 @@ export async function assertTerminalAgentSendable(
   options: AssertTerminalAgentSendableOptions
 ): Promise<void> {
   const deadline = agentObservationDeadline()
+  let nextFinalRead = 0
   let inspection: Promise<{ absence: TerminalAgentAbsence } | { error: unknown }> | undefined
   while (performance.now() < deadline) {
     options.assertWritable()
@@ -65,13 +72,18 @@ export async function assertTerminalAgentSendable(
       break
     }
     let recheckInMs = Math.ceil(Math.min(AGENT_STATUS_RECHECK_INTERVAL_MS, remainingMs))
-    if (!inspection && remainingMs <= AGENT_STATUS_RECHECK_INTERVAL_MS) {
-      // Start the last status retry with time for its reply, while foreground inspection is still in flight.
-      recheckInMs = Math.ceil(remainingMs / 2)
-      inspection = inspectTerminalAgentAbsence(options.runtime, options.handle, deadline).then(
+    if (remainingMs <= AGENT_STATUS_RECHECK_INTERVAL_MS) {
+      inspection ??= inspectTerminalAgentAbsence(options.runtime, options.handle, deadline).then(
         (absence) => ({ absence }),
         (error: unknown) => ({ error })
       )
+      while (nextFinalRead < FINAL_STATUS_READ_LEADS_MS.length) {
+        const lead = FINAL_STATUS_READ_LEADS_MS[nextFinalRead++]!
+        if (lead < remainingMs) {
+          recheckInMs = Math.ceil(remainingMs - lead)
+          break
+        }
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, recheckInMs))
   }

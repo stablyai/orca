@@ -104,29 +104,35 @@ it.each([true, false])(
   }
 )
 
-it('reserves time to receive the late status reply while the foreground inspection is stalled', async () => {
-  const negative = { handle: 'term_current', isRunningAgent: false, status: null }
-  const reply = Promise.withResolvers<typeof negative>()
-  let agentStarted = false
-  let waitingForStatus = false
-  const status = async () => {
-    if (!agentStarted) {
-      return negative
+it.each([
+  [950, 1005],
+  [1000, 1040]
+])(
+  'receives a positive status from %s ms by %s ms while foreground inspection stalls',
+  async (startedAt, receivedAt) => {
+    const negative = { handle: 'term_current', isRunningAgent: false, status: null }
+    const reply = Promise.withResolvers<typeof negative>()
+    let agentStarted = false
+    let waitingForStatus = false
+    const status = async () => {
+      if (!agentStarted) {
+        return negative
+      }
+      waitingForStatus = true
+      return reply.promise
     }
-    waitingForStatus = true
-    return reply.promise
-  }
-  const advance = async () => {
-    await vi.advanceTimersByTimeAsync(950)
-    agentStarted = true
-    await vi.advanceTimersByTimeAsync(55)
-    if (waitingForStatus) {
-      reply.resolve({ ...negative, isRunningAgent: true })
+    const advance = async () => {
+      await vi.advanceTimersByTimeAsync(startedAt)
+      agentStarted = true
+      await vi.advanceTimersByTimeAsync(receivedAt - startedAt)
+      if (waitingForStatus) {
+        reply.resolve({ ...negative, isRunningAgent: true })
+      }
+      await vi.advanceTimersByTimeAsync(1050 - receivedAt)
     }
-    await vi.advanceTimersByTimeAsync(45)
+    await expect(guardResult(() => new Promise(() => {}), status, advance)).resolves.toBe('sent')
   }
-  await expect(guardResult(() => new Promise(() => {}), status, advance)).resolves.toBe('sent')
-})
+)
 
 it.each([950, 1050])(
   'uses verified shell evidence when a later status read would stall at %s ms',
@@ -144,3 +150,12 @@ it.each([950, 1050])(
     ).resolves.toBe('no-agent')
   }
 )
+
+it('admits an immediately available positive observation in the last timer turn before expiry', async () => {
+  let firstRead: number | undefined
+  const status = async () => {
+    firstRead ??= Date.now()
+    return { handle: 'term_current', isRunningAgent: Date.now() - firstRead >= 1040, status: null }
+  }
+  await expect(guardResult(() => new Promise(() => {}), status)).resolves.toBe('sent')
+})
