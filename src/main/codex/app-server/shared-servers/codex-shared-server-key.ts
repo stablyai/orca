@@ -67,8 +67,9 @@ export async function codexSharedServerSpec(
   const args =
     version &&
     compareAppVersions(version, '0.154.0') >= 0 &&
+    launch.args.at(-1) === 'app-server' &&
     !configs.some((value) => parseTomlKeyPath(value)?.segments[0] === THREAD_UNLOAD_DELAY)
-      ? [...launch.args, '-c', `${THREAD_UNLOAD_DELAY}=0`]
+      ? [...launch.args.slice(0, -1), '-c', `${THREAD_UNLOAD_DELAY}=0`, 'app-server']
       : launch.args
   // A --config value may be a path Codex resolves from its folder, so such a launch keeps its own.
   const cwd = configs.some((value) => !isOrcaHooksState(value))
