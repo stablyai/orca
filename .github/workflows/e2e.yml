@@ -29,7 +29,7 @@ on:
         type: string
         default: ''
       layout_owner:
-        description: Set to main to build with ORCA_LAYOUT_OWNER=main and record save-divergence reports
+        description: Set to main to run the app and its servers on the main-owned layout path and record save-divergence reports
         required: false
         type: string
         default: ''
@@ -121,8 +121,10 @@ jobs:
           ORCA_CI_MAIN_SOURCEMAPS: '0'
           LAYOUT_OWNER: ${{ inputs.layout_owner }}
         run: |
+          # Only a build made with ORCA_LAYOUT_OWNER=main can take the new path; each launch still picks its own.
           if [ -n "$LAYOUT_OWNER" ]; then
-            export ORCA_LAYOUT_OWNER="$LAYOUT_OWNER"
+            export ORCA_LAYOUT_OWNER=main
+            echo "ORCA_LAYOUT_OWNER=$ORCA_LAYOUT_OWNER"
           fi
           pnpm run build:electron-vite:parallel --mode e2e
 
@@ -142,9 +144,9 @@ jobs:
 
       - wait: e2e-cli
 
-      # The switch-on specs skip, rather than fail, when the build left no marker.
+      # A build without the flag would turn every switch-on spec into a silent switch-off run.
       - name: Check layout-owner build marker
-        if: inputs.layout_owner == 'main'
+        if: inputs.layout_owner != ''
         run: test -f out/main/ORCA_LAYOUT_OWNER_MAIN
 
       - name: Check shared native runtime action
@@ -276,7 +278,11 @@ jobs:
           E2E_ENV=(SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 ORCA_E2E_WEB_CLIENT=1)
           E2E_PROJECT_ARGS=()
           if [ -n "$LAYOUT_OWNER" ]; then
-            test -f out/main/ORCA_LAYOUT_OWNER_MAIN
+            # Desktop and servers each read their own startup setting.
+            E2E_ENV+=(ORCA_LAYOUT_OWNER="$LAYOUT_OWNER" ORCA_SERVER_LAYOUT_OWNER="$LAYOUT_OWNER")
+            if [ "$LAYOUT_OWNER" = 'main' ]; then
+              E2E_ENV+=(ORCA_LAYOUT_CACHE_ORACLE=1 ORCA_LAYOUT_CACHE_ORACLE_LOG="$PWD/layout-divergence/cache-oracle-errors.jsonl")
+            fi
             mkdir -p layout-divergence
             E2E_ENV+=(ORCA_LAYOUT_SAVE_DIVERGENCE_LOG="$PWD/layout-divergence/window-specs.jsonl")
             E2E_ENV+=(PLAYWRIGHT_JSON_OUTPUT_FILE="$PWD/layout-divergence/window-specs-results.json")
@@ -287,6 +293,15 @@ jobs:
           fi
           xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh env "${E2E_ENV[@]}" \
             pnpm run test:e2e "${TEST_FILES[@]}" --workers=1 "${E2E_PROJECT_ARGS[@]}"
+
+      - name: Check layout cache oracle log
+        if: always() && inputs.layout_owner == 'main'
+        run: |
+          if [ -s layout-divergence/cache-oracle-errors.jsonl ]; then
+            echo "::error::Layout cache oracle recorded mismatches:"
+            cat layout-divergence/cache-oracle-errors.jsonl
+            exit 1
+          fi
 
       - name: Summarize layout save divergence
         if: always() && inputs.layout_owner == 'main'

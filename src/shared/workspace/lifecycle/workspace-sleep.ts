@@ -83,23 +83,29 @@ export function hasWindowOnlyWakeRecord(
   return hasSleptAgentToWake(Object.fromEntries(windowWoken), worktreeId)
 }
 
-/** Main wakes sleep captures; a window wakes its hibernation. A headless host cannot wake the latter. */
+/** Main wakes sleep captures, and every non-tab-open-only record in a pane it holds; a window
+ *  wakes the rest of its hibernation, which a headless host cannot. */
 export function phoneWakeReport(
   records: Readonly<Record<string, SleepingAgentSessionRecord>> | undefined,
   worktreeId: string,
-  hasWindow: boolean
+  hasWindow: boolean,
+  mainHoldsPane: (paneKey: string) => boolean = () => false
 ): 'requested' | 'unsupported-headless' | 'not-applicable' {
   if (hasWindow) {
     return 'requested'
   }
-  if (hasWindowOnlyWakeRecord(records, worktreeId)) {
+  const entries = Object.entries(records ?? {})
+  const unheld = entries.filter(([, record]) => !mainHoldsPane(record.paneKey))
+  if (hasWindowOnlyWakeRecord(Object.fromEntries(unheld), worktreeId)) {
     return 'unsupported-headless'
   }
-  const mainResumes = Object.values(records ?? {}).some(
-    (record) =>
+  const mainResumes = entries.some(
+    ([, record]) =>
       record.worktreeId === worktreeId &&
-      record.origin === 'worktree-sleep' &&
-      record.state !== 'done'
+      ((record.origin === 'worktree-sleep' && record.state !== 'done') ||
+        (mainHoldsPane(record.paneKey) &&
+          !isWorkspaceSleepRecord(record) &&
+          record.restoreOnTabOpenOnly !== true))
   )
   return mainResumes ? 'requested' : 'not-applicable'
 }

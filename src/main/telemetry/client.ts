@@ -60,9 +60,7 @@ let commonProps: events.CommonProps | null = null
 let shuttingDown = false
 let storeRef: Store | null = null
 
-let testTransportEnabled = false
-
-type CaptureProperties = Readonly<Record<string, unknown>>
+const telemetryAdmissionListeners = new Set<() => void>()
 
 // Banner resolution gates first app_opened; mark and emit atomically.
 let appOpenedTrackedThisSession = false
@@ -110,6 +108,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
 
   posthog = null
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
+  telemetryAdmissionListeners.forEach((listener) => listener())
 }
 
 /** Load the SDK chunk, then claim the deferred start; captures stay held while it loads. */
@@ -149,17 +148,23 @@ export const telemetrySettings = (): GlobalSettings['telemetry'] | undefined =>
 /** Lets producers avoid preparing usage payloads when transmission is disabled. */
 export function isTelemetryEnabled(): boolean {
   return (
-    (testTransportEnabled || (IS_OFFICIAL_BUILD && TELEMETRY_ENABLED)) &&
+    IS_OFFICIAL_BUILD &&
+    TELEMETRY_ENABLED &&
     !shuttingDown &&
-    (posthog !== null || postHogStart.isStartDeferred()) &&
+    (posthog ? !posthog.optedOut : postHogStart.isStartDeferred()) &&
     commonProps !== null &&
     storeRef !== null &&
     resolveConsent(storeRef.getSettings()).effective === 'enabled'
   )
 }
 
+export function onTelemetryAvailable(listener: () => void): () => void {
+  telemetryAdmissionListeners.add(listener)
+  return () => telemetryAdmissionListeners.delete(listener)
+}
+
 export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
-  if (!testTransportEnabled && (!IS_OFFICIAL_BUILD || !TELEMETRY_ENABLED)) {
+  if (!IS_OFFICIAL_BUILD || !TELEMETRY_ENABLED) {
     return false
   }
 
@@ -258,7 +263,7 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   return true
 }
 
-function enqueueCapture(name: events.EventName, props: CaptureProperties): void {
+function enqueueCapture(name: events.EventName, props: Readonly<Record<string, unknown>>): void {
   if (!commonProps) {
     throw new Error('telemetry common props missing')
   }
@@ -296,6 +301,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
     // Settings opt-in also starts an observable session that needs an adoption denominator.
     trackAppOpenedOnce()
     track('telemetry_opted_in', { via })
+    telemetryAdmissionListeners.forEach((listener) => listener())
   } else {
     if (!client || isConsentEnvOverridden()) {
       return
@@ -327,6 +333,7 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
   }
   // Banner resolution is first app_opened eligibility; re-enable SDK before capture.
   trackAppOpenedOnce()
+  telemetryAdmissionListeners.forEach((listener) => listener())
 }
 
 export function trackAppOpenedOnce(): void {
