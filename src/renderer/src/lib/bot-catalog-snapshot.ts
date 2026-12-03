@@ -34,6 +34,8 @@ let liveHostIds: readonly ExecutionHostId[] = hostIds
 let flattened: readonly Bot[] = []
 // Paired servers whose Orca is too old to list bots, for the sidebar's update line.
 let updateNeeded: readonly ExecutionHostId[] = []
+// Bot list reads landed per host, changed or not: an answer that changes nothing tells no listener.
+const listReads = new Map<ExecutionHostId, number>()
 
 function entryOf(hostId: ExecutionHostId): BotHostEntry | undefined {
   return hosts.get(hostId)
@@ -76,6 +78,7 @@ export function publishBots(
   // An unchanged bot keeps its object, so a row of one bot never re-renders for another's change.
   entry.bots = reuseEqualJson(entry.bots, stampBotHostEntries(hostId, next))
   if (answer) {
+    listReads.set(hostId, (listReads.get(hostId) ?? 0) + 1)
     entry.listed = 'read'
     entry.threadReplies = answer.threadReplies
     entry.webhooks = answer.webhooks
@@ -264,6 +267,11 @@ export function readBotWaits(
 export function subscribeToBotChanges(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+/** How many bot list reads of the host have landed this run, so a reader can tell one landed since a point. */
+export function readBotHostListReads(hostId: ExecutionHostId): number {
+  return listReads.get(hostId) ?? 0
 }
 
 /** Every listed host's bots, for code outside React; the sidebar keeps them loaded. */

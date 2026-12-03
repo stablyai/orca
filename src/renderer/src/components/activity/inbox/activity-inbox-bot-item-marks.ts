@@ -77,16 +77,21 @@ export function unreadBotItemMarkPatch(
 /**
  * Clearing also drops a manual unread it clears through: a hidden row must not keep the bell lit. One on a newer
  * event (another window's, on a list this one hasn't read) stays, as on read: that event brings the row back.
+ * The clear sends no read past what it clears: a write without an unread drops every unread its read or clear
+ * reaches, and this one reads nothing (the host keeps the higher read either way).
  */
 export function clearBotItemMarkPatch(
   mark: BotItemActivityMark | undefined,
   item: BotItem
 ): BotItemActivityMark {
-  const { unread, ...rest } = mark ?? {}
+  const { unread, seen, ...rest } = mark ?? {}
   const cleared = Math.max(rest.cleared ?? 0, botItemOthersLast(item))
-  return unread !== undefined && unread > cleared
-    ? { ...rest, cleared, unread }
-    : { ...rest, cleared }
+  return {
+    ...rest,
+    ...(seen !== undefined ? { seen: Math.min(seen, cleared) } : {}),
+    cleared,
+    ...(unread !== undefined && unread > cleared ? { unread } : {})
+  }
 }
 
 // A mark key is `hostId\0botId\0uid`; its bot is the `botRefKey` before the last separator.

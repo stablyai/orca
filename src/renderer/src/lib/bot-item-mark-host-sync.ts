@@ -14,7 +14,13 @@ import {
   sameBotItemActivityMark as sameMark,
   type BotItemActivityMark
 } from '../../../shared/bots/bot-item-activity-marks'
-import { answeredMarksPatch, sendBotItemMarks, type BotMarkAnswer } from './bot-item-mark-host-rpc'
+import {
+  answeredMarksPatch,
+  clearAnswerHolds,
+  isAnswerHeld,
+  sendBotItemMarks,
+  type BotMarkAnswer
+} from './bot-item-mark-host-rpc'
 import { activityMarkSeedKey } from '../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
@@ -135,7 +141,7 @@ function flush(): void {
     const uids = Object.keys(marks)
     const keys = uids.map((uid) => botItemActivityMarkKey(bot.hostId, bot.id, uid))
     keys.forEach((key) => inFlight.set(key, (inFlight.get(key) ?? 0) + 1))
-    const answers: BotMarkAnswer[] = []
+    const answers: (BotMarkAnswer | null)[] = []
     const sends: Promise<boolean>[] = []
     for (let start = 0; start < uids.length; start += BOT_ITEM_ACTIVITY_MARKS_PER_CALL) {
       const part = Object.fromEntries(
@@ -146,9 +152,7 @@ function flush(): void {
           if (sentIn === generation) {
             if (outcome.kind === 'answered') {
               retries.succeed(bot.hostId)
-              if (outcome.answer) {
-                answers.push(outcome.answer)
-              }
+              answers.push(outcome.answer)
             } else if (outcome.kind === 'unsupported') {
               unsupportedHosts.add(bot.hostId)
             } else if (outcome.kind === 'failed') {
@@ -174,7 +178,8 @@ function flush(): void {
           scheduleFlush(Date.now() + SEND_DEBOUNCE_MS)
         }
       }
-      void endUpdate()
+      // The read after the send ends the answers' holds: take the list again, which may say the same.
+      void endUpdate().then(() => sentIn === generation && adoptHostMarks())
     })
   }
   if (nextRetryAt !== null) {
@@ -238,7 +243,7 @@ function adoptHostMarks(): void {
     let seeding = false
     for (const [uid, mark] of Object.entries(hostMarks)) {
       const key = prefix + uid
-      if (isProtected(key)) {
+      if (isProtected(key) || isAnswerHeld(key, bot.hostId, mark)) {
         held = true
       } else if (!sameMark(current[key], mark)) {
         patch[key] = mark
@@ -248,7 +253,7 @@ function adoptHostMarks(): void {
       if (Object.hasOwn(hostMarks, key.slice(prefix.length))) {
         continue
       }
-      if (isProtected(key)) {
+      if (isProtected(key) || isAnswerHeld(key, bot.hostId, undefined)) {
         held = true
       } else if (seedNow) {
         queue(key, current[key])
@@ -332,6 +337,7 @@ export function startBotItemMarkHostSync(): () => void {
     adoptedBots.clear()
     seedingBots.clear()
     settledBots.clear()
+    clearAnswerHolds()
     retries.clear()
     sendTimer.cancel()
   }

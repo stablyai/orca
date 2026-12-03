@@ -156,9 +156,11 @@ function mergeMark(
 }
 
 /**
- * A device keeps every manual unread newer than the event its write is for, so a write never lowers one: an
- * older unread, or none, is from a list that hadn't seen it. A write without one dropped the stored one only
- * by reading or clearing through it (pruning reads through it too).
+ * A stored unread a write doesn't carry survives unless the write's own read or clear reaches it: Read, Clear
+ * and Unread keep an unread on a newer event than their row, and Clear sends no read past what it clears, so
+ * the payload alone says what it covers, the same on a retry or once edits are batched. A write carrying an
+ * unread doesn't lower a stored one. Without per-write versions a read the device adopted rather than made
+ * still counts as its own when sent as is (a re-read of a manual unread, or prune): a known limit.
  */
 function mergedUnread(
   previous: BotItemActivityMark | undefined,
@@ -168,11 +170,5 @@ function mergedUnread(
   if (incoming.unread !== undefined) {
     return Math.max(stored, incoming.unread)
   }
-  // A write moving the clear forward is a Clear, for the event it clears only: its `seen` is inherited, maybe
-  // from a read that came before another device re-marked the item unread.
-  const clearing = (incoming.cleared ?? 0) > (previous?.cleared ?? 0)
-  const covered = clearing
-    ? (incoming.cleared ?? 0)
-    : Math.max(incoming.seen ?? 0, incoming.cleared ?? 0)
-  return stored > covered ? stored : 0
+  return stored > Math.max(incoming.seen ?? 0, incoming.cleared ?? 0) ? stored : 0
 }
