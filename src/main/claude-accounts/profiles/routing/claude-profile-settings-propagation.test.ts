@@ -775,7 +775,9 @@ it.each(['missing', 'malformed', 'unreadable'])(
       hooks++
     })
     expect(skip.surfaces['settings.json']).toBe('unknown')
-    expect(hooks).toBe(0)
+    // Agent status keeps working: hooks are installed whatever state the System file is in.
+    expect(hooks).toBe(1)
+    expect(skip.surfaces.hooks).toBe('merged')
     expect(await router.settings.syncAll()).toBe(false)
     await settleMessages()
     expect(snapshots.map((path) => readFileSync(path, 'utf8'))).toEqual(before)

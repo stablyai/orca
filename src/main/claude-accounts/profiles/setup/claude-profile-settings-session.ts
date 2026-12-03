@@ -71,30 +71,35 @@ export async function syncClaudeProfileAccountSettings(
   options: { background?: boolean; inSetup?: boolean } = {}
 ): Promise<ClaudeProfileReport> {
   const report = createClaudeProfileReport()
-  if (source.input.kind !== 'present') {
-    report.surfaces['settings.json'] = 'unknown'
-    return report
-  }
   const home = profile.home
+  // Without a readable System file the copy is left alone, but hooks are still installed below.
+  const unknownSource = source.input.kind !== 'present'
   try {
     // A folder setup has not finished, or one being removed, is left to setup.
     if (
       (!options.inSetup && !existsSync(claudeProfileMarkerPath(profile))) ||
       !lstatIfPresent(home)?.isDirectory()
     ) {
-      report.surfaces['settings.json'] = 'absent'
+      report.surfaces['settings.json'] = unknownSource ? 'unknown' : 'absent'
       return report
     }
     // Setup's ownership checks, so a linked or foreign folder is never written.
     prepareClaudeProfileDirectory(data.dataRoot, profile, data.userHome, data.userConfigDir)
   } catch (error) {
-    report.surfaces['settings.json'] = 'failed'
-    warnClaudeProfile(report, 'settings.json', error)
+    if (unknownSource) {
+      report.surfaces['settings.json'] = 'unknown'
+    } else {
+      report.surfaces['settings.json'] = 'failed'
+      warnClaudeProfile(report, 'settings.json', error)
+    }
     return report
   }
   const defaultHome = resolveClaudeDefaultHome(data.userHome, data.userConfigDir)
   const [, target, record] = claudeProfileSettingsPaths(home, defaultHome)
   await runClaudeProfileSurface(report, 'settings.json', () => {
+    if (unknownSource) {
+      return 'unknown'
+    }
     for (let attempt = 1; ; attempt++) {
       try {
         return syncClaudeProfileSettings(source, target, record, options)

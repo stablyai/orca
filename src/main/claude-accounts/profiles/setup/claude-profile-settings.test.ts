@@ -320,3 +320,24 @@ it.skipIf(process.platform === 'win32')(
     expect(read(target)).toMatchObject(own)
   }
 )
+
+it.each(['malformed', 'unreadable'])(
+  'repairs hooks in a valid account copy while the System file is %s',
+  async (kind) => {
+    const profile = preparedProfile()
+    writeFileSync(join(profile.home, 'settings.json'), '{"model":"own"}')
+    if (kind === 'malformed') {
+      writeFileSync(join(base, 'settings.json'), '{"model":')
+    } else {
+      mkdirSync(join(base, 'settings.json'))
+    }
+    const report = await syncClaudeProfileAccountSettings(
+      { dataRoot: root, userHome, userConfigDir: undefined, hooks: true, claudeVersion: undefined },
+      profile,
+      { input: readClaudeProfileObject(join(base, 'settings.json')) },
+      (configDir) => writeHooksJson(join(configDir, 'settings.json'), { model: 'own', hooks: {} })
+    )
+    expect(report.surfaces).toMatchObject({ 'settings.json': 'unknown', hooks: 'merged' })
+    expect(read(join(profile.home, 'settings.json'))).toEqual({ model: 'own', hooks: {} })
+  }
+)
