@@ -135,6 +135,9 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
         message: sanitizeLinearErrorMessage(error.message)
       }))
       const hasMore = result.hasMore === true || result.items.length > projects.length
+      if (projects.length === 0 && !hasMore && !result.errors?.length) {
+        await requireConnectedWorkspaces()
+      }
       return {
         projects,
         truncated: hasMore,

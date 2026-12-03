@@ -26,7 +26,10 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
       }
       // Before counting: a terminal admitted after the count would die with the stop, uncounted.
       const admission = runtime.terminalUpdateAdmission
-      const admissionClosedUntil = admission.close(params.closeAdmissionForMs)
+      const admissionClosedUntil = admission.close(
+        params.closeAdmissionForMs,
+        params.admissionFenceId
+      )
       // A spawn admitted before the close may still be starting; count only once it has.
       if (admissionClosedUntil > 0 && !(await admission.waitForSpawnsToSettle(SPAWN_SETTLE_MS))) {
         // The unsettled spawn may be an in-process terminal, so no count of them holds either.
