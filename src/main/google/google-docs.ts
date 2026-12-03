@@ -153,12 +153,12 @@ export async function appendDoc(
   const last = content.at(-1)
   // The body always ends with a newline; new text goes just before it.
   const endIndex = last?.endIndex ?? 2
-  const lastText = (last?.paragraph?.elements ?? [])
-    .map((part) => part.textRun?.content ?? '')
-    .join('')
+  const hasContent = (last?.paragraph?.elements ?? []).some(
+    (part) => !part.textRun || (part.textRun.content ?? '').trim().length > 0
+  )
   const tabId = first?.tabProperties?.tabId
-  const requests = appendRequests(args.markdown, endIndex - 1, lastText.trim().length > 0).map(
-    (request) => withTab(request, tabId)
+  const requests = appendRequests(args.markdown, endIndex - 1, hasContent).map((request) =>
+    withTab(request, tabId)
   )
   await batchUpdate(api, doc.documentId, requests)
   return written(api, doc, 'Added to the end')
