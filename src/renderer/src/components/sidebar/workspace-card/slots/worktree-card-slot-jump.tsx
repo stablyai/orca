@@ -63,7 +63,7 @@ function tabTitle(worktreeId: string, tabId: string): string | null {
 
 function targetText(target: SlotTarget): string {
   if (target.entry) {
-    return getAgentRowPrimaryText(target.entry) || formatAgentTypeLabel(target.agentType, translate)
+    return getAgentRowPrimaryText(target.entry) || formatAgentTypeLabel(target.agentType)
   }
   if (target.tabId !== undefined) {
     return (

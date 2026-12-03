@@ -4,6 +4,7 @@ import {
   getTuiAgentLaunchCommand,
   TUI_AGENT_CONFIG
 } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '@/i18n/i18n'
 import type { AgentCatalogEntry } from './agent-catalog'
 
@@ -82,7 +83,7 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
     },
     {
       id: 'doubao',
-      label: translate('auto.lib.agent.catalog.doubao_label', 'Doubao'),
+      label: TUI_AGENT_DISPLAY_NAMES.doubao,
       cmd: 'doubao',
       searchAliases: ['豆包', '豆包 CLI', 'Doubao CLI', 'ByteDance', '字节跳动', '字節跳動'],
       homepageUrl: 'https://www.npmjs.com/package/@bytedance/doubao-cli'

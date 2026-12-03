@@ -2,7 +2,6 @@ import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-a
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
   filterEnabledMobileTuiAgents,
-  mobileTuiAgentLabel,
   isMobileTuiAgentEnabled
 } from '../../agents/mobile-tui-agents'
 import {
@@ -10,6 +9,7 @@ import {
   resolveQuickWorkspaceAgentSelection
 } from '../../../../src/shared/agent-launch/catalog/quick-workspace-agent-selection'
 import { isTuiAgent as isMobileTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
+import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 
 export type WorkspaceAgentChoice = TuiAgent | 'blank'
 
@@ -32,7 +32,7 @@ type ResolveWorkspaceAgentSelectionArgs = WorkspaceAgentSelectionState & {
 export function workspaceAgentLabel(t: Translate, agent: WorkspaceAgentChoice): string {
   return agent === 'blank'
     ? t('tasks.workspaceAgentSelection.blankTerminal', 'Blank terminal')
-    : mobileTuiAgentLabel(agent, t)
+    : MOBILE_TUI_AGENT_LABELS[agent]
 }
 
 export function normalizeWorkspaceAgent(value: unknown): WorkspaceAgentChoice | null {

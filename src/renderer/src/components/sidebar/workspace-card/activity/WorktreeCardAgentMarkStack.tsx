@@ -298,7 +298,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       return ''
     }
     const agentTypes = [
-      ...new Set(rootRows.map((row) => formatAgentTypeLabel(row.agentType, t)))
+      ...new Set(rootRows.map((row) => formatAgentTypeLabel(row.agentType)))
     ].join(', ')
     const statusSummary = summarizeAgentStates(rootDotStates, agentTypes, t)
     return hasMultipleDotStates(rootDotStates)

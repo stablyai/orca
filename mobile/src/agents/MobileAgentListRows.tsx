@@ -182,7 +182,7 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
         : agentStateLabel(row.dotState, t)
   const spokenState = row.dotState === 'monitoring' ? agentStateLabel(row.dotState, t) : stateWord
   const place = [
-    props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType, t) : row.entry.workspaceName,
+    props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
     props.nameDesktop ? desktop : null
   ]
     .filter(Boolean)

@@ -6,7 +6,7 @@ import {
   supportsTerminalAgentQuickCommand
 } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
 import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-capabilities'
-import { mobileTuiAgentLabel } from '../../agents/mobile-tui-agents'
+import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 
 // Reuse the pure desktop command logic; renderer-only labels and native truncation stay here.
 
@@ -58,7 +58,7 @@ export function buildMobileQuickCommandLaunch(
 }
 
 export function getQuickCommandAgentLabel(agent: TuiAgent): string {
-  return mobileTuiAgentLabel(agent)
+  return MOBILE_TUI_AGENT_LABELS[agent] ?? agent
 }
 
 export function getQuickCommandPreview(command: TerminalQuickCommand): string {

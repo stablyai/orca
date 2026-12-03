@@ -1,4 +1,3 @@
-import type { Translate } from '../../i18n/mobile-i18n'
 import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
 import {
   PREFLIGHT_OTHER_RUNTIME_REFUSAL_RUNTIME_CAPABILITY,
@@ -101,14 +100,12 @@ export async function loadMobileDetectedAgents(
 
 export function newTabAgentOptionsFrom(
   settings: unknown,
-  detectedAgents: unknown[],
-  t?: Translate
+  detectedAgents: unknown[]
 ): MobileNewTabAgentOption[] {
   return buildMobileNewTabAgentOptions(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
     settings as MobileNewTabAgentSettings | undefined,
-    detectedAgents,
-    t
+    detectedAgents
   )
 }
 

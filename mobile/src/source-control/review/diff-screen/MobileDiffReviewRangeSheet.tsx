@@ -193,7 +193,6 @@ function quotedLines(
 
 // The workspace's terminals, listed once per sheet: Send reuses them, and the agent row names the one agent.
 function useAgentTerminals(controller: Props['controller']) {
-  const t = useMobileTranslation()
   const [terminals, setTerminals] = useState<readonly MobileReviewTerminalTab[] | null>(null)
   const loadTerminals = controller.loadTerminals
   useEffect(() => {
@@ -213,6 +212,6 @@ function useAgentTerminals(controller: Props['controller']) {
   const agents = terminals?.filter((terminal) => terminal.agent !== undefined) ?? []
   const [only] = agents
   const agent = agents.length === 1 && only?.agent ? only.agent : null
-  const agentName = agent ? (tuiAgentDisplayName(agent, t) ?? only?.title ?? null) : null
+  const agentName = agent ? (tuiAgentDisplayName(agent) ?? only?.title ?? null) : null
   return { agent, agentName, terminals }
 }

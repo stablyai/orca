@@ -592,9 +592,9 @@
       "hideAgentDetails": "隐藏 {{agent}} 详情",
       "showAgentDetails": "显示 {{agent}} 详情",
       "doubaoSignIn": {
-        "doctorReady": "豆包已安装并登录。",
-        "doctorSignedOut": "豆包尚未登录。",
-        "doctorUnverified": "无法验证豆包的登录状态。",
+        "doctorReady": "Doubao 已安装并登录。",
+        "doctorSignedOut": "Doubao 尚未登录。",
+        "doctorUnverified": "无法验证 Doubao 的登录状态。",
         "doctorLogin": "在此环境中运行 `doubao login`。",
         "doctorVerify": "在此环境中运行 `doubao auth status --verify`。",
         "check": "检查登录状态",
@@ -2046,7 +2046,6 @@
           "060d152fb5": "Trae",
           "d443a47995": "Prime Agent",
           "mimo_code_label": "MiMo Code",
-          "doubao_label": "豆包",
           "muse_label": "Muse",
           "opencode2_label": "OpenCode 2",
           "codebuddy_label": "CodeBuddy",
@@ -26805,8 +26804,8 @@
   },
   "agentPicker": {
     "doubaoSshModels": {
-      "action": "查看豆包模型…",
-      "title": "此 SSH 主机上的豆包模型"
+      "action": "查看 Doubao 模型…",
+      "title": "此 SSH 主机上的 Doubao 模型"
     },
     "refreshModels": "刷新模型",
     "catalogUnsupportedLaunch": "此主机上无法使用 {{agent}} 模型。当前选择仍会生效",
@@ -26824,7 +26823,7 @@
     "launchChat": "启动聊天",
     "launchTerminal": "启动终端",
     "resumeById": "按 ID 恢复会话",
-    "doubaoSessionId": "豆包退出时显示的会话 ID",
+    "doubaoSessionId": "Doubao 退出时显示的会话 ID",
     "resumeTerminal": "恢复",
     "setByArguments": "由参数设置",
     "searchModels": "搜索模型",

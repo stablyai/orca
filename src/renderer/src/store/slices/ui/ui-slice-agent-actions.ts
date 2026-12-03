@@ -211,7 +211,7 @@ export function createUiAgentActions(
       )
 
       const agentType = runningAgentSendTargetAgentType(target)
-      const label = formatAgentTypeLabel(agentType, translate)
+      const label = formatAgentTypeLabel(agentType)
       // Reserve the captured notes before loading the delivery code.
       const sending = Promise.resolve()
         .then(async () => {

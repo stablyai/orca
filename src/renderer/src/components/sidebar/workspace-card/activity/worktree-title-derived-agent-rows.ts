@@ -191,7 +191,7 @@ function buildTitleDerivedAgentRow(args: {
     label &&
     (agentType === 'unknown' || TITLE_AGENT_LABEL_TO_TYPE[label] === agentType)
       ? label
-      : formatAgentTypeLabel(agentType, translate)
+      : formatAgentTypeLabel(agentType)
   const rowState = titleStatusToRowState(status)
   const secondary =
     status === 'permission'

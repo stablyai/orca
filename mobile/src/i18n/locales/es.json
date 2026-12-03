@@ -6193,11 +6193,6 @@
       }
     },
     "lib": {
-      "agent": {
-        "catalog": {
-          "doubao_label": "Doubao"
-        }
-      },
       "rateLimits": {
         "errors": {
           "opencodeInvalidWorkspaceId": "Formato de ID de espacio de trabajo no válido",

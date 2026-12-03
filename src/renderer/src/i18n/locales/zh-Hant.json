@@ -1300,9 +1300,9 @@
       "newAgentsTitle": "新代理程式",
       "defaultSurfaceServerDescription": "{{host}} 自行啟動代理程式時的預設開啟方式，例如透過它的 CLI 或編排工作行程啟動。你從這台電腦開啟的代理程式，則依照本機的設定。",
       "doubaoSignIn": {
-        "doctorReady": "豆包已安裝並登入。",
-        "doctorSignedOut": "豆包尚未登入。",
-        "doctorUnverified": "無法驗證豆包的登入狀態。",
+        "doctorReady": "Doubao 已安裝並登入。",
+        "doctorSignedOut": "Doubao 尚未登入。",
+        "doctorUnverified": "無法驗證 Doubao 的登入狀態。",
         "doctorLogin": "在此環境中執行 `doubao login`。",
         "doctorVerify": "在此環境中執行 `doubao auth status --verify`。",
         "check": "檢查登入狀態",
@@ -2751,7 +2751,6 @@
           "fc80296033": "Devin",
           "da41abbdd4": "Ante",
           "060d152fb5": "Trae",
-          "doubao_label": "豆包",
           "muse_label": "Muse",
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
@@ -30358,8 +30357,8 @@
   },
   "agentPicker": {
     "doubaoSshModels": {
-      "action": "檢視豆包模型…",
-      "title": "這部 SSH 主機上的豆包模型"
+      "action": "檢視 Doubao 模型…",
+      "title": "這部 SSH 主機上的 Doubao 模型"
     },
     "refreshModels": "重新整理模型",
     "catalogUnsupportedLaunch": "此主機上無法使用 {{agent}} 模型。目前的選擇仍會套用。",
@@ -30384,7 +30383,7 @@
     "launchChat": "啟動聊天",
     "launchTerminal": "啟動終端機",
     "resumeById": "依 ID 恢復工作階段",
-    "doubaoSessionId": "豆包結束時顯示的工作階段 ID",
+    "doubaoSessionId": "Doubao 結束時顯示的工作階段 ID",
     "resumeTerminal": "恢復",
     "select": "選擇代理程式",
     "promptPlaceholder": "新增提示詞（選填）：/ 選擇技能，@ 選擇檔案",

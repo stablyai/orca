@@ -6034,11 +6034,6 @@
       }
     },
     "lib": {
-      "agent": {
-        "catalog": {
-          "doubao_label": "Doubao"
-        }
-      },
       "rateLimits": {
         "errors": {
           "opencodeInvalidWorkspaceId": "Ungültiges Format der Arbeitsbereichs-ID",

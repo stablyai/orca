@@ -4,17 +4,16 @@ import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentat
 import { withoutNativeChatVisualDirectiveLines } from '../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
-import { translate, type Translate } from '../i18n/mobile-i18n'
 import type { AgentStatusGroup } from './agent-list-rows'
 
 /** The row's name: what the conversation is called, else its task, else what it was asked. */
-export function agentListTitle(agent: RuntimeWorktreeAgentRow, t: Translate = translate): string {
+export function agentListTitle(agent: RuntimeWorktreeAgentRow): string {
   return (
     agent.conversationName?.trim() ||
     agent.displayName?.trim() ||
     agent.taskTitle?.trim() ||
     getAgentRowPrimaryText({ prompt: agent.prompt }) ||
-    formatAgentTypeLabel(agent.agentType, t)
+    formatAgentTypeLabel(agent.agentType)
   )
 }
 
@@ -56,20 +55,15 @@ export function agentListPreview(
 }
 
 /** Search covers what the row shows plus the prompt; `query` is already lower-cased. */
-export function agentListEntryMatches(
-  entry: HomeAgentEntry,
-  query: string,
-  t: Translate = translate
-): boolean {
+export function agentListEntryMatches(entry: HomeAgentEntry, query: string): boolean {
   const { agent } = entry
   return [
-    agentListTitle(agent, t),
+    agentListTitle(agent),
     agent.activity?.listed === true ? agent.activity.title : null,
     entry.workspaceName,
     entry.branch,
     entry.repo,
-    formatAgentTypeLabel(agent.agentType, t),
-    agent.agentType,
+    formatAgentTypeLabel(agent.agentType),
     agent.prompt,
     agent.lastAssistantMessage
   ].some((field) => field?.toLowerCase().includes(query))

@@ -6017,11 +6017,6 @@
       }
     },
     "lib": {
-      "agent": {
-        "catalog": {
-          "doubao_label": "豆包"
-        }
-      },
       "rateLimits": {
         "errors": {
           "opencodeInvalidWorkspaceId": "工作區 ID 格式無效",

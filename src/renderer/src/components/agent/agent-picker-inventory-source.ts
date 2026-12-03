@@ -1,7 +1,4 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { useMemo } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
-import { localizeAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
@@ -46,16 +43,7 @@ export function createAgentPickerInventorySource(
 export function useAgentPickerInventoryEntries(
   source: AgentPickerInventorySource
 ): AgentPickerEntry[] {
-  const entries = useAppViewExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot)
-  const t = useTranslate()
-  return useMemo(
-    () =>
-      entries.map((entry) => {
-        const label = localizeAgentDisplayName(entry.agent, entry.label, t)
-        return label === entry.label ? entry : { ...entry, label }
-      }),
-    [entries, t]
-  )
+  return useAppViewExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot)
 }
 
 export type AgentPickerAcquisitionObserver = {
