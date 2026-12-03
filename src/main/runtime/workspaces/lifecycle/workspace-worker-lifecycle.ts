@@ -26,7 +26,8 @@ type Host = ExecutionHostId | null | undefined
 type Owner = CoordinatorRuntime | { readWorkerWorkspaceScope(id: string, hostId?: Host): string[] }
 
 const locks = new WeakMap<Owner, WorktreeTerminalMutationLock>()
-const removing = new WeakMap<Owner, Set<string>>()
+type RemovalMarkers = { keys: Set<string>; rawIds: Map<string, number> }
+const removing = new WeakMap<Owner, RemovalMarkers>()
 
 export const executionHostOfScope = (
   scope: WorkerTerminalHostScope | null | undefined
@@ -73,18 +74,34 @@ export function workerWorkspaceScope(
   return [...scope]
 }
 
-const keyRemoving = (entries: ReadonlySet<string> | undefined, key: string): boolean =>
-  entries?.has(key)
-    ? true
-    : isHostKey(key)
-      ? hostOf(key) === LOCAL_HOST && pending.has(idOf(key))
-      : !folderId(key) &&
-        (pending.has(key) || [...(entries ?? [])].some((e) => isHostKey(e) && idOf(e) === key))
+const keyRemoving = (markers: RemovalMarkers | undefined, key: string): boolean =>
+  markers?.keys.has(key) ||
+  (isHostKey(key)
+    ? hostOf(key) === LOCAL_HOST && pending.has(idOf(key))
+    : !folderId(key) && (pending.has(key) || markers?.rawIds.has(key) === true))
 
 export const markWorkspaceWorkerRemoval = (runtime: Owner, key: string): (() => void) => {
-  const entries = removing.get(runtime) ?? new Set<string>()
-  removing.set(runtime, entries.add(key))
-  return () => entries.delete(key)
+  const markers = removing.get(runtime) ?? {
+    keys: new Set<string>(),
+    rawIds: new Map<string, number>()
+  }
+  removing.set(runtime, markers)
+  const { keys, rawIds } = markers
+  const rawId = isHostKey(key) ? idOf(key) : undefined
+  if (rawId !== undefined && !keys.has(key)) {
+    rawIds.set(rawId, (rawIds.get(rawId) ?? 0) + 1)
+  }
+  keys.add(key)
+  return () => {
+    if (keys.delete(key) && rawId !== undefined) {
+      const count = rawIds.get(rawId) ?? 0
+      if (count > 1) {
+        rawIds.set(rawId, count - 1)
+      } else {
+        rawIds.delete(rawId)
+      }
+    }
+  }
 }
 
 export const admitWorkspaceWorker = <T>(
@@ -123,11 +140,11 @@ export async function withRevalidatedWorkerScope<T>(
     if (original.join('\n') !== readScope().join('\n')) {
       throw new Error('The workspace moved while preparing this operation. Retry it.')
     }
-    const entries = removing.get(runtime)
+    const markers = removing.get(runtime)
     if (
       original.length
-        ? original.some((k) => keyRemoving(entries, k))
-        : entries?.size || pending.size
+        ? original.some((k) => keyRemoving(markers, k))
+        : markers?.keys.size || pending.size
     ) {
       throw new OrchestrationError(
         'invalid_argument',

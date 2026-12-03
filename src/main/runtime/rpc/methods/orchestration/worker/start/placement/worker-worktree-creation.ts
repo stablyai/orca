@@ -180,7 +180,16 @@ export async function createWorkerWorktree(args: {
     createdWithAgent: args.agent,
     ...(args.promisedAgentChat ? { promisedAgentChat: true } : {}),
     onWorkspaceCreated: (worktreeId) => {
-      db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', worktreeId, effects })
+      const { changes } = db.withoutWorkerStatusNotice(() =>
+        db.db
+          .prepare(
+            'UPDATE worker_dispatches SET worktree_id = ?, updated_at = ? WHERE dispatch_id = ?'
+          )
+          .run(worktreeId, new Date().toISOString(), dispatchId)
+      )
+      if (changes !== 1) {
+        throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
+      }
       args.onWorkspaceCreated?.(worktreeId)
     },
     ...(args.withAgentTerminal
