@@ -21218,6 +21218,9 @@
       "visualUnavailable": "可视化不可用",
       "visualLoading": "正在加载可视化",
       "visualOpenInNewTab": "在新标签页中打开",
+      "promptSuggestion": {
+        "accept": "采用建议"
+      },
       "resumeCommand": {
         "description": "打开代理会话历史",
         "argumentHint": "[搜索]",

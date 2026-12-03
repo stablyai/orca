@@ -23393,6 +23393,9 @@
       "visualUnavailable": "Visualização indisponível",
       "visualLoading": "Carregando visualização",
       "visualOpenInNewTab": "Abrir em nova aba",
+      "promptSuggestion": {
+        "accept": "Aceitar sugestão"
+      },
       "queuedMessages": {
         "steer": "Orientar",
         "send": "Enviar",

@@ -23008,6 +23008,9 @@
       "visualUnavailable": "Визуализация недоступна",
       "visualLoading": "Загрузка визуализации",
       "visualOpenInNewTab": "Открыть в новой вкладке",
+      "promptSuggestion": {
+        "accept": "Использовать вариант"
+      },
       "queuedMessages": {
         "steer": "Сейчас",
         "send": "Отправить",

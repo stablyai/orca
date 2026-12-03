@@ -22272,6 +22272,9 @@
       "visualUnavailable": "Visualisierung nicht verfügbar",
       "visualLoading": "Visualisierung wird geladen",
       "visualOpenInNewTab": "In neuem Tab öffnen",
+      "promptSuggestion": {
+        "accept": "Vorschlag übernehmen"
+      },
       "queuedMessages": {
         "steer": "Steuern",
         "send": "Senden",
