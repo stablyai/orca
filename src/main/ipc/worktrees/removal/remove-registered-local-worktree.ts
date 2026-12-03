@@ -144,7 +144,7 @@ export async function removeRegisteredLocalWorktree(
         })
       })
 
-      if (!markerMissing && linkedPaths.length > 0) {
+      if (!markerMissing && !guard.markerOptions.forbidAnyMarker && linkedPaths.length > 0) {
         await guard.verify()
         await removeWorktreeLinkedPaths(canonicalWorktreePath, linkedPaths)
       }

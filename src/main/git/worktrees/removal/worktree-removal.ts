@@ -24,11 +24,16 @@ import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-spars
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-worktree-removal'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
+import { isCheckoutMissingGitLink } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
-import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
+import {
+  isGitFileWorktreePath,
+  removeMissingWorktreeRegistration,
+  removePrunableWorktreeRegistration
+} from './missing-worktree-registration-removal'
 
-export { removeMissingWorktreeRegistration }
+export { removeMissingWorktreeRegistration, removePrunableWorktreeRegistration }
 
 const branchCleanupQueueByRepo = new Map<string, Promise<void>>()
 
@@ -123,8 +128,28 @@ async function performRemoveWorktree(
         await removeMissingWorktreeRegistration(repoPath, worktreePath, options)
       }
     } else {
-      await gitExecFileAsync(args, execOptions)
-      await removeCheckoutLeftByGit(worktreePath, options)
+      try {
+        await gitExecFileAsync(args, execOptions)
+        await removeCheckoutLeftByGit(worktreePath, options)
+      } catch (error) {
+        if (options.checkoutDeleteSignal?.aborted || options.signal?.aborted) {
+          throw error
+        }
+        const cleanupOptions = options.checkoutDeleteSignal
+          ? { ...options, signal: options.checkoutDeleteSignal }
+          : options
+        // Git rejects `worktree remove` (even with --force) when the folder still exists without `.git`.
+        if (
+          !isGitFileWorktreePath(worktreePath) &&
+          (await isCheckoutMissingGitLink(worktreePath, cleanupOptions))
+        ) {
+          await options.beforeCheckoutDelete?.()
+          if (await removePrunableWorktreeRegistration(repoPath, worktreePath, cleanupOptions)) {
+            return
+          }
+        }
+        throw error
+      }
     }
   })
 

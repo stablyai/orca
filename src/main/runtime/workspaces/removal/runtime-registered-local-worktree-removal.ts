@@ -1,6 +1,7 @@
 import { worktreeRemovalLifetime } from '../../../workspaces/removal/worktree-removal-lifetime'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
+import { isDeadPrunableWorktreeCheckout } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { ArchiveHookOverride } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import { gateWorktreeRemovalOnArchiveHook } from '../../../workspaces/removal/worktree-archive-hook-gate'
@@ -87,7 +88,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   if (
     hooks?.scripts.archive &&
     args.runHooks &&
-    !(await nativeWindowsMarkerMissing(canonicalPath, localOptions))
+    !(await nativeWindowsMarkerMissing(canonicalPath, localOptions)) &&
+    !(await isDeadPrunableWorktreeCheckout(registeredWorktree, localOptions))
   ) {
     const result = await runHook(
       'archive',
@@ -154,11 +156,14 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     let accepted = false
     try {
       await args.stopPtys()
-      if (args.beforeCheckoutDelete || (!markerMissing && linkedPaths.length > 0)) {
+      if (
+        args.beforeCheckoutDelete ||
+        (!markerMissing && !guard.markerOptions.forbidAnyMarker && linkedPaths.length > 0)
+      ) {
         await guard.verify()
       }
       await args.beforeCheckoutDelete?.(refreshed)
-      if (!markerMissing && linkedPaths.length > 0) {
+      if (!markerMissing && !guard.markerOptions.forbidAnyMarker && linkedPaths.length > 0) {
         await removeWorktreeLinkedPaths(canonicalPath, linkedPaths)
       }
       accepted = true

@@ -239,6 +239,22 @@ export async function isCheckoutMissingGitLink(
     await stat(getPathOps(checkoutPath).join(checkoutPath, '.git'))
     return false
   } catch (error) {
-    return getErrorCode(error) === 'ENOENT'
+    const code = getErrorCode(error)
+    return code === 'ENOENT' || code === 'ENOTDIR'
+  }
+}
+
+/** A prunable linked worktree (other than malformed `.git` paths) whose `.git` link or directory is gone. */
+export async function isDeadPrunableWorktreeCheckout(
+  worktree: { path: string; prunable?: boolean },
+  options: LocalWorktreeFilesystemOptions
+): Promise<boolean> {
+  if (worktree.prunable !== true || worktree.path.split(/[\\/]/).at(-1) === '.git') {
+    return false
+  }
+  try {
+    return (await readCheckoutMarkerState(worktree.path, options)).kind === 'absent'
+  } catch {
+    return false
   }
 }

@@ -116,7 +116,7 @@ export async function assertRegisteredLocalWorktreePreflight(
         },
         true
       )
-    } else if (!markerMissing) {
+    } else if (!markerMissing && !markerOptions.forbidAnyMarker) {
       await (hasLocalOptions
         ? assertWorktreeCleanForRemoval(canonicalWorktreePath, force, {
             ...localOptions,
