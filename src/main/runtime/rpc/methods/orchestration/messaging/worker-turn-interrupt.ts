@@ -40,6 +40,28 @@ function recordAcknowledgedTurn(
   }
 }
 
+function chatTurnInterruptPending(sessionId: string, turnId: string | undefined): boolean {
+  return (
+    inFlightChatTurnInterrupts.has(`${sessionId}:active`) ||
+    (turnId !== undefined && inFlightChatTurnInterrupts.has(`${sessionId}:${turnId}`))
+  )
+}
+
+export function recipientInterruptOwnsNotification(db: OrchestrationDb, mailbox: string): boolean {
+  if (!inFlightChatTurnInterrupts.size) {
+    return false
+  }
+  const target = structuredMailboxCustody(mailbox, db)
+  return (
+    typeof target === 'object' &&
+    chatTurnInterruptPending(
+      target.sessionId,
+      getStructuredAgentSessionHost()?.publishedWork(target.sessionId)?.activeTurn?.turnId ??
+        undefined
+    )
+  )
+}
+
 function supportsTurnInterruptForSession(sessionId: string): boolean {
   const host = getStructuredAgentSessionHost()
   if (host) {
@@ -110,8 +132,7 @@ export function interruptRunningChatWorkerTurnAndNudge(
   const activeKey = `${sessionId}:active`
   const key = publishedTurnId !== undefined ? `${sessionId}:${publishedTurnId}` : activeKey
   if (
-    inFlightChatTurnInterrupts.has(key) ||
-    inFlightChatTurnInterrupts.has(activeKey) ||
+    chatTurnInterruptPending(sessionId, publishedTurnId) ||
     (publishedTurnId !== undefined && acknowledged.get(sessionId) === publishedTurnId)
   ) {
     return

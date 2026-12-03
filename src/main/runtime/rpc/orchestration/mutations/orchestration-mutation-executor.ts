@@ -76,7 +76,7 @@ export class OrchestrationMutationExecutor {
     /** The resolved caller; its identity joins the payload so another caller cannot replay it. */
     caller?: OrchestrationEntryCaller
   ): Promise<unknown> {
-    const requestId = request.orchestrationRequestId
+    const { orchestrationRequestId: requestId, method } = request
     // A retry after a possibly delivered timeout must replay or join; absence may mean eviction.
     const requireExisting = isReplayOnlyRequest(request)
     if (!requestId || !isDurableMutation(request.method, params)) {
@@ -100,10 +100,12 @@ export class OrchestrationMutationExecutor {
     const existingPromptReceipt = isPromptMutation
       ? db.getMutationReceipt(callerFingerprint, requestId)
       : undefined
-    const refusedBeforeWake =
-      isPromptMutation && !existingPromptReceipt && (await isTerminalSendRefusedBeforeWake(params))
     // Input the handler always refuses keeps no receipt, so nothing binds to (or wakes) a slept agent; a replay gets the same refusal.
-    if (refusedBeforeWake) {
+    if (
+      isPromptMutation &&
+      !existingPromptReceipt &&
+      (await isTerminalSendRefusedBeforeWake(params))
+    ) {
       return await invoke()
     }
     if (isPromptMutation && !existingPromptReceipt) {
@@ -112,7 +114,7 @@ export class OrchestrationMutationExecutor {
     }
     if (
       existingPromptReceipt &&
-      (existingPromptReceipt.method !== request.method ||
+      (existingPromptReceipt.method !== method ||
         readPromptBasePayloadHash(existingPromptReceipt.payload_hash) !== basePayloadHash)
     ) {
       throw new OrchestrationError(
@@ -135,69 +137,69 @@ export class OrchestrationMutationExecutor {
             this.runtime.getTerminalPromptRequestBinding((params as { terminal: string }).terminal)
           )}`
         : basePayloadHash
-    const identity = { callerFingerprint, requestId, method: request.method, payloadHash }
+    const identity = { callerFingerprint, requestId, method, payloadHash }
     const replayReceipt = (result: unknown) =>
       attachMutationReceipt(stripMutationReplayNudge(result), requestId, true)
-    const complete = (result: unknown, replayed: boolean, previous?: string | null) => {
+    const complete = (result: unknown, replayed: boolean, expectedReceipt?: string | null) => {
       const receipted = attachMutationReceipt(result, requestId, replayed)
       const receipt = JSON.stringify(receipted)
-      if (receipt !== previous) {
-        db.completeMutationReceipt({ ...identity, receipt })
+      if (
+        receipt !== expectedReceipt ||
+        method !== 'orchestration.send' ||
+        !readMutationReplayNudge(result)
+      ) {
+        db.completeMutationReceipt({ ...identity, receipt, expectedReceipt })
       }
-      return stripMutationReplayNudge(receipted)
+      return { publicReceipt: stripMutationReplayNudge(receipted), storedReceipt: receipt }
     }
     const atomicWorkerAcceptance =
-      request.method === 'orchestration.workerStart' ||
-      request.method === 'orchestration.federationAttachStart'
+      method === 'orchestration.workerStart' || method === 'orchestration.federationAttachStart'
     // Worker topology validation precedes durable acceptance; join identical in-process attempts before that boundary.
-    if (atomicWorkerAcceptance) {
-      const active = this.inFlight.get(key)
-      if (active) {
-        if (active.method !== request.method || active.payloadHash !== payloadHash) {
-          throw new OrchestrationError(
-            'request_mismatch',
-            `Mutation request ${requestId} was already used with different input.`
-          )
-        }
-        return replayReceipt(await active.promise)
+    const starting = atomicWorkerAcceptance ? this.inFlight.get(key) : undefined
+    if (starting) {
+      if (starting.method !== method || starting.payloadHash !== payloadHash) {
+        throw new OrchestrationError(
+          'request_mismatch',
+          `Mutation request ${requestId} was already used with different input.`
+        )
       }
+      return replayReceipt(await starting.promise)
     }
     const begun = existingPromptReceipt
       ? { disposition: existingPromptReceipt.state, row: existingPromptReceipt }
       : atomicWorkerAcceptance
         ? beginAtomicWorkerReceipt(db, identity, requireExisting)
         : db.beginMutationReceipt(identity, { requireExisting })
-    const resumedPendingWorkerDone =
-      begun.disposition === 'pending' &&
-      isResumablePendingWorkerDone(request.method, params, begun.row.receipt)
+    const pending = begun.disposition === 'pending'
     // A checkpointed send re-enters under the chat's own operation ID, which the chat dedupes.
     const pendingCheckpoint =
-      begun.disposition === 'pending' && CHECKPOINT_RESUMED_METHODS.has(request.method)
+      pending && CHECKPOINT_RESUMED_METHODS.has(method)
         ? readPendingCheckpoint(begun.row.receipt)
         : undefined
     const resumedPendingMutation =
-      begun.disposition === 'pending' &&
-      (RESUMABLE_PENDING_METHODS.has(request.method) ||
-        resumedPendingWorkerDone ||
+      pending &&
+      (RESUMABLE_PENDING_METHODS.has(method) ||
+        isResumablePendingWorkerDone(method, params, begun.row.receipt) ||
         pendingCheckpoint !== undefined)
 
+    const running = this.inFlight.get(key)
+    if (running && begun.disposition !== 'started') {
+      return replayReceipt(await running.promise)
+    }
     if (begun.disposition === 'completed') {
-      const active = this.inFlight.get(key)
-      if (active) {
-        return replayReceipt(await active.promise)
-      }
       const receipt = JSON.parse(begun.row.receipt ?? 'null')
       if (promptBindingChanged) {
         return replayReceipt(markReplayedPromptIncarnationReplaced(receipt))
       }
-      if (!shouldObserveCompletedMutation(request.method, params, receipt)) {
+      if (!shouldObserveCompletedMutation(method, params, receipt)) {
         return replayReceipt(receipt)
       }
+      let stored = begun.row.receipt
       const replayObservation = Promise.resolve().then(() =>
         invoke({
           identity,
           recordReceipt: (result) => {
-            complete(result, true)
+            stored = complete(result, true, stored).storedReceipt
           },
           checkpointReceipt: () => undefined,
           markWorkerDoneEffectFree: () => undefined,
@@ -205,26 +207,20 @@ export class OrchestrationMutationExecutor {
           replayedReceipt: receipt
         })
       )
-      this.inFlight.set(key, { method: request.method, payloadHash, promise: replayObservation })
+      this.inFlight.set(key, { method, payloadHash, promise: replayObservation })
       try {
-        const observed = await replayObservation
-        const retriesMail =
-          request.method === 'orchestration.send' &&
-          readMutationReplayNudge(observed)?.kind === 'messages'
-        return complete(observed, true, retriesMail ? begun.row.receipt : undefined)
+        return complete(await replayObservation, true, stored).publicReceipt
       } catch {
         // Observation-only replay cannot reopen an already-durable mutation for retry or resend.
         return replayReceipt(receipt)
       } finally {
-        this.inFlight.delete(key)
+        if (this.inFlight.get(key)?.promise === replayObservation) {
+          this.inFlight.delete(key)
+        }
       }
     }
-    if (begun.disposition === 'pending') {
-      const active = this.inFlight.get(key)
-      if (active) {
-        return replayReceipt(await active.promise)
-      }
-      if (isTerminalPromptMutation(request.method, params)) {
+    if (pending) {
+      if (isTerminalPromptMutation(method, params)) {
         throw new OrchestrationError(
           'operation_unknown',
           `Terminal prompt ${requestId} may have reached its exact terminal incarnation before restart. It will not be sent again.`,
@@ -232,7 +228,7 @@ export class OrchestrationMutationExecutor {
         )
       }
       if (!resumedPendingMutation) {
-        const recovery = getPendingWorkerStartRecovery(request.method, begun.row.receipt)
+        const recovery = getPendingWorkerStartRecovery(method, begun.row.receipt)
         throw new OrchestrationError(
           'operation_unknown',
           recovery
@@ -249,10 +245,12 @@ export class OrchestrationMutationExecutor {
       }
     }
 
-    let recordedResult: { value: unknown; receipted: unknown } | undefined
+    let recordedResult: (ReturnType<typeof complete> & { value: unknown }) | undefined
     const recordReceipt = (result: unknown): void => {
-      const receipted = complete(result, resumedPendingMutation)
-      recordedResult = { value: result, receipted }
+      recordedResult = {
+        ...complete(result, resumedPendingMutation, recordedResult?.storedReceipt),
+        value: result
+      }
       // Keep completed receipts when post-commit notification fails; retries replay the durable effect.
       effectPossible = true
     }
@@ -277,24 +275,26 @@ export class OrchestrationMutationExecutor {
         }
       })
     )
-    this.inFlight.set(key, { method: request.method, payloadHash, promise: active })
+    this.inFlight.set(key, { method, payloadHash, promise: active })
     try {
       const result = await active
       if (recordedResult && Object.is(recordedResult.value, result)) {
-        return recordedResult.receipted
+        return recordedResult.publicReceipt
       }
-      return complete(result, resumedPendingMutation)
+      return complete(result, resumedPendingMutation, recordedResult?.storedReceipt).publicReceipt
     } catch (error) {
       if (
-        (!(isPromptMutation || CHECKPOINT_RESUMED_METHODS.has(request.method)) ||
-          !effectPossible) &&
+        !recordedResult &&
+        (!(isPromptMutation || CHECKPOINT_RESUMED_METHODS.has(method)) || !effectPossible) &&
         !(error instanceof OrchestrationError && error.code === 'operation_unknown')
       ) {
         db.discardPendingMutationReceipt(callerFingerprint, requestId)
       }
       throw error
     } finally {
-      this.inFlight.delete(key)
+      if (this.inFlight.get(key)?.promise === active) {
+        this.inFlight.delete(key)
+      }
     }
   }
 

@@ -16,7 +16,7 @@ import {
   type QueuedMessageTestRig
 } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
-import { readSentSessionRequestPublication } from '../../../../orchestration/db/mutation-receipts/sent-session-request-publication-store'
+import { readSentSessionRequestPublication } from '../../../../orchestration/db/mutation-receipts/mutation-receipt-store'
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
@@ -260,9 +260,10 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     .mockRejectedValueOnce(appendFailure)
   const reused = { ...receiptKey, requestId: 'reused_receipt' }
   await expect(send(reused.requestId, question)).resolves.toMatchObject({ ok: true })
+  const firstMail = JSON.parse(readSentSessionRequestPublication(db, reused)!.publication).messageId
   const stale = send(reused.requestId, question)
   await waiting.promise
-  const replacement = { ...question, subject: 'Review the replacement' }
+  let replacementMail: unknown
   try {
     db.db
       .prepare(
@@ -274,12 +275,21 @@ it('keeps one passive sender row per accepted question or handoff across replay 
       ok: true
     })
     expect(readSentSessionRequestPublication(db, reused)).toBeUndefined()
-    await expect(send(reused.requestId, replacement)).resolves.toMatchObject({ ok: true })
+    await expect(send(reused.requestId, question)).resolves.toMatchObject({ ok: true })
+    replacementMail = JSON.parse(
+      readSentSessionRequestPublication(db, reused)!.publication
+    ).messageId
+    expect(replacementMail).not.toBe(firstMail)
   } finally {
     release.resolve()
     await stale
   }
-  expect(readSentSessionRequestPublication(db, reused)?.publication).toContain(replacement.subject)
-  await expect(send(reused.requestId, replacement)).resolves.toMatchObject({ ok: true })
+  expect(JSON.parse(readSentSessionRequestPublication(db, reused)!.publication).messageId).toBe(
+    replacementMail
+  )
+  await expect(send(reused.requestId, question)).resolves.toMatchObject({
+    ok: true,
+    result: { message: { id: replacementMail } }
+  })
   expect(readSentSessionRequestPublication(db, reused)).toBeUndefined()
 })

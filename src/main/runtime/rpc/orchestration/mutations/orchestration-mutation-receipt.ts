@@ -114,23 +114,25 @@ export function attachMutationReplayNudge(
   receipt: unknown,
   replayNudge: MutationReplayNudge
 ): unknown {
-  return isReceiptObject(receipt) ? { ...receipt, [REPLAY_NUDGE_KEY]: replayNudge } : receipt
-}
-
-function isReceiptObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function replayNudgeValue(receipt: unknown): Record<string, unknown> | undefined {
-  const value = isReceiptObject(receipt) ? receipt[REPLAY_NUDGE_KEY] : undefined
-  return isReceiptObject(value) ? value : undefined
+  return receipt && typeof receipt === 'object' && !Array.isArray(receipt)
+    ? { ...(receipt as Record<string, unknown>), [REPLAY_NUDGE_KEY]: replayNudge }
+    : receipt
 }
 
 export function readMutationReplayNudge(receipt: unknown): MutationReplayNudge | undefined {
-  const candidate = replayNudgeValue(receipt)
-  if (!candidate) {
+  if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) {
     return undefined
   }
+  const value = (receipt as Record<string, unknown>)[REPLAY_NUDGE_KEY]
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined
+  }
+  const candidate: {
+    kind?: unknown
+    targets?: unknown
+    runId?: unknown
+    environmentId?: unknown
+  } = value
   if (candidate.kind === 'federation') {
     return (candidate.runId === undefined || typeof candidate.runId === 'string') &&
       (candidate.environmentId === undefined || typeof candidate.environmentId === 'string')
@@ -158,10 +160,10 @@ export function readMutationReplayNudge(receipt: unknown): MutationReplayNudge |
 }
 
 export function stripMutationReplayNudge(receipt: unknown): unknown {
-  if (!isReceiptObject(receipt) || !(REPLAY_NUDGE_KEY in receipt)) {
+  if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) {
     return receipt
   }
-  const result = { ...receipt }
+  const result = { ...(receipt as Record<string, unknown>) }
   delete result[REPLAY_NUDGE_KEY]
   return result
 }

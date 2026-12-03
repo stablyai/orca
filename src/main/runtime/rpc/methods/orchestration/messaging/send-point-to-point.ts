@@ -30,7 +30,7 @@ import {
   type CapturedSentSessionRequest
 } from './sent-session-request-journal'
 import { stageSentSessionRequest } from './sent-session-request-recovery'
-import type { SentSessionRequestReceiptKey } from '../../../../orchestration/db/mutation-receipts/sent-session-request-publication-store'
+import type { SentSessionRequestReceiptKey } from '../../../../orchestration/db/mutation-receipts/mutation-receipt-store'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>

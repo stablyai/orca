@@ -16,7 +16,7 @@ import {
   recordSentSessionRequestPublication,
   retireSentSessionRequestPublication,
   type SentSessionRequestReceiptKey
-} from '../../../../orchestration/db/mutation-receipts/sent-session-request-publication-store'
+} from '../../../../orchestration/db/mutation-receipts/mutation-receipt-store'
 
 const SentSessionRequestPublicationSchema = lazyZodSchema(() =>
   z.object({
