@@ -64,7 +64,7 @@ function OtherAgentSetupPane({
   draftScope: AgentPickerDraftOwner
   pendingSwitch: AgentSessionPendingProviderSwitchSummary | undefined
   disabled: boolean
-  onCommit: (agent: TuiAgent, options: Record<string, string> | undefined) => void
+  onCommit: (agent: TuiAgent, options: Record<string, string> | undefined, modelLabel?: string) => void
   onClose: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -87,7 +87,11 @@ function OtherAgentSetupPane({
       return
     }
     const effective = agentPickerEffectiveChoices(entry, chatDraft)
-    onCommit(entry.agent, switchOptionsFromChoices(effective))
+    const model =
+      typeof effective.model === 'string' && entry.catalog && 'models' in entry.catalog
+        ? entry.catalog.models.find((item) => item.id === effective.model)
+        : undefined
+    onCommit(entry.agent, switchOptionsFromChoices(effective), model?.label)
     if (close) {
       onClose()
     }
@@ -291,9 +295,9 @@ function HarnessSwitcherBody({
               : undefined
           }
           disabled={harnessSwitch.switching}
-          onCommit={(agent, nextOptions) => {
+          onCommit={(agent, nextOptions, modelLabel) => {
             onNotePick()
-            void harnessSwitch.switchTo(agent, nextOptions)
+            void harnessSwitch.switchTo(agent, nextOptions, modelLabel)
           }}
           onClose={onClose}
         />

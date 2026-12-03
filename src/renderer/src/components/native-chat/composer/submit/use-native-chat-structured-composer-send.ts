@@ -209,6 +209,10 @@ export function useNativeChatStructuredComposerSend({
         promptSkillRefs(submission.draft?.document),
         {
           ...intent,
+          ...(structuredTransport.harnessSwitch?.targetSelection
+            ? { targetSelection: structuredTransport.harnessSwitch.targetSelection }
+            : {}),
+          onTargetSelectionSent: () => structuredTransport.harnessSwitch?.clearTargetSelection?.(),
           ...(prepareAttachments
             ? { prepareAttachments, onSettled: () => stagedInput?.release() }
             : {})
