@@ -43,6 +43,8 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
 
   // Seeds the toggle from the device, so a landscape tablet's first press goes to portrait.
   const syncVisualOrientation = useCallback((orientation: EmulatorDeviceVisualOrientation) => {
+    // The frame shape was drawn before this report, so it outranks a rotate answered before it.
+    visualOrientationEpochRef.current += 1
     nextRotateOrientationRef.current = orientation === 'landscape' ? 'portrait' : 'landscape_left'
     setVisualOrientation(orientation)
   }, [])
@@ -63,10 +65,12 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
     return nextVisualOrientation
   }, [onRotateSettled, syncVisualOrientation, worktreeId])
 
+  // A new device starts portrait; this is a reset, so an in-flight rotate's answer is stale.
   const resetVisualOrientation = useCallback(() => {
     visualOrientationEpochRef.current += 1
-    syncVisualOrientation('portrait')
-  }, [syncVisualOrientation])
+    setVisualOrientation('portrait')
+    nextRotateOrientationRef.current = 'landscape_left'
+  }, [])
 
   return {
     sendTap,

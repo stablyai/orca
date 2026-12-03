@@ -20,3 +20,26 @@ describe('useEmulatorPaneControls', () => {
     expect(result.current.visualOrientation).toBe('portrait')
   })
 })
+
+describe('useEmulatorPaneControls with a rotate in flight', () => {
+  it('keeps a landscape frame report that lands before the portrait rotate answers', async () => {
+    let settleRotate: () => void = () => {}
+    callRuntimeRpc.mockImplementationOnce(() => {
+      const pending = new Promise<object>((resolve) => (settleRotate = () => resolve({})))
+      return pending
+    })
+    const { result } = renderHook(() => useEmulatorPaneControls('wt-1'))
+    act(() => result.current.syncVisualOrientation('landscape'))
+    let rotate: Promise<unknown> | undefined
+    act(() => {
+      rotate = result.current.sendRotate()
+    })
+    // scrcpy reports the frame shape only when it changes, so this is the last word on landscape.
+    act(() => result.current.syncVisualOrientation('landscape'))
+    await act(async () => {
+      settleRotate()
+      await rotate
+    })
+    expect(result.current.visualOrientation).toBe('landscape')
+  })
+})
