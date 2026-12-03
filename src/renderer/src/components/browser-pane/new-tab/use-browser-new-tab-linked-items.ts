@@ -18,7 +18,6 @@ export function useBrowserNewTabLinkedItems(
     worktree,
     repo,
     settings: foundation.settings,
-    hasProjectGroups: foundation.hasProjectGroups,
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
   })

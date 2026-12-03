@@ -9623,8 +9623,6 @@
           },
           "worktreeCardStyle": {
             "title": "Kart stili",
-            "copy": "Çalışma alanı kartlarının kenar çubuğunda nasıl görüneceğini seçin.",
-            "ariaLabel": "Kart stili",
             "classic": "Klasik"
           },
           "appRail": {

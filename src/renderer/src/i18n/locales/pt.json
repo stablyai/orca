@@ -7450,8 +7450,6 @@
           },
           "worktreeCardStyle": {
             "title": "Estilo dos cartões",
-            "copy": "Escolha a aparência dos cartões de espaço de trabalho na barra lateral.",
-            "ariaLabel": "Estilo do cartão",
             "classic": "Clássico"
           },
           "appRail": {

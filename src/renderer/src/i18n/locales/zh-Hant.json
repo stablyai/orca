@@ -9459,8 +9459,6 @@
           },
           "worktreeCardStyle": {
             "title": "卡片樣式",
-            "copy": "選擇側邊欄中工作區卡片的外觀。",
-            "ariaLabel": "卡片樣式",
             "classic": "經典"
           },
           "appRail": {

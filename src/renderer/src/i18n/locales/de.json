@@ -9620,8 +9620,6 @@
           },
           "worktreeCardStyle": {
             "title": "Kartenstil",
-            "copy": "Lege fest, wie Arbeitsbereichskarten in der Seitenleiste aussehen.",
-            "ariaLabel": "Kartenstil",
             "classic": "Klassisch"
           },
           "appRail": {

@@ -8719,8 +8719,6 @@
           },
           "worktreeCardStyle": {
             "title": "カードのスタイル",
-            "copy": "サイドバーでのワークスペースカードの見た目を選択します。",
-            "ariaLabel": "カードのスタイル",
             "classic": "クラシック"
           },
           "appRail": {
