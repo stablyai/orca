@@ -194,17 +194,17 @@ describe('updateProviderAccountsFromSnapshot', () => {
     const setClaudeLoaded = vi.fn()
     const setCodexAccounts = vi.fn()
     const setCodexLoaded = vi.fn()
+    const claudeSnapshot = { accounts: [], activeAccountId: null }
+    const codexSnapshot = { accounts: [], activeAccountId: null }
 
-    updateProviderAccountsFromSnapshot({ claude: [], codex: [], failedProviders: ['claude'] }, [
-      setClaudeAccounts,
-      setClaudeLoaded,
-      setCodexAccounts,
-      setCodexLoaded
-    ])
+    updateProviderAccountsFromSnapshot(
+      { claude: claudeSnapshot, codex: codexSnapshot, failedProviders: ['claude'] },
+      [setClaudeAccounts, setClaudeLoaded, setCodexAccounts, setCodexLoaded]
+    )
 
     expect(setClaudeAccounts).not.toHaveBeenCalled()
     expect(setClaudeLoaded).not.toHaveBeenCalled()
-    expect(setCodexAccounts).toHaveBeenCalledWith([])
+    expect(setCodexAccounts).toHaveBeenCalledWith(codexSnapshot)
     expect(setCodexLoaded).toHaveBeenCalledWith(true)
   })
 
@@ -213,15 +213,15 @@ describe('updateProviderAccountsFromSnapshot', () => {
     const setClaudeLoaded = vi.fn()
     const setCodexAccounts = vi.fn()
     const setCodexLoaded = vi.fn()
+    const claudeSnapshot = { accounts: [], activeAccountId: null }
+    const codexSnapshot = { accounts: [], activeAccountId: null }
 
-    updateProviderAccountsFromSnapshot({ claude: [], codex: [], failedProviders: ['codex'] }, [
-      setClaudeAccounts,
-      setClaudeLoaded,
-      setCodexAccounts,
-      setCodexLoaded
-    ])
+    updateProviderAccountsFromSnapshot(
+      { claude: claudeSnapshot, codex: codexSnapshot, failedProviders: ['codex'] },
+      [setClaudeAccounts, setClaudeLoaded, setCodexAccounts, setCodexLoaded]
+    )
 
-    expect(setClaudeAccounts).toHaveBeenCalledWith([])
+    expect(setClaudeAccounts).toHaveBeenCalledWith(claudeSnapshot)
     expect(setClaudeLoaded).toHaveBeenCalledWith(true)
     expect(setCodexAccounts).not.toHaveBeenCalled()
     expect(setCodexLoaded).not.toHaveBeenCalled()
