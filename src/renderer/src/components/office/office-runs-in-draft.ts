@@ -4,7 +4,12 @@ import { translate } from '@/i18n/i18n'
 import { agentTaskGroupWorkspaceKey } from '@/components/sidebar/workspace-card/task-groups/agent-task-group-workspace-key'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { OfficeRunsIn } from '../../../../shared/offices/office-record'
-import { findOfficeWorktree, officeTaskGroupChoices, projectWorktreeHost } from './office-runs-in'
+import {
+  findOfficeWorktree,
+  officeRowHost,
+  officeTaskGroupChoices,
+  projectWorktreeHost
+} from './office-runs-in'
 
 /** Each level is an existing item or a new one named here, created when the office is saved. */
 export type RunsInDraft = {
@@ -45,9 +50,12 @@ export function initialRunsInDraft(
   }
   const groupStillThere =
     runsIn?.taskGroupId !== undefined &&
-    officeTaskGroupChoices(state, worktree.id, worktree.hostId).some(
-      (group) => group.id === runsIn.taskGroupId
-    )
+    // The saved host pinned the row, so it picks the groups too, as the launch does.
+    officeTaskGroupChoices(
+      state,
+      worktree.id,
+      runsIn.executionHostId ?? officeRowHost(worktree)
+    ).some((group) => group.id === runsIn.taskGroupId)
   return {
     projectGroup: { kind: 'unchanged' },
     repoId: worktree.repoId,

@@ -35,13 +35,27 @@ const row = (repoId: string, hostId: string) => ({ id: WORKTREE, repoId, hostId 
 function setState(rows: Record<string, ReturnType<typeof row>[]>, tabIds: string[]): void {
   mocks.state = {
     activeView: 'office',
+    activeOfficeId: 'office-1',
+    activeWorktreeId: null,
     worktreesByRepo: rows,
     unifiedTabsByWorktree: { [WORKTREE]: tabIds.map((id) => ({ id, contentType: 'terminal' })) },
     setActiveView: vi.fn((view: string) => {
       mocks.state.activeView = view
     }),
-    activateTab: vi.fn()
+    activateTab: vi.fn(),
+    openOffice: vi.fn()
   }
+}
+
+/** Activation that opens the workspace, during whose wake the terminal tab closes. */
+function activationThatLosesTheTab(afterWake?: () => void): void {
+  mocks.activate.mockImplementation(async () => {
+    mocks.state.activeView = 'terminal'
+    mocks.state.activeWorktreeId = WORKTREE
+    mocks.state.unifiedTabsByWorktree = { [WORKTREE]: [] }
+    afterWake?.()
+    return true
+  })
 }
 
 function session(fields: Partial<OfficeSession>): OfficeSession {
@@ -112,5 +126,34 @@ describe('openOfficeSession', () => {
     expect(opened).toBe(false)
     expect(mocks.activate).not.toHaveBeenCalled()
     expect(mocks.state.activeView).toBe('office')
+  })
+  it('brings the office back when the terminal closes while the workspace wakes', async () => {
+    setState({ 'repo-ssh': [row('repo-ssh', 'ssh:box')] }, ['term-tab'])
+    activationThatLosesTheTab()
+    const opened = await openOfficeSession(
+      session({
+        sessionId: 'terminal:term-tab',
+        terminalTabId: 'term-tab',
+        executionHostId: 'ssh:box'
+      })
+    )
+    expect(opened).toBe(false)
+    expect(mocks.state.openOffice).toHaveBeenCalledWith('office-1')
+  })
+
+  it('leaves a later navigation alone when the terminal closes while the workspace wakes', async () => {
+    setState({ 'repo-ssh': [row('repo-ssh', 'ssh:box')] }, ['term-tab'])
+    activationThatLosesTheTab(() => {
+      mocks.state.activeView = 'tasks'
+    })
+    const opened = await openOfficeSession(
+      session({
+        sessionId: 'terminal:term-tab',
+        terminalTabId: 'term-tab',
+        executionHostId: 'ssh:box'
+      })
+    )
+    expect(opened).toBe(false)
+    expect(mocks.state.openOffice).not.toHaveBeenCalled()
   })
 })

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { AppState } from '@/store/types'
 import { createUiOfficeActions } from './ui-slice-office-actions'
 import {
+  canGoBackWorktreeHistory,
+  findNextLiveWorktreeHistoryIndex,
   setWorktreeNavViewActivator,
   type WorktreeNavHistoryEntry
 } from './workspace-navigation-history'
@@ -62,6 +64,20 @@ describe('closing the office page', () => {
     const h = harness([officeEntry('office-a')], 0, 'terminal')
     h.actions.closeOfficePage?.()
     expect(h.state().activeView).toBe('terminal')
-    expect(h.state().worktreeNavHistoryIndex).toBe(0)
+    expect(h.state().worktreeNavHistoryIndex).toBe(-1)
+  })
+
+  it('keeps Back and Forward with the return view when closing an office among offices', () => {
+    // Offices A, B and C opened from the terminal; Back reached B, which is then closed.
+    const history = [officeEntry('office-a'), officeEntry('office-b'), officeEntry('office-c')]
+    const h = harness(history, 1, 'terminal')
+    h.actions.closeOfficePage?.()
+
+    expect(h.state().activeView).toBe('terminal')
+    // The terminal sits before the offices: nothing is behind it, and Forward reopens Office A.
+    expect(canGoBackWorktreeHistory(h.state())).toBe(false)
+    expect(h.state().worktreeNavHistory[findNextLiveWorktreeHistoryIndex(h.state()) ?? -1]).toEqual(
+      officeEntry('office-a')
+    )
   })
 })

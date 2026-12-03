@@ -11,6 +11,7 @@ import { translate } from '@/i18n/i18n'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import {
   getRepoExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Office, OfficeRunsIn } from '../../../../shared/offices/office-record'
@@ -69,6 +70,19 @@ export function findOfficeWorktree(
   return matches.length === 1 ? matches[0] : null
 }
 
+/**
+ * The host a listed row belongs to. A row reached through a paired runtime can name that runtime
+ * as its owner without a host id of its own.
+ */
+export function officeRowHost(worktree: OfficeWorktree): ExecutionHostId | undefined {
+  return (
+    worktree.hostId ??
+    (worktree.runtimeOwnerEnvironmentId
+      ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
+      : undefined)
+  )
+}
+
 type HostedRecord = { connectionId?: string | null; executionHostId?: string | null }
 
 /** The project group with this id on the project's own host; groups on other hosts can share the id. */
@@ -90,9 +104,10 @@ export function projectWorktreeHost(
   repoId: string,
   worktreeId: string
 ): ExecutionHostId | undefined {
-  return ((selectWorktreesByRepo(state) ?? {})[repoId] ?? []).find(
+  const row = ((selectWorktreesByRepo(state) ?? {})[repoId] ?? []).find(
     (candidate) => candidate.id === worktreeId
-  )?.hostId
+  )
+  return row ? officeRowHost(row) : undefined
 }
 
 export function officeTaskGroupChoices(
@@ -104,7 +119,7 @@ export function officeTaskGroupChoices(
   if (!worktree) {
     return []
   }
-  const host = executionHostId ?? worktree.hostId
+  const host = executionHostId ?? officeRowHost(worktree)
   return (selectWorkspaceAgentTaskGroups(state, worktree.id, host)?.groups ?? []).map((group) => ({
     id: group.id,
     name: group.name
@@ -135,7 +150,7 @@ export function resolveOfficeRunsIn(
     return null
   }
   // The saved host pinned the row, so it pins the launch too, even when the row names no host.
-  const executionHostId = office.runsIn.executionHostId ?? worktree.hostId
+  const executionHostId = office.runsIn.executionHostId ?? officeRowHost(worktree)
   const groups = selectWorkspaceAgentTaskGroups(state, worktree.id, executionHostId)?.groups ?? []
   const group = groups.find((candidate) => candidate.id === office.runsIn?.taskGroupId)
   return {

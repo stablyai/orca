@@ -32321,6 +32321,8 @@
       "agents": "Agents",
       "agentSwitch": "Add {{agent}} to this office",
       "botAgentDefault": "Default agent",
+      "botMode": "Orca Bot mode",
+      "botAgent": "Orca Bot agent",
       "botRunsOn": "Runs on {{agent}}",
       "botDelegateHelp": "The Orca Bot splits each message and hands the parts to the agents above.",
       "botDiscussHelp": "The Orca Bot suggests who does what and waits for you.",
@@ -32370,6 +32372,7 @@
       "openSession": "Open session"
     },
     "runsIn": {
+      "gitOnly": "Offices run in a project’s git workspaces. Folder workspaces are not listed.",
       "project": "Project",
       "workspace": "Workspace",
       "taskGroup": "Task group",

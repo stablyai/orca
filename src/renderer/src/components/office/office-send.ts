@@ -166,23 +166,10 @@ function startOfficeSession(args: {
       startedAt: Date.now(),
       ...(terminalTabId ? { terminalTabId } : {})
     })
-  if (outcome.structuredSettlement) {
-    void outcome.structuredSettlement.then(
-      (settled) => {
-        if (settled.kind === 'structured' || settled.kind === 'visibility-unknown') {
-          record(settled.sessionId)
-        }
-      },
-      () => {}
-    )
-    return
-  }
   const recordTerminal = (tabId: string): void => record(`terminal:${tabId}`, tabId)
-  if (outcome.surface.kind !== 'host-published') {
-    recordTerminal(outcome.surface.tabId)
-  } else if (outcome.terminalCompletion) {
-    // A web-hosted terminal reports its tab once its host has created it.
-    void outcome.terminalCompletion.then(
+  // A web-hosted terminal reports its tab once its host has created it.
+  const recordCompletedTerminal = (): void => {
+    void outcome.terminalCompletion?.then(
       (done) => {
         const tabId = officeCompletionTabId(done)
         if (tabId) {
@@ -191,5 +178,29 @@ function startOfficeSession(args: {
       },
       () => {}
     )
+  }
+  if (outcome.structuredSettlement) {
+    void outcome.structuredSettlement.then(
+      (settled) => {
+        if (settled.kind === 'structured' || settled.kind === 'visibility-unknown') {
+          record(settled.sessionId)
+        } else if (settled.kind === 'terminal') {
+          // The host declined the chat and opened a terminal instead; its reply belongs here too.
+          // Without a reported tab, the terminal's own completion is the only thing that names it.
+          if (settled.tabId) {
+            recordTerminal(settled.tabId)
+          } else {
+            recordCompletedTerminal()
+          }
+        }
+      },
+      () => {}
+    )
+    return
+  }
+  if (outcome.surface.kind !== 'host-published') {
+    recordTerminal(outcome.surface.tabId)
+  } else {
+    recordCompletedTerminal()
   }
 }

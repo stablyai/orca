@@ -7,6 +7,8 @@ import {
   resolveOfficeRunsIn
 } from './office-runs-in'
 import type { Office } from '../../../../shared/offices/office-record'
+import type { AppState } from '@/store/types'
+import { initialRunsInDraft } from './office-runs-in-draft'
 
 const WORKTREE = 'repo::/work/app'
 
@@ -96,6 +98,52 @@ describe('resolveOfficeRunsIn', () => {
 
   it('refuses a workspace two hosts list when the office saved no host', () => {
     expect(resolveOfficeRunsIn(catalogWithGroups(), office({ worktreeId: WORKTREE }))).toBeNull()
+  })
+})
+
+/** One workspace reached through a paired runtime: its row names that runtime, not a host id. */
+function runtimeOwnedCatalog(): OfficeCatalog {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lookups read only these fields.
+  return {
+    repos: [{ id: 'repo-env', displayName: 'App (paired)' }],
+    worktreesByRepo: {
+      'repo-env': [
+        {
+          id: WORKTREE,
+          repoId: 'repo-env',
+          runtimeOwnerEnvironmentId: 'env-1',
+          branch: 'main',
+          displayName: 'main',
+          isMainWorktree: true,
+          agentTaskGroups: {
+            groups: [{ id: 'group-1', name: 'Paired group', createdAt: 0 }],
+            groupIdByTabId: {}
+          }
+        }
+      ]
+    },
+    agentTaskGroupsByWorkspace: {}
+  } as unknown as OfficeCatalog
+}
+
+describe('a workspace owned by a paired runtime', () => {
+  it('launches a legacy office on the runtime that owns its row', () => {
+    const resolved = resolveOfficeRunsIn(
+      runtimeOwnedCatalog(),
+      office({ worktreeId: WORKTREE, taskGroupId: 'group-1' })
+    )
+    expect(resolved?.executionHostId).toBe('runtime:env-1')
+    expect(resolved?.taskGroup?.name).toBe('Paired group')
+  })
+
+  it("keeps the office's task group in its settings draft", () => {
+    const draft = initialRunsInDraft(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the draft reads only the catalog fields.
+      runtimeOwnedCatalog() as unknown as AppState,
+      { worktreeId: WORKTREE, executionHostId: 'runtime:env-1', taskGroupId: 'group-1' },
+      null
+    )
+    expect(draft.taskGroup).toEqual({ kind: 'existing', id: 'group-1' })
   })
 })
 

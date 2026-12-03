@@ -56,7 +56,9 @@ export function createUiOfficeActions(set: UISliceSet, get: UISliceGet): Partial
       ) {
         return
       }
-      set({ activeView: state.previousViewBeforeOffice })
+      // History holds only offices, so the return view has no entry: the cursor moves before them
+      // all, where that view was. Back then has nowhere to go and Forward reopens the first office.
+      set({ activeView: state.previousViewBeforeOffice, worktreeNavHistoryIndex: -1 })
     },
     createOffice: (settings) => {
       const id = createNonSecureContextUuid()

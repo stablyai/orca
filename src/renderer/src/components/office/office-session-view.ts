@@ -10,7 +10,7 @@ import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-
 import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
 import type { OfficeSession } from '../../../../shared/offices/office-record'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { findOfficeWorktree } from './office-runs-in'
+import { findOfficeWorktree, officeRowHost } from './office-runs-in'
 import { officeSessionPaneKey, officeStatusReply } from './office-session-pane'
 
 export type OfficeSessionStatus = 'starting' | 'working' | 'needs-you' | 'done' | 'idle' | 'closed'
@@ -100,18 +100,29 @@ export async function openOfficeSession(session: OfficeSession): Promise<boolean
     // Several hosts (or none) list this workspace, so opening it could land on another host's copy.
     return false
   }
-  const executionHostId = session.executionHostId ?? listed?.hostId
+  const executionHostId = session.executionHostId ?? (listed ? officeRowHost(listed) : undefined)
   // A closed terminal cannot reopen, so say so while the office is still in front.
   if (session.terminalTabId && !sessionTab(state, session)) {
     return false
   }
+  const officeInFront = state.activeView === 'office' ? state.activeOfficeId : null
   // Activation switches the view only once the workspace opens, so a refusal leaves the office in front.
   if (!(await activateWorktreeFromSidebar(session.worktreeId, executionHostId))) {
     return false
   }
   if (session.terminalTabId) {
-    const tab = sessionTab(useAppStore.getState(), session)
+    const after = useAppStore.getState()
+    const tab = sessionTab(after, session)
     if (!tab) {
+      // The terminal closed while the workspace woke. Bring the office back so its notice shows,
+      // unless the user has since moved on from the workspace this opened.
+      if (
+        officeInFront &&
+        after.activeView === 'terminal' &&
+        after.activeWorktreeId === session.worktreeId
+      ) {
+        after.openOffice(officeInFront)
+      }
       return false
     }
     useAppStore.getState().activateTab(tab.id, { worktreeId: session.worktreeId })

@@ -290,6 +290,13 @@ export function OfficeRunsInFields({
           onNewName={(next) => onChange({ ...value, taskGroup: { kind: 'new', name: next } })}
         />
       </div>
+      {/* Why: task groups are kept with a git workspace on its host; a folder's stay on one device. */}
+      <p className="text-xs text-muted-foreground">
+        {t(
+          'office.runsIn.gitOnly',
+          'Offices run in a project’s git workspaces. Folder workspaces are not listed.'
+        )}
+      </p>
     </div>
   )
 }

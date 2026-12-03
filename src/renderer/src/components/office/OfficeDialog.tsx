@@ -44,6 +44,8 @@ import {
   type RunsInDraft
 } from './office-runs-in-draft'
 
+/** The agent select's value for no override: the bot then runs on the default agent. */
+const DEFAULT_BOT_AGENT = 'office-default-agent'
 const DEFAULT_AGENTS: readonly TuiAgent[] = ['claude', 'codex']
 
 /** New office, or an office's settings: its agents, the Orca Bot's part, and where it runs. */
@@ -177,92 +179,108 @@ function OfficeDialogBody({ officeId }: { officeId: string | null }): React.JSX.
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(event) => void save(event)}>
-          <div className="space-y-1">
-            <Label htmlFor={nameId} variant="dialog-field">
-              {t('office.dialog.name', 'Name')}
-            </Label>
-            <Input id={nameId} value={name} onChange={(event) => setName(event.target.value)} />
-          </div>
+          {/* Locked while saving: the save already holds these values, so later edits would be lost. */}
+          <fieldset disabled={saving} className="min-w-0 space-y-4">
+            <div className="space-y-1">
+              <Label htmlFor={nameId} variant="dialog-field">
+                {t('office.dialog.name', 'Name')}
+              </Label>
+              <Input id={nameId} value={name} onChange={(event) => setName(event.target.value)} />
+            </div>
 
-          <div className="space-y-1">
-            <Label variant="dialog-field">{t('office.dialog.agents', 'Agents')}</Label>
-            <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-              {agentChoices.map((agent) => {
-                const label = formatAgentTypeLabel(agent)
-                return (
-                  <div key={agent} className="flex h-10 items-center gap-2.5 px-3 text-sm">
-                    <AgentTypeIcon agentType={agent} size={15} />
-                    <span className="min-w-0 flex-1 truncate">{label}</span>
-                    <Switch
-                      checked={memberOf(agent) !== undefined}
-                      aria-label={t('office.dialog.agentSwitch', 'Add {{agent}} to this office', {
-                        agent: label
-                      })}
-                      onCheckedChange={(checked) => toggleMember(agent, checked)}
-                    />
-                  </div>
-                )
-              })}
-              <div className="flex min-h-11 flex-wrap items-center gap-2.5 px-3 py-1.5 text-sm">
-                <Bot className="size-4 shrink-0 text-ai-action-accent" aria-hidden />
-                <span className="flex-1">{t('office.panel.bot', 'Orca Bot')}</span>
-                <Select
-                  value={botMode}
-                  onValueChange={(mode) => isOfficeBotMode(mode) && setBotMode(mode)}
-                >
-                  <SelectTrigger size="sm" className="w-32">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(['off', 'discuss', 'delegate'] as const).map((mode) => (
-                      <SelectItem key={mode} value={mode}>
-                        {modeLabel(mode)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {botMode !== 'off' ? (
-                  <Select
-                    value={botAgent ?? ''}
-                    onValueChange={(agent) => isTuiAgent(agent) && setBotAgent(agent)}
-                  >
-                    <SelectTrigger size="sm" className="w-36">
-                      <SelectValue
-                        placeholder={t('office.dialog.botAgentDefault', 'Default agent')}
+            <div className="space-y-1">
+              <Label variant="dialog-field">{t('office.dialog.agents', 'Agents')}</Label>
+              <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+                {agentChoices.map((agent) => {
+                  const label = formatAgentTypeLabel(agent)
+                  return (
+                    <div key={agent} className="flex h-10 items-center gap-2.5 px-3 text-sm">
+                      <AgentTypeIcon agentType={agent} size={15} />
+                      <span className="min-w-0 flex-1 truncate">{label}</span>
+                      <Switch
+                        checked={memberOf(agent) !== undefined}
+                        aria-label={t('office.dialog.agentSwitch', 'Add {{agent}} to this office', {
+                          agent: label
+                        })}
+                        onCheckedChange={(checked) => toggleMember(agent, checked)}
                       />
+                    </div>
+                  )
+                })}
+                <div className="flex min-h-11 flex-wrap items-center gap-2.5 px-3 py-1.5 text-sm">
+                  <Bot className="size-4 shrink-0 text-ai-action-accent" aria-hidden />
+                  <span className="flex-1">{t('office.panel.bot', 'Orca Bot')}</span>
+                  <Select
+                    value={botMode}
+                    onValueChange={(mode) => isOfficeBotMode(mode) && setBotMode(mode)}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      className="w-32"
+                      aria-label={t('office.dialog.botMode', 'Orca Bot mode')}
+                    >
+                      <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {agentChoices.map((agent) => (
-                        <SelectItem key={agent} value={agent}>
-                          {t('office.dialog.botRunsOn', 'Runs on {{agent}}', {
-                            agent: formatAgentTypeLabel(agent)
-                          })}
+                      {(['off', 'discuss', 'delegate'] as const).map((mode) => (
+                        <SelectItem key={mode} value={mode}>
+                          {modeLabel(mode)}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                ) : null}
+                  {botMode !== 'off' ? (
+                    <Select
+                      value={botAgent ?? DEFAULT_BOT_AGENT}
+                      onValueChange={(agent) =>
+                        agent === DEFAULT_BOT_AGENT
+                          ? setBotAgent(undefined)
+                          : isTuiAgent(agent) && setBotAgent(agent)
+                      }
+                    >
+                      <SelectTrigger
+                        size="sm"
+                        className="w-36"
+                        aria-label={t('office.dialog.botAgent', 'Orca Bot agent')}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={DEFAULT_BOT_AGENT}>
+                          {t('office.dialog.botAgentDefault', 'Default agent')}
+                        </SelectItem>
+                        {agentChoices.map((agent) => (
+                          <SelectItem key={agent} value={agent}>
+                            {t('office.dialog.botRunsOn', 'Runs on {{agent}}', {
+                              agent: formatAgentTypeLabel(agent)
+                            })}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : null}
+                </div>
               </div>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {botMode === 'delegate'
-                ? t(
-                    'office.dialog.botDelegateHelp',
-                    'The Orca Bot splits each message and hands the parts to the agents above.'
-                  )
-                : botMode === 'discuss'
+              <p className="text-xs text-muted-foreground">
+                {botMode === 'delegate'
                   ? t(
-                      'office.dialog.botDiscussHelp',
-                      'The Orca Bot suggests who does what and waits for you.'
+                      'office.dialog.botDelegateHelp',
+                      'The Orca Bot splits each message and hands the parts to the agents above.'
                     )
-                  : t(
-                      'office.dialog.botOffHelp',
-                      'Each message goes straight to the agents that are on.'
-                    )}
-            </p>
-          </div>
+                  : botMode === 'discuss'
+                    ? t(
+                        'office.dialog.botDiscussHelp',
+                        'The Orca Bot suggests who does what and waits for you.'
+                      )
+                    : t(
+                        'office.dialog.botOffHelp',
+                        'Each message goes straight to the agents that are on.'
+                      )}
+              </p>
+            </div>
 
-          <OfficeRunsInFields value={runsIn} onChange={setRunsIn} />
+            <OfficeRunsInFields value={runsIn} onChange={setRunsIn} />
+          </fieldset>
 
           <DialogFooter className="items-center">
             {office ? (

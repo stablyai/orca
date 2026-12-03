@@ -171,16 +171,19 @@ export function updatePersistedUI(
       ) ?? undefined,
     sidebarProjectsFirst:
       (sanitizedUpdates.sidebarProjectsFirst ?? operations.state.ui?.sidebarProjectsFirst) === true,
-    sidebarOfficeHeight: normalizeSidebarBotsHeight(
-      sanitizedUpdates.sidebarOfficeHeight !== undefined
-        ? sanitizedUpdates.sidebarOfficeHeight
-        : operations.state.ui?.sidebarOfficeHeight
-    ),
-    sidebarOfficeIndex: normalizeSidebarOfficeIndex(
-      sanitizedUpdates.sidebarOfficeIndex !== undefined
-        ? sanitizedUpdates.sidebarOfficeIndex
-        : operations.state.ui?.sidebarOfficeIndex
-    ),
+    // Unset reads back as undefined, so a null here would make every unchanged write look changed.
+    sidebarOfficeHeight:
+      normalizeSidebarBotsHeight(
+        sanitizedUpdates.sidebarOfficeHeight !== undefined
+          ? sanitizedUpdates.sidebarOfficeHeight
+          : operations.state.ui?.sidebarOfficeHeight
+      ) ?? undefined,
+    sidebarOfficeIndex:
+      normalizeSidebarOfficeIndex(
+        sanitizedUpdates.sidebarOfficeIndex !== undefined
+          ? sanitizedUpdates.sidebarOfficeIndex
+          : operations.state.ui?.sidebarOfficeIndex
+      ) ?? undefined,
     syncTaskStatusFromWorkspaceBoard:
       sanitizedUpdates.syncTaskStatusFromWorkspaceBoard !== undefined
         ? sanitizedUpdates.syncTaskStatusFromWorkspaceBoard === true
