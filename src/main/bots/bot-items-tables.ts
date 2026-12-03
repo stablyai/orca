@@ -2,7 +2,6 @@
 // linking, and checking who may write.
 import type SyncDatabase from '../sqlite/sync-database'
 import {
-  isBotItemWaitTarget,
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemStatus,
@@ -240,12 +239,10 @@ export class BotItemsTables {
     return row === undefined ? null : eventRecordOf(row)
   }
 
+  // Omitting the target on a repeat of the same note leaves its dependency intact.
   protected sameWait(item: BotItemRecord, note: string, target?: BotItemWaitTarget): boolean {
     const data = this.waitEvent(item)?.data
-    return (
-      data?.note === note &&
-      (isBotItemWaitTarget(data.waitFor) ? data.waitFor : undefined) === target
-    )
+    return data?.note === note && (target === undefined || data.waitFor === target)
   }
 
   /** The owner's snooze, or null to bring the item back. */

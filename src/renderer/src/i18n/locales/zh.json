@@ -28898,7 +28898,9 @@
         "sending": "正在发送…",
         "accepted": "回复已受理",
         "failed": "无法发送回复。草稿已保留。",
-        "unconfirmed": "无法确认是否送达。请在收件会话中查看这条回复。"
+        "unconfirmed": "无法确认是否送达。请在收件会话中查看这条回复。",
+        "duplicate": "同样的回复可能已经送达。",
+        "startNew": "开始新回复"
       },
       "trace": {
         "running": "运行中",

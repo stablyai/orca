@@ -31465,7 +31465,9 @@
         "sending": "Sending…",
         "accepted": "Reply accepted",
         "failed": "Could not send the reply. Your draft is still here.",
-        "unconfirmed": "Delivery could not be confirmed. Check the recipient chat for your reply."
+        "unconfirmed": "Delivery could not be confirmed. Check the recipient chat for your reply.",
+        "duplicate": "The same reply may already have been delivered.",
+        "startNew": "Start a new reply"
       },
       "trace": {
         "running": "Running",

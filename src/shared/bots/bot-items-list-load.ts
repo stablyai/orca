@@ -290,7 +290,9 @@ function namedParts(parts: readonly string[], previous: BotItemsListRead): strin
     for (const item of previous.items) {
       if (
         (workers && item.links.some((link) => link.kind === 'dispatch')) ||
-        (automations && item.wait?.target?.startsWith('automation:'))
+        (automations &&
+          (item.links.some((link) => link.kind === 'automation') ||
+            item.wait?.target?.startsWith('automation:')))
       ) {
         uids.add(item.uid)
       }

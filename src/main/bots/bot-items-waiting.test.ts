@@ -104,6 +104,8 @@ describe('Waiting items', () => {
     const before = store.get(uid)!
     store.set(uid, { ...wait, waitFor: 'dispatch:ctx_older' }, BOT)
     const after = store.get(uid)!
+    expect(store.set(uid, wait, BOT)).toMatchObject({ unchanged: true })
+    expect(store.get(uid)).toMatchObject({ version: after.version, waitEvent: after.waitEvent })
     expect(after.version).toBe(before.version + 1)
     expect(store.events(uid, after.waitEvent! - 1, 1)[0]?.data).toEqual({
       from: 'waiting',

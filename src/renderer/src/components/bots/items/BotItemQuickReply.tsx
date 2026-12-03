@@ -59,6 +59,7 @@ export function BotItemQuickReply({
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState<SendNotice | null>(null)
   const [unconfirmed, setUnconfirmed] = useState(false)
+  const [ambiguousReplies, setAmbiguousReplies] = useState<ReadonlySet<string>>(new Set())
   const scope = JSON.stringify([
     bot.hostId,
     assignment?.id,
@@ -66,14 +67,28 @@ export function BotItemQuickReply({
     originalSessionId
   ])
   const currentScope = useLatestHandler(() => scope)
-  const open = openScope !== null
+  const hasAssignment = assignment !== null
+  const open = hasAssignment && openScope !== null
   const changed = openScope !== scope || !assignment
   const recipient = typeof lookup === 'object' ? lookup : null
   const text = draft.trim()
-  const error = sendNoticeText(unconfirmed ? 'unconfirmed' : notice, t)
+  const replyKey = recipient ? JSON.stringify([recipient.sessionId, text]) : null
+  const duplicate = replyKey !== null && ambiguousReplies.has(replyKey)
+  const error =
+    duplicate && !unconfirmed
+      ? t('bots.items.quickReply.duplicate', 'The same reply may already have been delivered.')
+      : sendNoticeText(unconfirmed ? 'unconfirmed' : notice, t)
   const title = t('bots.items.quickReply.title', 'Quick reply')
 
   useLayoutEffect(() => () => request.current?.abort(), [])
+  useLayoutEffect(() => {
+    if (!hasAssignment) {
+      request.current?.abort()
+      request.current = null
+      setOpenScope(null)
+      setNotice(null)
+    }
+  }, [hasAssignment])
 
   function locate(signal: AbortSignal): Promise<Exclude<Lookup, 'checking'>> {
     if (!assignment) {
@@ -118,6 +133,13 @@ export function BotItemQuickReply({
     }
   }
 
+  function startNewReply(): void {
+    setDraft('')
+    setUnconfirmed(false)
+    setNotice(null)
+    textarea.current?.focus()
+  }
+
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
     const signal = request.current?.signal
@@ -128,9 +150,15 @@ export function BotItemQuickReply({
       changed ||
       !recipient ||
       !text ||
-      unconfirmed
+      unconfirmed ||
+      duplicate ||
+      !replyKey
     ) {
       return
+    }
+    const markUnconfirmed = (): void => {
+      setAmbiguousReplies((previous) => new Set([...previous, replyKey]))
+      setUnconfirmed(true)
     }
     busy.current = true
     setPending(true)
@@ -160,19 +188,19 @@ export function BotItemQuickReply({
           close()
           toast.success(t('bots.items.quickReply.accepted', 'Reply accepted'))
         } else if (outcome === 'unconfirmed' || outcome === 'dropped') {
-          setUnconfirmed(true)
+          markUnconfirmed()
         } else {
           setNotice('failed')
         }
       })
-      .catch(() => setUnconfirmed(true))
+      .catch(markUnconfirmed)
       .finally(() => {
         busy.current = false
         setPending(false)
       })
   }
 
-  if (!assignment && !open) {
+  if (!assignment) {
     return null
   }
   const recipientText = changed
@@ -256,7 +284,7 @@ export function BotItemQuickReply({
                 setDraft(event.currentTarget.value)
                 setNotice((current) => (current === 'failed' ? null : current))
               }}
-              readOnly={pending}
+              readOnly={pending || unconfirmed}
               rows={3}
               className="resize-none"
             />
@@ -273,7 +301,11 @@ export function BotItemQuickReply({
             <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={close}>
               {t('bots.items.quickReply.cancel', 'Cancel')}
             </Button>
-            {!changed && lookup === 'unverified' ? (
+            {unconfirmed ? (
+              <Button type="button" size="sm" disabled={pending} onClick={startNewReply}>
+                {t('bots.items.quickReply.startNew', 'Start a new reply')}
+              </Button>
+            ) : !changed && lookup === 'unverified' ? (
               <Button
                 type="button"
                 size="sm"
@@ -285,7 +317,7 @@ export function BotItemQuickReply({
               <Button
                 type="submit"
                 size="sm"
-                disabled={changed || !recipient || !text || pending || unconfirmed}
+                disabled={changed || !recipient || !text || pending || duplicate}
               >
                 {pending
                   ? t('bots.items.quickReply.sending', 'Sending…')
