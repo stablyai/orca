@@ -11,6 +11,7 @@ vi.mock('electron', () => ({
 import {
   appWindowByKey,
   appWindows,
+  assertAppWindowKeyAvailable,
   focusedWindow,
   mainWindow,
   onAppWindowsChanged,
@@ -151,10 +152,26 @@ describe('app window registry', () => {
     expect(appWindowByKey('proj-key-1')?.window).toBe(project)
     expect(appWindowByKey('missing')).toBeNull()
 
+    expect(() => assertAppWindowKeyAvailable('project', 'proj-key-1')).toThrow(
+      'App window key "proj-key-1" is already registered'
+    )
+    expect(() => assertAppWindowKeyAvailable('project', '   ')).toThrow(
+      'App window key must be non-empty'
+    )
     expect(() => open('project', 'proj-key-1')).toThrow(
       'App window key "proj-key-1" is already registered'
     )
     expect(() => open('workspace', 'main')).toThrow('App window key "main" is already registered')
+
+    // A throwing listener must not abort registration/unregistration or starve later listeners.
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const unsubscribeThrowing = onAppWindowsChanged(() => {
+      throw new Error('listener boom')
+    })
+    const afterThrow: string[] = []
+    const unsubscribeAfter = onAppWindowsChanged((event) =>
+      afterThrow.push(`${event.type}:${event.entry.windowKey}`)
+    )
 
     project.close()
     expect(appWindowByKey('proj-key-1')).toBeNull()
@@ -164,12 +181,17 @@ describe('app window registry', () => {
       'registered:proj-key-1',
       'unregistered:proj-key-1'
     ])
+    expect(afterThrow).toEqual(['unregistered:proj-key-1'])
 
     // Reusing a key after the previous window closed is allowed.
     const reopened = open('project', 'proj-key-1')
     expect(appWindowByKey('proj-key-1')?.window).toBe(reopened)
+    expect(afterThrow).toEqual(['unregistered:proj-key-1', 'registered:proj-key-1'])
 
+    unsubscribeThrowing()
+    unsubscribeAfter()
     unsubscribe()
+    warnSpy.mockRestore()
     main.close()
     reopened.close()
   })

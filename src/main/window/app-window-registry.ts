@@ -54,7 +54,11 @@ const changeListeners = new Set<(event: AppWindowsChangedEvent) => void>()
 
 function emitWindowsChanged(event: AppWindowsChangedEvent): void {
   for (const listener of Array.from(changeListeners)) {
-    listener(event)
+    try {
+      listener(event)
+    } catch (error) {
+      console.warn('[window-registry] App window change listener failed:', error)
+    }
   }
 }
 
@@ -65,13 +69,8 @@ export function onAppWindowsChanged(listener: (event: AppWindowsChangedEvent) =>
   }
 }
 
-export function registerAppWindow(
-  window: BrowserWindow,
-  options: { kind: AppWindowKind; restore: AppWindowRestore; windowKey?: string }
-): AppWindowEntry {
-  const { kind } = options
-  const contents = window.webContents
-  const windowKey = options.windowKey ?? (isSingletonAppWindowKind(kind) ? kind : randomUUID())
+/** Reject empty or colliding live window keys before constructing a BrowserWindow. */
+export function assertAppWindowKeyAvailable(kind: AppWindowKind, windowKey: string): void {
   if (windowKey.trim().length === 0) {
     throw new Error('App window key must be non-empty')
   }
@@ -79,6 +78,16 @@ export function registerAppWindow(
   if (existingWithKey && !(isSingletonAppWindowKind(kind) && existingWithKey.kind === kind)) {
     throw new Error(`App window key "${windowKey}" is already registered`)
   }
+}
+
+export function registerAppWindow(
+  window: BrowserWindow,
+  options: { kind: AppWindowKind; restore: AppWindowRestore; windowKey?: string }
+): AppWindowEntry {
+  const { kind } = options
+  const contents = window.webContents
+  const windowKey = options.windowKey ?? (isSingletonAppWindowKind(kind) ? kind : randomUUID())
+  assertAppWindowKeyAvailable(kind, windowKey)
   const entry: AppWindowEntry = {
     windowKey,
     kind,

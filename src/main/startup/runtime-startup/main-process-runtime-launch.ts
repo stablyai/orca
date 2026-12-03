@@ -150,6 +150,7 @@ async function launchDesktopMode(
       )
   ])
   scheduleAgentLaunchRecordWarmup(win)
+  // Contract for O1: restore filters (with hydrated catalog) and secondary openers must register before this call, or saved secondaries will be pruned as unsupported.
   void appWindowList.restoreSecondaryWindowsAfterPrimary(win).catch((error) => {
     console.warn('[window-list] Secondary window restore failed:', error)
   })
@@ -222,8 +223,8 @@ export async function initializeMainProcessRuntimeLaunch(
     }
   }
   if (!serveOptions && state.activeOrcaProfile) {
-    // Load saved full-window records before desktop startup opens any window; headless serve never restores desktop windows.
-    await appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
+    // Subscribe synchronously and start the async read off the primary window's critical path.
+    void appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
   }
   let desktopWindow: BrowserWindow | null = null
   if (process.platform === 'win32' && app.isPackaged && !serveOptions) {

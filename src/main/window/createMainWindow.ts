@@ -16,6 +16,7 @@ import { rememberWindowMaterial } from './presentation/window-material-suppressi
 import { markSystemSessionEnding } from '../crash-reporting/process-exits/expected-teardown-state'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { registerAppWindow } from './app-window-registry'
+import { appWindowList } from './window-list/app-window-list-coordinator'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
 import { isSignInRequiredByManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
@@ -181,6 +182,7 @@ export function createMainWindow(
   const rendererWebContentsId = mainWindow.webContents.id
   installWindowsPathRegistryChangeListener(mainWindow)
   // Privileged IPC trusts only registered full-window renderers, never embedded guests.
+  // Main still restores its own bounds from legacy ui.windowBounds for downgrade safety; its window-list entry tracks display/fullscreen for the macOS fullscreen cap.
   registerAppWindow(mainWindow, { kind: 'main', restore: 'window-list' })
 
   // Unlike query-session-end, session-end cannot be canceled before this signal is recorded.
@@ -194,7 +196,8 @@ export function createMainWindow(
           : ''
       })
       flushUnsavedCloudSessions()
-      // Windows emits no will-quit for an OS shutdown or logoff, so its teardown never records it.
+      // Windows emits no before-quit or will-quit for an OS shutdown or logoff, so flush open windows here.
+      appWindowList.freezeAndFlushForQuit()
       recordAgentSessionRuntimeEnd('quit')
     })
   }

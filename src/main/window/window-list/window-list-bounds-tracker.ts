@@ -27,6 +27,23 @@ export type WindowListMetadata = {
   parentWindowKey?: string
 }
 
+export function updateWindowListMetadata(
+  metadataByKey: Map<string, WindowListMetadata>,
+  windowKey: string,
+  payload: unknown,
+  options?: { parentWindowKey?: string }
+): void {
+  const parentWindowKey =
+    options && Object.hasOwn(options, 'parentWindowKey')
+      ? options.parentWindowKey
+      : metadataByKey.get(windowKey)?.parentWindowKey
+  metadataByKey.set(windowKey, {
+    payload,
+    hasPayload: payload !== undefined,
+    ...(parentWindowKey !== undefined ? { parentWindowKey } : {})
+  })
+}
+
 export type TrackedWindowState = {
   readonly entry: TrackedWindowEntry
   bounds: WindowRect | null
@@ -51,6 +68,28 @@ export function resolvePrimaryFullScreenDisplayId(
     return null
   }
   return readDisplayOfWindow(primaryWindow)?.id ?? tracked?.display?.id ?? null
+}
+
+export function hasTrackedWindowKey(
+  trackedWindows: Iterable<TrackedWindowState>,
+  windowKey: string
+): boolean {
+  for (const tracked of trackedWindows) {
+    if (tracked.entry.windowKey === windowKey) {
+      return true
+    }
+  }
+  return false
+}
+
+export function disposeTrackedWindowMap(
+  trackedByWebContentsId: Map<number, TrackedWindowState>
+): void {
+  for (const tracked of trackedByWebContentsId.values()) {
+    tracked.clearBoundsTimer()
+    tracked.disposeListeners()
+  }
+  trackedByWebContentsId.clear()
 }
 
 /** Build the deduplicated persisted record list from live tracked full windows. */

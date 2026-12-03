@@ -57,7 +57,10 @@ function compareIndexed(a: IndexedRecord, b: IndexedRecord): number {
   return a.rank - b.rank || a.index - b.index
 }
 
-/** Order secondary windows parents-before-children: kind hierarchy plus explicit parentWindowKey edges. */
+/**
+ * Order secondary windows parents-before-children: kind hierarchy plus explicit parentWindowKey edges.
+ * A child whose parent was closed or pruned still restores on its own claim (N3/N4/N5).
+ */
 function orderSecondariesParentsFirst(
   records: readonly SecondaryPersistedRecord[]
 ): SecondaryPersistedRecord[] {

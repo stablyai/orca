@@ -14,6 +14,7 @@ import { isMacAppPasteInput } from './editing/mac-app-paste-input'
 import {
   appWindowOfKind,
   appWindowTrust,
+  assertAppWindowKeyAvailable,
   isSingletonAppWindowKind,
   registerAppWindow,
   type AppWindowKind,
@@ -64,6 +65,11 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   const existing = isSingletonAppWindowKind(kind) ? appWindowOfKind(kind) : null
   if (existing) {
     return focusExisting(existing)
+  }
+
+  if (options.windowKey !== undefined) {
+    // Reject duplicate/empty keys before creating a native BrowserWindow that would leak on throw.
+    assertAppWindowKeyAvailable(kind, options.windowKey)
   }
 
   const minimum = { minWidth: size.minWidth, minHeight: size.minHeight }

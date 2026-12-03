@@ -48,8 +48,8 @@ import {
 } from '../app-window-registry'
 import { AppWindowListCoordinator } from './app-window-list-coordinator'
 import {
+  WindowListPersistence,
   parsePersistedWindowList,
-  readPersistedWindowList,
   windowListFilePath
 } from './window-list-persistence'
 import { planWindowRestore } from './window-list-restore-plan'
@@ -227,7 +227,7 @@ describe('window list persistence and sequenced restore', () => {
     dashboardWin.close()
     spaceWin.close()
 
-    const loaded = await readPersistedWindowList(windowListFilePath(profileDir))
+    const loaded = await new WindowListPersistence(windowListFilePath(profileDir)).read()
     expect(loaded).toEqual([
       {
         windowKey: 'main',
@@ -520,7 +520,7 @@ describe('window list persistence and sequenced restore', () => {
     })
 
     // Reconciled disk state now drops ws-gone and keeps payloads for restored windows.
-    const persistedAfterRestore = await readPersistedWindowList(file)
+    const persistedAfterRestore = await new WindowListPersistence(file).read()
     expect(persistedAfterRestore.map((entry) => entry.windowKey)).toEqual([
       'main',
       'proj-parent',
@@ -637,5 +637,109 @@ describe('window list persistence and sequenced restore', () => {
       }
     ])
     expect(cyclic.secondaries.map((entry) => entry.windowKey)).toEqual(['ws-1', 'ws-2'])
+  })
+
+  it('preserves the window list across macOS update restarts where windows close before before-quit, and resumes after an abort', async () => {
+    const file = windowListFilePath(profileDir)
+    coordinator = new AppWindowListCoordinator({
+      saveDebounceMs: 10,
+      yieldAfterPaint: () => Promise.resolve(),
+      platform: 'darwin'
+    })
+    await coordinator.initialize(profileDir)
+
+    const mainWin = registerFakeWindow({
+      kind: 'main',
+      restore: 'window-list',
+      bounds: { x: 40, y: 60, width: 1400, height: 900 }
+    })
+    const projWin = registerFakeWindow({
+      kind: 'project',
+      restore: 'window-list',
+      windowKey: 'proj-update',
+      bounds: { x: 100, y: 100, width: 1200, height: 800 }
+    })
+    const wsWin = registerFakeWindow({
+      kind: 'workspace',
+      restore: 'window-list',
+      windowKey: 'ws-update',
+      bounds: { x: 140, y: 140, width: 960, height: 700 }
+    })
+    coordinator.setWindowPayload('proj-update', { project: 'repo-update' })
+    coordinator.setWindowPayload('ws-update', { workspace: 'wt-update' })
+
+    // 1) Aborted update install: freeze before quitAndInstall, then resume; later closes must still persist.
+    coordinator.freezeAndFlushForQuit()
+    coordinator.resumeAfterQuitAborted()
+    wsWin.close()
+
+    // 2) Successful macOS update install: freeze before quitAndInstall, every window closes, then before-quit fires with 0 live windows.
+    coordinator.freezeAndFlushForQuit()
+    projWin.close()
+    mainWin.close()
+    coordinator.freezeAndFlushForQuit()
+
+    const persisted = await new WindowListPersistence(file).read()
+    expect(persisted.map((entry) => entry.windowKey)).toEqual(['main', 'proj-update'])
+    expect(persisted[1]?.payload).toEqual({ project: 'repo-update' })
+  })
+
+  it('allows opening primary synchronously before async initialize finishes without clobbering saved secondaries', async () => {
+    const file = windowListFilePath(profileDir)
+    writeFileSync(
+      file,
+      JSON.stringify({
+        version: PERSISTED_WINDOW_LIST_VERSION,
+        windows: [
+          {
+            windowKey: 'main',
+            kind: 'main',
+            bounds: { x: 40, y: 40, width: 1400, height: 900 },
+            display: { id: 1 }
+          },
+          {
+            windowKey: 'proj-async',
+            kind: 'project',
+            bounds: { x: 100, y: 80, width: 1200, height: 800 },
+            display: { id: 1 },
+            payload: { project: 'repo-async' }
+          }
+        ]
+      }),
+      'utf-8'
+    )
+
+    coordinator = new AppWindowListCoordinator({
+      saveDebounceMs: 10,
+      firstPaintFallbackMs: 5_000,
+      yieldAfterPaint: () => Promise.resolve()
+    })
+    // Do not await initialize before creating the primary window.
+    void coordinator.initialize(profileDir)
+    const opened: string[] = []
+    coordinator.registerSecondaryWindowOpener('project', (planned) => {
+      opened.push(planned.windowKey)
+      const win = registerFakeWindow({
+        kind: planned.kind,
+        restore: 'window-list',
+        windowKey: planned.windowKey,
+        bounds: planned.bounds ?? { x: 100, y: 80, width: 1200, height: 800 }
+      })
+      win.paint()
+      return asBrowserWindow(win)
+    })
+
+    const primaryWin = registerFakeWindow({
+      kind: 'main',
+      restore: 'window-list',
+      bounds: { x: 40, y: 40, width: 1400, height: 900 }
+    })
+    primaryWin.paint()
+
+    const result = await coordinator.restoreSecondaryWindowsAfterPrimary(
+      asBrowserWindow(primaryWin)
+    )
+    expect(result.restoredKeys).toEqual(['proj-async'])
+    expect(opened).toEqual(['proj-async'])
   })
 })

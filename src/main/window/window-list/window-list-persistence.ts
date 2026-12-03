@@ -122,15 +122,6 @@ export function serializePersistedWindowList(windows: readonly PersistedWindowRe
   return `${JSON.stringify(file, null, 2)}\n`
 }
 
-export async function readPersistedWindowList(filePath: string): Promise<PersistedWindowRecord[]> {
-  try {
-    const raw = await readFile(filePath, 'utf-8')
-    return parsePersistedWindowList(JSON.parse(raw))
-  } catch {
-    return []
-  }
-}
-
 export class WindowListPersistence {
   private readonly writer: AtomicSnapshotWriter
   private saveTimer: ReturnType<typeof setTimeout> | null = null

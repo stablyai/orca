@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { releaseSessionsForInstaller } from './updater-installer-session-release'
+import * as installerSessionRelease from './updater-installer-session-release'
 import { withUpdaterSpan } from '../../observability/instrumentation'
 import { runWithLaunchPath } from '../../startup/shell-environment/hydrate-shell-path'
 import {
@@ -157,6 +157,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
         // Mark before native invoke so synchronous errors can recover; pre-native errors cannot.
         setMacInstallPreflightInProgress(false)
         this.quitAndInstallNativeInvoked = true
+        installerSessionRelease.freezeWindowListForInstaller()
         // Invoke before destroying PTYs/close guards so synchronous failure leaves the app usable.
         const supervisorOwnsRelaunch = this.updateInstallMode === 'supervised-headless-serve'
         const silent = trigger !== 'manual' || supervisorOwnsRelaunch
@@ -198,7 +199,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
           return
         }
 
-        const windowCount = releaseSessionsForInstaller()
+        const windowCount = installerSessionRelease.releaseSessionsForInstaller()
         span.addEvent('local_pty_kill_all')
         span.addEvent('window_close_listeners_removed', { windowCount })
 
@@ -280,7 +281,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
       version: this.getPendingInstallVersion() || null
     })
     try {
-      releaseSessionsForInstaller()
+      installerSessionRelease.releaseSessionsForInstaller()
     } catch (error) {
       recordUpdaterLifecycle(
         'post_commit_cleanup_failed',
