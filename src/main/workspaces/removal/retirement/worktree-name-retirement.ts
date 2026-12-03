@@ -1,9 +1,11 @@
 import {
   getRepoExecutionHostId,
+  getRepoRoutingConnectionId,
   isRuntimeOwnedSshTargetId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { getHostSettingOverride } from '../../../../shared/execution-host/host-setting-overrides'
 import {
   EMPTY_RETIRED_NAME_REGISTRY,
   isEmptyRetiredNameRegistry,
@@ -115,6 +117,40 @@ export function getRemoteRetirementNamespaceKey(
   return retirementNamespaceKey(retirementHostIdentity(repo, lookupSshTarget), probePath)
 }
 
+/** Read the pre-host-directory sibling namespace during upgrade; new writes use only the canonical path. */
+export function getRemoteRetirementNamespaceKeysToRead(
+  repo: Repo,
+  namespaceKey: string,
+  settings: RetirementPathSettings,
+  lookupSshTarget?: SshTargetLookup
+): string[] {
+  const keys = retirementNamespaceKeysToRead(repo, namespaceKey, lookupSshTarget)
+  if (
+    !getRepoRoutingConnectionId(repo) ||
+    repo.worktreeBasePath?.trim() ||
+    getHostSettingOverride(settings, getRepoExecutionHostId(repo), 'defaultWorktreeLocation') ===
+      undefined
+  ) {
+    return keys
+  }
+
+  // Before host Workspace Directory support, remote probes used the client default and fell back
+  // to a sibling of the repo. Retain those tombstones while reading the new host-scoped namespace.
+  const previousProbePath = computeRemoteWorktreePath(RETIREMENT_PROBE_NAME, repo.path, settings, {
+    useConfiguredAbsolutePath: false
+  })
+  const previousNamespaceKey = retirementNamespaceKey(
+    retirementHostIdentity(repo, lookupSshTarget),
+    previousProbePath
+  )
+  for (const key of retirementNamespaceKeysToRead(repo, previousNamespaceKey, lookupSshTarget)) {
+    if (!keys.includes(key)) {
+      keys.push(key)
+    }
+  }
+  return keys
+}
+
 const COLLISION_KEY_CACHE_MAX = 512
 const collisionKeyCache = new Map<string, string>()
 
@@ -165,10 +201,11 @@ function readNamespaceRegistry(
   store: RetirementReadStore,
   repo: Repo,
   namespaceKey: string,
+  settings: RetirementPathSettings,
   lookup: SshTargetLookup
 ): RetiredNameRegistry {
   let registry = EMPTY_RETIRED_NAME_REGISTRY
-  for (const key of retirementNamespaceKeysToRead(repo, namespaceKey, lookup)) {
+  for (const key of getRemoteRetirementNamespaceKeysToRead(repo, namespaceKey, settings, lookup)) {
     const stored = store.getRetiredWorktreeNameRegistryForNamespace?.(key)
     registry = stored ? mergeRetiredNameRegistries(registry, stored) : registry
   }
@@ -198,7 +235,7 @@ export async function getRetiredNameRegistryForRepo(
     collisionKey ??= await getRetirementCollisionKey(repo, pathSettings, lookup)
     registry = mergeRetiredNameRegistries(
       registry,
-      readNamespaceRegistry(store, repo, collisionKey, lookup)
+      readNamespaceRegistry(store, repo, collisionKey, settings, lookup)
     )
   }
   for (const candidate of repos) {

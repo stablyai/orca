@@ -213,10 +213,7 @@ export function hasConfiguredWorktreeLocation(
   repo: WorktreeBasePathRepo,
   settings: WorktreePathSettings
 ): boolean {
-  return (
-    getRepoWorktreeBasePath(repo) !== undefined ||
-    getHostDefaultWorktreeLocation(repo, settings) !== undefined
-  )
+  return Boolean(getRepoWorktreeBasePath(repo) || getHostDefaultWorktreeLocation(repo, settings))
 }
 
 function getRuntimePathOps(
