@@ -10,11 +10,14 @@ import {
 import { resolveGuestNativeProgramAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { LocalGenerationTarget } from '../source-control-text-generation-types'
 
-/** The user's own resolved executable, else Orca's installed copy; null keeps the planned command. */
+/** The user's own resolved executable, else Orca's installed copy; null keeps the planned command.
+ *  `useCwdForNative` must match the spawn's flag: a spawn that ignores the workspace cwd resolves
+ *  relative PATH entries from Orca's cwd, never from checkout content. */
 export async function managedGenerationBinary(
   agentId: string,
   plan: { binary: string; env?: Record<string, string> },
-  target: LocalGenerationTarget
+  target: LocalGenerationTarget,
+  useCwdForNative = true
 ): Promise<string | null> {
   if (
     !isManagedAgentCli(agentId) ||
@@ -25,7 +28,7 @@ export async function managedGenerationBinary(
   }
   const env = mergeCommandEnvironment(target.env, plan.env, process.platform) ?? process.env
   const own = await resolveGuestNativeProgramAsync(plan.binary, {
-    pathEnv: pathEnvRelativeTo(env.PATH ?? env.Path, target.cwd),
+    pathEnv: pathEnvRelativeTo(env.PATH ?? env.Path, useCwdForNative ? target.cwd : process.cwd()),
     homePath: process.platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : env.HOME
   })
   // Keep the resolved executable so launch cannot look it up in a different home.

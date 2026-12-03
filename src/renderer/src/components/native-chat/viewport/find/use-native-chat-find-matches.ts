@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNativeChatViewRef } from '../../pane/ownership/native-chat-view-memory'
 import { keptMatchIndex, keptMatchOf, type KeptMatch } from './native-chat-find-kept-match'
 import {
@@ -8,6 +8,7 @@ import {
   type DomTextSearchScope
 } from '@/lib/text-search/dom-text-search-highlights'
 import { nativeChatFindGeometry } from './native-chat-find-visibility'
+import { NATIVE_CHAT_FIND_FOLD_ATTRIBUTE } from './native-chat-find-query'
 
 // Must match the ::highlight() selectors in native-chat-find.css.
 const chatFindHighlights = createDomTextSearchHighlights({
@@ -114,6 +115,8 @@ export type NativeChatFindMatches = {
   /** -1 when there is no match. */
   activeIndex: number
   step: (direction: 1 | -1) => void
+  /** Makes this drawn match the active one and brings it into view. */
+  select: (index: number) => void
 }
 
 export function useNativeChatFindMatches({
@@ -122,7 +125,8 @@ export function useNativeChatFindMatches({
   query,
   isVisible,
   revealMatch,
-  restoredQuery = null
+  restoredQuery = null,
+  onSearched
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>
   barRef: React.RefObject<HTMLElement | null>
@@ -131,6 +135,8 @@ export function useNativeChatFindMatches({
   revealMatch: (match: Range) => void
   /** The query a restored bar came back with: already searched, so it reveals nothing on its own. */
   restoredQuery?: string | null
+  /** After each search, with its matches: a caller picks its own match among them. */
+  onSearched?: (matches: readonly Range[], allMatches: readonly Range[]) => void
 }): NativeChatFindMatches {
   const [instance] = useState<DomTextSearchInstance>(() => ({}))
   const [matchCount, setMatchCount] = useState(0)
@@ -159,7 +165,7 @@ export function useNativeChatFindMatches({
     [instance, keptRef]
   )
 
-  const search = useCallback(() => {
+  const searchDrawn = useCallback(() => {
     const root = rootRef.current
     const column = root?.querySelector<HTMLElement>(TRANSCRIPT_COLUMN_SELECTOR)
     const scroller = root?.querySelector(TRANSCRIPT_SCROLL_SELECTOR) ?? null
@@ -182,12 +188,12 @@ export function useNativeChatFindMatches({
     if (keptIndex !== -1) {
       resumingRef.current = false
       activate(matches, keptIndex)
-      return
+      return found
     }
     const anchor = anchorRef.current
     if (!newQuery && matches.length > 0 && anchor?.node.isConnected) {
       activate(matches, survivingMatchIndex(matches, anchor))
-      return
+      return found
     }
     // A new query, or the active match's row scrolled out of the window: start from what is on screen.
     const bar = barRef.current?.getBoundingClientRect() ?? null
@@ -196,7 +202,17 @@ export function useNativeChatFindMatches({
     if (newQuery && first.index !== -1 && !first.inView) {
       revealMatch(matches[first.index])
     }
+    return found
   }, [activate, barRef, instance, keptRef, query, revealMatch, rootRef])
+  // Latest caller's handler, so a new one each render never re-runs the search effect.
+  const onSearchedRef = useRef(onSearched)
+  useLayoutEffect(() => {
+    onSearchedRef.current = onSearched
+  })
+  const search = useCallback(() => {
+    const found = searchDrawn()
+    onSearchedRef.current?.(matchesRef.current, found)
+  }, [searchDrawn])
 
   useEffect(() => {
     const root = rootRef.current
@@ -263,7 +279,7 @@ export function useNativeChatFindMatches({
       characterData: true,
       attributes: true,
       // Disclosures; row positioning writes `style` on every scroll and is not a content change.
-      attributeFilter: ['hidden', 'open', 'data-state']
+      attributeFilter: ['hidden', 'open', 'data-state', NATIVE_CHAT_FIND_FOLD_ATTRIBUTE]
     })
     return () => {
       observer.disconnect()
@@ -303,5 +319,13 @@ export function useNativeChatFindMatches({
     [activate, revealMatch, search]
   )
 
-  return { matchCount, activeIndex, step }
+  const select = useCallback(
+    (index: number) => {
+      resumingRef.current = false
+      activate(matchesRef.current, index)
+      revealMatch(matchesRef.current[index])
+    },
+    [activate, revealMatch]
+  )
+  return { matchCount, activeIndex, step, select }
 }

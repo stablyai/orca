@@ -99,8 +99,18 @@ export const SendParams = lazyZodSchema(() =>
       /** Preserve composer options until dispatch; requires agent-session.send-options.v1. Operation fingerprint only. */
       options: AgentSessionOptions.optional(),
       selection: AgentSessionSelectionSchema.optional(),
+      /** Harness the client's options/selection were composed for; gate strict payloads on agent-session.switch-provider.v1. */
+      optionsAgent: StructuredAgent.optional(),
       // Strict payload: only hosts advertising the bound usage-limit send capability accept this.
       usageLimitContinuationOfTurnItemId: Identifier('Invalid source turn item id').optional(),
+      usageLimitContinuation: z
+        .object({
+          turnItemId: Identifier('Invalid source turn item id'),
+          resetsAt: z.number().finite(),
+          resetFromSwitch: z.literal(true)
+        })
+        .strict()
+        .optional(),
       body: SendBody
     })
     .strict()

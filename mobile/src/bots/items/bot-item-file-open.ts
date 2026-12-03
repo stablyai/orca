@@ -18,8 +18,8 @@ export function openBotItemFile(input: {
   worktreeId: string
   t: ReturnType<typeof useMobileTranslation>
   toast: (message: string) => void
-  /** Closes the bot's sheet once the preview is up. */
-  onRequestClose: () => void
+  /** Closes a sheet once the preview is up; a page stays under it, for Back. */
+  onRequestClose?: () => void
 }): void {
   const { path, router, hostId, worktreeId, t, toast, onRequestClose } = input
   // A comment's text file opens from the bot host's attachment store, as in chat.
