@@ -102,7 +102,8 @@ export function createAgentTaskGroupActions(
     if (move) {
       // Why: the move sends this device's older set; an edit sent alongside it could land first and
       // be replaced. Waiting lets the edit start from what the host holds once the move settles.
-      return move.then(() => apply(workspaceKey, update) ?? true)
+      // Unchanged once the move settles means the update was refused, as on the path below.
+      return move.then(() => apply(workspaceKey, update) ?? false)
     }
     const state = get()
     const worktreeId = getWorktreeIdFromHostIdentity(workspaceKey)
@@ -143,7 +144,7 @@ export function createAgentTaskGroupActions(
       }
     }
     // The meta update shows the change at once and reverts it itself if the host refuses.
-    return writeAgentTaskGroupsToHost(get, workspaceKey, next).then(
+    return writeAgentTaskGroupsToHost({ getState: get, setState: set }, workspaceKey, next).then(
       (result) => {
         settleWrite()
         if (result.ok) {
@@ -154,7 +155,10 @@ export function createAgentTaskGroupActions(
         }
         if (hostConfirmedKeepsGroups.get(workspaceKey)) {
           // Why: the sidebar shows the host's groups, so a device copy of a refused edit would stay hidden.
-          showSaveRefused()
+          // Edits queued together share one answer, so only the latest says so.
+          if (latestEditByWorkspace.get(workspaceKey) === editId) {
+            showSaveRefused()
+          }
           return false
         }
         // A host too old to keep groups leaves them on this device, unless a newer edit superseded this one.

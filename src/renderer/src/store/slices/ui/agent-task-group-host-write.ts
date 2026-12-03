@@ -4,102 +4,109 @@ import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
 } from '../../../../../shared/worktree/host-qualified-identity'
+import { buildWorktreeMetaStateUpdate } from '../worktrees/metadata/worktree-meta-state-update'
 
 type WriteResult = Awaited<ReturnType<AppState['updateWorktreeMeta']>>
 
-type WorkspaceWrites = {
-  inFlight: number
-  /** The most recently sent write. */
-  latest: number
-  latestGroups: WorkspaceAgentTaskGroups | null
-  /** Set once the most recent write failed; its caller already has that answer. */
-  latestFailed: boolean
-  /**
-   * Settles once every write here has: with the host's answer to the latest set sent again, or
-   * null when nothing was sent again because the host already ended on the latest set or refused it.
-   */
-  done: Promise<WriteResult | null>
-  finish: (result: Promise<WriteResult | null>) => void
+export type AgentTaskGroupWriteStore = {
+  getState: () => AppState
+  setState: (update: (state: AppState) => Partial<AppState> | AppState) => void
 }
 
-const writesByWorkspace = new Map<string, WorkspaceWrites>()
-let nextWriteId = 0
+/** The set waiting for the write in flight to settle, and every caller it now answers. */
+type QueuedWrite = {
+  groups: WorkspaceAgentTaskGroups | null
+  answer: ((result: WriteResult) => void)[]
+}
 
-function openWrites(id: number, groups: WorkspaceAgentTaskGroups | null): WorkspaceWrites {
-  let finish: WorkspaceWrites['finish'] = () => {}
-  const done = new Promise<WriteResult | null>((resolve) => {
-    finish = resolve
-  })
-  return { inFlight: 0, latest: id, latestGroups: groups, latestFailed: false, done, finish }
+/** Each workspace with a write in flight, and the newest set queued behind it. */
+const writesByWorkspace = new Map<string, { queued: QueuedWrite | null }>()
+
+/** Whether an edit's write to this workspace's host has not settled yet. */
+export function agentTaskGroupWriteInFlight(workspaceKey: string): boolean {
+  return writesByWorkspace.has(workspaceKey)
 }
 
 /**
- * Saves one workspace's whole task group set with its host; the meta update shows it at once.
+ * Saves one workspace's whole task group set with its host; the row shows it at once.
  * Why: a remote host stores each write when it finishes resolving, not in the order it was sent,
- * so an earlier write can land after a later one. When the last write to settle is not the most
- * recently sent one, the most recent set is sent again, so the host ends on it. The caller of the
- * most recent set is answered only once that is known, so a failed resend reaches it as a refusal
- * instead of leaving the host on the older set unnoticed.
+ * so two writes in flight together can land in either order and leave the host on the older set.
+ * Writes to one workspace are therefore sent one at a time. A set made while one is in flight
+ * waits for it, and only the newest of those is sent, since each set holds every earlier edit.
+ * Every caller is answered by the write that carried its set or a newer one, so success always
+ * means the host holds the set the caller made or a later one.
  */
-export async function writeAgentTaskGroupsToHost(
-  getState: () => AppState,
+export function writeAgentTaskGroupsToHost(
+  store: AgentTaskGroupWriteStore,
   workspaceKey: string,
   groups: WorkspaceAgentTaskGroups | null
 ): Promise<WriteResult> {
-  const id = ++nextWriteId
-  const writes = writesByWorkspace.get(workspaceKey) ?? openWrites(id, groups)
-  writes.inFlight += 1
-  writes.latest = id
-  writes.latestGroups = groups
-  writes.latestFailed = false
-  writesByWorkspace.set(workspaceKey, writes)
-  const executionHostId = getExecutionHostIdFromWorktreeHostIdentity(workspaceKey)
-  let result: WriteResult
-  try {
-    result = await getState().updateWorktreeMeta(
-      getWorktreeIdFromHostIdentity(workspaceKey),
-      { agentTaskGroups: groups },
-      executionHostId ? { executionHostId } : undefined
-    )
-  } catch (error) {
-    settle(getState, workspaceKey, writes, id, false)
-    throw error
+  const writes = writesByWorkspace.get(workspaceKey)
+  if (!writes) {
+    const fresh = { queued: null }
+    writesByWorkspace.set(workspaceKey, fresh)
+    return sendInTurn(store, workspaceKey, fresh, groups)
   }
-  settle(getState, workspaceKey, writes, id, result.ok)
-  if (!result.ok || writes.latest !== id) {
-    // A refused set is never sent again, and a superseded one leaves the answer to the newer caller.
-    return result
-  }
-  const resent = await writes.done
-  return writes.latest === id && resent ? resent : result
+  showOnRow(store, workspaceKey, groups)
+  return new Promise<WriteResult>((resolve) => {
+    const answer = [...(writes.queued?.answer ?? []), resolve]
+    writes.queued = { groups, answer }
+  })
 }
 
-/** Records a settled write, and sends the latest set again when the host may hold an older one. */
-function settle(
-  getState: () => AppState,
+async function sendInTurn(
+  store: AgentTaskGroupWriteStore,
   workspaceKey: string,
-  writes: WorkspaceWrites,
-  id: number,
-  ok: boolean
-): void {
-  writes.inFlight -= 1
-  if (!ok && writes.latest === id) {
-    writes.latestFailed = true
+  writes: { queued: QueuedWrite | null },
+  groups: WorkspaceAgentTaskGroups | null
+): Promise<WriteResult> {
+  const result = await send(store, workspaceKey, groups)
+  const next = writes.queued
+  writes.queued = null
+  if (!next) {
+    writesByWorkspace.delete(workspaceKey)
+    return result
   }
-  if (writes.inFlight > 0) {
-    return
-  }
-  writesByWorkspace.delete(workspaceKey)
-  if (ok && writes.latest !== id && !writes.latestFailed) {
-    writes.finish(
-      writeAgentTaskGroupsToHost(getState, workspaceKey, writes.latestGroups).catch(
-        (error: unknown): WriteResult => ({
-          ok: false,
-          error: error instanceof Error ? error.message : String(error)
-        })
+  // Sent only after this write settled, so the host stores it after this one.
+  void sendInTurn(store, workspaceKey, writes, next.groups).then((nextResult) => {
+    for (const answer of next.answer) {
+      answer(nextResult)
+    }
+  })
+  return result
+}
+
+async function send(
+  store: AgentTaskGroupWriteStore,
+  workspaceKey: string,
+  groups: WorkspaceAgentTaskGroups | null
+): Promise<WriteResult> {
+  const executionHostId = getExecutionHostIdFromWorktreeHostIdentity(workspaceKey)
+  try {
+    return await store
+      .getState()
+      .updateWorktreeMeta(
+        getWorktreeIdFromHostIdentity(workspaceKey),
+        { agentTaskGroups: groups },
+        executionHostId ? { executionHostId } : undefined
       )
-    )
-    return
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
-  writes.finish(Promise.resolve(null))
+}
+
+/** Shows a queued set on the row now; its send applies the same set again when it goes out. */
+function showOnRow(
+  store: AgentTaskGroupWriteStore,
+  workspaceKey: string,
+  groups: WorkspaceAgentTaskGroups | null
+): void {
+  const executionHostId = getExecutionHostIdFromWorktreeHostIdentity(workspaceKey)
+  store.setState((s) =>
+    buildWorktreeMetaStateUpdate(s, {
+      worktreeId: getWorktreeIdFromHostIdentity(workspaceKey),
+      updates: { agentTaskGroups: groups },
+      executionHostId
+    })
+  )
 }

@@ -6,6 +6,7 @@ import {
 import { agentTaskGroupHostRow } from './agent-task-group-source'
 import { offerAgentTaskGroupsToHost } from './agent-task-group-host-offer'
 import { buildWorktreeMetaStateUpdate } from '../worktrees/metadata/worktree-meta-state-update'
+import { agentTaskGroupWriteInFlight } from './agent-task-group-host-write'
 
 type GroupStore = {
   getState: () => AppState
@@ -24,6 +25,8 @@ export function agentTaskGroupMoveInFlight(workspaceKey: string): Promise<void> 
 /**
  * Hands groups this device kept before hosts held them to each workspace's host, once per
  * workspace, so every connected device sees them. A host that already has groups keeps its own.
+ * Why the host decides: the row can show an edit the host refused until its refetch lands, so the
+ * device copy is dropped only on the host's answer, never because the row shows a set.
  */
 export function moveDeviceAgentTaskGroupsToHosts(store: GroupStore): void {
   const state = store.getState()
@@ -34,23 +37,12 @@ export function moveDeviceAgentTaskGroupsToHosts(store: GroupStore): void {
     const worktreeId = getWorktreeIdFromHostIdentity(workspaceKey)
     const executionHostId = getExecutionHostIdFromWorktreeHostIdentity(workspaceKey)
     const row = agentTaskGroupHostRow(state, worktreeId, executionHostId)
-    if (!row) {
-      // Not listed yet, or a folder workspace: those keep their groups on this device.
+    if (!row || agentTaskGroupWriteInFlight(workspaceKey)) {
+      // Not listed yet, or a folder workspace: those keep their groups on this device. A workspace
+      // with an edit in flight is offered on a later call, once the host has answered that edit.
       continue
     }
     offeredToHost.add(workspaceKey)
-    if (row.agentTaskGroups !== undefined) {
-      // The host's set (even an emptied one) wins; a kept device copy could later bring cleared groups back.
-      store.setState((s) => {
-        if (!(workspaceKey in s.agentTaskGroupsByWorkspace)) {
-          return s
-        }
-        const map = { ...s.agentTaskGroupsByWorkspace }
-        delete map[workspaceKey]
-        return { agentTaskGroupsByWorkspace: map }
-      })
-      continue
-    }
     // Edits made on this device wait for this write. The host keeps a set another device saved
     // meanwhile, so this older copy never replaces it; the row then shows what the host kept.
     const move = offerAgentTaskGroupsToHost(store.getState(), workspaceKey, groups)
@@ -60,6 +52,7 @@ export function moveDeviceAgentTaskGroupsToHosts(store: GroupStore): void {
           offeredToHost.delete(workspaceKey)
           return
         }
+        // The host's set (even an emptied one) wins; a kept device copy could later bring cleared groups back.
         store.setState((s) => {
           const shown = buildWorktreeMetaStateUpdate(s, {
             worktreeId,

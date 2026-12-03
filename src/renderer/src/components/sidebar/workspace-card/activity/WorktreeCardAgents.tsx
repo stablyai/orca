@@ -17,10 +17,7 @@ import { revealCompactAgentCard } from '../../worktree-list/navigation/worktree-
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorktreeAgentActivation } from './use-worktree-agent-activation'
-import {
-  useIsWorktreePickingSendTarget,
-  useWorktreeAgentSendTargets
-} from './use-worktree-agent-send-targets'
+import { useWorktreeAgentSendTargets } from './use-worktree-agent-send-targets'
 import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
@@ -73,9 +70,8 @@ function WorktreeCardAgentsGate({
   const display = useWorktreeAgentDisplay()
   const compact = display.agentActivityDisplayMode === 'compact'
   const expansion = useWorktreeAgentExpansionState(worktreeId, executionHostId)
-  const pickingSendTarget = useIsWorktreePickingSendTarget(worktreeId, newCardStyle && compact)
-  // With no agents the mark stack has nothing to unfold, so a workspace's task groups stay in view.
-  const foldable = newCardStyle && compact && roots.length > 0 && !pickingSendTarget
+  const held = TaskGroups.useListHeldOpen(worktreeId, executionHostId, newCardStyle && compact)
+  const foldable = newCardStyle && compact && roots.length > 0 && !held
   const rootRef = useRef<HTMLDivElement | null>(null)
   const previousExpanded = useRef(expansion.compactRootListExpanded)
   useLayoutEffect(() => {

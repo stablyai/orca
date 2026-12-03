@@ -3,6 +3,7 @@ import { useAppStore } from '@/store/index'
 import { selectWorkspaceAgentTaskGroups } from '@/store/slices/ui/agent-task-group-source'
 import { moveDeviceAgentTaskGroupsToHosts } from '@/store/slices/ui/agent-task-group-host-move'
 import { useAgentPresentation } from '../activity/useWorktreeAgentRows'
+import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import type { WorkspaceAgentTaskGroups } from '../../../../../../shared/agent-task-groups/agent-task-groups'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { agentTaskGroupWorkspaceKey } from './agent-task-group-workspace-key'
@@ -34,6 +35,23 @@ export function useAgentTaskGroupsList(
     }
     return record.listCollapsed ? 'folded' : 'open'
   })
+}
+
+/**
+ * Whether the compact mark stack must leave the card's list in view: while a prompt picks its target
+ * agent, or while the task group list is shown, since its title chevron is what folds it then.
+ */
+export function useListHeldOpen(
+  worktreeId: string,
+  executionHostId: ExecutionHostId | undefined,
+  markStack: boolean
+): boolean {
+  const pickingSendTarget = useIsWorktreePickingSendTarget(worktreeId, markStack)
+  const groupsShown = useAppStore((s) => {
+    const record = selectWorkspaceAgentTaskGroups(s, worktreeId, executionHostId)
+    return Boolean(record && record.groups.length > 0 && !record.listCollapsed)
+  })
+  return pickingSendTarget || groupsShown
 }
 
 /** While a prompt picks its target agent in this workspace, folded cards and groups show their agents. */

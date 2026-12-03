@@ -1,16 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkspaceAgentTaskGroups } from '../../../../../shared/agent-task-groups/agent-task-groups'
-import { writeAgentTaskGroupsToHost } from './agent-task-group-host-write'
+import {
+  agentTaskGroupWriteInFlight,
+  writeAgentTaskGroupsToHost,
+  type AgentTaskGroupWriteStore
+} from './agent-task-group-host-write'
 
 type Sent = { groups: unknown; finish: (ok: boolean) => void }
 
 /** A host that stores each write when the test finishes it, in that order. */
 function remoteHost() {
   const sent: Sent[] = []
+  const shownOnRow: unknown[] = []
   let stored: unknown = undefined
+  let throwOnSend = false
   const state = {
-    updateWorktreeMeta: (_worktreeId: string, updates: { agentTaskGroups: unknown }) =>
-      new Promise<{ ok: boolean }>((resolve) => {
+    updateWorktreeMeta: (_worktreeId: string, updates: { agentTaskGroups: unknown }) => {
+      if (throwOnSend) {
+        throw new Error('disconnected')
+      }
+      return new Promise<{ ok: boolean }>((resolve) => {
         sent.push({
           groups: updates.agentTaskGroups,
           finish: (ok) => {
@@ -21,9 +30,22 @@ function remoteHost() {
           }
         })
       })
+    }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the writer only calls updateWorktreeMeta, which this stub provides.
-  return { sent, getState: () => state as never, stored: () => stored }
+  const store: AgentTaskGroupWriteStore = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the writer only calls updateWorktreeMeta, which this stub provides.
+    getState: () => state as never,
+    setState: (update) => shownOnRow.push(update)
+  }
+  return {
+    sent,
+    store,
+    shownOnRow,
+    stored: () => stored,
+    throwOnNextSend: () => {
+      throwOnSend = true
+    }
+  }
 }
 
 function groupsNamed(...names: string[]): WorkspaceAgentTaskGroups {
@@ -36,85 +58,82 @@ function groupsNamed(...names: string[]): WorkspaceAgentTaskGroups {
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('writeAgentTaskGroupsToHost', () => {
-  it('ends on the latest set when an earlier write lands after a later one', async () => {
+  it('sends a set made during a write only once that write settles, so the host ends on it', async () => {
     const host = remoteHost()
-    const moved = groupsNamed('kept')
     const edited = groupsNamed('kept', 'added')
-    const migration = writeAgentTaskGroupsToHost(host.getState, 'repo::/w', moved)
-    const edit = writeAgentTaskGroupsToHost(host.getState, 'repo::/w', edited)
+    const first = writeAgentTaskGroupsToHost(host.store, 'repo::/a', groupsNamed('kept'))
+    const second = writeAgentTaskGroupsToHost(host.store, 'repo::/a', edited)
 
-    host.sent[1].finish(true)
-    await flush()
+    // The second set shows on the row at once but is not sent alongside the first.
+    expect(host.sent).toHaveLength(1)
+    expect(host.shownOnRow).toHaveLength(1)
     host.sent[0].finish(true)
-    await expect(migration).resolves.toEqual({ ok: true })
+    await expect(first).resolves.toEqual({ ok: true })
     await flush()
 
-    expect(host.stored()).toBe(moved)
-    expect(host.sent).toHaveLength(3)
-    host.sent[2].finish(true)
-    await expect(edit).resolves.toEqual({ ok: true })
+    expect(host.sent).toHaveLength(2)
+    expect(host.sent[1].groups).toBe(edited)
+    host.sent[1].finish(true)
+    await expect(second).resolves.toEqual({ ok: true })
+    expect(host.stored()).toBe(edited)
+    expect(agentTaskGroupWriteInFlight('repo::/a')).toBe(false)
+  })
+
+  it('sends only the newest of the sets made during a write, and answers each of their callers', async () => {
+    const host = remoteHost()
+    const newest = groupsNamed('a', 'b', 'c')
+    const first = writeAgentTaskGroupsToHost(host.store, 'repo::/b', groupsNamed('a'))
+    const second = writeAgentTaskGroupsToHost(host.store, 'repo::/b', groupsNamed('a', 'b'))
+    const third = writeAgentTaskGroupsToHost(host.store, 'repo::/b', newest)
+
+    host.sent[0].finish(true)
+    await first
+    await flush()
+    expect(host.sent.map((write) => write.groups)).toEqual([groupsNamed('a'), newest])
+    host.sent[1].finish(false)
+
+    await expect(second).resolves.toEqual({ ok: false })
+    await expect(third).resolves.toEqual({ ok: false })
+    expect(host.stored()).toEqual(groupsNamed('a'))
+  })
+
+  it('still sends the newer set when the write before it is refused', async () => {
+    const host = remoteHost()
+    const edited = groupsNamed('kept', 'added')
+    const first = writeAgentTaskGroupsToHost(host.store, 'repo::/c', groupsNamed('kept'))
+    const second = writeAgentTaskGroupsToHost(host.store, 'repo::/c', edited)
+
+    host.sent[0].finish(false)
+    await expect(first).resolves.toEqual({ ok: false })
+    await flush()
+    host.sent[1].finish(true)
+
+    await expect(second).resolves.toEqual({ ok: true })
     expect(host.stored()).toBe(edited)
   })
 
-  it("reports a failed resend to the latest set's caller instead of leaving the older set unnoticed", async () => {
+  it('answers a send that throws as a refusal and lets the next workspace write start', async () => {
     const host = remoteHost()
-    const moved = groupsNamed('kept')
-    const migration = writeAgentTaskGroupsToHost(host.getState, 'repo::/w', moved)
-    const edit = writeAgentTaskGroupsToHost(host.getState, 'repo::/w', groupsNamed('kept', 'added'))
+    const first = writeAgentTaskGroupsToHost(host.store, 'repo::/d', groupsNamed('kept'))
+    const second = writeAgentTaskGroupsToHost(host.store, 'repo::/d', groupsNamed('kept', 'added'))
 
-    host.sent[1].finish(true)
-    await flush()
+    host.throwOnNextSend()
     host.sent[0].finish(true)
-    await expect(migration).resolves.toEqual({ ok: true })
-    await flush()
+    await first
 
-    host.sent[2].finish(false)
-    await expect(edit).resolves.toEqual({ ok: false })
-    expect(host.stored()).toBe(moved)
+    await expect(second).resolves.toEqual({ ok: false, error: 'disconnected' })
+    expect(agentTaskGroupWriteInFlight('repo::/d')).toBe(false)
   })
 
-  it('reports a resend that throws as a refusal', async () => {
+  it('sends writes to different workspaces side by side', async () => {
     const host = remoteHost()
-    let throwOnSend = false
-    const getState = () => {
-      if (throwOnSend) {
-        throw new Error('disconnected')
-      }
-      return host.getState()
-    }
-    const migration = writeAgentTaskGroupsToHost(getState, 'repo::/w', groupsNamed('kept'))
-    const edit = writeAgentTaskGroupsToHost(getState, 'repo::/w', groupsNamed('kept', 'added'))
-
-    host.sent[1].finish(true)
-    await flush()
-    throwOnSend = true
-    host.sent[0].finish(true)
-    await migration
-
-    await expect(edit).resolves.toEqual({ ok: false, error: 'disconnected' })
-  })
-
-  it('sends nothing more when writes land in order', async () => {
-    const host = remoteHost()
-    const first = writeAgentTaskGroupsToHost(host.getState, 'repo::/w', groupsNamed('a'))
-    const second = writeAgentTaskGroupsToHost(host.getState, 'repo::/w', groupsNamed('a', 'b'))
-
-    host.sent[0].finish(true)
-    host.sent[1].finish(true)
-    await Promise.all([first, second])
+    const one = writeAgentTaskGroupsToHost(host.store, 'repo::/e', groupsNamed('a'))
+    const other = writeAgentTaskGroupsToHost(host.store, 'repo::/f', groupsNamed('b'))
 
     expect(host.sent).toHaveLength(2)
-  })
-
-  it('does not send again a latest set the host refused', async () => {
-    const host = remoteHost()
-    const first = writeAgentTaskGroupsToHost(host.getState, 'repo::/w', groupsNamed('a'))
-    const second = writeAgentTaskGroupsToHost(host.getState, 'repo::/w', groupsNamed('a', 'b'))
-
-    host.sent[1].finish(false)
+    host.sent[1].finish(true)
     host.sent[0].finish(true)
-    await Promise.all([first, second])
-
-    expect(host.sent).toHaveLength(2)
+    await Promise.all([one, other])
+    expect(host.shownOnRow).toHaveLength(0)
   })
 })
