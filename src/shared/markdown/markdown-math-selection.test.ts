@@ -116,6 +116,34 @@ it('keeps a selected image when the range ends after that image', () => {
   expect(event.defaultPrevented).toBe(false)
 })
 
+it('keeps selected br line breaks while dropping trailing metadata', () => {
+  const root = document.createElement('div')
+  const paragraph = document.createElement('p')
+  const hello = document.createTextNode('Hello')
+  const br1 = document.createElement('br')
+  const br2 = document.createElement('br')
+  paragraph.append(hello, br1, br2)
+  const meta = document.createElement('div')
+  meta.className = 'select-none'
+  meta.textContent = '12:00'
+  const reply = document.createElement('p')
+  reply.textContent = 'Reply'
+  root.append(paragraph, meta, reply)
+  document.body.append(root)
+
+  const selection = select(hello, 0, reply, 0)
+  const event = copyEvent()
+  copyMarkdownMathSelection(event, root)
+
+  const range = selection.getRangeAt(0)
+  expect(range.startContainer).toBe(hello)
+  expect(range.startOffset).toBe(0)
+  expect(range.endContainer).toBe(paragraph)
+  expect(range.endOffset).toBe(3)
+  expect(range.intersectsNode(br2)).toBe(true)
+  expect(event.defaultPrevented).toBe(false)
+})
+
 it('copies a selected formula as its TeX source', () => {
   const root = document.createElement('div')
   const paragraph = document.createElement('p')

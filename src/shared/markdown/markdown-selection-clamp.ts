@@ -1,6 +1,6 @@
 const COPY_EDGE_SKIP_SELECTOR =
   '.select-none, .sr-only, [aria-hidden="true"], [data-native-chat-secret], button, input, script, style, svg'
-const REPLACED_COPY_TAGS = new Set(['IMG', 'HR', 'VIDEO', 'AUDIO', 'CANVAS'])
+const REPLACED_COPY_TAGS = new Set(['BR', 'IMG', 'HR', 'VIDEO', 'AUDIO', 'CANVAS'])
 
 type CopyEdge = { node: Node; offset: number }
 type CopyEdges = { start: CopyEdge | null; end: CopyEdge | null }
