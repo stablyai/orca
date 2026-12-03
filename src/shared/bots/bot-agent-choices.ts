@@ -82,7 +82,7 @@ export function botNewChatAgents(
  *  shared agent's chats run on its owner's computer, so it offers the agents its owner's menu does
  *  (`ownerAgents`, its own alone until that answers). A teammate's terminals, pages and files open
  *  in their own workspace on that computer, and its simulator streams to their own tab, so
- *  `'teammate'` offers the owner's tabs except Windows shell picks, tab search and agent settings. */
+ *  `'teammate'` offers the owner's tabs except agent settings (this computer's). */
 export type BotHomeOffers = {
   agents: BotNewChatAgent[]
   workspaceTabs: 'all' | 'teammate'

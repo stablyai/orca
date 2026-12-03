@@ -25,8 +25,8 @@ export type BotChatPersonPick =
   | { kind: 'person'; person: BotChatPerson }
 
 /** Whose a chat is, as its host stamped it; a chat from an older host is a teammate's or the owner's. */
-export function botChatWhose(chat: Pick<BotChatTreeChat, 'person' | 'noOne'>): BotChatWhose {
-  return chat.noOne ? 'no-one' : (chat.person ?? 'owner')
+export function botChatWhose(chat: Pick<BotChatTreeChat, 'person'>): BotChatWhose {
+  return chat.person ?? 'owner'
 }
 
 function pickHas(pick: BotChatPersonPick, whose: BotChatWhose): boolean {

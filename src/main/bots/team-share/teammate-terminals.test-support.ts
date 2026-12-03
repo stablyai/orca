@@ -14,10 +14,11 @@ export type Rig = Awaited<ReturnType<typeof rig>>
 /** The host's terminals start as the desktop's do: each spawn a live process under the id it was
  *  asked for, else one the daemon names in the workspace, recorded as it starts (before it
  *  registers); a kill its exit. */
-export function startTerminalsOnTheHost(r: Rig) {
+export function startTerminalsOnTheHost(r: Rig, onSpawn?: (shellOverride?: string) => void) {
   r.runtime['graphStatus'] = 'ready'
   r.runtime.setPtyController({
-    spawn: async ({ sessionId, worktreeId }) => {
+    spawn: async ({ sessionId, worktreeId, shellOverride }) => {
+      onSpawn?.(shellOverride)
       const id = sessionId ?? `${worktreeId}@@${randomUUID()}`
       r.runtime.vouchSpawnedTerminal(id)
       return { id }

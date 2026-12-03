@@ -1,9 +1,10 @@
 // Whose work a chat or a worker is: the one host-side answer every reader of it uses (an agent's status,
-// the Chats person filter). A chat is its acts-for stamp (a Home, whose Home it is); a worker is the
-// stamp (`starter_person`) on the Dispatch that started its Run, whatever chat it sits under. Only an
-// absent legacy stamp is the owner's: a chat for several people, or a starter Orca cannot name, is no
-// one's, and a removed teammate's work stays theirs.
-import { actsForOwner, soleTeammateOfActsFor } from '../../../shared/bots/bot-acts-for'
+// the Chats person filter). A chat is a teammate's only when its acts-for stamp names that one
+// teammate alone (`soleTeammateOfActsFor`; a Home, whose Home it is); a worker is the stamp
+// (`starter_person`) on the Dispatch that started its Run, whatever chat it sits under. Everything
+// else (connector members, unknown askers, several people, unnamed starters, legacy) runs in the
+// owner's workspace and is his. A removed teammate's work stays theirs.
+import { soleTeammateOfActsFor } from '../../../shared/bots/bot-acts-for'
 import { sameBotHome, type BotHomeOf } from '../../../shared/bots/bot-home-of'
 import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import {
@@ -15,7 +16,7 @@ import {
   type BotConversationActsForSources
 } from '../bot-conversation-acts-for'
 
-export type WorkPerson = BotHomeOf | 'no-one'
+export type WorkPerson = BotHomeOf
 
 /** A chat's person, by its stamp; `whoseHome` when it is someone's Home. */
 export function chatWorkPerson(
@@ -25,27 +26,22 @@ export function chatWorkPerson(
   if (whoseHome) {
     return whoseHome
   }
-  if (!recorded || actsForOwner(recorded.actsFor)) {
-    return 'owner'
-  }
-  const teammate = soleTeammateOfActsFor(recorded.actsFor)
-  return teammate ? { accountId: teammate } : 'no-one'
+  const teammate = recorded ? soleTeammateOfActsFor(recorded.actsFor) : null
+  return teammate ? { accountId: teammate } : 'owner'
 }
 
-/** A Run's person, by its Dispatch's `starter_person`; null is a Dispatch from before stamping. */
+/** A Run's person, by its Dispatch's `starter_person`: `account:<id>` a teammate, anything else (the
+ *  owner, an unnamed starter, null from before stamping) the owner. */
 export function runWorkPerson(starterPerson: string | null): WorkPerson {
-  if (starterPerson === null || starterPerson === 'owner') {
-    return 'owner'
-  }
-  const accountId = starterPerson.startsWith('account:')
+  const accountId = starterPerson?.startsWith('account:')
     ? starterPerson.slice('account:'.length)
     : ''
-  return accountId ? { accountId } : 'no-one'
+  return accountId ? { accountId } : 'owner'
 }
 
 /** Whether work is `reader`'s own. */
 export function isWorkOf(person: WorkPerson, reader: BotHomeOf): boolean {
-  return person !== 'no-one' && sameBotHome(person, reader)
+  return sameBotHome(person, reader)
 }
 
 /** Many chats', Dispatches' and Tasks' people in three indexed reads. A Dispatch or Task with no row

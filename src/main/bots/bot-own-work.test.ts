@@ -16,6 +16,10 @@ import { makeTestBot } from './bot.test-fixture'
 import type { BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { botChatOfPick, type BotChatPersonPick } from '../../shared/bots/bot-chat-people'
 import { withBotChatPeople } from './team-share/bot-share-chats'
+import type { Automation } from '../../shared/automations/automation-definition'
+import { botOthersWorkScope, scopeBotActivityForStatus } from '../../shared/bots/bot-others-work'
+import type { BotSessionActivityRow } from '../../shared/bots/bot-activity-model'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 
 const BOT = makeTestBot({ id: 'bot-1', folderWorkspaceId: 'home-1' })
 const alice: BotRequestAsker = {
@@ -71,7 +75,8 @@ const live = (fields: Partial<BotChatTreeDispatch> & { id: string }): BotChatTre
 function read(
   reader: BotHomeOf,
   base: { chats: ReturnType<typeof chat>[]; dispatches: BotChatTreeDispatch[] },
-  workers: AgentWorkerWorkspace[] = []
+  workers: AgentWorkerWorkspace[] = [],
+  automations: Automation[] = []
 ) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a fake host carrying only what the read uses.
   const host = {
@@ -79,7 +84,7 @@ function read(
     db: () => db,
     bots: () => [BOT],
     externalConversations: () => [],
-    automations: () => [],
+    automations: () => automations,
     automationRuns: () => new Map(),
     chatTabs: async () => [],
     index: {
@@ -107,7 +112,7 @@ function read(
 /** Two readers' chats and live Runs, stamped in the database as the host stamps them. */
 function stampedBase() {
   db.recordBotConversationActsFor('chat-alice', { actsFor: [alice] })
-  // Several people's chat is no one's: neither reader counts it.
+  // Several people's chat names no one teammate: it runs in the owner's workspace, his.
   db.recordBotConversationActsFor('chat-both', { actsFor: [alice, { kind: 'owner' }] })
   return {
     chats: [
@@ -137,7 +142,7 @@ function stampedBase() {
 it('names each reader the other person’s chats and live work, and the owner his unstamped work', async () => {
   const base = stampedBase()
   const owners = await read('owner', base)
-  expect(owners?.chatIds).toEqual(['home-alice', 'chat-alice', 'chat-both'])
+  expect(owners?.chatIds).toEqual(['home-alice', 'chat-alice'])
   expect(owners?.paneKeys).toContain('pane-home-alice')
   expect(owners?.workspaces).toEqual([
     { key: 'worktree:repo::/a' },
@@ -311,4 +316,79 @@ it('keeps a chat in Mine for a worker of theirs the rows leave out, an older fin
   const pick = { kind: 'person', person: { accountId: 'acct-alice', name: 'Alice' } } as const
   expect(botChatOfPick(pick, stamped!)?.chatId).toBe('chat-owner')
   expect(botChatOfPick({ kind: 'owner' }, stamped!)?.chatId).toBe('chat-owner')
+})
+
+it('counts chats asked through connectors, by unknown askers and automations as the owner’s on an unshared agent', async () => {
+  const slackMember: BotRequestAsker = {
+    kind: 'person',
+    source: 'slack',
+    userId: 'U-carol',
+    workspaceId: 'T-1',
+    role: 'member',
+    placeKind: 'channel'
+  }
+  db.recordBotConversationActsFor('thread-slack', { actsFor: [slackMember] })
+  db.recordBotConversationActsFor('thread-unknown', { actsFor: [{ kind: 'unknown' }] })
+  db.recordBotConversationActsFor('thread-many', { actsFor: [slackMember, alice] })
+  // A wait the Slack member's thread made: its runs post there.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the read uses.
+  const automation = {
+    id: 'auto-1',
+    workspaceId: `folder:${BOT.folderWorkspaceId}`,
+    bot: { botId: BOT.id, runsIn: 'chat', chat: { sessionId: 'thread-slack' } }
+  } as unknown as Automation
+  const ids = ['thread-slack', 'thread-unknown', 'thread-many', 'run-chat']
+  const others = await read(
+    'owner',
+    { chats: ids.map((id) => chat(id)), dispatches: [] },
+    [],
+    [automation]
+  )
+  expect(others).toBeUndefined()
+
+  const scope = botOthersWorkScope(others)
+  const thread = (sessionId: string): BotSessionActivityRow => ({
+    kind: 'thread',
+    key: sessionId,
+    title: sessionId,
+    source: 'slack',
+    dot: 'working',
+    sessionId,
+    at: 0
+  })
+  const runRow: BotSessionActivityRow = {
+    kind: 'run',
+    key: 'run-1',
+    automationId: 'auto-1',
+    automationName: 'wait',
+    runId: 'run-1',
+    status: 'dispatched',
+    sessionId: 'run-chat',
+    dot: 'working',
+    at: 0
+  }
+  const inProgress = [...ids.slice(0, 3).map(thread), runRow]
+  const counted = scopeBotActivityForStatus(
+    { workers: [], inProgress },
+    scope,
+    LOCAL_EXECUTION_HOST_ID
+  )
+  // Working count and attention both read these rows and panes.
+  expect(counted.inProgress).toHaveLength(4)
+  expect(scope.hasPane('pane-thread-slack')).toBe(false)
+})
+
+it('counts a teammate’s chat and the worker they start under the owner’s chat only for them', async () => {
+  db.recordBotConversationActsFor('chat-alice', { actsFor: [alice] })
+  const hers = run('account:acct-alice')
+  const base = {
+    chats: [chat('chat-owner'), chat('chat-alice')],
+    dispatches: [live({ id: hers, chatId: 'chat-owner', worktreeId: 'repo::/hers' })]
+  }
+  const owners = await read('owner', base)
+  expect(owners?.chatIds).toEqual(['chat-alice'])
+  expect(owners?.dispatchIds).toEqual([hers])
+  const alices = await read(ALICE, base)
+  expect(alices?.chatIds).toEqual(['chat-owner'])
+  expect(alices?.dispatchIds).toEqual([])
 })

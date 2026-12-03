@@ -48,7 +48,7 @@ const LIVE = hostUnionArms<BotChatTreeChat['live']>({
 })
 
 const whoseSchema = () =>
-  z.union([z.enum(['owner', 'no-one']), z.looseObject({ accountId: z.string(), name: z.string() })])
+  z.union([z.literal('owner'), z.looseObject({ accountId: z.string(), name: z.string() })])
 
 const workerSchema = lazyZodSchema(() =>
   z.looseObject({
@@ -99,7 +99,6 @@ const chatSchema = lazyZodSchema(() =>
     ),
     preview: salvagedOptional('preview', z.string()),
     person: salvagedOptional('person', z.looseObject({ accountId: z.string(), name: z.string() })),
-    noOne: salvagedOptional('noOne', z.literal(true)),
     workPeople: salvagedOptional('workPeople', z.array(whoseSchema())),
     running: salvagingArray(workerSchema),
     runningTotal: z.number(),

@@ -31,6 +31,16 @@ import {
 } from './teammate-tabs.test-support'
 import { startTerminalsOnTheHost } from './teammate-terminals.test-support'
 
+// A Windows host's probes, so its shell answer does not depend on the machine running the test.
+vi.mock('../../pty/shell-startup/git-bash', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  isGitBashAvailableAsync: async () => true
+}))
+vi.mock('../../wsl/discovery/wsl-availability', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  isWslAvailableAsync: async () => false
+}))
+
 afterEach(settleTeammateRig)
 
 type Rig = Awaited<ReturnType<typeof rig>>
@@ -413,6 +423,38 @@ it("creates a teammate's New Markdown on the Home's disk and opens it in their o
     expect(probe.relays).toEqual([])
     expect(await probe.ownerState()).toBe(before)
   } finally {
+    probe.close()
+  }
+})
+
+it("offers a teammate a Windows host's own shells and opens their pick in their own list, never the owner's", async () => {
+  const { r, K, probe, ownersTerminal } = await teammateHome()
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  const spawnedShells: (string | undefined)[] = []
+  startTerminalsOnTheHost(r, (shell) => spawnedShells.push(shell))
+  try {
+    const before = await probe.ownerState()
+    const worktree = `id:${r.home}`
+    // The host is Windows, whatever the teammate's computer runs: its own answer is the menu's.
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+    expect(await r.call('mate-desk', 'session.tabs.terminalShellChoices', { worktree })).toEqual({
+      shells: ['powershell.exe', 'cmd.exe', 'git-bash']
+    })
+    const terminal = Terminal.parse(
+      await r.call('mate-desk', 'session.tabs.createTerminal', { worktree, shell: 'cmd.exe' })
+    ).tab
+    Object.defineProperty(process, 'platform', platform)
+    await chatTabCommandsSettled()
+
+    expect(spawnedShells).toEqual(['cmd.exe'])
+    expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs.map((tab) => tab.id)).toEqual([
+      terminal.id
+    ])
+    expect(tabIds(await r.list('owner-desk', worktree))).toEqual([ownersTerminal.id])
+    expect(probe.relays).toEqual([])
+    expect(await probe.ownerState()).toBe(before)
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
     probe.close()
   }
 })

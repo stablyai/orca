@@ -17,7 +17,10 @@ import {
   useWorkspaceAgents
 } from '../bots/bot-workspace'
 import { homeBotLookupFor } from '../bots/bot-home-tab-order'
-import { useSharedBotOwnerAgents } from '../bots/sharing/use-shared-bot-owner-agents'
+import {
+  useSharedBotHostShells,
+  useSharedBotOwnerAgents
+} from '../bots/sharing/use-shared-bot-menu-reads'
 import {
   sharedBotHostOf,
   useSharedBotHosts
@@ -74,6 +77,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   const bot = findBotByWorkspace(bots, worktreeId)
   const sharedBot = bot !== null && sharedBotHostOf(bot.hostId) !== null
   const ownerAgents = useSharedBotOwnerAgents(bot, sharedBot, createMenu.newTabMenuOpen)
+  const hostShells = useSharedBotHostShells(bot, sharedBot, createMenu.newTabMenuOpen, worktreeId)
   // Each chat asks for the bot on its own host, as its row does, so a mixed-host group never borrows another's Home.
   // Null on a strip no bot calls home (any Git worktree, bots off), which then skips the walk over its tabs.
   // A tab saved without a host joins the lookup only once this app's records own the workspace.
@@ -190,7 +194,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
       itemActions,
       surfaceRef,
       bot,
-      sharedBot: sharedBot ? { ownerAgents } : null,
+      sharedBot: sharedBot ? { ownerAgents, hostShells } : null,
       botGroup
     },
     t

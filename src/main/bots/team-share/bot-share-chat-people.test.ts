@@ -89,12 +89,12 @@ describe('whose chat each of the owner’s chats is', () => {
     withBotChatPeople(sources(), { shares }, { chats: ids.map(chat) }).chats.map(botChatWhose)
   const NAMELESS = BOT_TEAMMATE_FALLBACK_NAME
 
-  it('names a teammate by their share’s name alone; several people, no one; a removed one, still them', () => {
+  it('names a teammate by their share’s name alone; several people, the owner; a removed one, still them', () => {
     expect(people(SHARES)).toEqual([
       'owner',
       { accountId: 'acc-alice', name: 'Alice Park' },
       { accountId: 'acc-bo', name: NAMELESS },
-      'no-one',
+      'owner',
       { accountId: 'acc-gone', name: NAMELESS },
       'owner'
     ])

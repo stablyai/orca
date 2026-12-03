@@ -8,13 +8,9 @@ import { useAppStore } from '@/store/index'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
 import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
 import type { WindowsShellMenuEntry } from './tab-bar-windows-shell-options'
-import {
-  isMacOs,
-  type resolveWindowsPowerShellImplementationSetting
-} from '../model/use-tab-bar-runtime-model'
+import { isMacOs } from '../model/use-tab-bar-runtime-model'
+import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
 import type { TabBarProps } from '../tab-bar-props'
-import type { BotHomeOffers } from '../../../../../shared/bots/bot-agent-choices'
-import { resolveWindowsShellLaunchTarget } from './windows-shell-launch'
 import { TabBarCreateRow } from './TabBarCreateRow'
 import { NEW_TAB_MENU_LAYOUT_SETTING } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 import {
@@ -37,7 +33,6 @@ export type TabBarStaticCreateMenuActions = Pick<
 >
 
 export function TabBarStaticCreateMenu({
-  workspaceTabs = 'all',
   groupId,
   terminalOnly,
   mobileEmulatorEnabled,
@@ -47,12 +42,10 @@ export function TabBarStaticCreateMenu({
   showMobileEmulatorIntroCallout,
   props,
   windowsShellEntries,
-  defaultWindowsPowerShellImplementation,
-  pwshAvailable,
+  shellLaunchTarget,
   queueNewActiveTerminalFocusAfterNewTabMenuClose
 }: {
   props: TabBarStaticCreateMenuActions
-  workspaceTabs?: BotHomeOffers['workspaceTabs']
   groupId: string
   terminalOnly: boolean
   mobileEmulatorEnabled: boolean
@@ -61,10 +54,7 @@ export function TabBarStaticCreateMenu({
   workspaceHasSimulatorTab: boolean
   showMobileEmulatorIntroCallout: boolean
   windowsShellEntries: WindowsShellMenuEntry[] | undefined
-  defaultWindowsPowerShellImplementation: ReturnType<
-    typeof resolveWindowsPowerShellImplementationSetting
-  >
-  pwshAvailable: boolean
+  shellLaunchTarget: TabBarCreateMenuController['shellLaunchTarget']
   queueNewActiveTerminalFocusAfterNewTabMenuClose: () => void
 }): React.ReactNode {
   const t = useTranslate()
@@ -82,9 +72,8 @@ export function TabBarStaticCreateMenu({
   const emulatorOffered = !terminalOnly && mobileEmulatorCreationEnabled
   const simulatorAvailable = emulatorOffered && mobileEmulatorEnabled
 
-  // A teammate's terminal opens as Ctrl+T does, on the host's default shell.
   const terminalItems: TabBarCreateRowItem[] =
-    windowsShellEntries && onNewTerminalWithShell && workspaceTabs === 'all'
+    windowsShellEntries && onNewTerminalWithShell
       ? windowsShellEntries.map((entry, index) => ({
           // Why: the first entry is the default shell, which New Terminal's shortcut opens.
           id: index === 0 ? CREATE_ROW_TERMINAL_ID : `${CREATE_ROW_TERMINAL_ID}:${entry.shell}`,
@@ -93,15 +82,8 @@ export function TabBarStaticCreateMenu({
           icon: <ShellIcon shell={entry.shell} size={16} />,
           actionId: index === 0 ? 'tab.newTerminal' : undefined,
           run: () => {
-            // Why: menu models shell categories not executables; preserve the user's chosen PowerShell 7+ over inbox powershell.exe.
             queueNewActiveTerminalFocusAfterNewTabMenuClose()
-            onNewTerminalWithShell(
-              resolveWindowsShellLaunchTarget(
-                entry.shell,
-                defaultWindowsPowerShellImplementation,
-                pwshAvailable
-              )
-            )
+            onNewTerminalWithShell(shellLaunchTarget(entry.shell))
           }
         }))
       : [

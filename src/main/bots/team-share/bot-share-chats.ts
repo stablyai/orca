@@ -2,7 +2,11 @@
 // whose a chat is (whom it acts for) decides only how it lists, never whether they may read it.
 import type { BotRequestPerson } from '../../../shared/bots/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import {
+  actsForOwner,
+  OWNER_ACTS_FOR,
+  soleTeammateOfActsFor
+} from '../../../shared/bots/bot-acts-for'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { tabListTeammate, teammateTabListKey, type TabPerson } from './teammate-rules'
 import type { Bot } from '../../../shared/bot-types'
@@ -13,6 +17,7 @@ import {
   botChatPickOfParam
 } from '../../../shared/bots/bot-chat-people'
 import {
+  botHomeKey,
   botHomePlaceholderAccount,
   botSharePersonName,
   sameBotHome,
@@ -184,24 +189,25 @@ export function botShareReachesSession(
   return botOfSession(sources.bots, sessionId)?.id === scope.botId
 }
 
-/** Whose empty chat New chat may open again: for the owner, theirs (or one Orca never recorded, as
- *  chats from before records were kept); for a teammate, their own. Never anyone else's, and never
- *  one started in someone else's list. */
+/** Whose empty chat New chat may open again: one that acts for its opener alone, since reopening
+ *  it keeps acting for whom it was made. For the owner (and a view of his list), his own or one Orca
+ *  never recorded (chats from before records were kept); for a teammate, theirs alone. Never one
+ *  started in someone else's list. */
 export function emptyChatReusableBy(
   sources: BotConversationActsForSources,
   scope: BotShareCallerScope | null
 ): (chatId: string) => boolean {
-  const teammates = scope ? botShareChatIsTheirs(sources, scope) : null
+  const teammate = scope && !scope.viewsOwnerList ? scope.accountId : null
   return (chatId) => {
     const recorded = readBotConversationActsFor(sources, chatId)
     // One started in another person's list stays there: New chat in their own never reopens it.
     if (recorded?.listHolder !== undefined) {
       return false
     }
-    if (teammates) {
-      return teammates(chatId)
+    if (teammate) {
+      return recorded !== undefined && soleTeammateOfActsFor(recorded.actsFor) === teammate
     }
-    return isWorkOf(chatWorkPerson(recorded), 'owner')
+    return !recorded || actsForOwner(recorded.actsFor)
   }
 }
 
@@ -213,8 +219,7 @@ export type BotChatHostWork = {
 }
 
 /** Each chat's and worker's person (`readWorkPeople`, the one rule an agent's status reads too): a
- *  teammate's chat names them, a chat for several people or someone Orca cannot name is `noOne`, a
- *  worker whose Run another person started says whose (`whose`), and `workPeople` names everyone else
+ *  teammate's chat names them, every other chat is the owner's, a worker whose Run another person started says whose (`whose`), and `workPeople` names everyone else
  *  with a worker under the chat, sent or not. The one place the desktop and the phone learn whose a
  *  chat is. `read` is as `viewer` reads it (`viewerChatId`). */
 export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
@@ -256,14 +261,14 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
     ]
   })
   const named = (person: WorkPerson): BotChatWhose =>
-    person === 'owner' || person === 'no-one' ? person : botChatPerson(bot, person.accountId)
+    person === 'owner' ? person : botChatPerson(bot, person.accountId)
   return {
     ...read,
     chats: read.chats.map((chat) => {
       const person = people.chats.get(hostIdOf(chat)) ?? 'owner'
       const runOf = (dispatchId: string) => {
         const run = people.dispatches.get(dispatchId)
-        return run && !sameWorkPerson(run, person) ? run : null
+        return run && !sameBotHome(run, person) ? run : null
       }
       const workers = (list: BotChatTreeChat['running']) =>
         list.map((worker) => {
@@ -274,24 +279,19 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
       for (const id of [...sentDispatches(chat), ...(work.dispatches.get(hostIdOf(chat)) ?? [])]) {
         const run = runOf(id)
         if (run) {
-          others.set(run === 'owner' || run === 'no-one' ? run : run.accountId, run)
+          others.set(botHomeKey(run), run)
         }
       }
       const whose = named(person)
       return {
         ...chat,
         ...(typeof whose === 'object' ? { person: whose } : {}),
-        ...(whose === 'no-one' ? { noOne: true as const } : {}),
         ...(others.size > 0 ? { workPeople: [...others.values()].map(named) } : {}),
         running: workers(chat.running),
         finished: workers(chat.finished)
       }
     })
   }
-}
-
-function sameWorkPerson(a: WorkPerson, b: WorkPerson): boolean {
-  return a === 'no-one' || b === 'no-one' ? a === b : sameBotHome(a, b)
 }
 
 /** A search's narrowing to one person's chats and workers (`person` as `BotChatSearch` takes it;
