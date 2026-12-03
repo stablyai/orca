@@ -76,9 +76,15 @@ function base64Lines(data: Buffer): string {
 
 function fileNameParam(name: string): string {
   const clean = oneLine(name).replace(/[\\/]/g, '_')
-  return ASCII.test(clean)
-    ? `filename="${clean.replace(/["\\]/g, '\\$&')}"`
-    : `filename*=UTF-8''${encodeURIComponent(clean)}`
+  if (ASCII.test(clean)) {
+    return `filename="${clean.replace(/["\\]/g, '\\$&')}"`
+  }
+  // encodeURIComponent leaves characters that RFC 2231 excludes from attribute-char.
+  const encoded = encodeURIComponent(clean).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  )
+  return `filename*=UTF-8''${encoded}`
 }
 
 function mimeTypeOf(attachment: MimeAttachment): string {
