@@ -27,6 +27,7 @@ import {
   readPendingCheckpoint,
   readPromptBindingPayloadHash,
   replayStableCallerParams,
+  serializeMutationReceipt,
   shouldObserveCompletedMutation,
   stripMutationReplayNudge
 } from './orchestration-mutation-receipt'
@@ -135,6 +136,14 @@ export class OrchestrationMutationExecutor {
           )}`
         : basePayloadHash
     const identity = { callerFingerprint, requestId, method: request.method, payloadHash }
+    const completeReceipt = (result: unknown, replayed: boolean, checkpoint?: unknown): unknown => {
+      const receipted = attachMutationReceipt(result, requestId, replayed)
+      db.completeMutationReceipt({
+        ...identity,
+        receipt: serializeMutationReceipt(receipted, checkpoint)
+      })
+      return receipted
+    }
     const atomicWorkerAcceptance =
       request.method === 'orchestration.workerStart' ||
       request.method === 'orchestration.federationAttachStart'
@@ -187,10 +196,7 @@ export class OrchestrationMutationExecutor {
         invoke({
           identity,
           recordReceipt: (result) => {
-            db.completeMutationReceipt({
-              ...identity,
-              receipt: JSON.stringify(attachMutationReceipt(result, requestId, true))
-            })
+            completeReceipt(result, true)
           },
           checkpointReceipt: () => undefined,
           markWorkerDoneEffectFree: () => undefined,
@@ -200,10 +206,7 @@ export class OrchestrationMutationExecutor {
       )
       this.inFlight.set(key, { method: request.method, payloadHash, promise: replayObservation })
       try {
-        const observed = await replayObservation
-        const replayed = attachMutationReceipt(observed, requestId, true)
-        db.completeMutationReceipt({ ...identity, receipt: JSON.stringify(replayed) })
-        return replayed
+        return completeReceipt(await replayObservation, true, receipt)
       } catch {
         // Observation-only replay cannot reopen an already-durable mutation for retry or resend.
         return attachMutationReceipt(stripMutationReplayNudge(receipt), requestId, true)
@@ -243,11 +246,7 @@ export class OrchestrationMutationExecutor {
 
     let recordedResult: { value: unknown; receipted: unknown } | undefined
     const recordReceipt = (result: unknown): void => {
-      const receipted = attachMutationReceipt(result, requestId, resumedPendingMutation)
-      db.completeMutationReceipt({
-        ...identity,
-        receipt: JSON.stringify(receipted)
-      })
+      const receipted = completeReceipt(result, resumedPendingMutation)
       recordedResult = { value: result, receipted }
       // Keep completed receipts when post-commit notification fails; retries replay the durable effect.
       effectPossible = true
@@ -279,9 +278,7 @@ export class OrchestrationMutationExecutor {
       if (recordedResult && Object.is(recordedResult.value, result)) {
         return recordedResult.receipted
       }
-      const receipted = attachMutationReceipt(result, requestId, resumedPendingMutation)
-      db.completeMutationReceipt({ ...identity, receipt: JSON.stringify(receipted) })
-      return receipted
+      return completeReceipt(result, resumedPendingMutation, recordedResult?.value)
     } catch (error) {
       if (
         (!(isPromptMutation || CHECKPOINT_RESUMED_METHODS.has(request.method)) ||

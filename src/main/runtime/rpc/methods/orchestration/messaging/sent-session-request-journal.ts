@@ -17,7 +17,7 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { mayNameSession } from './session-recipient'
+import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
 import type { MutationReplayNudge } from '../../../orchestration/mutations/orchestration-mutation-receipt'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 
@@ -62,7 +62,7 @@ export function captureSentSessionRequest(
 ): Promise<SentSessionRequestDraft | null> | null {
   const session = sessionCallerOf(caller)
   const { to, type, subject } = params
-  if (!session || !to || !mayNameSession(to) || (type !== 'question' && type !== 'handoff')) {
+  if (!session || !to || isGroupAddress(to) || (type !== 'question' && type !== 'handoff')) {
     return null
   }
   return captureSentSessionRequestDestination(session.sessionId).then((destination) =>

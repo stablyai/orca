@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { projectStructuredAgentSessionMessages } from '../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { readTestHostJournal } from '../../../../../native-chat/agent-session-journal/journal-observation.test-support'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -13,6 +15,8 @@ import {
   QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { RpcDispatcher } from '../../../dispatcher'
+import { ORCHESTRATION_METHODS } from '../orchestration'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 
 const harness = createOrchestrationRpcHarness()
@@ -43,23 +47,21 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     )
   ).resolves.toMatchObject({ ok: true })
   setStructuredAgentSessionHost(chat.host)
-  const { db, ctx, runtime } = harness.setup(false)
+  const { db, runtime } = harness.setup(false)
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
+  const dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
   const from = `orca_session_id:${HOST_TEST_SESSION}`
   const to = `orca_session_id:${recipient}`
-  const recordMutationReceipt = vi.fn()
-  const caller = {
-    ...ctx,
-    recordMutationReceipt,
-    orchestrationCaller: {
-      address: from,
-      terminalHandle: null,
-      paneKey: null,
-      orcaSessionId: HOST_TEST_SESSION,
-      sessionId: HOST_TEST_SESSION,
-      workspaceId: 'workspace-1'
-    }
-  }
+  const send = (requestId: string, params: Record<string, unknown>) =>
+    dispatcher.dispatch({
+      id: requestId,
+      authToken: 'test-token',
+      method: 'orchestration.send',
+      params,
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationRequestId: requestId,
+      orchestrationCompatibilityEvidence: { agentSessionId: HOST_TEST_SESSION }
+    })
   const question = {
     from,
     to,
@@ -68,9 +70,12 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     type: 'question'
   }
 
-  const receipt = await harness.call('orchestration.send', question, caller)
-  expect(receipt).toMatchObject({ message: { from_handle: from, to_handle: to } })
-  const { message } = receipt as { message: { id: string } }
+  const receipt = await send('parser_question', question)
+  expect(receipt).toMatchObject({
+    ok: true,
+    result: { message: { from_handle: from, to_handle: to } }
+  })
+  const { message } = (receipt as { result: { message: { id: string } } }).result
   expect(db.getMessageById(message.id)?.subject).toBe('Review the parser')
 
   const before = await readTestHostJournal(chat.host, HOST_TEST_SESSION)
@@ -83,33 +88,50 @@ it('keeps one passive sender row per accepted question or handoff across replay 
       }
     }
   ])
-  const questionCheckpoint = recordMutationReceipt.mock.lastCall?.[0]
-  expect(questionCheckpoint).toBeDefined()
-
+  const run = db.createRun({
+    objective: 'Parser review',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: parseOrcaSessionAddress(to)
+  })
+  const handoff = {
+    ...question,
+    to: `run:${run.id}`,
+    subject: 'Finish the parser',
+    type: 'handoff'
+  }
   const journalOffline = vi.spyOn(chat.host, 'appendAgentStart').mockResolvedValueOnce(false)
-  const handoff = { ...question, subject: 'Finish the parser', type: 'handoff' }
-  const handoffReceipt = await harness.call('orchestration.send', handoff, caller)
-  const handoffCheckpoint = recordMutationReceipt.mock.lastCall?.[0]
-  expect(handoffCheckpoint).toBeDefined()
+  const handoffReceipt = await send('parser_handoff', handoff)
+  expect(handoffReceipt).toMatchObject({
+    ok: true,
+    result: { message: { to_handle: handoff.to } }
+  })
+  expect(handoffReceipt).not.toHaveProperty('result.__orcaReplayNudge')
   expect((await readTestHostJournal(chat.host, HOST_TEST_SESSION)).items).toHaveLength(1)
   journalOffline.mockRestore()
 
   await chat.restartHostProcess()
   setStructuredAgentSessionHost(chat.host)
-  for (const [input, checkpoint, original] of [
-    [question, questionCheckpoint, receipt],
-    [handoff, handoffCheckpoint, handoffReceipt],
-    [handoff, handoffCheckpoint, handoffReceipt]
+  const replayOffline = vi.spyOn(chat.host, 'appendAgentStart').mockResolvedValueOnce(false)
+  await expect(send('parser_handoff', handoff)).resolves.toMatchObject({ ok: true })
+  expect((await readTestHostJournal(chat.host, HOST_TEST_SESSION)).items).toHaveLength(1)
+  replayOffline.mockRestore()
+  for (const [requestId, input] of [
+    ['parser_question', question],
+    ['parser_handoff', handoff],
+    ['parser_handoff', handoff]
   ] as const) {
-    await expect(
-      harness.call('orchestration.send', input, { ...caller, replayedMutationReceipt: checkpoint })
-    ).resolves.toMatchObject({ message: (original as { message: object }).message })
+    const replayed = await send(requestId, input)
+    expect(replayed).toMatchObject({
+      ok: true,
+      result: { mutation: { requestId, replayed: true } }
+    })
+    expect(replayed).not.toHaveProperty('result.__orcaReplayNudge')
   }
-  await harness.call(
-    'orchestration.send',
-    { ...question, subject: 'Parser status', type: 'status' },
-    caller
-  )
+  await expect(
+    send('parser_status', { ...question, subject: 'Parser status', type: 'status' })
+  ).resolves.toMatchObject({ ok: true })
+  expect(db.getInbox(10)).toHaveLength(3)
 
   const after = await readTestHostJournal(chat.host, HOST_TEST_SESSION)
   expect(after.items).toHaveLength(2)

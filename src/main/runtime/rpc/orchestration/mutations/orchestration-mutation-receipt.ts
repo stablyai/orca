@@ -119,21 +119,21 @@ export function attachMutationReplayNudge(
     : receipt
 }
 
-export function readMutationReplayNudge(receipt: unknown): MutationReplayNudge | undefined {
+function replayNudgeValue(receipt: unknown): Record<string, unknown> | undefined {
   if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) {
     return undefined
   }
   const value = (receipt as Record<string, unknown>)[REPLAY_NUDGE_KEY]
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined
+}
+
+export function readMutationReplayNudge(receipt: unknown): MutationReplayNudge | undefined {
+  const candidate = replayNudgeValue(receipt)
+  if (!candidate) {
     return undefined
   }
-  const candidate: {
-    kind?: unknown
-    targets?: unknown
-    runId?: unknown
-    environmentId?: unknown
-    sentSessionRequest?: unknown
-  } = value
   if (candidate.kind === 'federation') {
     return (candidate.runId === undefined || typeof candidate.runId === 'string') &&
       (candidate.environmentId === undefined || typeof candidate.environmentId === 'string')
@@ -155,7 +155,8 @@ export function readMutationReplayNudge(receipt: unknown): MutationReplayNudge |
       typeof (target as { type?: unknown }).type === 'string'
     )
   )
-  return targets.length === candidate.targets.length && targets.length > 0
+  return targets.length === candidate.targets.length &&
+    (targets.length > 0 || candidate.sentSessionRequest !== undefined)
     ? {
         kind: 'messages',
         targets,
@@ -173,6 +174,19 @@ export function stripMutationReplayNudge(receipt: unknown): unknown {
   const result = { ...(receipt as Record<string, unknown>) }
   delete result[REPLAY_NUDGE_KEY]
   return result
+}
+
+/** A completed local chat send can still need its journal write after returning its public receipt. */
+export function serializeMutationReceipt(receipt: unknown, checkpoint?: unknown): string {
+  const nudge =
+    replayNudgeValue(checkpoint)?.sentSessionRequest === undefined
+      ? undefined
+      : readMutationReplayNudge(checkpoint)
+  return JSON.stringify(
+    nudge?.kind === 'messages' && nudge.sentSessionRequest !== undefined
+      ? attachMutationReplayNudge(receipt, { ...nudge, targets: [] })
+      : receipt
+  )
 }
 
 export function isResumablePendingWorkerDone(
