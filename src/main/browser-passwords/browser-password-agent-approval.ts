@@ -1,3 +1,4 @@
+// @protected-copy: a language pack must not reword the saved-password approval prompt.
 /**
  * Whether a caller may fill a saved login into a browser tab: the question a person answers through
  * agent-secret-approval.ts, worded for a saved login (caller, site, account).
@@ -10,6 +11,7 @@ import {
   lowerFirst,
   type AgentSecretDecision
 } from '../agent-secrets/agent-secret-caller'
+import { translateMain } from '../i18n/main-i18n'
 
 export type BrowserPasswordAgentUse = {
   caller: RpcCallerIdentity | undefined
@@ -25,20 +27,34 @@ export type BrowserPasswordAgentDecision = AgentSecretDecision
 export const describeBrowserPasswordAgentCaller = describeAgentSecretCaller
 
 export function browserPasswordAgentDialogOptions(use: BrowserPasswordAgentUse): MessageBoxOptions {
+  const who = describeAgentSecretCaller(use.caller, use.agentSessionId)
   return {
     type: 'warning',
-    buttons: ['Cancel', 'Allow'],
+    buttons: [
+      translateMain('browserPasswords.agentApproval.cancel', 'Cancel'),
+      translateMain('browserPasswords.agentApproval.allow', 'Allow')
+    ],
     defaultId: 0,
     cancelId: 0,
     noLink: true,
-    title: 'Use a saved password?',
-    message: 'Allow sign-in with a saved password?',
+    title: translateMain('browserPasswords.agentApproval.title', 'Use a saved password?'),
+    message: translateMain(
+      'browserPasswords.agentApproval.message',
+      'Allow sign-in with a saved password?'
+    ),
     detail: [
-      `Who: ${describeAgentSecretCaller(use.caller, use.agentSessionId)}`,
-      `Site: ${use.origin}`,
-      `Account: ${use.username || '(no username)'}`,
+      translateMain('browserPasswords.agentApproval.who', 'Who: {{caller}}', { caller: who }),
+      translateMain('browserPasswords.agentApproval.site', 'Site: {{site}}', { site: use.origin }),
+      use.username
+        ? translateMain('browserPasswords.agentApproval.account', 'Account: {{account}}', {
+            account: use.username
+          })
+        : translateMain('browserPasswords.agentApproval.noAccount', 'Account: (no username)'),
       '',
-      'Orca fills the password into that browser tab. The agent never sees it.'
+      translateMain(
+        'browserPasswords.agentApproval.agentNeverSees',
+        'Orca fills the password into that browser tab. The agent never sees it.'
+      )
     ].join('\n')
   }
 }
@@ -49,7 +65,17 @@ export function decideBrowserPasswordAgentUse(
 ): Promise<BrowserPasswordAgentDecision> {
   const who = describeAgentSecretCaller(use.caller, use.agentSessionId)
   return decideAgentSecretUse({
-    touchIdReason: `let ${lowerFirst(who)} sign in to ${use.origin} as ${use.username || 'a saved account'}`,
+    touchIdReason: use.username
+      ? translateMain(
+          'browserPasswords.agentApproval.touchId',
+          'let {{caller}} sign in to {{site}} as {{account}}',
+          { caller: lowerFirst(who), site: use.origin, account: use.username }
+        )
+      : translateMain(
+          'browserPasswords.agentApproval.touchIdNoAccount',
+          'let {{caller}} sign in to {{site}} as a saved account',
+          { caller: lowerFirst(who), site: use.origin }
+        ),
     dialog: browserPasswordAgentDialogOptions(use)
   })
 }

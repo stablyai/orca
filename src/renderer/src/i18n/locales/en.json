@@ -32477,5 +32477,20 @@
     "removal": {
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
     }
+  },
+  "browserPasswords": {
+    "agentApproval": {
+      "cancel": "Cancel",
+      "allow": "Allow",
+      "title": "Use a saved password?",
+      "message": "Allow sign-in with a saved password?",
+      "who": "Who: {{caller}}",
+      "site": "Site: {{site}}",
+      "account": "Account: {{account}}",
+      "noAccount": "Account: (no username)",
+      "agentNeverSees": "Orca fills the password into that browser tab. The agent never sees it.",
+      "touchId": "let {{caller}} sign in to {{site}} as {{account}}",
+      "touchIdNoAccount": "let {{caller}} sign in to {{site}} as a saved account"
+    }
   }
 }
