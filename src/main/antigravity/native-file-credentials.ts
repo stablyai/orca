@@ -1,10 +1,15 @@
+import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { lstat, mkdir, readFile, stat } from 'node:fs/promises'
-import { inCredentialFileOrder } from '../credentials/credential-file-io'
+import { link, lstat, mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
 import { writeCredentialFileAtomic } from '../credentials/integration-credential-file'
+import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-file-async-write'
 import { readPrivateWindowsCredentialFile } from '../../shared/secure-storage/windows-credential-file-io'
-import { parseAntigravityNativeCredential } from './native-credential-codec'
+import {
+  parseAntigravityNativeCredential,
+  type AntigravityNativeCredential
+} from './native-credential-codec'
 import type { AntigravityCredentialBackend } from './native-account-service'
 
 const CONFLICT =
@@ -98,6 +103,109 @@ export function isAntigravityContainerOrWslHost(): boolean {
   return false
 }
 
+function errnoCode(error: unknown): string | undefined {
+  return error instanceof Error && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : undefined
+}
+
+function isUnsupportedHardLinkError(code: string | undefined): boolean {
+  return (
+    code === 'EXDEV' ||
+    code === 'EPERM' ||
+    code === 'EOPNOTSUPP' ||
+    code === 'ENOTSUP' ||
+    code === 'ENOSYS'
+  )
+}
+
+async function linkCredentialWithoutOverwrite(source: string, target: string): Promise<boolean> {
+  try {
+    await link(source, target)
+    return true
+  } catch (error) {
+    const code = errnoCode(error)
+    if (code === 'EEXIST') {
+      return false
+    }
+    if (isUnsupportedHardLinkError(code)) {
+      if (await credentialFileExists(target)) {
+        return false
+      }
+      await rename(source, target)
+      return true
+    }
+    throw error
+  }
+}
+
+async function publishPosixCredentialFile(
+  path: string,
+  contents: string,
+  expected: string | null,
+  parseCredential: (raw: string) => AntigravityNativeCredential
+): Promise<void> {
+  const dir = dirname(path)
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  const nonce = `${process.pid}.${randomBytes(8).toString('hex')}`
+  const temp = `${path}.${nonce}.tmp`
+  const displaced = expected === null ? null : `${path}.${nonce}.prev`
+  try {
+    const handle = await open(temp, 'wx', 0o600)
+    try {
+      await handle.writeFile(contents, 'utf8')
+      await handle.chmod(0o600)
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
+    if (displaced === null) {
+      if (!(await linkCredentialWithoutOverwrite(temp, path))) {
+        throw new Error(CONFLICT)
+      }
+      await bestEffortFsyncDirectory(dir)
+      return
+    }
+    try {
+      await rename(path, displaced)
+    } catch (error) {
+      if (errnoCode(error) === 'ENOENT') {
+        throw new Error(CONFLICT)
+      }
+      throw error
+    }
+    let displacedMatchesExpected = false
+    try {
+      const displacedContents = await readAntigravityCredentialFile(displaced)
+      displacedMatchesExpected =
+        displacedContents !== null && parseCredential(displacedContents).contents === expected
+    } catch {
+      displacedMatchesExpected = false
+    }
+    // Restore an overlapping standalone agy login without clobbering an even newer publish.
+    if (!displacedMatchesExpected) {
+      await linkCredentialWithoutOverwrite(displaced, path)
+      throw new Error(CONFLICT)
+    }
+    let published = false
+    try {
+      published = await linkCredentialWithoutOverwrite(temp, path)
+    } catch (error) {
+      await linkCredentialWithoutOverwrite(displaced, path).catch(() => {})
+      throw error
+    }
+    if (!published) {
+      throw new Error(CONFLICT)
+    }
+    await bestEffortFsyncDirectory(dir)
+  } finally {
+    await rm(temp, { force: true })
+    if (displaced !== null) {
+      await rm(displaced, { force: true })
+    }
+  }
+}
+
 export async function readAntigravityCredentialFile(path: string): Promise<string | null> {
   try {
     if (process.platform === 'win32') {
@@ -108,7 +216,7 @@ export async function readAntigravityCredentialFile(path: string): Promise<strin
     try {
       metadata = await lstat(path)
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      if (errnoCode(error) === 'ENOENT') {
         return null
       }
       throw error
@@ -143,16 +251,17 @@ export function createAntigravityFileCredentialBackend(
         if ((await read())?.contents !== (expected ?? undefined)) {
           throw new Error(CONFLICT)
         }
-        try {
-          await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-          await writeCredentialFileAtomic(path, Buffer.from(contents, 'utf8'), undefined, true)
-        } catch (error) {
-          if (process.platform === 'win32') {
+        if (process.platform === 'win32') {
+          try {
+            await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+            await writeCredentialFileAtomic(path, Buffer.from(contents, 'utf8'), undefined, true)
+          } catch {
             throw new Error(
               'Antigravity could not update its credential file privately. Check the file permissions and try again.'
             )
           }
-          throw error
+        } else {
+          await publishPosixCredentialFile(path, contents, expected, parseCredential)
         }
         if ((await read())?.contents !== contents) {
           throw new Error(CONFLICT)
