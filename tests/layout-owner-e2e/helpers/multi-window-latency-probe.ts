@@ -71,10 +71,10 @@ function percentile(values: readonly number[], q: number): number {
 }
 
 export async function startMainEventLoopMonitor(app: ElectronApplication): Promise<void> {
-  await app.evaluate(async () => {
-    const { monitorEventLoopDelay } = await import('node:perf_hooks')
+  await app.evaluate(() => {
+    const perfHooks = process.getBuiltinModule('node:perf_hooks')
     globalThis.__mwBudgetLag?.disable()
-    const histogram = monitorEventLoopDelay({ resolution: 10 })
+    const histogram = perfHooks.monitorEventLoopDelay({ resolution: 10 })
     histogram.enable()
     globalThis.__mwBudgetLag = histogram
   })

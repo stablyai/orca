@@ -1,4 +1,6 @@
 import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '../../../../src/shared/window-ownership/window-claims'
 import { isValidGitRepo } from '../../workspaces/repository-fixtures/seeded-test-repo'
 
 export type OwnershipSnapshot = {
@@ -192,7 +194,10 @@ function findOwnershipViolations(
   for (const snap of snapshots) {
     if (snap.activeWorktreeId) {
       checkUnique(seenActive, snap.activeWorktreeId, snap.windowKey, 'activeWorktreeId')
-      const expectedOwner = ownership.ownerByWorkspace[`local::${snap.activeWorktreeId}`] ?? 'main'
+      const expectedOwner =
+        ownership.ownerByWorkspace[
+          workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, snap.activeWorktreeId)
+        ] ?? 'main'
       if (expectedOwner !== snap.windowKey) {
         violations.push(
           `activeWorktreeId "${snap.activeWorktreeId}" active in "${snap.windowKey}" but owned by "${expectedOwner}"`
@@ -201,7 +206,8 @@ function findOwnershipViolations(
     }
     for (const wsId of snap.drawnWorkspaces) {
       checkUnique(seenDrawn, wsId, snap.windowKey, 'workspace layout')
-      const expectedOwner = ownership.ownerByWorkspace[`local::${wsId}`] ?? 'main'
+      const expectedOwner =
+        ownership.ownerByWorkspace[workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsId)] ?? 'main'
       if (expectedOwner !== snap.windowKey) {
         violations.push(
           `workspace layout "${wsId}" drawn in "${snap.windowKey}" but owned by "${expectedOwner}"`

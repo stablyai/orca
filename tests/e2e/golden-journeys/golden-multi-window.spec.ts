@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '../../../src/shared/window-ownership/window-claims'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { createRestartSession } from '../desktop/electron-fixtures/orca-restart'
 import { waitForActiveWorktree, waitForSessionReady } from '../desktop/renderer-probes/store'
@@ -174,9 +176,11 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
       3,
       'after creating worktree in project window'
     )
-    expect(ownershipAfterCreate.ownerByWorkspace[`local::${createdWorktreeId}`]).toBe(
-      projectWindowKey
-    )
+    expect(
+      ownershipAfterCreate.ownerByWorkspace[
+        workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, createdWorktreeId)
+      ]
+    ).toBe(projectWindowKey)
 
     // 4. Create an unsaved editor draft in the workspace pop-out, close the pop-out,
     //    and verify the draft survives and the workspace returns to main.
@@ -237,7 +241,10 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
       2,
       'after closing workspace pop-out'
     )
-    expect(ownershipAfterClose.ownerByWorkspace[`local::${wtB1}`] ?? 'main').toBe('main')
+    expect(
+      ownershipAfterClose.ownerByWorkspace[workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wtB1)] ??
+        'main'
+    ).toBe('main')
 
     // Switch to the returned workspace in main and confirm the unsaved draft survived.
     await mainPage.evaluate((id) => {
@@ -279,11 +286,18 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
       2,
       'after quit, relaunch, and restore'
     )
-    expect(ownershipAfterRestore.ownerByWorkspace[`local::${wtA1}`]).toBe(projectWindowKey)
-    expect(ownershipAfterRestore.ownerByWorkspace[`local::${createdWorktreeId}`]).toBe(
-      projectWindowKey
-    )
-    expect(ownershipAfterRestore.ownerByWorkspace[`local::${wtB1}`] ?? 'main').toBe('main')
+    expect(
+      ownershipAfterRestore.ownerByWorkspace[workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wtA1)]
+    ).toBe(projectWindowKey)
+    expect(
+      ownershipAfterRestore.ownerByWorkspace[
+        workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, createdWorktreeId)
+      ]
+    ).toBe(projectWindowKey)
+    expect(
+      ownershipAfterRestore.ownerByWorkspace[workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wtB1)] ??
+        'main'
+    ).toBe('main')
   } finally {
     await session.dispose(currentApp)
     cleanupTestRepository(repoAPath)
