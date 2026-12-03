@@ -1,3 +1,5 @@
+import type { IBufferCell, IBufferLine, Terminal } from '@xterm/headless'
+
 function viewportRows(rows: number): number {
   return Math.max(1, Math.floor(Number.isFinite(rows) ? rows : 24))
 }
@@ -25,25 +27,38 @@ export function buildFreshShellViewportSequence(rows: number, ownerIsConpty: boo
     : `${groundAtRow(viewportRows(rows))}\r\n`
 }
 
-/** Place a new POSIX shell below the recovered content, including content below the saved cursor. */
-export function buildFreshShellAfterHistorySequence(terminal: {
-  rows: number
-  buffer: {
-    normal: {
-      baseY: number
-      getLine(row: number): { translateToString(trimRight: boolean): string } | undefined
+function rowHasVisibleStyling(line: IBufferLine, cols: number, cell: IBufferCell): boolean {
+  for (let col = 0; col < cols; col++) {
+    const attr = line.getCell(col, cell)
+    if (
+      attr &&
+      (!attr.isBgDefault() ||
+        attr.isInverse() ||
+        attr.isUnderline() ||
+        attr.isOverline() ||
+        attr.isStrikethrough())
+    ) {
+      return true
     }
   }
-}): string {
+  return false
+}
+
+/** Place a new POSIX shell below the last recovered row, including styled blank cells. */
+export function buildFreshShellAfterHistorySequence(
+  terminal: Pick<Terminal, 'buffer' | 'cols' | 'rows'>
+): string {
   const {
+    cols,
     rows,
     buffer: { normal }
   } = terminal
+  const cell = normal.getNullCell()
   for (let row = rows; row >= 1; row--) {
     const line = normal.getLine(normal.baseY + row - 1)
-    if (line?.translateToString(true).trimEnd()) {
-      // A full viewport needs one real line feed so the first recovered row enters scrollback.
-      return row === rows ? groundAtRow(row) + '\r\n' : groundAtRow(row + 1)
+    if (line && (line.translateToString(true).trim() || rowHasVisibleStyling(line, cols, cell))) {
+      // A hard line feed clears a reused row's wrap flag and scrolls only when the viewport is full.
+      return `${groundAtRow(row)}\r\n`
     }
   }
   return groundAtRow(1)

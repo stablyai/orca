@@ -1,4 +1,4 @@
-import type { ColdRestorePayload } from '../../history/restoration/cold-restore-payload-cache'
+import { coldRestoreWithShellPosition } from '../../history/restoration/cold-restore-payload-cache'
 import { isAgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { daemonSpawnResultIdentity } from './daemon-spawn-result-identity'
@@ -324,13 +324,4 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         : {})
     })
   }
-}
-
-function coldRestoreWithShellPosition(
-  payload: ColdRestorePayload,
-  result: CreateOrAttachResult
-): ColdRestorePayload {
-  const { shellPositionAnsi: cachedPosition, ...history } = payload
-  const position = result.historySeedShellPosition ?? (result.isNew ? undefined : cachedPosition)
-  return position ? { ...history, shellPositionAnsi: position } : history
 }

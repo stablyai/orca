@@ -256,10 +256,8 @@ export class HeadlessEmulator {
       { scrollback: opts.scrollbackRows },
       readSavedCursorRegister(this.terminal)
     )
-    const { snapshotAnsi, scrollbackAnsi } = splitTerminalSnapshotAnsi(serializedAnsi, modes)
     return {
-      snapshotAnsi,
-      scrollbackAnsi,
+      ...splitTerminalSnapshotAnsi(serializedAnsi, modes),
       oscLinks: collectHeadlessOscLinkRanges(
         this.terminal,
         opts.scrollbackRows,

@@ -1,3 +1,4 @@
+import type { DaemonCreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { TerminalColdRestore } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { PROCESS_BOUNDARY_GROUND } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { ColdRestoreInfo } from './terminal-history-cold-restore-info'
@@ -97,4 +98,13 @@ export class ColdRestorePayloadCache {
     this.entries.clear()
     this.totalBytes = 0
   }
+}
+
+export function coldRestoreWithShellPosition(
+  payload: ColdRestorePayload,
+  result: Pick<DaemonCreateOrAttachResult, 'historySeedShellPosition' | 'isNew'>
+): ColdRestorePayload {
+  const { shellPositionAnsi: cachedPosition, ...history } = payload
+  const position = result.historySeedShellPosition ?? (result.isNew ? undefined : cachedPosition)
+  return position ? { ...history, shellPositionAnsi: position } : history
 }

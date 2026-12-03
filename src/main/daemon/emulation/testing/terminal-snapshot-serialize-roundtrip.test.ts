@@ -298,35 +298,55 @@ describe('cold history prompt placement', () => {
       recovered: 'one\r\ntwo\r\nthree\r\nfour\r\nfive\x1b[H',
       rows: 5,
       expected: ['one', 'two', 'three', 'four', 'five', 'new>']
-    }
-  ])('places the replacement prompt after $name', async ({ recovered, rows, inline, expected }) => {
-    const seed = buildFreshShellViewportSequence(5, false)
-    const output = new SessionOutputPlane({
-      cols: 10,
+    },
+    {
+      name: 'a recovered background-only row',
+      recovered: 'old>\r\n\x1b[41m\x1b[2K\x1b[0m\x1b[H',
       rows: 5,
-      historySeedChunks: inline ? [recovered + seed] : [recovered, seed],
-      historySeedAfterContent: true
-    })
-    try {
-      expect(output.historySeeded).toBe(true)
-      output.emit({ data: 'new> ', rawStartSeq: 0, rawEndSeq: 5, transformed: false })
-      await output.flushParsedWrites()
-      const snapshot = output.getSnapshot()!
-      const restored = await replay(snapshot.snapshotAnsi)
-      try {
-        restored.resize(10, rows)
-        const buffer = restored.buffer.active
-        const promptRow = buffer.baseY + buffer.cursorY
-        const lines = Array.from({ length: promptRow + 1 }, (_, i) =>
-          buffer.getLine(i)?.translateToString(true).trimEnd()
-        )
-        expect(lines).toEqual(expected)
-        expect(buffer.cursorX).toBe(5)
-      } finally {
-        restored.dispose()
-      }
-    } finally {
-      output.disposeEmulator()
+      styled: true,
+      expected: ['old>', '', 'new>']
+    },
+    {
+      name: 'a blank soft-wrapped row followed by a wider pane',
+      recovered: '1234567890 ',
+      rows: 5,
+      cols: 20,
+      expected: ['1234567890', 'new>']
     }
-  })
+  ])(
+    'places the replacement prompt after $name',
+    async ({ recovered, rows, cols, inline, styled, expected }) => {
+      const seed = buildFreshShellViewportSequence(5, false)
+      const output = new SessionOutputPlane({
+        cols: 10,
+        rows: 5,
+        historySeedChunks: inline ? [recovered + seed] : [recovered, seed],
+        historySeedAfterContent: true
+      })
+      try {
+        expect(output.historySeeded).toBe(true)
+        output.emit({ data: 'new> ', rawStartSeq: 0, rawEndSeq: 5, transformed: false })
+        await output.flushParsedWrites()
+        const snapshot = output.getSnapshot()!
+        const restored = await replay(snapshot.snapshotAnsi)
+        try {
+          restored.resize(cols ?? 10, rows)
+          const buffer = restored.buffer.active
+          const promptRow = buffer.baseY + buffer.cursorY
+          const lines = Array.from({ length: promptRow + 1 }, (_, i) =>
+            buffer.getLine(i)?.translateToString(true).trimEnd()
+          )
+          expect(lines).toEqual(expected)
+          expect(buffer.cursorX).toBe(5)
+          if (styled) {
+            expect(cellAt(restored, 1, 0).getBgColor()).toBe(1)
+          }
+        } finally {
+          restored.dispose()
+        }
+      } finally {
+        output.disposeEmulator()
+      }
+    }
+  )
 })
