@@ -2351,6 +2351,12 @@
         "switch": "Wechseln",
         "unvetted": "Ungeprüfte Versionen funktionieren möglicherweise nicht; Downgrades sind erlaubt."
       }
+    },
+    "integrations": {
+      "gitea": {
+        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> ist gesetzt. Geben Sie unten die URL Ihres Gitea-Servers ein (oder setzen Sie <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>), damit Orca Ihr Token nur an Ihren Gitea-Host sendet.",
+        "configureServerUrlMessage": "Öffentliche Repositorys werden anhand ihres Git-Remotes erkannt. Setzen Sie für private Repositorys <tokenEnv>{{tokenEnv}}</tokenEnv> und geben Sie unten die URL Ihres Gitea-Servers ein (oder setzen Sie <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+      }
     }
   },
   "menu": {
