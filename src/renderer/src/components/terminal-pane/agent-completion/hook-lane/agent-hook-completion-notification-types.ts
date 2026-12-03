@@ -10,5 +10,11 @@ export type CoordinatorEntry = {
 export type StoreSnapshot = ReturnType<typeof useAppStore.getState>
 export type PaneCoordinatorLivenessSnapshot = Pick<
   StoreSnapshot,
-  'tabsByWorktree' | 'ptyIdsByTabId' | 'terminalLayoutsByTabId' | 'suppressedPtyExitIds'
->
+  | 'tabsByWorktree'
+  | 'ptyIdsByTabId'
+  | 'terminalLayoutsByTabId'
+  | 'suppressedPtyExitIds'
+  | 'recentlyClosedAgentStatusTabIds'
+> & {
+  worktrees: StoreSnapshot['worktreesByRepo']
+}

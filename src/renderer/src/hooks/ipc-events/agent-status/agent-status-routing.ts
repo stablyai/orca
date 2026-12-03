@@ -80,7 +80,9 @@ export function isSeenHostReplay(
   )
 }
 
-export function hasRuntimeBackedWorktreeAttribution(data: AgentStatusIpcPayload): boolean {
+export function hasRuntimeBackedWorktreeAttribution(
+  data: Pick<AgentStatusIpcPayload, 'terminalHandle' | 'orchestration'>
+): boolean {
   return (
     (typeof data.terminalHandle === 'string' && data.terminalHandle.length > 0) ||
     data.orchestration !== undefined

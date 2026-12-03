@@ -1,4 +1,8 @@
-import { paneIsPlaced, paneCanReceiveHookCompletion } from './agent-hook-completion-pane-lifetime'
+import {
+  paneHasLiveHookOwner,
+  paneCanReceiveHookCompletion
+} from './agent-hook-completion-pane-lifetime'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'
 import { createAgentCompletionCoordinator } from '@/components/terminal-pane/agent-completion/agent-completion-coordinator'
 import type {
@@ -51,19 +55,24 @@ function pruneClosedPaneCoordinators(): void {
     tabsByWorktree: state.tabsByWorktree,
     ptyIdsByTabId: state.ptyIdsByTabId,
     terminalLayoutsByTabId: state.terminalLayoutsByTabId,
-    suppressedPtyExitIds: state.suppressedPtyExitIds
+    suppressedPtyExitIds: state.suppressedPtyExitIds,
+    worktrees: selectWorktreesByRepo(state),
+    recentlyClosedAgentStatusTabIds: state.recentlyClosedAgentStatusTabIds
   }
   if (
     lastPrunedLivenessSnapshot?.tabsByWorktree === livenessSnapshot.tabsByWorktree &&
     lastPrunedLivenessSnapshot.ptyIdsByTabId === livenessSnapshot.ptyIdsByTabId &&
     lastPrunedLivenessSnapshot.terminalLayoutsByTabId === livenessSnapshot.terminalLayoutsByTabId &&
-    lastPrunedLivenessSnapshot.suppressedPtyExitIds === livenessSnapshot.suppressedPtyExitIds
+    lastPrunedLivenessSnapshot.suppressedPtyExitIds === livenessSnapshot.suppressedPtyExitIds &&
+    lastPrunedLivenessSnapshot.worktrees === livenessSnapshot.worktrees &&
+    lastPrunedLivenessSnapshot.recentlyClosedAgentStatusTabIds ===
+      livenessSnapshot.recentlyClosedAgentStatusTabIds
   ) {
     return
   }
   lastPrunedLivenessSnapshot = livenessSnapshot
   for (const [paneKey, entry] of coordinatorsByPaneKey) {
-    if (!paneIsPlaced(paneKey)) {
+    if (!paneHasLiveHookOwner(paneKey)) {
       finishDrops.recordPrunedPendingFinish(entry.worktreeId, paneKey, entry.coordinator)
       disposeCoordinatorForPaneKey(paneKey)
     }
@@ -182,7 +191,7 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
     },
     readCurrentAgentStatus: () => useAppStore.getState().agentStatusByPaneKey.get(paneKey),
     subscribeCurrentAgentStatus: (onChange) => subscribePaneAgentStatus(paneKey, onChange),
-    isLive: () => paneIsPlaced(paneKey)
+    isLive: () => paneHasLiveHookOwner(paneKey)
   })
 }
 
