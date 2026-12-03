@@ -130,14 +130,17 @@ function agentPromptEffectAccepted(
   allowHookEvidence = true,
   allowOutputEvidence = true
 ): boolean {
-  if (current.workingSequence > baseline.workingSequence) {
-    return (
-      acceptTurnStart?.({
-        kind: 'lifecycle',
-        workingSequence: current.workingSequence,
-        hookWorkingStartedAt: current.explicitWorkingStartedAt
-      }) ?? true
-    )
+  // The edge can belong to an earlier hook-settled turn; refused, the pane's own hook start may still settle this one.
+  if (
+    current.workingSequence > baseline.workingSequence &&
+    (acceptTurnStart?.({
+      kind: 'lifecycle',
+      workingSequence: current.workingSequence,
+      hookWorkingStartedAt: current.explicitWorkingStartedAt
+    }) ??
+      true)
+  ) {
+    return true
   }
   if (allowHookEvidence && observedHookWorkingAfterBaseline(baseline, current)) {
     return (

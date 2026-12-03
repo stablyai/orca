@@ -1,8 +1,13 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
-import type { AgentPromptTurnStartEvidence } from './agent-prompt-submission-verification'
+import {
+  verifyAgentPromptSubmission,
+  type AgentPromptActivity,
+  type AgentPromptTurnStartEvidence
+} from './agent-prompt-submission-verification'
 
 const PTY = 'pty'
+afterEach(() => vi.useRealTimers())
 const hook = (workingStartedAt: number): AgentPromptTurnStartEvidence => ({
   kind: 'hook',
   workingStartedAt
@@ -125,7 +130,8 @@ it('keeps a hook-settled turn its working edge when no row notification reports 
   correlation.register(PTY, request('b', null))
   // a's own observer reads its hook row; a runtime without the row subscription reports no turn end.
   expect(correlation.acceptTurnStart(PTY, 1, 'a', 0, null, hook(200))).toBe(true)
-  // a's working edge lands after its hook row, and the row is idle again before b polls.
+  // a's working edge lands after its hook row; b polls with its own row showing, then with the row idle.
+  expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(1, 300))).toBe(false)
   expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(1))).toBe(false)
   correlation.settleHookTurnStart(PTY, 300)
   expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, hook(300))).toBe(true)
@@ -152,6 +158,97 @@ it('keeps an edge seen under its row for a turn that ended without one', () => {
   // A row shows the turn ended before its edge; the turn's row is what the pane shows when the edge is seen.
   correlation.settleHookTurnEnd(PTY, 1, 0)
   expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(1, 200))).toBe(false)
+})
+
+it('leaves a later request its own edge once its Enter found no turn', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  correlation.register(PTY, request('a', null))
+  correlation.settleHookTurnStart(PTY, 200)
+  expect(correlation.acceptTurnStart(PTY, 1, 'a', 0, null, hook(200))).toBe(true)
+  // a's turn ends with no end notification; b's Enter then finds the rows idle, so no edge after it opens a's turn.
+  correlation.register(PTY, { ...request('b', null), baselineWorkingSequence: 1 })
+  expect(correlation.acceptTurnStart(PTY, 1, 'b', 1, null, lifecycle(2))).toBe(true)
+})
+
+it('keeps a request queued under a hook-settled turn waiting for that turn', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  correlation.register(PTY, request('a', null))
+  correlation.settleHookTurnStart(PTY, 200)
+  expect(correlation.acceptTurnStart(PTY, 1, 'a', 0, null, hook(200))).toBe(true)
+  // b's Enter lands while a's row shows the turn; a's edge then lands after its row is idle.
+  correlation.register(PTY, request('b', 200))
+  expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, 200, lifecycle(1))).toBe(false)
+  correlation.settleHookTurnStart(PTY, 300)
+  expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, 200, hook(300))).toBe(true)
+})
+
+it('allocates nothing else on the edge a queued request leaves to the hook-settled turn', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  correlation.register(PTY, request('a', null))
+  correlation.register(PTY, request('b', null))
+  correlation.register(PTY, request('c', null))
+  correlation.settleHookTurnStart(PTY, 200)
+  expect(correlation.acceptTurnStart(PTY, 1, 'a', 0, null, hook(200))).toBe(true)
+  // a's edge and b's own edge both land before b polls.
+  expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(2))).toBe(false)
+  expect(correlation.acceptTurnStart(PTY, 1, 'c', 0, null, lifecycle(2))).toBe(false)
+})
+
+/** The real verifier over the observations a pane shows poll by poll; no row reports a turn start or an end. */
+async function verifiedThroughPolls(
+  correlation: AgentPromptRequestCorrelation,
+  requestId: string,
+  observations: Partial<AgentPromptActivity>[]
+): Promise<string> {
+  vi.useFakeTimers()
+  const activity: AgentPromptActivity = {
+    generation: 1,
+    permissionSequence: 0,
+    workingSequence: 0,
+    explicitWorkingStartedAt: null,
+    outputSequence: 0,
+    status: 'idle'
+  }
+  let poll = 0
+  const outcome = verifyAgentPromptSubmission({
+    baseline: { ...activity },
+    readActivity: () => {
+      Object.assign(activity, observations[Math.min(poll, observations.length - 1)])
+      poll += 1
+      return activity
+    },
+    acceptTurnStart: (evidence) =>
+      correlation.acceptTurnStart(PTY, 1, requestId, 0, null, evidence),
+    allowOutputEvidence: false,
+    timeoutMs: 200
+  }).then(
+    () => 'settled',
+    (error: Error) => error.message
+  )
+  await vi.advanceTimersByTimeAsync(250)
+  return outcome
+}
+
+it('settles a later request by its own hook start where no row reports a turn end', async () => {
+  // b's first poll sees its own hook row, or sees the idle row first and its hook row at the next poll.
+  const orders: Partial<AgentPromptActivity>[][] = [
+    [{ workingSequence: 1, explicitWorkingStartedAt: 300 }],
+    [{ workingSequence: 1 }, { workingSequence: 1, explicitWorkingStartedAt: 300 }]
+  ]
+  for (const bSees of orders) {
+    const correlation = new AgentPromptRequestCorrelation()
+    correlation.register(PTY, request('a', null))
+    correlation.register(PTY, request('b', null))
+    correlation.register(PTY, request('c', null))
+    expect(await verifiedThroughPolls(correlation, 'a', [{ explicitWorkingStartedAt: 200 }])).toBe(
+      'settled'
+    )
+    // a's working edge lands after its hook row and the row is idle again; b's turn then opens no edge of its own.
+    expect(await verifiedThroughPolls(correlation, 'b', bSees)).toBe('settled')
+    // b took its own hook start, not a's working edge: c, queued behind b, gets neither.
+    expect(correlation.acceptTurnStart(PTY, 1, 'c', 0, null, lifecycle(1, 300))).toBe(false)
+    expect(correlation.acceptTurnStart(PTY, 1, 'c', 0, null, hook(300))).toBe(false)
+  }
 })
 
 it('keeps a request a later turn settled, however many turns follow', () => {
