@@ -253,6 +253,28 @@ describe('task groups kept with the workspace on its host', () => {
     expect(h.deviceGroups()[key]).toBe(refused)
   })
 
+  it('keeps a refused edit when the move runs before the refusal refetch lands', async () => {
+    const worktree = 'repo-1::/work/late-refetch'
+    const key = composeWorktreeHostIdentity(HOST, worktree)
+    const lateRefetches: (() => void)[] = []
+    const h = harness({ listed: true, hostSaves: false, lateRefetches, worktree })
+    await h.actions.createAgentTaskGroupWhenSaved(key, 'refused edit', null)
+    expect(names(h.deviceGroups()[key])).toEqual(['refused edit'])
+
+    // The row still shows the refused edit, so only the host's answer can drop the device copy.
+    offers.answer.length = 0
+    moveDeviceAgentTaskGroupsToHosts(h.store)
+    expect(offers.answer).toHaveLength(1)
+    offers.answer[0](null)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    for (const refetch of lateRefetches) {
+      refetch()
+    }
+    expect(names(h.deviceGroups()[key])).toEqual(['refused edit'])
+    expect(names(h.groups())).toEqual(['refused edit'])
+  })
+
   it('reports no id for a create refused once the move settles', async () => {
     const worktree = 'repo-1::/work/deferred'
     const key = composeWorktreeHostIdentity(HOST, worktree)
