@@ -35,7 +35,7 @@ it('opens Agents settings for the host and shows its notice only once across rep
   })
   act(() => showRemoteAgentHookInstallToast(host, installed))
   expect(
-    toast.getToasts().filter((item) => item.title === 'Hooks added on Build box')
+    toast.getToasts().filter((item) => 'title' in item && item.title === 'Hooks added on Build box')
   ).toHaveLength(1)
 })
 
