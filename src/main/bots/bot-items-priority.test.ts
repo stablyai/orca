@@ -48,6 +48,7 @@ describe('bot items priority', () => {
       const ownerResult = store.set('legacy-1', { priority: 'urgent' }, { kind: 'owner' }, 2000)
       expect(ownerResult.eventId).not.toBeNull()
       expect(store.get('legacy-1')?.priority).toBe('urgent')
+      expect(store.get('legacy-1')?.lastNonPriorityEventId).toBe(1)
     } finally {
       store.dispose()
     }
@@ -58,6 +59,19 @@ describe('bot items priority', () => {
       expect(
         raw.prepare("SELECT value FROM schema_meta WHERE key = 'write_floor'").get()?.value
       ).toBe(4)
+      // Older v4 build writing a title edit (without priorityOnly) still advances the visibility cursor.
+      const v4Edit = raw
+        .prepare(
+          `INSERT INTO item_events (item_uid, kind, actor, data, mail, action, created_at)
+           VALUES ('legacy-1', 'edited', '{"kind":"bot","botId":"bot-a","chatId":"chat-home"}',
+             '{"fields":{"title":{"from":"Legacy item","to":"Renamed by v4"}}}', NULL, 2, 3000)`
+        )
+        .run()
+      expect(
+        raw
+          .prepare("SELECT last_non_priority_event_id AS v FROM items WHERE uid = 'legacy-1'")
+          .get()?.v
+      ).toBe(Number(v4Edit.lastInsertRowid))
       expect(() =>
         raw.prepare("UPDATE items SET priority = 'critical' WHERE uid = 'legacy-1'").run()
       ).toThrow(/CHECK constraint failed/i)
@@ -282,7 +296,20 @@ describe('bot items priority', () => {
       expect('nextCursor' in refresh2 ? refresh2.nextCursor : undefined).toBeUndefined()
       expect(readEvents).not.toHaveBeenCalled()
 
-      // A later visible comment still arrives cleanly and advances the client's saved cursor.
+      // Ordinary title edit, mixed title+priority edit, and comment must all advance the visible cursor.
+      const titleEdit = store.set(added.uid, { title: 'Trail check v2' }, BOT, 4000)
+      const titleEditId = botItemEventId(titleEdit.eventId!)
+      expect(store.get(added.uid)?.lastNonPriorityEventId).toBe(titleEdit.eventId)
+
+      const mixedEdit = store.set(
+        added.uid,
+        { title: 'Trail check v3', priority: 'urgent' },
+        BOT,
+        4500
+      )
+      const mixedEditId = botItemEventId(mixedEdit.eventId!)
+      expect(store.get(added.uid)?.lastNonPriorityEventId).toBe(mixedEdit.eventId)
+
       const comment = store.comment(added.uid, 'Follow-up update', BOT, [], 5000)
       const commentId = botItemEventId(comment.eventId!)
       let cursor: string | undefined = firstVisible
@@ -292,7 +319,7 @@ describe('bot items priority', () => {
         seen.push(...page.events.map((event) => event.id))
         cursor = 'nextCursor' in page ? page.nextCursor : undefined
       }
-      expect(seen).toEqual([commentId])
+      expect(seen).toEqual([titleEditId, mixedEditId, commentId])
 
       // Subsequent refresh from the new cursor performs ZERO event-table reads again.
       readEvents.mockClear()
