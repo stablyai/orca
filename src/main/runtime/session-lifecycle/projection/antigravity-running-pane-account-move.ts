@@ -124,6 +124,9 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
   }
 
   private async planAgyPaneMove(change: AntigravityHostSwitch) {
+    if (!change.keepRunning) {
+      this.askedAgyMove = undefined
+    }
     const from = change.from ?? NO_ACCOUNT
     const off = (await this.listAgyTerminals(from, change.keepRunning)).filter(
       (terminal) => terminal.account !== change.to
@@ -131,7 +134,9 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     if (change.to === null) {
       return {}
     }
-    this.askedAgyMove = undefined
+    if (change.keepRunning) {
+      this.askedAgyMove = undefined
+    }
     const accountEmails: Record<string, string> = {}
     for (const account of [from, change.to, ...off.map((terminal) => terminal.account)]) {
       const email = account === NO_ACCOUNT ? null : AGY_HOST_SELECTION.email(account)
