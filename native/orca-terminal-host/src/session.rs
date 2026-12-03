@@ -22,7 +22,18 @@ const MAX_PENDING_RECORDS: usize = 4096;
 const PAUSE_FAILSAFE: Duration = Duration::from_secs(5);
 
 pub type StreamSink = Arc<dyn Fn(StreamEvent) + Send + Sync>;
-pub type ExitCallback = Arc<dyn Fn(&str, &str) + Send + Sync>;
+pub type ExitCallback = Arc<dyn Fn(&str, &str, i32) + Send + Sync>;
+
+#[cfg(unix)]
+pub struct UnixProcessObservation {
+    pub shell_pid: Option<u32>,
+    pub shell_start_identity: Option<u64>,
+    pub tty: Option<String>,
+    pub foreground_pgrp: Option<i32>,
+    pub foreground_process: Option<String>,
+    pub foreground_process_start_identity: Option<u64>,
+    pub has_bg_children: bool,
+}
 
 pub enum StreamEvent {
     Data {
@@ -677,7 +688,7 @@ impl PtySession {
                     .and_then(|g| *g)
                     .unwrap_or(0);
                 session_ref.is_alive.store(false, Ordering::Release);
-                on_exit(&session_id, &incarnation_id);
+                on_exit(&session_id, &incarnation_id, exit_code);
                 // Drop the last Arc<PtySession> (freeing the VT grid) before returning pages to the OS.
                 drop(session_ref);
                 sink(StreamEvent::Exit {
@@ -921,7 +932,7 @@ impl PtySession {
                     });
                 }
                 session_ref.is_alive.store(false, Ordering::Release);
-                on_exit(&session_id, &incarnation_id);
+                on_exit(&session_id, &incarnation_id, 0);
                 drop(session_ref);
                 sink(StreamEvent::Exit {
                     session_id,
@@ -1285,17 +1296,64 @@ impl PtySession {
         }
         #[cfg(unix)]
         {
-            let master_fd = self
+            let pgrp = self
                 .master
                 .lock()
                 .ok()
-                .and_then(|m| m.as_ref().and_then(|inner| inner.as_raw_fd()));
-            process_inspect::foreground_process_name(master_fd, self.pid)
+                .and_then(|m| m.as_ref().and_then(|inner| process_inspect::foreground_pgrp(inner.as_raw_fd())));
+            process_inspect::foreground_process_name_from_pgrp(pgrp, self.pid)
         }
         #[cfg(not(unix))]
         {
             process_inspect::foreground_process_name(self.pid)
         }
+    }
+
+    #[cfg(unix)]
+    pub fn observe_unix_process(&self) -> Option<UnixProcessObservation> {
+        if !self.is_alive() {
+            return None;
+        }
+        let (tty, foreground_pgrp) = self
+            .master
+            .lock()
+            .ok()
+            .map(|m| {
+                let fd = m.as_ref().and_then(PtyMasterHandle::as_raw_fd);
+                (
+                    process_inspect::tty_name(fd),
+                    process_inspect::foreground_pgrp(fd),
+                )
+            })
+            .unwrap_or((None, None));
+        let live_shell_start = self.pid.and_then(process_inspect::process_start_identity);
+        // Reject a recycled PID if the live start identity no longer matches the spawned shell.
+        let shell_start_identity = match (live_shell_start, self.pid_start_identity) {
+            (Some(live), Some(expected)) if live != expected => None,
+            (live, _) => live,
+        };
+        let foreground_process =
+            process_inspect::foreground_process_name_from_pgrp(foreground_pgrp, self.pid);
+        let foreground_process_start_identity = foreground_pgrp
+            .filter(|&pgrp| pgrp > 0)
+            .and_then(|pgrp| {
+                let pgrp_u32 = pgrp as u32;
+                if self.pid == Some(pgrp_u32) {
+                    shell_start_identity
+                } else {
+                    process_inspect::process_start_identity(pgrp_u32)
+                }
+            });
+        let has_bg_children = self.pid.is_some_and(process_inspect::has_child_processes);
+        Some(UnixProcessObservation {
+            shell_pid: self.pid,
+            shell_start_identity,
+            tty,
+            foreground_pgrp,
+            foreground_process,
+            foreground_process_start_identity,
+            has_bg_children,
+        })
     }
 
     pub fn has_child_processes(&self) -> bool {
