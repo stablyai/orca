@@ -8,13 +8,14 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { onPeerMailReturned } from '@/lib/peer-mail-returned-window-event'
 import { usePairedServerHosts } from '@/components/bots/use-paired-server-client-mentions'
-import { hostWithInstallation } from '@/components/bots/paired-server-host-match'
 import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
+import { useBots } from '@/lib/bot-catalog'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { useHeldPairedServerAsk } from '@/components/bots/use-paired-server-asks'
 import { BotMentionHostText } from '@/components/bots/BotMentionHostBadge'
 import { useNativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
 import { foldBotRequestMail } from './bot-request-folded-mail'
+import { clientAskCardTarget } from './client-ask-card-target'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 import {
   NATIVE_CHAT_INLINE_NAME,
@@ -78,16 +79,23 @@ export function NativeChatClientAskRequestCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const reading = useClientAskReading(card.messageId, timestamp)
-  // The agent host here the ask went to, when it is one of this app's: this computer, WSL or a server.
-  const hostId = hostWithInstallation(usePairedServerHosts(true), client.installationId)
+  const chatTarget = useNativeChatVisualOwner()?.target ?? null
+  const { hostId, name, sameComputer } = clientAskCardTarget({
+    card,
+    client,
+    reading,
+    reads: usePairedServerHosts(true),
+    chatHostId: chatTarget ? getRuntimeTargetHostId(chatTarget) : null,
+    bots: useBots()
+  })
   const here = hostId !== null
   const hostLabel = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
-  const computer =
-    hostId === LOCAL_EXECUTION_HOST_ID
-      ? t('bots.groups.thisComputer', 'This computer')
-      : hostLabel ||
-        client.computer.trim() ||
-        t('components.native-chat.clientAsk.pairedComputer', 'Paired computer')
+  // Relative to the computer the asking chat runs on, not to the window showing it.
+  const computer = sameComputer
+    ? t('bots.groups.thisComputer', 'This computer')
+    : hostLabel ||
+      client.computer.trim() ||
+      t('components.native-chat.clientAsk.pairedComputer', 'Paired computer')
   const sent = Boolean(card.messageId)
   const held = useHeldPairedServerAsk(card.messageId, reading.outcome === null ? hostId : null)
   const heading = !sent
@@ -118,7 +126,7 @@ export function NativeChatClientAskRequestCard({
     <NativeChatEventRow
       icon={<Send aria-hidden className="size-3.5" />}
       badge={!sent || reading.outcome === 'dropped' ? 'failed' : reading.outcome ? null : 'running'}
-      label={[`${heading} ${card.toBotName}`, card.subject, state].filter(Boolean).join(' · ')}
+      label={[`${heading} ${name}`, card.subject, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
       details={
@@ -130,8 +138,8 @@ export function NativeChatClientAskRequestCard({
       }
     >
       <span className="shrink-0">{heading}</span>
-      <span className={NATIVE_CHAT_INLINE_NAME} title={card.toBotName}>
-        {card.toBotName}
+      <span className={NATIVE_CHAT_INLINE_NAME} title={name}>
+        {name}
       </span>
       <BotMentionHostText label={computer} />
       {card.subject ? (

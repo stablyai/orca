@@ -83,13 +83,17 @@ export async function sendClientAsk(args: {
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
   const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, { to })
-  const cardFor = (computer: { installationId: string; computer: string }) =>
+  const cardFor = (
+    computer: { installationId: string; computer: string },
+    bots?: readonly { id: string; name: string }[]
+  ) =>
     clientAskCard({
       asker: caller.address,
       to,
       type: params.type,
       subject: params.subject,
-      client: computer
+      client: computer,
+      bots
     })
   let client: ReturnType<typeof requireListeningClient>
   try {
@@ -110,7 +114,10 @@ export async function sendClientAsk(args: {
     }).refused(error)
     throw error
   }
-  const card = cardFor({ installationId: client.installationId, computer: client.name })
+  const card = cardFor(
+    { installationId: client.installationId, computer: client.name },
+    client.bots
+  )
   const db = runtime.getOrchestrationDb()
   const environmentId = clientEnvironmentId(client.deviceId, client.installationId)
   const conversation = db.openHomePeerMailConversation({
