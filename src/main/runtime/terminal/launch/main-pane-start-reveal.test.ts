@@ -19,10 +19,9 @@ describe('a main-held pane’s start', () => {
   it('reveals nothing to the window', async () => {
     const fixture = await setupMainOwnedWorkspace()
     const { runtime } = fixture
+    type SessionWriter = { store: { setWorkspaceSession: (next: unknown) => void } }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture's store writes the session as main's spawn binding does.
-    const store = (
-      runtime as unknown as { store: { setWorkspaceSession: (next: unknown) => void } }
-    ).store
+    const { store } = runtime as unknown as SessionWriter
     const reveals: unknown[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a start reaches only these notifier calls.
     runtime.setNotifier({
