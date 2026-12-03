@@ -3,7 +3,7 @@ import {
   readReviewPushRepoNames,
   type ReviewPushRepoArgs
 } from '../source-control/review-push-repo-names'
-import type { RawGiteaPullRequest } from './pull-request-mappers'
+import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
 import { parseGiteaRepoRef } from './repository-ref'
 
 type BranchHeadOwnershipArgs = ReviewPushRepoArgs & {
@@ -25,15 +25,24 @@ export async function findOwnedBranchPullRequest(
   args: BranchHeadOwnershipArgs
 ): Promise<RawGiteaPullRequest | undefined> {
   let pushRepos: Promise<readonly string[] | null> | undefined
-  for (const raw of pulls) {
-    if (!matchesBranch(raw, args.branchName)) {
-      continue
-    }
+  const isLinked = (raw: RawGiteaPullRequest): boolean =>
+    args.linkedPRNumber != null && raw.number === args.linkedPRNumber
+  const isOpenOrDraft = (raw: RawGiteaPullRequest): boolean =>
+    ['open', 'draft'].includes(mapGiteaPullRequestState(raw))
+  // The linked PR wins, as on GitHub and Bitbucket; a newer closed PR must not hide the open one.
+  const ordered = pulls
+    .filter((raw) => matchesBranch(raw, args.branchName))
+    .toSorted(
+      (a, b) =>
+        Number(isLinked(b)) - Number(isLinked(a)) ||
+        Number(isOpenOrDraft(b)) - Number(isOpenOrDraft(a))
+    )
+  for (const raw of ordered) {
     const base = normalizedRepoFullName(raw.base?.repo)
     const head = normalizedRepoFullName(raw.head?.repo)
     // Gitea sends a null head repository for a deleted or unreadable fork.
     const fromFork = base !== null && (head ? head !== base : raw.head?.repo === null)
-    if (!fromFork || (args.linkedPRNumber != null && raw.number === args.linkedPRNumber)) {
+    if (!fromFork || isLinked(raw)) {
       return raw
     }
     const pushesTo = await (pushRepos ??= readReviewPushRepoNames(args, giteaFullName))
