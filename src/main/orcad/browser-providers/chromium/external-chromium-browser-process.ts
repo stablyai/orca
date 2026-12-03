@@ -20,10 +20,10 @@ import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
 import { runExternalChromiumPageInput, type PageInputSession } from './external-chromium-page-input'
 import {
-  captureExternalChromiumSnapshot,
   runExternalChromiumCommandTrackingFrame,
   runExternalChromiumHistoryOrReload
-} from './external-chromium-snapshot-fallback'
+} from './external-chromium-frame-scope'
+import { captureExternalChromiumSnapshot } from './external-chromium-snapshot-fallback'
 import { ExpectedPageUrlGuard } from '../../../browser/cdp/input/browser-expected-page-url'
 
 const AgentBrowserCurrentUrl = lazyZodSchema(() => z.object({ url: z.string() }))

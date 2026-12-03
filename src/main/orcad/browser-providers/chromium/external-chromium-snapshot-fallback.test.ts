@@ -1,5 +1,6 @@
 import { createServer, type AddressInfo, type Socket } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { runInNewContext } from 'node:vm'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocketServer } from 'ws'
 import { z } from 'zod'
 import type { AgentBrowserStep, AgentBrowserTab } from './external-chromium-browser-session'
@@ -24,6 +25,9 @@ const OLD_TAB: AgentBrowserTab = {
   url: 'https://example.test/old'
 }
 
+const OLD_DOC_IDENTITY = { timeOrigin: 1_796_339_028_182.3, url: OLD_TAB.url }
+const RELOADED_DOC_IDENTITY = { timeOrigin: 1_796_339_028_951.7, url: OLD_TAB.url }
+
 const SNAPSHOT_RESULT = {
   snapshot: '- main\n  - button "Continue" [ref=e1]',
   refs: { e1: { role: 'button', name: 'Continue' } }
@@ -32,6 +36,7 @@ const SNAPSHOT_RESULT = {
 const cleanups: (() => Promise<void>)[] = []
 
 afterEach(async () => {
+  vi.useRealTimers()
   while (cleanups.length > 0) {
     const cleanup = cleanups.pop()
     await cleanup?.()
@@ -120,7 +125,13 @@ function makeFakeSession(options: {
   cdpUrl?: string
   events: string[]
   onReadTabs?: () => AgentBrowserTab[]
+  beforeDocStep?: AgentBrowserStep
+  afterDocStep?: AgentBrowserStep
 }) {
+  const defaultDocStep: AgentBrowserStep = {
+    success: true,
+    result: { result: { timeOrigin: OLD_DOC_IDENTITY.timeOrigin, url: options.tab.url } }
+  }
   return {
     runSteps: async (
       commands: readonly (readonly string[])[],
@@ -129,6 +140,14 @@ function makeFakeSession(options: {
       options.events.push(
         `runSteps:${commands.map((cmd) => cmd[0]).join(',')}:bail=${String(Boolean(stepOptions?.bail))}`
       )
+      if (commands.length === 4 && commands[0]?.[0] === 'eval' && commands[3]?.[0] === 'eval') {
+        return [
+          options.beforeDocStep ?? defaultDocStep,
+          { success: true, result: SNAPSHOT_RESULT },
+          { success: true, result: { tabs: [options.tab] } },
+          options.afterDocStep ?? defaultDocStep
+        ]
+      }
       return [
         { success: true, result: SNAPSHOT_RESULT },
         { success: true, result: { tabs: [options.tab] } }
@@ -154,8 +173,8 @@ describe('captureExternalChromiumSnapshot', () => {
     const stalled = await startStalledTcpServer()
     const session = makeFakeSession({ tab: OLD_TAB, cdpUrl: stalled.cdpUrl, events })
 
-    const startedAt = Date.now()
-    const result = await captureExternalChromiumSnapshot({
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const capturePromise = captureExternalChromiumSnapshot({
       session,
       page: PAGE,
       params: {},
@@ -163,12 +182,12 @@ describe('captureExternalChromiumSnapshot', () => {
       skipDomFallback: false,
       describePageFromTabs: (tabs) => externalChromiumTabInfo(PAGE, tabs[0], 0)
     })
-    const elapsedMs = Date.now() - startedAt
     await stalled.accepted
+    await vi.advanceTimersByTimeAsync(2_000)
+    const result = await capturePromise
     await stalled.closed
 
-    expect(events).toEqual(['runSteps:snapshot,tab:bail=true', 'run:get cdp-url'])
-    expect(elapsedMs).toBeLessThan(5_000)
+    expect(events).toEqual(['runSteps:eval,snapshot,tab,eval:bail=false', 'run:get cdp-url'])
     expect(result).toEqual({
       browserPageId: PAGE.publicPageId,
       snapshot: SNAPSHOT_RESULT.snapshot,
@@ -226,8 +245,13 @@ describe('captureExternalChromiumSnapshot', () => {
           result: {
             result: {
               value: {
-                items: [{ label: 'New Nav Item', selector: '#new-nav > a', kind: 'anchor' }],
-                overflowCount: 0
+                matched: true,
+                timeOrigin: OLD_DOC_IDENTITY.timeOrigin,
+                url: OLD_DOC_IDENTITY.url,
+                probe: {
+                  items: [{ label: 'New Nav Item', selector: '#new-nav > a', kind: 'anchor' }],
+                  overflowCount: 0
+                }
               }
             }
           }
@@ -252,7 +276,7 @@ describe('captureExternalChromiumSnapshot', () => {
       describePageFromTabs: (tabs) => externalChromiumTabInfo(PAGE, tabs[0], 0)
     })
 
-    expect(events).toEqual(['runSteps:snapshot,tab:bail=true', 'run:get cdp-url'])
+    expect(events).toEqual(['runSteps:eval,snapshot,tab,eval:bail=false', 'run:get cdp-url'])
     expect(cdpMethods).toEqual([
       'Target.attachToTarget',
       'Page.getFrameTree',
@@ -261,6 +285,122 @@ describe('captureExternalChromiumSnapshot', () => {
       'Page.getFrameTree'
     ])
     expect(result).toEqual({
+      browserPageId: PAGE.publicPageId,
+      snapshot: SNAPSHOT_RESULT.snapshot,
+      refs: [{ ref: 'e1', role: 'button', name: 'Continue' }],
+      url: OLD_TAB.url,
+      title: OLD_TAB.title
+    })
+  })
+
+  it('rejects DOM fallback on same-URL reload between AX capture and post-AX CDP even when both frame-tree reads see the reloaded document', async () => {
+    const events: string[] = []
+    const cdpMethods: string[] = []
+
+    const cdpUrl = await startMockCdpServer((method, params) => {
+      cdpMethods.push(method)
+      if (method === 'Target.attachToTarget') {
+        return { result: { sessionId: 'cdp-session-reload' } }
+      }
+      if (method === 'Page.getFrameTree') {
+        // Both pre- and post-eval reads observe the new document loaded at the exact same URL.
+        return {
+          result: {
+            frameTree: {
+              frame: { id: 'frame-1', loaderId: 'loader-reloaded', url: OLD_TAB.url }
+            }
+          }
+        }
+      }
+      if (method === 'Page.createIsolatedWorld') {
+        return { result: { executionContextId: 77 } }
+      }
+      if (method === 'Runtime.evaluate') {
+        // Execute the real emitted expression against the reloaded document's performance.timeOrigin.
+        const value = runInNewContext(String(params.expression), {
+          performance: { timeOrigin: RELOADED_DOC_IDENTITY.timeOrigin },
+          location: { href: RELOADED_DOC_IDENTITY.url }
+        })
+        return { result: { result: { value } } }
+      }
+      return { error: { message: `Unexpected CDP method: ${method}` } }
+    })
+
+    const result = await captureExternalChromiumSnapshot({
+      session: makeFakeSession({ tab: OLD_TAB, cdpUrl, events }),
+      page: PAGE,
+      params: {},
+      beforeUrl: OLD_TAB.url,
+      skipDomFallback: false,
+      describePageFromTabs: (tabs) => externalChromiumTabInfo(PAGE, tabs[0], 0)
+    })
+
+    expect(events).toEqual(['runSteps:eval,snapshot,tab,eval:bail=false', 'run:get cdp-url'])
+    expect(cdpMethods).toEqual([
+      'Target.attachToTarget',
+      'Page.getFrameTree',
+      'Page.createIsolatedWorld',
+      'Runtime.evaluate',
+      'Page.getFrameTree'
+    ])
+    expect(result).toEqual({
+      browserPageId: PAGE.publicPageId,
+      snapshot: SNAPSHOT_RESULT.snapshot,
+      refs: [{ ref: 'e1', role: 'button', name: 'Continue' }],
+      url: OLD_TAB.url,
+      title: OLD_TAB.title
+    })
+  })
+
+  it('skips post-AX CDP when document identity changes during AX batch or cannot be established', async () => {
+    const cdpMethods: string[] = []
+    const cdpUrl = await startMockCdpServer((method) => {
+      cdpMethods.push(method)
+      return { error: { message: `Unexpected CDP method: ${method}` } }
+    })
+
+    const reloadedDuringAxEvents: string[] = []
+    const reloadedDuringAxResult = await captureExternalChromiumSnapshot({
+      session: makeFakeSession({
+        tab: OLD_TAB,
+        cdpUrl,
+        events: reloadedDuringAxEvents,
+        beforeDocStep: { success: true, result: { result: OLD_DOC_IDENTITY } },
+        afterDocStep: { success: true, result: { result: RELOADED_DOC_IDENTITY } }
+      }),
+      page: PAGE,
+      params: {},
+      beforeUrl: OLD_TAB.url,
+      skipDomFallback: false,
+      describePageFromTabs: (tabs) => externalChromiumTabInfo(PAGE, tabs[0], 0)
+    })
+    expect(reloadedDuringAxEvents).toEqual(['runSteps:eval,snapshot,tab,eval:bail=false'])
+    expect(cdpMethods).toEqual([])
+    expect(reloadedDuringAxResult).toEqual({
+      browserPageId: PAGE.publicPageId,
+      snapshot: SNAPSHOT_RESULT.snapshot,
+      refs: [{ ref: 'e1', role: 'button', name: 'Continue' }],
+      url: OLD_TAB.url,
+      title: OLD_TAB.title
+    })
+
+    const missingIdentityEvents: string[] = []
+    const missingIdentityResult = await captureExternalChromiumSnapshot({
+      session: makeFakeSession({
+        tab: OLD_TAB,
+        cdpUrl,
+        events: missingIdentityEvents,
+        beforeDocStep: { success: false, error: 'Cannot evaluate' }
+      }),
+      page: PAGE,
+      params: {},
+      beforeUrl: OLD_TAB.url,
+      skipDomFallback: false,
+      describePageFromTabs: (tabs) => externalChromiumTabInfo(PAGE, tabs[0], 0)
+    })
+    expect(missingIdentityEvents).toEqual(['runSteps:eval,snapshot,tab,eval:bail=false'])
+    expect(cdpMethods).toEqual([])
+    expect(missingIdentityResult).toEqual({
       browserPageId: PAGE.publicPageId,
       snapshot: SNAPSHOT_RESULT.snapshot,
       refs: [{ ref: 'e1', role: 'button', name: 'Continue' }],
@@ -297,7 +437,7 @@ describe('captureExternalChromiumSnapshot', () => {
       skipDomFallback: false,
       describePageFromTabs: (tabs) => externalChromiumTabInfo(PAGE, tabs[0], 0)
     })
-    expect(mismatchEvents).toEqual(['runSteps:snapshot,tab:bail=true'])
+    expect(mismatchEvents).toEqual(['runSteps:eval,snapshot,tab,eval:bail=false'])
     expect(cdpMethods).toEqual([])
     expect(mismatchResult).toEqual({
       browserPageId: PAGE.publicPageId,
@@ -316,7 +456,7 @@ describe('captureExternalChromiumSnapshot', () => {
       skipDomFallback: false,
       describePageFromTabs: (tabs) => externalChromiumTabInfo(PAGE, tabs[0], 0)
     })
-    expect(movedEvents).toEqual(['runSteps:snapshot,tab:bail=true', 'run:get cdp-url'])
+    expect(movedEvents).toEqual(['runSteps:eval,snapshot,tab,eval:bail=false', 'run:get cdp-url'])
     expect(cdpMethods).toEqual(['Target.attachToTarget', 'Page.getFrameTree'])
     expect(movedResult).toEqual({
       browserPageId: PAGE.publicPageId,
@@ -334,6 +474,10 @@ describe('captureExternalChromiumSnapshot', () => {
     const closed = new Promise<void>((resolve) => {
       serverClosed = resolve
     })
+    let frameTreeReceived!: () => void
+    const onFrameTree = new Promise<void>((resolve) => {
+      frameTreeReceived = resolve
+    })
     server.on('connection', (socket) => {
       socket.once('close', () => serverClosed())
       socket.on('message', (raw) => {
@@ -341,7 +485,10 @@ describe('captureExternalChromiumSnapshot', () => {
         if (msg.method === 'Target.attachToTarget') {
           socket.send(JSON.stringify({ id: msg.id, result: { sessionId: 'cdp-session-3' } }))
         }
-        // Intentionally stall Page.getFrameTree without replying.
+        if (msg.method === 'Page.getFrameTree') {
+          // Intentionally stall Page.getFrameTree without replying.
+          frameTreeReceived()
+        }
       })
     })
     cleanups.push(
@@ -355,12 +502,15 @@ describe('captureExternalChromiumSnapshot', () => {
     )
     const port = listeningPort(server)
     const events: string[] = []
+    let resolveCdpUrl!: (value: { cdpUrl: string }) => void
+    const cdpUrlPromise = new Promise<{ cdpUrl: string }>((resolve) => {
+      resolveCdpUrl = resolve
+    })
     const session = {
       runSteps: async () => [],
       run: async (command: readonly string[]) => {
         events.push(`run:${command.join(' ')}`)
-        await new Promise((resolve) => setTimeout(resolve, 80))
-        return { cdpUrl: `ws://127.0.0.1:${port}` }
+        return cdpUrlPromise
       },
       readTabs: async () => {
         events.push('readTabs')
@@ -368,24 +518,35 @@ describe('captureExternalChromiumSnapshot', () => {
       }
     }
 
-    const startedAt = Date.now()
-    await expect(
-      withExternalChromiumPageCdp(
-        session,
-        session,
-        PAGE.agentPageId,
-        async (send) => send('Page.getFrameTree'),
-        { tab: OLD_TAB, timeoutMs: 200 }
-      )
-    ).rejects.toThrow('timed out')
-    const elapsedMs = Date.now() - startedAt
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const outcome: { error: Error | null } = { error: null }
+    const pending = withExternalChromiumPageCdp(
+      session,
+      session,
+      PAGE.agentPageId,
+      async (send) => send('Page.getFrameTree'),
+      { tab: OLD_TAB, timeoutMs: 200 }
+    ).catch((error: unknown) => {
+      outcome.error = error instanceof Error ? error : new Error(String(error))
+    })
+
+    // Consume 80ms of the 200ms aggregate deadline during `get cdp-url`.
+    await vi.advanceTimersByTimeAsync(80)
+    resolveCdpUrl({ cdpUrl: `ws://127.0.0.1:${port}` })
+    await onFrameTree
+
+    // Only 120ms remain in the aggregate budget (not a fresh 200ms for Page.getFrameTree).
+    await vi.advanceTimersByTimeAsync(119)
+    expect(outcome.error).toBeNull()
+    await vi.advanceTimersByTimeAsync(1)
+    await pending
     await closed
 
+    expect(outcome.error?.message).toContain('timed out')
     expect(events).toEqual(['run:get cdp-url'])
-    expect(elapsedMs).toBeLessThan(1_000)
   })
 
-  it('appends DOM fallback items when main frame identity matches before and after evaluation', async () => {
+  it('appends DOM fallback items when main frame identity and AX document identity match before and after evaluation', async () => {
     const cdpUrl = await startMockCdpServer((method) => {
       if (method === 'Target.attachToTarget') {
         return { result: { sessionId: 'cdp-session-4' } }
@@ -407,8 +568,13 @@ describe('captureExternalChromiumSnapshot', () => {
           result: {
             result: {
               value: {
-                items: [{ label: 'Settings', selector: '#sidebar-settings', kind: 'anchor' }],
-                overflowCount: 0
+                matched: true,
+                timeOrigin: OLD_DOC_IDENTITY.timeOrigin,
+                url: OLD_DOC_IDENTITY.url,
+                probe: {
+                  items: [{ label: 'Settings', selector: '#sidebar-settings', kind: 'anchor' }],
+                  overflowCount: 0
+                }
               }
             }
           }
@@ -427,7 +593,7 @@ describe('captureExternalChromiumSnapshot', () => {
       describePageFromTabs: (tabs) => externalChromiumTabInfo(PAGE, tabs[0], 0)
     })
 
-    expect(events).toEqual(['runSteps:snapshot,tab:bail=true', 'run:get cdp-url'])
+    expect(events).toEqual(['runSteps:eval,snapshot,tab,eval:bail=false', 'run:get cdp-url'])
     expect(result).toEqual({
       browserPageId: PAGE.publicPageId,
       snapshot: [

@@ -11,22 +11,17 @@ import {
   applySnapshotDomFallback,
   buildSnapshotDomFallbackExpression,
   formatSnapshotDomFallbackText,
-  parseProbeResult,
-  resolvePassthroughFrameScopeEffect
+  parseProbeResult
 } from '../../../browser/agent-browser/observation/agent-browser-snapshot-dom-fallback'
 import {
   agentBrowserError,
+  agentBrowserEvalCommand,
   parseAgentBrowserTabs,
   type AgentBrowserStep,
   type AgentBrowserTab,
   type ExternalChromiumBrowserSession
 } from './external-chromium-browser-session'
-import {
-  updateHeldButtonsFromPassthroughExec,
-  type ExternalChromiumHeldButtonsState
-} from './external-chromium-mouse-input'
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
-import type { PageInputSession } from './external-chromium-page-input'
 import {
   externalChromiumSnapshotResult,
   type ExternalChromiumPageRecord
@@ -40,13 +35,36 @@ const AgentBrowserSnapshot = lazyZodSchema(() =>
     snapshot: z.union([z.string(), z.looseObject({ kind: z.string() })]).optional()
   })
 )
+const AgentBrowserDocIdentityEval = lazyZodSchema(() =>
+  z.object({
+    result: z
+      .object({
+        timeOrigin: z.number(),
+        url: z.string()
+      })
+      .nullable()
+  })
+)
 
 type ExternalChromiumSnapshotValue = string | { kind: string; [key: string]: unknown } | undefined
 type MainFrameDoc = { id: string; loaderId: string; url: string }
+type AxDocumentIdentity = { timeOrigin: number; url: string }
 
 const EXTERNAL_DOM_FALLBACK_WORLD_NAME = 'orca-snapshot-dom-fallback'
 const EXTERNAL_DOM_FALLBACK_TIMEOUT_MS = 500
 const EXTERNAL_DOM_FALLBACK_CDP_BUDGET_MS = 2_000
+const READ_MAIN_FRAME_DOC_IDENTITY_COMMAND = agentBrowserEvalCommand(`(() => {
+  try {
+    return window === window.top &&
+      typeof performance?.timeOrigin === 'number' &&
+      Number.isFinite(performance.timeOrigin) &&
+      typeof location?.href === 'string'
+      ? { timeOrigin: performance.timeOrigin, url: location.href }
+      : null
+  } catch {
+    return null
+  }
+})()`)
 
 export async function captureExternalChromiumSnapshot(args: {
   session: Pick<ExternalChromiumBrowserSession, 'run' | 'runSteps' | 'readTabs'>
@@ -58,25 +76,41 @@ export async function captureExternalChromiumSnapshot(args: {
 }): Promise<unknown> {
   const { session, page, params, describePageFromTabs, beforeUrl, skipDomFallback } = args
   const options = Snapshot.parse(params)
-  // Capture AX snapshot and tab metadata first in one batch so tabInfo stays bound to the snapshot.
-  const [snapshotStep, tabStep] = await session.runSteps(
-    [agentBrowserSnapshotArgs(options), ['tab']],
-    { bail: true }
-  )
+  const trackDocIdentity = !skipDomFallback && !options.delta
+  // Capture AX snapshot and tab metadata in one batch, bracketed by main-frame document identity
+  // when fallback is eligible so same-URL reloads cannot mix old AX refs with new DOM selectors.
+  const steps = trackDocIdentity
+    ? await session.runSteps(
+        [
+          READ_MAIN_FRAME_DOC_IDENTITY_COMMAND,
+          agentBrowserSnapshotArgs(options),
+          ['tab'],
+          READ_MAIN_FRAME_DOC_IDENTITY_COMMAND
+        ],
+        { bail: false }
+      )
+    : await session.runSteps([agentBrowserSnapshotArgs(options), ['tab']], { bail: true })
+  const [beforeDocStep, snapshotStep, tabStep, afterDocStep] = trackDocIdentity
+    ? steps
+    : [undefined, steps[0], steps[1], undefined]
   const data = AgentBrowserSnapshot.parse(requireStepResult(snapshotStep))
   const tabs = parseAgentBrowserTabs(requireStepResult(tabStep))
   const tabInfo = describePageFromTabs(tabs)
   const agentTab = tabs.find((candidate) => candidate.tabId === page.agentPageId)
 
+  const beforeDoc = readAxDocumentIdentity(beforeDocStep)
+  const afterDoc = readAxDocumentIdentity(afterDocStep)
+  const axDocIdentity = sameAxDocumentIdentity(beforeDoc, afterDoc) ? beforeDoc : null
+
   let probe: unknown = null
   const fallbackEligible =
-    !skipDomFallback &&
-    !options.delta &&
+    trackDocIdentity &&
+    axDocIdentity !== null &&
     needsDomFallback(data.snapshot, options) &&
     Boolean(agentTab?.targetId) &&
     (beforeUrl === undefined || beforeUrl === agentTab?.url)
 
-  if (fallbackEligible && agentTab) {
+  if (fallbackEligible && agentTab && axDocIdentity) {
     try {
       probe = await withExternalChromiumPageCdp(
         session,
@@ -87,7 +121,7 @@ export async function captureExternalChromiumSnapshot(args: {
           if (!before || before.url !== agentTab.url) {
             return null
           }
-          return evaluateIsolatedFallback(send, before, options)
+          return evaluateIsolatedFallback(send, before, axDocIdentity, options)
         },
         { tab: agentTab, timeoutMs: EXTERNAL_DOM_FALLBACK_CDP_BUDGET_MS }
       )
@@ -100,121 +134,29 @@ export async function captureExternalChromiumSnapshot(args: {
   return externalChromiumSnapshotResult(page, { ...data, snapshot, domFallback }, tabInfo)
 }
 
+function readAxDocumentIdentity(step: AgentBrowserStep | undefined): AxDocumentIdentity | null {
+  if (!step?.success) {
+    return null
+  }
+  const parsed = AgentBrowserDocIdentityEval.safeParse(step.result)
+  if (!parsed.success || !parsed.data.result || !Number.isFinite(parsed.data.result.timeOrigin)) {
+    return null
+  }
+  return parsed.data.result
+}
+
+function sameAxDocumentIdentity(
+  a: AxDocumentIdentity | null,
+  b: AxDocumentIdentity | null
+): a is AxDocumentIdentity {
+  return Boolean(a && b && a.timeOrigin === b.timeOrigin && a.url === b.url)
+}
+
 function requireStepResult(step: AgentBrowserStep | undefined): unknown {
   if (!step?.success) {
     throw agentBrowserError(step?.error)
   }
   return step.result
-}
-
-export async function runExternalChromiumHistoryOrReload(args: {
-  session: PageInputSession
-  browserSession: ExternalChromiumBrowserSession
-  scopedPages: Set<string>
-  page: ExternalChromiumPageRecord
-  method: 'browserBack' | 'browserForward' | 'browserReload'
-  describePage: () => Promise<Record<string, unknown>>
-}): Promise<{ url: unknown; title: unknown }> {
-  const { session, browserSession, scopedPages, page, method, describePage } = args
-  const action = method.slice('browser'.length).toLowerCase()
-  const wasChildScoped = scopedPages.has(page.agentPageId)
-  // Read main-frame loaderId before back/forward so same-document history.pushState keeps child scope intact.
-  const beforeLoaderId =
-    wasChildScoped && method !== 'browserReload'
-      ? await readMainFrameLoaderId(browserSession, page.agentPageId)
-      : null
-  await session.run([action])
-  if (wasChildScoped) {
-    const afterLoaderId =
-      method === 'browserReload'
-        ? null
-        : await readMainFrameLoaderId(browserSession, page.agentPageId)
-    const docReplaced =
-      method === 'browserReload' ||
-      (beforeLoaderId !== null && afterLoaderId !== null && afterLoaderId !== beforeLoaderId)
-    const frameDetached = !docReplaced && (await isScopedFrameDetached(browserSession))
-    if (docReplaced || frameDetached) {
-      // Reload, cross-document back/forward, or popstate teardown destroyed the child iframe; reset to main before clearing.
-      await browserSession.run(['frame', 'main'])
-      scopedPages.delete(page.agentPageId)
-    }
-  }
-  const tab = await describePage()
-  return { url: tab.url, title: tab.title }
-}
-
-const DETACHED_FRAME_ERROR =
-  /frameId is not found|Execution context was destroyed|Cannot find context/i
-
-async function isScopedFrameDetached(
-  browserSession: ExternalChromiumBrowserSession
-): Promise<boolean> {
-  try {
-    // Unlike `eval`, `snapshot --depth 1` targets the active frameId and fails when a popstate/navigation detached it.
-    await browserSession.run(['snapshot', '--depth', '1'], { timeoutMs: 2_000 })
-    return false
-  } catch (error) {
-    return error instanceof Error && DETACHED_FRAME_ERROR.test(error.message)
-  }
-}
-
-async function readMainFrameLoaderId(
-  browserSession: ExternalChromiumBrowserSession,
-  agentPageId: string
-): Promise<string | null> {
-  try {
-    return await withExternalChromiumPageCdp(
-      browserSession,
-      browserSession,
-      agentPageId,
-      async (send) => readMainFrameDoc(await send('Page.getFrameTree'))?.loaderId ?? null,
-      { timeoutMs: EXTERNAL_DOM_FALLBACK_CDP_BUDGET_MS }
-    )
-  } catch {
-    return null
-  }
-}
-
-export async function runExternalChromiumCommandTrackingFrame(
-  session: PageInputSession,
-  scopedPages: Set<string>,
-  heldButtons: ExternalChromiumHeldButtonsState,
-  agentPageId: string,
-  method: string,
-  command: string[]
-): Promise<unknown> {
-  const isExec = method === 'browserExec'
-  try {
-    const result = await session.run(command, { cliArgv: isExec })
-    if (isExec) {
-      updateExternalChromiumChildFrameScope(scopedPages, agentPageId, command, result)
-      updateHeldButtonsFromPassthroughExec(heldButtons, command, result)
-    }
-    return result
-  } catch (error) {
-    if (isExec) {
-      updateExternalChromiumChildFrameScope(scopedPages, agentPageId, command, undefined, true)
-    }
-    throw error
-  }
-}
-
-export function updateExternalChromiumChildFrameScope(
-  scopedPages: Set<string>,
-  agentPageId: string,
-  command: readonly string[],
-  result?: unknown,
-  failed = false
-): void {
-  const effect = resolvePassthroughFrameScopeEffect(command, result, failed)
-  if (effect === 'unchanged') {
-    return
-  }
-  if (effect === 'main') {
-    scopedPages.delete(agentPageId)
-    return
-  }
-  scopedPages.add(agentPageId)
 }
 
 function needsDomFallback(
@@ -250,7 +192,7 @@ function applyExternalSnapshotProbe(
   return { snapshot }
 }
 
-function readMainFrameDoc(raw: unknown): MainFrameDoc | null {
+export function readMainFrameDoc(raw: unknown): MainFrameDoc | null {
   if (!isRecord(raw) || !isRecord(raw.frameTree) || !isRecord(raw.frameTree.frame)) {
     return null
   }
@@ -266,9 +208,31 @@ function sameMainFrameDoc(a: MainFrameDoc | null, b: MainFrameDoc | null): boole
   return Boolean(a && b && a.id === b.id && a.loaderId === b.loaderId && a.url === b.url)
 }
 
+function buildBoundDomFallbackExpression(
+  expectedIdentity: AxDocumentIdentity,
+  options: BrowserSnapshotOptions
+): string {
+  const probeExpression = buildSnapshotDomFallbackExpression(options)
+  return `(() => {
+    const timeOrigin =
+      typeof performance?.timeOrigin === 'number' && Number.isFinite(performance.timeOrigin)
+        ? performance.timeOrigin
+        : null
+    const url = typeof location?.href === 'string' ? location.href : null
+    if (
+      timeOrigin !== ${JSON.stringify(expectedIdentity.timeOrigin)} ||
+      url !== ${JSON.stringify(expectedIdentity.url)}
+    ) {
+      return { matched: false }
+    }
+    return { matched: true, timeOrigin, url, probe: (${probeExpression}) }
+  })()`
+}
+
 async function evaluateIsolatedFallback(
   send: CdpCommandSender,
   expectedDoc: MainFrameDoc,
+  expectedIdentity: AxDocumentIdentity,
   options: BrowserSnapshotOptions
 ): Promise<unknown> {
   const world = await send('Page.createIsolatedWorld', {
@@ -284,7 +248,7 @@ async function evaluateIsolatedFallback(
     return null
   }
   const evaluated = await send('Runtime.evaluate', {
-    expression: buildSnapshotDomFallbackExpression(options),
+    expression: buildBoundDomFallbackExpression(expectedIdentity, options),
     contextId,
     returnByValue: true,
     timeout: EXTERNAL_DOM_FALLBACK_TIMEOUT_MS
@@ -296,5 +260,14 @@ async function evaluateIsolatedFallback(
   if (!isRecord(evaluated) || evaluated.exceptionDetails !== undefined) {
     return null
   }
-  return isRecord(evaluated.result) ? (evaluated.result.value ?? null) : null
+  const value = isRecord(evaluated.result) ? evaluated.result.value : null
+  if (
+    !isRecord(value) ||
+    value.matched !== true ||
+    value.timeOrigin !== expectedIdentity.timeOrigin ||
+    value.url !== expectedIdentity.url
+  ) {
+    return null
+  }
+  return value.probe ?? null
 }
