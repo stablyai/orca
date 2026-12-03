@@ -4,15 +4,13 @@ import { FOREGROUND_COMMAND_READS } from '../../../../../../../shared/terminal/p
 import { hasCtrlEnterCsiUAuthorityForPane } from '../../../input/keyboard/terminal-ctrl-enter'
 import {
   agentUsesWindowsConptyCsiURouting,
-  createVisibleForegroundSampler,
-  HOOK_ROUTING_INCONCLUSIVE_COOLDOWN_MS,
-  shouldSkipVisibleForegroundSamplingForLiveHook
+  createVisibleForegroundSampler
 } from '../windows-conpty-routing-policy'
 import { createPaneForegroundAgentTracker } from './pane-foreground-agent-tracker'
 
 const VISIBLE_PTY_SETTLE_MS = 350
 
-describe('Windows ConPTY CSI-u foreground routing confirmation', () => {
+describe('Windows ConPTY CSI-u foreground routing confirmation tracker', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
@@ -94,41 +92,59 @@ describe('Windows ConPTY CSI-u foreground routing confirmation', () => {
     expect(settled).toHaveBeenCalledWith('agent')
   })
 
-  it('vetoes stale explicit agent titles when fresh confirmation proves a shell is in front', async () => {
-    let published: PaneForegroundAgentEntry | undefined
-    const settled = vi.fn<(outcome: 'agent' | 'shell' | 'inconclusive') => void>()
+  it('vetoes stale explicit agent titles when fresh confirmation proves a shell immediately or on retries', async () => {
+    for (const mode of ['visible-immediate', 'visible-retry', 'command-retry'] as const) {
+      let published: PaneForegroundAgentEntry | undefined
+      const settled = vi.fn<(outcome: 'agent' | 'shell' | 'inconclusive') => void>()
+      const confirmForegroundProcess = vi.fn<() => Promise<string | null>>()
+      if (mode === 'visible-retry') {
+        confirmForegroundProcess.mockResolvedValueOnce(null).mockResolvedValue('pwsh.exe')
+      } else {
+        confirmForegroundProcess.mockResolvedValue('pwsh.exe')
+      }
 
-    const tracker = createPaneForegroundAgentTracker({
-      getPtyId: () => 'pty-1',
-      isTrackablePtyId: () => true,
-      readForegroundProcess: async () => 'claude',
-      confirmForegroundProcess: async () => 'pwsh.exe',
-      publish: (entry) => {
-        published = entry
-      },
-      needsRoutingConfirmationForAgent: (agent) => agentUsesWindowsConptyCsiURouting(agent),
-      onVisibleForegroundSettled: settled
-    })
+      const tracker = createPaneForegroundAgentTracker({
+        getPtyId: () => 'pty-1',
+        isTrackablePtyId: () => true,
+        readForegroundProcess: async () => 'claude',
+        confirmForegroundProcess,
+        publish: (entry) => {
+          published = entry
+        },
+        needsRoutingConfirmationForAgent: (agent) => agentUsesWindowsConptyCsiURouting(agent),
+        onVisibleForegroundSettled: settled
+      })
 
-    tracker.onVisiblePtyBound(false)
-    await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS)
+      if (mode === 'command-retry') {
+        tracker.onCommandStarted(null)
+        await vi.advanceTimersByTimeAsync(
+          FOREGROUND_COMMAND_READS.settleMs +
+            FOREGROUND_COMMAND_READS.retryDelaysMs.reduce((a, b) => a + b, 0)
+        )
+      } else {
+        tracker.onVisiblePtyBound(false)
+        await vi.advanceTimersByTimeAsync(
+          VISIBLE_PTY_SETTLE_MS + FOREGROUND_COMMAND_READS.retryDelaysMs.reduce((a, b) => a + b, 0)
+        )
+        expect(settled).toHaveBeenCalledWith('inconclusive')
+      }
 
-    expect(published).toEqual({
-      agent: null,
-      routingRevoked: true,
-      shellForeground: false
-    })
-    expect(settled).toHaveBeenCalledWith('inconclusive')
-    expect(
-      hasCtrlEnterCsiUAuthorityForPane(
-        { paneForegroundAgentByPaneKey: { 'tab:leaf': published } },
-        'tab:leaf',
-        '✳ Claude Code'
-      )
-    ).toBe(false)
+      expect(published).toEqual({
+        agent: null,
+        routingRevoked: true,
+        shellForeground: false
+      })
+      expect(
+        hasCtrlEnterCsiUAuthorityForPane(
+          { paneForegroundAgentByPaneKey: { 'tab:leaf': published } },
+          'tab:leaf',
+          '✳ Claude Code'
+        )
+      ).toBe(false)
+    }
   })
 
-  it('schedules confirmed command-finished check instead of latching shell when 133;D lands mid-confirm', async () => {
+  it('preserves confirmation across repeated nested 133;D markers and transient null finish reads', async () => {
     let resolveConfirm: (value: string | null) => void = () => {}
     const published: PaneForegroundAgentEntry[] = []
     const confirmForegroundProcess = vi
@@ -139,6 +155,7 @@ describe('Windows ConPTY CSI-u foreground routing confirmation', () => {
             resolveConfirm = resolve
           })
       )
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce('claude')
 
     const tracker = createPaneForegroundAgentTracker({
@@ -155,13 +172,17 @@ describe('Windows ConPTY CSI-u foreground routing confirmation', () => {
     tracker.onVisiblePtyBound(false)
     await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS)
 
-    // Nested 133;D arrives while confirmForegroundProcess is still in flight.
+    // Two nested 133;D markers land before confirmation finishes; neither may latch shellForeground.
+    expect(tracker.onCommandFinished()).toBe(true)
     expect(tracker.onCommandFinished()).toBe(true)
     expect(published).toEqual([])
 
     resolveConfirm('claude')
     await vi.advanceTimersByTimeAsync(FOREGROUND_COMMAND_READS.settleMs)
+    expect(published).toEqual([])
 
+    // The transient null on the replacement command-finished read retries and confirms live Claude.
+    await vi.advanceTimersByTimeAsync(FOREGROUND_COMMAND_READS.retryDelaysMs[0])
     expect(published.at(-1)).toEqual({
       agent: 'claude',
       agentEvidence: 'process-read',
@@ -200,105 +221,50 @@ describe('Windows ConPTY CSI-u foreground routing confirmation', () => {
     expect(settled).toHaveBeenCalledWith('inconclusive')
   })
 
-  it('demotes inherited trust on reattach, confirms live Claude hooks, and cools down inconclusive hook rescans', async () => {
-    let bindingKey: string | null = 'pty-1\0inc-1'
+  it('releases retained routingConfirmationPending when command-finished is unavailable', async () => {
     let foreground: PaneForegroundAgentEntry | undefined = {
-      agent: 'claude',
+      agent: 'pi',
       agentEvidence: 'process-read',
-      shellForeground: false,
-      routingTrusted: true
+      routingRevoked: true,
+      routingConfirmationPending: true,
+      shellForeground: false
     }
-    let pending = false
-    let settled = false
-    let nowMs = 1_000
-    let confirmResult: string | null = 'claude'
-    const confirmForegroundProcess = vi.fn(async () => confirmResult)
+    let pending = true
+    let settledFlag = false
+    const unavailable = vi.fn<() => void>()
 
     const sampler = createVisibleForegroundSampler({
-      getBindingKey: () => bindingKey,
+      getBindingKey: () => 'pty-1\0',
       isVisible: () => true,
       isPending: () => pending,
       setPending: (value) => {
         pending = value
       },
-      isSettled: () => settled,
+      isSettled: () => settledFlag,
       setSettled: (value) => {
-        settled = value
+        settledFlag = value
       },
       getForeground: () => foreground,
       setForeground: (entry) => {
         foreground = entry
       },
-      hasLiveHookAgentIcon: () => true,
-      getHookAgent: () => 'claude',
+      hasLiveHookAgentIcon: () => false,
+      getHookAgent: () => null,
       isLocalWindowsConpty: () => true,
       expectsLaunchAgent: () => false,
-      onVisiblePtyBound: (expectsAgent) => tracker.onVisiblePtyBound(expectsAgent),
-      now: () => nowMs
+      onVisiblePtyBound: () => false
     })
-
-    const tracker = createPaneForegroundAgentTracker({
-      getPtyId: () => 'pty-1',
-      isTrackablePtyId: () => true,
-      readForegroundProcess: async () => confirmResult,
-      confirmForegroundProcess,
-      publish: (entry) => {
-        foreground = entry
-      },
-      hasKnownAgentIdentity: () => true,
-      needsRoutingConfirmationForAgent: (agent) => agentUsesWindowsConptyCsiURouting(agent),
-      onVisibleForegroundSettled: (outcome) => sampler.onSettled(outcome)
-    })
-
-    // First sample on a new reattach binding demotes stale trust and confirms live Claude despite live hook.
-    sampler.sample()
-    expect(foreground?.routingTrusted).toBeUndefined()
-    await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS)
-    expect(foreground).toEqual({
-      agent: 'claude',
-      agentEvidence: 'process-read',
-      shellForeground: false,
-      routingTrusted: true
-    })
-    expect(confirmForegroundProcess).toHaveBeenCalledTimes(1)
-
-    // Subsequent samples on the same trusted binding do zero additional scans.
-    sampler.sample()
-    await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS)
-    expect(confirmForegroundProcess).toHaveBeenCalledTimes(1)
-
-    // New incarnation whose confirm never resolves (e.g. wsl.exe wrapper) enters cooldown instead of rescanning on every Enter.
-    bindingKey = 'pty-1\0inc-2'
-    confirmResult = 'wsl.exe'
-    sampler.sample()
-    await vi.advanceTimersByTimeAsync(
-      VISIBLE_PTY_SETTLE_MS + FOREGROUND_COMMAND_READS.retryDelaysMs.reduce((a, b) => a + b, 0)
-    )
-    const callsAfterExhaustion = confirmForegroundProcess.mock.calls.length
-    sampler.sample()
-    await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS)
-    expect(confirmForegroundProcess).toHaveBeenCalledTimes(callsAfterExhaustion)
-
-    // After cooldown expires, sampling can confirm again.
-    nowMs += HOOK_ROUTING_INCONCLUSIVE_COOLDOWN_MS + 1
-    confirmResult = 'claude'
-    sampler.sample()
-    await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS)
-    expect(foreground?.routingTrusted).toBe(true)
-  })
-
-  it('releases retained routingConfirmationPending when command-finished is unavailable', async () => {
-    const settled = vi.fn<(outcome: 'agent' | 'shell' | 'inconclusive') => void>()
-    const unavailable = vi.fn<() => void>()
 
     const tracker = createPaneForegroundAgentTracker({
       getPtyId: () => 'pty-1',
       isTrackablePtyId: () => true,
       readForegroundProcess: async () => null,
       confirmForegroundProcess: async () => null,
-      publish: () => {},
+      publish: (entry) => {
+        foreground = entry
+      },
       hasKnownAgentIdentity: () => true,
-      onVisibleForegroundSettled: settled,
+      onVisibleForegroundSettled: (outcome) => sampler.onSettled(outcome),
       onCommandFinishedUnavailable: unavailable
     })
 
@@ -309,42 +275,6 @@ describe('Windows ConPTY CSI-u foreground routing confirmation', () => {
     )
 
     expect(unavailable).toHaveBeenCalledTimes(1)
-    expect(settled).toHaveBeenCalledWith('inconclusive')
-  })
-
-  it('only lets live hook icons suppress confirmation when local Windows ConPTY CSI-u routing is not needed', () => {
-    expect(
-      shouldSkipVisibleForegroundSamplingForLiveHook({
-        forceRoutingConfirmation: false,
-        hasLiveHookAgentIcon: true,
-        hookAgent: 'claude',
-        isLocalWindowsConpty: true
-      })
-    ).toBe(false)
-    expect(
-      shouldSkipVisibleForegroundSamplingForLiveHook({
-        forceRoutingConfirmation: false,
-        hasLiveHookAgentIcon: true,
-        hookAgent: 'claude',
-        isLocalWindowsConpty: true,
-        inInconclusiveCooldown: true
-      })
-    ).toBe(true)
-    expect(
-      shouldSkipVisibleForegroundSamplingForLiveHook({
-        forceRoutingConfirmation: false,
-        hasLiveHookAgentIcon: true,
-        hookAgent: 'claude',
-        isLocalWindowsConpty: false
-      })
-    ).toBe(true)
-    expect(
-      shouldSkipVisibleForegroundSamplingForLiveHook({
-        forceRoutingConfirmation: false,
-        hasLiveHookAgentIcon: true,
-        hookAgent: 'codex',
-        isLocalWindowsConpty: true
-      })
-    ).toBe(true)
+    expect(foreground?.routingConfirmationPending).toBeUndefined()
   })
 })

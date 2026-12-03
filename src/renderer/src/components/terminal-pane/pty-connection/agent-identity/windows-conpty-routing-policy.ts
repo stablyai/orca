@@ -11,6 +11,10 @@ export type InconclusiveHookRoutingSample = {
   at: number
 }
 
+export function agentUsesWindowsShiftEnterCsiURouting(agent: string | null | undefined): boolean {
+  return isTuiAgent(agent) && TUI_AGENT_CONFIG[agent].windowsShiftEnterEncoding === 'csi-u'
+}
+
 export function agentUsesWindowsConptyCsiURouting(agent: string | null | undefined): boolean {
   if (!isTuiAgent(agent)) {
     return false
@@ -43,9 +47,14 @@ export function demoteInheritedForegroundEntry(
   ) {
     return null
   }
+  // Preserve explicit revocations and prior shell proof so reattach cannot restore stale title authority.
+  const preserveRoutingRevoked =
+    foreground.routingRevoked === true ||
+    (foreground.agent === null && foreground.shellForeground === true)
   return {
     agent: foreground.agent,
     ...(foreground.agentEvidence ? { agentEvidence: foreground.agentEvidence } : {}),
+    ...(preserveRoutingRevoked ? { routingRevoked: true } : {}),
     shellForeground: false
   }
 }
@@ -55,6 +64,7 @@ export function shouldSkipVisibleForegroundSamplingForLiveHook(args: {
   hasLiveHookAgentIcon: boolean
   hookAgent: string | null | undefined
   isLocalWindowsConpty: boolean
+  allowDemotedShiftEnterRevalidation?: boolean
   inInconclusiveCooldown?: boolean
 }): boolean {
   if (args.forceRoutingConfirmation || !args.hasLiveHookAgentIcon) {
@@ -62,6 +72,9 @@ export function shouldSkipVisibleForegroundSamplingForLiveHook(args: {
   }
   if (args.inInconclusiveCooldown) {
     return true
+  }
+  if (args.allowDemotedShiftEnterRevalidation) {
+    return false
   }
   // Hooks cannot grant CSI-u routing authority; on local Windows ConPTY confirm the foreground process once.
   return !(args.isLocalWindowsConpty && agentUsesWindowsConptyCsiURouting(args.hookAgent))
@@ -88,23 +101,30 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
   const now = deps.now ?? Date.now
   let validatedRoutingBindingKey: string | null = null
   let activeHookRoutingSampleAgent: string | null = null
+  let activeHookRoutingSampleBindingKey: string | null = null
   let lastInconclusiveHookRouting: InconclusiveHookRoutingSample | null = null
+  let needsDemotedShiftEnterRevalidation = false
 
   return {
     noteCommandBinding(): void {
       validatedRoutingBindingKey = deps.getBindingKey()
+      activeHookRoutingSampleAgent = null
+      activeHookRoutingSampleBindingKey = null
       lastInconclusiveHookRouting = null
+      needsDemotedShiftEnterRevalidation = false
     },
     onSettled(outcome: 'agent' | 'shell' | 'inconclusive'): void {
       deps.setPending(false)
       deps.setSettled(outcome !== 'inconclusive')
       const hookSampleAgent = activeHookRoutingSampleAgent
+      const hookSampleBindingKey = activeHookRoutingSampleBindingKey
       activeHookRoutingSampleAgent = null
+      activeHookRoutingSampleBindingKey = null
       if (outcome !== 'inconclusive') {
         lastInconclusiveHookRouting = null
         return
       }
-      if (hookSampleAgent) {
+      if (hookSampleAgent && hookSampleBindingKey === deps.getBindingKey()) {
         lastInconclusiveHookRouting = { agent: hookSampleAgent, at: now() }
       }
       const foreground = deps.getForeground()
@@ -124,8 +144,15 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
       // Invalidate inherited trust, pending capability, or shell proof once per newly attached binding.
       if (bindingKey && validatedRoutingBindingKey !== bindingKey) {
         validatedRoutingBindingKey = bindingKey
+        activeHookRoutingSampleAgent = null
+        activeHookRoutingSampleBindingKey = null
         lastInconclusiveHookRouting = null
         deps.setSettled(false)
+        // Revalidating a demoted remote Windows Shift+Enter binding prevents Pi from falling back to ESC CR.
+        needsDemotedShiftEnterRevalidation =
+          (foreground?.routingTrusted === true ||
+            foreground?.routingConfirmationPending === true) &&
+          agentUsesWindowsShiftEnterCsiURouting(foreground.agent)
         const demoted = demoteInheritedForegroundEntry(foreground)
         if (demoted) {
           deps.setForeground(demoted)
@@ -142,9 +169,10 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
       const hasLiveHook = deps.hasLiveHookAgentIcon()
       const hookAgent = deps.getHookAgent()
       const isLocalWinConpty = deps.isLocalWindowsConpty()
+      const cooldownAgent = hookAgent ?? foreground?.agent ?? null
       const inInconclusiveCooldown = isHookRoutingCooldownActive(
         lastInconclusiveHookRouting,
-        hookAgent,
+        cooldownAgent,
         now()
       )
       const hookNeedsWindowsConptyRouting =
@@ -152,7 +180,11 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
         hasLiveHook &&
         agentUsesWindowsConptyCsiURouting(hookAgent) &&
         !inInconclusiveCooldown
-      if (deps.isSettled() && !hookNeedsWindowsConptyRouting) {
+      const allowDemotedShiftEnterRevalidation =
+        needsDemotedShiftEnterRevalidation && !inInconclusiveCooldown
+      const bypassLiveHookForRouting =
+        hookNeedsWindowsConptyRouting || allowDemotedShiftEnterRevalidation
+      if (deps.isSettled() && !bypassLiveHookForRouting) {
         return
       }
       if (
@@ -161,6 +193,7 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
           hasLiveHookAgentIcon: hasLiveHook,
           hookAgent,
           isLocalWindowsConpty: isLocalWinConpty,
+          allowDemotedShiftEnterRevalidation,
           inInconclusiveCooldown
         })
       ) {
@@ -169,11 +202,16 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
       if (foreground?.shellForeground) {
         return
       }
-      activeHookRoutingSampleAgent = hookNeedsWindowsConptyRouting ? hookAgent : null
+      const trackingAgent = bypassLiveHookForRouting ? cooldownAgent : null
+      activeHookRoutingSampleAgent = trackingAgent
+      activeHookRoutingSampleBindingKey = trackingAgent ? bindingKey : null
       const started = deps.onVisiblePtyBound(deps.expectsLaunchAgent())
       deps.setPending(started)
-      if (!started) {
+      if (started) {
+        needsDemotedShiftEnterRevalidation = false
+      } else {
         activeHookRoutingSampleAgent = null
+        activeHookRoutingSampleBindingKey = null
       }
     }
   }

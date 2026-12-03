@@ -30,17 +30,18 @@ export function createPaneForegroundAgentTracker(
   // Latch launch/hook evidence through confirmation so cleanup cannot disarm the bounded retry ladder.
   let hasKnownAgentEvidence = false
   let hasAgentExpectation = false
-  let pendingRoutingConfirmation = false
+  // Preserved across discovery retries and nested 133;D replacement reads until settled or superseded.
+  let hasDiscoveredAgentRoutingExpectation = false
   let startupSampled = false
   const readProcess = createPaneForegroundProcessReader(deps)
-  const setAgentExpectation = (value: boolean): void => {
-    hasAgentExpectation = value
+  const clearAgentExpectation = (): void => {
+    hasAgentExpectation = false
+    hasDiscoveredAgentRoutingExpectation = false
   }
   const clearAgentEvidence = (): void => {
     hasForegroundAgentEvidence = false
     hasKnownAgentEvidence = false
-    hasAgentExpectation = false
-    pendingRoutingConfirmation = false
+    clearAgentExpectation()
   }
 
   const trackablePtyId = (): string | null => {
@@ -56,7 +57,6 @@ export function createPaneForegroundAgentTracker(
     }
     scheduledReadReason = null
     activeReadReason = null
-    pendingRoutingConfirmation = false
   }
 
   const scheduleRead = (
@@ -94,6 +94,7 @@ export function createPaneForegroundAgentTracker(
 
   const settleAbortedRead = (generation: number): void => {
     if (!disposed && generation === readGeneration) {
+      hasDiscoveredAgentRoutingExpectation = false
       deps.onVisibleForegroundSettled?.('inconclusive')
     }
   }
@@ -112,7 +113,8 @@ export function createPaneForegroundAgentTracker(
       reason === 'command-finished' ||
       hasForegroundAgentEvidence ||
       hasKnownAgentEvidence ||
-      hasAgentExpectation
+      hasAgentExpectation ||
+      hasDiscoveredAgentRoutingExpectation
     const { processName, remoteEvidenceVerdict, expectedIncarnationId, remote } = await readProcess(
       ptyId,
       requiresRoutingConfirmation
@@ -135,36 +137,30 @@ export function createPaneForegroundAgentTracker(
         !remote &&
         deps.needsRoutingConfirmationForAgent?.(recognized.agent) === true
       ) {
-        pendingRoutingConfirmation = true
-        try {
-          await confirmDiscoveredAgentForRouting({
-            ptyId,
-            reason,
-            recognized,
-            retryDelay,
-            readProcess,
-            isFenced,
-            settleAborted: () => settleAbortedRead(generation),
-            scheduleRetry: (delayMs) => {
-              hasAgentExpectation = true
-              scheduleRead(delayMs, retryIndex + 1, reason)
-            },
-            markForegroundAgent: () => {
-              hasForegroundAgentEvidence = true
-              hasAgentExpectation = false
-            },
-            clearAgentExpectation: () => setAgentExpectation(false),
-            deps
-          })
-        } finally {
-          if (generation === readGeneration) {
-            pendingRoutingConfirmation = false
-          }
-        }
+        hasDiscoveredAgentRoutingExpectation = true
+        await confirmDiscoveredAgentForRouting({
+          ptyId,
+          reason,
+          recognized,
+          retryDelay,
+          readProcess,
+          isFenced,
+          settleAborted: () => settleAbortedRead(generation),
+          scheduleRetry: (delayMs) => {
+            hasAgentExpectation = true
+            scheduleRead(delayMs, retryIndex + 1, reason)
+          },
+          markForegroundAgent: () => {
+            hasForegroundAgentEvidence = true
+            clearAgentExpectation()
+          },
+          clearAgentExpectation,
+          deps
+        })
         return
       }
       hasForegroundAgentEvidence = true
-      hasAgentExpectation = false
+      clearAgentExpectation()
       publishRecognizedForegroundAgent({
         recognized,
         reason,
@@ -181,7 +177,10 @@ export function createPaneForegroundAgentTracker(
         reason,
         processName,
         hasConfirmationExpectation:
-          hasForegroundAgentEvidence || hasKnownAgentEvidence || hasAgentExpectation
+          hasForegroundAgentEvidence ||
+          hasKnownAgentEvidence ||
+          hasAgentExpectation ||
+          hasDiscoveredAgentRoutingExpectation
       })
     ) {
       // Bound retries across PowerShell-to-WMIC enrichment, which may initially hide a live agent.
@@ -193,8 +192,9 @@ export function createPaneForegroundAgentTracker(
       processName,
       remoteEvidenceVerdict,
       hasPriorAgentEvidence: hasForegroundAgentEvidence || hasKnownAgentEvidence,
+      hadRoutingConfirmationExpectation: hasDiscoveredAgentRoutingExpectation,
       clearAgentEvidence,
-      clearAgentExpectation: () => setAgentExpectation(false),
+      clearAgentExpectation,
       deps
     })
   }
@@ -211,6 +211,7 @@ export function createPaneForegroundAgentTracker(
       }
       const hadReadBeforeVisibleBind = hasPendingRead()
       cancelPendingRead()
+      hasDiscoveredAgentRoutingExpectation = false
       if (!trackablePtyId()) {
         releaseRetainedCapability(hadReadBeforeVisibleBind)
         return false
@@ -233,6 +234,7 @@ export function createPaneForegroundAgentTracker(
       }
       const alreadyHasKnownIdentity = deps.hasKnownAgentIdentity?.() === true
       hasAgentExpectation = expectedAgent !== null
+      hasDiscoveredAgentRoutingExpectation = false
       if (alreadyHasKnownIdentity) {
         hasKnownAgentEvidence = true
       }
@@ -265,9 +267,9 @@ export function createPaneForegroundAgentTracker(
       }
       // Any identity read cancelled by rapid 133;C→D needs reconfirmation; trusting D could latch shell state and permanently hide a reattached agent.
       const hadReadBeforeCommandFinish = hasPendingRead()
-      const hadRoutingConfirmation = pendingRoutingConfirmation
       cancelPendingRead()
       if (!trackablePtyId()) {
+        hasDiscoveredAgentRoutingExpectation = false
         releaseRetainedCapability(hadReadBeforeCommandFinish)
         return false
       }
@@ -277,7 +279,7 @@ export function createPaneForegroundAgentTracker(
         !hasForegroundAgentEvidence &&
         !hasKnownAgentEvidence &&
         !hasAgentExpectation &&
-        !hadRoutingConfirmation
+        !hasDiscoveredAgentRoutingExpectation
       ) {
         if (deps.isRemotePtyId?.(ptyId) !== true) {
           deps.publish({ agent: null, shellForeground: true })
@@ -314,6 +316,7 @@ export function createPaneForegroundAgentTracker(
       const hadReadAtDispose = hasPendingRead()
       disposed = true
       cancelPendingRead()
+      clearAgentEvidence()
       releaseRetainedCapability(hadReadAtDispose)
     }
   }

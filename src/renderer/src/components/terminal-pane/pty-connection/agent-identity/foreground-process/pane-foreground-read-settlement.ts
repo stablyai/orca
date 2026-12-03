@@ -142,6 +142,7 @@ export function settleUnrecognizedForegroundRead(args: {
   processName: string | null
   remoteEvidenceVerdict: 'live' | 'unverifiable' | 'exited' | null
   hasPriorAgentEvidence: boolean
+  hadRoutingConfirmationExpectation: boolean
   clearAgentEvidence: () => void
   clearAgentExpectation: () => void
   deps: Pick<
@@ -152,14 +153,26 @@ export function settleUnrecognizedForegroundRead(args: {
     | 'onCommandFinishedUnavailable'
   >
 }): void {
-  const { reason, processName, remoteEvidenceVerdict, hasPriorAgentEvidence, deps } = args
+  const {
+    reason,
+    processName,
+    remoteEvidenceVerdict,
+    hasPriorAgentEvidence,
+    hadRoutingConfirmationExpectation,
+    deps
+  } = args
   if (reason === 'command') {
+    args.clearAgentExpectation()
     if (remoteEvidenceVerdict !== null && remoteEvidenceVerdict !== 'live') {
-      args.clearAgentExpectation()
       return
     }
-    args.clearAgentExpectation()
-    deps.publish({ agent: null, shellForeground: false })
+    const revokeRouting =
+      hadRoutingConfirmationExpectation && processName !== null && isShellProcess(processName)
+    deps.publish({
+      agent: null,
+      ...(revokeRouting ? { routingRevoked: true } : {}),
+      shellForeground: false
+    })
     return
   }
   if (reason === 'visible-pty') {
@@ -168,7 +181,17 @@ export function settleUnrecognizedForegroundRead(args: {
       deps.publish({ agent: null, shellForeground: true })
       deps.onConfirmedShellForeground?.(reason)
       deps.onVisibleForegroundSettled?.('shell')
+    } else if (
+      hadRoutingConfirmationExpectation &&
+      processName !== null &&
+      isShellProcess(processName)
+    ) {
+      args.clearAgentExpectation()
+      // Fresh shell proof on a discovery retry vetoes stale agent titles without latching shellForeground.
+      deps.publish({ agent: null, routingRevoked: true, shellForeground: false })
+      deps.onVisibleForegroundSettled?.('inconclusive')
     } else {
+      args.clearAgentExpectation()
       deps.onVisibleForegroundSettled?.('inconclusive')
     }
     return
@@ -176,6 +199,7 @@ export function settleUnrecognizedForegroundRead(args: {
   if (reason === 'command-finished') {
     if (processName === null) {
       if (remoteEvidenceVerdict !== null && remoteEvidenceVerdict !== 'live') {
+        args.clearAgentExpectation()
         deps.onVisibleForegroundSettled?.('inconclusive')
         deps.onCommandFinishedUnavailable?.()
         return
@@ -188,6 +212,7 @@ export function settleUnrecognizedForegroundRead(args: {
       return
     }
     if (hasPriorAgentEvidence && !isShellProcess(processName)) {
+      args.clearAgentExpectation()
       // Settle any visible confirmation this read replaced, or its retained capability has no remaining owner to release it.
       deps.onVisibleForegroundSettled?.('inconclusive')
       return

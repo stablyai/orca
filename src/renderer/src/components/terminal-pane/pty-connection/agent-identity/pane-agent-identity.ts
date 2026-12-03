@@ -137,9 +137,10 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
       userAgent: navigator.userAgent,
       connectionId: hasLiveLocalSession ? null : (session.worktreeConnectionId ?? null),
       cwd: sessionMetadata?.cwd ?? session.deps.cwd,
-      shellOverride: hasLiveLocalSession
-        ? (sessionMetadata.shellOverride ?? tab?.shellOverride)
-        : resolveWindowsShellOverride(tab?.shellOverride, state.settings?.terminalWindowsShell),
+      shellOverride: resolveWindowsShellOverride(
+        sessionMetadata?.shellOverride ?? tab?.shellOverride,
+        state.settings?.terminalWindowsShell
+      ),
       executionHostId: hasLiveLocalSession ? LOCAL_EXECUTION_HOST_ID : session.executionHostId
     })
   }
@@ -253,12 +254,13 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
   session.requestKnownWindowsShiftEnterReconfirmation = () => {
     const foreground = useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey]
     // Revoke display-only reattach/launch hints on input or exit evidence until provider confirmation restores routing authority.
-    if (
-      !foreground?.agent ||
-      !isTuiAgent(foreground.agent) ||
-      foreground.routingTrusted !== true ||
-      TUI_AGENT_CONFIG[foreground.agent].windowsShiftEnterEncoding !== 'csi-u'
-    ) {
+    if (!foreground?.agent || !isTuiAgent(foreground.agent) || foreground.routingTrusted !== true) {
+      return
+    }
+    const usesShiftEnter = TUI_AGENT_CONFIG[foreground.agent].windowsShiftEnterEncoding === 'csi-u'
+    const usesLocalCtrlEnter =
+      TUI_AGENT_CONFIG[foreground.agent].ctrlEnterEncoding === 'csi-u' && isLocalWindowsConptyPane()
+    if (!usesShiftEnter && !usesLocalCtrlEnter) {
       return
     }
     // No-OSC shells retain display hints but require fresh provider evidence before byte routing.
@@ -272,7 +274,7 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     session.visibleForegroundSampleSettled = false
     // Hooks can suppress display sampling but cannot restore explicitly revoked byte authority.
     session.sampleVisiblePaneForegroundAgent(true)
-    if (session.paneForegroundAgentTracker.hasReadInFlight()) {
+    if (usesShiftEnter && session.paneForegroundAgentTracker.hasReadInFlight()) {
       useAppStore.getState().setPaneForegroundAgent(session.cacheKey, {
         agent: foreground.agent,
         agentEvidence: foreground.agentEvidence,
