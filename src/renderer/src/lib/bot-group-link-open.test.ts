@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { LayoutApplyHandlers } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { openBotGroupLink } from './bot-group-link-open'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 
@@ -27,10 +28,41 @@ const workspaceRead = vi.hoisted(() => {
   )
   return { read, finish: () => finish() }
 })
-const activate = vi.hoisted(() => vi.fn(() => ({ refused: { failureNotified: true } }) as const))
+const activate = vi.hoisted(() =>
+  vi.fn<() => object>(() => ({ refused: { failureNotified: true } }))
+)
+const tabs = vi.hoisted(() => ({
+  activateTab: vi.fn(),
+  createUnifiedTab: vi.fn(() => ({ id: 'drawn-here' })),
+  focusGroup: vi.fn(),
+  setActiveTabType: vi.fn()
+}))
 vi.mock('@/store', () => ({
   useAppStore: {
-    getState: () => ({ fetchFolderWorkspaces: workspaceRead.read })
+    getState: () => ({
+      fetchFolderWorkspaces: workspaceRead.read,
+      unifiedTabsByWorktree: {},
+      activeGroupIdByWorktree: {},
+      ensureWorktreeRootGroup: () => 'root-group',
+      getTab: () => undefined,
+      ...tabs
+    })
+  }
+}))
+// Main owns the layout: the room opens through main, whose reply the test delivers.
+const main = vi.hoisted((): { reply: LayoutApplyHandlers | undefined } => ({ reply: undefined }))
+vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: true
+}))
+vi.mock('@/runtime/workspace-layout/commands/layout-apply-send', () => ({
+  sendLayoutApply: (
+    _state: unknown,
+    _worktreeId: string,
+    _command: unknown,
+    handlers: LayoutApplyHandlers
+  ) => {
+    main.reply = handlers
+    return true
   }
 }))
 vi.mock('./workspace/activation/worktree-activation', () => ({
@@ -48,9 +80,22 @@ vi.mock('./bot-group-catalog-snapshot', () => ({ readBotGroups: () => [group] })
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
 
 beforeEach(() => {
-  activate.mockClear()
-  workspaceRead.read.mockClear()
+  vi.clearAllMocks()
+  main.reply = undefined
 })
+
+/** Opens the link up to its send to main; main's reply is the test's to deliver. */
+async function openUntilSentToMain(): Promise<{
+  opening: Promise<void>
+  reply: LayoutApplyHandlers
+}> {
+  activate.mockReturnValueOnce({})
+  const opening = openBotGroupLink('group', undefined)
+  await vi.waitFor(() => expect(workspaceRead.read).toHaveBeenCalled())
+  workspaceRead.finish()
+  await vi.waitFor(() => expect(main.reply).toBeDefined())
+  return { opening, reply: main.reply! }
+}
 
 it('reveals nothing when a newer navigation supersedes the open during the workspace fetch', async () => {
   const opening = openBotGroupLink('group', undefined)
@@ -70,4 +115,30 @@ it('activates the group home when nothing supersedes the open', async () => {
     executionHostId: 'local',
     revealInSidebar: false
   })
+})
+
+it("leaves the tab in front alone when the open is cancelled before main's reply", async () => {
+  const drawn = await openUntilSentToMain()
+  cancelPendingBotThreadOpen()
+  drawn.reply.apply({ tabId: 'room-tab' }, { framesKey: 'local', routed: false })
+  await drawn.opening
+
+  const asToday = await openUntilSentToMain()
+  cancelPendingBotThreadOpen()
+  asToday.reply.asToday()
+  await asToday.opening
+
+  expect(tabs.activateTab).not.toHaveBeenCalled()
+  expect(tabs.createUnifiedTab).not.toHaveBeenCalled()
+})
+
+it('shows the room main drew, and only then settles, when nothing cancels the open', async () => {
+  const { opening, reply } = await openUntilSentToMain()
+  let settled = false
+  void opening.then(() => (settled = true))
+  await Promise.resolve()
+  expect(settled).toBe(false)
+  reply.apply({ tabId: 'room-tab' }, { framesKey: 'local', routed: false })
+  await opening
+  expect(tabs.activateTab).toHaveBeenCalledWith('room-tab', { worktreeId: expect.any(String) })
 })
