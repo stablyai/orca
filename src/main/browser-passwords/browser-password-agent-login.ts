@@ -1,7 +1,9 @@
 /**
  * Signs a browser tab in with a saved login on an agent's behalf. The agent names the tab and at
- * most which login; a person confirms every use; the password goes from the vault to the tab's
- * preload and nowhere else. Results carry ids, origins, usernames and a status, never a value.
+ * most which login; a person confirms each use unless the login allows that verified bot, and agent
+ * use can be off for a login; the password goes from the vault to the tab's preload and nowhere
+ * else. Results carry ids, origins, usernames and a status, never a value. Every `login` call leaves
+ * one sealed line in the agent login record (browser-password-agent-audit-log.ts).
  */
 import { randomUUID } from 'node:crypto'
 import type { WebContents } from 'electron'
@@ -10,23 +12,39 @@ import {
   type BrowserPasswordEntrySummary
 } from '../../shared/browser/passwords/browser-passwords-types'
 import type {
-  BrowserPasswordAgentChallengeProbe,
   BrowserPasswordAgentFillRequest,
   BrowserPasswordAgentLoginResult,
   BrowserPasswordAgentLoginsResult
 } from '../../shared/browser/passwords/browser-password-agent-login'
 import { BrowserError } from '../browser/browser-error'
+import type {
+  BrowserPasswordAgentAuditCaller,
+  BrowserPasswordAgentAuditRecord
+} from '../../shared/browser/passwords/browser-password-agent-access'
 import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
+import {
+  BROWSER_PASSWORD_AGENT_ACCESS_OFF_DETAIL,
+  approveBrowserPasswordAgentUse,
+  browserPasswordAgentAuditCaller,
+  chooseBrowserPasswordEntryForAgent,
+  isAgentUseOff,
+  type BrowserPasswordAgentBot
+} from './browser-password-agent-access-rule'
 import {
   decideBrowserPasswordAgentUse,
   type BrowserPasswordAgentDecision,
   type BrowserPasswordAgentUse
 } from './browser-password-agent-approval'
+import { browserPasswordAgentAuditLog } from './browser-password-agent-audit-log'
+import {
+  browserPasswordAgentAuditRecord,
+  newBrowserPasswordAgentAuditTrail,
+  type BrowserPasswordAgentAuditTrail
+} from './browser-password-agent-audit-record'
 import {
   browserPasswordAgentFillWroteNoPassword,
   browserPasswordAgentResultForFill,
   browserPasswordAgentResultForVerdict,
-  chooseBrowserPasswordAgentEntry,
   exactOriginBrowserPasswordEntries,
   readBrowserPasswordAgentFillReply,
   toBrowserPasswordAgentLoginEntry
@@ -40,10 +58,13 @@ import {
   browserPasswordAgentGuest,
   requestBrowserPasswordAgentReply
 } from './browser-password-agent-guests'
-import type {
-  BrowserPasswordLoginOutcome,
-  BrowserPasswordLoginTracker
-} from './browser-password-login-tracker'
+import {
+  awaitBrowserPasswordAgentVerdict,
+  probeBrowserPasswordAgentChallenge,
+  type BrowserPasswordAgentGuestRequest,
+  type BrowserPasswordAgentWait
+} from './browser-password-agent-login-verdict'
+import type { BrowserPasswordLoginTracker } from './browser-password-login-tracker'
 import { toBrowserPasswordOrigin } from './browser-password-origin'
 import type { BrowserPasswordStore } from './browser-password-store'
 import { browserPasswordVaultForGuest } from './browser-password-vault-access'
@@ -51,9 +72,6 @@ import { browserPasswordVaultForGuest } from './browser-password-vault-access'
 export const BROWSER_PASSWORD_AGENT_UNAVAILABLE_CODE = 'browser_password_unavailable'
 
 const FILL_REPLY_TIMEOUT_MS = 5000
-const PROBE_REPLY_TIMEOUT_MS = 2000
-// The tracker needs up to 6 s for a same-page failure and 2.5 s after the next page is ready.
-const VERDICT_DEADLINE_MS = 20_000
 
 export type BrowserPasswordAgentLoginInput = {
   guestWebContentsId: number
@@ -62,12 +80,15 @@ export type BrowserPasswordAgentLoginInput = {
   submit: boolean
   caller: RpcCallerIdentity | undefined
   agentSessionId: string | undefined
+  /** The bot main verified from the run's Orca token; the only caller an allow rule can match. */
+  bot: BrowserPasswordAgentBot
   /** Set by the runtime when network capture or interception is on for this tab. */
   networkTaint: string | null
 }
 
 type AgentLoginGuest = {
   guest: WebContents
+  browserProfileId: string
   tracker: Pick<BrowserPasswordLoginTracker, 'awaitNextAttemptOutcome'>
   vault: Pick<BrowserPasswordStore, 'list' | 'getPassword' | 'markUsed'>
   /** Hides the fill picker, which would otherwise offer the same login beside the agent's fill. */
@@ -77,20 +98,16 @@ type AgentLoginGuest = {
 export type BrowserPasswordAgentLoginDeps = {
   resolveGuest: (guestWebContentsId: number) => AgentLoginGuest | null
   decide: (use: BrowserPasswordAgentUse) => Promise<BrowserPasswordAgentDecision>
-  request: (
-    guest: WebContents,
-    channel: string,
-    request: { requestId: string },
-    timeoutMs: number
-  ) => Promise<unknown>
-  wait: (delayMs: number) => { promise: Promise<void>; cancel: () => void }
+  request: BrowserPasswordAgentGuestRequest
+  wait: BrowserPasswordAgentWait
+  audit: (record: BrowserPasswordAgentAuditRecord) => Promise<void>
 }
 
 const defaultDeps: BrowserPasswordAgentLoginDeps = {
   resolveGuest: (guestWebContentsId) => {
     const state = browserPasswordAgentGuest(guestWebContentsId)
     const target = state ? browserPasswordVaultForGuest(state.guest) : null
-    return state && target ? { ...state, vault: target.vault } : null
+    return state && target ? { ...state, ...target } : null
   },
   decide: decideBrowserPasswordAgentUse,
   request: (guest, channel, request, timeoutMs) =>
@@ -101,14 +118,19 @@ const defaultDeps: BrowserPasswordAgentLoginDeps = {
       timer = setTimeout(resolve, delayMs)
     })
     return { promise, cancel: () => clearTimeout(timer) }
-  }
+  },
+  audit: (record) => browserPasswordAgentAuditLog().append(record)
 }
 
 function requireGuest(
   deps: BrowserPasswordAgentLoginDeps,
-  guestWebContentsId: number
+  guestWebContentsId: number,
+  trail?: BrowserPasswordAgentAuditTrail
 ): AgentLoginGuest {
   const resolved = deps.resolveGuest(guestWebContentsId)
+  if (trail && resolved) {
+    trail.browserProfileId = resolved.browserProfileId
+  }
   if (!resolved || resolved.guest.isDestroyed()) {
     throw new BrowserError(
       BROWSER_PASSWORD_AGENT_UNAVAILABLE_CODE,
@@ -132,7 +154,10 @@ function exactEntries(
   return exactOriginBrowserPasswordEntries(origin, listed.value)
 }
 
-/** Saved logins for exactly this tab's origin: id, origin, username and last use, nothing more. */
+/**
+ * Saved logins for exactly this tab's origin that agents may use: id, origin, username and last
+ * use, nothing more. Logins with agent use off are left out.
+ */
 export function listBrowserPasswordLoginsForAgent(
   guestWebContentsId: number,
   deps: BrowserPasswordAgentLoginDeps = defaultDeps
@@ -142,70 +167,57 @@ export function listBrowserPasswordLoginsForAgent(
   if (!origin) {
     return { origin: '', entries: [] }
   }
-  return { origin, entries: exactEntries(vault, origin).map(toBrowserPasswordAgentLoginEntry) }
+  const usable = exactEntries(vault, origin).filter((entry) => !isAgentUseOff(entry))
+  return { origin, entries: usable.map(toBrowserPasswordAgentLoginEntry) }
 }
 
-async function probeChallenge(
-  deps: BrowserPasswordAgentLoginDeps,
-  guest: WebContents
-): Promise<boolean> {
-  if (guest.isDestroyed()) {
-    return false
-  }
-  const probe: BrowserPasswordAgentChallengeProbe = { requestId: randomUUID() }
-  const reply = await deps.request(
-    guest,
-    BROWSER_PASSWORDS_TO_GUEST_CHANNELS.agentProbe,
-    probe,
-    PROBE_REPLY_TIMEOUT_MS
-  )
-  return (
-    typeof reply === 'object' &&
-    reply !== null &&
-    'challenge' in reply &&
-    'requestId' in reply &&
-    reply.requestId === probe.requestId &&
-    reply.challenge === true
-  )
-}
-
-function awaitVerdict(
-  deps: BrowserPasswordAgentLoginDeps,
-  tracker: AgentLoginGuest['tracker']
-): { verdict: Promise<BrowserPasswordLoginOutcome | 'deadline'>; cancel: () => void } {
-  let stopListening = (): void => {}
-  const deadline = deps.wait(VERDICT_DEADLINE_MS)
-  const verdict = new Promise<BrowserPasswordLoginOutcome | 'deadline'>((resolve) => {
-    stopListening = tracker.awaitNextAttemptOutcome(resolve)
-    void deadline.promise.then(() => resolve('deadline'))
-  })
-  return {
-    verdict,
-    cancel: () => {
-      stopListening()
-      deadline.cancel()
-    }
-  }
-}
-
-/** Fills (and optionally submits) a saved login into a desktop browser tab for an agent. */
+/**
+ * Fills (and optionally submits) a saved login into a desktop browser tab for an agent, and records
+ * the call, whatever its result, in the agent login record once it ends.
+ */
 export async function loginWithBrowserPasswordForAgent(
   input: BrowserPasswordAgentLoginInput,
   deps: BrowserPasswordAgentLoginDeps = defaultDeps
 ): Promise<BrowserPasswordAgentLoginResult> {
-  const { guest, tracker, vault, clearFocus } = requireGuest(deps, input.guestWebContentsId)
+  const trail = newBrowserPasswordAgentAuditTrail()
+  const caller = browserPasswordAgentAuditCaller(input.caller, input.agentSessionId, input.bot)
+  let result: BrowserPasswordAgentLoginResult | null = null
+  try {
+    result = await signIn(input, deps, trail, caller)
+    return result
+  } finally {
+    await deps.audit(browserPasswordAgentAuditRecord(trail, caller, result, Date.now()))
+  }
+}
+
+async function signIn(
+  input: BrowserPasswordAgentLoginInput,
+  deps: BrowserPasswordAgentLoginDeps,
+  trail: BrowserPasswordAgentAuditTrail,
+  caller: BrowserPasswordAgentAuditCaller
+): Promise<BrowserPasswordAgentLoginResult> {
+  const { guest, tracker, vault, clearFocus } = requireGuest(deps, input.guestWebContentsId, trail)
   const frame = guest.mainFrame
   const origin = toBrowserPasswordOrigin(frame.origin)
+  trail.pageOrigin = origin
   if (!origin) {
     return {
       status: 'no_vault_item',
       detail: 'This page has no web origin to match saved logins against.'
     }
   }
-  const choice = chooseBrowserPasswordAgentEntry(origin, exactEntries(vault, origin), {
+  const choice = chooseBrowserPasswordEntryForAgent(origin, exactEntries(vault, origin), {
     entryId: input.entryId,
     username: input.username
   })
+  if (choice.kind === 'off') {
+    trail.approval = 'denied'
+    return {
+      status: 'denied',
+      entryId: choice.entryId,
+      detail: BROWSER_PASSWORD_AGENT_ACCESS_OFF_DETAIL
+    }
+  }
   if (choice.kind === 'none') {
     return { status: 'no_vault_item', detail: choice.detail }
   }
@@ -217,27 +229,15 @@ export async function loginWithBrowserPasswordForAgent(
     }
   }
   const { entry } = choice
+  trail.entryId = entry.id
   const taintBefore = browserPasswordAgentTaint(guest.id) ?? input.networkTaint
   if (taintBefore) {
     return { status: 'page_tainted', entryId: entry.id, detail: taintBefore }
   }
 
-  const decision = await deps.decide({
-    caller: input.caller,
-    agentSessionId: input.agentSessionId,
-    origin,
-    username: entry.username,
-    entryId: entry.id
-  })
-  if (!decision.allowed) {
-    return {
-      status: 'denied',
-      entryId: entry.id,
-      detail:
-        decision.reason === 'declined'
-          ? 'The user declined. Nothing was filled.'
-          : 'Orca could not ask the user (Touch ID is set up but cannot prompt right now). Nothing was filled.'
-    }
+  const refused = await approveBrowserPasswordAgentUse(deps.decide, input, caller, entry, trail)
+  if (refused) {
+    return { status: 'denied', entryId: entry.id, detail: refused }
   }
 
   // Why again after the prompt: the page can navigate, and the agent can run script, while it is up.
@@ -273,7 +273,7 @@ export async function loginWithBrowserPasswordForAgent(
     submit: input.submit
   }
   // Listen before sending: the submit can reach the tracker before the fill reply reaches us.
-  const verdict = input.submit ? awaitVerdict(deps, tracker) : null
+  const verdict = input.submit ? awaitBrowserPasswordAgentVerdict(deps.wait, tracker) : null
   // Same tick as the last taint check; from here script and value reads are refused on this page.
   markBrowserPasswordAgentFilled(guest.id)
   clearFocus()
@@ -304,6 +304,8 @@ export async function loginWithBrowserPasswordForAgent(
   const outcome = await verdict.verdict
   verdict.cancel()
   const challenge =
-    outcome === 'deadline' || outcome === 'abandoned' ? false : await probeChallenge(deps, guest)
+    outcome === 'deadline' || outcome === 'abandoned'
+      ? false
+      : await probeBrowserPasswordAgentChallenge(deps.request, guest)
   return browserPasswordAgentResultForVerdict(outcome, challenge, entry.id)
 }

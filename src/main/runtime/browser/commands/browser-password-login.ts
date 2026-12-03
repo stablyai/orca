@@ -3,6 +3,7 @@ import type {
   BrowserPasswordAgentLoginsResult
 } from '../../../../shared/browser/passwords/browser-password-agent-login'
 import { BrowserError } from '../../../browser/browser-error'
+import type { BrowserPasswordAgentBot } from '../../../browser-passwords/browser-password-agent-access-rule'
 import { getActiveRpcAgentSessionId, getActiveRpcCaller } from '../../rpc/callers/active-call'
 import type {
   BrowserCommandTargetParams,
@@ -61,7 +62,8 @@ export class RuntimeBrowserPasswordLogin {
   }
 
   async browserPasswordLogin(
-    params: BrowserPasswordLoginParams
+    params: BrowserPasswordLoginParams,
+    bot: BrowserPasswordAgentBot = { kind: 'owner' }
   ): Promise<BrowserPasswordAgentLoginResult> {
     if (params.entry !== undefined && params.username !== undefined) {
       throw new BrowserError('invalid_argument', 'Pass --entry or --username, not both.')
@@ -77,6 +79,7 @@ export class RuntimeBrowserPasswordLogin {
       submit: params.submit === true,
       caller: getActiveRpcCaller(),
       agentSessionId: getActiveRpcAgentSessionId(),
+      bot,
       networkTaint: bridge.holdsPageNetworkState(tab.browserPageId)
         ? 'Network capture or interception is on for this tab and would record the password. Run `orca browser capture stop` / `intercept disable` first.'
         : null

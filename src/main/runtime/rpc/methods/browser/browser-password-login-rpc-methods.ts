@@ -1,4 +1,5 @@
 import { defineMethod } from '../../core'
+import { browserPasswordAgentBotOf } from '../../../../browser-passwords/browser-password-agent-bot'
 import {
   BrowserPasswordLogin,
   BrowserPasswordLogins
@@ -16,6 +17,11 @@ export const BROWSER_PASSWORD_LOGIN_METHODS = [
     name: 'browser.passwordLogin',
     permission: 'workspace',
     params: BrowserPasswordLogin,
-    handler: async (params, { runtime }) => runtime.browserPasswordLogin(params)
+    // The token is checked here and goes no further: only the bot it names reaches the login.
+    handler: async ({ botToken, ...params }, { runtime, pairedDeviceId }) =>
+      runtime.browserPasswordLogin(
+        params,
+        browserPasswordAgentBotOf(runtime, botToken, pairedDeviceId)
+      )
   })
 ]

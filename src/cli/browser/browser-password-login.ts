@@ -3,6 +3,7 @@ import type {
   BrowserPasswordAgentLoginResult,
   BrowserPasswordAgentLoginsResult
 } from '../../shared/browser/passwords/browser-password-agent-login'
+import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -74,13 +75,16 @@ export const BROWSER_PASSWORD_LOGIN_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Pass --entry or --username, not both.')
     }
     const target = await pageTarget(context)
+    // A bot run's token lets Orca know which bot asks, for a login that allows that bot.
+    const botToken = readInjectedBotToken()
     const result = await context.client.call<BrowserPasswordAgentLoginResult>(
       'browser.passwordLogin',
       {
         ...target,
         ...(entry !== undefined ? { entry } : {}),
         ...(username !== undefined ? { username } : {}),
-        submit: context.flags.get('submit') === true
+        submit: context.flags.get('submit') === true,
+        ...(botToken ? { botToken } : {})
       },
       { timeoutMs: LOGIN_TIMEOUT_MS }
     )
