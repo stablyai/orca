@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getTerminalAgentSendReadiness } from './active-agent-terminal-send-readiness'
 import { sendPromptWithGuardedPasteAndEnter } from './active-agent-note-send-delivery'
@@ -83,5 +84,28 @@ it('does not submit after the paste guard loses foreground evidence', async () =
   await expect(send()).resolves.toEqual({
     status: 'status-unavailable',
     code: 'status-unavailable'
+  })
+})
+
+it('a legacy isRunningAgent fallback cannot verify a shell but still recognizes a positive report', async () => {
+  const missing = new RuntimeRpcCallError({
+    id: 'status',
+    ok: false,
+    error: { code: 'method_not_found', message: 'missing method' }
+  })
+  vi.mocked(callRuntimeRpc)
+    .mockRejectedValueOnce(missing)
+    .mockResolvedValueOnce({ isRunningAgent: false })
+    .mockRejectedValueOnce(missing)
+    .mockResolvedValueOnce({ isRunningAgent: true })
+  const legacyReadiness = () =>
+    getTerminalAgentSendReadiness(target, 'term_agent', { allowLegacyFallback: true })
+  await expect(legacyReadiness()).resolves.toMatchObject({
+    status: 'status-unavailable',
+    supportsGuardedSend: false
+  })
+  await expect(legacyReadiness()).resolves.toMatchObject({
+    status: 'sendable',
+    supportsGuardedSend: false
   })
 })

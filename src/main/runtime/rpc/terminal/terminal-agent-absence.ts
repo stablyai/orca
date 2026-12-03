@@ -16,13 +16,20 @@ export function agentObservationDeadline(): number {
 export async function readAgentStatusBefore<T>(read: Promise<T>, deadline: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
+    const remaining = deadline - Date.now()
+    // At the deadline an already available status can win; a pending request gets no extra timer turn.
+    if (remaining <= 0) {
+      return await Promise.race([
+        read,
+        Promise.resolve().then(() => {
+          throw new Error('terminal_guard_status_unavailable')
+        })
+      ])
+    }
     return await Promise.race([
       read,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error('terminal_guard_status_unavailable')),
-          Math.max(0, deadline - Date.now())
-        )
+        timer = setTimeout(() => reject(new Error('terminal_guard_status_unavailable')), remaining)
       })
     ])
   } catch (error) {

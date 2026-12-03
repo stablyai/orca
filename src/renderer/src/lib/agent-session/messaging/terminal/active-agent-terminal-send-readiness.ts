@@ -83,7 +83,7 @@ async function getLegacyTerminalAgentSendStatus(
       { timeoutMs: ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS }
     )
     return {
-      status: isRunningAgent ? 'sendable' : 'no-agent',
+      status: isRunningAgent ? 'sendable' : 'status-unavailable',
       supportsGuardedSend: false
     }
   } catch (error) {

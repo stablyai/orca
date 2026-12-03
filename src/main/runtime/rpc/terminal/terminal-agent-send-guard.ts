@@ -22,7 +22,7 @@ export async function assertTerminalAgentSendable(
   options: AssertTerminalAgentSendableOptions
 ): Promise<void> {
   const deadline = agentObservationDeadline()
-  let absence: TerminalAgentAbsence | undefined
+  let inspection: Promise<{ absence: TerminalAgentAbsence } | { error: unknown }> | undefined
   while (true) {
     options.assertWritable()
     let agentStatus
@@ -53,23 +53,33 @@ export async function assertTerminalAgentSendable(
       options.assertWritable()
       return
     }
-    if (!absence && deadline - Date.now() <= AGENT_STATUS_RECHECK_INTERVAL_MS) {
-      absence = await inspectTerminalAgentAbsence(options.runtime, options.handle, deadline)
+    const remainingMs = deadline - Date.now()
+    let recheckInMs = Math.min(AGENT_STATUS_RECHECK_INTERVAL_MS, remainingMs)
+    if (!inspection && remainingMs <= AGENT_STATUS_RECHECK_INTERVAL_MS) {
+      // Start the last status retry with time for its reply, while foreground inspection is still in flight.
+      recheckInMs = Math.ceil(remainingMs / 2)
+      inspection = inspectTerminalAgentAbsence(options.runtime, options.handle, deadline).then(
+        (absence) => ({ absence }),
+        (error: unknown) => ({ error })
+      )
+    }
+    if (remainingMs <= 0) {
+      const result = await inspection
       options.assertWritable()
-      if (absence === 'gone') {
+      if (result && 'error' in result) {
+        throw result.error
+      }
+      if (result?.absence === 'gone') {
         throw new Error('terminal_guard_not_writable')
       }
-    }
-    const remainingMs = deadline - Date.now()
-    if (remainingMs <= 0) {
       throw new Error(
-        absence === 'no-agent' ? 'terminal_guard_no_agent' : 'terminal_guard_status_unavailable'
+        result?.absence === 'no-agent'
+          ? 'terminal_guard_no_agent'
+          : 'terminal_guard_status_unavailable'
       )
     }
     // Title/foreground caches update asynchronously; require fresh positive evidence within one wall-clock bound, including slow SSH reads.
-    await new Promise((resolve) =>
-      setTimeout(resolve, Math.min(AGENT_STATUS_RECHECK_INTERVAL_MS, remainingMs))
-    )
+    await new Promise((resolve) => setTimeout(resolve, recheckInMs))
   }
 }
 

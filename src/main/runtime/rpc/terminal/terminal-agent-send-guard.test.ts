@@ -84,3 +84,34 @@ it('a starting agent with no positive status on the first read is admitted only 
     guardResult(async () => ({ foregroundProcess: 'codex', hasChildProcesses: true }), status)
   ).resolves.toBe('sent')
 })
+
+it.each([true, false])(
+  'checks late positive status independently of a stalled foreground inspection (agent responds: %s)',
+  async (responds) => {
+    let firstRead: number | undefined
+    const status = async () => {
+      firstRead ??= Date.now()
+      const finalRead = Date.now() - firstRead >= 950
+      if (finalRead && !responds) {
+        return new Promise<never>(() => {})
+      }
+      return { handle: 'term_current', isRunningAgent: finalRead, status: null }
+    }
+    await expect(guardResult(() => new Promise(() => {}), status)).resolves.toBe(
+      responds ? 'sent' : 'status-unavailable'
+    )
+  }
+)
+
+it('reserves time for the status response itself when an agent appears during the last inspection', async () => {
+  let firstRead: number | undefined
+  const status = async () => {
+    firstRead ??= Date.now()
+    const running = Date.now() - firstRead >= 950
+    if (running) {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    }
+    return { handle: 'term_current', isRunningAgent: running, status: null }
+  }
+  await expect(guardResult(() => new Promise(() => {}), status)).resolves.toBe('sent')
+})
