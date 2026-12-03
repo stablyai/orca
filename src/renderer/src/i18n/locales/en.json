@@ -9704,7 +9704,8 @@
           "c5a273a809": "From {{value0}}",
           "80bffd32bf": "Import cookies",
           "bd7d68f138": "From file…",
-          "removeProfile": "Remove profile"
+          "removeProfile": "Remove profile",
+          "removeFailed": "Could not remove profile \"{{value0}}\"."
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "If cookie import is not the right fit, Computer Use can control local apps and may use existing logged-in browser sessions where applicable. Install the Orca Computer Use skill; macOS also requires privacy permissions.",

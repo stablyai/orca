@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import {
+  ACP_FORM_ELICITATION_METHOD,
+  acpFormElicitationPresentation
+} from '../requests/acp-form-elicitation'
+import { isAcpUrlElicitation } from '../requests/acp-url-elicitation'
 import type { AcpDialect } from './acp-dialect'
 
 const copilotToolResultSchema = lazyZodSchema(() =>
@@ -41,6 +46,13 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
 const SKILL_INPUT_HINT = 'instructions for the skill'
 
 export const COPILOT_ACP_DIALECT: AcpDialect = {
+  // Copilot registers ask_user only when initialize advertises form elicitation.
+  clientCapabilities: { elicitation: { form: {} } },
+  // ask_user tells the model its choice fields also take a typed answer.
+  request: (method, params) =>
+    method === ACP_FORM_ELICITATION_METHOD && !isAcpUrlElicitation(params)
+      ? acpFormElicitationPresentation(params, { writeIns: true })
+      : undefined,
   normalizeToolUpdate,
   skillDescription: ({ description, input }) =>
     input?.hint === SKILL_INPUT_HINT ? description : null,
