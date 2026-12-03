@@ -30,7 +30,8 @@ export function readBotGroup(
           beforeSequence,
           replyRefresh && { ...replyRefresh, readPage: replyRefresh.revision !== group.revision }
         )
-  const replies = wakes.flatMap((wake) => {
+  const presented = presentPageAnswers([...wakes, ...messages])
+  const replies = presented.slice(0, wakes.length).flatMap((wake) => {
     const posted = botGroupPostedReply(wake)
     if (!posted) {
       return []
@@ -41,7 +42,7 @@ export function readBotGroup(
   return {
     group,
     // Saved replies feed later posts' context only; the room renders each turn from its chat.
-    messages: presentPageAnswers(messages).map((message) => ({
+    messages: presented.slice(wakes.length).map((message) => ({
       ...message,
       turns: message.turns.map(({ reply: _reply, ...turn }) => turn)
     })),

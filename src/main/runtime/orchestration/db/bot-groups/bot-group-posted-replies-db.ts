@@ -189,8 +189,13 @@ export function listBotGroupRoomReplyWakes(
   const updates =
     joined && refresh.afterId < replyCursor
       ? this.db
-          .prepare(`${replyWakes} AND p.id > ? AND m.sequence < ?`)
-          .all(...scope, refresh.afterId, firstSequence)
+          .prepare(`${replyWakes} AND p.id > ? AND m.sequence < ? AND p.after_sequence < ?`)
+          .all(
+            ...scope,
+            refresh.afterId,
+            firstSequence,
+            refresh.readPage ? firstSequence : Number.MAX_SAFE_INTEGER
+          )
       : []
   return { wakes: wakes.concat(updates).map((row) => messageRowFromDb(this, row)), replyCursor }
 }

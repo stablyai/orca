@@ -247,14 +247,25 @@ describe("a room worker's follow-up reports", () => {
         journal.mockResolvedValueOnce(window)
         await resumeBotGroupReplies(groups, () => true)
         expect(groups.store.pendingReplyIntents(0)).toEqual([])
+        expect(groups.store.operationMessage('op-report')?.turns[0]?.handedOff).toEqual([])
       } else {
         journal.mockResolvedValueOnce(window)
         await noteBotGroupMemberReply(groups.runtime, SESSION, 'turn')
       }
       expect(groups.store.listing()[0]?.latest?.text).toBe('Reply B')
+      if (gap) {
+        const current = groups.store.operationMessage('op-report')!
+        groups.store.update({
+          ...current,
+          turns: current.turns.map((turn) => ({ ...turn, answer: 'x'.repeat(17_000) }))
+        })
+      }
       db.close()
       const { groups: reopened } = open()
       const page = reopened.read('room-1')
+      if (gap) {
+        expect(page.replies?.[0]?.turn.answer).toHaveLength(16_000)
+      }
       const operations = (timeline: ReturnType<typeof botGroupRoomTimeline>) =>
         timeline.flatMap(botGroupRoomRowTurns).map(({ operationId }) => operationId)
       expect(operations(botGroupRoomTimeline(page.messages, page.replies))).toEqual(

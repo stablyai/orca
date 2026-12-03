@@ -121,9 +121,6 @@ async function settleReplyIntent(
       : null
   let kept = false
   groups.store.transaction(() => {
-    if (saved) {
-      groups.store.deleteReplyIntent(reply)
-    }
     if (alreadyPosted) {
       return
     }
@@ -145,13 +142,13 @@ async function settleReplyIntent(
       )
     }
   })
-  if (!finished) {
-    return
-  }
   if (kept || postedReply) {
     groups.changed(groupId)
   }
-  if (!restoring) {
+  if (finished) {
     await handOffGroupMentions(groups, message, turn, { full: finished.full, saved: finished.text })
+  }
+  if (saved) {
+    groups.store.deleteReplyIntent(reply)
   }
 }
