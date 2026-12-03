@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
@@ -21,7 +21,13 @@ export function ApiKeysPane(): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const [listing, setListing] = useState<Listing | null>(null)
-  const [editing, setEditing] = useState<ApiKeyEntry | 'new' | null>(null)
+  // Each opening is numbered: a save still running from a closed form must not close a newer one.
+  const [editing, setEditing] = useState<{ entry: ApiKeyEntry | null; opening: number } | null>(
+    null
+  )
+  const openings = useRef(0)
+  const openEditor = (entry: ApiKeyEntry | null): void =>
+    setEditing({ entry, opening: ++openings.current })
   const [shown, setShown] = useState<{ id: string; value: string } | null>(null)
 
   const reload = useCallback(async () => {
@@ -119,7 +125,7 @@ export function ApiKeysPane(): React.JSX.Element {
             'Agents run `orca keys list` and `orca http --key NAME` instead of asking you for a key.'
           )}
         </p>
-        <Button size="sm" variant="outline" onClick={() => setEditing('new')}>
+        <Button size="sm" variant="outline" onClick={() => openEditor(null)}>
           <Plus />
           {t('settings.apiKeys.add', 'Add key')}
         </Button>
@@ -191,7 +197,7 @@ export function ApiKeysPane(): React.JSX.Element {
                   size="icon-sm"
                   variant="ghost"
                   aria-label={t('settings.apiKeys.edit', 'Edit key')}
-                  onClick={() => setEditing(entry)}
+                  onClick={() => openEditor(entry)}
                 >
                   <Pencil />
                 </Button>
@@ -212,10 +218,11 @@ export function ApiKeysPane(): React.JSX.Element {
         <DialogContent surface="security" className="sm:max-w-lg">
           {editing !== null ? (
             <ApiKeyDialog
-              key={editing === 'new' ? 'new' : editing.id}
-              entry={editing === 'new' ? null : editing}
+              key={editing.opening}
+              entry={editing.entry}
               onDone={(saved) => {
-                setEditing(null)
+                const opening = editing.opening
+                setEditing((now) => (now?.opening === opening ? null : now))
                 if (saved) {
                   setShown(null)
                   void reload()
