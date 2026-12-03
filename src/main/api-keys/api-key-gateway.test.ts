@@ -343,6 +343,21 @@ describe('the gateway listener', () => {
     expect(counted).toEqual([])
   })
 
+  it('refuses, uncounted, a request whose grant ended while Orca read the key', async () => {
+    const { run, gateway, deps, fetch, counted, audit } = await startRun(['ASK'])
+    const list = deps.store.list
+    deps.store.list = async () => {
+      endApiKeyRun(gateway, run.runId)
+      return list()
+    }
+    const ended = await send(`${run.env.ASK_BASE_URL}/v1`)
+    expect(ended.status).toBe(403)
+    expect(ended.body).toMatch(/grant ended/)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(counted).toEqual([])
+    expect(audit.at(-1)).toMatchObject({ keyName: 'ASK', result: 'denied' })
+  })
+
   it("counts each request but not the grant, and refuses off the key's methods or past its daily limit without asking", async () => {
     const entries = [entry('ask', { allowedMethods: ['GET'], dailyLimit: 2 })]
     const { run, fetch, audit, decide, counted } = await startRun(

@@ -26,6 +26,8 @@ export type ApiKeyGatewayRequest = {
   /** `IncomingMessage.rawHeaders`: name, value, name, value. */
   rawHeaders: readonly string[]
   body: Buffer
+  /** Whether the grant still holds; asked again right before the use is counted and sent. */
+  isLive: () => boolean
 }
 
 /** Counts one request under the grant, before anything is sent, or refuses it past the limit. */
@@ -119,7 +121,17 @@ export async function sendThroughGrant(
       ...(request.body.length > 0 ? { body: request.body.toString('base64') } : {})
     },
     {
-      approve: () => countGrantRequest(deps, entry, approval),
+      // Why: the program can exit while the key is read, and its grant ends with it.
+      approve: async () =>
+        request.isLive()
+          ? countGrantRequest(deps, entry, approval)
+          : {
+              allowed: false,
+              approval: 'none',
+              status: 'denied',
+              detail:
+                'This key grant ended (its program exited, or it ran out of time) before the request was sent.'
+            },
       grant: { launch: grant.launch, ...(grant.program ? { program: grant.program } : {}) }
     }
   )

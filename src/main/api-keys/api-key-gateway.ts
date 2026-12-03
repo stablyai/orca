@@ -193,7 +193,8 @@ export class ApiKeyGateway {
         target,
         method,
         rawHeaders: req.rawHeaders,
-        body
+        body,
+        isLive: () => this.grants.live(grant.token) !== null
       })
       answerResult(res, method, result)
     } catch (error) {
