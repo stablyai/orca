@@ -302,14 +302,14 @@ function ObservedHarnessSwitcherPopover(
     [observation.model]
   )
   const cacheKey = harnessSwitch.worktreeId ?? JSON.stringify(detectionTarget ?? null)
-  const settled = observation.model.state === 'settled' && observedEntries.length > 0
+  const settled = observation.model.state === 'settled'
   const entries = useMemo(
     () => withLastShownEntries(settled ? observedEntries : [], lastShownEntries.get(cacheKey)),
     [settled, observedEntries, cacheKey]
   )
   useLayoutEffect(() => {
     if (settled) {
-      lastShownEntries.set(cacheKey, entries)
+      rememberLastShownEntries(cacheKey, entries)
     }
   }, [settled, entries, cacheKey])
   return <HarnessSwitcherBody {...props} entries={entries} agentOrder={agentOrder} />
@@ -317,6 +317,18 @@ function ObservedHarnessSwitcherPopover(
 
 // Why: the inventory settles a frame after the popover opens; the last list shown fills that frame.
 const lastShownEntries = new Map<string, AgentPickerEntry[]>()
+const MAX_LAST_SHOWN_ENTRY_SETS = 16
+
+function rememberLastShownEntries(key: string, entries: AgentPickerEntry[]): void {
+  lastShownEntries.delete(key)
+  lastShownEntries.set(key, entries)
+  if (lastShownEntries.size > MAX_LAST_SHOWN_ENTRY_SETS) {
+    const oldest = lastShownEntries.keys().next().value
+    if (oldest !== undefined) {
+      lastShownEntries.delete(oldest)
+    }
+  }
+}
 
 /** Live entries, with each agent's last loaded catalog standing in until its read settles. */
 function withLastShownEntries(
