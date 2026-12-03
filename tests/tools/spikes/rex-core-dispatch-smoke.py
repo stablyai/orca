@@ -69,7 +69,7 @@ def run_case(root, rex, wasm, name, mode, creates):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wasm", required=True, type=Path, help="Verified Ghostty 1.0.2 small WASM")
-    parser.add_argument("--rex", default="rex", help="Pinned Rex preview.25 executable")
+    parser.add_argument("--rex", default="rex", help="Pinned Rex Server 1.0.1 executable")
     args = parser.parse_args()
     rex = shutil.which(args.rex)
     if not rex:

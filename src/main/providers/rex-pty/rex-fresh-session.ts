@@ -127,6 +127,8 @@ export async function prepareRexFreshSession(
       .call(
         'session.create',
         {
+          // The unique attempt label is journaled before dispatch. No automatic replay yet.
+          idempotency_key: label,
           label,
           initial_windows: [
             {

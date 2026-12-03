@@ -4,11 +4,13 @@ import { rexPendingRpcBudget } from './rex-memory-budget'
 import { classifyRexRpcRejection, RexRpcNotSent } from './rex-rpc-rejection'
 import { handshakeRexWire, type RexWire } from './rex-wire'
 
+// Reviewed public Rex Server 1.0.1 control contract; negotiate this exact revision.
+export const REX_CONTROL_REVISION = 31
 const TIMEOUT = 5000
 const welcomeSchema = lazyZodSchema(() =>
   z.object({
     type: z.literal('welcome'),
-    api_revision: z.literal(24),
+    api_revision: z.literal(REX_CONTROL_REVISION),
     protocol: z.literal('rex.control.v1').optional(),
     client: z
       .object({
@@ -46,8 +48,8 @@ async function handshake(path: string, token?: string, signal?: AbortSignal): Pr
       wire.send(
         JSON.stringify({
           type: 'hello',
-          api_revision: 24,
-          api_min_revision: 24,
+          api_revision: REX_CONTROL_REVISION,
+          api_min_revision: REX_CONTROL_REVISION,
           client: {
             kind: 'app',
             name: 'Orca',

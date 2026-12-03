@@ -4,7 +4,7 @@ Orca can optionally create ordinary interactive local shell terminals in an exis
 
 ## Setup
 
-1. Install Rex and run its server as your own user (tested with Rex 0.1.0-preview.25, control API revision 24).
+1. Install Rex and run its server as your own user (macOS live interoperability and native dispatch probes verified with Rex Server 1.0.1, control API revision 31; preview servers are no longer supported by this candidate).
 2. Download the official [libghostty-vt 1.0.2 small WASM and Minisign signature](https://release.files.ghostty.org/libghostty-vt/1.0.2/). See [Ghostty verification instructions](https://lib.ghostty.org/vt/installing.html).
 3. With Minisign installed, run from the Orca source checkout:
 
@@ -33,7 +33,7 @@ Keep the Orca profile on the local host, not a shared or synchronized filesystem
 - After a controller exits, a reservation with no dispatch marker and no saved record can be cleared automatically. A new launch still requires a new or explicitly fresh identity.
 - If a completed gate handoff and immutable record exist, the next controller can clear the reservation only after exact native server, block, root PID and precise OS process-start identity agree. Reattachment is still attach-only. An exact recorded process confirmed exited can also be reconciled without a release receipt.
 - A proven local refusal before the create request reaches the transport can clear the reservation and permit an explicit retry of the same fresh identity. A send exception or lost reply is not proof of non-dispatch. A failed launch whose exact native retirement and record removal both complete also clears its reservation. An uncertain cleanup or interruption before reservation deletion remains fenced.
-- When creation might have happened but no exact immutable record exists, automatic recovery is intentionally refused. Rex API revision 24 does not provide a create idempotency key or an authoritative negative receipt for a lost reply. An error includes the recorded native session label when available. The label is diagnostic, not authority to adopt or delete a block.
+- When creation might have happened but no exact immutable record exists, automatic recovery is intentionally refused. Rex API revision 31 accepts a create idempotency key; Orca sends the durable unique attempt label as that key. The documented short-lived same-principal replay guarantee is not durable negative evidence. In an isolated 1.0.1 probe, a repeated key returned the first response even for changed arguments; after a graceful server restart the restored session remained and reusing the key created a second session. Orca never automatically retries an uncertain create. An error includes the recorded native session label when available. The label is diagnostic, not authority to adopt or delete a block.
 - Interrupted retirement is reconciled only after the original controller PID is absent or that exact retirement attempt has durably released ownership, and the same server and recorded process-exit evidence agree. Natural-exit reclamation preserves the native history; explicit close reconciliation requires block absence and the captured process census to certify retirement. A block still present after an uncertain close remains fenced. No close is reissued.
 - A PID still present (including reuse) without an applicable release receipt, an older reservation without owner/dispatch evidence, a changed server or weak process identity for live restore can leave a fence. A dead recovery owner can be superseded by an exclusive successor claim; an unverifiable owner or exhausted recovery chain still fails closed. Never delete journal files to bypass it.
 
@@ -56,10 +56,20 @@ Main-owned startup placement independently queries each available local owner. A
 
 ## Native dispatch regression probes
 
-With Rex preview.25, the verified Ghostty 1.0.2 small WASM, Python 3, and the current Electron main workers built in `out/main`, run from the repository root:
+With Rex Server 1.0.1, the verified Ghostty 1.0.2 small WASM, Python 3, and the current Electron main workers built in `out/main`, run from the repository root:
 
 ```sh
 python3 tests/tools/spikes/rex-core-dispatch-smoke.py --wasm /absolute/ghostty-vt-1.0.2-small.wasm
 ```
 
 The runner starts a separate private Unix-socket server for each case and checks native create receipts, local intent cleanup and close fencing. It injects local pre-dispatch refusals and a client receive-boundary failure after a successful native close; it does not physically disconnect the transport or simulate power loss. Do not point these probes at a user's existing server.
+
+For a disposable native characterization of the create key, including concurrent requests,
+changed arguments and graceful server restart with persisted sessions:
+
+```sh
+python3 tests/tools/spikes/rex-core-idempotency-smoke.py --rex /absolute/rex
+```
+
+This probe is pinned to the observed 1.0.1 contract; a changed result requires review,
+not a relaxation of the ownership or durable dispatch rules.

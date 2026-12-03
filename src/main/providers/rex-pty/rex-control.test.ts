@@ -27,7 +27,8 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
       socket.on('message', (raw) => {
         const msg: unknown = JSON.parse(raw.toString())
         if (typeof msg === 'object' && msg !== null && 'type' in msg && msg.type === 'hello') {
-          socket.send(JSON.stringify({ type: 'welcome', api_revision: 24 }))
+          expect(msg).toMatchObject({ api_revision: 31, api_min_revision: 31 })
+          socket.send(JSON.stringify({ type: 'welcome', api_revision: 31 }))
           return
         }
         const r = request.parse(msg)
@@ -75,6 +76,45 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
     }
   })
 
+  it.each([24, 32])(
+    'refuses an unreviewed negotiated revision %s before dispatch',
+    async (revision) => {
+      const dir = await mkdtemp(join(tmpdir(), 'rex-control-revision-'))
+      const path = join(dir, 's')
+      const server = createServer()
+      const wss = new WebSocketServer({ server })
+      const messages: string[] = []
+      wss.on('connection', (socket) => {
+        socket.on('message', (raw) => {
+          const msg = JSON.parse(raw.toString())
+          messages.push(msg.type)
+          socket.send(JSON.stringify({ type: 'welcome', api_revision: revision }))
+        })
+      })
+      try {
+        await new Promise<void>((resolve, reject) => {
+          server.once('error', reject)
+          server.listen(path, resolve)
+        })
+        await chmod(path, 0o600)
+        await expect(RexControl.connect(path)).rejects.toThrow()
+        expect(messages).toEqual(['hello'])
+        // The wire lease is returned on the asynchronous WebSocket close event.
+        await vi.waitFor(() => {
+          expect(rexControlWireBudget.usage()).toEqual({ bytes: 0, objects: 0 })
+          expect(rexControlReceiveBudget.usage()).toEqual({ bytes: 0, objects: 0 })
+        })
+      } finally {
+        for (const socket of wss.clients) {
+          socket.terminate()
+        }
+        await new Promise<void>((resolve) => wss.close(() => resolve()))
+        await new Promise<void>((resolve) => server.close(() => resolve()))
+        await rm(dir, { recursive: true, force: true })
+      }
+    }
+  )
+
   it.each(['valid', 'wrong-client', 'not-resumed', 'close', 'guard'] as const)(
     'reconciles control identity without replaying pending RPCs: %s',
     async (mode) => {
@@ -89,7 +129,7 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
       const welcome = (id: string, resumed: boolean) =>
         JSON.stringify({
           type: 'welcome',
-          api_revision: 24,
+          api_revision: 31,
           client: { id, reconnect_token: 'fixture-token', resumed }
         })
       wss.on('connection', (socket) => {
