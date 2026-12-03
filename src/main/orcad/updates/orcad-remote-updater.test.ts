@@ -297,13 +297,18 @@ describe('operation ownership', () => {
       const bin = await mkdtemp(join(tmpdir(), 'orcad-probe-bin-'))
       cleanups.push(() => rm(bin, { recursive: true, force: true }))
       const pids = join(bin, 'pids')
-      await writeFile(join(bin, 'sh'), `#!/bin/sh\nsleep 300 &\necho "$$ $!" > '${pids}'\nwait\n`, {
-        mode: 0o755
-      })
+      // The pid file is named through the environment, so no path is spliced into the script.
+      await writeFile(
+        join(bin, 'sh'),
+        '#!/bin/sh\nsleep 300 &\necho "$$ $!" > "$ORCAD_TEST_PROBE_PIDS"\nwait\n',
+        { mode: 0o755 }
+      )
+      process.env.ORCAD_TEST_PROBE_PIDS = pids
       const path = process.env.PATH
       process.env.PATH = `${bin}:${path}`
       cleanups.push(async () => {
         process.env.PATH = path
+        delete process.env.ORCAD_TEST_PROBE_PIDS
       })
       const server = await makeServer({ isSlotComplete: undefined })
       await server.download()
@@ -322,12 +327,12 @@ describe('operation ownership', () => {
       const gone = (pid: number): boolean => {
         try {
           process.kill(pid, 0)
-          return /^\s*Z/.test(
-            execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' })
-          )
         } catch {
           return true
         }
+        return /^\s*Z/.test(
+          execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' })
+        )
       }
       await vi.waitFor(() => expect([gone(shell), gone(child)]).toEqual([true, true]))
       expect(existsSync(server.intentPath)).toBe(false)
