@@ -37,6 +37,7 @@ it.skipIf(process.platform === 'win32')(
       '.orca-remote',
       '.config/orca',
       '.config/Orca',
+      '.local/share/orca',
       'Library/Application Support/Orca'
     ]) {
       // Empty still counts: only an Orca made it.
@@ -46,16 +47,24 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it.skipIf(process.platform === 'win32')('finds an Orca folder under a moved config home', () => {
-  const home = mkdtempSync(join(tmpdir(), 'orca-host-trace-'))
-  homes.push(home)
-  mkdirSync(join(home, 'xdg', 'orca'), { recursive: true })
-  const output = execFileSync('/bin/sh', ['-c', orcaHostTraceProbeCommand()], {
-    env: { HOME: home, PATH: '/usr/bin:/bin', XDG_CONFIG_HOME: join(home, 'xdg') },
-    encoding: 'utf8'
-  })
-  expect(isCleanOrcaHostTraceAnswer(output)).toBe(false)
-})
+it.skipIf(process.platform === 'win32')(
+  'finds an Orca folder under a moved config or data home',
+  () => {
+    for (const [name, folder] of [
+      ['XDG_CONFIG_HOME', 'orca'],
+      ['XDG_DATA_HOME', 'Orca']
+    ]) {
+      const home = mkdtempSync(join(tmpdir(), 'orca-host-trace-'))
+      homes.push(home)
+      mkdirSync(join(home, 'moved', folder), { recursive: true })
+      const output = execFileSync('/bin/sh', ['-c', orcaHostTraceProbeCommand()], {
+        env: { HOME: home, PATH: '/usr/bin:/bin', [name]: join(home, 'moved') },
+        encoding: 'utf8'
+      })
+      expect(isCleanOrcaHostTraceAnswer(output)).toBe(false)
+    }
+  }
+)
 
 it('treats every answer but the exact clean one as not new', () => {
   expect(isCleanOrcaHostTraceAnswer('orca-trace:absent\n')).toBe(true)
