@@ -30,7 +30,19 @@ export const WORKSPACE_LAYOUT_METHODS = [
     name: 'layout.subscribe',
     permission: 'workspace',
     params: LayoutSubscribeParams,
-    handler: async (params, { runtime, connectionId, signal, clientCapabilities }, emitFrame) => {
+    handler: async (
+      params,
+      { runtime, connectionId, windowKey, signal, clientCapabilities },
+      emitFrame
+    ) => {
+      // Main's and secondary windows' first snapshot waits for the restore reserve (§6.5 step 4).
+      if (windowKey !== undefined) {
+        await runtime.windowOwnership.ready
+        if (signal?.aborted) {
+          emitFrame({ type: 'end' })
+          return
+        }
+      }
       // Keep emitted frames checked against the client contract.
       const project = createGitGraphFrameProjection()
       const emit = (frame: WorkspaceLayoutStreamFrame): void =>
@@ -41,18 +53,30 @@ export const WORKSPACE_LAYOUT_METHODS = [
         const subscriptionId = `layout-${connectionId ?? 'inproc'}-${++layoutSubscriptionSeq}`
         const cleanupKey = layoutCleanupKey(connectionId, subscriptionId)
         const release = (): void => runtime.cleanupSubscription(cleanupKey)
-        const { snapshot, seq, epoch, unsubscribe } = runtime.subscribeWorkspaceLayouts((event) => {
-          if (event.type === 'records') {
-            // Emit even unrelated events so subscriber positions stay gapless.
-            emit({ ...event, workspaces: event.workspaces.filter((change) => wanted(change.key)) })
-          } else if (wanted(event.key)) {
-            emit(event)
-          }
-        })
+        const { snapshot, seq, epoch, unsubscribe } =
+          windowKey !== undefined
+            ? runtime.subscribeWorkspaceLayoutsForWindow(windowKey, (event) => emit(event), wanted)
+            : runtime.subscribeWorkspaceLayouts((event) => {
+                if (event.type === 'records') {
+                  // Emit even unrelated events so subscriber positions stay gapless.
+                  emit({
+                    ...event,
+                    workspaces: event.workspaces.filter((change) => wanted(change.key))
+                  })
+                } else if (wanted(event.key)) {
+                  emit(event)
+                }
+              })
+        if (windowKey !== undefined) {
+          runtime.noteWindowLayoutSubscriptionOpened(windowKey)
+        }
         runtime.registerSubscriptionCleanup(
           cleanupKey,
           () => {
             unsubscribe()
+            if (windowKey !== undefined) {
+              runtime.noteWindowLayoutSubscriptionClosed(windowKey)
+            }
             signal?.removeEventListener('abort', release)
             emit({ type: 'end' })
             resolve()
@@ -63,7 +87,8 @@ export const WORKSPACE_LAYOUT_METHODS = [
         emit({
           type: 'snapshot',
           subscriptionId,
-          workspaces: snapshot.filter((entry) => wanted(entry.key)),
+          workspaces:
+            windowKey !== undefined ? snapshot : snapshot.filter((entry) => wanted(entry.key)),
           seq,
           ...(epoch ? { epoch } : {})
         })

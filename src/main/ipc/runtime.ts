@@ -19,6 +19,7 @@ import {
   EAGER_RPC_METHODS
 } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-sender-lifecycle'
+import { windowOfSender } from '../window/app-window-registry'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
 import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
@@ -151,6 +152,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
           caller: DESKTOP_RPC_CALLER,
           clientKind: 'runtime',
           connectionId: desktopSenders.connectionIdFor(event.sender),
+          windowKey: windowOfSender(event.sender)?.windowKey,
           clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
         }
       )
@@ -192,6 +194,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
           caller: DESKTOP_RPC_CALLER,
           clientKind: 'runtime',
           connectionId,
+          windowKey: windowOfSender(event.sender)?.windowKey,
           clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
         }
       )
