@@ -44,9 +44,6 @@ export function createTerminalTabCreationActions(
 ): Pick<TerminalSlice, 'createTab'> {
   return {
     createTab: (worktreeId, targetGroupId, shellOverride, options) => {
-      console.info(
-        `TRACE createTab ${worktreeId.slice(-30)} ${JSON.stringify(options ?? null)?.slice(0, 600)}`
-      )
       let tab!: TerminalTab
       const split = options?.split
       const splitGroupId = split ? createBrowserUuid() : undefined

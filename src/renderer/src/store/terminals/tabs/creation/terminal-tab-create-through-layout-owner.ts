@@ -270,7 +270,6 @@ export function createInitialTerminalThroughLayoutOwner(
     askMainToStartPane(paneKey)
   }
   const errText = (error: unknown): unknown => (error instanceof Error ? error.message : error)
-  console.info(`TRACE send initial createTerminalTab ${tabId}`)
   void callRuntimeRpc<LayoutApplyReply>({ kind: 'local' }, 'layout.apply', {
     command: {
       type: 'createTerminalTab',

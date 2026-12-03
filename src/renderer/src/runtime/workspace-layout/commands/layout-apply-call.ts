@@ -17,11 +17,6 @@ export function callLayoutApply(
   replied?: () => void,
   call?: () => Promise<LayoutApplyReply>
 ): void {
-  // TEMP(tab_closed trace): remove before merge.
-  const traceIds = JSON.stringify(
-    'tabId' in command ? command.tabId : 'tabIds' in command ? command.tabIds : null
-  )
-  console.info(`TRACE send ${command.type} ${traceIds} via ${call ? 'call' : 'layout.apply'}`)
   void (
     call?.() ??
     callRuntimeRpc<LayoutApplyReply>(target, 'layout.apply', {
@@ -30,9 +25,6 @@ export function callLayoutApply(
   )
     .then(
       (reply) => {
-        console.info(
-          `TRACE reply ${command.type} ${traceIds} ${JSON.stringify(reply).slice(0, 160)}`
-        )
         replied?.()
         afterLayoutFrame(reply.frameSeq, () => answer(reply), layoutFramePositionKey(target))
       },
