@@ -58,6 +58,11 @@ export type BotChatJournal = {
   turnRanSince: (sessionId: string, opened: number | null) => Promise<boolean>
 }
 
+/** A row saying the conversation was compacted, by its agent or by a /compact. */
+export function isCompactionRow(body: AgentJournalRenderItem['body']): boolean {
+  return body.kind === 'status' && body.presentation === 'compaction'
+}
+
 export const NO_BOT_MEMORY_SOURCES: BotMemorySources = { places: [], urls: [] }
 
 export const NO_BOT_CHAT_JOURNAL: BotChatJournal = {

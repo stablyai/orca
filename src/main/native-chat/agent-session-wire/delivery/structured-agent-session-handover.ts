@@ -61,10 +61,12 @@ export async function beginSubmissionHandover(
     return null
   }
   if (body.command) {
+    // A command that runs starts a turn too: a /compact can drop what earlier turns gave the agent.
+    const ran = (): void => ctx.turnContext?.handedOver?.(ctx.sessionId, body)
     await whileStructuredAgentSessionHandingOver(
       ctx.journal,
       clientMessageId,
-      async () => handOverStructuredAgentSessionCommand(ctx, submission, body),
+      async () => handOverStructuredAgentSessionCommand(ctx, submission, body, ran),
       ctx.workChanged
     )
     return null

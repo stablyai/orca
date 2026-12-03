@@ -23,8 +23,8 @@ import {
 } from './bot-turn-linked-skills'
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
-import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-update'
-import { type BotTurnGiven as Given, launchedBotTurnGiven } from './bot-turn-given'
+import { withBotRulesUpdate } from './bot-turn-rules-update'
+import { type BotTurnGiven as Given, givenAfter, launchedBotTurnGiven } from './bot-turn-given'
 import { writesHomeFile } from './bot-turn-source'
 import {
   besideTurn,
@@ -125,10 +125,8 @@ export function createBotTurnContext(
       update(sessionId, { skillsNow: section, skills: delivered ? fingerprint(section) : null }),
     // A worker's report or an attachment starts turns too; the skills replacement must not wait for
     // a person's words.
-    launchedInstructions: (sessionId) => {
-      const entry = given.get(sessionId)
-      return entry ? botLaunchedInstructions(entry.orcaRules) : null
-    },
+    launchedInstructions: (sessionId, created = false) =>
+      givenAfter.opened(given.get(sessionId), created, sessionId, update),
     launchUpdate: async (sessionId, held) => {
       const stored = given.get(sessionId)
       if (!stored) {
@@ -216,8 +214,8 @@ export function createBotTurnContext(
         )
       })
     },
-    handedOver: (sessionId) =>
-      update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
+    handedOver: (sessionId, message) =>
+      update(sessionId, givenAfter.handedOver(given.get(sessionId), message)),
     // The bot's own SOUL.md or MEMORY.md edit is what its next turn already knows; any other change
     // stays unrecorded so the next turn sends it. A MEMORY.md change made during the turn is the
     // bot's own, however it wrote it, unless Orca saw another writer: a record change (another
@@ -322,7 +320,10 @@ export function createBotTurnContext(
                     memoryText: botMemoryKnown(now.memoryText, tagged.text),
                     memoryRecord: record.version(entry.botId)
                   }
-                : {})
+                : {}),
+              // A compaction in the turn wins over what it gave. Only the turn's own rows: a /compact
+              // before its opener was counted when it ran.
+              ...givenAfter.turn(now, turnRows(journal, turnId, turn))
             })
             if (change) {
               record.noted(entry.botId, { kind: 'chat', sessionId, source: by }, change)
