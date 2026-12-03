@@ -31,6 +31,7 @@ export function MobileNativeChatMessageMeta({
             <MobileSourceCopyButton
               key={message.id}
               text={copyText}
+              padded
               accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
             />
           ) : null}
