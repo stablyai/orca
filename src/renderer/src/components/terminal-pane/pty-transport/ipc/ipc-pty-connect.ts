@@ -35,6 +35,7 @@ type IpcPtyConnectContext = {
   ownsPtyId: (id: string) => boolean
   handleExplicitlyClosedConnect?: (id: string) => boolean
   bind: (id: string) => void
+  noteEffectiveShell?: (shell: string) => void
   isCurrent: (id: string) => boolean
   setCallbacks: (callbacks: PtyConnectOptions['callbacks']) => void
   getCallbacks: () => PtyConnectOptions['callbacks']
@@ -121,6 +122,11 @@ export async function connectIpcPty(
     if (!admittedSessionId && !spawnResult.isReattach && !spawnResult.coldRestore) {
       // Only fresh spawns discard pre-request state; reattach deliberately re-owns a pre-existing ID and needs its real buffered exit.
       discardPreHandlerPtyStateFromPriorIncarnation(spawnResult.id, priorIncarnationFence)
+    }
+    const resolvedShell =
+      spawnResult.effectiveShellOverride ?? (spawnResult.wslDistro ? 'wsl.exe' : undefined)
+    if (resolvedShell) {
+      context.noteEffectiveShell?.(resolvedShell)
     }
     context.bind(spawnResult.id)
     if (!spawnResult.isReattach && !spawnResult.coldRestore) {

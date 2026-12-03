@@ -104,14 +104,28 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
   let activeHookRoutingSampleBindingKey: string | null = null
   let lastInconclusiveHookRouting: InconclusiveHookRoutingSample | null = null
   let needsDemotedShiftEnterRevalidation = false
+  let pendingExternalShiftEnterDemotion = false
 
   return {
+    noteInheritedDemotion(previous: PaneForegroundAgentEntry | undefined): void {
+      if (
+        previous &&
+        (previous.routingTrusted === true ||
+          previous.routingConfirmationPending === true ||
+          previous.routingRevoked === true) &&
+        agentUsesWindowsShiftEnterCsiURouting(previous.agent)
+      ) {
+        pendingExternalShiftEnterDemotion = true
+        needsDemotedShiftEnterRevalidation = true
+      }
+    },
     noteCommandBinding(): void {
       validatedRoutingBindingKey = deps.getBindingKey()
       activeHookRoutingSampleAgent = null
       activeHookRoutingSampleBindingKey = null
       lastInconclusiveHookRouting = null
       needsDemotedShiftEnterRevalidation = false
+      pendingExternalShiftEnterDemotion = false
     },
     onSettled(outcome: 'agent' | 'shell' | 'inconclusive'): void {
       deps.setPending(false)
@@ -122,6 +136,8 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
       activeHookRoutingSampleBindingKey = null
       if (outcome !== 'inconclusive') {
         lastInconclusiveHookRouting = null
+        needsDemotedShiftEnterRevalidation = false
+        pendingExternalShiftEnterDemotion = false
         return
       }
       if (hookSampleAgent && hookSampleBindingKey === deps.getBindingKey()) {
@@ -150,9 +166,11 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
         deps.setSettled(false)
         // Revalidating a demoted remote Windows Shift+Enter binding prevents Pi from falling back to ESC CR.
         needsDemotedShiftEnterRevalidation =
-          (foreground?.routingTrusted === true ||
+          pendingExternalShiftEnterDemotion ||
+          ((foreground?.routingTrusted === true ||
             foreground?.routingConfirmationPending === true) &&
-          agentUsesWindowsShiftEnterCsiURouting(foreground.agent)
+            agentUsesWindowsShiftEnterCsiURouting(foreground.agent))
+        pendingExternalShiftEnterDemotion = false
         const demoted = demoteInheritedForegroundEntry(foreground)
         if (demoted) {
           deps.setForeground(demoted)
@@ -207,9 +225,7 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
       activeHookRoutingSampleBindingKey = trackingAgent ? bindingKey : null
       const started = deps.onVisiblePtyBound(deps.expectsLaunchAgent())
       deps.setPending(started)
-      if (started) {
-        needsDemotedShiftEnterRevalidation = false
-      } else {
+      if (!started) {
         activeHookRoutingSampleAgent = null
         activeHookRoutingSampleBindingKey = null
       }

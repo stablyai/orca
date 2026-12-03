@@ -148,6 +148,7 @@ export function settleUnrecognizedForegroundRead(args: {
   deps: Pick<
     PaneForegroundAgentTrackerDeps,
     | 'publish'
+    | 'getPublishedEntry'
     | 'onConfirmedShellForeground'
     | 'onVisibleForegroundSettled'
     | 'onCommandFinishedUnavailable'
@@ -190,6 +191,16 @@ export function settleUnrecognizedForegroundRead(args: {
       // Fresh shell proof on a discovery retry vetoes stale agent titles without latching shellForeground.
       deps.publish({ agent: null, routingRevoked: true, shellForeground: false })
       deps.onVisibleForegroundSettled?.('inconclusive')
+    } else if (
+      (hasPriorAgentEvidence || hadRoutingConfirmationExpectation) &&
+      processName !== null &&
+      !isAgentForegroundWrapperProcess(processName) &&
+      (remoteEvidenceVerdict === null || remoteEvidenceVerdict === 'live')
+    ) {
+      args.clearAgentExpectation()
+      // Concrete non-agent, non-wrapper processes (e.g. vim.exe) must veto stale explicit agent titles.
+      deps.publish({ agent: null, routingRevoked: true, shellForeground: false })
+      deps.onVisibleForegroundSettled?.('inconclusive')
     } else {
       args.clearAgentExpectation()
       deps.onVisibleForegroundSettled?.('inconclusive')
@@ -205,8 +216,13 @@ export function settleUnrecognizedForegroundRead(args: {
         return
       }
       // Unverifiable inspection is not shell proof; retire stale routing after the bounded D ladder without asserting shell truth.
+      const preserveRoutingRevoked = deps.getPublishedEntry?.()?.routingRevoked === true
       args.clearAgentEvidence()
-      deps.publish({ agent: null, shellForeground: false })
+      deps.publish({
+        agent: null,
+        ...(preserveRoutingRevoked ? { routingRevoked: true } : {}),
+        shellForeground: false
+      })
       deps.onVisibleForegroundSettled?.('inconclusive')
       deps.onCommandFinishedUnavailable?.()
       return

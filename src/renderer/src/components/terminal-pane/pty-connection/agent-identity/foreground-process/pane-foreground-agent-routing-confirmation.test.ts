@@ -221,7 +221,75 @@ describe('Windows ConPTY CSI-u foreground routing confirmation tracker', () => {
     expect(settled).toHaveBeenCalledWith('inconclusive')
   })
 
-  it('releases retained routingConfirmationPending when command-finished is unavailable', async () => {
+  it('vetoes stale Claude titles when fresh reattach confirmations identify a concrete non-consumer like Vim', async () => {
+    let foreground: PaneForegroundAgentEntry | undefined = {
+      agent: 'claude',
+      agentEvidence: 'process-read',
+      shellForeground: false,
+      routingTrusted: true
+    }
+    let pending = false
+    let settledFlag = false
+    const confirmForegroundProcess = vi.fn(async () => 'vim.exe')
+
+    const sampler = createVisibleForegroundSampler({
+      getBindingKey: () => 'pty-1\0inc-2',
+      isVisible: () => true,
+      isPending: () => pending,
+      setPending: (value) => {
+        pending = value
+      },
+      isSettled: () => settledFlag,
+      setSettled: (value) => {
+        settledFlag = value
+      },
+      getForeground: () => foreground,
+      setForeground: (entry) => {
+        foreground = entry
+      },
+      hasLiveHookAgentIcon: () => false,
+      getHookAgent: () => null,
+      isLocalWindowsConpty: () => true,
+      expectsLaunchAgent: () => false,
+      onVisiblePtyBound: (expectsAgent) => tracker.onVisiblePtyBound(expectsAgent)
+    })
+
+    const tracker = createPaneForegroundAgentTracker({
+      getPtyId: () => 'pty-1',
+      isTrackablePtyId: () => true,
+      readForegroundProcess: async () => 'vim.exe',
+      confirmForegroundProcess,
+      publish: (entry) => {
+        foreground = entry
+      },
+      getPublishedEntry: () => foreground,
+      hasKnownAgentIdentity: () => Boolean(foreground?.agent),
+      onVisibleForegroundSettled: (outcome) => sampler.onSettled(outcome)
+    })
+
+    sampler.sample()
+    await vi.advanceTimersByTimeAsync(
+      VISIBLE_PTY_SETTLE_MS + FOREGROUND_COMMAND_READS.retryDelaysMs.reduce((a, b) => a + b, 0)
+    )
+
+    expect(confirmForegroundProcess).toHaveBeenCalledTimes(
+      1 + FOREGROUND_COMMAND_READS.retryDelaysMs.length
+    )
+    expect(foreground).toEqual({
+      agent: null,
+      routingRevoked: true,
+      shellForeground: false
+    })
+    expect(
+      hasCtrlEnterCsiUAuthorityForPane(
+        { paneForegroundAgentByPaneKey: { 'tab:leaf': foreground } },
+        'tab:leaf',
+        '✳ Claude Code'
+      )
+    ).toBe(false)
+  })
+
+  it('releases retained routingConfirmationPending while preserving routingRevoked when command-finished is unavailable', async () => {
     let foreground: PaneForegroundAgentEntry | undefined = {
       agent: 'pi',
       agentEvidence: 'process-read',
@@ -263,6 +331,7 @@ describe('Windows ConPTY CSI-u foreground routing confirmation tracker', () => {
       publish: (entry) => {
         foreground = entry
       },
+      getPublishedEntry: () => foreground,
       hasKnownAgentIdentity: () => true,
       onVisibleForegroundSettled: (outcome) => sampler.onSettled(outcome),
       onCommandFinishedUnavailable: unavailable
@@ -276,5 +345,13 @@ describe('Windows ConPTY CSI-u foreground routing confirmation tracker', () => {
 
     expect(unavailable).toHaveBeenCalledTimes(1)
     expect(foreground?.routingConfirmationPending).toBeUndefined()
+    expect(foreground?.routingRevoked).toBe(true)
+    expect(
+      hasCtrlEnterCsiUAuthorityForPane(
+        { paneForegroundAgentByPaneKey: { 'tab:leaf': foreground } },
+        'tab:leaf',
+        '✳ Claude Code'
+      )
+    ).toBe(false)
   })
 })

@@ -25,8 +25,8 @@ describe('Windows ConPTY routing policy and visible foreground sampler', () => {
     vi.useRealTimers()
   })
 
-  it('revalidates a demoted remote Windows Pi binding despite a live hook so Shift+Enter keeps CSI-u', async () => {
-    let bindingKey: string | null = 'remote-pty-1\0inc-2'
+  it('revalidates a demoted remote Windows Pi binding after metadata demotion and recovers after a transient inspection outage', async () => {
+    const bindingKey: string | null = 'remote-pty-1\0inc-2'
     let foreground: PaneForegroundAgentEntry | undefined = {
       agent: 'pi',
       agentEvidence: 'process-read',
@@ -35,25 +35,39 @@ describe('Windows ConPTY routing policy and visible foreground sampler', () => {
     }
     let pending = false
     let settled = false
-    const readRemote = vi.fn(async () => ({
-      foregroundProcess: 'pi',
-      hasChildProcesses: true,
-      foregroundProcessEvidence: {
-        verdict: 'live' as const,
-        processName: 'pi',
-        ptyId: 'remote-pty-1',
-        ptyIncarnationId: 'inc-2',
-        authorityGeneration: 'gen-1',
-        observationEpoch: 1,
-        capturedAgeMs: 10,
-        fence: {
-          platform: 'windows' as const,
-          rootProcessId: 100,
-          rootCreationTime: '2026-01-01T00:00:00Z',
-          sessionId: 'sess-1'
+    let nowMs = 1_000
+    let remoteAvailable = false
+    let epoch = 0
+    const readRemote = vi.fn(async () => {
+      if (!remoteAvailable) {
+        return {
+          foregroundProcess: null,
+          hasChildProcesses: false as const,
+          verdict: 'unverifiable' as const,
+          reason: 'timeout'
         }
       }
-    }))
+      epoch += 1
+      return {
+        foregroundProcess: 'pi',
+        hasChildProcesses: true,
+        foregroundProcessEvidence: {
+          verdict: 'live' as const,
+          processName: 'pi',
+          ptyId: 'remote-pty-1',
+          ptyIncarnationId: 'inc-2',
+          authorityGeneration: 'gen-1',
+          observationEpoch: epoch,
+          capturedAgeMs: 10,
+          fence: {
+            platform: 'windows' as const,
+            rootProcessId: 100,
+            rootCreationTime: '2026-01-01T00:00:00Z',
+            sessionId: 'sess-1'
+          }
+        }
+      }
+    })
 
     const sampler = createVisibleForegroundSampler({
       getBindingKey: () => bindingKey,
@@ -74,7 +88,8 @@ describe('Windows ConPTY routing policy and visible foreground sampler', () => {
       getHookAgent: () => 'pi',
       isLocalWindowsConpty: () => false,
       expectsLaunchAgent: () => false,
-      onVisiblePtyBound: (expectsAgent) => tracker.onVisiblePtyBound(expectsAgent)
+      onVisiblePtyBound: (expectsAgent) => tracker.onVisiblePtyBound(expectsAgent),
+      now: () => nowMs
     })
 
     const tracker = createPaneForegroundAgentTracker({
@@ -91,11 +106,32 @@ describe('Windows ConPTY routing policy and visible foreground sampler', () => {
       onVisibleForegroundSettled: (outcome) => sampler.onSettled(outcome)
     })
 
+    // Simulate subscribe launchAgent metadata demoting the prior trusted Pi entry before sample().
+    sampler.noteInheritedDemotion(foreground)
+    foreground = {
+      agent: 'pi',
+      agentEvidence: 'process-read',
+      shellForeground: false
+    }
+
+    // First ladder hits a transient inspection outage across all bounded attempts and enters cooldown.
     sampler.sample()
-    expect(foreground?.routingTrusted).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(
+      VISIBLE_PTY_SETTLE_MS + FOREGROUND_COMMAND_READS.retryDelaysMs.reduce((a, b) => a + b, 0)
+    )
+    const callsAfterOutage = readRemote.mock.calls.length
+    expect(callsAfterOutage).toBe(1 + FOREGROUND_COMMAND_READS.retryDelaysMs.length)
+    sampler.sample()
+    await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS)
+    expect(readRemote).toHaveBeenCalledTimes(callsAfterOutage)
+
+    // Once cooldown expires and connectivity returns, remote Pi revalidation still runs and restores CSI-u.
+    nowMs += HOOK_ROUTING_INCONCLUSIVE_COOLDOWN_MS + 1
+    remoteAvailable = true
+    sampler.sample()
     await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS)
 
-    expect(readRemote).toHaveBeenCalledTimes(1)
+    expect(readRemote).toHaveBeenCalledTimes(callsAfterOutage + 1)
     expect(foreground?.routingTrusted).toBe(true)
     expect(
       resolveWindowsShiftEnterEncodingForPane(

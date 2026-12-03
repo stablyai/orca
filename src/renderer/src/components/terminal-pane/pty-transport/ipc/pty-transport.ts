@@ -25,6 +25,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
   let destroyed = false
   let onAbandonedConnect: ((ptyId: string) => boolean) | undefined
   let ptyId: string | null = null
+  let sessionShellOverride = shellOverride ?? opts.localEffectiveShell
   let lifecycleGeneration = 0
   let pendingConnectGeneration: number | null = null
   let lastExitGeneration: number | null = null
@@ -141,6 +142,9 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
           ownsPtyId: (id) => !destroyed && connected && ptyId === id,
           handleExplicitlyClosedConnect: (id) => destroyed && (onAbandonedConnect?.(id) ?? false),
           bind,
+          noteEffectiveShell: (shell) => {
+            sessionShellOverride = shell
+          },
           isCurrent: (id) => lifecycleGeneration === connectGeneration && connected && ptyId === id,
           setCallbacks,
           getCallbacks: () => storedCallbacks
@@ -291,7 +295,10 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     getLocalSessionMetadata: () =>
       connectionId
         ? null
-        : { ...(opts.cwd ? { cwd: opts.cwd } : {}), ...(shellOverride ? { shellOverride } : {}) },
+        : {
+            ...(opts.cwd ? { cwd: opts.cwd } : {}),
+            ...(sessionShellOverride ? { shellOverride: sessionShellOverride } : {})
+          },
     resetCrossChunkParserState: outputProcessor.resetAgentStatusCarry,
 
     destroy(options) {
