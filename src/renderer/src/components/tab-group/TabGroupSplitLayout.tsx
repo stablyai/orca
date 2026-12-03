@@ -33,6 +33,7 @@ export default function TabGroupSplitLayout({
             framed ? '' : ' workspace-sidebar-seam border-l border-worktree-sidebar-border'
           }`}
           style={framed ? FRAMED_ROOT_STYLE : undefined}
+          data-framed-tab-groups={framed && isWorktreeActive ? '' : undefined}
         >
           <div
             className={`workspace-tab-drag-strip shrink-0 ${framed ? 'h-card-gutter' : 'h-[4px] bg-tab-bar'}`}

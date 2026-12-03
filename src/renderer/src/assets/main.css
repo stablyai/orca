@@ -2024,6 +2024,12 @@ html.native-shell .app-layout {
   background: var(--bg-titlebar, var(--card));
 }
 
+/* Over framed groups the floating header sits in the top-left card's strip; a solid box would cover its corner. */
+:root:has([data-framed-tab-groups]) .titlebar-left-floating {
+  background: transparent;
+  box-shadow: none;
+}
+
 .titlebar-traffic-light-pad {
   width: calc(80px / var(--ui-zoom-factor, 1));
   flex-shrink: 0;
