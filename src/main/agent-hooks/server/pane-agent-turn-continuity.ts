@@ -11,7 +11,12 @@ export function resumedAcceptedTurn(
   origin: AgentStatusObservationOrigin
 ): EnrichedAgentHookEventPayload | null {
   const continuesTurn =
-    (incoming.payload.agentType === 'claude' || previous.observation?.origin === 'launch') &&
+    (incoming.payload.agentType === 'claude' ||
+      // A reloaded Pi pane restates itself with a silent boundary row (#45906); on an in-place
+      // reload the host still holds the pane's real completion, so that restatement continues it
+      // instead of replacing it. Pi only: other agents' boundaries keep their own rules.
+      incoming.payload.agentType === 'pi' ||
+      previous.observation?.origin === 'launch') &&
     (incoming.payload.sessionBoundary === true ||
       (origin === 'osc' && previous.observation?.origin === 'launch')) &&
     // Terminal work after a resume is shown as it is on main; only restated verdicts continue.
