@@ -5,6 +5,7 @@
 import { readBrowserPasswordAgentAccess } from '../browser/passwords/browser-password-agent-access'
 import type { ApiKeyAttach, ApiKeyFields } from './api-keys-types'
 import { isApiKeyDailyLimit, readApiKeyMethods } from './api-key-use-limits'
+import { KNOWN_SECRET_MIN_LENGTH } from '../observability/known-secret-values'
 
 export const API_KEY_MAX_HOSTS = 16
 export const API_KEY_VALUE_MAX = 8192
@@ -109,6 +110,10 @@ export function apiKeyValueProblem(value: string): string | null {
   }
   if (value.length > API_KEY_VALUE_MAX) {
     return 'Key is longer than 8192 characters.'
+  }
+  // Why: Orca's log and bot-output scrubbing skips shorter values, so a shorter key could show.
+  if (value.length < KNOWN_SECRET_MIN_LENGTH) {
+    return `Key is shorter than ${KNOWN_SECRET_MIN_LENGTH} characters.`
   }
   // Printable ASCII: anything else could not travel in a header or URL unchanged.
   return /^[\x21-\x7e]+$/.test(value)

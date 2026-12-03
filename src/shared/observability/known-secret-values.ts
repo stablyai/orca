@@ -4,13 +4,14 @@
  * one with `[redacted]`, since a program that holds a key can print it. In memory only; values
  * shorter than 8 characters are not kept, as replacing them would mangle ordinary text.
  */
-const MIN_LENGTH = 8
+/** Exported so whatever saves such a value can refuse a shorter one, which would go unscrubbed. */
+export const KNOWN_SECRET_MIN_LENGTH = 8
 const MAX_VALUES = 256
 const values = new Set<string>()
 let sorted: string[] = []
 
 export function rememberKnownSecretValue(value: string): void {
-  if (value.length < MIN_LENGTH || values.has(value)) {
+  if (value.length < KNOWN_SECRET_MIN_LENGTH || values.has(value)) {
     return
   }
   values.add(value)

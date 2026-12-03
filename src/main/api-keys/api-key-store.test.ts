@@ -93,6 +93,23 @@ describe('ApiKeyStore', () => {
     })
   })
 
+  it('refuses a value too short for log scrubbing to catch, on add and on edit', async () => {
+    const store = newStore()
+    expect(await store.add({ ...input, value: 'k-12345' })).toMatchObject({
+      ok: false,
+      reason: 'invalid',
+      message: 'Key is shorter than 8 characters.'
+    })
+    const added = await store.add({ ...input, value: 'k-123456' })
+    const id = added.ok ? added.entry.id : ''
+    const { value: _value, note: _note, ...fields } = input
+    expect(await store.update({ ...fields, id, value: 'short' })).toMatchObject({
+      ok: false,
+      reason: 'invalid'
+    })
+    expect(await store.value(id)).toEqual({ ok: true, value: 'k-123456' })
+  })
+
   it('refuses a second key with the same name, and keeps the value when an edit leaves it out', async () => {
     const store = newStore()
     const added = await store.add(input)
