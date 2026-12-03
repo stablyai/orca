@@ -96,9 +96,10 @@ export function nextRunSessionState(
   const phase = observed.phase ?? previous?.phase ?? 'working'
   if (previous?.phase === phase) {
     // The agent left and re-entered the phase between two checks: its timer starts again.
-    const restarted =
-      observed.phase === phase && observed.since !== null && observed.since > previous.since
-    return restarted ? { ...previous, since: Math.min(now, observed.since) } : previous
+    const entered = observed.phase === phase ? observed.since : null
+    return entered !== null && entered > previous.since
+      ? { ...previous, since: Math.min(now, entered) }
+      : previous
   }
   const since = Math.min(now, Math.max(observed.since ?? now, previous?.since ?? 0))
   return { phase, since }
