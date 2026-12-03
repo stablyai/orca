@@ -10,6 +10,7 @@ import { useThemedStyles } from '../../theme/themed-styles'
 
 export function ComposerSendButton({
   onPress,
+  onPressIn,
   onLongPress,
   canSend,
   sending = false,
@@ -17,6 +18,7 @@ export function ComposerSendButton({
   size = 'default'
 }: {
   onPress: () => void
+  onPressIn?: () => void
   /** A hold offers more ways to send; absent, a hold is a plain press. */
   onLongPress?: () => void
   canSend: boolean
@@ -42,6 +44,7 @@ export function ComposerSendButton({
       pending={sending}
       disabled={!canSend}
       onPress={onPress}
+      onPressIn={onPressIn}
       onLongPress={onLongPress}
       style={[styles.sendButton, compact && styles.compactSendButton]}
       // Nothing to send is Send's own empty look, not the locked-control dim.

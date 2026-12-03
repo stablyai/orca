@@ -4,6 +4,7 @@ import { Copy, GitFork, TextSelect, Trash2, X } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { ActionSheetContent } from '../../../../components/sheets/ActionSheetModal'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
+import { useAnnounceModalShown } from '../../../../components/sheets/modal-shown-signal'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { triggerError } from '../../../../platform/haptics/haptics'
 import { useWindowSafeAreaInsets } from '../../../../layout/side-safe-area'
@@ -140,6 +141,7 @@ function SelectTextScreen({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
+  useAnnounceModalShown(true)
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <View

@@ -28,6 +28,8 @@ export type MobileDictationScreenRoute = {
   readonly title: string
   readonly paneKey: string | undefined
   readonly href: string
+  /** What the chat in front sends to; a change withdraws a pending auto-send so it never lands elsewhere. */
+  readonly conversation: string
 }
 
 export type MobileDictationChat = Pick<

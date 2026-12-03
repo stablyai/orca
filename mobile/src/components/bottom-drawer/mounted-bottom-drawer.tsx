@@ -37,6 +37,7 @@ import { hostOs } from '../../platform/host-os'
 import { hideDrawer, showDrawer, useBottomDrawerDrag } from './use-bottom-drawer-drag'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useAnnounceModalShown } from '../sheets/modal-shown-signal'
 
 // The grabber row above the content: its padding plus the 5 pt bar.
 const HANDLE_AREA_HEIGHT = spacing.sm + 5 + spacing.md
@@ -97,6 +98,7 @@ export function MountedBottomDrawer({
   // Cap/center tablet width while retaining phone’s bottom anchor and drag/keyboard transforms.
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
   const insideModalHost = useBottomDrawerModalHost() !== null
+  useAnnounceModalShown(visible)
   const fillHeight = fillAvailable
     ? resolveBottomDrawerFillHeight({
         screenHeight,

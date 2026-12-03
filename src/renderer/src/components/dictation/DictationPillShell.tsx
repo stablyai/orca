@@ -1,8 +1,14 @@
 import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { cn } from '@/lib/class-names'
-import { useDictationPillBox, type DictationPillAnchor } from './dictation-pill-anchor'
+import { createPortal } from 'react-dom'
+import {
+  useDictationPillBox,
+  useDictationPillSlot,
+  type DictationPillAnchor
+} from './dictation-pill-anchor'
 
-/** The pill's floating container: over the anchor pane, or at the window's bottom centre without one. */
+/** The pill's container: in a chat composer's slot, floating over the anchor pane, or at the window's
+ *  bottom centre without one. */
 export function DictationPillShell({
   anchor,
   inline = false,
@@ -17,23 +23,28 @@ export function DictationPillShell({
   className?: string
   children: React.ReactNode
 }) {
-  const box = useDictationPillBox(inline ? null : anchor)
-  return (
+  const slot = useDictationPillSlot(inline ? null : anchor)
+  const floating = !inline && !slot
+  const box = useDictationPillBox(floating ? anchor : null)
+  const pill = (
     <div
       data-testid={testId}
+      data-dictation-control=""
       className={cn(
         'flex h-10 items-center gap-2 rounded-full px-2 text-[13px]',
         'border border-border bg-popover/95 text-popover-foreground shadow-floating backdrop-blur',
         'transition-[opacity,translate] duration-180 ease-out starting:translate-y-1.5 starting:opacity-0 motion-reduce:transition-opacity',
-        !inline && 'fixed z-50 -translate-x-1/2',
-        !inline && !box && 'bottom-12 left-1/2 w-[min(440px,calc(100vw-2rem))]',
+        slot && 'mx-auto mb-2 w-full max-w-[440px]',
+        floating && 'fixed z-50 -translate-x-1/2',
+        floating && !box && 'bottom-12 left-1/2 w-[min(440px,calc(100vw-2rem))]',
         className
       )}
-      style={!inline && box ? { left: box.left, bottom: box.bottom, width: box.width } : undefined}
+      style={floating && box ? { left: box.left, bottom: box.bottom, width: box.width } : undefined}
       // Presses on the pill keep focus where the words are going.
       {...keepFocusPressProps}
     >
       {children}
     </div>
   )
+  return slot ? createPortal(pill, slot) : pill
 }

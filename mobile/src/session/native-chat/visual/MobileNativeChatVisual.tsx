@@ -12,6 +12,7 @@ import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
 import { useMobileNativeChatVisual } from './use-mobile-native-chat-visual'
 import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { useAnnounceModalShown } from '../../../components/sheets/modal-shown-signal'
 
 function MobileNativeChatVisualPlaceholder() {
   const colors = useMobileColors()
@@ -127,6 +128,7 @@ function MobileNativeChatVisualFullscreen({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
+  useAnnounceModalShown(true)
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <View

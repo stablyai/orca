@@ -68,7 +68,12 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
   const openMobileSession = useOpenMobileSession()
   const openMobileAutomations = useOpenMobileAutomations()
   // An item's comment box dictates with this screen's one dictation, as its chat composers do.
-  const dictationLive = useMobileDictationLive(dictation, controller.cancelDictation, hostId ?? '')
+  const dictationLive = useMobileDictationLive(
+    dictation,
+    controller.cancelDictation,
+    hostId ?? '',
+    controller.dictationAutoSend
+  )
   const { dictationEnabled, dictationMode, handleDictationToggle } = controller
   const { handleDictationPressIn, handleDictationPressOut } = controller
   const { isStarting, isRecording, isProcessing } = dictation

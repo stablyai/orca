@@ -27,6 +27,7 @@ export function MobilePendingButton({
   pending = false,
   disabled = false,
   onPress,
+  onPressIn,
   onLongPress,
   style,
   labelStyle,
@@ -47,6 +48,7 @@ export function MobilePendingButton({
   pending?: boolean
   disabled?: boolean
   onPress: () => void
+  onPressIn?: () => void
   onLongPress?: () => void
   style: StyleProp<ViewStyle>
   labelStyle?: StyleProp<TextStyle>
@@ -76,6 +78,7 @@ export function MobilePendingButton({
       aria-busy={pending}
       disabled={off}
       onPress={onPress}
+      onPressIn={onPressIn}
       onLongPress={
         onLongPress
           ? () => {

@@ -38,10 +38,16 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
     setCreateWarningState,
     createWarning,
     dictation,
+    dictationAutoSend,
     cancelDictation,
     handleSessionContentRowLayout
   } = controller
-  const dictationLive = useMobileDictationLive(dictation, cancelDictation, hostId)
+  const dictationLive = useMobileDictationLive(
+    dictation,
+    cancelDictation,
+    hostId,
+    dictationAutoSend
+  )
   // The phone dock's open keys cover the terminal's bottom; its output lifts by that much.
   const [dockOverlap, setDockOverlap] = useState(0)
   const [terminalHeight, setTerminalHeight] = useState(0)

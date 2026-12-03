@@ -25,6 +25,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../sheets/ActionSheetModal'
+import { useAnnounceModalShown } from '../sheets/modal-shown-signal'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import { placePullDownMenu, type PullDownMenuPlacement } from './pull-down-menu-placement'
 import { useMotionState } from '../motion/page-motion'
@@ -61,6 +62,7 @@ export function PullDownMenu({ visible, anchorRef, groups, align, onClose }: Pul
   if (visible && !presented) {
     setPresented(true)
   }
+  useAnnounceModalShown(presented)
   const pendingRef = useRef<(() => void) | null>(null)
 
   useLayoutEffect(() => {
