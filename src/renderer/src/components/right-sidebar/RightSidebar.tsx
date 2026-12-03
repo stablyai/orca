@@ -230,10 +230,10 @@ function RightSidebarInner(): React.JSX.Element {
             focusVaultSearch={focusVaultSearch}
             onVaultSearchFocusHandled={() => setFocusVaultSearch(false)}
           />
-          {/* Publishes the group's Needs you while a plugin tab unmounts the panel that also publishes it. */}
-          {isGroupHome && <BotGroupNeedsYouPublisher members={groupMembers} />}
         </RightSidebarGutterResizeProvider>
       )}
+      {/* Publishes the group's Needs you while a plugin tab or a creation unmounts the panel that also publishes it. */}
+      {isGroupHome && <BotGroupNeedsYouPublisher members={groupMembers} />}
     </div>
   ) : null
 
