@@ -1,4 +1,9 @@
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
+import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  getWindowsWorkerCliContext,
+  type WindowsWorkerCliContext
+} from '../../../../cli/launchers/orca-cli-child-path'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
@@ -50,6 +55,7 @@ export function resolveTerminalOrchestrationCliCommand(args: {
 export type OrchestrationCliTarget = {
   cliCommand: OrchestrationCliCommand
   runsOnNativeWindows: boolean
+  windowsToolShell?: WindowsWorkerCliContext
 }
 
 const UNRESOLVED_TERMINAL_CLI_TARGET: OrchestrationCliTarget = {
@@ -62,6 +68,7 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
   source: {
     resolvePtyId: (handle: string) => string | null | undefined
     getPty: (ptyId: string) => RuntimePtyWorktreeRecord | undefined
+    workerAgent: (party: AgentMessageSender['party']) => string | null
     getProjectRuntime: (
       pty: RuntimePtyWorktreeRecord
     ) => ProjectExecutionRuntimeResolution | undefined
@@ -94,14 +101,21 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     ...terminal,
     runtimeCliCommand: runtimeOrchestrationCliCommand()
   })
-  return {
-    cliCommand,
-    // Native means this host, not SSH or WSL; dev builds name every pane orca-dev, so WSL is resolved without it.
-    runsOnNativeWindows:
-      process.platform === 'win32' &&
-      !pty.connectionId &&
-      (cliCommand === 'orca-dev'
-        ? resolveTerminalOrchestrationCliCommand(terminal)
-        : cliCommand) === 'orca'
+  // Dev builds name every local pane orca-dev, so resolve WSL without that override.
+  const runsOnNativeWindows =
+    process.platform === 'win32' &&
+    !pty.connectionId &&
+    !pty.wslDistro &&
+    (cliCommand === 'orca-dev' ? resolveTerminalOrchestrationCliCommand(terminal) : cliCommand) ===
+      'orca'
+  const target = { cliCommand, runsOnNativeWindows }
+  if (
+    runsOnNativeWindows &&
+    pty.connected &&
+    source.workerAgent({ address: handle, terminalHandle: handle, orcaSessionId: null }) ===
+      'doubao'
+  ) {
+    return { ...target, windowsToolShell: getWindowsWorkerCliContext(handle) }
   }
+  return target
 }

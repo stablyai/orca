@@ -6,6 +6,7 @@ import {
 } from '../../../terminal/protocol/escape/terminal-synchronized-output-scan'
 import type { DraftPasteReadySignal, TuiAgentConfig } from '../../catalog/tui-agent-config-types'
 import { createOpenCodeAgentRowScanner } from './opencode-agent-row-scanner'
+import { createDoubaoComposerReadyScanner } from './doubao-composer-ready-scanner'
 import { createCodexComposerReadyScanner } from './codex-composer-ready-scanner'
 import {
   advanceAnchorStreamTail,
@@ -57,13 +58,14 @@ type DraftPasteReadySignalSpec = {
 }
 
 // Signals that read the screen's structure, not one marker; a Record so none lacks its scanner.
-type StructuralSignal = 'opencode-agent-row' | 'codex-composer-prompt'
+type StructuralSignal = 'opencode-agent-row' | 'codex-composer-prompt' | 'doubao-composer-ready'
 const STRUCTURAL_SCANNERS: Record<
   StructuralSignal,
   () => { observe: (data: string) => { ready: boolean; readyAfterMs?: number | null } }
 > = {
   'opencode-agent-row': createOpenCodeAgentRowScanner,
-  'codex-composer-prompt': createCodexComposerReadyScanner
+  'codex-composer-prompt': createCodexComposerReadyScanner,
+  'doubao-composer-ready': createDoubaoComposerReadyScanner
 }
 
 type SingleSignal = Exclude<DraftPasteReadySignal, StructuralSignal>
@@ -98,15 +100,6 @@ const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec>
     markerAnchors: [{ enter: DECSET_COLOR_PALETTE_UPDATES, exit: DECRST_COLOR_PALETTE_UPDATES }],
     marker: CLAUDE_COMPOSER_PROMPT,
     quietAnchor: DECSET_BRACKETED_PASTE
-  },
-  'doubao-composer-ready': {
-    // The composer is already visible while sending is paused. Its model/effort/workspace footer arrives when ready.
-    markerAnchors: [{ enter: 'Ask Doubao to do anything', exit: DECRST_BRACKETED_PASTE }],
-    marker: new RegExp(
-      ` · ${SGR_RUN}[^·\x1b\r\n]{1,48}${SGR_RUN} · ${SGR_RUN}(?:[a-z]:|[~/])`,
-      'i'
-    ),
-    quietAnchor: null
   },
   'zcode-composer-prompt': {
     markerAnchors: [

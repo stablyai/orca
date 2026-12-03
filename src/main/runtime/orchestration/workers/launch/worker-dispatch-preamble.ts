@@ -1,10 +1,10 @@
-import type { OrchestrationCliCommand } from './orchestration-cli-command'
+import type { OrchestrationCliTarget } from './orchestration-cli-command'
 import { AGENT_MAIL_ANSWER_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 
-export type PreambleParams = {
+export type PreambleParams = Partial<OrchestrationCliTarget> & {
   taskId: string
   // Dispatch ids fence completion authority across retries of one Task.
   dispatchId: string
@@ -15,11 +15,6 @@ export type PreambleParams = {
   coordinatedFrom?: string
   workerHandle: string
   devMode?: boolean
-  // Packaged WSL uses orca-ide; other hosts retain their existing launcher.
-  cliCommand?: OrchestrationCliCommand
-  cliLauncher?: string | null
-  // Codex's Windows sandbox account cannot read Orca's install there (#49301).
-  runsOnNativeWindows?: boolean
   // Supply actual preflight drift only; spurious warnings train workers to ignore stale-base evidence.
   baseDrift?: {
     base: string
@@ -52,6 +47,11 @@ function dispatchIdentityLines(params: PreambleParams): string {
     `Your task ID is: ${params.taskId}`,
     ...(isSessionHandle(params.workerHandle)
       ? [`Your Orca session ID is: ${params.workerHandle}`]
+      : []),
+    ...(params.windowsToolShell
+      ? [
+          `For every Orca command below, set both environment variables in its tool shell and invoke the exact cli path from this JSON object: ${JSON.stringify(params.windowsToolShell)}`
+        ]
       : [])
   ].join('\n')
 }
@@ -108,7 +108,7 @@ export function buildDispatchPreamble(params: PreambleParams): string {
 
   // Use one-line recipes across POSIX/PowerShell/cmd; fence comments and use plain reasons to avoid misleading Chat rendering (STA-8200).
   const header = `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.
-${dispatchIdentityLines(params)}${params.cliLauncher ? `\nUse this host's launcher for the Orca commands below: \`${params.cliLauncher}\`.` : ''}
+${dispatchIdentityLines(params)}
 
 The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestration\` commands
 below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
