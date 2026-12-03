@@ -1,6 +1,8 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isPairedWebClientWindow } from '../../../../app-shell/chrome/desktop-window-chrome'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../ownership/worktree-runtime-owner'
 import { expectsBrowserClientHosting } from '../../../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
@@ -26,6 +28,8 @@ export const LOCAL_BROWSER_UNAVAILABLE_MESSAGE =
   'Managed browser tabs in the web client must be created by a capable paired runtime.'
 export const MOBILE_EMULATOR_UNAVAILABLE_MESSAGE =
   'Mobile Emulator is unavailable in the web client.'
+export const SHARED_HOST_EMULATOR_UNAVAILABLE_MESSAGE =
+  "Mobile Emulator needs a newer Orca on this shared workspace's computer."
 
 export type ClientCreationAction = 'managed-browser' | 'mobile-emulator'
 export type ClientCreationActionProvider = 'local-client' | 'paired-runtime'
@@ -45,6 +49,8 @@ export function resolveClientCreationActionPolicy(args: {
   floatingWorkspace?: boolean
   /** The runtime places its pages on this desktop (see runtimeHostsPagesOnThisDesktop). */
   runtimeHostsPagesOnThisDesktop?: boolean
+  /** The runtime is another person's shared workspace host, reached as a collaborator. */
+  sharedWorkspaceHost?: boolean
 }): ClientCreationActionPolicy {
   const browserStreamingAvailable = args.runtimeStatus?.capabilities?.includes(
     BROWSER_SCREENCAST_RUNTIME_CAPABILITY
@@ -59,7 +65,12 @@ export function resolveClientCreationActionPolicy(args: {
             ? 'paired-runtime'
             : 'local-client'
       },
-      'mobile-emulator': { state: 'enabled', provider: 'local-client' }
+      // A shared workspace's host from before collaborators could stream its simulator refuses them.
+      'mobile-emulator':
+        args.sharedWorkspaceHost &&
+        !args.runtimeStatus?.capabilities?.includes(EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY)
+          ? { state: 'hidden', reason: SHARED_HOST_EMULATOR_UNAVAILABLE_MESSAGE }
+          : { state: 'enabled', provider: 'local-client' }
     }
   }
 
@@ -118,7 +129,10 @@ function creationPolicyForRuntime(
     floatingWorkspace,
     runtimeHostsPagesOnThisDesktop:
       runtimeEnvironmentId !== null &&
-      runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId, statuses)
+      runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId, statuses),
+    sharedWorkspaceHost:
+      runtimeEnvironmentId !== null &&
+      sharedBotHostFor({ kind: 'environment', environmentId: runtimeEnvironmentId }) !== null
   })
 }
 

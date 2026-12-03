@@ -11,7 +11,6 @@ import type { WindowsShellMenuEntry } from './tab-bar-windows-shell-options'
 import { isMacOs } from '../model/use-tab-bar-runtime-model'
 import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
 import type { TabBarProps } from '../tab-bar-props'
-import type { BotHomeOffers } from '../../../../../shared/bots/bot-agent-choices'
 import { TabBarCreateRow } from './TabBarCreateRow'
 import { NEW_TAB_MENU_LAYOUT_SETTING } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 import {
@@ -34,7 +33,6 @@ export type TabBarStaticCreateMenuActions = Pick<
 >
 
 export function TabBarStaticCreateMenu({
-  workspaceTabs = 'all',
   groupId,
   terminalOnly,
   mobileEmulatorEnabled,
@@ -48,7 +46,6 @@ export function TabBarStaticCreateMenu({
   queueNewActiveTerminalFocusAfterNewTabMenuClose
 }: {
   props: TabBarStaticCreateMenuActions
-  workspaceTabs?: BotHomeOffers['workspaceTabs']
   groupId: string
   terminalOnly: boolean
   mobileEmulatorEnabled: boolean
@@ -71,8 +68,8 @@ export function TabBarStaticCreateMenu({
     onOpenFileTab
   } = props
   const pluginNewFiles = usePluginNewFiles()
-  // The host refuses a teammate's emulator calls, so their menu never offers one.
-  const emulatorOffered = !terminalOnly && workspaceTabs === 'all' && mobileEmulatorCreationEnabled
+  // A teammate's emulator streams the host's simulator to their own tab, as a paired desktop's does.
+  const emulatorOffered = !terminalOnly && mobileEmulatorCreationEnabled
   const simulatorAvailable = emulatorOffered && mobileEmulatorEnabled
 
   const terminalItems: TabBarCreateRowItem[] =

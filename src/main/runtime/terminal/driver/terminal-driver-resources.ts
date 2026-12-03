@@ -244,6 +244,8 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
       resolveEmulatorCleanupWorkspaceId: (selector) =>
         this.resolveEmulatorCleanupWorkspaceId(selector),
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),
+      onConnectionClosed: (key, cleanup, connectionId) =>
+        this.registerSubscriptionCleanup(key, cleanup, connectionId),
       getSettings: () => this.requireStore().getSettings(),
       updateEmulatorSettings: (updates) => {
         const store = this.requireStore()

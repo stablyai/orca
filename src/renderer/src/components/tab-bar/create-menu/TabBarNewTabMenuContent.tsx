@@ -201,7 +201,6 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
       {showStaticCreateMenuItems ? (
         <TabBarStaticCreateMenu
           props={staticCreateMenuActions}
-          workspaceTabs={workspaceTabs}
           groupId={resolvedGroupId}
           terminalOnly={terminalOnly}
           mobileEmulatorEnabled={mobileEmulatorEnabled}
