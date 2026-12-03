@@ -119,28 +119,31 @@ it('offers only fresh included quota bound to the cut, vault, native login and t
   rateLimits.setAntigravityAccountUsageRecorder(recorderFor(h.service))
   const resetsAt = START + 86_400_000
   const observe = async (remainingFraction: number) => {
-    const quota = parseAntigravityUsageEnvelope({
-      status: 'SUCCESS',
-      command: {
-        name: 'usage',
-        data: {
-          groups: [
-            {
-              name: 'Gemini models',
-              buckets: [
-                {
-                  id: 'gemini-weekly',
-                  window: 'weekly',
-                  remaining_fraction: remainingFraction,
-                  disabled: false,
-                  reset_time: new Date(resetsAt).toISOString()
-                }
-              ]
-            }
-          ]
+    const quota = parseAntigravityUsageEnvelope(
+      {
+        status: 'SUCCESS',
+        command: {
+          name: 'usage',
+          data: {
+            groups: [
+              {
+                name: 'Gemini models',
+                buckets: [
+                  {
+                    id: 'gemini-weekly',
+                    window: 'weekly',
+                    remaining_fraction: remainingFraction,
+                    disabled: false,
+                    reset_time: new Date(resetsAt).toISOString()
+                  }
+                ]
+              }
+            ]
+          }
         }
-      }
-    }, true)!
+      },
+      true
+    )!
     const reading = antigravityOk(quota.weekly!.usedPercent)
     reading.usageMetadata = {
       ...reading.usageMetadata,
@@ -181,7 +184,9 @@ it('offers only fresh included quota bound to the cut, vault, native login and t
     })
     const before = (await h.service.listAccounts()).accounts.map(({ id }) => id)
     await h.service.reorderAccounts(before.toReversed())
-    expect((await h.service.listAccounts()).accounts.map(({ id }) => id)).toEqual(before.toReversed())
+    expect((await h.service.listAccounts()).accounts.map(({ id }) => id)).toEqual(
+      before.toReversed()
+    )
     experiment = false
     expect(await rateLimits.readAntigravityQuotaEvidence(input)).toBeNull()
     await expect(h.service.reorderAccounts(before)).rejects.toThrow('experiment is disabled')
