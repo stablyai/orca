@@ -32,6 +32,8 @@ export function aiVaultSessionResumeInChatWorkspaceMatters(
     agent === 'claude' ||
     // Droid loads a session only in the folder it was saved in.
     agent === 'droid' ||
+    // DSH ACP's session/resume refuses a session saved in another folder.
+    agent === 'dsh' ||
     agent === 'grok' ||
     // Hermes moves a session into whatever folder loads it.
     agent === 'hermes' ||

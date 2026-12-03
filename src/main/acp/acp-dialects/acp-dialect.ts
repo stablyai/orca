@@ -192,6 +192,10 @@ export type AcpDialect = {
   sessionSteering?: (initialized: InitializeResponse) => boolean
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
+  /** Model listing switches models on demand to learn model-specific effort menus. */
+  probesModelEfforts?: true
+  /** Reversible mapping between DSH-like empty wire effort values and Orca's nonempty option ids. */
+  wireEffortValue?: { toOrca(value: string): string; toWire(value: string): string }
   subagentStop?: {
     /** Probe without a target to establish support without cancelling a child. */
     probe: { method: string; params: unknown }
@@ -287,6 +291,8 @@ export type AcpDialect = {
   staleModelOptionError?(error: AcpAgentError, value: string): boolean
   /** The agent refused to reopen this session from `cwd` because it keeps it in another folder. */
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
+  /** Reopen refusal (such as an already-active session) that must fail instead of starting a replacement chat. */
+  reopenRefusedKeepSession?(error: AcpAgentError): boolean
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
   reopenMovesSession?: true
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
