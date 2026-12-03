@@ -77,7 +77,6 @@ export async function suggestCalendarTime(
   const hours = parseHours(args.hours)
   const calendar = await pickCalendar(api, undefined)
   const timeZone = calendar.timeZone ?? 'UTC'
-  const today = zonedDate(args.now, timeZone)
   const bound = (value: string | undefined, end: boolean, fallback: number): number => {
     if (value === undefined) {
       return fallback
@@ -92,7 +91,11 @@ export async function suggestCalendarTime(
   }
   const from = Math.max(args.now, bound(args.from, false, args.now))
   const to = Math.min(
-    bound(args.to, true, zonedInstant(addDays(today, DEFAULT_DAYS), '00:00', timeZone)),
+    bound(
+      args.to,
+      true,
+      zonedInstant(addDays(zonedDate(from, timeZone), DEFAULT_DAYS), '00:00', timeZone)
+    ),
     from + MAX_DAYS * 86_400_000
   )
   if (to <= from) {
