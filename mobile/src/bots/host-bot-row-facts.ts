@@ -75,13 +75,13 @@ export type MobileBotChatRowFacts = {
   trailing: BotSidebarChatTrailing | null
 }
 
-/** The paging control for a chat's workers or the separate Workspaces list. */
+/** A chat's worker paging: "Show N more workers" for its next step, and "Show fewer" after a step. */
 export type MobileBotChatPagingFacts = {
+  /** `botChatFoldKey` of the chat, which its steps are kept under. */
   stepsKey: string
-} & (
-  | { steps: number; paging: BotSidebarWorkerPaging | null }
-  | { hiddenWorkspaces: number; expanded: boolean }
-)
+  steps: number
+  paging: BotSidebarWorkerPaging | null
+}
 
 /** A worker's workspace under its chat: how deep it sits, and its note. */
 export type MobileBotChatLineFacts = {
