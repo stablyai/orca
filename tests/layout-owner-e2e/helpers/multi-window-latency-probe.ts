@@ -56,6 +56,7 @@ declare global {
     __mwBudgetFrames?: FrameMonitorState
     __mwBudgetTyping?: TypingProbeState
     __mwFirstTerminalFrame?: number
+    __mwBootMarks?: Record<string, number>
   }
 }
 

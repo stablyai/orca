@@ -152,6 +152,8 @@ export function installDesktopWindowOwnershipAdapter(
           win.restore()
         }
         if (isBackgroundLaunch()) {
+          // Stays hidden in windowless/background launches; maps inactive on explicit headful displays (e.g. CI Xvfb).
+          showWindowWithoutStealingFocus(win)
           return true
         }
         if (mode === 'focus') {

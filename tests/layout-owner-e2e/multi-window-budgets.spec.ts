@@ -161,7 +161,7 @@ async function openPopoutAndMeasure(
   app: ElectronApplication,
   mainPage: Page,
   workspaceKey: string
-): Promise<{ windowKey: string; page: Page; openMs: number }> {
+): Promise<{ windowKey: string; page: Page; openMs: number; bootMarks: Record<string, number> }> {
   const claimResult = await mainPage.evaluate(async (key) => {
     const response = await window.api.runtime.call({
       method: 'window.claim',
@@ -228,10 +228,17 @@ async function openPopoutAndMeasure(
   if (createdAt === null) {
     throw new Error(`Missing browser-window-created timestamp for ${windowKey}`)
   }
+  const rawMarks = await popoutPage
+    .evaluate(() => window.__mwBootMarks ?? {})
+    .catch((): Record<string, number> => ({}))
+  const bootMarks = Object.fromEntries(
+    Object.entries(rawMarks).map(([k, v]) => [k, Math.round(v - createdAt)])
+  )
   return {
     windowKey,
     page: popoutPage,
-    openMs: Math.round(firstFrameAt! - createdAt)
+    openMs: Math.round(firstFrameAt! - createdAt),
+    bootMarks
   }
 }
 
@@ -258,6 +265,14 @@ test.beforeAll(
       return dir
     })
 
+    // Isolated Linux CI Xvfb needs mapped inactive windows so Chromium drives 60 Hz compositor rAF instead of the 1 Hz hidden timer.
+    const ciVirtualDisplayEnv: Record<string, string> =
+      process.env.CI === 'true' &&
+      process.platform === 'linux' &&
+      process.env.ORCA_BACKGROUND_LAUNCH !== '1'
+        ? { ORCA_E2E_HEADFUL: '1', ORCA_E2E_HEADLESS: '' }
+        : {}
+
     const session = createRestartSession(testInfo, {
       NODE_ENV: 'production',
       ORCA_LAYOUT_OWNER: 'main',
@@ -268,6 +283,7 @@ test.beforeAll(
     let app: ElectronApplication | undefined
     try {
       const launched = await session.launch({
+        extraEnv: ciVirtualDisplayEnv,
         extraArgs: [
           '--disable-renderer-backgrounding',
           '--disable-backgrounding-occluded-windows',
@@ -278,21 +294,28 @@ test.beforeAll(
             const createdMap = new Map<number, number>()
             globalThis.__mwCreatedByWebContentsId = createdMap
             const firstFrameProbeScript = `(() => {
-              const tick = () => {
+              const marks = { domReady: performance.timeOrigin + performance.now() };
+              window.__mwBootMarks = marks;
+              const check = () => {
+                if (!marks.store && window.__store) marks.store = performance.timeOrigin + performance.now();
+                if (!marks.sessionReady && window.__store?.getState?.()?.workspaceSessionReady) {
+                  marks.sessionReady = performance.timeOrigin + performance.now();
+                }
                 const managers = window.__paneManagers ? [...window.__paneManagers.values()] : [];
                 const hasContent = managers.some((m) =>
                   (m.getPanes?.() ?? []).some((p) => (p.terminal?.buffer?.active?.length ?? 0) > 1)
                 );
                 const hasDom = Boolean(document.querySelector('.xterm-rows, .xterm-screen canvas'));
                 if (hasContent && hasDom) {
+                  marks.painted = performance.timeOrigin + performance.now();
+                  clearInterval(poller);
                   requestAnimationFrame(() => {
                     window.__mwFirstTerminalFrame = performance.timeOrigin + performance.now();
                   });
-                  return;
                 }
-                requestAnimationFrame(tick);
               };
-              requestAnimationFrame(tick);
+              const poller = setInterval(check, 5);
+              check();
             })()`
             const trackWindow = (win: Electron.BrowserWindow): void => {
               // ast-grep-ignore: test-no-wall-clock -- Records exact BrowserWindow creation time for warm-open TTFP budget.
@@ -464,7 +487,9 @@ test.beforeAll(
           baselineTotalPssMb: measured.baselineMem.totalPssMb,
           twoWindowTotalPssMb: measured.twoWindowMem.totalPssMb,
           coldOpenMs: measured.coldOpenMs,
+          coldBootMarks: popoutB.bootMarks,
           warmOpenMs: measured.warmOpenMs,
+          warmBootMarks: popoutC.bootMarks,
           singleWindowLag: measured.singleWindowLag,
           bootLag: measured.bootLag,
           multiWindowLag: measured.multiWindowLag,
