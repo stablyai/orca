@@ -185,7 +185,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
             import('../../../providers/accounts/automatic-account-switch'),
             import('../lifecycle/structured-session-recovery-options')
           ])
-        return switchAccountAfterLimit(input, {
+        const legacy = { ...input, provider }
+        return switchAccountAfterLimit(legacy, {
           settings,
           saveHistory,
           rateLimits,

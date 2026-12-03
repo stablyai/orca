@@ -37,7 +37,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private tickAgain = false
   private disposed = false
   private readonly attempts = new Map<string, Attempt>()
-  private readonly cancelling = new Map<string, Promise<void>>()
+  private readonly cancelling = new Set<string>()
   private readonly holds: UsageLimitAccountHolds
   private readonly cold: UsageLimitColdCuts
   private shown = new Set<string>()
@@ -204,11 +204,8 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
     const key = JSON.stringify([input.sessionId, identity(input)])
-    const existing = this.cancelling.get(key)
-    if (existing) {
-      return existing
-    }
-    const work = this.deps
+    this.cancelling.add(key)
+    return this.deps
       .serialize(input.sessionId, async () => {
         const cut = await this.cold.read(input.sessionId, true)
         if (!cut || identity(cut) !== identity(input)) {
@@ -219,8 +216,6 @@ export class StructuredAgentSessionUsageLimitContinue {
         this.deps.publish(sessionId)
       })
       .finally(() => this.cancelling.delete(key))
-    this.cancelling.set(key, work)
-    return work
   }
 
   tick = async (): Promise<void> => {

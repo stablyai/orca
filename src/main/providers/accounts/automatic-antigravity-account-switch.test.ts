@@ -18,8 +18,23 @@ import type {
 import { readStoredAntigravityQuotaEvidence } from '../../antigravity/antigravity-quota-evidence'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
-import { switchAntigravityAfterLimit } from './automatic-antigravity-account-switch'
-import type { HostAutomaticAccountSwitchRequest } from './automatic-account-switch'
+import {
+  switchAntigravityAfterLimit,
+  type HostAutomaticAccountSwitchRequest
+} from './automatic-antigravity-account-switch'
+import { acpLaunchSpecFor } from '../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecForAccount } from '../../acp/launch/acp-launch-command'
+import { AcpScriptedAgent } from '../../acp/process/testing/acp-scripted-agent.test-support'
+import { FakeAcpChild } from '../../acp/process/testing/acp-scripted-connection.test-fixture'
+import { acpStructuredAgentDefinition } from '../../acp/session/acp-structured-agent-definitions'
+import { AcpStructuredSessionAdapter } from '../../acp/session/acp-structured-session-adapter'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
+import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
+import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
+import { readAgyConversationBackend } from '../../antigravity/agy-conversation-backend'
 
 const NOW = 1_796_271_200_000
 const RESET = NOW + 60_000
@@ -200,8 +215,8 @@ async function fixture(
       return {}
     }
   }
-  const tick = (duringFlush?: () => void) =>
-    switchAntigravityAfterLimit(request, {
+  const tick = (duringFlush?: () => void, sweep = request) =>
+    switchAntigravityAfterLimit(sweep, {
       settings: () => settings,
       saveHistory: (antigravity) => {
         settings = { ...settings, automaticAccountSwitchHistory: { antigravity } }
@@ -235,6 +250,7 @@ async function fixture(
     })
   return {
     tick,
+    settings: () => settings,
     request,
     moves,
     consent: (acceptedAt: number | undefined) => {
@@ -251,6 +267,7 @@ async function fixture(
     },
     manual: () => service.selectAccount('c'),
     state: () => service.readSelection(),
+    verify: () => service.listAccounts(),
     native: () => readFile(path, 'utf8'),
     written: () => nativeWritten,
     history: () => settings.automaticAccountSwitchHistory?.antigravity,
@@ -288,6 +305,193 @@ it.skipIf(process.platform === 'win32')(
       through: NOW - 1,
       advances: [{ accountId: 'a', spentUntil: RESET, exhaustedAt: NOW }]
     })
+
+    it.skipIf(process.platform === 'win32')(
+      'resumes the same conversation and model through the host after a verified automatic selection',
+      async () => {
+        const accounts = await fixture()
+        accounts.consent(NOW - 1_000)
+        const accountHome = accounts.request.cuts[0].home
+        const hostSpec = acpLaunchSpecForAccount(acpLaunchSpecFor('antigravity')!, accountHome)
+        const current = () => accounts.moves.at(-1) ?? 'a'
+        const spec = {
+          ...hostSpec,
+          account: { ...hostSpec.account, prepare: undefined },
+          observeChildSessions: undefined,
+          launchGate: undefined,
+          launchAccount: {
+            ...hostSpec.launchAccount,
+            atLaunch: async () => current(),
+            current,
+            target: current
+          }
+        }
+        let host: StructuredAgentSessionHost | undefined
+        const agents: AcpScriptedAgent[] = []
+        const adapter = new AcpStructuredSessionAdapter({
+          spec,
+          now: () => NOW,
+          resolveLaunch: async ({ identity }) => {
+            const handle = identity.providerHandle
+            const key = current()
+            return {
+              spec,
+              command: 'agy',
+              prefixArgs: [],
+              args: [],
+              cwd: root,
+              accountHome,
+              env: { HOME: root, USERPROFILE: root },
+              envToDelete: [],
+              fullAccess: false,
+              preparedAccount: { key, target: key },
+              resume: handle
+                ? {
+                    sessionId: handle.nativeId,
+                    key: handle.nativeId,
+                    cursor: handle.resumeCursor,
+                    mayBeUnsaved: async () => false,
+                    lossKeys: []
+                  }
+                : null
+            }
+          },
+          connect: (launch, options) => {
+            const agent = new AcpScriptedAgent()
+            agents.push(agent)
+            const configOptions = [
+              {
+                id: 'mode',
+                category: 'mode',
+                type: 'select',
+                name: 'Mode',
+                currentValue: 'default',
+                options: [{ value: 'default', name: 'Default' }]
+              },
+              {
+                id: 'model',
+                category: 'model',
+                type: 'select',
+                name: 'Model',
+                currentValue: MODEL,
+                options: [{ value: MODEL, name: MODEL }]
+              }
+            ]
+            agent.on('initialize', (frame) =>
+              agent.reply(frame, {
+                protocolVersion: 1,
+                agentCapabilities: { sessionCapabilities: { resume: {} } }
+              })
+            )
+            agent.on('session/new', (frame) =>
+              agent.reply(frame, { sessionId: 'one', configOptions })
+            )
+            agent.on('session/resume', (frame) => agent.reply(frame, { configOptions }))
+            agent.on('session/set_config_option', (frame) => agent.reply(frame, { configOptions }))
+            return new FakeAcpChild(launch, options, agent)
+          },
+          dataDirectory: root,
+          readProcessStartTime: async () => 1,
+          stopGraceMs: 1_000,
+          onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
+          onEvent: (event) => host?.handleAdapterEvent(event)
+        })
+        const agentsRegistry = new StructuredAgentRegistry([
+          { definition: acpStructuredAgentDefinition(spec), adapter }
+        ])
+        const router = new StructuredAgentSessionAdapterRouter(agentsRegistry, () =>
+          adapter.closeAll()
+        )
+        const rig = await createQueuedMessageTestRig({
+          attach: {
+            agent: 'antigravity',
+            provider: 'antigravity',
+            accountHome,
+            providerHandle: undefined
+          },
+          now: () => NOW,
+          hostDeps: { agents: agentsRegistry, adapter: router },
+          usageLimitAutoContinue: {
+            isEnabled: () => false,
+            isWorkspaceAsleep: () => false,
+            subscribe: () => () => {},
+            automaticSwitchAfter: (provider) =>
+              automaticAccountSwitchAfter(accounts.settings(), provider),
+            switchAccountAfterLimit: (request) => accounts.tick(undefined, request)
+          }
+        })
+        host = rig.host
+        try {
+          await rig.store.setSessionTabVisibility(HOST_TEST_SESSION, true)
+          expect(await rig.send('Reach quota.').result).toMatchObject({ ok: true })
+          await vi.waitFor(() =>
+            expect(agents[0]?.frames).toContainEqual(
+              expect.objectContaining({ method: 'session/prompt' })
+            )
+          )
+          const firstPrompt = agents[0].frames.find(({ method }) => method === 'session/prompt')!
+          agents[0].fail(firstPrompt, -32603, 'Internal error', {
+            details: 'Individual quota reached. Resets in 1m.'
+          })
+          const { journal } = await host.conversation(HOST_TEST_SESSION)
+          await vi.waitFor(async () =>
+            expect(await journal.reads.usageLimitCut()).toMatchObject({ chain: 0 })
+          )
+          await host.usageLimitContinue.tick()
+          expect(await accounts.native()).toBe(DESTINATION)
+          expect(accounts.moves).toEqual(['b'])
+          expect(
+            await host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+          ).toMatchObject({
+            ok: true,
+            page: {
+              items: expect.arrayContaining([
+                expect.objectContaining({
+                  body: expect.objectContaining({
+                    kind: 'status',
+                    text: 'Moved to b@example.invalid.'
+                  })
+                })
+              ])
+            }
+          })
+          const next = rig.send('Continue here.', undefined, {
+            fence: rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+          })
+          expect(await next.result).toMatchObject({ ok: true })
+          await vi.waitFor(() =>
+            expect(agents[1]?.frames).toContainEqual(
+              expect.objectContaining({
+                method: 'session/resume',
+                params: expect.objectContaining({ sessionId: 'one' })
+              })
+            )
+          )
+          await vi.waitFor(() =>
+            expect(agents[1].frames).toContainEqual(
+              expect.objectContaining({
+                method: 'session/prompt',
+                params: expect.objectContaining({ sessionId: 'one' })
+              })
+            )
+          )
+          const resumed = rig.store.getRecord(HOST_TEST_SESSION)!
+          expect(resumed.launchedAccount?.accountId).toBe('b')
+          expect(
+            readAgyConversationBackend(resumed.providerHandleChain.at(-1)?.handle.resumeCursor)
+              ?.model
+          ).toBe(MODEL)
+          agents[1].reply(
+            agents[1].frames.find(({ method }) => method === 'session/prompt')!,
+            { stopReason: 'end_turn' }
+          )
+        } finally {
+          await router.closeAll()
+          await rig.dispose()
+          agents.forEach((agent) => agent.close())
+        }
+      }
+    )
     await rig.restart()
     expect(await rig.tick()).toBeUndefined()
     rig.exhaustDestination()
@@ -354,6 +558,7 @@ it.skipIf(process.platform === 'win32')(
       { accountId: 'a', spentUntil: RESET, exhaustedAt: NOW }
     ])
     expect(await rig.tick()).toBeUndefined()
+    expect((await rig.verify()).selectedAccountId).toBe('b')
     expect(rig.moves).toEqual([])
   }
 )

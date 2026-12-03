@@ -1,8 +1,8 @@
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { nextAccountInOrder } from '../../../shared/agent-accounts/next-account-in-order'
 import {
   automaticAccountSwitchAfter,
-  type AutomaticAccountSwitchHistory
+  type AutomaticAccountSwitchHistory,
+  type AutomaticAccountSwitchProvider
 } from '../../../shared/settings/host-owned-settings'
 import { readAgyConversationBackend } from '../../antigravity/agy-conversation-backend'
 import {
@@ -14,7 +14,8 @@ import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-rout
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from '../../antigravity/antigravity-transcript-import'
 import {
   antigravityQuotaSource,
-  type AntigravityQuotaEvidence
+  type AntigravityQuotaEvidence,
+  type AntigravityQuotaLaunch
 } from '../../antigravity/antigravity-quota-evidence'
 import { getAntigravityAccountService } from '../../antigravity/native-account-host'
 import { AntigravitySelectionSuperseded } from '../../antigravity/native-account-selection-commit'
@@ -29,15 +30,22 @@ import {
   agySignsInWithPersonalGoogle,
   antigravityHostAccountHome
 } from '../../antigravity/antigravity-host-acp'
-import { selectAntigravityAccountAutomatically } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
+import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import type {
   AccountSwitchSettings,
-  AutomaticAccountSwitchResult,
-  HostAutomaticAccountSwitchRequest
+  AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchRequest
 } from './automatic-account-switch'
 
+export type HostAutomaticAccountSwitchRequest = Omit<AutomaticAccountSwitchRequest, 'provider'> & {
+  provider: AutomaticAccountSwitchProvider
+  hostId: string
+  agyQuotaLaunch?: (cut: AutomaticAccountSwitchCut) => AntigravityQuotaLaunch | undefined
+}
+export type AutomaticAccountSwitchResult = AutomaticAccountSwitchCut & { movedTo?: string }
+
 type History = AutomaticAccountSwitchHistory['antigravity']
-type Runtime = Parameters<typeof selectAntigravityAccountAutomatically>[0]
+type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
 
 export async function switchAntigravityAfterLimit(
   input: HostAutomaticAccountSwitchRequest,
@@ -121,15 +129,7 @@ export async function switchAntigravityAfterLimit(
             workspaceCwd: ''
           })
         : null
-    if (
-      !transcript ||
-      !store ||
-      !(await ANTIGRAVITY_TRANSCRIPT_IMPORT.admitTranscriptPath({
-        store,
-        transcriptPath: transcript
-      })) ||
-      !current()
-    ) {
+    if (!transcript || !current()) {
       continue
     }
     const evidence = await deps.rateLimits.readAntigravityQuotaEvidence(quota)
@@ -138,34 +138,23 @@ export async function switchAntigravityAfterLimit(
     const holds = new Map(advances.map(({ accountId, spentUntil }) => [accountId, spentUntil]))
     const choose = (proof: AntigravityQuotaEvidence) => {
       const time = deps.now()
-      const candidates = proof.candidates.filter(({ validUntil }) => validUntil > time)
-      const choice = nextAccountInOrder({
-        accounts: candidates.map(({ accountId, label }) => ({
-          id: accountId,
-          label,
-          signedIn: true,
-          canOpen: true
-        })),
-        current: { id: source, spentUntil: proof.spentUntil },
-        holds
-      })
-      return choice.kind === 'account'
-        ? candidates.find(({ accountId }) => accountId === choice.id)
-        : undefined
+      // Quota evidence already excludes unknown or spent accounts and preserves vault order.
+      return proof.candidates.find(
+        ({ accountId, validUntil }) => validUntil > time && !holds.has(accountId)
+      )
     }
     const candidate = evidence?.accountId === source ? choose(evidence) : undefined
     if (!candidate || !current()) {
       return undefined
     }
-    const through = input.cuts.reduce(
-      (latest, other) =>
+    const affected = input.cuts.filter(
+      (other) =>
         other.cut.turnEndedAt <= now &&
         input.isCurrent(other) &&
         usageLimitCutLaunch(other.record.launchedAccount, other.cut.fence).accountId === source
-          ? Math.max(latest, other.cut.turnEndedAt)
-          : latest,
-      cut.turnEndedAt
     )
+    const through = Math.max(cut.turnEndedAt, ...affected.map(({ cut }) => cut.turnEndedAt))
+    const resetsAt = Math.max(cut.resetsAt ?? 0, ...affected.map(({ cut }) => cut.resetsAt ?? 0))
     return input.commitAtCut(trigger, async () => {
       if (!current()) {
         return undefined
@@ -173,10 +162,10 @@ export async function switchAntigravityAfterLimit(
       let recorded: History
       let releaseWrite: (() => void) | undefined
       try {
-        const selected = await selectAntigravityAccountAutomatically(
+        const selected = await applyAntigravityAccountSelection(
           deps.runtime,
           service,
-          candidate.accountId,
+          { target: { runtime: 'host', wslDistro: null }, accountId: candidate.accountId },
           {
             source,
             reading,
@@ -191,11 +180,7 @@ export async function switchAntigravityAfterLimit(
                   ...advances.filter(({ accountId }) => accountId !== source),
                   {
                     accountId: source,
-                    spentUntil: Math.max(
-                      latest.spentUntil,
-                      cut.resetsAt ?? 0,
-                      holds.get(source) ?? 0
-                    ),
+                    spentUntil: Math.max(latest.spentUntil, resetsAt, holds.get(source) ?? 0),
                     exhaustedAt: reading.updatedAt
                   }
                 ]
@@ -203,12 +188,14 @@ export async function switchAntigravityAfterLimit(
               deps.saveHistory(recorded)
               settings = deps.settings()
               await deps.flushHistory()
-              if (!(await agySignsInWithPersonalGoogle(homePath))) {
-                return undefined
-              }
+              const personal = await agySignsInWithPersonalGoogle(homePath)
               return () => {
                 const time = deps.now()
-                if (!current() || time >= Math.min(latest.validUntil, destination.validUntil)) {
+                if (
+                  !personal ||
+                  !current() ||
+                  time >= Math.min(latest.validUntil, destination.validUntil)
+                ) {
                   throw new AntigravitySelectionSuperseded()
                 }
                 releaseWrite = reserveAntigravityAutomaticLoginWrite()

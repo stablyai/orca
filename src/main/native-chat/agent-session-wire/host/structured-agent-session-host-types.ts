@@ -4,7 +4,7 @@ import type { AccountRecoveryRead } from '../../../providers/accounts/next-accou
 import type {
   AutomaticAccountSwitchResult,
   HostAutomaticAccountSwitchRequest
-} from '../../../providers/accounts/automatic-account-switch'
+} from '../../../providers/accounts/automatic-antigravity-account-switch'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'

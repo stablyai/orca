@@ -1,10 +1,7 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { AntigravityAccountSelectParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
-import type {
-  AntigravityAccountSelectResult,
-  AntigravityAccountTarget
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { AntigravityAccountSelectResult } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
 import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/antigravity-chat-sign-in'
@@ -23,11 +20,12 @@ type SelectionRuntime = Pick<
   'getUsageRateLimits' | 'onAntigravityAccountSwitched'
 > &
   AgyLaunchSettingsRuntime
+type AccountSelect = z.infer<typeof AntigravityAccountSelectParams>
 
 /** Selects a saved Antigravity account: agy's login now, chats at their next send, and the host's
  *  agy terminals per the running-sessions setting. */
 export async function selectAntigravityAccount(
-  params: z.infer<typeof AntigravityAccountSelectParams>,
+  params: AccountSelect,
   runtime: OrcaRuntimeService
 ): Promise<AntigravityAccountSelectResult> {
   const { target, accountId, answersAsk } = params
@@ -40,45 +38,15 @@ export async function selectAntigravityAccount(
     throw new Error('Antigravity is signing in. Select an account after it finishes.')
   }
   const result = await applyAntigravityAccountSelection(runtime, service, params)
-  if (!result) {
-    throw new Error('Antigravity account selection did not complete.')
-  }
   return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
 }
 
-export function selectAntigravityAccountAutomatically(
+export async function applyAntigravityAccountSelection(
   runtime: SelectionRuntime,
   service: AntigravityAccountService,
-  accountId: string,
-  guard: AntigravitySelectionGuard
-): Promise<AntigravityAccountSelectResult | undefined> {
-  return applyAntigravityAccountSelection(
-    runtime,
-    service,
-    {
-      target: { runtime: 'host', wslDistro: null },
-      accountId
-    },
-    guard
-  )
-}
-
-async function applyAntigravityAccountSelection(
-  runtime: SelectionRuntime,
-  service: AntigravityAccountService,
-  {
-    target,
-    accountId,
-    movesRunningSessions,
-    runningSessions
-  }: {
-    target: AntigravityAccountTarget
-    accountId: string
-    movesRunningSessions?: true
-    runningSessions?: z.infer<typeof AntigravityAccountSelectParams>['runningSessions']
-  },
+  { target, accountId, movesRunningSessions, runningSessions }: AccountSelect,
   guard?: AntigravitySelectionGuard
-): Promise<AntigravityAccountSelectResult | undefined> {
+): Promise<AntigravityAccountSelectResult> {
   // Undefined until agy's login is written; then the selection it replaced, which agy already
   // running in a terminal still holds (read in the same serialized step).
   const switched: { previous?: string | null } = {}
@@ -88,9 +56,9 @@ async function applyAntigravityAccountSelection(
     switched.previous = previous
   }
   const pending = guard
-    ? service.selectAccountIfIdle(accountId, guard, wrote)
+    ? service.selectAccount(accountId, wrote, guard)
     : service.selectAccount(accountId, wrote)
-  const state = await pending?.catch((error: unknown) => {
+  const state = await pending.catch((error: unknown) => {
     // agy's login changed even though a check after the write failed: drop what described the old one.
     if (switched.previous !== undefined) {
       if (target.runtime === 'host') {
@@ -103,9 +71,6 @@ async function applyAntigravityAccountSelection(
     }
     throw error
   })
-  if (!state) {
-    return
-  }
   const rateLimits = runtime.getUsageRateLimits?.()
   // Clears stale active bars synchronously before background cache seed + fetch so terminal handling never waits on Keychain I/O.
   void (
