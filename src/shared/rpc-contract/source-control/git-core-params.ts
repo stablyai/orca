@@ -57,7 +57,6 @@ export const GitSubmoduleStatus = lazyZodSchema(() =>
 
 export const GitFilePath = lazyZodSchema(() =>
   WorktreeSelector.extend({
-    repoPath: OptionalRepoPath,
     filePath: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
@@ -80,6 +79,7 @@ const GitDiffEncoding = lazyZodSchema(() =>
 
 export const GitDiff = lazyZodSchema(() =>
   GitFilePath.extend({
+    repoPath: OptionalRepoPath,
     staged: z.boolean(),
     compareAgainstHead: z.boolean().optional(),
     encoding: GitDiffEncoding.optional(),
@@ -192,6 +192,7 @@ export const GitBranchDiff = lazyZodSchema(() =>
 
 export const GitCommitDiff = lazyZodSchema(() =>
   GitFilePath.extend({
+    repoPath: OptionalRepoPath,
     commitOid: FullGitObjectId,
     parentOid: FullGitObjectId.nullable().optional(),
     encoding: GitDiffEncoding.optional(),

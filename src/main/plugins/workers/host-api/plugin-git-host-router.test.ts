@@ -162,6 +162,58 @@ describe('callGitOnWorkspace', () => {
     ).rejects.toBeInstanceOf(PluginHostCallError)
     expect(deps.local).not.toHaveBeenCalled()
   })
+
+  it('TC-001-17 异常：解析配对工作区失败时按固定文案拒绝，原文只进日志', async () => {
+    // Why: hosts.list() 的拒绝发生在补发之前；若原样抛出，内部措辞就随 error.message 漏给插件。
+    const deps = fakeDeps()
+    deps.resolvePairedWorktreeId = async () => {
+      throw new Error('hosts.list failed on /Users/dev/private')
+    }
+    await expect(
+      callGitOnWorkspace(deps, {
+        workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+        repo: '',
+        method: 'git.history',
+        params: {}
+      })
+    ).rejects.toMatchObject({
+      code: 'action_failed',
+      message: 'Orca could not complete this action',
+      detail: 'hosts.list failed on /Users/dev/private'
+    })
+    expect(deps.local).not.toHaveBeenCalled()
+    expect(deps.forwarded).not.toHaveBeenCalled()
+  })
+
+  it('TC-001-18 异常：具名拒绝与 AbortError 原样透传，不被固定文案覆盖', async () => {
+    const refusal = new PluginHostCallError('conflict', 'the branch switch was refused')
+    const refusalDeps = fakeDeps()
+    refusalDeps.callLocal = vi.fn(async () => {
+      throw refusal
+    })
+    await expect(
+      callGitOnWorkspace(refusalDeps, {
+        workspaceId: 'repo::/Users/dev/app',
+        repo: '',
+        method: 'git.history',
+        params: {}
+      })
+    ).rejects.toBe(refusal)
+
+    const abort = Object.assign(new Error('aborted'), { name: 'AbortError' })
+    const abortDeps = fakeDeps()
+    abortDeps.callLocal = vi.fn(async () => {
+      throw abort
+    })
+    await expect(
+      callGitOnWorkspace(abortDeps, {
+        workspaceId: 'repo::/Users/dev/app',
+        repo: '',
+        method: 'git.history',
+        params: {}
+      })
+    ).rejects.toBe(abort)
+  })
 })
 
 describe('isWorkspaceRelativeRepo', () => {
