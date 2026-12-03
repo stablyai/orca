@@ -1,3 +1,4 @@
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof-pending'
 import { claudeAccountUsagePreparation } from './claude-account-usage-preparation'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
@@ -29,24 +30,13 @@ import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
-import {
-  findClaudeAccount,
-  getSelectedClaudeAccountIdForTarget,
-  type ClaudeAccountSelectionTarget
-} from '../../selection/runtime-selection'
+// oxfmt-ignore
+import { findClaudeAccount, getSelectedClaudeAccountIdForTarget, type ClaudeAccountSelectionTarget } from '../../selection/runtime-selection'
 import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
-import {
-  isDirectory,
-  listClaudeProfileHomes,
-  listClaudeProfileHomesAsync
-} from '../claude-profile-homes'
-import {
-  claudeStateFile,
-  readClaudeFolderLogin,
-  removeClaudeAccountFolder,
-  isSameClaudeLogin,
-  type ClaudeFolderLogin
-} from '../../sign-in/claude-account-folder'
+// oxfmt-ignore
+import { isDirectory, listClaudeProfileHomes, listClaudeProfileHomesAsync } from '../claude-profile-homes'
+// oxfmt-ignore
+import { claudeStateFile, readClaudeFolderLogin, removeClaudeAccountFolder, isSameClaudeLogin, type ClaudeFolderLogin } from '../../sign-in/claude-account-folder'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 
 export type ClaudeProfileRouterSettings = Pick<
@@ -244,6 +234,11 @@ export class ClaudeProfileRouter {
 
   private async runSetup(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
     await this.envReady
+    const birthProof = pendingAgentHookBirthProof()
+    if (birthProof) {
+      // A profile created by this launch has no route yet; never read it as install-by-default or as off.
+      await birthProof
+    }
     const hooks = isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
     const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null
     const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
@@ -311,9 +306,11 @@ export class ClaudeProfileRouter {
       wslLinuxConfigDir: null,
       envPatch: this.launchEnv(),
       provenance: home ? `profile:${profile?.accountId}` : 'system',
-      ...(home && profile
-        ? { readingAccount: { accountId: profile.accountId, runtime: 'host', wslDistro: null } }
-        : {})
+      readingAccount: {
+        accountId: home && profile ? profile.accountId : null,
+        runtime: 'host',
+        wslDistro: null
+      }
     }
   }
 

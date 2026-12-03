@@ -167,9 +167,7 @@ export class Session extends SessionProcessInspection {
     return exited ? 'exited' : this.producerPause.pause(source, canPause, onStall)
   }
 
-  resumeProducer(source?: 'stream'): void {
-    this.producerPause.resumeClient(source)
-  }
+  resumeProducer = (source?: 'stream'): void => this.producerPause.resumeClient(source)
 
   /** Signal the root only after its descendant snapshot has completed. */
   signalTerminationRoot(): void {
@@ -255,6 +253,7 @@ export class Session extends SessionProcessInspection {
 
   getMasterFd = (): number | null =>
     this.isAlive && !this._disposed ? (this.subprocess.getMasterFd?.() ?? null) : null
+  flushParsedWrites = (): Promise<void> => this.output.flushParsedWrites()
 
   finishHandover(): void {
     this._state = 'exited'

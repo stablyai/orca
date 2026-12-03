@@ -1,5 +1,9 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
+// oxfmt-ignore
+import { ensureAgentHookBirthProof, runAfterAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof-pending'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
@@ -18,6 +22,8 @@ import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/ho
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
+import { resolveProviderUsagePolicy } from './provider-usage-policy'
 
 export type ProviderAccountServices = {
   rateLimits: RateLimitService
@@ -35,7 +41,10 @@ export function createProviderAccountServices(
   }
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
-  void agentView.reconcile(store.getSettings())
+  // A profile created by this launch has no route yet; its first Agent View pass waits for one.
+  runAfterAgentHookBirthProof(ensureAgentHookBirthProof(store, getProfileUserDataPath()), () => {
+    void agentView.reconcile(store.getSettings())
+  })
   const rateLimits = new RateLimitService()
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
   const codexAccounts = new CodexAccountService(
@@ -94,13 +103,24 @@ export function createProviderAccountServices(
     resolveKimiHome(resolveLocalAccountUsageTarget(store.getSettings()))
   )
   rateLimits.setAntigravityFetchTarget(resolveLocalAccountUsageTarget(store.getSettings()))
+  rateLimits.setAntigravityAccountUsageRecorder(createAntigravityAccountUsageRecorder())
   rateLimits.setClaudeFetchTarget(getInitialClaudeRateLimitTarget(store.getSettings()))
   const syncAccountRuntimeTargets = createAccountRuntimeTargetSettingsSync(
     rateLimits,
     store.getSettings()
   )
   store.onSettingsChanged((updates, settings) => {
-    void agentView.reconcile(settings)
+    const birthProof = pendingAgentHookBirthProof()
+    runAfterAgentHookBirthProof(birthProof, () => {
+      void agentView.reconcile(birthProof ? store.getSettings() : settings)
+    })
+    if (
+      'disabledTuiAgents' in updates ||
+      'claudeManagedAccounts' in updates ||
+      'codexManagedAccounts' in updates
+    ) {
+      rateLimits.reconcileProviderUsage()
+    }
     if (updates.claudeOAuthUsageEnabled === false) {
       rateLimits.discardClaudeOAuthUsage()
     } else if (updates.claudeOAuthUsageEnabled === true) {
@@ -113,16 +133,6 @@ export function createProviderAccountServices(
             error
           )
         })
-    }
-    if (updates.antigravityUsageEnabled === false) {
-      rateLimits.discardAntigravityUsage()
-    } else if (updates.antigravityUsageEnabled === true) {
-      void rateLimits.refreshAntigravity().catch((error: unknown) => {
-        console.warn(
-          '[rate-limits] Failed to refresh Antigravity usage after enabling usage meter:',
-          error
-        )
-      })
     }
     // Auto runtime selection remains live as provider settings change.
     void syncAccountRuntimeTargets(updates, settings).catch((error) =>
@@ -203,13 +213,38 @@ export function createProviderAccountServices(
       apiKey: (await readZcodePlanApiKey()) ?? ''
     }
   })
+  rateLimits.setDeepSeekConfigResolver(async () => {
+    const { readDeepSeekApiKey } = await import('../../deepseek/deepseek-api-key-store')
+    const resolved = await readDeepSeekApiKey()
+    return { apiKey: resolved.apiKey ?? '', source: resolved.source }
+  })
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
-  // Opt-in only: stays off until the user accepts the risk disclaimer.
-  rateLimits.setAntigravityUsageEnabledResolver(
-    () => store.getSettings().antigravityUsageEnabled === true
+  // Cache the two status-bar fields so policy lookups never rebuild full persisted UI maps.
+  const initialUI = store.getUI()
+  let lastStatusBarVisible = initialUI?.statusBarVisible !== false
+  let lastStatusBarItems = initialUI?.statusBarItems
+  rateLimits.setProviderUsagePolicyResolver((provider, context) =>
+    resolveProviderUsagePolicy(
+      provider,
+      store.getSettings(),
+      { statusBarVisible: lastStatusBarVisible, statusBarItems: lastStatusBarItems },
+      context
+    )
   )
-  // Hidden Muse meters must not spawn the Muse CLI.
-  rateLimits.setMuseUsageEnabledResolver(() => store.isStatusBarItemEnabled('muse'))
+  store.onUIChanged((ui) => {
+    const nextVisible = ui?.statusBarVisible !== false
+    const nextItems = ui?.statusBarItems
+    const itemsChanged =
+      nextItems !== lastStatusBarItems &&
+      (nextItems?.length !== lastStatusBarItems?.length ||
+        nextItems?.some((item, index) => item !== lastStatusBarItems?.[index]))
+    if (nextVisible === lastStatusBarVisible && !itemsChanged) {
+      return
+    }
+    lastStatusBarVisible = nextVisible
+    lastStatusBarItems = nextItems
+    rateLimits.reconcileProviderUsage()
+  })
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
   rateLimits.setInactiveClaudeAccountsResolver(() => {
     const settings = store.getSettings()

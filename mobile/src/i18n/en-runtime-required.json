@@ -72,6 +72,7 @@
           "grokAuthUnreadable": "Unable to read Grok auth file",
           "grokBillingConfigMissing": "Grok billing response did not include config",
           "grokBillingUsageMissing": "Grok billing response did not include credit usage",
+          "grokBuild2UsageUnsupported": "Grok usage is not available yet for Grok Build 2.0 sign-ins",
           "grokNotSignedIn": "Not signed in to Grok — run grok login",
           "grokSignInExpired": "Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.",
           "grokUsageFailedHttp": "Grok usage request failed (HTTP {{status}})",
@@ -82,7 +83,9 @@
           "kimiCredentialsUnreadable": "Unable to read Kimi credentials",
           "kimiNotSignedIn": "Not signed in to Kimi Code",
           "kimiQuotaWindowsMissing": "Kimi usage response did not include quota windows",
-          "kimiSessionExpired": "Kimi session expired — run kimi {{where}}, then retry usage.",
+          "kimiSessionExpiredLocal": "Kimi session expired — run kimi on the computer running Orca, then retry usage.",
+          "kimiSessionExpiredWsl": "Kimi session expired — run kimi inside WSL ({{distro}}), then retry usage.",
+          "kimiSessionExpiredWslDefault": "Kimi session expired — run kimi in the default WSL distro, then retry usage.",
           "kimiUsageFailedHttp": "Kimi usage request failed (HTTP {{status}})",
           "kimiUsageRequestFailed": "Kimi usage request failed",
           "kimiUsageUnauthorizedHttp": "Kimi usage request unauthorized (HTTP {{status}})",
@@ -161,6 +164,7 @@
       "remoteSchedulingUnavailable": "Remote-server automation scheduling is not available from this Orca client yet. Run this automation on the remote server or update Orca when durable remote scheduling is available.",
       "repoDetached": "Repository is no longer attached to the selected automation host.",
       "repoUnavailable": "Repository for the selected automation host is no longer available.",
+      "runCancelled": "Cancelled before Orca saw it finish.",
       "targetMissing": "The automation host is no longer registered, so this automation has nowhere to run.",
       "targetReplaced": "The automation host was removed and re-registered, so this automation must be re-adopted before it can run.",
       "targetSetupMismatch": "Automation run target no longer matches the selected project host setup.",
@@ -181,7 +185,6 @@
       "codexAsk": "Codex sandbox: read-only until a request is approved.",
       "codexNoSandbox": "No Codex sandbox.",
       "codexOwnSandbox": "Codex uses its configured sandbox.",
-      "confirm": "Give access",
       "confirmApproveMany": "They can approve its prompts",
       "confirmApproveOne": "{{person}} can approve its prompts",
       "confirmComputer": "Run commands and change files",
@@ -199,7 +202,6 @@
       "controlNone": "Anyone you add can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.",
       "controlOne": "{{person}} can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.",
       "decideFailed": "Couldn’t save your answer. Try again.",
-      "decline": "Decline",
       "descriptionOne": "{{person}} will be able to ask {{name}} from {{place}} and, through it, work on {{computer}} as you: run commands, open and change files, use your connected accounts, and approve its requests.",
       "executionComputer": "the computer this agent runs on",
       "fixAsk": "Start new conversations in Ask for approval",
@@ -252,7 +254,6 @@
       "titleMany": "Give {{count}} people access to {{name}}?",
       "titleOne": "Give {{person}} access to {{name}}?",
       "trust": "Add only people you’d trust at your keyboard.",
-      "undo": "Undo",
       "whatTheyCanDo": "What {{person}} can do",
       "whoCanAsk": "Who can ask {{name}}",
       "whoeverAskedApproves": "If it asks, whoever asked can approve.",
@@ -358,6 +359,7 @@
       "groupReplierNotMember": "Choose a current room member in Room replies.",
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
       "groupTurnInactive": "This group request or member is no longer active.",
+      "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
       "lookAsleep": "The last look was missed because this computer was asleep.",
       "lookCouldNotStart": "The last look couldn't start.",
       "lookInterrupted": "Orca stopped during the last look.",
@@ -416,6 +418,8 @@
         "workingCount_one": "{{count}} working",
         "workingCount_other": "{{count}} working"
       },
+      "memberAgents_one": "{{count}} agent",
+      "memberAgents_other": "{{count}} agents",
       "memberCount_one": "{{count}} bot",
       "memberCount_other": "{{count}} bots",
       "membersHere_one": "{{names}} is here.",
@@ -881,9 +885,15 @@
         "watches": "Your Orca workspaces and their pull requests"
       }
     },
-    "upNext": {
-      "showMore_one": "Show {{count}} more",
-      "showMore_other": "Show {{count}} more"
+    "tidyUp": {
+      "filed_one": "Filed {{count}} line into memory/{{topic}}.md",
+      "filed_other": "Filed {{count}} lines into memory/{{topic}}.md",
+      "merged_one": "Merged {{count}} repeated line",
+      "merged_other": "Merged {{count}} repeated lines",
+      "moved_one": "Moved {{count}} old line to the archive",
+      "moved_other": "Moved {{count}} old lines to the archive",
+      "readChats_one": "read {{count}} chat",
+      "readChats_other": "read {{count}} chats"
     },
     "webhooks": {
       "hookCount_one": "{{count}} hook",
@@ -1145,13 +1155,13 @@
   "home": {
     "bots": {
       "waits": {
-        "access_one": "access request",
+        "access_one": "{{count}} access request",
         "access_other": "{{count}} access requests",
-        "items_one": "item",
+        "items_one": "{{count}} item",
         "items_other": "{{count}} items",
-        "questions_one": "question",
+        "questions_one": "{{count}} question",
         "questions_other": "{{count}} questions",
-        "workers_one": "worker",
+        "workers_one": "{{count}} worker",
         "workers_other": "{{count}} workers"
       }
     }
@@ -1250,6 +1260,8 @@
       "threadSubtitle_other": "{{author}} · {{count}} messages"
     },
     "tab": {
+      "fileComments_one": "{{count}} comment",
+      "fileComments_other": "{{count}} comments",
       "filesChanged_one": "{{count}} file changed",
       "filesChanged_other": "{{count}} files changed"
     }
@@ -1304,8 +1316,10 @@
       "uncommittedFiles_other": "{{count}} uncommitted"
     },
     "failure": {
+      "autoPermissionUnavailable": "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
       "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
       "botToolsNeedStatusHooks": "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
+      "claudeBackgroundSessionOwned": "Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.",
       "forkOriginalLatestOnly": "{{agent}} can only fork the latest response in the original chat. Open that chat and fork its latest response once it has finished.",
       "forkOriginalLatestOnlyNamed": "{{agent}} can only fork the latest response in \"{{detail}}\". Open that chat and fork its latest response once it has finished.",
       "forkOriginalMissing": "{{agent}} could not find this response in the original chat. Open it and fork from there.",

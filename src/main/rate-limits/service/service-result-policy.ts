@@ -2,12 +2,14 @@ import type {
   RateLimitWindow,
   ProviderRateLimits
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import { RateLimitServiceFetchControl } from './service-fetch-control'
+import type { CopilotUsageHost } from './service-copilot-usage-fetch'
 import {
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
   LONG_STALE_THRESHOLD_MS,
@@ -22,7 +24,28 @@ export function hasUsageWindows(limits: ProviderRateLimits): boolean {
     limits.weekly ||
     limits.fableWeekly ||
     limits.monthly ||
-    (limits.buckets && limits.buckets.length > 0)
+    (limits.buckets && limits.buckets.length > 0) ||
+    limits.prepaidBalance
+  )
+}
+
+// Another runtime's or login's last reading must not stand in for this one's failure.
+export function hasKnownProvenanceChange(
+  previous: ProviderRateLimits | null,
+  fresh: ProviderRateLimits
+): boolean {
+  const previousProvenance = previous?.usageMetadata?.authProvenance
+  const freshProvenance = fresh.usageMetadata?.authProvenance
+  const previousSlot =
+    previous?.usageMetadata?.readingAccount ?? previous?.usageMetadata?.attemptedAccount
+  const freshSlot = fresh.usageMetadata?.attemptedAccount
+  return (
+    (previousProvenance !== undefined &&
+      freshProvenance !== undefined &&
+      previousProvenance !== freshProvenance) ||
+    (previousSlot !== undefined &&
+      freshSlot !== undefined &&
+      !isSameUsageSlot(previousSlot, freshSlot))
   )
 }
 
@@ -63,7 +86,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       return fresh
     }
 
-    if (!previous) {
+    if (!previous || hasKnownProvenanceChange(previous, fresh)) {
       return fresh
     }
 
@@ -93,8 +116,10 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       usageMetadata: {
         ...previous.usageMetadata,
         ...fresh.usageMetadata,
-        // Error kind belongs to this failure, not an older snapshot.
+        // Error kind and attempt belong to this failure, not an older snapshot.
         failureKind: fresh.usageMetadata?.failureKind,
+        attemptedAccount: fresh.usageMetadata?.attemptedAccount,
+        authFailureAccount: fresh.usageMetadata?.authFailureAccount,
         lastSuccessfulSource:
           previous.usageMetadata?.lastSuccessfulSource ?? previous.usageMetadata?.source
       }
@@ -139,5 +164,21 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       return current
     }
     return { ...current, status: 'fetching' }
+  }
+
+  protected copilotUsageHost(): CopilotUsageHost {
+    return {
+      isEnabled: () => this.providerUsageGate.isEnabled('copilot', this.usageViewers > 0),
+      providerSignal: () => this.providerUsageGate.signal('copilot'),
+      getCurrent: () => this.state.copilot,
+      setCurrent: (copilot) => this.updateState({ ...this.state, copilot }),
+      getConfigured: () => this.copilotAuthConfigured,
+      setConfigured: (configured) => {
+        this.copilotAuthConfigured = configured
+      },
+      withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'copilot'),
+      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+      trackFailureStreak: (reading) => this.trackActiveFailureStreak('copilot', reading)
+    }
   }
 }

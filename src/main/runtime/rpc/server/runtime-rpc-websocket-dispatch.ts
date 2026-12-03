@@ -11,7 +11,11 @@ import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
 import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
 import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
-import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
+import {
+  effectiveStagedReplyCapabilities,
+  RuntimeRpcStagedReplies
+} from './runtime-rpc-staged-replies'
+import { readTerminalStreamFrameId } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowlist'
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { isUntaggedTrackerCall, withDefaultScopeServer } from './runtime-rpc-mobile-tracker-methods'
@@ -106,7 +110,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
           clientCapabilities: () => socket.clientCapabilities,
           reply,
           sendBinary: (bytes) => {
-            sendBinary(bytes)
+            sendBinary(bytes, { compressible: readTerminalStreamFrameId(bytes) !== null })
           }
         },
         target.environmentId,
@@ -175,7 +179,11 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       return
     }
     // Use authenticated scope for dispatcher permissions, never request scope.
-    const callerScope = callerScopeOf(device)
+    const transport = authenticatedSocket?.transport
+    const callerScope = callerScopeOf(
+      device,
+      transport?.transport === 'direct' && transport.hasUpgradeOrigin === true
+    )
 
     // Relay bypasses local dispatcher checks; admit only mobile-allowlisted methods.
     if (device.scope === 'mobile' && MOBILE_RPC_METHOD_ALLOWLIST.has(request.method)) {
@@ -217,17 +225,15 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
 
     const abortRegistration = ws ? this.registerWebSocketDispatchAbort(ws) : null
 
+    const relayed = device.scope === 'mobile' && device.parentDeviceId !== undefined
+    const caps = effectiveStagedReplyCapabilities(authenticatedSocket?.clientCapabilities, relayed)
+
     // Older pairings lack scope metadata; stamp authenticated scope on status.get.
     const boundedReply = limitRuntimeRpcReplySize(
       request.id,
       reply,
       (id, code, message) => this.buildError(id, code, message),
-      this.stagedReplies.stagerFor(
-        authenticatedSocket?.clientCapabilities,
-        request.id,
-        device.deviceId,
-        abortRegistration?.signal
-      )
+      this.stagedReplies.stagerFor(caps, request.id, device.deviceId, abortRegistration?.signal)
     )
     const replyForRequest =
       request.method === 'status.get'
@@ -246,12 +252,13 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         // Diet only mobile payloads; retain full web/desktop replies.
         clientKind: device.scope,
         callerScope,
-        clientCapabilities: authenticatedSocket?.clientCapabilities,
+        clientCapabilities: caps,
         capabilitySource: authenticatedSocket?.capabilitySource,
         updateClientCapabilities:
           authenticatedSocket && device.scope === 'mobile'
-            ? (clientCapabilities) => {
-                authenticatedSocket.clientCapabilities = clientCapabilities
+            ? (next) => {
+                authenticatedSocket.clientCapabilities =
+                  effectiveStagedReplyCapabilities(next, relayed) ?? next
               }
             : undefined,
         pairing: socketPairingRpcContext(this.mobileRelayPairingProvider, authenticatedSocket),

@@ -1,4 +1,8 @@
 import { ipcMain } from 'electron'
+import {
+  getGitDiffEncodingOptions,
+  type GitDiffEncodingOptions
+} from '../../../../shared/git/diff/git-diff-encoding'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   GitConflictOperation,
@@ -236,6 +240,7 @@ export async function registerFilesystemGitStatusHandlers(
         filePath: string
         staged: boolean
         compareAgainstHead?: boolean
+        encoding?: GitDiffEncodingOptions
         oldPath?: string
         connectionId?: string
         /** Showing the diff tab or its Retry: a user act that may start a stopped WSL distro. */
@@ -257,6 +262,10 @@ export async function registerFilesystemGitStatusHandlers(
             {
               ...gitOptions,
               admissionTier: 'interactive',
+              ...getGitDiffEncodingOptions(
+                args.encoding?.fileEncoding,
+                args.encoding?.guessFileEncoding
+              ),
               ...(args.oldPath
                 ? { oldPath: validateGitRelativeFilePath(gitDirectory, args.oldPath) }
                 : {})

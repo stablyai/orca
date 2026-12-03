@@ -1,5 +1,6 @@
 import { RateLimitServiceInactiveAccounts } from './service-inactive-accounts'
 import { hasUsageWindows } from './service-result-policy'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   normalizeCodexAccountSelectionTarget,
   type CodexAccountSelectionTarget
@@ -12,13 +13,24 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RateLimitState,
+  RuntimeTargetUsageProvider,
   CodexRateLimitResetResult
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceInactiveAccounts {
-  async refresh(): Promise<RateLimitState> {
+  async refresh(
+    displayedAccounts: readonly RuntimeTargetUsageProvider[] = []
+  ): Promise<RateLimitState> {
     // User refresh must bypass recent poll/focus throttles.
-    await this.fetchAll({ force: true })
+    const refreshClaude =
+      displayedAccounts.includes('claude') && !this.isProviderUsageEnabled('claude')
+    const refreshCodex =
+      displayedAccounts.includes('codex') && !this.isProviderUsageEnabled('codex')
+    await Promise.all([
+      this.fetchAll({ force: true }),
+      refreshClaude && this.fetchClaudeOnly({ force: true, allowDisabled: true }),
+      refreshCodex && this.fetchCodexOnly({ force: true, allowDisabled: true })
+    ])
     return this.getState()
   }
 
@@ -36,7 +48,10 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
 
   /** One provider's applied reading, without the snapshot work `getState` does. */
   usageReading(provider: 'claude' | 'codex'): ProviderRateLimits | null {
-    return this.state[provider]
+    const current = this.state[provider]
+    return current === providerDisabledUsageSnapshot(provider)
+      ? this.providerUsageGate.peekSuspendedReading(provider)
+      : current
   }
 
   /** When an automatic read of each provider was last admitted, and which account's reading
@@ -59,7 +74,11 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     if (provider === 'claude' && !this.isClaudeOAuthUsageEnabled()) {
       return false
     }
-    const limits = this.state[provider]
+    const current = this.state[provider]
+    const limits =
+      current === providerDisabledUsageSnapshot(provider)
+        ? this.providerUsageGate.peekSuspendedReading(provider)
+        : current
     const now = Date.now()
     if (this.isFetching || this.isRetryAfterActive(limits)) {
       return false
@@ -83,21 +102,36 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.automaticReadingAt[provider] = { at: now, source: this.usageReadingAccounts[provider] }
     // Starts the failure clock as the poller's own retries do.
     this.lastActiveFailureRetryAtByProvider[provider] = now
-    void (provider === 'claude' ? this.fetchClaudeOnly() : this.fetchCodexOnly()).catch(() => {})
+    // Existing native chats recovering from a quota hold still need reads even if their TUI is disabled.
+    void (
+      provider === 'claude'
+        ? this.fetchClaudeOnly({ allowDisabled: true })
+        : this.fetchCodexOnly({ allowDisabled: true })
+    ).catch(() => {})
     return true
   }
 
-  async refreshGrok(): Promise<RateLimitState> {
-    await this.fetchGrokOnly({ force: true })
+  private async refreshAndRead(fetch: Promise<void>): Promise<RateLimitState> {
+    await fetch
     return this.getState()
   }
 
-  async refreshAntigravity(): Promise<RateLimitState> {
-    await this.fetchAntigravityOnly({ force: true })
-    return this.getState()
-  }
+  refreshGrok = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchGrokOnly({ force: true }))
+  refreshCursor = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchCursorOnly({ force: true }))
+  refreshCopilot = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchCopilotOnly({ force: true }))
+  refreshOpenCodeGo = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchOpenCodeGoOnly({ force: true }))
+  refreshZcode = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchZcodeOnly({ force: true }))
+  refreshAntigravity = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchAntigravityOnly({ force: true, allowDisabled: true }))
 
   invalidateOpenCodeGoCredentialState(options: { apiKeyCleared?: boolean } = {}): void {
+    this.providerUsageGate.clearConfiguredOnlySkipped('opencode-go')
+    this.providerUsageGate.clearSuspendedReading('opencode-go')
     this.opencodeFetchGeneration += 1
     // Store/env keys survive cookie changes; only clearing the saved override hides its presence.
     if (options.apiKeyCleared) {
@@ -106,25 +140,34 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     // Invalidate visible and in-flight usage when credentials change.
     this.updateState({
       ...this.state,
-      opencodeGo: this.withFetchingStatus(null, 'opencode-go')
+      opencodeGo: this.isProviderUsageEnabled('opencode-go')
+        ? this.withFetchingStatus(null, 'opencode-go')
+        : providerDisabledUsageSnapshot('opencode-go')
     })
   }
 
   invalidateMiniMaxCredentialState(): void {
+    this.providerUsageGate.clearSuspendedReading('minimax')
     this.minimaxFetchGeneration += 1
     // Clear before an old-cookie fetch can return.
     this.updateState({
       ...this.state,
-      minimax: this.withFetchingStatus(null, 'minimax')
+      minimax: this.isProviderUsageEnabled('minimax')
+        ? this.withFetchingStatus(null, 'minimax')
+        : providerDisabledUsageSnapshot('minimax')
     })
   }
 
   invalidateZcodeCredentialState(): void {
+    this.providerUsageGate.clearConfiguredOnlySkipped('zcode')
+    this.providerUsageGate.clearSuspendedReading('zcode')
     this.zcodeFetchGeneration += 1
     // Clear before an old-key fetch can return.
     this.updateState({
       ...this.state,
-      zcode: this.withFetchingStatus(null, 'zcode')
+      zcode: this.isProviderUsageEnabled('zcode')
+        ? this.withFetchingStatus(null, 'zcode')
+        : providerDisabledUsageSnapshot('zcode')
     })
   }
 
@@ -145,29 +188,43 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.codexFetchTarget = nextTarget
     this.codexFetchGeneration += 1
     this.activeFailureStreakByProvider.codex = 0
+    this.usageReadingAccounts.codex = undefined
+    this.providerUsageGate.clearSuspendedReading('codex')
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()
+    if (!this.isProviderUsageEnabled('codex')) {
+      this.updateState({ ...this.state, codex: providerDisabledUsageSnapshot('codex') })
+      return this.getState()
+    }
     // Preserve inactive debounce: probing every live credential home on each switch risks rotating tokens.
     // Clear active usage immediately so outgoing figures cannot appear under the new account.
-    this.updateState({
-      ...this.state,
-      codex: this.withFetchingStatus(null, 'codex')
-    })
+    this.updateState({ ...this.state, codex: this.withFetchingStatus(null, 'codex') })
     await this.fetchCodexOnly({ force: true })
     return this.getState()
   }
 
-  async refreshCodexForTarget(target?: CodexAccountSelectionTarget): Promise<RateLimitState> {
+  async refreshCodexForTarget(
+    target?: CodexAccountSelectionTarget,
+    explicit = false
+  ): Promise<RateLimitState> {
     const nextTarget = normalizeCodexAccountSelectionTarget(target)
     const targetChanged = !this.isSameCodexTarget(this.codexFetchTarget, nextTarget)
     this.codexFetchTarget = nextTarget
     this.codexFetchGeneration += 1
     this.activeFailureStreakByProvider.codex = 0
+    if (targetChanged) {
+      this.usageReadingAccounts.codex = undefined
+    }
+    this.providerUsageGate.clearSuspendedReading('codex')
+    if (!explicit && !this.isProviderUsageEnabled('codex')) {
+      this.updateState({ ...this.state, codex: providerDisabledUsageSnapshot('codex') })
+      return this.getState()
+    }
     this.updateState({
       ...this.state,
       codex: this.withFetchingStatus(targetChanged ? null : this.state.codex, 'codex')
     })
-    await this.fetchCodexOnly({ force: true })
+    await this.fetchCodexOnly({ force: true, allowDisabled: explicit })
     return this.getState()
   }
 
@@ -229,37 +286,47 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.claudeFetchGeneration += 1
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
+    this.providerUsageGate.clearSuspendedReading('claude')
     // Outgoing statusline posts must not land on the incoming account during the switch.
     this.lastClaudeAuthSnapshot = null
     this.liveClaudeUsage = null
     this.usageReadingAccounts.claude = undefined
     this.lastInactiveClaudeFetchAt = 0
-    this.updateState({
-      ...this.state,
-      claude: this.withFetchingStatus(null, 'claude')
-    })
+    if (!this.isProviderUsageEnabled('claude')) {
+      this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
+      return this.getState()
+    }
+    this.updateState({ ...this.state, claude: this.withFetchingStatus(null, 'claude') })
     await this.fetchClaudeOnly({ force: true })
     return this.getState()
   }
 
-  async refreshClaudeForTarget(target?: ClaudeAccountSelectionTarget): Promise<RateLimitState> {
+  async refreshClaudeForTarget(
+    target?: ClaudeAccountSelectionTarget,
+    explicit = false
+  ): Promise<RateLimitState> {
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
     const targetChanged = !this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
     this.claudeFetchTarget = nextTarget
     this.claudeFetchGeneration += 1
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
+    this.providerUsageGate.clearSuspendedReading('claude')
     if (targetChanged) {
       // Outgoing target posts must not land on the incoming target during the switch.
       this.lastClaudeAuthSnapshot = null
       this.liveClaudeUsage = null
       this.usageReadingAccounts.claude = undefined
     }
+    if (!explicit && !this.isProviderUsageEnabled('claude')) {
+      this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
+      return this.getState()
+    }
     this.updateState({
       ...this.state,
       claude: this.withFetchingStatus(targetChanged ? null : this.state.claude, 'claude')
     })
-    await this.fetchClaudeOnly({ force: true })
+    await this.fetchClaudeOnly({ force: true, allowDisabled: explicit })
     return this.getState()
   }
 }

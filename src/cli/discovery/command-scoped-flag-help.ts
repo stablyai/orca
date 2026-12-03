@@ -33,6 +33,17 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     id: AGENT_ID_FLAG_HELP,
     limit: '--limit <n>            Newest entries to return (default 20, at most 100)'
   },
+  'agent send': {
+    id: AGENT_ID_FLAG_HELP,
+    text: '--text <text>          The message to send',
+    now: '--now                  Steer the running turn instead of queueing behind it',
+    'retry-request':
+      '--retry-request <id>   Replay the send with this request ID; never sends twice'
+  },
+  'agent wait': {
+    'request-id': '--request-id <id>      The request ID `orca agent send` printed',
+    timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'
+  },
   'extension reload': {
     'extension-id':
       '--extension-id <id>   Installed unpacked extension ID; also accepted positionally',
@@ -131,6 +142,10 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'orchestration run-show': {
     removed: '--removed              List the Tasks, Dispatches and workers removed from this Run',
     cursor: '--cursor <cursor>      Cursor printed by the previous page of removed work'
+  },
+  'worktree rm': {
+    force:
+      '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and skips proof that terminals and agent sessions stopped; does not force branch deletion'
   },
   'worktree set': {
     unread: '--unread               Mark the workspace unread in the sidebar',

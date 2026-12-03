@@ -137,12 +137,12 @@ describe('fleet gate store probe', () => {
       expect(snap.backendExitedMidWindow).toBe(true)
       expect(Number.isNaN(snap.mainBackendCpuPct)).toBe(true)
 
-      const baseMetrics = Object.fromEntries(METRICS.map(({ key }) => [key, 1]))
       const newIdleMetrics = windowMetrics(
         snap,
         { pubs: 0, noop: 0, wakeups: 0, longMs: 0, heapUsedMb: 1 },
         60_000
       )
+      const baseMetrics = { ...newIdleMetrics, mainBackendCpuPct: 1 }
       const report = formatTable({
         rows: compareRuns(
           [

@@ -10,11 +10,13 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   searchKeybindingSeed: 'done',
   nonMacSearchKeybindingSeed: 'done',
   nativeChatMarkNewMessages: false,
-  nativeChatComposerDetails: false,
+  nativeChatComposerDetails: true,
   floatingWorkspaceInSettings: false,
   claudeCodeThemeSync: false,
   claudeCodeThemeSyncOffer: 'pending',
   experimentalNewWorktreeCardStyle: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalNewWorktreeCardStyle,
+  experimentalWorktreeCardV2: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalWorktreeCardV2,
+  worktreeCardStyleInSettings: false,
   experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
@@ -23,7 +25,8 @@ export const NEW_PROFILE_COHORT_SEEDS = {
 
 export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsIntroNoticeSeen: true,
-  worktreeCardsUpdateNoticeSeen: true
+  worktreeCardsUpdateNoticeSeen: true,
+  worktreeCardsV2IntroNoticeSeen: true
 } as const satisfies Partial<PersistedState['ui']>
 
 export const TELEMETRY_ONLY_PROFILE_COHORT_SEEDS = {

@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import type { WorkspaceCreateActionsModel } from '../workspace-creation/use-mobile-tasks-workspace-create-actions'
 import { useCallback } from 'react'
 import type { DetailComment, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
@@ -183,6 +184,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
           )
         }
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to update item')
       } finally {
         setProjectMutating(false)
@@ -228,6 +230,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
           )
         }
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to add comment')
       } finally {
         setProjectMutating(false)
@@ -283,6 +286,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         setProjectEditingCommentId(null)
         setProjectEditingCommentDraft('')
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to edit comment')
       } finally {
         setProjectMutating(false)
