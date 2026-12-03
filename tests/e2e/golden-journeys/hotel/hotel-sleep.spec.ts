@@ -30,7 +30,7 @@ import {
   startAgent,
   tell,
   type Agent
-} from './hotel-e2e-helpers'
+} from './hotel-native-drivers'
 import { addFolderProjects } from './hotel-projects'
 import { isProcessAlive } from './hotel-host-truth'
 
@@ -54,6 +54,7 @@ test.describe('Hotel and sleeping workspaces', () => {
     electronApp,
     orcaPage: page
   }, testInfo) => {
+    // Three scripted agents in two projects, mail, then sleep and wake, each awaited up to 30 s.
     test.setTimeout(180_000)
     const out = evidenceDir(testInfo)
     mkdirSync(testInfo.outputDir, { recursive: true })

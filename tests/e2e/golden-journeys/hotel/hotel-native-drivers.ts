@@ -108,6 +108,29 @@ export async function selectBySearch(page: Page, text: string): Promise<void> {
   await search.fill('')
 }
 
+/** Opens the Hotel's Computer picker and returns its listed choices; the popover renders outside the Hotel. */
+export async function openComputerPicker(page: Page) {
+  await page.locator(HOTEL).getByRole('combobox', { name: 'Computer' }).click()
+  const list = page.getByRole('listbox')
+  await expect(list).toBeVisible()
+  return list.getByRole('option')
+}
+
+/** Filters the Hotel to one computer (or '' for all); false, with the picker closed, when it is not listed. */
+export async function pickComputer(page: Page, computer: string): Promise<boolean> {
+  const label = computer === '' ? 'All computers' : computer
+  await openComputerPicker(page)
+  const option = page.getByRole('listbox').getByRole('option', { name: label, exact: true })
+  if ((await option.count()) === 0) {
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('listbox')).toBeHidden()
+    return false
+  }
+  await option.click()
+  await expect(page.locator(HOTEL).getByRole('combobox', { name: 'Computer' })).toHaveText(label)
+  return true
+}
+
 /** The desks main has persisted for this profile, read back through the same ui.get a restart uses. */
 export async function storedSeats(page: Page): Promise<Record<string, string>> {
   const raw = await page.evaluate(async () => (await window.api.ui.get()).hotelSeating)

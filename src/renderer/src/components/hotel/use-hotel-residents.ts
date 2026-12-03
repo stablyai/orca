@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { useBots } from '@/lib/bot-catalog'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   useAppStoreWithHostStatuses,
@@ -11,7 +12,10 @@ import {
 } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { selectFolderAncestorsByIdentity } from '@/store/slices/worktrees/metadata/folder-ancestors-by-identity'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { agentChildRowName } from '@/components/agent/status/agent-child-row-text'
 import { useLiveDashboardSnapshot } from '../dashboard/snapshot/useLiveDashboardSnapshot'
 import { collectActiveDashboardWorkspaces } from '../dashboard/snapshot/dashboard-snapshot-workspaces'
@@ -47,7 +51,8 @@ import { assignHotelSeats } from './model/hotel-seating'
 import { useHotelHostReconfirmation } from './use-hotel-host-reconfirmation'
 import type { HotelSeatingState } from '../../../../shared/hotel/hotel-seating-state'
 
-/** Freshness decays without new events; re-derive at this cadence so silence turns into unknown. */
+/** Freshness decays without new events; re-derive at this cadence while the window is visible so
+ *  silence turns into unknown (and at once when it is shown again). */
 const FRESHNESS_TICK_MS = 15_000
 
 // Last reliable residents per host, shared by every Hotel in this window and kept for the window's
@@ -85,7 +90,7 @@ export function useHotelPopulation(): HotelPopulation {
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
   const settings = useAppStore((s) => s.settings)
   const repos = useAppStore((s) => s.repos)
-  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
+  const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const projectGroups = useAppStore((s) => s.projectGroups)
   const folderAncestors = useAppStoreWithHostStatuses((s, hostStatuses) =>
@@ -96,10 +101,14 @@ export function useHotelPopulation(): HotelPopulation {
   const storedSeating = useAppStore((s) => s.hotelSeating)
   const setHotelSeating = useAppStore((s) => s.setHotelSeating)
   const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), FRESHNESS_TICK_MS)
-    return () => clearInterval(timer)
-  }, [])
+  useEffect(
+    () =>
+      installWindowVisibilityInterval({
+        run: () => setNow(Date.now()),
+        intervalMs: FRESHNESS_TICK_MS
+      }),
+    []
+  )
 
   const hosts = useMemo(() => {
     const removed = new Set(removedRuntimeEnvironmentIds ?? [])

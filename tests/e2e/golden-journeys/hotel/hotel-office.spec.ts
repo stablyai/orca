@@ -27,13 +27,14 @@ import {
   startAgent,
   storedSeats,
   tell
-} from './hotel-e2e-helpers'
+} from './hotel-native-drivers'
 
 test.describe('Hotel', () => {
   test('shows real terminal agents, live mail and attention truthfully', async ({
     electronApp,
     orcaPage
   }, testInfo) => {
+    // Two scripted agents and five CLI mails, each awaited up to 20 s.
     test.setTimeout(180_000)
     const out = evidenceDir(testInfo)
     mkdirSync(testInfo.outputDir, { recursive: true })

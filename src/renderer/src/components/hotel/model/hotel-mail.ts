@@ -258,3 +258,13 @@ export function expireHotelMail(state: HotelMailState, now: number): HotelMailSt
   )
   return exchanges.length === state.exchanges.length ? state : { ...state, exchanges }
 }
+
+/** When the next exchange expires, or null when none is shown. */
+export function hotelMailNextExpiry(state: HotelMailState): number | null {
+  if (state.exchanges.length === 0) {
+    return null
+  }
+  return (
+    Math.min(...state.exchanges.map((exchange) => exchange.lastSeenAt)) + HOTEL_MAIL_EXCHANGE_TTL_MS
+  )
+}

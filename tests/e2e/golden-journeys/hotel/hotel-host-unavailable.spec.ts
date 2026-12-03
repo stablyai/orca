@@ -26,7 +26,7 @@ import {
   sizeHiddenWindow,
   startHostAgent,
   tellHost
-} from './hotel-e2e-helpers'
+} from './hotel-native-drivers'
 import { freeLoopbackPort, startHotelServeHost } from './hotel-serve-host'
 import {
   clientAgentRowEvidence,
@@ -40,6 +40,7 @@ import {
 test('a paired host: never seen, retained as unknown while down, fresh when it returns', async ({
   testRepoPath
 }, testInfo) => {
+  // Three `orca serve` host starts and two stops, each awaited up to 120 s on the paired client.
   test.setTimeout(420_000)
   const out = evidenceDir(testInfo)
   const parent = mkdtempSync(path.join(os.tmpdir(), 'orca-e2e-hotel-host-'))

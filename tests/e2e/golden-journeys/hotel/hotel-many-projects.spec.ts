@@ -17,7 +17,7 @@ import {
   residentCount,
   sizeHiddenWindow,
   storedSeats
-} from './hotel-e2e-helpers'
+} from './hotel-native-drivers'
 import { cursorCaption, invisibleTabStops, tabIntoOffice } from './hotel-keyboard'
 import {
   addFolderProjects,
@@ -33,6 +33,7 @@ test.describe('Hotel with many projects', () => {
     electronApp,
     orcaPage: page
   }, testInfo) => {
+    // Adds 25 folder projects through Add Project, each with a terminal, and observes 5 s of frames.
     test.setTimeout(300_000)
     const out = evidenceDir(testInfo)
     mkdirSync(testInfo.outputDir, { recursive: true })
@@ -68,7 +69,8 @@ test.describe('Hotel with many projects', () => {
       // OS reduced motion: the control says so and working residents are drawn still.
       await expect(hotel.getByRole('button', { name: 'Motion: reduced' })).toBeVisible()
       const still = await canvas.screenshot()
-      await page.waitForTimeout(700)
+      // Frames the renderer draws across more than two typing flips (260 ms each) change nothing.
+      expect((await observeFrames(page, 700)).frames).toBeGreaterThan(1)
       expect((await canvas.screenshot()).equals(still)).toBe(true)
 
       // Fit everyone: all 96 residents of 24 project lanes are inside the view.

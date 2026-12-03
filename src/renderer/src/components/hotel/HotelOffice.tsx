@@ -13,6 +13,7 @@ import { HOTEL_STATE_ORDER, hotelStateLabel } from './hotel-labels'
 import { HotelResidentCard } from './HotelResidentCard'
 import { HotelExchangeCard } from './HotelExchangeCard'
 import { HotelSourcesStrip } from './HotelSourcesStrip'
+import { HostCombobox } from '../host-picker/HostCombobox'
 import type { HotelMailHostStatus } from './use-hotel-mail'
 import './hotel.css'
 
@@ -66,6 +67,13 @@ export function HotelOffice(props: HotelOfficeProps): React.JSX.Element {
   const options = useMemo(
     () => hotelFilterOptions(props.residents, props.hosts, props.zoneNames),
     [props.residents, props.hosts, props.zoneNames]
+  )
+  const hostOptions = useMemo(
+    () => [
+      { id: ALL, label: t('hotel.filter.allComputers', 'All computers') },
+      ...options.hosts.map(([id, label]) => ({ id, label }))
+    ],
+    [options.hosts, t]
   )
 
   const matches = useMemo(() => {
@@ -233,18 +241,12 @@ export function HotelOffice(props: HotelOfficeProps): React.JSX.Element {
               </option>
             ))}
           </select>
-          <select
-            aria-label={t('hotel.filter.computer', 'Computer')}
+          <HostCombobox
+            ariaLabel={t('hotel.filter.computer', 'Computer')}
             value={filters.host}
-            onChange={(event) => setFilters({ ...filters, host: event.target.value })}
-          >
-            <option value={ALL}>{t('hotel.filter.allComputers', 'All computers')}</option>
-            {options.hosts.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
+            onChange={(host) => setFilters({ ...filters, host })}
+            options={hostOptions}
+          />
         </div>
         <div data-hotel-view-controls="">
           <button type="button" data-hotel-button="" onClick={() => officeRef.current?.fit()}>

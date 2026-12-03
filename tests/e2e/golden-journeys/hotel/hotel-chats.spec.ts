@@ -21,7 +21,7 @@ import {
   quietIsolatedProfile,
   residentCount,
   sizeHiddenWindow
-} from './hotel-e2e-helpers'
+} from './hotel-native-drivers'
 import {
   chatsBeside,
   createBot,
@@ -73,6 +73,7 @@ test.describe('Hotel with structured chats and bots', () => {
     electronApp,
     orcaPage: page
   }, testInfo) => {
+    // A stub chat, two bots and a side chat, each awaited up to 60 s: more than the 120 s default.
     test.setTimeout(240_000)
     const out = evidenceDir(testInfo)
     mkdirSync(testInfo.outputDir, { recursive: true })

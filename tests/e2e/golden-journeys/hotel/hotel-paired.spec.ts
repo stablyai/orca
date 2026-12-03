@@ -28,7 +28,7 @@ import {
   sizeHiddenWindow,
   startAgent,
   tell
-} from './hotel-e2e-helpers'
+} from './hotel-native-drivers'
 
 async function showHostWorkspace(
   page: Page,
@@ -64,6 +64,7 @@ test.describe('Hotel across a pairing', () => {
     electronApp,
     orcaPage
   }, testInfo) => {
+    // Launches and pairs a second Electron profile, then awaits host agents and mail up to 60 s each.
     test.setTimeout(300_000)
     const out = evidenceDir(testInfo)
     await waitForSessionReady(orcaPage)

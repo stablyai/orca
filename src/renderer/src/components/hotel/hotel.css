@@ -108,7 +108,8 @@
 }
 
 [data-hotel] input,
-[data-hotel] select {
+[data-hotel] select,
+[data-hotel] [data-hotel-filters] [role='combobox'] {
   height: 26px;
   padding: 0 8px;
   border: 0;
@@ -140,8 +141,21 @@
   margin-left: auto;
 }
 
-[data-hotel] select {
+[data-hotel] select,
+[data-hotel] [data-hotel-filters] [role='combobox'] {
   max-width: 150px;
+}
+
+/* The Computer filter is the app's bounded host picker, drawn as the pixel select beside it. */
+[data-hotel] [data-hotel-filters] [role='combobox'] {
+  width: auto;
+  gap: 6px;
+  font-weight: inherit;
+}
+
+[data-hotel] [data-hotel-filters] [role='combobox']:hover {
+  background: #12141f;
+  color: var(--hotel-ink);
 }
 
 [data-hotel] [data-hotel-button] {
@@ -488,7 +502,8 @@
   }
 
   [data-hotel] [data-hotel-search] input,
-  [data-hotel] [data-hotel-filters] select {
+  [data-hotel] [data-hotel-filters] select,
+  [data-hotel] [data-hotel-filters] [role='combobox'] {
     flex: 1 1 100%;
     width: auto;
     min-width: 0;

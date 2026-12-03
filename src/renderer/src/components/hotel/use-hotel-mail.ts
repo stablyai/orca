@@ -12,6 +12,7 @@ import {
   addHotelMail,
   EMPTY_HOTEL_MAIL,
   expireHotelMail,
+  hotelMailNextExpiry,
   indexHotelResidentAddresses,
   resolveHotelMailParty,
   type HotelMailState
@@ -19,7 +20,6 @@ import {
 
 export const HOTEL_MAIL_METHOD = 'orchestration.mailTrafficSubscribe'
 const RETRY_MS = 5_000
-const EXPIRE_TICK_MS = 1_000
 
 /** What the Hotel can say about one computer's mail. */
 export type HotelMailHostStatus =
@@ -187,17 +187,18 @@ export function useHotelMail(args: {
     }
   }, [args.active, streamKey])
 
-  const hasExchanges = mail.exchanges.length > 0
+  // One timer for the next exchange to expire; any change to the mail reschedules it.
+  const nextExpiry = hotelMailNextExpiry(mail)
   useEffect(() => {
-    if (!hasExchanges) {
+    if (nextExpiry === null) {
       return
     }
-    const timer = setInterval(
-      () => setMail((previous) => expireHotelMail(previous, Date.now())),
-      EXPIRE_TICK_MS
+    const timer = setTimeout(
+      () => setMail((previous) => expireHotelMail(previous, Math.max(Date.now(), nextExpiry))),
+      Math.max(0, nextExpiry - Date.now())
     )
-    return () => clearInterval(timer)
-  }, [hasExchanges])
+    return () => clearTimeout(timer)
+  }, [nextExpiry])
 
   // Every computer the window lists has a mail status, whether or not a stream is open for it.
   const coverage = new Map<string, HotelMailHostStatus>()
@@ -209,17 +210,18 @@ export function useHotelMail(args: {
   return { mail, status: coverage }
 }
 
-/** A computer's mail status: an SSH host's mail is in this app's mailbox, so it is as observed as
- *  the local stream; a computer that does not answer cannot be observed at all. */
+/** A computer's mail status. One that does not answer cannot be observed: an SSH host's agents send
+ *  through its relay, which is down with it. An answering SSH host's mail is stored in this app's
+ *  mailbox, so it is as observed as the local stream. */
 export function hotelMailCoverage(
   host: HotelHostInfo,
   streams: ReadonlyMap<string, HotelMailHostStatus>
 ): HotelMailHostStatus {
-  if (parseExecutionHostId(host.id)?.kind === 'ssh') {
-    return streams.get('local') ?? 'connecting'
-  }
   if (!host.available) {
     return 'unavailable'
+  }
+  if (parseExecutionHostId(host.id)?.kind === 'ssh') {
+    return streams.get('local') ?? 'connecting'
   }
   return streams.get(host.id) ?? 'connecting'
 }

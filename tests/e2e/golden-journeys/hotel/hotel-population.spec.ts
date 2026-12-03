@@ -18,6 +18,7 @@ import {
   evidenceDir,
   HOTEL,
   mail,
+  openComputerPicker,
   openHotelFromMenu,
   quietIsolatedProfile,
   residentCount,
@@ -25,7 +26,7 @@ import {
   startAgent,
   storedSeats,
   tell
-} from './hotel-e2e-helpers'
+} from './hotel-native-drivers'
 import { seedSyntheticCrowd, settleSyntheticChild } from './hotel-synthetic-crowd'
 import { cursorCaption, invisibleTabStops, tabIntoOffice, wheelToEndShows } from './hotel-keyboard'
 import { observeFrames } from './hotel-projects'
@@ -35,6 +36,7 @@ test.describe('Hotel with a synthetic crowd', () => {
     electronApp,
     orcaPage: page
   }, testInfo) => {
+    // Seeds 100+ residents, runs two scripted agents with mail and observes 5 s of frames.
     test.setTimeout(240_000)
     const out = evidenceDir(testInfo)
     mkdirSync(testInfo.outputDir, { recursive: true })
@@ -128,7 +130,11 @@ test.describe('Hotel with a synthetic crowd', () => {
       await projectFilter.selectOption(firstProject ?? '')
       await expect(matchCount).toHaveText('Matches: 127')
       await projectFilter.selectOption('')
-      await expect(hotel.getByRole('combobox', { name: 'Computer' })).toContainText('This computer')
+      await expect(
+        (await openComputerPicker(page)).filter({ hasText: 'This computer' })
+      ).toHaveCount(1)
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('listbox')).toBeHidden()
 
       // Fit, zoom and pan change the view; Fit restores it exactly.
       const canvas = hotel.locator('[data-hotel-office-canvas]')

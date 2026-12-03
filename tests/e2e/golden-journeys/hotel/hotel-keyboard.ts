@@ -2,7 +2,7 @@
 // focusable element a sighted keyboard user could not see, and check text is really on screen.
 import type { Locator, Page } from '@stablyai/playwright-test'
 import { expect } from '@stablyai/playwright-test'
-import { HOTEL } from './hotel-e2e-helpers'
+import { HOTEL } from './hotel-native-drivers'
 
 /** Press Tab, as a keyboard user would, until the office canvas has focus. */
 export async function tabIntoOffice(page: Page): Promise<void> {

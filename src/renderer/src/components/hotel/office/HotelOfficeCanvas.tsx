@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
 import type { HotelResident } from '../model/hotel-residents'
 import type { HotelMailExchange } from '../model/hotel-mail'
 import type { HotelOfficeLayout } from '../model/hotel-office-layout'
@@ -53,8 +53,11 @@ export const HotelOfficeCanvas = forwardRef<HotelOfficeHandle, Props>(
   function HotelOfficeCanvas(props, ref): React.JSX.Element {
     const canvasRef = useRef<HTMLCanvasElement>(null)
     const wrapRef = useRef<HTMLDivElement>(null)
+    // Read by the frame loop and handlers; committed before any effect below reads it.
     const propsRef = useRef(props)
-    propsRef.current = props
+    useLayoutEffect(() => {
+      propsRef.current = props
+    })
     const cameraRef = useRef<HotelCamera>({ scale: 2, ox: 0, oy: 0 })
     const sizeRef = useRef({ width: 0, height: 0, dpr: 1 })
     const userMovedRef = useRef(false)
@@ -174,7 +177,9 @@ export const HotelOfficeCanvas = forwardRef<HotelOfficeHandle, Props>(
       onCursor: (key) => propsRef.current.onCursor(key),
       changed: (moved) => {
         dirtyRef.current = true
-        userMovedRef.current ||= moved
+        if (moved) {
+          userMovedRef.current = true
+        }
       }
     })
 
