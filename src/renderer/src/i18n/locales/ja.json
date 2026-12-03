@@ -10087,7 +10087,6 @@
           "target_dark": "ダーク",
           "target_light": "ライト",
           "match_dark_mode": "ダークモードに合わせる",
-          "match_dark_mode_description": "ライトモードでダークのターミナルテーマとディバイダー色を共有します。",
           "light_preview_description": "有効なライトターミナルの外観を表示します。",
           "dark_preview_description": "有効なダークターミナルの外観を表示します。",
           "deleted_imported_theme": "「{{value0}}」を削除しました",
@@ -10097,7 +10096,8 @@
           "a39d64fe4a": "ターミナルテーマ",
           "2318e07c68": "テーマモード",
           "3d91303d0d": "ライトテーマ",
-          "44a006ab99": "ダークテーマ"
+          "44a006ab99": "ダークテーマ",
+          "match_dark_mode_theme_description": "ライトモードでダークのターミナルテーマを共有します。"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSIマゼンタ色",

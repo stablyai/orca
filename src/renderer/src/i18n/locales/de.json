@@ -11006,7 +11006,6 @@
           "target_dark": "Dunkel",
           "target_light": "Hell",
           "match_dark_mode": "An dunklen Modus angleichen",
-          "match_dark_mode_description": "Terminal-Design und Trennlinienfarbe des dunklen Modus auch im hellen Modus verwenden.",
           "light_preview_description": "Zeigt das tatsächlich verwendete Erscheinungsbild des Terminals im hellen Modus.",
           "dark_preview_description": "Zeigt das tatsächlich verwendete Erscheinungsbild des Terminals im dunklen Modus.",
           "deleted_imported_theme": "„{{value0}}“ gelöscht",
@@ -11016,7 +11015,8 @@
           "a39d64fe4a": "Terminal-Designs",
           "2318e07c68": "Designmodus",
           "3d91303d0d": "Helles Design",
-          "44a006ab99": "Dunkles Design"
+          "44a006ab99": "Dunkles Design",
+          "match_dark_mode_theme_description": "Terminal-Design des dunklen Modus auch im hellen Modus verwenden."
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI-Farbe Magenta",

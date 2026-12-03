@@ -10166,7 +10166,6 @@
           "target_dark": "다크",
           "target_light": "라이트",
           "match_dark_mode": "다크 모드와 일치",
-          "match_dark_mode_description": "라이트 모드에서 다크 터미널 테마와 구분선 색상을 공유합니다.",
           "light_preview_description": "적용 중인 라이트 터미널 모양을 표시합니다.",
           "dark_preview_description": "적용 중인 다크 터미널 모양을 표시합니다.",
           "deleted_imported_theme": "\"{{value0}}\"을(를) 삭제했습니다",
@@ -10176,7 +10175,8 @@
           "a39d64fe4a": "터미널 테마",
           "2318e07c68": "테마 모드",
           "3d91303d0d": "라이트 테마",
-          "44a006ab99": "어두운 테마"
+          "44a006ab99": "어두운 테마",
+          "match_dark_mode_theme_description": "라이트 모드에서 다크 터미널 테마를 공유합니다."
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI 마젠타색",

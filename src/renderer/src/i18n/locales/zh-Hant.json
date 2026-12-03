@@ -10845,7 +10845,6 @@
           "target_dark": "深色",
           "target_light": "淺色",
           "match_dark_mode": "與深色模式相同",
-          "match_dark_mode_description": "在淺色模式中沿用深色模式的終端機主題和分隔線顏色。",
           "light_preview_description": "顯示實際生效的淺色終端機外觀。",
           "dark_preview_description": "顯示實際生效的深色終端機外觀。",
           "deleted_imported_theme": "已刪除「{{value0}}」",
@@ -10855,7 +10854,8 @@
           "a39d64fe4a": "終端機主題",
           "2318e07c68": "主題模式",
           "3d91303d0d": "淺色主題",
-          "44a006ab99": "深色主題"
+          "44a006ab99": "深色主題",
+          "match_dark_mode_theme_description": "在淺色模式中沿用深色模式的終端機主題。"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI 洋紅色",

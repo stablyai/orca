@@ -10060,7 +10060,6 @@
           "target_dark": "深色",
           "target_light": "浅色",
           "match_dark_mode": "匹配深色模式",
-          "match_dark_mode_description": "在浅色模式中共享深色终端主题和分隔线颜色",
           "light_preview_description": "显示实际生效的浅色终端外观",
           "dark_preview_description": "显示实际生效的深色终端外观",
           "3ebb499929": "深色模式预览",
@@ -10070,7 +10069,8 @@
           "3d91303d0d": "浅色主题",
           "44a006ab99": "深色主题",
           "deleted_imported_theme": "已删除“{{value0}}”",
-          "undo": "撤销"
+          "undo": "撤销",
+          "match_dark_mode_theme_description": "在浅色模式中共享深色终端主题"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI 洋红色",

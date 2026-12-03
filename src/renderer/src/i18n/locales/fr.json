@@ -10788,7 +10788,6 @@
           "target_dark": "Sombre",
           "target_light": "Clair",
           "match_dark_mode": "Aligner sur le mode sombre",
-          "match_dark_mode_description": "Partage le thème de terminal sombre et la couleur de séparateur en mode clair.",
           "light_preview_description": "Affiche l'apparence effective du terminal en mode clair.",
           "dark_preview_description": "Affiche l'apparence effective du terminal en mode sombre.",
           "deleted_imported_theme": "« {{value0}} » supprimé",
@@ -10798,7 +10797,8 @@
           "a39d64fe4a": "Thèmes du terminal",
           "2318e07c68": "Mode de thème",
           "3d91303d0d": "Thème clair",
-          "44a006ab99": "Thème sombre"
+          "44a006ab99": "Thème sombre",
+          "match_dark_mode_theme_description": "Partage le thème de terminal sombre en mode clair."
         },
         "TerminalWindowSection": {
           "1705318506": "Couleur ANSI magenta",

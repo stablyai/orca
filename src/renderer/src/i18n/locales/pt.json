@@ -8712,7 +8712,6 @@
           "target_dark": "Escuro",
           "target_light": "Claro",
           "match_dark_mode": "Seguir o modo escuro",
-          "match_dark_mode_description": "Compartilha o tema de terminal escuro e a cor do divisor no modo claro.",
           "light_preview_description": "Mostra a aparência efetiva do terminal no modo claro.",
           "dark_preview_description": "Mostra a aparência efetiva do terminal no modo escuro.",
           "deleted_imported_theme": "Excluído \"{{value0}}\"",
@@ -8722,7 +8721,8 @@
           "a39d64fe4a": "Temas de Terminal",
           "2318e07c68": "Modo do Tema",
           "3d91303d0d": "Tema Claro",
-          "44a006ab99": "Tema Escuro"
+          "44a006ab99": "Tema Escuro",
+          "match_dark_mode_theme_description": "Compartilha o tema de terminal escuro no modo claro."
         },
         "BrowserUsePane": {
           "67d9a53f47": "Gerenciar perfis",

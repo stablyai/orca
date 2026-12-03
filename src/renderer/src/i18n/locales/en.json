@@ -11323,7 +11323,6 @@
           "target_dark": "Dark",
           "target_light": "Light",
           "match_dark_mode": "Match dark mode",
-          "match_dark_mode_description": "Share the dark terminal theme and divider color in light mode.",
           "light_preview_description": "Shows the effective light terminal appearance.",
           "dark_preview_description": "Shows the effective dark terminal appearance.",
           "deleted_imported_theme": "Deleted \"{{value0}}\"",

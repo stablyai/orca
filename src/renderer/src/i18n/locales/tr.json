@@ -11009,7 +11009,6 @@
           "target_dark": "Koyu",
           "target_light": "Açık",
           "match_dark_mode": "Koyu moda uydur",
-          "match_dark_mode_description": "Koyu terminal temasını ve ayırıcı rengini açık modda da paylaşın.",
           "light_preview_description": "Geçerli açık terminal görünümünü gösterir.",
           "dark_preview_description": "Geçerli koyu terminal görünümünü gösterir.",
           "3ebb499929": "Koyu Mod Önizlemesi",
@@ -11019,7 +11018,8 @@
           "3d91303d0d": "Açık Tema",
           "44a006ab99": "Koyu Tema",
           "deleted_imported_theme": "“{{value0}}” silindi",
-          "undo": "Geri al"
+          "undo": "Geri al",
+          "match_dark_mode_theme_description": "Koyu terminal temasını açık modda da paylaşın."
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI eflatun rengi",
