@@ -7,7 +7,6 @@ import {
   type Rgba
 } from '../../../../shared/color/rgba-contrast'
 import { safePluginThemeTokens, type ColorProbe } from './plugin-theme-tokens'
-import { UNFOCUSED_SPLIT_GROUP_OPACITY } from '../../components/tab-group/panel/split-group-dim'
 import { tabContrastTokens } from './tab-contrast-mix'
 
 const probe: ColorProbe = (value) => (/^#[0-9a-f]{3,6}$/i.test(value) ? hexToRgb(value) : null)
@@ -43,13 +42,6 @@ const paintedRgb = (color: Rgba): Rgba => [
 const recess = (foreground: string, bar: string, percent: number) =>
   paintedRgb(mix(hexToRgb(foreground), hexToRgb(bar), percent))
 
-/** A label on a tab fill in an unfocused split group, dimmed over the page. */
-const unfocusedRatio = (fill: Rgba, label: Rgba, page: string) => {
-  const dim = (color: Rgba) =>
-    paintedRgb(mix(color, hexToRgb(page), UNFOCUSED_SPLIT_GROUP_OPACITY * 100))
-  return contrastRatio(dim(fill), dim(label))
-}
-
 /** Safe tokens and the mix painted for them, as applyPluginAppTheme computes both. */
 function paint(tokens: Record<string, string>, base: 'light' | 'dark') {
   const safe = safePluginThemeTokens(tokens, base, BUILT_INS[base], probe)
@@ -71,19 +63,6 @@ describe('tabContrastMix', () => {
     expect(styles['--tab-unfocused-active-foreground']).not.toContain('opacity')
   })
 
-  it('keeps the built-in light inactive label at 4.5:1 in an unfocused split group', () => {
-    const { mix: percent, styles } = paint({}, 'light')
-    const fill = recess('#0a0a0a', '#ffffff', percent)
-    const muted = hexToRgb('#696969')
-    // As is, the dimmed group takes the label under 4.5:1 at the full depth.
-    expect(unfocusedRatio(fill, muted, '#ffffff')).toBeLessThan(4.5)
-    expect(styles['--tab-unfocused-inactive-label']).toBe(
-      'color-mix(in srgb, black 10%, var(--muted-foreground))'
-    )
-    const darkened = paintedRgb(mix(hexToRgb('#000000'), muted, 10))
-    expect(unfocusedRatio(fill, darkened, '#ffffff')).toBeGreaterThanOrEqual(4.5)
-  })
-
   it('preserves a readable fallback label on an explicit dark inactive fill in light mode', () => {
     const tokens = {
       '--background': '#000000',
@@ -93,20 +72,10 @@ describe('tabContrastMix', () => {
       '--muted-foreground': '#757575',
       '--tab-inactive': '#000000'
     }
-    const { safe, styles } = paint(tokens, 'light')
+    const { safe } = paint(tokens, 'light')
     expect(safe['--tab-inactive']).toBe('#000000')
     expect(safe['--muted-foreground']).toBe('#757575')
-    expect(styles['--tab-unfocused-inactive-label']).toBe('var(--muted-foreground)')
     expect(contrastRatio(hexToRgb('#000000'), hexToRgb('#757575'))).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it("stops short where a theme's own inactive label would drop under 4.5:1 in an unfocused split", () => {
-    const tokens = { '--tab-inactive-foreground': '#696969' }
-    const { safe, mix: percent } = paint(tokens, 'light')
-    expect(safe).toEqual(tokens)
-    expect(percent).toBeLessThan(8)
-    const fill = recess('#0a0a0a', '#ffffff', percent)
-    expect(unfocusedRatio(fill, hexToRgb('#696969'), '#ffffff')).toBeGreaterThanOrEqual(4.5)
   })
 
   it('picks a depth whose painted fill keeps the label at 4.5:1', () => {
@@ -134,20 +103,6 @@ describe('tabContrastMix', () => {
     expect(recess('#0a0a0a', '#ffffff', 8)).toEqual(hexToRgb('#ebebeb'))
     const separation = (at: number) =>
       contrastRatio(recess('#0a0a0a', '#ffffff', at), hexToRgb('#ebebeb'))
-    expect(separation(percent)).toBeGreaterThanOrEqual(separation(4))
-  })
-
-  it('keeps a one-sided theme fill separated even after split compositing', () => {
-    const tokens = {
-      '--background': '#cdcdcd',
-      '--card': '#fefefe',
-      '--tab-active': '#efefef',
-      '--muted-foreground': '#575757'
-    }
-    const { safe, mix: percent } = paint(tokens, 'light')
-    expect(safe['--tab-active']).toBe('#efefef')
-    const separation = (at: number) =>
-      unfocusedRatio(recess('#0a0a0a', '#fefefe', at), hexToRgb('#efefef'), '#cdcdcd')
     expect(separation(percent)).toBeGreaterThanOrEqual(separation(4))
   })
 

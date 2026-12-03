@@ -214,11 +214,7 @@
     --tab-active-indicator,
     var(--tab-active-foreground, var(--foreground))
   );
-  /* --tab-inactive-label is set only in a light unfocused split group (below). */
-  --color-tab-inactive-foreground: var(
-    --tab-inactive-foreground,
-    var(--tab-inactive-label, var(--muted-foreground))
-  );
+  --color-tab-inactive-foreground: var(--tab-inactive-foreground, var(--muted-foreground));
   /* Active right sidebar tool line: the theme's tab indicator, else the foreground it always used. */
   --color-activity-bar-indicator: var(--tab-active-indicator, var(--foreground));
   /* The theme's accent where one is set (link color); the built-in note blue otherwise. */
@@ -486,14 +482,6 @@
   --tab-decoration-added: color-mix(in srgb, black 15%, var(--git-decoration-added));
   --tab-decoration-renamed: color-mix(in srgb, black 20%, var(--git-decoration-renamed));
   --tab-decoration-copied: color-mix(in srgb, black 20%, var(--git-decoration-copied));
-}
-
-/* The split's 95% opacity can take the muted label under 4.5:1. Themes check their actual fill. */
-.light [data-unfocused-split-group] {
-  --tab-inactive-label: var(
-    --tab-unfocused-inactive-label,
-    color-mix(in srgb, black 10%, var(--muted-foreground))
-  );
 }
 
 .light .bg-tab-inactive,
