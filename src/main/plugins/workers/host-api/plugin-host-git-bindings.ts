@@ -132,7 +132,9 @@ export type PluginGitHostRelay =
           environmentId: string,
           method: string,
           params: unknown,
-          signal?: AbortSignal
+          signal?: AbortSignal,
+          /** Pairing revision its resolution was read under; absent when it cannot vouch for one. */
+          pairingRevision?: number
         ): Promise<unknown>
       }
 
@@ -144,14 +146,19 @@ function gitHostDeps(ctx: PluginHostMethodContext): PluginGitHostDeps {
     callLocal: (method, params, signal) => rpc(method, params, signal ? { signal } : {}),
     ...(relay
       ? {
-          resolvePairedWorktreeId: (environmentId: string, instanceId: string) =>
-            relay.resolvePairedWorktreeId(environmentId, instanceId),
+          resolvePairedWorktreeId: async (environmentId: string, instanceId: string) => {
+            // The relay answers the raw id alone today, so the resolution leaves the revision
+            // absent; the shared contract above already carries one when the relay supplies it.
+            const worktreeId = await relay.resolvePairedWorktreeId(environmentId, instanceId)
+            return worktreeId === null ? null : { worktreeId }
+          },
           callRuntimeEnvironment: (
             environmentId: string,
             method: string,
             params: unknown,
-            signal?: AbortSignal
-          ) => relay.callRuntimeEnvironment(environmentId, method, params, signal)
+            signal?: AbortSignal,
+            pairingRevision?: number
+          ) => relay.callRuntimeEnvironment(environmentId, method, params, signal, pairingRevision)
         }
       : {})
   }

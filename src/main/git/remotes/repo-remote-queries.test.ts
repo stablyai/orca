@@ -130,6 +130,18 @@ describe('listRemoteUrls', () => {
     ])
   })
 
+  it('TC-007-2 follows an include the repository config declares', async () => {
+    const repoPath = await createRepo()
+    const included = join(repoPath, '.git', 'included-remotes.config')
+    await writeFile(included, '[remote "from-include"]\n\turl = https://example.com/include.git\n')
+    git(repoPath, ['config', '--local', 'include.path', included])
+
+    // A single-location read drops include.path unless --includes says otherwise.
+    await expect(listRemoteUrls(repoPath)).resolves.toEqual([
+      { name: 'from-include', url: 'https://example.com/include.git' }
+    ])
+  })
+
   it('TC-007-3 refuses a repository whose remote names cannot be read', async () => {
     const missing = join(tmpdir(), `orca-missing-repo-${process.pid}-${Date.now()}`)
 
