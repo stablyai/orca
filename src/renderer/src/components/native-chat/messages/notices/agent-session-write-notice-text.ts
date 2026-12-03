@@ -36,6 +36,11 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
     translate('components.native-chat.writeNotice.notDoneAnswer', COPY.notDoneAnswer),
   notDoneOption: () =>
     translate('components.native-chat.writeNotice.notDoneOption', COPY.notDoneOption),
+  optionChangedBeforeSave: () =>
+    translate(
+      'components.native-chat.writeNotice.optionChangedBeforeSave',
+      COPY.optionChangedBeforeSave
+    ),
   notDoneCommand: () =>
     translate('components.native-chat.writeNotice.notDoneCommand', COPY.notDoneCommand),
   notDoneGoalChangeIncomplete: () =>

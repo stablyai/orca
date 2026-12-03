@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSessionHold } from './use-structured-agent-session-hold'
 import { useStructuredAgentSessionMutate } from './writes/use-structured-agent-session-mutate'
@@ -34,7 +34,9 @@ export function useStructuredAgentSessionTransport(args: {
     enabled,
     ...(agentName ? { agentName } : {})
   })
-  useEffect(() => {
+  // A committed provider change advances the host fence. Update before the next paint so option
+  // controls cannot issue their next write with the previous provider's fence.
+  useLayoutEffect(() => {
     stateRef.current = read.state
   }, [read.state])
   return { ...read, ...mutation, providerVisible, stateRef }

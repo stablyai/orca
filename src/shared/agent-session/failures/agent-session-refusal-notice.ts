@@ -239,6 +239,7 @@ export function agentSessionWriteNoticeParts(
       return ['restartFailed', notDone]
     // Owner refusals precede recording the operation ID, so phone resends may succeed.
     case 'agent_session_checkpoint_stale':
+      return write === 'option' ? ['optionChangedBeforeSave'] : agentSessionWriteNotDoneParts(write)
     case 'agent_session_conflict':
     case 'agent_session_ownership_unknown':
     case 'execution_owner_reconciling':
