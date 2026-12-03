@@ -1,9 +1,13 @@
-import type { Ref } from 'react'
-import { AlertCircle, ChevronDown, ChevronUp, Play, Trash2 } from 'lucide-react'
+import { useId, type Ref } from 'react'
+import { AlertCircle, ChevronDown, ChevronUp, Play, Send, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QueuedMessagesPendingAction } from './use-structured-agent-session-queued-messages'
 import { NativeChatPendingIcon } from './NativeChatPendingIcon'
+import {
+  QUEUE_BATCH_BLOCK_COPY,
+  type AgentSessionQueueBatchBlock
+} from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 
 export function NativeChatQueueHeader({
   foldRef,
@@ -16,7 +20,8 @@ export function NativeChatQueueHeader({
   listId,
   onToggle,
   onClearAll,
-  onResume
+  onResume,
+  sendAll
 }: {
   foldRef: Ref<HTMLButtonElement>
   count: number
@@ -29,8 +34,13 @@ export function NativeChatQueueHeader({
   onToggle: () => void
   onClearAll: () => void
   onResume: () => void
+  sendAll?: { block: AgentSessionQueueBatchBlock | undefined; onPress: () => void }
 }): React.JSX.Element {
   const t = useTranslate()
+  const reasonId = useId()
+  const batchPending = queuePending === 'sendAll'
+  const batchReason =
+    sendAll?.block && !batchPending ? QUEUE_BATCH_BLOCK_COPY[sendAll.block] : undefined
   const state = pause
     ? t('components.native-chat.queuedMessages.paused', 'Paused')
     : t('components.native-chat.queuedMessages.queued', 'Queued')
@@ -40,7 +50,14 @@ export function NativeChatQueueHeader({
     defaultValue_one: '{{count}} queued'
   })
   return (
-    <div data-native-chat-dock-pinned className="flex h-8 items-center gap-1 px-1.5">
+    <div
+      data-native-chat-dock-pinned
+      className={
+        sendAll
+          ? 'flex min-h-8 flex-wrap items-center gap-1 px-1.5'
+          : 'flex h-8 items-center gap-1 px-1.5'
+      }
+    >
       {count === 0 ? (
         // Only agent mail is waiting, drawn in the transcript: nothing to fold here.
         <span className="flex h-6 min-w-0 flex-1 items-center px-1.5 font-medium text-foreground">
@@ -74,6 +91,22 @@ export function NativeChatQueueHeader({
           ) : null}
         </button>
       )}
+      {sendAll ? (
+        <Button
+          type="button"
+          variant="chat-tool"
+          size="xs"
+          className="shrink-0"
+          disabled={Boolean(batchReason) || queuePending !== null}
+          aria-describedby={batchReason ? reasonId : undefined}
+          onClick={sendAll.onPress}
+        >
+          <NativeChatPendingIcon pending={batchPending} className="size-3">
+            <Send className="size-3" />
+          </NativeChatPendingIcon>
+          {t('components.native-chat.queuedMessages.sendAll', 'Send all')}
+        </Button>
+      ) : null}
       {pause ? (
         <>
           {/* Each greys during the other: a Resume would send the cards a Clear is deleting. */}
@@ -102,6 +135,11 @@ export function NativeChatQueueHeader({
             {t('components.native-chat.queuedMessages.resume', 'Resume')}
           </Button>
         </>
+      ) : null}
+      {batchReason ? (
+        <div id={reasonId} className="basis-full px-1.5 pb-1.5 text-xs text-muted-foreground">
+          {batchReason}
+        </div>
       ) : null}
     </div>
   )

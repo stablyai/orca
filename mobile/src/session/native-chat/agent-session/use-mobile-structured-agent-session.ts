@@ -62,7 +62,6 @@ export function useMobileStructuredAgentSession(
     sessionId,
     sourceIdentity = '',
     enabled,
-    onActionResolved,
     onSendError,
     hostSupport,
     onCommandsChanged
@@ -223,13 +222,16 @@ export function useMobileStructuredAgentSession(
   })
   const queued = useMobileStructuredQueuedMessageControls({
     ...args,
-    appendComposerText: args.appendComposerText,
     sessionKey,
     agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined,
     journalItems: state.items,
     transcriptShown: messages.length > 0,
     // A saved or reloading copy is not this chat's current queue yet.
     queueCurrent: status !== 'loading' && savedAt === null,
+    batchCapable: hostSupport?.queueBatch === true,
+    batchWorking: isWorking || queueSendsNext || sendsOut.sending(),
+    batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
+    batchStopping: turnIndicator.stopping,
     queuedMessages,
     queuePause,
     submissions: state.submissions,
@@ -240,8 +242,7 @@ export function useMobileStructuredAgentSession(
     editCapable: hostSupport ? hostSupport.queuedMessageEdit === true : null,
     chatActive: enabled,
     enabled: enabled && connected,
-    mutate,
-    ...(onActionResolved ? { onActionResolved } : {})
+    mutate
   })
   // Stop preserves host-held cards under queue pause; only a later user action resumes them.
   const requestCancel = useMobileStructuredRequestCancel({

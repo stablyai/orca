@@ -32,6 +32,28 @@ export type AgentSessionQueueBatch = {
 
 export type AgentSessionQueuedMessagesSendAllResult = { clientMessageId: string }
 
+/** Batch admission reasons, safe to display without including any queued content. */
+export const QUEUE_BATCH_BLOCK_COPY = {
+  changed: 'The queue changed. Check the latest messages and try again.',
+  stopping: 'Wait for the agent to stop before sending the queue.',
+  working: 'Wait for the agent to finish before sending the queue.',
+  unavailable: 'Wait for the conversation to be ready before sending the queue.',
+  prompt: 'Answer the pending request before sending the queue.',
+  editing: 'Finish editing the queued message before sending the queue.',
+  held: 'A queued message is held and must be sent on its own.',
+  command: 'Queued slash commands must be sent on their own.',
+  separate: 'A queued message must be delivered separately.',
+  settings: 'Queued messages use different settings.',
+  limits: 'The queued messages exceed the limits for one message.',
+  incomplete: 'The full queue must be loaded to send all messages.'
+} as const
+
+export type AgentSessionQueueBatchBlock = keyof typeof QUEUE_BATCH_BLOCK_COPY
+
+export function queueBatchRefusalCopy(message: string): string | undefined {
+  return Object.values(QUEUE_BATCH_BLOCK_COPY).find((copy) => copy === message)
+}
+
 /** An ID neighbor, resolved against the host's full queue at commit time. */
 export type AgentSessionQueuedMessageMoveAnchor =
   | { beforeMessageId: string | null; afterMessageId?: never }
@@ -50,6 +72,8 @@ export type AgentSessionQueuedMessage = {
   state: 'waiting' | 'returned'
   /** Host queue revision, present on the first published card when batch send is supported. */
   batchRevision?: string
+  /** Batch blocker on the first card, excluding waiting mail the client may draw outside the queue. */
+  batchBlock?: AgentSessionQueueBatchBlock
   /** This one card is held, whatever the queue's pause: its conversion failed. */
   paused?: true
   /** send_failed needs explicit Send; unknown markers remain held. queuePause is separate and published with the list. */

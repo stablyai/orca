@@ -3571,6 +3571,8 @@
     },
     "queuedMessages": {
       "deleteAll": "Delete all",
+      "sendAll": "Send all",
+      "sendAllUnconfirmed": "Send all could not be confirmed. Check the queue before trying again.",
       "resumeSending": "Resume sending the queued messages",
       "resume": "Resume",
       "pausedState": "Paused",

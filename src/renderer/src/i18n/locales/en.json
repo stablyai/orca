@@ -22674,6 +22674,7 @@
       "queuedMessages": {
         "steer": "Steer",
         "send": "Send",
+        "sendAll": "Send all",
         "steerHint": "Send now, while the agent keeps working",
         "interrupt": "Interrupt & send",
         "interruptHint": "Stop the agent's current turn and send this message now",

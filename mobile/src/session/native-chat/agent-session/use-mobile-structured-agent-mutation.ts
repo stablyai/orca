@@ -11,7 +11,8 @@ export type MobileStructuredAgentMutate = <TValue>(
   method: string,
   fingerprintMethod: string,
   fields: Record<string, unknown>,
-  shouldReportError?: () => boolean
+  shouldReportError?: () => boolean,
+  clientOperationId?: string
 ) => Promise<StructuredAgentSessionMutationResult<TValue>>
 
 export function useMobileStructuredAgentMutate(args: {
@@ -30,7 +31,8 @@ export function useMobileStructuredAgentMutate(args: {
       method: string,
       fingerprintMethod: string,
       fields: Record<string, unknown>,
-      shouldReportError?: () => boolean
+      shouldReportError?: () => boolean,
+      clientOperationId?: string
     ): Promise<StructuredAgentSessionMutationResult<TValue>> => {
       const current = stateRef.current
       if (!client || !sessionId || !enabled || current.fence === null) {
@@ -44,6 +46,7 @@ export function useMobileStructuredAgentMutate(args: {
         sessionId,
         expectedRuntimeFence: targetFence,
         fields,
+        ...(clientOperationId ? { clientOperationId } : {}),
         hostUpdate,
         ...(agentName ? { agentName } : {})
       })

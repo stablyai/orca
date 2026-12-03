@@ -25,6 +25,8 @@ import {
   structuredAgentSessionStopIsJoinable
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-stop-join'
 import { useNativeChatViewRef } from '../../../pane/ownership/native-chat-view-memory'
+import { queueBatchRefusalCopy } from '../../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { QUEUE_BATCH_METHOD } from '../../../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 
 export type StructuredAgentSessionWriteOutcome<T> =
   | { kind: 'done'; value: T }
@@ -37,7 +39,12 @@ type ExecutionResult<T> = StructuredAgentSessionWriteOutcome<T> & {
   reportFailure?: (notice: string) => void
 }
 
-type WriteArgs = [method: string, fingerprintMethod: string, fields: Record<string, unknown>]
+type WriteArgs = [
+  method: string,
+  fingerprintMethod: string,
+  fields: Record<string, unknown>,
+  operationId?: string
+]
 
 export type StructuredAgentSessionWrite = <T>(
   ...args: WriteArgs
@@ -114,14 +121,15 @@ export function useStructuredAgentSessionMutate(args: {
       fingerprintMethod: string,
       fields: Record<string, unknown>,
       /** The fence when the press happened, read before any await, so a write never retargets. */
-      pressedFence: number
+      pressedFence: number,
+      operationId?: string
     ): Promise<ExecutionResult<T>> => {
       let result: AgentSessionMutationResult<T>
       try {
         result = await callStructuredAgentSession<AgentSessionMutationResult<T>>(target, method, {
           envelope: {
             sessionId,
-            clientOperationId: structuredSessionOperationId(),
+            clientOperationId: operationId ?? structuredSessionOperationId(),
             expectedRuntimeFence: pressedFence,
             payloadFingerprint: structuredAgentSessionPayloadFingerprint({
               method: fingerprintMethod,
@@ -150,7 +158,14 @@ export function useStructuredAgentSessionMutate(args: {
           agentName
         )
         const message = result.refusal.message
-        if (
+        const batchNotice =
+          fingerprintMethod === QUEUE_BATCH_METHOD &&
+          result.refusal.code === 'agent_session_operation_invalid'
+            ? queueBatchRefusalCopy(message)
+            : undefined
+        if (batchNotice) {
+          outcome.notice = batchNotice
+        } else if (
           fingerprintMethod === 'agentSession.threadGoal' &&
           (message === GOAL_COPY.settingsRejected ||
             message === GOAL_COPY.settingsUnconfirmed ||
@@ -174,13 +189,14 @@ export function useStructuredAgentSessionMutate(args: {
     const execute = async <T>(
       method: string,
       fingerprintMethod: string,
-      fields: Record<string, unknown>
+      fields: Record<string, unknown>,
+      operationId?: string
     ): Promise<ExecutionResult<T>> => {
       if (
         !structuredAgentSessionStopIsJoinable(fingerprintMethod, fields) ||
         (await supportsStructuredAgentSessionQuietRepeatedStop(target))
       ) {
-        return send<T>(method, fingerprintMethod, fields, pressedFence)
+        return send<T>(method, fingerprintMethod, fields, pressedFence, operationId)
       }
       // Older hosts lack quiet repeated Stops; retain joining until none remain supported. Only within one fence: a
       // Stop pressed after the runtime moved on must reach the new runtime.

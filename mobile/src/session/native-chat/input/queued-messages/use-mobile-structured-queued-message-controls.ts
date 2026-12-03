@@ -28,7 +28,8 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileStructuredQueuedEdit } from './use-mobile-structured-queued-edit'
 import { useMobileWaitingAgentMailArrivalAnnouncement } from '../../transcript/agent-messages/use-mobile-waiting-agent-mail-arrival-announcement'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
-// The host owns queued drafts; render its published cards even when it cannot queue new sends.
+import type { QueueBatchControl } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
+import { useMobileQueuedBatch } from './use-mobile-queued-batch'
 
 const CLEAR_DELETE_CONCURRENCY = 8
 
@@ -39,6 +40,7 @@ export type MobileStructuredQueuedMessageControls = {
   /** Every message the host holds, other agents' waiting mail included, in queue order. */
   cards: MobileQueuedMessageCard[]
   send: (messageId: string) => Promise<boolean>
+  sendAll?: QueueBatchControl
   delete: (messageId: string) => Promise<boolean>
   clear: (messageIds: string[]) => Promise<boolean>
   /** What Delete all deletes and holds: every message the host holds, waiting agent mail included. */
@@ -73,6 +75,10 @@ export function useMobileStructuredQueuedMessageControls(args: {
   transcriptShown: boolean
   /** The queue is the host's current one, not a saved or reloading copy. */
   queueCurrent: boolean
+  batchCapable?: boolean
+  batchWorking?: boolean
+  batchPromptOpen?: boolean
+  batchStopping?: boolean
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   queuePause: AgentSessionQueuePause | null
   submissions: readonly AgentJournalSubmission[]
@@ -173,6 +179,13 @@ export function useMobileStructuredQueuedMessageControls(args: {
       ),
     [mutate, resolved]
   )
+  const sendAll = useMobileQueuedBatch({
+    ...args,
+    cards,
+    current: args.queueCurrent && args.enabled && orderedMessages === queuedMessages,
+    editing: editor !== undefined,
+    resolved
+  })
   const deleteQueued = useCallback(
     async (messageId: string, copied: boolean): Promise<boolean> => {
       const result = await mutate<AgentSessionQueuedMessageDeleteResult>(
@@ -289,6 +302,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   return {
     cards,
     send,
+    sendAll,
     delete: deleteDraft,
     clear,
     clearIds,

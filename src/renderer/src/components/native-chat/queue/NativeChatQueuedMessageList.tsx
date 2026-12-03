@@ -210,6 +210,16 @@ export function NativeChatQueuedMessageList({
               onToggle={toggle}
               onClearAll={() => refocusAfter(controller.clear())}
               onResume={() => refocusAfter(controller.resume())}
+              sendAll={
+                controller.sendAll && {
+                  block: controller.sendAll.block,
+                  onPress: () => {
+                    if (controller.sendAll) {
+                      refocusAfter(controller.sendAll.send())
+                    }
+                  }
+                }
+              }
             />
             {cards.length > 0 ? (
               <ul
@@ -236,7 +246,11 @@ export function NativeChatQueuedMessageList({
                 <NativeChatQueuedMessageRows
                   cards={shownCards}
                   allCards={cards}
-                  reorder={controller.editor ? undefined : controller.reorder}
+                  reorder={
+                    controller.editor || controller.queuePending === 'sendAll'
+                      ? undefined
+                      : controller.reorder
+                  }
                   renderCard={(card, drag) => (
                     <NativeChatQueuedMessageCard
                       key={card.messageId}
@@ -263,7 +277,9 @@ export function NativeChatQueuedMessageList({
                           : undefined
                       }
                       editAttachTo={editAttachTo}
-                      editDisabled={controller.editor !== undefined}
+                      editDisabled={
+                        controller.editor !== undefined || controller.queuePending === 'sendAll'
+                      }
                     />
                   )}
                 />

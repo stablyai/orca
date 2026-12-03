@@ -18,10 +18,12 @@ import {
 import { headSteerableQueuedMessageCard } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
 import type { AgentSessionQueuePause } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import { QUEUE_BATCH_BLOCK_COPY } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import type { QueueBatchControl } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { MobileQueuedMessageCardRow } from './MobileQueuedMessageCardRow'
-import { MobileQueuedCardHeader } from './MobileQueuedCardHeader'
+import { MobileQueuedCardHeader, MobileQueuedSendAllButton } from './MobileQueuedCardHeader'
 import { MobileQueuedMessageScrollList } from './MobileQueuedMessageScrollList'
 import { useQueuedRowShow } from './mobile-queued-row-frame'
 import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
@@ -68,6 +70,7 @@ export type MobileNativeChatQueuedMessagesProps = {
   actions?: MobileQueuedCardActions
   cards?: MobileQueuedMessageCard[]
   onSend?: (messageId: string) => Promise<boolean>
+  sendAll?: QueueBatchControl
   onDelete?: (messageId: string) => Promise<boolean>
   onClearAll?: (messageIds: string[]) => Promise<boolean>
   /** What Delete all deletes and holds, waiting agent mail included; the cards when omitted. */
@@ -93,6 +96,7 @@ export function MobileNativeChatQueuedMessages({
   actions,
   cards,
   onSend,
+  sendAll,
   onDelete,
   onClearAll,
   clearIds: heldIds,
@@ -205,8 +209,20 @@ export function MobileNativeChatQueuedMessages({
     setMenuFor(null)
   }
   // A paused queue keeps a header for Resume and Clear all; an unpaused one offers Clear all in each menu.
+  const batchPending = busyIds.get(QUEUE_KEY) === 'sendAll'
+  const batchReason =
+    sendAll?.block && !batchPending ? QUEUE_BATCH_BLOCK_COPY[sendAll.block] : undefined
+  const batchAction = sendAll ? (
+    <MobileQueuedSendAllButton
+      reason={batchReason}
+      pending={batchPending}
+      blocked={busyIds.size > 0}
+      onPress={() => void run(QUEUE_KEY, sendAll.send, [MOVE_KEY, ...messageIds], 'sendAll')}
+    />
+  ) : null
   const headerActions = pause ? (
     <>
+      {batchAction}
       {onClearAll ? (
         <MobilePendingButton
           label={t('chat.queuedMessages.deleteAll', 'Delete all')}
@@ -234,7 +250,9 @@ export function MobileNativeChatQueuedMessages({
         onPress={() => void run(QUEUE_KEY, onResume && (() => onResume()), undefined, 'resume')}
       />
     </>
-  ) : null
+  ) : (
+    batchAction
+  )
   const toggleFold = () => {
     setShowRowId(null)
     setOpenChoice({ open: !showAll, abovePrompt })
@@ -289,6 +307,8 @@ export function MobileNativeChatQueuedMessages({
           foldable={foldable}
           attention={attention}
           actions={headerActions}
+          actionsOnOwnLine={sendAll !== undefined && pause != null}
+          actionReason={batchReason}
           onToggle={toggleFold}
         />
         {showAll && cards.length > 0 ? (

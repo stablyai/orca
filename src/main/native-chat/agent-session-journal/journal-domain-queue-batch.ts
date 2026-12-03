@@ -34,12 +34,16 @@ import {
   visibleResumableQueuePause
 } from './queued-messages/queued-message-pause'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
+import {
+  QUEUE_BATCH_BLOCK_COPY,
+  type AgentSessionQueueBatchBlock
+} from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 
-function refuseBatch(message: string): never {
-  throw new AgentSessionRefusalError(refuseUnclassified('agent_session_operation_invalid', message))
+function refuseBatch(block: AgentSessionQueueBatchBlock): never {
+  throw new AgentSessionRefusalError(
+    refuseUnclassified('agent_session_operation_invalid', QUEUE_BATCH_BLOCK_COPY[block])
+  )
 }
-
-const QUEUE_BATCH_CHANGED = 'The queue changed. Check the latest messages and try again.'
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -94,26 +98,57 @@ function batchOptions(card: QueuedMessageRow, switchedAt: AgentSessionJournalPos
     : readAgentSessionExecutionOptions(card.options)
 }
 
-function assertBatchCompatible(
+function queueBatchCompatibility(
   cards: readonly QueuedMessageRow[],
   switchedAt: AgentSessionJournalPosition | undefined
-) {
-  const options = batchOptions(cards[0]!, switchedAt)
+): { options: ReturnType<typeof batchOptions> } | { block: AgentSessionQueueBatchBlock } {
+  const options = cards[0] ? batchOptions(cards[0], switchedAt) : null
   for (const card of cards) {
     if (card.holdReason !== null) {
-      refuseBatch('A queued message is held and must be sent on its own.')
+      return { block: 'held' }
     }
     if (isQueuedSlashCommand(card.body)) {
-      refuseBatch('Queued slash commands must be sent on their own.')
+      return { block: 'command' }
     }
     if (hasIndependentDelivery(card)) {
-      refuseBatch('A queued message must be delivered separately.')
+      return { block: 'separate' }
     }
     if (!structuralValuesEqual(options, batchOptions(card, switchedAt))) {
-      refuseBatch('Queued messages use different settings.')
+      return { block: 'settings' }
     }
   }
-  return options
+  return { options }
+}
+
+function visibleBatchCard(card: QueuedMessageRow, paused: boolean, includeMail: boolean): boolean {
+  const message = {
+    body: card.body,
+    messageId: card.messageId,
+    position: card.position,
+    state: card.state === 'returned' ? ('returned' as const) : ('waiting' as const),
+    ...(card.holdReason !== null && card.state === 'waiting' ? { paused: true as const } : {})
+  }
+  return (
+    queuedMessageShowsAsCard(message, paused) &&
+    (includeMail || !queuedMessageIsWaitingAgentMail(message))
+  )
+}
+
+/** Uses the already loaded queue rows. A client that displays waiting mail checks those cards too. */
+export function publishedQueueBatchBlock(
+  rows: readonly QueuedMessageRow[],
+  paused: boolean,
+  switchedAt: AgentSessionJournalPosition | undefined
+): AgentSessionQueueBatchBlock | undefined {
+  const compatible = queueBatchCompatibility(
+    rows.filter(
+      (card) =>
+        (card.state === 'waiting' || card.state === 'returned') &&
+        visibleBatchCard(card, paused, false)
+    ),
+    switchedAt
+  )
+  return 'block' in compatible ? compatible.block : undefined
 }
 
 function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMessageItem {
@@ -159,7 +194,7 @@ function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMess
     ...(skills.length ? { skills } : {})
   })
   if (!parsed.success) {
-    refuseBatch('The queued messages exceed the limits for one message.')
+    refuseBatch('limits')
   }
   const typedBy =
     cards.find(typedOnAnotherDevice)?.body.typedBy ??
@@ -188,61 +223,53 @@ export function admitJournalQueueBatch(
 ) {
   const { batch, clientMessageId, fence } = operation
   if (facts.send?.handle !== target.ownerToken) {
-    refuseBatch(QUEUE_BATCH_CHANGED)
+    refuseBatch('changed')
   }
   if (isBotGroupMemberSession(target.sessionId)) {
-    refuseBatch('These queued messages must be delivered separately.')
+    refuseBatch('separate')
   }
   const live = readJournalDomainLiveQueueRows(db, target)
   const liveCards = live.map(({ card, revision }) => ({ ...card, rowRevision: revision }))
   const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null, live)
   if (batch.revision !== queueBatchRevision(target.epoch, liveCards, pauses)) {
-    refuseBatch(QUEUE_BATCH_CHANGED)
+    refuseBatch('changed')
   }
   const work = journalDomainInputEligibility(
     new JournalSqlScope(db, target.sessionId, target.epoch),
     facts.send
   )
   if (work.blocked || !work.record || work.record.pendingProviderSwitch) {
-    refuseBatch('Wait for the conversation to be ready before sending the queue.')
+    refuseBatch('unavailable')
   }
   if (work.prompts.length) {
-    refuseBatch('Answer the pending request before sending the queue.')
+    refuseBatch('prompt')
   }
   if (work.work.working() || work.activeTurnId || work.pending || work.handover.length) {
-    refuseBatch('Wait for the agent to finish before sending the queue.')
+    refuseBatch('working')
   }
 
   const pause = visibleResumableQueuePause(pauses, liveCards)
   const paused = pause?.reason === 'stopped' || pause?.reason === 'failed'
   const requested = new Set(batch.messageIds)
-  const rows = live.filter(({ card }) => {
-    const message = {
-      body: card.body,
-      messageId: card.messageId,
-      position: card.position,
-      state: card.state === 'returned' ? ('returned' as const) : ('waiting' as const),
-      ...(card.holdReason !== null && card.state === 'waiting' ? { paused: true as const } : {})
-    }
-    // Waiting mail is normally drawn in the transcript. If a client shows it as a card,
-    // keep that member in the compatibility check so the entire request is refused.
-    return (
-      queuedMessageShowsAsCard(message, paused) &&
-      (!queuedMessageIsWaitingAgentMail(message) || requested.has(card.messageId))
-    )
-  })
+  const rows = live.filter(({ card }) =>
+    visibleBatchCard(card, paused, requested.has(card.messageId))
+  )
   if (
     rows.length < 2 ||
     rows.length !== batch.messageIds.length ||
     rows.some(({ card }, index) => card.messageId !== batch.messageIds[index])
   ) {
-    refuseBatch(QUEUE_BATCH_CHANGED)
+    refuseBatch('changed')
   }
   if (journalDomainHeldMessageIds(db, target, savedAt).length) {
-    refuseBatch('Finish editing the queued message before sending the queue.')
+    refuseBatch('editing')
   }
   const cards = rows.map(({ card }) => card)
-  const options = assertBatchCompatible(cards, work.record.providerSwitchedAt)
+  const compatible = queueBatchCompatibility(cards, work.record.providerSwitchedAt)
+  if ('block' in compatible) {
+    refuseBatch(compatible.block)
+  }
+  const { options } = compatible
   const body = combinedQueueBody(cards)
   const input: JournalSubmissionInput = {
     clientMessageId,

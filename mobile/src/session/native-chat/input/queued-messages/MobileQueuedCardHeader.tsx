@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronUp } from 'lucide-react-native'
 import { agentMessagePrimarySender } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useLargeSystemText } from '../../../../theme/use-large-system-text'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -13,6 +13,7 @@ import {
   queuedMessageStylesSheet
 } from './mobile-native-chat-queued-message-styles'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
+import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 
 /** "Queued · N" (or "Paused · N" with its actions) over the queue card, folding it to this one line,
  *  which then names the next message. Its chevron sits in the rows' ⋯ column. */
@@ -23,6 +24,8 @@ export function MobileQueuedCardHeader({
   foldable,
   attention,
   actions,
+  actionsOnOwnLine,
+  actionReason,
   onToggle
 }: {
   cards: readonly MobileQueuedMessageCard[]
@@ -33,12 +36,15 @@ export function MobileQueuedCardHeader({
   /** A message needs attention, which a folded card says aloud. */
   attention: boolean
   actions: ReactNode
+  actionsOnOwnLine?: boolean
+  actionReason?: string
   onToggle: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(queuedMessageStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const largeText = useLargeSystemText()
+  const separateActions = largeText || actionsOnOwnLine === true
   const state = paused
     ? t('chat.queuedMessages.pausedState', 'Paused')
     : t('chat.queuedMessages.queuedState', 'Queued')
@@ -100,7 +106,7 @@ export function MobileQueuedCardHeader({
           ) : null}
           {!open && head ? <FoldedHead line={head.line} sender={headSender} /> : null}
         </Pressable>
-        {largeText ? null : actions}
+        {separateActions ? null : actions}
         {foldable ? (
           // The label is the fold's one accessible control; this is its larger target.
           <Pressable
@@ -120,9 +126,16 @@ export function MobileQueuedCardHeader({
           </Pressable>
         ) : null}
       </View>
-      {/* Large text wraps the paused queue's actions onto their own line. */}
-      {largeText && actions ? (
-        <View style={[styles.headerActionsLine, styles.headerPaused]}>{actions}</View>
+      {separateActions && actions ? (
+        <View style={[styles.headerActionsLine, paused && styles.headerPaused]}>{actions}</View>
+      ) : null}
+      {actionReason ? (
+        <Text
+          style={[styles.headerLabel, { paddingHorizontal: spacing.md }]}
+          accessibilityLiveRegion="polite"
+        >
+          {actionReason}
+        </Text>
       ) : null}
     </>
   )
@@ -154,5 +167,33 @@ function FoldedHead({ line, sender }: { line: string; sender: string | null }): 
       {sender ? <Text style={styles.foldedSender}>{`${sender} `}</Text> : null}
       {line}
     </Text>
+  )
+}
+
+export function MobileQueuedSendAllButton({
+  onPress,
+  reason,
+  pending,
+  blocked
+}: {
+  onPress: () => void
+  reason: string | undefined
+  pending: boolean
+  blocked: boolean
+}): React.JSX.Element {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(queuedMessageStylesSheet)
+  return (
+    <MobilePendingButton
+      label={t('chat.queuedMessages.sendAll', 'Send all')}
+      style={styles.headerAction}
+      labelStyle={styles.actionLabel}
+      spinnerColor={colors.textPrimary}
+      pending={pending}
+      disabled={Boolean(reason) || blocked}
+      accessibilityHint={reason}
+      onPress={onPress}
+    />
   )
 }
