@@ -6,7 +6,7 @@ import {
 import { isLoadableToml } from '../../../agent-hooks/installation/configuration/loadable-toml'
 import { writeTomlConfigAtomically } from '../../configuration/toml/config-toml-atomic-write'
 import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
-import { scanHookTrustBlocks, type HookTrustBlockScan } from './config-toml-hook-trust-blocks'
+import { findAllHookTrustBlocks, type HookTrustBlockRange } from './config-toml-hook-trust-blocks'
 import {
   getTrustKeyWriteVariants,
   moveHookTrustContent,
@@ -15,7 +15,10 @@ import {
   upsertHookTrustContent as upsertHookTrustEntriesInContent,
   removeHookTrustContent as removeHookTrustEntriesFromContent
 } from './config-toml-hook-trust-edit'
-import { CodexHookTrustEntryMap, readHookTrustContentFromScan } from './config-toml-hook-trust-read'
+import {
+  CodexHookTrustEntryMap,
+  readHookTrustContent as readHookTrustEntriesFromContent
+} from './config-toml-hook-trust-read'
 import { upsertProjectTrustContent as upsertProjectTrustLevelInContent } from './config-toml-project-trust'
 import { observe } from '../../configuration/codex-path-observation'
 import '../../configuration/toml/config-toml-syntax'
@@ -206,21 +209,22 @@ export type CodexHookTrustSnapshot = {
   spellings: () => (key: string) => boolean
 }
 
-/** One read and one scan of the file; entries and spellings share the scanned blocks. */
+/** One read and one block scan of the file; entries and spellings share the scanned blocks. */
 export function readHookTrustSnapshot(configPath: string): CodexHookTrustSnapshot {
   const content = existsSync(configPath) ? readTomlFile(configPath) : ''
-  let scanned: HookTrustBlockScan | undefined
+  let blocks: (HookTrustBlockRange & { key: string })[] | undefined
   let cachedEntries: Map<string, CodexHookTrustState> | undefined
   let cachedSpellings: ((key: string) => boolean) | undefined
-  const getScan = (): HookTrustBlockScan => (scanned ??= scanHookTrustBlocks(content))
+  const getBlocks = (): (HookTrustBlockRange & { key: string })[] =>
+    (blocks ??= findAllHookTrustBlocks(content))
   return {
     entries: () =>
       (cachedEntries ??= content
-        ? readHookTrustContentFromScan(content, getScan())
+        ? readHookTrustEntriesFromContent(content, getBlocks())
         : new CodexHookTrustEntryMap()),
     spellings: () => {
       if (!cachedSpellings) {
-        const written = new Set(getScan().blocks.map(({ key }) => key))
+        const written = new Set(getBlocks().map(({ key }) => key))
         cachedSpellings = (key) =>
           getTrustKeyWriteVariants(key).every((spelling) => written.has(spelling))
       }

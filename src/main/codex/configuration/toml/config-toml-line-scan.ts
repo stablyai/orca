@@ -23,64 +23,72 @@ export function isTomlStructuralLine(state: TomlLineScanState): boolean {
   return !state.basic && !state.literal && state.arrayDepth === 0
 }
 
-export function updateTomlLineScanState(
-  state: TomlLineScanState,
-  source: string,
-  start = 0,
-  end = source.length
-): TomlLineScanState {
+export function updateTomlLineScanState(state: TomlLineScanState, line: string): TomlLineScanState {
   let mode: TomlMultilineMode = state.basic ? 'basic' : state.literal ? 'literal' : null
   let arrayDepth = state.arrayDepth
-  let index = start
-  while (index < end) {
-    if (mode !== null) {
-      if (mode === 'basic' && source.charCodeAt(index) === 92) {
+  let index = 0
+  while (index < line.length) {
+    if (mode === 'basic') {
+      if (line[index] === '\\') {
         index += 2
         continue
       }
-      const closing = getTomlMultilineCloserLength(source, index, end, mode === 'basic' ? 34 : 39)
+      const closing = getTomlMultilineCloserLength(line, index, '"')
       if (closing !== null) {
         mode = null
         index += closing
-      } else {
-        index += 1
+        continue
       }
+      index += 1
+      continue
+    }
+    if (mode === 'literal') {
+      const closing = getTomlMultilineCloserLength(line, index, "'")
+      if (closing !== null) {
+        mode = null
+        index += closing
+        continue
+      }
+      index += 1
       continue
     }
 
-    const code = source.charCodeAt(index)
-    if (code === 35) {
+    const char = line[index]
+    if (char === '#') {
       break
     }
-    if (code === 34 || code === 39) {
-      const triple =
-        index + 2 < end &&
-        source.charCodeAt(index + 1) === code &&
-        source.charCodeAt(index + 2) === code
-      if (triple) {
-        mode = code === 34 ? 'basic' : 'literal'
-        index += 3
-      } else {
-        index =
-          code === 34
-            ? skipTomlBasicString(source, index + 1, end)
-            : skipTomlLiteralString(source, index + 1, end)
-      }
+    if (line.startsWith('"""', index)) {
+      mode = 'basic'
+      index += 3
+      continue
+    }
+    if (line.startsWith("'''", index)) {
+      mode = 'literal'
+      index += 3
+      continue
+    }
+    if (char === '"') {
+      index = skipTomlBasicString(line, index + 1)
+      continue
+    }
+    if (char === "'") {
+      index = skipTomlLiteralString(line, index + 1)
       continue
     }
     // Header brackets balance on one line; remaining depth belongs to a multiline array.
-    if (code === 91) {
+    if (char === '[') {
       arrayDepth += 1
-    } else if (code === 93 && arrayDepth > 0) {
-      arrayDepth -= 1
+      index += 1
+      continue
+    }
+    if (char === ']') {
+      arrayDepth = Math.max(0, arrayDepth - 1)
+      index += 1
+      continue
     }
     index += 1
   }
-  const basic = mode === 'basic'
-  const literal = mode === 'literal'
-  return basic === state.basic && literal === state.literal && arrayDepth === state.arrayDepth
-    ? state
-    : { basic, literal, arrayDepth }
+  return { basic: mode === 'basic', literal: mode === 'literal', arrayDepth }
 }
 
 export function getTomlTableHeader(line: string): string | null {
@@ -195,37 +203,36 @@ export function parseTomlStringValue(source: string, offset: number): ParsedToml
 
 // Up to two content quotes may sit against the closer, so a run of 3-5 quotes ends the string.
 function getTomlMultilineCloserLength(
-  source: string,
+  line: string,
   index: number,
-  end: number,
-  quoteCode: number
+  quote: '"' | "'"
 ): number | null {
   let run = 0
-  while (index + run < end && source.charCodeAt(index + run) === quoteCode) {
+  while (line[index + run] === quote) {
     run += 1
   }
   return run < 3 ? null : Math.min(run, 5)
 }
 
-function skipTomlBasicString(source: string, startIndex: number, end = source.length): number {
+function skipTomlBasicString(line: string, startIndex: number): number {
   let index = startIndex
-  while (index < end) {
-    const code = source.charCodeAt(index)
-    if (code === 92) {
+  while (index < line.length) {
+    const char = line[index]
+    if (char === '\\') {
       index += 2
       continue
     }
-    if (code === 34) {
+    if (char === '"') {
       return index + 1
     }
     index += 1
   }
-  return end
+  return index
 }
 
-function skipTomlLiteralString(source: string, startIndex: number, end = source.length): number {
-  const endIndex = source.indexOf("'", startIndex)
-  return endIndex === -1 || endIndex >= end ? end : endIndex + 1
+function skipTomlLiteralString(line: string, startIndex: number): number {
+  const endIndex = line.indexOf("'", startIndex)
+  return endIndex === -1 ? line.length : endIndex + 1
 }
 
 function skipInitialTomlMultilineNewline(source: string, index: number): number {

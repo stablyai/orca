@@ -25,7 +25,6 @@ import {
   type CodexHookHome,
   findStopgapOrcaHashes,
   getRealHomeCodexHookHome,
-  getRealHomeCodexHookHomeAsync,
   isKnownOrcaHash,
   readKnownOrcaHashes
 } from '../../trust/hooks/codex-hook-orca-approvals'
@@ -49,10 +48,10 @@ import {
   type CodexHookTrustState
 } from '../../trust/toml/config-toml-trust'
 import {
-  beginSettledCodexHookHomeVerification,
   invalidateSettledCodexHookHome,
   isCodexHookHomeSettled,
-  readSettledCodexHookHomeStamp
+  readSettledCodexHookHomeStamp,
+  recordSettledCodexHookHomeIfUnchanged
 } from './codex-real-home-settled-state'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
@@ -71,16 +70,14 @@ type ReconcileArgs = {
 
 type SettlePlan = Extract<RealHomeCodexHookEntryPlan, { kind: 'settle' }>
 
-// Allow pruning, settlement, post-write verification and concurrent-save retries without looping.
-const MAX_PASSES = 5
+// Allow pruning, settlement and concurrent-save retries without looping indefinitely.
+const MAX_PASSES = 4
 
 /** Approve before writing entries; roll back approvals if the entry write fails. */
-export async function reconcileRealHomeCodexHookEntries(
+export function reconcileRealHomeCodexHookEntries(
   args: ReconcileArgs
 ): Promise<HookConfigFailure | undefined> {
-  return reconcileCodexHookEntriesInHome(await getRealHomeCodexHookHomeAsync(), args, {
-    pristineBackup: true
-  })
+  return reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
 }
 
 export async function reconcileCodexHookEntriesInHome(
@@ -100,26 +97,31 @@ export async function reconcileCodexHookEntriesInHome(
       }
       invalidateSettledCodexHookHome(home.tomlPath)
       let conflict = false
+      let verifiedWrite = false
       for (let pass = 0; pass < MAX_PASSES; pass += 1) {
         if (!args.isEnabled()) {
           return
         }
         conflict = false
-        const verification = await beginSettledCodexHookHomeVerification(home, args, material)
+        const passStamp =
+          pass === 0
+            ? beforeStamp
+            : await readSettledCodexHookHomeStamp(home, args.hashes, material)
         try {
           const outcome = reconcilePass(home, args, options.pristineBackup, material)
           if (outcome === 'pruned') {
             continue
           }
           if (outcome === 'settled-written') {
-            // Re-verify the written generation in a no-write pass before caching it as settled.
-            if (pass + 1 < MAX_PASSES && args.isEnabled()) {
+            // Re-verify the written generation once in a no-write pass before caching it as settled.
+            if (!verifiedWrite && pass + 1 < MAX_PASSES && args.isEnabled()) {
+              verifiedWrite = true
               continue
             }
             return
           }
           if (outcome === 'settled-unchanged' && args.isEnabled()) {
-            await verification.commitIfUnchanged()
+            await recordSettledCodexHookHomeIfUnchanged(home, args, material, passStamp)
           }
           return
         } catch (error) {
@@ -128,8 +130,6 @@ export async function reconcileCodexHookEntriesInHome(
             throw error
           }
           conflict = true
-        } finally {
-          verification.disposeIfUncommitted()
         }
       }
       if (conflict) {

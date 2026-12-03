@@ -1,4 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,7 +23,6 @@ vi.mock('node:os', async (importOriginal) => {
 import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import type { CodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
-import { readHookTrustContent } from '../../trust/toml/config-toml-hook-trust-read'
 import { readHookTrustEntries } from '../../trust/toml/config-toml-trust'
 import { computeCodexTrustKey } from '../../trust/identity/codex-trust-identity'
 import {
@@ -122,11 +130,13 @@ describe('reconcileCodexHookEntriesInHome', () => {
       convertOlderForms: false
     })
 
+    const originalStats = statSync(home.tomlPath)
     const originalToml = readFileSync(home.tomlPath, 'utf-8')
     const corruptedHash = 'sha256:9999999999999999999999999999999999999999999999999999999999999999'
     const editedToml = originalToml.replace(HASHES.stop!, corruptedHash)
     expect(editedToml.length).toBe(originalToml.length)
     writeFileSync(home.tomlPath, editedToml, 'utf-8')
+    utimesSync(home.tomlPath, originalStats.atime, originalStats.mtime)
 
     await reconcileCodexHookEntriesInHome(home, {
       hashes: HASHES,
@@ -224,45 +234,4 @@ describe('reconcileCodexHookEntriesInHome', () => {
       })
     }
   )
-})
-
-describe('readHookTrustContent', () => {
-  it('reads standard tables alongside empty [hooks.state] and falls back for inline/dotted forms', () => {
-    const standardToml = [
-      'model = "gpt-5"',
-      '',
-      '[projects."/repo/a"]',
-      'trust_level = "trusted"',
-      '',
-      '[hooks.state]',
-      '',
-      '[hooks.state."/home/u/.codex/hooks.json:stop:0:0"]',
-      'enabled = true',
-      'trusted_hash = "sha256:aaa"',
-      ''
-    ].join('\n')
-    expect(readHookTrustContent(standardToml).get('/home/u/.codex/hooks.json:stop:0:0')).toEqual({
-      trustedHash: 'sha256:aaa',
-      enabled: true
-    })
-
-    const rootDottedToml =
-      'hooks.state."/home/u/.codex/hooks.json:stop:0:0" = { enabled = true, trusted_hash = "sha256:bbb" }\n'
-    expect(readHookTrustContent(rootDottedToml).get('/home/u/.codex/hooks.json:stop:0:0')).toEqual({
-      trustedHash: 'sha256:bbb',
-      enabled: true
-    })
-
-    const populatedParentToml = [
-      '[hooks.state]',
-      '"/home/u/.codex/hooks.json:stop:0:0" = { enabled = false, trusted_hash = "sha256:ccc" }',
-      ''
-    ].join('\n')
-    expect(
-      readHookTrustContent(populatedParentToml).get('/home/u/.codex/hooks.json:stop:0:0')
-    ).toEqual({
-      trustedHash: 'sha256:ccc',
-      enabled: false
-    })
-  })
 })

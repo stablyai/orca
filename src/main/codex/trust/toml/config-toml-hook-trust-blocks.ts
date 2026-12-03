@@ -9,9 +9,6 @@ import {
   findNextTomlTableHeader,
   parseHookStateTomlHeaderKey
 } from '../../configuration/toml/config-toml-syntax'
-import { scanHookTrustBlocks, type HookTrustBlockScan } from './config-toml-hook-trust-scan'
-
-export { scanHookTrustBlocks, type HookTrustBlockScan }
 
 export type HookTrustBlockRange = {
   start: number
@@ -240,5 +237,35 @@ function scanHookTrustText(
 }
 
 export function findAllHookTrustBlocks(content: string): (HookTrustBlockRange & { key: string })[] {
-  return scanHookTrustBlocks(content).blocks
+  const blocks: (HookTrustBlockRange & { key: string })[] = []
+  let cursor = 0
+  let scanState = createTomlLineScanState()
+  while (cursor < content.length) {
+    const newlineIndex = content.indexOf('\n', cursor)
+    const lineEnd = newlineIndex === -1 ? content.length : newlineIndex
+    const rawLine = content.slice(cursor, lineEnd)
+    const lineWithoutCr = rawLine.replace(/\r$/, '')
+    const line =
+      cursor === 0 && lineWithoutCr.charCodeAt(0) === 0xfeff
+        ? lineWithoutCr.slice(1)
+        : lineWithoutCr
+    const nextCursor = newlineIndex === -1 ? content.length : newlineIndex + 1
+    const key = isTomlStructuralLine(scanState) ? parseHookStateTomlHeaderKey(line) : null
+    if (key !== null) {
+      const nextHeaderOffset = findNextTomlTableHeader(content.slice(nextCursor))
+      const blockEnd = nextHeaderOffset === -1 ? content.length : nextCursor + nextHeaderOffset
+      blocks.push({
+        key,
+        start: cursor,
+        headerLineEnd: rawLine.endsWith('\r') ? lineEnd - 1 : lineEnd,
+        contentStart: nextCursor,
+        end: blockEnd
+      })
+      cursor = nextCursor
+      continue
+    }
+    scanState = updateTomlLineScanState(scanState, line)
+    cursor = nextCursor
+  }
+  return blocks
 }

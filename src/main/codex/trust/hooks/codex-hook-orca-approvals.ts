@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import {
   MANAGED_HOOK_TIMEOUT_SECONDS,
   type HooksConfig
@@ -26,7 +25,6 @@ import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-pat
 import { readLedgerOrcaHashes } from '../grants/codex-managed-trust-reconciliation'
 import {
   getRealHomeHookKeySourcePaths,
-  getRealHomeHookKeySourcePathsAsync,
   getRealHomeHooksJsonPath
 } from '../../hooks/reconciliation/codex-real-home-hooks-json'
 import type { CodexHookHashes } from './codex-hook-trust-derivation'
@@ -65,26 +63,6 @@ export function getRealHomeCodexHookHome(): CodexHookHome {
     hooksJsonPath: getRealHomeHooksJsonPath(),
     tomlPath: getSystemCodexConfigTomlPath(),
     keySourcePaths: getRealHomeHookKeySourcePaths()
-  }
-}
-
-export async function getRealHomeCodexHookHomeAsync(): Promise<CodexHookHome> {
-  const hooksJsonPath = getRealHomeHooksJsonPath()
-  return {
-    homePath: getSystemCodexHomePath(),
-    hooksJsonPath,
-    tomlPath: getSystemCodexConfigTomlPath(),
-    keySourcePaths: await getRealHomeHookKeySourcePathsAsync(hooksJsonPath)
-  }
-}
-
-export async function getInPlaceCodexHookHomeAsync(homePath: string): Promise<CodexHookHome> {
-  const hooksJsonPath = join(homePath, 'hooks.json')
-  return {
-    homePath,
-    hooksJsonPath,
-    tomlPath: join(homePath, 'config.toml'),
-    keySourcePaths: await getRealHomeHookKeySourcePathsAsync(hooksJsonPath)
   }
 }
 

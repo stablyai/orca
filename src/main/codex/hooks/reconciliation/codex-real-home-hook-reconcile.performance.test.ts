@@ -56,14 +56,6 @@ vi.mock('../../trust/toml/config-toml-hook-trust-blocks', async (importOriginal)
   const actual = await importOriginal<typeof HookTrustBlocks>()
   return {
     ...actual,
-    ...(typeof actual.scanHookTrustBlocks === 'function'
-      ? {
-          scanHookTrustBlocks: (...args: Parameters<typeof actual.scanHookTrustBlocks>) => {
-            scanHookTrustBlocksSpy(...args)
-            return actual.scanHookTrustBlocks(...args)
-          }
-        }
-      : {}),
     findAllHookTrustBlocks: (...args: Parameters<typeof actual.findAllHookTrustBlocks>) => {
       scanHookTrustBlocksSpy(...args)
       return actual.findAllHookTrustBlocks(...args)
