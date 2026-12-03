@@ -283,7 +283,8 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
         />
       </BotPanelStickyHeader>
       <fieldset disabled={offline} className={`contents ${BOT_PANEL_STICKY_HEADER_CLEARANCE}`}>
-        {searchOpen && !offline ? (
+        {/* Mounted while offline too (the fieldset disables it), so reconnecting moves no focus. */}
+        {searchOpen ? (
           <BotItemsSearchField
             query={query}
             ready={search !== null && !search.pending && !search.failed}
@@ -296,6 +297,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
             search={search}
             now={clock}
             focusUid={searchReturnTo}
+            onReturned={() => setSearchReturnTo(null)}
             query={query}
             onOpen={(item) => openItem(item.uid)}
             onClear={() => changeQuery('')}

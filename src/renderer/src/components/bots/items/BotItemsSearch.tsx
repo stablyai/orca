@@ -36,6 +36,18 @@ function composing(event: React.KeyboardEvent): boolean {
   return isImeOwnedKeyboardEvent(event) || event.key === 'Process'
 }
 
+/** Esc anywhere in the field or the results, their buttons too, closes the search. */
+function closeOnEscape(onClose: () => void): (event: React.KeyboardEvent) => void {
+  return (event) => {
+    if (event.key !== 'Escape' || composing(event)) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    onClose()
+  }
+}
+
 function panelOf(node: Element): Element | null {
   return node.closest('[data-bot-home-panel]')
 }
@@ -91,12 +103,16 @@ export function BotItemsSearchField({
   const t = useTranslate()
   const input = useRef<HTMLInputElement>(null)
   const label = t('bots.items.search.label', 'Search items and comments')
+  // No autoFocus: opening the search focuses the field, so a remount (a host reconnecting) takes no focus.
   return (
-    <div className="relative px-0.5" data-bot-items-search-field="">
+    <div
+      className="relative px-0.5"
+      data-bot-items-search-field=""
+      onKeyDown={closeOnEscape(onClose)}
+    >
       <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
       <Input
         ref={input}
-        autoFocus
         type="search"
         value={query}
         maxLength={BOT_ITEM_LIMITS.searchQuery}
@@ -112,11 +128,7 @@ export function BotItemsSearchField({
             return
           }
           const first = panelOf(event.currentTarget)?.querySelector<HTMLButtonElement>(HIT)
-          if (event.key === 'Escape') {
-            event.preventDefault()
-            event.stopPropagation()
-            onClose()
-          } else if (event.key === 'ArrowDown' && first) {
+          if (event.key === 'ArrowDown' && first) {
             event.preventDefault()
             first.focus()
           } else if (event.key === 'Enter' && first && ready) {
@@ -151,6 +163,7 @@ export function BotItemsSearchResults({
   now,
   focusUid,
   query,
+  onReturned,
   onOpen,
   onClear,
   onClose
@@ -160,6 +173,8 @@ export function BotItemsSearchResults({
   /** The hit Back returns to: focused as the results mount. */
   focusUid: string | null
   query: string
+  /** The hit Back returned to took focus: a later mount (a host reconnecting) leaves focus alone. */
+  onReturned: () => void
   onOpen: (item: BotItem) => void
   onClear: () => void
   onClose: () => void
@@ -170,13 +185,16 @@ export function BotItemsSearchResults({
   // Only as the results mount: Back is the one way here with a hit to return to.
   const returnTo = useRef(focusUid)
   useLayoutEffect(() => {
+    // Taken once: later runs (a new onReturned each render) find nothing.
     const uid = returnTo.current
+    returnTo.current = null
     if (uid) {
       list.current
         ?.querySelector<HTMLButtonElement>(`[data-bot-item-search-hit="${CSS.escape(uid)}"]`)
         ?.focus()
+      onReturned()
     }
-  }, [])
+  }, [onReturned])
   // Every hit's number column fits the widest number, as the grouped list's rows do.
   const numberColumn = useMemo(
     (): React.CSSProperties & { '--bot-item-number-chars': number } => ({
@@ -190,12 +208,6 @@ export function BotItemsSearchResults({
   const settled = !pending && !failed
   const moveFocus = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     if (composing(event)) {
-      return
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      onClose()
       return
     }
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
@@ -214,7 +226,7 @@ export function BotItemsSearchResults({
     }
   }
   return (
-    <section className="flex flex-col gap-0.5">
+    <section className="flex flex-col gap-0.5" onKeyDown={closeOnEscape(onClose)}>
       <BotPanelSectionHeader
         title={t('bots.items.search.results', 'Results')}
         summary={hits.length > 0 ? `${hits.length}${more ? '+' : ''}` : null}
