@@ -13,13 +13,13 @@ export const BROWSER_PASSWORD_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
   },
   {
     path: ['browser', 'login'],
-    summary: 'Sign a desktop browser tab in with a saved login, after the user confirms it',
+    summary: 'Sign a desktop browser tab in with a saved login the user lets you use',
     usage:
       'orca browser login --page <browserPageId> [--entry <id> | --username <name>] [--submit] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'entry', 'username', 'submit', 'worktree'],
     booleanFlags: ['submit'],
     notes: [
-      'The user confirms every use with Touch ID or an Orca dialog; the password goes from the vault into the page and never to you.',
+      'By default the user confirms each use with Touch ID or an Orca dialog, and always does for terminal and session agents; only a bot the login lists in Settings signs in without asking. The password goes from the vault into the page and never to you.',
       'Status is one of signed_in, filled, ambiguous, no_vault_item, no_login_form, needs_human, denied, failed, page_tainted, timeout. On failed, do not retry.',
       'After a fill, eval, exec, wait --fn and get value or get html (any get but text, title, url, count and box) are refused on that page until it loads a new document.'
     ]
