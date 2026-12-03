@@ -8,11 +8,13 @@ import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
 import {
   botItemCommentImages,
+  BOT_ITEM_PRIORITIES,
   BOT_ITEM_STATUSES,
   isBotItemSnoozed,
   type BotItem,
   type BotItemEvent,
   type BotItemLinkView,
+  type BotItemPriority,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
 
@@ -43,6 +45,18 @@ const STATUS_WORDS: Record<BotItemStatus, string> = {
   canceled: 'Canceled'
 }
 
+const PRIORITY_WORDS: Record<BotItemPriority, string> = {
+  urgent: 'Urgent',
+  high: 'High',
+  medium: 'Medium',
+  low: 'Low'
+}
+
+function priorityWord(value: unknown): string | null {
+  const priority = BOT_ITEM_PRIORITIES.find((entry) => entry === value)
+  return priority ? PRIORITY_WORDS[priority] : null
+}
+
 /** An event's stored status in the same words as the header; anything unknown as written. */
 function statusWord(value: unknown): string {
   const status = BOT_ITEM_STATUSES.find((entry) => entry === value)
@@ -64,6 +78,7 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
     [
       `item ${item.number}`,
       STATUS_WORDS[item.status],
+      ...(item.priority ? [PRIORITY_WORDS[item.priority]] : []),
       ...(item.madeBy && item.owner.botId !== item.madeBy.botId
         ? [`for ${item.owner.name ?? item.owner.botId}`]
         : []),
@@ -135,7 +150,8 @@ export function formatBotItemRow(item: BotItem, now: number): string {
   const snoozed = until ? `\n    snoozed ${snoozedWords(until)}` : ''
   const question = item.question ? `\n    asks: ${item.question.text.split('\n')[0]}` : ''
   const wait = item.wait ? `\n    waits on: ${item.wait.text}` : ''
-  return `${item.number}  ${STATUS_WORDS[item.status]}  ${what}  ${chatWords(item)}  ${age(item.updatedAt, now)}${snoozed}${question}${wait}`
+  const priority = item.priority ? `  ${PRIORITY_WORDS[item.priority]}` : ''
+  return `${item.number}  ${STATUS_WORDS[item.status]}${priority}  ${what}  ${chatWords(item)}  ${age(item.updatedAt, now)}${snoozed}${question}${wait}`
 }
 
 export function formatBotItemList(view: BotItemListView, now: number): string {
@@ -187,8 +203,30 @@ function eventLine(event: BotItemEvent): string | null {
     switch (event.kind) {
       case 'made':
         return `made "${String(data.title ?? '')}"`
-      case 'edited':
-        return `edited ${Object.keys(typeof data.fields === 'object' && data.fields ? data.fields : {}).join(', ')}${data.note ? ` (${String(data.note)})` : ''}`
+      case 'edited': {
+        const fields = typeof data.fields === 'object' && data.fields !== null ? data.fields : {}
+        const keys = Object.keys(fields)
+        const note = data.note ? ` (${String(data.note)})` : ''
+        if (keys.length === 1 && keys[0] === 'priority' && 'priority' in fields) {
+          const change = fields.priority
+          const from =
+            typeof change === 'object' && change !== null && 'from' in change
+              ? priorityWord(change.from)
+              : null
+          const to =
+            typeof change === 'object' && change !== null && 'to' in change
+              ? priorityWord(change.to)
+              : null
+          const text =
+            to === null
+              ? 'cleared priority'
+              : from === null
+                ? `set priority to ${to}`
+                : `priority ${from} → ${to}`
+          return `${text}${note}`
+        }
+        return `edited ${keys.join(', ')}${note}`
+      }
       case 'status':
         return `${statusWord(data.from)} → ${statusWord(data.to)}${data.note ? `: ${String(data.note)}` : ''}`
       case 'commented': {
@@ -220,7 +258,7 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now()): stri
   const { item } = view
   const until = snoozedUntil(item, now)
   const lines = [
-    `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}`,
+    `item ${item.number} · ${STATUS_WORDS[item.status]}${item.priority ? ` · ${PRIORITY_WORDS[item.priority]}` : ''} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}`,
     `Version: ${item.version}`,
     `Link as: ${botItemReference(item.title, item.number)}`,
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),

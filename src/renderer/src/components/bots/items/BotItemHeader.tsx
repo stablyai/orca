@@ -3,6 +3,7 @@
 // links are in view while the owner reads the activity or answers a question below.
 import { useEffect, useRef } from 'react'
 import { AlarmClock, Check, ChevronDown } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -20,15 +21,22 @@ import {
   isBotItemSnoozed,
   isOpenBotItemStatus,
   type BotItem,
+  type BotItemPriority,
   type BotItemStatus
 } from '../../../../../shared/bots/bot-items'
+import { callBotRpc } from '@/lib/bot-hosts'
+import { botErrorMessage } from '../bot-presentation'
 import { BotItemLinkChips } from './BotItemLinkChips'
+import { BotItemPriorityMenu } from './BotItemPriority'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { botItemPickName, botItemStatusName } from './bot-item-status-name'
 import { botHostTakes } from '../bot-host-capability'
-import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import {
+  BOTS_ITEM_PRIORITY_CAPABILITY,
+  BOTS_ITEM_WAITING_CAPABILITY
+} from '../../../../../shared/bot-runtime-capabilities'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { cn } from '@/lib/class-names'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
@@ -57,6 +65,13 @@ export function BotItemHeader({
   useScrollPaddingBelow(scrollRef, header)
   const now = useNow(60_000)
   const snoozed = isBotItemSnoozed(item, now)
+  const canSetPriority = botHostTakes(bot, BOTS_ITEM_PRIORITY_CAPABILITY)
+  const setPriority = (priority: BotItemPriority | null): Promise<void> =>
+    callBotRpc(bot, 'bots.items.owner.priority', { items: [item.uid], priority })
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        toast.error(botErrorMessage(error))
+      })
   return (
     <div
       ref={header}
@@ -75,7 +90,7 @@ export function BotItemHeader({
           </span>{' '}
           {item.title}
         </h2>
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <StatusMenu
             item={item}
             waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
@@ -83,6 +98,13 @@ export function BotItemHeader({
             onStatus={onStatus}
             snoozing={snoozing}
           />
+          {canSetPriority || item.priority ? (
+            <BotItemPriorityMenu
+              priority={item.priority ?? null}
+              disabled={deleted || !canSetPriority}
+              onPriority={setPriority}
+            />
+          ) : null}
           {/* The date stays whole; the chat title truncates, and a narrow pane drops it (the title's
               number and the Chat row already say both). */}
           <p className="flex min-w-0 gap-1 text-xs text-muted-foreground">

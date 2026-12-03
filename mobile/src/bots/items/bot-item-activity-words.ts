@@ -12,7 +12,9 @@ export function fieldName(field: string, t: Translate): string {
     ? t('bots.items.field.doneMeansLower', 'done means')
     : field === 'description'
       ? t('bots.items.field.description', 'description')
-      : t('bots.items.field.title', 'title')
+      : field === 'priority'
+        ? t('bots.items.field.priorityLower', 'priority')
+        : t('bots.items.field.title', 'title')
 }
 
 export function statusWord(value: unknown, t: Translate): string {

@@ -11,6 +11,7 @@ import type {
   BotItemActor,
   BotItemChatKind,
   BotItemLinkKind,
+  BotItemPriority,
   BotItemStatus
 } from '../../shared/bots/bot-items'
 
@@ -146,6 +147,14 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   ALTER TABLE item_links_next RENAME TO item_links;
   CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
   `
+  },
+  // Optional 4-level priority; nullable so existing rows stay unset and older builds keep writing.
+  {
+    raisesWriteFloor: false,
+    sql: `
+  ALTER TABLE items ADD COLUMN priority TEXT
+    CHECK(priority IS NULL OR priority IN ('urgent','high','medium','low'));
+  `
   }
 ]
 
@@ -270,6 +279,7 @@ export type BotItemRecord = {
   description: string | null
   doneMeans: string | null
   status: BotItemStatus
+  priority: BotItemPriority | null
   questionEvent: number | null
   /** Waiting: the status event that set it, whose note is what it waits on. */
   waitEvent: number | null

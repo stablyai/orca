@@ -21,6 +21,28 @@ export const BOT_ITEM_OPEN_STATUSES: readonly BotItemStatus[] = [
   'needs_you'
 ]
 
+/** Optional 4-level priority, highest first; unset items store null. */
+export const BOT_ITEM_PRIORITIES = ['urgent', 'high', 'medium', 'low'] as const
+export type BotItemPriority = (typeof BOT_ITEM_PRIORITIES)[number]
+
+export function botItemPriorityName(
+  priority: BotItemPriority | null | undefined,
+  t: (key: string, fallback: string) => string
+): string {
+  switch (priority) {
+    case 'urgent':
+      return t('bots.items.priority.urgent', 'Urgent')
+    case 'high':
+      return t('bots.items.priority.high', 'High')
+    case 'medium':
+      return t('bots.items.priority.medium', 'Medium')
+    case 'low':
+      return t('bots.items.priority.low', 'Low')
+    default:
+      return t('bots.items.priority.none', 'No priority')
+  }
+}
+
 /** What the owner's status pickers offer: Waiting only where the item's host has it. */
 export function botItemPickerStatuses(waiting: boolean): readonly BotItemStatus[] {
   return waiting ? BOT_ITEM_STATUSES : BOT_ITEM_STATUSES.filter((status) => status !== 'waiting')
@@ -245,6 +267,8 @@ export type BotItem = {
   description: string | null
   doneMeans: string | null
   status: BotItemStatus
+  /** Optional 4-level priority; null or absent when unset. */
+  priority?: BotItemPriority | null
   /** `gone`: the host read its chats and this one's record is deleted, so its comments take no attachments. */
   chat: { id: string; kind: BotItemChatKind; title: string | null; gone?: true }
   madeBy: { botId: string; name: string | null; chatId: string } | null

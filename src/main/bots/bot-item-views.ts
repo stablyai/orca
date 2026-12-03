@@ -39,6 +39,7 @@ export async function botItemViewsFromRows(
       description: summary ? null : item.description,
       doneMeans: summary ? null : item.doneMeans,
       status: item.status,
+      priority: item.priority,
       chat: deps.owningChat(item),
       madeBy: madeBy
         ? { botId: madeBy.botId, name: nameOf(madeBy.botId), chatId: madeBy.chatId }

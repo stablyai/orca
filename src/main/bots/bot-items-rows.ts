@@ -4,11 +4,13 @@ import type { SqliteRow } from '../sqlite/sqlite-statement'
 import {
   BOT_ITEM_EVENT_KINDS,
   BOT_ITEM_LINK_KINDS,
+  BOT_ITEM_PRIORITIES,
   BOT_ITEM_STATUSES,
   botItemEventId,
   type BotItemActor,
   type BotItemEvent,
   type BotItemChatKind,
+  type BotItemPriority,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
 import type {
@@ -63,6 +65,10 @@ export function statusOf(value: unknown): BotItemStatus {
   return BOT_ITEM_STATUSES.find((entry) => entry === value) ?? 'planned'
 }
 
+export function priorityOf(value: unknown): BotItemPriority | null {
+  return BOT_ITEM_PRIORITIES.find((entry) => entry === value) ?? null
+}
+
 const CHAT_KINDS: readonly BotItemChatKind[] = ['home', 'chat', 'thread', 'automation']
 
 function sourceOf(value: unknown): BotItemSource {
@@ -102,6 +108,7 @@ export function itemRecordOf(row: SqliteRow): BotItemRecord {
     description: optionalText(row, 'description'),
     doneMeans: optionalText(row, 'done_means'),
     status: statusOf(row.status),
+    priority: priorityOf(row.priority),
     questionEvent: optionalInteger(row, 'question_event'),
     waitEvent: optionalInteger(row, 'wait_event'),
     closeNote: optionalText(row, 'close_note'),

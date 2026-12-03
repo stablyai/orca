@@ -5,14 +5,18 @@ import { ChevronRight } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
+  BOT_ITEM_PRIORITIES,
   BOT_ITEM_STATUSES,
+  botItemPriorityName,
   type BotItem,
-  type BotItemEvent
+  type BotItemEvent,
+  type BotItemPriority
 } from '../../../../../shared/bots/bot-items'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
 import { botItemStatusName } from './bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
+import { BotItemPriorityIcon } from './BotItemPriority'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
@@ -36,7 +40,44 @@ function fieldName(field: string, t: Translate): string {
     ? t('bots.items.field.doneMeansLower', 'done means')
     : field === 'description'
       ? t('bots.items.field.description', 'description')
-      : t('bots.items.field.title', 'title')
+      : field === 'priority'
+        ? t('bots.items.field.priorityLower', 'priority')
+        : t('bots.items.field.title', 'title')
+}
+
+function priorityValue(value: unknown): BotItemPriority | null {
+  return BOT_ITEM_PRIORITIES.find((entry) => entry === value) ?? null
+}
+
+function PriorityChange({
+  by,
+  change
+}: {
+  by: React.ReactNode
+  change: unknown
+}): React.JSX.Element {
+  const t = useTranslate()
+  const diff: { from?: unknown; to?: unknown } =
+    typeof change === 'object' && change !== null ? change : {}
+  const from = priorityValue(diff.from)
+  const to = priorityValue(diff.to)
+  if (to === null) {
+    return (
+      <span className="block">
+        {by} {t('bots.items.activity.clearedPriority', 'cleared priority')}
+      </span>
+    )
+  }
+  return (
+    <span className="block">
+      {by}{' '}
+      {from === null
+        ? t('bots.items.activity.setPriority', 'set priority to')
+        : t('bots.items.activity.changedPriority', 'changed priority to')}{' '}
+      <BotItemPriorityIcon priority={to} className="mr-1 inline-flex align-[-2px]" />
+      <b className={BOT_ITEM_ACTOR}>{botItemPriorityName(to, t)}</b>
+    </span>
+  )
 }
 
 function Diff({ from, to }: { from: string; to: string }): React.JSX.Element {
@@ -104,15 +145,19 @@ function EventBody({
     case 'edited':
       return (
         <>
-          {editedFields(data).map(([field]) => (
-            <FieldChange
-              key={field}
-              by={by}
-              field={field}
-              open={openFields.has(field)}
-              onToggle={() => onToggleField(field)}
-            />
-          ))}
+          {editedFields(data).map(([field, change]) =>
+            field === 'priority' ? (
+              <PriorityChange key={field} by={by} change={change} />
+            ) : (
+              <FieldChange
+                key={field}
+                by={by}
+                field={field}
+                open={openFields.has(field)}
+                onToggle={() => onToggleField(field)}
+              />
+            )
+          )}
         </>
       )
     case 'status': {

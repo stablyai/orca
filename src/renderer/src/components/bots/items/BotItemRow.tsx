@@ -19,6 +19,7 @@ import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { BotRowHoverCard } from '../BotPanelRow'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
+import { BotItemPriorityIcon } from './BotItemPriority'
 import { BotItemRowFace } from './BotItemRowFace'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY } from './bot-item-row-hover-actions'
@@ -62,6 +63,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   description: skipped,
   doneMeans: skipped,
   status: (a, b) => a.status === b.status,
+  priority: (a, b) => (a.priority ?? null) === (b.priority ?? null),
   chat: (a, b) => structuralValuesEqual(a.chat, b.chat),
   madeBy: (a, b) => structuralValuesEqual(a.madeBy, b.madeBy),
   // A question is one item event, which never changes once written; a host on another release reads it
@@ -213,6 +215,13 @@ function BotItemRowView({
                       'group-has-[:focus-visible]/item:invisible group-hover/item:invisible group-has-[[aria-expanded=true]]/item:invisible'
                   )}
                 >
+                  {item.priority ? (
+                    <BotItemPriorityIcon
+                      priority={item.priority}
+                      labeled
+                      className={cn((stale || snoozed || closed) && 'opacity-60')}
+                    />
+                  ) : null}
                   {unseen ? (
                     <span aria-hidden className="size-1.5 rounded-full bg-foreground" />
                   ) : null}

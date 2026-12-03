@@ -6,6 +6,7 @@ import {
   type BotItemActor,
   type BotItemCommentImage,
   type BotItemLinkKind,
+  type BotItemPriority,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
 import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
@@ -32,6 +33,7 @@ export type BotItemAddInput = {
   description?: string
   doneMeans?: string
   status: 'planned' | 'working'
+  priority?: BotItemPriority
   links: BotItemLinkInput[]
   /** The thread, issue or pull request the adding turn's work started in, kept on its `made` event. */
   startedIn?: string
@@ -45,6 +47,7 @@ export type BotItemSetInput = {
   description?: string
   doneMeans?: string
   status?: BotItemStatus
+  priority?: BotItemPriority | null
   note?: string
   /** With Canceled, which needs it: the reason. */
   reason?: string
