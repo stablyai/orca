@@ -48,7 +48,11 @@ export function windowBound(value: string, timeZone: string, end: boolean): stri
   if (DATE.test(trimmed)) {
     return zonedMidnight(end ? addDays(trimmed, 1) : trimmed, timeZone)
   }
-  return Number.isNaN(Date.parse(trimmed)) || !/T\d{2}:\d{2}/.test(trimmed) ? null : trimmed
+  return Number.isNaN(Date.parse(trimmed)) ||
+    !/T\d{2}:\d{2}/.test(trimmed) ||
+    !/(?:Z|[+-]\d{2}:\d{2})$/i.test(trimmed)
+    ? null
+    : trimmed
 }
 
 /** How far the zone's wall clock is ahead of UTC at an instant, in ms. */
