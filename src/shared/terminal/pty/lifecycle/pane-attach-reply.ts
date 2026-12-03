@@ -22,6 +22,10 @@ export type PaneAttachMiss =
 
 export type PaneAttachReply<Terminal> = { state: 'attached'; terminal: Terminal } | PaneAttachMiss
 
+export type PaneAttach<Terminal> = (
+  request: PaneAttachRequest
+) => Promise<PaneAttachReply<Terminal>>
+
 const REQUEST_FIELDS = new Set(['worktreeId', 'tabId', 'leafId', 'cols', 'rows', 'initiallyHidden'])
 
 /** The attach a view asked for, or null for one that names anything else (a start field). */

@@ -82,11 +82,19 @@ vi.mock('../../claude/cli-capabilities/claude-hook-event-versions', () => ({
 
 vi.mock('./install-telemetry', () => ({ recordManagedHookInstallFailure: () => {} }))
 vi.mock('electron', () => ({ ipcMain: { handle: () => {} } }))
+vi.mock('../../claude/agent-view/agent-view-service', () => ({
+  getClaudeAgentViewService: () => ({ reconcile: async () => {} })
+}))
+vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+  getAppEnvironment: () => ({ isPackaged: () => false })
+}))
 
 const { applyAgentStatusHooksEnabled, installManagedAgentHooks } =
   await import('./managed-agent-hook-controls')
 const { reconcileStartupManagedAgentHooks } = await import('./managed-agent-hook-startup')
 const { createAgentHookConsentService } = await import('./agent-hook-consent-service')
+const { RuntimeClientSettingsController } =
+  await import('../../runtime/client/settings/runtime-client-settings')
 
 beforeEach(() => {
   calls.installed = []
@@ -208,5 +216,33 @@ describe('agent hook consent', () => {
     expect(store.getSettings().agentHookConsent).toEqual({ claude: 'declined' })
     expect(calls.removed.at(-1)).toBe('claude')
     expect((await service.resolveOffer('claude')).ask).toBe(false)
+  })
+
+  it("a paired client's Install and Remove change hooks on the host, which reports its answers", async () => {
+    const { decidePairedClientAgentHooks } = await import('./agent-hook-consent-service-instance')
+    let current: GlobalSettings = {
+      ...getDefaultSettings('/home'),
+      ...settings,
+      agentHookConsent: {}
+    }
+    const store = {
+      getSettings: () => current,
+      updateSettings: (updates: Partial<GlobalSettings>) => {
+        current = { ...current, ...updates }
+      },
+      runDurableMutation: async () => {
+        throw new Error('unused by settings reads')
+      }
+    }
+    const host = new RuntimeClientSettingsController(store)
+
+    await decidePairedClientAgentHooks(store, 'claude', 'granted')
+    expect(calls.installed).toEqual(['claude'])
+    expect(host.get().agentHookConsent).toEqual({ claude: 'granted' })
+
+    calls.present = new Set(['claude'])
+    await decidePairedClientAgentHooks(store, 'claude', 'declined')
+    expect(calls.removed).toEqual(['claude'])
+    expect(host.get().agentHookConsent).toEqual({ claude: 'declined' })
   })
 })

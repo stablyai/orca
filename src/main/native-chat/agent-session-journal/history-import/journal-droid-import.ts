@@ -5,7 +5,7 @@ import {
   adoptedTranscriptSourceObserver,
   type AdoptedTranscriptSource
 } from './adopted-transcript-source'
-import { MAX_LEGACY_IMPORT_RECORD_BYTES } from './journal-transcript-import-limits'
+import { MAX_LEGACY_IMPORT_RECORD_BYTES } from './journal-legacy-transcript-stream'
 import {
   prepareRecordIdTranscriptImport,
   type RecordIdImportResult

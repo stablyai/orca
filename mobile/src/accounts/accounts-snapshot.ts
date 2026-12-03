@@ -83,6 +83,16 @@ const InactiveAccountUsageSchema = z
   })
   .passthrough()
 
+const AntigravityAccountUsageSchema = z
+  .object({
+    accountId: AccountIdSchema,
+    email: z.string().nullable(),
+    active: z.boolean(),
+    selected: z.boolean().optional(),
+    rateLimits: ProviderRateLimitsSchema.nullable()
+  })
+  .passthrough()
+
 const RuntimeSelectionSchema = z
   .object({
     host: AccountIdSchema.nullable(),
@@ -219,8 +229,10 @@ export const AccountsSnapshotSchema = z
         // Older compatible hosts omit runtime target fields and retain host-only selection semantics.
         claudeTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),
         codexTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),
+        antigravityTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),
         inactiveClaudeAccounts: z.array(InactiveAccountUsageSchema),
-        inactiveCodexAccounts: z.array(InactiveAccountUsageSchema)
+        inactiveCodexAccounts: z.array(InactiveAccountUsageSchema),
+        antigravityAccounts: z.array(AntigravityAccountUsageSchema).optional().catch(undefined)
       })
       .passthrough()
   })
@@ -264,6 +276,7 @@ export type RateLimitWindow = z.infer<typeof RateLimitWindowSchema>
 export type ProviderRateLimits = z.infer<typeof ProviderRateLimitsSchema>
 export type AccountProviderRateLimits = z.infer<typeof AccountProviderRateLimitsSchema>
 export type InactiveAccountUsage = z.infer<typeof InactiveAccountUsageSchema>
+export type AntigravityAccountUsage = z.infer<typeof AntigravityAccountUsageSchema>
 export type RateLimitRuntimeTarget = z.infer<typeof RateLimitRuntimeTargetSchema>
 export type ClaudeAccountSummary = z.infer<typeof ClaudeAccountSummarySchema>
 export type CodexAccountSummary = z.infer<typeof CodexAccountSummarySchema>

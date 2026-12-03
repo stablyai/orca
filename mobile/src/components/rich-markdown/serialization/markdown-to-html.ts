@@ -9,7 +9,10 @@ import type { RichMarkdownEditorScope } from '../document/document-scope'
 
 /** Whether a line opens a block of its own, which is what ends the paragraph being gathered. */
 export function isBlockStart(line: string): boolean {
-  return /^(```|#{1,6}\s+|>\s?|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) || isThematicBreak(line)
+  return (
+    /^( {0,3}```| {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
+    isThematicBreak(line)
+  )
 }
 
 // Trailing spaces are ignored: notes saved before wrote a quote's blank line as `> ` rather than `>`.
@@ -85,8 +88,9 @@ export function markdownToHtml(
     if (fence) {
       index += 1
       const code: string[] = []
+      const fenceIndent = new RegExp(`^ {0,${fence.indent}}`)
       while (index < lines.length && !closesFence(lines[index] ?? '', fence.fence)) {
-        code.push(lines[index] ?? '')
+        code.push((lines[index] ?? '').replace(fenceIndent, ''))
         index += 1
       }
       if (index < lines.length) {
@@ -130,17 +134,17 @@ export function markdownToHtml(
       html.push(`<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`)
       continue
     }
-    const heading = line.match(/^(#{1,6})\s+(.+)$/)
+    const heading = line.match(/^ {0,3}(#{1,6})\s+(.+)$/)
     if (heading) {
       const level = heading[1]!.length
       html.push(`<h${level}>${renderInline(heading[2]!.trim())}</h${level}>`)
       index += 1
       continue
     }
-    if (/^>\s?/.test(line)) {
+    if (/^ {0,3}>/.test(line)) {
       const quote: string[] = []
-      while (index < lines.length && /^>\s?/.test(lines[index] ?? '')) {
-        quote.push((lines[index] ?? '').replace(/^>\s?/, ''))
+      while (index < lines.length && /^ {0,3}>/.test(lines[index] ?? '')) {
+        quote.push((lines[index] ?? '').replace(/^ {0,3}>\s?/, ''))
         index += 1
       }
       parents.push({ lines, html, index })

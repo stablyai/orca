@@ -39,11 +39,12 @@ export function selectJournalDomainHistoryWindow(
   prefix: readonly [string, string],
   end: number,
   limit: number,
-  sources: readonly JournalDomainHistoryHeader[] = []
+  sources: readonly JournalDomainHistoryHeader[] = [],
+  from = -Number.MAX_SAFE_INTEGER
 ): JournalDomainHistoryHeader[] {
   const headers = [
-    ...selectJournalDomainHistoryHeaders(db, where, prefix, end, limit),
-    ...sources.filter((source) => source.sequence < end)
+    ...selectJournalDomainHistoryHeaders(db, where, prefix, from, end, limit),
+    ...sources.filter((source) => source.sequence >= from && source.sequence < end)
   ].sort(
     (a, b) => b.sequence - a.sequence || b.sequenceIndex - a.sequenceIndex || b.ordinal - a.ordinal
   )
@@ -60,6 +61,7 @@ function selectJournalDomainHistoryHeaders(
   db: Database.Database,
   where: string,
   prefix: readonly [string, string],
+  from: number,
   end: number,
   limit: number
 ): JournalDomainHistoryHeader[] {
@@ -71,9 +73,9 @@ function selectJournalDomainHistoryHeaders(
   const cap = 2 * limit
   const rows = db
     .prepare(
-      `SELECT ${columns} FROM journal_items item WHERE ${where} AND sequence<? ${order} LIMIT ?`
+      `SELECT ${columns} FROM journal_items item WHERE ${where} AND sequence>=? AND sequence<? ${order} LIMIT ?`
     )
-    .all(...prefix, end, cap)
+    .all(...prefix, from, end, cap)
   if (rows.length === cap) {
     const boundary = rows.at(-1)!.sequence
     const first = rows.findIndex((row) => row.sequence === boundary)

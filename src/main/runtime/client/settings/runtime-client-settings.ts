@@ -25,7 +25,7 @@ import { recordManagedHookInstallFailure } from '../../../agent-hooks/installati
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 // oxfmt-ignore
-import { noteClientDeclines, removePendingClientDeclines, runtimeClientUpdateTouchesHooks } from './runtime-client-hook-reconcile'
+import { noteClientDeclines, removePendingClientDeclines, runtimeClientUpdateTouchesHooks, trackClientHookReconcile } from './runtime-client-hook-reconcile'
 import { agentHookConsentPatch } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
@@ -105,6 +105,8 @@ export class RuntimeClientSettingsController {
         : null,
       githubProjects: settings.githubProjects,
       experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle === true,
+      experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2 === true,
+      worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
       worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
       compactWorktreeCards: settings.compactWorktreeCards === true,
       minimaxGroupId: settings.minimaxGroupId ?? '',
@@ -276,11 +278,8 @@ export class RuntimeClientSettingsController {
   private reconcileManagedAgentHooks(): Promise<void> {
     const generation = ++this.reconciliationGeneration
     const reconciliation = this.reconciliationTail.then(async () => {
-      if (generation !== this.reconciliationGeneration) {
-        return
-      }
       const settings = this.store?.getSettings()
-      if (!settings) {
+      if (generation !== this.reconciliationGeneration || !settings) {
         return
       }
       const { applyAgentStatusHooksEnabled } =
@@ -298,7 +297,7 @@ export class RuntimeClientSettingsController {
       })
       await removePendingClientDeclines(this.store, keepSharedEntries)
     })
-    this.reconciliationTail = reconciliation.catch(() => {})
+    this.reconciliationTail = trackClientHookReconcile(this, reconciliation)
     return reconciliation
   }
 }

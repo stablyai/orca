@@ -7,7 +7,7 @@ type Paragraph = { start: number; end: number; heading?: number; list?: 'bullet'
 export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
 
 const INLINE =
-  /\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/(?:(?:[^()\s]|\([^()\s]*\))+|[^)\s]+))\)|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{M}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{M}\p{N}])/gu
+  /\*\*(.+?)\*\*|(?<![\p{L}\p{M}\p{N}_])__((?:(?!__).)+?)__(?!_*[\p{L}\p{M}\p{N}])|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/(?:(?:[^()\s]|\([^()\s]*\))+|[^)\s]+))(?:\s+"[^"]*")?\)|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{M}\p{N}_])_([^_\s][^_]*?)_(?!_*[\p{L}\p{M}\p{N}])/gu
 
 /** One line's inline marks: the text without them, and where each style goes. */
 function inline(line: string, offset: number): { text: string; spans: Span[] } {
@@ -70,7 +70,7 @@ export function markdownToDocText(markdown: string): MarkdownText {
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
     if (
       !trimmed ||
-      /^(-{3,}|\*{3,}|_{3,})$/.test(trimmed) ||
+      /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) ||
       /^\|?[\s:|-]+\|[\s:|-]*$/.test(trimmed)
     ) {
       open = false
