@@ -100,7 +100,6 @@ export type StructuredAgentSessionAdapterStop = {
   keptLaunchOutgrown?(
     sessionId: string,
     toolsOutdated: boolean,
-    owesWork: () => Promise<boolean>,
-    instructionsChanged?: boolean
+    owesWork: () => Promise<boolean>
   ): KeptLaunchOutgrown
 }

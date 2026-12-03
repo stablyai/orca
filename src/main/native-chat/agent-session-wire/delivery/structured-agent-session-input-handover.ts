@@ -1,12 +1,14 @@
 import { createFreshInputAdmission } from './structured-agent-session-fresh-input-admission'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { continuingStructuredAgentSessionInput } from './structured-agent-session-handing-over'
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
-import { awaitLaunchInputsRefresh } from './structured-agent-session-delivery-loop-deps'
+import {
+  awaitLaunchInputsRefresh,
+  retireForLaunchInputsRefresh
+} from './structured-agent-session-delivery-loop-deps'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
@@ -165,24 +167,22 @@ export async function beginStructuredAgentSessionInputHandover(
                 (!!latest &&
                   (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
                     latest !== binding.permissionMode))
+              let startupOptions: Readonly<Record<string, string>> | undefined
               if (reason === 'launch-inputs') {
-                const cursor = session.journal.physicalCursor()
-                const revision = session.operationalRevision
-                if ((await launchRefresh()) !== 'due') {
-                  return null
-                }
-                await deps.stopPermissionTransitionChild?.(
+                const retired = await retireForLaunchInputsRefresh({
+                  deps,
                   sessionId,
-                  () =>
-                    isCurrent() &&
-                    !signal?.aborted &&
-                    sameJournalCursor(cursor, session.journal.physicalCursor()) &&
-                    revision === session.operationalRevision &&
-                    !deps.childWorkOpen(sessionId)
-                )
-                if (isCurrent()) {
+                  session,
+                  binding,
+                  next,
+                  isCurrent,
+                  signal,
+                  launchRefresh
+                })
+                if (!retired) {
                   return null
                 }
+                startupOptions = retired.startupOptions
               } else {
                 if (reason !== 'replaced' && !permissionAcquire) {
                   return null
@@ -203,7 +203,7 @@ export async function beginStructuredAgentSessionInputHandover(
               ) {
                 throw new Error('input continuation lost its provider binding')
               }
-              return deps.startProviderChild(sessionId, next.clientMessageId)
+              return deps.startProviderChild(sessionId, next.clientMessageId, startupOptions)
             }),
             signal
           )

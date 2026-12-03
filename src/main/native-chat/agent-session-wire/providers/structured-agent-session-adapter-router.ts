@@ -161,8 +161,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   liveTurnId = (id: string) => this.liveOwnerOrNull(id)?.liveTurnId?.(id)
 
-  keptLaunchOutgrown: NonNullable<Adapter['keptLaunchOutgrown']> = (...args) =>
-    this.liveOwnerOrNull(args[0])?.keptLaunchOutgrown?.(...args)
+  keptLaunchOutgrown = (id: string, toolsOutdated: boolean, owesWork: () => Promise<boolean>) =>
+    this.liveOwnerOrNull(id)?.keptLaunchOutgrown?.(id, toolsOutdated, owesWork)
 
   steeringMode = (id: string) => this.liveOwnerOrNull(id)?.steeringMode?.(id)
 

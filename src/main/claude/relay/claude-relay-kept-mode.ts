@@ -119,8 +119,7 @@ function readKeptMode(line: string): string | null | undefined {
 /** The answer `StructuredAgentSessionAdapter.keptLaunchOutgrown` gives for a kept agent. */
 export type ClaudeKeptLaunchOutgrown = (
   toolsOutdated: boolean,
-  owesWork: () => Promise<boolean>,
-  instructionsChanged?: boolean
+  owesWork: () => Promise<boolean>
 ) => Promise<boolean | 'pending' | undefined>
 
 /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`, for an agent reattached for a launch
@@ -134,9 +133,8 @@ export async function claudeKeptLaunchOutgrown(
 ): Promise<ClaudeKeptLaunchOutgrown> {
   // A key that can't be made matches no note: a fresh agent is owed.
   const key = await claudeLaunchToolsKey(launch.mcpServers).catch(() => '')
-  const toolsOwed = appBound === true || claudeKeptToolsOutgrown(child, key)
-  return async (toolsOutdated, owesWork, instructionsChanged) => {
-    const owed = toolsOwed || instructionsChanged === true
+  const owed = appBound === true || claudeKeptToolsOutgrown(child, key)
+  return async (toolsOutdated, owesWork) => {
     if (!owed && !toolsOutdated) {
       return child.replayAcked() ? undefined : false
     }

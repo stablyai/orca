@@ -48,6 +48,7 @@ export type BotTurnRules = {
   rebuilt: boolean
   refreshAtLaunch?: boolean
   launchKey: string
+  renamed?: { name: string; key: string }
 }
 
 export function botLaunchedTurnRules(launch: BotLaunchedRules): BotTurnRules {
@@ -69,12 +70,6 @@ function botLaunchedInstructions(rules: BotTurnRules): { key: string; rebuilt: b
   return rules.refreshAtLaunch
     ? { key: CLAUDE_LAUNCH_KEY + rules.launchKey, rebuilt: true }
     : { key: rules.launchKey, rebuilt: rules.rebuilt }
-}
-
-/** Accept legacy receipts until rules drift. The launch prefix makes an older CLI resend via its fallback. */
-function botLaunchRulesChanged(rules: BotTurnRules, name: string, held: string | null): boolean {
-  const key = name === rules.name ? rules.launchKey : botRulesKey({ ...rules, name })
-  return held !== key && held !== CLAUDE_LAUNCH_KEY + key
 }
 
 /** `plan` with the block put first when the agent may not hold it, or only its receipt owed when the
@@ -129,10 +124,24 @@ export function botTurnRuleDelivery(
     },
     launchInstructionsChanged: (sessionId: string, held: string | null) => {
       const entry = read(sessionId)
-      return (
-        entry?.orcaRules.refreshAtLaunch === true &&
-        botLaunchRulesChanged(entry.orcaRules, name(entry), held)
-      )
+      if (!entry?.orcaRules.refreshAtLaunch) {
+        return false
+      }
+      const rules = entry.orcaRules
+      const current = name(entry)
+      let key = rules.launchKey
+      if (current !== rules.name) {
+        const renamed =
+          rules.renamed?.name === current
+            ? rules.renamed
+            : { name: current, key: botRulesKey({ block: rules.block, name: current }) }
+        if (renamed !== rules.renamed) {
+          keep(sessionId, { ...rules, renamed })
+        }
+        key = renamed.key
+      }
+      // Legacy receipts already matching the current rules need no replacement.
+      return held !== key && held !== CLAUDE_LAUNCH_KEY + key
     },
     withOrcaRules: (
       sessionId: string,

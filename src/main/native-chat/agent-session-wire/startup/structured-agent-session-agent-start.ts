@@ -71,7 +71,8 @@ export async function claimStructuredAgentSessionAgent(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
   startedFor?: string,
-  telemetryCallerKey?: string
+  telemetryCallerKey?: string,
+  startupOptionsOverride?: Readonly<Record<string, string>>
 ): Promise<StructuredAgentSessionStartClaim> {
   try {
     context.deps.store.requireWritableRecord(sessionId)
@@ -99,7 +100,15 @@ export async function claimStructuredAgentSessionAgent(
       sessionId,
       startedFor,
       (lock, attemptId) =>
-        runStart(context, sessionId, startedFor, lock, attemptId, telemetryCallerKey)
+        runStart(
+          context,
+          sessionId,
+          startedFor,
+          lock,
+          attemptId,
+          telemetryCallerKey,
+          startupOptionsOverride
+        )
     )
   }
 }
@@ -153,7 +162,8 @@ async function runStart(
   startedFor: string | undefined,
   lock: StructuredAgentSessionAttachLock,
   attemptId: string,
-  telemetryCallerKey?: string
+  telemetryCallerKey?: string,
+  startupOptionsOverride?: Readonly<Record<string, string>>
 ): Promise<StructuredAgentSessionResumeOutcome> {
   // Never start beside a closing child; unverifiable exit refuses the restart.
   const closed = await joinClosingStructuredAgentSessionChild(context, sessionId, lock)
@@ -175,7 +185,8 @@ async function runStart(
   if (!eligible.ok) {
     return eligible
   }
-  const { params, startupOptions } = eligible
+  const { params } = eligible
+  const startupOptions = startupOptionsOverride ?? eligible.startupOptions
   let attached: AgentSessionMutationResult<AgentSessionAttachResult>
   let acquisitionError: unknown
   let aborted = false

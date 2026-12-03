@@ -1,5 +1,8 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
@@ -18,6 +21,7 @@ import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
 import type {
+  StructuredAgentSessionProviderChild,
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChildIdentity
 } from '../host/structured-agent-session-host-types'
@@ -34,7 +38,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   trackStart: <T>(start: Promise<T>) => Promise<T>
   startProviderChild: (
     sessionId: string,
-    startedFor: string
+    startedFor: string,
+    startupOptions?: Readonly<Record<string, string>>
   ) => Promise<StructuredAgentSessionStartClaim>
   /** Retire mismatched login/permission children under serialization. */
   retireOutgrownChild: (
@@ -82,6 +87,56 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   turnContext?: StructuredAgentSessionTurnContext | undefined
 }
 
+/** Recheck the exact child at Stop, including work received while reading a kept child's replay. */
+export async function retireForLaunchInputsRefresh(input: {
+  deps: StructuredAgentSessionDeliveryLoopDeps
+  sessionId: string
+  session: StructuredAgentSessionHostSession
+  binding: StructuredAgentSessionProviderChild
+  next: AgentJournalSubmission
+  isCurrent: () => boolean
+  launchRefresh: () => Promise<LaunchInputsRefresh>
+  signal: AbortSignal | undefined
+}): Promise<{ startupOptions?: Readonly<Record<string, string>> } | null> {
+  const { deps, session, sessionId, binding, next, isCurrent, launchRefresh, signal } = input
+  const { journal } = session
+  const cursor = journal.physicalCursor()
+  const revision = session.operationalRevision
+  if ((await launchRefresh()) !== 'due') {
+    return null
+  }
+  const body =
+    deps.record(sessionId)?.provider === 'claude'
+      ? await journal.reads.itemBody(agentJournalSubmissionKey(next.clientMessageId))
+      : undefined
+  // A mail wake keeps Claude's live settings instead of applying the next saved choices.
+  const live =
+    body?.kind === 'message' && orchestrationMailNotice(body.from)
+      ? ((await deps.adapter.readOptions?.({ sessionId, fence: binding.fence }))?.current ?? {})
+      : null
+  await deps.stopPermissionTransitionChild?.(
+    sessionId,
+    () =>
+      isCurrent() &&
+      !signal?.aborted &&
+      sameJournalCursor(cursor, journal.physicalCursor()) &&
+      revision === session.operationalRevision &&
+      !deps.childWorkOpen(sessionId)
+  )
+  if (isCurrent()) {
+    return null
+  }
+  return live
+    ? {
+        startupOptions: {
+          ...(live.model ? { model: live.model } : {}),
+          ...(live.effort ? { effort: live.effort } : {}),
+          ...(live.fastMode === undefined ? {} : { fastMode: String(live.fastMode) })
+        }
+      }
+    : {}
+}
+
 export type LaunchInputsRefresh = 'due' | 'not-due' | 'pending'
 
 /**
@@ -101,9 +156,8 @@ export function launchInputsRefreshDue(
   /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`. */
   keptLaunchOutgrown?: (
     sessionId: string,
-    toolsOutdated: boolean,
-    owesWork: () => Promise<boolean>,
-    instructionsChanged: boolean
+    launchOutdated: boolean,
+    owesWork: () => Promise<boolean>
   ) => boolean | 'pending' | undefined | Promise<boolean | 'pending' | undefined>
 ): (sessionId: string, continuingId: string) => Promise<LaunchInputsRefresh> {
   return async (sessionId, continuingId) => {
@@ -111,8 +165,9 @@ export function launchInputsRefreshDue(
     const owes = () => (owed ??= owesWork(sessionId, continuingId))
     const outdated = launchTools?.outdated(sessionId) === true
     const rulesChanged = instructionsChanged(sessionId)
-    const kept = await keptLaunchOutgrown?.(sessionId, outdated, owes, rulesChanged)
-    if (kept === 'pending') {
+    const kept = await keptLaunchOutgrown?.(sessionId, outdated || rulesChanged, owes)
+    // A kept child with stale instructions must finish replay before replacement.
+    if (kept === 'pending' || (kept === false && rulesChanged && !(await owes()))) {
       return 'pending'
     }
     const outgrown = kept === true

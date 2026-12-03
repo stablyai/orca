@@ -81,7 +81,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   trackStart: <T>(start: Promise<T>) => Promise<T>
   startProviderChild: (
     sessionId: string,
-    startedFor: string
+    startedFor: string,
+    startupOptions?: Readonly<Record<string, string>>
   ) => Promise<StructuredAgentSessionStartClaim>
   readiness: (
     sessionId: string,
@@ -125,8 +126,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
         id,
         deps.store.getRecord(id)?.instructionsKey ?? null
       ) === true,
-    (id, outdated, owes, instructionsChanged) =>
-      deps.adapter.keptLaunchOutgrown?.(id, outdated, owes, instructionsChanged)
+    (id, outdated, owes) => deps.adapter.keptLaunchOutgrown?.(id, outdated, owes)
   )
   const retireOutgrownChild = createStructuredAgentSessionOutgrownRetirement({
     deps,

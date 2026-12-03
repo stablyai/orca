@@ -222,10 +222,10 @@ export function requiresAcquisition(
 /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`: a kept agent the launch's tools outgrew
  *  is replaced, like a tools change, only once it owes no work and its replay is durable. */
 export function launchOutgrown(sessions: Sessions): NonNullable<Adapter['keptLaunchOutgrown']> {
-  return async (sessionId, toolsOutdated, owesWork, instructionsChanged) => {
+  return async (sessionId, toolsOutdated, owesWork) => {
     const session = keptSession(sessions, sessionId)
     const relay = session ? keptClaudeAgentRelay(session.connection) : null
-    return relay?.launchOutgrown(toolsOutdated, owesWork, instructionsChanged)
+    return relay?.launchOutgrown(toolsOutdated, owesWork)
   }
 }
 
