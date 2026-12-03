@@ -29,8 +29,6 @@ type ArmedTurnStop = {
   lease: TerminalTurnStopLease
 }
 
-/** `send --interrupt` to a terminal worker: ordinary mail, plus the agent's own Stop key pressed once
- *  when every keyed fact says the worker is mid-turn and Orca could type to it now. */
 export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithResolveExitWaiters {
   protected readonly terminalTurnStops = new TerminalTurnStops({
     observeTurn: (target) => this.observeTerminalTurn(target),
@@ -38,7 +36,6 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     repoint: (mailbox) => this.mailPointerRepointScheduler.schedule(mailbox)
   })
 
-  /** Whether a waiting `check --wait` takes mail of this type stored for this mailbox, as arrival would. */
   hasMessageWaiterFor(mailbox: string, messageType: string): boolean {
     return [...(this.messageWaiters.get(mailbox) ?? [])].some(
       (waiter) => !waiter.typeFilter || waiter.typeFilter.includes(messageType)
@@ -53,8 +50,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
       : super.deliveryRefusal(ptyId)
   }
 
-  /** The gate a Stop key must pass: the ordinary one, plus the blocked-tail reason ordinary mail
-   *  skips, since Esc would answer a prompt. */
+  // Esc would answer a prompt that ordinary mail can skip.
   private refusesTurnStop(ptyId: string): boolean {
     const pty = this.ptysById.get(ptyId)
     return (
@@ -66,8 +62,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     )
   }
 
-  /** Run after the mail commits, in the same stack. The hold is armed before the nudge, so the
-   *  nudge's pointer waits for the stopped turn; anything unproven sends ordinary mail alone. */
+  // Arm before nudging so the pointer waits for the stopped turn.
   interruptTerminalWorkerAndNudge(
     send: TurnStopRoute & { takenByWaiter: boolean },
     nudge: () => void
@@ -123,9 +118,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     }
   }
 
-  /** Keyed reads only: the named Dispatch's own assignee, pane and process, as the PTY the pointer
-   *  goes to now, on a host that can prove the agent in front. A pane no window shows would need a
-   *  scan to prove that, so it gets ordinary mail. */
+  // Require a visible pane so proving the foreground agent never needs a scan.
   private resolveTurnStopTarget(route: TurnStopRoute): TerminalTurnStopTarget | null {
     const { addressed, mailbox } = route
     const dispatchId = addressed.startsWith('dispatch:') ? addressed.slice('dispatch:'.length) : ''
