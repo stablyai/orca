@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { parseAgentHookConsent } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+// oxfmt-ignore
+import { parseAgentHookConsent, parseAgentHookRoute } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import { normalizeDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -35,7 +36,11 @@ export type ProfileStateOfflineLocation = {
 
 export type AgentHookSettings = Pick<
   GlobalSettings,
-  'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookConsent'
+  | 'agentStatusHooksEnabled'
+  | 'disabledTuiAgents'
+  | 'agentHookConsent'
+  | 'agentHookAdmission'
+  | 'agentHookPrompt'
 >
 
 export type AgentHookSettingsUpdate = {
@@ -231,6 +236,7 @@ function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettin
   return {
     agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
-    agentHookConsent: parseAgentHookConsent(settings.agentHookConsent)
+    agentHookConsent: parseAgentHookConsent(settings.agentHookConsent),
+    ...parseAgentHookRoute(settings)
   }
 }
