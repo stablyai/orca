@@ -26,6 +26,8 @@ export type BrowserPasswordSubmitTracker = {
   onClick: (event: Event) => void
   /** Called after DOM mutations settle while a submitted form is being watched. */
   checkFormGone: () => void
+  /** Orca submitted this form for an agent login; page events for it are untrusted, so say so. */
+  reportAgentSubmit: (form: ScannedPasswordForm) => void
 }
 
 type SubmitTrackerContext = {
@@ -134,6 +136,9 @@ export function createBrowserPasswordSubmitTracker(
       if (control) {
         reportRoot(formRootOf(control), 'button')
       }
+    },
+    reportAgentSubmit(form) {
+      report(form, 'agent')
     },
     checkFormGone() {
       if (!watched) {
