@@ -20,7 +20,8 @@ export async function resumeMobileExternalCodexChat(
   }
   const reply = await structuredAgentSupportProbe.request(client, {
     worktree: `id:${worktreeId}`,
-    agent: 'codex'
+    agent: 'codex',
+    resumeFrom: { providerSessionId: session.sessionId }
   })
   assertCurrent()
   if (
