@@ -5,6 +5,8 @@ import {
   mergeBotItemActivityMarks,
   type BotItemActivityMark
 } from '../../../shared/bots/bot-item-activity-marks'
+import type { BotItem } from '../../../shared/bots/bot-items'
+import { readBotItemMarkPatch } from '@/components/activity/inbox/activity-inbox-bot-item-marks'
 import { publishBots } from './bot-catalog-snapshot'
 import { startBotItemMarkHostSync } from './bot-item-mark-host-sync'
 
@@ -50,6 +52,42 @@ it('delivers the newest item mark after an older send fails without adopting sta
     expect(hostMarks).toEqual({ item: { seen: 3, unread: 3 } })
     publishBots([{ ...bot, itemActivityMarks: hostMarks }])
     expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { seen: 3, unread: 3 } })
+  } finally {
+    stop()
+  }
+})
+
+it("keeps another device's clear and newer unread when this one reads from a stale list", async () => {
+  vi.useFakeTimers()
+  const prefix = 'local\u0000race-bot\u0000'
+  let hostMarks: Record<string, BotItemActivityMark> = { a: { seen: 5 }, b: { seen: 5 } }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
+  const bot = { id: 'race-bot', hostId: 'local', itemActivityMarks: hostMarks } as Bot
+  publishBots([bot])
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  rpc.mockImplementation(
+    async (_bot, _method, params: { marks: Record<string, BotItemActivityMark | null> }) => {
+      hostMarks = mergeBotItemActivityMarks(hostMarks, params.marks)
+    }
+  )
+  const stop = startBotItemMarkHostSync()
+  try {
+    // Another device clears `a` at e7 and reads then re-marks `b` unread at e8; this one hasn't re-read the bot.
+    hostMarks = { a: { seen: 5, cleared: 7 }, b: { seen: 8, unread: 8 } }
+    const local = useAppStore.getState().botItemActivityMarks
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the patch reads only othersLastEventId.
+    const at7 = { othersLastEventId: 'e7' } as BotItem
+    useAppStore.getState().applyBotItemActivityMarks({
+      [`${prefix}a`]: readBotItemMarkPatch(local[`${prefix}a`], at7),
+      [`${prefix}b`]: readBotItemMarkPatch(local[`${prefix}b`], at7)
+    })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(hostMarks).toEqual({ a: { seen: 7, cleared: 7 }, b: { seen: 8, unread: 8 } })
+    publishBots([{ ...bot, itemActivityMarks: hostMarks }])
+    expect(useAppStore.getState().botItemActivityMarks).toEqual({
+      [`${prefix}a`]: { seen: 7, cleared: 7 },
+      [`${prefix}b`]: { seen: 8, unread: 8 }
+    })
   } finally {
     stop()
   }

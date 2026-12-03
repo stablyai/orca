@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { botItemMarkKeysByBot } from '../../../../../shared/bots/bot-item-activity-marks'
+import {
+  botItemMarkKeysByBot,
+  mergeBotItemActivityMarks
+} from '../../../../../shared/bots/bot-item-activity-marks'
 import {
   clearBotItemMarkPatch,
   botsWithItemMarkedUnread,
@@ -76,9 +79,21 @@ describe('bot item activity marks', () => {
     expect(botsWithItemMarkedUnread(marks, counted)).toEqual(['local\u0000b1'])
     expect(botsWithItemMarkedUnread(marks, new Set(['local\u0000b2']))).toEqual([])
     expect(isBotItemUnread(at7, 5, pruned)).toBe(true)
-    expect(pruneBotItemMarksPatch({ [key]: { unread: 5 } }, bot, [at7])).toEqual({
-      [key]: null
-    })
+    // Dropping an unread reads through it, so the host drops it too rather than keeping it as another
+    // device's; the row reads the same, as e7 is still past it.
+    const readThrough = pruneBotItemMarksPatch({ [key]: { unread: 5 } }, bot, [at7])
+    expect(readThrough).toEqual({ [key]: { seen: 5 } })
+    expect(isBotItemUnread(at7, 3, readThrough?.[key] ?? undefined)).toBe(true)
+    expect(
+      mergeBotItemActivityMarks({ i1: { unread: 5 } }, { i1: readThrough?.[key] ?? null })
+    ).toEqual({ i1: { seen: 5 } })
+    // Once the cursor covers it there is nothing left to keep.
+    expect(
+      pruneBotItemMarksPatch({ [key]: { unread: 5 } }, bot, [at7], undefined, {
+        listed: [at7],
+        seen: 5
+      })
+    ).toEqual({ [key]: null })
   })
 
   it("keeps a snoozed item's marks but not its unread, and drops a read mark the cursor covers", () => {
@@ -102,5 +117,20 @@ describe('bot item activity marks', () => {
         seen: 6
       })
     ).toEqual({ 'local\u0000b1\u0000snoozed': { cleared: 5 }, 'local\u0000b1\u0000listed': null })
+  })
+
+  it("reads through an unlisted item's unread it drops, without changing the row", () => {
+    const snoozed = item('snoozed', 5)
+    const listed = item('listed', 6)
+    const key = 'local\u0000b1\u0000snoozed'
+    // Re-marked unread once the bot cursor read it at e5; this visit's list predates that cursor.
+    const marks = { [key]: { unread: 5 } }
+    const patch = pruneBotItemMarksPatch(marks, bot, [snoozed, listed], undefined, {
+      listed: [listed],
+      seen: 4
+    })
+    expect(patch).toEqual({ [key]: { seen: 5 } })
+    expect(isBotItemUnread(snoozed, 5, patch?.[key] ?? undefined)).toBe(false)
+    expect(isBotItemUnread(snoozed, 5, undefined)).toBe(false)
   })
 })

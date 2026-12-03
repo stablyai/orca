@@ -98,7 +98,10 @@ export function normalizeBotItemActivityMarks(value: unknown): Record<string, Bo
 // A bot keeps marks for its Needs you items only; clients delete the rest as items leave, this bounds the record.
 export const BOT_ITEM_ACTIVITY_MARKS_PER_BOT = 500
 
-/** A bot's per-item marks after a device's changes (null deletes); the last write wins, as on every device. */
+/**
+ * A bot's per-item marks after a device's changes (null deletes). A device sends its whole mark, which may predate
+ * another device's write, so each field merges in event-id space rather than taking the last write.
+ */
 export function mergeBotItemActivityMarks(
   current: Readonly<Record<string, BotItemActivityMark>> | undefined,
   changes: Readonly<Record<string, BotItemActivityMark | null>>,
@@ -110,21 +113,43 @@ export function mergeBotItemActivityMarks(
     const previous = next[uid]
     delete next[uid]
     const normalized = mark === null ? null : normalizeMark(mark)
-    if (!normalized) {
-      continue
+    if (normalized) {
+      next[uid] = mergeMark(previous, normalized, cursor)
     }
-    // Read is forward-only, as for agent rows: neither a stale item's lower `seen` nor a write without one (a
-    // clear or unread from a device that never adopted it) can lower it. A `seen` the bot's cursor covers is
-    // dropped by a write without one: that is the device pruning it. Clear and unread take the last write.
-    const kept = Math.max(previous?.seen ?? 0, normalized.seen ?? 0)
-    next[uid] =
-      kept > 0 && (normalized.seen !== undefined || kept > cursor)
-        ? { ...normalized, seen: kept }
-        : normalized
   }
   const uids = Object.keys(next)
   for (let index = 0; index < uids.length - BOT_ITEM_ACTIVITY_MARKS_PER_BOT; index++) {
     delete next[uids[index]]
   }
   return next
+}
+
+function mergeMark(
+  previous: BotItemActivityMark | undefined,
+  incoming: BotItemActivityMark,
+  cursor: number
+): BotItemActivityMark {
+  const merged: BotItemActivityMark = {}
+  // Read is forward-only, as for agent rows: neither a stale item's lower `seen` nor a write without one (a
+  // clear or unread from a device that never adopted it) can lower it. A `seen` the bot's cursor covers is
+  // dropped by a write without one: that is the device pruning it.
+  const seen = Math.max(previous?.seen ?? 0, incoming.seen ?? 0)
+  if (seen > 0 && (incoming.seen !== undefined || seen > cursor)) {
+    merged.seen = seen
+  }
+  // Clear is forward-only too: no device un-clears, so a write without it never knew it.
+  const cleared = Math.max(previous?.cleared ?? 0, incoming.cleared ?? 0)
+  if (cleared > 0) {
+    merged.cleared = cleared
+  }
+  // A device drops a manual unread only by reading or clearing through it (pruning reads through it too), so
+  // one newer than this write's own read and clear is another device's that this one never saw.
+  const covered = Math.max(incoming.seen ?? 0, incoming.cleared ?? 0)
+  const kept = previous?.unread !== undefined && previous.unread > covered ? previous.unread : 0
+  const unread = Math.max(kept, incoming.unread ?? 0)
+  // A cleared row is hidden and must not keep the bell lit, whichever device's write came last.
+  if (unread > cleared) {
+    merged.unread = unread
+  }
+  return merged
 }

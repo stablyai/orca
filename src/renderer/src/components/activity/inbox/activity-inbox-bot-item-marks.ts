@@ -133,8 +133,11 @@ export function pruneBotItemMarksPatch(
     }
     let next = mark
     if (mark.unread !== undefined && (othersLast > mark.unread || (listed && !listed.has(key)))) {
-      const { unread: _unread, ...rest } = mark
-      next = rest
+      const { unread, ...rest } = mark
+      // The host keeps an unread newer than a write's own read and clear, as another device's this one never
+      // saw, so dropping it reads through it. No row changes: only a read row can be re-marked unread.
+      next =
+        Math.max(rest.seen ?? 0, rest.cleared ?? 0) >= unread ? rest : { ...rest, seen: unread }
     }
     // Unread is `othersLast > seen && othersLast > mark.seen`: a mark.seen at or below the cursor decides nothing.
     if (
