@@ -1,6 +1,17 @@
 import { createHash } from 'node:crypto'
 import { getEventListeners } from 'node:events'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, watch, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  watch,
+  writeFile,
+  type FileHandle
+} from 'node:fs/promises'
 import { createServer, type RequestListener, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -49,7 +60,7 @@ async function startServer(handler: RequestListener): Promise<string> {
 
 async function buildSampleTarball(
   arch: 'x64' | 'arm64',
-  options: { runtimeLine?: string; largeFile?: boolean } = {}
+  options: { runtimeLine?: string; payload?: Buffer } = {}
 ): Promise<Buffer> {
   const dir = await makeTempDir()
   const topName = `orca-server-1.4.300-linux-${arch}`
@@ -66,8 +77,8 @@ async function buildSampleTarball(
   await writeFile(join(nodeDir, 'node'), 'hello', { mode: 0o755 })
   // The name cannot fit in a ustar header's name field.
   await writeFile(join(topDir, 'orcad', 'p'.repeat(120)), 'pax')
-  if (options.largeFile) {
-    await writeFile(join(topDir, 'orcad', 'large.bin'), Buffer.alloc(32 * 1024 * 1024))
+  if (options.payload) {
+    await writeFile(join(topDir, 'orcad', 'large.bin'), options.payload)
   }
   const archive = join(dir, 'package.tar.gz')
   await createTar({ file: archive, cwd: dir, gzip: true, portable: true }, [topName])
@@ -130,6 +141,40 @@ describe.skipIf(process.platform === 'win32')('orcad release archive', () => {
       expect(await readdir(extracted.stagingDir)).toEqual(['extracted'])
     }
   )
+
+  it('preserves the full staged artifact when the filesystem accepts a short write', async () => {
+    const payload = Buffer.alloc(1024 * 1024, 0xa5)
+    const fixture = await stageFixture(await buildSampleTarball('x64', { payload }))
+    const probe = await open(join(await makeTempDir(), 'probe'), 'wx')
+    const prototype = Object.getPrototypeOf(probe) as {
+      write(
+        bytes: Uint8Array,
+        offset?: number,
+        length?: number,
+        position?: number | null
+      ): Promise<{ bytesWritten: number }>
+    }
+    const write = prototype.write
+    await probe.close()
+    const shortWrites = vi.spyOn(prototype, 'write').mockImplementation(function (
+      this: FileHandle,
+      bytes,
+      offset = 0,
+      length = bytes.byteLength - offset,
+      position = null
+    ) {
+      const accepted = offset === 0 && bytes[0] === 0xa5 ? Math.ceil(length / 2) : length
+      return write.call(this, bytes, offset, accepted, position)
+    })
+    try {
+      const extracted = await fixture.stage()
+      const path = join(extracted.orcadDir, 'large.bin')
+      expect((await stat(path)).size).toBe(payload.length)
+      expect((await readFile(path)).equals(payload)).toBe(true)
+    } finally {
+      shortWrites.mockRestore()
+    }
+  })
 
   it('refuses a bad digest before trying to read an invalid gzip archive', async () => {
     const fixture = await stageFixture(Buffer.from('invalid gzip'))
@@ -222,7 +267,9 @@ describe.skipIf(process.platform === 'win32')('orcad release archive', () => {
   it.each(['release.tar', 'large.bin'])(
     'joins archive work and removes partial scratch when stopped during %s',
     async (filename) => {
-      const fixture = await stageFixture(await buildSampleTarball('x64', { largeFile: true }))
+      const fixture = await stageFixture(
+        await buildSampleTarball('x64', { payload: Buffer.alloc(32 * 1024 * 1024) })
+      )
       const host = new AbortController()
       const stop = new Error('Host stopped during archive work.')
       const observer = new AbortController()

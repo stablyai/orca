@@ -1,9 +1,10 @@
 import { createReadStream, createWriteStream } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import * as fs from 'node:fs/promises'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createGunzip } from 'node:zlib'
 import { extract, Parser, type EntryData, type ParserOptions } from 'tar'
+import { writeAll } from '../../../shared/archives/archive-file-write'
 
 const TAR_BLOCK_BYTES = 512
 const TAR_TIMEOUT_MS = 120_000
@@ -123,7 +124,7 @@ export async function extractVerifiedOrcadTar(
     createWriteStream(tarPath, { flags: 'wx', mode: 0o600 }),
     { signal: lifetime }
   )
-  await rm(archivePath)
+  await fs.rm(archivePath)
   lifetime.throwIfAborted()
   const input = createReadStream(tarPath, { signal: lifetime })
   const closed = new Promise<void>((resolve) => input.once('close', resolve))
@@ -133,12 +134,25 @@ export async function extractVerifiedOrcadTar(
       input,
       cwd: extractDir,
       preserveOwner: false,
-      onEntry: () => lifetime.throwIfAborted()
+      onEntry: () => lifetime.throwIfAborted(),
+      fs: {
+        ...fs,
+        async open(path, flags, mode) {
+          const handle = await fs.open(path, flags, mode)
+          return {
+            // The tar writer assumes each write consumes the entire chunk.
+            write: (bytes) => writeAll(handle, bytes, lifetime),
+            utimes: handle.utimes.bind(handle),
+            chown: handle.chown.bind(handle),
+            close: handle.close.bind(handle)
+          }
+        }
+      }
     })
     lifetime.throwIfAborted()
   } finally {
     input.destroy()
     await closed
   }
-  await rm(tarPath)
+  await fs.rm(tarPath)
 }
