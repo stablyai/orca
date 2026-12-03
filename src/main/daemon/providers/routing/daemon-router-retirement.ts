@@ -131,7 +131,7 @@ export class DaemonRouterRetirement {
       if (
         current.length !== counted.size ||
         current.some((adapter) => {
-          if (!counted.has(adapter)) {
+          if (!counted.has(adapter) || !adapter.hasRetiredForIdle()) {
             return true
           }
           if (!expected) {

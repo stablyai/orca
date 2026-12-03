@@ -113,8 +113,8 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
     })
   })
 
-  it.each(['same start', 'successor', 'revoked authority', 'busy sibling'])(
-    'scopes a pending router retirement receipt to its original authority with a %s',
+  it.each(['same start', 'successor', 'unscoped successor', 'revoked authority', 'busy sibling'])(
+    'scopes a pending router retirement receipt to its original authority (%s)',
     async (owner) => {
       const fixture = await daemon()
       const current = await fixture.start()
@@ -146,7 +146,13 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
       )
       let authorized = true
       const authority = () => authorized
-      const first = router.requestIdleRetirement(expected, authority)
+      const scoped = owner !== 'unscoped successor'
+      const replacesCurrent = owner === 'successor' || !scoped
+      const requestRetirement = () =>
+        scoped
+          ? router.requestIdleRetirement(new Map(expected), authority)
+          : router.requestIdleRetirement()
+      const first = requestRetirement()
       try {
         await Promise.race([
           Promise.all([
@@ -157,7 +163,9 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
             throw new Error(`Router retirement settled early with state "${state}"`)
           })
         ])
-        await expect(router.requestIdleRetirement()).resolves.toEqual({ state: 'unverifiable' })
+        if (scoped) {
+          await expect(router.requestIdleRetirement()).resolves.toEqual({ state: 'unverifiable' })
+        }
         await expect(router.requestIdleRetirement(expected, () => true)).resolves.toEqual({
           state: 'unverifiable'
         })
@@ -166,13 +174,17 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
         ).resolves.toEqual({ state: 'unverifiable' })
         router.releaseIdleRetirementFence()
         expect(router.retirement.admissionClosed).toBe(true)
-        const matching = router.requestIdleRetirement(new Map(expected), authority)
-        if (owner === 'successor') {
+        const matching = requestRetirement()
+        if (replacesCurrent) {
           await current.idled
           current.client.disconnect()
           const successor = await fixture.start()
           await current.adapter.establishLifecycleLease()
           expect(current.client.getDaemonIdentity()?.launchNonce).toBe(successor.launchNonce)
+          expect(current.adapter.hasRetiredForIdle()).toBe(false)
+          await expect(successor.spawn('replacement-still-accepting')).resolves.toHaveProperty(
+            'relayId'
+          )
           const replacement = new Map(expected).set(current.adapter, successor.launchNonce)
           await expect(router.requestIdleRetirement(replacement, authority)).resolves.toEqual({
             state: 'unverifiable'
@@ -191,7 +203,7 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
         const settlement =
           owner === 'busy sibling'
             ? { state: 'busy', liveSessions: 1 }
-            : { state: owner === 'successor' ? 'unverifiable' : 'retiring' }
+            : { state: replacesCurrent ? 'unverifiable' : 'retiring' }
         await expect(matching).resolves.toEqual(
           owner === 'revoked authority' ? { state: 'unverifiable' } : settlement
         )
@@ -351,8 +363,7 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
     const legacyReply = await running.client.request('relayClose', {
       relayId: liveRelay.relayId
     })
-    expect(legacyReply).toEqual({ closed: true })
-    expect(Object.keys(legacyReply as Record<string, unknown>)).toEqual(['closed'])
+    expect(legacyReply).toStrictEqual({ closed: true })
   })
 
   it('computes compatible terminal counts and descriptions when liveRelays is absent or present', () => {
