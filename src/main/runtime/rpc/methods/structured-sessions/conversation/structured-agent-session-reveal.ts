@@ -15,6 +15,7 @@ import {
 import type { StructuredAgentSessionReveal } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-admission'
 import { refuseAgentSessionMutation } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-refusals'
+import { agentLaunchMovesHostWindow } from '../../agent-launch/agent-launch-tab-publication'
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import {
   ensureStructuredHostInstalled,
@@ -173,6 +174,11 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
           throw new Error('Could not publish the chat to its caller.')
         }
         check()
+        // Publishing the tab only lists it; a listed chat never moves the window on its own
+        // (#5435), so a focus request names it the way a focused launch does.
+        if (params.focus === true && agentLaunchMovesHostWindow(ctx)) {
+          ctx.runtime.focusLaunchedChatInHostWindow(revealed.workspaceId, revealed.sessionId)
+        }
         // A thread is no longer new once its owner opens it anywhere.
         for (const id of new Set([params.sessionId, revealed.sessionId])) {
           ctx.runtime.markBotThreadSeen(id, ctx.callerScope)

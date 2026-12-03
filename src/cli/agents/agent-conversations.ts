@@ -61,6 +61,52 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(result, json, formatAgentShow)
   },
+  'agent focus': async ({ flags, client, json }) => {
+    const id = normalizeAgentReference(getRequiredStringFlag(flags, 'id'))
+    const shown = await callAgentMethod<AgentShowResult>(client, 'agent.show', { id })
+    const { kind, orcaSessionId, places } = shown.result
+    if (kind === 'chat') {
+      // Reveal also reopens a chat whose tab was closed, then the window follows it.
+      const revealed = await callAgentMethod<AgentFocusChatReveal>(client, 'agentSession.reveal', {
+        sessionId: orcaSessionId,
+        focus: true
+      })
+      if (revealed.result.ok === false) {
+        throw new RuntimeClientError('agent_not_focusable', revealed.result.refusal.message)
+      }
+      printResult(
+        { ...revealed, result: { id: address({ orcaSessionId }), kind } },
+        json,
+        formatAgentFocus
+      )
+      return
+    }
+    const place = places[0]
+    if (!place) {
+      throw new RuntimeClientError(
+        'agent_not_open',
+        'That terminal agent is not open in any pane, so there is nothing to bring forward.'
+      )
+    }
+    const listed = await client.call<{
+      terminals: { handle: string; tabId: string; leafId: string }[]
+    }>('terminal.list', { includeVisualLayouts: false })
+    const terminal = listed.result.terminals.find(
+      (item) => `${item.tabId}:${item.leafId}` === place.paneKey
+    )
+    if (!terminal) {
+      throw new RuntimeClientError(
+        'agent_not_open',
+        'That terminal agent is asleep, so it has no live terminal to bring forward. Reopen its workspace first.'
+      )
+    }
+    await client.call('terminal.focus', { terminal: terminal.handle, navigation: 'host' })
+    printResult(
+      { ...listed, result: { id: address({ orcaSessionId }), kind } },
+      json,
+      formatAgentFocus
+    )
+  },
   'agent read': async ({ flags, client, json }) => {
     const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
     if (limit !== undefined && limit > AGENT_READ_MAX_LIMIT) {
@@ -77,6 +123,13 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
   }
 }
 
+type AgentFocusChatReveal =
+  | { ok: true; sessionId: string; workspaceId: string }
+  | { ok: false; refusal: { code: string; message: string } }
+
+function formatAgentFocus(result: { id: string; kind: string }): string {
+  return `Asked Orca to bring the ${result.kind} ${result.id} to the front.`
+}
 async function callAgentMethod<TResult>(client: RuntimeClient, method: string, params: unknown) {
   return client.call<TResult>(method, params).catch((error: unknown) => {
     if (!(error instanceof RuntimeClientError)) {
