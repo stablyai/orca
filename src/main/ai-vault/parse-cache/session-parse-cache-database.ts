@@ -7,8 +7,6 @@ import {
   openVersionedCacheDatabase,
   removeVersionedCacheDatabase
 } from '../../sqlite/versioned-cache-database'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type {
   PersistedSessionParseCacheEntry,
   SessionScopeCwdLookup,
@@ -19,12 +17,8 @@ import {
   readScopeCwdRows,
   writeScopeCwdRows
 } from './session-scope-cwds-table'
-import { parsePersistedSidecar } from './session-sidecar-stat'
+import { parsePersistedSessionParseCacheRow } from './session-parse-cache-row'
 import { activeParseCacheTrace, traceUnscopedParseCacheError } from './session-parse-cache-trace'
-import {
-  mergeSkippedTranscriptRecords,
-  type SkippedTranscriptRecord
-} from '../transcripts/session-transcript-record-budget'
 
 // Bump for row-layout or cached-semantic changes; each version keeps its own database file.
 export const SESSION_PARSE_CACHE_SCHEMA_VERSION = 10
@@ -293,62 +287,4 @@ function openDatabase(path: string): SyncDatabase {
   })
   hardenSqliteDatabaseFiles(path)
   return db
-}
-
-export function parsePersistedSessionParseCacheRow(
-  item: unknown
-): [string, PersistedSessionParseCacheEntry] | null {
-  if (!Array.isArray(item) || item.length !== 2) {
-    return null
-  }
-  const [path, entry]: unknown[] = item
-  if (typeof path !== 'string' || !isRecord(entry)) {
-    return null
-  }
-  const { mtimeMs, sizeBytes, platform, session } = entry
-  if (
-    typeof mtimeMs !== 'number' ||
-    (sizeBytes !== null && typeof sizeBytes !== 'number') ||
-    typeof platform !== 'string' ||
-    (session !== null && !isRecord(session))
-  ) {
-    return null
-  }
-  const sidecar = parsePersistedSidecar(entry.sidecar)
-  const skippedRecords: SkippedTranscriptRecord[] = []
-  if (entry.skippedRecords !== undefined) {
-    if (!Array.isArray(entry.skippedRecords)) {
-      return null
-    }
-    for (const record of entry.skippedRecords) {
-      if (
-        !isRecord(record) ||
-        typeof record.byteOffset !== 'number' ||
-        !Number.isSafeInteger(record.byteOffset) ||
-        record.byteOffset < 0 ||
-        typeof record.approximateBytes !== 'number' ||
-        !Number.isSafeInteger(record.approximateBytes) ||
-        record.approximateBytes <= 0
-      ) {
-        return null
-      }
-      skippedRecords.push({
-        byteOffset: record.byteOffset,
-        approximateBytes: record.approximateBytes
-      })
-    }
-  }
-  return [
-    path,
-    {
-      mtimeMs,
-      sizeBytes,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only ever compared for equality with process.platform, so an unknown value is a miss, not a misuse.
-      platform: platform as NodeJS.Platform,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: written only from AiVaultSession values by this build or one with the same schema version; a semantics change bumps the version and drops the rows.
-      session: session as AiVaultSession | null,
-      skippedRecords: mergeSkippedTranscriptRecords([], skippedRecords),
-      ...(sidecar === undefined ? {} : { sidecar })
-    }
-  ]
 }

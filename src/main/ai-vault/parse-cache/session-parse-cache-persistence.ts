@@ -83,26 +83,25 @@ export function resetSessionParseCachePersistenceForTests(): void {
 /** Flush queued chunks before exit instead of waiting for debounce. */
 export async function flushSessionParseCachePersist(): Promise<void> {
   clearWriteTimer()
-  if (pendingWrites.size > 0 || pendingScopeCwds.size > 0) {
-    await withSessionParseCacheTrace('flush', flushPendingRows)
+  if (pendingWrites.size === 0 && pendingScopeCwds.size === 0) {
+    return
   }
-}
-
-async function flushPendingRows(): Promise<void> {
-  while (pendingWrites.size > 0) {
-    const chunk = takeWriteChunk(pendingWrites)
-    openedDatabase()?.write(chunk, Date.now())
-    if (pendingWrites.size > 0) {
-      await yieldToEventLoop()
+  await withSessionParseCacheTrace('flush', async () => {
+    while (pendingWrites.size > 0) {
+      const chunk = takeWriteChunk(pendingWrites)
+      openedDatabase()?.write(chunk, Date.now())
+      if (pendingWrites.size > 0) {
+        await yieldToEventLoop()
+      }
     }
-  }
-  while (pendingScopeCwds.size > 0) {
-    const chunk = takeWriteChunk(pendingScopeCwds)
-    openedDatabase()?.writeScopeCwds(chunk, Date.now())
-    if (pendingScopeCwds.size > 0) {
-      await yieldToEventLoop()
+    while (pendingScopeCwds.size > 0) {
+      const chunk = takeWriteChunk(pendingScopeCwds)
+      openedDatabase()?.writeScopeCwds(chunk, Date.now())
+      if (pendingScopeCwds.size > 0) {
+        await yieldToEventLoop()
+      }
     }
-  }
+  })
 }
 
 function takeWriteChunk<T>(pending: Map<string, T>): [string, T][] {
