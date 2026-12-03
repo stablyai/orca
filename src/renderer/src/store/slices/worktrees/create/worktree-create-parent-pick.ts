@@ -151,7 +151,10 @@ export function resolveWorktreeCreateParent(
     return { pickedDisplayName, staleBeforeCreate: Boolean(requestedParentWorktreeId) }
   }
   // Another project's create must not nest under whatever folder happens to be open.
-  if (activeScope?.type === 'folder' && !folderOwnsRepo(state, activeFolder, repoId)) {
+  if (
+    activeScope?.type === 'folder' &&
+    !folderOwnsRepo(state, activeFolder, repoId, executionHostId)
+  ) {
     return { pickedDisplayName, staleBeforeCreate: Boolean(requestedParentWorktreeId) }
   }
   const activeFolderRow = activeFolder ? getFolderWorkspaceWorktree(activeFolder) : undefined
@@ -199,11 +202,12 @@ function isActiveHome(
   return owners.some((owner) => owner.folderWorkspaceId === folderWorkspaceId)
 }
 
-/** Whether the repo is one of the folder's source repos; an unloaded folder record owns nothing. */
+/** Whether the creation host's copy of the repo is a folder source repo (ids repeat across hosts). */
 function folderOwnsRepo(
   state: AppState,
   folder: FolderWorkspace | undefined,
-  repoId: string
+  repoId: string,
+  executionHostId: ExecutionHostId
 ): boolean {
   const group = folder
     ? findIndexedProjectGroupOwner(
@@ -213,7 +217,7 @@ function folderOwnsRepo(
       )
     : null
   return getFolderSourceRepos(state.repos, state.projectGroups, group).some(
-    (repo) => repo.id === repoId
+    (repo) => repo.id === repoId && getRepoExecutionHostId(repo) === executionHostId
   )
 }
 
