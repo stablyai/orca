@@ -85,8 +85,10 @@ async function persistThenRestart(
     grok: null,
     antigravity: null,
     cursor: null,
+    copilot: null,
     zcode: null,
-    muse: null
+    muse: null,
+    deepseek: null
   })
   await before.whenSaved()
 
