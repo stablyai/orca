@@ -13,6 +13,7 @@ import { compareVersions, isPrereleaseVersion, isValidVersion } from '../release
 
 export const ROLLOUT_FLAG_NAMES = [
   'mac-menu-bar-helper',
+  'shared-codex-servers',
   'journal-stored-output-writes',
   'journal-text-tail-writes',
   'legacy-journal-delete'
