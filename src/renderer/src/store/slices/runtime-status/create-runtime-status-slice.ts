@@ -41,6 +41,7 @@ import {
   classifyPeerReplacements,
   replacedRuntimeEnvironmentIds
 } from './runtime-environment-peer-replacement'
+import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
@@ -169,6 +170,9 @@ export const createRuntimeStatusSlice: (
   },
 
   applyRuntimeHostStatusSnapshot: (snapshot) => {
+    if (snapshot.sharedHost && isTeammateViewOwner(snapshot.environmentId)) {
+      return
+    }
     const apply = (): void =>
       applyRuntimeHostStatusSnapshot(snapshot, get(), (entry) => {
         set((s) => stageHostStatuses(s, [[snapshot.environmentId, entry]], {}))

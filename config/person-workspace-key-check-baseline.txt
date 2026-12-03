@@ -20,7 +20,7 @@
 1 src/renderer/src/lib/workspace/ownership/fixed-workspace-operation-route.ts # ownership: the one place a view's workspace resolves to its view environment
 3 src/renderer/src/lib/workspace/ownership/own-workspace-entries.ts # own-workspaces filter: the walk helper every whole-map walk goes through, and its viewed-only side for acts that refuse them
 6 src/renderer/src/lib/workspace/persistence/workspace-session-host-hydration.ts # old saves: a saved view key loads as the owner's own workspace
-12 src/renderer/src/lib/workspace/persistence/workspace-session-view-routing.ts # saves: a view's entries route to a partition never written
+10 src/renderer/src/lib/workspace/persistence/workspace-session-view-routing.ts # saves: a view's entries route to a partition never written
 1 src/renderer/src/runtime/hosts/shared-bot-hosts/shared-bot-home-catalog.ts # a view's Home row is read from the shared agent's host, as detected-worktree-meta resolves it
 10 src/renderer/src/runtime/hosts/teammate-views/teammate-view-environment.ts # the view environment's facts (its status and device predicate) for the paired paths
 1 src/renderer/src/runtime/native-chat/host-capabilities/structured-chat-host-permission.ts # device-scoped permission: a teammate's device reads permission verdicts from its share
@@ -30,6 +30,7 @@
 2 src/renderer/src/runtime/teammate-view/teammate-view-lifetime.ts # view lifetime: leave when their list is refused or ends
 3 src/renderer/src/runtime/teammate-view/teammate-view-owner.ts # entering and leaving a view, with its return target
 1 src/renderer/src/runtime/web-session-tabs-sync/initial-terminal/initial-terminal-seeder.ts # viewing has no side effects: a view never seeds a first terminal
+1 src/renderer/src/store/slices/runtime-status/create-runtime-status-slice.ts # status admission: a view environment never enters runtimeStatusByEnvironmentId
 1 src/renderer/src/store/slices/runtime-status/views/runtime-host-status-entry.ts # status owner: the one bridge answering a view's probed status
 2 src/renderer/src/store/slices/runtime-status/views/runtime-status-subscriptions.ts # status owner: subscribes to a view's probed status changes
 1 src/renderer/src/store/slices/ui/workspace-navigation-history.ts # own-workspaces filter: Back and Forward never step into a view

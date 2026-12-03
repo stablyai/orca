@@ -21,8 +21,15 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from './loading-store/store'
 import { windowSessionWrite, withoutTeammateWorkspaces } from './window-session-write'
 import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
-import { personWorkspaceKey } from '../../shared/workspace/identity/person-workspace-key'
-import { teammateViewOwner } from '../../shared/workspace/identity/teammate-view-owner-name'
+import {
+  OWNER_VIEW_ACCOUNT,
+  personWorkspaceKey
+} from '../../shared/workspace/identity/person-workspace-key'
+import {
+  teammateViewHostId,
+  teammateViewOwner
+} from '../../shared/workspace/identity/teammate-view-owner-name'
+import { toRemoteRuntimePtyId } from '../../shared/remote-runtime/remote-runtime-pty-id'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { WorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { TEAMMATE_HOMES_SESSION_PARTITION as TEAM } from '../../shared/workspace-session/teammate-homes-session-partition'
@@ -578,5 +585,202 @@ describe('loading an older build’s local session', () => {
     // was never a saved workspace key, so the load's salvage drops it first.
     const { activeWorkspaceKey: _ownKey, ...ownRest } = own ?? ownSave()
     expect(viewed).toEqual({ ...ownRest, activeWorktreeId: 'folder:home-1', activeTabId: null })
+  })
+
+  it('cleans g16 leaked teammate-view hostId, remote:teammate-view tab, and activity mark seed on load while preserving valid data', async () => {
+    const shareEnvId = '359e6958-062e-434e-ac1b-9f7932b2cea4'
+    const shareHostId: ExecutionHostId = `runtime:${shareEnvId}`
+    const ownerView = personWorkspaceKey({
+      folderWorkspaceId: '555ad402-d19d-41c0-8bd5-f440de57d16b',
+      botId: '9fbd989a-06f0-4dd0-a884-7a6671536276',
+      accountId: OWNER_VIEW_ACCOUNT
+    })
+    const ownerViewEnv = teammateViewOwner(ownerView)
+    const ownerViewHostId = teammateViewHostId(ownerView)
+    const ghostRepoId = '32a0226d-9f33-42e8-8b7b-24867dea06d4'
+    const ghostWorktreeId = `${ghostRepoId}::/Users/jinwoo/orca/workspaces/orca/pencilfish-1572`
+    const leakedTabId = 'web-terminal-27fc86c9-b8e8-4bf8-96fc-ef44e2df486a'
+    const leakedLeafId = '00000000-0000-4000-8000-000000000099'
+    const leakedPtyId = toRemoteRuntimePtyId(
+      'term_8d59942e-8c2f-4092-8568-0cd59c7caac8',
+      ownerViewEnv
+    )
+    const realHomeId = 'folder:555ad402-d19d-41c0-8bd5-f440de57d16b'
+    const realHomeTabId = 'web-terminal-home-real'
+    const realHomePtyId = toRemoteRuntimePtyId('term_home-real', shareEnvId)
+    const leakedSeed = `host:${ownerViewEnv}`
+    const validSeed = `host:${shareEnvId}`
+
+    const defaults = getDefaultPersistedState(testState.dir)
+    const leakedLocalSession: WorkspaceSessionState = {
+      ...ownSave(),
+      activeRepoId: ghostRepoId,
+      activeWorktreeId: ghostWorktreeId,
+      activeTabId: leakedTabId,
+      activeWorkspaceExecutionHostId: ownerViewHostId
+    }
+    const leakedSharedPartition: WorkspaceSessionState = {
+      ...defaults.workspaceSession,
+      activeRepoId: ghostRepoId,
+      activeWorktreeId: ghostWorktreeId,
+      activeTabId: leakedTabId,
+      activeWorkspaceExecutionHostId: ownerViewHostId,
+      tabsByWorktree: {
+        [realHomeId]: [
+          {
+            id: realHomeTabId,
+            ptyId: realHomePtyId,
+            worktreeId: realHomeId,
+            title: 'Home Terminal',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: NOW
+          }
+        ],
+        [ghostWorktreeId]: [
+          {
+            id: leakedTabId,
+            ptyId: leakedPtyId,
+            worktreeId: ghostWorktreeId,
+            title: 'Ghost Owner Terminal',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: NOW
+          }
+        ]
+      },
+      unifiedTabs: {
+        [realHomeId]: [
+          {
+            id: realHomeTabId,
+            entityId: realHomeTabId,
+            groupId: 'home-group',
+            worktreeId: realHomeId,
+            contentType: 'terminal',
+            label: 'Home Terminal',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: NOW
+          }
+        ],
+        [ghostWorktreeId]: [
+          {
+            id: leakedTabId,
+            entityId: leakedTabId,
+            groupId: 'ghost-group',
+            worktreeId: ghostWorktreeId,
+            contentType: 'terminal',
+            label: 'Ghost Owner Terminal',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: NOW
+          }
+        ]
+      },
+      tabGroups: {
+        [realHomeId]: [
+          {
+            id: 'home-group',
+            worktreeId: realHomeId,
+            activeTabId: realHomeTabId,
+            tabOrder: [realHomeTabId]
+          }
+        ],
+        [ghostWorktreeId]: [
+          {
+            id: 'ghost-group',
+            worktreeId: ghostWorktreeId,
+            activeTabId: leakedTabId,
+            tabOrder: [leakedTabId]
+          }
+        ]
+      },
+      activeTabIdByWorktree: {
+        [realHomeId]: realHomeTabId,
+        [ghostWorktreeId]: leakedTabId
+      },
+      terminalLayoutsByTabId: {
+        [realHomeTabId]: {
+          root: { type: 'leaf', leafId: leaf(OWN) },
+          activeLeafId: leaf(OWN),
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [leaf(OWN)]: realHomePtyId }
+        },
+        [leakedTabId]: {
+          root: { type: 'leaf', leafId: leakedLeafId },
+          activeLeafId: leakedLeafId,
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [leakedLeafId]: leakedPtyId }
+        }
+      }
+    }
+
+    // Also verify a live write never persists a leaked teammate-view hostId or remote:teammate-view tab,
+    // even when activeWorktreeId is a normal git worktree id rather than a person: key.
+    expect(windowSessionWrite(ownerViewHostId, leakedLocalSession)).toBeNull()
+    const cleanedWrite = windowSessionWrite(shareHostId, leakedSharedPartition)
+    expect(cleanedWrite).not.toBeNull()
+    expect(cleanedWrite?.activeWorkspaceExecutionHostId).toBeNull()
+    expect(cleanedWrite?.activeTabId).toBeNull()
+    expect(cleanedWrite?.tabsByWorktree?.[ghostWorktreeId]).toBeUndefined()
+    expect(cleanedWrite?.unifiedTabs?.[ghostWorktreeId]).toBeUndefined()
+    expect(cleanedWrite?.terminalLayoutsByTabId?.[leakedTabId]).toBeUndefined()
+    expect(cleanedWrite?.tabsByWorktree?.[realHomeId]?.map((t) => t.id)).toEqual([realHomeTabId])
+
+    // Persist the exact leaked g16 profile-state data and reload through the real Store.
+    const teamHomesPartition = viewSave()
+    await closeTestStores()
+    rmSync(testState.dir, { recursive: true, force: true })
+    writeDataFile({
+      ...defaults,
+      ui: {
+        ...defaults.ui,
+        activityMarkSeeds: [validSeed, leakedSeed]
+      },
+      workspaceSession: leakedLocalSession,
+      workspaceSessionsByHostId: {
+        [shareHostId]: leakedSharedPartition,
+        [ownerViewHostId]: leakedSharedPartition,
+        [TEAM]: teamHomesPartition
+      }
+    })
+
+    const store = createStore()
+    const loadedUi = store.getUI()
+    expect(loadedUi.activityMarkSeeds).toEqual([validSeed])
+
+    const loadedLocal = store.getWorkspaceSession('local')
+    expect(loadedLocal.activeWorkspaceExecutionHostId).toBeNull()
+    expect(loadedLocal.activeTabId).toBeNull()
+    expect(loadedLocal.activeRepoId).toBeNull()
+    expect(loadedLocal.tabsByWorktree[OWN.id]).toHaveLength(1)
+
+    const loadedShared = store.getWorkspaceSession(shareHostId)
+    expect(loadedShared.activeWorkspaceExecutionHostId).toBeNull()
+    expect(loadedShared.activeTabId).toBeNull()
+    expect(loadedShared.tabsByWorktree[ghostWorktreeId]).toBeUndefined()
+    expect(loadedShared.unifiedTabs?.[ghostWorktreeId]).toBeUndefined()
+    expect(loadedShared.tabGroups?.[ghostWorktreeId]).toBeUndefined()
+    expect(loadedShared.activeTabIdByWorktree?.[ghostWorktreeId]).toBeUndefined()
+    expect(loadedShared.terminalLayoutsByTabId[leakedTabId]).toBeUndefined()
+    expect(loadedShared.tabsByWorktree[realHomeId]?.map((t) => t.id)).toEqual([realHomeTabId])
+    expect(loadedShared.terminalLayoutsByTabId[realHomeTabId]).toBeDefined()
+
+    // Leaked teammate-view partition is dropped; legitimate team:homes partition stays intact.
+    expect(store.getWorkspaceSessionHostIds()).not.toContain(ownerViewHostId)
+    expect(store.getWorkspaceSession(TEAM).tabsByWorktree[VIEW]).toHaveLength(1)
+
+    // Saved clean: a second launch reads no teammate-view leak from disk.
+    store.flush()
+    await closeTestStores()
+    const reloaded = createStore()
+    expect(reloaded.getUI().activityMarkSeeds).toEqual([validSeed])
+    expect(JSON.stringify(reloaded.getWorkspaceSession('local'))).not.toContain('teammate-view')
+    expect(JSON.stringify(reloaded.getWorkspaceSession(shareHostId))).not.toContain('teammate-view')
+    expect(reloaded.getWorkspaceSessionHostIds()).not.toContain(ownerViewHostId)
   })
 })

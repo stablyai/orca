@@ -57,6 +57,7 @@ export async function startHostOverRelay(
     /** The Relay device a dial lands on; the desktop's pairing unless a test names another. */
     relayDeviceId?: () => string
     runtime?: OrcaRuntimeService
+    methods?: ConstructorParameters<typeof OrcaRuntimeRpcServer>[0]['methods']
   } = {}
 ) {
   vi.stubEnv('ORCA_TEST_RUNTIME_RELAY_PAIRING', '1')
@@ -66,7 +67,7 @@ export async function startHostOverRelay(
     userDataPath,
     enableWebSocket: true,
     wsPort: 0,
-    methods: [...STATUS_METHODS, ...PAIRING_METHODS, burst, ticks]
+    methods: options.methods ?? [...STATUS_METHODS, ...PAIRING_METHODS, burst, ticks]
   })
   await server.start()
   cleanups.push(async () => {
