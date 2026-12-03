@@ -95,10 +95,10 @@ export class AntigravityAccountService {
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */
   async readSelection(): Promise<{ selectedAccountId: string | null; accountIds: string[] }> {
-    const vault = await this.store.read()
+    const vault = orderedAntigravityVault(await this.store.read(), this.accountSwitchingEnabled())
     return {
       selectedAccountId: vault.selectedAccountId,
-      accountIds: vault.accounts.map((account) => account.id)
+      accountIds: vault.accounts.map(({ id }) => id)
     }
   }
 
