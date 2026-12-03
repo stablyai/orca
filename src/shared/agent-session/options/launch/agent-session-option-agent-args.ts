@@ -84,6 +84,8 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--plugin-dir',
     '--worktree-base'
   ],
+  // San's Cobra string flags consume `--` as an operand; --resume is boolean.
+  san: ['--plugin-dir', '--persona', '--print', '-p'],
   // Go flags accept single- and double-dash spellings and always consume the next token for non-bool flags.
   antigravity: [
     '-add-dir',

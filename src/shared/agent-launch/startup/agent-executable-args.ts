@@ -38,7 +38,8 @@ function isKnownPrefixCommand(token: string | null, shell: AgentStartupShell): b
 export function findAgentExecutableIndex(
   tokens: readonly string[],
   shell: AgentStartupShell,
-  isExecutable: (token: string) => boolean
+  isExecutable: (token: string) => boolean,
+  options?: { allowEnvPrefix: boolean }
 ): number {
   let commandPosition = true
   let statementCommand: string | null = null
@@ -47,6 +48,10 @@ export function findAgentExecutableIndex(
     if (commandPosition) {
       if (isExecutable(token)) {
         return i
+      }
+      // Only separator detection opts in to simple POSIX env prefixes; argument insertion does not.
+      if (options?.allowEnvPrefix && isPosixStartupShell(shell) && /(?:^|\/)env$/.test(token)) {
+        continue
       }
       if (
         // NAME=value prefixes are POSIX/fish3.1+ syntax; Windows shells treat them as executable names.

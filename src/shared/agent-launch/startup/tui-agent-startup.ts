@@ -19,6 +19,15 @@ import type { SessionOptionValue } from '../../native-chat/input/native-chat-ses
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
 import { argvPromptSeparator } from './argv-prompt-separator'
 import { appliedSessionOptionProps, buildFlagPromptStartupPlan } from './flag-prompt-startup'
+import { quotePowerShellNativeStartupPrompt } from '../../shell/launch/powershell-native-argument'
+
+export class CmdMultilineStartupPromptError extends Error {
+  constructor() {
+    super(
+      'Command Prompt cannot pass a multiline startup prompt. Use PowerShell, or launch the agent without a prompt and paste it after startup.'
+    )
+  }
+}
 
 export type AgentStartupPlan = {
   agent: TuiAgent
@@ -106,9 +115,16 @@ export function buildAgentStartupPlan(args: {
     }
   }
 
-  const quotedPrompt = quoteStartupArg(trimmedPrompt, shell)
+  const quotedPrompt =
+    agent === 'san' && shell === 'powershell'
+      ? quotePowerShellNativeStartupPrompt(trimmedPrompt)
+      : quoteStartupArg(trimmedPrompt, shell)
 
   if (config.promptInjectionMode === 'argv') {
+    if (shell === 'cmd' && /[\r\n]/.test(trimmedPrompt)) {
+      // Why: cmd submits embedded line breaks, and Windows has no foreground proof for a safe paste.
+      throw new CmdMultilineStartupPromptError()
+    }
     const promptSeparator = argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
     return {
       agent,
