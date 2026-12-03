@@ -15732,6 +15732,7 @@
           "ghMismatch": "GitHub CLI is signed in as @{{ghLogin}}; using Copilot CLI cache for @{{copilotLogin}}.",
           "signedOut": "No GitHub Copilot CLI sign-in found on this computer",
           "signedOutHelp": "Run copilot login in a terminal, then click Refresh usage here.",
+          "statusLoadFailed": "Unable to read Copilot CLI sign-in",
           "refreshUsage": "Refresh usage",
           "usageTitle": "AI credits",
           "usageDescription": "The status bar shows your remaining AI credits. Chat and Completions appear in usage details.",
