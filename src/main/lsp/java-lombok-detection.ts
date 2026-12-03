@@ -13,8 +13,9 @@ const POM_LOMBOK_GROUP_RE = /<groupId>\s*org\.projectlombok\s*<\/groupId>/
 const POM_LOMBOK_ARTIFACT_RE = /<artifactId>\s*lombok\s*<\/artifactId>/
 
 const GRADLE_STRING_COORD_RE = /['"]org\.projectlombok:lombok(?::[^'"\s]+)?['"]/
+// Named arguments can come in either order: group/name or name/group.
 const GRADLE_NAMED_COORD_RE =
-  /group\s*[:=]\s*['"]org\.projectlombok['"][^)\n]{0,160}?name\s*[:=]\s*['"]lombok['"]/
+  /group\s*[:=]\s*['"]org\.projectlombok['"][^)\n]{0,160}?name\s*[:=]\s*['"]lombok['"]|name\s*[:=]\s*['"]lombok['"][^)\n]{0,160}?group\s*[:=]\s*['"]org\.projectlombok['"]/
 const GRADLE_FREEFAIR_PLUGIN_RE = /['"]io\.freefair\.lombok(?::[^'"\s]+)?['"]/
 const GRADLE_FREEFAIR_CLASSPATH_RE = /['"]io\.freefair\.gradle:lombok-plugin(?::[^'"\s]+)?['"]/
 

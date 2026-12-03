@@ -1,6 +1,8 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { stageVerifiedLombokJar } from './java-lombok-staging'
 import {
   OFFICIAL_LOMBOK_JAR_SHA256,
   selectVerifiedLombokJar,
@@ -31,6 +33,8 @@ export type LombokCacheOptions = {
   env?: NodeJS.ProcessEnv
   pathApi?: PathLike
   allowedSha256ByVersion?: Readonly<Record<string, string>>
+  /** Orca-owned directory the verified jar is copied into before the JVM loads it. */
+  stagingDir?: string
 }
 
 const MAX_WALK_DEPTH = 4
@@ -279,10 +283,17 @@ export async function resolveJavaLombokAgent(
   // jdtls's JVM (e.g. Java 25), and SHA-256 verification prevents loading tampered/untrusted jars.
   const ordered = sortLombokCandidatesNewestFirst([...mavenJars, ...gradleJars])
   const { selected, rejectedJars } = await selectVerifiedLombokJar(ordered, allowlist)
+  const stagedPath = selected
+    ? await stageVerifiedLombokJar(
+        selected.jarPath,
+        allowlist[selected.version],
+        options.stagingDir ?? path.join(getCanonicalUserDataPath(), 'language-servers', 'lombok')
+      ).catch(() => null)
+    : null
   return {
     detected: true,
-    jarPath: selected?.jarPath ?? null,
-    version: selected?.version ?? null,
+    jarPath: stagedPath,
+    version: stagedPath ? (selected?.version ?? null) : null,
     rejectedJars
   }
 }
