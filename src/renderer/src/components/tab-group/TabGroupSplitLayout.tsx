@@ -36,7 +36,9 @@ export default function TabGroupSplitLayout({
           data-framed-tab-groups={framed && isWorktreeActive ? '' : undefined}
         >
           <div
-            className={`workspace-tab-drag-strip shrink-0 ${framed ? 'h-card-gutter' : 'h-[4px] bg-tab-bar'}`}
+            className={`workspace-tab-drag-strip shrink-0 ${
+              framed ? 'is-card-gutter h-card-gutter' : 'h-[4px] bg-tab-bar'
+            }`}
             data-terminal-focus-release-surface="true"
           />
           <div

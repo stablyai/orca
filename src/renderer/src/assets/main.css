@@ -2076,8 +2076,9 @@ html.native-shell .app-layout {
   -webkit-app-region: drag;
 }
 
+/* A framed group's top gutter is layout, not just a drag surface; it stays (tiling mode makes it no-drag below). */
 .app-layout[data-linux-tiling-window-mode]
-  :is(.workspace-tab-drag-strip, .workspace-tab-drag-handle) {
+  :is(.workspace-tab-drag-strip:not(.is-card-gutter), .workspace-tab-drag-handle) {
   display: none;
 }
 
