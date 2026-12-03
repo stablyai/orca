@@ -85,6 +85,7 @@ const SETTINGS_ALIASES: Record<string, string[]> = {
   mobile: ['phone'],
   voice: ['dictation'],
   'computer-use': ['computer use'],
+  'api-keys': ['api key', 'api keys'],
   stats: ['usage'],
   privacy: ['telemetry']
 }
