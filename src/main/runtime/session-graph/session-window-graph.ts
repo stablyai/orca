@@ -19,10 +19,14 @@ type Graph = RuntimeSyncWindowGraph
 
 export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSleptLeafHandles {
   /** Layout-owner builds: main's panes in place of the window's (session-tabs-inventory.ts). */
-  protected abstract withMainSurfaces(windowId: number, graph: Graph): Graph
+  protected abstract withMainSurfaces(
+    windowId: number,
+    graph: Graph,
+    republishedByMain?: boolean
+  ): Graph
   declare protected terminalGroupGridSizes?: RuntimeSyncWindowGraph['terminalGroupGridSizes']
   declare protected singleGroupWorkspaceGridSize?: RuntimeSyncWindowGraph['singleGroupWorkspaceGridSize']
-  private windowGraphs = 0
+  private readonly headlessGraphSeq = { value: 0 }
   private readonly leafRecordReuse = new LeafRecordReuse()
 
   /** A serve or orcad host: no owner window here ever answers a card. */
@@ -62,32 +66,34 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       this.servesHeadlessGraph = true
       this.rendererGeneration = null
     }
-    graph = ORCA_LAYOUT_OWNER_IS_MAIN ? this.withMainSurfaces(windowId, graph) : graph
+    graph = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? this.withMainSurfaces(windowId, graph, options?.republishedByMain)
+      : graph
 
-    if (graph.terminalGroupGridSizes) {
-      // Merged, not replaced: a group in a worktree the window is not showing keeps its last size.
-      this.terminalGroupGridSizes = {
-        ...this.terminalGroupGridSizes,
-        ...graph.terminalGroupGridSizes
-      }
-    }
-    if (graph.singleGroupWorkspaceGridSize) {
-      this.singleGroupWorkspaceGridSize = graph.singleGroupWorkspaceGridSize
+    if (!options?.republishedByMain && this.windowPublishers.recordGrids(windowId, graph)) {
+      this.terminalGroupGridSizes = this.windowPublishers.grids.byGroupId
+      this.singleGroupWorkspaceGridSize = this.windowPublishers.grids.singleGroupFor(
+        this.authoritativeWindowId,
+        this.authoritativeWindowId
+      )
     }
     const graphWasReady = this.graphStatus === 'ready'
     const previousTabs = this.tabs
     const previousLeaves = this.leaves
     this.terminalIdentity.replaceTabs(graph.tabs)
     const lifecycleLeaves = this.reconcileMobileSessionRetirementFences(graph.leaves)
+    const isAuthoritativeGraphPublisher = windowId === this.authoritativeWindowId
     const mobileSessionResyncWorktrees = new Set<string>()
-    const changedMobileWorktrees = this.syncMobileSessionTabs(
-      graph.mobileSessionTabs,
-      graph.unchangedMobileSessionWorktrees,
-      mobileSessionResyncWorktrees,
-      rendererGeneration,
-      rendererGraph.mobileSessionTabs,
-      scopedTitleAuthority?.record
-    )
+    const changedMobileWorktrees = isAuthoritativeGraphPublisher
+      ? this.syncMobileSessionTabs(
+          graph.mobileSessionTabs,
+          graph.unchangedMobileSessionWorktrees,
+          mobileSessionResyncWorktrees,
+          rendererGeneration,
+          rendererGraph.mobileSessionTabs,
+          scopedTitleAuthority?.record
+        )
+      : new Set<string>()
     const nextLeaves = new Map<string, RuntimeLeafRecord>()
     const rendererBindings =
       graph === rendererGraph
@@ -243,7 +249,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       })
       changedMobileWorktrees.add(worktreeId)
     }
-    const isAuthoritativeGraphPublisher = windowId === this.authoritativeWindowId
     this.markGraphReady(windowId)
     if (
       isAuthoritativeGraphPublisher &&
@@ -255,13 +260,17 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
         this.sessionTabsInventoryPublicationEpoch = null
       }
     }
-    if (rendererGeneration !== undefined) {
+    this.windowPublishers.recordGeneration(this.windowPublishers.get(windowId), rendererGeneration)
+    if (isAuthoritativeGraphPublisher && rendererGeneration !== undefined) {
       this.rendererGeneration = rendererGeneration
     }
-    if (typeof rendererGeneration === 'string') {
+    const statusEpoch = isAuthoritativeGraphPublisher ? rendererGeneration : this.rendererGeneration
+    if (typeof statusEpoch === 'string') {
       this.reconcileRendererStatusMembership(
-        rendererGeneration,
-        rendererGraph,
+        statusEpoch,
+        isAuthoritativeGraphPublisher
+          ? rendererGraph
+          : { ...rendererGraph, mobileSessionTabs: undefined },
         rendererBindings,
         changedMobileWorktrees
       )
@@ -303,36 +312,12 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     }
 
     // Main reinstalling its own panes under the same publisher does not supersede that publisher's graph.
-    const windowGraph = options?.republishedByMain ? this.windowGraphs : ++this.windowGraphs
-    const consume = () => {
-      if (
-        this.windowGraphs !== windowGraph ||
-        this.authoritativeWindowId !== windowId ||
-        this.graphStatus !== 'ready'
-      ) {
-        throw new Error('Runtime graph publisher belongs to a superseded renderer generation')
-      }
-      const nativeChatLaunchDraftResolutions =
-        this.getNativeChatLaunchDraftResolutionClientEventSnapshot().map(
-          ({ tabId, text, createdAt }) => ({ tabId, text, createdAt })
-        )
-      return {
-        ...this.getStatus(),
-        ...(options?.includeAgentSenders === false || windowId === HEADLESS_RUNTIME_WINDOW_ID
-          ? {}
-          : this.agentSenderGraphReply(graph.agentSenderBase)),
-        ...this.agentProjections.orchestrationReply.since(graph.agentOrchestrationBase),
-        ...(nativeChatLaunchDraftResolutions.length > 0
-          ? { nativeChatLaunchDraftResolutions }
-          : {}),
-        ...(mobileSessionResyncWorktrees.size > 0
-          ? { mobileSessionResyncWorktrees: [...mobileSessionResyncWorktrees] }
-          : {})
-      }
-    }
-    return () =>
-      options?.includeAgentSenders === false || windowId === HEADLESS_RUNTIME_WINDOW_ID
-        ? consume()
-        : this.agentProjections.senders.withPreparedPublication(consume)
+    return this.buildWindowGraphSyncReply({
+      windowId,
+      graph,
+      options,
+      headlessSeq: this.headlessGraphSeq,
+      mobileSessionResyncWorktrees
+    })
   }
 }

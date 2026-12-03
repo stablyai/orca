@@ -4,6 +4,8 @@ import { OrcaRuntimeWithSessionTitleAuthority } from '../session-tabs/publicatio
 import type { RuntimeRendererReloadFence } from './renderer-reload-fence'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { AttachedWindowPublisher } from './attached-window-publishers'
+import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import { rendererStatusReplica } from './renderer-status-replica'
 
 export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntimeWithSessionTitleAuthority {
@@ -71,6 +73,30 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     return false
   }
 
+  private dropSecondaryOrPromote(windowId: number, remaining: AttachedWindowPublisher): void {
+    const affectedViews = this.windowPublishers.dropWindowFacts(windowId)
+    const surfaces = ORCA_LAYOUT_OWNER_IS_MAIN ? startedMainTerminalSurfaces(this) : null
+    surfaces?.dropWindow(windowId)
+    if (windowId === this.authoritativeWindowId) {
+      this.authoritativeWindowId = remaining.windowId
+      this.rendererGeneration = remaining.rendererGeneration
+      if (remaining.status === 'ready') {
+        this.graphReloadLifecycle.settleActive('cancelled')
+        this.graphStatus = 'ready'
+        this.setTerminalSideEffectConsumerAvailable(true)
+        this.refreshWritableFlags()
+      } else {
+        this.graphStatus = remaining.status
+      }
+      if (typeof this.rendererGeneration === 'string') {
+        rendererStatusReplica(this).beginEpoch(this.rendererGeneration)
+      }
+      this.windowPublishers.refreshSurfacesAfterDrop(surfaces)
+      return
+    }
+    this.windowPublishers.refreshSurfacesAfterDrop(surfaces, affectedViews)
+  }
+
   markRendererReloading(windowId: number): RuntimeRendererReloadFence | null {
     if (
       windowId !== HEADLESS_RUNTIME_WINDOW_ID &&
@@ -83,12 +109,21 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
         ? { revision, recovery: 'headless' }
         : null
     }
+    const publisher = this.windowPublishers.get(windowId)
+    if (!publisher && windowId !== this.authoritativeWindowId) {
+      return null
+    }
+    if (publisher && this.windowPublishers.hasOtherReadyDesktop(windowId)) {
+      return this.windowPublishers.beginSecondaryReload(publisher)
+    }
     if (windowId !== this.authoritativeWindowId) {
       return null
     }
     if (this.graphStatus === 'reloading') {
+      const revision = this.graphReloadLifecycle.begin(windowId)
+      this.windowPublishers.markReloading(windowId, revision)
       return {
-        revision: this.graphReloadLifecycle.begin(windowId),
+        revision,
         recovery: this.shouldRestoreHeadlessGraph(windowId) ? 'headless' : 'reloading'
       }
     }
@@ -104,6 +139,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     this.terminalIdentity.advanceRendererEpoch()
     this.graphStatus = 'reloading'
     const revision = this.graphReloadLifecycle.begin(windowId)
+    this.windowPublishers.markReloading(windowId, revision)
     this.setTerminalSideEffectConsumerAvailable(false)
     this.rememberDetachedPreAllocatedLeaves()
     // A null incarnation is safe within one graph diff, but cannot prove a same-id PTY survived a renderer reload.
@@ -121,6 +157,10 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
   }
 
   markRendererReloadCancelled(windowId: number, fence: RuntimeRendererReloadFence): boolean {
+    const publisher = this.windowPublishers.get(windowId)
+    if (publisher && publisher.status === 'reloading' && this.graphStatus === 'ready') {
+      return this.windowPublishers.cancelSecondaryReload(publisher, fence)
+    }
     if (
       windowId !== this.authoritativeWindowId ||
       this.graphStatus !== 'reloading' ||
@@ -137,6 +177,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
       const restoresPublishedInventory =
         this.sessionTabsInventoryPublicationEpoch === this.rendererGraphEpoch - 1
       this.graphStatus = 'ready'
+      this.windowPublishers.markReady(windowId)
       this.setTerminalSideEffectConsumerAvailable(true)
       for (const leaf of this.leaves.values()) {
         this.adoptPreAllocatedHandle(leaf)
@@ -154,7 +195,13 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
   }
 
   markGraphReady(windowId: number): void {
+    const publisher = this.windowPublishers.markReady(windowId)
     if (windowId !== this.authoritativeWindowId) {
+      if (publisher && this.graphStatus !== 'ready') {
+        this.graphStatus = 'ready'
+        this.setTerminalSideEffectConsumerAvailable(true)
+        this.refreshWritableFlags()
+      }
       return
     }
     this.graphReloadLifecycle.settleActive('success')
@@ -171,12 +218,25 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     windowId: number,
     _reason: 'renderer-frame-unavailable' | 'renderer-process-gone'
   ): void {
+    const publisher = this.windowPublishers.get(windowId)
+    if (!publisher && windowId !== this.authoritativeWindowId) {
+      return
+    }
+    if (this.windowPublishers.hasOtherReadyDesktop(windowId)) {
+      this.windowPublishers.markFailed(windowId)
+      const ready = this.windowPublishers.pickRemainingDesktop(windowId)
+      if (ready) {
+        this.dropSecondaryOrPromote(windowId, ready)
+      }
+      return
+    }
     if (windowId !== this.authoritativeWindowId) {
       return
     }
     if (this.graphStatus === 'ready') {
       this.beginGraphReload(windowId)
     }
+    this.windowPublishers.markFailed(windowId)
     this.graphReloadLifecycle.settleActive('failure')
     this.transitionGraphReloadToTerminalState(windowId)
   }
@@ -190,6 +250,18 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
       this.pendingHeadlessPromotionWindowId = null
       return
     }
+    const hadPublisher = this.windowPublishers.entries.delete(windowId)
+    if (!hadPublisher && windowId !== this.authoritativeWindowId) {
+      return
+    }
+    const remaining = this.windowPublishers.pickRemainingDesktop()
+    if (remaining) {
+      this.dropSecondaryOrPromote(windowId, remaining)
+      this.republishSessionTitleAuthorityChanges(titleAuthority)
+      return
+    }
+    this.windowPublishers.dropWindowFacts(windowId)
+    startedMainTerminalSurfaces(this)?.dropWindow(windowId)
     if (windowId !== this.authoritativeWindowId) {
       return
     }

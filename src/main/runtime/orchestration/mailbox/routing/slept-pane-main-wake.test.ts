@@ -124,6 +124,49 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main wakes a slept pane it owns', () 
     slept.db.close()
   })
 
+  it('starts one process when two attached windows publish and race first-view wakes on the same slept pane', async () => {
+    const slept = await agentSleptPane()
+    slept.runtime.attachWindow(2)
+    await slept.runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-1',
+      mountedLeaves: [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 11, paneTitle: 'Win 1' }]
+    })
+    await slept.runtime.syncWindowGraph(2, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-2',
+      mountedLeaves: [
+        { tabId: TAB_ID, leafId: SIBLING_LEAF_ID, paneRuntimeId: 22, paneTitle: 'Win 2' }
+      ]
+    })
+    const spawned: Record<string, unknown>[] = []
+    let finishSpawn!: () => void
+    ptyControllerOf(slept.runtime).spawn = committingSpawn(slept.runtime, (args) => {
+      spawned.push(args)
+      return new Promise<{ id: string }>((resolve) => {
+        finishSpawn = () => resolve({ id: WOKEN_PTY_ID })
+      })
+    })
+
+    const pane = { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID }
+    const window1Wake = slept.runtime.ensureRestoredPaneStarted(pane, { targetsHost: true })
+    const window2Wake = slept.runtime.ensureRestoredPaneStarted(pane, { targetsHost: true })
+    // Wait until the single spawn is dispatched before resolving it so both callers genuinely race.
+    for (let i = 0; i < 20 && spawned.length === 0; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(spawned).toHaveLength(1)
+
+    finishSpawn()
+    const [first, second] = await Promise.all([window1Wake, window2Wake])
+    expect(first).toEqual(expect.objectContaining({ id: WOKEN_PTY_ID }))
+    expect(second).toEqual(expect.objectContaining({ id: WOKEN_PTY_ID }))
+    expect(spawned).toHaveLength(1)
+    slept.db.close()
+  })
+
   it("launches a mail wake's resume under the wake's attempt id", async () => {
     const slept = await agentSleptPane()
     const starts = recordStarts(slept.runtime)

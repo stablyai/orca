@@ -13,7 +13,8 @@ import { OrcaRuntimeWithAttachWindow } from './session-graph-promotion'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeRendererSyncWindowGraph,
-  RuntimeSyncWindowGraph
+  RuntimeSyncWindowGraph,
+  RuntimeSyncWindowGraphResult
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
@@ -21,7 +22,17 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
   protected abstract hasTerminalStatusListeners(): boolean
 
   syncRendererAgentStatus(windowId: number, batch: RendererStatusPublication): RendererStatusAck {
-    if (windowId !== this.authoritativeWindowId || this.rendererGeneration !== batch.epoch) {
+    if (windowId !== this.authoritativeWindowId) {
+      const publisher = this.windowPublishers.get(windowId)
+      if (!publisher || publisher.rendererGeneration !== batch.epoch) {
+        return { accepted: false, reason: 'superseded' }
+      }
+      if (publisher.status !== 'ready' || this.graphStatus !== 'ready') {
+        return { accepted: false, reason: 'not-ready' }
+      }
+      return { accepted: true }
+    }
+    if (this.rendererGeneration !== batch.epoch) {
       return { accepted: false, reason: 'superseded' }
     }
     if (this.graphStatus !== 'ready') {
@@ -211,9 +222,17 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
     }
     if (this.authoritativeWindowId === null) {
       this.authoritativeWindowId = windowId
+      if (windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
+        this.windowPublishers.ensure(windowId)
+      }
     }
-    if (windowId !== this.authoritativeWindowId) {
+    const isAuthoritative = windowId === this.authoritativeWindowId
+    let publisher = this.windowPublishers.get(windowId)
+    if (!isAuthoritative && !publisher) {
       throw new Error('Runtime graph publisher does not match the authoritative window')
+    }
+    if (isAuthoritative && windowId !== HEADLESS_RUNTIME_WINDOW_ID && !publisher) {
+      publisher = this.windowPublishers.ensure(windowId)
     }
     const rendererGeneration =
       windowId === HEADLESS_RUNTIME_WINDOW_ID
@@ -221,13 +240,57 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
         : 'rendererGeneration' in graph && typeof graph.rendererGeneration === 'string'
           ? graph.rendererGeneration
           : undefined
+    const priorGeneration =
+      publisher?.rendererGeneration ?? (isAuthoritative ? this.rendererGeneration : null)
+    const publisherStatus = publisher ? publisher.status : this.graphStatus
     if (
       typeof rendererGeneration === 'string' &&
-      rendererGeneration === this.rendererGeneration &&
-      this.graphStatus !== 'ready'
+      rendererGeneration === priorGeneration &&
+      (publisherStatus !== 'ready' || this.graphStatus !== 'ready')
     ) {
       throw new Error('Runtime graph publisher belongs to a superseded renderer generation')
     }
     return rendererGeneration
+  }
+
+  protected buildWindowGraphSyncReply(args: {
+    windowId: number
+    graph: RuntimeSyncWindowGraph
+    options?: { includeAgentSenders?: boolean; republishedByMain?: boolean }
+    headlessSeq: { value: number }
+    mobileSessionResyncWorktrees: ReadonlySet<string>
+  }): () => RuntimeSyncWindowGraphResult | Promise<RuntimeSyncWindowGraphResult> {
+    const { windowId, graph, options, headlessSeq, mobileSessionResyncWorktrees } = args
+    const omitSenders =
+      options?.includeAgentSenders === false || windowId === HEADLESS_RUNTIME_WINDOW_ID
+    return this.windowPublishers.buildGraphReply({
+      windowId,
+      republishedByMain: options?.republishedByMain,
+      headlessSeq,
+      isCurrentState: () => ({
+        authoritativeWindowId: this.authoritativeWindowId,
+        graphStatus: this.graphStatus
+      }),
+      withPreparedSenders: omitSenders
+        ? undefined
+        : (consume) => this.agentProjections.senders.withPreparedPublication(consume),
+      buildPayload: () => {
+        const nativeChatLaunchDraftResolutions =
+          this.getNativeChatLaunchDraftResolutionClientEventSnapshot().map(
+            ({ tabId, text, createdAt }) => ({ tabId, text, createdAt })
+          )
+        return {
+          ...this.getStatus(),
+          ...(omitSenders ? {} : this.agentSenderGraphReply(graph.agentSenderBase)),
+          ...this.agentProjections.orchestrationReply.since(graph.agentOrchestrationBase),
+          ...(nativeChatLaunchDraftResolutions.length > 0
+            ? { nativeChatLaunchDraftResolutions }
+            : {}),
+          ...(mobileSessionResyncWorktrees.size > 0
+            ? { mobileSessionResyncWorktrees: [...mobileSessionResyncWorktrees] }
+            : {})
+        }
+      }
+    })
   }
 }

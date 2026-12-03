@@ -70,6 +70,7 @@ import type { MobileSessionTabSubscription } from './mobile-session-tab-subscrip
 export type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
 import { RuntimeBotConstructionHooks } from './runtime-bot-construction-hooks'
 import type { TerminalCursorContext } from '../../../shared/terminal/input/terminal-composer-draft'
+import { AttachedWindowPublishers } from '../session-graph/attached-window-publishers'
 
 export type ClientHostedPageObservation = MobileSessionTabSubscription | symbol
 
@@ -102,6 +103,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   protected graphStatus: RuntimeGraphStatus = 'unavailable'
 
   protected authoritativeWindowId: number | null = null
+
+  protected readonly windowPublishers = new AttachedWindowPublishers()
 
   protected headlessGraphFallbackAvailable = false
 

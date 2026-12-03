@@ -45,8 +45,17 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   }
 
   protected getAvailableAuthoritativeWindowId(): number | null {
+    const surface = getRuntimeDesktopSurface()
     const windowId = this.authoritativeWindowId
-    return windowId !== null && getRuntimeDesktopSurface().hasWindow(windowId) ? windowId : null
+    if (windowId !== null && surface.hasWindow(windowId)) {
+      return windowId
+    }
+    for (const candidateId of this.windowPublishers.entries.keys()) {
+      if (candidateId !== HEADLESS_RUNTIME_WINDOW_ID && surface.hasWindow(candidateId)) {
+        return candidateId
+      }
+    }
+    return null
   }
 
   protected hasAuthoritativeWindow(): boolean {
@@ -87,6 +96,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
 
   protected restoreHeadlessGraphAuthority(): void {
     this.terminalIdentity.advanceRendererEpoch()
+    this.windowPublishers.clearForHeadless()
     this.authoritativeWindowId = HEADLESS_RUNTIME_WINDOW_ID
     this.graphStatus = 'ready'
     this.rendererGeneration = null
@@ -105,6 +115,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
       this.headlessGraphFallbackAvailable = true
       const surfaces = startedMainTerminalSurfaces(this)
+      surfaces?.clearWindowContributions()
       // The window's view no longer leads: every workspace falls back to clients or the saved view.
       surfaces?.refreshOwnedRows()
       surfaces?.republish({ force: true })
