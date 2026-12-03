@@ -93,8 +93,18 @@ export function openWorkspaceDiff(
   const relativePath = toPosixPath(repo === '' ? path : `${repo}/${path}`)
   const filePath = workspaceFilePath(workspace.root, relativePath)
   const state = useAppStore.getState()
+  // Why the repository travels with the open: a nested repository's diff reads that repository,
+  // and the commit tab's identity must not collide with the root repository's same file.
+  const options = { repoPath: repo || undefined }
   if (source.kind === 'worktree') {
-    state.openDiff(workspace.id, filePath, relativePath, detectLanguage(filePath), source.staged)
+    state.openDiff(
+      workspace.id,
+      filePath,
+      relativePath,
+      detectLanguage(filePath),
+      source.staged,
+      options
+    )
     return { requestId, ok: true }
   }
   state.openCommitDiff(
@@ -106,7 +116,8 @@ export function openWorkspaceDiff(
       oldPath: source.entry.oldPath
     },
     source.compare,
-    detectLanguage(filePath)
+    detectLanguage(filePath),
+    options
   )
   return { requestId, ok: true }
 }
