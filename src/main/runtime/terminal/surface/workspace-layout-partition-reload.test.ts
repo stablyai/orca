@@ -11,7 +11,14 @@ import {
   key,
   leaf
 } from '../../../persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture'
+import { tieWorkspaces } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { hasPendingSessionPatchDeltaFor } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { loadWholePartition, reloadWorkspaces } from './workspace-layout-partition-reload'
+import {
+  MAX_PARTIAL_RELOAD_DELTA_CHAIN,
+  partialReloadDeltaLogSize,
+  partialReloadKeysBetween
+} from './workspace-layout-partition-merge'
 
 vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
@@ -86,4 +93,149 @@ it('leaves the previous load’s partition order as it was when a reload falls b
   expect(reloaded).toBeNull()
   expect(load.refs!.rank).toBe(rank)
   expect([...load.refs!.rank]).toEqual(order)
+})
+
+it('matches a whole load across a multi-command sequence and preserves subsumed-row active tab redirection', () => {
+  let session = fleet()
+  // Seed partition-wide view and record maps plus a subsumed duplicate row redirected in activeTabIdByWorktree.
+  const canonicalRow = session.tabsByWorktree[key(1)]![0]!
+  const canonicalPty =
+    session.terminalLayoutsByTabId[canonicalRow.id]!.ptyIdsByLeafId?.[leaf(1)] ?? 'pty-subsumed'
+  session = {
+    ...session,
+    tabsByWorktree: {
+      ...session.tabsByWorktree,
+      [key(1)]: [
+        ...session.tabsByWorktree[key(1)]!,
+        { ...canonicalRow, id: 'stale-row-1', ptyId: canonicalPty }
+      ]
+    },
+    terminalLayoutsByTabId: {
+      ...session.terminalLayoutsByTabId,
+      [canonicalRow.id]: {
+        ...session.terminalLayoutsByTabId[canonicalRow.id]!,
+        ptyIdsByLeafId: { [leaf(1)]: canonicalPty }
+      },
+      'stale-row-1': {
+        root: { type: 'leaf', leafId: leaf(900) },
+        activeLeafId: leaf(900),
+        expandedLeafId: null,
+        ptyIdsByLeafId: { [leaf(900)]: canonicalPty }
+      }
+    },
+    activeTabId: 'stale-row-1',
+    activeTabIdByWorktree: { [key(1)]: 'stale-row-1', [key(3)]: 't3' },
+    activeFileIdByWorktree: { [key(1)]: null, [key(3)]: null },
+    lastVisitedAtByWorktreeId: { [key(1)]: 100, [key(3)]: 200 },
+    defaultTerminalTabsAppliedByWorktreeId: { [key(1)]: true, [key(3)]: true }
+  }
+  let current = whole(session)
+  const sequence: LayoutCommand[] = [
+    {
+      type: 'splitPane',
+      workspace: key(3),
+      tabId: 't3',
+      leafId: leaf(3),
+      newLeafId: leaf(950),
+      direction: 'vertical'
+    },
+    { type: 'renameTab', workspace: key(3), tabId: 't3', kind: 'custom', title: 'Renamed' },
+    { type: 'closePane', workspace: key(3), tabId: 't3', leafId: leaf(950) },
+    { type: 'createTerminalTab', workspace: key(4), tabId: 't4-new', leafId: leaf(951) }
+  ]
+  for (const command of sequence) {
+    const change = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, command)
+    expect(change.session).not.toBeNull()
+    session = change.session!
+    const reloaded = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      current,
+      session,
+      new Set(change.workspaces ?? []),
+      nameBasedLoadContext()
+    )
+    expect(reloaded).not.toBeNull()
+    current = reloaded!.load
+    const expected = whole(session).loaded
+    expect(Object.keys(current.loaded.layout.workspaces)).toEqual(
+      Object.keys(expected.layout.workspaces)
+    )
+    expect(current.loaded.layout.workspaces).toEqual(expected.layout.workspaces)
+    expect(current.loaded.desktopView).toEqual(expected.desktopView)
+    expect(current.loaded.desktopView.activeTabId).toBe(canonicalRow.id)
+    expect(current.loaded.desktopView.activeTabIdByWorktree?.[key(1)]).toBe(canonicalRow.id)
+  }
+})
+
+it('keeps partial reload and session patch delta chains bounded after 40 writes', () => {
+  let session = fleet()
+  let current = whole(session)
+  const sessions: WorkspaceSessionState[] = [session]
+  const loads = [current.loaded]
+
+  for (let step = 1; step <= 40; step++) {
+    const idx = step % 12
+    const change = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, {
+      type: 'renameTab',
+      workspace: key(idx),
+      tabId: `t${idx}`,
+      kind: 'custom',
+      title: `Step ${step}`
+    })
+    expect(change.session).not.toBeNull()
+    session = change.session!
+    sessions.push(session)
+    const reloaded = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      current,
+      session,
+      new Set(change.workspaces ?? []),
+      nameBasedLoadContext()
+    )
+    expect(reloaded).not.toBeNull()
+    current = reloaded!.load
+    loads.push(current.loaded)
+  }
+
+  const latestLoad = loads[40]!
+  expect(partialReloadDeltaLogSize(latestLoad)).toBe(MAX_PARTIAL_RELOAD_DELTA_CHAIN)
+  expect(partialReloadKeysBetween(loads[0]!, latestLoad)).toBeNull()
+  expect(
+    partialReloadKeysBetween(loads[40 - MAX_PARTIAL_RELOAD_DELTA_CHAIN - 1]!, latestLoad)
+  ).toBeNull()
+  const recentKeys = partialReloadKeysBetween(
+    loads[40 - MAX_PARTIAL_RELOAD_DELTA_CHAIN]!,
+    latestLoad
+  )
+  expect(recentKeys).not.toBeNull()
+  expect(recentKeys!.size).toBe(MAX_PARTIAL_RELOAD_DELTA_CHAIN)
+
+  // Single-slot pending session patch delta never retains earlier sessions, and clears once consumed.
+  const latestSession = sessions[40]!
+  for (let i = 0; i < 40; i++) {
+    expect(hasPendingSessionPatchDeltaFor(sessions[i]!)).toBe(false)
+  }
+  expect(hasPendingSessionPatchDeltaFor(latestSession)).toBe(true)
+  expect(tieWorkspaces([latestSession], [key(40 % 12)], [])).not.toBeNull()
+  expect(hasPendingSessionPatchDeltaFor(latestSession)).toBe(false)
+  // Two consecutive commands overwrite the single slot without chaining.
+  const step41 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, latestSession, {
+    type: 'renameTab',
+    workspace: key(3),
+    tabId: 't3',
+    kind: 'custom',
+    title: 'Step 41'
+  }).session!
+  expect(hasPendingSessionPatchDeltaFor(step41)).toBe(true)
+  const step42 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, step41, {
+    type: 'renameTab',
+    workspace: key(4),
+    tabId: 't4',
+    kind: 'custom',
+    title: 'Step 42'
+  }).session!
+  expect(hasPendingSessionPatchDeltaFor(step41)).toBe(false)
+  expect(hasPendingSessionPatchDeltaFor(step42)).toBe(true)
+  expect(tieWorkspaces([step42], [key(4)], [])).not.toBeNull()
+  expect(hasPendingSessionPatchDeltaFor(step42)).toBe(false)
 })

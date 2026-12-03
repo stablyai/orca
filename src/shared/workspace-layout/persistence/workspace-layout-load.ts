@@ -32,16 +32,24 @@ import type {
 
 /** Partition order: first appearance across the workspace-keyed maps, in this map order. */
 export function workspaceKeys(session: WorkspaceSessionState): string[] {
-  return [
-    ...new Set([
-      ...Object.keys(session.tabsByWorktree ?? {}),
-      ...Object.keys(session.unifiedTabs ?? {}),
-      ...Object.keys(session.tabGroups ?? {}),
-      ...Object.keys(session.tabGroupLayouts ?? {}),
-      ...Object.keys(session.openFilesByWorktree ?? {}),
-      ...Object.keys(session.browserTabsByWorktree ?? {})
-    ])
-  ]
+  const seen = new Set<string>()
+  const add = (record: Record<string, unknown> | undefined): void => {
+    if (!record) {
+      return
+    }
+    for (const key in record) {
+      if (Object.hasOwn(record, key)) {
+        seen.add(key)
+      }
+    }
+  }
+  add(session.tabsByWorktree)
+  add(session.unifiedTabs)
+  add(session.tabGroups)
+  add(session.tabGroupLayouts)
+  add(session.openFilesByWorktree)
+  add(session.browserTabsByWorktree)
+  return [...seen]
 }
 
 /** The partition's workspaces: the saved ones, then any holding only empty groups main keeps. */
@@ -150,21 +158,33 @@ function placeClosedTabs(
 }
 
 /** A selection naming a dropped row follows its tab-bar twin, as the window's startup does. */
-function followSubsumedTabSelections(
+export function followSubsumedTabSelections(
   view: DesktopLayoutView,
   canonicalTabIdBySubsumedTabId: ReadonlyMap<string, string>
 ): void {
+  if (canonicalTabIdBySubsumedTabId.size === 0) {
+    return
+  }
   const follow = (tabId: string) => canonicalTabIdBySubsumedTabId.get(tabId) ?? tabId
   if (view.activeTabId) {
     view.activeTabId = follow(view.activeTabId)
   }
   if (view.activeTabIdByWorktree) {
-    view.activeTabIdByWorktree = Object.fromEntries(
-      Object.entries(view.activeTabIdByWorktree).map(([key, tabId]) => [
-        key,
-        tabId ? follow(tabId) : tabId
-      ])
-    )
+    let changed = false
+    for (const tabId of Object.values(view.activeTabIdByWorktree)) {
+      if (tabId && canonicalTabIdBySubsumedTabId.has(tabId)) {
+        changed = true
+        break
+      }
+    }
+    if (changed) {
+      view.activeTabIdByWorktree = Object.fromEntries(
+        Object.entries(view.activeTabIdByWorktree).map(([key, tabId]) => [
+          key,
+          tabId ? follow(tabId) : tabId
+        ])
+      )
+    }
   }
 }
 
