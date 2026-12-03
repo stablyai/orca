@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { resolvePaneHeaderTitle } from '../../agent-status/presentation/pane-header-title'
-import { resolveTerminalTabTitle, resolveUnifiedTabLabel } from './tab-title-resolution'
+import {
+  disambiguatePlainShellTabTitles,
+  resolveTerminalTabTitle,
+  resolveUnifiedTabLabel,
+  type PlainShellDisambiguationTab
+} from './tab-title-resolution'
 
 const ORCA_WORKTREE = 'repo-1::/Users/dev/code/orca'
 const FOLDER_WORKSPACE =
@@ -349,5 +354,91 @@ describe('tab-title-resolution', () => {
         true
       )
     ).toBe('Terminal 1')
+  })
+
+  describe('disambiguatePlainShellTabTitles', () => {
+    const shellTab = (
+      id: string,
+      createdAt: number,
+      extra: Partial<PlainShellDisambiguationTab> = {}
+    ): PlainShellDisambiguationTab => ({
+      id,
+      createdAt,
+      title: extra.defaultTitle ?? 'Terminal 1',
+      defaultTitle: 'Terminal 1',
+      customTitle: null,
+      worktreeId: ORCA_WORKTREE,
+      ...extra
+    })
+
+    it('adds no suffix when only one plain-shell tab uses a folder title', () => {
+      const onlyOne = [
+        shellTab('t1', 100, { defaultTitle: 'Terminal 2' }),
+        // A user rename or agent tab sharing the word "orca" is not a plain-shell fallback.
+        shellTab('t2', 200, { defaultTitle: 'Terminal 3', customTitle: 'orca' }),
+        shellTab('t3', 300, { defaultTitle: 'Terminal 4', title: 'pnpm dev' })
+      ]
+      expect(disambiguatePlainShellTabTitles(onlyOne, true).size).toBe(0)
+    })
+
+    it('numbers colliding plain-shell tabs stably across reorder, close, and sibling commands', () => {
+      const t1 = shellTab('t1', 100, { defaultTitle: 'Terminal 1' })
+      const t2 = shellTab('t2', 200, { defaultTitle: 'Terminal 2' })
+      const t3 = shellTab('t3', 300, { defaultTitle: 'Terminal 3' })
+
+      expect(Object.fromEntries(disambiguatePlainShellTabTitles([t1, t2, t3], true))).toEqual({
+        t1: 'orca',
+        t2: 'orca · 2',
+        t3: 'orca · 3'
+      })
+
+      // Reordering tabs in the strip keeps every label unchanged.
+      expect(Object.fromEntries(disambiguatePlainShellTabTitles([t3, t1, t2], true))).toEqual({
+        t1: 'orca',
+        t2: 'orca · 2',
+        t3: 'orca · 3'
+      })
+
+      // Closing the middle tab does not renumber t3.
+      expect(Object.fromEntries(disambiguatePlainShellTabTitles([t1, t3], true))).toEqual({
+        t1: 'orca',
+        t3: 'orca · 3'
+      })
+
+      // Closing the first tab does not renumber t2 or t3.
+      expect(Object.fromEntries(disambiguatePlainShellTabTitles([t2, t3], true))).toEqual({
+        t2: 'orca · 2',
+        t3: 'orca · 3'
+      })
+
+      // Running a command in t2 leaves t1 and t3 untouched.
+      const t2Running = { ...t2, title: 'pnpm dev' }
+      expect(
+        Object.fromEntries(disambiguatePlainShellTabTitles([t1, t2Running, t3], true))
+      ).toEqual({
+        t1: 'orca',
+        t3: 'orca · 3'
+      })
+
+      // Closing down to a single plain-shell tab drops the suffix completely.
+      expect(disambiguatePlainShellTabTitles([t3], true).size).toBe(0)
+    })
+
+    it('keeps different folders separate and falls back to creation order when defaultTitle is absent', () => {
+      const orca1 = shellTab('a', 100, { defaultTitle: undefined, title: 'zsh' })
+      const orca2 = shellTab('b', 200, { defaultTitle: undefined, title: 'zsh' })
+      const webOnly = shellTab('c', 300, {
+        defaultTitle: 'Terminal 3',
+        startupCwd: '/Users/dev/code/orca/apps/web'
+      })
+
+      // Even when passed out of creation order, createdAt decides 1 vs 2.
+      expect(
+        Object.fromEntries(disambiguatePlainShellTabTitles([orca2, webOnly, orca1], true))
+      ).toEqual({
+        a: 'orca',
+        b: 'orca · 2'
+      })
+    })
   })
 })

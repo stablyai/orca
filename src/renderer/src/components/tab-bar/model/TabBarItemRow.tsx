@@ -9,7 +9,8 @@ import EditorFileTab from '../editor-tabs/EditorFileTab'
 import BrowserTab from '../browser-tabs/BrowserTab'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
-import { getTabDragLabel, resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
+import { resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
+import { getTabDragLabel } from './tab-bar-item-label'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import {
   useStructuredChatTabNaming,
@@ -56,6 +57,8 @@ type TabBarItemRowProps = {
   isExpanded: boolean
   /** Live agent from the status projection so mid-chat harness switches update the tab icon without mutating layout. */
   liveAgent?: string
+  /** Display-only disambiguated label for colliding plain-shell tabs in this group's strip. */
+  displayTitleOverride?: string
   dropIndicator: DropIndicator
   canToggleViewMode: boolean
   isChatView: boolean
@@ -79,6 +82,7 @@ function TabBarItemRow({
   isActive,
   isExpanded,
   liveAgent,
+  displayTitleOverride,
   dropIndicator,
   canToggleViewMode,
   isChatView,
@@ -149,6 +153,10 @@ function TabBarItemRow({
         })
       )
   )
+  const activeTerminalTitleOverride =
+    item.type === 'terminal' && liveTerminalTitle === item.data.title
+      ? displayTitleOverride
+      : undefined
   const dragData: TabDragItemData = {
     kind: 'tab',
     worktreeId,
@@ -156,7 +164,13 @@ function TabBarItemRow({
     unifiedTabId: item.unifiedTabId,
     visibleTabId: item.id,
     tabType: item.type,
-    label: getTabDragLabel(effectiveItem, generatedTabTitlesEnabled, conversationName, t),
+    label: getTabDragLabel(
+      effectiveItem,
+      generatedTabTitlesEnabled,
+      conversationName,
+      t,
+      activeTerminalTitleOverride
+    ),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
     color: item.type === 'terminal' ? (item.data.color ?? null) : null,
     ...(isBotChat ? { fixedFirst: true as const } : {})
@@ -187,7 +201,11 @@ function TabBarItemRow({
     return (
       <TerminalSortableTab
         {...sortableTabProps}
-        tab={resolveTerminalItemTab(effectiveItem.data, generatedTabTitlesEnabled)}
+        tab={resolveTerminalItemTab(
+          effectiveItem.data,
+          generatedTabTitlesEnabled,
+          activeTerminalTitleOverride
+        )}
         signalTitle={effectiveItem.data.title}
         canToggleViewMode={canToggleViewMode}
         isChatView={isChatView}

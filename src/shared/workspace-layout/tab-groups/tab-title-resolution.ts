@@ -27,11 +27,27 @@ type PlainShellTabFallbackSources = {
   worktreeId?: string | null
 }
 
+type ResolvedPlainShellTitle = {
+  title: string
+  isPlainShellFolder: boolean
+}
+
+const DEFAULT_TERMINAL_ORDINAL_RE = /^Terminal (\d+)$/
+
+function parseTerminalDefaultOrdinal(defaultTitle: string | null | undefined): number | null {
+  const match = DEFAULT_TERMINAL_ORDINAL_RE.exec(defaultTitle?.trim() ?? '')
+  if (!match) {
+    return null
+  }
+  const ordinal = Number(match[1])
+  return Number.isSafeInteger(ordinal) && ordinal >= 1 ? ordinal : null
+}
+
 function resolvePlainShellFallbackTitle(
   liveTitle: string,
   sources: PlainShellTabFallbackSources,
   fallback: string
-): string {
+): ResolvedPlainShellTitle {
   const defaultTitle = sources.defaultTitle?.trim() || undefined
   const strippedLiveTitle = stripLeadingShellSpinner(liveTitle)
   if (
@@ -39,7 +55,7 @@ function resolvePlainShellFallbackTitle(
     // Keep bare agent status glyphs (e.g. "✳") intact so they are not mistaken for a plain shell.
     (liveTitle.length > 0 && strippedLiveTitle.length === 0)
   ) {
-    return liveTitle
+    return { title: liveTitle, isPlainShellFolder: false }
   }
   if (!sources.launchAgent) {
     const folderPath =
@@ -47,10 +63,10 @@ function resolvePlainShellFallbackTitle(
       splitWorktreeIdForFilesystem(sources.worktreeId ?? '')?.worktreePath
     const folderTitle = extractFolderTitle(folderPath)
     if (folderTitle) {
-      return folderTitle
+      return { title: folderTitle, isPlainShellFolder: true }
     }
   }
-  return liveTitle || fallback
+  return { title: liveTitle || fallback, isPlainShellFolder: false }
 }
 
 /** The one name order every tab and agent-row surface uses; '' leaves the plain live title to the caller. */
@@ -73,26 +89,100 @@ export function resolveTabNameSource(
   )
 }
 
+type ResolvableTerminalTab = Pick<
+  TerminalTab,
+  'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle' | 'title'
+> & {
+  customTitle?: string | null
+} & PlainShellTabFallbackSources
+
+function resolveTerminalTabTitleResult(
+  tab: ResolvableTerminalTab,
+  generatedTitlesEnabled: boolean,
+  fallback = ''
+): ResolvedPlainShellTitle {
+  const liveTitle = tab.title?.trim() ?? ''
+  const named = resolveTabNameSource(
+    {
+      customTitle: tab.customTitle,
+      quickCommandLabel: tab.quickCommandLabel,
+      liveTitle,
+      sessionTitle: tab.aiVaultTitle,
+      generatedTitle: tab.generatedTitle
+    },
+    generatedTitlesEnabled
+  )
+  if (named) {
+    return { title: named, isPlainShellFolder: false }
+  }
+  return resolvePlainShellFallbackTitle(liveTitle, tab, fallback)
+}
+
 export function resolveTerminalTabTitle(
-  tab: Pick<TerminalTab, 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle' | 'title'> & {
-    customTitle?: string | null
-  } & PlainShellTabFallbackSources,
+  tab: ResolvableTerminalTab,
   generatedTitlesEnabled: boolean,
   fallback = ''
 ): string {
-  const liveTitle = tab.title?.trim() ?? ''
-  return (
-    resolveTabNameSource(
-      {
-        customTitle: tab.customTitle,
-        quickCommandLabel: tab.quickCommandLabel,
-        liveTitle,
-        sessionTitle: tab.aiVaultTitle,
-        generatedTitle: tab.generatedTitle
-      },
-      generatedTitlesEnabled
-    ) || resolvePlainShellFallbackTitle(liveTitle, tab, fallback)
-  )
+  return resolveTerminalTabTitleResult(tab, generatedTitlesEnabled, fallback).title
+}
+
+export type PlainShellDisambiguationTab = ResolvableTerminalTab &
+  Pick<TerminalTab, 'id' | 'createdAt'>
+
+/**
+ * Display-only strip labels for colliding plain-shell tabs in one group ("orca", "orca · 2", …).
+ * Uses each tab's persisted creation ordinal (`defaultTitle` "Terminal N") with creation-order
+ * fallback so reordering, closing a tab, or running a command in a sibling never churns labels.
+ */
+export function disambiguatePlainShellTabTitles(
+  tabs: readonly PlainShellDisambiguationTab[],
+  generatedTitlesEnabled: boolean
+): Map<string, string> {
+  const byFolderKey = new Map<string, { tab: PlainShellDisambiguationTab; folderTitle: string }[]>()
+  for (const tab of tabs) {
+    const resolved = resolveTerminalTabTitleResult(tab, generatedTitlesEnabled, tab.title)
+    if (!resolved.isPlainShellFolder) {
+      continue
+    }
+    const key = resolved.title.toLowerCase()
+    const bucket = byFolderKey.get(key)
+    if (bucket) {
+      bucket.push({ tab, folderTitle: resolved.title })
+    } else {
+      byFolderKey.set(key, [{ tab, folderTitle: resolved.title }])
+    }
+  }
+  const labels = new Map<string, string>()
+  for (const entries of byFolderKey.values()) {
+    if (entries.length < 2) {
+      continue
+    }
+    const ordered = [...entries].sort(
+      (a, b) => a.tab.createdAt - b.tab.createdAt || a.tab.id.localeCompare(b.tab.id)
+    )
+    const usedOrdinals = new Set<number>()
+    const assigned = new Map<string, number>()
+    for (const { tab } of ordered) {
+      const ordinal = parseTerminalDefaultOrdinal(tab.defaultTitle)
+      if (ordinal !== null && !usedOrdinals.has(ordinal)) {
+        usedOrdinals.add(ordinal)
+        assigned.set(tab.id, ordinal)
+      }
+    }
+    let nextOrdinal = 1
+    for (const { tab, folderTitle } of ordered) {
+      let ordinal = assigned.get(tab.id)
+      if (ordinal === undefined) {
+        while (usedOrdinals.has(nextOrdinal)) {
+          nextOrdinal += 1
+        }
+        ordinal = nextOrdinal
+        usedOrdinals.add(ordinal)
+      }
+      labels.set(tab.id, ordinal === 1 ? folderTitle : `${folderTitle} · ${ordinal}`)
+    }
+  }
+  return labels
 }
 
 export function resolveUnifiedTabLabel(
@@ -122,7 +212,7 @@ export function resolveUnifiedTabLabel(
     return named
   }
   if (tab?.contentType === 'terminal') {
-    return resolvePlainShellFallbackTitle(liveLabel, tab, fallback)
+    return resolvePlainShellFallbackTitle(liveLabel, tab, fallback).title
   }
   return liveLabel || fallback
 }

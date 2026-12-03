@@ -39,6 +39,7 @@ export function renderTabBarItems({
   runtime,
   actions,
   dropIndicatorByVisibleId,
+  disambiguatedTerminalTitles,
   activeClientHostedBrowserRowId,
   segments,
   itemOffset = 0
@@ -52,6 +53,7 @@ export function renderTabBarItems({
   runtime: TabBarItemSurfaceRuntime
   actions: TabBarItemActions
   dropIndicatorByVisibleId: Map<string, DropIndicator>
+  disambiguatedTerminalTitles?: ReadonlyMap<string, string>
   activeClientHostedBrowserRowId: string | null
 }): React.ReactNode[] {
   const {
@@ -140,6 +142,9 @@ export function renderTabBarItems({
         isActive={isActiveItem(item)}
         isExpanded={item.type === 'terminal' && expandedPaneByTabId[item.id] === true}
         liveAgent={item.type === 'agent-session' ? tabAgentTypesByTabId[item.id] : undefined}
+        displayTitleOverride={
+          item.type === 'terminal' ? disambiguatedTerminalTitles?.get(item.id) : undefined
+        }
         dropIndicator={dropIndicatorByVisibleId.get(item.id) ?? null}
         canToggleViewMode={canToggleViewMode}
         isChatView={isChatView}

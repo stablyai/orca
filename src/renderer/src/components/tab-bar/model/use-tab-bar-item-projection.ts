@@ -2,14 +2,15 @@ import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structur
 import { useMemo, useState } from 'react'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { disambiguatePlainShellTabTitles } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { TabBarProps } from '../tab-bar-props'
 import {
   buildOrderedTabItems,
   buildTabDropIndicators,
-  buildTabStripLayoutKey,
   findActiveVisibleTabId,
   type TabBarItem
 } from './tab-bar-item-model'
+import { buildTabStripLayoutKey } from './tab-bar-item-label'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { HoveredTabInsertion } from '../../tab-group/drag/tab-insertion'
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
@@ -18,6 +19,7 @@ export type TabBarItemProjection = {
   orderedItems: TabBarItem[]
   sortableIds: string[]
   dropIndicatorByVisibleId: Map<string, DropIndicator>
+  disambiguatedTerminalTitles: Map<string, string>
   hoveredInsertion: HoveredTabInsertion | null
   activeVisibleTabId: string | null
   /** The active item's unified tab id; resolved here so strip re-renders don't search every tab. */
@@ -161,6 +163,14 @@ export function useTabBarItemProjection({
     () => orderedItems.find((item) => item.id === activeVisibleTabId)?.unifiedTabId ?? null,
     [activeVisibleTabId, orderedItems]
   )
+  const disambiguatedTerminalTitles = useMemo(
+    () =>
+      disambiguatePlainShellTabTitles(
+        orderedItems.flatMap((item) => (item.type === 'terminal' ? [item.data] : [])),
+        generatedTabTitlesEnabled
+      ),
+    [orderedItems, generatedTabTitlesEnabled]
+  )
   const chatNames = useStructuredChatTabNames()
   const tabStripLayoutKey = useMemo(
     () =>
@@ -169,15 +179,25 @@ export function useTabBarItemProjection({
         generatedTabTitlesEnabled,
         expandedPaneByTabId,
         statusByRelativePath,
-        chatNames
+        chatNames,
+        undefined,
+        disambiguatedTerminalTitles
       ),
-    [expandedPaneByTabId, generatedTabTitlesEnabled, orderedItems, statusByRelativePath, chatNames]
+    [
+      expandedPaneByTabId,
+      generatedTabTitlesEnabled,
+      orderedItems,
+      statusByRelativePath,
+      chatNames,
+      disambiguatedTerminalTitles
+    ]
   )
 
   return {
     orderedItems,
     sortableIds,
     dropIndicatorByVisibleId,
+    disambiguatedTerminalTitles,
     hoveredInsertion: activeIndicator,
     activeVisibleTabId,
     activeUnifiedTabId,
