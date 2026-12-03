@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
@@ -7,19 +11,26 @@ import {
   type WindowClaim,
   type WindowOwnershipPayload
 } from '../../../shared/window-ownership/window-claims'
+import { editorFileKey } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { Worktree } from '../../../shared/worktree/types'
+import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 
 const HOST = LOCAL_EXECUTION_HOST_ID
 const REPO_A = 'repo-a'
+const REPO_B = 'repo-b'
 const WS_1 = `${REPO_A}::/ws1`
+const WS_2 = `${REPO_B}::/ws2`
 const ID_1 = workspaceIdentityOf(HOST, WS_1)
+const ID_2 = workspaceIdentityOf(HOST, WS_2)
 
-function makeRow(id: string): Worktree {
+function makeRow(id: string, repoId = REPO_A): Worktree {
   return {
     id,
-    repoId: REPO_A,
+    repoId,
     hostId: HOST,
     path: id.split('::')[1] ?? '/ws',
     head: 'abc',
@@ -40,7 +51,7 @@ function makeRow(id: string): Worktree {
 }
 
 function createHarness() {
-  const rows = [makeRow(WS_1)]
+  const rows = [makeRow(WS_1, REPO_A), makeRow(WS_2, REPO_B)]
   const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
   const readyWindows = new Set<string>([MAIN_WINDOW_KEY])
   const closedWindows: string[] = []
@@ -111,10 +122,13 @@ function createHarness() {
     catalog: {
       getMembershipInput: () => ({ rows }),
       getRestoreCatalogSnapshot: () => ({
-        registeredProjects: new Set([projectIdentityOf(HOST, REPO_A)]),
+        registeredProjects: new Set([
+          projectIdentityOf(HOST, REPO_A),
+          projectIdentityOf(HOST, REPO_B)
+        ]),
         existingFolderWorkspaces: new Set()
       }),
-      hasProject: (hostId, repoId) => hostId === HOST && repoId === REPO_A,
+      hasProject: (hostId, repoId) => hostId === HOST && (repoId === REPO_A || repoId === REPO_B),
       findWorkspaceRow: (hostId, workspaceKey) => {
         const row = rows.find((r) => (r.hostId ?? HOST) === hostId && r.id === workspaceKey)
         return row
@@ -249,5 +263,188 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
     await hFail.service.release(openedFail.windowKey)
     expect(hFail.service.ownerOf(ID_1)).toBe(openedFail.windowKey)
     expect(hFail.service.takeLastClosedWindow()).toBeNull()
+  })
+
+  it('F3: toast Reopen guarded by expectedWindowKey never reopens a newer closed window from another receiving window', async () => {
+    const h = createHarness()
+    const projectClaim: WindowClaim = { kind: 'project', hostId: HOST, repoId: REPO_A }
+    const projWin = await h.service.claim(projectClaim, 'new-window', { cause: 'user' })
+    expect(projWin.ok).toBe(true)
+    if (!projWin.ok) {
+      return
+    }
+
+    // Pop out WS_2 (parent = main) and WS_1 (parent = project window P).
+    const winA = await h.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_2 },
+      'new-window',
+      { cause: 'user' }
+    )
+    const winB = await h.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(winA.ok && winB.ok).toBe(true)
+    if (!winA.ok || !winB.ok) {
+      return
+    }
+
+    // Close A (toast lands in main), then close B (toast lands in project window P).
+    await h.service.handleWindowClosing(winA.windowKey, null)
+    await h.service.handleWindowClosing(winB.windowKey, null)
+    expect(h.service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.ownerOf(ID_1)).toBe(projWin.windowKey)
+
+    // Clicking Reopen on main's stale toast for A must NOT reopen B or consume B's slot.
+    const staleReopen = await h.service.reopenLastClosedWindow({
+      expectedWindowKey: winA.windowKey
+    })
+    expect(staleReopen).toBeNull()
+    expect(h.service.ownerOf(ID_1)).toBe(projWin.windowKey)
+
+    // Clicking Reopen on P's toast for B still reopens B.
+    const validReopen = await h.service.reopenLastClosedWindow({
+      expectedWindowKey: winB.windowKey
+    })
+    expect(validReopen?.ok).toBe(true)
+    if (!validReopen?.ok) {
+      return
+    }
+    expect(h.service.ownerOf(ID_1)).toBe(validReopen.windowKey)
+  })
+
+  it('H4/H2/H3: WorkspaceLayoutStream carries flushed editorDrafts and disk signatures across owner changes and late writes', () => {
+    let ownerWindowKey = 'win-popout'
+    const writeListeners = new Set<
+      (hostId: ExecutionHostId | null, workspaces?: ReadonlySet<string>) => void
+    >()
+    const opEndListeners = new Set<(hostIds: readonly ExecutionHostId[] | null) => void>()
+    const filePath = '/ws1/server.ts'
+    const draftKey = editorFileKey({ filePath })
+    const initialOpenFile = {
+      filePath,
+      relativePath: 'server.ts',
+      worktreeId: WS_1,
+      language: 'typescript',
+      dirtyDraftContent: 'draft v1',
+      lastKnownDiskSignature: 'sig-1'
+    }
+    let session: WorkspaceSessionState = {
+      ...getDefaultWorkspaceSession(),
+      openFilesByWorktree: {
+        [WS_1]: [initialOpenFile]
+      },
+      unifiedTabs: {
+        [WS_1]: [
+          {
+            id: 'tab-server',
+            entityId: filePath,
+            groupId: 'grp-1',
+            worktreeId: WS_1,
+            contentType: 'editor',
+            label: 'server.ts',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1,
+            lastFocusedAt: 1
+          }
+        ]
+      },
+      tabGroups: {
+        [WS_1]: [
+          {
+            id: 'grp-1',
+            worktreeId: WS_1,
+            activeTabId: 'tab-server',
+            tabOrder: ['tab-server']
+          }
+        ]
+      },
+      tabGroupLayouts: {
+        [WS_1]: { type: 'leaf', groupId: 'grp-1' }
+      }
+    }
+
+    const stream = new WorkspaceLayoutStream({
+      store: () => ({
+        getWorkspaceSession: () => session,
+        getWorkspaceSessionHostIds: () => [LOCAL_EXECUTION_HOST_ID],
+        onWorkspaceSessionWritten: (listener) => {
+          writeListeners.add(listener)
+          return () => writeListeners.delete(listener)
+        },
+        onWorkspaceSessionOperationEnded: (listener) => {
+          opEndListeners.add(listener)
+          return () => opEndListeners.delete(listener)
+        }
+      }),
+      homeHostId: () => LOCAL_EXECUTION_HOST_ID,
+      liveTitle: () => null
+    })
+
+    const mainEvents: WorkspaceLayoutStreamEvent[] = []
+    const mainSub = stream.subscribeForWindow({
+      windowKey: MAIN_WINDOW_KEY,
+      ownsWorkspaceKey: () => ownerWindowKey === MAIN_WINDOW_KEY,
+      onEvent: (event) => mainEvents.push(event)
+    })
+    expect(mainSub.snapshot).toEqual([])
+
+    // Transfer ownership from pop-out -> main.
+    ownerWindowKey = MAIN_WINDOW_KEY
+    stream.publishOwnerChange([ID_1])
+    expect(mainEvents).toHaveLength(1)
+    const moveFrame = mainEvents[0]!
+    const movedChange =
+      moveFrame.type === 'records'
+        ? moveFrame.workspaces.find((w) => w.key === WS_1 && w.change === 'layout')
+        : undefined
+    const movedLayout =
+      movedChange?.change === 'layout'
+        ? movedChange.layout
+        : moveFrame.type === 'workspace'
+          ? moveFrame.layout
+          : undefined
+    expect(movedLayout?.editorDrafts).toEqual({
+      [draftKey]: { dirtyDraftContent: 'draft v1', lastKnownDiskSignature: 'sig-1' }
+    })
+
+    // Late write updates draft to v2 + sig-2 in main's session store.
+    session = {
+      ...session,
+      openFilesByWorktree: {
+        [WS_1]: [
+          {
+            ...initialOpenFile,
+            dirtyDraftContent: 'draft v2 late',
+            lastKnownDiskSignature: 'sig-2'
+          }
+        ]
+      }
+    }
+    for (const listener of writeListeners) {
+      listener(LOCAL_EXECUTION_HOST_ID, new Set([WS_1]))
+    }
+    for (const listener of opEndListeners) {
+      listener([LOCAL_EXECUTION_HOST_ID])
+    }
+    const lateFrame = mainEvents.at(-1)
+    const lateChange =
+      lateFrame?.type === 'records'
+        ? lateFrame.workspaces.find((w) => w.key === WS_1 && w.change === 'records')
+        : undefined
+    const lateDrafts =
+      lateChange?.change === 'records'
+        ? lateChange.workspace?.editorDrafts
+        : lateFrame?.type === 'workspace'
+          ? lateFrame.layout.editorDrafts
+          : undefined
+    expect(lateDrafts).toEqual({
+      [draftKey]: { dirtyDraftContent: 'draft v2 late', lastKnownDiskSignature: 'sig-2' }
+    })
+
+    mainSub.unsubscribe()
   })
 })

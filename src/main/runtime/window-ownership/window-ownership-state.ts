@@ -214,12 +214,17 @@ export class WindowOwnershipState {
     ports.persistence.setWindowPayload(windowKey, payload, { parentWindowKey })
   }
 
-  rememberClosedWindow(claims: readonly WindowClaim[], bounds: WindowBoundsRect | null): void {
+  rememberClosedWindow(
+    claims: readonly WindowClaim[],
+    bounds: WindowBoundsRect | null,
+    windowKey?: string
+  ): void {
     const primary = claims[0]
     if (!primary || (primary.kind !== 'project' && primary.kind !== 'workspace')) {
       return
     }
     this.lastClosedWindow = {
+      ...(windowKey ? { windowKey } : {}),
       kind: primary.kind,
       claims: claims.map(cloneWindowClaim),
       bounds
@@ -227,12 +232,16 @@ export class WindowOwnershipState {
     this.notifyStateChanged()
   }
 
-  takeLastClosedWindow(): ClosedWindowRecord | null {
+  takeLastClosedWindow(expectedWindowKey?: string): ClosedWindowRecord | null {
     const record = this.lastClosedWindow
-    this.lastClosedWindow = null
-    if (record) {
-      this.notifyStateChanged()
+    if (!record) {
+      return null
     }
+    if (expectedWindowKey !== undefined && record.windowKey !== expectedWindowKey) {
+      return null
+    }
+    this.lastClosedWindow = null
+    this.notifyStateChanged()
     return record
   }
 

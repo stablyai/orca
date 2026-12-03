@@ -47,20 +47,12 @@ export type OwnershipReleaseResponse = {
   readonly heldInput: Readonly<Record<string, string>>
 }
 
-export type OwnershipTransferredEditorDraft = {
-  readonly worktreeId: string
-  readonly filePath: string
-  readonly content: string
-  readonly lastKnownDiskSignature?: string
-}
-
 export type OwnershipMovedNotice = {
   readonly workspaces: readonly WorkspaceIdentity[]
   readonly fromWindowKey: string
   readonly toWindowKey: string
   readonly reason: TransferReason
   readonly closedItem?: WindowClaim
-  readonly editorDrafts?: readonly OwnershipTransferredEditorDraft[]
 }
 
 export type OwnershipMoveFailedNotice = {
@@ -84,6 +76,7 @@ export type WindowBoundsRect = {
 }
 
 export type ClosedWindowRecord = {
+  readonly windowKey?: string
   readonly kind: 'project' | 'workspace'
   readonly claims: readonly WindowClaim[]
   readonly bounds: WindowBoundsRect | null

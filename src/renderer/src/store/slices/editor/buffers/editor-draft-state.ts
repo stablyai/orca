@@ -1,9 +1,12 @@
+import type { EditorDraft } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { AppState } from '../../../types'
 import type { EditorSet } from '../types/editor-set-get'
 import { editorBufferSiblingViewIds, type EditorBufferViewIndex } from './editor-buffer-views'
 
 export type EditorDraftState = {
   editorDrafts: Record<string, string>
+  /** Last draft baseline each open file received from main's layout frame; never persisted. */
+  frameEditorDraftsByFileId: Record<string, EditorDraft | null>
   setEditorDraft: (fileId: string, content: string) => void
   setCsvPreviewOnly: (fileId: string, enabled: boolean) => void
   clearEditorDraft: (fileId: string) => void
@@ -30,6 +33,7 @@ function clearEditorDraftsOf<TState extends Pick<AppState, 'editorDrafts'> & Edi
 export function createEditorDraftState(set: EditorSet): EditorDraftState {
   return {
     editorDrafts: {},
+    frameEditorDraftsByFileId: {},
     setCsvPreviewOnly: (fileId, enabled) =>
       set((state) => {
         const file = state.openFiles.find((candidate) => candidate.id === fileId)

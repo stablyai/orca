@@ -17,21 +17,18 @@ export function sendOwnershipMovedNotices(params: {
   const { ports, batches, reason, closedItem, closingFromWindowKey } = params
   const notifyReceivingWindow = reason === 'window-closed' || reason === 'release'
   for (const batch of batches) {
-    const editorDrafts = ports.catalog.readEditorDraftsForWorkspaces?.(batch.workspaces)
-    const hasTransferredDrafts = Boolean(editorDrafts && editorDrafts.length > 0)
     const notice = {
       workspaces: batch.workspaces,
       fromWindowKey: batch.fromWindowKey,
       toWindowKey: batch.toWindowKey,
       reason,
-      ...(closedItem ? { closedItem: cloneWindowClaim(closedItem) } : {}),
-      ...(hasTransferredDrafts ? { editorDrafts } : {})
+      ...(closedItem ? { closedItem: cloneWindowClaim(closedItem) } : {})
     }
     if (ports.windows.isLive(batch.fromWindowKey)) {
       ports.windows.sendMoved(batch.fromWindowKey, notice)
     }
     if (
-      (notifyReceivingWindow || hasTransferredDrafts) &&
+      notifyReceivingWindow &&
       batch.toWindowKey !== batch.fromWindowKey &&
       ports.windows.isLive(batch.toWindowKey)
     ) {

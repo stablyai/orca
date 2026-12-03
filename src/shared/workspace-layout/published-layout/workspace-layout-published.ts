@@ -7,6 +7,7 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { TabContentType, TabGroupLayoutNode } from '../tab-groups/tab-types'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import { pickStoredFields } from '../persistence/stored-record-fields'
+import { EDITOR_DRAFT_FIELDS, type EditorDraft } from '../persistence/workspace-layout-beside'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import {
   tabsInOrder,
@@ -16,6 +17,7 @@ import {
   type LayoutTerminalCreation,
   type WorkspaceLayout
 } from '../workspace-layout-model'
+import { editorFileKey } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { tabExecutionHostId } from '../editor-tabs/workspace-layout-tab-host'
 import type { LayoutEditorView } from '../editor-tabs/layout-editor-view'
 
@@ -104,6 +106,8 @@ export type PublishedWorkspaceLayout = {
   /** In canonical tab order. */
   tabs: PublishedTab[]
   editorFiles: PublishedEditorFile[]
+  /** Unsaved drafts (`editorFileKey` → `EditorDraft`) for writable open files; omitted when clean. */
+  editorDrafts?: Record<string, EditorDraft>
   browserTabs: PublishedBrowserTab[]
 }
 
@@ -190,16 +194,42 @@ function publishTab(
   return published
 }
 
+function publishEditorDrafts(
+  editorFiles: readonly LayoutEditorFile[] | undefined,
+  editorDrafts: Readonly<Record<string, EditorDraft>> | undefined
+): Record<string, EditorDraft> | undefined {
+  if (!editorFiles?.length || !editorDrafts) {
+    return undefined
+  }
+  let published: Record<string, EditorDraft> | undefined
+  for (const file of editorFiles) {
+    if (file.readOnly === true) {
+      continue
+    }
+    const key = editorFileKey(file)
+    const draft = editorDrafts[key]
+    if (!draft || draft.dirtyDraftContent === undefined) {
+      continue
+    }
+    published ??= {}
+    published[key] = pickStoredFields(draft, EDITOR_DRAFT_FIELDS)
+  }
+  return published
+}
+
 export function publishWorkspaceLayout(
   workspace: WorkspaceLayout,
-  partition: ExecutionHostId
+  partition: ExecutionHostId,
+  editorDrafts?: Readonly<Record<string, EditorDraft>>
 ): PublishedWorkspaceLayout {
+  const publishedDrafts = publishEditorDrafts(workspace.editorFiles, editorDrafts)
   return {
     worktreeId: workspace.worktreeId,
     groups: workspace.groups.map((group) => ({ id: group.id, tabIds: [...group.tabOrder] })),
     ...(workspace.groupLayout ? { groupLayout: workspace.groupLayout } : {}),
     tabs: tabsInOrder(workspace).map((tab) => publishTab(tab, workspace, partition)),
     editorFiles: (workspace.editorFiles ?? []).map(publishEditorFile),
+    ...(publishedDrafts ? { editorDrafts: publishedDrafts } : {}),
     browserTabs: (workspace.browserTabs ?? []).map((tab) => ({
       id: tab.id,
       ...pickStoredFields(tab, [

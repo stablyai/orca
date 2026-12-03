@@ -2,6 +2,7 @@
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { stableJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type {
@@ -75,8 +76,9 @@ class ProjectedPartition {
   workspaces(): Map<string, ProjectedLayout> {
     if (!this.published) {
       this.published = new Map()
+      const draftsByWorkspace = this.loaded?.desktopView.editorDrafts
       for (const [key, workspace] of Object.entries(this.loaded?.layout.workspaces ?? {})) {
-        this.published.set(key, publish(workspace, this.hostId))
+        this.published.set(key, publish(workspace, this.hostId, draftsByWorkspace?.[key]))
       }
     }
     return this.published
@@ -88,8 +90,12 @@ class ProjectedPartition {
       return new ProjectedPartition(this.hostId, load, this.published)
     }
     const published = new Map(this.published)
+    const draftsByWorkspace = load.loaded.desktopView.editorDrafts
     for (const key of keys) {
-      published.set(key, publish(load.loaded.layout.workspaces[key]!, this.hostId))
+      published.set(
+        key,
+        publish(load.loaded.layout.workspaces[key]!, this.hostId, draftsByWorkspace[key])
+      )
     }
     return new ProjectedPartition(this.hostId, load, published)
   }
@@ -100,8 +106,12 @@ class ProjectedPartition {
   }
 }
 
-function publish(workspace: WorkspaceLayout, hostId: ExecutionHostId): ProjectedLayout {
-  const layout = publishWorkspaceLayout(workspace, hostId)
+function publish(
+  workspace: WorkspaceLayout,
+  hostId: ExecutionHostId,
+  editorDrafts?: Readonly<Record<string, EditorDraft>>
+): ProjectedLayout {
+  const layout = publishWorkspaceLayout(workspace, hostId, editorDrafts)
   return { layout, json: stableJson(layout) }
 }
 

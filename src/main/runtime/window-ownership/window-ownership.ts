@@ -159,9 +159,14 @@ export class WindowOwnershipService {
     return this.state.takeLastClosedWindow()
   }
 
-  reopenLastClosedWindow(): Promise<ClaimResult | null> {
+  reopenLastClosedWindow(options?: {
+    readonly expectedWindowKey?: string
+  }): Promise<ClaimResult | null> {
     return runReopenLastClosedWindow({
       state: this.state,
+      ...(options?.expectedWindowKey !== undefined
+        ? { expectedWindowKey: options.expectedWindowKey }
+        : {}),
       claim: (item, target, bounds) =>
         this.claim(item, target, {
           cause: 'user',

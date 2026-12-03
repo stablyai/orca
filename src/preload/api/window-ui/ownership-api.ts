@@ -21,7 +21,7 @@ export type WindowOwnershipApi = {
   onMoveFailed: (callback: (notice: OwnershipMoveFailedNotice) => void) => () => void
   onCreatedElsewhere: (callback: (notice: OwnershipCreatedElsewhereNotice) => void) => () => void
   select: (workspace: WindowWorkspaceRef, options?: { focus?: boolean }) => Promise<{ ok: boolean }>
-  reopenLastClosed: () => Promise<ClaimResult | null>
+  reopenLastClosed: (expectedWindowKey?: string) => Promise<ClaimResult | null>
   onRelease: (callback: (request: OwnershipReleaseRequest) => void) => () => void
   onReleaseAborted: (callback: (payload: { transferId: string }) => void) => () => void
   replyReleased: (response: OwnershipReleaseResponse) => void

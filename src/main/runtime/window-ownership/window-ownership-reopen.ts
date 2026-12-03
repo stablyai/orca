@@ -26,14 +26,15 @@ export async function runFocusWindowOrReopenMain(
 
 export async function runReopenLastClosedWindow(params: {
   readonly state: WindowOwnershipState
+  readonly expectedWindowKey?: string
   readonly claim: (
     item: WindowClaim,
     target: ClaimTarget,
     bounds?: WindowBoundsRect | null
   ) => Promise<ClaimResult>
 }): Promise<ClaimResult | null> {
-  const { state, claim } = params
-  const record = state.takeLastClosedWindow()
+  const { state, expectedWindowKey, claim } = params
+  const record = state.takeLastClosedWindow(expectedWindowKey)
   const primary = record?.claims[0]
   if (!record || !primary) {
     return null

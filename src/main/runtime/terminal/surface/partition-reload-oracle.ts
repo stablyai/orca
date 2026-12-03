@@ -65,7 +65,10 @@ export function verifyPartialPartitionReload(args: {
   if (published) {
     const expectedPublished = new Map<string, PublishedWorkspaceLayout>()
     for (const [key, workspace] of Object.entries(full.layout.workspaces)) {
-      expectedPublished.set(key, publishWorkspaceLayout(workspace, hostId))
+      expectedPublished.set(
+        key,
+        publishWorkspaceLayout(workspace, hostId, full.desktopView.editorDrafts[key])
+      )
     }
     const keyDiff = diffStringSets('published.keys', published.keys(), expectedPublished.keys())
     if (keyDiff) {
