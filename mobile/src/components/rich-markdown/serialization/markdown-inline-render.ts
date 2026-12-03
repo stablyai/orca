@@ -80,9 +80,12 @@ function hasInnerEdgeSpace(token: string): boolean {
 // Build global exec regex per recursive call: shared lastIndex would leak between nested parses. Escape text between recognized inline forms.
 // Table cells and list items opt in to attribute-free `<br>` tokens, the only way they hold a line break.
 // A backslash-escaped `\`, `*` or `_` stays text, so it cannot open emphasis.
-export function renderInline(text: string, allowLineBreaks = false, linkBareUrls = true): string {
-  const pattern =
-    /(\\[\\*_](?:\\[\\*_])*|!\[[^\]]*\]\([^)]+\)|`+|~~[^~]+~~|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<>]+|<[bB][rR][ \t]*\/?>)/g
+// Link text may hold images (`[![CI](badge.svg)](actions)`); the lookahead keeps a `[` that cannot open a link to one scan.
+// Like CommonMark, link text holds no links, so its pattern drops the link form and a bare URL in it stays text.
+export function renderInline(text: string, allowLineBreaks = false, insideLink = false): string {
+  const pattern = insideLink
+    ? /(\\[\\*_](?:\\[\\*_])*|!\[[^\]]*\]\([^)]+\)|`+|~~[^~]+~~|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|https?:\/\/[^\s<>]+|<[bB][rR][ \t]*\/?>)/g
+    : /(\\[\\*_](?:\\[\\*_])*|!\[[^\]]*\]\([^)]+\)|`+|~~[^~]+~~|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\[(?=[^\]]+\]\([^)]+\))(?:[^\]]*!\[[^[\]]*\]\([^)]+\))*[^\]]*\]\([^)]+\)|https?:\/\/[^\s<>]+|<[bB][rR][ \t]*\/?>)/g
   let codeSpans: MarkdownCodeSpanScanner | undefined
   let output = ''
   let lastIndex = 0
@@ -105,7 +108,7 @@ export function renderInline(text: string, allowLineBreaks = false, linkBareUrls
     }
     output += escapeHtml(text.slice(lastIndex, match.index))
     const image = token.match(/^!\[([^\]]*)\]\(([^)]+)\)$/)
-    const link = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
+    const link = token.match(/^\[((?:[^\]]*!\[[^[\]]*\]\([^)]+\))*[^\]]*)\]\(([^)]+)\)$/)
     if (token.startsWith('\\')) {
       output += token
     } else if (token.startsWith('<')) {
@@ -115,12 +118,12 @@ export function renderInline(text: string, allowLineBreaks = false, linkBareUrls
       output += `<img ${imageSourceAttribute(src)}${title} alt="${escapeAttr(image[1] ?? '')}" />`
     } else if (link && isSafeUrl(link[2])) {
       const [href, title] = linkTarget(link[2]!)
-      output += `<a href="${escapeAttr(href)}"${title}>${renderInline(link[1]!, allowLineBreaks, false)}</a>`
+      output += `<a href="${escapeAttr(href)}"${title}>${renderInline(link[1]!, allowLineBreaks, true)}</a>`
     } else if (/^https?:\/\//i.test(token)) {
       const href = escapeAttr(token)
-      output += linkBareUrls
-        ? `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}">${escapeHtml(token)}</a>`
-        : escapeHtml(token)
+      output += insideLink
+        ? escapeHtml(token)
+        : `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}">${escapeHtml(token)}</a>`
     } else if (token.startsWith('`')) {
       codeSpans ??= createRawMarkdownCodeSpanScanner(text)
       const spanEnd = codeSpans.findSpanEnd(match.index)
@@ -135,13 +138,13 @@ export function renderInline(text: string, allowLineBreaks = false, linkBareUrls
         pattern.lastIndex = spanEnd
       }
     } else if (token.startsWith('~~')) {
-      output += `<s>${renderInline(token.slice(2, -2), allowLineBreaks, linkBareUrls)}</s>`
+      output += `<s>${renderInline(token.slice(2, -2), allowLineBreaks, insideLink)}</s>`
     } else if (token.startsWith('**') || token.startsWith('__')) {
-      output += `<strong>${renderInline(token.slice(2, -2), allowLineBreaks, linkBareUrls)}</strong>`
+      output += `<strong>${renderInline(token.slice(2, -2), allowLineBreaks, insideLink)}</strong>`
     } else if (image || link) {
       output += escapeHtml(token)
     } else {
-      output += `<em>${renderInline(token.slice(1, -1), allowLineBreaks, linkBareUrls)}</em>`
+      output += `<em>${renderInline(token.slice(1, -1), allowLineBreaks, insideLink)}</em>`
     }
     lastIndex = pattern.lastIndex
     match = pattern.exec(text)
