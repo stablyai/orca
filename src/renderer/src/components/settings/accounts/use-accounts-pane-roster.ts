@@ -12,6 +12,7 @@ import type {
 } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { updateProviderAccountsFromSnapshot } from './accounts-pane-provider-snapshot'
 
 export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
   const [rosterRevision, reloadRoster] = useReducer((revision: number) => revision + 1, 0)
@@ -35,14 +36,12 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     const watcher = watchProviderAccounts(owner, {
       onSnapshot: (snapshot) => {
         // Failed-provider rosters are substituted empty data; retain prior state and keep the loaded gate shut.
-        if (!snapshot.failedProviders?.includes('codex')) {
-          setCodexAccounts(snapshot.codex)
-          setCodexAccountsLoaded(true)
-        }
-        if (!snapshot.failedProviders?.includes('claude')) {
-          setClaudeAccounts(snapshot.claude)
-          setClaudeAccountsLoaded(true)
-        }
+        updateProviderAccountsFromSnapshot(snapshot, [
+          setClaudeAccounts,
+          setClaudeAccountsLoaded,
+          setCodexAccounts,
+          setCodexAccountsLoaded
+        ])
         if (scopeEnvironmentId) {
           setOwnerUsage({ environmentId: scopeEnvironmentId, rateLimits: snapshot.rateLimits })
         }

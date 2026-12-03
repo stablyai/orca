@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { updateProviderAccountsFromSnapshot } from '../accounts-pane-provider-snapshot'
 import { getClaudeSystemDefaultSignInWarning } from './claude-account-auth-warning'
 
 const HOST = { runtime: 'host' as const, wslDistro: null }
@@ -185,5 +186,44 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
       })
     ).toBeNull()
   })
+})
 
+describe('updateProviderAccountsFromSnapshot', () => {
+  it('updates only providers with successful snapshots', () => {
+    const setClaudeAccounts = vi.fn()
+    const setClaudeLoaded = vi.fn()
+    const setCodexAccounts = vi.fn()
+    const setCodexLoaded = vi.fn()
+
+    updateProviderAccountsFromSnapshot({ claude: [], codex: [], failedProviders: ['claude'] }, [
+      setClaudeAccounts,
+      setClaudeLoaded,
+      setCodexAccounts,
+      setCodexLoaded
+    ])
+
+    expect(setClaudeAccounts).not.toHaveBeenCalled()
+    expect(setClaudeLoaded).not.toHaveBeenCalled()
+    expect(setCodexAccounts).toHaveBeenCalledWith([])
+    expect(setCodexLoaded).toHaveBeenCalledWith(true)
+  })
+
+  it('updates Claude accounts after a successful snapshot', () => {
+    const setClaudeAccounts = vi.fn()
+    const setClaudeLoaded = vi.fn()
+    const setCodexAccounts = vi.fn()
+    const setCodexLoaded = vi.fn()
+
+    updateProviderAccountsFromSnapshot({ claude: [], codex: [], failedProviders: ['codex'] }, [
+      setClaudeAccounts,
+      setClaudeLoaded,
+      setCodexAccounts,
+      setCodexLoaded
+    ])
+
+    expect(setClaudeAccounts).toHaveBeenCalledWith([])
+    expect(setClaudeLoaded).toHaveBeenCalledWith(true)
+    expect(setCodexAccounts).not.toHaveBeenCalled()
+    expect(setCodexLoaded).not.toHaveBeenCalled()
+  })
 })
