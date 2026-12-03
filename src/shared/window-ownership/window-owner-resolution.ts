@@ -2,12 +2,7 @@ import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../execution-host/execution-host'
-import { splitWorktreeId } from '../worktree/id'
-import {
-  isNonProjectWorkspaceRow,
-  projectOfWorkspaceRow,
-  type ProjectRef
-} from './project-membership-roots'
+import { isNonProjectWorkspaceRow, type ProjectRef } from './project-membership-roots'
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
@@ -18,6 +13,10 @@ import {
   type WorkspaceIdentity,
   type WorkspaceWindowClaim
 } from './window-claims'
+
+/** Reusable empty roots map for callers that skip lineage resolution when no project claim exists. */
+export const EMPTY_PROJECT_MEMBERSHIP_ROOTS: ReadonlyMap<WorkspaceIdentity, ProjectRef | null> =
+  new Map()
 
 export type OwnershipWorkspaceRow = {
   readonly id: string
@@ -68,11 +67,14 @@ export function ownerByWorkspaceRecord(
  * 1. Matching workspace claim (when non-archived and instanceId agrees if both are known).
  * 2. Else, if non-archived worktree whose lineage root is a worktree in a claimed project, that project window.
  * 3. Else main (omitted).
+ *
+ * `workspaces` and `rootProjectByIdentity` must come from the same unfiltered rows revision (pass
+ * `EMPTY_PROJECT_MEMBERSHIP_ROOTS` when `hasProjectClaim(windowClaims)` is false).
  */
 export function desiredOwners(
   windowClaims: readonly WindowClaims[],
   workspaces: Iterable<OwnershipWorkspaceRow>,
-  rootProjectByIdentity?: ReadonlyMap<WorkspaceIdentity, ProjectRef | null>
+  rootProjectByIdentity: ReadonlyMap<WorkspaceIdentity, ProjectRef | null>
 ): Map<WorkspaceIdentity, string> {
   const workspaceClaimsByIdentity = new Map<
     WorkspaceIdentity,
@@ -132,10 +134,7 @@ export function desiredOwners(
       continue
     }
 
-    const rootProject =
-      rootProjectByIdentity && rootProjectByIdentity.has(identity)
-        ? (rootProjectByIdentity.get(identity) ?? null)
-        : projectOfWorkspaceRow(row)
+    const rootProject = rootProjectByIdentity.get(identity) ?? null
     if (!rootProject) {
       continue
     }
@@ -161,20 +160,14 @@ export function desiredOwners(
 export function parentWindowKeyOfClaim(
   claim: WindowClaim,
   windowClaims: readonly WindowClaims[],
-  rootProjectByIdentity?: ReadonlyMap<WorkspaceIdentity, ProjectRef | null>,
+  rootProjectByIdentity: ReadonlyMap<WorkspaceIdentity, ProjectRef | null>,
   selfWindowKey?: string
 ): string | undefined {
   if (claim.kind !== 'workspace') {
     return undefined
   }
-  const identity = workspaceIdentityOf(claim.hostId, claim.workspaceKey)
-  let rootProject: ProjectRef | null
-  if (rootProjectByIdentity && rootProjectByIdentity.has(identity)) {
-    rootProject = rootProjectByIdentity.get(identity) ?? null
-  } else {
-    const repoId = splitWorktreeId(claim.workspaceKey)?.repoId
-    rootProject = repoId ? { hostId: claim.hostId, repoId } : null
-  }
+  const rootProject =
+    rootProjectByIdentity.get(workspaceIdentityOf(claim.hostId, claim.workspaceKey)) ?? null
   if (!rootProject) {
     return undefined
   }

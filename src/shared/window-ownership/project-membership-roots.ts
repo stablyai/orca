@@ -19,7 +19,7 @@ export type ProjectRef = {
 }
 
 export type ProjectMembershipInput = {
-  /** Unfiltered workspace rows across all hosts, including archived rows (which still carry lineage edges). */
+  /** Unfiltered workspace rows across all hosts, including archived rows (which still carry lineage edges). Each row must carry a resolved hostId. */
   readonly rows: Iterable<Worktree>
   readonly lineageById?: Readonly<Record<string, WorktreeLineage>>
   readonly crossStoreLineage?: CrossStoreLineageView
