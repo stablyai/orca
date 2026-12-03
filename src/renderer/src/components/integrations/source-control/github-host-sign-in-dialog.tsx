@@ -147,21 +147,31 @@ export function GitHubHostSignInDialogView({
           </div>
         ) : null}
         {view.phase === 'signedIn' ? (
-          <p role="status" className="flex items-center gap-2 text-[13px] text-foreground">
-            <Check className="size-4 text-status-success" />
-            {view.login
-              ? t(
-                  'sourceControl.githubHostSignIn.signedIn',
-                  'Signed in as {{login}}. Try the action again.',
-                  {
-                    login: view.login
-                  }
-                )
-              : t(
-                  'sourceControl.githubHostSignIn.signedInNoLogin',
-                  'Signed in. Try the action again.'
+          <div className="flex flex-col gap-2">
+            <p role="status" className="flex items-center gap-2 text-[13px] text-foreground">
+              <Check className="size-4 text-status-success" />
+              {view.login
+                ? t(
+                    'sourceControl.githubHostSignIn.signedIn',
+                    'Signed in as {{login}}. Try the action again.',
+                    {
+                      login: view.login
+                    }
+                  )
+                : t(
+                    'sourceControl.githubHostSignIn.signedInNoLogin',
+                    'Signed in. Try the action again.'
+                  )}
+            </p>
+            {view.gitSetupFailed ? (
+              <p role="alert" className="text-[13px] text-status-warning-text">
+                {t(
+                  'sourceControl.githubHostSignIn.gitSetupFailed',
+                  'Git on this host could not be set up to use this sign-in. Run gh auth setup-git on the host before pushing.'
                 )}
-          </p>
+              </p>
+            ) : null}
+          </div>
         ) : null}
         {view.phase === 'cancelled' ? (
           <p role="status" className="text-[13px] text-muted-foreground">
@@ -228,7 +238,10 @@ export function GitHubHostSignInDialog(): React.JSX.Element | null {
     <GitHubHostSignInDialogView
       open
       view={dialog.view}
-      onOpenPage={(event) => openAppHttpLink(GITHUB_DEVICE_LOGIN_URL, { event })}
+      // The modal would hide an in-app browser tab, and closing it cancels the sign-in.
+      onOpenPage={(event) =>
+        openAppHttpLink(GITHUB_DEVICE_LOGIN_URL, { event, destination: 'system' })
+      }
       onCancel={cancelGitHubHostSignIn}
       onClose={closeGitHubHostSignIn}
       onRestart={restartGitHubHostSignIn}

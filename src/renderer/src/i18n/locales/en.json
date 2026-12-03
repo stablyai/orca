@@ -25577,6 +25577,7 @@
       "waiting": "Waiting for approval on GitHub…",
       "signedIn": "Signed in as {{login}}. Try the action again.",
       "signedInNoLogin": "Signed in. Try the action again.",
+      "gitSetupFailed": "Git on this host could not be set up to use this sign-in. Run gh auth setup-git on the host before pushing.",
       "cancelled": "Sign-in cancelled.",
       "updateRequired": "Signing in from here requires a newer Orca server. Update the server and try again.",
       "busy": "Another device is already signing this host in.",

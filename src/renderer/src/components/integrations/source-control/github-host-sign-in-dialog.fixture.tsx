@@ -26,6 +26,11 @@ export const waiting = dialogFixture({
 })
 export const starting = dialogFixture({ phase: 'starting' })
 export const signedIn = dialogFixture({ phase: 'signedIn', login: 'octocat' })
+export const signedInGitSetupFailed = dialogFixture({
+  phase: 'signedIn',
+  login: 'octocat',
+  gitSetupFailed: true
+})
 export const failed = dialogFixture({
   phase: 'failed',
   error: 'The sign-in code expired before it was approved. Start again.',

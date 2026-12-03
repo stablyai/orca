@@ -21,7 +21,12 @@ export type GitHubHostAuthStatus = {
   errorCode?: GitHubHostAuthFailureCode
   /** The account gh reports after sign-in, when it can tell. */
   login?: string | null
+  /** gh signed in, but `gh auth setup-git` failed, so git on the host may still lack credentials. */
+  gitSetupFailed?: boolean
 }
+
+/** What a finished host `gh` sign-in reports. */
+export type GitHubHostAuthResult = { login: string | null; gitSetupFailed?: boolean }
 
 // One English table for failures Orca names itself; gh's own errors stay uncoded.
 export const GITHUB_HOST_AUTH_FAILURE_COPY = {

@@ -2,7 +2,10 @@ import type { ChildProcess } from 'node:child_process'
 import type { Readable } from 'node:stream'
 import { spawnProcess } from '@orca/process-host'
 import { forceTerminateProcessTree } from '@orca/process-host/process-tree-termination'
-import type { GitHubHostAuthPrompt } from '../../../shared/github/accounts/github-host-auth'
+import type {
+  GitHubHostAuthPrompt,
+  GitHubHostAuthResult
+} from '../../../shared/github/accounts/github-host-auth'
 import { findRunnableLocalCommand } from '../../ipc/preflight/preflight-command-exec'
 import { nonInteractiveGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
@@ -38,8 +41,8 @@ export type GhDeviceLoginChannel = {
 export type GhDeviceLoginOptions = {
   promptTimeoutMs?: number
   deadlineMs?: number
-  /** Runs once gh exits 0; returns the signed-in login. */
-  afterSignIn?: (output: string) => Promise<string | null>
+  /** Runs once gh exits 0; returns the signed-in login and whether git was set up to use it. */
+  afterSignIn?: (output: string) => Promise<GitHubHostAuthResult>
   env?: NodeJS.ProcessEnv
   /** A gh to run instead of the one the status check finds (local proofs with a fake gh). */
   binary?: string
@@ -64,7 +67,7 @@ export function ghDeviceLoginEnv(
 export async function runGhHostDeviceLogin(
   channel: GhDeviceLoginChannel,
   options: GhDeviceLoginOptions = {}
-): Promise<{ login: string | null }> {
+): Promise<GitHubHostAuthResult> {
   if (channel.signal.aborted) {
     throw new Error('GitHub sign-in was cancelled.')
   }
@@ -124,7 +127,7 @@ export async function runGhHostDeviceLogin(
     if (code !== 0) {
       throw new GhDeviceLoginError(classifyGhLoginFailure(text), failureText(text, code))
     }
-    return { login: await (options.afterSignIn ?? finishGhHostSignIn)(text) }
+    return await (options.afterSignIn ?? finishGhHostSignIn)(text)
   } finally {
     clearTimeout(deadline)
     channel.signal.removeEventListener('abort', kill)
@@ -161,9 +164,13 @@ function failureText(text: string, code: number | null): string | undefined {
   return message.length > MAX_ERROR_CHARS ? `${message.slice(0, MAX_ERROR_CHARS)}…` : message
 }
 
-/** Non-interactive gh skips its git credential setup, so run it, then refresh the host's gh status. */
-async function finishGhHostSignIn(output: string): Promise<string | null> {
-  await ghExecFileAsync(['auth', 'setup-git', '--hostname', 'github.com']).catch(() => undefined)
+/** Non-interactive gh skips its git credential setup, so run it, then refresh the host's gh status.
+ *  A failed setup keeps the login (gh already saved it) and is reported, since git pushes still fail. */
+async function finishGhHostSignIn(output: string): Promise<GitHubHostAuthResult> {
+  const gitSetupFailed = await ghExecFileAsync(['auth', 'setup-git', '--hostname', 'github.com'])
+    .then(() => false)
+    .catch(() => true)
   await runPreflightCheck(true).catch(() => undefined)
-  return LOGGED_IN_AS.exec(output)?.[1] ?? (await readViewerLogin({}))
+  const login = LOGGED_IN_AS.exec(output)?.[1] ?? (await readViewerLogin({}))
+  return gitSetupFailed ? { login, gitSetupFailed } : { login }
 }

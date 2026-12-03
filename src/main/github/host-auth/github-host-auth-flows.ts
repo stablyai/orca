@@ -3,6 +3,7 @@ import {
   isGitHubDeviceLoginPage,
   isGitHubHostAuthFailureCode,
   type GitHubHostAuthPrompt,
+  type GitHubHostAuthResult,
   type GitHubHostAuthStatus
 } from '../../../shared/github/accounts/github-host-auth'
 import { CallerOwnedSignInFlows } from '../../runtime/caller-owned-sign-in-flows'
@@ -10,8 +11,6 @@ import type {
   CallerOwnedSignInChannel,
   CallerOwnedSignInStatus
 } from '../../runtime/caller-owned-sign-in-contract'
-
-type GitHubHostAuthResult = { login: string | null }
 
 export type GitHubHostAuthRunner = (
   channel: CallerOwnedSignInChannel<GitHubHostAuthPrompt, never>
