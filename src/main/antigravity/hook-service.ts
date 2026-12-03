@@ -12,8 +12,10 @@ import {
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
-import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
-import { writeHooksJsonAsync } from '../agent-hooks/installation/configuration/hooks-json-write-async'
+import {
+  withHooksJsonPathLock,
+  writeHooksJsonAsync
+} from '../agent-hooks/installation/configuration/hooks-json-write-async'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { ConcurrentFileEditError } from '../filesystem/concurrent-file-edit-guard'
@@ -240,7 +242,7 @@ export class AntigravityHookService {
     let scriptsWritten = false
 
     for (let attempt = 0; attempt < MAX_INSTALL_CAS_ATTEMPTS; attempt++) {
-      if (attempt > 0 && options?.shouldContinue && !options.shouldContinue()) {
+      if (options?.shouldContinue && !options.shouldContinue()) {
         return this.getStatus()
       }
       const snapshot = readHooksJsonWithRaw(configPath)
@@ -284,16 +286,34 @@ export class AntigravityHookService {
     return await installAntigravityHooksRemote(sftp, remoteHome, getPosixManagedCommand)
   }
 
-  remove(): AgentHookInstallStatus {
+  async remove(): Promise<AgentHookInstallStatus> {
     const configPath = getConfigPath()
-    const config = readHooksJson(configPath)
-    if (!config) {
-      return antigravityErrorStatus(configPath, 'Could not parse Antigravity hooks.json')
-    }
-
-    removeInstalledConfig(config)
-    writeHooksJson(configPath, config)
-    return this.getStatus()
+    return await withHooksJsonPathLock(configPath, async () => {
+      for (let attempt = 0; attempt < MAX_INSTALL_CAS_ATTEMPTS; attempt++) {
+        const snapshot = readHooksJsonWithRaw(configPath)
+        if (!snapshot.config) {
+          return antigravityErrorStatus(
+            configPath,
+            'Could not parse Antigravity hooks.json',
+            snapshot.failureKind
+          )
+        }
+        removeInstalledConfig(snapshot.config)
+        try {
+          await writeHooksJsonAsync(configPath, snapshot.config, { expectedRaw: snapshot.raw })
+          return this.getStatus()
+        } catch (error) {
+          if (error instanceof ConcurrentFileEditError) {
+            if (attempt + 1 < MAX_INSTALL_CAS_ATTEMPTS) {
+              continue
+            }
+            return antigravityErrorStatus(configPath, error.message, 'race')
+          }
+          throw error
+        }
+      }
+      return this.getStatus()
+    })
   }
 }
 

@@ -29,9 +29,9 @@ function applyOrderedEdits(content: string, edits: readonly Edit[]): string {
 
 const CANONICAL_POSITIVE_INT = /^[1-9][0-9]*$/
 
-function isTimeoutProperty(property: Node): boolean {
+function isCaseInsensitiveProperty(property: Node, lowerName: string): boolean {
   const key = property.children?.[0]?.value
-  return typeof key === 'string' && key.toLowerCase() === 'timeout'
+  return typeof key === 'string' && key.toLowerCase() === lowerName
 }
 
 function removeProperties(
@@ -56,12 +56,15 @@ function removeProperties(
   }
 }
 
-function selectActiveTimeoutProperty(timeoutProperties: readonly Node[]): Node | undefined {
+function selectActiveProperty(node: Node, lowerName: string): Node | undefined {
   let lastExact: Node | undefined
   let lastAny: Node | undefined
-  for (const property of timeoutProperties) {
+  for (const property of node.children ?? []) {
+    if (!isCaseInsensitiveProperty(property, lowerName)) {
+      continue
+    }
     lastAny = property
-    if (property.children?.[0]?.value === 'timeout') {
+    if (property.children?.[0]?.value === lowerName) {
       lastExact = property
     }
   }
@@ -72,20 +75,42 @@ function reconcileEntryProperties(
   node: Node,
   content: string,
   edits: Edit[],
-  options: { removeArgs: boolean; defaultTimeoutSeconds?: number }
+  options: {
+    removeArgs: boolean
+    managedCommand?: { activeProp: Node; replacement: string }
+    defaultTimeoutSeconds?: number
+  }
 ): void {
-  const timeoutProperties = (node.children ?? []).filter(isTimeoutProperty)
   const keptTimeout =
-    options.defaultTimeoutSeconds !== undefined
-      ? selectActiveTimeoutProperty(timeoutProperties)
-      : undefined
+    options.defaultTimeoutSeconds !== undefined ? selectActiveProperty(node, 'timeout') : undefined
+  const keptCommand = options.managedCommand?.activeProp
   removeProperties(
     node,
     (property) =>
       (options.removeArgs && property.children?.[0]?.value === 'args') ||
-      (keptTimeout !== undefined && isTimeoutProperty(property) && property !== keptTimeout),
+      (keptCommand !== undefined &&
+        isCaseInsensitiveProperty(property, 'command') &&
+        property !== keptCommand) ||
+      (keptTimeout !== undefined &&
+        isCaseInsensitiveProperty(property, 'timeout') &&
+        property !== keptTimeout),
     edits
   )
+  if (options.managedCommand) {
+    const { activeProp, replacement } = options.managedCommand
+    const cmdKeyNode = activeProp.children?.[0]
+    const cmdValNode = activeProp.children?.[1]
+    if (cmdKeyNode && cmdKeyNode.value !== 'command') {
+      edits.push({ offset: cmdKeyNode.offset, length: cmdKeyNode.length, content: '"command"' })
+    }
+    if (cmdValNode && cmdValNode.value !== replacement) {
+      edits.push({
+        offset: cmdValNode.offset,
+        length: cmdValNode.length,
+        content: JSON.stringify(replacement)
+      })
+    }
+  }
   if (options.defaultTimeoutSeconds === undefined) {
     return
   }
@@ -146,11 +171,14 @@ export function refreshAntigravityHookEntries(
     }
     for (const node of definitions.children ?? []) {
       const definition: HookDefinition = getNodeValue(node)
-      if (!hookDefinitionHasManagedCommand(definition, isManaged)) {
-        continue
-      }
-      let directManaged = false
-      for (const key of ['command', 'bash', 'powershell'] as const) {
+      const directCommandProp = selectActiveProperty(node, 'command')
+      const directCommandValue = directCommandProp?.children?.[1]?.value
+      const managedDirectCommand =
+        directCommandProp && typeof directCommandValue === 'string' && isManaged(directCommandValue)
+          ? { activeProp: directCommandProp, replacement: command }
+          : undefined
+      let directManaged = managedDirectCommand !== undefined
+      for (const key of ['bash', 'powershell'] as const) {
         if (isManaged(definition[key])) {
           directManaged = true
           replace(findActiveJsonNode(node, [key]), command)
@@ -159,6 +187,7 @@ export function refreshAntigravityHookEntries(
       if (directManaged) {
         reconcileEntryProperties(node, content, edits, {
           removeArgs: false,
+          managedCommand: managedDirectCommand,
           defaultTimeoutSeconds
         })
       }
@@ -167,13 +196,21 @@ export function refreshAntigravityHookEntries(
         continue
       }
       for (const hookNode of hooks.children ?? []) {
-        const hook: HookDefinition = { hooks: [getNodeValue(hookNode)] }
-        if (!hookDefinitionHasManagedCommand(hook, isManaged)) {
+        const activeCommandProp = selectActiveProperty(hookNode, 'command')
+        const activeCommandVal = activeCommandProp?.children?.[1]?.value
+        const rawHook = getNodeValue(hookNode)
+        const hookCandidate: HookDefinition =
+          typeof activeCommandVal === 'string' && rawHook && typeof rawHook === 'object'
+            ? { hooks: [{ ...rawHook, command: activeCommandVal }] }
+            : { hooks: [rawHook] }
+        if (!hookDefinitionHasManagedCommand(hookCandidate, isManaged)) {
           continue
         }
-        replace(findActiveJsonNode(hookNode, ['command']), command)
         reconcileEntryProperties(hookNode, content, edits, {
           removeArgs: true,
+          managedCommand: activeCommandProp
+            ? { activeProp: activeCommandProp, replacement: command }
+            : undefined,
           defaultTimeoutSeconds
         })
       }

@@ -2,6 +2,7 @@ import {
   chmodSync,
   existsSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -17,13 +18,23 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 const realFs: {
   rename: typeof fsPromises.rename | null
   stat: typeof fsPromises.stat | null
-} = vi.hoisted(() => ({ rename: null, stat: null }))
+  link: typeof fsPromises.link | null
+  open: typeof fsPromises.open | null
+} = vi.hoisted(() => ({ rename: null, stat: null, link: null, open: null }))
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof fsPromises>()
   realFs.rename = fs.rename
   realFs.stat = fs.stat
-  return { ...fs, rename: vi.fn(fs.rename), stat: vi.fn(fs.stat) }
+  realFs.link = fs.link
+  realFs.open = fs.open
+  return {
+    ...fs,
+    rename: vi.fn(fs.rename),
+    stat: vi.fn(fs.stat),
+    link: vi.fn(fs.link),
+    open: vi.fn(fs.open)
+  }
 })
 
 import { writeHooksJsonAsync } from './hooks-json-write-async'
@@ -41,6 +52,8 @@ afterEach(() => {
   Object.defineProperty(process, 'platform', { configurable: true, value: platform })
   vi.mocked(fsPromises.rename).mockImplementation(realFs.rename!)
   vi.mocked(fsPromises.stat).mockImplementation(realFs.stat!)
+  vi.mocked(fsPromises.link).mockImplementation(realFs.link!)
+  vi.mocked(fsPromises.open).mockImplementation(realFs.open!)
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -226,4 +239,71 @@ it('converts concurrent ENOENT deletion during mode lookup into a race error', a
       throw error
     })
   ).rejects.toThrow('changed while Orca was updating it')
+})
+
+it('serializes concurrent existing-file updates so racing writers lose 0 of 20 writes', async () => {
+  for (let round = 0; round < 20; round++) {
+    const target = join(dir, `race-update-${round}.json`)
+    const initial = '{"initial":true}\n'
+    writeFileSync(target, initial)
+    const results = await Promise.allSettled([
+      writeHooksJsonAsync(target, { writer: 'A' }, { expectedRaw: initial }),
+      writeHooksJsonAsync(target, { writer: 'B' }, { expectedRaw: initial })
+    ])
+    const fulfilled = results.filter((result) => result.status === 'fulfilled')
+    const rejected = results.filter((result) => result.status === 'rejected')
+    expect(fulfilled, `round ${round}`).toHaveLength(1)
+    expect(rejected, `round ${round}`).toHaveLength(1)
+    if (rejected[0].status === 'rejected') {
+      expect(getHookConfigFailure(rejected[0].reason)).toEqual({
+        configPath: target,
+        failureKind: 'race'
+      })
+    }
+    const winning = results[0].status === 'fulfilled' ? 'A' : 'B'
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ writer: winning })
+  }
+})
+
+it('rejects a directory .bak before modifying hooks.json and preserves raw non-UTF-8 bytes in .bak', async () => {
+  const dirTarget = join(dir, 'dir-bak-hooks.json')
+  writeFileSync(dirTarget, '{ "orca":"keep" }\n')
+  mkdirSync(`${dirTarget}.bak`)
+  await expect(
+    writeHooksJsonAsync(dirTarget, { orca: 'new' }, { expectedRaw: '{ "orca":"keep" }\n' })
+  ).rejects.toMatchObject({ code: 'EISDIR' })
+  expect(readFileSync(dirTarget, 'utf8')).toBe('{ "orca":"keep" }\n')
+
+  const rawTarget = join(dir, 'raw-bytes-hooks.json')
+  const rawOriginal = Buffer.concat([
+    Buffer.from('{"label":"caf'),
+    Buffer.from([0xe9]),
+    Buffer.from('"}\n')
+  ])
+  writeFileSync(rawTarget, rawOriginal)
+  await writeHooksJsonAsync(
+    rawTarget,
+    { label: 'updated' },
+    { expectedRaw: rawOriginal.toString('utf8') }
+  )
+  expect(readFileSync(`${rawTarget}.bak`).equals(rawOriginal)).toBe(true)
+})
+
+it('cleans up the live target if the wx fallback write fails mid-transfer', async () => {
+  const target = join(dir, 'wx-fallback.json')
+  vi.mocked(fsPromises.link).mockRejectedValueOnce(
+    Object.assign(new Error('cross-device link'), { code: 'EXDEV' })
+  )
+  vi.mocked(fsPromises.open).mockImplementationOnce(async (path, flags, mode) => {
+    const handle = await realFs.open!(path, flags, mode)
+    vi.spyOn(handle, 'writeFile').mockRejectedValueOnce(
+      Object.assign(new Error('no space left'), { code: 'ENOSPC' })
+    )
+    return handle
+  })
+
+  await expect(
+    writeHooksJsonAsync(target, { writer: 'A' }, { expectedRaw: null })
+  ).rejects.toMatchObject({ code: 'ENOSPC' })
+  expect(existsSync(target)).toBe(false)
 })

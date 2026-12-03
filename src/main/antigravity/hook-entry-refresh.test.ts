@@ -360,8 +360,8 @@ describe('Antigravity startup hook refresh', () => {
     // Concurrent creation when remote hooks.json starts absent must not overwrite the creator.
     let injectedCreate = false
     const createRacingSftp = localDiskSftp({
-      onBeforeWrite: (path) => {
-        if (!injectedCreate && path.replace(/\\/g, '/') === remoteConfigPosix) {
+      onBeforePublish: (_src, dst) => {
+        if (!injectedCreate && dst.replace(/\\/g, '/') === remoteConfigPosix) {
           injectedCreate = true
           mkdirSync(dirname(remoteConfigPath), { recursive: true })
           writeFileSync(
@@ -376,6 +376,19 @@ describe('Antigravity startup hook refresh', () => {
     expect(JSON.parse(readFileSync(remoteConfigPath, 'utf8'))['user-created']).toEqual({
       Stop: [{ command: 'echo created' }]
     })
+
+    // A mid-transfer write failure on a fresh remote target must not leave a truncated hooks.json.
+    const quotaHome = join(home.dir, 'remote-quota-home')
+    const quotaConfigPath = join(quotaHome, '.gemini', 'config', 'hooks.json')
+    const quotaPrefix = `${quotaHome.replace(/\\/g, '/')}/.gemini/config/.`
+    const quotaSftp = localDiskSftp({
+      failWriteForPath: (path) =>
+        path.replace(/\\/g, '/').startsWith(quotaPrefix)
+          ? Object.assign(new Error('quota exceeded'), { code: 4 })
+          : null
+    })
+    expect((await service.installRemote(quotaSftp, quotaHome)).state).toBe('error')
+    expect(existsSync(quotaConfigPath)).toBe(false)
 
     // Make the existing remote config need a write so writeTextFileRemoteAtomic stages a temp file.
     const stale = JSON.parse(readFileSync(remoteConfigPath, 'utf8'))
@@ -446,9 +459,21 @@ describe('Antigravity startup hook refresh', () => {
     expect(status.state).toBe('not_installed')
     expect(readFileSync(configPath(), 'utf8')).toBe(userOnly)
     expect(existsSync(`${configPath()}.bak`)).toBe(false)
+
+    // Racing install() and remove() with consent revocation must end uninstalled.
+    enabled = true
+    const installPromise = service.install({ shouldContinue: () => enabled })
+    enabled = false
+    const removeStatus = await service.remove()
+    await installPromise
+    expect(removeStatus.state).toBe('not_installed')
+    expect(service.getStatus().state).toBe('not_installed')
+    expect(JSON.parse(readFileSync(configPath(), 'utf8'))).toEqual({
+      'user-task': { Stop: [{ type: 'command', command: 'echo keep' }] }
+    })
   })
 
-  it('repairs non-canonical integer tokens, duplicate timeout keys, and preserves case-insensitive Timeout on refresh and reinstall', async () => {
+  it('repairs non-canonical integer tokens, duplicate timeout keys, and preserves case-insensitive Command and last-wins Timeout on refresh and reinstall', async () => {
     const platform = process.platform
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     try {
@@ -467,10 +492,10 @@ describe('Antigravity startup hook refresh', () => {
 
       seed(
         `{ "orca-status": {\n` +
-          `  "PreInvocation": [{"type":"command","command":${preCmd},"timeout":45.0}],\n` +
+          `  "PreInvocation": [{"type":"command","Command":${preCmd},"timeout":45.0}],\n` +
           `  "PostInvocation": [{"type":"command","command":${postCmd},"timeout":4.5e1}],\n` +
-          `  "Stop": [{"type":"command","command":${stopCmd},"Timeout":55}],\n` +
-          `  "PreToolUse": [{"matcher":"*","hooks":[{"type":"command","command":${JSON.stringify(psExe)},"timeout":"45","args":${JSON.stringify(psArgs)},"timeout":30}]}],\n` +
+          `  "Stop": [{"type":"command","command":${stopCmd},"Timeout":15,"TIMEOUT":55}],\n` +
+          `  "PreToolUse": [{"matcher":"*","hooks":[{"type":"command","Command":${JSON.stringify(psExe)},"timeout":"45","args":${JSON.stringify(psArgs)},"timeout":30}]}],\n` +
           `  "PostToolUse": [{"matcher":"*","hooks":[{"type":"command","command":${postToolCmd},"Timeout":75,"timeout":40}]}]\n` +
           `} }\n`
       )
@@ -480,6 +505,8 @@ describe('Antigravity startup hook refresh', () => {
       expect(refreshedRaw).not.toContain('45.0')
       expect(refreshedRaw).not.toContain('4.5e1')
       expect(refreshedRaw).not.toContain('"Timeout"')
+      expect(refreshedRaw).not.toContain('"TIMEOUT"')
+      expect(refreshedRaw).not.toContain('"Command"')
       expect(refreshedRaw).not.toContain('"timeout":"45"')
       const refreshed = JSON.parse(refreshedRaw)['orca-status']
       expect(refreshed.PreInvocation[0].timeout).toBe(45)
@@ -489,14 +516,19 @@ describe('Antigravity startup hook refresh', () => {
       expect(refreshed.PreToolUse[0].hooks[0]).not.toHaveProperty('args')
       expect(refreshed.PostToolUse[0].hooks[0].timeout).toBe(40)
 
-      // Also verify case-insensitive "Timeout" preservation through buildInstalledConfig (install).
+      // Also verify case-insensitive "Command" deduplication and last-wins "Timeout"/"TIMEOUT" through install().
       seed(
-        `{ "orca-status": { "Stop": [{"type":"command","command":${stopCmd},"Timeout":65}] } }\n`
+        `{ "orca-status": { "Stop": [{"type":"command","Command":${stopCmd},"Timeout":15,"TIMEOUT":65}], "PreToolUse": [{"matcher":"*","hooks":[{"type":"command","Command":${JSON.stringify(current.PreToolUse[0].hooks[0].command)},"Timeout":20,"TIMEOUT":70}]}] } }\n`
       )
       expect((await service.install()).state).toBe('installed')
       const reinstalled = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      expect(reinstalled.Stop).toHaveLength(1)
       expect(reinstalled.Stop[0].timeout).toBe(65)
       expect(reinstalled.Stop[0]).not.toHaveProperty('Timeout')
+      expect(reinstalled.Stop[0]).not.toHaveProperty('Command')
+      expect(reinstalled.PreToolUse).toHaveLength(1)
+      expect(reinstalled.PreToolUse[0].hooks).toHaveLength(1)
+      expect(reinstalled.PreToolUse[0].hooks[0].timeout).toBe(70)
     } finally {
       Object.defineProperty(process, 'platform', { configurable: true, value: platform })
     }

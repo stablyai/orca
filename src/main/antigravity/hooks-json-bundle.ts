@@ -17,44 +17,18 @@ import {
   ANTIGRAVITY_MANAGED_SCRIPT_FILE_NAMES,
   type AntigravityEvent
 } from './hook-events'
+import {
+  isValidAntigravityHookTimeoutSeconds,
+  readCaseInsensitiveProperty
+} from './hook-timeout-policy'
 
-// Matches agy's own 30 s default; Windows AV/EDR and PowerShell startup under load routinely pass 10 s (#55439).
-export const WINDOWS_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS = 30
-// agy's hooks.json schema rejects timeout values above signed 32-bit int max.
-export const MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS = 2_147_483_647
-
-export function getAntigravityDefaultTimeoutSeconds(
-  platform: NodeJS.Platform = process.platform
-): number {
-  return platform === 'win32'
-    ? WINDOWS_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS
-    : MANAGED_HOOK_TIMEOUT_SECONDS
-}
-
-export function isValidAntigravityHookTimeoutSeconds(value: unknown): value is number {
-  return (
-    typeof value === 'number' &&
-    Number.isInteger(value) &&
-    value >= 1 &&
-    value <= MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS
-  )
-}
-
-export function resolveAntigravityManagedTimeoutSeconds(
-  existing: unknown,
-  defaultTimeoutSeconds: number
-): number {
-  if (!isValidAntigravityHookTimeoutSeconds(existing)) {
-    return defaultTimeoutSeconds
-  }
-  if (
-    defaultTimeoutSeconds > MANAGED_HOOK_TIMEOUT_SECONDS &&
-    existing === MANAGED_HOOK_TIMEOUT_SECONDS
-  ) {
-    return defaultTimeoutSeconds
-  }
-  return existing
-}
+export {
+  getAntigravityDefaultTimeoutSeconds,
+  isValidAntigravityHookTimeoutSeconds,
+  MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS,
+  resolveAntigravityManagedTimeoutSeconds,
+  WINDOWS_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS
+} from './hook-timeout-policy'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -89,20 +63,46 @@ export function bundleHasStaleManagedCommand(
     if (!Array.isArray(definitions)) {
       continue
     }
-    for (const definition of definitions as HookDefinition[]) {
-      if (!hookDefinitionHasManagedCommand(definition, isManagedCommand)) {
+    for (const definition of definitions) {
+      if (!isPlainObject(definition)) {
         continue
       }
-      const commands = [
-        definition.command,
-        definition.bash,
-        definition.powershell,
-        ...(Array.isArray(definition.hooks) ? definition.hooks.map((hook) => hook.command) : [])
-      ]
+      const directCommand = readCaseInsensitiveProperty(definition, 'command')
+      const directKeyNonCanonical =
+        typeof directCommand === 'string' &&
+        isManagedCommand(directCommand) &&
+        !Object.hasOwn(definition, 'command')
+      if (directKeyNonCanonical) {
+        return true
+      }
+      const directCommands = [directCommand, definition.bash, definition.powershell]
+      const nestedCommands = Array.isArray(definition.hooks)
+        ? definition.hooks.flatMap((hook) => {
+            if (!isPlainObject(hook)) {
+              return []
+            }
+            const cmd = readCaseInsensitiveProperty(hook, 'command')
+            return typeof cmd === 'string' ? [cmd] : []
+          })
+        : []
+      const nestedNonCanonical =
+        Array.isArray(definition.hooks) &&
+        definition.hooks.some((hook) => {
+          if (!isPlainObject(hook)) {
+            return false
+          }
+          const cmd = readCaseInsensitiveProperty(hook, 'command')
+          return typeof cmd === 'string' && isManagedCommand(cmd) && !Object.hasOwn(hook, 'command')
+        })
+      if (nestedNonCanonical) {
+        return true
+      }
       if (
-        commands.some(
+        [...directCommands, ...nestedCommands].some(
           (command) =>
-            command !== undefined && isManagedCommand(command) && !currentCommands.has(command)
+            typeof command === 'string' &&
+            isManagedCommand(command) &&
+            !currentCommands.has(command)
         )
       ) {
         return true
@@ -116,35 +116,65 @@ function isManagedDirectCommand(
   definition: Record<string, unknown>,
   isManagedCommand: ManagedCommandPredicate
 ): boolean {
+  const command = readCaseInsensitiveProperty(definition, 'command')
   return (
-    (typeof definition.command === 'string' && isManagedCommand(definition.command)) ||
+    (typeof command === 'string' && isManagedCommand(command)) ||
     (typeof definition.bash === 'string' && isManagedCommand(definition.bash)) ||
     (typeof definition.powershell === 'string' && isManagedCommand(definition.powershell))
   )
 }
 
-function isHookCommandLike(
-  value: unknown
-): value is Record<string, unknown> & { command: string; args?: string[] } {
-  if (!isPlainObject(value) || typeof value.command !== 'string') {
-    return false
+function normalizeManagedCommandKey(
+  record: Record<string, unknown>,
+  isManagedCommand: ManagedCommandPredicate,
+  checkNestedArgs: boolean
+): Record<string, unknown> {
+  if (Object.hasOwn(record, 'command')) {
+    return record
   }
-  return (
-    value.args === undefined ||
-    (Array.isArray(value.args) && value.args.every((arg) => typeof arg === 'string'))
-  )
-}
-
-function readCaseInsensitiveTimeout(record: Record<string, unknown>): unknown {
-  if (Object.hasOwn(record, 'timeout')) {
-    return record.timeout
+  const command = readCaseInsensitiveProperty(record, 'command')
+  if (typeof command !== 'string') {
+    return record
   }
+  const args = Array.isArray(record.args)
+    ? record.args.filter((arg): arg is string => typeof arg === 'string')
+    : undefined
+  const matches = checkNestedArgs
+    ? hookDefinitionHasManagedCommand(
+        { hooks: [{ ...record, type: 'command', command, ...(args ? { args } : {}) }] },
+        isManagedCommand
+      )
+    : isManagedCommand(command)
+  if (!matches) {
+    return record
+  }
+  const normalized: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(record)) {
-    if (key.toLowerCase() === 'timeout') {
-      return value
+    if (key.toLowerCase() !== 'command') {
+      normalized[key] = value
     }
   }
-  return undefined
+  normalized.command = command
+  return normalized
+}
+
+function normalizeManagedCommandKeysInDefinitions(
+  definitions: HookDefinition[],
+  isManagedCommand: ManagedCommandPredicate
+): HookDefinition[] {
+  return definitions.map((definition) => {
+    if (!isPlainObject(definition)) {
+      return definition
+    }
+    const normalizedDirect = normalizeManagedCommandKey(definition, isManagedCommand, false)
+    if (!Array.isArray(normalizedDirect.hooks)) {
+      return normalizedDirect
+    }
+    const hooks = normalizedDirect.hooks.map((hook) =>
+      isPlainObject(hook) ? normalizeManagedCommandKey(hook, isManagedCommand, true) : hook
+    )
+    return { ...normalizedDirect, hooks }
+  })
 }
 
 function resolveManagedHookTimeout(
@@ -157,7 +187,7 @@ function resolveManagedHookTimeout(
     if (!isPlainObject(definition)) {
       continue
     }
-    const directTimeout = readCaseInsensitiveTimeout(definition)
+    const directTimeout = readCaseInsensitiveProperty(definition, 'timeout')
     if (
       isManagedDirectCommand(definition, isManagedCommand) &&
       isValidAntigravityHookTimeoutSeconds(directTimeout)
@@ -168,11 +198,19 @@ function resolveManagedHookTimeout(
       continue
     }
     for (const hook of definition.hooks) {
-      const nestedTimeout = isPlainObject(hook) ? readCaseInsensitiveTimeout(hook) : undefined
+      if (!isPlainObject(hook)) {
+        continue
+      }
+      const command = readCaseInsensitiveProperty(hook, 'command')
+      const args = hook.args
+      const validArgs =
+        args === undefined || (Array.isArray(args) && args.every((arg) => typeof arg === 'string'))
+      const nestedTimeout = readCaseInsensitiveProperty(hook, 'timeout')
       if (
-        isHookCommandLike(hook) &&
+        typeof command === 'string' &&
+        validArgs &&
         hookDefinitionHasManagedCommand(
-          { hooks: [{ ...hook, type: 'command' }] },
+          { hooks: [{ ...hook, type: 'command', command, ...(args ? { args } : {}) }] },
           isManagedCommand
         ) &&
         isValidAntigravityHookTimeoutSeconds(nestedTimeout)
@@ -212,7 +250,11 @@ function removeManagedCommandsFromBundle(
     if (!Array.isArray(definitions)) {
       continue
     }
-    const cleaned = removeManagedCommands(definitions as HookDefinition[], isManagedCommand)
+    const normalized = normalizeManagedCommandKeysInDefinitions(
+      definitions as HookDefinition[],
+      isManagedCommand
+    )
+    const cleaned = removeManagedCommands(normalized, isManagedCommand)
     if (cleaned.length === 0) {
       delete next[eventName]
     } else {

@@ -54,14 +54,10 @@ export async function writeFile(
   sftp: SFTPWrapper,
   remotePath: string,
   content: string,
-  mode?: number,
-  flag?: string
+  mode?: number
 ): Promise<void> {
-  const options = {
-    encoding: 'utf8' as const,
-    ...(mode !== undefined ? { mode } : {}),
-    ...(flag !== undefined ? { flag } : {})
-  }
+  const options =
+    mode === undefined ? { encoding: 'utf8' as const } : { encoding: 'utf8' as const, mode }
   await sftpOperation<void>(`writeFile ${remotePath}`, (callback) => {
     sftp.writeFile(remotePath, content, options, callback)
   })
@@ -109,6 +105,27 @@ export async function renamePlain(sftp: SFTPWrapper, src: string, dst: string): 
   await sftpOperation<void>(`rename ${src}`, (callback) => {
     sftp.rename(src, dst, callback)
   })
+}
+
+/** Publishes a staged file only when `dst` does not exist yet (hardlink@openssh.com, else SFTP v3 rename). */
+export async function publishNewFileExclusive(
+  sftp: SFTPWrapper,
+  src: string,
+  dst: string
+): Promise<void> {
+  if (typeof sftp.ext_openssh_hardlink === 'function') {
+    try {
+      await sftpOperation<void>(`openssh_hardlink ${src}`, (callback) => {
+        sftp.ext_openssh_hardlink(src, dst, callback)
+      })
+      return
+    } catch (err) {
+      if (!isUnsupportedExtensionError(err)) {
+        throw err
+      }
+    }
+  }
+  await renamePlain(sftp, src, dst)
 }
 
 async function renameOpenSsh(sftp: SFTPWrapper, src: string, dst: string): Promise<void> {
