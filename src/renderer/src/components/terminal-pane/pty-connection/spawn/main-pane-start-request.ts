@@ -74,6 +74,8 @@ export function startPaneThroughMainThenAttach(
     return Promise.resolve(null)
   }
   return new Promise((resolve) => {
+    // Until main publishes a start status nothing else is pending, and holds must not read idle.
+    session.mainPaneStartRequestInFlight = true
     let resolved = false
     let timedOut = false
     let attached = false
@@ -90,6 +92,7 @@ export function startPaneThroughMainThenAttach(
         return
       }
       resolved = true
+      session.mainPaneStartRequestInFlight = false
       clearTimer()
       stopStartWatch?.()
       stopStartWatch = null

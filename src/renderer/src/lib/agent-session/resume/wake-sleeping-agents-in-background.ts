@@ -182,10 +182,12 @@ export function wakeSleepingAgentsForWorktreeInBackground(
     onSessionLaunched: (tabId: string) => dispatchBackgroundMount(worktreeId, [tabId])
   }
   // Inactive panes look unowned locally even with live host PTYs; require host inventory to prove exit (STA-3859). Paired runtimes instead retain per-pane mirror parking.
-  if (resolveActivationPtyListScope(state, worktreeId)) {
+  if (resolveActivationPtyListScope(useAppStore.getState(), worktreeId)) {
+    // The gate mounts each preserved pane only after its inventory proves the PTY exited.
     void gateWorktreeAgentActivation(worktreeId, resumeOptions)
     return
   }
+  // No inventory here, so nothing may authorize a writer: mounting would start a --resume anyway.
   resumeSleepingAgentSessionsForWorktree(worktreeId, resumeOptions)
 }
 
