@@ -25,7 +25,7 @@ export const MUSE_LAUNCH_SPEC: AcpLaunchSpec = {
     kind: 'session',
     listingNamesConfiguredModel: true,
     inPrivateFolder: true,
-    sessionFolderArgs: () => ['--no-session-log']
+    argsInSessionFolder: (_folder, args) => [...args, '--no-session-log']
   },
   keepsEverySession: true,
   // Muse reads the folder's rules at session/new and session/load.
