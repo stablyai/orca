@@ -103,24 +103,6 @@ function outsideSelectedWorktree(isRemote: boolean): RuntimeClientError {
   )
 }
 
-function relativePathForCandidate(
-  rootPath: string,
-  cwd: string,
-  path: string,
-  realFile: string | null
-): string | null {
-  const direct = relativePathInsideRoot(rootPath, toWorktreeRootPathFlavor(rootPath, cwd, path))
-  if (direct !== null) {
-    return direct
-  }
-  // A ./ path from a physical cwd will not match a worktree registered through a symlink.
-  if (!realFile) {
-    return null
-  }
-  const realRoot = resolveRealPathSync(rootPath)
-  return realRoot ? relativePathInsideRoot(realRoot, realFile) : null
-}
-
 function pickContainingWorktree(
   cwd: string,
   path: string,
@@ -138,16 +120,22 @@ function pickContainingWorktree(
       candidate.path,
       callerHostId === LOCAL_EXECUTION_HOST_ID
     )
-    const relativePath = relativePathForCandidate(root, cwd, path, realFile)
-    if (!relativePath) {
+    const direct = relativePathInsideRoot(root, toWorktreeRootPathFlavor(root, cwd, path))
+    if (direct === null && !realFile) {
       continue
     }
     const realRoot =
       callerHostId === LOCAL_EXECUTION_HOST_ID ? resolveRealPathSync(candidate.path) : null
+    const relativePath =
+      direct ?? (realRoot && realFile && relativePathInsideRoot(realRoot, realFile))
+    if (!relativePath) {
+      continue
+    }
     matches.push({
       ...candidate,
       relativePath,
-      rank: normalizeRuntimePathForComparison(root),
+      // The length of an indirect alias does not make it a more specific worktree.
+      rank: direct === null ? '' : normalizeRuntimePathForComparison(root),
       realRank: normalizeRuntimePathForComparison(realRoot ?? root)
     })
   }

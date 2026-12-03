@@ -605,6 +605,55 @@ it.skipIf(process.platform === 'win32').each(['absolute', 'cwd-relative', 'outsi
   }
 )
 
+it.skipIf(process.platform === 'win32')('rejects a file followed by a parent segment', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-file-open-nondirectory-')))
+  try {
+    writeFileSync(join(root, 'notes.md'), 'notes')
+    writeFileSync(join(root, 'README.md'), 'readme')
+    await expect(
+      run(
+        'file open',
+        ['file', 'open', `${root}/notes.md/../README.md`, '--worktree', 'id:repo'],
+        [{ id: 'repo', path: root }]
+      )
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('uses the directly named worktree and asks when only physical aliases match', async () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'orca-file-open-identities-')))
+  try {
+    const root = join(base, 'repo')
+    const alias = join(base, 'another-name-for-the-same-repo')
+    const unregisteredAlias = join(base, 'third-name')
+    mkdirSync(root)
+    writeFileSync(join(root, 'README.md'), 'repo')
+    symlinkSync(root, alias, 'junction')
+    symlinkSync(root, unregisteredAlias, 'junction')
+    selectorMocks.resolveCurrentWorktreeSelector.mockRejectedValue(
+      new RuntimeClientError('selector_not_found', 'No workspace contains this directory')
+    )
+    const catalog = [
+      { id: 'direct', path: root },
+      { id: 'alias', path: alias }
+    ]
+    const call = await run('file diff', ['file', 'diff', join(root, 'README.md')], catalog)
+    expect(call.mock.calls.find(([method]) => method === 'files.openDiff')?.[1].worktree).toBe(
+      'id:direct'
+    )
+    await expect(
+      run('file diff', ['file', 'diff', join(unregisteredAlias, 'README.md')], catalog)
+    ).rejects.toMatchObject({
+      code: 'selector_ambiguous',
+      data: { validSelectorForms: ['id:direct', 'id:alias'] }
+    })
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+})
+
 it('opens a physical absolute filename through an explicitly selected worktree alias', async () => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'orca-file-open-alias-')))
   try {

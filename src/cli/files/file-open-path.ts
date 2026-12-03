@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import { basename, dirname, join, posix, sep } from 'node:path'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
@@ -42,9 +43,22 @@ export function normalizeFileOpenPath(rootPath: string, path: string, local = fa
     // POSIX follows symlinks before the next .., even when the requested file does not exist yet.
     const raw = path.startsWith('/') ? path : `${rootPath}/${path}`
     const prefix = /^.*\/\.\.(?=\/|$)/s.exec(raw)?.[0]
-    const physical = prefix && resolveRealPathSync(prefix)
-    if (physical) {
-      return posix.join(physical, raw.slice(prefix.length))
+    if (prefix) {
+      try {
+        // Darwin realpath collapses `file/..` even though traversal through a regular file fails.
+        statSync(prefix)
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+          throw new RuntimeClientError(
+            'invalid_argument',
+            'Cannot traverse a parent directory in that file path.'
+          )
+        }
+      }
+      const physical = resolveRealPathSync(prefix)
+      if (physical) {
+        return posix.join(physical, raw.slice(prefix.length))
+      }
     }
   }
   return posix.resolve(rootPath, path)
