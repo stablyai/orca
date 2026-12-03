@@ -250,3 +250,86 @@ describe('multi-element browser selection, clipboard copy/cut, and keyboard guar
     expect(clipboardWrites[1]).toContain('Selector: button.primary')
   })
 })
+
+describe('host grab shortcuts across keyboard layouts', () => {
+  const transport = {
+    onGrabModeToggle: () => () => {},
+    onGrabActionShortcut: () => () => {}
+  }
+
+  function renderShortcuts(platform: 'darwin' | 'linux') {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      platform === 'darwin' ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)' : 'Mozilla/5.0 (X11)'
+    )
+    const onCutSelection = vi.fn(() => true)
+    const handleGrabActionShortcut = vi.fn()
+    renderHook(() =>
+      useBrowserGrabShortcuts({
+        transport,
+        browserTabId: 'page-1',
+        workspaceId: 'ws-1',
+        chromeShortcutScope: 'focused',
+        markupIsActive: false,
+        startGrabIntent: () => {},
+        handleGrabActionShortcut,
+        hasSelectedElements: true,
+        onCutSelection,
+        grabIsInteractive: true
+      })
+    )
+    const target = document.createElement('div')
+    document.body.appendChild(target)
+    const press = (init: KeyboardEventInit, on: EventTarget = target): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+      act(() => {
+        on.dispatchEvent(event)
+      })
+      return event
+    }
+    return { onCutSelection, handleGrabActionShortcut, press }
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it.each([
+    ['linux', { ctrlKey: true }],
+    ['darwin', { metaKey: true }]
+  ] as const)('cuts on a non-Latin layout by physical KeyX (%s)', (platform, mod) => {
+    const { onCutSelection, press } = renderShortcuts(platform)
+    const event = press({ key: 'ч', code: 'KeyX', ...mod })
+    expect(onCutSelection).toHaveBeenCalledTimes(1)
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('follows the produced Latin letter on remapped layouts', () => {
+    const { onCutSelection, press } = renderShortcuts('linux')
+    // Dvorak: physical KeyB types x; physical KeyX types q.
+    press({ key: 'x', code: 'KeyB', ctrlKey: true })
+    expect(onCutSelection).toHaveBeenCalledTimes(1)
+    press({ key: 'q', code: 'KeyX', ctrlKey: true })
+    expect(onCutSelection).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps editable targets, extra modifiers, and the wrong primary modifier out of cut', () => {
+    const { onCutSelection, press } = renderShortcuts('darwin')
+    const textarea = document.createElement('textarea')
+    document.body.appendChild(textarea)
+    press({ key: 'ч', code: 'KeyX', metaKey: true }, textarea)
+    press({ key: 'Ч', code: 'KeyX', metaKey: true, shiftKey: true })
+    press({ key: 'ч', code: 'KeyX', metaKey: true, altKey: true })
+    press({ key: 'ч', code: 'KeyX', ctrlKey: true })
+    expect(onCutSelection).not.toHaveBeenCalled()
+  })
+
+  it('maps unmodified C/S picks by physical key on non-Latin layouts', () => {
+    const { handleGrabActionShortcut, press } = renderShortcuts('linux')
+    press({ key: 'с', code: 'KeyC' })
+    press({ key: 'ы', code: 'KeyS' })
+    // Dvorak: physical KeyI types c; physical KeyC types j and is not a pick.
+    press({ key: 'c', code: 'KeyI' })
+    press({ key: 'j', code: 'KeyC' })
+    expect(handleGrabActionShortcut.mock.calls).toEqual([['c'], ['s'], ['c']])
+  })
+})
