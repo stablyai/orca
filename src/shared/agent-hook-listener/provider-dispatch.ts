@@ -258,6 +258,7 @@ export function normalizeProviderEvent(input: {
     }
     case 'kiro':
       payload = normalizeKiroEvent(state, eventName, promptText, paneKey, hookPayload)
+      break
     case 'coda':
       payload = normalizeCodaEvent(state, eventName, promptText, paneKey, hookPayload)
   }

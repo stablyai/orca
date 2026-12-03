@@ -236,12 +236,14 @@ function buildAgentResumeInvocation(
     case 'openclaw':
     case 'droid':
     case 'jcode':
-    case 'coda':
     // OMP/Prime use the same --resume form with absolute transcript paths.
     // falls through
     case 'omp':
     case 'prime-agent':
       return `${baseCommand} --resume ${sessionArg}`
+    case 'coda':
+      // Coda's documented resume-by-ID form; sessionArg carries the session ID, not a transcript path.
+      return `${baseCommand} --session-id ${sessionArg}`
     case 'antigravity':
       return `${baseCommand} --conversation ${sessionArg}`
     case 'kiro':

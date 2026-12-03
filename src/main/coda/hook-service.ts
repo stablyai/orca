@@ -26,6 +26,8 @@ import {
   removeCodaManagedHooks,
   type CodaHooksTable
 } from './hook-config'
+import { handlerCommand } from './hook-config'
+
 import {
   getCodaConfigPath,
   getCodaManagedCommand,
@@ -116,17 +118,18 @@ export class CodaHookService {
     const userOwned: string[] = []
     let managedCount = 0
     for (const event of CODA_HOOK_EVENTS) {
-      const value = table[event]
-      const commands = typeof value === 'string' ? [value] : (value ?? [])
+      const groups = table[event] ?? []
+      const handlers = groups.flatMap((group) => group.hooks)
+      const commands = handlers.map(handlerCommand)
       // A stale duplicate beside the current command still runs, so only a lone current entry counts.
-      if (commands.includes(managedCommand) && commands.filter(isManaged).length === 1) {
+      if (commands.includes(managedCommand) && commands.filter((c) => isManaged(c)).length === 1) {
         managedCount += 1
-      } else if (commands.some(isManaged)) {
+      } else if (commands.some((c) => isManaged(c))) {
         outdated.push(event)
-      } else if (typeof value === 'string') {
+      } else if (handlers.length > 0) {
         userOwned.push(event)
       } else {
-        // Install appends Orca to user arrays, so they count as missing rather than user-owned.
+        // Install appends Orca to user groups, so they count as missing rather than user-owned.
         missing.push(event)
       }
     }
@@ -174,7 +177,8 @@ export class CodaHookService {
       }
     }
     writeManagedScript(scriptPath, getManagedScript())
-    const content = readConfigContent(configPath)
+    // An absent file is a fresh install, not a parse failure; malformed content still errors.
+    const content = readConfigContent(configPath) || '{}'
     const edited = applyCodaManagedHooks(content, CODA_HOOK_EVENTS, getCodaManagedCommand(scriptPath))
     writeConfigContent(configPath, edited.content)
     return this.getStatus()
@@ -192,7 +196,8 @@ export class CodaHookService {
     const remoteScriptPath = `${remoteHome.replace(/\/+$/, '')}/.orca/agent-hooks/${remoteScriptFileName}`
     try {
       const body = await readTextFileRemote(sftp, remoteConfigPath)
-      const content = body === null ? '' : body
+      // An absent file is a fresh install, not a parse failure; malformed content still errors.
+      const content = body ?? '{}'
       const parsed = parseCodaHooksTable(content)
       if (parsed === null) {
         return {
@@ -210,7 +215,19 @@ export class CodaHookService {
         CODA_HOOK_EVENTS,
         getCodaRemoteManagedCommand(remoteScriptPath)
       )
-      await writeTextFileRemoteAtomic(sftp, remoteConfigPath, edited.content)
+      // computedFrom rejects the write when the user saved settings.json while we published.
+      const published = await writeTextFileRemoteAtomic(sftp, remoteConfigPath, edited.content, {
+        computedFrom: body
+      })
+      if (!published) {
+        return {
+          agent: 'coda',
+          state: 'error',
+          configPath: remoteConfigPath,
+          managedHooksPresent: false,
+          detail: 'Remote coda settings.json changed during install; retry'
+        }
+      }
       return {
         agent: 'coda',
         state: edited.userOwnedEvents.length > 0 ? 'partial' : 'installed',

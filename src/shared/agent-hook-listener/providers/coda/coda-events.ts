@@ -54,6 +54,8 @@ export function normalizeCodaEvent(
     // Keep live model stamps after in-session /model switches.
     model: readString(hookPayload, 'model'),
     ...snapshot,
-    ...(errorText !== undefined ? { errorText, errorIsToolOutput } : {})
+    ...(errorText !== undefined
+      ? { lastAssistantMessage: errorText, lastAssistantMessageIsToolOutput: errorIsToolOutput }
+      : {})
   })
 }
