@@ -68,18 +68,17 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
       return { updated: true }
     }
     const authoritativeWindow = this.hasAuthoritativeWindow()
+    const refused = authoritativeWindow && (args.color !== undefined || args.isPinned !== undefined)
     // The window owns the layout, so it switches the tab and republishes the mode to every client.
     if (
+      !refused &&
       authoritativeWindow &&
       args.viewMode !== undefined &&
       this.notifier?.setTabViewMode?.({ worktreeId, tabId: hostTabId, viewMode: args.viewMode })
     ) {
       args = { ...args, viewMode: undefined }
     }
-    if (
-      authoritativeWindow &&
-      (args.color !== undefined || args.isPinned !== undefined || args.viewMode !== undefined)
-    ) {
+    if (refused || (authoritativeWindow && args.viewMode !== undefined)) {
       throw Object.assign(
         new Error(
           'Tab color, pin, and view mode edits are unavailable while a desktop window owns the layout'

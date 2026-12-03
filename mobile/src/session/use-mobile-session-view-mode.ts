@@ -53,7 +53,8 @@ export function useMobileSessionViewMode(args: {
   hostId: string
   worktreeId: string
   hostViews?: ReadonlyMap<string, MobileSessionView>
-  onViewChosen?: (tabId: string, view: MobileSessionView) => void
+  /** Resolves false when the host did not store the pick; it then stops overriding the host's view. */
+  onViewChosen?: (tabId: string, view: MobileSessionView) => Promise<boolean>
 }): MobileSessionViewModeController {
   const { hostId, worktreeId, hostViews = NO_HOST_VIEWS, onViewChosen } = args
   // A pick shows at once and holds until the host's snapshot reports it back.
@@ -191,7 +192,19 @@ export function useMobileSessionViewMode(args: {
       const overrides = new Map(currentScope.overrides)
       overrides.set(tabId, nextView)
       setPendingViews((pending) => new Map(pending).set(tabId, nextView))
-      onViewChosenRef.current?.(tabId, nextView)
+      void onViewChosenRef.current?.(tabId, nextView).then((stored) => {
+        if (!stored && mountedRef.current) {
+          // Only this pick settles; a newer one for the tab stays pending.
+          setPendingViews((pending) => {
+            if (pending.get(tabId) !== nextView) {
+              return pending
+            }
+            const next = new Map(pending)
+            next.delete(tabId)
+            return next
+          })
+        }
+      })
       const next = { ...currentScope, overrides }
       viewOverridesStateRef.current = next
       setViewOverridesState(next)

@@ -15,17 +15,24 @@ export function hostSessionViewsByTabId(
   return views
 }
 
-/** Stores the pick on the host so the desktop and other clients open the tab the same way; older hosts ignore it. */
-export function sendSessionViewToHost(
+/** Stores the pick on the host so the desktop and other clients open the tab the same way; false when the host did not take it. */
+export async function sendSessionViewToHost(
   client: RpcClient | null,
   worktreeId: string,
   tabId: string,
   view: MobileSessionView
-): void {
+): Promise<boolean> {
   if (!client) {
-    return
+    return false
   }
-  void sessionTabSetProps
-    .request(client, { worktree: `id:${worktreeId}`, tabId, viewMode: view })
-    .catch(() => undefined)
+  try {
+    const reply = await sessionTabSetProps.request(client, {
+      worktree: `id:${worktreeId}`,
+      tabId,
+      viewMode: view
+    })
+    return sessionTabSetProps.interpret(reply).accepted
+  } catch {
+    return false
+  }
 }
