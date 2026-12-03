@@ -116,6 +116,10 @@ async function tryAcquireRuntimeStoreLock(
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
     }
+    if (conn.cleanupTransport) {
+      // A cancelled create may have taken the lock before its answer was lost.
+      await releaseRuntimeStoreLock(conn, host, storeDir, owner)
+    }
     signal?.throwIfAborted()
     return false
   }

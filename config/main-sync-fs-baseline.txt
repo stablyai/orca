@@ -189,7 +189,7 @@
 1 src/main/daemon/history/storage/terminal-history-session-files.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 1 src/main/daemon/launch/daemon-endpoint-adoption.ts
-3 src/main/daemon/launch/daemon-generation-liveness.ts
+1 src/main/daemon/launch/daemon-generation-liveness.ts
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-legacy-process-liveness.ts
 2 src/main/daemon/launch/daemon-protocol-cleanup.ts
