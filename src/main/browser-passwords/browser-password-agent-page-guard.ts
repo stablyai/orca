@@ -25,7 +25,13 @@ export type BrowserPasswordAgentScriptKind = 'eval' | 'exec' | 'wait-fn'
 type PageGuard = {
   scriptRanInDocument: boolean
   execRanInTab: boolean
+  /** The document check said Orca filled this document. */
   filled: boolean
+  /**
+   * Each fill sent into this document that has not answered it wrote no password. Kept per fill so
+   * one login's no-write answer never lifts another login's protection.
+   */
+  fills: Set<number>
   /** Set by a fill and kept for the tab's life: any later document may be that one restored. */
   fillMayBeInHistory: boolean
   /** The document check in flight, if any; reads are refused until it answers. */
@@ -40,6 +46,7 @@ export const BROWSER_PASSWORD_FILLED_PAGE_CODE = 'browser_password_filled'
 const pages = new Map<number, PageGuard>()
 let documentCheck: BrowserPasswordAgentDocumentCheck = askBrowserPasswordAgentDocument
 let nextDocumentCheck = 1
+let nextFill = 1
 
 function guardFor(webContentsId: number): PageGuard {
   const existing = pages.get(webContentsId)
@@ -50,6 +57,7 @@ function guardFor(webContentsId: number): PageGuard {
     scriptRanInDocument: false,
     execRanInTab: false,
     filled: false,
+    fills: new Set(),
     fillMayBeInHistory: false,
     pendingDocumentCheck: null
   }
@@ -79,6 +87,7 @@ export function browserPasswordAgentDocumentChanged(webContentsId: number): void
   }
   guard.scriptRanInDocument = false
   guard.filled = false
+  guard.fills.clear()
   guard.pendingDocumentCheck = null
   if (!guard.fillMayBeInHistory) {
     return
@@ -101,7 +110,7 @@ export function browserPasswordAgentDocumentChanged(webContentsId: number): void
 }
 
 function filledError(what: string, guard: PageGuard): BrowserError {
-  if (guard.pendingDocumentCheck !== null && !guard.filled) {
+  if (guard.pendingDocumentCheck !== null && !guard.filled && guard.fills.size === 0) {
     return new BrowserError(
       BROWSER_PASSWORD_FILLED_PAGE_CODE,
       `${what} is blocked for a moment: this tab had a saved password filled, and Orca is checking that the page it just showed is not that one. Try again in a second.`
@@ -114,7 +123,7 @@ function filledError(what: string, guard: PageGuard): BrowserError {
 }
 
 function isBlocked(guard: PageGuard): boolean {
-  return guard.filled || guard.pendingDocumentCheck !== null
+  return guard.filled || guard.fills.size > 0 || guard.pendingDocumentCheck !== null
 }
 
 /**
@@ -171,25 +180,22 @@ export function browserPasswordAgentTaint(webContentsId: number): string | null 
 
 /**
  * Marks a fill just before the password leaves main; the same tick as the last taint check. Returns
- * whether the page was already protected (an earlier fill, or a document check still out), which a
- * reply that wrote nothing this time must leave in place.
+ * this fill's mark, for `clearBrowserPasswordAgentFilled` if the preload wrote no password.
  */
-export function markBrowserPasswordAgentFilled(webContentsId: number): boolean {
+export function markBrowserPasswordAgentFilled(webContentsId: number): number {
   const guard = guardFor(webContentsId)
-  const alreadyProtected = isBlocked(guard)
-  guard.filled = true
+  const fill = nextFill++
+  guard.fills.add(fill)
   guard.fillMayBeInHistory = true
-  // The answer about the document before this fill no longer says anything.
-  guard.pendingDocumentCheck = null
-  return alreadyProtected
+  return fill
 }
 
-/** The preload answered that it wrote no password, so the page holds nothing to protect. */
-export function clearBrowserPasswordAgentFilled(webContentsId: number): void {
-  const guard = pages.get(webContentsId)
-  if (guard) {
-    guard.filled = false
-  }
+/**
+ * The preload answered that this fill wrote no password. Only its own mark goes: another fill, or a
+ * document check still out, keeps protecting the page.
+ */
+export function clearBrowserPasswordAgentFilled(webContentsId: number, fill: number): void {
+  pages.get(webContentsId)?.fills.delete(fill)
 }
 
 export function resetBrowserPasswordAgentPageGuardsForTests(
