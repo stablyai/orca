@@ -51,7 +51,9 @@ export async function installAntigravityHooksRemote(
       buildInstalledConfig(
         snapshot.config,
         (event) => posixCommandForEvent(remoteScriptPath, event),
-        isManagedCommand
+        isManagedCommand,
+        undefined,
+        snapshot.raw
       )
       const wrote = await writeHooksJsonRemote(sftp, remoteConfigPath, snapshot.config, {
         computedFrom: snapshot.raw

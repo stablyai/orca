@@ -7,10 +7,7 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import {
-  readHooksJson,
-  readHooksJsonWithRaw
-} from '../agent-hooks/installation/configuration/hooks-json-read'
+import { readHooksJsonWithRaw } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
   withHooksJsonPathLock,
@@ -157,7 +154,7 @@ export class AntigravityHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, raw } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return antigravityErrorStatus(configPath, 'Could not parse Antigravity hooks.json')
     }
@@ -170,7 +167,8 @@ export class AntigravityHookService {
     const staleManagedPresent = bundleHasStaleManagedCommand(
       bundle,
       isManagedCommand,
-      currentCommands
+      currentCommands,
+      raw
     )
     const missing: string[] = []
     let presentCount = 0
@@ -261,7 +259,8 @@ export class AntigravityHookService {
         snapshot.config,
         (event) => getManagedCommand(scriptPath, event),
         isManagedCommand,
-        defaultTimeout
+        defaultTimeout,
+        snapshot.raw
       )
       try {
         await writeHooksJsonAsync(configPath, snapshot.config, {
@@ -298,7 +297,9 @@ export class AntigravityHookService {
             snapshot.failureKind
           )
         }
-        removeInstalledConfig(snapshot.config)
+        if (snapshot.raw === null || !removeInstalledConfig(snapshot.config, snapshot.raw)) {
+          return this.getStatus()
+        }
         try {
           await writeHooksJsonAsync(configPath, snapshot.config, { expectedRaw: snapshot.raw })
           return this.getStatus()

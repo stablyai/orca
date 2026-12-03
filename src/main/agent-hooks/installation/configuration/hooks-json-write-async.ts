@@ -10,7 +10,6 @@ import {
   chmod,
   rm,
   link,
-  open,
   rename
 } from 'node:fs/promises'
 import { dirname } from 'node:path'
@@ -103,15 +102,12 @@ async function publishNewFileAtomically(
   configPath: string,
   tmp: string,
   writePath: string,
-  serialized: string,
-  mode: number,
-  tmpMode: number | undefined,
   shouldContinue?: () => boolean
 ): Promise<boolean> {
   if (shouldContinue && !shouldContinue()) {
     return false
   }
-  // Hard-linking a staged file creates writePath atomically without overwriting a racing creator.
+  // Hard-linking a staged file creates writePath atomically without touching or removing live paths.
   try {
     await link(tmp, writePath)
     return true
@@ -119,33 +115,7 @@ async function publishNewFileAtomically(
     if (isErrorCode(error, 'EEXIST')) {
       throw new ConcurrentFileEditError(configPath)
     }
-    if (!isErrorCode(error, 'EXDEV', 'EPERM', 'ENOTSUP', 'ENOSYS')) {
-      throw error
-    }
-    if (shouldContinue && !shouldContinue()) {
-      return false
-    }
-    let handle: Awaited<ReturnType<typeof open>>
-    try {
-      handle = await open(writePath, 'wx', tmpMode)
-    } catch (createError) {
-      if (isErrorCode(createError, 'EEXIST')) {
-        throw new ConcurrentFileEditError(configPath)
-      }
-      throw createError
-    }
-    try {
-      await handle.writeFile(serialized, 'utf8')
-      if (process.platform !== 'win32') {
-        await handle.chmod(mode)
-      }
-      await handle.close()
-      return true
-    } catch (writeError) {
-      await handle.close().catch(() => undefined)
-      await rm(writePath, { force: true }).catch(() => undefined)
-      throw writeError
-    }
+    throw error
   }
 }
 
@@ -273,15 +243,7 @@ async function writeHooksJsonAtomically(
     let published: boolean
     if (options?.expectedRaw === null) {
       await assertCurrent()
-      published = await publishNewFileAtomically(
-        configPath,
-        tmp,
-        writePath,
-        serialized,
-        mode,
-        tmpMode,
-        options.shouldContinue
-      )
+      published = await publishNewFileAtomically(configPath, tmp, writePath, options.shouldContinue)
     } else {
       published = await publishExistingFileAtomically(
         tmp,
@@ -294,12 +256,16 @@ async function writeHooksJsonAtomically(
       return
     }
     observeFilePublication(writePath, serialized)
-    // Promote .bak only after hooks.json publishes so a failed or aborted write leaves .bak intact.
+    // Promote .bak only after hooks.json publishes; backup errors must not report a failed live write.
     if (originalBuffer !== null) {
-      if (process.platform === 'win32' && isReplaceableReadOnlyBackup(backupLink)) {
-        await chmod(backup, 0o666)
+      try {
+        if (process.platform === 'win32' && isReplaceableReadOnlyBackup(backupLink)) {
+          await chmod(backup, 0o666)
+        }
+        await renameFileWithWindowsRetryAsync(backupTmp, backup)
+      } catch (backupError) {
+        console.warn(`[agent-hooks] Failed to rotate backup ${backup}:`, backupError)
       }
-      await renameFileWithWindowsRetryAsync(backupTmp, backup)
     }
   } finally {
     await Promise.all([

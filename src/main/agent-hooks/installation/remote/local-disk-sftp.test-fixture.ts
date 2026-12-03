@@ -8,6 +8,7 @@ export function localDiskSftp(options?: {
   onBeforeWrite?: (path: string) => void
   onBeforePublish?: (src: string, dst: string) => void
   failWriteForPath?: (path: string) => Error | null
+  failHardlinkError?: Error
 }): SFTPWrapper {
   const methods = [
     'readFile',
@@ -31,6 +32,12 @@ export function localDiskSftp(options?: {
           callback(failure)
           return
         }
+      }
+      if (name === 'ext_openssh_hardlink' && options?.failHardlinkError) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ssh2 and node:fs both pass the callback last.
+        const callback = args.pop() as NodeCallback
+        callback(options.failHardlinkError)
+        return
       }
       if (
         (name === 'rename' || name === 'ext_openssh_hardlink') &&

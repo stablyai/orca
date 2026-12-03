@@ -19,21 +19,18 @@ const realFs: {
   rename: typeof fsPromises.rename | null
   stat: typeof fsPromises.stat | null
   link: typeof fsPromises.link | null
-  open: typeof fsPromises.open | null
-} = vi.hoisted(() => ({ rename: null, stat: null, link: null, open: null }))
+} = vi.hoisted(() => ({ rename: null, stat: null, link: null }))
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof fsPromises>()
   realFs.rename = fs.rename
   realFs.stat = fs.stat
   realFs.link = fs.link
-  realFs.open = fs.open
   return {
     ...fs,
     rename: vi.fn(fs.rename),
     stat: vi.fn(fs.stat),
-    link: vi.fn(fs.link),
-    open: vi.fn(fs.open)
+    link: vi.fn(fs.link)
   }
 })
 
@@ -53,7 +50,6 @@ afterEach(() => {
   vi.mocked(fsPromises.rename).mockImplementation(realFs.rename!)
   vi.mocked(fsPromises.stat).mockImplementation(realFs.stat!)
   vi.mocked(fsPromises.link).mockImplementation(realFs.link!)
-  vi.mocked(fsPromises.open).mockImplementation(realFs.open!)
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -289,21 +285,38 @@ it('rejects a directory .bak before modifying hooks.json and preserves raw non-U
   expect(readFileSync(`${rawTarget}.bak`).equals(rawOriginal)).toBe(true)
 })
 
-it('cleans up the live target if the wx fallback write fails mid-transfer', async () => {
-  const target = join(dir, 'wx-fallback.json')
+it('fails cleanly without creating or deleting the live target when hard-link create is unsupported', async () => {
+  const target = join(dir, 'link-unsupported.json')
   vi.mocked(fsPromises.link).mockRejectedValueOnce(
-    Object.assign(new Error('cross-device link'), { code: 'EXDEV' })
+    Object.assign(new Error('operation not supported'), { code: 'ENOTSUP' })
   )
-  vi.mocked(fsPromises.open).mockImplementationOnce(async (path, flags, mode) => {
-    const handle = await realFs.open!(path, flags, mode)
-    vi.spyOn(handle, 'writeFile').mockRejectedValueOnce(
-      Object.assign(new Error('no space left'), { code: 'ENOSPC' })
-    )
-    return handle
-  })
 
   await expect(
     writeHooksJsonAsync(target, { writer: 'A' }, { expectedRaw: null })
-  ).rejects.toMatchObject({ code: 'ENOSPC' })
+  ).rejects.toMatchObject({ code: 'ENOTSUP' })
   expect(existsSync(target)).toBe(false)
+})
+
+it('treats post-publish .bak rotation failure as non-fatal once hooks.json is live', async () => {
+  const target = join(dir, 'immutable-bak.json')
+  const backup = `${target}.bak`
+  writeFileSync(target, '{ "orca":"old" }\n')
+  writeFileSync(backup, '{ "known":"good" }\n')
+  vi.mocked(fsPromises.rename).mockImplementation(async (from, to) => {
+    if (to === backup) {
+      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+    }
+    return realFs.rename!(from, to)
+  })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    await expect(
+      writeHooksJsonAsync(target, { orca: 'new' }, { expectedRaw: '{ "orca":"old" }\n' })
+    ).resolves.toBeUndefined()
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ orca: 'new' })
+    expect(readFileSync(backup, 'utf8')).toBe('{ "known":"good" }\n')
+    expect(warn).toHaveBeenCalledTimes(1)
+  } finally {
+    warn.mockRestore()
+  }
 })

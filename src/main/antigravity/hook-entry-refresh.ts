@@ -1,6 +1,7 @@
 import { getNodeValue, parseTree, type Edit, type Node, type ParseError } from 'jsonc-parser'
 import { hookDefinitionHasManagedCommand } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { findActiveJsonNode } from '../mcp-servers/agent-configs/json-property-removal'
 import {
   ANTIGRAVITY_EVENTS,
@@ -170,7 +171,13 @@ export function refreshAntigravityHookEntries(
       continue
     }
     for (const node of definitions.children ?? []) {
-      const definition: HookDefinition = getNodeValue(node)
+      if (node.type !== 'object') {
+        continue
+      }
+      const definition: unknown = getNodeValue(node)
+      if (!isPlainObject(definition)) {
+        continue
+      }
       const directCommandProp = selectActiveProperty(node, 'command')
       const directCommandValue = directCommandProp?.children?.[1]?.value
       const managedDirectCommand =
@@ -179,7 +186,8 @@ export function refreshAntigravityHookEntries(
           : undefined
       let directManaged = managedDirectCommand !== undefined
       for (const key of ['bash', 'powershell'] as const) {
-        if (isManaged(definition[key])) {
+        const keyValue = definition[key]
+        if (typeof keyValue === 'string' && isManaged(keyValue)) {
           directManaged = true
           replace(findActiveJsonNode(node, [key]), command)
         }
@@ -196,13 +204,32 @@ export function refreshAntigravityHookEntries(
         continue
       }
       for (const hookNode of hooks.children ?? []) {
+        if (hookNode.type !== 'object') {
+          continue
+        }
+        const rawHook: unknown = getNodeValue(hookNode)
+        if (!isPlainObject(rawHook)) {
+          continue
+        }
         const activeCommandProp = selectActiveProperty(hookNode, 'command')
         const activeCommandVal = activeCommandProp?.children?.[1]?.value
-        const rawHook = getNodeValue(hookNode)
-        const hookCandidate: HookDefinition =
-          typeof activeCommandVal === 'string' && rawHook && typeof rawHook === 'object'
-            ? { hooks: [{ ...rawHook, command: activeCommandVal }] }
-            : { hooks: [rawHook] }
+        const args = rawHook.args
+        const validArgs =
+          args === undefined ||
+          (Array.isArray(args) && args.every((arg) => typeof arg === 'string'))
+        if (typeof activeCommandVal !== 'string' || !validArgs) {
+          continue
+        }
+        const hookCandidate: HookDefinition = {
+          hooks: [
+            {
+              ...rawHook,
+              type: 'command',
+              command: activeCommandVal,
+              ...(args ? { args } : {})
+            }
+          ]
+        }
         if (!hookDefinitionHasManagedCommand(hookCandidate, isManaged)) {
           continue
         }

@@ -220,7 +220,11 @@ function isUnsupportedExtensionError(err: unknown): boolean {
   if (!err || typeof err !== 'object') {
     return false
   }
-  const code = (err as { code?: unknown }).code
-  const message = (err as { message?: unknown }).message
-  return code === 8 || (typeof message === 'string' && /unsupported/i.test(message))
+  const code = 'code' in err ? err.code : undefined
+  const message = 'message' in err ? err.message : undefined
+  return (
+    code === 8 ||
+    (typeof message === 'string' &&
+      /unsupported|does not support this extended request/i.test(message))
+  )
 }

@@ -390,6 +390,14 @@ describe('Antigravity startup hook refresh', () => {
     expect((await service.installRemote(quotaSftp, quotaHome)).state).toBe('error')
     expect(existsSync(quotaConfigPath)).toBe(false)
 
+    // When a remote SFTP server omits hardlink@openssh.com, ssh2 throws without `.code`; fall back to rename.
+    const noHardlinkHome = join(home.dir, 'remote-no-hardlink')
+    const noHardlinkSftp = localDiskSftp({
+      failHardlinkError: new Error('Server does not support this extended request')
+    })
+    expect((await service.installRemote(noHardlinkSftp, noHardlinkHome)).state).toBe('installed')
+    expect(existsSync(join(noHardlinkHome, '.gemini', 'config', 'hooks.json'))).toBe(true)
+
     // Make the existing remote config need a write so writeTextFileRemoteAtomic stages a temp file.
     const stale = JSON.parse(readFileSync(remoteConfigPath, 'utf8'))
     stale['orca-status'].PreInvocation[0].command = oldCommand
@@ -532,5 +540,63 @@ describe('Antigravity startup hook refresh', () => {
     } finally {
       Object.defineProperty(process, 'platform', { configurable: true, value: platform })
     }
+  })
+
+  it('ignores user hooks with custom args, skips null array entries on refresh, and follows raw key order for repeated mixed-case Command/Timeout', async () => {
+    const service = new AntigravityHookService()
+    // 1. Nested user hook with stale Orca launcher path + custom args must NOT be treated as managed.
+    seed(
+      `{"orca-status":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":${JSON.stringify(oldCommand)},"args":["--custom"]}]}]}}\n`
+    )
+    expect(service.getStatus()).toMatchObject({
+      state: 'not_installed',
+      managedHooksPresent: false
+    })
+    expect((await service.install()).state).toBe('installed')
+    expect(JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status'].PreToolUse).toEqual([
+      {
+        matcher: '*',
+        hooks: [{ type: 'command', command: oldCommand, args: ['--custom'] }]
+      },
+      expect.objectContaining({ matcher: '*' })
+    ])
+
+    // 2. Null entries in direct/nested arrays must not throw during refreshManagedScripts.
+    seedWindowsLaunchers()
+    seed(
+      `{"orca-status":{"Stop":[null,{"type":"command","command":${JSON.stringify(oldCommand)},"timeout":10}],"PreToolUse":[null,{"matcher":"*","hooks":[null,{"type":"command","command":${JSON.stringify(oldCommand)},"timeout":10}]}]}}\n`
+    )
+    await expect(service.refreshManagedScripts()).resolves.toBeUndefined()
+    const afterNullRefresh = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+    expect(afterNullRefresh.Stop[0]).toBeNull()
+    expect(afterNullRefresh.Stop[1].command).not.toBe(oldCommand)
+    expect(afterNullRefresh.PreToolUse[1].hooks[1].command).not.toBe(oldCommand)
+
+    // 3. Repeated mixed-case keys follow raw token order (Go encoding/json semantics), not JSON.parse order.
+    seed(
+      `{"orca-status":{"Stop":[{"Command":"echo first","COMMAND":${JSON.stringify(oldCommand)},"Command":"echo user"}]}}\n`
+    )
+    expect(service.getStatus()).toMatchObject({
+      state: 'not_installed',
+      managedHooksPresent: false
+    })
+    expect((await service.remove()).state).toBe('not_installed')
+    expect(readFileSync(configPath(), 'utf8')).toContain('"echo user"')
+    expect((await service.install()).state).toBe('installed')
+    const afterMixedInstall = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+    expect(afterMixedInstall.Stop).toHaveLength(2)
+    expect(afterMixedInstall.Stop[0].Command).toBe('echo user')
+
+    // Repeated mixed-case Timeout: raw order Timeout:15, TIMEOUT:45, Timeout:70 -> 70 on both refresh and install.
+    seed(
+      `{"orca-status":{"Stop":[{"type":"command","command":${JSON.stringify(oldCommand)},"Timeout":15,"TIMEOUT":45,"Timeout":70}]}}\n`
+    )
+    await service.refreshManagedScripts()
+    expect(JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status'].Stop[0].timeout).toBe(70)
+    seed(
+      `{"orca-status":{"Stop":[{"type":"command","command":${JSON.stringify(oldCommand)},"Timeout":15,"TIMEOUT":45,"Timeout":70}]}}\n`
+    )
+    expect((await service.install()).state).toBe('installed')
+    expect(JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status'].Stop[0].timeout).toBe(70)
   })
 })
