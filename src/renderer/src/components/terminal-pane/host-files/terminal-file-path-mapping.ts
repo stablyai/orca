@@ -7,7 +7,12 @@ import {
 } from '@/runtime/files/workspace-file-host-routing'
 import { getRuntimeTargetForWorktreeOwner } from '@/lib/files/access/file-owner-runtime-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../../shared/file-access/wsl-paths'
 import { msysDrivePathToWindows } from '../../../../../shared/file-access/cross-platform-path'
 import { terminalFileSourceHost } from '../links/files/terminal-worktree-path-link'
@@ -20,6 +25,23 @@ export type TerminalFileContext = RuntimeFileOperationArgs & {
 export function shouldOpenTerminalFileWithSystemDefault(fileContext: TerminalFileContext): boolean {
   // Why: an unresolved owner has no connectionId either, which would otherwise read as local.
   return fileContext.sourceHostResolved && canClientOsOpenWorkspaceFile(fileContext)
+}
+
+/** Owner host id for direct Windows OS open/reveal (local client, or a Windows-reachable WSL runtime). */
+export function getTerminalFileSystemOpenOwnerHostId(
+  fileContext: TerminalFileContext
+): ExecutionHostId | null {
+  if (!fileContext.sourceHostResolved) {
+    return null
+  }
+  if (canClientOsOpenWorkspaceFile(fileContext)) {
+    return LOCAL_EXECUTION_HOST_ID
+  }
+  if (fileContext.connectionId || fileContext.target.kind !== 'environment') {
+    return null
+  }
+  const hostId = terminalFileSourceHost(useAppStore.getState(), fileContext)
+  return hostId && getWindowsPathAccess(hostId) !== null ? hostId : null
 }
 
 // Why its own module: resolving a link's host path must not load the open flow (worktree activation).
