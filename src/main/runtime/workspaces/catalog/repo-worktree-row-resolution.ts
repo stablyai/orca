@@ -24,6 +24,7 @@ import {
   getRepoOwnedWorktreeMeta,
   isWorktreeMetaOwnedByRepo
 } from '../../../workspaces/catalog/worktree-metadata-ownership'
+import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import {
   projectCachedWorktreeRemovals,
@@ -46,6 +47,7 @@ type RepoWorktreeRowStore = Pick<
   | 'getAllWorktreeLineage'
   | 'getAllWorkspaceLineage'
   | 'removeWorktreeLineage'
+  | 'adoptWorktreeIdentity'
 >
 
 /** Bound each repo independently for mobile startup; fingerprint probes derive their smaller budget from this shared constant. */
@@ -279,6 +281,10 @@ export function stampRepoWorktreeRows(
   const stamped = new Map<string, WorktreeMeta>()
   if (isFolderRepo(repo)) {
     return stamped
+  }
+  // Re-key NFD metadata first, or the loop below stamps an empty row at the listed NFC id (#51798).
+  if (scan?.ok) {
+    adoptUnicodeVariantWorktreeMeta(deps.store, repo, scan.worktrees)
   }
   const hostId = getRepoExecutionHostId(repo)
   for (const git of scan?.worktrees ?? []) {

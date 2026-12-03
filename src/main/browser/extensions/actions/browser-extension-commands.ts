@@ -42,7 +42,10 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null
 }
 
-/** "Ctrl+Shift+Y" → modifiers + key. On macOS Chrome reads Ctrl as Command and MacCtrl as Control. */
+/**
+ * "Ctrl+Shift+Y" → modifiers + key. On macOS Chrome reads Ctrl as Command, MacCtrl as Control,
+ * and Option as Alt.
+ */
 export function parseExtensionShortcut(
   shortcut: string,
   platform: NodeJS.Platform
@@ -60,7 +63,7 @@ export function parseExtensionShortcut(
       parsed.meta = true
     } else if (modifier === 'MacCtrl') {
       parsed.control = true
-    } else if (modifier === 'Alt') {
+    } else if (modifier === 'Alt' || (modifier === 'Option' && platform === 'darwin')) {
       parsed.alt = true
     } else if (modifier === 'Shift') {
       parsed.shift = true
@@ -104,7 +107,10 @@ export function readBrowserExtensionCommands(
   return Object.entries(commands).map(([name, raw]) => {
     const command = asRecord(raw) ?? {}
     const suggested = asRecord(command.suggested_key)
-    const wanted = suggested?.[PLATFORM_KEYS[platform] ?? ''] ?? suggested?.default
+    // Why: Chrome also accepts one string, which is the default for every platform.
+    const wanted = suggested
+      ? (suggested[PLATFORM_KEYS[platform] ?? ''] ?? suggested.default)
+      : command.suggested_key
     const binding =
       typeof wanted === 'string' && assigned < MAX_SUGGESTED_SHORTCUTS
         ? parseExtensionShortcut(wanted, platform)

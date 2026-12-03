@@ -19,6 +19,7 @@ import {
 } from '../../../shared/rpc-contract/notifications/notifications-params'
 import {
   buildMobilePushNotificationPayload,
+  redactedMobilePushNotificationId,
   type MobilePushDeliveryMode
 } from './mobile-push-delivery-policy'
 
@@ -173,7 +174,10 @@ export class PushDispatcher {
         notification: {
           kind: 'dismiss',
           expiresAt: Date.now() + 300_000,
-          notificationId: target.notificationId,
+          notificationId:
+            this.deliveryMode === 'redacted'
+              ? redactedMobilePushNotificationId(target.notificationId)
+              : target.notificationId,
           notificationSeq: target.notificationSeq,
           notificationEpoch: target.notificationEpoch,
           source: 'agent-task-complete',

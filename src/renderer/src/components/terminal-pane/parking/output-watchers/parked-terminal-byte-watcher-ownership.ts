@@ -18,6 +18,7 @@ type ParkedByteWatcherOwner = {
   drivesTabTitle: boolean
   disposed: boolean
   hadRuntimeTitleSlot: boolean
+  hasUnverifiedPreExistingSlot: boolean
   wroteRuntimeTitleSlot: boolean
   activeCycle: ActiveParkedByteWatcherCycle | null
   startCycle: (context: {
@@ -47,6 +48,10 @@ function clearOwnerRuntimeTitle(
     options?.clearPreExisting === true &&
     readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, owner.tabId, owner.paneId) !==
       undefined
+  if (options?.clearPreExisting === true) {
+    owner.hadRuntimeTitleSlot = false
+    owner.hasUnverifiedPreExistingSlot = false
+  }
   if (!owner.wroteRuntimeTitleSlot && !hasPreExistingTitle) {
     return
   }
@@ -89,10 +94,19 @@ function snapshotOwnerLiveTitle(owner: ParkedByteWatcherOwner): string | undefin
   )
 }
 
+function markOwnerRuntimeTitleWritten(owner: ParkedByteWatcherOwner): void {
+  owner.wroteRuntimeTitleSlot = true
+  owner.hasUnverifiedPreExistingSlot = false
+}
+
 function syncBucketTitleFromOutgoingOwner(
   bucket: ParkedPtyWatcherBucket,
   outgoing: ParkedByteWatcherOwner
 ): void {
+  // Never let an incoming takeover tab’s unverified pre-existing slot overwrite or clear the bucket’s title lineage.
+  if (outgoing.hasUnverifiedPreExistingSlot) {
+    return
+  }
   const liveTitle = snapshotOwnerLiveTitle(outgoing)
   if (liveTitle !== undefined) {
     bucket.lastKnownTitle = liveTitle
@@ -112,12 +126,13 @@ function seedIncomingOwnerRuntimeTitle(
   }
   const state = useAppStore.getState()
   if (
+    !owner.hasUnverifiedPreExistingSlot &&
     readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, owner.tabId, owner.paneId) !==
-    undefined
+      undefined
   ) {
     return
   }
-  owner.wroteRuntimeTitleSlot = true
+  markOwnerRuntimeTitleWritten(owner)
   state.setRuntimePaneTitle(owner.tabId, owner.paneId, title, {
     alsoTabTitle: owner.drivesTabTitle
   })
@@ -142,7 +157,7 @@ export function registerParkedByteWatcherOwner(args: {
   const { ptyId, tabId, paneId, drivesTabTitle, initialTitle, startCycle } = args
   let bucket = parkedWatcherBucketsByPtyId.get(ptyId)
   if (!bucket) {
-    bucket = { active: null, lastKnownTitle: undefined, ownersByTabId: new Map() }
+    bucket = { active: null, lastKnownTitle: initialTitle, ownersByTabId: new Map() }
     parkedWatcherBucketsByPtyId.set(ptyId, bucket)
   }
 
@@ -164,26 +179,29 @@ export function registerParkedByteWatcherOwner(args: {
     bucket.active = null
   }
 
+  const demotedOtherTab = previousActive !== null && previousActive.tabId !== tabId
+  const tookOverSharedBucket = demotedOtherTab || (!previousActive && bucket.ownersByTabId.size > 0)
+  const hasPreExistingSlot =
+    readLiveRuntimePaneTitle(useAppStore.getState().runtimePaneTitlesByTabId, tabId, paneId) !==
+    undefined
+
   const owner: ParkedByteWatcherOwner = {
     tabId,
     paneId,
     drivesTabTitle,
     disposed: false,
-    hadRuntimeTitleSlot:
-      readLiveRuntimePaneTitle(useAppStore.getState().runtimePaneTitlesByTabId, tabId, paneId) !==
-      undefined,
+    hadRuntimeTitleSlot: hasPreExistingSlot,
+    hasUnverifiedPreExistingSlot:
+      hasPreExistingSlot &&
+      (tookOverSharedBucket || previousActive?.hasUnverifiedPreExistingSlot === true),
     wroteRuntimeTitleSlot: false,
     activeCycle: null,
     startCycle
   }
-  const markRuntimeTitleWritten = (): void => {
-    owner.wroteRuntimeTitleSlot = true
-  }
+  const markRuntimeTitleWritten = (): void => markOwnerRuntimeTitleWritten(owner)
   bucket.ownersByTabId.set(tabId, owner)
   try {
-    let demotedOtherTab = false
     if (previousActive) {
-      demotedOtherTab = previousActive.tabId !== tabId
       syncBucketTitleFromOutgoingOwner(bucket, previousActive)
       previousActiveCycle?.detachForHandoff()
       clearOwnerRuntimeTitle(previousActive, { clearPreExisting: demotedOtherTab })
@@ -191,17 +209,14 @@ export function registerParkedByteWatcherOwner(args: {
         clearDemotedStandbyWorkingTabTitle(previousActive)
       }
     }
-    if (initialTitle !== undefined) {
-      bucket.lastKnownTitle = initialTitle
-    }
     owner.activeCycle = owner.startCycle({
       promoted: false,
-      tookOverFromOtherTab: demotedOtherTab,
+      tookOverFromOtherTab: tookOverSharedBucket,
       handoffTitle: bucket.lastKnownTitle,
       markRuntimeTitleWritten
     })
     bucket.active = owner
-    if (previousActive) {
+    if (previousActive || tookOverSharedBucket) {
       seedIncomingOwnerRuntimeTitle(owner, bucket.lastKnownTitle)
     }
   } catch (error) {
@@ -238,9 +253,7 @@ export function registerParkedByteWatcherOwner(args: {
             promoted: true,
             tookOverFromOtherTab: true,
             handoffTitle: bucket.lastKnownTitle,
-            markRuntimeTitleWritten: () => {
-              nextOwner.wroteRuntimeTitleSlot = true
-            }
+            markRuntimeTitleWritten: () => markOwnerRuntimeTitleWritten(nextOwner)
           })
           bucket.active = nextOwner
           seedIncomingOwnerRuntimeTitle(nextOwner, bucket.lastKnownTitle)

@@ -228,7 +228,12 @@ export class DaemonRelayServer {
       return this.health.handle(request)
     }
     if (request.type === 'listSessions') {
-      return { sessions: [] }
+      // Replacement preflight reads missing relay counts as zero and kills the daemon's live relays.
+      return {
+        sessions: [],
+        liveRelays: this.relays.liveCount,
+        runningRelays: this.relays.runningCount
+      }
     }
     if (request.type === 'shutdownIfIdle') {
       const client = this.connections.get(clientId)
