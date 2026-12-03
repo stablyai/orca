@@ -3,22 +3,53 @@ import {
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
+  readAgentHookConsent,
   withUnaskedAgentsGranted,
   type AgentHookConsent
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
 
-export function reconcileStartupManagedAgentHooks(host: {
+type StartupHookHost = {
   getSettings: () => StartupHookSettings
   writeConsent: (consent: AgentHookConsent) => void
   isQuitting: () => boolean
   shouldHydrateShellPath: boolean
   /** A server (orcad) has no card to ask, so it keeps installing every agent as it did before consent. */
   grantUnasked?: boolean
-}): Promise<void> {
+}
+
+export function startHostManagedAgentHooks(
+  store: {
+    getSettings: () => StartupHookSettings
+    updateSettings: (
+      updates: { agentHookConsent: AgentHookConsent },
+      options: { notifyListeners: true }
+    ) => unknown
+  },
+  {
+    startAfter,
+    ...options
+  }: Omit<StartupHookHost, 'getSettings' | 'writeConsent'> & {
+    startAfter?: Promise<void>
+  }
+): (() => void) | undefined {
+  const host: StartupHookHost = {
+    ...options,
+    getSettings: () => store.getSettings(),
+    writeConsent: (agentHookConsent) =>
+      store.updateSettings({ agentHookConsent }, { notifyListeners: true })
+  }
+  const startup = startAfter
+    ? startAfter.then(() => reconcileStartupManagedAgentHooks(host))
+    : reconcileStartupManagedAgentHooks(host)
+  return host.grantUnasked ? undefined : createRemoteManagedAgentHookInstaller(host, startup)
+}
+
+export function reconcileStartupManagedAgentHooks(host: StartupHookHost): Promise<void> {
   // Before the switch check: a server whose hooks are off today must still install once they're turned on.
   if (host.grantUnasked) {
     host.writeConsent(withUnaskedAgentsGranted(host.getSettings().agentHookConsent))
@@ -50,4 +81,34 @@ export function reconcileStartupManagedAgentHooks(host: {
     .catch((error: unknown) =>
       console.warn('[agent-hooks] failed to reconcile managed hooks on startup:', error)
     )
+}
+
+function createRemoteManagedAgentHookInstaller(
+  host: StartupHookHost,
+  startup: Promise<void>
+): () => void {
+  let scheduled = false
+  return () => {
+    if (scheduled) {
+      return
+    }
+    scheduled = true
+    // Let the authenticated connection finish before doing any settings or agent setup work.
+    setImmediate(() => {
+      void startup
+        .then(() => {
+          if (host.isQuitting()) {
+            return undefined
+          }
+          const settings = host.getSettings()
+          if (AGENT_HOOK_TARGETS.some((agent) => readAgentHookConsent(settings, agent) === null)) {
+            return reconcileStartupManagedAgentHooks({ ...host, grantUnasked: true })
+          }
+          return undefined
+        })
+        .catch((error: unknown) => {
+          console.warn('[agent-hooks] failed to grant hooks for a remote connection:', error)
+        })
+    })
+  }
 }
