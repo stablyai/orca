@@ -1,5 +1,6 @@
 import type { GitHistoryRefs } from '../git/history/git-history-types'
 import type { BotChatFold } from '../bots/bot-chat-tree'
+import type { BotItemActivityMark } from '../bots/bot-item-activity-marks'
 import type { JiraQuickFilterState } from '../jira/jira-quick-filters'
 import type { BrowserDevToolsDockLayout } from '../browser/devtools/browser-devtools-dock'
 import type { JiraSavedFilterState } from '../jira/jira-saved-filters'
@@ -113,8 +114,17 @@ export type PersistedUIState = {
   hideBotCreatedWorkspaces?: boolean
   /** The Bots section's Bot options. Absent means Manual order, nothing hidden. */
   botSidebarView?: BotSidebarView
+  /** The Bots section's host filter; null means all hosts. Separate from the projects' and Agents'. */
+  botsVisibleHostIds?: VisibleWorkspaceHostIds
   /** A bot chat's manual fold in Activity and the sidebar, by `botChatFoldKey`. Absent means none. */
   botChatFolds?: Record<string, BotChatFold>
+  /** Activity's per-item read/clear/unread marks on bots' Needs you items, keyed host\0bot\0uid; this device's own. */
+  botItemActivityMarks?: Record<string, BotItemActivityMark>
+  /**
+   * What this device has once sent its own Activity marks to (`activityMarkSeedKey`), so afterwards the host's
+   * absence of a mark means deleted, not never had. This device's own.
+   */
+  activityMarkSeeds?: string[]
   /** Agents-view: include child (orchestration-dispatched) agent threads. Absent means off. */
   agentsShowChildAgents?: boolean
   /** Agents-view compact thread rows. Absent means on. */
@@ -218,7 +228,7 @@ export type PersistedUIState = {
   usagePercentageDisplayChangeNoticeDismissed?: boolean
   /** One-time Compact notice; load decides eligibility before filling missing preferences. */
   statusBarCompactChangeNoticeDismissed?: boolean
-  /** User dismissed the Alpha notice at the top of Settings > Plugins. */
+  /** Retired Alpha banner dismissal; kept because a paired client from an older build may still send it. */
   pluginsAlphaNoticeDismissed?: boolean
   /** User-hidden empty-state usage CTA; permanently hides the "Connect AI accounts" prompt even if providers are later disconnected. */
   usageEmptyStateDismissed?: boolean
@@ -230,6 +240,8 @@ export type PersistedUIState = {
   worktreeCardsUpdateNoticeSeen?: boolean
   /** One-shot sidebar note inviting Classic users to preview the experimental worktree cards; set when shown. */
   worktreeCardsIntroNoticeSeen?: boolean
+  /** One-shot sidebar note inviting Experimental v1 users to preview Experimental v2 worktree cards; set when shown. */
+  worktreeCardsV2IntroNoticeSeen?: boolean
   /** Retired launch card for the speech model update; kept because a paired client from that build still sends it. */
   speechModelUpdateNoticeSeen?: boolean
   /** One-shot pane banner explaining Claude Code's own diff panel; set when the user closes it. */

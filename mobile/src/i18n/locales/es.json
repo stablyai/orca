@@ -3728,6 +3728,8 @@
       "you": "Tú",
       "sendAgainHint": "Volver a enviar este mensaje",
       "steerHint": "Enviar sin interrumpir al modelo",
+      "interrupt": "Interrumpir y enviar",
+      "interruptHint": "Detener el turno actual del agente y enviar este mensaje ahora",
       "sendNow": "Enviar ahora"
     },
     "queuedMessageComposer": {
@@ -6949,7 +6951,11 @@
       "connectorFix": "Inicia sesión o arréglalo",
       "questions": "{{count}} preguntas",
       "signInApps": "Inicia sesión en {{count}} apps",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "Enviado «{{answer}}»",
+      "answer": "Responder…",
+      "changed": "Cambió antes de que se enviara tu respuesta. Vuelve a revisarlo.",
+      "alreadySent": "Ya se envió."
     },
     "access": {
       "titleOne": "¿Dar a {{person}} acceso a {{name}}?",
@@ -8602,6 +8608,8 @@
     "cloningName": "Clonando {{name}}",
     "cloneRepository": "Clonar repositorio",
     "clone": "Clonar",
+    "cancelClone": "Cancelar clonación",
+    "cancelCloneUnconfirmed": "No se pudo confirmar la cancelación. Es posible que la clonación siga en curso.",
     "cloningElapsed": "Clonando… {{elapsed}}",
     "repositoryUrl": "URL del repositorio",
     "name": "Nombre",

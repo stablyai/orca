@@ -5,13 +5,14 @@
 # Prune after removing calls: pnpm check:main-sync-fs-ratchet --prune
 2 src/main/agent-hooks/installation/configuration/hook-config-write-path.ts
 6 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
+2 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 6 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 1 src/main/agent-hooks/wsl-relay/wsl-hook-relay-deps.ts
 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
 1 src/main/agent-launch/trust/agent-trust-ownership-ledger.ts
 2 src/main/agent-launch/trust/agent-trust-path-canonicalization.ts # moved out of agent-trust-presets.ts (its count dropped by 2) so the Codex trust worker shares it
-12 src/main/agent-launch/trust/agent-trust-presets.ts
+11 src/main/agent-launch/trust/agent-trust-presets.ts
 1 src/main/ai-vault-search/worker/session-search-worker-client.ts
 4 src/main/ai-vault/parse-cache/session-parse-cache-legacy-json.ts
 2 src/main/ai-vault/parse-cache/session-parse-cache-version-files.ts # once per scanner-child database open: list and stat the few cache files; not Electron main
@@ -129,7 +130,7 @@
 8 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 5 src/main/codex/configuration/homes/codex-pane-account-registry.ts
 5 src/main/codex/configuration/homes/codex-windows-sandbox-read-grant.ts
-1 src/main/codex/configuration/settings/codex-config-path-reference-rewrite.ts
+1 src/main/codex/configuration/settings/codex-config-mirror-source.ts # the 2 home realpath calls per mirror pass, moved here from codex-config-path-reference-rewrite.ts with resolveCodexHomeRealPath
 3 src/main/codex/configuration/settings/config-settings-promotion-write-target.ts # +1 realpathSync of the nearest existing folder, only when config.toml is absent or unresolvable (per promotion pass with edits to write back or values held back), so a host ~/.codex linked into a WSL distro is detected before any write (#45247)
 2 src/main/codex/configuration/settings/config-settings-promotion.ts
 1 src/main/codex/configuration/shared-server/codex-daemon-socket-path-guard.ts
@@ -189,7 +190,7 @@
 1 src/main/daemon/history/storage/terminal-history-session-files.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 1 src/main/daemon/launch/daemon-endpoint-adoption.ts
-3 src/main/daemon/launch/daemon-generation-liveness.ts
+1 src/main/daemon/launch/daemon-generation-liveness.ts
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-legacy-process-liveness.ts
 2 src/main/daemon/launch/daemon-protocol-cleanup.ts
@@ -208,8 +209,8 @@
 1 src/main/daemon/shell-readiness/shell-ready.ts
 1 src/main/daemon/transport/client/daemon-client-token.ts
 2 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
-4 src/main/devin/hook-config-json.ts
-3 src/main/dsh/dsh-hook-packages.ts
+1 src/main/devin/hook-config-json.ts
+2 src/main/dsh/dsh-hook-packages.ts
 3 src/main/dsh/hook-service.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts
 7 src/main/emulator/android/scrcpy-server-download.ts
@@ -218,7 +219,7 @@
 7 src/main/emulator/serve-sim-execution.ts
 17 src/main/emulator/serve-sim-runtime-materializer.ts
 12 src/main/external-editors/external-editor-launch.ts
-13 src/main/filesystem/atomic-file-publication.ts
+12 src/main/filesystem/atomic-file-publication.ts
 9 src/main/filesystem/durable-file-write.ts
 3 src/main/filesystem/file-content-observation.ts # Existing reads/existence checks relocated from observed callers; no new synchronous I/O.
 2 src/main/filesystem/local-file-io/filesystem-path-containment.ts
@@ -463,13 +464,12 @@
 2 src/main/sqlite/harden-database-files.ts
 1 src/main/sqlite/row-cache/keyed-json-row-cache.ts
 2 src/main/sqlite/row-cache/legacy-json-source.ts
-1 src/main/sqlite/sync-database.ts
+2 src/main/sqlite/sync-database.ts # +1: Bun-only, once per read-only open whose WAL -shm is missing
 2 src/main/sqlite/versioned-cache-database.ts
 1 src/main/ssh/authentication/ssh-auth-resolution.ts
 2 src/main/ssh/config/ssh-config-alias-claim.ts
 5 src/main/ssh/config/ssh-config-include-expander.ts
 1 src/main/ssh/config/ssh-config-parser.ts
-1 src/main/ssh/config/ssh-g-config-resolution.ts
 3 src/main/ssh/system-transport/file-transfer/system-ssh-sftp-transfer.ts
 3 src/main/ssh/system-transport/ssh-control-socket.ts
 3 src/main/ssh/system-transport/system-ssh-binary.ts

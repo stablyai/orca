@@ -125,7 +125,7 @@ mod unix_tests {
             &mut ctrl_w,
             &json!({
                 "type": "hello",
-                "version": 67,
+                "version": 68,
                 "token": token,
                 "clientId": "client-1",
                 "role": "control"
@@ -145,7 +145,7 @@ mod unix_tests {
             &mut stream_s,
             &json!({
                 "type": "hello",
-                "version": 67,
+                "version": 68,
                 "token": token,
                 "clientId": "client-1",
                 "role": "stream",
@@ -548,27 +548,27 @@ mod unix_tests {
         let mut r_bad = BufReader::new(c_bad.try_clone().unwrap());
         send_json(
             &mut c_bad,
-            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "stalled", "role": "control" }),
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "stalled", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r_bad)["ok"], true);
         let mut s_bad = UnixStream::connect(&sock).unwrap();
         send_json(
             &mut s_bad,
-            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "stalled", "role": "stream", "streamFraming": "binary-v1" }),
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "stalled", "role": "stream", "streamFraming": "binary-v1" }),
         );
 
         let mut c_ok = UnixStream::connect(&sock).unwrap();
         let mut r_ok = BufReader::new(c_ok.try_clone().unwrap());
         send_json(
             &mut c_ok,
-            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "healthy", "role": "control" }),
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "healthy", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r_ok)["ok"], true);
         let mut s_ok = UnixStream::connect(&sock).unwrap();
         s_ok.set_read_timeout(Some(Duration::from_secs(8))).unwrap();
         send_json(
             &mut s_ok,
-            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "healthy", "role": "stream", "streamFraming": "binary-v1" }),
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "healthy", "role": "stream", "streamFraming": "binary-v1" }),
         );
         let mut hbuf = Vec::new();
         loop {
@@ -591,7 +591,7 @@ mod unix_tests {
                 let mut r = BufReader::new(s.try_clone().unwrap());
                 send_json(
                     &mut s,
-                    &json!({ "type": "hello", "version": 67, "token": tok_c, "clientId": format!("r-{idx}"), "role": "control" }),
+                    &json!({ "type": "hello", "version": 68, "token": tok_c, "clientId": format!("r-{idx}"), "role": "control" }),
                 );
                 let _ = read_json_line(&mut r);
                 send_json(
@@ -688,7 +688,7 @@ mod unix_tests {
             let mut r = BufReader::new(s.try_clone().unwrap());
             send_json(
                 &mut s,
-                &json!({ "type": "hello", "version": 67, "token": token, "clientId": cid, "role": "control" }),
+                &json!({ "type": "hello", "version": 68, "token": token, "clientId": cid, "role": "control" }),
             );
             assert_eq!(read_json_line(&mut r)["ok"], true);
             (s, r)
@@ -897,7 +897,7 @@ mod unix_tests {
         let mut r1 = BufReader::new(c1.try_clone().unwrap());
         send_json(
             &mut c1,
-            &json!({ "type": "hello", "version": 67, "token": tok1, "clientId": "m1", "role": "control" }),
+            &json!({ "type": "hello", "version": 68, "token": tok1, "clientId": "m1", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r1)["ok"], true);
         send_json(
@@ -935,7 +935,7 @@ mod unix_tests {
         let mut r2 = BufReader::new(c2.try_clone().unwrap());
         send_json(
             &mut c2,
-            &json!({ "type": "hello", "version": 67, "token": tok2, "clientId": "m2", "role": "control" }),
+            &json!({ "type": "hello", "version": 68, "token": tok2, "clientId": "m2", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r2)["ok"], true);
         send_json(
@@ -955,6 +955,390 @@ mod unix_tests {
         drop(c2);
         drop(r2);
         let mut d2 = d2;
+        assert!(d2.0.wait().unwrap().success());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn inspect_process_emits_foreground_evidence_for_idle_busy_mismatch_exited_and_handover() {
+        let dir = unique_temp_dir("evid");
+        let spawn_daemon = |tag: &str| {
+            let sock = dir.join(format!("{tag}.sock"));
+            let tok_path = dir.join(format!("{tag}.tok"));
+            let child = GuardChild(
+                Command::new(env!("CARGO_BIN_EXE_orca-terminal-host"))
+                    .args([
+                        "--socket",
+                        sock.to_str().unwrap(),
+                        "--token",
+                        tok_path.to_str().unwrap(),
+                    ])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .expect("spawn daemon"),
+            );
+            let token = wait_for_file(&tok_path, Duration::from_secs(5));
+            (child, sock, token)
+        };
+        let connect_ctrl = |sock: &PathBuf, token: &str, cid: &str| {
+            let mut s = UnixStream::connect(sock).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut r = BufReader::new(s.try_clone().unwrap());
+            send_json(
+                &mut s,
+                &json!({ "type": "hello", "version": 68, "token": token, "clientId": cid, "role": "control" }),
+            );
+            assert_eq!(read_json_line(&mut r)["ok"], true);
+            (s, r)
+        };
+
+        let (mut d1, sock1, tok1) = spawn_daemon("d1");
+        let (mut d2, sock2, tok2) = spawn_daemon("d2");
+        let (mut c1, mut r1) = connect_ctrl(&sock1, &tok1, "c1");
+
+        // Spawn an interactive shell session.
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "c-idle",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "s-evid",
+                    "cols": 80,
+                    "rows": 24,
+                    "shellOverride": "/bin/sh",
+                    "cwd": dir.to_str().unwrap()
+                }
+            }),
+        );
+        let created = read_json_line(&mut r1);
+        assert_eq!(created["ok"], true);
+        let shell_pid = created["payload"]["pid"].as_u64().unwrap();
+        let inc_id = created["payload"]["incarnationId"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        // 1. Idle shell emits live PosixFence evidence with processName: null and hasChildProcesses: false.
+        let idle_deadline = Instant::now() + Duration::from_secs(3);
+        let idle_payload = loop {
+            send_json(
+                &mut c1,
+                &json!({
+                    "id": "i-idle",
+                    "type": "inspectProcess",
+                    "payload": { "sessionId": "s-evid", "expectedIncarnationId": inc_id }
+                }),
+            );
+            let resp = read_json_line(&mut r1);
+            assert_eq!(resp["ok"], true);
+            if resp["payload"]["idleShellProven"] == true
+                && resp["payload"]["foregroundProcessEvidence"]["verdict"] == "live"
+            {
+                break resp["payload"].clone();
+            }
+            assert!(
+                Instant::now() < idle_deadline,
+                "timed out waiting for idle shell PosixFence evidence: {resp}"
+            );
+            thread::sleep(Duration::from_millis(20));
+        };
+        assert_eq!(idle_payload["foregroundProcess"], Value::Null);
+        assert_eq!(idle_payload["hasChildProcesses"], false);
+        assert_eq!(idle_payload["idleShellProven"], true);
+        assert_eq!(idle_payload["runningWork"], "unverifiable");
+        let idle_ev = &idle_payload["foregroundProcessEvidence"];
+        let auth_gen = idle_ev["authorityGeneration"].as_str().unwrap().to_string();
+        assert!(!auth_gen.is_empty());
+        let epoch1 = idle_ev["observationEpoch"].as_u64().unwrap();
+        assert!(epoch1 >= 1);
+        assert_eq!(idle_ev["capturedAgeMs"], 0);
+        assert_eq!(idle_ev["ptyId"], "s-evid");
+        assert_eq!(idle_ev["ptyIncarnationId"], inc_id);
+        assert_eq!(idle_ev["verdict"], "live");
+        assert_eq!(idle_ev["processName"], Value::Null);
+        assert_eq!(idle_ev["fence"]["platform"], "posix");
+        assert_eq!(idle_ev["fence"]["shellPid"], shell_pid);
+        assert!(!idle_ev["fence"]["shellStartTime"].as_str().unwrap().is_empty());
+        assert!(!idle_ev["fence"]["tty"].as_str().unwrap().is_empty());
+        assert_eq!(idle_ev["fence"]["foregroundPgid"], shell_pid);
+        assert!(idle_ev["fence"].get("process").is_none());
+
+        // 2. Incarnation mismatch returns unverifiable evidence (not an RPC error) with monotonic epoch.
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "i-mismatch",
+                "type": "inspectProcess",
+                "payload": { "sessionId": "s-evid", "expectedIncarnationId": "wrong-inc" }
+            }),
+        );
+        let mismatch_resp = read_json_line(&mut r1);
+        assert_eq!(mismatch_resp["ok"], true);
+        assert_eq!(mismatch_resp["payload"]["foregroundProcess"], Value::Null);
+        assert_eq!(mismatch_resp["payload"]["hasChildProcesses"], true);
+        assert_eq!(
+            mismatch_resp["payload"]["childProcessEvidence"],
+            "unverifiable"
+        );
+        let mismatch_ev = &mismatch_resp["payload"]["foregroundProcessEvidence"];
+        assert_eq!(mismatch_ev["authorityGeneration"], auth_gen);
+        let epoch2 = mismatch_ev["observationEpoch"].as_u64().unwrap();
+        assert!(epoch2 > epoch1);
+        assert_eq!(mismatch_ev["ptyId"], "s-evid");
+        assert_eq!(mismatch_ev["ptyIncarnationId"], inc_id);
+        assert_eq!(mismatch_ev["verdict"], "unverifiable");
+        assert_eq!(mismatch_ev["reason"], "incarnation_mismatch");
+        assert!(mismatch_resp["payload"].get("idleShellProven").is_none());
+
+        // 3. Busy foreground command (`sleep 5`) emits hasChildProcesses: true + live evidence with process fence.
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "notify_fg",
+                "type": "write",
+                "payload": { "sessionId": "s-evid", "data": "sleep 5\n" }
+            }),
+        );
+        let busy_deadline = Instant::now() + Duration::from_secs(3);
+        let busy_payload = loop {
+            send_json(
+                &mut c1,
+                &json!({
+                    "id": "i-busy",
+                    "type": "inspectProcess",
+                    "payload": { "sessionId": "s-evid", "expectedIncarnationId": inc_id }
+                }),
+            );
+            let resp = read_json_line(&mut r1);
+            assert_eq!(resp["ok"], true);
+            if resp["payload"]["hasChildProcesses"] == true
+                && resp["payload"]["foregroundProcessEvidence"]["processName"]
+                    .as_str()
+                    .is_some()
+            {
+                break resp["payload"].clone();
+            }
+            assert!(
+                Instant::now() < busy_deadline,
+                "timed out waiting for busy foreground evidence: {resp}"
+            );
+            thread::sleep(Duration::from_millis(30));
+        };
+        assert_eq!(busy_payload["hasChildProcesses"], true);
+        assert!(busy_payload.get("idleShellProven").is_none());
+        let busy_name = busy_payload["foregroundProcess"].as_str().unwrap();
+        assert!(busy_name.contains("sleep"), "expected sleep, got {busy_name}");
+        let busy_ev = &busy_payload["foregroundProcessEvidence"];
+        assert_eq!(busy_ev["authorityGeneration"], auth_gen);
+        let epoch3 = busy_ev["observationEpoch"].as_u64().unwrap();
+        assert!(epoch3 > epoch2);
+        assert_eq!(busy_ev["verdict"], "live");
+        assert_eq!(busy_ev["processName"], busy_name);
+        assert_eq!(busy_ev["fence"]["platform"], "posix");
+        assert_eq!(busy_ev["fence"]["shellPid"], shell_pid);
+        let fg_pgid = busy_ev["fence"]["foregroundPgid"].as_u64().unwrap();
+        assert_ne!(fg_pgid, shell_pid);
+        assert_eq!(busy_ev["fence"]["process"]["pid"], fg_pgid);
+        assert!(!busy_ev["fence"]["process"]["startTime"]
+            .as_str()
+            .unwrap()
+            .is_empty());
+
+        // Interrupt `sleep 5` so the shell returns to idle.
+        send_json(
+            &mut c1,
+            &json!({ "id": "sigint", "type": "signal", "payload": { "sessionId": "s-evid", "signal": "SIGINT" } }),
+        );
+        assert_eq!(read_json_line(&mut r1)["ok"], true);
+        let return_deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            send_json(
+                &mut c1,
+                &json!({
+                    "id": "i-ret",
+                    "type": "inspectProcess",
+                    "payload": { "sessionId": "s-evid", "expectedIncarnationId": inc_id }
+                }),
+            );
+            let resp = read_json_line(&mut r1);
+            if resp["payload"]["hasChildProcesses"] == false {
+                break;
+            }
+            assert!(
+                Instant::now() < return_deadline,
+                "timed out waiting for shell to return to idle: {resp}"
+            );
+            thread::sleep(Duration::from_millis(30));
+        }
+
+        // 3b. A shell-named foreground leader (`sh -c 'sleep 5; true'`) must still report hasChildProcesses: true.
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "notify_sh_fg",
+                "type": "write",
+                "payload": { "sessionId": "s-evid", "data": "sh -c 'sleep 5; true'\n" }
+            }),
+        );
+        let sh_fg_deadline = Instant::now() + Duration::from_secs(3);
+        let sh_fg_payload = loop {
+            send_json(
+                &mut c1,
+                &json!({
+                    "id": "i-sh-fg",
+                    "type": "inspectProcess",
+                    "payload": { "sessionId": "s-evid", "expectedIncarnationId": inc_id }
+                }),
+            );
+            let resp = read_json_line(&mut r1);
+            assert_eq!(resp["ok"], true);
+            if resp["payload"]["hasChildProcesses"] == true
+                && resp["payload"]["foregroundProcessEvidence"]["verdict"] == "live"
+                && resp["payload"]["foregroundProcessEvidence"]["fence"]["foregroundPgid"]
+                    .as_u64()
+                    .is_some_and(|pgid| pgid != shell_pid)
+            {
+                break resp["payload"].clone();
+            }
+            assert!(
+                Instant::now() < sh_fg_deadline,
+                "timed out waiting for sh -c foreground job to enter its own foreground group with hasChildProcesses=true: {resp}"
+            );
+            thread::sleep(Duration::from_millis(30));
+        };
+        assert_eq!(sh_fg_payload["hasChildProcesses"], true);
+        assert!(sh_fg_payload.get("idleShellProven").is_none());
+        assert_eq!(
+            sh_fg_payload["foregroundProcessEvidence"]["verdict"],
+            "live"
+        );
+        assert_ne!(
+            sh_fg_payload["foregroundProcessEvidence"]["fence"]["foregroundPgid"]
+                .as_u64()
+                .unwrap(),
+            shell_pid
+        );
+
+        send_json(
+            &mut c1,
+            &json!({ "id": "sigint2", "type": "signal", "payload": { "sessionId": "s-evid", "signal": "SIGINT" } }),
+        );
+        assert_eq!(read_json_line(&mut r1)["ok"], true);
+        let return2_deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            send_json(
+                &mut c1,
+                &json!({
+                    "id": "i-ret2",
+                    "type": "inspectProcess",
+                    "payload": { "sessionId": "s-evid", "expectedIncarnationId": inc_id }
+                }),
+            );
+            let resp = read_json_line(&mut r1);
+            if resp["payload"]["hasChildProcesses"] == false {
+                break;
+            }
+            assert!(
+                Instant::now() < return2_deadline,
+                "timed out waiting for shell to return to idle after sh -c: {resp}"
+            );
+            thread::sleep(Duration::from_millis(30));
+        }
+
+        // 4. Handed-over session on daemon 2 still emits live PosixFence evidence with a new authorityGeneration.
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "exp",
+                "type": "exportSessions",
+                "payload": { "targetSocketPath": sock2.to_str().unwrap(), "targetToken": tok2, "retire": true }
+            }),
+        );
+        assert_eq!(read_json_line(&mut r1)["ok"], true);
+        drop(c1);
+        drop(r1);
+        assert!(d1.0.wait().unwrap().success());
+
+        let (mut c2, mut r2) = connect_ctrl(&sock2, &tok2, "c2");
+        send_json(
+            &mut c2,
+            &json!({
+                "id": "i-ho",
+                "type": "inspectProcess",
+                "payload": { "sessionId": "s-evid", "expectedIncarnationId": inc_id }
+            }),
+        );
+        let ho_resp = read_json_line(&mut r2);
+        assert_eq!(ho_resp["ok"], true);
+        let ho_ev = &ho_resp["payload"]["foregroundProcessEvidence"];
+        assert_ne!(ho_ev["authorityGeneration"], auth_gen);
+        assert_eq!(ho_ev["verdict"], "live");
+        assert_eq!(ho_ev["processName"], Value::Null);
+        assert_eq!(ho_ev["fence"]["platform"], "posix");
+        assert_eq!(ho_ev["fence"]["shellPid"], shell_pid);
+        assert_eq!(ho_ev["fence"]["tty"], idle_ev["fence"]["tty"]);
+
+        // 5. Natural shell exit emits verdict: "exited" evidence for matching expectedIncarnationId.
+        send_json(
+            &mut c2,
+            &json!({
+                "id": "notify_exit",
+                "type": "write",
+                "payload": { "sessionId": "s-evid", "data": "exit 0\n" }
+            }),
+        );
+        let exit_deadline = Instant::now() + Duration::from_secs(3);
+        let exited_payload = loop {
+            send_json(
+                &mut c2,
+                &json!({
+                    "id": "i-exit",
+                    "type": "inspectProcess",
+                    "payload": { "sessionId": "s-evid", "expectedIncarnationId": inc_id }
+                }),
+            );
+            let resp = read_json_line(&mut r2);
+            if resp["ok"] == true
+                && resp["payload"]["foregroundProcessEvidence"]["verdict"] == "exited"
+            {
+                break resp["payload"].clone();
+            }
+            assert!(
+                Instant::now() < exit_deadline,
+                "timed out waiting for exited tombstone evidence: {resp}"
+            );
+            thread::sleep(Duration::from_millis(25));
+        };
+        assert_eq!(exited_payload["foregroundProcess"], Value::Null);
+        assert_eq!(exited_payload["hasChildProcesses"], false);
+        assert!(exited_payload.get("verdict").is_none());
+        let exited_ev = &exited_payload["foregroundProcessEvidence"];
+        assert_eq!(exited_ev["ptyId"], "s-evid");
+        assert_eq!(exited_ev["ptyIncarnationId"], inc_id);
+        assert_eq!(exited_ev["verdict"], "exited");
+        assert_eq!(exited_ev["reason"], "pty_exit_0");
+
+        // Missing expectedIncarnationId on an exited session returns Session not found (Node parity).
+        send_json(
+            &mut c2,
+            &json!({
+                "id": "i-exit-no-inc",
+                "type": "inspectProcess",
+                "payload": { "sessionId": "s-evid" }
+            }),
+        );
+        assert_eq!(read_json_line(&mut r2)["ok"], false);
+
+        send_json(
+            &mut c2,
+            &json!({ "id": "sd2", "type": "shutdown", "payload": { "killSessions": true } }),
+        );
+        assert_eq!(read_json_line(&mut r2)["ok"], true);
+        drop(c2);
+        drop(r2);
         assert!(d2.0.wait().unwrap().success());
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1017,7 +1401,7 @@ mod windows_tests {
         let watchdog_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let wd_flag = watchdog_done.clone();
         thread::spawn(move || {
-            for _ in 0..200 {
+            for _ in 0..300 {
                 if wd_flag.load(std::sync::atomic::Ordering::Acquire) {
                     return;
                 }
@@ -1026,7 +1410,7 @@ mod windows_tests {
             let _ = Command::new("taskkill")
                 .args(["/F", "/PID", &daemon_pid.to_string()])
                 .status();
-            panic!("windows_named_pipe_conpty_and_binary_v1_stream_no_deadlock timed out after 20s");
+            panic!("windows_named_pipe_conpty_and_binary_v1_stream_no_deadlock timed out after 30s");
         });
 
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -1050,7 +1434,7 @@ mod windows_tests {
         };
         let hello_c = format!(
             "{}\n",
-            json!({ "type": "hello", "version": 67, "token": token, "clientId": "win-1", "role": "control" })
+            json!({ "type": "hello", "version": 68, "token": token, "clientId": "win-1", "role": "control" })
         );
         ctrl.write_all(hello_c.as_bytes()).unwrap();
         assert_eq!(read_line_bytes(&mut ctrl)["ok"], true);
@@ -1059,7 +1443,7 @@ mod windows_tests {
         let mut stream = Stream::connect(fs_name).expect("connect stream pipe");
         let hello_s = format!(
             "{}\n",
-            json!({ "type": "hello", "version": 67, "token": token, "clientId": "win-1", "role": "stream", "streamFraming": "binary-v1" })
+            json!({ "type": "hello", "version": 68, "token": token, "clientId": "win-1", "role": "stream", "streamFraming": "binary-v1" })
         );
         stream.write_all(hello_s.as_bytes()).unwrap();
         assert_eq!(read_line_bytes(&mut stream)["streamFraming"], "binary-v1");
@@ -1134,6 +1518,36 @@ mod windows_tests {
             sentinel_text.contains("WIN_PS_OK"),
             "interactive PowerShell write did not execute sentinel command"
         );
+
+        // portable-pty escapes argv quotes as `\"`, which cmd.exe keeps; a quoted cmd command must run unchanged.
+        let cmd_sentinel = dir.join("cmd_sentinel.txt");
+        let cmd_exe =
+            std::path::Path::new(&std::env::var("SystemRoot").unwrap()).join(r"System32\cmd.exe");
+        let quoted_cmd = format!(
+            r#""{}" /d /c echo "TWO WORDS"> "{}""#,
+            cmd_exe.display(),
+            cmd_sentinel.display()
+        );
+        let create_cmd = format!(
+            "{}\n",
+            json!({ "id": "cmd1", "type": "createOrAttach", "payload": { "sessionId": "w-cmd", "cols": 100, "rows": 24, "shellOverride": "cmd.exe", "command": quoted_cmd } })
+        );
+        ctrl.write_all(create_cmd.as_bytes()).unwrap();
+        let cmd_resp = read_line_bytes(&mut ctrl);
+        assert_eq!(
+            cmd_resp["ok"], true,
+            "quoted cmd createOrAttach failed: {cmd_resp}"
+        );
+        let cmd_deadline = Instant::now() + Duration::from_secs(10);
+        let mut cmd_text = String::new();
+        while Instant::now() < cmd_deadline {
+            cmd_text = fs::read_to_string(&cmd_sentinel).unwrap_or_default();
+            if !cmd_text.is_empty() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(cmd_text.trim_end(), r#""TWO WORDS""#);
 
         let sd = format!(
             "{}\n",

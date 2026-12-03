@@ -2,6 +2,8 @@ import { OrcaRuntimeWithCloseMobileSessionTab } from '../../session-lifecycle/cl
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { resolveLocalStructuredSessionSnapshotKey } from '../restoration/mobile-session-structured-alias-merge'
 import { retireStructuredAgentSessionTabFrom } from './structured-agent-session-tab-retirement'
 import { chatTabChangesMatchingIndex } from './structured-agent-session-tab-index-seed'
 import { chatTabId, type ChatTabChange } from './agent-session-tab-layout'
@@ -64,7 +66,7 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     let retired = false
     for (const [worktreeId, snapshot] of this.mobileSessionTabsByWorktree) {
       if (
-        (expectedWorktreeId && expectedWorktreeId !== worktreeId) ||
+        (expectedWorktreeId && !worktreeIdsEqual(expectedWorktreeId, worktreeId)) ||
         this.workspaceSessions.tryGetHostId(worktreeId) !== LOCAL_EXECUTION_HOST_ID
       ) {
         continue
@@ -103,7 +105,12 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     ) {
       throw new Error('Chat presentation scope is unavailable')
     }
-    const snapshot = this.mobileSessionTabsByWorktree.get(record.location.workspaceId)
+    const snapshotWorktreeId = resolveLocalStructuredSessionSnapshotKey(
+      this.mobileSessionTabsByWorktree,
+      (id) => this.workspaceSessions.tryGetHostId(id),
+      record.location.workspaceId
+    )
+    const snapshot = this.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
     if (!snapshot) {
       return null
     }
@@ -117,6 +124,6 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
       this.localStructuredTabs.set(snapshot, ids)
     }
     const tabId = ids.get(sessionId)
-    return tabId ? { worktreeId: record.location.workspaceId, tabId } : null
+    return tabId ? { worktreeId: snapshotWorktreeId, tabId } : null
   }
 }

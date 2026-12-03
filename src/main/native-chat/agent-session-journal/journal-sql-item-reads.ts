@@ -154,6 +154,7 @@ export function readJournalDomainItems(
         itemId: readSavedClaudeMessageId(db, prefix, operation.itemIds)
       }
     case 'continuation-context':
+    case 'continuation-excerpts':
     case 'continuation-spill':
       return readJournalDomainContinuation(db, target, operation)
     case 'message-options': {

@@ -53,6 +53,12 @@ const errorReplySchema = lazyZodSchema(() =>
   z.looseObject({ ok: z.literal(false), error: z.looseObject({ code: z.string() }) })
 )
 
+const replyMetaSchema = lazyZodSchema(() =>
+  z.looseObject({
+    _meta: z.looseObject({ runtimeId: z.string().nullable().optional() }).optional()
+  })
+)
+
 function toRepoOverride(sourceControlAi: unknown): HostRepoOverride {
   return sourceControlAi === undefined
     ? null
@@ -97,9 +103,11 @@ async function probeRepoShow(
   }
   const deadline = Date.now() + timeoutMs
   const params = hostId ? { repo: `id:${repoId}`, repoHostId: hostId } : { repo: `id:${repoId}` }
+  // Fence on pairingRevision only so a host restart whose new runtimeId lags in the desktop store
+  // is not rejected before dialing; verify reply._meta.runtimeId against hostRuntimeId below.
   const expected =
     args.host.pairingRevision !== undefined
-      ? { pairingRevision: args.host.pairingRevision, runtimeId: hostRuntimeId }
+      ? { pairingRevision: args.host.pairingRevision, runtimeId: null }
       : undefined
   // Mobile scope forbids repo.show on shipped legacy hosts; desktop runtime-paired scope allows it since PR #980
   // and returns a single repo (~1 KB) instead of full repo.list (>4 MiB on large catalogs).
@@ -115,18 +123,32 @@ async function probeRepoShow(
   if (!args.isCurrent()) {
     return { kind: 'stale' }
   }
+  const replyRuntimeId = replyMetaSchema.safeParse(reply).data?._meta?.runtimeId || null
+  const runtimeMatches = hostRuntimeId === null || replyRuntimeId === hostRuntimeId
   const parsed = repoShowReplySchema.safeParse(reply)
   if (parsed.success) {
+    if (!runtimeMatches) {
+      throw new Error(PREFLIGHT_CONFIRM_FAILED_MSG)
+    }
     return { kind: 'override', repo: toRepoOverride(parsed.data.result.repo.sourceControlAi) }
   }
   const errorCode = errorReplySchema.safeParse(reply).data?.error.code
   if (errorCode === 'repo_not_found') {
+    if (!runtimeMatches) {
+      throw new Error(PREFLIGHT_CONFIRM_FAILED_MSG)
+    }
     return { kind: 'override', repo: null }
   }
   if (errorCode === 'selector_ambiguous' && !hostId) {
+    if (!runtimeMatches) {
+      throw new Error(PREFLIGHT_CONFIRM_FAILED_MSG)
+    }
     return { kind: 'ambiguous' }
   }
-  if (errorCode === 'forbidden' || errorCode === 'method_not_found') {
+  if (
+    (errorCode === 'forbidden' || errorCode === 'method_not_found') &&
+    (hostRuntimeId === null || replyRuntimeId === null || replyRuntimeId === hostRuntimeId)
+  ) {
     return probeRepoListFallback(args, repoId, Math.max(0, deadline - Date.now()), signal)
   }
   throw new Error(PREFLIGHT_CONFIRM_FAILED_MSG)

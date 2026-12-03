@@ -17,6 +17,7 @@ import {
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines
@@ -32,7 +33,10 @@ import {
   readManagedDshHooksConfigPath,
   removeManagedDshPatch
 } from './dsh-home-patch'
-import { describeDshProfilesMissingHookPackages } from './dsh-hook-packages'
+import {
+  describeDshProfilesMissingHookPackages,
+  describeRemoteDshProfilesMissingHookPackages
+} from './dsh-hook-packages'
 import {
   buildDshManagedHooksFile,
   DSH_HOOK_EVENTS,
@@ -52,10 +56,10 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
-      'setlocal',
+      'setlocal DisableDelayedExpansion',
       // Restore DSH-scrubbed KEY/TOKEN variables before any guard or spool code reads them.
       ...buildWindowsScrubSafeEnvRestoreLines(),
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookEnvironmentGuardLines(),
       buildWindowsAgentHookCurlPostCommand('dsh'),
       'exit /b 0',
@@ -221,7 +225,14 @@ export class DshHookService {
         return status(remoteConfigPath, 'error', FLOW_STYLE_DETAIL)
       }
       await writeTextFileRemoteAtomic(sftp, remoteConfigPath, nextText)
-      return status(remoteConfigPath, 'installed', null, true)
+      const remoteDshHome = `${remoteHome.replace(/\/$/, '')}/.dsh`
+      const packagesDetail = await describeRemoteDshProfilesMissingHookPackages(sftp, remoteDshHome)
+      return status(
+        remoteConfigPath,
+        packagesDetail === null ? 'installed' : 'partial',
+        packagesDetail,
+        true
+      )
     } catch (err) {
       return status(remoteConfigPath, 'error', err instanceof Error ? err.message : String(err))
     }

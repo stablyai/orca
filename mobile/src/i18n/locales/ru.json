@@ -3844,6 +3844,8 @@
       "you": "Вы",
       "sendAgainHint": "Отправить это сообщение ещё раз",
       "steerHint": "Отправить сообщение, не прерывая работу модели",
+      "interrupt": "Прервать и отправить",
+      "interruptHint": "Остановить текущий ход агента и отправить это сообщение сейчас",
       "sendNow": "Отправить сейчас"
     },
     "queuedMessageComposer": {
@@ -7417,7 +7419,11 @@
       "pairedAsk": "{{from}} хочет написать {{name}}",
       "connectorFix": "Войти или исправить",
       "signInApps": "Войдите в приложения: {{count}}",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "Отправлено «{{answer}}»",
+      "answer": "Ответить…",
+      "changed": "Запрос изменился до отправки ответа. Проверьте ещё раз.",
+      "alreadySent": "Уже отправлено."
     },
     "waits": {
       "cancel": "Отмена",
@@ -9197,6 +9203,8 @@
     "cloningName": "Клонирование {{name}}",
     "cloneRepository": "Клонировать репозиторий",
     "clone": "Клонировать",
+    "cancelClone": "Отменить клонирование",
+    "cancelCloneUnconfirmed": "Не удалось подтвердить отмену. Возможно, клонирование продолжается.",
     "cloningElapsed": "Клонирование… {{elapsed}}",
     "repositoryUrl": "URL репозитория",
     "name": "Имя",

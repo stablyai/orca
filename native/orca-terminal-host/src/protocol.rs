@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 
-pub const PROTOCOL_VERSION: u32 = 67;
+pub const PROTOCOL_VERSION: u32 = 68;
 pub const BINARY_STREAM_FRAMING: &str = "binary-v1";
 pub const NOTIFY_PREFIX: &str = "notify_";
 pub const DAEMON_EXIT_ENDPOINT_OCCUPIED: i32 = 20;
@@ -140,6 +140,8 @@ pub struct CreateOrAttachPayload {
     pub history_seed_transfer_id: Option<String>,
     #[serde(default)]
     pub agent_session_ensure: Option<AgentSessionEnsureRequest>,
+    #[serde(default)]
+    pub cancel_after_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
