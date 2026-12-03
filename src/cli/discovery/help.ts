@@ -102,6 +102,9 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (scopedHelp) {
     return scopedHelp
   }
+  if (commandPath[0] === 'terminal' && flag === 'terminal') {
+    return '--terminal <selector>  Terminal handle, copied tab ID, or pty:<id> from terminal list --json'
+  }
   if (command === 'terminal close' && flag === 'tab') {
     return '--tab                  Close the whole tab and wait for durable persistence'
   }
