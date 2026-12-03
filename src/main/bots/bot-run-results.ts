@@ -20,22 +20,24 @@ import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { ConnectorBotPostBody } from '../connector-cloud/connector-replies'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
-import type { AutomationLaunch } from '../automations/launch/automation-launch'
+import { missedItsThread, type AutomationLaunch } from '../automations/launch/automation-launch'
 import type { BotRunResults } from '../automations/bot-automation-launch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   alertBotCouldNotStart,
   BOT_COULD_NOT_FINISH_COPY,
+  botRunNotLaunchedAlerts,
   botRunRefusalAlerts,
   notifyBotCouldNotFinish,
   runtimeBotOwnerNotice,
   type BotOwnerNoticeDeps
 } from './bot-could-not-finish'
 import { chatThatTookIt } from './bot-automation-sessions'
-import { missedItsThread } from '../automations/bot-automation-launch'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
+import { structuredAgentSessionRefusalLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
+import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { ANSWERED_TOGETHER_NOTICE } from '../../shared/automations/history/automation-run-answered-together'
 import * as resultNote from './bot-run-result-note'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
@@ -163,7 +165,10 @@ export async function deliverBotRunResult(
     )
     const error = COPY.failed(ended.outcome)
     await resultNote.leave(deps, result, 'couldNotFinish', ended.message.trim() || error)
-    return { status: 'dispatch_failed', error: ended.error ?? error }
+    const why =
+      ended.error ??
+      structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(bot.agent) ?? undefined)
+    return { status: 'dispatch_failed', error: why ?? error }
   }
   const message = ended.message.trim()
   const completed: BotRunCompletion = {
@@ -272,6 +277,12 @@ export function runtimeBotRunRefusals(
   return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
 }
 
+export function runtimeBotRunsNotLaunched(
+  runtime: OrcaRuntimeService
+): (automation: Pick<Automation, 'name' | 'bot'>) => void {
+  return botRunNotLaunchedAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
+}
+
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {
   const chats = runtimeBotChats(runtime)
   return {
@@ -307,7 +318,8 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
             runtime
               .getConnectorCloud()
               ?.reply({ replyId, conversation, turnId: Date.now(), text, turnFor }) ?? null,
-          turnForOf: (sessionId) => botTurnFor(runtime, sessionId, undefined),
+          // The host delivers the run's own result: no request to verify.
+          turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
           ...runtimeBotOwnerNotice(runtime)
         },
         result

@@ -5,11 +5,16 @@ import type {
 } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { dispatchWasWithdrawn } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { structuredAgentSessionCommandItemIds } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { structuredAgentSessionDeliveryNotices } from './structured-agent-session-delivery-notices'
+import {
+  structuredAgentSessionDeliveryNotices,
+  withStructuredAgentSessionProviderReceipts
+} from './structured-agent-session-delivery-notices'
+import { useStructuredAgentSessionProviderReceipts } from './structured-agent-session-provider-receipts'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 import { useStructuredAgentSessionStartFailureFacts } from '../../../messages/notices/use-structured-agent-session-start-failure-facts'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
 import type { AgentSessionFailureFact } from '../../../../../../../shared/agent-session/failures/agent-session-failure'
+import { rowsBesideStreamedText } from '../../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 /** The structured chat's delivery notices, by the message id each row renders under. */
 export function useStructuredAgentSessionDeliveryNotices(args: {
@@ -17,6 +22,8 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   submissions: readonly AgentJournalSubmission[]
   journalItems: readonly AgentJournalRenderItem[]
   agentName: string
+  /** The local chat whose provider receipts relabel its pending rows. */
+  sessionId?: string
   startFailures?: readonly AgentSessionFailureFact[]
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
   const { agentName, pending, submissions } = args
@@ -26,11 +33,13 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   )
   const loadedFailures = useStructuredAgentSessionStartFailureFacts(
     args.journalItems,
-    hasRejected && args.startFailures === undefined
+    hasRejected && args.startFailures === undefined,
+    submissions
   )
   const startFailures = args.startFailures ?? loadedFailures
   const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
-  const notices = useMemo(
+  const received = useStructuredAgentSessionProviderReceipts(args.sessionId)
+  const recorded = useMemo(
     () =>
       structuredAgentSessionDeliveryNotices({
         pending,
@@ -40,6 +49,11 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
         commandItemIds
       }),
     [pending, submissions, agentName, startFailures, commandItemIds]
+  )
+  // A receipt relabels its row without rebuilding every notice from the submission history.
+  const notices = useMemo(
+    () => withStructuredAgentSessionProviderReceipts(recorded, received, agentName),
+    [recorded, received, agentName]
   )
   // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.
   const previousRef = useRef(notices)
@@ -57,18 +71,25 @@ function useCommandItemIds(
   items: readonly AgentJournalRenderItem[],
   enabled: boolean
 ): ReadonlySet<string> {
+  const rows = rowsBesideStreamedText(items)
   const ids = useMemo(
-    () => (enabled ? structuredAgentSessionCommandItemIds(items) : NO_COMMANDS),
-    [enabled, items]
+    () => (enabled ? structuredAgentSessionCommandItemIds(rows) : NO_COMMANDS),
+    [enabled, rows]
   )
   const previousRef = useRef(ids)
   const previous = previousRef.current
-  const stable =
-    previous.size === ids.size && [...ids].every((id) => previous.has(id)) ? previous : ids
+  const stable = sameIds(previous, ids) ? previous : ids
   useEffect(() => {
     previousRef.current = stable
   }, [stable])
   return stable
+}
+
+// The memo holds while only a reply streams, so the same set skips comparing its ids.
+function sameIds(previous: ReadonlySet<string>, ids: ReadonlySet<string>): boolean {
+  return (
+    previous === ids || (previous.size === ids.size && [...ids].every((id) => previous.has(id)))
+  )
 }
 
 /** Reuse equivalent prior notices and the whole prior map when every entry matches. */
@@ -86,6 +107,7 @@ function sameNoticesKept(
     const same =
       before !== undefined &&
       before.text === notice.text &&
+      before.receivedBy === notice.receivedBy &&
       before.failureKind === notice.failureKind &&
       before.signIn?.agentName === notice.signIn?.agentName &&
       before.signIn?.account === notice.signIn?.account &&

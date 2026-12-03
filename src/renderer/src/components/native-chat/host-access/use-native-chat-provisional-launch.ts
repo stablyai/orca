@@ -25,6 +25,8 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 
 export type StructuredAgentSessionLaunchView = {
   kind: 'new' | 'resume'
+  /** Agent this launch view was created for. */
+  agent?: string
   /** The encoded selection the launch seeded, shown until the host names the model. */
   seedOptions?: Readonly<Record<string, string>>
   explicitOptions?: Readonly<Record<string, string>>
@@ -46,7 +48,11 @@ function useLaunchView(
       if (current) {
         snapshot = current
       } else if (snapshot && !snapshot.seedPending) {
-        snapshot = { seed: snapshot.seed, seedPending: true }
+        snapshot = {
+          ...(snapshot.agent ? { agent: snapshot.agent } : {}),
+          seed: snapshot.seed,
+          seedPending: true
+        }
       }
       return snapshot
     }
@@ -84,13 +90,14 @@ function useLaunchView(
       intent.kind
         ? {
             kind: intent.kind,
+            ...(selection?.agent ? { agent: selection.agent } : {}),
             ...(selection?.seed ? { seedOptions: selection.seed } : {}),
             ...(seedPending ? { seedPending: true as const } : {}),
             ...(selection?.explicit ? { explicitOptions: selection.explicit } : {}),
             ...(worktreeId ? { worktree: toRuntimeWorktreeSelector(worktreeId) } : {})
           }
         : undefined,
-    [intent.kind, selection?.seed, selection?.explicit, seedPending, worktreeId]
+    [intent.kind, selection?.agent, selection?.seed, selection?.explicit, seedPending, worktreeId]
   )
 }
 

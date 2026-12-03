@@ -6,6 +6,7 @@ import {
   type BotItemActor,
   type BotItemCommentImage
 } from '../../shared/bots/bot-items'
+import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
 import { BotItemsEdits } from './bot-items-edits'
 import { assertBotItemAttach } from './bot-items-tables'
@@ -18,6 +19,7 @@ import {
   type BotItemLinkInput,
   type BotItemWriteOutcome
 } from './bot-items-input'
+import type { ItemWaitEnded, ItemWaitFacts } from '../../shared/automations/item-wait-events'
 import { eventRecordOf } from './bot-items-rows'
 import type { BotItemRecord } from './bot-items-schema'
 
@@ -61,6 +63,8 @@ export class BotItemsWrites extends BotItemsEdits {
     to: 'done' | 'canceled',
     note: string | undefined,
     actor: BotItemBotActor,
+    /** Whom the closing chat acts for, kept on the close. */
+    actsFor?: readonly BotRequestAsker[],
     now = Date.now()
   ): BotItemWriteOutcome {
     assertBotItemText('note', note)
@@ -71,7 +75,12 @@ export class BotItemsWrites extends BotItemsEdits {
       const item = this.requireItem(uid)
       this.requireOwnerWrite(item, actor)
       this.writeStatus(uid, to, null, actor, now, note ?? null)
-      const data = { from: item.status, to, ...(note ? { note } : {}) }
+      const data = {
+        from: item.status,
+        to,
+        ...(note ? { note } : {}),
+        ...(actsFor ? { actsFor } : {})
+      }
       const mail = mailsItemChat(item, actor)
       return { uid, eventId: this.appendEvent(uid, 'status', actor, data, mail, now) }
     })
@@ -83,7 +92,9 @@ export class BotItemsWrites extends BotItemsEdits {
     links: readonly BotItemLinkInput[],
     actor: BotItemBotActor,
     startedBy: Readonly<Record<string, string | null>> = {},
-    now = Date.now()
+    now = Date.now(),
+    /** Linked automations' names and triggers, kept for the Activity once they are gone. */
+    automations: readonly ItemWaitFacts[] = []
   ): BotItemWriteOutcome {
     return this.transaction(() => {
       const item = this.requireItem(uid)
@@ -96,7 +107,13 @@ export class BotItemsWrites extends BotItemsEdits {
         return { uid, eventId: null, unchanged: true }
       }
       const mail = mailsItemChat(item, actor)
-      const data = { links: fresh.map(linkWords) }
+      const kept = automations.filter((facts) =>
+        fresh.some((link) => link.kind === 'automation' && link.ref === facts.id)
+      )
+      const data = {
+        links: fresh.map(linkWords),
+        ...(kept.length > 0 ? { automations: kept } : {})
+      }
       let eventId = this.appendEvent(uid, 'linked', actor, data, mail, now)
       this.insertLinks(uid, fresh, eventId)
       // A worker its own bot links picks a Waiting item back up.
@@ -112,7 +129,7 @@ export class BotItemsWrites extends BotItemsEdits {
   }
 
   /** A worker started for an item (`worker-start --item`): linked once, and when the item's own agent
-   *  started it, Planned, Waiting or Needs you moves to In progress; anyone else's never moves it. A
+   *  started it, Planned, Waiting or Needs you with no open question moves to In progress; anyone else's never moves it. A
    *  closed item takes no link (a retry keeps its first start's item). `starter`: the starting agent and chat, whose write it is, as
    *  `item link` would be; Orca's own catch-up when that chat is unknown. */
   linkStartedWorker(
@@ -137,9 +154,12 @@ export class BotItemsWrites extends BotItemsEdits {
       const links = { links: [`dispatch:${dispatchId}`] }
       let eventId = this.appendEvent(uid, 'linked', actor, links, mail, now)
       this.insertLinks(uid, [{ kind: 'dispatch', ref: dispatchId }], eventId)
+      // A question still open keeps the item on its owner: the answer moves it on.
       if (
         botId === item.ownerBotId &&
-        (item.status === 'planned' || item.status === 'waiting' || item.status === 'needs_you')
+        (item.status === 'planned' ||
+          item.status === 'waiting' ||
+          (item.status === 'needs_you' && this.waitingAsk(item) === null))
       ) {
         eventId = this.moveToWorking(item, actor, mail, now)
       }
@@ -149,9 +169,17 @@ export class BotItemsWrites extends BotItemsEdits {
 
   /** Orca's usage-limit wait: `text` (when it resets) moves an In progress item to Waiting; null moves
    *  one Orca set Waiting this way back to In progress. Anyone else's status is left alone. */
-  usageLimitWait(uid: string, text: string | null, now = Date.now()): number | null {
+  usageLimitWait(
+    uid: string,
+    text: string | null,
+    now = Date.now(),
+    expectedVersion?: number
+  ): number | 'stale' | null {
     return this.transaction(() => {
       const item = this.get(uid)
+      if (item && expectedVersion !== undefined && item.version !== expectedVersion) {
+        return 'stale'
+      }
       const actor: BotItemActor = { kind: 'orca', why: BOT_ITEM_USAGE_LIMIT_WAIT }
       if (item?.status === 'working' && text !== null) {
         return this.moveToWait(item, text, actor, false, now)
@@ -169,6 +197,21 @@ export class BotItemsWrites extends BotItemsEdits {
       }
       return this.moveToWorking(item, actor, false, now)
     })
+  }
+
+  /** A linked automation ended: one line on each item linking it, owing no mail (its run, if any,
+   *  already went to its chat). */
+  waitEnded(ended: ItemWaitEnded, now = Date.now()): Pick<BotItemRecord, 'uid' | 'ownerBotId'>[] {
+    return this.transaction(() =>
+      this.itemsLinking('automation', [ended.id]).flatMap((uid) => {
+        const item = this.get(uid)
+        if (!item) {
+          return []
+        }
+        this.appendEvent(uid, 'wait_ended', { kind: 'orca', why: 'wait' }, ended, false, now)
+        return [{ uid, ownerBotId: item.ownerBotId }]
+      })
+    )
   }
 
   /** Items Orca set Waiting for a usage limit, linked to a worker or not. */

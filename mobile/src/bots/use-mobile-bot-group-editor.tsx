@@ -1,13 +1,15 @@
-import { useState, type ReactNode } from 'react'
-import { Alert } from 'react-native'
+import { useState, type ReactNode, type RefObject } from 'react'
+import type { HostInstance } from 'react-native'
 import { BOTS_GROUPS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
+import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { hostBotsKey, readHostBots } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
-import { confirmMobileBotGroupDelete } from './mobile-bot-group-delete'
+import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
+import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotsReorderSheet } from './MobileBotsReorderSheet'
 import type { ListedHostBots } from './host-bot-listing'
@@ -18,7 +20,7 @@ export type MobileBotGroupEditor = {
   /** The paired host makes groups, so the Bots "+" offers New group beside New bot. */
   supported: boolean
   /** The Bots "+": New bot, and New group where the host makes them, as the desktop's menu. */
-  chooseNew: (newBot: () => void, botCount: number) => void
+  chooseNew: (newBot: () => void, botCount: number, anchor: RefObject<HostInstance | null>) => void
   /** A group row's long press: Manage members and Delete, as the desktop's row menu. */
   showActions: (group: BotGroup) => void
   open: (group: Pick<BotGroup, 'id'>) => void
@@ -30,7 +32,13 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
   const t = useMobileTranslation()
   const { client, hostId, router, hostCapabilities } = controller
   const supported = hostCapabilities?.includes(BOTS_GROUPS_RUNTIME_CAPABILITY) === true
-  const [newBot, setNewBot] = useState<{ open: () => void; botCount: number } | null>(null)
+  // Kept after the menu closes, so it fades out with its rows and runs the picked one once gone.
+  const [newMenu, setNewMenu] = useState<{
+    visible: boolean
+    newBot: () => void
+    botCount: number
+    anchor: RefObject<HostInstance | null>
+  } | null>(null)
   const [reordering, setReordering] = useState(false)
   // Groups are the paired computer's, and Manual is its sort: a drag orders its bots and groups.
   const local = controller.bots.find(
@@ -44,6 +52,8 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     local.bots.length + local.groups.length > 1
   const [actions, setActions] = useState<BotGroup | null>(null)
   const [editing, setEditing] = useState<BotGroup | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<BotGroup | null>(null)
+  const [deleteFailure, setDeleteFailure] = useState<string | null>(null)
   // The members sheet picks from the host's full bots, read only when it opens.
   const [bots, setBots] = useState<PhoneBot[]>([])
   const open = (group: Pick<BotGroup, 'id'>) =>
@@ -62,18 +72,23 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
   const changed = controller.newBot.created
   const sheets = (
     <>
-      <ActionSheetModal
-        visible={newBot !== null}
-        onClose={() => setNewBot(null)}
-        actions={botCreateMenuActions({
-          t,
-          botCount: newBot?.botCount ?? 0,
-          hostLabel: controller.state.hostName,
-          onNewBot: () => newBot?.open(),
-          onNewGroup: () => edit('new'),
-          onReorder: canReorder ? () => setReordering(true) : null
-        })}
-      />
+      {/* Tap-opened, so it drops from the "+" like the page's ⋯ menu, and stays silent. */}
+      {newMenu ? (
+        <PullDownMenu
+          visible={newMenu.visible}
+          anchorRef={newMenu.anchor}
+          groups={[
+            botCreateMenuActions({
+              t,
+              botCount: newMenu.botCount,
+              onNewBot: newMenu.newBot,
+              onNewGroup: () => edit('new'),
+              onReorder: canReorder ? () => setReordering(true) : null
+            })
+          ]}
+          onClose={() => setNewMenu((menu) => menu && { ...menu, visible: false })}
+        />
+      ) : null}
       <MobileBotsReorderSheet
         // Leaving Manual on the computer ends the drag, as the desktop drags only in Manual.
         visible={reordering && canReorder}
@@ -92,18 +107,24 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
               edit(actions)
             }
           },
-          onDelete:
-            actions && client
-              ? () =>
-                  confirmMobileBotGroupDelete({
-                    client,
-                    group: actions,
-                    t,
-                    onDeleted: changed,
-                    onError: (message) => Alert.alert(message)
-                  })
-              : null
+          onDelete: actions && client ? () => setDeleting(actions) : null
         })}
+      />
+      {client && hostId ? (
+        <MobileBotGroupDeleteConfirm
+          client={client}
+          hostId={hostId}
+          group={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={changed}
+          onError={setDeleteFailure}
+        />
+      ) : null}
+      <ConfirmModal
+        visible={deleteFailure !== null}
+        title={deleteFailure ?? ''}
+        cancelLabel={null}
+        onCancel={() => setDeleteFailure(null)}
       />
       {editing && client ? (
         <MobileBotGroupMembers
@@ -124,7 +145,11 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
   )
   return {
     supported,
-    chooseNew: (next, botCount) => (supported ? setNewBot({ open: next, botCount }) : next()),
+    // With New bot the only choice, + opens it straight away instead of a one-row menu.
+    chooseNew: (next, botCount, anchor) =>
+      supported && (botCount >= 2 || canReorder)
+        ? setNewMenu({ visible: true, newBot: next, botCount, anchor })
+        : next(),
     showActions: setActions,
     open,
     sheets

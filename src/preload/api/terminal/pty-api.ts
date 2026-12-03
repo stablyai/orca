@@ -129,6 +129,12 @@ export type PtyApi = {
     inputKind: TerminalInputKind,
     options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
   ) => Promise<boolean>
+  evaluateDraftHook?: (
+    id: string,
+    data: string,
+    inputKind: TerminalInputKind,
+    enter: boolean
+  ) => Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }>
   onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
   resize: (id: string, cols: number, rows: number) => void
   claimViewport: (id: string, cols: number, rows: number) => void
@@ -141,6 +147,12 @@ export type PtyApi = {
   killFenced: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
   /** `replaced` stops a restarted pane's old PTY without retiring the pane. */
   kill: (id: string, opts?: { keepHistory?: boolean; replaced?: boolean }) => Promise<void>
+  /** Whether Agent Sleep may stop this terminal now (main refuses while orchestration mail or a pending
+   *  Dispatch waits), and the handle its pane answers to, kept on the sleep record across restarts. */
+  sleepAdmitted: (
+    id: string,
+    paneKey: string
+  ) => Promise<{ admitted: boolean; terminalHandle: string | null }>
   /** Acknowledge the pane that actually painted the restored frame. */
   ackColdRestore: (id: string, pane?: PaintedRestorePane) => void
   /** Hidden-output recovery painted main's snapshot; retires the hidden-delivery drop latch. */
@@ -174,11 +186,14 @@ export type PtyApi = {
     options?: {
       expectedIncarnationId?: string
       scanChildProcesses?: boolean
+      runningWorkSinceMs?: number
+      runningWorkCheckId?: string
       steadyState?: boolean
       jobMembershipOnly?: boolean
       foregroundOnly?: boolean
     }
   ) => Promise<TerminalProcessInspection>
+  cancelRunningWorkCheck: (checkId: string) => void
   confirmForegroundProcess: (id: string) => Promise<string | null>
   /** Local panes only; never joined for any other pane. */
   isCodexOnSharedServer: (id: string) => Promise<CodexSharedServerStatus>

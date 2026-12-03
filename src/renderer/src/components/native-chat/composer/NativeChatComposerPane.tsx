@@ -1,7 +1,8 @@
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
-import { forwardRef, useCallback, useState, useRef } from 'react'
+import { forwardRef, useCallback, useRef } from 'react'
+import { useNativeChatComposerCaret } from './editor/use-native-chat-composer-caret'
 import { useNativeChatComposerInterrupt } from './submit/use-native-chat-composer-interrupt'
 import { useNativeChatContextUsageSummary } from '../usage/use-native-chat-context-usage-summary'
 import { useNativeChatDraft } from '../drafts/use-native-chat-draft'
@@ -11,7 +12,7 @@ import { useNativeChatLaunchDraftAdoption } from '../drafts/use-native-chat-laun
 import { useNativeChatComposerMentions } from '../native-chat-composer-room'
 import { useNativeChatRoomSend } from '../native-chat-room-send'
 import { NativeChatComposerRoomProvider } from '../NativeChatComposerRoomProvider'
-import { NativeChatComposerWorkspace } from './controls/NativeChatComposerWorkspace'
+import { NativeChatComposerDetails } from './controls/NativeChatComposerDetails'
 import { NativeChatComposerField } from './editor/NativeChatComposerField'
 import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
 import { nativeChatComposerSendState } from './submit/native-chat-composer-send-state'
@@ -39,7 +40,6 @@ type ComposerHandle = C.NativeChatComposerHandle
 export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatComposerProps>(
   function NativeChatComposerPane(
     {
-      dock,
       terminalTabId,
       room,
       editSession,
@@ -74,9 +74,12 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
   ): React.JSX.Element {
     // Own drafts and attachments by pane/conversation so reconnect PTY replacement and UI mode changes cannot discard unsent input.
     const imeEnterGesture = useImeEnterGestureOwnership()
-    const draftState = useNativeChatDraft(draftScopeKey, imeEnterGesture.isComposing)
-    const { draft, setDraft, flushDraftAppends } = draftState
-    const [caret, setCaret] = useState(draft.length)
+    const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(
+      draftScopeKey,
+      imeEnterGesture.isComposing
+    )
+    const caretState = useNativeChatComposerCaret(draftScopeKey, draft.length)
+    const { caret, setCaret, activeSuggestion, setActiveSuggestion } = caretState
     useNativeChatLaunchDraftAdoption({
       terminalTabId,
       agent,
@@ -85,17 +88,17 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setDraft,
       setCaret
     })
-    const [activeSuggestion, setActiveSuggestion] = useState(0)
-    const holdNotice = useNativeChatMobileHoldNotice(
-      structuredTransport ? null : targetPtyId,
-      canSend
+    const { notices, setNotice } = useNativeChatComposerNotice(
+      chatNotices,
+      useNativeChatMobileHoldNotice(structuredTransport ? null : targetPtyId, canSend),
+      draftScopeKey
     )
-    const { notices, setNotice } = useNativeChatComposerNotice(chatNotices, holdNotice)
     const { textareaRef } = useNativeChatComposerAppMenuSelection(imeEnterGesture.isComposing)
     const recall = useNativeChatComposerRecall({
       draft,
       source: recallSource,
-      inputRef: textareaRef
+      inputRef: textareaRef,
+      scopeKey: draftScopeKey
     })
     const { cancelPendingSends, trackPendingSend } = useNativeChatSendLifecycle(
       terminalTabId,
@@ -112,7 +115,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       disabled ||
       (structuredTransport?.runtime === 'remote' && structuredTransport.sessionPending === true)
 
-    const { picker, orcaCommands } = useNativeChatComposerCommandPicker({
+    const { picker, orcaCommands, sideChat } = useNativeChatComposerCommandPicker({
       mode: editSession ? 'edit' : launchPrompt || pending ? 'launch' : undefined,
       agent,
       terminalTabId,
@@ -193,7 +196,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       agent,
       disabled,
       resolveAttachmentOwner: fileDrops.resolveAttachmentOwner,
-      attachResolvedPaths,
       attachCopiedFiles: fileDrops.attachExternalPaths,
       captureCopiedFiles: fileDrops.captureCopiedFiles,
       captureExternalPaths: fileDrops.captureExternalPaths,
@@ -275,8 +277,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
-      consumeOrcaCommand: pending || launchPrompt ? undefined : orcaCommands.consume,
-      matchesOrcaCommand: pending || launchPrompt ? undefined : orcaCommands.matchesDraft,
+      orcaCommands: pending || launchPrompt ? undefined : orcaCommands,
       setDraft,
       setCaret
     })
@@ -362,15 +363,15 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     const workspace = { terminalTabId, structuredTransport, isWorking }
     const workspaceFooter =
-      editSession || launchPrompt ? undefined : <NativeChatComposerWorkspace {...workspace} />
+      editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
     return (
       <div ref={root} data-native-chat-composer-scope={draftScopeKey}>
         <NativeChatComposerRoomProvider mentions={mentions}>
           <NativeChatComposerField
-            dock={dock}
             draftScopeKey={draftScopeKey}
             positionTarget={editSession ? undefined : terminalTabId}
             textareaRef={textareaRef}
+            sideChat={sideChat}
             draft={draft}
             disabled={disabled}
             hasPty={hasPty}
@@ -409,6 +410,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             sessionOptionsSnapshot={sessionOptions.snapshot}
             contextUsage={contextUsageSummary}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
+            harnessSwitch={structuredTransport?.harnessSwitch ?? null}
             agent={agent}
             launchPrompt={launchPrompt}
             workspaceFooter={workspaceFooter}

@@ -3,7 +3,7 @@ import {
   observedExistsSync as existsSync
 } from '../../../filesystem/file-content-observation'
 
-import { parse as parseToml } from 'smol-toml'
+import { isLoadableToml } from '../../../agent-hooks/installation/configuration/loadable-toml'
 import { writeTomlConfigAtomically } from '../../configuration/toml/config-toml-atomic-write'
 import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
 import { findAllHookTrustBlocks } from './config-toml-hook-trust-blocks'
@@ -167,15 +167,6 @@ export function restoreHookTrustBlocks(
   )
 }
 
-function isLoadableToml(content: string): boolean {
-  try {
-    parseToml(stripLeadingBom(content))
-    return true
-  } catch {
-    return false
-  }
-}
-
 export function moveHookTrustEntries(
   configPath: string,
   moves: readonly { oldKey: string; newKey: string }[]
@@ -205,19 +196,28 @@ export function removeHookTrustEntries(configPath: string, keys: readonly string
 }
 
 export function readHookTrustEntries(configPath: string): Map<string, CodexHookTrustState> {
-  return existsSync(configPath)
-    ? readHookTrustEntriesFromContent(readTomlFile(configPath))
-    : new CodexHookTrustEntryMap()
+  return readHookTrustSnapshot(configPath).entries()
 }
 
 /** Check exact spellings: separator-folded lookups could hide a missing Windows approval table. */
 export function readHookTrustKeySpellings(configPath: string): (key: string) => boolean {
-  const written = new Set(
-    existsSync(configPath)
-      ? findAllHookTrustBlocks(readTomlFile(configPath)).map(({ key }) => key)
-      : []
-  )
-  return (key) => getTrustKeyWriteVariants(key).every((spelling) => written.has(spelling))
+  return readHookTrustSnapshot(configPath).spellings()
+}
+
+/** One read of the file; entries and spellings each parse it only when asked. */
+export function readHookTrustSnapshot(configPath: string): {
+  entries: () => Map<string, CodexHookTrustState>
+  spellings: () => (key: string) => boolean
+} {
+  const content = existsSync(configPath) ? readTomlFile(configPath) : ''
+  return {
+    entries: () =>
+      content ? readHookTrustEntriesFromContent(content) : new CodexHookTrustEntryMap(),
+    spellings: () => {
+      const written = new Set(findAllHookTrustBlocks(content).map(({ key }) => key))
+      return (key) => getTrustKeyWriteVariants(key).every((spelling) => written.has(spelling))
+    }
+  }
 }
 
 function observeRawTomlForMutation(configPath: string): string | null {

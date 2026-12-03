@@ -21,20 +21,32 @@ import { NativeChatBotItemNoteRow } from '../../bot-items/NativeChatBotItemNoteR
 import { NativeChatAutomationRunRow } from '../../automation-run/NativeChatAutomationRunRow'
 import { mergedRunFailures } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
 import { NativeChatNoticeRow } from '../notices/NativeChatNoticeRow'
+import { NativeChatSubagentEndingRow } from '../../subagents/NativeChatSubagentEndingRow'
+import { isNativeChatSubagentEndingPresentation } from '../../subagents/native-chat-subagent-ending'
 import { NativeChatBotCreatedRow, NativeChatTookOverRow } from '../../NativeChatBotCreatedRow'
 import { nativeChatNoticeBlock } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { nativeChatMessageRowBlocks } from './native-chat-message-row-words'
 import { ProviderFrameRow } from '../diagnostics/NativeChatProviderDetails'
 import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
+import {
+  NativeChatWorkRunStreamedContext,
+  useNativeChatWorkRun,
+  useNativeChatWorkRunStreamed
+} from '../../tools/runs/use-native-chat-work-run'
 import { useNativeChatRowNavigation } from '../actions/use-native-chat-row-navigation'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  NativeChatGalleryMessageContext,
+  nativeChatGalleryMessageId
+} from '../../media/images/gallery/native-chat-image-gallery-context'
 
 /** Unconfirmed sending status or a failed-delivery notice with an optional dismissal. */
 export type NativeChatDeliveryNotice =
   | {
       sending: true
+      /** The agent that confirmed it holds the message, while its echo is still on the way. */
+      receivedBy?: string
       text?: never
       onDismiss?: never
       onEdit?: never
@@ -45,6 +57,7 @@ export type NativeChatDeliveryNotice =
     }
   | {
       sending?: never
+      receivedBy?: never
       text: string
       detail?: string
       failureKind?: string
@@ -102,9 +115,17 @@ function rowHasContent(content: ReturnType<typeof deriveNativeChatRowContent>): 
 }
 
 /** Memoize settled block identities so stream frames rerender only changed rows. */
-export const MessageRow = memo(function MessageRow(
-  props: MessageRowProps
-): React.JSX.Element | null {
+export const MessageRow = memo(function MessageRow(props: MessageRowProps): React.JSX.Element {
+  return (
+    <NativeChatGalleryMessageContext
+      value={nativeChatGalleryMessageId(props.message, props.activeTurnIsWorking)}
+    >
+      <MessageRowContent {...props} />
+    </NativeChatGalleryMessageContext>
+  )
+}, sameMessageRowProps)
+
+function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   const t = useTranslate()
   const {
     message,
@@ -129,6 +150,7 @@ export const MessageRow = memo(function MessageRow(
     revealedDiff: props.revealedDiff,
     activeTurnIsWorking
   })
+  const streamedMembers = useNativeChatWorkRunStreamed(workRun)
 
   const { scrollToTop, returnToView } = useNativeChatRowNavigation(rowRef, onScrollMessageToTop)
 
@@ -145,6 +167,7 @@ export const MessageRow = memo(function MessageRow(
           automation={message.automationSaved.automation}
           once={message.automationSaved.automation.once}
           ended={message.savedWaitEnded}
+          endedOn={message.savedWaitEndedOn}
           timestamp={message.timestamp}
         />
       </div>
@@ -300,12 +323,18 @@ export const MessageRow = memo(function MessageRow(
   if (notice) {
     return (
       <div ref={rowRef}>
-        <NativeChatNoticeRow
-          block={notice}
-          messageId={message.id}
-          timestamp={message.timestamp}
-          agentName={agentName}
-        />
+        {/* A subagent's last word, shown in its sheet. */}
+        {isNativeChatSubagentEndingPresentation(notice.presentation) ? (
+          <NativeChatSubagentEndingRow block={notice} messageId={message.id} />
+        ) : (
+          <NativeChatNoticeRow
+            block={notice}
+            messageId={message.id}
+            timestamp={message.timestamp}
+            agentName={agentName}
+            suppressUsageLimitRow={blocks.length === 1}
+          />
+        )}
       </div>
     )
   }
@@ -347,15 +376,17 @@ export const MessageRow = memo(function MessageRow(
   }
 
   return (
-    <NativeChatAssistantMessageRow
-      props={props}
-      content={content}
-      run={run}
-      rowRef={rowRef}
-      scrollToTop={scrollToTop}
-    />
+    <NativeChatWorkRunStreamedContext.Provider value={streamedMembers}>
+      <NativeChatAssistantMessageRow
+        props={props}
+        content={content}
+        run={run}
+        rowRef={rowRef}
+        scrollToTop={scrollToTop}
+      />
+    </NativeChatWorkRunStreamedContext.Provider>
   )
-}, sameMessageRowProps)
+}
 
 /** A rebuilt transcript hands every run a fresh member list; same messages, same row. */
 function sameMessageRowProps(previous: MessageRowProps, next: MessageRowProps): boolean {

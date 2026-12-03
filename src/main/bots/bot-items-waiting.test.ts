@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
-import type { BotItemBotActor } from './bot-items-input'
+import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BOT_ITEMS_MIGRATIONS, migrateBotItems } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot', chatId: 'home' }
+const OWNER: BotItemOwnerActor = { kind: 'owner' }
 
 describe('Waiting items', () => {
   const stores: BotItemsStore[] = []
@@ -40,7 +41,7 @@ describe('Waiting items', () => {
 
   it('keeps an older file’s items and links through the migration that adds Waiting', () => {
     const db = new SyncDatabase(':memory:')
-    for (const [step, sql] of BOT_ITEMS_MIGRATIONS.slice(0, 3).entries()) {
+    for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 3).entries()) {
       db.exec(sql)
       db.exec(`PRAGMA user_version = ${step + 1}`)
     }
@@ -48,7 +49,7 @@ describe('Waiting items', () => {
         last_event_id, last_activity_at, created_at, updated_at, others_last_event_id, snoozed_until)
       VALUES ('u1', 7, 'bot', 'home', '{"kind":"home"}', 'Old', 'needs_you', 3, 9, 100, 50, 100, 8, 500)`)
     db.exec(`INSERT INTO item_links VALUES ('u1', 'pr', 'acme/app#1', 2)`)
-    expect(migrateBotItems(db)).toBe(true)
+    expect(migrateBotItems(db)).toBe('current')
     const store = new BotItemsStore(db, false)
     stores.push(store)
     expect(store.get('u1')).toMatchObject({
@@ -82,6 +83,33 @@ describe('Waiting items', () => {
     expect(waitText(store, uid)).toBe('Review on #47193')
     store.linkStartedWorker(uid, 'ctx_fix', BOT)
     expect(store.get(uid)).toMatchObject({ status: 'working', waitEvent: null })
+  })
+
+  it('keeps Needs you through a worker start while a question is open, and only then', () => {
+    const store = open()
+    const dispatches = (uid: string) =>
+      store
+        .links(uid)
+        .filter((link) => link.kind === 'dispatch')
+        .map((link) => link.ref)
+    const asking = addWorking(store)
+    const asked = { questions: [{ prompt: 'Merge now?', options: [{ label: 'Yes' }] }] }
+    store.set(asking, { status: 'needs_you', ask: asked }, BOT)
+    store.linkStartedWorker(asking, 'ctx_review', BOT)
+    expect(store.get(asking)!.status).toBe('needs_you')
+    expect(dispatches(asking)).toEqual(['ctx_review'])
+    store.ownerComment(asking, 'Yes', OWNER)
+    expect(store.get(asking)!.status).toBe('working')
+
+    const looking = addWorking(store)
+    store.set(looking, { status: 'needs_you', comment: 'Have a look.' }, BOT)
+    store.linkStartedWorker(looking, 'ctx_fix', BOT)
+    expect(store.get(looking)!.status).toBe('working')
+
+    const planned = addWorking(store)
+    store.set(planned, { status: 'planned' }, BOT)
+    store.linkStartedWorker(planned, 'ctx_plan', BOT)
+    expect(store.get(planned)!.status).toBe('working')
   })
 
   it('never hides the owner’s open question behind Waiting', () => {

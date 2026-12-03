@@ -11,10 +11,7 @@ import {
   createNewerOrcaChats,
   createStructuredAgentSessionRestartCandidateReaders
 } from './structured-agent-session-restart-candidates'
-import {
-  continuationFailureOutcome,
-  createStructuredAgentSessionRestartFailureLedger
-} from './structured-agent-session-restart-failure-ledger'
+import { createStructuredAgentSessionRestartFailureLedger } from './structured-agent-session-restart-failure-ledger'
 import { createStructuredAgentSessionRestartOperationQueue } from './structured-agent-session-restart-operation-queue'
 import { createStructuredAgentSessionRestartOfferRecords } from './structured-agent-session-restart-offer-records'
 import {
@@ -42,6 +39,7 @@ import {
 import type { StructuredAgentSessionRestartResumeSurfaces } from './structured-agent-session-restart-resume-wiring'
 import { createStructuredAgentSessionRestartWitnesses } from './structured-agent-session-restart-witnesses'
 import {
+  continuationFailuresBySession,
   remainingRestartRows,
   unstartedRestartRefusals
 } from './structured-agent-session-restart-action-result'
@@ -269,14 +267,7 @@ export function createStructuredAgentSessionRestartResume(
         await failures.settle(action.operationId, resumed, {
           candidates: action.candidates,
           markers: action.markers,
-          failureAfterResume: (sessionId) => {
-            const outcome = continued.find((entry) => entry.sessionId === sessionId)
-            return outcome ? continuationFailureOutcome(outcome.outcome) : null
-          },
-          failureReason: (sessionId) => {
-            const outcome = continued.find((entry) => entry.sessionId === sessionId)
-            return outcome?.reason ?? outcome?.outcome ?? 'agent_session_continuation_unknown'
-          }
+          ...continuationFailuresBySession(continued)
         })
       }
       continued.push(...unstartedRestartRefusals(resumed, continued))

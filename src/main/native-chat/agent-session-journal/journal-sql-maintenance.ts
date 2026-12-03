@@ -32,6 +32,8 @@ import {
   type JournalDomainMaintenanceResult
 } from './journal-domain-maintenance'
 import { compactJournalStoredOutputPage } from './journal-stored-output-compaction'
+import { commitPreparedStoredOutputRow } from './journal-stored-output-oversized'
+import { cleanupJournalDerivedJsonPage } from './journal-derived-json-cleanup'
 import { pruneJournalSqlEventTail, type JournalSqlEventTailResult } from './journal-sql-event-tail'
 import {
   discardJournalDomainImportPage,
@@ -47,12 +49,14 @@ import {
   cutJournalConnectorReplies,
   fillJournalConnectorReplies,
   recutJournalConnectorReplies,
+  holdJournalConnectorRepliesForRetry,
   releaseJournalConnectorClaim,
   sentJournalConnectorReplies
 } from './connector-replies/journal-connector-replies'
 import type {
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
+  JournalConnectorReplyRetryRows,
   JournalConnectorReplyFill,
   JournalConnectorReplyKey
 } from '../../../shared/agent-session/journal/journal-connector-reply'
@@ -64,6 +68,7 @@ export type JournalPagedMaintenanceKind =
   | 'page-reclaim'
   | 'chat-discard'
   | 'stored-output-compaction'
+  | 'derived-json-cleanup'
 
 export type JournalSqlMaintenance =
   | { kind: 'legacy-retirement-state' }
@@ -107,6 +112,7 @@ export type JournalSqlMaintenance =
       failure?: ConnectorFailure
     }
   | { kind: 'connector-replies-release'; claimMessageId: string }
+  | { kind: 'connector-replies-retry-hold'; rows: JournalConnectorReplyRetryRows }
 
 export type JournalSqlProjectionState = JournalDomainImportState
 
@@ -222,6 +228,8 @@ export function applyJournalSqlMaintenance(
       )
     case 'connector-replies-release':
       return releaseJournalConnectorClaim(db, operation.claimMessageId) > 0
+    case 'connector-replies-retry-hold':
+      return holdJournalConnectorRepliesForRetry(db, operation.rows) > 0
     case 'import-page':
       return insertJournalDomainImportPage(db, operation.target, operation.page)
     case 'import-finish':
@@ -244,5 +252,9 @@ export function applyJournalSqlMaintenance(
       return null
     case 'stored-output-compaction':
       return compactJournalStoredOutputPage(db)
+    case 'stored-output-commit-prepared':
+      return commitPreparedStoredOutputRow(db, operation.prepared)
+    case 'derived-json-cleanup':
+      return cleanupJournalDerivedJsonPage(db)
   }
 }

@@ -1,8 +1,4 @@
 import React, { useEffect, useMemo } from 'react'
-import { ChevronDown, GitBranch } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
-import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
@@ -15,14 +11,11 @@ import {
   folderWorkspaceKey,
   getActiveSidebarWorkspaceId
 } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  BOT_ACTIVE_WORKSPACE_LINE_LIMIT,
-  capBotWorkspaceLines,
-  countLiveBotWorkspaces
-} from '../../../../shared/bots/bot-sidebar-workspaces'
+import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { BotRow } from './BotRow'
 import { BotSidebarChats } from './BotSidebarChats'
+import { BotSidebarWorkspaces } from './BotSidebarWorkspaces'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -59,13 +52,17 @@ export function BotSidebarEntry({
   home,
   isActive,
   onOpen,
-  drag
+  drag,
+  beginRename = false,
+  onBeginRenameConsumed
 }: {
   bot: Bot
   home: FolderWorkspace
   isActive: boolean
   onOpen: () => void
   drag?: BotSidebarEntryDrag
+  beginRename?: boolean
+  onBeginRenameConsumed?: () => void
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
@@ -140,6 +137,8 @@ export function BotSidebarEntry({
         isActive={isActive}
         onOpen={onOpen}
         dragHandle={drag !== undefined && !offline}
+        beginRename={beginRename}
+        onBeginRenameConsumed={onBeginRenameConsumed}
         // A down host's bot is its row alone, so it has nothing to fold.
         fold={
           offline
@@ -169,6 +168,7 @@ export function BotSidebarEntry({
           <BotSidebarList
             bot={bot}
             workspaces={workspaces}
+            allWorkspaces={ordered}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
             activeLine={activeLine}
             onFoldBot={() => toggleCollapsedGroup(groupKey)}
@@ -185,6 +185,7 @@ export function BotSidebarEntry({
 function BotSidebarList({
   bot,
   workspaces,
+  allWorkspaces,
   lineageChildrenByParentIdentity,
   activeLine,
   onFoldBot,
@@ -192,12 +193,13 @@ function BotSidebarList({
 }: {
   bot: Bot
   workspaces: Worktree[]
+  /** Every worker line, sleeping ones too, for what the fold of old chats must see. */
+  allWorkspaces: readonly Worktree[]
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   activeLine: Worktree | undefined
   onFoldBot: () => void
   onOpen: () => void
 }): React.JSX.Element | null {
-  const t = useTranslate()
   const chatTree = useBotOwnChatTree(bot)
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
@@ -205,8 +207,14 @@ function BotSidebarList({
       setBotSidebarChildren(entryKey, { chats: chatTree.chats.length > 0 })
     }
   }, [entryKey, chatTree.state, chatTree.chats.length])
-  const { showAllWorkspaces, toggleWorkspaces, chatSteps, setChatSteps } =
-    useBotSidebarPaging(entryKey)
+  const {
+    showAllWorkspaces,
+    toggleWorkspaces,
+    chatSteps,
+    setChatSteps,
+    showOlderChats,
+    toggleOlderChats
+  } = useBotSidebarPaging(entryKey)
   // Once the host answers (or can't), the rows a reveal waits for are as listed as they will get.
   useBotsRevealSettle(entryKey, chatTree.state !== 'loading')
   if (chatTree.state === 'loading') {
@@ -218,61 +226,30 @@ function BotSidebarList({
         bot={bot}
         tree={chatTree}
         workspaces={workspaces}
+        allWorkspaces={allWorkspaces}
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
         activeLine={activeLine}
         steps={chatSteps}
         onStep={setChatSteps}
+        showOlder={showOlderChats}
+        onToggleOlder={toggleOlderChats}
+        showAllWorkspaces={showAllWorkspaces}
+        onToggleWorkspaces={toggleWorkspaces}
         onOpen={onOpen}
       />
     )
   }
-  if (workspaces.length === 0) {
-    return null
-  }
-  const shown = showAllWorkspaces ? workspaces : capBotWorkspaceLines(workspaces, activeLine)
-  const hidden = workspaces.length - shown.length
   return (
-    <>
-      {/* Names the lines as workspaces, so they don't read as the bot's chat threads; clicking folds them. */}
-      <button
-        type="button"
-        className="flex min-w-0 cursor-pointer items-center gap-1 self-start rounded-sm pt-0.5 pb-px pl-1 text-2xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        aria-expanded
-        onClick={onFoldBot}
-      >
-        <GitBranch className="size-2.5 shrink-0" />
-        <span className="truncate">
-          {t('bots.workspaces.heading', 'Workspaces · {{total}}', {
-            total: workspaces.length
-          })}
-        </span>
-        <ChevronDown className="size-2.5 shrink-0" />
-      </button>
-      <AttachedWorktreeCards
-        roots={shown}
-        lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-        compactLine
-        lineOwnerHostId={bot.hostId}
-        onOpen={onOpen}
-      />
-      {workspaces.length > BOT_ACTIVE_WORKSPACE_LINE_LIMIT ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="ml-1 self-start"
-          onClick={toggleWorkspaces}
-        >
-          <span className="text-muted-foreground">
-            {showAllWorkspaces
-              ? t('bots.workspaces.showFewer', 'Show fewer')
-              : t('bots.workspaces.showMore', 'Show {{count}} more', {
-                  count: hidden
-                })}
-          </span>
-        </Button>
-      ) : null}
-    </>
+    <BotSidebarWorkspaces
+      workspaces={workspaces}
+      activeLine={activeLine}
+      lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+      hostId={bot.hostId}
+      expanded={showAllWorkspaces}
+      onToggle={toggleWorkspaces}
+      onFoldBot={onFoldBot}
+      onOpen={onOpen}
+    />
   )
 }
 

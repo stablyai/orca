@@ -17,13 +17,20 @@ import { defineMethod } from '../core'
 import { addItem } from './bots-items-add'
 import { admitBotItemFiles } from './bots-items-bot-files'
 import { BotItemError } from '../../../bots/bot-item-error'
-import { assertBotItemSetInput } from '../../../bots/bot-items-edits'
+import { assertBotItemSetInput, assertBotItemVersion } from '../../../bots/bot-items-edits'
 import { assertBotItemAttach, assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
-import type { BotItemLinkInput } from '../../../bots/bot-items-input'
+import {
+  assertBotItemLinkRoom,
+  linkWords,
+  type BotItemLinkInput
+} from '../../../bots/bot-items-input'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { Bot } from '../../../../shared/bot-types'
-import { commentAsMaker } from './bots-items-maker-comment'
+import type { Automation } from '../../../../shared/automations/automation-definition'
+import { itemWaitFacts, type ItemWaitFacts } from '../../../../shared/automations/item-wait-events'
+import { commentAsMaker, requireMakerCommentChat } from './bots-items-maker-comment'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
+import { closingChatActsFor } from './bots-items-close-acts-for'
 import { parseItemLink, resolveItem, writeResult, writerOf } from './bots-items-write-support'
 
 const ADD = defineMethod({
@@ -41,15 +48,16 @@ const SET = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
-    const { title, description, doneMeans, status, note, reason } = params
+    const { expectedVersion, title, description, doneMeans, status, note, reason } = params
     let { comment, ask } = params
     if (params.files?.length && !comment?.trim() && !ask) {
       throw new BotItemError('invalid_argument', '--file goes with --comment. Nothing was posted.')
     }
-    if (params.files?.length) {
-      // What the write would refuse anyway is refused before any file is copied and claimed.
+    if (params.files?.length || expectedVersion !== undefined) {
+      // Refuse stale writes before admitting files. The transaction checks again.
       assertBotItemSetInput({ title, description, doneMeans, status, note, reason, comment, ask })
       assertBotItemOwnerWrite(item, writer.actor, status)
+      assertBotItemVersion(item, expectedVersion)
     }
     // With an ask, the files go under its own context; its comment is the host's rendering of it.
     const words = ask ? (ask.context ?? '') : (comment ?? '')
@@ -72,7 +80,10 @@ const SET = defineMethod({
         ?.conversationTurn(runtimeChatHost(context.runtime), writer.sessionId)
         ? { askedInConversation: writer.sessionId }
         : {}
+    const closing = status === 'done' || status === 'canceled'
     const changes = {
+      ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
+      expectedVersion,
       title,
       description,
       doneMeans,
@@ -104,14 +115,22 @@ const COMMENT = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
-    if (params.files?.length && ![item.ownerBotId, item.madeBy?.botId].includes(writer.bot.id)) {
+    const isMaker = item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
+    if (params.files?.length && !isMaker && item.ownerBotId !== writer.bot.id) {
       assertBotItemOwnerWrite(item, writer.actor)
     }
-    const { text, images } = await admitBotItemFiles(context, item, params.text, params.files)
-    const outcome =
-      item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
-        ? await commentAsMaker(context, writer, item, text, images)
-        : await store.comment(item.uid, text, writer.actor, images)
+    // Validate a `--for` maker's destination before admitting files so a closed chat claims nothing.
+    const makerChat = isMaker ? await requireMakerCommentChat(context.runtime, item) : undefined
+    const { text, images } = await admitBotItemFiles(
+      context,
+      item,
+      params.text,
+      params.files,
+      makerChat
+    )
+    const outcome = isMaker
+      ? await commentAsMaker(context, writer, item, text, images, makerChat)
+      : await store.comment(item.uid, text, writer.actor, images)
     return writeResult(context, outcome, writer)
   }
 })
@@ -124,7 +143,8 @@ const DONE = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
-    const outcome = await store.close(item.uid, 'done', params.note, writer.actor)
+    const actsFor = await closingChatActsFor(context, writer, item.uid)
+    const outcome = await store.close(item.uid, 'done', params.note, writer.actor, actsFor)
     return writeResult(context, outcome, writer)
   }
 })
@@ -137,7 +157,8 @@ const CANCEL = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
-    const outcome = await store.close(item.uid, 'canceled', params.reason, writer.actor)
+    const actsFor = await closingChatActsFor(context, writer, item.uid)
+    const outcome = await store.close(item.uid, 'canceled', params.reason, writer.actor, actsFor)
     return writeResult(context, outcome, writer)
   }
 })
@@ -158,15 +179,44 @@ const LINK = defineMethod({
         : startersOf(db, requested, context.runtime.bots.list())
     // Every worker named is checked, one already linked too, so a mixed call fails whole.
     assertBotItemAttach(item, writer.actor, requested, (id) => startedBy[id] ?? null)
+    // A step of a follow-up chain the item already links is that worker again: no second link.
+    const held = await store.links(item.uid)
+    const links = linksOutsideLinkedChains(db, held, requested)
     if (params.check) {
+      // The write's own bound, so nothing is created that can't link.
+      const fresh = links.filter((l) => !held.some((h) => h.kind === l.kind && h.ref === l.ref))
+      assertBotItemLinkRoom(held.length, new Set(fresh.map(linkWords)).size)
       return null
     }
-    // A step of a follow-up chain the item already links is that worker again: no second link.
-    const links = linksOutsideLinkedChains(db, await store.links(item.uid), requested)
-    const outcome = await store.link(item.uid, links, writer.actor, startedBy)
+    const outcome = await store.link(
+      item.uid,
+      links,
+      writer.actor,
+      startedBy,
+      Date.now(),
+      linkedAutomationFacts(context.runtime, links)
+    )
     return writeResult(context, outcome, writer)
   }
 })
+
+/** Each linked automation's name and triggers, kept on the item for when it is gone. */
+function linkedAutomationFacts(
+  runtime: { showAutomation: (id: string) => Pick<Automation, 'id' | 'name' | 'on'> },
+  links: readonly BotItemLinkInput[]
+): ItemWaitFacts[] {
+  return links.flatMap((link) => {
+    if (link.kind !== 'automation') {
+      return []
+    }
+    try {
+      return [itemWaitFacts(runtime.showAutomation(link.ref))]
+    } catch {
+      // Already gone: the link keeps only its id, as before.
+      return []
+    }
+  })
+}
 
 /** Who started each worker named, read only for a link to someone else's item. */
 function startersOf(

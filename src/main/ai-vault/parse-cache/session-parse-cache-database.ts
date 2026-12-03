@@ -2,12 +2,14 @@ import { startSpan } from '../../observability/tracer'
 // Scanner-owned per-transcript rows persist changes without rewriting or capping the full working set.
 import { isSqliteCorruption } from '../../sqlite/sqlite-read-failure'
 import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
+import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import type SyncDatabase from '../../sqlite/sync-database'
 import {
   openVersionedCacheDatabase,
   removeVersionedCacheDatabase
 } from '../../sqlite/versioned-cache-database'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type {
   PersistedSessionParseCacheEntry,
   SessionScopeCwdLookup,
@@ -24,7 +26,7 @@ import {
   type SkippedTranscriptRecord
 } from '../transcripts/session-transcript-record-budget'
 
-// Bump for row-layout or cached-semantic changes; mismatched databases are discarded.
+// Bump for row-layout or cached-semantic changes; each version keeps its own database file.
 export const SESSION_PARSE_CACHE_SCHEMA_VERSION = 10
 
 const SCHEMA_SQL = `
@@ -48,22 +50,33 @@ CREATE INDEX IF NOT EXISTS rows_seen_at ON rows(seen_at);
 // Reparse rows cached before a parser fix once, without a schema bump. The pending gate is the
 // outer loop, so later opens skip the rows scan.
 function rowsRepairSql(versionKey: string, rowFilter: string): string {
-  return `
-DELETE FROM rows WHERE rowid IN (
-  SELECT rows.rowid
-  FROM (SELECT 1 WHERE NOT EXISTS (
-    SELECT 1 FROM meta WHERE key = '${versionKey}' AND value = '1'
-  )) AS pending CROSS JOIN rows
-  WHERE ${rowFilter}
-);
-INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');
-`
+  return `DELETE FROM rows WHERE rowid IN (SELECT rows.rowid FROM (SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM meta WHERE key = '${versionKey}' AND value = '1')) AS pending CROSS JOIN rows WHERE ${rowFilter});
+INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');\n`
 }
 const ROWS_REPAIR_SQL =
   // Grok rows (summary.json) cached before the synthetic-turn filter.
   rowsRepairSql('grok_rows_version', "rows.path GLOB '*[/\\]summary.json'") +
+  // Grok rows whose prompt was cut by an İ before <user_query>.
+  rowsRepairSql('grok_query_unicode_rows_version', "rows.path GLOB '*[/\\]summary.json'") +
   // Pi rows cached before session_info names became titles.
-  rowsRepairSql('pi_title_rows_version', `instr(rows.session, '"agent":"pi"') > 0`)
+  rowsRepairSql('pi_title_rows_version', `instr(rows.session, '"agent":"pi"') > 0`) +
+  // CodeBuddy rows cached before first-prompt titles were normalized.
+  rowsRepairSql(
+    'codebuddy_title_rows_version',
+    "rows.path GLOB '*[/\\].codebuddy[/\\]projects[/\\]*'"
+  ) +
+  // Claude rows titled with harness markup (such as /clear's command caveat) before it stopped naming sessions.
+  rowsRepairSql(
+    'claude_harness_title_rows_version',
+    `instr(rows.session, '"agent":"claude"') > 0 AND instr(rows.session, '"title":"<') > 0`
+  ) +
+  // Copilot rows whose totals added currentTokens and cache/reasoning subsets to model usage.
+  rowsRepairSql('copilot_usage_rows_version', `instr(rows.session, '"agent":"copilot"') > 0`) +
+  // Legacy OpenCode JSON metadata omits bodies, which live in separate part files.
+  rowsRepairSql(
+    'opencode_json_parts_rows_version',
+    `instr(rows.session, '"agent":"opencode"') > 0 AND rows.path GLOB '*.json'`
+  )
 // Rows hold transcript-derived preview text; keep the directory user-only.
 const PRIVATE_DIRECTORY_MODE = 0o700
 // A ~2.3 KB row fills most of a 4 KB page; 8 KB pages fit three.
@@ -72,9 +85,11 @@ const PAGE_SIZE = 8192
 export class SessionParseCacheDatabase {
   private db: SyncDatabase | null
   private recovered = false
+  private readonly idleShrink = new SqliteIdleShrinkTimer()
 
   constructor(private readonly path: string) {
     this.db = openDatabase(path)
+    this.idleShrink.schedule(() => this.db)
   }
 
   read(path: string): PersistedSessionParseCacheEntry | undefined {
@@ -201,6 +216,7 @@ export class SessionParseCacheDatabase {
   }
 
   close(): void {
+    this.idleShrink.clear()
     const db = this.db
     this.db = null
     try {
@@ -234,6 +250,9 @@ export class SessionParseCacheDatabase {
       }
       return fallback
     } finally {
+      if (this.db !== null) {
+        this.idleShrink.schedule(() => this.db)
+      }
       span.end()
     }
   }
@@ -307,8 +326,4 @@ export function parsePersistedSessionParseCacheRow(
       ...(sidecar === undefined ? {} : { sidecar })
     }
   ]
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
