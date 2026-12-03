@@ -26399,7 +26399,8 @@
       "title": "Switch accounts automatically",
       "dialogTitle": "Switch accounts automatically?",
       "risk": "When an agent runs out of usage, Orca switches to your next saved account. Providers may restrict accounts that switch automatically.",
-      "acceptRisk": "I understand and accept this risk"
+      "acceptRisk": "I understand and accept this risk",
+      "turnOn": "Turn on"
     }
   },
   "fileSearch": {
