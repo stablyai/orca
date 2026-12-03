@@ -238,7 +238,7 @@ describe('directed human Slack requests', () => {
     })
   })
 
-  it.each(['none', 'current', 'upgraded', 'rehanded'] as const)(
+  it.each(['none', 'current', 'upgraded', 'upgraded-handed', 'rehanded'] as const)(
     'settles a steered mention under its original answer key (reacted: %s)',
     async (reaction) => {
       const reacted = reaction !== 'none'
@@ -247,8 +247,9 @@ describe('directed human Slack requests', () => {
       await input.send(request('ordinary'))
       await input.send(request('tagged', CHANNEL, 'member', { mentioned: true }))
       if (reacted) {
-        const sent = reaction === 'rehanded' ? 'second-send' : 'tagged'
-        if (reaction === 'upgraded') {
+        const sent =
+          reaction === 'rehanded' || reaction === 'upgraded-handed' ? 'second-send' : 'tagged'
+        if (reaction === 'upgraded' || reaction === 'upgraded-handed') {
           p.db.prepare('UPDATE journal_connector_replies SET ack_message_id=NULL').run()
         }
         if (reaction === 'rehanded') {
@@ -257,7 +258,8 @@ describe('directed human Slack requests', () => {
           repointJournalConnectorClaim(p.db, target, 'tagged', sent)
         }
         p.db
-          .prepare(`UPDATE journal_submission_attempts SET steer_turn_item_id='turn', message_id=?
+          .prepare(`UPDATE journal_submission_attempts
+        SET steer_turn_item_id='turn', message_id=?, admission_family_id='tagged'
         WHERE session_id=? AND epoch=? AND message_id='tagged' AND current=1`)
           .run(sent, target.sessionId, target.epoch)
         updateJournalConnectorAcknowledgement(p.db, {
