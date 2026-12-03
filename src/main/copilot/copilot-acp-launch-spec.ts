@@ -11,6 +11,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { discardCopilotListingSession } from './copilot-listing-session-discard'
+import { copilotUserHome, resolveCopilotUserLaunchArgs } from './copilot-acp-user-launch-args'
 import { COPILOT_TRANSCRIPT_IMPORT } from './copilot-transcript-import'
 
 // Chats and terminals share Copilot's session store; `--resume` also takes ID prefixes.
@@ -31,6 +32,7 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
   command: 'copilot',
   // Permission modes (`off` / `auto` / `on`) are set per session via the ACP `allow_all` config option.
   args: () => ['--acp'],
+  userLaunchArgs: (tokens, env) => resolveCopilotUserLaunchArgs(tokens, copilotUserHome(env)),
   env: {},
   // An inherited allow-all would widen Ask, and COPILOT_ASSISTED_APPROVAL aborts `copilot --acp` on startup.
   scrubEnvironment: (env) => {
