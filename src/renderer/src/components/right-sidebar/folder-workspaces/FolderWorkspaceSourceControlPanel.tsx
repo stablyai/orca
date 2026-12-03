@@ -127,6 +127,11 @@ const WorktreeSection = memo(
               ? detachedHeadLabels(identity, t).sourceControlLabel
               : (identity?.branchName ?? owner.worktree.branch)
           }
+          branchIdentity={
+            identity?.kind === 'detached'
+              ? identity.sourceControlLabel
+              : (identity?.branchName ?? owner.worktree.branch)
+          }
           ahead={remote?.ahead}
           behind={remote?.behind}
           changeCount={entries.length}
