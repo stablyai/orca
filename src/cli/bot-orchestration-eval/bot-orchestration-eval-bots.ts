@@ -1,5 +1,6 @@
 // The stand-in's other bots: `bot list` and mail to a bot, decided by the runtime's own rules
-// (bot-request-policy, bot-request-view), so a bot is graded against refusals the real host makes.
+// (bot-request-policy, bot-request-view, bot-answer-view), so a bot is graded against refusals the
+// real host makes.
 // bot-eval-bot-mail-contract.test.ts holds the two to the same answers.
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
@@ -17,8 +18,8 @@ import {
   isBotRequestPurpose,
   type BotRequestPurpose
 } from '../../main/bots/bot-request-policy'
+import { botAnswerView } from '../../main/bots/bot-answer-view'
 import {
-  botAnswerView,
   botRequestSentNext,
   botRequestUnansweredText,
   botRequestView,

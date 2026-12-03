@@ -6,6 +6,7 @@ import '../../runtime/orchestration/db/dispatch-row-writer'
 import type { MessageInsert } from '../../runtime/orchestration/db/messages/message-insert'
 import { structuredMailSource } from '../../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/bot-item-mail-sender'
+import { botAnswerMailPayload } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationRunMessage } from '../../../shared/automations/automation-run-message'
 import { GENERIC_ACP_DIALECT, type AcpDialect } from '../acp-dialects/acp-dialect'
@@ -44,6 +45,11 @@ function itemMail(kind: string): Omit<MessageInsert, 'to' | 'subject'> {
     payload: JSON.stringify({ botItems: [{ uid: 'item-1', number: 1, eventId: 'e1', kind }] }),
     orcaAuthored: 'item-mail'
   }
+}
+
+/** A bot's answer mail as the reply path writes it, passed on as the reader's final message or not. */
+function botAnswer(passedOn: boolean): string {
+  return botAnswerMailPayload({ requestId: 'r1', view: { next: 'x' }, passedOn })
 }
 
 function automationRun(
@@ -93,27 +99,61 @@ function promptMeta(body: AgentJournalMessageItem, dialect: AcpDialect, identity
   return metas[0]
 }
 
-describe('a turn that needs no chat reply tells Hermes so', () => {
+describe('a turn whose final message reaches no one tells Hermes so', () => {
   const person: AgentJournalMessageItem = { kind: 'message', role: 'user', blocks: [] }
   const cases: [string, () => AgentJournalMessageItem, unknown][] = [
+    // The final message stays in Orca: answers go by reply or item comment, so silence is a fine end.
     ['status mail', () => mail({ from: 'term_worker', type: 'status' }), QUIET],
-    ['item status notice', () => mail(itemMail('status')), QUIET],
-    ['item edit notice', () => mail(itemMail('edited')), QUIET],
-    [
-      'two status mails folded',
-      () => mail({ from: 'term_a', type: 'status' }, { from: 'term_b', type: 'status' }),
-      QUIET
-    ],
-    ['scheduled automation run', () => automationRun(), QUIET],
     [
       'urgent status',
       () => mail({ from: 'term_worker', type: 'status', priority: 'urgent' }),
+      QUIET
+    ],
+    ['question mail', () => mail({ from: 'term_worker', type: 'question' }), QUIET],
+    ['handoff mail', () => mail({ from: 'term_worker', type: 'handoff' }), QUIET],
+    ['worker report', () => mail({ from: 'term_worker', type: 'worker_done' }), QUIET],
+    [
+      'status folded with a question',
+      () => mail({ from: 'term_a', type: 'status' }, { from: 'term_b', type: 'question' }),
+      QUIET
+    ],
+    ['item status notice', () => mail(itemMail('status')), QUIET],
+    ["owner's comment on an item", () => mail(itemMail('commented')), QUIET],
+    [
+      "another bot's answer the card already shows",
+      () => mail({ from: 'term_bot', type: 'status', payload: botAnswer(false) }),
+      QUIET
+    ],
+    ['scheduled automation run', () => automationRun(), QUIET],
+    // The final message is delivered to someone as an answer.
+    [
+      "another bot's answer to pass on",
+      () => mail({ from: 'term_bot', type: 'status', payload: botAnswer(true) }),
+      undefined
+    ],
+    [
+      'a bot answer from a build that did not say where it goes',
+      () =>
+        mail({
+          from: 'term_bot',
+          type: 'status',
+          payload: JSON.stringify({ requestId: 'r1', botAnswer: { next: 'x' } })
+        }),
+      undefined
+    ],
+    [
+      'status folded with an answer to pass on',
+      () =>
+        mail(
+          { from: 'term_a', type: 'status' },
+          { from: 'term_bot', type: 'status', payload: botAnswer(true) }
+        ),
       undefined
     ],
     [
       "an answer to the chat's thread ask",
       () => {
-        const body = mail({ from: 'term_bot', type: 'status' })
+        const body = mail({ from: 'term_bot', type: 'question' })
         const from = body.from!
         return {
           ...body,
@@ -129,15 +169,6 @@ describe('a turn that needs no chat reply tells Hermes so', () => {
       undefined
     ],
     ["a thread's wait", () => automationRun(undefined, { toConversation: true }), undefined],
-    ['question mail', () => mail({ from: 'term_worker', type: 'question' }), undefined],
-    ['handoff mail', () => mail({ from: 'term_worker', type: 'handoff' }), undefined],
-    ['worker report', () => mail({ from: 'term_worker', type: 'worker_done' }), undefined],
-    [
-      'status folded with a question',
-      () => mail({ from: 'term_a', type: 'status' }, { from: 'term_b', type: 'question' }),
-      undefined
-    ],
-    ["owner's comment on an item", () => mail(itemMail('commented')), undefined],
     [
       'automation run on a Slack mention',
       () => automationRun({ source: 'slack', event: 'mentioned', occurredAt: 1, asker: 'owner' }),
