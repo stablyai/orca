@@ -13,6 +13,11 @@ import { bindPluginHostServices } from '../workers/host-api/plugin-host-service-
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import { createPluginServiceHostCall } from './plugin-service-host-call'
 
+// Its fake runtime has no answerLayoutWrite, which agent.launch waits on with the switch on.
+vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
+
 vi.mock(
   '../../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create',
   () => ({ createStructuredAgentSessionForWorktree: vi.fn() })
