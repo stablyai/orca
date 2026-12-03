@@ -143,7 +143,7 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     handoff = true
     const census = await collectOrcadTerminalCensus(0)
     expect(census).toMatchObject({ liveSessions: null, liveRelays: null })
-    expect(rollbackRecountRefusal(census)).toMatchObject({ outcome: 'refused' })
+    expect(rollbackRecountRefusal(census, false)).toMatchObject({ outcome: 'refused' })
     expect((await request<ListSessionsResult>('listSessions', undefined)).sessions).toMatchObject([
       { sessionId: 'handoff-pty', isAlive: true }
     ])
@@ -250,7 +250,7 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
       daemonProtocolVersions: [PROTOCOL_VERSION + 1]
     })
     expect(countOrcadTerminals(census)).toBe(0)
-    expect(rollbackRecountRefusal(census)).toMatchObject({ outcome: 'refused' })
+    expect(rollbackRecountRefusal(census, false)).toMatchObject({ outcome: 'refused' })
     const update = (protocolVersion: number) =>
       planOrcadUpdate({
         census,

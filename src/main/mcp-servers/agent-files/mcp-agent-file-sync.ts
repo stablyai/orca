@@ -11,6 +11,7 @@ import { isBlankFileContent } from '../../../shared/file-content/blank-file-cont
 import { MCP_FILE_AGENTS, type McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
 import { thisAppOrcaCliLauncher } from '../../cli/launchers/this-app-orca-cli-launcher'
 import {
+  readAgentConfigBackupText,
   readAgentConfigText,
   removeAgentConfigIfUnchanged,
   restoreHeldAgentConfig,
@@ -180,7 +181,14 @@ async function syncFileOnce(
     return true
   }
   const current = await readAgentConfigText(path)
-  const base = editBase(edit, current, record?.written ?? null)
+  // Without a record, the rolling `.bak` holds the only surviving copy of a NUL-filled file's text;
+  // rebuilding from it also keeps the next material write from replacing it with a bridge-only file.
+  const lastWritten =
+    record?.written ??
+    (current !== null && isBlankFileContent(current) && current.includes('\0')
+      ? await readAgentConfigBackupText(path)
+      : null)
+  const base = editBase(edit, current, lastWritten)
   if (
     nothingToDo &&
     (base === null ||

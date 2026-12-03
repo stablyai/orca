@@ -6,6 +6,13 @@ import {
   isSafeAntigravityConversationId,
   type FileTail
 } from './antigravity-brain-paths'
+import {
+  hasPendingChildEmit,
+  isTerminalChildState,
+  type TrackedAntigravityChild
+} from './antigravity-child-state'
+
+export { isTerminalChildState, type TrackedAntigravityChild }
 
 const DEFAULT_MAX_TRACKED_CHILDREN = 64
 const MAX_RETIRED_CURSORS = 256
@@ -16,26 +23,6 @@ type RetiredCursor = {
   tokens: number
   label: string
 }
-
-export type TrackedAntigravityChild = {
-  id: string
-  kind: 'swarm' | 'subagent'
-  label: string
-  state: NativeChatSubagentState
-  tokens: number
-  reportedState?: NativeChatSubagentState
-  reportedLabel?: string
-  reportedTokens?: number
-  startedReported: boolean
-  repliedToParent: boolean
-  turnEnded: boolean
-  needsFinalDrain: boolean
-  tail: FileTail
-  stepCursor: number
-}
-
-export const isTerminalChildState = (state: NativeChatSubagentState): boolean =>
-  state !== 'working' && state !== 'idle'
 
 export class AntigravityChildRoster {
   private readonly children = new Map<string, TrackedAntigravityChild>()
@@ -85,8 +72,11 @@ export class AntigravityChildRoster {
       tokens: retired?.tokens ?? 0,
       startedReported: retired !== undefined,
       repliedToParent: false,
+      needsPostReplyDrain: false,
       turnEnded: false,
       needsFinalDrain: false,
+      finalDrainFailures: 0,
+      pendingForceStarted: false,
       tail: retired?.tail ?? emptyFileTail(),
       stepCursor: retired?.stepCursor ?? 0
     }
@@ -103,13 +93,7 @@ export class AntigravityChildRoster {
     ) {
       return
     }
-    this.retiredCursors.set(id, { tail, stepCursor: 0, tokens: 0, label })
-    if (this.retiredCursors.size > MAX_RETIRED_CURSORS) {
-      const oldest = this.retiredCursors.keys().next().value
-      if (oldest !== undefined) {
-        this.retiredCursors.delete(oldest)
-      }
-    }
+    this.rememberRetired(id, { tail, stepCursor: 0, tokens: 0, label })
   }
 
   reopenSubagent(id: string): TrackedAntigravityChild | null {
@@ -160,8 +144,10 @@ export class AntigravityChildRoster {
     child.state = member.state
     if (becameTerminal) {
       child.needsFinalDrain = true
+      child.finalDrainFailures = 0
     } else if (restarted) {
       child.needsFinalDrain = false
+      child.finalDrainFailures = 0
     }
     return { kind: 'synced', child, becameTerminal, restarted }
   }
@@ -172,13 +158,16 @@ export class AntigravityChildRoster {
 
   resetForWork(child: TrackedAntigravityChild): void {
     child.repliedToParent = false
+    child.needsPostReplyDrain = false
     child.turnEnded = false
     child.needsFinalDrain = false
+    child.finalDrainFailures = 0
     child.state = 'working'
   }
 
   markCompleted(child: TrackedAntigravityChild, drained = true): void {
     child.state = 'completed'
+    child.finalDrainFailures = 0
     child.needsFinalDrain = !drained || child.tail.offset < child.tail.size
   }
 
@@ -186,11 +175,24 @@ export class AntigravityChildRoster {
     child.needsFinalDrain = isTerminalChildState(child.state) && child.tail.offset < child.tail.size
   }
 
+  hasAdmissionCapacity(): boolean {
+    if (this.maxTracked <= 0 || this.children.size < this.maxTracked) {
+      return this.maxTracked > 0
+    }
+    for (const candidate of this.children.values()) {
+      if (this.isEvictable(candidate)) {
+        return true
+      }
+    }
+    return false
+  }
+
   hasActiveWork(): boolean {
     for (const child of this.children.values()) {
       if (
         child.state === 'working' ||
         child.needsFinalDrain ||
+        hasPendingChildEmit(child) ||
         (!isTerminalChildState(child.state) && child.tail.offset < child.tail.size)
       ) {
         return true
@@ -206,6 +208,13 @@ export class AntigravityChildRoster {
       }
     }
     return false
+  }
+
+  stopVanishedSwarmMembers(presentIds: ReadonlySet<string>): TrackedAntigravityChild[] {
+    return this.stopMatching(
+      (child) =>
+        child.kind === 'swarm' && !isTerminalChildState(child.state) && !presentIds.has(child.id)
+    )
   }
 
   buildStatusNotification(
@@ -236,19 +245,12 @@ export class AntigravityChildRoster {
   }
 
   stopWorkingSubagents(onlyIds?: ReadonlySet<string>): TrackedAntigravityChild[] {
-    const stopped: TrackedAntigravityChild[] = []
-    for (const child of this.children.values()) {
-      if (
+    return this.stopMatching(
+      (child) =>
         child.kind === 'subagent' &&
         child.state === 'working' &&
         (!onlyIds || onlyIds.has(child.id))
-      ) {
-        child.state = 'stopped'
-        child.needsFinalDrain = true
-        stopped.push(child)
-      }
-    }
-    return stopped
+    )
   }
 
   clear(): void {
@@ -256,25 +258,52 @@ export class AntigravityChildRoster {
     this.retiredCursors.clear()
   }
 
+  private stopMatching(
+    matches: (child: TrackedAntigravityChild) => boolean
+  ): TrackedAntigravityChild[] {
+    const stopped: TrackedAntigravityChild[] = []
+    for (const child of this.children.values()) {
+      if (matches(child)) {
+        child.state = 'stopped'
+        child.needsFinalDrain = true
+        child.finalDrainFailures = 0
+        stopped.push(child)
+      }
+    }
+    return stopped
+  }
+
+  private rememberRetired(id: string, cursor: RetiredCursor): void {
+    this.retiredCursors.delete(id)
+    this.retiredCursors.set(id, cursor)
+    if (this.retiredCursors.size > MAX_RETIRED_CURSORS) {
+      const oldest = this.retiredCursors.keys().next().value
+      if (oldest !== undefined) {
+        this.retiredCursors.delete(oldest)
+      }
+    }
+  }
+
+  private isEvictable(candidate: TrackedAntigravityChild): boolean {
+    return (
+      isTerminalChildState(candidate.state) &&
+      !candidate.needsFinalDrain &&
+      !hasPendingChildEmit(candidate)
+    )
+  }
+
   private evictOldestTerminal(): boolean {
     for (const [id, candidate] of this.children) {
-      if (!isTerminalChildState(candidate.state) || candidate.needsFinalDrain) {
+      if (!this.isEvictable(candidate)) {
         continue
       }
       this.children.delete(id)
-      this.retiredCursors.delete(id)
-      this.retiredCursors.set(id, {
+      this.rememberRetired(id, {
         tail: candidate.tail,
         stepCursor: candidate.stepCursor,
         tokens: candidate.tokens,
         label: candidate.label
       })
-      if (this.retiredCursors.size > MAX_RETIRED_CURSORS) {
-        const oldest = this.retiredCursors.keys().next().value
-        if (oldest !== undefined) {
-          this.retiredCursors.delete(oldest)
-        }
-      }
       return true
     }
     return false

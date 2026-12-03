@@ -199,6 +199,13 @@ class OrchestrationDbCore {
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_incarnation_updated
         ON worker_terminal_resources(process_incarnation, updated_at DESC)
         WHERE process_incarnation IS NOT NULL;
+      -- Named by INDEXED BY in the dispatch-link joins, so they must exist however the file was made.
+      CREATE INDEX IF NOT EXISTS idx_tasks_id_title
+        ON tasks(id, task_title, display_name);
+      CREATE INDEX IF NOT EXISTS idx_worker_dispatches_dispatch_worktree
+        ON worker_dispatches(dispatch_id, worktree_id);
+      CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_owner_worktree
+        ON worker_terminal_resources(owner_dispatch_id, worktree_id);
     `)
     installUnreadWorkerReportDispatchesSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)

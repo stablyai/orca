@@ -22,6 +22,7 @@ import {
 } from './provider-relay-directory'
 import { ProviderRelayWindowsJobs } from './provider-relay-windows-jobs'
 import { readProviderRelayAckFlags } from './provider-relay-ack-flags'
+import { providerRelayProcessOptions } from './provider-relay-process-options'
 
 const MAX_CHAT_KEY_CHARS = 1024
 /** Relay cleanup is disk work; shutdown waits for it only this long. */
@@ -93,8 +94,7 @@ export class ProviderRelayHost {
   }
 
   sessionCounts(): { liveRelays: number; runningRelays: number; outstandingRelays: number } {
-    let runningRelays = 0
-    let outstandingRelays = 0
+    let [runningRelays, outstandingRelays] = [0, 0]
     for (const relay of this.relays.values()) {
       runningRelays += Number(relay.live)
       outstandingRelays += Number(!relay.reclaimable)
@@ -135,7 +135,7 @@ export class ProviderRelayHost {
         platform: this.platform,
         inheritedEnv: {},
         ownerExecutable: spec.ownerExecutable,
-        acceptClose: (result) => result.root === 'exited' && result.tree === 'exited',
+        ...providerRelayProcessOptions(this.platform),
         ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
