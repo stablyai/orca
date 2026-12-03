@@ -48,6 +48,10 @@ export function formatBotChats(result: BotChatsResult, now = Date.now()): string
 
 export type BotChatReadResult = { bot: string; room: string; lines: BotGroupReadLine[] }
 
+/** Room text is other parties' words: a control character prints as `\xNN`, never as a terminal command. */
+const printable = (text: string) =>
+  text.replace(/\p{Cc}/gu, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`)
+
 /** `orca bot chats read` as text: one line per post or reply, oldest first. */
 export function formatBotChatRead(result: BotChatReadResult, now = Date.now()): string {
   if (result.lines.length === 0) {
@@ -60,7 +64,7 @@ export function formatBotChatRead(result: BotChatReadResult, now = Date.now()): 
       const images = line.images?.length ? ` [images: ${line.images.join(', ')}]` : ''
       // Whitespace only: the room text keeps the RPC's own length bound, not the chat list's clip.
       const text = line.text.replace(/\s+/g, ' ').trim()
-      return `#${line.sequence} ${ago(line.at, now) ?? ''} ${who}: ${text}${images}`
+      return printable(`#${line.sequence} ${ago(line.at, now) ?? ''} ${who}: ${text}${images}`)
     })
   ].join('\n')
 }
