@@ -45,14 +45,21 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
     consumed: { paneKey: string; record: SleepingAgentSessionRecord },
     keepPaneKey?: string
   ): void => {
-    if (consumed.paneKey !== keepPaneKey) {
+    if (
+      consumed.paneKey !== keepPaneKey &&
+      useAppStore.getState().sleepingAgentSessionsByPaneKey[consumed.paneKey] === consumed.record
+    ) {
       state.clearSleepingAgentSession(consumed.paneKey)
     }
-    for (const [paneKey, record] of sleepingAgentRecordIndex.entries(
-      state.sleepingAgentSessionsByPaneKey,
-      consumed.record.worktreeId
-    )) {
+    const records = state.sleepingAgentSessionsByPaneKey
+    // Only a record without provider identity needs the workspace walk; the rest share an index bucket.
+    const aliases = consumed.record.providerSession
+      ? sleepingAgentRecordIndex.providerSessionEntries(records, consumed.record)
+      : sleepingAgentRecordIndex.entries(records, consumed.record.worktreeId)
+    for (const [paneKey, record] of aliases) {
       if (
+        useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey] === record &&
+        record.capturedAt <= consumed.record.capturedAt &&
         paneKey !== consumed.paneKey &&
         paneKey !== keepPaneKey &&
         record.worktreeId === consumed.record.worktreeId &&
@@ -153,11 +160,17 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
         // Why: re-mounting a parked pane must not demote this session's own read of the same agent.
         const keepsRead =
           current?.agent === metadata.launchAgent && current.agentEvidence === 'process-read'
+        const preserveRoutingRevoked =
+          current?.routingRevoked === true ||
+          (current?.agent === null && current?.shellForeground === true)
         state.setPaneForegroundAgent(session.cacheKey, {
           agent: metadata.launchAgent,
           agentEvidence: keepsRead ? 'process-read' : 'launch-record',
+          ...(preserveRoutingRevoked ? { routingRevoked: true } : {}),
           shellForeground: false
         })
+        // Demoting routing trust must re-arm visible confirmation for this pane.
+        session.visibleForegroundSampleSettled = false
       }
       return
     }

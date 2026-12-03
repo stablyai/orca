@@ -65,6 +65,7 @@ type RuleRowsProps = {
   /** Natively disables every control while a change is in flight. */
   disabled?: boolean
   forceVisible?: boolean
+  botRule: 'only' | 'hidden' | 'included'
 }
 
 const ADVANCED_RULES: ReadonlySet<WorkspaceCleanupRuleKey> = new Set([
@@ -85,7 +86,8 @@ export function WorkspaceCleanupRuleRows({
   operation,
   inactiveDraftKey,
   disabled = false,
-  forceVisible = false
+  forceVisible = false,
+  botRule
 }: RuleRowsProps): React.JSX.Element {
   const t = useTranslate()
   const idPrefix = useId()
@@ -187,8 +189,12 @@ export function WorkspaceCleanupRuleRows({
     )
   }
 
+  if (botRule === 'only') {
+    return <>{ruleRow('botWorkspaces', search.botWorkspaces.description)}</>
+  }
   return (
     <>
+      {botRule === 'included' ? ruleRow('botWorkspaces', search.botWorkspaces.description) : null}
       {ruleRow(
         'merged',
         search.merged.description,
@@ -303,8 +309,14 @@ function RuleMatchesLine({
           'Matches {{count}} workspaces now',
           { count: matches.rows.length, defaultValue_one: 'Matches 1 workspace now' }
         )}
-        {matches.sizeBytes > 0 ? ` · ${formatBytes(matches.sizeBytes)}` : null}
-        {' · '}
+        {/* A no-break space keeps each "·" ending its line, so wrapped lines never start with one. */}
+        {matches.sizeBytes > 0 ? (
+          <>
+            {'\u00a0· '}
+            <span className="whitespace-nowrap">{formatBytes(matches.sizeBytes)}</span>
+          </>
+        ) : null}
+        {'\u00a0· '}
         <button
           type="button"
           aria-expanded={open}

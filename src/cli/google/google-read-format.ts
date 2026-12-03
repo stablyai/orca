@@ -10,6 +10,8 @@ import type {
   GmailSearchView
 } from '../../shared/google/google-read-types'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
+import { formatFileSize } from '../../shared/text/format-bytes'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { TOOL_OUTPUT_MAX_CHARS, truncationNote } from '../../shared/tool-output-limits'
 
 const SOURCE_NAMES: Record<ContactsFindView['people'][number]['source'], string> = {
@@ -93,12 +95,14 @@ export function eventLine(event: CalendarEventSummary, timeZone: string): string
 
 /** Fenced content, cut at the cap with Orca's note outside the fence. */
 function cappedUntrusted(label: string, text: string, hint: string): string {
-  return text.length <= TOOL_OUTPUT_MAX_CHARS
-    ? untrustedContent(label, text)
-    : `${untrustedContent(label, text.slice(0, TOOL_OUTPUT_MAX_CHARS))}\n${truncationNote(text.length, hint)}`
+  if (text.length <= TOOL_OUTPUT_MAX_CHARS) {
+    return untrustedContent(label, text)
+  }
+  const clipped = sliceAtCodeUnitLimit(text, TOOL_OUTPUT_MAX_CHARS)
+  return `${untrustedContent(label, clipped)}\n${truncationNote(text.length, hint, clipped.length)}`
 }
 
-const accountFlag = (account: string) => ` --account ${account}`
+export const accountFlag = (account: string) => ` --account ${account}`
 
 export function formatGmailSearch(view: GmailSearchView, query: string): string {
   if (view.threads.length === 0) {
@@ -114,7 +118,7 @@ export function formatGmailSearch(view: GmailSearchView, query: string): string 
   )
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   return [
-    `${view.threads.length} threads for ${view.account}${about}, times in ${zone}; \`orca gmail read <ref>\` opens one.`,
+    `${view.threads.length} thread${view.threads.length === 1 ? '' : 's'} for ${view.account}${about}, times in ${zone}; \`orca gmail read <ref>\` opens one.`,
     cappedUntrusted(
       'senders, subjects and snippets as the mail has them',
       lines.join('\n'),
@@ -147,7 +151,7 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
       ...part,
       ...message.attachments.map(
         (file) =>
-          `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${Math.ceil(file.size / 1024)} KB`}; --download ${file.ref} saves it]`
+          `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.ref} saves it]`
       )
     ].join('\n')
   })

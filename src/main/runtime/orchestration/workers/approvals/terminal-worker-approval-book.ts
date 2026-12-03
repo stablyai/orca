@@ -25,9 +25,9 @@ export class TerminalWorkerApprovalBook {
   constructor(protected readonly deps: TerminalWorkerApprovalHoldsDeps) {}
 
   /** Closes the card at once; the tool's result, if it comes, only names how in a second line. */
-  protected closeAwaitingEvidence(hold: Hold): void {
+  protected closeAwaitingEvidence(hold: Hold, how: CloseHow | null = null): void {
     const reported = hold.reported
-    this.close(hold, null)
+    this.close(hold, how)
     if (!reported) {
       return
     }

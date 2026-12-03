@@ -1,5 +1,9 @@
 import { existsSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot
+} from '../../worker-threads/worker-thread-entry-path'
 
 export type DesktopScriptPlatform = 'linux' | 'windows'
 
@@ -28,14 +32,14 @@ export function resolveDesktopScriptProviderPath(
   const directory = platform === 'windows' ? 'computer-use-windows' : 'computer-use-linux'
   const sourceDirectory =
     platform === 'windows' ? 'native/computer-use-windows' : 'native/computer-use-linux'
-  const packaged = [join(process.resourcesPath ?? '', directory, filename)]
-  // orcad has no resourcesPath; its bundled sidecar (this module's __dirname) holds the runtimes.
-  const bundled = join(__dirname, directory, filename)
-  const dev = [
-    join(process.cwd(), sourceDirectory, filename),
-    resolve(__dirname, '../../', sourceDirectory, filename)
-  ]
-  const candidates = process.resourcesPath ? [...packaged, bundled, ...dev] : [bundled, ...dev]
+  const layout = currentWorkerEntryLayout(__dirname)
+  const packaged = layout.resourcesPath ? [join(layout.resourcesPath, directory, filename)] : []
+  // orcad has no resourcesPath; its bundled sidecar (this module's main bundle dir) holds the runtimes.
+  const bundled = join(layout.moduleDir, directory, filename)
+  // Resolve dev scripts from the bundle dir (never process.cwd()), and omit them in packaged builds.
+  const checkoutRoot = resolveDevCheckoutRoot(layout)
+  const dev = checkoutRoot ? [join(checkoutRoot, sourceDirectory, filename)] : []
+  const candidates = [...packaged, bundled, ...dev]
 
   return candidates.find((candidate) => candidate && existsSync(candidate)) ?? null
 }
