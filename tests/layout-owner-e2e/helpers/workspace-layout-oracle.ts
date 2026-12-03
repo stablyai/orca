@@ -167,7 +167,8 @@ export class LayoutOracle {
     )
     const drawn = page ? await readDrawnLayout(page) : null
     const view = drawn ? compareDrawnToRuntime(entries, drawn, live) : []
-    if (drawn && drawn.strips.length === 0) {
+    // Hidden workspaces draw no strip; only a shown workspace must (sleep deselects its workspace).
+    if (drawn && drawn.strips.length === 0 && page && (await windowShowsWorkspace(page))) {
       view.push('the window draws no tab strip')
     }
     return {
@@ -307,4 +308,11 @@ export class LayoutOracle {
       this.record('marker', label, await checkPaneMarkers(page, client, worktreeId))
     }
   }
+}
+
+function windowShowsWorkspace(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const state = window.__store?.getState()
+    return Boolean(state?.activeWorktreeId) && state?.activeView === 'terminal'
+  })
 }

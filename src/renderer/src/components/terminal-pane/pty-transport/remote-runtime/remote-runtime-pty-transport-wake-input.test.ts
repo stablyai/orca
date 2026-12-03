@@ -147,6 +147,39 @@ describe('keys typed while a server pane opens onto a different terminal', () =>
     await vi.waitFor(() => expect(sentText()).toBe('echo typed\recho after\r'))
   })
 
+  it('delivers them once, before later keys, when the host slept the old terminal during the open', async () => {
+    const { state } = recordActivations()
+    let release = (): void => {}
+    state.gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const transport = await createServerPaneTransport()
+    resolvedPaneHandle = 'terminal-2'
+    transport.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    transport.sendInput('echo typed\r', 'driving')
+    // Another client sleeps the pane's terminal before its first open answers.
+    const { applyHostSleptTerminals } = await import('./attachment/host-slept-terminals')
+    applyHostSleptTerminals('env-1', {
+      type: 'worktreeTerminalSleepState',
+      worktreeId: 'wt-1',
+      generation: 1,
+      phase: 'committed',
+      ptyIds: ['pty-1'],
+      terminalHandles: ['terminal-1']
+    })
+    state.gate = null
+    release()
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+    transport.sendInput('echo after\r', 'driving')
+    await vi.waitFor(() => expect(sentText()).toBe('echo typed\recho after\r'))
+  })
+
   it('drops them once the slept terminal was seen live again under the same handle', async () => {
     const { applyHostSleptTerminals } = await import('./attachment/host-slept-terminals')
     applyHostSleptTerminals('env-1', {
