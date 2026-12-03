@@ -14,7 +14,7 @@ import {
 /** A mapped API host could not be read, so the remote's project is unknown rather than missing. */
 export class GitLabSshProjectProbeError extends Error {}
 
-/** `complete` is false when an unreachable host could also serve the project, so uniqueness is unproven. */
+/** `complete` is false when an unreachable or unread host could also serve the project, so uniqueness is unproven. */
 export type SshProjectResolution = { project: ProjectRef; complete: boolean }
 
 /** Accept the API host whose glab ssh_host serves the remote only when exactly one host confirms the project. */
@@ -29,10 +29,12 @@ export async function resolveSshProject(
       glabExecFileAsync(['config', 'get', 'ssh_host', '--host', host], execOptions).then(
         // CI_SERVER_SHELL_SSH_HOST can carry the SSH port, which remote hosts omit.
         ({ stdout }) => normalizeGitLabHost(stdout).replace(/:\d+$/, ''),
-        () => ''
+        // An unset ssh_host prints nothing; null marks a host whose mapping could not be read.
+        () => null
       )
     )
   )
+  const unreadMapping = sshHosts.includes(null)
   const mappedHosts = hosts.filter((_, index) => sshHosts[index] === candidate.host)
   // GITLAB_SSH_HOST and CI_SERVER_SHELL_SSH_HOST map every host, so only the project probe disambiguates.
   const probes = await Promise.allSettled(
@@ -43,7 +45,7 @@ export async function resolveSshProject(
   )
   const failure = probes.find((probe) => probe.status === 'rejected')
   if (verified.length === 1) {
-    return { project: verified[0], complete: !failure }
+    return { project: verified[0], complete: !failure && !unreadMapping }
   }
   if (verified.length === 0 && failure) {
     const reason: unknown = failure.reason

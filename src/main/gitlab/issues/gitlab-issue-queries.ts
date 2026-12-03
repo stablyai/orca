@@ -38,7 +38,13 @@ export async function getIssue(
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabIssueInfo | null> {
   const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
-  const projectRef = await getIssueProjectRef(repoPath, knownHosts, connectionId, localGitOptions)
+  // A failed SSH host probe is a failed read; caught here, outside the admission slot its probes need.
+  const projectRef = await getIssueProjectRef(
+    repoPath,
+    knownHosts,
+    connectionId,
+    localGitOptions
+  ).catch(() => null)
   // Unresolved SSH projects have no usable local cwd; do not attempt glab repository inference.
   if (!projectRef) {
     return null

@@ -4,16 +4,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
-import { addIssueComment, createIssue, listIssues } from '../issues/gitlab-issue-queries'
+import { addIssueComment, createIssue, getIssue, listIssues } from '../issues/gitlab-issue-queries'
 import { updateIssue } from '../issues/issue-update'
 import { listMergeRequests } from '../merge-requests/merge-request-list'
 import { addMRComment } from '../merge-requests/merge-request-review-mutations'
 import { updateMR } from '../merge-requests/merge-request-update'
+import { fetchMRFiles } from '../merge-requests/mr-file-diffs'
 import {
   fetchMRApprovalState,
   fetchMRReviewers
 } from '../merge-requests/mr-reviewers-and-approvals'
 import { getWorkItemDetails } from '../work-items/work-item-details'
+import { loadPullRequestLinkedIssue } from '../../source-control/pull-request-linked-issue'
 import { _resetKnownHostsCache } from './gitlab-known-host-probe'
 import { _resetProjectRefCache } from './gitlab-project-ref-resolution'
 
@@ -32,6 +34,8 @@ type GlabFixture = {
   /** Projects each API host serves, by path. */
   projects: Record<string, string[]>
   unreachableHosts?: string[]
+  /** API hosts whose ssh_host read fails, unlike an unset one. */
+  unreadConfigHosts?: string[]
 }
 
 let repoPath: string
@@ -68,6 +72,9 @@ function mockGlab(fixture: GlabFixture): void {
       return reply(hosts.map((host) => `Logged in to ${host} as demo-user`).join('\n'))
     }
     if (args[0] === 'config') {
+      if (fixture.unreadConfigHosts?.includes(args[4])) {
+        throw new Error('glab config: read timed out')
+      }
       return reply(fixture.sshHosts[args[4]] ?? '')
     }
     if (args[0] === 'api' && args[1] === '--hostname') {
@@ -161,6 +168,7 @@ it('sends merge request review reads and writes to the verified API host', async
   ]
   await fetchMRReviewers(repoPath, projectRef, 43)
   await fetchMRApprovalState(repoPath, projectRef, 43)
+  await fetchMRFiles(repoPath, projectRef, 43)
 
   expect(results.map(({ ok }) => ok)).toEqual([true, true])
   expect(calls.filter((call) => !call.startsWith('probe'))).toEqual([
@@ -168,7 +176,8 @@ it('sends merge request review reads and writes to the verified API host', async
     `api PUT projects/demo%2Fsample/merge_requests/43 @${apiHost}`,
     `api projects/demo%2Fsample/merge_requests/43/reviewers @${apiHost}`,
     `api projects/demo%2Fsample/merge_requests/43/approvals @${apiHost}`,
-    `api projects/demo%2Fsample/merge_requests/43/approval_state @${apiHost}`
+    `api projects/demo%2Fsample/merge_requests/43/approval_state @${apiHost}`,
+    `api projects/demo%2Fsample/merge_requests/43/diffs @${apiHost}`
   ])
 })
 
@@ -199,6 +208,21 @@ it('keeps the single verified host while another mapped host is unreachable, wit
 
   fixture.unreachableHosts = []
   fixture.projects[otherApiHost] = ['demo/sample']
+  expect((await listIssues(repoPath)).error?.type).toBe('not_found')
+})
+
+it('keeps the single verified host while another ssh_host read fails, without caching it', async () => {
+  addRemote('origin', remote('demo/sample'))
+  const fixture: GlabFixture = {
+    sshHosts: { [apiHost]: sshHost, [otherApiHost]: sshHost },
+    projects: { [apiHost]: ['demo/sample'], [otherApiHost]: ['demo/sample'] },
+    unreadConfigHosts: [otherApiHost]
+  }
+  mockGlab(fixture)
+
+  expect((await listIssues(repoPath)).items.map(({ number }) => number)).toEqual([42])
+
+  fixture.unreadConfigHosts = []
   expect((await listIssues(repoPath)).error?.type).toBe('not_found')
 })
 
@@ -247,4 +271,27 @@ it('reports an unreachable mapped API host as a retryable read error', async () 
 
   fixture.unreachableHosts = []
   expect((await listIssues(repoPath)).items.map(({ number }) => number)).toEqual([42])
+})
+
+it('reads a linked issue as unavailable while its mapped API host is unreachable', async () => {
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({
+    sshHosts: { [apiHost]: sshHost },
+    projects: { [apiHost]: ['demo/sample'] },
+    unreachableHosts: [apiHost]
+  })
+
+  await expect(getIssue(repoPath, 42)).resolves.toBeNull()
+  await expect(
+    loadPullRequestLinkedIssue({
+      meta: { linkedGitLabIssue: 42 },
+      provider: 'gitlab',
+      repoPath
+    })
+  ).resolves.toEqual({
+    provider: 'gitlab',
+    number: 42,
+    title: '(title unavailable)',
+    description: ''
+  })
 })
