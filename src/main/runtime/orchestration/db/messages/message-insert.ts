@@ -1,12 +1,24 @@
-import type { MessageType, MessagePriority, MessageDeliveryContract, MessageRow } from '../../types'
+import type {
+  MessageType,
+  MessagePriority,
+  MessageDeliveryContract,
+  MessageRow
+} from '../orchestration-records'
 import { generateId } from '../generated-id'
 import { exposeMessageTimestamps } from '../utc-timestamp'
 import type { OrchestrationDb } from '../orchestration-db'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
-import { UNBOUND_RUN_ID } from '../contract-constants'
+import { notifyPeerMailQueued } from '../../federation/peer-mail/peer-mail-waiters'
+import { ORCHESTRATION_UNBOUND_RUN_ID as UNBOUND_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
+import { callerMailProvenance, type OrcaAuthoredMail } from './message-orca-provenance'
+import { recordMessageSenderDispatch } from './message-sender-dispatch'
+import { recordWorkerDockDelegation } from '../../dock/worker-dock-delegations'
+import { workerDockDelegationWake } from '../../dock/worker-dock-delegation-wake'
 
 const MESSAGE_INSERT_SAVEPOINT = 'message_insert_batch'
 const WORKER_DONE_MESSAGE_SAVEPOINT = 'worker_done_message_commit'
+const HANDOFF_INSERT_SAVEPOINT = 'handoff_message_insert'
 
 export type MessageInsert = {
   id?: string
@@ -20,51 +32,98 @@ export type MessageInsert = {
   payload?: string
   senderPaneKey?: string
   runId?: string
+  answerSenderSnapshot?: string
+  /** The message this answers: what settles that ask, whatever thread or mailbox the reply lands in. */
+  replyTo?: string
   deliveryContract?: MessageDeliveryContract
+  /** The Dispatch whose worker sent this, as the sender's own check found it; names it on every card. */
+  senderDispatchId?: string
+  /** Orca wrote this mail itself, so its payload (and for item mail its sender) stands. */
+  orcaAuthored?: OrcaAuthoredMail
+  /** The chat the sender addressed (bare session id), before routing rewrote `to` to its mailbox. */
+  addressedSession?: string
+  /** False for a group send's fan-out: it never records a handoff to one chat. */
+  delegation?: boolean
 }
 
 export function insertMessage(this: OrchestrationDb, msg: MessageInsert): MessageRow {
-  // Unbound senders get a lazily created unbound Run; the legacy Run denotes pre-Runs data to skew probes.
-  const runId = msg.runId ?? UNBOUND_RUN_ID
-  if (msg.runId == null) {
-    this.db
-      .prepare(
-        `INSERT OR IGNORE INTO runs (id, objective, home_database, consumer_generation, legacy)
-         VALUES (?, 'Mail from terminals in no Run', 'this_database', 0, 0)`
-      )
-      .run(UNBOUND_RUN_ID)
-  }
-  const deliveryContract = msg.deliveryContract ?? 'current_delivery'
-  this.requireRun(runId)
-  const id = msg.id ?? generateId('msg')
   const type = msg.type ?? 'status'
-  // Heartbeats only record liveness: store them handled so they never reach a mailbox or wake it.
-  const handled = type === 'heartbeat' ? 1 : 0
-  const stmt = this.db.prepare(`
-    INSERT INTO messages (
-      id, run_id, delivery_contract, from_handle, to_handle, subject, body,
-      type, priority, thread_id, payload, sender_pane_key, read, delivered_at
+  const id = msg.id ?? generateId('msg')
+  // A handoff, its Run and sender rows, and the relation it records commit together: one savepoint around all.
+  const handoff = type === 'handoff'
+  if (handoff) {
+    this.db.exec(`SAVEPOINT ${HANDOFF_INSERT_SAVEPOINT}`)
+  }
+  let delegated: string | null = null
+  try {
+    // Unbound senders get a lazily created unbound Run; the legacy Run denotes pre-Runs data to skew probes.
+    const runId = msg.runId ?? UNBOUND_RUN_ID
+    if (msg.runId == null) {
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO runs (id, objective, home_database, consumer_generation, legacy)
+           VALUES (?, 'Mail from terminals in no Run', 'this_database', 0, 0)`
+        )
+        .run(UNBOUND_RUN_ID)
+    }
+    const payload = callerMailProvenance(msg)
+    const deliveryContract = msg.deliveryContract ?? 'current_delivery'
+    this.requireRun(runId)
+    // A heartbeat is never shown, so it names no one. Before the insert, whose trigger queues a peer Run's mail home with it.
+    if (msg.senderDispatchId && type !== 'heartbeat') {
+      recordMessageSenderDispatch(this, id, msg.senderDispatchId)
+    }
+    // Heartbeats only record liveness: store them handled so they never reach a mailbox or wake it.
+    const handled = type === 'heartbeat' ? 1 : 0
+    const stmt = this.db.prepare(`
+      INSERT INTO messages (
+        id, run_id, delivery_contract, from_handle, to_handle, subject, body,
+        type, priority, thread_id, payload, sender_pane_key, answer_sender_snapshot, reply_to, read,
+        delivered_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END)
+    `)
+    stmt.run(
+      id,
+      runId,
+      deliveryContract,
+      msg.from,
+      msg.to,
+      msg.subject,
+      msg.body ?? '',
+      type,
+      msg.priority ?? 'normal',
+      msg.threadId ?? null,
+      payload ?? null,
+      msg.senderPaneKey ?? null,
+      msg.answerSenderSnapshot ?? null,
+      msg.replyTo ?? null,
+      handled,
+      handled
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END)
-  `)
-  stmt.run(
-    id,
-    runId,
-    deliveryContract,
-    msg.from,
-    msg.to,
-    msg.subject,
-    msg.body ?? '',
-    type,
-    msg.priority ?? 'normal',
-    msg.threadId ?? null,
-    msg.payload ?? null,
-    msg.senderPaneKey ?? null,
-    handled,
-    handled
-  )
+    // A handoff to another chat is remembered with the mail, so the sender's island can show its work.
+    delegated = recordWorkerDockDelegation(this, { ...msg, type }, id)
+    if (handoff) {
+      this.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
+    }
+  } catch (error) {
+    // An I/O error can end the whole transaction first; rolling back then would hide it.
+    if (handoff && this.db.isTransaction) {
+      this.db.exec(`ROLLBACK TO ${HANDOFF_INSERT_SAVEPOINT}`)
+      this.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
+    }
+    throw error
+  }
+  if (delegated) {
+    workerDockDelegationWake(this).queue(delegated, id)
+  }
+  // Mail filed in a peer Run is queued home by trigger in this statement.
+  notifyPeerMailQueued(this.db)
   return exposeMessageTimestamps(
-    this.db.prepare('SELECT * FROM messages WHERE id = ?').get(id) as MessageRow
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
+    this.db
+      .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id = ?`)
+      .get(id) as MessageRow
   )
 }
 

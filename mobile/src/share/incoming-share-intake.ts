@@ -39,7 +39,7 @@ async function readNativeShare(): Promise<boolean> {
     if (!sameShare(getSharedPayloads(), raw) || !sameShare(payloads, raw)) {
       continue
     }
-    const readable = Platform.OS === 'ios' ? moveSharedFilesOutOfAppGroup(payloads) : payloads
+    const readable = moveSharedFilesOutOfAppGroup(payloads)
     // expo-sharing keeps the share until cleared; clearing makes every share read once.
     clearSharedPayloads()
     const share = normalizeIncomingShare(readable)
@@ -56,7 +56,8 @@ let lastRead: Promise<boolean> = Promise.resolve(false)
 
 // Resolves true when this call found a new share waiting for the user to pick its destination.
 export function receiveIncomingShare(): Promise<boolean> {
-  if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
+  // Only iOS turns on expo-sharing's receiving side here; Android's share target is separate work.
+  if (Platform.OS !== 'ios') {
     return Promise.resolve(false)
   }
   lastRead = lastRead.then(readNativeShare).catch(() => false)

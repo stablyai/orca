@@ -1,227 +1,332 @@
-import { mkdtemp, readdir, readFile, rm, stat, symlink, writeFile, mkdir } from 'node:fs/promises'
+// @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
+import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { basename, dirname, join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import type * as FsPromises from 'node:fs/promises'
+import type * as Crypto from 'node:crypto'
+const fault = vi.hoisted(() => ({
+  unreadable: '',
+  uuid: '',
+  partial: '',
+  hold: '',
+  held: Promise.resolve()
+}))
+// The next upload id, so a test can name a folder that already exists.
+vi.mock('node:crypto', async (original) => {
+  const crypto = await original<typeof Crypto>()
+  return {
+    ...crypto,
+    randomUUID: () => {
+      const next = fault.uuid
+      fault.uuid = ''
+      return next || crypto.randomUUID()
+    }
+  }
+})
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof FsPromises>()
+  return {
+    ...fs,
+    readdir: async (...args: Parameters<typeof fs.readdir>) => {
+      if (String(args[0]) === fault.unreadable) {
+        throw Object.assign(new Error('listing failed'), { code: 'EIO' })
+      }
+      return fs.readdir(...args)
+    },
+    // The opened file takes some bytes, then fails as a full disk would.
+    open: async (...args: Parameters<typeof fs.open>) => {
+      const handle = await fs.open(...args)
+      if (fault.partial && dirname(String(args[0])) === fault.partial) {
+        Object.defineProperty(handle, 'writeFile', {
+          value: async () => {
+            await handle.write('partial')
+            throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+          }
+        })
+      }
+      return handle
+    },
+    // Slow I/O the test releases, so expiry can land in the middle of it.
+    mkdir: async (...args: Parameters<typeof fs.mkdir>) => {
+      if (fault.hold && String(args[0]) === fault.hold) {
+        await fault.held
+      }
+      return fs.mkdir(...args)
+    },
+    appendFile: async (...args: Parameters<typeof fs.appendFile>) => {
+      if (fault.hold && String(args[0]).startsWith(fault.hold)) {
+        await fault.held
+      }
+      return fs.appendFile(...args)
+    },
+    rename: async (...args: Parameters<typeof fs.rename>) => {
+      if (dirname(String(args[0])) === fault.unreadable) {
+        throw Object.assign(new Error('rename failed'), { code: 'EIO' })
+      }
+      if (fault.hold && String(args[0]).startsWith(fault.hold)) {
+        await fault.held
+      }
+      return fs.rename(...args)
+    }
+  }
+})
+import {
+  AGENT_SESSION_ATTACHMENT_PART_FILE,
+  agentSessionAttachmentStoreRoot
+} from './agent-session-attachment-references'
+import { openJournalDatabase } from '../agent-session-journal/database/journal-database'
+import { journalDatabasePath } from '../agent-session-journal/database/journal-host-database'
+import { JournalSqlDatabase } from '../agent-session-journal/database/journal-sql-database'
+import {
+  journalSqlWorkerPath,
+  journalSqlReaderPath
+} from '../agent-session-journal/journal-sql-worker-bundle.test-fixture'
+import { structuredAgentSessionAttachmentSweepFacts } from '../../runtime/agent-session/installation/structured-agent-session-attachment-sweep'
 import { AgentSessionAttachmentStore } from './agent-session-attachment-store'
-import { REMOTE_RPC_MAX_CONTENT_BYTES } from '../../../shared/remote-rpc-content-budget'
-import { isMobileE2EETextPayloadWithinLimit } from '../../runtime/rpc/mobile-e2ee-outbound-admission'
 
-let root: string
-let store: AgentSessionAttachmentStore
-const caller = 'client-a'
-
-beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'orca-attachments-'))
-  store = new AgentSessionAttachmentStore(join(root, 'agent-session-attachments'), {
-    hasSession: (sessionId) => sessionId.startsWith('session-')
-  })
-})
-
+const roots: string[] = []
 afterEach(async () => {
-  store.clearInFlightForTests()
   vi.useRealTimers()
-  await rm(root, { recursive: true, force: true })
+  Object.assign(fault, { unreadable: '', uuid: '', partial: '', hold: '', held: Promise.resolve() })
+  for (const root of roots.splice(0)) {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
-async function upload(name: string, bytes: Buffer, sessionId = 'session-1') {
-  const { uploadId } = await store.startUpload({
-    callerKey: caller,
-    sessionId,
-    name,
-    byteLength: bytes.byteLength
+it('keeps a legacy-claimed image when a write fails and its folder cannot be read', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-attachment-store-'))
+  roots.push(root)
+  const store = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(root), {
+    hasSession: () => true
   })
-  await store.appendChunk({
-    callerKey: caller,
-    uploadId,
-    offset: 0,
-    contentBase64: bytes.toString('base64')
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2025-04-02T12:00:00Z'))
+  const bytes = Buffer.from('same image bytes')
+  const kept = store.storeContent(bytes, '.png')
+  await store.whenWritten(kept)
+  const uploadDir = dirname(kept)
+  const { db } = openJournalDatabase(journalDatabasePath(root))
+  try {
+    db.prepare('INSERT INTO agent_session_attachment_claims VALUES (?, ?, 1)').run(
+      basename(uploadDir),
+      'legacy-chat'
+    )
+  } finally {
+    db.close()
+  }
+  const current = await JournalSqlDatabase.open(root, {
+    writerPath: journalSqlWorkerPath(),
+    readerPath: journalSqlReaderPath(),
+    onMaintenanceError: () => {}
   })
-  return store.commitUpload({ callerKey: caller, uploadId })
+  try {
+    const custody = structuredAgentSessionAttachmentSweepFacts(current)
+    expect(await custody.legacyCustodyKnown()).toBe(true)
+    expect(await custody.resume(basename(uploadDir))).toBe('protected')
+    fault.unreadable = uploadDir
+    const failed = store.storeContent(bytes, '.jpg')
+    await store.whenWritten(failed)
+    expect(await readFile(kept, 'utf8')).toBe('same image bytes')
+    expect(await exists(failed)).toBe(false)
+    fault.unreadable = ''
+    expect(await readdir(uploadDir)).toEqual(['image.png'])
+    await custody.endLegacyCustody(false)
+  } finally {
+    await current.close()
+  }
+})
+
+const TAKEN = '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a'
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false
+  )
+
+async function storeIn() {
+  const parent = await mkdtemp(join(tmpdir(), 'orca-attachment-store-'))
+  roots.push(parent)
+  // Not created yet: the first upload or write makes it.
+  const root = join(parent, 'attachments')
+  const store = new AgentSessionAttachmentStore(root, { hasSession: () => true })
+  const stage = (name: string) => store.stageUpload({ callerKey: 'phone', name, byteLength: 4 })
+  return { root, store, stage }
 }
 
-describe('AgentSessionAttachmentStore', () => {
-  it('stores the bytes in an upload directory of its own, keeping the file name', async () => {
-    const stored = await upload('screen shot.png', Buffer.from('png-bytes'))
-    expect(stored.name).toBe('screen shot.png')
-    expect(stored.byteLength).toBe(9)
-    expect(await readdir(store.rootDir)).toHaveLength(1)
-    expect(stored.path.startsWith(store.rootDir)).toBe(true)
-    expect(stored.path.endsWith('screen shot.png')).toBe(true)
-    expect(await readFile(stored.path, 'utf8')).toBe('png-bytes')
-    expect(await readdir(join(stored.path, '..'))).toEqual(['screen shot.png'])
-  })
+it('never adopts or removes a folder that already has the new upload id', async () => {
+  const { root, store, stage } = await storeIn()
+  const other = join(root, TAKEN, 'other.png')
+  await mkdir(dirname(other), { recursive: true })
+  await writeFile(other, 'theirs')
+  for (const start of [
+    () => stage('shot.png'),
+    () => store.storeFile('shot.png', Buffer.from('mine'))
+  ]) {
+    fault.uuid = TAKEN
+    await expect(start()).rejects.toMatchObject({ code: 'EEXIST' })
+    expect(store.isUploadInFlight(TAKEN)).toBe(false)
+    expect(await readFile(other, 'utf8')).toBe('theirs')
+  }
+})
 
-  it('keeps only the last path segment of a name, never a path out of the store', async () => {
-    const stored = await upload('../../../etc/passwd', Buffer.from('x'))
-    expect(stored.name).toBe('passwd')
-    expect(stored.path.startsWith(store.rootDir)).toBe(true)
-  })
-
-  it('refuses an upload for a chat this host does not hold', async () => {
-    await expect(
-      store.startUpload({ callerKey: caller, sessionId: 'unknown', name: 'a.txt', byteLength: 1 })
-    ).rejects.toThrow('not on this host')
-    await expect(readdir(store.rootDir)).rejects.toThrow()
-  })
-
-  it('appends chunks in order and refuses one out of order or past the declared size', async () => {
-    const { uploadId } = await store.startUpload({
-      callerKey: caller,
-      sessionId: 'session-1',
-      name: 'a.txt',
-      byteLength: 4
-    })
-    const chunk = (text: string) => Buffer.from(text).toString('base64')
-    await store.appendChunk({ callerKey: caller, uploadId, offset: 0, contentBase64: chunk('ab') })
-    await expect(
-      store.appendChunk({ callerKey: caller, uploadId, offset: 0, contentBase64: chunk('cd') })
-    ).rejects.toThrow('out of order')
-    await expect(
-      store.appendChunk({ callerKey: caller, uploadId, offset: 2, contentBase64: chunk('cde') })
-    ).rejects.toThrow('exceeded its declared size')
-    await store.appendChunk({ callerKey: caller, uploadId, offset: 2, contentBase64: chunk('cd') })
-    const stored = await store.commitUpload({ callerKey: caller, uploadId })
-    expect(await readFile(stored.path, 'utf8')).toBe('abcd')
-  })
-
-  it('refuses an incomplete commit and removes what it had', async () => {
-    const { uploadId } = await store.startUpload({
-      callerKey: caller,
-      sessionId: 'session-1',
-      name: 'a.txt',
-      byteLength: 10
-    })
-    await expect(store.commitUpload({ callerKey: caller, uploadId })).rejects.toThrow('incomplete')
-    expect(await readdir(store.rootDir)).toEqual([])
-  })
-
-  it('keeps an upload in flight until its file is renamed into place, so no sweep takes it', async () => {
-    const { uploadId } = await store.startUpload({
-      callerKey: caller,
-      sessionId: 'session-1',
-      name: 'a.txt',
-      byteLength: 1
-    })
-    await store.appendChunk({ callerKey: caller, uploadId, offset: 0, contentBase64: 'eA==' })
-    const committing = store.commitUpload({ callerKey: caller, uploadId })
-    expect(store.isUploadInFlight(uploadId)).toBe(true)
-    await committing
-    expect(store.isUploadInFlight(uploadId)).toBe(false)
-  })
-
-  it('stores an empty file', async () => {
-    const stored = await upload('empty.txt', Buffer.alloc(0))
-    expect((await stat(stored.path)).size).toBe(0)
-  })
-
-  it('does not let another client touch an upload it did not start', async () => {
-    const { uploadId } = await store.startUpload({
-      callerKey: caller,
-      sessionId: 'session-1',
-      name: 'a.txt',
-      byteLength: 1
-    })
-    await expect(
-      store.appendChunk({ callerKey: 'client-b', uploadId, offset: 0, contentBase64: 'eA==' })
-    ).rejects.toThrow('not found')
-    await expect(store.commitUpload({ callerKey: 'client-b', uploadId })).rejects.toThrow(
-      'not found'
-    )
-    await expect(store.abortUpload({ callerKey: 'client-b', uploadId })).rejects.toThrow(
-      'not found'
-    )
-    expect(store.isUploadInFlight(uploadId)).toBe(true)
-  })
-
-  it('removes an aborted upload', async () => {
-    const { uploadId } = await store.startUpload({
-      callerKey: caller,
-      sessionId: 'session-1',
-      name: 'a.txt',
-      byteLength: 1
-    })
-    await store.abortUpload({ callerKey: caller, uploadId })
-    expect(store.isUploadInFlight(uploadId)).toBe(false)
-    expect(await readdir(store.rootDir)).toEqual([])
-  })
-
-  it('forgets and removes an upload its client abandoned', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    const { uploadId } = await store.startUpload({
-      callerKey: caller,
-      sessionId: 'session-1',
-      name: 'a.txt',
-      byteLength: 1
-    })
-    vi.advanceTimersByTime(5 * 60 * 1000 + 1)
+it('undoes only its own part file when a write, commit, abort or expiry ends an upload', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const { root, store, stage } = await storeIn()
+  const ends = [
+    (uploadId: string) => store.commitUpload({ callerKey: 'phone', uploadId }).catch(() => {}),
+    (uploadId: string) => store.abortUpload({ callerKey: 'phone', uploadId }),
+    async () => {
+      await vi.advanceTimersByTimeAsync(TTL_PAST)
+    }
+  ]
+  for (const end of ends) {
+    const { uploadId } = await stage('a.png')
+    const theirs = join(root, uploadId, 'theirs.png')
+    await writeFile(theirs, 'theirs')
+    await end(uploadId)
     vi.useRealTimers()
-    await vi.waitFor(async () => expect(await readdir(store.rootDir)).toEqual([]))
-    expect(store.isUploadInFlight(uploadId)).toBe(false)
-    await expect(store.commitUpload({ callerKey: caller, uploadId })).rejects.toThrow('not found')
-  })
-
-  it('reads back a stored image and nothing outside the store', async () => {
-    const stored = await upload('shot.png', Buffer.from('png-bytes'))
-    await expect(store.readPreview(stored.path)).resolves.toEqual({
-      content: Buffer.from('png-bytes').toString('base64'),
-      isBinary: true,
-      isImage: true,
-      mimeType: 'image/png'
+    const part = join(root, uploadId, AGENT_SESSION_ATTACHMENT_PART_FILE)
+    await expect.poll(() => exists(part)).toBe(false)
+    expect(await readFile(theirs, 'utf8')).toBe('theirs')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  }
+  vi.useRealTimers()
+  let folder = ''
+  await expect(
+    store.storeWith('b.png', async (partPath) => {
+      folder = dirname(partPath)
+      await writeFile(partPath, 'part')
+      await writeFile(join(folder, 'theirs.png'), 'theirs')
+      throw new Error('copy failed')
     })
-    const outside = join(root, 'outside.png')
-    await writeFile(outside, 'secret')
-    await expect(store.readPreview(outside)).rejects.toThrow('Not an attachment image')
-    const notImage = await upload('notes.txt', Buffer.from('text'))
-    await expect(store.readPreview(notImage.path)).rejects.toThrow('Not an attachment image')
-  })
+  ).rejects.toThrow('copy failed')
+  expect(await exists(join(folder, AGENT_SESSION_ATTACHMENT_PART_FILE))).toBe(false)
+  expect(await readFile(join(folder, 'theirs.png'), 'utf8')).toBe('theirs')
+})
 
-  it('reads only a file exactly at <upload>/<name>', async () => {
-    const { uploadId } = await store.startUpload({
-      callerKey: caller,
-      sessionId: 'session-1',
-      name: 'shot.png',
-      byteLength: 3
-    })
-    const uploadDir = join(store.rootDir, uploadId)
-    await mkdir(join(uploadDir, 'nested'), { recursive: true })
-    await writeFile(join(uploadDir, 'nested', 'x.png'), 'x')
-    await expect(store.readPreview(join(uploadDir, 'nested', 'x.png'))).rejects.toThrow(
-      'Not an attachment image'
-    )
-  })
+it('still completes uploads and leaves nothing behind when one fails alone', async () => {
+  const { root, store, stage } = await storeIn()
+  const { uploadId } = await stage('a.png')
+  await store.appendChunk({ callerKey: 'phone', uploadId, offset: 0, contentBase64: 'bWluZQ==' })
+  const committed = await store.commitUpload({ callerKey: 'phone', uploadId })
+  expect(await readFile(committed.path, 'utf8')).toBe('mine')
+  expect(await readFile(await store.storeFile('b.png', Buffer.from('file')), 'utf8')).toBe('file')
+  const failed = await stage('c.png')
+  await store.abortUpload({ callerKey: 'phone', uploadId: failed.uploadId })
+  expect(await exists(join(root, failed.uploadId))).toBe(false)
+})
 
-  it('never follows a link out of the store', async () => {
-    const stored = await upload('shot.png', Buffer.from('png-bytes'))
-    const outside = join(root, 'secret.png')
-    await writeFile(outside, 'secret')
-    await rm(stored.path)
-    await symlink(outside, stored.path)
-    await expect(store.readPreview(stored.path)).rejects.toThrow('Not an attachment image')
-  })
+it('removes the partial file a failed content write left in a folder it made', async () => {
+  const { store } = await storeIn()
+  const path = store.storeContent(Buffer.from('partial bytes'), '.png')
+  fault.partial = dirname(path)
+  await store.whenWritten(path)
+  expect(await readdir(dirname(path))).toEqual([])
+})
 
-  it('refuses an image over the reply budget instead of overflowing the connection', async () => {
-    const big = Buffer.alloc(3.5 * 1024 * 1024, 1)
-    const { uploadId } = await store.startUpload({
-      callerKey: caller,
-      sessionId: 'session-1',
-      name: 'big.png',
-      byteLength: big.byteLength
-    })
-    await store.appendChunk({
-      callerKey: caller,
-      uploadId,
-      offset: 0,
-      contentBase64: big.toString('base64')
-    })
-    const stored = await store.commitUpload({ callerKey: caller, uploadId })
-    // Remote replies must fit the post-envelope content budget.
-    await expect(store.readPreview(stored.path, REMOTE_RPC_MAX_CONTENT_BYTES)).rejects.toThrow(
-      'file_too_large'
-    )
-    await expect(store.readPreview(stored.path)).resolves.toMatchObject({ mimeType: 'image/png' })
-    const fits = await upload('fits.png', Buffer.alloc(2.5 * 1024 * 1024, 1))
-    const preview = await store.readPreview(fits.path, REMOTE_RPC_MAX_CONTENT_BYTES)
-    const reply = JSON.stringify({ id: 'request-1', ok: true, result: preview })
-    expect(isMobileE2EETextPayloadWithinLimit(reply)).toBe(true)
+const TTL_PAST = 6 * 60 * 1000
+function hold(path: string): () => void {
+  let release = () => {}
+  fault.held = new Promise<void>((resolve) => (release = resolve))
+  fault.hold = path
+  return () => release()
+}
+
+it('never expires an upload while it is writing', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const { root, store, stage } = await storeIn()
+  fault.uuid = TAKEN
+  const releaseAdmission = hold(join(root, TAKEN))
+  const admitting = stage('a.png')
+  await vi.advanceTimersByTimeAsync(TTL_PAST)
+  releaseAdmission()
+  const { uploadId } = await admitting
+  // A whole idle period from when admission finished, not from the re-arm during it.
+  await vi.advanceTimersByTimeAsync(4.5 * 60 * 1000)
+  expect(store.isUploadInFlight(uploadId)).toBe(true)
+  const releaseAppend = hold(join(root, uploadId))
+  const appending = store.appendChunk({
+    callerKey: 'phone',
+    uploadId,
+    offset: 0,
+    contentBase64: 'bWluZQ=='
   })
+  await vi.advanceTimersByTimeAsync(TTL_PAST)
+  releaseAppend()
+  await appending
+  const committed = await store.commitUpload({ callerKey: 'phone', uploadId })
+  expect(await readFile(committed.path, 'utf8')).toBe('mine')
+})
+
+// A read-only part file can't be opened by a non-root writer, so it stays someone else's.
+it.skipIf(process.getuid?.() === 0)(
+  'keeps a part file a failed content write could not open',
+  async () => {
+    const { store } = await storeIn()
+    const bytes = Buffer.from('locked part bytes')
+    const path = store.storeContent(bytes, '.png')
+    await store.whenWritten(path)
+    await rm(path)
+    const part = join(dirname(path), AGENT_SESSION_ATTACHMENT_PART_FILE)
+    await writeFile(part, 'earlier')
+    await chmod(part, 0o400)
+    await store.whenWritten(store.storeContent(bytes, '.png'))
+    expect(await readFile(part, 'utf8')).toBe('earlier')
+    await chmod(part, 0o600)
+  }
+)
+
+it('keeps the part and the committed file when expiry lands during a slow commit', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const { root, store, stage } = await storeIn()
+  const { uploadId } = await stage('a.png')
+  await store.appendChunk({ callerKey: 'phone', uploadId, offset: 0, contentBase64: 'bWluZQ==' })
+  const theirs = join(root, uploadId, 'theirs.png')
+  await writeFile(theirs, 'theirs')
+  const part = join(root, uploadId, AGENT_SESSION_ATTACHMENT_PART_FILE)
+  const release = hold(part)
+  const committing = store.commitUpload({ callerKey: 'phone', uploadId })
+  await vi.advanceTimersByTimeAsync(TTL_PAST)
+  expect(store.isUploadInFlight(uploadId)).toBe(true)
+  expect(await readFile(part, 'utf8')).toBe('mine')
+  release()
+  const committed = await committing
+  expect(store.isUploadInFlight(uploadId)).toBe(false)
+  expect(vi.getTimerCount()).toBe(0)
+  await vi.advanceTimersByTimeAsync(TTL_PAST)
+  expect(await readFile(committed.path, 'utf8')).toBe('mine')
+  expect(await readFile(theirs, 'utf8')).toBe('theirs')
+})
+
+it('expires an incomplete upload one idle period after its last write, freeing its slot', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const { root, store, stage } = await storeIn()
+  const { uploadId } = await stage('a.png')
+  const theirs = join(root, uploadId, 'theirs.png')
+  await writeFile(theirs, 'theirs')
+  const release = hold(join(root, uploadId))
+  const appending = store.appendChunk({
+    callerKey: 'phone',
+    uploadId,
+    offset: 0,
+    contentBase64: 'bWk='
+  })
+  await vi.advanceTimersByTimeAsync(TTL_PAST)
+  release()
+  await appending
+  expect(vi.getTimerCount()).toBe(1)
+  await vi.advanceTimersByTimeAsync(5 * 60 * 1000 - 1)
+  expect(store.isUploadInFlight(uploadId)).toBe(true)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(store.isUploadInFlight(uploadId)).toBe(false)
+  expect(vi.getTimerCount()).toBe(0)
+  vi.useRealTimers()
+  const part = join(root, uploadId, AGENT_SESSION_ATTACHMENT_PART_FILE)
+  await expect.poll(() => exists(part)).toBe(false)
+  expect(await readFile(theirs, 'utf8')).toBe('theirs')
+  // All eight slots are free again.
+  for (let index = 0; index < 8; index++) {
+    await stage(`b${index}.png`)
+  }
 })

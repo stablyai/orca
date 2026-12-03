@@ -1,19 +1,21 @@
-import type { Repo } from '../../../../shared/repo-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import { isFolderRepo } from '../../../../shared/repo-kind'
-import { listWorktreesStrict } from '../../../git/worktree'
-import { getLocalProjectWorktreeGitOptions } from '../../../project-runtime-git-options'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   SshHostNotServedError,
   SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE
 } from '../../../providers/ssh-host-not-served-error'
-import { resolveWorktreeRemovalHomeForHost } from '../../../worktree-removal-execution-host-route'
+import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import {
   getNestedWorktreeRemovalPlan,
-  assertNestedWorktreeRemovalApproval
-} from '../../../nested-worktree-removal-plan'
+  assertNestedWorktreeRemovalApproval,
+  removeNestedWorktreePlanChildren,
+  type NestedWorktreeChildrenRemovalResult
+} from '../../../workspaces/removal/nested-worktree-removal-plan'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { assertRemovalHostMatchesRepoRow } from '../repo-host-ownership'
@@ -50,36 +52,20 @@ export async function removeApprovedNestedWorktrees(args: {
   hostId: ExecutionHostId
   removalArgs: RemoveWorktreeArgs
   remove: (args: RemoveWorktreeArgs) => Promise<RemoveWorktreeResult>
-}): Promise<NonNullable<RemoveWorktreeResult['nestedPreservedBranches']>> {
+}): Promise<NestedWorktreeChildrenRemovalResult> {
   const { context, repo, worktreePath, hostId, removalArgs, remove } = args
   if (!removalArgs.force || !removalArgs.approvedNestedWorktrees) {
     throw new Error('Deleting nested worktrees requires an explicit confirmation.')
   }
   const plan = await previewNestedWorktreeRemoval(context, repo, worktreePath, hostId)
   assertNestedWorktreeRemovalApproval(plan, removalArgs.approvedNestedWorktrees)
-  const preserved: NonNullable<RemoveWorktreeResult['nestedPreservedBranches']> = []
-  for (const child of plan.slice(0, -1)) {
-    try {
-      const result = await remove({
-        ...removalArgs,
-        hostId,
-        worktreeId: `${repo.id}::${child.path}`,
-        approvedNestedWorktrees: undefined,
-        expectedCheckout: child
-      })
-      if (result.preservedBranch) {
-        preserved.push({ worktreeId: `${repo.id}::${child.path}`, ...result.preservedBranch })
-      }
-    } catch (error) {
-      const kept =
-        preserved.length > 0
-          ? ` Branches kept after earlier deletions: ${preserved.map((item) => item.branchName).join(', ')}.`
-          : ''
-      throw new Error(
-        `Could not delete nested worktree ${child.path}: ${error instanceof Error ? error.message : String(error)}${kept}`,
-        { cause: error }
-      )
-    }
-  }
-  return preserved
+  return removeNestedWorktreePlanChildren(repo.id, plan, (worktreeId, child) =>
+    remove({
+      ...removalArgs,
+      hostId,
+      worktreeId,
+      approvedNestedWorktrees: undefined,
+      expectedCheckout: child
+    })
+  )
 }

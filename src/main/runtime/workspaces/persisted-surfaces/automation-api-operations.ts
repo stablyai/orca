@@ -1,19 +1,26 @@
-import type { AutomationsChangedPayload } from '../../../../shared/runtime-client-events'
+import type { AutomationsChangedPayload } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type {
   AutomationOwnerPrecondition,
   AutomationDestination,
   AutomationUpdatePreconditions
-} from '../../../../shared/automation-owner-precondition'
-import type { Automation, AutomationRun } from '../../../../shared/automations-types'
+} from '../../../../shared/automations/ownership/automation-owner-precondition'
+import type { Automation } from '../../../../shared/automations/automation-definition'
+import type {
+  AutomationRun,
+  ReadonlyAutomationRun
+} from '../../../../shared/automations/history/automation-run'
 import type {
   RuntimeAutomationCreateInput,
   RuntimeAutomationUpdateInput
-} from '../../runtime-automation-controller'
+} from '../../integrations/automations/runtime-automation-run-context'
 import {
   automationChangePublications,
   type AutomationChangeSelector,
   type AutomationListResult
-} from '../../../../shared/automation-list-scope'
+} from '../../../../shared/automations/ownership/automation-list-scope'
+import type { AutomationService } from '../../../automations/automation-service'
+import type { RuntimeAutomationBatchUpdate } from '../../integrations/automations/runtime-automation-batch-update'
+import type { AutomationBatchUpdateResult } from '../../../persistence/scheduling-automations/automation-definition-update'
 import { OrcaRuntimeWithCrewOperations } from './crew-operations'
 
 export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntimeWithCrewOperations {
@@ -38,9 +45,18 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
   listAutomationRuns(
     automationId?: string,
     expectedOwner?: AutomationOwnerPrecondition
-  ): AutomationRun[] {
+  ): readonly ReadonlyAutomationRun[] {
     return this.readAutomationRuns(automationId, expectedOwner, () =>
       this.automation.listRuns(automationId)
+    )
+  }
+
+  /** Bare reads, like the unscoped listAutomationRuns: no owner precondition to fence. */
+  listAutomationRunsByAutomation(
+    automationIds: readonly string[]
+  ): Map<string, readonly ReadonlyAutomationRun[]> {
+    return this.automation.withExternalProbePriority(() =>
+      this.automation.listRunsByAutomation(automationIds)
     )
   }
 
@@ -53,6 +69,20 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     return this.readAutomationRuns(automationId, expectedOwner, () =>
       this.automation.listRunsPage(automationId, limit, cursor)
     )
+  }
+
+  showAutomationRun(
+    automationId: string,
+    runId: string,
+    expectedOwner?: AutomationOwnerPrecondition
+  ): AutomationRun {
+    const run = this.readAutomationRuns(automationId, expectedOwner, () =>
+      this.automation.listRuns(automationId).find((entry) => entry.id === runId)
+    )
+    if (!run) {
+      throw new Error('Automation run not found.')
+    }
+    return run
   }
 
   showAutomation(id: string, expectedOwner?: AutomationOwnerPrecondition): Automation {
@@ -77,10 +107,11 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
 
   createAutomation(
     input: RuntimeAutomationCreateInput,
-    destination?: AutomationDestination
+    destination?: AutomationDestination,
+    beforeWrite?: () => void
   ): Promise<Automation> {
     return this.automation.withExternalProbePriority(() =>
-      this.automation.create(input, destination).then((automation) => {
+      this.automation.create(input, destination, beforeWrite).then((automation) => {
         const selector = this.automationChangeSelector(automation.id)
         this.publishAutomationDefinitionChange(selector, selector)
         return automation
@@ -98,6 +129,36 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
       return this.automation.update(id, updates, options).then((automation) => {
         this.publishAutomationDefinitionChange(source, this.automationChangeSelector(automation.id))
         return automation
+      })
+    })
+  }
+
+  /** Many updates with one write, and one change event per affected host instead of per row. */
+  updateAutomations(
+    entries: readonly RuntimeAutomationBatchUpdate[]
+  ): Promise<AutomationBatchUpdateResult[]> {
+    return this.automation.withExternalProbePriority(() => {
+      const sources = new Map(entries.map(({ id }) => [id, this.automationChangeSelector(id)]))
+      return this.automation.updateMany(entries).then((results) => {
+        const published = new Set<string>()
+        for (const result of results) {
+          if (!('automation' in result)) {
+            continue
+          }
+          const before = sources.get(result.id) ?? null
+          const after = this.automationChangeSelector(result.automation.id)
+          for (const selector of automationChangePublications(before, after)) {
+            const key = JSON.stringify(selector ?? null)
+            if (!published.has(key)) {
+              published.add(key)
+              this.notifyAutomationsChanged({
+                reason: 'definition',
+                ...(selector ? { selector } : {})
+              })
+            }
+          }
+        }
+        return results
       })
     })
   }
@@ -124,11 +185,38 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     )
   }
 
+  cancelAutomationRun(
+    id: string,
+    runId: string,
+    expectedOwner?: AutomationOwnerPrecondition
+  ): Promise<AutomationRun> {
+    return this.automation.withExternalProbePriority(async () => {
+      // Loaded first, so nothing awaits between the owner check and the write.
+      const { cancelAutomationRun } =
+        await import('../../../automations/run-history/automation-run-cancel')
+      const service = this.automation.service
+      if (!service) {
+        throw new Error('runtime_unavailable')
+      }
+      // A cancel starts nothing, so a run whose host was removed can still be cancelled.
+      this.automation.assertOwner(id, expectedOwner, 'mutate')
+      return cancelAutomationRun(service, id, runId)
+    })
+  }
+
   listAutomationsForScope(params = {}): AutomationListResult {
     return this.automation.withExternalProbePriority(() => this.automation.listForScope(params))
   }
 
   automationOwnerPrecondition(id: string): AutomationOwnerPrecondition | null {
     return this.automation.ownerPrecondition(id)
+  }
+
+  setAutomationService(service: AutomationService): void {
+    this.automation.setService(service)
+  }
+
+  releaseFinishedAutomationRunTerminals(): Promise<number> {
+    return this.automation.releaseFinishedRunTerminals()
   }
 }

@@ -1,20 +1,21 @@
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
 import { z } from 'zod'
-import { BROWSER_EXTENSION_EVENT_CHANNEL } from '../../../../shared/browser-extension-channels'
-import { emitBrowserExtensionWorkerStartEvent } from '../browser-extension-api-host'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { BROWSER_EXTENSION_EVENT_CHANNEL } from '../../../../shared/browser/extensions/browser-extension-channels'
+import { emitBrowserExtensionWorkerStartEvent } from '../api-runtime/browser-extension-api-host'
 import {
   BrowserExtensionApiError,
   defineBrowserExtensionMethod,
   registerBrowserExtensionNamespace,
   type BrowserExtensionCaller
-} from '../browser-extension-namespace-registry'
-import { killAllNativeHosts } from '../browser-extension-native-host-process'
+} from '../api-runtime/browser-extension-namespace-registry'
+import { killAllNativeHosts } from '../native-messaging/browser-extension-native-host-process'
 import {
   findNativePort,
   openNativePort,
   type NativePortEvent
-} from '../browser-extension-native-ports'
+} from '../native-messaging/browser-extension-native-ports'
 
 /**
  * Backs chrome.runtime.connectNative and sendNativeMessage, which src/preload/
@@ -24,15 +25,17 @@ import {
 const NATIVE_MESSAGING_NAMESPACE = 'orcaNativeMessaging'
 const PORT_EVENT = 'onPortEvent'
 
-const portId = z.string().min(1).max(100)
-const jsonText = z.string().refine((text) => {
-  try {
-    JSON.parse(text)
-    return true
-  } catch {
-    return false
-  }
-}, 'not JSON')
+const portId = lazyZodSchema(() => z.string().min(1).max(100))
+const jsonText = lazyZodSchema(() =>
+  z.string().refine((text) => {
+    try {
+      JSON.parse(text)
+      return true
+    } catch {
+      return false
+    }
+  }, 'not JSON')
+)
 
 /** Sends a port's event to the one context that opened it. */
 function deliverToOwner(caller: BrowserExtensionCaller, id: string, event: NativePortEvent): void {

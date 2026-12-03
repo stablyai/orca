@@ -1,107 +1,176 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { measureTerminalGroupGridSizes } from './terminal-group-grid-sizes'
+import {
+  getCachedTerminalGroupGridSizes,
+  invalidateTerminalGroupGridSizes,
+  resetTerminalGroupGridSizesForTests,
+  trackTerminalGroupGridSizeObserver
+} from './terminal-group-grid-sizes'
 
-type FakePane = { terminal: unknown; container: HTMLElement }
-const panes = vi.hoisted((): { list: FakePane[] } => ({ list: [] }))
-vi.mock('../mounted-terminal-tab-registry', () => ({
-  mountedTerminalTabEntries: () => [
-    ['tab-1', { getManager: () => ({ getPanes: () => panes.list }) }]
-  ]
-}))
-
-function withRect<T extends HTMLElement>(element: T, width: number, height: number): T {
-  element.getBoundingClientRect = () => new DOMRect(0, 0, width, height)
-  return element
+type FakeMeasurablePane = {
+  container: HTMLDivElement
+  terminal: {
+    element: HTMLDivElement
+    options: { fontSize: number; scrollback: number }
+  }
 }
 
-/** A pane whose xterm host sits 4px inside it, like `.xterm-container`. */
-function pane(opts: { fontSize: number; cellWidth: number; title?: boolean }): FakePane {
-  const container = withRect(document.createElement('div'), 500, 400)
-  if (opts.title) {
-    container.setAttribute('data-has-title', '')
-  }
-  const host = withRect(document.createElement('div'), 496, 396)
-  const element = document.createElement('div')
-  host.appendChild(element)
+const { mockedEntries, deferredPanes } = vi.hoisted(() => {
+  const entries: [string, unknown][] = []
+  const deferred = new WeakSet<FakeMeasurablePane>()
+  return { mockedEntries: { current: entries }, deferredPanes: deferred }
+})
+
+vi.mock('../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry', () => ({
+  mountedTerminalTabEntries: () => mockedEntries.current
+}))
+
+vi.mock('@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon', () => ({
+  readTerminalStableCellSize: () => ({ width: 8, height: 16 })
+}))
+
+vi.mock('@/lib/pane-manager/terminal-fit/pane-metric-options-deferral', () => ({
+  hasDeferredPaneMetricOptions: (pane: FakeMeasurablePane) => deferredPanes.has(pane)
+}))
+
+function mountMeasurablePane(fontSize = 14): { pane: FakeMeasurablePane; cleanup: () => void } {
+  const workbench = document.createElement('div')
+  workbench.setAttribute('data-terminal-workbench-container', '')
+  workbench.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+
+  const body = document.createElement('div')
+  body.dataset.tabGroupBodyId = 'group-1'
+  body.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+
+  const container = document.createElement('div')
+  container.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+  const host = document.createElement('div')
+  host.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+  const termEl = document.createElement('div')
+  host.appendChild(termEl)
   container.appendChild(host)
-  return {
+  body.appendChild(container)
+  workbench.appendChild(body)
+  document.body.appendChild(workbench)
+
+  const pane = {
     container,
     terminal: {
-      element,
-      options: { fontSize: opts.fontSize, scrollback: 1000, scrollbar: undefined },
-      dimensions: {
-        device: { cell: { width: opts.cellWidth, height: 16 } },
-        css: { cell: { width: opts.cellWidth, height: 16 } }
+      element: termEl,
+      options: { fontSize, scrollback: 1000 }
+    }
+  }
+  mockedEntries.current = [
+    [
+      'tab-1',
+      {
+        getManager: () => ({
+          getPanes: () => [pane]
+        })
       }
+    ]
+  ]
+
+  return {
+    pane,
+    cleanup: () => {
+      mockedEntries.current = []
+      workbench.remove()
     }
   }
 }
 
-function groupBody(
-  id: string,
-  width: number,
-  height: number,
-  parent: HTMLElement = document.body
-): void {
-  const body = withRect(document.createElement('div'), width, height)
-  body.dataset.tabGroupBodyId = id
-  parent.appendChild(body)
-}
-
-function contentArea(width: number, height: number): HTMLElement {
-  const content = withRect(document.createElement('div'), width, height)
-  content.setAttribute('data-terminal-workbench-container', '')
-  document.body.appendChild(content)
-  return content
-}
-
-afterEach(() => {
-  panes.list = []
-  document.body.replaceChildren()
-})
-
-describe('measureTerminalGroupGridSizes', () => {
-  it('sizes each group from a pane at the default font with no title', () => {
-    panes.list = [
-      pane({ fontSize: 20, cellWidth: 12 }),
-      pane({ fontSize: 14, cellWidth: 10, title: true }),
-      pane({ fontSize: 14, cellWidth: 8 })
-    ]
-    groupBody('group-a', 548, 1004)
-    groupBody('group-b', 1100, 500)
-
-    // (548 - 4 inset - 14 scrollbar) / 8 = 66; (1004 - 4) / 16 = 62.
-    expect(measureTerminalGroupGridSizes(14)).toEqual({
-      groups: {
-        'group-a': { cols: 66, rows: 62 },
-        'group-b': { cols: 135, rows: 31 }
-      }
-    })
+describe('getCachedTerminalGroupGridSizes', () => {
+  afterEach(() => {
+    mockedEntries.current = []
+    resetTerminalGroupGridSizesForTests()
+    vi.restoreAllMocks()
   })
 
-  it("sizes a single-group workspace from the content area minus a lone group's tab row", () => {
-    panes.list = [pane({ fontSize: 14, cellWidth: 8 })]
-    const content = contentArea(1930, 1330)
-    groupBody('group-a', 1929, 1294, content)
-    // Neither the floating panel's body nor a hidden workspace's body is another group here.
-    groupBody('floating', 600, 400)
-    groupBody('hidden', 0, 0, content)
-    // Remember lone-group inset for later split-workspace estimates of single-group capacity.
-    expect(measureTerminalGroupGridSizes(14)?.singleGroupWorkspace).toEqual({ cols: 238, rows: 80 })
+  it('caches DOM measurements while workbench-observed and invalidates on appearance, padding, or explicit invalidation', () => {
+    const { cleanup } = mountMeasurablePane(14)
+    const settings = {
+      terminalFontFamily: 'Menlo',
+      terminalLineHeight: 1.2,
+      terminalPaddingX: 4,
+      terminalPaddingY: 4
+    }
+    trackTerminalGroupGridSizeObserver(1, true)
+    try {
+      const querySpy = vi.spyOn(document, 'querySelectorAll')
 
-    document.body.replaceChildren()
-    const splitContent = contentArea(1600, 1330)
-    groupBody('group-a', 799, 1294, splitContent)
-    groupBody('group-b', 800, 1294, splitContent)
-    // (1600 - 1 - 4 inset - 14 scrollbar) / 8 = 197; (1330 - 36 - 4) / 16 = 80.
-    expect(measureTerminalGroupGridSizes(14)?.singleGroupWorkspace).toEqual({ cols: 197, rows: 80 })
+      const first = getCachedTerminalGroupGridSizes(14, settings)
+      const callsAfterFirst = querySpy.mock.calls.length
+      const second = getCachedTerminalGroupGridSizes(14, settings)
+
+      expect(first).toBeDefined()
+      expect(second).toBe(first)
+      expect(callsAfterFirst).toBeGreaterThan(0)
+      expect(querySpy).toHaveBeenCalledTimes(callsAfterFirst)
+
+      // Appearance and padding settings changes invalidate cache.
+      const remeasuredFont = getCachedTerminalGroupGridSizes(14, {
+        ...settings,
+        terminalFontFamily: 'JetBrains Mono'
+      })
+      const callsAfterFont = querySpy.mock.calls.length
+      expect(remeasuredFont).toEqual(first)
+      expect(callsAfterFont).toBeGreaterThan(callsAfterFirst)
+
+      const remeasuredPadding = getCachedTerminalGroupGridSizes(14, {
+        ...settings,
+        terminalPaddingX: 12
+      })
+      const callsAfterPadding = querySpy.mock.calls.length
+      expect(remeasuredPadding).toEqual(first)
+      expect(callsAfterPadding).toBeGreaterThan(callsAfterFont)
+
+      invalidateTerminalGroupGridSizes()
+      const third = getCachedTerminalGroupGridSizes(14, settings)
+      const callsAfterInvalidate = querySpy.mock.calls.length
+      expect(third).toEqual(first)
+      expect(callsAfterInvalidate).toBeGreaterThan(callsAfterPadding)
+
+      // Different font size misses and clears cache without caching undefined as a stale hit.
+      const zoomed = getCachedTerminalGroupGridSizes(16, settings)
+      expect(zoomed).toBeUndefined()
+      const afterMiss = getCachedTerminalGroupGridSizes(14, settings)
+      expect(afterMiss).toEqual(third)
+      expect(querySpy.mock.calls.length).toBeGreaterThan(callsAfterInvalidate)
+    } finally {
+      trackTerminalGroupGridSizeObserver(-1, true)
+      cleanup()
+    }
   })
 
-  it('leaves the sizes out when no pane at the default font is measurable', () => {
-    panes.list = [pane({ fontSize: 20, cellWidth: 12 })]
-    groupBody('group-a', 548, 1004)
+  it('skips panes with deferred metric options so stale pre-flush cells are never cached', () => {
+    const { pane, cleanup } = mountMeasurablePane(14)
+    deferredPanes.add(pane)
+    trackTerminalGroupGridSizeObserver(1, true)
+    try {
+      expect(getCachedTerminalGroupGridSizes(14)).toBeUndefined()
+      deferredPanes.delete(pane)
+      expect(getCachedTerminalGroupGridSizes(14)).toBeDefined()
+    } finally {
+      trackTerminalGroupGridSizeObserver(-1, true)
+      cleanup()
+    }
+  })
 
-    expect(measureTerminalGroupGridSizes(14)).toBeUndefined()
+  it('bypasses cache when only non-workbench (floating) observers or zero observers are active', () => {
+    const { cleanup } = mountMeasurablePane(14)
+    trackTerminalGroupGridSizeObserver(1, false)
+    try {
+      const querySpy = vi.spyOn(document, 'querySelectorAll')
+      const first = getCachedTerminalGroupGridSizes(14)
+      const callsAfterFirst = querySpy.mock.calls.length
+      const second = getCachedTerminalGroupGridSizes(14)
+      expect(first).toBeDefined()
+      expect(second).toEqual(first)
+      expect(querySpy.mock.calls.length).toBeGreaterThan(callsAfterFirst)
+    } finally {
+      trackTerminalGroupGridSizeObserver(-1, false)
+      cleanup()
+    }
   })
 })

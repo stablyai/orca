@@ -93,6 +93,8 @@ export function normalizeIncomingShare(
 
 // One pending share between the share sheet and the composer the user picks; a newer share replaces it.
 let pending: IncomingShare | null = null
+// The session screen (its shell route pathname) the user opened for the pending share; only its page takes it.
+let destination: string | null = null
 const listeners = new Set<() => void>()
 
 function notify(): void {
@@ -103,17 +105,31 @@ function notify(): void {
 
 export function offerIncomingShare(share: IncomingShare): void {
   pending = share
+  destination = null
   notify()
 }
 
 // Clears before returning so remounts, re-run effects and repeated bridge calls cannot apply one share twice.
 export function takeIncomingShare(): IncomingShare | null {
   const share = pending
+  destination = null
   if (share) {
     pending = null
     notify()
   }
   return share
+}
+
+/** The chat opened next while a share waits is where it goes; a later open moves it there. */
+export function aimIncomingShare(screenPathname: string): void {
+  if (pending) {
+    destination = screenPathname
+  }
+}
+
+/** The pending share, when it was aimed at this screen. */
+export function incomingShareFor(screenPathname: string): IncomingShare | null {
+  return pending && destination === screenPathname ? pending : null
 }
 
 function subscribe(listener: () => void): () => void {

@@ -1,15 +1,19 @@
-import { hostDictationErrorMessage } from '../../../src/shared/host-dictation-error-messages'
-import { translate } from '../i18n/mobile-i18n'
-import type { RpcOperationSender } from '../transport/rpc-operation-sender'
-import type { RpcResponse } from '../transport/types'
-import { interpretOrThrowRefusalMessage } from '../transport/rpc-refusal-message'
-import { LogicalClientCutoverError } from '../transport/stable-logical-rpc-client'
+import {
+  DICTATION_SESSION_LOST_MESSAGE,
+  hostDictationErrorMessage
+} from '../../../src/shared/speech/dictation/host-dictation-error-messages'
+import { translate, type Translate } from '../i18n/mobile-i18n'
+import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
+import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
+import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
+import { LogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
 import {
   dictationConfigWrite,
   dictationModelDelete,
   dictationModelDownload,
   dictationSetupRead
 } from './mobile-dictation-operations'
+import { phoneSpeechLocale } from '../platform/speech/on-device-speech-locale'
 import type { MobileSpeechModelReply, MobileSpeechSetupReply } from './dictation-reply-schema'
 
 // Expose the reader’s salvaged shape; guarded members need not satisfy the host’s full setup type.
@@ -33,20 +37,46 @@ function isLegacyDesktopSpeechSetupReply(reply: RpcResponse): boolean {
 }
 
 // Headless servers lacked speech from 1.4.229 until #31174; name the required fix.
-function speechlessServerMessage(): string {
-  return translate(
+function speechlessServerMessage(t: Translate): string {
+  return t(
     'dictation.setup.serverUpdateRequired',
     'Update Orca on this server to use voice dictation.'
   )
 }
 
-function isSpeechlessServerError(message: string): boolean {
+export function isSpeechlessServerError(message: string): boolean {
   return message.startsWith('speech_unavailable')
 }
 
-export function dictationFailureMessage(message: string): string {
+/** A dictation refusal only a newer Orca on the computer, or the server it reaches, fixes. */
+export function isDictationHostUpdateRefusal(message: string): boolean {
+  return isSpeechlessServerError(message) || message === 'dictation_already_active'
+}
+
+/** A setup read only a newer Orca on the computer, or on the server it reaches, can answer. Its
+ *  message is the old sentence, for a screen that doesn't show the shared update notice. */
+export class DictationHostUpdateError extends Error {}
+
+/**
+ * Why dictation failed, in words. `hostUpdate` is the shared update line for the computer or server
+ * this screen is on ("Needs a newer Orca on …"); refusals an update fixes say it, or their old
+ * sentence where the caller can't name it.
+ */
+export function dictationFailureMessage(
+  message: string,
+  t: Translate,
+  hostUpdate?: string
+): string {
   if (isSpeechlessServerError(message)) {
-    return speechlessServerMessage()
+    return hostUpdate ?? speechlessServerMessage(t)
+  }
+  if (message === 'dictation_already_active' && hostUpdate) {
+    // Only an older computer refuses a second device; another device is dictating there now.
+    return t(
+      'dictation.setup.inUseNeedsUpdate',
+      'Dictation is already in use on another device. {{update}} to dictate from both.',
+      { update: hostUpdate }
+    )
   }
   const fallback = hostDictationErrorMessage(message)
   if (fallback === undefined) {
@@ -54,20 +84,34 @@ export function dictationFailureMessage(message: string): string {
   }
   switch (message) {
     case 'dictation_already_active':
-      return translate('dictation.setup.alreadyActive', fallback)
+      return t('dictation.setup.alreadyActive', fallback)
+    case 'dictation_session_limit':
+      return t('dictation.setup.sessionLimit', fallback)
+    case 'dictation_model_busy':
+      return t('dictation.setup.modelBusy', fallback)
     case 'dictation_requires_mobile_client':
-      return translate('dictation.setup.repairRequired', fallback)
+      return t('dictation.setup.repairRequired', fallback)
     case 'dictation_owner_mismatch':
     case 'dictation_stream_not_started':
     case 'dictation_stream_closing':
-      return translate('dictation.setup.sessionLost', fallback)
+      return dictationSessionLostMessage(t)
     default:
       return fallback
   }
 }
 
+export function dictationSessionLostMessage(t: Translate): string {
+  return t('dictation.setup.sessionLost', DICTATION_SESSION_LOST_MESSAGE)
+}
+
 export function dictationSessionErrorMessage(
-  kind: 'permission-denied' | 'unavailable' | 'no-speech' | 'interrupted' | 'input-closed'
+  kind:
+    | 'permission-denied'
+    | 'unavailable'
+    | 'recording-failed'
+    | 'no-speech'
+    | 'interrupted'
+    | 'input-closed'
 ): string {
   switch (kind) {
     case 'permission-denied':
@@ -79,6 +123,11 @@ export function dictationSessionErrorMessage(
       return translate(
         'hooks.useMobileDictation.microphoneInitFailed',
         'Failed to initialize microphone'
+      )
+    case 'recording-failed':
+      return translate(
+        'hooks.dictationDesktopStart.recordingFailed',
+        'Failed to start microphone recording'
       )
     case 'no-speech':
       return translate('hooks.useMobileDictation.noSpeech', 'No speech detected.')
@@ -103,10 +152,17 @@ export function isDictationSetupRequiredError(message: string): boolean {
   return SETUP_REQUIRED_CODES.has(message) || message.startsWith('voice_model_not_ready:')
 }
 
-export async function fetchDictationSetup(client: RpcOperationSender): Promise<MobileSpeechSetup> {
-  const reply = await requestDictationSetupReply(client)
+/** `worktreeId` asks for that repo's dictionary terms too. */
+export async function fetchDictationSetup(
+  client: UnvalidatedRpcRequestPort,
+  worktreeId?: string
+): Promise<MobileSpeechSetup> {
+  const reply = await requestDictationSetupReply(client, {
+    ...(worktreeId ? { worktreeId } : {}),
+    locale: phoneSpeechLocale()
+  })
   if (isLegacyDesktopSpeechSetupReply(reply)) {
-    throw new Error(
+    throw new DictationHostUpdateError(
       translate(
         'dictation.setup.desktopUpdateRequired',
         'Update the paired desktop Orca app to use mobile voice settings.'
@@ -114,7 +170,7 @@ export async function fetchDictationSetup(client: RpcOperationSender): Promise<M
     )
   }
   if (isSpeechlessServerReply(reply)) {
-    throw new Error(speechlessServerMessage())
+    throw new DictationHostUpdateError(speechlessServerMessage(translate))
   }
   return interpretOrThrowRefusalMessage(
     () => dictationSetupRead.interpret(reply),
@@ -122,20 +178,23 @@ export async function fetchDictationSetup(client: RpcOperationSender): Promise<M
   )
 }
 
-async function requestDictationSetupReply(client: RpcOperationSender): Promise<RpcResponse> {
+async function requestDictationSetupReply(
+  client: UnvalidatedRpcRequestPort,
+  params: { worktreeId?: string; locale: string | undefined }
+): Promise<RpcResponse> {
   try {
-    return await dictationSetupRead.request(client, null)
+    return await dictationSetupRead.request(client, params)
   } catch (error) {
     if (!(error instanceof LogicalClientCutoverError)) {
       throw error
     }
     // Replay this read on authenticated replacement; mutations must surface cutover to avoid replaying unknown commits.
-    return dictationSetupRead.request(client, null)
+    return dictationSetupRead.request(client, params)
   }
 }
 
 export async function downloadDictationModel(
-  client: RpcOperationSender,
+  client: UnvalidatedRpcRequestPort,
   modelId: string
 ): Promise<void> {
   const reply = await dictationModelDownload.request(client, { modelId })
@@ -146,10 +205,13 @@ export async function downloadDictationModel(
 }
 
 export async function deleteDictationModel(
-  client: RpcOperationSender,
+  client: UnvalidatedRpcRequestPort,
   modelId: string
 ): Promise<MobileSpeechSetup> {
-  const reply = await dictationModelDelete.request(client, { modelId })
+  const reply = await dictationModelDelete.request(client, {
+    modelId,
+    locale: phoneSpeechLocale()
+  })
   return interpretOrThrowRefusalMessage(
     () => dictationModelDelete.interpret(reply),
     translate('dictation.setup.deleteFailed', 'Failed to delete model')
@@ -157,10 +219,18 @@ export async function deleteDictationModel(
 }
 
 export async function setDictationConfig(
-  client: RpcOperationSender,
-  params: { enabled?: boolean; modelId?: string; dictationMode?: 'toggle' | 'hold' }
+  client: UnvalidatedRpcRequestPort,
+  params: {
+    enabled?: boolean
+    modelId?: string
+    dictationMode?: 'toggle' | 'hold'
+    dictationHoldToRecord?: boolean
+  }
 ): Promise<MobileSpeechSetup> {
-  const reply = await dictationConfigWrite.request(client, params)
+  const reply = await dictationConfigWrite.request(client, {
+    ...params,
+    locale: phoneSpeechLocale()
+  })
   return interpretOrThrowRefusalMessage(
     () => dictationConfigWrite.interpret(reply),
     translate('dictation.setup.updateFailed', 'Failed to update dictation settings')
@@ -186,8 +256,8 @@ export function dictationNeedsSetup(setup: MobileSpeechSetup): boolean {
 }
 
 // Keep copy short and host-neutral: the paired computer may be a headless server.
-export function cloudModelNeedsKey(): string {
-  return translate('dictation.setup.cloudModelNeedsKey', 'Needs an OpenAI key')
+export function cloudModelNeedsKey(t: Translate): string {
+  return t('dictation.setup.cloudModelNeedsKey', 'Needs an OpenAI key')
 }
 
 export type DictationModelRowAction =

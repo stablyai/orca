@@ -1,25 +1,35 @@
+import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { z } from 'zod'
-import { browserManager } from '../../browser-manager'
-import { consumeBrowserExtensionCaptureQuota } from '../browser-extension-capture-quota'
-import { parseChromeExtensionUrl } from '../../../../shared/browser-extension-url'
-import { isChromeWebStoreUrl } from '../../../../shared/browser-extension-webstore'
-import { hasBrowserExtensionActiveTab } from '../browser-extension-active-tab'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
+import { consumeBrowserExtensionCaptureQuota } from '../api-runtime/browser-extension-capture-quota'
+import { parseChromeExtensionUrl } from '../../../../shared/browser/extensions/browser-extension-url'
+import { isChromeWebStoreUrl } from '../../../../shared/browser/extensions/browser-extension-webstore'
+import { hasBrowserExtensionActiveTab } from '../permissions/browser-extension-active-tab'
 import {
   BrowserExtensionApiError,
   defineBrowserExtensionMethod,
   type BrowserExtensionCaller
-} from '../browser-extension-namespace-registry'
-import { listBrowserExtensionTabs, resolveCallerWindowId } from '../browser-extension-tab-model'
-import { WINDOW_ID_CURRENT, getBrowserExtensionWindow } from '../browser-extension-window-model'
-import { browserExtensionHostPatternsInSession } from './permissions'
+} from '../api-runtime/browser-extension-namespace-registry'
+import {
+  listBrowserExtensionTabs,
+  resolveCallerWindowId
+} from '../tabs-and-windows/browser-extension-tab-model'
+import {
+  WINDOW_ID_CURRENT,
+  getBrowserExtensionWindow
+} from '../tabs-and-windows/browser-extension-window-model'
+import { browserExtensionHostPatternsInSession } from '../permissions/browser-extension-session-permissions'
 
 // Chrome's default JPEG quality for tabs.captureVisibleTab.
 const DEFAULT_JPEG_QUALITY = 90
 
-const imageDetailsSchema = z
-  .object({ format: z.enum(['jpeg', 'png']), quality: z.number().int().min(0).max(100) })
-  .partial()
-  .loose()
+const imageDetailsSchema = lazyZodSchema(() =>
+  z
+    .object({ format: z.enum(['jpeg', 'png']), quality: z.number().int().min(0).max(100) })
+    .partial()
+    .loose()
+)
 
 type ImageDetails = z.infer<typeof imageDetailsSchema>
 
@@ -36,6 +46,9 @@ function captureVisibleTabDenial(
   const extensionPage = parseChromeExtensionUrl(url)
   if (extensionPage && extensionPage.extensionId !== extensionId) {
     return 'Cannot access a chrome-extension:// URL of different extension'
+  }
+  if (/^file:/i.test(url)) {
+    return 'Cannot capture a file:// page without file access.'
   }
   if (isChromeWebStoreUrl(url)) {
     return 'The extensions gallery cannot be scripted.'
@@ -67,12 +80,14 @@ async function captureVisibleTab(
   if (!tab) {
     throw new BrowserExtensionApiError('No active web contents to capture')
   }
-  const denial = captureVisibleTabDenial(
-    caller.extension.id,
-    browserExtensionHostPatternsInSession(caller.extension, caller.session),
-    hasBrowserExtensionActiveTab(caller.extension.id, tab.contents.id),
-    tab.contents.getURL()
-  )
+  const readDenial = (): string | null =>
+    captureVisibleTabDenial(
+      caller.extension.id,
+      browserExtensionHostPatternsInSession(caller.extension, caller.session),
+      hasBrowserExtensionActiveTab(caller.extension.id, tab.contents.id),
+      tab.contents.getURL()
+    )
+  const denial = readDenial()
   if (denial) {
     throw new BrowserExtensionApiError(denial)
   }
@@ -80,7 +95,13 @@ async function captureVisibleTab(
   const releasePaint = browserManager.holdPaintForCapture(tab.contents.id)
   let image: Electron.NativeImage
   try {
-    image = await tab.contents.capturePage()
+    // A server page can navigate while its capture waits on a viewport change; judge the page it captures.
+    image = await captureOffscreenPage(tab.contents, () => {
+      const denialAtCapture = readDenial()
+      return denialAtCapture
+        ? Promise.reject(new BrowserExtensionApiError(denialAtCapture))
+        : tab.contents.capturePage()
+    })
   } finally {
     releasePaint()
   }
@@ -94,10 +115,12 @@ async function captureVisibleTab(
 
 /** tabs.captureVisibleTab(windowId?, options?): the active tab of the window, as a data URL. */
 export const captureVisibleTabMethod = defineBrowserExtensionMethod(
-  z.tuple([
-    z.union([z.number().int(), imageDetailsSchema]).nullable().optional(),
-    imageDetailsSchema.nullable().optional()
-  ]),
+  lazyZodSchema(() =>
+    z.tuple([
+      z.union([z.number().int(), imageDetailsSchema]).nullable().optional(),
+      imageDetailsSchema.nullable().optional()
+    ])
+  ),
   (caller, first, second) =>
     typeof first === 'object' && first !== null
       ? captureVisibleTab(caller, null, first)

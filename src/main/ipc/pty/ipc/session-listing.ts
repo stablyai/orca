@@ -1,21 +1,21 @@
-import type { ResourceViewAdmission } from '../../../../shared/resource-view-admission'
-import { assertResourceViewVisible } from '../../../window/resource-view-admission'
+import type { ResourceViewAdmission } from '../../../../shared/diagnostics/resource-view-admission'
+import { assertResourceViewVisible } from '../../../window/visibility/resource-view-admission'
 import { getPtyIpc } from '../pty-host-bindings'
 import {
   PtyProcessListAdmission,
   visitPtyProcessListingsInBatches
-} from '../../../providers/pty-process-list-admission'
+} from '../../../providers/pty/process-list-admission'
 import {
   ptySessionIdentity,
   type PtyListedSession,
   type PtySessionListScope
-} from '../../../../shared/pty-listed-session'
+} from '../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import { ptyOwnership } from '../provider/ownership-state'
 import { getProvider, registeredPtyProviders, type ResolvedPtyHost } from '../provider/registry'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host'
+} from '../../../../shared/execution-host/execution-host'
 
 export function installPtySessionListingIpcHandler(deps: {
   getLocalPtyProviderStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
@@ -80,6 +80,10 @@ export function installPtySessionListingIpcHandler(deps: {
           }
           for (const rawSession of sessions) {
             const session = admission.admit(rawSession)
+            const fencedTermination =
+              !duplicated.has(session.id) &&
+              hostId === LOCAL_EXECUTION_HOST_ID &&
+              provider.supportsFencedTermination?.(session.id) === true
             // Rebuild routing for reconnect-discovered sessions; later kill requests carry only the PTY ID.
             ptyOwnership.set(session.id, hostId)
             deduped.set(diagnostic ? ptySessionIdentity(session) : session.id, {
@@ -97,10 +101,12 @@ export function installPtySessionListingIpcHandler(deps: {
                 ? { rootProcessId: session.rootProcessId }
                 : {}),
               ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
-              fencedTermination:
-                !duplicated.has(session.id) &&
-                hostId === LOCAL_EXECUTION_HOST_ID &&
-                provider.supportsFencedTermination?.(session.id) === true,
+              fencedTermination,
+              ...(diagnostic && {
+                idleFencedTermination:
+                  fencedTermination &&
+                  provider.supportsFencedTermination?.(session.id, true) === true
+              }),
               ...(session.worktreeId !== undefined ? { worktreeId: session.worktreeId } : {}),
               ...(session.paneKey !== undefined ? { paneKey: session.paneKey } : {}),
               ...(session.exiting === true ? { exiting: true as const } : {}),

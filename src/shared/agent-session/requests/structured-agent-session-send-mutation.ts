@@ -8,15 +8,19 @@ import type { z } from 'zod'
 import {
   MAX_SKILL_REFS,
   type SendBody
-} from '../../rpc-contract/structured-agent-session-message-params'
-import { structuredAgentSessionPayloadFingerprint } from '../lifecycle/structured-agent-session-mutation'
+} from '../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import type { StructuredAgentId } from '../lifecycle/provider-handles/agent-session-provider-handle'
+import { structuredAgentSessionPayloadFingerprint } from '../lifecycle/operations/structured-agent-session-mutation'
 
 /** Control fields affect the operation fingerprint, never the body hash used for provider echoes. */
 export type StructuredAgentSessionSendControl = {
   delivery?: 'queue-if-active'
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
+  /** Harness the client's options/selection were composed for; mismatch drops stale options after a switch. */
+  optionsAgent?: StructuredAgentId
   usageLimitContinuationOfTurnItemId?: string
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
 }
 
 export type StructuredAgentSessionSendMutation = StructuredAgentSessionSendControl & {
@@ -31,9 +35,11 @@ export function agentSessionSendControlFields(
     ...(send.delivery ? { delivery: send.delivery } : {}),
     ...(send.options ? { options: send.options } : {}),
     ...(send.selection !== undefined ? { selection: send.selection } : {}),
+    ...(send.optionsAgent ? { optionsAgent: send.optionsAgent } : {}),
     ...(send.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: send.usageLimitContinuationOfTurnItemId }
-      : {})
+      : {}),
+    ...(send.usageLimitContinuation ? { usageLimitContinuation: send.usageLimitContinuation } : {})
   }
 }
 
@@ -45,7 +51,23 @@ export function agentSessionSendFields(
 
 /** Exclude sender metadata because the provider never receives it; preserve body hashes for legacy messages and echo matching. */
 export function agentSessionMessagePayload(body: AgentJournalMessageItem): AgentJournalMessageItem {
-  const { from: _sender, ...payload } = body
+  const {
+    from: _sender,
+    typedBy: _typedBy,
+    origin: _origin,
+    asker: _asker,
+    connectorConversation: _connectorConversation,
+    leaveEligible: _leaveEligible,
+    connectorDelivery: _connectorDelivery,
+    connectorClaim: _connectorClaim,
+    carriedCards: _carriedCards,
+    carriedAskers: _carriedAskers,
+    memorySource: _memorySource,
+    triggeredBy: _triggeredBy,
+    automationRun: _automationRun,
+    itemOwner: _itemOwner,
+    ...payload
+  } = body
   return payload
 }
 

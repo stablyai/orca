@@ -1,6 +1,6 @@
 import WebSocket from 'ws'
-import type { PairedRuntimeConnection } from '../paired-runtime-connection'
-import type { RuntimeCapability } from '../protocol-version'
+import type { PairedRuntimeConnection } from './pairing/paired-runtime-connection'
+import type { RuntimeCapability } from './protocol/protocol-version'
 import {
   formatRemoteRuntimeCloseMessage,
   sendRemoteRuntimeTokenAuth
@@ -13,6 +13,7 @@ import {
   type RemoteRuntimeSocketLivenessOptions
 } from './remote-runtime-socket-liveness'
 import { RemoteRuntimeSubscriptionOutbound } from './requests/remote-runtime-subscription-outbound'
+import { openSealedFrame, SEALED_FRAME_FAILURE_MESSAGES } from './remote-runtime-sealed-frame'
 
 export type RemoteRuntimePassthroughSocket = {
   /** Queues one plaintext RPC frame; false when the socket can no longer carry it. */
@@ -37,16 +38,8 @@ export function openRemoteRuntimePassthroughSocket(
   return new Promise((resolve, reject) => {
     let state: 'awaiting_ready' | 'awaiting_authenticated' | 'ready' | 'ended' = 'awaiting_ready'
     const opened = openRemoteRuntimeWebSocket(connection, {
-      onTextFrame: (_ws, frame) => onTextFrame(frame),
-      onBinaryFrame: (_ws, frame) => {
-        liveness.noteActivity()
-        const bytes = state === 'ready' ? handshake.channel.openBinary(frame) : null
-        if (!bytes) {
-          end(protocolError('Remote Orca runtime returned an unreadable binary frame.'))
-          return
-        }
-        callbacks.onBinary(bytes)
-      },
+      onFrame: (_ws, frame) =>
+        typeof frame === 'string' ? onTextFrame(frame) : onBinaryFrame(frame),
       onError: (_ws, error) => end(error),
       onClose: (_ws, code, reason) =>
         end(
@@ -113,6 +106,25 @@ export function openRemoteRuntimePassthroughSocket(
 
     function protocolError(message: string): RemoteRuntimeClientError {
       return new RemoteRuntimeClientError('invalid_runtime_response', message)
+    }
+
+    // Inflate compressed v2 frames so relayed server->desktop hops stay compressed without hiding JSON/stream rewriting.
+    function onBinaryFrame(frame: Uint8Array<ArrayBufferLike>): void {
+      liveness.noteActivity()
+      if (state !== 'ready') {
+        end(protocolError('Remote Orca runtime returned an unreadable binary frame.'))
+        return
+      }
+      const opened = openSealedFrame(handshake, frame)
+      if (opened.kind === 'failed') {
+        end(protocolError(SEALED_FRAME_FAILURE_MESSAGES[opened.failure]))
+        return
+      }
+      if (opened.kind === 'text') {
+        callbacks.onText(opened.text)
+        return
+      }
+      callbacks.onBinary(opened.bytes)
     }
 
     function onTextFrame(frame: string): void {

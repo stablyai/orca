@@ -1,12 +1,64 @@
 import ExpoModulesCore
-import PDFKit
 import QuickLook
+import UIKit
 
 public class OrcaMobileWebShellModule: Module {
   private var pdfPreview: MobileWebShellPdfPreview?
+  private var memoryWarningObserver: NSObjectProtocol?
 
   public func definition() -> ModuleDefinition {
     Name("OrcaMobileWebShell")
+
+    OnCreate {
+      memoryWarningObserver = NotificationCenter.default.addObserver(
+        forName: UIApplication.didReceiveMemoryWarningNotification,
+        object: nil,
+        queue: .main
+      ) { _ in
+        MobileWebShellSparePool.shared.didReceiveMemoryWarning()
+      }
+    }
+
+    OnDestroy {
+      if let memoryWarningObserver {
+        NotificationCenter.default.removeObserver(memoryWarningObserver)
+      }
+      DispatchQueue.main.async {
+        MobileWebShellSparePool.shared.discardAll()
+      }
+    }
+
+    // Home boots the next one after its next foreground idle.
+    OnAppEntersBackground {
+      DispatchQueue.main.async {
+        MobileWebShellSparePool.shared.discardAll()
+      }
+    }
+
+    AsyncFunction("prepareSpareDocument") { (directory: String, sessionId: String) -> Bool in
+      MobileWebShellSparePool.shared.prepare(directory: directory, sessionId: sessionId)
+    }.runOnQueue(.main)
+
+    AsyncFunction("claimSpareDocument") { (directory: String) -> String? in
+      MobileWebShellSparePool.shared.claim(directory: directory)
+    }.runOnQueue(.main)
+
+    AsyncFunction("discardSpareDocument") {
+      MobileWebShellSparePool.shared.discardAll()
+    }.runOnQueue(.main)
+
+    // The generation store's root as a file URL, created and excluded from backups.
+    Function("generationStoreDirectory") { (name: String) throws -> String in
+      try MobileWebShellGenerationStoreDirectory.prepare(name: name)
+    }
+
+    // Home calls this once it has a paired host, so a user with nothing to open pays nothing.
+    Function("warmUp") {
+      // A second's delay keeps the warm-up off the launch's first frames.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+        MobileWebShellWarmUp.start()
+      }
+    }
 
     AsyncFunction("presentPdf") { (url: URL) in
       guard let presenter = self.appContext?.utilities?.currentViewController() else {
@@ -19,22 +71,19 @@ public class OrcaMobileWebShellModule: Module {
       presenter.present(controller, animated: true)
     }.runOnQueue(.main)
 
-    // Draws a local PDF's first page as a JPEG, for document tiles in chat.
-    AsyncFunction("renderPdfThumbnail") { (url: URL, width: Int) -> String in
-      guard let page = PDFDocument(url: url)?.page(at: 0) else {
-        throw PdfThumbnailUnavailableException()
+    AsyncFunction("shareImage") { (url: URL, _: String) in
+      guard let presenter = self.appContext?.utilities?.currentViewController() else {
+        throw ImagePresenterUnavailableException()
       }
-      let bounds = page.bounds(for: .mediaBox)
-      let height = min(CGFloat(width) * 2, CGFloat(width) * bounds.height / max(bounds.width, 1))
-      let image = page.thumbnail(of: CGSize(width: CGFloat(width), height: height), for: .mediaBox)
-      guard let jpeg = image.jpegData(compressionQuality: 0.8) else {
-        throw PdfThumbnailUnavailableException()
-      }
-      return jpeg.base64EncodedString()
+      presentImageShareSheet(url: url, from: presenter)
+    }.runOnQueue(.main)
+
+    AsyncFunction("saveImageToPhotos") { (url: URL, _: String, promise: Promise) in
+      saveImageToPhotoLibrary(url: url, promise: promise)
     }
 
     View(OrcaMobileWebShellView.self) {
-      Events("onLoadState", "onBridgeMessage", "onExternalNavigation")
+      Events("onLoadState", "onBridgeMessage", "onExternalNavigation", "onBackEdgeSwipe")
 
       Prop("generationDirectory") { (view: OrcaMobileWebShellView, value: String) in
         view.setGenerationDirectory(value)
@@ -46,6 +95,10 @@ public class OrcaMobileWebShellModule: Module {
 
       Prop("bridgeEnabled") { (view: OrcaMobileWebShellView, value: Bool) in
         view.setBridgeEnabled(value)
+      }
+
+      Prop("backEdgeSwipe") { (view: OrcaMobileWebShellView, value: Bool) in
+        view.setBackEdgeSwipe(value)
       }
 
       AsyncFunction("postBridgeMessage") {

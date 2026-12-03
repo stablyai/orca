@@ -3,19 +3,23 @@ export const SIDEBAR_TREE_INDENT = 18
 const PROJECT_WORKTREE_CARD_EXTRA_INDENT = 2
 // Why: seats full-row flush-card content under the group header; smaller pullback = more indent.
 export const FLUSH_CARD_CONTENT_PULLBACK = 4
-// Why: offsets the experimental card's fixed status lane so title/meta stay on the tree step.
-export const NEW_CARD_STYLE_STATUS_LANE_EXTRA_PULLBACK = 6
+// Why: the new card's status lane is 8px wider than the legacy one; pulling back keeps titles aligned.
+export const NEW_CARD_STYLE_STATUS_LANE_EXTRA_PULLBACK = 8
 // Why: keeps a zero-indent flush card off the sidebar edge.
 export const FLUSH_CARD_MIN_CONTENT_INSET = 2
+// Why: lane-less new cards have no leading status column, so text needs symmetric inner padding.
+export const NEW_CARD_MIN_CONTENT_INSET = 10
 export const WORKTREE_CARD_SURFACE_MARGIN = 4
+export const WORKTREE_CARD_SURFACE_LEFT_INSET = WORKTREE_CARD_SURFACE_MARGIN + 1
 // Why: level-1 lineage keeps the grouped-card anchor; deeper levels advance evenly, not cumulatively.
 export const LINEAGE_IMMEDIATE_PARENT_STEP =
   SIDEBAR_TREE_INDENT + PROJECT_WORKTREE_CARD_EXTRA_INDENT
 export const LINEAGE_NESTED_ROW_SURFACE_INSET = 0
 export const LINEAGE_CHILDREN_INLINE_OFFSET =
-  LINEAGE_IMMEDIATE_PARENT_STEP - WORKTREE_CARD_SURFACE_MARGIN - FLUSH_CARD_MIN_CONTENT_INSET
-// Why: sub-tree-step surface indent preserving the compact grouped child-card rhythm.
-const GROUPED_WORKTREE_CARD_SURFACE_INDENT = 14
+  LINEAGE_IMMEDIATE_PARENT_STEP - FLUSH_CARD_MIN_CONTENT_INSET
+export const LEGACY_STATUS_LANE_CENTER = 8
+// Why: header icon+gap (22) vs. card margin+border+legacy lane+gap (23) minus pullback lands the title on the header label.
+const GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET = 3
 export const PROJECT_GROUP_HEADER_BASE_PADDING = 10
 // Why: shared with project headers so titles don't shift when grouping mode changes.
 export const WORKTREE_SECTION_HEADER_PADDING_LEFT = PROJECT_GROUP_HEADER_BASE_PADDING
@@ -33,48 +37,31 @@ export function getProjectGroupHeaderPaddingLeft(depth: number): number {
   )
 }
 
+export function getWorktreeCardContentIndentDirect(
+  isGrouped: boolean,
+  groupDepth: number,
+  lineageDepth: number
+): number {
+  const lineageIndent = clampDepth(lineageDepth) * SIDEBAR_TREE_INDENT
+  return isGrouped
+    ? getProjectGroupHeaderPaddingLeft(groupDepth) +
+        GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET +
+        lineageIndent
+    : lineageIndent
+}
+
 export function getWorktreeCardContentIndent(args: {
   isGrouped: boolean
   groupDepth: number
   lineageDepth: number
 }): number {
-  const groupSteps = args.isGrouped ? clampDepth(args.groupDepth) + 1 : 0
-  const projectCardIndent = args.isGrouped ? PROJECT_WORKTREE_CARD_EXTRA_INDENT : 0
-  return (groupSteps + clampDepth(args.lineageDepth)) * SIDEBAR_TREE_INDENT + projectCardIndent
-}
-
-export function getFolderBackedRepoWorktreeCardContentIndent(args: {
-  groupDepth: number
-  lineageDepth: number
-}): number {
-  // Why: follows the compact header step of folder-scanned repo headers, not the full tree step.
-  return (
-    getProjectGroupHeaderPaddingLeft(args.groupDepth) +
-    PROJECT_GROUP_HEADER_BASE_PADDING +
-    clampDepth(args.lineageDepth) * SIDEBAR_TREE_INDENT
-  )
-}
-
-export function getFolderBackedRepoWorktreeCardSurfaceInset(args: {
-  groupDepth: number
-  lineageDepth: number
-}): number {
-  const contentAnchor = getFolderBackedRepoWorktreeCardContentIndent(args)
-  const genericSurfaceInset = getWorktreeCardSurfaceInset({
-    isGrouped: true,
-    groupDepth: args.groupDepth
-  })
-  const maxSurfaceInset =
-    contentAnchor - WORKTREE_CARD_SURFACE_MARGIN - FLUSH_CARD_MIN_CONTENT_INSET
-
-  // Why: caps the surface so flush-card margin/padding don't overshoot the content anchor.
-  return Math.min(genericSurfaceInset, Math.max(0, maxSurfaceInset))
+  return getWorktreeCardContentIndentDirect(args.isGrouped, args.groupDepth, args.lineageDepth)
 }
 
 export function getFolderWorkspaceCardContentIndent(args: { groupDepth: number }): number {
   const parentGroupDepth = Math.max(0, clampDepth(args.groupDepth) - 1)
-  // Why: folder workspaces are direct children of their folder group: one compact header step.
-  return getProjectGroupHeaderPaddingLeft(parentGroupDepth) + PROJECT_GROUP_HEADER_INDENT
+  // Why: folder workspaces are direct children of their folder group, so they align to its label.
+  return getProjectGroupHeaderPaddingLeft(parentGroupDepth) + GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET
 }
 
 export function getFolderWorkspaceCardSurfaceInset(args: {
@@ -101,14 +88,16 @@ export function getFolderWorkspaceRowGeometry(args: {
   cardContentIndent: number
 } {
   if (args.experimentalNewWorktreeCardStyle && args.isFolderBackedWorkspaceChild) {
-    // Why: standalone rows get no lineage wrapper offset, so align to the folder-backed repo anchor.
-    const contentAnchor = getFolderBackedRepoWorktreeCardContentIndent({
-      groupDepth: args.groupDepth,
+    // Why: standalone rows get no lineage wrapper offset, so align to the grouped repo-card anchor.
+    const parentGroupDepth = Math.max(0, clampDepth(args.groupDepth) - 1)
+    const contentAnchor = getWorktreeCardContentIndent({
+      isGrouped: true,
+      groupDepth: parentGroupDepth,
       lineageDepth: 0
     })
-    const surfaceInset = getFolderBackedRepoWorktreeCardSurfaceInset({
-      groupDepth: args.groupDepth,
-      lineageDepth: 0
+    const surfaceInset = getWorktreeCardSurfaceInset({
+      isGrouped: true,
+      groupDepth: parentGroupDepth
     })
 
     return {
@@ -143,23 +132,31 @@ export function getFolderWorkspaceRowGeometry(args: {
   }
 }
 
+export function getWorktreeCardSurfaceInsetDirect(isGrouped: boolean, groupDepth: number): number {
+  // Why: steps with group headers so each card edge keeps the same offset from its header icon.
+  return isGrouped
+    ? getProjectGroupHeaderPaddingLeft(groupDepth) - PROJECT_GROUP_HEADER_BASE_PADDING
+    : 0
+}
+
 export function getWorktreeCardSurfaceInset(args: {
   isGrouped: boolean
   groupDepth: number
 }): number {
-  return args.isGrouped ? clampDepth(args.groupDepth) * GROUPED_WORKTREE_CARD_SURFACE_INDENT : 0
+  return getWorktreeCardSurfaceInsetDirect(args.isGrouped, args.groupDepth)
 }
 
 export function getFlushWorktreeCardPaddingLeft(
   contentIndent: number,
-  applyNewCardStyleStatusLaneOffset = false
+  applyNewCardStyleStatusLaneOffset = false,
+  minInset = FLUSH_CARD_MIN_CONTENT_INSET
 ): string {
   const pullback =
     FLUSH_CARD_CONTENT_PULLBACK +
     (applyNewCardStyleStatusLaneOffset ? NEW_CARD_STYLE_STATUS_LANE_EXTRA_PULLBACK : 0)
   return contentIndent > 0
-    ? `max(${FLUSH_CARD_MIN_CONTENT_INSET}px, calc(${contentIndent}px - ${pullback}px))`
-    : `${FLUSH_CARD_MIN_CONTENT_INSET}px`
+    ? `max(${minInset}px, calc(${contentIndent}px - ${pullback}px))`
+    : `${minInset}px`
 }
 
 export function getNewCardStyleParentContentMarginLeft(contentIndent: number): number {

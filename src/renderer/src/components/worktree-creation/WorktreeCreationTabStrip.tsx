@@ -1,6 +1,6 @@
 import React from 'react'
 import { AlertTriangle, GitBranch, X } from 'lucide-react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 /** Match real tab chrome for same-frame creation handoff; name/cancel live here, status in the body. */
 export default function WorktreeCreationTabStrip({
@@ -14,19 +14,12 @@ export default function WorktreeCreationTabStrip({
   reserveCollapsedSidebarHeaderSpace: boolean
   onCancel: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <div className="flex h-[36px] shrink-0 items-stretch border-b border-border bg-card">
       {reserveCollapsedSidebarHeaderSpace ? (
-        // Reserve the real tab strip’s measured collapsed-sidebar width so title/cancel remain unobstructed.
-        <div
-          className="shrink-0"
-          style={
-            {
-              width: 'var(--collapsed-sidebar-header-width)',
-              WebkitAppRegion: 'no-drag'
-            } as React.CSSProperties
-          }
-        />
+        // Reserve the real tab strip’s measured width; no app-region, so the floating header's drag area survives.
+        <div className="shrink-0" style={{ width: 'var(--collapsed-sidebar-header-width)' }} />
       ) : null}
       <div className="flex h-full max-w-[240px] items-center gap-1.5 border-r border-border px-2.5 text-xs">
         {isError ? (
@@ -38,11 +31,8 @@ export default function WorktreeCreationTabStrip({
         <span className="truncate font-medium text-foreground">{title}</span>
         <button
           type="button"
-          title={translate(
-            'auto.components.worktree.creation.WorktreeCreationPanel.532aea14ce',
-            'Cancel'
-          )}
-          aria-label={translate(
+          title={t('auto.components.worktree.creation.WorktreeCreationPanel.532aea14ce', 'Cancel')}
+          aria-label={t(
             'auto.components.worktree.creation.WorktreeCreationPanel.a3346fc6ed',
             'Cancel worktree creation'
           )}

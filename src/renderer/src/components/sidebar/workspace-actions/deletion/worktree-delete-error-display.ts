@@ -1,0 +1,76 @@
+import type { WorktreeForceDeleteReason } from '../../../../../../shared/worktree/removal/removal'
+import { isSubmoduleWorktreeRemovalRefusal } from '../../../../../../shared/worktree/removal/removal'
+import type { Worktree } from '../../../../../../shared/worktree/types'
+import { getSubmoduleRemovalRefusalCopy } from './delete-worktree-toast'
+import type { Translate } from '../../../../i18n/use-translate'
+
+export function describeWorktreeDeleteError(error: string, t?: Translate): string {
+  return isSubmoduleWorktreeRemovalRefusal(error) ? getSubmoduleRemovalRefusalCopy(t) : error
+}
+
+/** Prefer the host-listed raw delete error so stale renderer state cannot hide it in any view. */
+export function getRawWorktreeDeleteError(
+  row: Pick<Worktree, 'removalError'> | null | undefined,
+  state: { isDeleting: boolean; error: string | null } | undefined
+): string | null {
+  return row?.removalError && !state?.isDeleting ? row.removalError : (state?.error ?? null)
+}
+
+/** Prefer the host-listed delete error so stale renderer state cannot hide it in any view. */
+export function getWorktreeDeleteErrorToShow(
+  row: Pick<Worktree, 'removalError'> | null | undefined,
+  state: { isDeleting: boolean; error: string | null } | undefined,
+  t?: Translate
+): string | null {
+  const error = getRawWorktreeDeleteError(row, state)
+  return error === null ? null : describeWorktreeDeleteError(error, t)
+}
+
+export function resolveWorktreeDeleteDialogError(args: {
+  isMainWorktree: boolean
+  isBatchDelete: boolean
+  detachError: string | null
+  worktree: Pick<Worktree, 'removalError'> | null | undefined
+  deleteState:
+    | {
+        isDeleting: boolean
+        error: string | null
+        canForceDelete: boolean
+        forceDeleteReason: WorktreeForceDeleteReason | null
+      }
+    | undefined
+  t: Translate
+}): {
+  message: string
+  rawMessage: string
+  canForceDelete: boolean
+  forceDeleteReason: WorktreeForceDeleteReason | null
+} | null {
+  if (args.isMainWorktree) {
+    return null
+  }
+  if (args.detachError) {
+    return {
+      message: args.detachError,
+      rawMessage: args.detachError,
+      canForceDelete: false,
+      forceDeleteReason: null
+    }
+  }
+  if (args.isBatchDelete) {
+    return null
+  }
+  const rawMessage = getRawWorktreeDeleteError(args.worktree, args.deleteState)
+  if (rawMessage === null) {
+    return null
+  }
+  const showingHostListedError = Boolean(
+    args.worktree?.removalError && !args.deleteState?.isDeleting
+  )
+  return {
+    message: describeWorktreeDeleteError(rawMessage, args.t),
+    rawMessage,
+    canForceDelete: args.deleteState?.canForceDelete ?? false,
+    forceDeleteReason: showingHostListedError ? null : (args.deleteState?.forceDeleteReason ?? null)
+  }
+}

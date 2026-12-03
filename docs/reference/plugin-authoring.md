@@ -160,6 +160,16 @@ capability kinds the user approved (such as `['storage:own']`), fixed when the w
 host still checks each call. In `agent.status.changed`, `state` and `mainAgent.state` are one of `working`, `blocked`, `waiting`
 and `done`. Every event's payload is in the [host API reference](plugin-host-api.md#events).
 
+A worker command can take over one of Orca's own actions with `"replaces": "<action>"` in
+`contributes.commands` (the same actions a declarative `action` may name; `engines.orca`
+`>=1.4.248`). When that action fires from its shortcut, the palette or a menu, Orca runs the
+command instead; if the worker fails or has not answered within 2 seconds, Orca runs its own. To
+wrap Orca's own, the command calls `orca.host.call('commands.run', { action })`, which always
+runs the built-in, never a replacement. The
+person sees each replacement before approving the plugin and can switch it back on the plugin's
+page. When two plugins replace the same action, the one installed first does, and the other's log
+says so.
+
 To test a handler without reproducing the real trigger, fire the event at a development plugin:
 
 ```sh
@@ -187,6 +197,28 @@ properties work too. JSX does not (no `.tsx` worker files). Relative imports res
 Everything else, such as `node:` builtins, resolves exactly as Node resolves it for a JavaScript
 worker. `orca/worker` holds only types, so import it with `import type`; a value import fails when
 the worker starts.
+
+A worker does not inherit Orca's full environment: tokens, shell-rc variables and display variables
+(`DISPLAY`, `WAYLAND_DISPLAY`) are withheld. It keeps `PATH`, `HOME`, the login name (`USER`,
+`LOGNAME`, `USERNAME`), locale and temp-dir variables, plus `XDG_RUNTIME_DIR`,
+`DBUS_SESSION_BUS_ADDRESS` and `SSH_AUTH_SOCK` from Orca's launch
+environment, so `git` credential helpers (such as libsecret) and ssh-agent can reach the session
+Orca started in. `ORCA_USER_DATA_PATH` names the profile Orca runs from, and on Windows the
+worker also keeps `APPDATA` and `LOCALAPPDATA`, so the `orca` CLI reaches the running app. `GIT_TERMINAL_PROMPT=0` is set, so `git` fails instead of asking
+for a password. TLS trust settings (`NODE_EXTRA_CA_CERTS`, `NODE_USE_SYSTEM_CA`, `SSL_CERT_FILE`,
+`SSL_CERT_DIR`) pass through when Orca's launch environment sets them.
+This filter only keeps secrets held in Orca's environment out of plugins; it is not a sandbox. A
+worker runs as you and can read your files, saved logins and SSH keys like any other program.
+
+The worker always runs on the desktop machine, even when the agent does not: a workspace on an SSH
+host or a `runtime:<environment>` host (a WSL distro, a paired machine), a workspace whose path is
+inside WSL, or a project on a Windows drive whose runtime is set to WSL. An agent there cannot run
+scripts by their desktop paths or reach a socket the worker opens. Before an `agent.launch.before`
+hook adds such paths to a command, look the workspace up in `workspace.list` and leave the launch
+unchanged unless `hostId` is `local` or null (this machine) and `path` does not start with
+`\\wsl.localhost\`, `\\wsl$\` or `//wsl.localhost/` (compared case-insensitively). Also leave it
+unchanged when `workspaceId` is null or the lookup finds no workspace. A Windows-drive project
+running in WSL still reports `local` with a `C:\` path, so a hook cannot tell it apart yet.
 
 ### Panels, workers and data
 
@@ -330,7 +362,12 @@ accepts an edit, and never hands your own accepted edits back through `onReplace
 keeps your draft and rejects `flush()`. On `conflict` it calls `merge(base, outside, mine)` once,
 where `base` is the last accepted value, and sends the result. Without `merge` the outside
 document wins, since an agent may have written the file: the draft is dropped, `onReplace` gets
-the outside value, and `flush()` rejects with `conflict`. Pass `merge` to keep both sides. It answers Orca's `editor.flush`
+the outside value, and `flush()` rejects with `conflict`. Pass `merge` to keep both sides. With
+`merge`, a write to the file on disk while the tab has unsaved edits also reaches the editor:
+Orca calls `merge(base, outside, mine)` with `base` the disk content those edits started from,
+the tab keeps the merged result unsaved, and its Reload/Overwrite banner is not shown. This
+applies to a local file open in one editor view; elsewhere, without `merge`, or when the editor
+does not answer within a second, that banner decides. It answers Orca's `editor.flush`
 itself before a save. Bytes editors pass both `decode` and `encode`. Check `'session' in
 orca.document` to support older Orca.
 
@@ -372,6 +409,56 @@ inside the frame, never on a call alone.
 Theme changes do not reload the frame: the shell updates the `--orca-*` variables and the
 `light`/`dark` class on `<html>` in place and emits `theme`. Restyle from the variables, or
 listen with `orca.on('theme', …)`, to follow it.
+
+`orca plugin check` (and `dev watch --check`) checks each custom editor without running it or
+Orca: from the `entry` it follows local `<script src>` files, inline module scripts and relative
+imports, and fails at `file:line:column` on a syntax error (`editor_syntax`), a missing file
+(`editor_missing_file`), an import Orca refuses (`editor_import`) and a file over its limit
+(`editor_too_large`). String `eval` or `Function`, which the frame refuses, is a warning
+(`editor_eval`): the scan can misread rare code. `--json` lists them under `editors`.
+
+To test an editor's sync logic in Node, `mockEditorHost` from `orca/testing` installs
+`globalThis.orca` with the real document API and `session()` over an in-memory file:
+
+```ts
+import { assert, mockEditorHost, test } from 'orca/testing'
+
+test('keeps an agent write', async () => {
+  const host = mockEditorHost({ text: '{"elements":[]}' }) // or { bytes }, plus { readOnly, colorScheme }
+  await import('./sync.ts') // your code calls orca.document.session()
+  host.replace('{"elements":[1]}') // an outside change
+  host.conflictNext() // the next edit is refused with `conflict`
+  await host.flush() // as a save does
+  assert.equal(host.edits.length, 1) // every applyEdit, refused ones with `refused: code`
+  host.setTheme('light')
+  host.dispose()
+})
+```
+
+### MCP servers
+
+`contributes.mcpServers` gives the agents Orca launches on a host your MCP servers, next to the
+ones the user added themselves. Each one has a `name` and either a `url` (a remote server) or a
+`command` with optional `args` and `env` (a local stdio server):
+
+```json
+"execution": "declarative",
+"contributes": {
+  "mcpServers": [
+    { "name": "acme", "url": "https://mcp.acme.dev/mcp" },
+    { "name": "acme-local", "command": "npx", "args": ["-y", "@acme/mcp-server"] }
+  ]
+}
+```
+
+- They appear in Settings → MCP servers under **From plugins**, on each host where the plugin is
+  installed and enabled. The user picks the agents and workspaces each one is on for; the address
+  and command stay yours.
+- A server that asks for a sign-in gets Orca's own sign-in, which every agent then uses. Don't put
+  keys or tokens in the manifest: it is public, and `headers` aren't accepted.
+- The servers are bound to the reviewed manifest, so changing one asks the user to approve the
+  update again. Disabling or uninstalling the plugin removes them and signs them out.
+- When a name is already taken on that host, Orca gives yours a free one (`acme-2`).
 
 ## 2. Load it while you work
 
@@ -455,6 +542,43 @@ it works only on this machine (no `--environment`), and it needs Orca's window h
 minimized because the preview is drawn inside it. It writes
 `.orca/shots/<plugin-key>-<panel>.<scenario>.png` in the plugin folder unless you pass `--out`.
 
+### See a custom editor
+
+`orca plugin shot <dir|plugin-key> --editor <file>` saves a PNG of the plugin's custom editor
+showing that file. It opens the file as `orca plugin open --editor` does: in the workspace that
+holds it (its real path counts, so `/tmp/a.sketch` matches a workspace at `/private/tmp`), or else
+it opens the file's folder as a folder workspace. It loads the editor afresh, waits until the
+editor has its document and has asked for it (`orca.document.get` or `orca.document.onDidChange`)
+and has painted, then captures exactly the editor, hidden window included. `--width` and
+`--height` size the editor for that capture only, and `--theme` works as for panels; both are put
+back afterwards. `--act '<json>'` sends real input to the editor first, in its own CSS pixels
+from its top-left: `[{"click":[200,150]},{"drag":[[200,150],[400,300]]},{"key":"r"}]` (a `key`
+takes a name such as `Enter` and optional `"modifiers":["shift"|"control"|"alt"|"meta"]`), each
+painted before the next, and only while Orca's window is hidden or minimized. A shot never
+changes your file: with `--act` it copies the file into a temporary folder, shoots the copy in a
+temporary folder workspace and removes both afterwards (`copy: true` in the result); pass
+`--in-place` to act on the file itself, where edits reach its buffer like your own typing and its
+tab stays open with them. Before each `key`, Orca moves focus into the editor (what was focused,
+or what the last click or drag hit), so a canvas that keeps focus to itself still gets the key.
+Without `--act` it opens the file itself, leaves its buffer alone, and closes the tab if the shot
+opened it.
+The PNG is always written (`.orca/shots/<plugin-key>-<editor>.png` unless `--out`), but the
+command exits 1 and prints `errors` when the editor threw, was blocked by its content policy, or
+never asked for its document within 5 seconds. `--json` prints `{ path, editorId, filePath, width,
+height, theme, themeApplied, settled, subscribed, errors, acted?, copy? }`. Afterwards Orca shows
+the workspace it showed before.
+
+### See what your plugin adds to Orca's chrome
+
+`orca plugin shot <dir|plugin-key> --status-bar` saves a PNG of Orca's status bar, where your
+status bar items draw; `--window` saves the whole window. Both capture the hidden window like a
+panel shot, without showing or focusing it, and take `--theme` (put back afterwards) and `--out`.
+They write `.orca/shots/<plugin-key>-status-bar.png` or `-window.png`. On Linux an html panel's
+guest can come out blank in a `--window` shot; shoot the panel itself for it.
+
+When no workspace is showing, a panel shot selects one of this machine's workspaces in the hidden
+window first; it fails only when Orca has none.
+
 `orca plugin dev watch . --shot ./.orca/shots` opens one panel (the first, or
 `--shot-panel <id>`) in the right sidebar once, then after the load and after each reload that
 leaves the plugin running saves a fresh `<plugin-key>-<panel>.png` of it; with `--check`, the
@@ -481,6 +605,8 @@ From a terminal (or a coding agent), `orca plugin dev load <dir>` does the same.
 plugin loads at once; anything that runs code fails with `approval_required`, which lists what it
 would be granted and the command to re-run with `--approve <fingerprint>`. `orca plugin logs
 <publisher.id>` prints its logs and `orca plugin dev unload <dir>` removes it.
+`orca plugin install <owner/repo[@ref]>` installs a published plugin the same way, with the Orca
+host's own Git credentials for private repositories, and `orca plugin update` keeps it current.
 
 Orca watches development folders and reloads the plugin when its manifest or files change.
 Theme, syntax and translation edits show up as you save. Panels and workers are not bound to
@@ -542,6 +668,20 @@ checks that listed images exist and fit. It warns when the manifest still declar
 `publisher`, and, in a Git repository, when that value is not the owner of the `origin` remote.
 Warnings do not fail the check. Run it in CI for the plugin and catalog repositories.
 
+It also reads the host calls in the code the worker, panel and editor entries ship (their
+imports and `<script src>` files, literal `orca.host.call('name')` names only, as bundlers keep
+them; comments are ignored). A call fails the check when this Orca has no such method
+(unreleased or misspelled), unless the plugin calls `orca.host.has` anywhere, or when it is
+still proposed, unless the plugin checks that name with a literal `orca.host.has('name')`; then
+it is a warning. A method newer than your
+`engines.orca` or one that surface cannot call is a warning, because a text scan cannot see
+guards or which code a surface runs: raise `engines.orca` to the release it names, or guard the
+call with `orca.host.has(name)`. Guards count plugin-wide, not per call. A deprecated method is
+a warning starting `deprecated host method <name>`. The Orca plugin directory runs this
+against the latest Orca release, so a method that release does not have holds your listing
+until it ships, and it shows you the warnings. Each minor's first release is in the
+[host API reference](plugin-host-api.md#stability-and-deprecation).
+
 The two report failure with different exit codes. `pnpm validate:plugin` exits `0` when every
 file is valid, `1` when any is invalid or missing, and `2` when no path is given.
 `orca plugin` commands exit `0` ok, `1` error (such as a missing path), `2` the plugin is
@@ -554,7 +694,7 @@ invalid (`plugin_invalid`), and `3` approval is needed.
 2. Commit the new `version` in `orca-plugin.json`, then tag that commit and push the tag:
    `git tag -a v1.2.0 -m v1.2.0 && git push origin v1.2.0`.
 3. Add the `orca-plugin` topic to the repository: `gh repo edit <owner>/<repo> --add-topic orca-plugin`.
-4. Check its listing at `https://www.onorca.dev/plugins/<owner>/<repo>`.
+4. Check its listing at `https://orca.dev/plugins/<owner>/<repo>`.
 
 ## 5. Publish to a catalog
 
@@ -628,12 +768,10 @@ arbitrary plugin UI:
 - `connections`: account providers with a host-run sign-in.
 - `agentHarnesses`: new coding-agent harnesses described as data.
 - `sidebarCards`: declarative left-sidebar cards whose values a worker updates.
-- `mcpServers`: MCP server definitions offered to the agents Orca launches.
 - `skills`: agent skills shipped as files.
 - `hooks`: agent lifecycle hooks for the agents Orca launches.
 
-`skills`, `mcpServers` and `hooks` will mean what they mean in agent-plugin formats such as
-Claude Code's. Orca does not reserve `agents`, because those formats use it for subagent files.
+`skills` and `hooks` will mean what they mean in agent-plugin formats such as Claude Code's. Orca does not reserve `agents`, because those formats use it for subagent files.
 
 See [the manifest reference](plugin-manifest.md#planned-contribution-points) for details.
 

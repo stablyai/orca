@@ -14,15 +14,16 @@ import {
   withStaleOrcadActivationRecoveryLock
 } from './orcad-activation-lock'
 import { RemoteInstallLockBusyError } from '../install/remote-install-lock'
-import { ensureOrcadSlotServing, resolveOrcadSlotIdentity } from '../../ssh/orcad-recovery-slot'
+import { ensureOrcadSlotServing, resolveOrcadSlotIdentity } from './orcad-recovery-slot'
 import { reconcileOrcadDecommission } from '../lifecycle/orcad-decommission-recovery'
 import {
   recoverOrcadIncumbent,
   type OrcadIncumbentRecoveryOptions
-} from '../../ssh/orcad-incumbent-recovery'
-import type { OrcadManagedRefusal } from '../../../shared/orcad-managed-runtime'
-import { resumeInterruptedOrcadCandidate } from '../../ssh/orcad-interrupted-candidate-resume'
-import { errorMessage } from '../../../shared/error-message'
+} from './orcad-incumbent-recovery'
+import type { OrcadManagedRefusal } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { resumeInterruptedOrcadCandidate } from './orcad-interrupted-candidate-resume'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { isOrcadLaunchFailure } from './orcad-launch-failure'
 
 export type OrcadActivationRecoveryResult =
   | { outcome: 'none' }
@@ -33,7 +34,8 @@ export type OrcadActivationRecoveryResult =
       activeVersion: string | null
       readiness: ServeReadiness | null
     }
-  | OrcadManagedRefusal
+  /** A launch failure behind an unverifiable refusal still ended a run. */
+  | (OrcadManagedRefusal & { launchFailure?: Error })
 
 type OrcadActivationRecoveryOptions = OrcadIncumbentRecoveryOptions
 
@@ -84,7 +86,8 @@ export async function recoverInterruptedOrcadActivation(
       code: ORCAD_RECOVERY_UNVERIFIABLE_CODE,
       reason:
         `The interrupted activation could not be reconciled safely: ${errorMessage(error)} ` +
-        'The host remains fenced.'
+        'The host remains fenced.',
+      ...(isOrcadLaunchFailure(error) ? { launchFailure: error } : {})
     }
   }
 }
@@ -113,20 +116,31 @@ async function reconcileOrcadTransaction(
     if (!activeVersion) {
       throw new Error('The committed activation record has no active version.')
     }
-    const identity = await resolveOrcadSlotIdentity(options, activeVersion)
     return {
       outcome: 'recovered',
       resolution: 'committed',
       activeVersion,
-      readiness: await ensureOrcadSlotServing(options, identity)
+      readiness: options.skipIncumbentLaunch
+        ? null
+        : await ensureOrcadSlotServing(
+            options,
+            await resolveOrcadSlotIdentity(options, activeVersion)
+          )
     }
   }
-  if (transaction.operation === 'activate' && plan.launchedVersion) {
+  let launchFailure: Error | undefined
+  if (
+    !options.skipIncumbentLaunch &&
+    transaction.operation === 'activate' &&
+    plan.launchedVersion
+  ) {
     const readiness = await resumeInterruptedOrcadCandidate(options, transaction)
     if (readiness && 'outcome' in readiness) {
       return readiness
     }
-    if (readiness) {
+    if (readiness && 'launchFailure' in readiness) {
+      launchFailure = readiness.launchFailure
+    } else if (readiness) {
       return {
         outcome: 'recovered',
         resolution: 'committed',
@@ -140,12 +154,12 @@ async function reconcileOrcadTransaction(
     launchedVersion: plan.launchedVersion,
     incumbent: plan.activeVersion
       ? await resolveOrcadSlotIdentity(options, plan.activeVersion)
-      : null,
+      : ((await options.fallbackIncumbent?.()) ?? null),
     restoreState: plan.restoreState,
     launchedFromState: plan.launchedFromState
   })
   return recovery.outcome === 'refused'
-    ? recovery
+    ? { ...recovery, ...(launchFailure ? { launchFailure } : {}) }
     : {
         outcome: 'recovered',
         resolution: 'restored-incumbent',

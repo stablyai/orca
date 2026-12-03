@@ -17,16 +17,16 @@ vi.mock('expo-sharing', () => ({
     native.intent = null
   }
 }))
-const platform = vi.hoisted(() => ({ OS: 'android' }))
+const platform = vi.hoisted(() => ({ OS: 'ios' }))
 vi.mock('react-native', () => ({ Platform: platform }))
 // A path-keyed stand-in disk: iOS share extensions leave files in the app group container.
 const disk = vi.hoisted(() => new Set<string>())
 vi.mock('expo-file-system', () => {
-  const join = (...parts: unknown[]) =>
-    parts.map((part) => (typeof part === 'string' ? part : (part as { uri: string }).uri)).join('/')
+  const join = (...parts: (string | { uri: string })[]) =>
+    parts.map((part) => (typeof part === 'string' ? part : part.uri)).join('/')
   class File {
     uri: string
-    constructor(...parts: unknown[]) {
+    constructor(...parts: (string | { uri: string })[]) {
       this.uri = join(...parts)
     }
     get exists() {
@@ -46,8 +46,13 @@ vi.mock('expo-file-system', () => {
   return { File, Directory, Paths: { cache: 'file:///app/Caches' } }
 })
 
-const { normalizeIncomingShare, offerIncomingShare, takeIncomingShare } =
-  await import('./incoming-share')
+const {
+  aimIncomingShare,
+  incomingShareFor,
+  normalizeIncomingShare,
+  offerIncomingShare,
+  takeIncomingShare
+} = await import('./incoming-share')
 const { receiveIncomingShare } = await import('./incoming-share-intake')
 const { redirectSystemPath } = await import('../../app/+native-intent')
 
@@ -70,7 +75,7 @@ const galleryPhotoCopy: IncomingSharePayload = {
 }
 
 afterEach(() => {
-  platform.OS = 'android'
+  platform.OS = 'ios'
   disk.clear()
   native.intent = null
   takeIncomingShare()
@@ -170,7 +175,6 @@ describe('incoming share intake', () => {
 
   // expo-sharing's clearSharedPayloads may delete the app group files the composer reads later.
   it('moves an iOS shared file out of the app group before clearing the share', async () => {
-    platform.OS = 'ios'
     const appGroupPdf = 'file:///AppGroup/Library/Caches/expo-sharing/A1/paper.pdf'
     disk.add(appGroupPdf)
     native.intent = {
@@ -199,6 +203,18 @@ describe('incoming share intake', () => {
     offerIncomingShare({ text: 'first', files: [] })
     offerIncomingShare({ text: 'second', files: [] })
     expect(takeIncomingShare()?.text).toBe('second')
+  })
+
+  it('hands a share only to the chat opened for it, and a newer share to none yet', () => {
+    const ronin = '/h/mac/session/bot%3Aronin'
+    offerIncomingShare({ text: 'report', files: [] })
+    expect(incomingShareFor(ronin)).toBeNull()
+    aimIncomingShare('/h/mac/session/bot%3Akaze')
+    aimIncomingShare(ronin)
+    expect(incomingShareFor('/h/mac/session/bot%3Akaze')).toBeNull()
+    expect(incomingShareFor(ronin)?.text).toBe('report')
+    offerIncomingShare({ text: 'newer', files: [] })
+    expect(incomingShareFor(ronin)).toBeNull()
   })
 })
 

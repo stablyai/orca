@@ -10,16 +10,25 @@ import {
 } from '../file-target'
 import type { RuntimeFileCommandHost } from '../file-command-host'
 import { stat } from 'node:fs/promises'
-import type { DirEntry, FsChangeEvent } from '../../../../shared/filesystem-entry-types'
-import { sortDirEntries } from '../../../../shared/file-name-sort'
-import { resolveAuthorizedPath } from '../../../ipc/filesystem/filesystem-auth'
+import { resolve } from 'node:path'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import {
+  isUnavailablePathError,
+  watchForPathAvailability
+} from '../../../filesystem/path-availability-watch'
+import { isPathOutsideAllowedDirectoriesError } from '../../../../shared/file-access/local-file-access'
+import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
+import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
+import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
+import { resolveAuthorizedPath } from '../../../ipc/filesystem/access/filesystem-auth'
 import { resolveRuntimeAuthorizedPath } from '../chat-scratch-file-root'
 import { WindowsRuntimeWatchPool } from './windows-runtime-watch-pool'
-import { beginWatcherInstall } from '../../../ipc/watcher-removal-gate'
+import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
 import {
   closeFileExplorerWatcherInWatcherProcess,
   watchFileExplorerInWatcherProcess
-} from '../../file-watcher-host'
+} from './file-watcher-host'
 
 type RuntimeFileWatchHost = Pick<
   RuntimeFileCommandHost,
@@ -80,7 +89,35 @@ export class RuntimeFileWatches {
         finishInstall()
       }
     }
-    const initial = await open()
+    let recovering = false
+    const openInitial = async (): ReturnType<typeof open> => {
+      for (;;) {
+        signal?.throwIfAborted()
+        try {
+          return await open()
+        } catch (error) {
+          if (sshTargetId || isWslUncPath(target.path) || !isUnavailablePathError(error)) {
+            throw error
+          }
+        }
+        recovering = true
+        let stopWaiting: (() => void) | undefined
+        try {
+          await waitForPromiseWithSignal(
+            new Promise<void>((ready) => {
+              stopWaiting = watchForPathAvailability(target.path, ready, (s) => s.isDirectory())
+            }),
+            signal
+          )
+        } finally {
+          stopWaiting?.()
+        }
+      }
+    }
+    const initial = await openInitial()
+    if (recovering) {
+      callback([{ kind: 'overflow', absolutePath: target.path }])
+    }
     return registerRuntimeFileWatcherRelease(
       this.host.getRuntimeId(),
       sshTargetId,
@@ -99,7 +136,16 @@ export class RuntimeFileWatches {
     // Windows watches in-process, so only the leases above exist; Git may already have revoked the path.
     if (!connectionId && process.platform !== 'win32') {
       // Failed setup may still own a child without having published a lease-release callback.
-      const resolvedRootPath = await resolveAuthorizedPath(rootPath, this.host.requireStore())
+      // Closing only looks up existing watches, so a revoked path still closes.
+      const resolvedRootPath = await resolveAuthorizedPath(
+        rootPath,
+        this.host.requireStore()
+      ).catch((error: unknown) => {
+        if (!isPathOutsideAllowedDirectoriesError(error)) {
+          throw error
+        }
+        return resolve(rootPath)
+      })
       await closeFileExplorerWatcherInWatcherProcess(resolvedRootPath)
     }
   }

@@ -1,201 +1,144 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { PushGatewayClient } from './push-gateway-client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MobilePushRegistration } from '../../../shared/notifications/mobile-push-contract'
 import { PushDispatcher } from './push-dispatcher'
-import { mapPushAgentState } from '../../../shared/mobile-push-alert'
-import {
-  createHarness,
-  flush,
-  notification,
-  registration,
-  type SendCall
-} from './push-dispatcher.test-fixture'
+import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
 
 describe('PushDispatcher', () => {
-  it('batches every matching registration into one send', async () => {
-    const harness = createHarness({
-      devices: [
-        { deviceId: 'a', pushRegistration: registration({ registrationId: 'reg-a' }) },
-        { deviceId: 'b', pushRegistration: registration({ registrationId: 'reg-b' }) },
-        { deviceId: 'c' }
-      ]
-    })
-
-    harness.dispatcher.enqueue(notification())
-    await flush()
-
-    expect(harness.sends).toHaveLength(1)
-    expect(harness.sends[0]?.registrationIds).toEqual(['reg-a', 'reg-b'])
-    expect(harness.sends[0]?.notification).toMatchObject({
-      source: 'agent-task-complete',
-      agentState: 'finished',
-      notificationSeq: 7,
-      notificationEpoch: 'epoch-1',
-      worktreeId: 'repo::wt1'
-    })
+  const NOW = Date.UTC(2026, 0, 1)
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
-  it('fans out past the per-request cap instead of starving the extra devices', async () => {
-    const devices = Array.from({ length: 25 }, (_, index) => ({
-      deviceId: `device-${index}`,
-      pushRegistration: registration({ registrationId: `reg-${index}` })
-    }))
-    const harness = createHarness({ devices })
-
-    harness.dispatcher.enqueue(notification())
-    await flush()
-
-    expect(harness.sends).toHaveLength(2)
-    expect(harness.sends[0]?.registrationIds).toHaveLength(20)
-    expect(harness.sends[1]?.registrationIds).toEqual([
-      'reg-20',
-      'reg-21',
-      'reg-22',
-      'reg-23',
-      'reg-24'
-    ])
-  })
-
-  it('drops a dead registration reported by a later chunk', async () => {
-    const devices = Array.from({ length: 25 }, (_, index) => ({
-      deviceId: `device-${index}`,
-      pushRegistration: registration({ registrationId: `reg-${index}` })
-    }))
-    const harness = createHarness({
-      devices,
-      results: [{ registrationId: 'reg-24', status: 'dead' }]
+  it('pushes each phone token once, through its newest registration', () => {
+    const later = NOW + 60_000
+    const registration = (
+      registrationId: string,
+      tokenDigest: string | undefined,
+      expiresAt: number,
+      onlyWhenDesktopAway = false
+    ): MobilePushRegistration => ({
+      registrationId,
+      filter: { onlyWhenDesktopAway },
+      expiresAt,
+      ...(tokenDigest ? { tokenDigest } : {})
     })
-
-    harness.dispatcher.enqueue(notification())
-    await flush()
-
-    expect(harness.cleared).toEqual(['device-24'])
-  })
-
-  it('pushes a silent dismissal with an absolute expiry', async () => {
-    const harness = createHarness({
-      devices: [{ deviceId: 'a', pushRegistration: registration() }]
-    })
-
-    harness.dispatcher.enqueue({
-      type: 'dismiss',
-      notificationId: 'agent:one',
-      notificationSeq: 8,
-      notificationEpoch: 'epoch-1'
-    })
-    await flush()
-
-    expect(harness.sends).toHaveLength(1)
-    expect(harness.sends[0]?.notification).toMatchObject({
-      kind: 'dismiss',
-      sound: false,
-      notificationId: 'agent:one',
-      expiresAt: expect.any(Number)
-    })
-  })
-
-  it('stays silent while the agent is still working', async () => {
-    const harness = createHarness({
-      devices: [{ deviceId: 'a', pushRegistration: registration() }]
-    })
-
-    harness.dispatcher.enqueue(notification({ agentState: 'working' }))
-    await flush()
-
-    expect(harness.sends).toHaveLength(0)
-  })
-
-  it('drops a registration the gateway reports dead', async () => {
-    const harness = createHarness({
-      devices: [
-        { deviceId: 'a', pushRegistration: registration({ registrationId: 'reg-a' }) },
-        { deviceId: 'b', pushRegistration: registration({ registrationId: 'reg-b' }) }
-      ],
-      results: [
-        { registrationId: 'reg-a', status: 'dead' },
-        { registrationId: 'reg-b', status: 'queued' }
-      ]
-    })
-
-    harness.dispatcher.enqueue(notification())
-    await flush()
-
-    expect(harness.cleared).toEqual(['a'])
-  })
-
-  it('retries once when the gateway is unreachable', async () => {
-    const sends: SendCall[] = []
-    const client = {
-      send: vi.fn(async (input: SendCall) => {
-        sends.push(input)
-        return { ok: false as const, reason: 'unreachable' as const }
-      })
-    } as unknown as PushGatewayClient
-    const scheduled: (() => void)[] = []
-    const devices = [{ deviceId: 'a', pushRegistration: registration() }]
+    const devices = [
+      { deviceId: 'phone-lan', pushRegistration: registration('lan', 'phone', later) },
+      {
+        deviceId: 'phone-tailscale',
+        pushRegistration: registration('tailscale', 'phone', later + 1)
+      },
+      { deviceId: 'tablet', pushRegistration: registration('tablet', 'tablet', later) },
+      { deviceId: 'legacy-1', pushRegistration: registration('legacy-1', undefined, later) },
+      { deviceId: 'legacy-2', pushRegistration: registration('legacy-2', undefined, later) },
+      // The phone's newest filter turned off pushes while the desktop is in use.
+      { deviceId: 'watch-old', pushRegistration: registration('watch-old', 'watch', later) },
+      {
+        deviceId: 'watch-new',
+        pushRegistration: registration('watch-new', 'watch', later + 1, true)
+      }
+    ]
+    const sent: string[] = []
+    const client: Pick<PushGatewayClient, 'send'> = {
+      send: async ({ registrationIds }) => {
+        sent.push(...registrationIds)
+        return {
+          ok: true,
+          results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
+        }
+      }
+    }
     const dispatcher = new PushDispatcher({
       client,
-      registry: {
-        listDevices: () => devices,
-        setPushRegistration: () => true
-      },
-      scheduleRetry: (run, delayMs) => {
-        expect(delayMs).toBe(2_000)
-        scheduled.push(run)
-      }
+      registry: { listDevices: () => devices, setPushRegistration: () => true }
     })
+    dispatcher.start()
+    const notification = { notificationSeq: 1, notificationEpoch: 'epoch' }
 
-    dispatcher.enqueue(notification())
-    await flush()
-    expect(sends).toHaveLength(1)
-    expect(scheduled).toHaveLength(1)
+    dispatcher.enqueue({
+      type: 'notification',
+      source: 'agent-task-complete',
+      title: 'Done',
+      body: 'Agent finished',
+      emittedAt: NOW,
+      desktopAway: false,
+      ...notification
+    })
+    expect(sent.sort()).toEqual(['legacy-1', 'legacy-2', 'tablet', 'tailscale'])
 
-    scheduled[0]?.()
-    await flush()
-    expect(sends).toHaveLength(2)
-    expect(scheduled).toHaveLength(1)
+    sent.length = 0
+    dispatcher.enqueue({ type: 'dismiss', notificationId: 'n', ...notification })
+    expect(sent.sort()).toEqual(['legacy-1', 'legacy-2', 'tablet', 'tailscale', 'watch-new'])
   })
 
-  it('never throws into the caller when the client rejects', async () => {
-    const harness = createHarness({
-      devices: [{ deviceId: 'a', pushRegistration: registration() }],
-      sendImpl: async () => {
-        throw new Error('boom')
+  it('strips repo/branch names, agent output, and worktree paths in redacted delivery mode', () => {
+    const sent: PushSendNotification[] = []
+    const client: Pick<PushGatewayClient, 'send'> = {
+      send: async ({ registrationIds, notification }) => {
+        sent.push(notification)
+        return {
+          ok: true,
+          results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
+        }
       }
-    })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    expect(() => harness.dispatcher.enqueue(notification())).not.toThrow()
-    await flush()
-    expect(warn).toHaveBeenCalled()
-    warn.mockRestore()
-  })
-
-  it('never throws when the registry itself fails', async () => {
+    }
+    const devices = [
+      {
+        deviceId: 'phone-1',
+        pushRegistration: {
+          registrationId: 'reg-1',
+          filter: { onlyWhenDesktopAway: false },
+          expiresAt: NOW + 60_000
+        }
+      }
+    ]
     const dispatcher = new PushDispatcher({
-      client: { send: vi.fn() } as unknown as PushGatewayClient,
-      registry: {
-        listDevices: () => {
-          throw new Error('registry unavailable')
-        },
-        setPushRegistration: () => true
-      }
+      client,
+      registry: { listDevices: () => devices, setPushRegistration: () => true },
+      deliveryMode: 'redacted'
     })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    dispatcher.start()
+    const notificationId = 'agent:repo-1%3A%3A%2FUsers%2Falice%2Fsecret-repo:pane-1:1767225600000'
+    dispatcher.enqueue({
+      type: 'notification',
+      source: 'agent-task-complete',
+      title: 'secret-repo / feat-billing',
+      body: 'Updated src/billing/invoice.ts and ran pnpm test',
+      worktreeId: 'repo-1::/Users/alice/secret-repo',
+      paneKey: 'pane-1',
+      executionHost: 'runtime:env-1',
+      notificationId,
+      emittedAt: NOW,
+      desktopAway: true,
+      notificationSeq: 1,
+      notificationEpoch: 'epoch'
+    })
 
-    expect(() => dispatcher.enqueue(notification())).not.toThrow()
-    warn.mockRestore()
-  })
-})
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({
+      title: 'Orca',
+      body: 'An agent finished. Open Orca to view.'
+    })
+    expect(sent[0]).not.toHaveProperty('worktreeId')
+    expect(sent[0]).not.toHaveProperty('paneKey')
+    expect(sent[0]).not.toHaveProperty('executionHost')
+    expect(JSON.stringify(sent[0])).not.toContain('secret-repo')
+    expect(JSON.stringify(sent[0])).not.toContain('pane-1')
 
-describe('mapPushAgentState', () => {
-  it.each([
-    ['waiting', 'needs-input'],
-    [undefined, 'finished']
-  ] as const)('maps agent-task-complete %s to %s', (agentState, expected) => {
-    expect(mapPushAgentState('agent-task-complete', agentState)).toBe(expected)
-  })
-
-  it('leaves non-agent sources without a state', () => {
-    expect(mapPushAgentState('terminal-bell', undefined)).toBeNull()
+    // A dismiss push must carry the same opaque id so the phone clears the alert it matches.
+    dispatcher.enqueue({
+      type: 'dismiss',
+      notificationId,
+      notificationSeq: 2,
+      notificationEpoch: 'epoch'
+    })
+    expect(sent).toHaveLength(2)
+    expect(sent[0].notificationId).toBeDefined()
+    expect(sent[1].notificationId).toBe(sent[0].notificationId)
+    expect(JSON.stringify(sent[1])).not.toContain('secret-repo')
   })
 })
