@@ -8,9 +8,13 @@ import { build } from 'esbuild'
 
 const MAIN_BUNDLE_DIR = resolve('out/main')
 const ENTRY_PATH = join(MAIN_BUNDLE_DIR, 'parcel-watcher-process-entry.js')
-const SUPERVISOR_SOURCE = resolve(
-  'src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts'
-)
+// Why: release gates run this harness against older tags; #41265 moved the supervisor into supervision/.
+const SUPERVISOR_SOURCE = [
+  'src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts',
+  'src/main/ipc/filesystem/watcher-process/parcel-watcher-process-supervisor.ts'
+]
+  .map((candidate) => resolve(candidate))
+  .find((candidate) => existsSync(candidate))
 const WAIT_TIMEOUT_MS = 15_000
 const require = createRequire(import.meta.url)
 
@@ -68,6 +72,9 @@ async function main() {
   if (process.platform === 'win32') {
     console.log('[runtime-file-watcher-fault] SKIP: SIGSEGV oracle is macOS/Linux only')
     return
+  }
+  if (!SUPERVISOR_SOURCE) {
+    throw new Error('Missing parcel-watcher-process-supervisor.ts in this checkout')
   }
   if (!existsSync(ENTRY_PATH)) {
     throw new Error(`Missing ${ENTRY_PATH}; run pnpm run build:electron-vite first`)
