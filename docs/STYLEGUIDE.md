@@ -24,6 +24,26 @@ Read only when the task touches the topic:
 - Never hardcode a hex value in component code if a variable already covers it. A new token goes in `main.css` in both `:root` and `.dark`, is exposed in `@theme inline`, then used.
 - Need a tint? `color-mix(in srgb, var(--token) N%, var(--background))` against an existing token, never a new hex, so light/dark parity stays automatic.
 
+### Group cards, pill tabs, and pane cards
+
+Shared tokens for framed split tab groups (2+ groups), pill tab strips, and split-terminal pane cards live in `main.css` (and their derived fallbacks in `src/shared/plugins/artifacts/plugin-theme-css-fallbacks.ts`):
+
+- **Group card frames (2+ groups only; edge-to-edge at one group):**
+  - Radii alias the existing `--radius` scale: `--card-frame-radius` / `rounded-card-frame` (`rounded-lg`, 10px) and `--card-frame-inner-radius` / `rounded-card-frame-inner` (1px smaller for overlay hosts clipping inside the border).
+  - Gutters: `--card-gutter` / `p-card-gutter`, `gap-card-gutter` (8px outer margin and inter-group resize gutter).
+  - Borders: `--card-frame-border` / `border-card-frame-border` (unfocused) and `--card-frame-border-focused` / `border-card-frame-border-focused` (focused group).
+- **Tab strip and pill tabs (32px `--workspace-tab-row-height` row):**
+  - Geometry: `--pill-radius` / `rounded-pill` (`rounded-md`, 8px), `--pill-height` / `h-pill-height` (26px), `--tab-strip-gap` / `gap-tab-strip-gap` (6px), `--tab-strip-inset` / `px-tab-strip-inset` (6px).
+  - Pill colors: `--pill-bg` / `bg-pill-bg` (idle transparent), `--pill-hover-bg` / `hover:bg-pill-hover-bg`, `--pill-active-bg` / `bg-pill-active-bg`, `--pill-active-border` / `border-pill-active-border`, `--pill-active-bg-unfocused-group` / `bg-pill-active-bg-unfocused-group`, `--pill-active-fg-unfocused-group` / `text-pill-active-fg-unfocused-group`.
+  - Strip chrome and unfocused dimming: `--strip-border` / `border-strip-border`, `--strip-bg-unfocused-group` / `bg-strip-bg-unfocused-group` (also shared by browser toolbars in unfocused groups), and `--strip-unfocused-actions-opacity` (dims trailing strip controls without dimming group content).
+- **Split-terminal pane cards and headers (split tabs only; single-pane tabs stay edge-to-edge):**
+  - Geometry: `--pane-card-radius` / `rounded-pane-card` (`rounded-md`, 8px), `--pane-card-gap` / `gap-pane-card-gap` (4px gap replacing dividers), `--pane-card-inset` / `p-pane-card-inset` (4px outer inset inside framed groups; none at one group).
+  - Borders: `--pane-card-border` / `border-pane-card-border` and `--pane-card-border-active` / `border-pane-card-border-active`.
+  - Header and sub-label: `--pane-card-header-height` / `h-pane-card-header` (28px), `--pane-card-header-font-family` / `font-pane-card-header` (`var(--font-sans)`), `--text-pane-card-header` / `text-pane-card-header` (`12px` / `500` weight), `--pane-card-header-fg` / `text-pane-card-header-fg`, `--pane-card-header-active-fg` / `text-pane-card-header-active-fg`, `--pane-card-sub-label-fg` / `text-pane-card-sub-label-fg`, and `--pane-card-header-border` / `border-pane-card-header-border`.
+- **Theme and custom terminal theme support:**
+  - Group card and pill tokens derive from `--foreground`, `--background`, `--card`, `--tab-bar`, `--tab-active-foreground`, and `--tab-contrast-mix`, so dark, light, and plugin themes inherit them automatically.
+  - Pane-card border, header, and sub-label tokens follow the terminal's own surface polarity via `[data-pane-title-surface='dark' | 'light']` (`--terminal-pane-card-on-dark-*` / `--terminal-pane-card-on-light-*`), keeping custom light or dark terminal themes legible regardless of the app theme.
+
 ## Color
 
 Tokens pair a **surface** with a **foreground** that meets contrast on it; always use them together. Role summary (full table in [color.md](./styleguide/color.md)):
