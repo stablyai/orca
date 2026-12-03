@@ -69,10 +69,15 @@ describe('provider account order', () => {
       'work',
       'personal'
     ])
-    store.updateSettings(SettingsUpdate.parse({ providerAccountOrder: { claude: next } }))
-    store.updateSettings(
-      SettingsUpdate.parse({ providerAccountOrder: { codex: ['second', 'first'] } })
-    )
+    store.updateSettings({
+      providerAccountOrder: SettingsUpdate.parse({ providerAccountOrder: { claude: next } })
+        .providerAccountOrder
+    })
+    store.updateSettings({
+      providerAccountOrder: SettingsUpdate.parse({
+        providerAccountOrder: { codex: ['second', 'first'] }
+      }).providerAccountOrder
+    })
     expect(store.getSettings().providerAccountOrder).toEqual({
       claude: ['work', 'wsl', 'personal'],
       codex: ['second', 'first']
