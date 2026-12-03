@@ -39,8 +39,13 @@ export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getWorkspaceRows: () => WorkspaceRowsProducer | null
   readonly getPairedServerRows: () => PairedServerRowsProducer | null
   readonly getCachedResolvedWorktrees: () => readonly ResolvedWorktree[] | undefined
+  readonly refreshResolvedWorktrees?: () => Promise<void>
+  readonly getPendingCreatedWorktrees?: () => ReadonlyMap<WorkspaceIdentity, Worktree>
   readonly getOwnInstallationId: () => string | undefined
 }
+
+const rowHostOf = (hostId?: string | null): ExecutionHostId =>
+  normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
 
 export function createRuntimeWindowOwnershipCatalog(
   deps: RuntimeWindowOwnershipCatalogDeps
@@ -49,30 +54,42 @@ export function createRuntimeWindowOwnershipCatalog(
     const store = deps.getStore()
     const rows: Worktree[] = []
     const seen = new Set<WorkspaceIdentity>()
+    const pushUnique = (identity: WorkspaceIdentity, row: Worktree): boolean => {
+      if (seen.has(identity)) {
+        return false
+      }
+      seen.add(identity)
+      rows.push(row)
+      return true
+    }
 
     const localWorktrees =
       deps.getWorkspaceRows()?.resolvedWorktrees() ?? deps.getCachedResolvedWorktrees() ?? []
+    const pendingCreated = deps.getPendingCreatedWorktrees?.()
     for (const wt of localWorktrees) {
-      const hostId = normalizeExecutionHostId(wt.hostId) ?? LOCAL_EXECUTION_HOST_ID
+      const hostId = rowHostOf(wt.hostId)
       const identity = workspaceIdentityOf(hostId, wt.id)
-      if (seen.has(identity)) {
-        continue
-      }
-      seen.add(identity)
-      rows.push(wt.hostId === hostId ? wt : { ...wt, hostId })
+      const pending = pendingCreated?.get(identity)
+      // Scan rows stay authoritative once they carry the fresh instanceId; only supersede when a stale scan predates a re-create (Decision 5).
+      const row =
+        pending && pending.instanceId !== undefined && wt.instanceId !== pending.instanceId
+          ? pending
+          : wt.hostId === hostId
+            ? wt
+            : { ...wt, hostId }
+      pushUnique(identity, row)
     }
 
-    if (store?.getFolderWorkspaces) {
-      for (const folder of store.getFolderWorkspaces()) {
-        const hostId = normalizeExecutionHostId(folder.executionHostId) ?? LOCAL_EXECUTION_HOST_ID
-        const key = folderWorkspaceKey(folder.id)
-        const identity = workspaceIdentityOf(hostId, key)
-        if (seen.has(identity)) {
-          continue
-        }
-        seen.add(identity)
-        rows.push(folderWorkspaceToWorktree(folder))
-      }
+    for (const [identity, wt] of pendingCreated ?? []) {
+      pushUnique(identity, wt)
+    }
+
+    for (const folder of store?.getFolderWorkspaces?.() ?? []) {
+      const hostId = rowHostOf(folder.executionHostId)
+      pushUnique(
+        workspaceIdentityOf(hostId, folderWorkspaceKey(folder.id)),
+        folderWorkspaceToWorktree(folder)
+      )
     }
 
     const pairedSnapshot = deps.getPairedServerRows()?.peekSnapshot()
@@ -81,42 +98,41 @@ export function createRuntimeWindowOwnershipCatalog(
     ])
     const pairedMetaByIdentity = new Map<
       WorkspaceIdentity,
-      {
-        workspaceLineage?: WorkspaceLineageEdge | null
-        crossStoreParent?: unknown
-      }
+      { workspaceLineage?: WorkspaceLineageEdge | null; crossStoreParent?: unknown }
     >()
 
-    if (pairedSnapshot) {
-      for (const server of pairedSnapshot.servers) {
-        const hostId = normalizeExecutionHostId(server.hostId)
-        if (!hostId) {
+    for (const server of pairedSnapshot?.servers ?? []) {
+      const hostId = normalizeExecutionHostId(server.hostId)
+      if (!hostId) {
+        continue
+      }
+      const parsedHost = parseExecutionHostId(hostId)
+      if (parsedHost?.kind === 'runtime') {
+        installationIdByStoreKey.set(
+          parsedHost.environmentId,
+          server.host?.installationId ?? undefined
+        )
+      }
+      for (const row of server.rows) {
+        const identity = workspaceIdentityOf(hostId, row.worktreeId)
+        if (!pushUnique(identity, worktreeFromPairedOwnershipRow(hostId, row))) {
           continue
         }
-        const parsedHost = parseExecutionHostId(hostId)
-        if (parsedHost?.kind === 'runtime') {
-          installationIdByStoreKey.set(
-            parsedHost.environmentId,
-            server.host?.installationId ?? undefined
-          )
-        }
-        for (const row of server.rows) {
-          const identity = workspaceIdentityOf(hostId, row.worktreeId)
-          if (seen.has(identity)) {
-            continue
-          }
-          seen.add(identity)
-          rows.push(worktreeFromPairedOwnershipRow(hostId, row))
-          pairedMetaByIdentity.set(identity, {
-            workspaceLineage: row.workspaceLineage,
-            crossStoreParent: row.crossStoreParent
-          })
-        }
+        pairedMetaByIdentity.set(identity, {
+          workspaceLineage: row.workspaceLineage,
+          crossStoreParent: row.crossStoreParent
+        })
       }
     }
 
     return { store, rows, installationIdByStoreKey, pairedMetaByIdentity }
   }
+
+  const titleContext = () => ({
+    store: deps.getStore(),
+    pairedServerRows: deps.getPairedServerRows(),
+    collectRows: () => collectUnfilteredRows().rows
+  })
 
   return {
     getMembershipInput() {
@@ -210,23 +226,22 @@ export function createRuntimeWindowOwnershipCatalog(
     },
 
     hasProject(hostId, repoId) {
-      const store = deps.getStore()
       if (
-        store
+        deps
+          .getStore()
           ?.getRepos()
           .some((repo) => repo.id === repoId && getRepoExecutionHostId(repo) === hostId)
       ) {
         return true
       }
-      const pairedSnapshot = deps.getPairedServerRows()?.peekSnapshot()
-      if (pairedSnapshot) {
-        for (const server of pairedSnapshot.servers) {
-          if (server.hostId === hostId && server.rows.some((row) => row.repoId === repoId)) {
-            return true
-          }
-        }
-      }
-      return false
+      return (
+        deps
+          .getPairedServerRows()
+          ?.peekSnapshot()
+          ?.servers.some(
+            (server) => server.hostId === hostId && server.rows.some((row) => row.repoId === repoId)
+          ) ?? false
+      )
     },
 
     findWorkspaceRow(hostId, workspaceKey) {
@@ -237,24 +252,19 @@ export function createRuntimeWindowOwnershipCatalog(
       const parsedScope = parseWorkspaceKey(workspaceKey)
       if (parsedScope?.type === 'folder') {
         const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
-        if (
-          folder &&
-          (normalizeExecutionHostId(folder.executionHostId) ?? LOCAL_EXECUTION_HOST_ID) === hostId
-        ) {
+        if (folder && rowHostOf(folder.executionHostId) === hostId) {
           return { exists: true, isArchived: folder.isArchived === true, isFolder: true }
         }
       }
       for (const row of collectUnfilteredRows().rows) {
-        const rowHost = normalizeExecutionHostId(row.hostId) ?? LOCAL_EXECUTION_HOST_ID
-        if (rowHost === hostId && row.id === workspaceKey) {
+        if (rowHostOf(row.hostId) === hostId && row.id === workspaceKey) {
           return { exists: true, isArchived: row.isArchived === true, instanceId: row.instanceId }
         }
       }
       const meta = store?.getWorktreeMetaForHost?.(workspaceKey, hostId)
-      if (meta) {
-        return { exists: true, isArchived: meta.isArchived === true, instanceId: meta.instanceId }
-      }
-      return { exists: false, isArchived: false }
+      return meta
+        ? { exists: true, isArchived: meta.isArchived === true, instanceId: meta.instanceId }
+        : { exists: false, isArchived: false }
     },
 
     getMainActiveWorkspace() {
@@ -263,12 +273,9 @@ export function createRuntimeWindowOwnershipCatalog(
         session?.activeWorkspaceKey ?? null,
         session?.activeWorktreeId ?? null
       )
-      if (!workspaceKey) {
-        return null
-      }
-      const hostId =
-        normalizeExecutionHostId(session?.activeWorkspaceExecutionHostId) ?? LOCAL_EXECUTION_HOST_ID
-      return { hostId, workspaceKey }
+      return workspaceKey
+        ? { hostId: rowHostOf(session?.activeWorkspaceExecutionHostId), workspaceKey }
+        : null
     },
 
     getMainActiveRepoId() {
@@ -278,28 +285,28 @@ export function createRuntimeWindowOwnershipCatalog(
     describeClaimTitle(claim, options) {
       return describeWindowClaimTitle({
         claim,
-        store: deps.getStore(),
-        pairedServerRows: deps.getPairedServerRows(),
-        collectRows: () => collectUnfilteredRows().rows,
+        ...titleContext(),
         options
       })
     },
-
     describeClaimTitles(claims, options) {
       return describeWindowClaimTitles({
         claims,
-        store: deps.getStore(),
-        pairedServerRows: deps.getPairedServerRows(),
-        collectRows: () => collectUnfilteredRows().rows,
+        ...titleContext(),
         options
       })
     },
     async waitForInitialRows() {
       const producer = deps.getWorkspaceRows()
-      if (!producer || producer.resolvedWorktrees() !== null) {
+      if (producer) {
+        if (producer.resolvedWorktrees() === null) {
+          await producer.ready()
+        }
         return
       }
-      await producer.ready()
+      if (deps.getCachedResolvedWorktrees() === undefined) {
+        await deps.refreshResolvedWorktrees?.()
+      }
     }
   }
 }

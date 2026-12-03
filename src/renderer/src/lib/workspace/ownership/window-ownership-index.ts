@@ -18,7 +18,6 @@ import {
   type WindowOwnershipLookup
 } from '../../../../../shared/window-ownership/window-ownership-lookup'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import type { Translate } from '@/i18n/use-translate'
 import {
   claimWindowItem,
   currentWindowKey,
@@ -59,23 +58,6 @@ export function useWindowOwnershipIndex(): WindowOwnershipLookup {
   )
 }
 
-export function getWindowLabelForKey(
-  windowKey: string,
-  lookup: WindowOwnershipLookup = getWindowOwnershipIndex(),
-  t?: Translate
-): string {
-  if (windowKey === MAIN_WINDOW_KEY) {
-    return t ? t('menu.mainWindow', 'Main Window') : 'Main Window'
-  }
-  const number = lookup.windowNumberByKey.get(windowKey)
-  if (number === undefined) {
-    return t ? t('sidebar.windowMarker.otherWindow', 'Other window') : 'Other window'
-  }
-  return t
-    ? t('sidebar.windowMarker.windowNumber', 'Window {{number}}', { number })
-    : `Window ${number}`
-}
-
 /** O(1): returns the owning window key when another window owns this workspace, else null. */
 export function getWorkspaceMarkerWindowKey(
   workspaceKey: string,
@@ -83,6 +65,10 @@ export function getWorkspaceMarkerWindowKey(
   lookup: WindowOwnershipLookup = getWindowOwnershipIndex(),
   thisWindowKey: string = currentWindowKey()
 ): string | null {
+  // Wait for a secondary window's own claim to commit before marking rows against it.
+  if (thisWindowKey !== MAIN_WINDOW_KEY && !lookup.primaryClaimByWindowKey.has(thisWindowKey)) {
+    return null
+  }
   if (!lookup.hasNonMainOwners && thisWindowKey === MAIN_WINDOW_KEY) {
     return null
   }

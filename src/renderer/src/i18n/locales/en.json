@@ -299,8 +299,6 @@
       "keywordUnhide": "unhide"
     },
     "windowMarker": {
-      "windowNumber": "Window {{number}}",
-      "otherWindow": "Other window",
       "inOtherWindows": "In other windows",
       "aggregateNeedsYou": "{{count}} needs you",
       "aggregateFailed": "{{count}} failed",
@@ -344,6 +342,18 @@
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
+    },
+    "projectWindow": {
+      "newWorkspace": "New workspace in {{project}}",
+      "actions": "Project window actions",
+      "showMainWindow": "Show Main Window",
+      "manageWorktrees": "Manage Visible Worktrees",
+      "projectSettings": "Project Settings",
+      "searchProject": "Search {{project}}",
+      "settingsOpensInMain": "Settings (opens in main window)",
+      "emptyWorkspaces": "No workspaces in {{project}}",
+      "markerWindow": "Window {{number}}",
+      "markerOtherWindow": "Other window"
     }
   },
   "app": {
@@ -32302,6 +32312,13 @@
       "reopenAction": "Reopen",
       "showAction": "Show",
       "moveFailedTitle": "Could not move workspace to window"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} created in {{window}}",
+      "projectDescription": "{{project}} lives in its own window.",
+      "show": "Show"
     }
   }
 }

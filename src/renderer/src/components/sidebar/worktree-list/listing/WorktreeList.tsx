@@ -39,6 +39,7 @@ import { useSidebarWorktreeFilters } from './use-filters'
 import { useSidebarWorktreeSelection } from '../navigation/use-selection'
 import { useWindowSidebarListModel } from './use-window-list-model'
 import { useMainSidebarListModel } from './use-main-list-model'
+import { useCurrentWindowProjectScope } from '@/lib/workspace/ownership/window-ownership-client'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { useWorktreeStatusMutations } from '../drag/use-status-mutations'
@@ -65,6 +66,38 @@ type WorktreeListProps = {
 }
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+
+const handleImmediateWorktreeActivate = (worktreeId: string, rowKey?: string): void => {
+  // Update the active row directly on pointer input to avoid virtualized rerender latency; store state reconciles afterward.
+  markSidebarWorktreeActiveImmediately(worktreeId, rowKey)
+}
+const handleOpenRepoSettings = (projectId: string, sectionId?: string): void => {
+  const state = getAppStoreState()
+  state.openSettingsTarget({ pane: 'repo', repoId: projectId, ...(sectionId ? { sectionId } : {}) })
+  state.openSettingsPage()
+}
+const handleOpenWorktreeVisibility = (repo: Repo): void => {
+  getAppStoreState().openModal('worktree-visibility', {
+    repoId: repo.id,
+    hostId: getRepoExecutionHostId(repo)
+  })
+}
+const handleRemoveProject = (repo: Repo): void => {
+  getAppStoreState().openModal('confirm-remove-folder', {
+    repoId: repo.id,
+    displayName: repo.displayName,
+    hostId: getRepoExecutionHostId(repo)
+  })
+}
+const handleCreateFolderWorkspace = (projectGroup: ProjectGroup): void => {
+  if (!projectGroup.parentPath) {
+    return
+  }
+  getAppStoreState().openModal('new-workspace-composer', {
+    initialProjectGroupId: projectGroup.id,
+    telemetrySource: 'sidebar'
+  })
+}
 
 // Desktop windows consume main’s sidebar inputs; paired web clients derive their own view.
 const useSidebarListModel =
@@ -103,9 +136,6 @@ const WorktreeList = React.memo(function WorktreeList({
   const sortBy = useAppStore((s) => s.sortBy)
   const projectOrderBy = useAppStore((s) => s.projectOrderBy)
   const {
-    openModal,
-    openSettingsPage,
-    openSettingsTarget,
     clearPendingRevealWorktreeId,
     clearPendingRevealSidebarRow,
     toggleCollapsedGroup: toggleGroup,
@@ -135,6 +165,7 @@ const WorktreeList = React.memo(function WorktreeList({
   )
 
   const agentSendTargetWorktreeId = useAgentSendTargetWorktreeId()
+  const projectWindowScope = useCurrentWindowProjectScope()
   const { filterState, hasFilters, clearFilters, revealWorkspaceFilters } =
     useSidebarWorktreeFilters()
   const { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel } = useSidebarListModel({
@@ -157,7 +188,8 @@ const WorktreeList = React.memo(function WorktreeList({
     projectGrouping,
     detectedWorktreesByRepo,
     prCache,
-    agentSendTargetWorktreeId
+    agentSendTargetWorktreeId,
+    projectWindowScope
   })
   const visibleProjectRepoIdsBySection = useMemo(
     () => new Map(rowModel.occurrencePlan.sections.map(({ key, group }) => [key, group.repoIds])),
@@ -169,7 +201,8 @@ const WorktreeList = React.memo(function WorktreeList({
     groupBy,
     repoMap,
     repos,
-    hasFilters
+    hasFilters,
+    projectWindowScope
   })
   const projectSectionCount = useMemo(
     () =>
@@ -207,47 +240,6 @@ const WorktreeList = React.memo(function WorktreeList({
     sortBy
   })
   const projectGroupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
-
-  const handleImmediateWorktreeActivate = useCallback((worktreeId: string, rowKey?: string) => {
-    // Update the active row directly on pointer input to avoid virtualized rerender latency; store state reconciles afterward.
-    markSidebarWorktreeActiveImmediately(worktreeId, rowKey)
-  }, [])
-
-  const handleOpenRepoSettings = useCallback(
-    (projectId: string, sectionId?: string) => {
-      openSettingsTarget({ pane: 'repo', repoId: projectId, ...(sectionId ? { sectionId } : {}) })
-      openSettingsPage()
-    },
-    [openSettingsPage, openSettingsTarget]
-  )
-  const handleOpenWorktreeVisibility = useCallback(
-    (repo: Repo) => {
-      openModal('worktree-visibility', { repoId: repo.id, hostId: getRepoExecutionHostId(repo) })
-    },
-    [openModal]
-  )
-  const handleRemoveProject = useCallback(
-    (repo: Repo) => {
-      openModal('confirm-remove-folder', {
-        repoId: repo.id,
-        displayName: repo.displayName,
-        hostId: getRepoExecutionHostId(repo)
-      })
-    },
-    [openModal]
-  )
-  const handleCreateFolderWorkspace = useCallback(
-    (projectGroup: ProjectGroup) => {
-      if (!projectGroup.parentPath) {
-        return
-      }
-      openModal('new-workspace-composer', {
-        initialProjectGroupId: projectGroup.id,
-        telemetrySource: 'sidebar'
-      })
-    },
-    [openModal]
-  )
 
   useSidebarRevealRequests({
     groupBy,
@@ -288,8 +280,18 @@ const WorktreeList = React.memo(function WorktreeList({
     [announceProjectCollapse, toggleGroup]
   )
   // Clear Filters must outrank empty project headers when filtering hides every workspace.
-  if (markedSectionRows.length === 0 || filtersHideAllRows) {
-    return <SidebarWorktreeListEmptyState hasFilters={hasFilters} onClearFilters={clearFilters} />
+  if (
+    projectWindowScope?.kind === 'pending' ||
+    markedSectionRows.length === 0 ||
+    filtersHideAllRows
+  ) {
+    return (
+      <SidebarWorktreeListEmptyState
+        hasFilters={hasFilters}
+        onClearFilters={clearFilters}
+        projectWindowScope={projectWindowScope}
+      />
+    )
   }
 
   return (

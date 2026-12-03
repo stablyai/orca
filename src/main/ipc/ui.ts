@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
-import { senderIs } from '../window/app-window-registry'
+import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { senderIs, windowOfSender } from '../window/app-window-registry'
 import { resolveSenderWindow, sendToAllFullWindows } from '../window/app-window-routing'
 import type { Store } from '../persistence/loading-store/store'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
@@ -27,13 +28,19 @@ export function registerUIHandlers(store: Store): void {
     const { registerUiJiraFilterHandlers } = await import('./ui-jira-filters-ipc')
     registerUiJiraFilterHandlers(store, ipc)
   })
-  ipcMain.handle('ui:get', () => {
-    return store.getUI()
-  })
+  ipcMain.handle('ui:get', () => store.getUI())
 
-  ipcMain.handle('ui:set', (_event, args: Partial<PersistedUIState>) => {
+  ipcMain.handle('ui:set', (event, args: Partial<PersistedUIState>) => {
     // A window a WSL move rewrote under is stale until main reloads it.
     if (!isWslMoveWindowWriteHeld()) {
+      const senderWindow = windowOfSender(event.sender)
+      if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY && 'activeView' in args) {
+        const { activeView: _ignoredActiveView, ...rest } = args
+        if (Object.keys(rest).length > 0) {
+          store.updateUI(rest)
+        }
+        return
+      }
       store.updateUI(args)
     }
   })

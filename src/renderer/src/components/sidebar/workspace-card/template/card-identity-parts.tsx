@@ -205,10 +205,11 @@ export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <CardTitle props={props} card={card} />
   )),
-  TitleStatus: part([], (_props, _children, card) => (
-    <WorktreeCardTitleStatus markerWindowKey={card.markerWindowKey} />
-  )),
+  TitleStatus: part([], () => <WorktreeCardTitleStatus />),
   TitlePrSlot: part([], (_props, _children, card) => <CardTitlePrSlot card={card} />),
+  WindowMarkerBadge: part([], (_props, _children, card) =>
+    card.windowMarkerOwnerKey ? <WindowMarkerBadge windowKey={card.windowMarkerOwnerKey} /> : null
+  ),
   RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
       <WorktreeCardRepoChip
@@ -248,12 +249,7 @@ export const CARD_IDENTITY_PARTS = {
     />
   )),
   NotificationsMuted: part([], (_props, _children, card) => (
-    <>
-      <WorktreeCardNotificationsMutedBadge worktreeId={card.worktree.id} />
-      {!card.newCardStyle && card.markerWindowKey ? (
-        <WindowMarkerBadge windowKey={card.markerWindowKey} className="ml-auto" />
-      ) : null}
-    </>
+    <WorktreeCardNotificationsMutedBadge worktreeId={card.worktree.id} />
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction

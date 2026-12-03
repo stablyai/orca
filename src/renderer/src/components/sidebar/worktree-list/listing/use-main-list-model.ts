@@ -167,7 +167,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
           : undefined,
         botListedWorktreeIdentities,
         importedWorktreesByRepo,
-        newExternalWorktreesInboxByRepo
+        newExternalWorktreesInboxByRepo,
+        projectWindowScope: args.projectWindowScope
       }),
     [
       domains,
@@ -178,7 +179,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       args.agentSendTargetWorktreeId,
       botListedWorktreeIdentities,
       importedWorktreesByRepo,
-      newExternalWorktreesInboxByRepo
+      newExternalWorktreesInboxByRepo,
+      args.projectWindowScope
     ]
   )
 

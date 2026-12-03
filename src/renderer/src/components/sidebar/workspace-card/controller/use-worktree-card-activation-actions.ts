@@ -4,6 +4,7 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import '@/diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from '../../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
+import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from './worktree-card-dom-events'
 import {
   noteWorktreeRowHoverEnd,
@@ -21,9 +22,9 @@ export function useWorktreeCardActivationActions({
   worktree,
   repo,
   affiliateListMode,
+  isWindowMarker = false,
   onSelectionGesture,
   isActive,
-  isMarkerRow = false,
   activationRowKey,
   onActivate,
   onWorktreeCardClick,
@@ -44,14 +45,11 @@ export function useWorktreeCardActivationActions({
   | 'onActivate'
   | 'onWorktreeCardClick'
   | 'onImmediateActivate'
-> &
-  Pick<
+> & { isWindowMarker?: boolean } & Pick<
     Foundation,
     'isSshDisconnected' | 'updateWorktreeMeta' | 'setWorkspaceUnreadByUser' | 'openModal'
   > &
-  Pick<LinkedDetails, 'isDeleting'> & {
-    readonly isMarkerRow?: boolean
-  }) {
+  Pick<LinkedDetails, 'isDeleting'>) {
   const worktreeRef = useRef(worktree)
   useLayoutEffect(() => {
     worktreeRef.current = worktree
@@ -88,6 +86,12 @@ export function useWorktreeCardActivationActions({
         return
       }
       onWorktreeCardClick?.()
+      const executionHostId = worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
+      if (isWindowMarker) {
+        routeWorkspaceSelectionToOwner(worktree.id, executionHostId)
+        onActivate?.()
+        return
+      }
       // Use shared activation so sidebar navigation participates in back/forward history.
       recordRendererCrashBreadcrumb('sidebar_worktree_activate', {
         worktreeId: worktree.id,
@@ -95,23 +99,18 @@ export function useWorktreeCardActivationActions({
         wasActive: isActive,
         sshDisconnected: isSshDisconnected
       })
-      if (!isMarkerRow) {
-        onImmediateActivate?.(worktree.id, activationRowKey)
-      }
-      void activateWorktreeFromSidebar(
-        worktree.id,
-        worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
-      )
+      onImmediateActivate?.(worktree.id, activationRowKey)
+      void activateWorktreeFromSidebar(worktree.id, executionHostId)
       onActivate?.()
     },
     [
       affiliateListMode,
+      isWindowMarker,
       worktree.id,
       worktree.repoId,
       worktree.hostId,
       repo,
       isActive,
-      isMarkerRow,
       isDeleting,
       activationRowKey,
       isSshDisconnected,
@@ -128,15 +127,15 @@ export function useWorktreeCardActivationActions({
       if (
         event.pointerType !== 'mouse' ||
         isActive ||
-        isMarkerRow ||
         isDeleting ||
-        isSshDisconnected
+        isSshDisconnected ||
+        isWindowMarker
       ) {
         return
       }
       noteWorktreeRowHoverStart(worktree.id)
     },
-    [isActive, isMarkerRow, isDeleting, isSshDisconnected, worktree.id]
+    [isActive, isDeleting, isSshDisconnected, isWindowMarker, worktree.id]
   )
 
   const handlePointerDown = useCallback(
@@ -151,15 +150,15 @@ export function useWorktreeCardActivationActions({
         event.shiftKey ||
         event.altKey ||
         isActive ||
-        isMarkerRow ||
         isDeleting ||
-        isSshDisconnected
+        isSshDisconnected ||
+        isWindowMarker
       ) {
         return
       }
       noteWorktreeRowPress(worktree.id)
     },
-    [isActive, isMarkerRow, isDeleting, isSshDisconnected, worktree.id]
+    [isActive, isDeleting, isSshDisconnected, isWindowMarker, worktree.id]
   )
 
   const handlePointerLeave = useCallback(() => {
@@ -182,7 +181,7 @@ export function useWorktreeCardActivationActions({
 
   const handleDoubleClick = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
-      if (affiliateListMode || isMarkerRow) {
+      if (affiliateListMode || isWindowMarker) {
         return
       }
       if (!isEventTargetInsideCurrentTarget(event.currentTarget, event.target)) {
@@ -201,7 +200,7 @@ export function useWorktreeCardActivationActions({
     [
       openModal,
       affiliateListMode,
-      isMarkerRow,
+      isWindowMarker,
       worktree.comment,
       worktree.displayName,
       worktree.hostId,

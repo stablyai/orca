@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
 import type {
   PrunedRestoreClaimsResult,
@@ -33,15 +34,18 @@ import {
   runWindowClosedTransfer
 } from './window-ownership-close-release'
 import {
+  bindWindowPty,
   listDeadClaimedWindowKeys,
-  reconcileNewProjectWorkspacesSync,
   runFinishRestore,
   runItemGoneMutation,
-  runMembershipReconcile,
-  syncWindowPtyHolders
+  syncWindowPtyHolders,
+  unbindWindowPty
 } from './window-ownership-lifecycle'
+import {
+  WindowMembershipReconciler,
+  waitForInitialRowsBounded
+} from './window-ownership-created-worktree'
 import { runFocusWindowOrReopenMain, runReopenLastClosedWindow } from './window-ownership-reopen'
-import { bindWindowPty, unbindWindowPty } from './window-ownership-pty-bindings'
 import { runBeginRestore } from './window-ownership-restore'
 import { EMPTY_VIEW, WindowOwnershipState } from './window-ownership-state'
 import { executeWindowClaim } from './window-ownership-transfer'
@@ -52,21 +56,22 @@ import {
 
 export const TARGET_READY_TIMEOUT_MS = 10_000
 export const QUIESCE_RELEASE_TIMEOUT_MS = 1_000
+export const INITIAL_ROWS_WAIT_TIMEOUT_MS = 300
 
 export type WindowOwnershipServiceOptions = {
   readonly targetReadyTimeoutMs?: number
   readonly quiesceTimeoutMs?: number
+  readonly initialRowsWaitTimeoutMs?: number
 }
 
 export class WindowOwnershipService {
   private ports: WindowOwnershipPorts
   private readonly targetReadyTimeoutMs: number
   private readonly quiesceTimeoutMs: number
+  private readonly initialRowsWaitTimeoutMs: number
   private readonly state = new WindowOwnershipState()
+  private readonly reconciler: WindowMembershipReconciler
 
-  private membershipReconcileQueued = false
-  private membershipDirtyVersion = 0
-  private lastReconciledMembershipVersion = 0
   private readyPromise: Promise<void> = Promise.resolve()
   private mutationQueue: Promise<void> = Promise.resolve()
 
@@ -77,6 +82,12 @@ export class WindowOwnershipService {
     this.ports = mergeWindowOwnershipPorts(createNoopWindowOwnershipPorts(), ports)
     this.targetReadyTimeoutMs = options.targetReadyTimeoutMs ?? TARGET_READY_TIMEOUT_MS
     this.quiesceTimeoutMs = options.quiesceTimeoutMs ?? QUIESCE_RELEASE_TIMEOUT_MS
+    this.initialRowsWaitTimeoutMs = options.initialRowsWaitTimeoutMs ?? INITIAL_ROWS_WAIT_TIMEOUT_MS
+    this.reconciler = new WindowMembershipReconciler(this.state, {
+      getPorts: () => this.ports,
+      getQuiesceTimeoutMs: () => this.quiesceTimeoutMs,
+      enqueueMutation: (task) => this.enqueueMutation(task)
+    })
   }
 
   get ready(): Promise<void> {
@@ -225,7 +236,10 @@ export class WindowOwnershipService {
     await this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
   }
 
-  claim(item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> {
+  async claim(item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> {
+    if (item.kind === 'project') {
+      await waitForInitialRowsBounded(this.ports, this.initialRowsWaitTimeoutMs)
+    }
     return executeWindowClaim({
       ...this.baseCtx(),
       item,
@@ -277,47 +291,26 @@ export class WindowOwnershipService {
     void this.enqueueMutation(() => runItemGoneMutation({ ...this.baseCtx(), item }))
   }
 
-  /** Synchronously flush pending new-project workspace placement only when rows are dirty (F8/R3). */
-  reconcileNewProjectWorkspacesIfDirty(): void {
-    if (
-      this.membershipDirtyVersion === this.lastReconciledMembershipVersion ||
-      this.state.claimsByWindow.size === 0 ||
-      !this.state.hasProjectClaims()
-    ) {
-      return
-    }
-    const version = this.membershipDirtyVersion
-    if (!reconcileNewProjectWorkspacesSync(this.state, this.ports)) {
-      this.lastReconciledMembershipVersion = version
-    }
+  /** Synchronously flush pending new-project workspace placement only when rows are dirty (F8/R3). Returns true if async reconciliation is still needed. */
+  reconcileNewProjectWorkspacesIfDirty(): boolean {
+    return this.reconciler.reconcileNewProjectWorkspacesIfDirty()
+  }
+
+  /** Place a newly created or re-created worktree into its owning window immediately (N6, Owner Decision 5). */
+  reconcileCreatedWorktree(
+    hostId: ExecutionHostId,
+    workspaceKey: string,
+    instanceId?: string
+  ): Promise<void> {
+    return this.reconciler.reconcileCreatedWorktree(hostId, workspaceKey, instanceId)
   }
 
   scheduleMembershipReconcile(): void {
-    if (this.state.claimsByWindow.size === 0) {
-      return
-    }
-    this.membershipDirtyVersion += 1
-    if (this.membershipReconcileQueued) {
-      return
-    }
-    this.membershipReconcileQueued = true
-    queueMicrotask(() => {
-      this.membershipReconcileQueued = false
-      if (this.lastReconciledMembershipVersion !== this.membershipDirtyVersion) {
-        void this.reconcileMembershipNow()
-      }
-    })
+    this.reconciler.schedule()
   }
 
-  async reconcileMembershipNow(): Promise<void> {
-    if (this.state.claimsByWindow.size === 0) {
-      return
-    }
-    await this.enqueueMutation(async () => {
-      const version = this.membershipDirtyVersion
-      await runMembershipReconcile(this.baseCtx())
-      this.lastReconciledMembershipVersion = version
-    })
+  reconcileMembershipNow(): Promise<void> {
+    return this.reconciler.reconcileNow()
   }
 
   freezeForQuit(): void {

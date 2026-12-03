@@ -39,22 +39,20 @@ export type SidebarWindowMarkerArgs = {
   readonly hasFilters?: boolean
 }
 
-function isOwnershipLookup(
-  value: WindowOwnershipSnapshot | WindowOwnershipLookup
-): value is WindowOwnershipLookup {
-  return 'windowNumberByKey' in value
-}
-
 /**
  * Collapse popped-out projects into single marker rows (repo mode) or an "In other windows" group
  * at the bottom (none / status / PR modes), while keeping popped-out workspaces in place as markers.
  * Runs in O(rows + visibleWorktrees) using O(1) ownerOf lookups per item.
  */
 export function applySidebarWindowMarkers(args: SidebarWindowMarkerArgs): HostSectionRow[] {
-  const lookup = isOwnershipLookup(args.ownership)
-    ? args.ownership
-    : buildWindowOwnershipLookup(args.ownership)
-  if (!lookup.hasNonMainOwners && args.thisWindowKey === MAIN_WINDOW_KEY) {
+  if (args.thisWindowKey !== MAIN_WINDOW_KEY) {
+    return args.rows
+  }
+  const lookup =
+    'windowNumberByKey' in args.ownership
+      ? args.ownership
+      : buildWindowOwnershipLookup(args.ownership)
+  if (!lookup.hasNonMainOwners) {
     return args.rows
   }
 

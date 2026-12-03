@@ -2,10 +2,8 @@ import React from 'react'
 import { AppWindow } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import {
-  getWindowLabelForKey,
-  useWindowOwnershipIndex
-} from '@/lib/workspace/ownership/window-ownership-index'
+import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 
 /** Quiet pill naming the window that owns a popped-out item ("Window 2", "Main Window"). */
 export const WindowMarkerBadge = React.memo(function WindowMarkerBadge({
@@ -17,7 +15,7 @@ export const WindowMarkerBadge = React.memo(function WindowMarkerBadge({
 }): React.JSX.Element {
   const t = useTranslate()
   const lookup = useWindowOwnershipIndex()
-  const label = getWindowLabelForKey(windowKey, lookup, t)
+  const label = formatWindowLabel(windowKey, lookup.snapshot, t)
 
   return (
     <span

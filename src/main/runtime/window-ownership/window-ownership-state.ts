@@ -43,6 +43,7 @@ export class WindowOwnershipState {
   applied = new Map<WorkspaceIdentity, string>()
   viewsByWindow = new Map<string, WindowOwnershipView>()
   windowNumberByKey = new Map<string, number>()
+  parentWindowKeyByWindow = new Map<string, string>()
 
   readonly workspaceByPty = new Map<string, WorkspaceIdentity>()
   readonly ptysByWorkspace = new Map<WorkspaceIdentity, Set<string>>()
@@ -131,11 +132,7 @@ export class WindowOwnershipState {
   }
 
   currentWindowClaims(): WindowClaims[] {
-    const list: WindowClaims[] = []
-    for (const [windowKey, claims] of this.claimsByWindow) {
-      list.push({ windowKey, claims })
-    }
-    return list
+    return [...this.claimsByWindow.entries()].map(([windowKey, claims]) => ({ windowKey, claims }))
   }
 
   assignWindowNumber(windowKey: string): number {
@@ -143,8 +140,7 @@ export class WindowOwnershipState {
     if (existing !== undefined) {
       return existing
     }
-    const assigned = this.nextWindowNumber
-    this.nextWindowNumber += 1
+    const assigned = this.nextWindowNumber++
     this.windowNumberByKey.set(windowKey, assigned)
     return assigned
   }
@@ -166,19 +162,45 @@ export class WindowOwnershipState {
     for (const key of this.windowNumberByKey.keys()) {
       if (!this.claimsByWindow.has(key)) {
         this.windowNumberByKey.delete(key)
+        this.parentWindowKeyByWindow.delete(key)
       }
     }
     this.syncHasClaims()
     this.notifyStateChanged()
   }
 
+  /** Recompute each secondary window's nesting parent project window from O1's roots; returns true if changed. */
+  syncParentWindowKeys(roots: ProjectRootLookup): boolean {
+    const windows = this.currentWindowClaims()
+    const next = new Map<string, string>()
+    let changed = false
+    for (const entry of windows) {
+      const parent = entry.claims[0]
+        ? parentWindowKeyOfClaim(entry.claims[0], windows, roots, entry.windowKey)
+        : undefined
+      if (parent) {
+        next.set(entry.windowKey, parent)
+      }
+      changed ||= this.parentWindowKeyByWindow.get(entry.windowKey) !== parent
+    }
+    changed ||= next.size !== this.parentWindowKeyByWindow.size
+    if (changed) {
+      this.parentWindowKeyByWindow = next
+    }
+    return changed
+  }
+
   claimsSnapshot(): WindowOwnershipSnapshot {
     return {
-      claims: this.currentWindowClaims().map((entry) => ({
-        windowKey: entry.windowKey,
-        claims: entry.claims.map(cloneWindowClaim),
-        windowNumber: this.assignWindowNumber(entry.windowKey)
-      })),
+      claims: this.currentWindowClaims().map((entry) => {
+        const parentWindowKey = this.parentWindowKeyByWindow.get(entry.windowKey)
+        return {
+          windowKey: entry.windowKey,
+          claims: entry.claims.map(cloneWindowClaim),
+          windowNumber: this.assignWindowNumber(entry.windowKey),
+          ...(parentWindowKey !== undefined ? { parentWindowKey } : {})
+        }
+      }),
       ownerByWorkspace: ownerByWorkspaceRecord(this.applied)
     }
   }

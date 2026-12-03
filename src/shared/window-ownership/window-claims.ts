@@ -45,6 +45,8 @@ export type WindowClaims = {
   readonly claims: readonly WindowClaim[]
   /** Stable monotonic display number assigned once on open (Main = 1, secondary >= 2). */
   readonly windowNumber?: number
+  /** Project window owning this nested workspace window according to O1, if any. */
+  readonly parentWindowKey?: string
 }
 
 /** True for the app-wide floating terminal workspace claim (W11: ephemeral secondary claim only). */

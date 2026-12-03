@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -20,9 +21,10 @@ export function useMarkedSidebarRows(
     readonly repoMap: ReadonlyMap<string, Repo>
     readonly repos: readonly Repo[]
     readonly hasFilters: boolean
+    readonly projectWindowScope?: ProjectWindowScope | null
   }
 ): { readonly markedSectionRows: HostSectionRow[]; readonly projectCollapseKeys: string[] } {
-  const { visibleWorktrees, groupBy, repoMap, repos, hasFilters } = args
+  const { visibleWorktrees, groupBy, repoMap, repos, hasFilters, projectWindowScope } = args
   const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()
   const hostLabelById = useMemo(
@@ -31,19 +33,22 @@ export function useMarkedSidebarRows(
   )
   const markedSectionRows = useMemo(
     () =>
-      applySidebarWindowMarkers({
-        rows: rowModel.sectionRows,
-        visibleWorktrees,
-        groupBy,
-        thisWindowKey,
-        ownership: ownershipIndex,
-        repoMap,
-        repos,
-        hostLabelById,
-        collapsedGroups: rowModel.effectiveCollapsedGroups,
-        hasFilters
-      }),
+      projectWindowScope
+        ? rowModel.sectionRows
+        : applySidebarWindowMarkers({
+            rows: rowModel.sectionRows,
+            visibleWorktrees,
+            groupBy,
+            thisWindowKey,
+            ownership: ownershipIndex,
+            repoMap,
+            repos,
+            hostLabelById,
+            collapsedGroups: rowModel.effectiveCollapsedGroups,
+            hasFilters
+          }),
     [
+      projectWindowScope,
       rowModel.sectionRows,
       rowModel.effectiveCollapsedGroups,
       visibleWorktrees,
@@ -57,8 +62,11 @@ export function useMarkedSidebarRows(
     ]
   )
   const projectCollapseKeys = useMemo(
-    () => (groupBy === 'repo' ? getRenderedProjectCollapseKeys(markedSectionRows) : []),
-    [groupBy, markedSectionRows]
+    () =>
+      projectWindowScope || groupBy !== 'repo'
+        ? []
+        : getRenderedProjectCollapseKeys(markedSectionRows),
+    [groupBy, markedSectionRows, projectWindowScope]
   )
   return { markedSectionRows, projectCollapseKeys }
 }

@@ -73,6 +73,7 @@ import type {
   RemoteCliBrowserScopeQuery,
   RemoteCliBrowserScopeReply
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/main-window-view-request'
 
 export type CloseActiveTabPayload = { sourceId: string }
 
@@ -92,6 +93,9 @@ export type UiCommandEventApi = {
   onStateChanged: (callback: (ui: PersistedUIState) => void) => () => void
   onOpenSettings: (callback: () => void) => () => void
   consumePendingOpenSettings: () => Promise<boolean>
+  openInMainWindow?: (request: OpenInMainWindowRequest) => Promise<{ ok: boolean }>
+  onOpenMainView?: (callback: (request: OpenInMainWindowRequest) => void) => () => void
+  consumePendingOpenMainView?: () => Promise<OpenInMainWindowRequest | null>
   /** Main confirmed Quit Completely; consume the request before acting. */
   onQuitAndStopAllSessions: (callback: () => void) => () => void
   /** Consumes the one-shot Quit Completely request; true at most once per request. */

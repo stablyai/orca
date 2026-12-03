@@ -13,6 +13,8 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
+import { ProjectWindowHeader } from './chrome/ProjectWindowHeader'
+import { isProjectWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
 import SetupScriptPromptCard from './setup-script-prompts/SetupScriptPromptCard'
 import WorktreeList from './worktree-list/listing/WorktreeList'
@@ -106,10 +108,13 @@ function Sidebar({
   const botsEnabled = useBotsEnabled()
   const startupWorktreeRefreshCompleted = useAppStore((s) => s.startupWorktreeRefreshCompleted)
   const settings = useAppStore((s) => s.settings)
-  const sidebarBody = useAppStore((s) => s.sidebarBody ?? 'workspaces')
-  const showAgentDashboard = settings?.experimentalAgentDashboardPopout === true
+  const projectScoped = isProjectWindow()
+  const sidebarBody = useAppStore((s) =>
+    projectScoped ? 'workspaces' : (s.sidebarBody ?? 'workspaces')
+  )
+  const showAgentDashboard = !projectScoped && settings?.experimentalAgentDashboardPopout === true
   // With the experimental Activity Center and app rail on, Activity is an inbox opened from the rail; it mounts only while open.
-  const activityInbox = useAppStore(selectActivityInboxEnabled)
+  const activityInbox = useAppStore((s) => !projectScoped && selectActivityInboxEnabled(s))
   const agentDashboardDrawerOpen = useAppStore((s) => s.agentDashboardDrawerOpen)
   const setAgentDashboardDrawerOpen = useAppStore((s) => s.setAgentDashboardDrawerOpen)
   const agentReadFilter = useAppStore((s) => s.agentsReadFilter)
@@ -207,7 +212,7 @@ function Sidebar({
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } })
   )
-  const botsShown = sidebarBody !== 'agents' && botsEnabled
+  const botsShown = !projectScoped && sidebarBody !== 'agents' && botsEnabled
   // Projects folds only when Bots is shown, so turning bots off always brings the list back.
   const projectsCollapsed = useAppStore(
     (s) => botsShown && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
@@ -215,10 +220,10 @@ function Sidebar({
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       containerRef.current = node
-      dropOwnerRef(sidebarOpen ? node : null)
+      dropOwnerRef(!projectScoped && sidebarOpen ? node : null)
       setWorkspaceListRegionPresent(node !== null)
     },
-    [containerRef, dropOwnerRef, sidebarOpen]
+    [containerRef, dropOwnerRef, projectScoped, sidebarOpen]
   )
 
   const botsSection = botsShown ? (
@@ -242,29 +247,32 @@ function Sidebar({
         activityOptionsTarget={setAgentOptionsTarget}
         collapsible={botsShown}
         projectsCollapseTarget={setProjectsCollapseTarget}
+        projectScoped={projectScoped}
       />
       <SeveredTerminalDaemonBanner />
       <StalledTerminalDaemonBanner />
-      <React.Suspense
-        fallback={sidebarBody === 'agents' ? <div className="min-h-0 flex-1" /> : null}
-      >
-        <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
-          <SidebarActivityBody
-            inbox={activityInbox}
-            active={sidebarBody === 'agents'}
-            readFilter={agentReadFilter}
-            setReadFilter={setAgentReadFilter}
-            groupBy={agentGroupBy}
-            setGroupBy={setAgentGroupBy}
-            query={agentQuery}
-            setQuery={setAgentQuery}
-            optionsTarget={agentOptionsTarget}
-            badgeTarget={agentBadgeTarget}
-            badgeTooltipTarget={agentBadgeTooltipTarget}
-            scrollTopRef={agentsScrollTopRef}
-          />
-        </ActivityThreadCollapseContext.Provider>
-      </React.Suspense>
+      {projectScoped ? null : (
+        <React.Suspense
+          fallback={sidebarBody === 'agents' ? <div className="min-h-0 flex-1" /> : null}
+        >
+          <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
+            <SidebarActivityBody
+              inbox={activityInbox}
+              active={sidebarBody === 'agents'}
+              readFilter={agentReadFilter}
+              setReadFilter={setAgentReadFilter}
+              groupBy={agentGroupBy}
+              setGroupBy={setAgentGroupBy}
+              query={agentQuery}
+              setQuery={setAgentQuery}
+              optionsTarget={agentOptionsTarget}
+              badgeTarget={agentBadgeTarget}
+              badgeTooltipTarget={agentBadgeTooltipTarget}
+              scrollTopRef={agentsScrollTopRef}
+            />
+          </ActivityThreadCollapseContext.Provider>
+        </React.Suspense>
+      )}
       {sidebarBody !== 'agents' && (
         <>
           {projectsCollapsed ? null : (
@@ -286,8 +294,8 @@ function Sidebar({
               projectsCollapseTarget={projectsCollapseTarget}
             />
           </SidebarProjectsListSlot>
-          {projectsCollapsed ? null : <WslMovedProjectsSection />}
-          {projectsCollapsed ? null : <HiddenProjectsSection />}
+          {projectsCollapsed || projectScoped ? null : <WslMovedProjectsSection />}
+          {projectsCollapsed || projectScoped ? null : <HiddenProjectsSection />}
         </>
       )}
     </React.Fragment>
@@ -306,7 +314,7 @@ function Sidebar({
           // Hidden rows stay mounted but out of the tab order, pointer and accessibility tree.
           inert={hiddenByRailPage || undefined}
           aria-hidden={hiddenByRailPage || undefined}
-          {...dropHandlers}
+          {...(projectScoped ? {} : dropHandlers)}
         >
           {rowsMounted && (
             <>
@@ -321,8 +329,11 @@ function Sidebar({
                 }}
               >
                 <SidebarContentViewport>
+                  {projectScoped ? <ProjectWindowHeader /> : null}
                   {/* The inbox lists only what needs you; workspace search stays with Workspaces. */}
-                  {activityInbox && sidebarBody === 'agents' ? null : <SidebarNav />}
+                  {activityInbox && sidebarBody === 'agents' ? null : (
+                    <SidebarNav projectScoped={projectScoped} />
+                  )}
                   {projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]}
                 </SidebarContentViewport>
                 <SidebarSectionDragOverlay sidebarStyle={leftSidebarStyle} />
@@ -336,12 +347,13 @@ function Sidebar({
                   workspaceBoardOpen={workspaceBoardOpen}
                   workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
                   onWorkspaceBoardToggle={toggleWorkspaceBoard}
+                  projectScoped={projectScoped}
                 />
               </div>
             </>
           )}
 
-          {sidebarOpen && affordance.visible ? (
+          {!projectScoped && sidebarOpen && affordance.visible ? (
             <div
               className={cn(
                 'pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-1.5 rounded-md border bg-worktree-sidebar-accent/95 px-4 text-center text-worktree-sidebar-accent-foreground shadow-xs',
@@ -383,7 +395,7 @@ function Sidebar({
       </div>
 
       <SidebarModalHost activeModal={activeModal} />
-      {sidebarOpen ? (
+      {!projectScoped && sidebarOpen ? (
         <WorkspaceKanbanDrawer
           leftSidebarStyle={leftSidebarStyle}
           open={workspaceBoardRenderedOpen}

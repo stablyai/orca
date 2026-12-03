@@ -13,23 +13,12 @@ import { useWorktreeCardReviewDetails } from '../details/use-worktree-card-revie
 import { useWorktreeCardSecondaryDetails } from '../details/use-worktree-card-secondary-details'
 import { useWorktreeCardWorkspaceActions } from './use-worktree-card-workspace-actions'
 import { useAutoNameFailure } from '../identity/use-auto-name-failure'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import {
-  getWorkspaceMarkerWindowKey,
-  useWindowOwnershipIndex
-} from '@/lib/workspace/ownership/window-ownership-index'
 
 export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   const { worktree, repo, compactLine, renameRowKey } = props
-  const ownershipIndex = useWindowOwnershipIndex()
-  const markerWindowKey = getWorkspaceMarkerWindowKey(
-    worktree.id,
-    getWorktreeExecutionHostId(worktree, repo),
-    ownershipIndex
-  )
-  const isMarkerRow = markerWindowKey !== null
-  const effectiveIsActive = isMarkerRow ? false : props.isActive
-  const effectiveIsActiveSurface = isMarkerRow ? false : props.isActiveSurface
+  const isWindowMarker = Boolean(props.windowMarkerOwnerKey || props.windowMarkerLabel)
+  const effectiveIsActive = isWindowMarker ? false : props.isActive
+  const effectiveIsActiveSurface = isWindowMarker ? false : props.isActiveSurface
   const foundation = useWorktreeCardFoundation({ worktree, repo, compactLine, renameRowKey })
   const review = useWorktreeCardReviewDetails({
     worktree,
@@ -123,9 +112,9 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     worktree,
     repo,
     affiliateListMode: props.affiliateListMode,
+    isWindowMarker,
     onSelectionGesture: props.onSelectionGesture,
     isActive: effectiveIsActive,
-    isMarkerRow,
     activationRowKey: props.activationRowKey,
     onActivate: props.onActivate,
     onWorktreeCardClick: props.onWorktreeCardClick,
@@ -199,7 +188,6 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     ...props,
     isActive: effectiveIsActive,
     isActiveSurface: effectiveIsActiveSurface,
-    markerWindowKey,
     ...foundation,
     ...review,
     ...linked,
