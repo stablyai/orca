@@ -1,6 +1,5 @@
 // `orca browser login` end to end: a real Electron build, the real CLI, a local sign-in site and
 // one made-up account. The person's Touch ID / dialog answer comes from the e2e-only env hook.
-import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect } from '@stablyai/playwright-test'
 import { test } from '../../desktop/electron-fixtures/orca-app'
@@ -13,6 +12,7 @@ import {
   countSecrets,
   createAgentCli,
   filesUnder,
+  filesWithHits,
   seedVaultLogin,
   startLoginSite,
   stringField
@@ -186,9 +186,10 @@ test('orca browser login signs in from the vault without the password reaching t
     // network, and the app's own logs.
     const agentVisible = transcript.join('\n')
     const logs = mainLog.join('')
-    const diskHits = [...filesUnder(userDataDir), ...filesUnder(appHome), ...filesUnder(cliHome)]
-      .filter((file) => countSecrets(readFileSync(file).toString('latin1')) > 0)
-      .map((file) => path.relative(path.dirname(userDataDir), file))
+    const diskHits = filesWithHits(
+      [...filesUnder(userDataDir), ...filesUnder(appHome), ...filesUnder(cliHome)],
+      countSecrets
+    ).map((file) => path.relative(path.dirname(userDataDir), file))
     console.log(
       `[agent-login-e2e] cli runs=${transcript.length} cliOutputHits=${countSecrets(agentVisible)} mainLogHits=${countSecrets(logs)} diskFilesWithValue=${JSON.stringify(diskHits)}`
     )
