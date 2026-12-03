@@ -14,13 +14,14 @@ import {
 } from './native-chat-github-reference'
 
 describe('explicit GitHub references', () => {
-  it('preserves the full literal token when the same URL is also linked in prose', () => {
+  it('links sent references after unmatched backticks and preserves the full token inside code', () => {
     const url = 'https://github.com/acme/app/issues/7'
     const token = '[Issue #7](https://github.com/acme/app/issues/7)'
     const source = [
-      `See ${token}, <code>${token}</code>.`,
+      `Stray \` before <code>${token}</code> and ${token}.`,
       `Example \`print\n${token}`,
-      `| Literal | Issue |\n| --- | --- |\n| \`example ${token} | ${token} |`
+      `| Issue | Example |\n| --- | --- |\n| \`example ${token} | \`${token}\` |`,
+      `~~~\n${token}\n~~~`
     ].join('\n\n')
     const parser = unified()
       .use(remarkParse)
@@ -37,12 +38,11 @@ describe('explicit GitHub references', () => {
     visit(tree, 'text', (node) => {
       text.push(node.value)
     })
-    expect(urls).toEqual([url, url])
+    expect(urls).toEqual([url, url, url])
     expect(text.filter((value) => value === token || value === 'Issue #7')).toEqual([
+      token,
       'Issue #7',
-      token,
-      token,
-      token,
+      'Issue #7',
       'Issue #7'
     ])
     expect(scanNativeChatFindMatches(nativeChatFindText(source), token).count).toBe(3)

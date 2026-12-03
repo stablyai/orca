@@ -26,16 +26,27 @@ export function githubReferenceToken(url: string): string {
   return label ? `[${label}](${url})` : url
 }
 
+function startsInlineContext(node: Nodes): boolean {
+  return node.type === 'paragraph' || node.type === 'heading' || node.type === 'tableCell'
+}
+
+function htmlCodeDepth(depth: number, tag: string): number {
+  if (/^<code(?:\s|>)/i.test(tag) && !tag.endsWith('/>')) {
+    return depth + 1
+  }
+  return /^<\/code\s*>$/i.test(tag) ? Math.max(0, depth - 1) : depth
+}
+
 /** Skip these spans for picker triggers. Only links in prose can restore a chip. */
 function visitNonProse(
   source: string,
-  visit: (start: number, end: number, inLiteral: boolean, linkUrl?: string) => void
+  visit: (start: number, end: number, linkUrl?: string) => void
 ): void {
   const bom = Number(source.startsWith('\uFEFF'))
   let pendingBacktick = false
   let codeTagDepth = 0
   function walk(node: Nodes): void {
-    if (node.type === 'paragraph' || node.type === 'heading' || node.type === 'tableCell') {
+    if (startsInlineContext(node)) {
       pendingBacktick = false
       codeTagDepth = 0
     }
@@ -58,25 +69,18 @@ function visitNonProse(
       start += tick.index + tick[0].length - 1
       pendingBacktick = true
     } else if (node.type === 'html' && !pendingBacktick) {
-      if (/^<code(?:\s|>)/i.test(node.value) && !node.value.endsWith('/>')) {
-        codeTagDepth++
-      } else if (/^<\/code\s*>$/i.test(node.value)) {
-        codeTagDepth = Math.max(0, codeTagDepth - 1)
-      }
+      codeTagDepth = htmlCodeDepth(codeTagDepth, node.value)
     }
-    visit(start, end, inLiteral, node.type === 'link' ? node.url : undefined)
+    visit(start, end, !inLiteral && node.type === 'link' ? node.url : undefined)
   }
   walk(markdown.parse(source))
 }
 
-export function githubReferencesByOffset(
-  source: string,
-  context: 'prose' | 'literal' = 'prose'
-): ReadonlyMap<number, GitHubReference> {
+export function githubReferencesByOffset(source: string): ReadonlyMap<number, GitHubReference> {
   const references = new Map<number, GitHubReference>()
   if (referenceStart.test(source)) {
-    visitNonProse(source, (start, end, inLiteral, url) => {
-      if (url && inLiteral === (context === 'literal')) {
+    visitNonProse(source, (start, end, url) => {
+      if (url) {
         const token = source.slice(start, end)
         if (referenceStart.test(token) && githubReferenceToken(url) === token) {
           references.set(start, { token, url })
@@ -89,24 +93,27 @@ export function githubReferencesByOffset(
 
 export const remarkLiteralGitHubReferences: Plugin<[], Root> = () => (tree, file) => {
   const source = String(file)
-  if (!referenceStart.test(source) || !/`|<code\b/i.test(source)) {
-    return
-  }
-  const literals = githubReferencesByOffset(source, 'literal')
-  if (!literals.size) {
+  if (!referenceStart.test(source) || !/<code\b/i.test(source)) {
     return
   }
   const bom = Number(source.startsWith('\uFEFF'))
-  visit(tree, 'link', (node, index, parent) => {
+  let depth = 0
+  visit(tree, (node, index, parent) => {
+    if (startsInlineContext(node)) {
+      depth = 0
+    } else if (node.type === 'html') {
+      depth = htmlCodeDepth(depth, node.value)
+    }
+    if (node.type !== 'link') {
+      return node.type === 'linkReference' ? SKIP : undefined
+    }
     const start = node.position?.start.offset
-    const reference = start === undefined ? undefined : literals.get(start + bom)
-    if (parent && index !== undefined && reference && node.url === reference.url) {
-      // Mark the text as already handled so bare #number linkification leaves the token intact.
-      parent.children[index] = {
-        type: 'text',
-        value: reference.token,
-        position: node.position,
-        data: {}
+    const end = node.position?.end.offset
+    if (depth > 0 && parent && index !== undefined && start !== undefined && end !== undefined) {
+      const token = source.slice(start + bom, end + bom)
+      if (referenceStart.test(token) && githubReferenceToken(node.url) === token) {
+        // Mark the text as handled so bare #number linkification leaves the token intact.
+        parent.children[index] = { type: 'text', value: token, position: node.position, data: {} }
       }
     }
     return SKIP
