@@ -4,7 +4,6 @@ import {
   addLifecycleRejectionMarker,
   hasLifecycleRejectionMarker
 } from '../lifecycle-rejection-marker'
-import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { readMessageSenderDispatch } from './message-sender-dispatch'
 
 export function convertLifecycleMessageToRejection(
@@ -13,7 +12,7 @@ export function convertLifecycleMessageToRejection(
   code: string,
   reason: string
 ): MessageRow | undefined {
-  return runLifecycleWriteTransaction(this.db, 'lifecycle_message_rejection', () => {
+  return this.commitWorkerDoneMessageMutation(() => {
     const message = this.getMessageById(messageId)
     if (
       !message ||
