@@ -99,13 +99,27 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
+// Saved copies like `settings.json.bak`, `x.old`, `x copy.json` or `x~` can hold old provider keys.
+const SAVED_COPY_NAME = /(^|[.\-_ ])(bak|backup|orig|old|copy)([.\-_ \d]|$)|~$/
+
+function isSavedCopyOrLogin(lower: string): boolean {
+  return (
+    (lower.startsWith('settings') && lower !== 'settings.local.json') ||
+    lower.includes('credential') ||
+    SAVED_COPY_NAME.test(lower)
+  )
+}
+
 function isSharedEntry(name: string): boolean {
+  // Lowercase: on a case-insensitive disk `Settings.JSON` is the account's settings.json.
+  const lower = name.toLowerCase()
   // Match Claude seeding exclusions for hidden state, daemon files, and per-folder memory.
   return (
-    !UNSHARED_ENTRIES.has(name) &&
+    !UNSHARED_ENTRIES.has(lower) &&
+    !isSavedCopyOrLogin(lower) &&
     !name.startsWith('.') &&
-    !name.startsWith('daemon') &&
-    !name.startsWith('agent-memory')
+    !lower.startsWith('daemon') &&
+    !lower.startsWith('agent-memory')
   )
 }
 

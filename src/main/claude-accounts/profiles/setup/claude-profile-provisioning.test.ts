@@ -1,0 +1,47 @@
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { provisionClaudeProfile } from './claude-profile-provisioning'
+
+let root: string | undefined
+
+afterEach(() => {
+  if (root) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+describe('provisionClaudeProfile', () => {
+  it('copies shared files but never saved settings copies or login files', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-claude-provision-'))
+    const userHome = join(root, 'home')
+    const defaultHome = join(userHome, '.claude')
+    const profileHome = join(root, 'profile', 'config')
+    mkdirSync(defaultHome, { recursive: true })
+    mkdirSync(profileHome, { recursive: true })
+    const shared = ['CLAUDE.md', 'keybindings.json', 'settings.local.json', 'statusline.sh']
+    const leaked = [
+      'settings.json.bak',
+      'settings.json.bak-2026-10-13',
+      'Settings.JSON',
+      'settings-old.json',
+      'settings copy.json',
+      'keybindings.json.orig',
+      'keybindings.json.old',
+      'keybindings copy 2.json',
+      'statusline.sh~',
+      'credentials.json',
+      'credentials.json.backup'
+    ]
+    for (const name of [...shared, ...leaked]) {
+      writeFileSync(join(defaultHome, name), '{"env":{"ANTHROPIC_API_KEY":"sk-old"}}')
+    }
+
+    await provisionClaudeProfile({ profileHome, userHome, platform: 'linux' })
+
+    const copied = readdirSync(profileHome)
+    expect(copied.filter((name) => leaked.includes(name))).toEqual([])
+    expect(copied).toEqual(expect.arrayContaining(shared))
+  })
+})
