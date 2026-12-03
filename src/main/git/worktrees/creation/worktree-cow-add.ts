@@ -26,6 +26,7 @@ export async function addWorktreeWithCowTemplate(args: {
   branch: string
   gitAddArgs: readonly string[]
   checkoutWorkersArgs: Promise<readonly string[]> | readonly string[]
+  onCheckoutStderr?: (chunk: string) => void
   options: AddWorktreeOptions
 }): Promise<void> {
   const {
@@ -35,6 +36,7 @@ export async function addWorktreeWithCowTemplate(args: {
     branch,
     gitAddArgs,
     checkoutWorkersArgs,
+    onCheckoutStderr,
     options
   } = args
   // Lock during the brief unlink/CoW-seed window so concurrent `worktree prune`/gc cannot reap the admin dir.
@@ -67,7 +69,13 @@ export async function addWorktreeWithCowTemplate(args: {
     let seeded = false
     if (dstGitDir && (targetHead.length === 40 || targetHead.length === 64)) {
       await unlink(dotGitPath)
-      await rmdir(worktreePath)
+      try {
+        await rmdir(worktreePath)
+      } catch (rmdirError) {
+        // Restore `.git` with wx so rollback's `git worktree remove` can still validate and clean up.
+        await writeFile(dotGitPath, gitFileContent, { flag: 'wx' }).catch(() => {})
+        throw rmdirError
+      }
       const seedOutcome = await trySeedWorktreeFromReadyCowTemplate({
         repoPath,
         workspaceRoot,
@@ -107,7 +115,8 @@ export async function addWorktreeWithCowTemplate(args: {
         {
           ...gitExecOptions(worktreePath, options),
           admissionClass: 'checkout',
-          timeout: resolveWorktreeAddTimeoutMs()
+          timeout: resolveWorktreeAddTimeoutMs(),
+          ...(onCheckoutStderr ? { onStderr: onCheckoutStderr } : {})
         }
       )
     }

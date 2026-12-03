@@ -74,9 +74,8 @@ export async function checkoutWorkersGitArgs(
         writeCached(key, false)
         return false
       } catch (error) {
-        // Exit 1 means unset; other failures keep Git's own default rather than block the checkout.
+        // Exit 1 means unset; do not cache unset across calls so newly-set checkout.workers takes effect immediately.
         if (getErrorCode(error) === '1') {
-          writeCached(key, true)
           return true
         }
         return undefined

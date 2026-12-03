@@ -16,7 +16,9 @@ const cowWorktreeCloneWaiters: (() => void)[] = []
 
 async function acquireCowWorktreeCloneSlot(signal?: AbortSignal): Promise<() => void> {
   signal?.throwIfAborted()
-  if (activeCowWorktreeClones >= MAX_CONCURRENT_COW_WORKTREE_CLONES) {
+  if (activeCowWorktreeClones < MAX_CONCURRENT_COW_WORKTREE_CLONES) {
+    activeCowWorktreeClones += 1
+  } else {
     await new Promise<void>((resolveSlot, rejectSlot) => {
       const onWake = () => {
         signal?.removeEventListener('abort', onAbort)
@@ -33,16 +35,19 @@ async function acquireCowWorktreeCloneSlot(signal?: AbortSignal): Promise<() => 
       signal?.addEventListener('abort', onAbort, { once: true })
     })
   }
-  activeCowWorktreeClones += 1
   let released = false
   return () => {
     if (released) {
       return
     }
     released = true
-    activeCowWorktreeClones = Math.max(0, activeCowWorktreeClones - 1)
     const next = cowWorktreeCloneWaiters.shift()
-    next?.()
+    if (next) {
+      // Hand the released slot directly to the woken waiter so concurrency never exceeds the cap.
+      next()
+    } else {
+      activeCowWorktreeClones = Math.max(0, activeCowWorktreeClones - 1)
+    }
   }
 }
 
@@ -189,23 +194,39 @@ export async function cloneTreeWithCowHelper(
   if (!helper) {
     return 'unsupported'
   }
-  const result = await runProcess({
-    program: helper,
-    args: ['clone-tree', srcPath, dstPath],
-    timeoutMs
-  })
-  if (result.code === 0) {
-    return 'cloned'
+  // On Linux, pass a caller-owned stage path so timeout/SIGKILL cleanup removes any partial copy.
+  const stageDir =
+    process.platform === 'linux'
+      ? `${dstPath}.orca-cow-stage.${process.pid}.${randomBytes(8).toString('hex')}`
+      : null
+  const argv = stageDir
+    ? ['clone-tree', srcPath, dstPath, '--stage-dir', stageDir]
+    : ['clone-tree', srcPath, dstPath]
+  let published = false
+  try {
+    const result = await runProcess({
+      program: helper,
+      args: argv,
+      timeoutMs
+    })
+    if (result.code === 0) {
+      published = true
+      return 'cloned'
+    }
+    if (result.code === EX_EXISTS) {
+      return 'exists'
+    }
+    if (result.code === EX_UNSUPPORTED) {
+      return 'unsupported'
+    }
+    throw new Error(
+      `orca-worktree-cow-clone clone-tree failed (exit ${String(result.code)}): ${result.stderr.trim()}`
+    )
+  } finally {
+    if (stageDir && !published) {
+      await rm(stageDir, { recursive: true, force: true }).catch(() => {})
+    }
   }
-  if (result.code === EX_EXISTS) {
-    return 'exists'
-  }
-  if (result.code === EX_UNSUPPORTED) {
-    return 'unsupported'
-  }
-  throw new Error(
-    `orca-worktree-cow-clone clone-tree failed (exit ${String(result.code)}): ${result.stderr.trim()}`
-  )
 }
 
 export async function cloneWorktreeWithCowHelper(args: {
