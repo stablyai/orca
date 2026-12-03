@@ -43,12 +43,7 @@ export function useNativeChatHarnessSwitch(args: {
   transportEnabled: boolean
   onSwitched?: () => void
 }): NativeChatHarnessSwitchControl | null {
-  const {
-    target,
-    activeAgent,
-    worktreeId,
-    transportEnabled
-  } = args
+  const { target, activeAgent, worktreeId, transportEnabled } = args
   // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
   const remoteSupported =
     useStructuredAgentSessionHostCapabilityState(
@@ -61,7 +56,11 @@ export function useNativeChatHarnessSwitch(args: {
   const [targetModelLabel, setTargetModelLabel] = useState<string>()
 
   const switchTo = useCallback(
-    async (agent: string, options?: Readonly<Record<string, string>>, modelLabel?: string): Promise<boolean> => {
+    async (
+      agent: string,
+      options?: Readonly<Record<string, string>>,
+      modelLabel?: string
+    ): Promise<boolean> => {
       if (!transportEnabled || !isAgentSessionProviderSwitchReleased()) {
         return false
       }

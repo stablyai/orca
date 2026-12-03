@@ -36,7 +36,8 @@ import {
   buildHarnessSwitcherChatEntries,
   isInlineHarnessOptionRow,
   pendingDraftForEntry,
-  switchOptionsFromChoices
+  switchOptionsFromChoices,
+  switchModelLabel
 } from './native-chat-harness-switcher-options'
 
 type NativeChatHarnessSwitcherPopoverProps = {
@@ -64,7 +65,11 @@ function OtherAgentSetupPane({
   draftScope: AgentPickerDraftOwner
   pendingSwitch: AgentSessionPendingProviderSwitchSummary | undefined
   disabled: boolean
-  onCommit: (agent: TuiAgent, options: Record<string, string> | undefined, modelLabel?: string) => void
+  onCommit: (
+    agent: TuiAgent,
+    options: Record<string, string> | undefined,
+    modelLabel?: string
+  ) => void
   onClose: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -87,11 +92,7 @@ function OtherAgentSetupPane({
       return
     }
     const effective = agentPickerEffectiveChoices(entry, chatDraft)
-    const model =
-      typeof effective.model === 'string' && entry.catalog && 'models' in entry.catalog
-        ? entry.catalog.models.find((item) => item.id === effective.model)
-        : undefined
-    onCommit(entry.agent, switchOptionsFromChoices(effective), model?.label)
+    onCommit(entry.agent, switchOptionsFromChoices(effective), switchModelLabel(entry, effective))
     if (close) {
       onClose()
     }
