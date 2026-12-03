@@ -59,8 +59,11 @@ describe('parseDeepSeekBalancePayload', () => {
   })
 })
 
+const FIXED_NOW_MS = Date.parse('2026-12-03T12:00:00Z')
+
 describe('fetchDeepSeekUsage', () => {
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
@@ -83,15 +86,16 @@ describe('fetchDeepSeekUsage', () => {
     expect(authError.usageMetadata?.failureKind).toBe('stale-token')
     expect(authError.usageMetadata?.credentialSource).toBe('api-key')
 
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXED_NOW_MS)
     mockFetch.mockResolvedValueOnce(
       new Response('too many requests', { status: 429, headers: { 'retry-after': '120' } })
     )
-    const before = Date.now()
     const rateLimited = await fetchDeepSeekUsage('sk-env', 'env')
     expect(rateLimited.status).toBe('error')
     expect(rateLimited.usageMetadata?.failureKind).toBe('rate-limited')
     expect(rateLimited.usageMetadata?.credentialSource).toBe('env')
-    expect(rateLimited.usageMetadata?.retryAtMs).toBeGreaterThanOrEqual(before + 119_000)
+    expect(rateLimited.usageMetadata?.retryAtMs).toBe(FIXED_NOW_MS + 120_000)
   })
 
   it('parses a valid 200 balance response and rejects malformed JSON', async () => {

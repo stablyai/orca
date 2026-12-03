@@ -403,7 +403,17 @@ export function ProviderPanel({
 
       {p.error ? (
         <ErrorMessage
-          message={formatKimiSessionExpired(p, t) ?? p.error}
+          label={
+            p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
+              ? getProviderUsageStatusLabel(p, t)
+              : undefined
+          }
+          message={
+            formatKimiSessionExpired(p, t) ??
+            (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
+              ? getProviderUsageErrorMessage(p, t)
+              : p.error)
+          }
           stale={hasUsageData(p)}
           inverted={inverted}
         />

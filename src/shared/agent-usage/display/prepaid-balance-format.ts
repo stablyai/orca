@@ -9,7 +9,7 @@ export function formatPrepaidBalanceEntry(entry: PrepaidBalanceEntry): string {
 /** Formats all prepaid currencies for compact chips (e.g. "$4.20" or "¥12.50 · $4.20"). */
 export function formatPrepaidBalanceSummary(balance: PrepaidAccountBalance): string {
   if (balance.entries.length === 0) {
-    return formatCurrencyAmount(0, 'USD')
+    return '—'
   }
   return balance.entries.map(formatPrepaidBalanceEntry).join(' · ')
 }

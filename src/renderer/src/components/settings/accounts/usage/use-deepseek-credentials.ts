@@ -15,6 +15,32 @@ import {
 
 const LOCAL_OWNER: RuntimeClientTarget = { kind: 'local' }
 
+const HOST_ONLY_DEEPSEEK_KEY_ERROR =
+  'DeepSeek API keys can only be changed in the desktop app on the computer running Orca.'
+
+async function executeDeepSeekCredentialUpdate(
+  owner: RuntimeClientTarget,
+  action: 'save' | 'clear',
+  apiKeyDraft: string
+): Promise<{ ok: true; status: DeepSeekCredentialsStatus } | { ok: false; error: unknown }> {
+  try {
+    const next =
+      action === 'save'
+        ? await callDeepSeekCredentials(owner, 'saveApiKey', apiKeyDraft.trim())
+        : await callDeepSeekCredentials(owner, 'clearApiKey')
+    if (
+      !next ||
+      typeof next.apiKeyConfigured !== 'boolean' ||
+      typeof next.envKeyConfigured !== 'boolean'
+    ) {
+      return { ok: false, error: new Error(HOST_ONLY_DEEPSEEK_KEY_ERROR) }
+    }
+    return { ok: true, status: next }
+  } catch (error) {
+    return { ok: false, error }
+  }
+}
+
 /** Key by owner so switching DeepSeek credential hosts resets drafts. */
 export function useDeepSeekCredentials(
   updatedAt: number | undefined,
@@ -68,21 +94,11 @@ export function useDeepSeekCredentials(
     readGeneration.current += 1
     mutationPending.current = true
     setCredentialBusy(true)
-    try {
-      const next =
-        action === 'save'
-          ? await callDeepSeekCredentials(owner, 'saveApiKey', apiKeyDraft.trim())
-          : await callDeepSeekCredentials(owner, 'clearApiKey')
-      if (
-        !next ||
-        typeof next.apiKeyConfigured !== 'boolean' ||
-        typeof next.envKeyConfigured !== 'boolean'
-      ) {
-        throw new Error(
-          'DeepSeek API keys can only be changed in the desktop app on the computer running Orca.'
-        )
-      }
-      setStatus(next)
+    const outcome = await executeDeepSeekCredentialUpdate(owner, action, apiKeyDraft)
+    mutationPending.current = false
+    setCredentialBusy(false)
+    if (outcome.ok) {
+      setStatus(outcome.status)
       setApiKeyDraft('')
       recordFeatureInteraction('usage-tracking')
       if (action === 'save') {
@@ -90,21 +106,20 @@ export function useDeepSeekCredentials(
           t('auto.components.settings.DeepSeekAccountsSection.keySaved', 'DeepSeek API key saved.')
         )
       }
-    } catch (error) {
-      if (error instanceof UsageCredentialsHostOutdatedError) {
-        setAccess('outdated')
-      }
-      toast.error(
-        t(
-          'auto.components.settings.DeepSeekAccountsSection.keySaveFailed',
-          'DeepSeek API key update failed.'
-        ),
-        { description: error instanceof Error ? error.message : String(error) }
-      )
-    } finally {
-      mutationPending.current = false
-      setCredentialBusy(false)
+      return
     }
+    if (outcome.error instanceof UsageCredentialsHostOutdatedError) {
+      setAccess('outdated')
+    }
+    toast.error(
+      t(
+        'auto.components.settings.DeepSeekAccountsSection.keySaveFailed',
+        'DeepSeek API key update failed.'
+      ),
+      {
+        description: outcome.error instanceof Error ? outcome.error.message : String(outcome.error)
+      }
+    )
   }
 
   return {

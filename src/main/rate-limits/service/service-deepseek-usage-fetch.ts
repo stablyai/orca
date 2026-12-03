@@ -48,36 +48,72 @@ export function fetchDeepSeekFromConfig(
 export function startDeepSeekUsageFetch(options: {
   signal: AbortSignal
   enabled: boolean
+  rateLimitedUntilMs?: number
   previous: ProviderRateLimits | null
   resolveConfig: () => Promise<DeepSeekResolvedConfig>
   getGeneration: () => number
   getLastConfigHash: () => string
   onConfigChanged: (nextHash: string) => void
   withFetchingStatus: (previous: ProviderRateLimits | null) => ProviderRateLimits
-  onBeforeFetch: (beforeFetch: ProviderRateLimits) => void
-}): Promise<{
-  settled: SettledProviderResult
-  generation: number
-  configChanged: boolean
-  skipped: boolean
-}> {
+  onBeforeFetch: (beforeFetch: ProviderRateLimits | null) => void
+  getCurrent: () => ProviderRateLimits | null
+}): {
+  promise: Promise<{
+    settled: SettledProviderResult
+    generation: number
+    configChanged: boolean
+    skipped: boolean
+  }>
+  restoreIfAborted: () => void
+} {
+  let publishedGen: number | null = null
+  const restoreIfAborted = (): void => {
+    if (
+      publishedGen !== null &&
+      publishedGen === options.getGeneration() &&
+      options.getCurrent()?.status === 'fetching'
+    ) {
+      options.onBeforeFetch(options.previous)
+    }
+  }
   if (!options.enabled) {
     const disabled = providerDisabledUsageSnapshot('deepseek')
     if (disabled !== options.previous) {
       options.onBeforeFetch(disabled)
     }
-    return Promise.resolve({
-      settled: { status: 'fulfilled', value: disabled },
-      generation: options.getGeneration(),
-      configChanged: false,
-      skipped: true
-    })
+    return {
+      promise: Promise.resolve({
+        settled: { status: 'fulfilled', value: disabled },
+        generation: options.getGeneration(),
+        configChanged: false,
+        skipped: true
+      }),
+      restoreIfAborted
+    }
+  }
+  // Respect an active Retry-After hold on automatic full cycles without dropping retryAtMs.
+  if (options.rateLimitedUntilMs && Date.now() < options.rateLimitedUntilMs) {
+    return {
+      promise: Promise.resolve({
+        settled: {
+          status: 'fulfilled',
+          value: options.previous ?? providerDisabledUsageSnapshot('deepseek')
+        },
+        generation: options.getGeneration(),
+        configChanged: false,
+        skipped: true
+      }),
+      restoreIfAborted
+    }
   }
   const genAtStart = options.getGeneration()
-  return options.resolveConfig().then(async (resolved) => {
+  const promise = options.resolveConfig().then(async (resolved) => {
     if (options.signal.aborted || genAtStart !== options.getGeneration()) {
       return {
-        settled: { status: 'fulfilled', value: providerDisabledUsageSnapshot('deepseek') },
+        settled: {
+          status: 'fulfilled' as const,
+          value: providerDisabledUsageSnapshot('deepseek')
+        },
         generation: genAtStart,
         configChanged: false,
         skipped: true
@@ -90,10 +126,12 @@ export function startDeepSeekUsageFetch(options: {
     }
     const generation = options.getGeneration()
     const before = options.withFetchingStatus(configChanged ? null : options.previous)
+    publishedGen = generation
     options.onBeforeFetch(before)
     const settled = await fetchDeepSeekFromConfig(resolved, options.signal)
     return { settled, generation, configChanged, skipped: false }
   })
+  return { promise, restoreIfAborted }
 }
 
 export function resolveDeepSeekCycleState(options: {

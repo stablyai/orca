@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { runWithFinally } from '@/lib/run-with-finally'
 import { ExternalLink, Loader2, Lock, LockOpen, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -53,11 +54,10 @@ export function DeepSeekAccountsSection({
 
   const handleRefreshBalance = async (): Promise<void> => {
     setRefreshing(true)
-    try {
-      await refreshDeepSeekRateLimits()
-    } finally {
-      setRefreshing(false)
-    }
+    await runWithFinally(
+      () => refreshDeepSeekRateLimits(),
+      () => setRefreshing(false)
+    )
   }
 
   const balance = deepseekRateLimits?.prepaidBalance ?? null

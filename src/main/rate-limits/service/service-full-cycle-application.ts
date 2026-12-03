@@ -27,9 +27,12 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const deepseekBeforeFetch = this.state.deepseek
     const deepseekProviderSignal = this.providerUsageAbortSignal('deepseek')
     const deepseekCycle = new AbortController()
-    const deepseekResultPromise = startDeepSeekUsageFetch({
+    const deepseekTask = startDeepSeekUsageFetch({
       signal: AbortSignal.any([signal, deepseekProviderSignal, deepseekCycle.signal]),
       enabled: this.isProviderUsageEnabled('deepseek'),
+      rateLimitedUntilMs: !options?.force
+        ? deepseekBeforeFetch?.usageMetadata?.retryAtMs
+        : undefined,
       previous: deepseekBeforeFetch,
       resolveConfig: () => this.resolveDeepSeekConfig(),
       getGeneration: () => this.deepseekFetchGeneration,
@@ -39,7 +42,8 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         this.deepseekFetchGeneration += 1
       },
       withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'deepseek'),
-      onBeforeFetch: (deepseek) => this.updateState({ ...this.state, deepseek })
+      onBeforeFetch: (deepseek) => this.updateState({ ...this.state, deepseek }),
+      getCurrent: () => this.state.deepseek
     })
     let prepared
     try {
@@ -48,7 +52,8 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       if (!prepared) {
         museCycle.abort()
         deepseekCycle.abort()
-        await Promise.all([museResultPromise, deepseekResultPromise])
+        await Promise.all([museResultPromise, deepseekTask.promise])
+        deepseekTask.restoreIfAborted()
       }
     }
     if (!prepared) {
@@ -84,6 +89,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       zcodeResultPromise
     } = prepared
     if (signal.aborted) {
+      deepseekTask.restoreIfAborted()
       return
     }
 
@@ -105,6 +111,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         : null
     const gateAt = latestCodexHome?.skip ? Date.now() : codexGateAt
     if (signal.aborted) {
+      deepseekTask.restoreIfAborted()
       return
     }
     const latestClaudeAuthPreparation =
@@ -112,6 +119,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         ? await this.claudeAuthPreparationResolver?.(claudeTarget)
         : undefined
     if (signal.aborted) {
+      deepseekTask.restoreIfAborted()
       return
     }
     const latestClaudeProvenance = latestClaudeAuthPreparation?.provenance ?? 'system'
@@ -195,6 +203,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       zcodeResultPromise
     ])
     if (signal.aborted) {
+      deepseekTask.restoreIfAborted()
       return
     }
     const shouldApplyGrok = !grokDisabled && isCurrent('grok')
@@ -252,9 +261,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     // Published separately so slow CLI probes never delay the sibling batch above.
     const [museSettled, deepseekFetch] = await Promise.all([
       museResultPromise,
-      deepseekResultPromise
+      deepseekTask.promise
     ])
     if (signal.aborted) {
+      deepseekTask.restoreIfAborted()
       return
     }
     const muse = resolveMuseCycleState({
