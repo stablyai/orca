@@ -440,7 +440,7 @@ export function createRemoteRuntimePtyTransport(
           }
           // Why: a ready control socket proves sign-in finished, whatever the replay meets next.
           setAwaitingSshSignIn(false)
-          return recovery.retryNow() || (transport.retryRecovery?.() ?? false)
+          return recovery.retryNow() || performRetryRecovery()
         }
       )
     } else if (!wantsRevival && unregisterControlReadyReviver) {
@@ -2080,9 +2080,9 @@ export function createRemoteRuntimePtyTransport(
     }
     const wakeHandle =
       handle ??
-      (lastAttachOptions?.existingPtyId
-        ? getRemoteRuntimeTerminalHandle(lastAttachOptions.existingPtyId)
-        : null)
+      restoredInputEndpoint(lastAttachOptions?.existingPtyId ?? lastConnectOptions?.sessionId)
+        ?.handle ??
+      null
     const slept = Boolean(
       wakeHandle && isHostSleptTerminal(currentRuntimeEnvironmentId, wakeHandle)
     )
@@ -4192,6 +4192,58 @@ export function createRemoteRuntimePtyTransport(
     }
   }
 
+  function performRetryRecovery(): boolean {
+    if (recovery.hasOwnerRefresh || surfacedErrorMessages.has(ownerChanged)) {
+      return recovery.retryNow()
+    }
+    if (
+      !destroyed &&
+      !terminalEnded &&
+      !connected &&
+      isWebTerminalSurfaceTabId(tabId ?? '') &&
+      recovery.currentPhase === 'disconnected'
+    ) {
+      // Give replayed attach a fresh deadline; idle cancellation would reset grace and let old held input release arbitrarily late.
+      autoRecoveryWindowSpent = false
+      recovery.begin()
+      if (replayLastTransportEntryPoint()) {
+        return true
+      }
+      recovery.markDisconnected()
+    }
+    if (
+      !destroyed &&
+      !terminalEnded &&
+      !connected &&
+      !handle &&
+      (terminalCreateNeedsReconciliation || agentSessionRequiresHostAuthorityReplay) &&
+      lastConnectOptions &&
+      recovery.currentPhase === 'disconnected'
+    ) {
+      recovery.begin()
+      void connectHoldingRestoredInput(lastConnectOptions, true)
+      return true
+    }
+    // Why: online/resume fires a parked retry; the button must not be weaker than an event (#12684).
+    if (!destroyed && !terminalEnded && recovery.currentPhase === 'disconnected') {
+      if (recovery.retryNow()) {
+        return true
+      }
+    }
+    if (
+      destroyed ||
+      terminalEnded ||
+      !connected ||
+      !handle ||
+      recovery.currentPhase !== 'disconnected'
+    ) {
+      return false
+    }
+    const recoveryEpoch = recovery.begin()
+    scheduleResubscribeAfterTransportClose(getRecoveryReplacementPolicy(handle), recoveryEpoch)
+    return true
+  }
+
   const transport: PtyTransport = {
     connect: connectHoldingRestoredInput,
 
@@ -4411,56 +4463,11 @@ export function createRemoteRuntimePtyTransport(
     },
 
     retryRecovery() {
-      userWakeRetrySpent = false
-      if (recovery.hasOwnerRefresh || surfacedErrorMessages.has(ownerChanged)) {
-        return recovery.retryNow()
+      const retried = performRetryRecovery()
+      if (retried) {
+        userWakeRetrySpent = false
       }
-      if (
-        !destroyed &&
-        !terminalEnded &&
-        !connected &&
-        isWebTerminalSurfaceTabId(tabId ?? '') &&
-        recovery.currentPhase === 'disconnected'
-      ) {
-        // Give replayed attach a fresh deadline; idle cancellation would reset grace and let old held input release arbitrarily late.
-        autoRecoveryWindowSpent = false
-        recovery.begin()
-        if (replayLastTransportEntryPoint()) {
-          return true
-        }
-        recovery.markDisconnected()
-      }
-      if (
-        !destroyed &&
-        !terminalEnded &&
-        !connected &&
-        !handle &&
-        (terminalCreateNeedsReconciliation || agentSessionRequiresHostAuthorityReplay) &&
-        lastConnectOptions &&
-        recovery.currentPhase === 'disconnected'
-      ) {
-        recovery.begin()
-        void connectHoldingRestoredInput(lastConnectOptions, true)
-        return true
-      }
-      // Why: online/resume fires a parked retry; the button must not be weaker than an event (#12684).
-      if (!destroyed && !terminalEnded && recovery.currentPhase === 'disconnected') {
-        if (recovery.retryNow()) {
-          return true
-        }
-      }
-      if (
-        destroyed ||
-        terminalEnded ||
-        !connected ||
-        !handle ||
-        recovery.currentPhase !== 'disconnected'
-      ) {
-        return false
-      }
-      const recoveryEpoch = recovery.begin()
-      scheduleResubscribeAfterTransportClose(getRecoveryReplacementPolicy(handle), recoveryEpoch)
-      return true
+      return retried
     },
 
     getPtyId() {
