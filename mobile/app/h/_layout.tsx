@@ -14,7 +14,9 @@ import {
 import { HostProtocolGate } from '../../src/components/host-connection/HostProtocolGate'
 import { HostScreen } from '../../src/host-screen/HostScreen'
 import { HostStack } from '../../src/navigation/host-stack'
+import { useHostSidebarAutoCollapse } from '../../src/layout/host-sidebar-auto-collapse-preference'
 import { HostSidebarRevealContext } from '../../src/layout/host-sidebar-reveal'
+import { resolveHostSidebarVisibility } from '../../src/layout/host-sidebar-visibility'
 import { HostAreaServingContext } from '../../src/mobile-web-shell/host-gates/host-area-serving'
 import { usePageOwnsHostArea } from '../../src/mobile-web-shell/routing/page-owns-host-area'
 import { isOverlayPageRoute } from '../../src/new-workspace/overlay-page-route'
@@ -85,7 +87,14 @@ export default function HostGroupLayout() {
       ? foldSplit.start
       : null
   const foldGap = foldSidebarWidth === null || !foldSplit ? 0 : foldSplit.end - foldSplit.start
-  const canCollapseSidebar = showSidebar && detailHasContent && foldSidebarWidth === null
+  const autoCollapseSidebar = useHostSidebarAutoCollapse()
+  const sidebar = resolveHostSidebarVisibility({
+    showSidebar,
+    detailHasContent,
+    foldSidebarWidth,
+    sidebarOpen,
+    autoCollapseOnSelect: autoCollapseSidebar
+  })
 
   // Base host detail is a placeholder; hiding its sidebar would leave nothing useful.
   useEffect(() => {
@@ -124,12 +133,13 @@ export default function HostGroupLayout() {
       {/* One dictation per host document, outliving the session screen that started it. */}
       <MobileDictationHostProvider>
         <View style={[styles.row, overlayRoute && styles.transparent]}>
-          {showSidebar && (sidebarOpen || foldSidebarWidth !== null) ? (
+          {sidebar.visible ? (
             <View style={[styles.sidebar, { width: foldSidebarWidth ?? sidebarWidth }]}>
               <HostScreen
                 embedded
                 hostId={hostId}
-                onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
+                onHideSidebar={sidebar.canHideManually ? hideSidebar : undefined}
+                onSelectWorkspace={sidebar.canAutoCollapseOnSelect ? hideSidebar : undefined}
               />
               {/* Edge drag handle captures Android gestures above the list. */}
               {foldSidebarWidth === null ? (
@@ -140,11 +150,7 @@ export default function HostGroupLayout() {
           {foldGap > 0 ? <View style={{ width: foldGap }} /> : null}
           <View style={styles.detail}>
             <HostAreaServingContext.Provider value={setHostAreaServing}>
-              <HostSidebarRevealContext.Provider
-                value={
-                  showSidebar && !sidebarOpen && foldSidebarWidth === null ? revealSidebar : null
-                }
-              >
+              <HostSidebarRevealContext.Provider value={sidebar.canReveal ? revealSidebar : null}>
                 <HostStack animation={showSidebar ? 'none' : 'default'} />
               </HostSidebarRevealContext.Provider>
             </HostAreaServingContext.Provider>

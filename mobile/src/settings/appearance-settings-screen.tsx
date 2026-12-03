@@ -1,5 +1,10 @@
 import { useRouter } from 'expo-router'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { ListRow } from '../components/list/ListGroup'
+import {
+  setHostSidebarAutoCollapse,
+  useHostSidebarAutoCollapse
+} from '../layout/host-sidebar-auto-collapse-preference'
 import {
   setMobileAppearancePreference,
   useMobileAppearancePreference,
@@ -37,6 +42,11 @@ export default function AppearanceSettingsScreen() {
   const router = useRouter()
   const preference = useMobileAppearancePreference()
   const usageDisplay = useUsagePercentageDisplay()
+  const autoCollapseSidebar = useHostSidebarAutoCollapse()
+  const autoCollapseSidebarLabel = t(
+    'settings.appearance.sidebar.autoCollapseOnSelect',
+    'Auto-collapse sidebar on selection'
+  )
 
   return (
     <SettingsScreen
@@ -80,6 +90,30 @@ export default function AppearanceSettingsScreen() {
             onPress={() => setUsagePercentageDisplay(value)}
           />
         ))}
+      </SettingsSection>
+
+      <SettingsSection
+        title={t('settings.appearance.sidebar.heading', 'Sidebar')}
+        footer={t(
+          'settings.appearance.sidebar.description',
+          'Hide the left workspace sidebar after selecting a workspace or agent tab on wide screens. Saved on this device.'
+        )}
+      >
+        <ListRow
+          key="autoCollapseSidebar"
+          title={autoCollapseSidebarLabel}
+          wrapTitle
+          accessory={
+            <MobileSwitch
+              testID="appearance-auto-collapse-sidebar"
+              accessibilityLabel={autoCollapseSidebarLabel}
+              value={autoCollapseSidebar}
+              onValueChange={(enabled) => {
+                void setHostSidebarAutoCollapse(enabled)
+              }}
+            />
+          }
+        />
       </SettingsSection>
 
       <UiLanguageSettingsSection />

@@ -257,7 +257,10 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
             workspaceRouteHref(
               hostNewWorktreeSessionRoute(hostId, worktreeId, worktreeName, warning),
               executionHost
-            )
+            ),
+            false,
+            undefined,
+            { collapseSidebar: true }
           )
         }}
         onClose={actions.closeNewWorktreeModal}
