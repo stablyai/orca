@@ -41,7 +41,7 @@ import {
   settledDispatchId
 } from './settled-worker-follow-through'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
-import { prepareSentSessionRequest, sentSessionRequestSource } from './sent-session-request-journal'
+import { captureSentSessionRequest } from './sent-session-request-journal'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -150,7 +150,8 @@ export const ORCHESTRATION_SEND_METHODS = [
 
       const sendWarnings: SendRecipientWarning[] = []
       let messageRunId = routing.run?.id
-      const cardSource = sentSessionRequestSource(orchestrationCaller, params)
+      const capture = captureSentSessionRequest(runtime, to, orchestrationCaller, params)
+      const sentSessionRequest = capture && (await capture)
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
@@ -260,8 +261,6 @@ export const ORCHESTRATION_SEND_METHODS = [
         if (federatedControl !== undefined) {
           return federatedControl
         }
-        const capture = federatedTarget ? null : prepareSentSessionRequest(runtime, to, cardSource)
-        const sentSessionRequest = capture && (await capture)
         // Before storing, as arrival does: a waiter the nudge resolves is gone by the time the receipt reads.
         const takenByWaiter = runtime.hasMessageWaiterFor(to, params.type ?? 'status')
         const { receipt: sent, finishPublication } = sendPointToPointMessage({
@@ -278,7 +277,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           revalidateLegacyCoordinator,
           recordMutationReceipt,
           markWorkerDoneMutationEffectFree: context.markWorkerDoneMutationEffectFree,
-          sentSessionRequest,
+          sentSessionRequest: federatedTarget ? null : sentSessionRequest,
           withSendWarnings: (sent) =>
             finished?.receipt(withSendWarnings(sent)) ?? withSendWarnings(sent)
         })

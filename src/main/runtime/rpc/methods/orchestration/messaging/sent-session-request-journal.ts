@@ -23,6 +23,7 @@ import {
   type MutationReplayNudge
 } from '../../../orchestration/mutations/orchestration-mutation-receipt'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
+import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
 
 export const SentSessionRequestPublicationSchema = lazyZodSchema(() =>
   z.object({
@@ -71,7 +72,7 @@ type SentSessionRequestSource = {
   subject: string
 }
 
-export function sentSessionRequestSource(
+function sentSessionRequestSource(
   caller: OrchestrationEntryCaller | undefined,
   { type, subject }: { type?: string; subject: string }
 ): SentSessionRequestSource | null {
@@ -96,43 +97,38 @@ export function sentSessionRequestSource(
   }
 }
 
-export function prepareSentSessionRequest(
+type CapturedSentSessionRequest = {
+  source: SentSessionRequestSource
+  destination: SentSessionRequestPublication['destination']
+}
+
+export function captureSentSessionRequest(
   runtime: OrcaRuntimeService,
-  recipientMailbox: string,
-  source: SentSessionRequestSource | null
-): Promise<Pick<SentSessionRequestPublication, 'destination' | 'card'> | null> | null {
-  if (!source) {
+  to: string,
+  caller: OrchestrationEntryCaller | undefined,
+  params: { type?: string; subject: string }
+): Promise<CapturedSentSessionRequest | null> | null {
+  const source = sentSessionRequestSource(caller, params)
+  if (!source || isGroupAddress(to)) {
     return null
   }
-  const { sessionId, contextId, purpose, subject } = source
+  const { sessionId, contextId } = source
   try {
-    const target = structuredMailboxCustody(recipientMailbox, runtime.getOrchestrationDb())
+    const address = isOrcaSessionId(to) ? formatOrcaSessionAddress(to) : to
     if (
-      typeof target !== 'object' ||
-      target.sessionId === sessionId ||
-      !isOrcaSessionId(target.sessionId)
+      address.startsWith('dispatch:') &&
+      runtime.getOrchestrationDb().getFederatedDispatch(address.slice('dispatch:'.length))
     ) {
       return null
     }
-    const targetAddress = formatOrcaSessionAddress(target.sessionId)
-    const recipient = agentMessageShownName(runtime.orchestrationSenderNames.sender(targetAddress))
-    if (!recipient) {
+    if (!localRecipientSession(runtime, address, sessionId)) {
       return null
     }
     const captured = getStructuredAgentSessionHost()?.captureAgentStartDestination(sessionId)
     return captured
       ? captured
           .then((destination) =>
-            destination?.contextId === contextId
-              ? {
-                  destination,
-                  card: {
-                    purpose,
-                    recipient: sliceAtCodeUnitLimit(recipient, 200),
-                    subject: sliceAtCodeUnitLimit(subject, 300)
-                  }
-                }
-              : null
+            destination?.contextId === contextId ? { destination, source } : null
           )
           .catch((error: unknown) => {
             logPublicationFailure(error)
@@ -142,6 +138,50 @@ export function prepareSentSessionRequest(
   } catch (error) {
     logPublicationFailure(error)
     return null
+  }
+}
+
+function localRecipientSession(runtime: OrcaRuntimeService, mailbox: string, sender: string) {
+  const target = structuredMailboxCustody(mailbox, runtime.getOrchestrationDb())
+  return typeof target === 'object' &&
+    target.sessionId !== sender &&
+    isOrcaSessionId(target.sessionId)
+    ? target.sessionId
+    : null
+}
+
+export function prepareSentSessionRequest(
+  runtime: OrcaRuntimeService,
+  mailbox: string,
+  captured: CapturedSentSessionRequest | null,
+  message: Pick<MessageRow, 'id' | 'created_at'>
+): SentSessionRequestPublication | undefined {
+  if (!captured) {
+    return undefined
+  }
+  const { destination, source } = captured
+  try {
+    const target = localRecipientSession(runtime, mailbox, source.sessionId)
+    const recipient =
+      target &&
+      agentMessageShownName(
+        runtime.orchestrationSenderNames.sender(formatOrcaSessionAddress(target))
+      )
+    return recipient
+      ? {
+          destination,
+          messageId: message.id,
+          observedAt: Date.parse(message.created_at),
+          card: {
+            purpose: source.purpose,
+            recipient: sliceAtCodeUnitLimit(recipient, 200),
+            subject: sliceAtCodeUnitLimit(source.subject, 300)
+          }
+        }
+      : undefined
+  } catch (error) {
+    logPublicationFailure(error)
+    return undefined
   }
 }
 

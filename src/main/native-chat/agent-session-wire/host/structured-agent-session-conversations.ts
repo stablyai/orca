@@ -45,7 +45,11 @@ export class StructuredAgentSessionConversations extends Map<
         commit?: JournalWriterCommit
       ) => void
       forget?: (sessionId: string) => void
-      deliver: (sessionId: string, journal: AgentSessionJournal, inputChanged?: boolean) => void
+      deliver: (
+        sessionId: string,
+        journal: AgentSessionJournal,
+        batch: { inputChanged: boolean; operational: boolean }
+      ) => void
       /** Settle edges write no row and renew no activity clock. */
       deliverSettleEdge?: (sessionId: string, journal: AgentSessionJournal) => void
       logger: StructuredAgentSessionLogger
@@ -77,6 +81,7 @@ export class StructuredAgentSessionConversations extends Map<
     this.attachments.get(sessionId)?.release()
     let queued = false
     let inputChanged = false
+    let operational = false
     const source = {
       journal,
       release: () => {
@@ -91,6 +96,7 @@ export class StructuredAgentSessionConversations extends Map<
         return
       }
       if (!isDisplayOnlySentRequest(commit)) {
+        operational = true
         this.publish(sessionId, 'commit', commit)
         session.workChanged?.()
         this.settledTurns.deliver(sessionId, journal, commit)
@@ -111,13 +117,14 @@ export class StructuredAgentSessionConversations extends Map<
       queued = true
       queueMicrotask(() => {
         queued = false
-        const affectsInput = inputChanged
+        const batch = { inputChanged, operational }
         inputChanged = false
+        operational = false
         if (!current()) {
           return
         }
         try {
-          this.delivery.deliver(sessionId, journal, affectsInput)
+          this.delivery.deliver(sessionId, journal, batch)
         } catch (error) {
           this.delivery.logger.warn('delivering a journal commit failed', {
             scope: 'journal-delivery',

@@ -27,9 +27,10 @@ import {
 import { interruptRunningChatWorkerTurnAndNudge } from './worker-turn-interrupt'
 import {
   finishSentSessionRequest,
+  prepareSentSessionRequest,
   sentSessionRequestReplayNudge,
   type SentSessionRequestPublication,
-  type prepareSentSessionRequest
+  type captureSentSessionRequest
 } from './sent-session-request-journal'
 import type { z } from 'zod'
 
@@ -50,7 +51,7 @@ export function sendPointToPointMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   markWorkerDoneMutationEffectFree: (() => void) | undefined
-  sentSessionRequest: Awaited<ReturnType<typeof prepareSentSessionRequest>>
+  sentSessionRequest: Awaited<ReturnType<typeof captureSentSessionRequest>>
   withSendWarnings: SendReceipt
 }): { receipt: unknown; finishPublication: ReturnType<typeof finishSentSessionRequest> } {
   const {
@@ -204,9 +205,7 @@ export function sendPointToPointMessage(args: {
       )
     }
     const receipt = withReportWarnings({ message: exposeMessage(msg) })
-    const publication = sentSessionRequest
-      ? { ...sentSessionRequest, messageId: msg.id, observedAt: Date.parse(msg.created_at) }
-      : undefined
+    const publication = prepareSentSessionRequest(runtime, msg.to_handle, sentSessionRequest, msg)
     return {
       ...recordReceiptForPostCommitNudge(
         recordMutationReceipt,

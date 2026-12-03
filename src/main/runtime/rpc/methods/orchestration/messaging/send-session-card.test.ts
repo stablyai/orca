@@ -169,4 +169,23 @@ it('keeps one passive sender row per accepted question or handoff across replay 
       ]
     }
   ])
+
+  const reviewRun = db.createRun({
+    objective: 'Review the parser again',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: parseOrcaSessionAddress(from)
+  })
+  const reviewTask = db.createTask({ runId: reviewRun.id, spec: 'Review' })
+  const reviewDispatch = createRootDispatch(db, reviewTask.id, to)
+  const capture = chat.host.captureAgentStartDestination.bind(chat.host)
+  vi.spyOn(chat.host, 'captureAgentStartDestination').mockImplementationOnce(async (session) => {
+    const destination = await capture(session)
+    db.completeDispatch(reviewDispatch.id)
+    return destination
+  })
+  await expect(
+    send('parser_settled_dispatch', { ...question, to: `dispatch:${reviewDispatch.id}` })
+  ).resolves.toMatchObject({ ok: false, error: { code: 'dispatch_inactive' } })
+  expect(db.getInbox(10)).toHaveLength(3)
 })
