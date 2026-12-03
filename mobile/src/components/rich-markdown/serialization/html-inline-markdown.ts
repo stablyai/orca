@@ -102,20 +102,21 @@ export function trailingLineBreaks(markdown: string): { start: number; count: nu
 }
 
 function markMarkdown(delimiter: string, inner: string, breaks: InlineLineBreaks): string {
-  if (breaks === 'newline') {
-    return `${delimiter}${inner}${delimiter}`
+  // Edge spaces and breaks go outside the delimiters: CommonMark readers leave `**a **b` and `**a<br />**` unclosed.
+  // trim() strips the same characters as the reader's \s; newline mode writes breaks as '\n', which it covers.
+  let head = inner.trimStart()
+  while (breaks !== 'newline' && head.startsWith(LINE_BREAK_TAG)) {
+    head = head.slice(LINE_BREAK_TAG.length).trimStart()
   }
-  // Edge breaks go outside the delimiters: CommonMark readers leave `**a<br />**` unclosed.
-  let start = 0
-  while (inner.startsWith(LINE_BREAK_TAG, start)) {
-    start += LINE_BREAK_TAG.length
+  let body = head.trimEnd()
+  while (breaks !== 'newline' && body.endsWith(LINE_BREAK_TAG)) {
+    body = body.slice(0, -LINE_BREAK_TAG.length).trimEnd()
   }
-  let end = inner.length
-  while (end > start && inner.endsWith(LINE_BREAK_TAG, end)) {
-    end -= LINE_BREAK_TAG.length
+  if (!body) {
+    return inner
   }
-  const body = inner.slice(start, end)
-  return body ? `${inner.slice(0, start)}${delimiter}${body}${delimiter}${inner.slice(end)}` : inner
+  const start = inner.length - head.length
+  return `${inner.slice(0, start)}${delimiter}${body}${delimiter}${inner.slice(start + body.length)}`
 }
 
 function isCollapsibleText(node: Node): boolean {
