@@ -14,7 +14,7 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { ORCAD_TARBALL_CORE_ARTIFACTS } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
@@ -222,7 +222,7 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     // A crashed installer's stale lock still marks a slot that install recovery owns.
     const crashed = await profile.slot(version('f'), sha('f'), false)
     await mkdir(join(crashed, RELAY_INSTALL_LOCK_NAME))
-    const longAgo = new Date(Date.now() - 24 * 60 * 60_000)
+    const longAgo = new Date('2000-01-01T00:00:00Z')
     await utimes(join(crashed, RELAY_INSTALL_LOCK_NAME), longAgo, longAgo)
 
     await profile.gc()
@@ -333,7 +333,13 @@ function stage(profile: Profile, release: ExtractedOrcadRelease, signal?: AbortS
     installRoot: profile.slotDir(C),
     arch: 'x64',
     host,
-    release: { version: release.appVersion } as never,
+    release: {
+      tag: `v${release.appVersion}`,
+      version: release.appVersion,
+      assetName: 'orca-server-linux-x64.tar.gz',
+      tarballUrl: 'https://example.invalid/orca-server-linux-x64.tar.gz',
+      expectedSha256: sha('0')
+    },
     signal,
     downloadRelease: async () => release,
     collectTerminalCensus: async () => ({
@@ -400,10 +406,14 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
       () => 'staged',
       (error: Error) => error.name
     )
-    while (!existsSync(started)) {
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    }
-    const preflightPid = Number((await readFile(started, 'utf8')).trim())
+    const preflightPid = await vi.waitFor(
+      async () => {
+        const pid = Number((await readFile(started, 'utf8')).trim())
+        expect(pid).toBeGreaterThan(0)
+        return pid
+      },
+      { timeout: 30_000 }
+    )
     controller.abort()
 
     await expect(outcome).resolves.toBe('AbortError')

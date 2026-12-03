@@ -47,17 +47,16 @@ function canonicalPath(path: string): Promise<string> {
   return realpath(path).catch(() => resolve(path))
 }
 
+type SlotOwner = { version: string } | 'unknown' | 'outside'
+
 /** The slot a path lives in; `unknown` is under the slot store but in no slot, `outside` is elsewhere. */
-async function slotVersionOwning(
-  path: string,
-  remoteRoot: string
-): Promise<string | 'unknown' | 'outside'> {
+async function slotVersionOwning(path: string, remoteRoot: string): Promise<SlotOwner> {
   const below = relative(remoteRoot, await canonicalPath(path))
   if (below === '' || below.startsWith('..') || resolve(below) === below) {
     return below === '' ? 'unknown' : 'outside'
   }
   const version = remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).exec(below.split(sep)[0])?.[1]
-  return version ?? 'unknown'
+  return version ? { version } : 'unknown'
 }
 
 async function readSlotRuntimePins(
@@ -134,13 +133,13 @@ export async function gcStandaloneOrcadSlots(options: {
       }
     }
     if (owner !== 'outside') {
-      pinnedVersions.add(owner)
+      pinnedVersions.add(owner.version)
     }
   }
   for (const dir of [options.installRoot, ...(options.keepSlotDirs ?? [])]) {
     const owner = await slotVersionOwning(dir, remoteRoot)
     if (owner !== 'unknown' && owner !== 'outside') {
-      pinnedVersions.add(owner)
+      pinnedVersions.add(owner.version)
     }
   }
   let record
@@ -157,10 +156,13 @@ export async function gcStandaloneOrcadSlots(options: {
     signal?.throwIfAborted()
     return { state: 'blocked', reason: errorMessage(error) }
   }
+  for (const version of [record.active, record.previous]) {
+    if (version) {
+      pinnedVersions.add(version)
+    }
+  }
   const extraPinnedVersions = [...pinnedVersions]
-  const nodeRuntimePins = await readSlotRuntimePins(userDataPath, [
-    ...new Set([record.active, record.previous, ...extraPinnedVersions].filter((v) => !!v))
-  ] as string[])
+  const nodeRuntimePins = await readSlotRuntimePins(userDataPath, extraPinnedVersions)
   await gcOldOrcadVersions({
     conn,
     host,
