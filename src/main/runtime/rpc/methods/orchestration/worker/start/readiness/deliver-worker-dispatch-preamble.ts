@@ -11,6 +11,7 @@ import {
   resolveDispatchAssigneeParty
 } from '../../../../../../orchestration/addressing/orchestration-party'
 import { buildDispatchPreamble } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
+import { resolveDeliveryDispatchCliTarget } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
 import { createWorkerBriefWriteGuard } from '../../../../../../terminal/wait/launched-agent-write-guard'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
@@ -54,6 +55,10 @@ export async function deliverWorkerDispatchPreamble(args: {
   const chat = structuredSession
     ? null
     : chatAssigneeOf(resolveDispatchAssigneeParty(terminalHandle, args.db))
+  const cliTarget = await resolveDeliveryDispatchCliTarget(runtime, terminalHandle, {
+    recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
+    fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
+  })
   const preamble = buildDispatchPreamble({
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
@@ -70,7 +75,7 @@ export async function deliverWorkerDispatchPreamble(args: {
           ? formatOrcaSessionAddress(chat)
           : terminalHandle,
     devMode: args.devMode,
-    cliCommand: runtime.getTerminalOrchestrationCliCommand(terminalHandle),
+    ...cliTarget,
     unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
   })
   if (chat) {
@@ -86,6 +91,10 @@ export async function deliverWorkerDispatchPreamble(args: {
     return { structuredTurnStart: chatTaskTurnStart(delivery) }
   }
   if (structuredSession) {
+    // A stop that landed after the start's last wait hands the worker back, as the terminal path does.
+    if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
+      throw new Error('request_aborted')
+    }
     const delivery = await sendStructuredWorkerPreamble({
       host: structuredSession.host,
       sessionId: structuredSession.identity.sessionId,

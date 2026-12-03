@@ -121,7 +121,8 @@ export async function addMRInlineComment(
             '-f',
             `position[new_path]=${input.path}`,
             '-f',
-            `position[new_line]=${input.line}`
+            `position[new_line]=${input.line}`,
+            ...(input.oldLine !== undefined ? ['-f', `position[old_line]=${input.oldLine}`] : [])
           ],
           glabRepoExecOptions(repoPath, connectionId, localGitOptions)
         )
@@ -248,10 +249,6 @@ export async function updateMRReviewers(
     async (projectRef) => {
       await acquire()
       try {
-        const fields =
-          reviewerIds.length > 0
-            ? reviewerIds.flatMap((id) => ['-f', `reviewer_ids[]=${id}`])
-            : ['-f', 'reviewer_ids=']
         const { stdout } = await glabExecFileAsync(
           [
             'api',
@@ -259,7 +256,8 @@ export async function updateMRReviewers(
             '-X',
             'PUT',
             `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`,
-            ...fields
+            '-f',
+            `reviewer_ids=${reviewerIds.join(',')}`
           ],
           glabRepoExecOptions(repoPath, connectionId, localGitOptions)
         )

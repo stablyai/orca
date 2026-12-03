@@ -1,3 +1,8 @@
+import {
+  CONNECTOR_CLOUD_MENTIONED_FEATURE,
+  CONNECTOR_REPLIES_STOP_COVERED_FEATURE
+} from '../../shared/connector-cloud-features'
+import { installConnectorStopCoverage } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
@@ -18,13 +23,17 @@ import { eventRun, takingAutomation } from '../automations/automation-trigger-ru
 import { BotPrWaker } from '../bots/bot-pr-events'
 import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { readDispatchWorkers } from '../runtime/rpc/methods/orchestration/worker/session-workers-method'
+import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
+import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
+import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
+import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 
 // A slow GitHub read holds the first hello only this long; a later answer still says a new one.
 const FIRST_GITHUB_ANSWER_WAIT_MS = 3_000
 
 export type ConnectorCloudStore = ConnectorPlacesStore &
-  Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'> &
+  ExternalConversationLinkStore &
+  Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged' | 'flushPendingOrThrowAsync'> &
   Required<Pick<RuntimeStore, 'listAutomations' | 'listAutomationRuns'>>
 
 export type ConnectorCloudHost = {
@@ -56,6 +65,11 @@ export function createConnectorCloud({
     return null
   }
   const environment = getAppEnvironment()
+  installConnectorStopCoverage(
+    () =>
+      runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_REPLIES_STOP_COVERED_FEATURE) ===
+      true
+  )
   const migratePlaces = botPlaceMigrationOnHello(
     {
       list: () => store.listAutomations(),
@@ -77,6 +91,8 @@ export function createConnectorCloud({
     // A chat worker's newest journal write, else when its Dispatch settled. Only this host's workers
     // match a PR today, so a paired server's never reach here.
     workerActivity: async (dispatchId) => {
+      const { readDispatchWorkers } =
+        await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')
       const [worker] = await readDispatchWorkers(runtime, [dispatchId])
       if (!worker) {
         return null
@@ -97,6 +113,7 @@ export function createConnectorCloud({
   })
   // Batches held when Orca last quit go out when due.
   prWaker.resume()
+  const muteDeps = threadMuteDeps(runtime, store)
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
@@ -106,6 +123,7 @@ export function createConnectorCloud({
     onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
     onAccountSwitched: cancelConnectorConnectsForAccountChange,
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
+    botItemNumbers: () => runtime.botItems.numbers.known(),
     machine: {
       runtime: kind,
       orcaVersion: environment.getVersion(),
@@ -147,6 +165,11 @@ export function createConnectorCloud({
             takingAutomation(store, id, event) !== null && !eventRun(store, id, event),
           run: (id, event, inTurn) => runtime.runAutomationForEvent(id, event, inTurn)
         }),
+      // Connectors off: no seam, so no bot thread to mute.
+      threadMute: (delivery, record, carriedBefore) =>
+        runtime.getExternalConversationSeam()
+          ? handleThreadMute(muteDeps, delivery, record, carriedBefore)
+          : null,
       webhookNotice: async (delivery) => webhooks.notice(delivery),
       prEvent: (delivery) => prWaker.handle(delivery.deliveryId, delivery.event),
       helloAnswered: (answer) => {
@@ -174,4 +197,20 @@ export function createConnectorCloud({
       }
     }
   })
+}
+
+/** A bot thread's mute as its link keeps it. */
+function threadMuteDeps(runtime: OrcaRuntimeService, store: ConnectorCloudStore): ThreadMuteDeps {
+  return {
+    waiting: new Map(),
+    read: (key) => readThreadMute(store, key),
+    write: threadMuteSaves(store),
+    saving: threadMuteSaving,
+    // Not known yet (no client runs): keep muting; only a cloud known to lack it lets replies on.
+    mentionsKnown: () =>
+      runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE) ?? true,
+    queued: (key, work) =>
+      runtime.getExternalConversationSeam()?.queued(key, work) ??
+      Promise.resolve(work?.()).then(() => undefined)
+  }
 }

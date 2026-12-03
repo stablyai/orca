@@ -4,7 +4,7 @@ import {
   nativeChatDraftPositions,
   hasUnsavedNativeChatComposerDraftChange
 } from '../../drafts/native-chat-composer-draft-memory'
-import { createPromptTextPositionTracking } from './native-chat-prompt-text-position'
+import { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 import { resolveNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 import { NativeChatPastedTextScopeProvider } from './native-chat-pasted-text-state'
 import {
@@ -16,7 +16,7 @@ import { subscribeToNativeChatComposerDraft } from '../../drafts/native-chat-com
 import { closeHistory } from '@tiptap/pm/history'
 import { Slice } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { shallow } from 'zustand/shallow'
 import { EditorContent } from '@tiptap/react'
 import {
@@ -79,11 +79,14 @@ function NativePromptEditor({
   className,
   ...events
 }: NativeChatPromptEditorProps): React.JSX.Element {
-  const textPositions = useMemo(() => createPromptTextPositionTracking(), [])
-  const adopted = useRef(readNativeChatDraftSnapshot(scopeKey, initialValue))
-  const [initialContent] = useState(() =>
-    openingPromptContent(adopted.current?.document, initialValue)
+  const { textPositions, snapshot, initialContent } = useNativeChatPromptOpeningState(
+    scopeKey,
+    initialValue
   )
+  const adopted = useRef(snapshot)
+  useLayoutEffect(() => {
+    adopted.current = snapshot
+  }, [snapshot])
   const spellcheck = useAppStore((s) => s.settings?.nativeChatComposerSpellcheck !== false)
   const claimSelection = () => {
     selection.claim()
@@ -117,7 +120,7 @@ function NativePromptEditor({
         spellcheck: spellcheck ? 'true' : 'false',
         // Chromium on macOS still applies system text replacements under spellcheck=false; autocorrect=off stops them.
         ...(spellcheck ? {} : { autocorrect: 'off', autocapitalize: 'off' }),
-        class: `${className ?? ''} whitespace-pre-wrap break-words [&_p]:m-0 [&_p.is-editor-empty:only-child]:before:content-[attr(data-placeholder)] [&_p.is-editor-empty:only-child]:before:text-chat-foreground-faint [&_p.is-editor-empty:only-child]:before:float-left [&_p.is-editor-empty:only-child]:before:h-0 [&_p.is-editor-empty:only-child]:before:pointer-events-none`,
+        class: `${className ?? ''} whitespace-pre-wrap break-words [&_p]:m-0 [&_p.is-editor-empty:only-child]:before:content-[attr(data-placeholder)] [&_p.is-editor-empty:only-child]:before:text-chat-foreground-faint [&_p.is-editor-empty:only-child]:before:float-start [&_p.is-editor-empty:only-child]:before:h-0 [&_p.is-editor-empty:only-child]:before:pointer-events-none`,
         ...Object.fromEntries(Object.entries(events).filter(([key]) => key.startsWith('aria-')))
       },
       // Clipboard input is read as plain text, as a draft is: a bot's token in it becomes its pill.

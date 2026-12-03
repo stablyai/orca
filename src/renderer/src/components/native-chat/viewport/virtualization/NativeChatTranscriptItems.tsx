@@ -1,3 +1,4 @@
+import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { NativeChatWaitingAgentMailRows } from '../../queue/NativeChatWaitingAgentMailRows'
 import { Fragment, useMemo } from 'react'
 import {
@@ -15,13 +16,16 @@ import {
 import type { NativeChatTranscriptWindow } from './use-native-chat-transcript-window'
 import type { NativeChatNewRowsMarkerState } from '../new-rows/native-chat-new-rows-marker'
 import {
+  NativeChatHeldTextSessionContext,
   NativeChatReplyRevealsContext,
+  NativeChatSaveFallbackContext,
   useNativeChatReplyReveals
 } from '../../markdown/native-chat-reply-reveals'
 import { NativeChatImageGallery } from '../../media/images/gallery/NativeChatImageGallery'
 
 /** Mounted rows own their height; only unloaded gaps use cached measurements. */
 export function NativeChatTranscriptItems({
+  transcriptKey,
   slots,
   timedRows,
   loadedMessageIds,
@@ -29,6 +33,8 @@ export function NativeChatTranscriptItems({
   window,
   newRowsMarker
 }: {
+  /** Names the transcript shown; a reused surface switching it drops the previous one's reveals. */
+  transcriptKey: string
   slots: readonly NativeChatTranscriptSlot[]
   /** Rows from outside the conversation, each drawn after the message it followed in time. */
   timedRows?: readonly NativeChatTimedRow[]
@@ -37,75 +43,82 @@ export function NativeChatTranscriptItems({
   window: NativeChatTranscriptWindow
   newRowsMarker?: NativeChatNewRowsMarkerState
 }): React.JSX.Element {
-  const rowKeys = useMemo(() => slots.map(nativeChatSlotKey), [slots])
-  const replyReveals = useNativeChatReplyReveals(rowKeys, loadedMessageIds)
+  // A streamed text revision draws the same rows, so its keys are its base's.
+  const keySlots = stageBesideStreamedText(slots)
+  const rowKeys = useMemo(() => keySlots.map(nativeChatSlotKey), [keySlots])
+  const replyReveals = useNativeChatReplyReveals(transcriptKey, rowKeys, loadedMessageIds)
   const placed = useNativeChatTimedRows(slots, timedRows)
   const rowContext = useMemo(
     () => (placed ? { ...context, timedRows: placed.afterMessage } : context),
     [context, placed]
   )
+  const { sizerRef, virtualItems, scrollMargin, measureRow, totalSize } = window
   return (
     <NativeChatReplyRevealsContext.Provider value={replyReveals}>
-      <NativeChatImageGallery loadedMessageIds={loadedMessageIds}>
-        <div
-          ref={window.sizerRef}
-          data-native-chat-window
-          data-native-chat-gallery-root=""
-          className="relative w-full"
-        >
-          {window.virtualItems.map((item, position) => {
-            const slot = slots[item.index]
-            if (!slot) {
-              return null
-            }
-            const previousEnd = window.virtualItems[position - 1]?.end ?? window.scrollMargin
-            const leavesWhole = nativeChatSlotLeavesWhole(slot)
-            return (
-              <Fragment key={item.key}>
-                <div aria-hidden style={{ height: Math.max(0, item.start - previousEnd) }} />
-                {/* A leaving row's negative top margin passes through to close the gap before it. */}
-                <div
-                  data-index={item.index}
-                  ref={window.measureRow}
-                  className={leavesWhole ? 'w-full' : 'flow-root w-full'}
-                >
-                  <NativeChatTranscriptRow
-                    slot={slot}
-                    context={rowContext}
-                    newRowsMarker={
-                      rowKeys[item.index] === newRowsMarker?.key ? newRowsMarker : undefined
-                    }
-                    newRowsMarkerBelow={
-                      newRowsMarker?.place === 'above-row' &&
-                      rowKeys[item.index + 1] === newRowsMarker.key
-                    }
-                    joinsActivityAbove={nativeChatSlotJoinsActivityAbove({
-                      slot,
-                      previous: slots[item.index - 1],
-                      timedRowsAfter: placed?.afterMessage,
-                      markerKey: newRowsMarker?.key,
-                      leavesWhole
-                    })}
-                  />
-                </div>
-              </Fragment>
-            )
-          })}
-          <div
-            aria-hidden
-            style={{
-              height: Math.max(
-                0,
-                window.totalSize -
-                  ((window.virtualItems.at(-1)?.end ?? window.scrollMargin) - window.scrollMargin)
-              )
-            }}
-          />
-        </div>
-        {placed?.unplaced.map(({ key, node }) => (
-          <div key={key}>{node}</div>
-        ))}
-      </NativeChatImageGallery>
+      <NativeChatHeldTextSessionContext.Provider value={context.heldTextSession}>
+        <NativeChatSaveFallbackContext.Provider value={context.savesAsRepliesGrow ?? false}>
+          <NativeChatImageGallery loadedMessageIds={loadedMessageIds}>
+            <div
+              ref={sizerRef}
+              data-native-chat-window
+              data-native-chat-gallery-root=""
+              className="relative w-full"
+            >
+              {virtualItems.map((item, position) => {
+                const slot = slots[item.index]
+                if (!slot) {
+                  return null
+                }
+                const previousEnd = virtualItems[position - 1]?.end ?? scrollMargin
+                const leavesWhole = nativeChatSlotLeavesWhole(slot)
+                return (
+                  <Fragment key={item.key}>
+                    <div aria-hidden style={{ height: Math.max(0, item.start - previousEnd) }} />
+                    {/* A leaving row's negative top margin passes through to close the gap before it. */}
+                    <div
+                      data-index={item.index}
+                      data-native-chat-row-key={rowKeys[item.index]}
+                      ref={measureRow}
+                      className={leavesWhole ? 'w-full' : 'flow-root w-full'}
+                    >
+                      <NativeChatTranscriptRow
+                        slot={slot}
+                        context={rowContext}
+                        newRowsMarker={
+                          rowKeys[item.index] === newRowsMarker?.key ? newRowsMarker : undefined
+                        }
+                        newRowsMarkerBelow={
+                          newRowsMarker?.place === 'above-row' &&
+                          rowKeys[item.index + 1] === newRowsMarker.key
+                        }
+                        joinsActivityAbove={nativeChatSlotJoinsActivityAbove({
+                          slot,
+                          previous: slots[item.index - 1],
+                          timedRowsAfter: placed?.afterMessage,
+                          markerKey: newRowsMarker?.key,
+                          leavesWhole
+                        })}
+                      />
+                    </div>
+                  </Fragment>
+                )
+              })}
+              <div
+                aria-hidden
+                style={{
+                  height: Math.max(
+                    0,
+                    totalSize - ((virtualItems.at(-1)?.end ?? scrollMargin) - scrollMargin)
+                  )
+                }}
+              />
+            </div>
+            {placed?.unplaced.map(({ key, node }) => (
+              <div key={key}>{node}</div>
+            ))}
+          </NativeChatImageGallery>
+        </NativeChatSaveFallbackContext.Provider>
+      </NativeChatHeldTextSessionContext.Provider>
     </NativeChatReplyRevealsContext.Provider>
   )
 }
@@ -123,20 +136,30 @@ export function NativeChatWaitingTranscriptItems({
 }): React.JSX.Element {
   return (
     <>
-      {slots.map((slot, index) => (
-        <NativeChatTranscriptRow
-          key={nativeChatSlotKey(slot)}
-          slot={slot}
-          context={context}
-          joinsActivityAbove={nativeChatSlotJoinsActivityAbove({
-            slot,
-            previous: slots[index - 1],
-            timedRowsAfter: context.timedRows,
-            markerKey: undefined,
-            leavesWhole: nativeChatSlotLeavesWhole(slot)
-          })}
-        />
-      ))}
+      {slots.map((slot, index) => {
+        const leavesWhole = nativeChatSlotLeavesWhole(slot)
+        return (
+          // Wrapped as windowed rows are, and indexed so a returning reader's place names this message.
+          <div
+            key={nativeChatSlotKey(slot)}
+            data-native-chat-waiting-index={index}
+            data-native-chat-row-key={nativeChatSlotKey(slot)}
+            className={leavesWhole ? 'w-full' : 'flow-root w-full'}
+          >
+            <NativeChatTranscriptRow
+              slot={slot}
+              context={context}
+              joinsActivityAbove={nativeChatSlotJoinsActivityAbove({
+                slot,
+                previous: slots[index - 1],
+                timedRowsAfter: context.timedRows,
+                markerKey: undefined,
+                leavesWhole
+              })}
+            />
+          </div>
+        )
+      })}
       {agentMail ? <NativeChatWaitingAgentMailRows /> : null}
     </>
   )

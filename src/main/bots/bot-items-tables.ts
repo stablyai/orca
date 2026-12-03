@@ -2,15 +2,15 @@
 // linking, and checking who may write.
 import type SyncDatabase from '../sqlite/sync-database'
 import {
-  BOT_ITEM_LIMITS,
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
+import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import { BotItemError } from './bot-item-error'
-import { linkWords, type BotItemLinkInput } from './bot-items-input'
+import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
 import { hasKeptWaitingAsks, waitingAskOf } from './bot-item-waiting-ask-keep'
-import { eventRecordOf, itemRecordOf, linkRecordOf } from './bot-items-rows'
+import { eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
@@ -22,7 +22,7 @@ export class BotItemsTables {
 
   constructor(
     protected readonly db: SyncDatabase,
-    /** A newer Orca changed this file: reads only. */
+    /** A newer Orca changed this file in a way this one can't follow: reads only. */
     readonly readOnly: boolean
   ) {}
 
@@ -32,10 +32,10 @@ export class BotItemsTables {
 
   protected transaction<T>(write: () => T): T {
     if (this.readOnly) {
-      throw new BotItemError(
-        'items_read_only',
-        'Items were updated by a newer Orca; update Orca to change them.'
-      )
+      const failure = botFailure('itemsReadOnly')
+      throw new BotItemError('items_read_only', botFailureEnglish(failure), {
+        botFailure: failure
+      })
     }
     this.db.exec('BEGIN IMMEDIATE')
     this.action = null
@@ -58,9 +58,19 @@ export class BotItemsTables {
     return row ? itemRecordOf(row) : null
   }
 
+  getStatus(uid: string): BotItemStatus | null {
+    const row = this.db.prepare('SELECT status FROM items WHERE uid = ?').get(uid)
+    return row ? statusOf(row.status) : null
+  }
+
   byNumber(number: number): BotItemRecord | null {
     const row = this.db.prepare('SELECT * FROM items WHERE number = ?').get(number)
     return row ? itemRecordOf(row) : null
+  }
+
+  /** The newest item's number, 0 with none. Items are never deleted, so every number up to it is one. */
+  newestNumber(): number {
+    return Number(this.db.prepare('SELECT MAX(number) AS newest FROM items').get()?.newest ?? 0)
   }
 
   links(uid: string): BotItemLinkRecord[] {
@@ -247,26 +257,22 @@ export class BotItemsTables {
     }
   }
 
-  /** Adds the links not there yet, each once; up to 50 per item. */
+  /** Adds the links not there yet, each once, within the item's link bound. */
   protected insertLinks(uid: string, links: readonly BotItemLinkInput[], eventId: number): void {
     const held = new Set(this.links(uid).map(linkWords))
+    const fresh = new Map<string, BotItemLinkInput>()
     for (const link of links) {
-      if (held.has(linkWords(link))) {
-        continue
+      if (!held.has(linkWords(link))) {
+        fresh.set(linkWords(link), link)
       }
-      if (held.size >= BOT_ITEM_LIMITS.links) {
-        throw new BotItemError(
-          'invalid_argument',
-          `An item takes up to ${BOT_ITEM_LIMITS.links} links.`
-        )
-      }
-      held.add(linkWords(link))
-      this.db
-        .prepare(
-          `INSERT INTO item_links (item_uid, kind, ref, added_event) VALUES (?, ?, ?, ?)
-           ON CONFLICT (item_uid, kind, ref) DO NOTHING`
-        )
-        .run(uid, link.kind, link.ref, eventId)
+    }
+    assertBotItemLinkRoom(held.size, fresh.size)
+    const insert = this.db.prepare(
+      `INSERT INTO item_links (item_uid, kind, ref, added_event) VALUES (?, ?, ?, ?)
+       ON CONFLICT (item_uid, kind, ref) DO NOTHING`
+    )
+    for (const link of fresh.values()) {
+      insert.run(uid, link.kind, link.ref, eventId)
     }
   }
 }

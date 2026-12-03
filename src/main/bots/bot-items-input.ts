@@ -1,4 +1,5 @@
 // What item writes take and give back, and the bounds every write is held to.
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   BOT_ITEM_LIMITS,
@@ -32,9 +33,14 @@ export type BotItemAddInput = {
   doneMeans?: string
   status: 'planned' | 'working'
   links: BotItemLinkInput[]
+  /** The thread, issue or pull request the adding turn's work started in, kept on its `made` event. */
+  startedIn?: string
+  /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
+  actsFor?: readonly BotRequestAsker[]
 }
 
 export type BotItemSetInput = {
+  expectedVersion?: number
   title?: string
   description?: string
   doneMeans?: string
@@ -145,7 +151,12 @@ export function assertBotItemAddable(input: {
   if (!input.title.trim()) {
     throw new BotItemError('invalid_argument', 'An item needs a title.')
   }
-  if (input.links.length > BOT_ITEM_LIMITS.links) {
+  assertBotItemLinkRoom(0, input.links.length)
+}
+
+/** The one link bound, on every path that adds links: `held` on the item now, `adding` new ones. */
+export function assertBotItemLinkRoom(held: number, adding = 1): void {
+  if (held + adding > BOT_ITEM_LIMITS.links) {
     throw new BotItemError(
       'invalid_argument',
       `An item takes up to ${BOT_ITEM_LIMITS.links} links.`
@@ -156,6 +167,19 @@ export function assertBotItemAddable(input: {
 /** The items file, next to bot-work.sqlite in the profile folder. */
 export function botItemsStoreFile(userDataPath: string): string {
   return join(userDataPath, 'bot-items.sqlite')
+}
+
+/** True when the items file exists, false only on ENOENT; rethrows EACCES/IO errors so callers fail closed. */
+export async function botItemsFileExists(path: string): Promise<boolean> {
+  try {
+    await access(path)
+    return true
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
+      return false
+    }
+    throw error
+  }
 }
 
 /** Any change the item's own chat didn't make mails that chat. */
