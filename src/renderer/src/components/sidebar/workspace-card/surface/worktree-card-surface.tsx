@@ -46,8 +46,11 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     handleDragStart,
     handleDragEnd,
     handleContextMenuSelect,
-    contentIndent
+    contentIndent,
+    windowMarkerLabel,
+    windowMarkerOwnerKey
   } = card
+  const isWindowMarker = Boolean(windowMarkerLabel)
   const isSleeping = useIsSleepingWorktree(worktree.id)
   const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
@@ -96,7 +99,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         // Navigation updates the live attribute before React; it must own the complete active style.
         isLineageDropTarget
           ? 'border-worktree-sidebar-foreground/40 bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground ring-1 ring-inset ring-worktree-sidebar-ring/60'
-          : !isActiveSurface && 'worktree-sidebar-card-hover',
+          : isWindowMarker
+            ? 'border-dashed border-worktree-sidebar-foreground/20 bg-worktree-sidebar-accent/15 text-worktree-sidebar-foreground/80 hover:border-solid hover:border-worktree-sidebar-foreground/30 hover:bg-worktree-sidebar-accent/40'
+            : !isActiveSurface && 'worktree-sidebar-card-hover',
         isActiveSurface && isMultiSelected && 'ring-1 ring-worktree-sidebar-ring/35',
         revealHighlight && [
           'scroll-to-current-workspace-reveal-highlight',
@@ -108,10 +113,14 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         isRuntimeDisconnected && !isDeleting && 'opacity-60'
       )}
       data-worktree-card-surface="true"
+      data-worktree-card-marker={isWindowMarker ? 'true' : undefined}
+      data-worktree-owner-window={windowMarkerOwnerKey ?? undefined}
       data-worktree-card-v2={newCardStyleV2 ? '' : undefined}
       data-worktree-card-single-line={titleOnlyCard || undefined}
       data-worktree-card-active={
-        isActiveSurface && !isLineageDropTarget ? activeSurfaceVariant : undefined
+        !isWindowMarker && isActiveSurface && !isLineageDropTarget
+          ? activeSurfaceVariant
+          : undefined
       }
       data-worktree-card-selected={
         (isMultiSelected && !isActiveSurface && !isLineageDropTarget) || undefined

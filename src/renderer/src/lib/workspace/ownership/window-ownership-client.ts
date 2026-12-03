@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -6,12 +6,14 @@ import {
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
+  type ProjectWindowClaim,
   type WindowClaim,
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../../../shared/window-ownership/window-claims'
 import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
+import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
 import type {
   ClaimResult,
   ClaimTarget,
@@ -95,6 +97,53 @@ export function isWorkspaceWindow(): boolean {
   return currentWindowKind() === 'workspace'
 }
 
+export function isProjectWindow(): boolean {
+  return currentWindowKind() === 'project'
+}
+
+export function currentWindowProjectClaim(
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): ProjectWindowClaim | null {
+  if (!isProjectWindow()) {
+    return null
+  }
+  const claim = primaryClaimForCurrentWindow(snapshot)
+  return claim?.kind === 'project' ? claim : null
+}
+
+export function useCurrentWindowProjectClaim(): ProjectWindowClaim | null {
+  const snapshot = useWindowOwnershipSnapshot()
+  return useMemo(() => currentWindowProjectClaim(snapshot), [snapshot])
+}
+
+export function currentWindowProjectScope(
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): ProjectWindowScope | undefined {
+  if (!isProjectWindow()) {
+    return undefined
+  }
+  const claim = currentWindowProjectClaim(snapshot)
+  return claim
+    ? { kind: 'project', hostId: claim.hostId, repoId: claim.repoId }
+    : { kind: 'pending' }
+}
+
+export function useCurrentWindowProjectScope(): ProjectWindowScope | undefined {
+  const snapshot = useWindowOwnershipSnapshot()
+  return useMemo(() => currentWindowProjectScope(snapshot), [snapshot])
+}
+
+/** Stable display number for a window key (Main = 1, secondary windows = 2, 3, ... in claims order). */
+export function windowNumberForWindowKey(
+  windowKey: string,
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): number | null {
+  if (windowKey === MAIN_WINDOW_KEY) {
+    return 1
+  }
+  const index = snapshot.claims.findIndex((entry) => entry.windowKey === windowKey)
+  return index !== -1 ? index + 2 : null
+}
 /** True when main assigned a newly created workspace to a different window than this creator (§5.5, F8). */
 export function isCreatedWorkspaceOwnedElsewhere(ownerWindowKey?: string | null): boolean {
   return (
@@ -217,9 +266,10 @@ export function workspaceIdentityForRenderer(
 
 export function ownerWindowKeyOfWorkspace(
   workspaceKey: string,
-  executionHostId?: ExecutionHostId | null
+  executionHostId?: ExecutionHostId | null,
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
 ): string {
-  const owners = currentSnapshot.ownerByWorkspace
+  const owners = snapshot.ownerByWorkspace
   const identity = workspaceIdentityForRenderer(workspaceKey, executionHostId)
   return owners[identity] ?? MAIN_WINDOW_KEY
 }

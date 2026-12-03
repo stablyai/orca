@@ -1,4 +1,5 @@
 import { Fragment, type ComponentType, type JSX } from 'react'
+import { isProjectWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import {
   DropdownMenuItem,
@@ -244,15 +245,25 @@ export function WorkspaceOptionsMenuItems({
   const runtimeEnvironmentCount = useAppStore((s) => s.runtimeEnvironments.length)
   const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
   const { hostOptions } = useSidebarHostScopeOptions()
+  const projectScoped = isProjectWindow()
   const sections = getShownWorkspaceViewSections({
     groupBy,
     hideSleepingWorkspaces: !showSleepingWorkspaces,
     hideWorkspacesFromOtherDevices,
     newCardStyle,
-    hasRemoteHosts: shouldShowHostScopeControls(hostOptions),
-    projectCount: repoCount,
+    hasRemoteHosts: projectScoped ? false : shouldShowHostScopeControls(hostOptions),
+    projectCount: projectScoped ? 0 : repoCount,
     mayHaveServerHosts: !runtimeEnvironmentCatalogHydrated || runtimeEnvironmentCount > 0
   })
+    .map((entry) =>
+      projectScoped
+        ? {
+            ...entry,
+            options: entry.options.filter((option) => option.key !== 'projectOrderBy')
+          }
+        : entry
+    )
+    .filter((entry) => entry.options.length > 0)
 
   return (
     <>

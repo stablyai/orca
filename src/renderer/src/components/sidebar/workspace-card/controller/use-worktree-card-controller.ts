@@ -105,10 +105,12 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     fetchLinearIssue: foundation.fetchLinearIssue
   })
 
+  const isWindowMarker = Boolean(props.windowMarkerLabel)
   const activation = useWorktreeCardActivationActions({
     worktree,
     repo,
     affiliateListMode: props.affiliateListMode,
+    isWindowMarker,
     onSelectionGesture: props.onSelectionGesture,
     isActive: props.isActive,
     activationRowKey: props.activationRowKey,

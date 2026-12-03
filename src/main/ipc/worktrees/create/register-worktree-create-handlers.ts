@@ -121,11 +121,17 @@ export function registerWorktreeCreateHandlers(
             ...createdWorktreeLifecycleIdentity(result.worktree)
           })
 
-          // Flush pending new-project placement before reading ownerOf (F8/R3).
+          // Register the fresh row and flush placement before reading ownerOf (N6, Owner Decision 5, F8/R3).
+          const createdHostId = result.worktree.hostId ?? getRepoExecutionHostId(repo)
+          await runtime.noteWorkspaceCreated?.(
+            result.worktree.hostId === createdHostId
+              ? result.worktree
+              : { ...result.worktree, hostId: createdHostId }
+          )
           runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
           const createdWorkspace = runtime.resolveWorkspaceIdentity(
             result.worktree.id,
-            result.worktree.hostId ?? getRepoExecutionHostId(repo)
+            createdHostId
           )
           const creatorWindowKey = windowOfSender(event.sender)?.windowKey ?? MAIN_WINDOW_KEY
           const ownerWindowKey = ownerOf(createdWorkspace)
@@ -198,11 +204,14 @@ export function registerWorktreeCreateHandlers(
           branch: result.worktree.branch,
           ...createdWorktreeLifecycleIdentity(result.worktree)
         })
-        runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
-        const createdWorkspace = runtime.resolveWorkspaceIdentity(
-          result.worktree.id,
-          result.worktree.hostId ?? getRepoExecutionHostId(repo)
+        const adoptedHostId = result.worktree.hostId ?? getRepoExecutionHostId(repo)
+        await runtime.noteWorkspaceCreated?.(
+          result.worktree.hostId === adoptedHostId
+            ? result.worktree
+            : { ...result.worktree, hostId: adoptedHostId }
         )
+        runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
+        const createdWorkspace = runtime.resolveWorkspaceIdentity(result.worktree.id, adoptedHostId)
         const creatorWindowKey = windowOfSender(event.sender)?.windowKey ?? MAIN_WINDOW_KEY
         const ownerWindowKey = ownerOf(createdWorkspace)
         if (creatorWindowKey !== ownerWindowKey) {

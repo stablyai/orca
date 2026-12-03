@@ -1765,6 +1765,11 @@ async function performLocalWorktreeCreate(
     workspaceLineage,
     crossStoreLineage
   } = recordWorkspaceLineageForCreatedWorktree(store, args, worktree, now, noteLineage)
+  const repoHostId = getRepoExecutionHostId(repo)
+  // Place newly created/re-created worktrees into their owning project window before startup terminals bind.
+  await runtime?.noteWorkspaceCreated?.(
+    worktree.hostId === repoHostId ? worktree : { ...worktree, hostId: repoHostId }
+  )
   // Reuse complete listing roots for authorization; incomplete recovery must not replace the repo's full root set.
   if (listingComplete) {
     registerWorktreeRootsForRepo(

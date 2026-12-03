@@ -378,7 +378,9 @@ describe('O1 follow-ups: reconcile coalescing, re-quiesce, and PTY validation (R
         hasProject: () => true,
         findWorkspaceRow: (hostId, key) => {
           const found = rows.find((r) => (r.hostId ?? HOST) === hostId && r.id === key)
-          return found ? { exists: true, isArchived: false } : { exists: false, isArchived: false }
+          return found
+            ? { exists: true, isArchived: false, instanceId: found.instanceId }
+            : { exists: false, isArchived: false }
         },
         getMainActiveWorkspace: () => null,
         getMainActiveRepoId: () => null
@@ -522,6 +524,90 @@ describe('O1 follow-ups: reconcile coalescing, re-quiesce, and PTY validation (R
     })
     expect((await move).ok).toBe(true)
     expect(h.written).toEqual([{ ptyId: 'pty-1', text: 'legit' }])
+  })
+
+  it('U3 / Owner Decision 5: re-created worktree with a new instanceId drops stale workspace claim and joins its project window', async () => {
+    const initialWs1 = row(WS_1)
+    const h = makeHarness([initialWs1, row(WS_2)])
+    const projectClaim: WindowClaim = { kind: 'project', hostId: HOST, repoId: REPO_A }
+    const projectRes = await h.service.claim(projectClaim, 'new-window', { cause: 'user' })
+    expect(projectRes.ok).toBe(true)
+    const projectWin = projectRes.ok ? projectRes.windowKey : ''
+
+    // Pop out WS_1 into a nested workspace window (records instanceId = `${WS_1}-inst`).
+    const wsClaim: WindowClaim = { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 }
+    const wsRes = await h.service.claim(wsClaim, 'new-window', { cause: 'user' })
+    expect(wsRes.ok).toBe(true)
+    const wsWin = wsRes.ok ? wsRes.windowKey : ''
+    expect(h.service.ownerOf(ID_1)).toBe(wsWin)
+
+    // Delete & re-create WS_1 at the same path with a brand-new instanceId.
+    h.rows.splice(0, 1, { ...initialWs1, instanceId: `${WS_1}-recreated` })
+    await h.service.reconcileCreatedWorktree(HOST, WS_1, `${WS_1}-recreated`)
+
+    // Stale workspace claim must drop (closing wsWin), and the re-created worktree joins projectWin.
+    expect(h.live.has(wsWin)).toBe(false)
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+  })
+
+  it('U3 / N6: newly created worktree and cross-project child join the project window synchronously via reconcileCreatedWorktree', async () => {
+    const h = makeHarness([row(WS_1)])
+    const projectRes = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(projectRes.ok).toBe(true)
+    const projectWin = projectRes.ok ? projectRes.windowKey : ''
+
+    // Brand-new worktree in REPO_A joins projectWin synchronously.
+    h.rows.push(row(WS_2))
+    await h.service.reconcileCreatedWorktree(HOST, WS_2, `${WS_2}-inst`)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+
+    // Cross-project child in REPO_B whose parent is WS_1 in REPO_A joins REPO_A's projectWin.
+    h.rows.push(row(WS_B, REPO_B))
+    h.lineageById[WS_B] = {
+      worktreeId: WS_B,
+      worktreeInstanceId: `${WS_B}-inst`,
+      parentWorktreeId: WS_1,
+      parentWorktreeInstanceId: `${WS_1}-inst`,
+      origin: 'orchestration',
+      capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
+      createdAt: 1
+    }
+    await h.service.reconcileCreatedWorktree(HOST, WS_B, `${WS_B}-inst`)
+    expect(h.service.ownerOf(ID_B)).toBe(projectWin)
+  })
+
+  it('U3: claiming a project window awaits waitForInitialRows so unprimed local rows are assigned on commit', async () => {
+    const h = makeHarness([])
+    let primed = false
+    h.service.setPorts({
+      catalog: {
+        getMembershipInput: () => ({ rows: primed ? [row(WS_1), row(WS_2)] : [] }),
+        getRestoreCatalogSnapshot: () => ({
+          registeredProjects: new Set([projectIdentityOf(HOST, REPO_A)]),
+          existingFolderWorkspaces: new Set()
+        }),
+        hasProject: (_hostId, repoId) => repoId === REPO_A,
+        findWorkspaceRow: () => ({ exists: true, isArchived: false }),
+        getMainActiveWorkspace: () => null,
+        getMainActiveRepoId: () => null,
+        waitForInitialRows: async () => {
+          primed = true
+        }
+      }
+    })
+    const res = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(res.ok).toBe(true)
+    const projectWin = res.ok ? res.windowKey : ''
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
   })
 })
 

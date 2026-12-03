@@ -4,6 +4,7 @@ import {
   type WorkspaceRowFilters
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../../shared/workspace-view/workspace-host-visibility'
+import { withoutProjectAndHostFilters } from '../../../../../../shared/sidebar-list/project-window-scope'
 import type { AppState } from '../../../../store/types'
 import type {
   ExecutionHostId,
@@ -24,8 +25,11 @@ export type SidebarFilterState = {
   workspaceHostScope?: ExecutionHostScope
 }
 
-export function sidebarWorkspaceRowFilters(state: SidebarFilterState): WorkspaceRowFilters {
-  return {
+export function sidebarWorkspaceRowFilters(
+  state: SidebarFilterState,
+  options?: { ignoreProjectAndHost?: boolean }
+): WorkspaceRowFilters {
+  const filters: WorkspaceRowFilters = {
     hideSleepingWorkspaces: !state.showSleepingWorkspaces,
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
     hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
@@ -39,6 +43,7 @@ export function sidebarWorkspaceRowFilters(state: SidebarFilterState): Workspace
       state.workspaceHostScope
     )
   }
+  return options?.ignoreProjectAndHost ? withoutProjectAndHostFilters(filters) : filters
 }
 
 let cachedSidebarFilterState: Pick<AppState, keyof SidebarFilterState> | undefined
@@ -80,8 +85,11 @@ export function selectSidebarFilterState(
   return cachedSidebarFilterState
 }
 
-export function sidebarHasActiveFilters(state: SidebarFilterState): boolean {
-  return activeWorkspaceRowFilterKeys(sidebarWorkspaceRowFilters(state)).length > 0
+export function sidebarHasActiveFilters(
+  state: SidebarFilterState,
+  options?: { ignoreProjectAndHost?: boolean }
+): boolean {
+  return activeWorkspaceRowFilterKeys(sidebarWorkspaceRowFilters(state, options)).length > 0
 }
 
 export type SidebarFilterSetters = Pick<
@@ -127,8 +135,12 @@ const RESET_SIDEBAR_FILTER: Record<
 }
 
 /** Reset only active filters so an unfiltered click performs no writes. */
-export function clearSidebarFilters(state: SidebarFilterState, store: SidebarFilterSetters): void {
-  for (const key of activeWorkspaceRowFilterKeys(sidebarWorkspaceRowFilters(state))) {
+export function clearSidebarFilters(
+  state: SidebarFilterState,
+  store: SidebarFilterSetters,
+  options?: { ignoreProjectAndHost?: boolean }
+): void {
+  for (const key of activeWorkspaceRowFilterKeys(sidebarWorkspaceRowFilters(state, options))) {
     RESET_SIDEBAR_FILTER[key](store)
   }
 }

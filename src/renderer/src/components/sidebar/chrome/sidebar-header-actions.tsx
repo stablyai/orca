@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
+import { openProjectWindowCreateComposer } from '@/lib/workspace/creation/project-window-create-target'
 import type { AddRepoDialogEntryRequest } from '../project-admission/dialog/add-repo-dialog-types'
 import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
@@ -52,9 +53,11 @@ function AddProjectButton({
 }
 
 function NewWorkspaceButton({
-  preserveWorkspaceBoardOpen
+  preserveWorkspaceBoardOpen,
+  projectScoped = false
 }: {
   preserveWorkspaceBoardOpen: boolean
+  projectScoped?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStore((s) => s.keybindings)
@@ -63,8 +66,11 @@ function NewWorkspaceButton({
   const label = t('auto.components.sidebar.SidebarHeader.92154beb7e', 'New workspace')
 
   const handleCreateWorkspace = useCallback(() => {
+    if (projectScoped && openProjectWindowCreateComposer('sidebar')) {
+      return
+    }
     openWorkspaceCreationComposerWithTourHandoff()
-  }, [])
+  }, [projectScoped])
 
   return (
     <Tooltip>
@@ -94,13 +100,15 @@ export function SidebarHeaderActions({
   onWorkspaceBoardMenuOpenChange,
   agentsViewActive = false,
   inboxShowing = false,
-  activityOptionsTarget
+  activityOptionsTarget,
+  projectScoped = false
 }: {
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   agentsViewActive?: boolean
   /** Rail on with Activity open: the header is Activity's alone, so the project controls leave. */
   inboxShowing?: boolean
   activityOptionsTarget?: React.Ref<HTMLDivElement>
+  projectScoped?: boolean
 }): React.JSX.Element {
   const openMenusRef = useRef({ options: false, addProject: false })
   const updateMenuOpen = useCallback(
@@ -133,11 +141,13 @@ export function SidebarHeaderActions({
       </div>
       {inboxShowing ? null : (
         <>
-          <AddProjectButton
-            preserveWorkspaceBoardOpen
-            onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
-          />
-          <NewWorkspaceButton preserveWorkspaceBoardOpen />
+          {projectScoped ? null : (
+            <AddProjectButton
+              preserveWorkspaceBoardOpen
+              onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
+            />
+          )}
+          <NewWorkspaceButton preserveWorkspaceBoardOpen projectScoped={projectScoped} />
         </>
       )}
     </div>

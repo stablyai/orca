@@ -1,6 +1,12 @@
 import { ipcMain } from 'electron'
-import { senderIs } from '../window/app-window-registry'
+import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
+import { senderIs, windowOfSender } from '../window/app-window-registry'
 import { resolveSenderWindow, sendToAllFullWindows } from '../window/app-window-routing'
+import {
+  consumePendingOpenMainView,
+  openAppViewInMainWindow
+} from '../window/ownership/main-window-view-routing'
 import type { Store } from '../persistence/loading-store/store'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import { isFeatureInteractionId } from '../../shared/feature-education/interactions/feature-interactions'
@@ -27,15 +33,47 @@ export function registerUIHandlers(store: Store): void {
     const { registerUiJiraFilterHandlers } = await import('./ui-jira-filters-ipc')
     registerUiJiraFilterHandlers(store, ipc)
   })
-  ipcMain.handle('ui:get', () => {
-    return store.getUI()
+  ipcMain.handle('ui:get', (event) => {
+    const ui = store.getUI()
+    // Project windows stay in their workspace workbench rather than hydrating main-only pages (Tasks/Automations/Settings).
+    if (windowOfSender(event.sender)?.kind === 'project') {
+      return { ...ui, activeView: 'terminal' as const }
+    }
+    return ui
   })
 
-  ipcMain.handle('ui:set', (_event, args: Partial<PersistedUIState>) => {
+  ipcMain.handle('ui:set', (event, args: Partial<PersistedUIState>) => {
     // A window a WSL move rewrote under is stale until main reloads it.
     if (!isWslMoveWindowWriteHeld()) {
+      const senderWindow = windowOfSender(event.sender)
+      if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY && 'activeView' in args) {
+        const { activeView: _ignoredActiveView, ...rest } = args
+        if (Object.keys(rest).length > 0) {
+          store.updateUI(rest)
+        }
+        return
+      }
       store.updateUI(args)
     }
+  })
+
+  ipcMain.handle('ui:openInMainWindow', async (event, rawRequest: unknown) => {
+    if (!isFullTrustUIRenderer(event.sender)) {
+      throw new Error('Unauthorized ui:openInMainWindow sender')
+    }
+    const request = parseOpenInMainWindowRequest(rawRequest)
+    if (!request) {
+      return { ok: false }
+    }
+    const ok = await openAppViewInMainWindow(request)
+    return { ok }
+  })
+
+  ipcMain.handle('ui:consumePendingOpenMainView', (event) => {
+    if (!isFullTrustUIRenderer(event.sender)) {
+      throw new Error('Unauthorized ui:consumePendingOpenMainView sender')
+    }
+    return consumePendingOpenMainView(event.sender.id)
   })
 
   // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
