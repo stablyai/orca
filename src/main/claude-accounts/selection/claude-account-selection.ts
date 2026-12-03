@@ -47,6 +47,7 @@ export type ClaudeAccountSettings = Pick<
   | 'activeClaudeManagedAccountId'
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'managedAccountDisplayNames'
+  | 'experimentalAccountSwitching'
 >
 
 export type ClaudeAccountStore = {
