@@ -55,12 +55,13 @@ describe('browser password agent page guard', () => {
   it('after a fill, every get that can return a field value or markup is refused', () => {
     tab(7)
     markBrowserPasswordAgentFilled(7)
-    for (const what of ['value', 'html', 'attr', 'styles', 'something-new']) {
+    // text too: a page script can copy the filled value into a visible element.
+    for (const what of ['value', 'html', 'attr', 'text', 'styles', 'something-new']) {
       expect(() => assertBrowserPasswordAgentMayGet(7, what)).toThrow(
         expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
       )
     }
-    for (const what of ['text', 'title', 'url', 'count', 'box']) {
+    for (const what of ['title', 'url', 'count', 'box']) {
       expect(() => assertBrowserPasswordAgentMayGet(7, what)).not.toThrow()
     }
   })

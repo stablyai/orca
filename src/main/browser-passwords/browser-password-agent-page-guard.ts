@@ -182,11 +182,11 @@ export function assertBrowserPasswordAgentMayRead(webContentsId: number, what: s
 }
 
 /**
- * `get` properties that never return a form field's value or markup. Any other one, `html` and
- * `attr` included, can: React mirrors an input's value into its `value` attribute, so a filled
- * password shows up in the page's HTML.
+ * `get` properties that never return a form field's value or markup. Any other one, `html`, `attr`
+ * and `text` included, can: React mirrors an input's value into its `value` attribute, so a filled
+ * password shows up in the page's HTML, and a page script can copy it into visible text.
  */
-const VALUE_FREE_GETTERS: ReadonlySet<string> = new Set(['text', 'title', 'url', 'count', 'box'])
+const VALUE_FREE_GETTERS: ReadonlySet<string> = new Set(['title', 'url', 'count', 'box'])
 
 /** Refuses an agent `get` that could return a filled password; the value-free ones always pass. */
 export function assertBrowserPasswordAgentMayGet(webContentsId: number, what: string): void {
