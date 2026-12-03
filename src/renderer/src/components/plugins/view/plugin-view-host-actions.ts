@@ -12,7 +12,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
-/** A plugin worker's `editor.open` and `commands.run`, run in this window. */
+/** A plugin worker's `editor.open`, `editor.openDiff` and `commands.run`, run in this window. */
 
 const fail = (requestId: string, code: string, message: string): PluginViewReply => ({
   requestId,
@@ -26,6 +26,14 @@ function workspaceFilePath(worktreePath: string, relativePath: string): string {
   const separator = worktreePath.includes('\\') && !worktreePath.includes('/') ? '\\' : '/'
   const parts = relativePath.split(/[\\/]/).filter((part) => part !== '' && part !== '.')
   return [worktreePath.replace(/[\\/]+$/, ''), ...parts].join(separator)
+}
+
+/** A path as tab identity spells it: `/`-separated, no empty or `.` segments. */
+function toPosixPath(path: string): string {
+  return path
+    .split(/[\\/]/)
+    .filter((part) => part !== '' && part !== '.')
+    .join('/')
 }
 
 /** A `workspace.list` id (a worktree id, its host-naming `identity:` key, or a folder key) as
@@ -61,12 +69,55 @@ export function openWorkspaceFile(
   useAppStore.getState().openFile(
     {
       filePath,
-      relativePath: relativePath.split(/[\\/]/).filter(Boolean).join('/'),
+      relativePath: toPosixPath(relativePath),
       worktreeId: workspace.id,
       language: detectLanguage(filePath),
       mode: 'edit'
     },
     { preview: false }
+  )
+  return { requestId, ok: true }
+}
+
+// Why the tab identity is workspace-relative even inside a repository: the same relative path in
+// two repositories of one workspace must open two tabs.
+export function openWorkspaceDiff(
+  request: Extract<PluginViewRequest, { kind: 'open-diff' }>
+): PluginViewReply {
+  const { requestId, workspaceId, repo, path, source } = request
+  const workspace = resolveWorkspace(workspaceId)
+  if (!workspace) {
+    return fail(requestId, 'workspace_not_found', `This window does not list ${workspaceId}.`)
+  }
+  // The repository directory prefixes the path a nested file is known by in this workspace.
+  const relativePath = toPosixPath(repo === '' ? path : `${repo}/${path}`)
+  const filePath = workspaceFilePath(workspace.root, relativePath)
+  const state = useAppStore.getState()
+  // Why the repository travels with the open: a nested repository's diff reads that repository,
+  // and the commit tab's identity must not collide with the root repository's same file.
+  const options = { repoPath: repo || undefined }
+  if (source.kind === 'worktree') {
+    state.openDiff(
+      workspace.id,
+      filePath,
+      relativePath,
+      detectLanguage(filePath),
+      source.staged,
+      options
+    )
+    return { requestId, ok: true }
+  }
+  state.openCommitDiff(
+    workspace.id,
+    workspace.root,
+    {
+      path,
+      status: source.entry.status,
+      oldPath: source.entry.oldPath
+    },
+    source.compare,
+    detectLanguage(filePath),
+    options
   )
   return { requestId, ok: true }
 }

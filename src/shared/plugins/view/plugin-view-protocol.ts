@@ -4,6 +4,7 @@
  * renderer state changes: nothing here shows, raises or focuses a window.
  */
 
+import type { GitBranchChangeStatus } from '../../git/status/git-status-types'
 import type { PluginDeclarativeNode } from '../declarative/plugin-declarative-catalog'
 import type { PluginShotAct, PluginShotActResult } from './plugin-shot-acts'
 import type { PluginCommandAliasActionId } from '../contributions/plugin-command-actions'
@@ -73,6 +74,34 @@ export type PluginViewRequestBody =
   | { kind: 'end-capture'; captureId?: string }
   /** A plugin worker's `editor.open`: a workspace file, by path inside the workspace. */
   | { kind: 'open-file'; worktreeId: string; relativePath: string }
+  /** A plugin worker's `editor.openDiff`: one file of a commit or of the working tree. */
+  | {
+      kind: 'open-diff'
+      workspaceId: string
+      /** Repository directory relative to the workspace; `''` is the root repository. */
+      repo: string
+      /** File path relative to the repository. */
+      path: string
+      source:
+        | { kind: 'worktree'; staged: boolean }
+        | {
+            kind: 'commit'
+            compare: {
+              commitOid: string
+              parentOid: string | null
+              compareRef: string
+              baseRef: string
+            }
+            entry: {
+              path: string
+              /** The runtime's change word; the host produced it, not the plugin. */
+              status: GitBranchChangeStatus
+              oldPath?: string
+              added?: number
+              removed?: number
+            }
+          }
+    }
   /** A plugin worker's `commands.run`: always the built-in action, never a plugin's override. */
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */

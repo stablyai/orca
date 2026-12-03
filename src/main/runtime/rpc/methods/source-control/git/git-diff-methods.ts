@@ -31,6 +31,7 @@ export const GIT_DIFF_METHODS = [
         params.compareAgainstHead,
         remoteDiffContentBudget(clientKind, requestId),
         params.oldPath,
+        params.repoPath,
         params.encoding
       )
   }),
@@ -62,6 +63,7 @@ export const GIT_DIFF_METHODS = [
           oldPath: params.oldPath
         },
         remoteDiffContentBudget(clientKind, requestId),
+        params.repoPath,
         params.encoding
       )
   }),
