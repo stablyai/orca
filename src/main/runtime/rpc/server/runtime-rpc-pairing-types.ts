@@ -2,7 +2,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcAnyMethodDeclaration } from '../core'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
-import type { MobileSocketTransportMetadata } from '../mobile-socket-wiring'
+import type { MobileSocketTransportMetadata } from '../mobile/mobile-socket-wiring'
 import type { ServeNetworkSourceOptions } from './serve-network-source-policy'
 import type { PairingRelay } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { MobilePairingConnectionMode } from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
@@ -16,7 +16,8 @@ import type {
 import type {
   RelayDeviceBinding,
   RelayRevokeOutboxItem
-} from '../../mobile-cloud-relay/relay-revoke-outbox'
+} from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
+import type { PairingOfferUnavailableReason } from '../../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
 
 export const DEFAULT_WS_PORT = 6768
 
@@ -46,23 +47,23 @@ export type OrcaRuntimeRpcServerOptions = {
   pinnedBindHost?: string
   // `orca serve` only: refuse public source addresses unless allowed (desktop listeners never filter).
   serveNetworkSources?: ServeNetworkSourceOptions
+  onRemoteRuntimeClientReady?: {
+    notify: () => void
+    includeForwardedPairings: boolean
+  }
   webClientRoot?: string
   // Test-only timing overrides; production keeps design §3.1 defaults.
   keepaliveIntervalMs?: number
   longPollCap?: number
+  /** An update candidate binds its endpoints but answers nothing until `openCommittedAdmission`. */
+  fenceUntilCommitted?: boolean
   // Why: test-only override for the ownership reclaim cadence.
   metadataOwnershipPollMs?: number
   // Why: tests may inject inert protocol stages before production authorization registers them.
   methods?: readonly RpcAnyMethodDeclaration[]
 }
 
-export type PairingOfferUnavailableReason =
-  | 'websocket_unavailable'
-  | 'device_registry_unavailable'
-  | 'e2ee_key_unavailable'
-  | 'invalid_advertised_endpoint'
-  | 'relay_mint_failed'
-  | 'network_exposure_failed'
+export type { PairingOfferUnavailableReason }
 
 export type PairingOfferUnavailable = {
   available: false

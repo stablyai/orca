@@ -10,7 +10,7 @@ import {
 import { isDaemonGoneError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { HISTORY_SEED_TRANSFER_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
-import { NdjsonLineTooLongError } from '../../../../shared/main-process-ndjson-framer'
+import { NdjsonLineTooLongError } from '../../../../shared/json-stream/main-process-ndjson-framer'
 import {
   iterateTerminalHistorySeedChunks,
   measureTerminalHistorySeed,
@@ -18,9 +18,11 @@ import {
 } from '../../history/seed-transfer/terminal-history-seed-chunks'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { GetSnapshotResult } from '../../protocol/daemon-rpc-contract'
-import type { PtySpawnOptions, PtySpawnResult } from '../../../providers/pty-provider-contract'
-import { resolveSafePtyDefaultCwd } from '../../../providers/pty-default-cwd'
-import { isMissingWorkingDirectoryError } from '../../../providers/working-directory-validation'
+import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
+import { isMissingWorkingDirectoryError } from '../../../providers/working-directory/validation'
+import { resolveWindowsHostShellRequestAsync } from '../../../pty/shell-startup/windows-host-shell-request'
 
 /** A daemon kept running across an update trusts `interactive` even for a claimed resume. */
 function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent {
@@ -107,10 +109,18 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     context: DaemonPtySpawnContext,
     historySeedSegments: readonly string[] | null
   ): Promise<CreateOrAttachResult> {
-    const requestCreateOrAttach = (
+    const shellRequest = context.attachOnly
+      ? undefined
+      : await resolveWindowsHostShellRequestAsync({
+          shellOverride: context.opts.shellOverride,
+          terminalWindowsPowerShellImplementation:
+            context.opts.terminalWindowsPowerShellImplementation,
+          env: context.opts.env
+        })
+    const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
-    ) => {
+    ): Promise<CreateOrAttachResult> => {
       const { opts } = context
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
@@ -119,19 +129,21 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         sessionId: context.sessionId,
         cols: context.effectiveCols,
         rows: context.effectiveRows,
-        cwd: context.attachOnly ? undefined : context.effectiveCwd,
-        env: context.attachOnly ? undefined : opts.env,
-        envToDelete: context.attachOnly ? undefined : opts.envToDelete,
+        cwd: context.effectiveCwd,
+        env: opts.env,
+        envToDelete: opts.envToDelete,
         command: context.attachOnly ? undefined : opts.command,
+        ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
         launchAgent: context.attachOnly ? undefined : opts.launchAgent,
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
-        shellOverride: context.attachOnly ? undefined : opts.shellOverride,
+        shellOverride: shellRequest?.shellOverride,
         terminalShellArgs: context.attachOnly ? undefined : opts.terminalShellArgs,
-        terminalWindowsWslDistro: context.attachOnly ? undefined : opts.terminalWindowsWslDistro,
-        terminalWindowsPowerShellImplementation: context.attachOnly
+        terminalWindowsWslDistro: context.attachOnly
           ? undefined
-          : opts.terminalWindowsPowerShellImplementation,
+          : (context.wslDistro ?? opts.terminalWindowsWslDistro),
+        terminalWindowsPowerShellImplementation:
+          shellRequest?.terminalWindowsPowerShellImplementation,
         shellReadySupported: context.attachOnly ? false : context.shellReadySupported,
         ...(!context.attachOnly && context.shellReadyTimeoutMs !== undefined
           ? { shellReadyTimeoutMs: context.shellReadyTimeoutMs }
@@ -148,14 +160,15 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           ? { agentSessionEnsure: opts.agentSessionEnsure }
           : {})
       }
-      return opts.signal
+      const created = await (opts.signal
         ? this.client.request<CreateOrAttachResult>(
             'createOrAttach',
             payload,
             undefined,
             opts.signal
           )
-        : this.client.request<CreateOrAttachResult>('createOrAttach', payload)
+        : this.client.request<CreateOrAttachResult>('createOrAttach', payload))
+      return created
     }
 
     let historySeedUnavailable = false

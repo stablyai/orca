@@ -2,18 +2,19 @@
 
 import { lstatSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type Database from '../../sqlite/sync-database'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { JournalUploadCustody } from '../agent-session-journal/database/journal-legacy-custody'
 import {
   AGENT_SESSION_EXPIRED_ATTACHMENTS_MAX,
   type AgentSessionExpiredAttachment
 } from '../../../shared/agent-session/failures/agent-session-expired-attachments'
 import {
-  AGENT_SESSION_ATTACHMENT_PART_FILE,
+  isAgentSessionAttachmentPartFile,
   agentSessionAttachmentReferenceNames,
   agentSessionAttachmentReferences,
-  agentSessionAttachmentStoreRoot
+  agentSessionAttachmentStoreRoot,
+  type AgentSessionAttachmentReferrer
 } from './agent-session-attachment-references'
 
 const CLAIM_SAVEPOINT = 'agent_session_attachment_claims'
@@ -53,7 +54,7 @@ export function isAgentSessionAttachmentExpiredError(
 function uploadIsStored(root: string, uploadId: string): boolean {
   try {
     return readdirSync(join(root, uploadId)).some(
-      (entry) => entry !== AGENT_SESSION_ATTACHMENT_PART_FILE
+      (entry) => !isAgentSessionAttachmentPartFile(entry)
     )
   } catch {
     return false
@@ -89,11 +90,11 @@ function insertClaims(
 export type AgentSessionAttachmentClaim = {
   stateDirectory: string
   sessionId: string
-  body: AgentJournalMessageItem
+  body: AgentSessionAttachmentReferrer
   /** New client references must exist; host carries/drafts claim best effort. */
   required: boolean
   /** Existing references remain best effort when replacing a message. */
-  previous?: AgentJournalMessageItem
+  previous?: AgentSessionAttachmentReferrer
   now: number
 }
 
@@ -181,21 +182,28 @@ export function finishUploadSweep(db: Database.Database, uploadId: string): void
 /** Recheck chat and disk facts on each sweep so orphan claims cannot preserve unused uploads. */
 export function pruneAgentSessionAttachmentClaims(
   db: Database.Database,
-  facts: { root: string; recordedSessionIds: Pick<ReadonlySet<string>, 'has'> | null }
-): number {
-  const rows = db
-    .prepare('SELECT upload_id, session_id FROM agent_session_attachment_claims')
-    .all()
-    .flatMap((row) =>
-      typeof row === 'object' &&
-      row !== null &&
-      'upload_id' in row &&
-      'session_id' in row &&
-      typeof row.upload_id === 'string' &&
-      typeof row.session_id === 'string'
-        ? [{ uploadId: row.upload_id, sessionId: row.session_id }]
-        : []
-    )
+  facts: {
+    root: string
+    recordedSessionIds: Pick<ReadonlySet<string>, 'has'> | null
+    pairs?: readonly { uploadId: string; sessionId: string }[]
+    sourceCustody?: (uploadId: string, sessionId: string) => JournalUploadCustody
+  }
+): number | 'unknown' {
+  const rows =
+    facts.pairs ??
+    db
+      .prepare('SELECT upload_id, session_id FROM agent_session_attachment_claims')
+      .all()
+      .flatMap((row) =>
+        typeof row === 'object' &&
+        row !== null &&
+        'upload_id' in row &&
+        'session_id' in row &&
+        typeof row.upload_id === 'string' &&
+        typeof row.session_id === 'string'
+          ? [{ uploadId: row.upload_id, sessionId: row.session_id }]
+          : []
+      )
   const remove = db.prepare(
     'DELETE FROM agent_session_attachment_claims WHERE upload_id = ? AND session_id = ?'
   )
@@ -214,6 +222,13 @@ export function pruneAgentSessionAttachmentClaims(
       uploadGone = true
     }
     if (uploadGone) {
+      const source = facts.sourceCustody?.(uploadId, sessionId)
+      if (source === 'unknown') {
+        return source
+      }
+      if (source === 'protected') {
+        continue
+      }
       removed += Number(remove.run(uploadId, sessionId).changes)
     }
   }

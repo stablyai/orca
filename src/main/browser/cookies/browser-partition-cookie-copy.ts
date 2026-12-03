@@ -3,17 +3,22 @@
  * and without touching the source. Reads and writes go through CDP: Electron's cookies API drops
  * the partition key, which would turn a partitioned cookie into a cross-site one.
  */
-import { session } from 'electron'
+import { session, type Session } from 'electron'
 import {
   emptyWslMoveBrowserCookieCopyCounts,
   type WslMoveBrowserCookieCopyCounts
 } from '../../../shared/wsl-move/wsl-move-browser-cookie-copy'
-import type { CdpCookie } from './browser-cdp-cookie'
-import { identityFromCdpCookie, openCookieClearStore } from './browser-cookie-clear-store'
+import { isValidCdpCookie, type CdpCookie } from './browser-cdp-cookie'
+import {
+  cdpCookieScopeKey,
+  identityFromCdpCookie,
+  openCookieClearStore
+} from './browser-cookie-clear-store'
 import { withCookieMutationLock } from './mutation/cookie-mutation-lock'
 import type { CookieClearIdentity } from './storage/cookie-store-contracts'
 import { isNonTransplantableCookieDomain } from './policy/cookie-import-exclusions'
-import { normalizeCookieDomain } from './policy/cookie-domain'
+import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
+import { readJsonCookiePartition } from './sources/browser-cookie-source-partition'
 
 export type BrowserPartitionCookieCopyPlan = {
   writes: CookieClearIdentity[]
@@ -24,11 +29,16 @@ export type BrowserPartitionCookieCopyPlan = {
 /** Pure: what to write from `source` into a jar that already holds `destination`. */
 export function planBrowserPartitionCookieCopy(
   source: readonly CdpCookie[],
-  destination: readonly CdpCookie[]
+  destination: readonly CdpCookie[],
+  // A jar taking back its own saved cookies is not a transplant.
+  options: { sameJar?: boolean } = {}
 ): BrowserPartitionCookieCopyPlan {
   const counts = emptyWslMoveBrowserCookieCopyCounts()
   const present = new Set<string>()
   for (const cookie of destination) {
+    if (!isValidCdpCookie(cookie)) {
+      throw new Error('browser_partition_cookie_destination_invalid')
+    }
     const key = cookieKey(cookie)
     if (key) {
       present.add(key)
@@ -36,18 +46,22 @@ export function planBrowserPartitionCookieCopy(
   }
   const writes: CookieClearIdentity[] = []
   for (const cookie of source) {
-    const key = cookieKey(cookie)
     const host = typeof cookie.domain === 'string' ? normalizeCookieDomain(cookie.domain) : null
-    if (!key || !host || typeof cookie.value !== 'string') {
+    if (typeof cookie.name !== 'string' || !host || typeof cookie.value !== 'string') {
       counts.rejected += 1
       continue
     }
-    if (isNonTransplantableCookieDomain(host)) {
+    if (!options.sameJar && isNonTransplantableCookieDomain(host)) {
       counts.skippedSourceBound += 1
       continue
     }
     if (cookie.partitionKeyOpaque === true) {
       counts.skippedOpaquePartition += 1
+      continue
+    }
+    const key = cookieKey(cookie)
+    if (!key) {
+      counts.rejected += 1
       continue
     }
     if (present.has(key)) {
@@ -78,15 +92,30 @@ export async function copyBrowserPartitionCookies(
   if (sourcePartition === destinationPartition) {
     throw new Error('browser_partition_cookie_copy_same_partition')
   }
-  const destinationSession = session.fromPartition(destinationPartition)
   const source = openCookieClearStore(session.fromPartition(sourcePartition))
+  try {
+    return await mergeCdpCookiesIntoSession(
+      await source.readAllCdpCookies(),
+      session.fromPartition(destinationPartition)
+    )
+  } finally {
+    source.dispose()
+  }
+}
+
+/** Writes the cookies `destinationSession` does not already hold, keeping each one's partition key. */
+export async function mergeCdpCookiesIntoSession(
+  cookies: readonly CdpCookie[],
+  destinationSession: Session,
+  options: { sameJar?: boolean } = {}
+): Promise<WslMoveBrowserCookieCopyCounts> {
   const destination = openCookieClearStore(destinationSession)
   try {
-    const sourceCookies = await source.readAllCdpCookies()
     return await withCookieMutationLock(destinationSession, async () => {
       const plan = planBrowserPartitionCookieCopy(
-        sourceCookies,
-        await destination.readAllCdpCookies()
+        cookies,
+        await destination.readAllCdpCookies(),
+        options
       )
       for (const identity of plan.writes) {
         try {
@@ -103,7 +132,6 @@ export async function copyBrowserPartitionCookies(
       return plan.counts
     })
   } finally {
-    source.dispose()
     destination.dispose()
   }
 }
@@ -114,19 +142,22 @@ export function flushBrowserPartitionCookies(partition: string): Promise<void> {
 }
 
 function cookieKey(cookie: CdpCookie): string | null {
-  if (typeof cookie.name !== 'string' || typeof cookie.domain !== 'string' || !cookie.domain) {
+  const scope = cdpCookieScopeKey(cookie)
+  if (!scope) {
     return null
   }
-  const partitionKey = cookie.partitionKey
-    ? [cookie.partitionKey.topLevelSite ?? null, cookie.partitionKey.hasCrossSiteAncestor ?? null]
-    : null
-  return JSON.stringify([
-    cookie.name,
-    cookie.domain.toLowerCase(),
-    cookie.path || '/',
-    partitionKey,
-    cookie.partitionKeyOpaque === true
-  ])
+  if (cookie.partitionKeyOpaque === true) {
+    return null
+  }
+  const partition = readJsonCookiePartition(cookie.partitionKey, cookie.partitionKeyOpaque)
+  if (partition.status === 'unreadable') {
+    return null
+  }
+  const partitionKey =
+    partition.status === 'partitioned'
+      ? [partition.partitionKey.topLevelSite, partition.partitionKey.hasCrossSiteAncestor]
+      : null
+  return JSON.stringify([scope, partitionKey])
 }
 
 function cookieUrl(cookie: CdpCookie, host: string): string {

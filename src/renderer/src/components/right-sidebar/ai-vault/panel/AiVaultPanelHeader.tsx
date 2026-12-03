@@ -8,7 +8,7 @@ import type {
   AiVaultGroup,
   AiVaultScope
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { ExecutionHostScope } from '../../../../../../shared/execution-host'
+import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
 import { VaultHostScopeMenu, VaultScopeSwitch, VaultViewMenu } from './AiVaultPanelControls'
 import type { AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
 import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
@@ -38,7 +38,8 @@ type AiVaultPanelHeaderProps = {
   onAgentEnabledChange: (agent: AiVaultAgent, enabled: boolean) => void
   onAllAgentsEnabledChange: (enabled: boolean) => void
   onGroupChange: (group: AiVaultGroup) => void
-  onHideEmptySessionsChange: (hideEmptySessions: boolean) => void
+  /** Omitted when the list ignores the empty-session setting. */
+  onHideEmptySessionsChange?: (hideEmptySessions: boolean) => void
   onSessionLimitChange: (limit: AiVaultSessionLimit) => void
   onReset: () => void
   onRefresh: () => void

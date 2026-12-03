@@ -1,21 +1,22 @@
-import { textGenerationErrorText } from '@/lib/text-generation-error-copy'
+import { hostedReviewBaseForGeneration } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import { textGenerationErrorText } from '@/lib/text-generation/text-generation-error-copy'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useCallback, useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { useAppStore } from '@/store/index'
 import {
   cancelRuntimeGeneratePullRequestFields,
   generateRuntimePullRequestFields
 } from '@/runtime/source-control/git/runtime-git-generation-client'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RuntimeGeneratePullRequestFieldsOverrides } from '@/runtime/source-control/git/runtime-git-client-context'
 import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { ResolveSourceControlAiResult } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import type { SourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { PullRequestFieldRevisions } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
-import { normalizeHostedReviewBaseRef as stripBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import type {
   GenerationSeed,
   PullRequestGenerationOutcome,
@@ -33,6 +34,7 @@ type CreatePullRequestFieldGenerationOptions = {
   draft: boolean
   worktreeId: string | null
   worktreePath: string
+  repo?: Pick<Repo, 'sourceControlAi'> | null
   target: RuntimeClientTarget | null
   eligibility: HostedReviewCreationEligibility | null
   resolvedPrDefaults: Required<SourceControlAiPrCreationDefaults>
@@ -76,6 +78,7 @@ export function useCreatePullRequestFieldGeneration({
   draft,
   worktreeId,
   worktreePath,
+  repo,
   target,
   eligibility,
   resolvedPrDefaults,
@@ -150,6 +153,7 @@ export function useCreatePullRequestFieldGeneration({
         // Pin generation to the worktree owner so focused-host navigation cannot retarget it.
         target,
         prefs: useAppStore.getState().settings,
+        repo,
         worktreeId,
         worktreePath,
         connectionId
@@ -167,7 +171,7 @@ export function useCreatePullRequestFieldGeneration({
         const result = await generateRuntimePullRequestFields(
           requestContext,
           {
-            base: stripBaseRef(base.trim()),
+            base: hostedReviewBaseForGeneration(base),
             title,
             body,
             draft,
@@ -230,6 +234,7 @@ export function useCreatePullRequestFieldGeneration({
       generationRequestIdRef,
       generationSeedRef,
       onBranchChangedByGeneration,
+      repo,
       resolvedPrDefaults.useTemplate,
       setGenerateError,
       setGenerating,

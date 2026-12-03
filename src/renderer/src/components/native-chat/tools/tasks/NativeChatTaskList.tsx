@@ -1,8 +1,9 @@
 import { Circle, CircleCheck, CircleDot, ChevronRight, ListChecks } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import {
   diffNativeChatTaskLists,
   nativeChatCompletedTaskCount,
@@ -11,7 +12,7 @@ import {
   type NativeChatTask,
   type NativeChatTaskChange,
   type NativeChatTaskList as TaskList
-} from '../../../../../../shared/native-chat/input/native-chat-task-list'
+} from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list'
 
 function statusLabel(task: NativeChatTask, t: Translate = translate): string {
   if (task.status === 'completed') {
@@ -92,13 +93,17 @@ function taskProgressLabel(completed: number, total: number, t: Translate = tran
 export function NativeChatTaskList({
   list,
   previous,
-  presentation = 'inline'
+  presentation = 'inline',
+  disclosureKey
 }: {
   list: TaskList
   previous?: TaskList
   presentation?: 'inline' | 'composer'
+  /** Identity the full list's open state is remembered under while its row is unmounted. */
+  disclosureKey?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const fullList = useNativeChatDisclosure(disclosureKey, false)
   const completed = nativeChatCompletedTaskCount(list)
   if (presentation === 'composer') {
     return (
@@ -159,17 +164,20 @@ export function NativeChatTaskList({
               {t('components.native-chat.taskList.unchanged', 'Tasks unchanged')}
             </p>
           )}
-          <Collapsible>
+          <Collapsible open={fullList.open} onOpenChange={fullList.setOpen}>
             <CollapsibleTrigger asChild>
               <button
                 type="button"
                 className="group flex items-center gap-1 rounded py-0.5 text-xs text-chat-foreground-faint hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <ChevronRight aria-hidden className="size-3.5 group-data-[state=open]:rotate-90" />
                 {t('components.native-chat.taskList.showAll', 'Full task list')}
+                <ChevronRight
+                  aria-hidden
+                  className="size-3.5 transition-transform group-data-[state=open]:rotate-90"
+                />
               </button>
             </CollapsibleTrigger>
-            <CollapsibleContent animation="height" data-native-chat-member-detail>
+            <CollapsibleContent animation="height">
               <Checklist list={list} />
             </CollapsibleContent>
           </Collapsible>

@@ -1,12 +1,13 @@
 import type {
   RuntimeMobileSessionTabCloseResult,
   RuntimeSessionTabCloseReason
-} from '../../../../shared/runtime-session-contracts'
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimePtyTabCloseAuthority } from '../../terminal/records/runtime-terminal-state-records'
 import type { ClientSessionTabSelectionStore } from '../../client/navigation/client-session-tab-selection'
 
 export type MobileSessionTabCloseOptions = {
   reason?: RuntimeSessionTabCloseReason
+  // COMPAT(layout-owner): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
   expectedPublicationEpoch?: string
   expectedTerminalHandle?: string
   clientNavigationId?: string

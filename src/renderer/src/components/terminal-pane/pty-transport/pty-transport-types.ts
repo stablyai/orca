@@ -1,4 +1,5 @@
 import type { TerminalOutputCadence } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+import type { PaneAttachReply } from '../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { TerminalAttachmentLaunchResult } from '../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
 import type { AgentIdleEdgeMeta } from '../../../../../shared/terminal/output/terminal-output-side-effects'
@@ -15,15 +16,15 @@ import type {
 import type {
   AgentLaunchPreferences,
   AgentPromptDelivery
-} from '../../../../../shared/agent-session/agent-session-host-authority'
+} from '../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { StartupCommandDelivery } from '../../../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
-import type { EventProps } from '../../../../../shared/telemetry-event-classification'
+import type { EventProps } from '../../../../../shared/telemetry/telemetry-event-classification'
 import type { TerminalInputKind } from '../../../../../shared/terminal/input/terminal-input-kind'
 import type { TerminalOscColorQueryReplyColors } from '../../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalPanePlacement } from '../../../../../shared/workspace-layout/terminal-pane-placement'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { TerminalPanePlacement } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { PtyDataMeta } from './delivery/pty-dispatcher'
 import type {
   RemoteRuntimeSnapshotOutcome,
@@ -149,6 +150,7 @@ type PtyCallbacks = {
   /** `dropsReported`: the host sends onPausedOutputDropped, so a pause without one lost nothing. */
   onOutputPauseChanged?: (paused: boolean, supported: boolean, dropsReported?: boolean) => void
   onPausedOutputDropped?: () => void
+  onOutputGapRecovered?: () => void
   /** The host kept this restore asleep; no process started and the resume handle is intact. */
   onSpawnDeferred?: (reason: SpawnDeferralReason) => void
 }
@@ -185,6 +187,8 @@ export type PtyTransport = {
     initiallyHidden?: boolean
     /** Layout-owner build: attach to `sessionId` or start nothing; main starts the pane. */
     attachOnlyView?: true
+    /** Layout-owner build: attach to whatever main holds for this pane, sending no start input. */
+    attachPane?: { onReply: (reply: PaneAttachReply<unknown>) => void }
     /** Sent only when this connect resumes an agent, and only to hosts that accept it. */
     resumeSpawnIntent?: RestoreSpawnIntent
     /** A restore no user act asked for: main holds a stopped WSL distro's pane instead of starting it. */
@@ -225,7 +229,7 @@ export type PtyTransport = {
   abandonPreconnectInput?: () => void
   claimViewport?: (cols: number, rows: number) => boolean
   /** Capability-negotiated paired-runtime delivery gate; false preserves legacy delivery. */
-  setOutputPaused?: (paused: boolean) => boolean
+  setOutputPaused?: (paused: boolean, relayReplayNeeded?: boolean) => boolean
   /** Capability-negotiated: lets the host coalesce a visible-but-unfocused pane's output longer. */
   setOutputCadence?: (cadence: TerminalOutputCadence) => void
   resize: (
@@ -248,10 +252,14 @@ export type PtyTransport = {
    * refused and left it idle (no retry armed), the way it opened. False when there is none to reopen.
    */
   reopenAfterHostReturned?: () => boolean
+  /** The pane was shown: wake a terminal its host slept, as a key typed into it does. */
+  wakeForUse?: () => void
   /** True while the transport has a retry armed or parked; pane-level remounts must defer to it. */
   ownsRecovery?: () => boolean
   /** Typed input the host has not applied yet, which a remount would discard. */
   hasUndeliveredInput?: () => boolean
+  /** Input sent now is held and delivered to this pane's terminal once it connects. */
+  isHoldingInput?: () => boolean
   /** The user dismissed the error surface; the next occurrence of the same message must surface again. */
   notifyErrorSurfaceDismissed?: () => void
   getPtyId: () => string | null
@@ -294,6 +302,8 @@ export type IpcPtyTransportOptions = {
   /** A new pane with no old screen: typing before its first remote terminal exists goes to it. */
   /** 'connect' decides once that the pane looked blank; 'bind' re-checks only what a create can't cause. */
   keepTypeAheadForNewTerminal?: (phase: 'connect' | 'bind') => boolean
+  /** A slept pane's wake: typing before its terminal binds goes to the terminal the wake binds. */
+  keepTypeAheadThroughWake?: () => boolean
   /** Re-checked when held input would flush; false drops it (startup work appeared after the hold began). */
   releasePreconnectInput?: () => boolean
   /** Keys typed before a remote pane bound its terminal were dropped for safety, unsent. */
@@ -330,6 +340,8 @@ export type IpcPtyTransportOptions = {
   placement?: TerminalPanePlacement
   activate?: boolean
   shellOverride?: string
+  /** Effective local shell captured when the pane started so later default-shell edits do not change running panes. */
+  localEffectiveShell?: string
   projectRuntime?: ProjectExecutionRuntimeResolution
   terminalKittyKeyboardProtocol?: boolean
   terminalColorQueryReplies?: TerminalOscColorQueryReplyColors

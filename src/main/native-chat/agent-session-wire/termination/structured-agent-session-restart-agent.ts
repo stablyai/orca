@@ -1,11 +1,11 @@
 // Stop a chat's agent on request so its next start reads the current account, login and settings.
 // The automatic retire-on-send skips agents that still own background work; the person may not wait.
 
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentSessionRestartAgentResult } from '../../../../shared/agent-session/agent-session-restart-agent'
 import { heldStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { stopStructuredAgentSessionAgentUnderSerialize } from './structured-agent-session-host-lifetime'
 import type { StructuredAgentSessionConversationLifetimeHost } from './structured-agent-session-conversation-lifetime-host'
+import { structuredAgentSessionDispatchHolds } from './structured-agent-session-dispatch-holds'
 
 export type StructuredAgentSessionRestartAgentHost = Pick<
   StructuredAgentSessionConversationLifetimeHost,
@@ -13,6 +13,14 @@ export type StructuredAgentSessionRestartAgentHost = Pick<
 > & {
   hasOpenDispatch: (sessionId: string) => boolean
   providerHoldsDispatch: (sessionId: string) => boolean
+}
+
+export function createStructuredAgentSessionRestartAgent(
+  host: StructuredAgentSessionConversationLifetimeHost
+) {
+  const holds = structuredAgentSessionDispatchHolds(() => host.context().deps)
+  return (sessionId: string, force: boolean): Promise<AgentSessionRestartAgentResult> =>
+    restartStructuredAgentSessionAgent({ ...host, ...holds }, sessionId, force)
 }
 
 /** A turn, prompt or queued send is never cut; background work is stopped only when forced. */
@@ -28,17 +36,19 @@ export function restartStructuredAgentSessionAgent(
       return { restarted: false, reason: 'not-running' }
     }
     const context = host.context()
-    const work = heldStructuredAgentSessionCurrentWork(
+    const work = await heldStructuredAgentSessionCurrentWork(
       context.deps.store,
       sessionId,
       session.journal,
       session
     )
+    // The read awaits; a child replaced or closing meanwhile is not the one asked about.
     if (
+      session.child !== child ||
+      child.close ||
       child.phase === 'starting' ||
       host.deliveryActive(sessionId) ||
-      session.journal.inputOrder.recoverableSubmissions().some(isQueuedAgentJournalSubmission) ||
-      work.activeTurnId() !== null ||
+      work.working() ||
       work.hasActionablePrompt()
     ) {
       return { restarted: false, reason: 'busy' }

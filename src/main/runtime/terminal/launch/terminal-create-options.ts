@@ -1,4 +1,4 @@
-import type { WorktreeStartupLaunch } from '../../../../shared/worktree/launch-types'
+import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -9,9 +9,9 @@ import type { SessionOptionValue } from '../../../../shared/native-chat/input/na
 import type {
   AgentLaunchPreferences,
   AgentSessionExecutionClaim
-} from '../../../../shared/agent-session/agent-session-host-authority'
+} from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import type { RuntimeTerminalPresentation } from '../../../../shared/runtime-terminal-contracts'
+import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { AgentLaunchTabViewerRule } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 
@@ -81,6 +81,8 @@ export type TerminalCreateOptions = {
   keepPaneOnStartFailure?: true
   /** With `keepPaneOnStartFailure`: a start already known to fail; only its pane is written. */
   startFailure?: Error
+  /** With `keepPaneOnStartFailure`: what a failed start's pane shows; null shows nothing. */
+  startFailureShown?: (error: unknown) => unknown
   /** Main-owned sleep wake publishes resume outcomes instead of relying on window restore. */
   resumesSleepingRecord?: true
   /** May start an existing pane again rather than new work in the workspace: a saved pane's
@@ -102,6 +104,8 @@ export type TerminalCreateOptions = {
   /** Refuse (`worktree_terminals_sleeping`) instead of waking a worktree the host has put to sleep. */
   refuseSleptWorktree?: boolean
   onPtySpawnCommitted?: () => void
+  /** Right before the provider spawn, after admission and preflight; a throw refuses the start. */
+  onBeforeProviderSpawn?: () => void
   /** Called before the spawn request leaves this process; a throw before it proves nothing spawned. */
   onPtySpawnDispatched?: (launch?: {
     launchConfig?: SleepingAgentLaunchConfig

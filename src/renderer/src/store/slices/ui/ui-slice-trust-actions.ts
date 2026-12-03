@@ -1,9 +1,9 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import { getSetupScriptPromptDismissalKey } from '../../../lib/setup-script-prompt'
+import { getSetupScriptPromptDismissalKey } from '../../../runtime/repo-hooks/setup-script-prompt'
 import {
   withOrcaHookRepoAlwaysTrusted,
   withOrcaHookScriptConfirmed
-} from '../../../../../shared/orca-hook-trust-entries'
+} from '../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 
 export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
   return {
@@ -130,15 +130,6 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ statusBarCompactChangeNoticeDismissed: true }).catch(console.error)
         return { statusBarCompactChangeNoticeDismissed: true }
       }),
-    pluginsAlphaNoticeDismissed: false,
-    dismissPluginsAlphaNotice: () =>
-      set((s) => {
-        if (s.pluginsAlphaNoticeDismissed) {
-          return s
-        }
-        window.api.ui.set({ pluginsAlphaNoticeDismissed: true }).catch(console.error)
-        return { pluginsAlphaNoticeDismissed: true }
-      }),
     usageEmptyStateDismissed: false,
     dismissUsageEmptyState: () =>
       set((s) => {
@@ -167,15 +158,28 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ codexSharedSettingsNoticeSeen: true }).catch(console.error)
         return { codexSharedSettingsNoticeSeen: true }
       }),
-    speechModelUpdateNoticeSeen: true,
-    markSpeechModelUpdateNoticeSeen: () =>
+    worktreeCardsIntroNoticeSeen: true,
+    markWorktreeCardsIntroNoticeSeen: () =>
       set((s) => {
-        if (s.speechModelUpdateNoticeSeen) {
+        if (s.worktreeCardsIntroNoticeSeen) {
           return s
         }
-        window.api.ui.set({ speechModelUpdateNoticeSeen: true }).catch(console.error)
-        return { speechModelUpdateNoticeSeen: true }
+        window.api.ui.set({ worktreeCardsIntroNoticeSeen: true }).catch(console.error)
+        return { worktreeCardsIntroNoticeSeen: true }
       }),
+    worktreeCardsV2IntroNoticeSeen: true,
+    markWorktreeCardsV2IntroNoticeSeen: () =>
+      set((s) => {
+        if (s.worktreeCardsV2IntroNoticeSeen) {
+          return s
+        }
+        window.api.ui.set({ worktreeCardsV2IntroNoticeSeen: true }).catch(console.error)
+        return { worktreeCardsV2IntroNoticeSeen: true }
+      }),
+    worktreeCardsIntroChoice: null,
+    setWorktreeCardsIntroChoice: (choice) => set({ worktreeCardsIntroChoice: choice }),
+    worktreeCardsIntroKeptHintOpen: false,
+    setWorktreeCardsIntroKeptHintOpen: (open) => set({ worktreeCardsIntroKeptHintOpen: open }),
     claudeDiffPanelNoticeSeen: true,
     markClaudeDiffPanelNoticeSeen: () =>
       set((s) => {

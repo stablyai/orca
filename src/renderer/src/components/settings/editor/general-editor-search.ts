@@ -6,10 +6,13 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getVisibleEditorTypographySearchDescriptors } from './editor-typography-search'
 import { getFormatOnSaveSearchEntry } from './EditorFormatOnSaveSetting'
 import { getInsertFinalNewlineSearchEntry } from './EditorInsertFinalNewlineSetting'
+import { getEndOfLineSearchEntry } from './EditorEndOfLineSetting'
+import { getDiffEncodingSearchEntries } from './DiffFileEncodingSettings'
 
 export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.formatOnSave, getFormatOnSaveSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.finalNewline, getInsertFinalNewlineSearchEntry()),
+  generalSetting(GENERAL_SETTING_ANCHORS.endOfLine, getEndOfLineSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.autoSave, getAutoSaveSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.autoSaveDelay, {
     title: translate('auto.components.settings.general.search.d9168badd2', 'Auto save delay'),
@@ -72,6 +75,11 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.foldKw', 'fold')
     ]
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.diffFileEncoding, getDiffEncodingSearchEntries().selected),
+  generalSetting(
+    GENERAL_SETTING_ANCHORS.diffGuessFileEncoding,
+    getDiffEncodingSearchEntries().guess
+  ),
   generalSetting(GENERAL_SETTING_ANCHORS.diffView, {
     title: translate('auto.components.settings.general.search.aa1c06eb2c', 'Default diff view'),
     description: translate(
@@ -120,6 +128,19 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.e3919429c0', 'overview'),
       ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code'),
       ...translateSearchKeyword('auto.components.settings.general.search.a0014961ae', 'scroll')
+    ]
+  }),
+  generalSetting(GENERAL_SETTING_ANCHORS.inlineBlame, {
+    title: translate('settings.general.inlineBlameTitle', 'Inline git blame'),
+    description: translate(
+      'settings.general.inlineBlameDescription',
+      'Show who last changed the cursor line, and when, at the end of the line.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.general.inlineBlameKeywordBlame', 'blame'),
+      ...translateSearchKeyword('settings.general.inlineBlameKeywordGit', 'git'),
+      ...translateSearchKeyword('settings.general.inlineBlameKeywordAuthor', 'author'),
+      ...translateSearchKeyword('settings.general.inlineBlameKeywordAnnotation', 'annotation')
     ]
   }),
   generalSetting(GENERAL_SETTING_ANCHORS.markdownView, {
@@ -191,7 +212,11 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ...translateSearchKeyword('settings.general.search.keywords.diff', 'diff'),
       ...translateSearchKeyword('settings.general.search.keywords.whitespace', 'whitespace'),
       ...translateSearchKeyword('settings.general.search.keywords.spaces', 'spaces'),
-      ...translateSearchKeyword('settings.general.search.keywords.tabs', 'tabs'),
+      ...translateSearchKeyword(
+        'settings.general.search.keywords.tab_characters',
+        'tab characters',
+        { aliases: ['tabs'] }
+      ),
       ...translateSearchKeyword('settings.general.search.keywords.trim', 'trim'),
       ...translateSearchKeyword('settings.general.search.keywords.indentation', 'indentation')
     ]

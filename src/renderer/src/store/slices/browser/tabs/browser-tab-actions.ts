@@ -1,29 +1,29 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/non-secure-context-uuid'
+import { queueKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { translate } from '@/i18n/i18n'
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 import {
   assertManagedBrowserMaterializationAllowed,
   getClientCreationActionPolicy
-} from '@/lib/client-creation-action-policy'
+} from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import {
+  assertBrowserPageIdUnused,
   buildBrowserPage,
-  buildWorkspaceFromPage,
-  findPage,
-  findWorkspace
+  buildWorkspaceFromPage
 } from '../pages/browser-page-records'
 import { getBrowserSessionProfileHostId } from '../hosts/browser-host-state'
 import { resolveNewBrowserTabProfile } from '../profiles/browser-new-tab-profile'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/browser-page-mount-admission'
+import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
 import {
   getRegisteredPairedBrowserTabCreator,
   loadPairedBrowserTabCreator
 } from './paired-browser-tab-creator'
 import { findGroupAndWorktree } from '../../tabs/tab-group-state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { openBrowserTabThroughLayoutOwner } from './browser-tab-open-through-layout-owner'
 import { browserTabOpenView } from './browser-tab-open-view'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
+import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 
 export function createBrowserTabActions(
   set: BrowserSliceSet,
@@ -38,15 +38,10 @@ export function createBrowserTabActions(
     createBrowserTab: (worktreeId, url, options) => {
       options?.validateLinkPlacement?.(get())
       assertManagedBrowserMaterializationAllowed(get(), options?.browserRuntimeEnvironmentId)
-      const workspaceId = createBrowserUuid()
       const browserPageId = options?.browserPageId
-      if (
-        browserPageId &&
-        (findWorkspace(get().browserTabsByWorktree, browserPageId) ||
-          findPage(get().browserPagesByWorkspace, browserPageId))
-      ) {
-        throw new Error(`Browser page ${browserPageId} already exists`)
-      }
+      // A frame-drawn server names the tab by its page, so the frame that lists it is this tab.
+      const workspaceId = (options?.namedByPage && browserPageId) || createBrowserUuid()
+      assertBrowserPageIdUnused(get(), browserPageId)
       const page = buildBrowserPage(
         workspaceId,
         worktreeId,
@@ -56,6 +51,9 @@ export function createBrowserTabActions(
         browserPageId,
         options?.docLocation
       )
+      if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {
+        queueKagiPrivateInitialNavigation(page.id, url)
+      }
       if (
         !options?.browserRuntimeEnvironmentId &&
         !options?.docLocation &&
@@ -123,6 +121,7 @@ export function createBrowserTabActions(
               ...(options?.validateLinkPlacement
                 ? { validatePlacement: options.validateLinkPlacement }
                 : {}),
+              ...(options?.namedByPage ? { id: workspaceId } : {}),
               entityId: workspaceId,
               label: browserTab.title,
               targetGroupId: options?.targetGroupId,

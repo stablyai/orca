@@ -1,13 +1,13 @@
 import { tmpdir } from 'node:os'
 import { basename, join, win32 as pathWin32 } from 'node:path'
 import { statSync } from 'node:fs'
-import { encodePowerShellCommand } from '../../../shared/powershell-command-encoding'
+import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import {
   getPowerShellOsc133Bootstrap,
   isPowerShellExecutableName
 } from '../../pty/shell-startup/powershell-osc133-bootstrap'
-import { getFishCodexShellLaunchPreflight } from '../../../shared/codex-shell-function'
-import { getFishClaudeShellFunction } from '../../../shared/claude-shell-function'
+import { getFishCodexShellLaunchPreflight } from '../../../shared/shell/launch/agents/codex-shell-function'
+import { getFishClaudeShellFunction } from '../../../shared/shell/launch/agents/claude-shell-function'
 import { getFishXdgDataDirsLaunchEnv } from '../../pty/shell-startup/fish-xdg-data-dirs-handoff'
 import { getFishShellReadyInitCommand } from '../../pty/shell-startup/shell-templates'
 import {
@@ -125,6 +125,7 @@ export function getShellLaunchConfig(
   options?: {
     hasStartupCommand?: boolean
     inheritedXdgDataDirs: string | undefined
+    inheritedZdotdir?: string | undefined
     shellArgs?: readonly string[]
   }
 ): ShellLaunchConfig {
@@ -138,10 +139,14 @@ export function getShellLaunchConfig(
       // Fall back rather than point ZDOTDIR at incomplete wrappers that suppress user config.
       return { args: ['-l'], env: {}, supportsReadyMarker: false }
     }
+    const zdotdirSource =
+      options?.inheritedZdotdir !== undefined
+        ? { ...process.env, ZDOTDIR: options.inheritedZdotdir }
+        : process.env
     return {
       args: ['-l'],
       env: {
-        ...inheritedZdotdirEnv(resolveInheritedZdotdir(process.env)),
+        ...inheritedZdotdirEnv(resolveInheritedZdotdir(zdotdirSource)),
         ZDOTDIR: join(getShellReadyWrapperRoot(), 'zsh'),
         [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(features)
       },

@@ -19,13 +19,17 @@ import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { isSharedPackageDir } from '../node-addons/native-build-entry.cjs'
 import { canReusePreparedAddon } from './windows-process-tree-prepared-addon.mjs'
-import { ORCAD_WINDOWS_PROCESS_TREE_FILENAME } from '../../../../src/shared/orcad-artifacts.ts'
+import { ORCAD_WINDOWS_PROCESS_TREE_FILENAME } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import {
   ensureWindowsProcessTreeCommandLinePatch,
   inspectWindowsProcessTreeAddon,
   nodeGypRebuildInvocation,
   stageWindowsProcessTreeNodeAddonApiHeaders,
   windowsProcessTreeAddonHasBreakawayLauncher,
+  windowsProcessTreeAddonHasWalkCompletion,
+  KILL_ON_CLOSE_JOB_EXPORT,
+  RELEASE_JOB_EXPORT,
+  SPAWN_IN_JOB_EXPORT,
   WINDOWS_PROCESS_TREE_PACKAGE_DIR as INSTALLED_PACKAGE_DIR
 } from './windows-process-tree-gyp-rebuild.mjs'
 
@@ -134,7 +138,16 @@ function assertPatchApplied() {
   const requiredLauncherSources = [
     ['binding.gyp', '"src/process_launch.cc"'],
     ['src/addon.cc', 'exports.Set("spawnOutsideJob"'],
-    ['src/process_launch.cc', 'CREATE_BREAKAWAY_FROM_JOB']
+    ['src/process_launch.cc', 'CREATE_BREAKAWAY_FROM_JOB'],
+    // Shared Codex servers on Windows hold each server's tree in one of these jobs.
+    ['binding.gyp', '"src/process_job.cc"'],
+    ['src/addon.cc', `exports.Set("${KILL_ON_CLOSE_JOB_EXPORT}"`],
+    ['src/process_job.cc', 'JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE'],
+    // Windows chat relays release a finished agent's job so what it launched keeps running.
+    ['src/addon.cc', `exports.Set("${RELEASE_JOB_EXPORT}"`],
+    // They start each agent suspended, outside the daemon's own job, in its own job.
+    ['src/addon.cc', `exports.Set("${SPAWN_IN_JOB_EXPORT}"`],
+    ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB']
   ]
   for (const [relativePath, expected] of requiredLauncherSources) {
     const filePath = join(PACKAGE_DIR, relativePath)
@@ -474,6 +487,19 @@ function main() {
     throw new Error(
       'The built addon does not export spawnOutsideJob. A relay would fall back to WMI, ' +
         'which refuses to launch it for a standard user.'
+    )
+  }
+  for (const name of [KILL_ON_CLOSE_JOB_EXPORT, RELEASE_JOB_EXPORT, SPAWN_IN_JOB_EXPORT]) {
+    if (!readFileSync(built).includes(name)) {
+      throw new Error(
+        `The built addon does not export ${name}, so it was built without the job patch.`
+      )
+    }
+  }
+
+  if (!windowsProcessTreeAddonHasWalkCompletion(built)) {
+    throw new Error(
+      'The built addon can return a partial process list, so it was built without the walk-completion patch.'
     )
   }
 

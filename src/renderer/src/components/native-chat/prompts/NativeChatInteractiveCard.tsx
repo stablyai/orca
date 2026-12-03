@@ -1,11 +1,10 @@
-import { nativeChatAskDismissKey } from '../../../../../shared/native-chat/input/native-chat-ask-dismiss-key'
+import { nativeChatAskDismissKey } from '../../../../../shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { InteractivePromptCard } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
+import { NativeChatTerminalQuestionCard } from './NativeChatTerminalQuestionCard'
 import { NativeChatApprovalCard } from './NativeChatApprovalCard'
 import type { NativeChatInteractiveSend } from '../session/terminal/send/use-native-chat-interactive-send'
-import { Button } from '@/components/ui/button'
-import { useTranslate } from '@/i18n/use-translate'
 
 /** Dismiss only after acknowledged delivery; unmount cancels scheduled writes and ignores late results, but cannot recall issued writes. */
 export function NativeChatInteractiveCard({
@@ -31,7 +30,6 @@ export function NativeChatInteractiveCard({
   /** Paste target while the prompt card replaces the composer. */
   answerInputRef?: React.RefObject<HTMLTextAreaElement | null>
 }): React.JSX.Element {
-  const t = useTranslate()
   const { sendAnswer, sendRawVerified, cancelPending, cancelAsk } = send
   // Keep paced multi-step answers visible until delivery settles; block duplicate submissions meanwhile.
   const submittingRef = useRef(false)
@@ -59,26 +57,10 @@ export function NativeChatInteractiveCard({
   if (card.kind === 'question') {
     if (requiresTerminal) {
       return (
-        <div className="shrink-0 bg-chat-pane">
-          <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 pb-4 sm:px-4">
-            <div className="rounded-lg border border-input bg-card p-3 shadow-xs">
-              <p className="text-sm text-foreground">
-                {t(
-                  'components.native-chat.question.terminalRequired',
-                  'Answer this OMP question in the terminal.'
-                )}
-              </p>
-              <Button
-                className="mt-3"
-                size="sm"
-                disabled={!onAnswerInTerminal}
-                onClick={onAnswerInTerminal}
-              >
-                {t('components.native-chat.question.openTerminal', 'Answer in terminal')}
-              </Button>
-            </div>
-          </div>
-        </div>
+        <NativeChatTerminalQuestionCard
+          prompt={card.prompt}
+          onAnswerInTerminal={onAnswerInTerminal}
+        />
       )
     }
     return (
@@ -149,10 +131,14 @@ export function NativeChatInteractiveCard({
     submittingRef.current = true
     const attempt = ++attemptRef.current
     setSubmitting(true)
-    void sendRawVerified(raw)
+    void sendRawVerified(raw, card.approval.startupDialog)
       .catch(() => false)
       .then((delivered) => {
         if (!activeRef.current || attempt !== attemptRef.current) {
+          return
+        }
+        // The dialog stays up until its status settles; keep the lock so no message types into it.
+        if (delivered && card.approval.startupDialog) {
           return
         }
         settle()
@@ -168,6 +154,8 @@ export function NativeChatInteractiveCard({
       isSubmitting={submitting}
       onChoose={choose}
       onCollapse={onCollapse}
+      onOpenTerminal={onAnswerInTerminal}
+      parsedFromTerminal
     />
   )
 }

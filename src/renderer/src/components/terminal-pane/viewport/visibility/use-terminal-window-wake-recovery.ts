@@ -1,10 +1,12 @@
 import { useEffect } from 'react'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { recoverVisibleTerminalWindowWake } from './terminal-visibility-resume'
-import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-canvas-dpr-repair'
-import { presentPaneViewport } from '@/lib/pane-manager/pane-viewport-present'
+import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
+import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
+import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-resize-observer'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 import type { IDisposable } from '@xterm/xterm'
+import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
 import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
 
 type UseTerminalWindowWakeRecoveryArgs = {
@@ -39,6 +41,7 @@ export function useTerminalWindowWakeRecovery({
     let dprRecoveryFramesRemaining = 0
     let settledClearGlyphAtlases = false
     let observedDevicePixelRatio = window.devicePixelRatio
+    let fittedDevicePixelRatio = observedDevicePixelRatio
     const cancelScheduledWakeRecovery = (): void => {
       if (wakeRecoveryFrameId === null || typeof cancelAnimationFrame !== 'function') {
         wakeRecoveryFrameId = null
@@ -70,7 +73,7 @@ export function useTerminalWindowWakeRecovery({
       // Focus and visibility often fire together; keep one immediate recovery and one settled RAF pass.
       if (wakeRecoveryFrameId !== null) {
         // A coalesced settled pass may only strengthen: later focus must not cancel a genuine wake’s atlas clear.
-        settledClearGlyphAtlases ||= clearGlyphAtlases
+        settledClearGlyphAtlases = settledClearGlyphAtlases || clearGlyphAtlases
         return
       }
       const manager = managerRef.current
@@ -125,12 +128,19 @@ export function useTerminalWindowWakeRecovery({
         return false
       }
       let deferred = false
+      let repaired = false
       for (const pane of manager.getPanes?.() ?? []) {
         const state = repairPaneWebglCanvasDpr(pane)
-        deferred ||= state === 'deferred'
+        deferred = deferred || state === 'deferred'
         if (state === 'repaired') {
+          repaired = true
           presentPaneViewport(pane)
         }
+      }
+      if (repaired || devicePixelRatio !== fittedDevicePixelRatio) {
+        // DPR changes cells without a box change (no ResizeObserver fit); one stable fit per DPR coalesces with zoom's observer fit.
+        fittedDevicePixelRatio = devicePixelRatio
+        manager.forEachInternalPane((pane) => requestStablePaneFit(pane))
       }
       if (!deferred) {
         observedDevicePixelRatio = devicePixelRatio
@@ -155,8 +165,8 @@ export function useTerminalWindowWakeRecovery({
       }
       dprRecoveryFrameId = requestAnimationFrame(retry)
     }
-    const onWindowResize = (): void => {
-      // Device-pixel-ratio changes emit resize without CSS size changes; xterm’s observer can miss them while hidden.
+    const onDevicePixelRatioSignal = (): void => {
+      // xterm’s own DPR observer can miss changes while hidden.
       const devicePixelRatio = window.devicePixelRatio
       if (devicePixelRatio === observedDevicePixelRatio) {
         return
@@ -168,8 +178,9 @@ export function useTerminalWindowWakeRecovery({
         scheduleDprRecovery()
       }
     }
+    const stopWatchingDevicePixelRatio = watchDevicePixelRatio(onDevicePixelRatioSignal)
     window.addEventListener('focus', onFocus)
-    window.addEventListener('resize', onWindowResize)
+    window.addEventListener('resize', onDevicePixelRatioSignal)
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', onVisibilityChange)
     }
@@ -182,7 +193,8 @@ export function useTerminalWindowWakeRecovery({
       cancelScheduledWakeRecovery()
       cancelScheduledDprRecovery()
       window.removeEventListener('focus', onFocus)
-      window.removeEventListener('resize', onWindowResize)
+      window.removeEventListener('resize', onDevicePixelRatioSignal)
+      stopWatchingDevicePixelRatio()
       if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
         document.removeEventListener('visibilitychange', onVisibilityChange)
       }

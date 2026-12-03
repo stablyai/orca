@@ -23,6 +23,7 @@ import {
 } from './plugin-install-staging'
 import { checkoutPluginGitSource } from './plugin-git-repository'
 import { findPluginRollbackCandidate } from './plugin-rollback-candidate'
+import { writePluginRolledBackFrom } from './plugin-current-pointer'
 import { readPluginInstallProvenance } from './plugin-install-provenance'
 import { publishPluginInstall } from './plugin-install-publication'
 import {
@@ -33,8 +34,8 @@ import {
   isSameGitRepository,
   splitQualifiedPluginKey
 } from '../../../shared/plugins/catalog/plugin-marketplace'
-import { readPluginManifestText } from '../plugin-manifest-file'
-import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
+import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
+import { pluginCatalogTakeoverError, type RegisteredCatalogs } from './plugin-catalog-install-guard'
 
 export type { PluginInstallResult } from './plugin-install-staging'
 
@@ -165,12 +166,16 @@ export async function installPluginFromMarketplace(input: {
   expectedPluginKey: string
   expectedResolvedCommit: string
   marketplace: { url: string; ref: string; resolvedCommit: string }
+  /** Every configured catalog, so the takeover guard resolves the install's own catalog. */
+  registeredCatalogs: RegisteredCatalogs
   plugin: { url: string; ref: string; path?: string }
   release?: PluginCatalogRelease
   blockedPluginReason?: (pluginKey: string) => string | null
   manifestError?: (manifest: PluginManifest) => string | null
   /** Only replace an install from this marketplace; set by auto-update so Remove wins a race. */
   requireInstalled?: boolean
+  requireMissing?: boolean
+  expectedInstalledContentHash?: string
 }): Promise<PluginInstallResult> {
   const source = pluginInstallSourceSchema.parse({
     kind: 'marketplace',
@@ -185,15 +190,25 @@ export async function installPluginFromMarketplace(input: {
   }
   return serializePluginMutation(input.pluginsDir, async () => {
     const entry = (await readPluginLockfile(input.pluginsDir)).plugins[input.expectedPluginKey]
-    const installedFrom = entry?.source.kind === 'marketplace' ? entry.source.marketplace : null
-    if (input.requireInstalled && installedFrom?.url !== input.marketplace.url) {
+    if (input.requireMissing && entry) {
+      return { ok: false, error: 'plugin is already installed' }
+    }
+    if (
+      input.expectedInstalledContentHash &&
+      input.expectedInstalledContentHash !== entry?.contentHash
+    ) {
+      return { ok: false, error: 'plugin changed before its required release installed' }
+    }
+    // Why only the kind: the takeover guard below admits nothing but the install's own catalog.
+    if (input.requireInstalled && entry?.source.kind !== 'marketplace') {
       return { ok: false, error: 'plugin was removed before its update installed' }
     }
     // Why: a second catalog listing the same id must never take over an install silently.
     const takeoverError = pluginCatalogTakeoverError(
       input.expectedPluginKey,
       entry?.source,
-      input.marketplace
+      input.marketplace,
+      input.registeredCatalogs
     )
     if (takeoverError) {
       return { ok: false, error: takeoverError }
@@ -270,6 +285,8 @@ export async function rollbackInstalledPlugin(input: {
       }
     }
     try {
+      // Why before publish: a crash right after publishing must still hold this release back.
+      await writePluginRolledBackFrom(pluginDir, candidate.currentContentHash)
       await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry: provenance })
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }

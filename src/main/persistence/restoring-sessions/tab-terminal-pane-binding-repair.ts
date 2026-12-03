@@ -1,17 +1,17 @@
-import { parseExecutionHostId } from '../../../shared/execution-host'
-import type { PersistedState } from '../../../shared/persisted-state-types'
+import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { TerminalLayoutSnapshot } from '../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { collectLayoutLeafIdsInOrder } from '../../../shared/workspace-layout/terminal-pane-tree'
+import { collectLayoutLeafIdsInOrder } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import {
   readCanonicalPtyOwners,
   resolveCanonicalPtyClaim
-} from '../../../shared/workspace-layout/legacy-terminal-row-claims'
+} from '../../../shared/workspace-layout/terminal-topology/legacy-terminal-row-claims'
 import {
   liveAtShutdown,
   sweepUnattachedTerminalRows
-} from '../../../shared/workspace-layout/unattached-terminal-row-sweep'
+} from '../../../shared/workspace-layout/terminal-topology/unattached-terminal-row-sweep'
 
 /** Removed leaves cannot claim terminal ownership. */
 function mountedPtyIds(layout: TerminalLayoutSnapshot): string[] {
@@ -96,6 +96,11 @@ function repairRestoredSessions(state: PersistedState, repair: SessionRepair): P
     workspaceSession,
     ...(hostSessionsChanged ? { workspaceSessionsByHostId } : {})
   }
+}
+
+/** Load-time repair: sweep unattached terminal rows, then bind each tab's panes. */
+export function repairPersistedTabTerminalPanes(state: PersistedState): PersistedState {
+  return bindPersistedTabTerminalPanes(sweepPersistedUnattachedTerminalRows(state))
 }
 
 /** Load-time binding lets main retain terminals before panes mount. */

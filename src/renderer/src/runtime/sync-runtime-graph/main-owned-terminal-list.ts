@@ -1,8 +1,10 @@
 // Main lists locally owned workspace terminals in layout-owner builds; window reports shown/parked panes. Paired workspaces retain window lists.
 import { getParkedTerminalWatcherPaneIdsByPtyId } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
+import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
-import type { RuntimeMountedLeaf } from '../../../../shared/runtime-types'
+import type { RuntimeMountedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 /** True when main, not this window, lists the workspace's terminals. An unclear owner keeps the
  *  window's list: main drops it for a workspace it does own. */
@@ -26,16 +28,18 @@ export function addMountedPanes(
   graph: { mountedLeaves?: RuntimeMountedLeaf[] },
   tabId: string,
   panes: readonly { id: number; leafId: string }[],
-  state: Pick<AppState, 'runtimePaneTitlesByTabId'>
+  state: Pick<AppState, 'runtimePaneTitlesByTabId'> &
+    Partial<Pick<AppState, 'runtimePaneTitleAuthoritativeRevisionByTabId'>>
 ): void {
-  const paneTitles = state.runtimePaneTitlesByTabId[tabId] ?? {}
+  const paneTitles = readLiveRuntimePaneTitles(state.runtimePaneTitlesByTabId, tabId) ?? {}
+  const paneTitleRevs = state.runtimePaneTitleAuthoritativeRevisionByTabId?.[tabId]
   addMountedLeaves(
     graph,
     panes.map((pane) => ({
       tabId,
       leafId: pane.leafId,
       paneRuntimeId: pane.id,
-      paneTitle: paneTitles[pane.id] ?? null
+      ...syncedPaneTitleFields(paneTitles, paneTitleRevs, pane.id)
     }))
   )
 }
@@ -45,10 +49,12 @@ export function addParkedPanes(
   graph: { mountedLeaves?: RuntimeMountedLeaf[] },
   tabId: string,
   liveLeaves: readonly [leafId: string, ptyId: string][],
-  state: Pick<AppState, 'runtimePaneTitlesByTabId'>
+  state: Pick<AppState, 'runtimePaneTitlesByTabId'> &
+    Partial<Pick<AppState, 'runtimePaneTitleAuthoritativeRevisionByTabId'>>
 ): void {
   const parkedPaneIdsByPtyId = getParkedTerminalWatcherPaneIdsByPtyId(tabId)
-  const paneTitles = state.runtimePaneTitlesByTabId[tabId] ?? {}
+  const paneTitles = readLiveRuntimePaneTitles(state.runtimePaneTitlesByTabId, tabId) ?? {}
+  const paneTitleRevs = state.runtimePaneTitleAuthoritativeRevisionByTabId?.[tabId]
   addMountedLeaves(
     graph,
     liveLeaves.map(([leafId, ptyId], index) => {
@@ -58,7 +64,7 @@ export function addParkedPanes(
         leafId,
         paneRuntimeId: parkedPaneId ?? index + 1,
         parked: true,
-        paneTitle: (parkedPaneId === undefined ? null : paneTitles[parkedPaneId]) ?? null
+        ...syncedPaneTitleFields(paneTitles, paneTitleRevs, parkedPaneId)
       }
     })
   )

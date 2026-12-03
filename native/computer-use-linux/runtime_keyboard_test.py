@@ -10,22 +10,12 @@ import unittest
 from pathlib import Path
 
 
-class FakeKeySynthType:
-    PRESSRELEASE = "pressrelease"
-    SYM = "sym"
-    STRING = "string"
-
-
-KEYSYMS = {"Return": 0xFF0D, "Tab": 0xFF09, "Escape": 0xFF1B, "Left": 0xFF51, "Down": 0xFF54}
-
-
 def load_runtime():
     gi = types.ModuleType("gi")
     repository = types.ModuleType("gi.repository")
     gi.require_version = lambda *_: None
-    repository.Atspi = types.SimpleNamespace(KeySynthType=FakeKeySynthType, generate_keyboard_event=None,
-                                            set_timeout=lambda *_: None)
-    repository.Gdk = types.SimpleNamespace(keyval_from_name=KEYSYMS.__getitem__)
+    repository.Atspi = types.SimpleNamespace(init=lambda: 0, set_timeout=lambda *_: None)
+    repository.Gdk = types.SimpleNamespace()
     repository.GdkPixbuf = types.SimpleNamespace()
     gi.repository = repository
     sys.modules["gi"] = gi
@@ -53,8 +43,14 @@ class RuntimeKeyboardTest(unittest.TestCase):
             child_pid = root / "child.pid"
             stand_in = root / "xdotool"
             stand_in.write_text(
-                f"#!{sys.executable}\nimport os, time\n"
-                f"open({str(child_pid)!r}, 'w').write(str(os.getpid()))\ntime.sleep(60)\n"
+                f"#!{sys.executable}\n"
+                "import os, time\n"
+                "from pathlib import Path\n"
+                f"pid_file = Path({str(child_pid)!r})\n"
+                "pending = pid_file.with_suffix('.tmp')\n"
+                "pending.write_text(str(os.getpid()))\n"
+                "pending.replace(pid_file)\n"
+                "time.sleep(60)\n"
             )
             stand_in.chmod(0o700)
             operation = root / "operation.json"

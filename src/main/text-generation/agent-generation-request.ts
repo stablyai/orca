@@ -1,10 +1,14 @@
-import { conversationNameTaskPrompt } from '../../shared/source-control/ai/generation/conversation-name-generation'
-import { textGenerationFailureCodeFields } from '../../shared/text-generation-failure-copy'
-import { runClaudeGenerationAttempts } from '../../shared/claude-background-run-isolation'
 import {
-  cleanGeneratedCommitMessage,
-  stripPrefilledReasoningPreamble
-} from '../../shared/source-control/ai/generation/commit-message-agent-output'
+  generationArgumentText,
+  type GenerationArgument
+} from '../../shared/source-control/ai/generation/generation-argument'
+import { conversationNameTaskPrompt } from '../../shared/source-control/ai/generation/conversation-name-generation'
+import {
+  textGenerationFailure,
+  textGenerationFailureCodeFields
+} from '../../shared/text-generation/text-generation-failure-copy'
+import { runClaudeGenerationAttempts } from '../../shared/text-generation/launch/claude-background-run-isolation'
+import { stripPrefilledReasoningPreamble } from '../../shared/source-control/ai/generation/commit-message-agent-output'
 import type { CommandTemplateBackslash } from '../../shared/source-control/ai/generation/commit-message-prompt'
 import { isCustomAgentId } from '../../shared/source-control/ai/generation/commit-message-agent-spec'
 import {
@@ -12,12 +16,15 @@ import {
   type CommitMessagePlan
 } from '../../shared/source-control/ai/generation/commit-message-plan'
 import type { ResolvedSourceControlAiGenerationParams } from '../../shared/source-control/ai/source-control-ai-operation-resolution'
-import { openCodeVariantRetryPlan } from '../../shared/opencode-generation-command'
-import { copilotUnavailableModelRetryPlan } from './copilot-unavailable-model-retry'
-import { runLocalPlanForAgent } from './source-control-local-generation'
-import { runOpenCodeTextTask } from '../opencode/opencode-text-task'
-import { emptyResultFailure } from './source-control-agent-failure'
-import { runRemoteSourceControlPlan } from './source-control-remote-generation'
+import { openCodeVariantRetryPlan } from '../../shared/text-generation/launch/opencode-generation-command'
+import { copilotUnavailableModelRetryPlan } from './failures/copilot-unavailable-model-retry'
+import { codexUnavailableModelRetryPlan } from './failures/codex-unavailable-model-retry'
+import { runLocalPlanForAgent } from './execution/source-control-local-generation'
+import { managedGenerationBinary } from './execution/managed-generation-binary'
+import { runCancelableLocalGeneration } from './execution/source-control-generation-lanes'
+import { runOpenCodeTextTask } from '../opencode/text-tasks/opencode-text-task'
+import { cleanAgentAnswer, emptyResultFailure } from './failures/source-control-agent-failure'
+import { runRemoteSourceControlPlan } from './execution/source-control-remote-generation'
 import type {
   CommitMessageGenerationTarget,
   InternalTextGenerationResult,
@@ -44,7 +51,8 @@ export async function runGenerationRequest(input: {
 }): Promise<InternalTextGenerationResult> {
   const params = {
     ...input.params,
-    backslash: commandBackslashMode(input.target)
+    backslash: commandBackslashMode(input.target),
+    toolFree: input.operation === 'dictation-cleanup'
   }
   const prompt =
     input.operation === 'conversation-name'
@@ -54,17 +62,42 @@ export async function runGenerationRequest(input: {
   if (!planned.ok) {
     return { success: false, error: planned.error, ...textGenerationFailureCodeFields(planned) }
   }
-  const plan = planned.plan
-  const execute = (plan: CommitMessagePlan): Promise<InternalTextGenerationResult> =>
+  // Chats already run Orca's copy of an agent the user hasn't installed; its text tasks must too.
+  // The lookup awaits before the agent registers its cancel token, so the lane token covers it.
+  const local = input.target.kind === 'local' ? input.target : null
+  const managedBinary =
+    local && !params.agentCommandOverride?.trim()
+      ? await runCancelableLocalGeneration(
+          input.operation,
+          local.cwd,
+          () => managedGenerationBinary(params.agentId, planned.plan, local),
+          local.laneId
+        )
+      : null
+  if (managedBinary !== null && typeof managedBinary !== 'string') {
+    return managedBinary
+  }
+  const localPlan = (result: Extract<typeof planned, { ok: true }>) =>
+    input.target.kind === 'local'
+      ? { ...result.plan, args: result.localArgs, binary: managedBinary ?? result.plan.binary }
+      : result.plan
+  const plainPlan = (plan: CommitMessagePlan<GenerationArgument>): CommitMessagePlan => ({
+    ...plan,
+    args: plan.args.map(generationArgumentText)
+  })
+  const plan = localPlan(planned)
+  const execute = (
+    plan: CommitMessagePlan<GenerationArgument>
+  ): Promise<InternalTextGenerationResult> =>
     input.target.kind === 'remote'
       ? runRemoteSourceControlPlan({
-          plan,
+          plan: plainPlan(plan),
           target: input.target,
           operation: input.operation
         })
       : plan.openCodeTask
         ? runOpenCodeTextTask({
-            plan,
+            plan: plainPlan(plan),
             target: input.target,
             operation: input.operation,
             spawnAgent: input.spawnAgent,
@@ -82,13 +115,25 @@ export async function runGenerationRequest(input: {
           })
   let result = await runClaudeGenerationAttempts({
     agentId: input.params.agentId,
+    canOmitEffort: Boolean(params.thinkingLevel),
     run: (attempt): Promise<InternalTextGenerationResult> => {
-      if (attempt.strictMcp && !attempt.legacyToolPolicy) {
+      if (attempt.strictMcp && !attempt.legacyToolPolicy && !attempt.omitEffort) {
         return execute(plan)
       }
-      const retry = planCommitMessageGeneration(params, prompt, attempt)
+      // Old CLIs can't deny MCP tools by pattern, so a tool-free task stops rather than load them.
+      if (params.toolFree && !attempt.strictMcp && attempt.legacyToolPolicy) {
+        return Promise.resolve({
+          success: false,
+          error: 'This Claude CLI can’t run without tools under its MCP policy. Update Claude Code.'
+        })
+      }
+      const retry = planCommitMessageGeneration(
+        attempt.omitEffort ? { ...params, thinkingLevel: undefined } : params,
+        prompt,
+        attempt
+      )
       return retry.ok
-        ? execute(retry.plan)
+        ? execute(localPlan(retry))
         : Promise.resolve({
             success: false,
             error: retry.error,
@@ -113,12 +158,31 @@ export async function runGenerationRequest(input: {
       result = await execute(retry)
     }
   }
+  if (!result.success && input.params.agentId === 'codex') {
+    const retry = codexUnavailableModelRetryPlan(plan, params, result.failureOutput)
+    if (retry) {
+      const rerun = await execute(retry.plan)
+      result =
+        rerun.success || rerun.canceled
+          ? rerun
+          : {
+              ...rerun,
+              ...textGenerationFailure('planModelUnavailable', {
+                model: retry.refusedModel,
+                label: 'Codex'
+              }),
+              // What Codex's own default then hit, for the details view.
+              errorDetail: rerun.error
+            }
+    }
+  }
   // Custom raw models can omit the opening think tag; built-in replies may mention it literally. PR JSON strips only after parsing fails.
   if (
     !result.success ||
     !isCustomAgentId(input.params.agentId) ||
     input.operation === 'pull-request-fields' ||
-    input.operation === 'jira-issue-summary'
+    input.operation === 'jira-issue-summary' ||
+    input.operation === 'bot-suggestions'
   ) {
     return result
   }
@@ -126,7 +190,7 @@ export async function runGenerationRequest(input: {
   if (answer === result.rawOutput) {
     return result
   }
-  const rawOutput = cleanGeneratedCommitMessage(answer)
+  const rawOutput = cleanAgentAnswer(answer, input.operation)
   return rawOutput
     ? { ...result, rawOutput }
     : { success: false, ...emptyResultFailure(input.operation, plan.label) }

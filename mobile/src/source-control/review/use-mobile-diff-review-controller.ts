@@ -1,35 +1,36 @@
 import { useCallback, useMemo, useReducer, useState } from 'react'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { DiffComment } from '../../../../src/shared/diff-comment-types'
+import type { DiffComment } from '../../../../src/shared/file-review/diff-comment-types'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { getWorktreeLabel } from '../../worktree/worktree-label'
-import { getUnsentMobileDiffComments } from './mobile-diff-comment-edit'
+import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
+import { getUnsentMobileDiffComments } from './review-notes/mobile-diff-comment-edit'
 import {
   buildMobileDiffReviewQueue,
   filterMobileDiffReviewQueue,
   type MobileDiffReviewQueueFilter
-} from './mobile-diff-review-queue'
-import { useMobileDiffReviewSelection } from './use-mobile-diff-review-selection'
-import type { MobileDiffReviewInitialTarget } from './mobile-diff-review-positioning'
-import { useMobileDiffReviewSnapshot } from './use-mobile-diff-review-snapshot'
-import { useMobileDiffReviewDiffLoading } from './use-mobile-diff-review-diff-loading'
-import { canOpenMobileBranchCompareDiff } from '../mobile-branch-compare'
+} from './diff-state/mobile-diff-review-queue'
+import { useMobileDiffReviewSelection } from './diff-state/use-mobile-diff-review-selection'
+import type { MobileDiffReviewInitialTarget } from './diff-state/mobile-diff-review-positioning'
+import { useMobileDiffReviewSnapshot } from './diff-loading/use-mobile-diff-review-snapshot'
+import { useMobileDiffReviewDiffLoading } from './diff-loading/use-mobile-diff-review-diff-loading'
+import { canOpenMobileBranchCompareDiff } from '../branches/mobile-branch-compare'
 import {
   NO_REVIEW_SHEETS,
   reduceReviewSheets,
   reviewComposer,
   reviewSheetIntents
-} from './mobile-diff-review-sheets'
-import { useMobileDiffReviewInteractions } from './use-mobile-diff-review-interactions'
+} from './diff-actions/mobile-diff-review-sheets'
+import { useMobileDiffReviewInteractions } from './diff-actions/use-mobile-diff-review-interactions'
 import { resolveMobileAgentLaunchAvailability } from '../../session/agent-launch/mobile-agent-launch-availability'
-import { useMobilePrSidebarController } from './use-mobile-pr-sidebar-controller'
-import { useMobileDiffReviewGitHub } from './use-mobile-diff-review-github'
-import { mobileDiffReviewThreadsForItem } from './mobile-diff-review-github'
-import { mobileDiffReviewNotesForItem } from './mobile-diff-comments'
-import { useMobileDiffReviewNoteDraft } from './use-mobile-diff-review-note-draft'
+import { useMobilePrSidebarController } from './pull-request/use-mobile-pr-sidebar-controller'
+import { useMobileDiffReviewGitHub } from './diff-actions/use-mobile-diff-review-github'
+import { mobileDiffReviewThreadsForItem } from './diff-actions/mobile-diff-review-github'
+import { mobileDiffReviewNotesForItem } from './review-notes/mobile-diff-comments'
+import { useMobileDiffReviewNoteDraft } from './review-notes/use-mobile-diff-review-note-draft'
 import { workspaceDraftRowKey } from '../../drafts/durable-draft-rows'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
+import type { LineRange } from './diff-screen/MobileDiffReviewLines'
 
 const NO_COMMENTS: readonly DiffComment[] = []
 
@@ -54,7 +55,7 @@ type ControllerInput = {
 }
 
 export function useMobileDiffReviewController(input: ControllerInput) {
-  useMobileTranslation()
+  const t = useMobileTranslation()
   const {
     client,
     connState,
@@ -85,7 +86,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   const { composerBody, setComposerBody } = noteDraft
   const [actionError, setActionError] = useState<string | null>(null)
   const [busyAction, setBusyAction] = useState<string | null>(null)
-  const worktreeLabel = getWorktreeLabel(name, worktreeId)
+  const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
   const { screenState, setScreenState, statusRevision, target, loadReviewData } =
     useMobileDiffReviewSnapshot({
       client,
@@ -166,6 +167,27 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     statusRevision
   })
 
+  // Lines picked in the loaded diff; another file or a reload of this one starts with none.
+  const loadedLines = diffState.kind === 'ready' ? diffState.lines : null
+  const [selection, setSelection] = useState<{ lines: object; range: LineRange } | null>(null)
+  const lineSelection =
+    selection !== null && selection.lines === loadedLines ? selection.range : null
+  const selectLines = useCallback(
+    (range: LineRange | null) =>
+      setSelection(range && loadedLines ? { lines: loadedLines, range } : null),
+    [loadedLines]
+  )
+  // A send that settles late clears only the lines it was about, never a pick made since.
+  const clearLines = useCallback(
+    (range: LineRange) =>
+      setSelection((current) =>
+        current?.range.startLine === range.startLine && current.range.line === range.line
+          ? null
+          : current
+      ),
+    []
+  )
+
   const comments = screenState.kind === 'ready' ? screenState.comments : NO_COMMENTS
   const { commentsByLine, staleCommentIds } = useMemo(
     () => mobileDiffReviewNotesForItem(comments, currentItem),
@@ -237,6 +259,9 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     currentItem,
     diffState,
     fileNotes: commentsByLine.get(0) ?? [],
+    lineSelection,
+    selectLines,
+    clearLines,
     filter,
     filteredQueue,
     queue,

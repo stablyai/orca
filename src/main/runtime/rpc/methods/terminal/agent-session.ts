@@ -1,15 +1,16 @@
-import { ensureAgentSessionFeatureRequirement } from '../../agent-launch-feature-requirement'
+import { ensureAgentSessionFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import {
   type RuntimeAgentSessionRpcCaller,
   AGENT_SESSION_OPERATION_FUTURE_SKEW_MS,
   parseAgentSessionOperationTimestamp
-} from '../../../../../shared/agent-session/agent-session-host-authority'
-import { defineMethod, type RpcContext } from '../../core'
+} from '../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { RpcContext } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   CreateAgentSessionParams,
   EnsureAgentSessionParams
-} from '../../../../../shared/rpc-contract/agent-session-params'
+} from '../../../../../shared/rpc-contract/terminal/agent-session-params'
 
 function callerContext(context: RpcContext): RuntimeAgentSessionRpcCaller {
   const { pairedDeviceId, clientId, clientKind, signal } = context
@@ -41,7 +42,7 @@ function assertOperationTimestampWithinFutureSkew(clientOperationId: string): vo
 }
 
 export const AGENT_SESSION_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.ensureAgentSession',
     requires: ensureAgentSessionFeatureRequirement,
     permission: 'workspace',
@@ -52,7 +53,7 @@ export const AGENT_SESSION_METHODS = [
         callerContext(context)
       )
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.createAgentSession',
     requires: ['accounts'],
     permission: 'workspace',

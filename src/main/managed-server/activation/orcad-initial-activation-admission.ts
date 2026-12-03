@@ -1,6 +1,6 @@
 /** Before first activation, rule out hand-started orcad/headless owners of the data root. Live, unreadable or unexpected PID records defer to avoid concurrent owners. */
-import { ORCAD_LOCK_FILE_NAME } from '../../orcad/orcad-instance-lock'
-import { PRIMARY_RUNTIME_METADATA_FILE } from '../../../shared/runtime-bootstrap'
+import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { PRIMARY_RUNTIME_METADATA_FILE } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { selectOrcadSlotRuntimeCommand } from '../install/orcad-remote-runtime'
 import {
@@ -12,9 +12,9 @@ import { orcadWindowsSlotOpCommand } from '../install/orcad-remote-windows-node'
 
 const OWNER_RECORD_MAX_BYTES = 64 * 1024
 
-type OrcadInitialActivationAdmission =
+export type OrcadInitialActivationAdmission =
   | { decision: 'proceed' }
-  | { decision: 'defer'; code: string; reason: string }
+  | { decision: 'defer'; code: string; reason: string; livePid?: string }
 
 /** Use the candidate's runtime so the host need not supply Node. */
 export function initialOrcadActivationAdmissionCommand(
@@ -61,9 +61,11 @@ export function initialOrcadActivationAdmissionCommand(
     'if(result){console.log(result);process.exit(0);}}console.log("CLEAR");'
   ].join('')
   // The subshell turns the selector's `exit 78` into silence, which parses as unverifiable.
+  // BUN_BE_BUN=1 switches standalone Bun binaries into interpreter mode (harmlessly ignored by Node).
   return (
-    `(${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, legacyNodePath)}; ` +
-    `"$orcad_runtime" -e ${quotePosixShell(script)} ${quotePosixShell(JSON.stringify(owners))})`
+    `(cd ${quotePosixShell(remoteInstallDir)} >/dev/null 2>&1 || exit 1; unset BUN_OPTIONS; ` +
+    `${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, legacyNodePath)}; ` +
+    `BUN_BE_BUN=1 "$orcad_runtime" -e ${quotePosixShell(script)} ${quotePosixShell(JSON.stringify(owners))})`
   )
 }
 
@@ -79,6 +81,7 @@ export function parseInitialOrcadActivationAdmission(
     return {
       decision: 'defer',
       code: 'orcad_initial_runtime_live',
+      livePid: live[2],
       reason:
         `An unmanaged runtime owner is still live according to ${live[1]} (pid ${live[2]}). ` +
         'Stop that Orca runtime before converting this data root to Orca’s server on the host.'

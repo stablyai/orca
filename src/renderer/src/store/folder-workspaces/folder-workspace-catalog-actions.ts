@@ -1,7 +1,12 @@
+import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { retireWorkspaceActivityStamps } from '../slices/worktrees/session/workspace-activity-stamps'
 import { continueFolderLaunchDrafts } from '@/components/native-chat/drafts/native-chat-launch-draft-continuity'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
-import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 
 import type { RepoSlice } from '../repos/repo-state'
@@ -10,7 +15,8 @@ import {
   type HostCatalogFence,
   claimHostCatalogFence,
   isHostCatalogFenceCurrent,
-  loadRuntimeHostCatalogs
+  loadRuntimeHostCatalogs,
+  withHostCatalogIdentity
 } from '../host-catalog/host-catalog-fence'
 import {
   type FetchedFolderWorkspaceCatalog,
@@ -48,18 +54,33 @@ export function createFolderWorkspaceCatalogActions(
           current.projectGroups
         )
       )
-      const { folderWorkspaces } = mergeFetchedFolderWorkspaceCatalog(
+      const { folderWorkspaces, removedFolderWorkspaces } = mergeFetchedFolderWorkspaceCatalog(
         catalog,
         current.folderWorkspaces,
         current.projectGroups
       )
-      if (arrayElementsUnchanged(folderWorkspaces, current.folderWorkspaces)) {
-        return current
-      }
-      return {
-        folderWorkspaces,
-        folderWorkspacePathStatuses: {}
-      }
+      const folderWorkspaceCatalogByHost = withHostCatalogIdentity(
+        current.folderWorkspaceCatalogByHost,
+        catalog.hostId,
+        fence
+      )
+      const catalogPatch =
+        folderWorkspaceCatalogByHost === current.folderWorkspaceCatalogByHost
+          ? null
+          : { folderWorkspaceCatalogByHost }
+      const workspacePatch = arrayElementsUnchanged(folderWorkspaces, current.folderWorkspaces)
+        ? null
+        : {
+            folderWorkspaces,
+            folderWorkspacePathStatuses: {},
+            ...retireWorkspaceActivityStamps(
+              current,
+              removedFolderWorkspaces.map((folder) => ({
+                identity: getFolderWorkspaceHostIdentity(folder)
+              }))
+            )
+          }
+      return catalogPatch || workspacePatch ? { ...catalogPatch, ...workspacePatch } : current
     })
     return applied
   }

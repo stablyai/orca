@@ -1,17 +1,11 @@
 import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
+import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
 import type { ClaudeUsagePersistedState } from './types'
 import { estimateCostUsd } from './claude-model-pricing'
 import { addBillableTokens, NO_TOKENS, type ClaudeBillableTokens } from './claude-billable-tokens'
-import { shouldForceAutomationUsageScan } from '../usage/automation-usage-scan-forcing'
+import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 
 const AUTOMATION_ATTRIBUTION_WINDOW_MS = 5 * 60_000
-
-export type AutomationUsageLookupInput = {
-  worktreeId: string | null
-  terminalSessionId: string | null
-  startedAt: number | null
-  completedAt: number | null
-}
 
 type ClaudeUsageStateAccess = {
   getState: () => ClaudeUsagePersistedState
@@ -20,7 +14,7 @@ type ClaudeUsageStateAccess = {
 }
 
 export async function resolveAutomationRunUsage(
-  input: AutomationUsageLookupInput,
+  input: AutomationUsageInput,
   access: ClaudeUsageStateAccess
 ): Promise<AutomationRunUsage> {
   const collectedAt = Date.now()
@@ -49,7 +43,8 @@ export async function resolveAutomationRunUsage(
   if (!access.getState().scanState.enabled) {
     return unavailable('usage_not_enabled', 'Claude usage tracking is not enabled.')
   }
-  if (!input.worktreeId || !input.startedAt || !input.completedAt) {
+  const providerSessionId = input.providerSessionId ?? null
+  if ((!input.worktreeId && !providerSessionId) || !input.startedAt || !input.completedAt) {
     return unavailable('no_matching_session', 'Run session metadata is incomplete.')
   }
 
@@ -64,13 +59,18 @@ export async function resolveAutomationRunUsage(
     return unavailable('scan_failed', scanState.lastScanError)
   }
 
-  const windowStart = input.startedAt - AUTOMATION_ATTRIBUTION_WINDOW_MS
+  const startedAt = input.startedAt
+  const windowStart = startedAt - AUTOMATION_ATTRIBUTION_WINDOW_MS
   const windowEnd = input.completedAt + AUTOMATION_ATTRIBUTION_WINDOW_MS
   const candidates = access.getState().sessions.filter((session) => {
     const first = new Date(session.firstTimestamp).getTime()
     const last = new Date(session.lastTimestamp).getTime()
     if (!Number.isFinite(first) || !Number.isFinite(last)) {
       return false
+    }
+    // Why: a reused chat's session predates follow-up runs and holds their earlier turns' usage.
+    if (providerSessionId) {
+      return session.sessionId === providerSessionId && first >= startedAt && last <= windowEnd
     }
     if (session.sessionId === input.terminalSessionId) {
       return true
@@ -93,7 +93,7 @@ export async function resolveAutomationRunUsage(
 
   const session = candidates[0]
   const scopedLocations = session.locationBreakdown.filter(
-    (entry) => entry.worktreeId === input.worktreeId
+    (entry) => input.worktreeId !== null && entry.worktreeId === input.worktreeId
   )
   const locations = scopedLocations.length > 0 ? scopedLocations : session.locationBreakdown
   const totals = locations.reduce<ClaudeBillableTokens>(addBillableTokens, NO_TOKENS)
@@ -113,7 +113,6 @@ export async function resolveAutomationRunUsage(
     estimatedCostUsd,
     estimatedCostSource: estimatedCostUsd === null ? null : 'api_equivalent',
     providerSessionId: session.sessionId,
-    // Terminal tab IDs differ from provider session IDs, so use a unique worktree/time match.
     attribution: 'provider_session_time_window',
     collectedAt,
     unavailableReason: null,

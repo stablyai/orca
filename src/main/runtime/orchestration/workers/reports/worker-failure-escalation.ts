@@ -1,6 +1,10 @@
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orchestration/orchestration-task-display'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, MessageRow } from '../../db/orchestration-records'
+import {
+  replaceWrappedDispatchCapabilities,
+  stringifyRedactedPayload
+} from '../../terminal-authority/views/worker-terminal-redaction'
 
 export type WorkerFailureEscalation = {
   /** The worker's own handle: the escalation is from it. */
@@ -12,6 +16,8 @@ export type WorkerFailureEscalation = {
   payload: Record<string, unknown>
   /** Stable when one failure can be reported more than once; an existing id is not sent again. */
   id?: string
+  /** News that needs no action (a prompt that closed): normal status mail, not a high escalation. */
+  notice?: true
 }
 
 /** Escalate terminal/chat failures through one coordinator-mail path; mail failure must never break worker failure handling. */
@@ -26,11 +32,10 @@ export function escalateWorkerFailure(
       return null
     }
     const owningRun = db.getRun?.(dispatch.run_id)
-    const active = db.getActiveCoordinatorRun?.()
     const to =
       owningRun && owningRun.legacy !== 1
         ? (escalation.mailbox?.() ?? `run:${owningRun.id}`)
-        : (active?.coordinator_handle ?? null)
+        : (db.getActiveCoordinatorRun?.()?.coordinator_handle ?? null)
     if (!to) {
       return null
     }
@@ -51,12 +56,14 @@ export function escalateWorkerFailure(
       ...(escalation.id ? { id: escalation.id } : {}),
       from: escalation.from,
       to,
-      subject,
-      body,
-      type: 'escalation',
-      priority: 'high',
-      payload: JSON.stringify(escalation.payload),
-      runId: dispatch.run_id
+      subject: replaceWrappedDispatchCapabilities(subject).value,
+      body: replaceWrappedDispatchCapabilities(body).value,
+      type: escalation.notice ? 'status' : 'escalation',
+      priority: escalation.notice ? 'normal' : 'high',
+      payload: stringifyRedactedPayload(escalation.payload),
+      runId: dispatch.run_id,
+      // A peer Run's queue then carries the Dispatch home with it, as it does a worker's own mail.
+      senderDispatchId: dispatch.id
     })
     notify(message.to_handle, message.type)
     return message

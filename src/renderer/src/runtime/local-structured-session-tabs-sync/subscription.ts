@@ -1,6 +1,6 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
-import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/agent-session-runtime-capabilities'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/runtime-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { refreshLocalRuntimeCapabilities } from '../hosts/capabilities/local-runtime-capabilities'
 import {
   isCurrentLocalStructuredSessionGeneration,
@@ -16,6 +16,7 @@ import {
   applyStructuredSessionTabSnapshots,
   type StructuredSessionSnapshotApplyOptions
 } from './snapshot-apply'
+import { createSessionTabsStreamBatchCoalescer } from './session-tabs-stream-coalescer'
 
 // Inject refresh to avoid a dependency cycle back from snapshot apply through repair.
 const REPAIR_DROPPED_EPOCHS: StructuredSessionSnapshotApplyOptions = {
@@ -23,6 +24,11 @@ const REPAIR_DROPPED_EPOCHS: StructuredSessionSnapshotApplyOptions = {
     scheduleRetiredEpochRepair(worktreeId, publicationEpoch, (generation) =>
       refreshLocalStructuredSessionTabs(generation, { authoritative: true })
     )
+}
+
+const STREAM_UPDATE: StructuredSessionSnapshotApplyOptions = {
+  ...REPAIR_DROPPED_EPOCHS,
+  skipVersionOnlyRepeats: true
 }
 
 type SessionTabsEvent =
@@ -53,6 +59,16 @@ export async function startLocalStructuredSessionTabsSync(args: {
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let reconnectAttempt = 0
   let activeHandle: { unsubscribe: () => void } | null = null
+  const updateCoalescer = createSessionTabsStreamBatchCoalescer<
+    RuntimeMobileSessionTabsResult & { type: 'snapshot' | 'updated'; removed?: true }
+  >({
+    apply: (frames) => {
+      if (!isCurrent()) {
+        return
+      }
+      applyStructuredSessionTabSnapshots(frames, undefined, STREAM_UPDATE)
+    }
+  })
   const scheduleSubscribeRetry = (): void => {
     if (!isCurrent() || reconnectTimer !== null) {
       return
@@ -78,15 +94,17 @@ export async function startLocalStructuredSessionTabsSync(args: {
       return
     }
     const generation = ++subscriptionGeneration
+    updateCoalescer.cancel()
     let handle: { unsubscribe: () => void } | null = null
     handle = await window.api.runtime.subscribe(
-      { method: 'session.tabs.subscribeAll', params: {} },
+      { method: 'session.tabs.subscribeAll', params: { scope: 'agent-sessions' } },
       (response) => {
         if (!isCurrent() || generation !== subscriptionGeneration) {
           return
         }
         if (!response.ok) {
           // Streaming errors can precede handle resolution; fence that generation and retry.
+          updateCoalescer.cancel()
           subscriptionGeneration += 1
           handle?.unsubscribe()
           if (activeHandle === handle) {
@@ -97,6 +115,7 @@ export async function startLocalStructuredSessionTabsSync(args: {
         }
         const event = response.result as SessionTabsEvent
         if (event.type === 'snapshots') {
+          updateCoalescer.cancel()
           applyStructuredSessionTabSnapshots(event.snapshots, undefined, {
             ...REPAIR_DROPPED_EPOCHS,
             authoritative: event.authoritative === true
@@ -104,8 +123,9 @@ export async function startLocalStructuredSessionTabsSync(args: {
           // Each subscription opens with one census: the host is reachable again.
           recheckUnconfirmedStructuredAgentLaunches(LOCAL_EXECUTION_HOST_ID)
         } else if (event.type === 'snapshot' || event.type === 'updated') {
-          applyStructuredSessionTabSnapshots([event], undefined, REPAIR_DROPPED_EPOCHS)
+          updateCoalescer.push(event)
         } else if (event.type === 'end' && generation === subscriptionGeneration) {
+          updateCoalescer.flush()
           // Reattach with one refresh so a runtime-restart boundary cannot strand stale tabs.
           subscriptionGeneration += 1
           handle?.unsubscribe()
@@ -126,6 +146,7 @@ export async function startLocalStructuredSessionTabsSync(args: {
     }
   }
   args.setUnsubscribe(() => {
+    updateCoalescer.cancel()
     if (reconnectTimer !== null) {
       clearTimeout(reconnectTimer)
       reconnectTimer = null

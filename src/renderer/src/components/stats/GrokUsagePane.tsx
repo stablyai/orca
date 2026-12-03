@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { CalendarClock, ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '../../store'
+import { useAppStore } from '../../store/index'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { formatUpdatedAt } from './usage-formatters'
+import { formatRateLimitUserFacingError } from '../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 
 export function GrokUsagePane(): React.JSX.Element {
   const t = useTranslate()
@@ -84,7 +85,7 @@ export function GrokUsagePane(): React.JSX.Element {
             {formatUpdatedAt(grok?.updatedAt ?? null, t, intlLocale)}
             {grok?.error
               ? t('auto.components.stats.GrokUsagePane.h9i0j1k2l3', ' • {{value0}}', {
-                  value0: grok.error
+                  value0: formatRateLimitUserFacingError(grok.error, t)
                 })
               : ''}
           </p>

@@ -1,22 +1,26 @@
 // Bind panes before registration so main can resolve them immediately; unbound registration throws in tests/dev and ships without a pane.
 
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 
 export function assertPaneBoundAtRegistration(
   ptyId: string,
   claimedPaneKey: string,
   boundPaneKey: string | null
 ): void {
+  if (import.meta.env.MODE !== 'test' && import.meta.env.MODE !== 'development') {
+    return
+  }
   if (boundPaneKey !== null) {
     return
   }
   const message = `pane_unbound_at_registration: ${ptyId} registered for ${claimedPaneKey} before main's layout bound it`
-  if (process.env.NODE_ENV === 'test') {
+  if (import.meta.env.MODE === 'test') {
     throw new Error(message)
   }
-  if (process.env.NODE_ENV === 'development') {
-    console.error(`[layout] ${message}`)
-  }
+  console.error(`[layout] ${message}`)
 }
 
 /** A paired server's workspace: main's index leaves it out, as that server owns its layout. */

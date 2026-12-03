@@ -14,7 +14,6 @@ export const MOBILE_AGENT_ICON_ASSETS: Partial<Record<TuiAgent, ImageSourcePropT
   codebuddy: 10,
   qoder: 11,
   'qoder-cn': 12,
-  gemini: 13,
   antigravity: 14,
   goose: 15,
   amp: 16,
@@ -40,5 +39,6 @@ export const MOBILE_AGENT_ICON_ASSETS: Partial<Record<TuiAgent, ImageSourcePropT
   dsh: 36,
   zcode: 37,
   openclaw: 38,
-  jcode: 39
+  jcode: 39,
+  reasonix: 40
 }

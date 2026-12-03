@@ -1,10 +1,11 @@
 import '../memory/host-malloc-tunables-claim'
+import '../ipc/pty/host-env/inherited-orca-identity-claim'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { readFileSync } from 'node:fs'
 import { startDaemon, type DaemonHandle } from './server/daemon-main'
 import { createPtySubprocess } from './pty-subprocess/pty-subprocess'
 import { warmWindowsConptyOnce } from './pty-subprocess/windows-conpty-warmup'
-import { warmPwshAvailabilityCache } from '../pty/shell-startup/pwsh'
+import { shutdownSharedRustPtyHostClient } from '../pty/rust-pty-host/pty-backend'
 import { createDaemonFileLog, createNoopDaemonFileLog } from './observability/daemon-file-log'
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { detectOwnCgroupScopeUnit, ownFreshDaemonScope } from './process-scopes/daemon-cgroup-scope'
@@ -15,7 +16,7 @@ import {
 import {
   prepareMacosTccLoginShell,
   probeMacosLoginSessionAlive
-} from '../providers/macos-tcc-login-shell'
+} from '../providers/shell-launch/macos/tcc-login-shell'
 import { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-session-death-watch'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
 import { readCurrentDaemonReadyIdentity } from './endpoint/identity/daemon-ready-identity'
@@ -27,12 +28,14 @@ import {
 } from './pty-subprocess/daemon-native-pty-exception'
 import { startDaemonScopeDeathWatch } from './process-scopes/daemon-scope-death-watch'
 import { isWindowsProcessTableAvailable } from '../windows/windows-process-table'
-import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage-generation-lease'
+import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
+import { setDaemonProcessName } from './daemon-process-name'
 
 async function main(): Promise<void> {
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
+  setDaemonProcessName()
 
   const {
     socketPath,
@@ -59,8 +62,6 @@ async function main(): Promise<void> {
     daemonLog.log(event, details)
   const processCeiling = initializeTerminalScopes(daemonScope, log)
   startDaemonScopeDeathWatch({ daemonScope, log })
-  void warmPwshAvailabilityCache()
-
   // Detached stderr is unavailable; retain TCC preflight failures in diagnostic logs.
   const runMacosLoginPreflight = async (): Promise<void> => {
     const outcome = await prepareMacosTccLoginShell()
@@ -109,6 +110,7 @@ async function main(): Promise<void> {
         await daemon.shutdown()
         daemon = null
       }
+      await shutdownSharedRustPtyHostClient()
     } catch (err) {
       daemonLog.log('shutdown-error', { message: (err as Error)?.message })
     } finally {
@@ -176,6 +178,11 @@ async function main(): Promise<void> {
   daemon = await startDaemon({
     socketPath,
     tokenPath,
+    providerSpawn:
+      process.platform === 'darwin' &&
+      process.ppid === 1 &&
+      process.env.ORCA_PROVIDER_HOST === '1' &&
+      process.execPath.endsWith('/Orca Agents.app/Contents/MacOS/Orca Agents'),
     ...(pidPath ? { pidPath } : {}),
     ...(launchNonce ? { launchNonce } : {}),
     ...(pidPath ? { startedAtMs } : {}),
@@ -216,14 +223,15 @@ async function main(): Promise<void> {
           : {})
       }),
     onIdleShutdown: () => {
+      shutdownDeadline.cancel()
       deathWatch?.stop()
       shuttingDown = true
       daemonLog.log('shutdown', { reason: 'idle' })
-      process.exit(0)
+      void shutdownSharedRustPtyHostClient().finally(() => process.exit(0))
     },
     onRpcShutdown: () => {
       shutdownDeadline.cancel()
-      process.exit(0)
+      void shutdownSharedRustPtyHostClient().finally(() => process.exit(0))
     },
     onShutdownRequested: beginShutdown
   })

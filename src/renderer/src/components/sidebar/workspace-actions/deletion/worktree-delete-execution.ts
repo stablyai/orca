@@ -1,11 +1,12 @@
 import { useAppStore } from '@/store'
+import { StrictDescendantPathIndex } from '@/lib/workspace/paths/strict-descendant-path-index'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../../../../shared/cross-platform-path'
+} from '../../../../../../shared/file-access/cross-platform-path'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity
@@ -13,7 +14,7 @@ import {
 import {
   toWorktreeRemovalTarget,
   type WorktreeRemovalTarget
-} from '../../../../../../shared/worktree/removal'
+} from '../../../../../../shared/worktree/removal/removal'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import { showPreservedBranchBatchToast } from './preserved-branch-batch-toast'
 import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
@@ -68,6 +69,11 @@ export async function runWorktreeDeletesInParallel(
     group.sort((a, b) => b.path.length - a.path.length)
   }
   const preservedBranches: PreservedBranchCleanup[] = []
+  // Failure toasts keep this callback, so it must not capture a host group's blockers.
+  const onPreservedBranch = (branch: PreservedBranchCleanup): void => {
+    preservedBranches.push(branch)
+    options.onPreservedBranch?.(branch)
+  }
   const aggregatePreservedBranches = uniqueTargets.length > 1
   let listChanged = false
   const pendingSnapshotPruneBatch =
@@ -102,7 +108,7 @@ export async function runWorktreeDeletesInParallel(
     groupResults = await Promise.all(
       Array.from(groups.values()).map(async (group) => {
         const deletedInGroup: WorktreeRemovalTarget[] = []
-        const failedInGroup: (typeof group)[number][] = []
+        const failedInGroup = new StrictDescendantPathIndex<(typeof group)[number]>()
         const started: [(typeof group)[number], Promise<void>][] = []
         // Local hosts own per-repo cleanup locks and delete limits; SSH and older paired hosts
         // still need same-repo serialization here to avoid racing ref locks (#2259).
@@ -130,7 +136,7 @@ export async function runWorktreeDeletesInParallel(
               listChanged = true
               return
             }
-            if (failedInGroup.some((failed) => isStrictDescendantPath(target.path, failed.path))) {
+            if (failedInGroup.hasBlockingDescendants(target.path)) {
               clearWorktreeDeleteTargetState(target)
               return
             }
@@ -141,17 +147,14 @@ export async function runWorktreeDeletesInParallel(
                 ...options,
                 suppressPreservedBranchToast: aggregatePreservedBranches,
                 ...(snapshotPruneBatch ? { snapshotPruneBatchId: snapshotPruneBatch.batchId } : {}),
-                onPreservedBranch: (branch) => {
-                  preservedBranches.push(branch)
-                  options.onPreservedBranch?.(branch)
-                }
+                onPreservedBranch
               }
             )
             if (deleted) {
               deletedInGroup.push(toWorktreeRemovalTarget(target))
             } else {
               // A failed child makes deleting its ancestor unsafe because the child lives below it.
-              failedInGroup.push(target)
+              failedInGroup.add(target)
             }
           })
           started.push([target, settled])

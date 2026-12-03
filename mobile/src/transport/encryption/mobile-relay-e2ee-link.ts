@@ -5,13 +5,12 @@ import {
 import {
   relayHostCloseReasonFrom,
   type RelayHostCloseReason
-} from '../../../../src/shared/relay-host-close-reason'
+} from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
 import { latchHostToE2EEV2 } from './e2ee-v2-host-latch'
 import { MobileE2EEV2ClientSession } from './mobile-e2ee-v2-client-session'
 import { MobileE2EEV2PhysicalChannel } from './mobile-e2ee-v2-physical-channel'
 import { receiveBinaryAsBase64, websocketPayloadToUint8 } from './websocket-payload-bytes'
 import { relayConnectWebSocketUrl } from '../relay/mobile-relay-connect-url'
-import { WsInboundMessageQueue } from '../../../../src/shared/ws-inbound-message-queue'
 
 // Native WebSockets normally emit close immediately after error or a relay-hello
 // refusal; bound the missing-close case so recovery is never left pending.
@@ -54,18 +53,18 @@ export class MobileRelayE2eeLink {
   private closed = false
   private rejectedHelloCode: number | null = null
   private closeGraceTimer: ReturnType<typeof setTimeout> | null = null
-  private readonly inbound: WsInboundMessageQueue
 
   constructor(options: MobileRelayE2eeLinkOptions) {
     this.options = options
-    this.socket = (options.createSocket ?? ((url) => receiveBinaryAsBase64(new WebSocket(url))))(
-      relayConnectWebSocketUrl(options.endpoint.cellUrl, options.endpoint.relayHostId)
-    )
+    // Why first: a malformed saved desktop key throws here, before any socket exists to leak.
     const session = MobileE2EEV2ClientSession.create({
       desktopPublicKeyB64: options.desktopPublicKeyB64,
       transport: 'relay',
       relayHostId: options.endpoint.relayHostId
     })
+    this.socket = (options.createSocket ?? ((url) => receiveBinaryAsBase64(new WebSocket(url))))(
+      relayConnectWebSocketUrl(options.endpoint.cellUrl, options.endpoint.relayHostId)
+    )
     this.channel = new MobileE2EEV2PhysicalChannel({
       session,
       socket: this.socket,
@@ -79,19 +78,6 @@ export class MobileRelayE2eeLink {
       onBinary: options.onBinary,
       onError: (error) => this.fail(error)
     })
-    this.inbound = new WsInboundMessageQueue(
-      async (raw) => {
-        if (this.closed || this.rejectedHelloCode !== null) {
-          return
-        }
-        if (!this.outerReady) {
-          this.acceptHello(raw)
-        } else {
-          await this.channel.handleMessage(raw)
-        }
-      },
-      (error) => this.fail(asError(error))
-    )
     this.bindSocket()
   }
 
@@ -109,7 +95,6 @@ export class MobileRelayE2eeLink {
     }
     this.closed = true
     this.clearCloseGrace()
-    this.inbound.dispose()
     this.channel.dispose()
     this.socket.close()
   }
@@ -132,7 +117,19 @@ export class MobileRelayE2eeLink {
       this.options.onOpen?.()
     }
     this.socket.onmessage = (event) => {
-      void this.inbound.enqueue(event.data)
+      if (this.closed || this.rejectedHelloCode !== null) {
+        return
+      }
+      // Once outer relay-hello is accepted synchronously, dispatch straight to channel to avoid a second inbound Promise queue.
+      if (this.outerReady) {
+        void this.channel.handleMessage(event.data)
+        return
+      }
+      try {
+        this.acceptHello(event.data)
+      } catch (error) {
+        this.fail(asError(error))
+      }
     }
     // `error` is often delivered just before `close`; wait for close so a
     // typed relay code is not replaced by a generic transport error.
@@ -209,7 +206,6 @@ export class MobileRelayE2eeLink {
     }
     this.closed = true
     this.clearCloseGrace()
-    this.inbound.dispose()
     this.channel.dispose()
     this.options.onError(error)
     this.socket.close()

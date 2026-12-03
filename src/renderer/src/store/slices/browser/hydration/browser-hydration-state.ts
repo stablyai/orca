@@ -1,12 +1,16 @@
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../../shared/browser-workspace-types'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/non-secure-context-uuid'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
-import '../../../../../../shared/constants'
+} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import '../../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
-import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  PersistedBrowserPage,
+  WorkspaceSessionState
+} from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import type { BrowserPageAnnotation } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 import { normalizeBrowserHistoryEntries } from '../../../../../../shared/workspace-session/workspace-session-browser-history'
 import { normalizeWorkspaceDocHistoryEntries } from '../../../../../../shared/workspace-session/workspace-doc-history'
 import type { AppState } from '../../../types'
@@ -29,7 +33,11 @@ export function projectHydratedBrowserSession(
   session: WorkspaceSessionState,
   validWorktreeIds: ReadonlySet<string>,
   /** A workspace with no remembered browser tab keeps none, instead of restoring its first. */
-  options: { unchosenStaysUnset?: true } = {}
+  options: {
+    unchosenStaysUnset?: true
+    /** A tab another desktop hosts is that desktop's (or its client row's), never a blank tab here. */
+    skipsHostedTabs?: true
+  } = {}
 ) {
   const persistedTabsByWorktree = session.browserTabsByWorktree ?? {}
   const persistedPagesByWorkspace = session.browserPagesByWorkspace ?? {}
@@ -37,6 +45,7 @@ export function projectHydratedBrowserSession(
   const persistedActiveTabTypeByWorktree = session.activeTabTypeByWorktree ?? {}
   const browserTabsByWorktree: Record<string, BrowserWorkspace[]> = {}
   const browserPagesByWorkspace: Record<string, BrowserPage[]> = {}
+  const browserAnnotationsByPageId: Record<string, BrowserPageAnnotation[]> = {}
 
   for (const [worktreeId, tabs] of Object.entries(persistedTabsByWorktree)) {
     if (!validWorktreeIds.has(worktreeId)) {
@@ -44,9 +53,12 @@ export function projectHydratedBrowserSession(
     }
     const hydratedTabs: BrowserWorkspace[] = []
     for (const tab of tabs) {
+      if (options.skipsHostedTabs && tab.clientHost) {
+        continue
+      }
       // Salvage can leave an empty page array; hydrate it like a missing array.
       const storedPages = persistedPagesByWorkspace[tab.id]
-      const persistedPages = storedPages?.length
+      const persistedPages: PersistedBrowserPage[] = storedPages?.length
         ? storedPages
         : [
             {
@@ -70,10 +82,14 @@ export function projectHydratedBrowserSession(
           ]
       const nextPages = persistedPages.map((page) => {
         // Why: in-memory hydration callers can bypass the persistence schema's unknown-key stripping.
-        const { allowWindowClose: _legacyAllowWindowClose, ...persistedPage } =
-          page as typeof page & {
-            allowWindowClose?: boolean
-          }
+        const { allowWindowClose: _legacyAllowWindowClose, ...savedPage } = page as typeof page & {
+          allowWindowClose?: boolean
+        }
+        // The store keeps a page's unsent notes beside its record, not on it.
+        const { annotations, ...persistedPage } = savedPage
+        if (annotations?.length) {
+          browserAnnotationsByPageId[page.id] = annotations
+        }
         return {
           ...persistedPage,
           workspaceId: tab.id,
@@ -179,7 +195,7 @@ export function projectHydratedBrowserSession(
     remoteBrowserPageHandlesByPageId:
       buildRestoredRemoteBrowserPageHandles(browserPagesByWorkspace),
     browserCertificateFailuresByPageId: {},
-    browserAnnotationsByPageId: {},
+    browserAnnotationsByPageId,
     browserAnnotationMarkerIdsByPageId: {},
     browserUrlHistory: normalizeBrowserHistoryEntries(session.browserUrlHistory ?? []),
     workspaceDocHistory: normalizeWorkspaceDocHistoryEntries(session.workspaceDocHistory ?? []),

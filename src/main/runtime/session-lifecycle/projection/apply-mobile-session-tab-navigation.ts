@@ -1,15 +1,17 @@
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/runtime-session-contracts'
-import { selectMobileSessionTab } from '../../session-tabs/mobile-session-tab-selection'
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as MobileSessionPublication } from '../../session-tabs/session-tabs-change-publication'
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as MobileSessionPreservation } from '../../session-tabs/mobile-session-publication-preservation'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { selectMobileSessionTab } from '../../session-tabs/layout/mobile-session-tab-selection'
+import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as MobileSessionPublication } from '../../session-tabs/publication/session-tabs-change-publication'
+import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as MobileSessionPreservation } from '../../session-tabs/restoration/mobile-session-publication-preservation'
 import { OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh } from './perform-mobile-session-pty-records-refresh'
+import type { BrowserSessionTabSelectionOptions } from '../../browser/tabs/browser-tab-create-publication'
+import type { ServerPagePopupPresentation } from '../../../browser/guest-lifecycle/popups/browser-popup-ownership'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/runtime-mobile-session-tab-contracts'
-import type { RuntimeNavigationTarget } from '../../../../shared/runtime-navigation'
-import { navigationTargetsClients } from '../../../../shared/runtime-navigation'
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { navigationTargetsClients } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import {
   activateClientSessionTabSelection,
   deriveClientSessionTabSelection,
@@ -19,6 +21,7 @@ import {
   buildHeadlessMobileSessionTabGroups,
   cloneTerminalLayoutSnapshot
 } from '../../terminal/surface/mobile-session-layout-projection'
+import { resolveLocalStructuredSessionSnapshotKey } from '../../session-tabs/restoration/mobile-session-structured-alias-merge'
 
 export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh {
   protected abstract createMobileSessionTabsDelivery(): ReturnType<
@@ -32,22 +35,48 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     ...args: Parameters<MobileSessionPreservation['isHeadlessMobileSessionPublication']>
   ): ReturnType<MobileSessionPreservation['isHeadlessMobileSessionPublication']>
 
+  protected abstract markHeadlessBrowserSessionTabActive(
+    worktreeId: string | undefined,
+    browserPageId: string,
+    options: BrowserSessionTabSelectionOptions
+  ): Promise<void>
+
+  /** Moves only the paired client whose click opened a server page's popup, as with a link it opens. */
+  async showServerPagePopupToClient(popup: ServerPagePopupPresentation): Promise<void> {
+    await this.markHeadlessBrowserSessionTabActive(popup.worktreeId, popup.browserPageId, {
+      focusesHost: false,
+      caller: { clientNavigationId: popup.pairedDeviceId, navigation: 'caller', follows: true }
+    })
+  }
+
   protected applyMobileSessionTabNavigation(
     snapshot: RuntimeMobileSessionTabsResult,
     activeTabId: string,
     navigation: RuntimeNavigationTarget,
     clientNavigationId?: string,
     /** The caller asked for nothing itself (a host action on its behalf), so it must be told to follow. */
-    callerFollows = false
+    callerFollows = false,
+    /** Only listeners now showing this top-level tab follow; the caller always does. */
+    showingTabId?: string
   ): RuntimeMobileSessionTabsResult {
     const deliver = this.createMobileSessionTabsDelivery()
     let callerSnapshot: RuntimeMobileSessionTabsResult | null = null
     if (navigationTargetsClients(navigation)) {
       // Follow is live intent; reconnecting devices must not inherit stale navigation.
+      // Showing a tab means looking at this workspace now, not having last left it there.
+      const listeners =
+        showingTabId === undefined
+          ? [...this.mobileSessionTabListeners]
+          : this.selectMobileSessionTabsListeners(snapshot.worktree)
       const ids = new Set(
-        [...this.mobileSessionTabListeners]
+        listeners
           .map((subscription) => subscription.clientNavigationId)
           .filter((id): id is string => Boolean(id))
+          .filter(
+            (id) =>
+              showingTabId === undefined ||
+              this.clientSessionTabSelections.shownTopLevelTabId(snapshot, id) === showingTabId
+          )
       )
       if (clientNavigationId) {
         ids.add(clientNavigationId)
@@ -92,12 +121,20 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
   }
 
   /** Select a newly created tab for one client; false if absent. Unlike a tap, this never wakes or respawns a pending pane. */
-  selectCreatedMobileSessionTabForClient(
+  async selectCreatedMobileSessionTabForClient(
     worktreeId: string,
     surface: { tabId: string; leafId: string } | { sessionId: string },
     clientNavigationId: string
-  ): boolean {
-    const snapshot = this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+  ): Promise<boolean> {
+    const resolvedWorktreeId =
+      'sessionId' in surface
+        ? resolveLocalStructuredSessionSnapshotKey(
+            this.mobileSessionTabsByWorktree,
+            (id) => this.workspaceSessions.tryGetHostId(id),
+            worktreeId
+          )
+        : worktreeId
+    const snapshot = await this.getMobileSessionTabsForWorktree(resolvedWorktreeId, undefined, {
       includeAgentSenders: false
     })
     const tab = snapshot.tabs.find((candidate) =>
@@ -114,12 +151,21 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     return true
   }
 
-  reopenMobileSessionTabForClient(
+  reopenClosedMobileSessionTab(worktreeId: string, tabId: string): void {
+    this.clientSessionTabSelections.reopenForAllClients(worktreeId, tabId)
+  }
+
+  async reopenMobileSessionTabForClient(
     worktreeId: string,
     sessionId: string,
     clientNavigationId: string
-  ): boolean {
-    const snapshot = this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+  ): Promise<boolean> {
+    const resolvedWorktreeId = resolveLocalStructuredSessionSnapshotKey(
+      this.mobileSessionTabsByWorktree,
+      (id) => this.workspaceSessions.tryGetHostId(id),
+      worktreeId
+    )
+    const snapshot = await this.getMobileSessionTabsForWorktree(resolvedWorktreeId, undefined, {
       includeAgentSenders: false
     })
     const tab = snapshot.tabs.find(
@@ -198,8 +244,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
       activeTab
     )
     this.persistHeadlessTerminalActiveLeaf(worktreeId, activeTab, nextSnapshot)
-    this.storeMobileSessionSnapshot(worktreeId, nextSnapshot)
-    this.emitMobileSessionTabsSnapshot(nextSnapshot)
+    this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
   }
 
   protected persistHeadlessTerminalActiveLeaf(

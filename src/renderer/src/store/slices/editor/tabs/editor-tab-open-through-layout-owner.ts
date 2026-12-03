@@ -1,7 +1,7 @@
 // Window writes OpenFile immediately but selects proposed tabs only after main frames draw them. Tab consumers wait via afterPendingTab.
 
-import type { Tab } from '../../../../../../shared/tab-types'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/non-secure-context-uuid'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   sendLayoutApply,
   type WindowLayoutCommand
@@ -17,12 +17,12 @@ import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-
 import { restorableEditorFile } from './editor-tab-layout-owner'
 import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
 import { layoutFrameWorkspace } from '@/runtime/workspace-layout/frames/layout-frame-workspaces'
-import { editorTabFile } from '../../../../../../shared/workspace-layout/workspace-layout-editor-tab-file'
-import { stableJson } from '../../../../../../shared/workspace-layout/workspace-layout-load-report'
+import { editorTabFile } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { sameJson } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import {
   publishEditorFile,
   publishEditorView
-} from '../../../../../../shared/workspace-layout/workspace-layout-published'
+} from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 type EditorTabOpen = {
   fixedTabId?: string
@@ -100,19 +100,24 @@ export function openEditorTabThroughLayoutOwner(
     ...(open.isPreview ? { preview: true } : {})
   }
   const settle = beginPendingTab(tabId, worktreeId, fileId, { kind: 'open', groupId })
+  const show = (shownId: string): void => {
+    if (!isPendingTab(tabId)) {
+      return
+    }
+    // A throwing selection must not leave the tab pending: its waiters would never run.
+    try {
+      selectDrawnEditorTab(state, worktreeId, shownId, open.selection)
+    } finally {
+      settle(shownId)
+    }
+  }
+  // A tab main already shows under this id is a repeat open: only main's reply names the tab it kept.
+  const frameShowsTab = (): boolean =>
+    layoutFrameWorkspace(worktreeId)?.tabs.some((entry) => entry.id === tabId) === true
+  const repeat = frameShowsTab()
   const sent = sendLayoutApply(state, worktreeId, command, {
-    apply: (result) => {
-      if (!isPendingTab(tabId)) {
-        return
-      }
-      const shownId = result.tabId ?? tabId
-      // A throwing selection must not leave the tab pending: its waiters would never run.
-      try {
-        selectDrawnEditorTab(state, worktreeId, shownId, open.selection)
-      } finally {
-        settle(shownId)
-      }
-    },
+    apply: (result) => show(result.tabId ?? tabId),
+    ...(repeat ? {} : { framed: { shows: frameShowsTab, act: () => show(tabId) } }),
     asToday: () => {
       if (!isPendingTab(tabId)) {
         return
@@ -162,10 +167,8 @@ function frameHoldsEditorContent(
   }
   const record = content.file && editorTabFile(workspace, tab.entityId)
   return (
-    (!content.view ||
-      stableJson(shown.editorView ?? null) === stableJson(publishEditorView(content.view))) &&
-    (!content.file ||
-      (record !== undefined && stableJson(record) === stableJson(publishEditorFile(content.file))))
+    (!content.view || sameJson(shown.editorView ?? null, publishEditorView(content.view))) &&
+    (!content.file || (record !== undefined && sameJson(record, publishEditorFile(content.file))))
   )
 }
 

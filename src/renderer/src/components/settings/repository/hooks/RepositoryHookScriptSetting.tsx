@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Plus } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Plus } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { getRepositoryHookScriptTextareaRows } from '@/lib/script-textarea-rows'
+import { getRepositoryHookScriptTextareaRows } from '@/components/script-editor/rows/script-textarea-rows'
 import type {
   LocalCommandSourcePolicyNotice,
   LocalHookField
@@ -39,12 +39,16 @@ function EnvironmentVariableReference(): React.JSX.Element {
   const t = useTranslate()
   const envVars = getEnvVars(t)
   return (
-    <details className="space-y-1.5 text-xs text-muted-foreground">
-      <summary className="cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <details className="group space-y-1.5 text-xs text-muted-foreground">
+      <summary className="flex w-full cursor-pointer list-none items-center gap-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         {t(
           'components.settings.repositoryHooks.availableEnvVars',
           'Available environment variables'
         )}
+        <ChevronRight
+          aria-hidden="true"
+          className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+        />
       </summary>
       <dl className="space-y-2">
         {envVars.map(({ name, description }) => (
@@ -127,10 +131,7 @@ export function RepositoryHookScriptSetting({
 
   const showLocalEditor = showLocal || value.length > 0 || !hasShared
   return (
-    <div
-      className="space-y-3 rounded-2xl border border-border/50 bg-background/80 p-4 shadow-sm"
-      id={sectionId}
-    >
+    <div className="space-y-3" id={sectionId}>
       <div className="space-y-1">
         <h5 className="text-sm font-semibold">{field.label}</h5>
         <p className="text-xs text-muted-foreground">{field.description}</p>

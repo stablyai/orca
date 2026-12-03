@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { connect } from 'node:net'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-environment'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { ensurePrivateDir } from '../endpoint/publication/daemon-private-file-modes'
 import { scheduleTerminalHistoryPermissionRepair } from '../history/storage/terminal-history-permission-repair'
 import { getDaemonLogFilePath } from '../../observability/logs-directory'
@@ -10,7 +10,7 @@ import { DaemonClient } from '../transport/client/daemon-client'
 import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
 import { remainingDaemonRequestTimeoutMs } from './daemon-request-deadline'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import type { ListSessionsResult } from '../protocol/daemon-rpc-contract'
+import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
 
 export function getDaemonRuntimeDir(): string {
   const dir = daemonRuntimeDirFor(getAppEnvironment().getPath('userData'))
@@ -26,16 +26,18 @@ export function getDaemonHistoryDir(): string {
   return dir
 }
 
-export function getDaemonEntryPath(): string {
+export type DaemonEntryFileName = 'daemon-entry.js' | 'daemon-relay-entry.js'
+
+export function getDaemonEntryPath(entryFileName: DaemonEntryFileName = 'daemon-entry.js'): string {
   const appPath = getAppEnvironment().getAppPath()
   // Electron needs the unpacked script; packaged orcad has no asar to redirect.
   const basePath = appPath.includes('app.asar')
     ? appPath.replace('app.asar', 'app.asar.unpacked')
     : appPath
-  const directEntryPath = join(basePath, 'daemon-entry.js')
+  const directEntryPath = join(basePath, entryFileName)
   return existsSync(directEntryPath)
     ? directEntryPath
-    : join(basePath, 'out', 'main', 'daemon-entry.js')
+    : join(basePath, 'out', 'main', entryFileName)
 }
 
 /** Recycle drained stale daemons on macOS for TCC; orcad opts in everywhere for code and umask updates. */
@@ -110,7 +112,7 @@ export async function getAliveDaemonSessionCount(
       undefined,
       remainingDaemonRequestTimeoutMs(probeDeadlineMs)
     )
-    return result.sessions.filter((session) => session.isAlive).length
+    return countLiveDaemonSessions(result)
   } catch {
     return null
   } finally {

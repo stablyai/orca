@@ -4,32 +4,47 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { isChromeExtensionId } from '../../../../shared/browser/extensions/browser-extension-url'
 import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
 
 const INSTALLED_FILE_NAME = 'installed.json'
 const REMOVALS_FILE_NAME = 'uninstalled.json'
+const UNREADABLE_LIST_ERROR =
+  'The installed browser extension list could not be read; refusing to overwrite it. Restart Orca and try again.'
 
-const installedExtensionSchema = z.object({
-  id: z.string().refine(isChromeExtensionId),
-  name: z.string(),
-  version: z.string(),
-  path: z.string(),
-  source: z.enum(['webstore', 'unpacked']),
-  iconPath: z.string().nullable(),
-  permissions: z.array(z.string()),
-  hostPermissions: z.array(z.string()),
-  optionsPage: z.string().nullable(),
-  installTime: z.number().int().nonnegative().optional()
-})
+function isMissingFileError(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
+
+const installedExtensionSchema = lazyZodSchema(() =>
+  z.object({
+    id: z.string().refine(isChromeExtensionId),
+    name: z.string(),
+    version: z.string(),
+    path: z.string(),
+    source: z.enum(['webstore', 'unpacked']),
+    iconPath: z.string().nullable(),
+    permissions: z.array(z.string()),
+    hostPermissions: z.array(z.string()),
+    optionsPage: z.string().nullable(),
+    installTime: z.number().int().nonnegative().optional()
+  })
+)
 
 /**
  * The installed list, shared by every local browser profile. Store installs live under
  * `<root>/<id>/<version>/`; unpacked extensions are referenced where the user keeps them and
  * loaded from Orca's copy under `<root>/unpacked/`.
  */
+type LoadedInstallList = {
+  entries: Map<string, InstalledBrowserExtension>
+  /** False when rows were skipped as unparseable; such a list must never be written back or swept against. */
+  complete: boolean
+}
+
 export class BrowserExtensionInstallStore {
-  private cache: Map<string, InstalledBrowserExtension> | null = null
+  private cache: LoadedInstallList | null = null
   private removals: Map<string, number> | null = null
 
   constructor(private readonly rootDirectory: string) {}
@@ -52,16 +67,36 @@ export class BrowserExtensionInstallStore {
     return join(this.rootDirectory, 'unpacked', digest.slice(0, 32))
   }
 
+  /** Valid rows load even when invalid siblings were skipped; skipped rows only block writes and sweeps. */
   list(): InstalledBrowserExtension[] {
-    return [...this.load().values()]
+    return [...(this.load()?.entries.values() ?? [])]
+  }
+
+  /** Null when installed.json exists but cannot be fully read; cleanup callers must skip when null. */
+  listIfReadable(): InstalledBrowserExtension[] | null {
+    const loaded = this.load()
+    return loaded?.complete ? [...loaded.entries.values()] : null
   }
 
   get(extensionId: string): InstalledBrowserExtension | null {
-    return this.load().get(extensionId) ?? null
+    return this.load()?.entries.get(extensionId) ?? null
+  }
+
+  /** Fails closed when installed.json exists but cannot be read, before mutating folders or state. */
+  getForWrite(extensionId: string): InstalledBrowserExtension | null {
+    return this.loadForWrite().get(extensionId) ?? null
   }
 
   /** Monotonic uninstall markers survive reinstall and are shared by every Orca profile. */
   removalGenerations(): ReadonlyMap<string, number> {
+    return new Map(this.loadRemovals())
+  }
+
+  removalGeneration(extensionId: string): number {
+    return this.loadRemovals().get(extensionId) ?? 0
+  }
+
+  private loadRemovals(): Map<string, number> {
     if (!this.removals) {
       const entries = new Map<string, number>()
       try {
@@ -75,17 +110,17 @@ export class BrowserExtensionInstallStore {
           entries.set(id, generation)
         }
       } catch (error) {
-        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        if (!isMissingFileError(error)) {
           throw error
         }
       }
       this.removals = entries
     }
-    return new Map(this.removals)
+    return this.removals
   }
 
   save(extension: InstalledBrowserExtension, updated = false): InstalledBrowserExtension {
-    const entries = this.load()
+    const entries = new Map(this.loadForWrite())
     const previous = entries.get(extension.id)
     const latest = Math.max(0, ...[...entries.values()].map((entry) => entry.installTime ?? 0))
     const installTime = updated
@@ -97,25 +132,27 @@ export class BrowserExtensionInstallStore {
     const installed = installedExtensionSchema.parse({ ...extension, installTime })
     entries.set(extension.id, installed)
     this.persist(entries)
+    this.cache = { entries, complete: true }
     return installed
   }
 
   /** Forgets the extension and deletes the folders Orca owns (never the user's unpacked folder). */
   async remove(extensionId: string): Promise<InstalledBrowserExtension | null> {
-    const entries = this.load()
+    const entries = new Map(this.loadForWrite())
     const existing = entries.get(extensionId)
     if (!existing) {
       return null
     }
     const removals = new Map(this.removalGenerations())
     removals.set(extensionId, (removals.get(extensionId) ?? 0) + 1)
-    mkdirSync(this.rootDirectory, { recursive: true })
-    const removalTarget = join(this.rootDirectory, REMOVALS_FILE_NAME)
-    writeFileSync(`${removalTarget}.tmp`, JSON.stringify(Object.fromEntries(removals)))
-    renameSync(`${removalTarget}.tmp`, removalTarget)
+    this.writeJsonAtomically(
+      join(this.rootDirectory, REMOVALS_FILE_NAME),
+      JSON.stringify(Object.fromEntries(removals))
+    )
     this.removals = removals
     entries.delete(extensionId)
     this.persist(entries)
+    this.cache = { entries, complete: true }
     const ownedDirectory =
       existing.source === 'webstore'
         ? join(this.rootDirectory, extensionId)
@@ -127,23 +164,37 @@ export class BrowserExtensionInstallStore {
     return existing
   }
 
-  private load(): Map<string, InstalledBrowserExtension> {
+  /** Null means installed.json exists but could not be read or parsed as a list; never treated as empty. */
+  private load(): LoadedInstallList | null {
     if (this.cache) {
       return this.cache
     }
-    const entries = new Map<string, InstalledBrowserExtension>()
+    let raw: unknown
     try {
-      const raw: unknown = JSON.parse(
-        readFileSync(join(this.rootDirectory, INSTALLED_FILE_NAME), 'utf8')
-      )
-      for (const candidate of Array.isArray(raw) ? raw : []) {
-        const parsed = installedExtensionSchema.safeParse(candidate)
-        if (parsed.success) {
-          entries.set(parsed.data.id, parsed.data)
-        }
+      raw = JSON.parse(readFileSync(join(this.rootDirectory, INSTALLED_FILE_NAME), 'utf8'))
+    } catch (error) {
+      if (isMissingFileError(error)) {
+        const empty = { entries: new Map<string, InstalledBrowserExtension>(), complete: true }
+        this.cache = empty
+        return empty
       }
-    } catch {
-      // Missing or unreadable list: start empty.
+      // Why not cached: a transient lock or read failure may clear, and caching empty authorizes writes.
+      return null
+    }
+    if (!Array.isArray(raw)) {
+      return null
+    }
+    const entries = new Map<string, InstalledBrowserExtension>()
+    let complete = true
+    for (const candidate of raw) {
+      const parsed = installedExtensionSchema.safeParse(candidate)
+      if (!parsed.success) {
+        // A row from a newer build or corrupt record still loads its valid siblings; `complete`
+        // stays false so writes and sweeps fail closed instead of dropping the skipped row.
+        complete = false
+        continue
+      }
+      entries.set(parsed.data.id, parsed.data)
     }
     // Legacy list order was install order; persist it once so all profiles use the same precedence.
     let legacyTime = 0
@@ -155,18 +206,41 @@ export class BrowserExtensionInstallStore {
         migrated = true
       }
     }
-    if (migrated) {
-      this.persist(entries)
+    if (migrated && complete) {
+      try {
+        this.persist(entries)
+      } catch {
+        return null
+      }
     }
-    this.cache = entries
-    return entries
+    const loaded = { entries, complete }
+    // Why not cached when incomplete: a repaired or newer-build file should recover without a restart.
+    if (complete) {
+      this.cache = loaded
+    }
+    return loaded
   }
 
-  // Why: write-temp-then-rename so a crash mid-write cannot corrupt the list.
+  /** Writes replace the whole list, so they require a list that was completely read. */
+  private loadForWrite(): Map<string, InstalledBrowserExtension> {
+    const loaded = this.load()
+    if (!loaded?.complete) {
+      throw new Error(UNREADABLE_LIST_ERROR)
+    }
+    return loaded.entries
+  }
+
   private persist(entries: Map<string, InstalledBrowserExtension>): void {
+    this.writeJsonAtomically(
+      join(this.rootDirectory, INSTALLED_FILE_NAME),
+      JSON.stringify([...entries.values()], null, 2)
+    )
+  }
+
+  // Why: write-temp-then-rename so a crash mid-write cannot corrupt the file.
+  private writeJsonAtomically(target: string, content: string): void {
     mkdirSync(this.rootDirectory, { recursive: true })
-    const target = join(this.rootDirectory, INSTALLED_FILE_NAME)
-    writeFileSync(`${target}.tmp`, JSON.stringify([...entries.values()], null, 2))
+    writeFileSync(`${target}.tmp`, content)
     renameSync(`${target}.tmp`, target)
   }
 }

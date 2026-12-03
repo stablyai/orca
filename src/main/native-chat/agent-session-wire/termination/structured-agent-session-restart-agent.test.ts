@@ -4,21 +4,19 @@ import {
   type StructuredAgentSessionRestartAgentHost
 } from './structured-agent-session-restart-agent'
 
-const { work, stopAgent } = vi.hoisted(() => ({
-  work: {
-    activeTurnId: vi.fn((): string | null => null),
+const { work, readWork, stopAgent } = vi.hoisted(() => {
+  const work = {
+    // An active turn or an owed send, queued hand-overs included.
+    working: vi.fn(() => false),
     hasActionablePrompt: vi.fn(() => false)
-  },
-  stopAgent: vi.fn(async () => {})
-}))
+  }
+  return { work, readWork: vi.fn(async () => work), stopAgent: vi.fn(async () => {}) }
+})
 vi.mock('../observations/structured-agent-session-host-current-work', () => ({
-  heldStructuredAgentSessionCurrentWork: () => work
+  heldStructuredAgentSessionCurrentWork: readWork
 }))
 vi.mock('./structured-agent-session-host-lifetime', () => ({
   stopStructuredAgentSessionAgentUnderSerialize: stopAgent
-}))
-vi.mock('../../../../shared/agent-session/requests/agent-session-queued-submission', () => ({
-  isQueuedAgentJournalSubmission: (submission: { kind: string }) => submission.kind === 'queued'
 }))
 
 const SESSION = 'claude_restart'
@@ -26,7 +24,6 @@ const context = { deps: { store: {} } }
 
 function rig(options: {
   child?: { phase: string; close?: object } | null
-  queued?: boolean
   deliveryActive?: boolean
   childWorkOpen?: boolean
   hasOpenDispatch?: boolean
@@ -35,14 +32,7 @@ function rig(options: {
   const session =
     options.child === null
       ? undefined
-      : {
-          child: options.child ?? { phase: 'running' },
-          journal: {
-            inputOrder: {
-              recoverableSubmissions: () => (options.queued ? [{ kind: 'queued' }] : [])
-            }
-          }
-        }
+      : { child: options.child ?? { phase: 'running' }, journal: {} }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub implements only the fields restartStructuredAgentSessionAgent reads; store and stop are mocked above.
   const host = {
     context: () => context,
@@ -53,12 +43,12 @@ function rig(options: {
     hasOpenDispatch: () => options.hasOpenDispatch === true,
     providerHoldsDispatch: () => false
   } as unknown as StructuredAgentSessionRestartAgentHost
-  return { host, serialize }
+  return { host, serialize, session }
 }
 
 describe('restartStructuredAgentSessionAgent', () => {
   beforeEach(() => {
-    work.activeTurnId.mockReturnValue(null)
+    work.working.mockReturnValue(false)
     work.hasActionablePrompt.mockReturnValue(false)
     stopAgent.mockClear()
   })
@@ -87,9 +77,8 @@ describe('restartStructuredAgentSessionAgent', () => {
     const cases: (() => ReturnType<typeof rig>)[] = [
       () => rig({ child: { phase: 'starting' } }),
       () => rig({ deliveryActive: true }),
-      () => rig({ queued: true }),
       () => {
-        work.activeTurnId.mockReturnValue('turn-1')
+        work.working.mockReturnValue(true)
         return rig({})
       },
       () => {
@@ -98,7 +87,7 @@ describe('restartStructuredAgentSessionAgent', () => {
       }
     ]
     for (const make of cases) {
-      work.activeTurnId.mockReturnValue(null)
+      work.working.mockReturnValue(false)
       work.hasActionablePrompt.mockReturnValue(false)
       const { host } = make()
       await expect(restartStructuredAgentSessionAgent(host, SESSION, true)).resolves.toEqual({
@@ -106,6 +95,19 @@ describe('restartStructuredAgentSessionAgent', () => {
         reason: 'busy'
       })
     }
+    expect(stopAgent).not.toHaveBeenCalled()
+  })
+
+  it('leaves a child replaced while its work was read', async () => {
+    const { host, session } = rig({})
+    readWork.mockImplementationOnce(async () => {
+      session!.child = { phase: 'running' }
+      return work
+    })
+    await expect(restartStructuredAgentSessionAgent(host, SESSION, true)).resolves.toEqual({
+      restarted: false,
+      reason: 'busy'
+    })
     expect(stopAgent).not.toHaveBeenCalled()
   })
 

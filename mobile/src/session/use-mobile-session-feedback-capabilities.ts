@@ -1,12 +1,15 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { Animated, Easing, Platform } from 'react-native'
+import { AccessibilityInfo } from 'react-native'
+import { MOTION_ROLES } from '../components/motion/motion-roles'
+import { toastContent, type ToastContent } from '../components/feedback/toast-content'
 import { translate } from '../i18n/mobile-i18n'
 import { reconcileMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
 import type { MobileSessionTerminalRuntimeModel } from '../terminal/session/use-mobile-session-terminal-runtime'
-import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
+import { NO_MOBILE_BROWSER_HOST_SUPPORT } from '../browser/mobile-browser-host-support'
+import type { StructuredAgentSessionHostSupport } from './native-chat/agent-session/mobile-structured-agent-session-host-support'
 
-// A strong ease-out both ways; the presentation turns this fade into a short rise.
-const TOAST_EASING = Easing.bezier(0.23, 1, 0.32, 1)
+// As long as an action toast stays elsewhere on the phone.
+const TOAST_WITH_ACTION_MS = 5_000
 
 export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTerminalRuntimeModel) {
   const {
@@ -21,10 +24,8 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
     markdownDocsRef,
     createWarningState,
     setCreateWarningState,
-    setToastMessage,
-    toastOpacityRef,
+    setToast,
     toastHideTimerRef,
-    toastSeqRef,
     clientRef,
     connStateRef,
     activeSessionTabTypeRef,
@@ -33,6 +34,7 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
     onLiveInputSendFailureRef
   } = scope
   const [browserScreencastSupported, setBrowserScreencastSupported] = useState<boolean | null>(null)
+  const [browserHostSupport, setBrowserHostSupport] = useState(NO_MOBILE_BROWSER_HOST_SUPPORT)
   // Hide history entry when the host cannot serve it rather than opening a dead end.
   const [agentSessionHistorySupported, setAgentSessionHistorySupported] = useState<boolean | null>(
     null
@@ -97,38 +99,25 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
     toastHideTimerRef.current = null
   }, [])
 
+  // Words alone, or the shared toast shape with its action (e.g. the update line's Update), held longer to reach it.
   const showToast = useCallback(
-    (message: string, durationMs = 1200) => {
+    (toast: string | ToastContent, durationMs = 1200) => {
+      const content = toastContent(toast)
+      const shownMs = content.action ? Math.max(durationMs, TOAST_WITH_ACTION_MS) : durationMs
       if (!mountedRef.current) {
         return
       }
-      const seq = toastSeqRef.current + 1
-      toastSeqRef.current = seq
       clearToastHideTimer()
-      setToastMessage(message)
-      Animated.timing(toastOpacityRef.current, {
-        toValue: 1,
-        duration: 200,
-        easing: TOAST_EASING,
-        useNativeDriver: Platform.OS !== 'web'
-      }).start(({ finished }) => {
-        if (!finished || toastSeqRef.current !== seq) {
-          return
-        }
-        toastHideTimerRef.current = setTimeout(() => {
-          toastHideTimerRef.current = null
-          Animated.timing(toastOpacityRef.current, {
-            toValue: 0,
-            duration: 150,
-            easing: TOAST_EASING,
-            useNativeDriver: Platform.OS !== 'web'
-          }).start((result) => {
-            if (result.finished && toastSeqRef.current === seq) {
-              setToastMessage(null)
-            }
-          })
-        }, durationMs)
-      })
+      setToast(content)
+      if (content.action) {
+        // Its action is something to do, so a screen reader hears it, as useTransientToast does.
+        AccessibilityInfo.announceForAccessibility(`${content.message}. ${content.action.label}`)
+      }
+      // TransientToast plays the rise and the fade; the toast holds for shownMs once in.
+      toastHideTimerRef.current = setTimeout(() => {
+        toastHideTimerRef.current = null
+        setToast(null)
+      }, MOTION_ROLES.toastIn.ms + shownMs)
     },
     [clearToastHideTimer]
   )
@@ -154,6 +143,8 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
   return {
     browserScreencastSupported,
     setBrowserScreencastSupported,
+    browserHostSupport,
+    setBrowserHostSupport,
     agentSessionHistorySupported,
     setAgentSessionHistorySupported,
     quickCommandsSupported,

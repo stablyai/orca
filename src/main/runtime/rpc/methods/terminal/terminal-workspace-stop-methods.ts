@@ -6,12 +6,13 @@ import {
   terminalLostContact
 } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   TerminalCloseAll,
   TerminalSleep,
   TerminalStop,
   TerminalStopExact
-} from '../../../../../shared/rpc-contract/terminal-unary-params'
+} from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
 
 /** Stopping every terminal of a workspace; closing and sleeping them wait in its lifecycle queue. */
 export const TERMINAL_WORKSPACE_STOP_METHODS = [
@@ -21,7 +22,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
     params: TerminalStop,
     handler: async (params, { runtime }) => runtime.stopTerminalsForWorktree(params.worktree)
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.closeAll',
     permission: 'workspace',
     params: TerminalCloseAll,
@@ -34,7 +35,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
         observe: observeTerminals(runtime, params.worktree)
       })
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.sleep',
     permission: 'workspace',
     params: TerminalSleep,

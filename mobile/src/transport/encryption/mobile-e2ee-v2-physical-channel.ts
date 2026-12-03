@@ -1,17 +1,39 @@
 import {
   createWsOutboundBackpressureQueue,
   type WsOutboundBackpressureQueue
-} from '../../../../src/shared/ws-outbound-backpressure-queue'
+} from '../../../../src/shared/network/websocket/ws-outbound-backpressure-queue'
 import {
   classifyPairedE2EEV2AuthReply,
   pairedE2EEV2TokenAuth
 } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import type { PairedE2EEV2ClientSession as MobileE2EEV2ClientSession } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-client-session'
-import { WsInboundMessageQueue } from '../../../../src/shared/ws-inbound-message-queue'
+import { WsInboundMessageQueue } from '../../../../src/shared/network/websocket/ws-inbound-message-queue'
 import { inflateMobileCompressedFrame } from './compressed-frame-inflate'
+import { websocketPayloadToUint8, websocketPayloadToUint8Sync } from './websocket-payload-bytes'
+
+function utf8ByteLengthFast(value: string): number {
+  let bytes = 0
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index)
+    if (code < 0x80) {
+      bytes += 1
+    } else if (code < 0x800) {
+      bytes += 2
+    } else if (code >= 0xd800 && code <= 0xdbff && index + 1 < value.length) {
+      bytes += 4
+      index += 1
+    } else {
+      bytes += 3
+    }
+  }
+  return bytes
+}
 
 type ChannelState = 'awaiting-ready' | 'awaiting-authenticated' | 'ready'
 type OutboundItem = { kind: 'text'; plaintext: string } | { kind: 'binary'; plaintext: Uint8Array }
+
+// Match desktop E2EEChannel: tolerate isolated noise, fail fast on counter desync instead of waiting for liveness timeout.
+const MAX_CONSECUTIVE_DECRYPT_FAILURES = 5
 
 export class MobileE2EEAuthenticationError extends Error {
   constructor() {
@@ -29,6 +51,7 @@ export type MobileE2EEV2Socket = {
 export class MobileE2EEV2PhysicalChannel {
   private state: ChannelState = 'awaiting-ready'
   private generation = 0
+  private consecutiveDecryptFailures = 0
   private readonly inbound: WsInboundMessageQueue
   private readonly outboundQueue: WsOutboundBackpressureQueue<OutboundItem>
 
@@ -60,9 +83,7 @@ export class MobileE2EEV2PhysicalChannel {
         )
       },
       byteLengthOf: (item) =>
-        (item.kind === 'text'
-          ? new TextEncoder().encode(item.plaintext).length
-          : item.plaintext.length) + 82,
+        (item.kind === 'text' ? utf8ByteLengthFast(item.plaintext) : item.plaintext.length) + 82,
       getBufferedAmount: () => args.socket.bufferedAmount,
       isWritable: () => args.socket.readyState === args.socket.OPEN,
       onOverflow: () => args.onError(new Error('E2EE v2 outbound buffer overflow'))
@@ -87,6 +108,7 @@ export class MobileE2EEV2PhysicalChannel {
 
   dispose(): void {
     this.generation++
+    this.consecutiveDecryptFailures = 0
     this.inbound.dispose()
     this.outboundQueue.dispose()
   }
@@ -104,9 +126,19 @@ export class MobileE2EEV2PhysicalChannel {
       typeof raw === 'string'
         ? this.args.session.openText(raw)
         : await this.openBinary(raw, generation)
-    if (generation !== this.generation || plaintext === null) {
+    if (generation !== this.generation) {
       return
     }
+    if (plaintext === null) {
+      if (this.state === 'awaiting-authenticated') {
+        throw new Error('E2EE v2 authentication decryption failed')
+      }
+      if (++this.consecutiveDecryptFailures >= MAX_CONSECUTIVE_DECRYPT_FAILURES) {
+        throw new Error('Too many E2EE v2 decryption failures')
+      }
+      return
+    }
+    this.consecutiveDecryptFailures = 0
     if (this.state === 'awaiting-authenticated') {
       if (typeof plaintext === 'string' && isAuthenticationRejection(plaintext)) {
         throw new MobileE2EEAuthenticationError()
@@ -151,7 +183,20 @@ export class MobileE2EEV2PhysicalChannel {
     })
   }
 
-  private async openBinary(raw: unknown, generation: number): Promise<Uint8Array | null> {
+  private openBinary(
+    raw: unknown,
+    generation: number
+  ): Uint8Array | null | Promise<Uint8Array | null> {
+    if (this.args.decodeBinary === websocketPayloadToUint8) {
+      const sync = websocketPayloadToUint8Sync(raw)
+      if (sync !== undefined) {
+        return sync ? this.args.session.openBinary(sync) : null
+      }
+    }
+    return this.openBinaryAsync(raw, generation)
+  }
+
+  private async openBinaryAsync(raw: unknown, generation: number): Promise<Uint8Array | null> {
     const bytes = await this.args.decodeBinary(raw)
     if (!bytes || generation !== this.generation) {
       return null

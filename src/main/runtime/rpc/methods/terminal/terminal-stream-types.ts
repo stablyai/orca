@@ -3,7 +3,7 @@ import type { TerminalSnapshotUnavailableReason } from '../../../../../shared/te
 import type {
   TerminalOutputFrameChunk,
   TerminalOutputMeta
-} from '../../terminal-output-frame-chunks'
+} from '../../terminal/terminal-output-frame-chunks'
 import type { TerminalOutputBatcher } from './terminal-output-batcher'
 import type { TerminalReplyQueryScanState } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
 import type { YieldedTerminalQuery } from './terminal-multiplex-yielded-queries'
@@ -76,6 +76,8 @@ export type TerminalMultiplexStream = {
   supportsEndpointLossNotice: boolean
   // Set only when the client negotiated `inputAck`; sequenced Input frames are then deduped and acked.
   inputSessionId: string | null
+  // Unsequenced input runs one frame at a time so a chunked paste cannot interleave with later frames.
+  unsequencedInputTail: Promise<unknown>
   outputPaused: boolean
   supportsOutputCadence: boolean
   supportsDesktopViewportClaims: boolean

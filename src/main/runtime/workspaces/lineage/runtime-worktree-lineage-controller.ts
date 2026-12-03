@@ -1,3 +1,4 @@
+import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import {
   isCrossStoreInferredSource,
   type CrossStoreInferredSource,
@@ -5,16 +6,19 @@ import {
   type WorktreeLineage,
   type WorkspaceLineage
 } from '../../../../shared/worktree/lineage-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 
 import {
   type WorkspaceKey,
   folderWorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../shared/workspace-scope'
-import { sharesResolvedWorktreeLineageBoundary } from '../../../../shared/resolved-worktree-lineage'
-import { crossStoreParentRefOfRow } from '../../../../shared/worktree/lineage-row-identity'
+} from '../../../../shared/workspace/identity/workspace-scope'
+import { sharesResolvedWorktreeLineageBoundary } from '../../../../shared/worktree/lineage/resolved-worktree-lineage'
+import { crossStoreParentRefOfRow } from '../../../../shared/worktree/lineage/lineage-row-identity'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
@@ -27,6 +31,8 @@ import { assertParentInAnotherStore } from './cross-store-parent-store-check'
 import { savedInstanceIdReader } from './saved-lineage-reads'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from './runtime-lineage-error'
+import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
+import type { BotWorkspacePlace } from '../../../../shared/bots/bot-spawned-agent-mute'
 import {
   formatAmbiguousCwdParentMessage,
   enforceCreateLineageHostBoundary,
@@ -45,9 +51,16 @@ type RuntimeWorktreeLineageDependencies = {
     options?: WorkspaceSelectorOptions
   ): Promise<WorkspaceSelectorCandidate>
   showTerminal(handle: string): Promise<{ worktreeId: string }>
+  readBotWorkspacePlace?: (
+    workspaceId: string,
+    executionHostId: ExecutionHostId
+  ) => BotWorkspacePlace
 }
 
 function worktreeParent(worktree: ResolvedWorktree): ResolvedWorkspaceParent {
+  if (isWorktreeRetiredByRemoval(worktree)) {
+    throw new Error('selector_not_found')
+  }
   return {
     type: 'worktree',
     workspaceKey: worktreeWorkspaceKey(worktree.id),
@@ -141,7 +154,15 @@ export class RuntimeWorktreeLineageController {
     if (!isCrossStoreInferredSource(capture.source)) {
       return { reason: "Orca couldn't tell which workspace this command runs in." }
     }
-    return { parent: ref, source: capture.source }
+    const parentWorkspaceId = parent.type === 'folder' ? parent.workspaceKey : parent.worktree.id
+    const parentHostId =
+      parent.type === 'worktree'
+        ? (parent.worktree.hostId ?? LOCAL_EXECUTION_HOST_ID)
+        : LOCAL_EXECUTION_HOST_ID
+    const place = this.deps.readBotWorkspacePlace
+      ? this.deps.readBotWorkspacePlace(parentWorkspaceId, parentHostId)
+      : readHostBotWorkspacePlace(this.deps.getStore(), parentWorkspaceId, parentHostId)
+    return { parent: place !== null ? { ...ref, botOwned: true } : ref, source: capture.source }
   }
 
   /** This store's identity; the published descriptor reads the same file at the canonical path. */

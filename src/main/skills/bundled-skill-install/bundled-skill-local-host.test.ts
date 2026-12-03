@@ -1,63 +1,30 @@
-import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const { detectMock } = vi.hoisted(() => ({ detectMock: vi.fn() }))
-vi.mock('../../preflight/installed-agent-detection', () => ({
-  detectInstalledAgentsWithShellPathHydration: detectMock
-}))
-
-import {
-  CLAUDE_INJECTED_CONFIG_DIR_ENV,
-  CLAUDE_USER_CONFIG_DIR_ENV
-} from '../../../shared/claude-profile-routing'
+import { describe, expect, it, vi } from 'vitest'
 import { localBundledSkillInput } from './bundled-skill-local-host'
 
-const HOME = resolve('/', 'home', 'u')
-const USER_DATA = resolve('/', 'data', 'orca')
+vi.mock('../../preflight/installed-agent-detection', () => ({
+  detectInstalledAgentsWithShellPathHydration: vi.fn(async () => ['codex', 'claude', 'aider'])
+}))
 
-afterEach(() => {
-  detectMock.mockReset()
-  vi.unstubAllEnvs()
-})
+function agentsFor(options: Partial<Parameters<typeof localBundledSkillInput>[0]>) {
+  return localBundledSkillInput({
+    userDataPath: '/data',
+    destination: { scope: 'global', homeDirectory: '/home/u' },
+    claudeConfigDirectory: '/home/u/.claude',
+    selection: { names: ['orchestration'] },
+    ...options
+  }).then((input) => input.agents)
+}
 
-describe('localBundledSkillInput', () => {
-  it('reads provider homes from the environment for global scope only', async () => {
-    const claudeHome = join(HOME, 'custom-claude')
-    vi.stubEnv('CLAUDE_CONFIG_DIR', claudeHome)
-    const global = await localBundledSkillInput({
-      userDataPath: USER_DATA,
-      destination: { scope: 'global', homeDirectory: HOME },
-      agents: ['claude'],
-      selection: {}
-    })
-    expect(global.providerRootOverrides).toMatchObject({ claude: join(claudeHome, 'skills') })
-
-    const workspace = await localBundledSkillInput({
-      userDataPath: USER_DATA,
-      destination: {
-        scope: 'workspace',
-        homeDirectory: HOME,
-        workspaceDirectory: join(HOME, 'repo')
-      },
-      agents: ['claude'],
-      selection: {}
-    })
-    expect(workspace.providerRootOverrides).toEqual({})
+describe('localBundledSkillInput agents', () => {
+  it('plans for the detected agents plus the included one, once each', async () => {
+    await expect(agentsFor({})).resolves.toEqual(['codex', 'claude'])
+    await expect(agentsFor({ includeAgent: 'claude' })).resolves.toEqual(['codex', 'claude'])
+    await expect(agentsFor({ includeAgent: 'kiro' })).resolves.toEqual(['codex', 'claude', 'kiro'])
   })
 
-  it("reads past a CLAUDE_CONFIG_DIR Orca injected, as the app's account router does", async () => {
-    const injected = join(USER_DATA, 'claude-profiles', 'work')
-    vi.stubEnv('CLAUDE_CONFIG_DIR', injected)
-    vi.stubEnv(CLAUDE_INJECTED_CONFIG_DIR_ENV, injected)
-    vi.stubEnv(CLAUDE_USER_CONFIG_DIR_ENV, '')
-    const input = await localBundledSkillInput({
-      userDataPath: USER_DATA,
-      destination: { scope: 'global', homeDirectory: HOME },
-      agents: ['claude'],
-      selection: {}
-    })
-    expect(input.providerRootOverrides).toMatchObject({
-      claude: join(HOME, '.claude', 'skills')
-    })
+  it('plans for only the named agents', async () => {
+    await expect(agentsFor({ agents: ['claude'], includeAgent: 'kiro' })).resolves.toEqual([
+      'claude'
+    ])
   })
 })

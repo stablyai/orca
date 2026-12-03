@@ -1,5 +1,12 @@
+import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
+import { linkRecordWrite } from '@/store/record-transitions/keyed-record-transitions'
+
 export type WorktreeTabBucketProjection<T, P> = {
   project: (source: Readonly<Record<string, readonly T[]>>) => Record<string, P[]>
+}
+
+function diffUnknownProjectionKeys(source: Readonly<Record<string, unknown>>): string[] {
+  return Object.keys(source)
 }
 
 export function createWorktreeTabBucketProjection<T, P>(args: {
@@ -17,12 +24,44 @@ export function createWorktreeTabBucketProjection<T, P>(args: {
         return previousProjection
       }
 
-      const sourceKeys = Object.keys(source)
+      const changes = previousSource ? readRecordChanges(source, previousSource) : null
+      const knownKeys = changes?.kind === 'addressed' ? changes.keys : null
+      const sourceKeys =
+        changes?.kind === 'addressed'
+          ? [...changes.keys]
+              .filter((key) => Object.hasOwn(previousSource!, key))
+              .concat(changes.added)
+          : diffUnknownProjectionKeys(source)
       let changed =
-        previousProjection === null || sourceKeys.length !== Object.keys(previousProjection).length
-      const nextProjection: Record<string, P[]> = {}
+        previousProjection === null ||
+        (!knownKeys && sourceKeys.length !== Object.keys(previousProjection).length)
+      const writtenKeys = knownKeys ? new Set<string>() : null
+      let nextProjection: Record<string, P[]> | null = null
+      const writableProjection = (): Record<string, P[]> => {
+        if (nextProjection) {
+          return nextProjection
+        }
+        if (knownKeys) {
+          return (nextProjection = { ...previousProjection })
+        }
+        nextProjection = {}
+        if (previousProjection) {
+          for (const id of sourceKeys) {
+            nextProjection[id] = previousProjection[id] ?? []
+          }
+        }
+        return nextProjection
+      }
 
       for (const worktreeId of sourceKeys) {
+        if (!(worktreeId in source)) {
+          if (previousProjection && worktreeId in previousProjection) {
+            changed = true
+            delete writableProjection()[worktreeId]
+            writtenKeys?.add(worktreeId)
+          }
+          continue
+        }
         const sourceTabs = source[worktreeId] ?? []
         const previousTabs = previousProjection?.[worktreeId]
         let projectedTabs: P[]
@@ -49,9 +88,14 @@ export function createWorktreeTabBucketProjection<T, P>(args: {
           projectionBySourceBucket.set(sourceTabs, projectedTabs)
         }
 
-        nextProjection[worktreeId] = projectedTabs
-        if (projectedTabs !== previousTabs) {
+        if (
+          projectedTabs !== previousTabs ||
+          !previousProjection ||
+          !(worktreeId in previousProjection)
+        ) {
           changed = true
+          writableProjection()[worktreeId] = projectedTabs
+          writtenKeys?.add(worktreeId)
         }
       }
 
@@ -59,8 +103,12 @@ export function createWorktreeTabBucketProjection<T, P>(args: {
       if (!changed && previousProjection) {
         return previousProjection
       }
-      previousProjection = nextProjection
-      return nextProjection
+      const builtProjection = writableProjection()
+      if (previousProjection && writtenKeys) {
+        linkRecordWrite(builtProjection, previousProjection, writtenKeys)
+      }
+      previousProjection = builtProjection
+      return previousProjection
     }
   }
 }

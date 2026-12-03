@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import type { SshTarget } from '../../../shared/ssh-types'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { expandSshConfigIncludes } from './ssh-config-include-expander'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
+import { splitOpenSshArguments } from './ssh-config-arguments'
 
 export type SshConfigHost = {
   host: string
@@ -98,12 +99,12 @@ export function parseSshConfig(content: string): SshConfigHost[] {
         break
       case 'identitiesonly':
         for (const host of current) {
-          host.identitiesOnly ??= value.toLowerCase() === 'yes'
+          host.identitiesOnly ??= isSshConfigFlagOn(value)
         }
         break
       case 'gssapiauthentication':
         for (const host of current) {
-          host.gssapiAuthentication ??= value.toLowerCase() === 'yes'
+          host.gssapiAuthentication ??= isSshConfigFlagOn(value)
         }
         break
       case 'proxycommand':
@@ -114,7 +115,7 @@ export function parseSshConfig(content: string): SshConfigHost[] {
         break
       case 'proxyusefdpass':
         for (const host of current) {
-          host.proxyUseFdpass ??= value.toLowerCase() === 'yes'
+          host.proxyUseFdpass ??= isSshConfigFlagOn(value)
         }
         break
       case 'proxyjump':
@@ -184,6 +185,10 @@ function parseConfigDirective(line: string): { key: string; rawValue: string } |
   }
 }
 
+function isSshConfigFlagOn(value: string): boolean {
+  return /^(?:yes|true)$/i.test(value)
+}
+
 function parseScalarConfigValue(input: string): string {
   // OpenSSH scalar values discard wrapping quotes and inline comments.
   return splitOpenSshArguments(input)[0] ?? ''
@@ -191,52 +196,6 @@ function parseScalarConfigValue(input: string): string {
 
 function splitHostPatterns(input: string): string[] {
   return splitOpenSshArguments(input)
-}
-
-function splitOpenSshArguments(input: string): string[] {
-  const args: string[] = []
-  let current = ''
-  let inQuotes = false
-  let escaped = false
-
-  for (const char of input) {
-    if (escaped) {
-      current += char
-      escaped = false
-      continue
-    }
-
-    if (inQuotes && char === '\\') {
-      escaped = true
-      continue
-    }
-
-    if (char === '"') {
-      inQuotes = !inQuotes
-      continue
-    }
-
-    // Inline comments must not become imported aliases.
-    if (!inQuotes && char === '#') {
-      break
-    }
-
-    if (!inQuotes && /\s/.test(char)) {
-      if (current) {
-        args.push(current)
-        current = ''
-      }
-      continue
-    }
-
-    current += char
-  }
-
-  if (current) {
-    args.push(current)
-  }
-
-  return args
 }
 
 /** Read and parse the user's ~/.ssh/config file. Returns empty array if not found. */
@@ -288,10 +247,16 @@ export function sshConfigHostsToTargets(
       identityAgent: entry.identityAgent,
       identitiesOnly: entry.identitiesOnly,
       gssapiAuthentication: entry.gssapiAuthentication,
-      proxyCommand: entry.proxyCommand,
-      jumpHost: entry.proxyJump
+      proxyCommand: activeSshConfigProxy(entry.proxyCommand),
+      jumpHost: activeSshConfigProxy(entry.proxyJump)
     })
   }
 
   return targets
+}
+
+// OpenSSH treats `none` (any case) as no proxy. Filtered at conversion, not parse, so a stored `none` still
+// blocks later values (first value wins).
+export function activeSshConfigProxy(value: string | undefined): string | undefined {
+  return value && /^none$/i.test(value) ? undefined : value
 }

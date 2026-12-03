@@ -1,8 +1,8 @@
 import type { ActiveWorktreeStateTransition } from '../../worktrees/session/worktree-selection-contract'
-import type { TabGroup } from '../../../../../../shared/tab-types'
+import type { TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/non-secure-context-uuid'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { sanitizeRecentTabIds } from '../../tabs/tab-selection-history'
 import {
   nextActiveIdAfterRemoval,
@@ -10,14 +10,17 @@ import {
   removeTabIdsFromGroup,
   rekeyFileIdRecord
 } from '../file-ids/open-file-path-rekey'
-import { rekeyEditorBuffers } from '../buffers/editor-buffer-record'
+import { rekeyEditorBuffers, writeEditorBuffer } from '../buffers/editor-buffer-record'
 import type {
   RestoredEditorOwnerMigration,
   RestoredEditorOwnerResult
 } from '../types/restored-editor-owner'
 import { resolveRestoredEditorOwnerDestination } from './restored-editor-owner-destination'
 import { rekeyRestoredEditorTabsInPlace } from './restored-editor-owner-in-place'
-import { replaceRecordEntries, replaceTabBuckets } from '../../../keyed-record-transitions'
+import {
+  replaceRecordEntries,
+  replaceTabBuckets
+} from '../../../record-transitions/keyed-record-transitions'
 
 /** The group a moved restored tab joins: the workspace's active one, else its first, else a new one. */
 export function restoredEditorTargetGroupId(
@@ -46,6 +49,8 @@ export function buildRestoredEditorOwnerTransition(
         : { patch: destination.patch, activate: false }
     }
     const { source, newFileId, previewIdMigrations, operationProvenance } = destination
+    // The pause covered every view of the shared record; views staying behind must save again too.
+    const settled = writeEditorBuffer(s, source.id, { pendingOwnerMigration: undefined })
     const parsedHost = parseExecutionHostId(args.targetExecutionHostId)
     const externalSshTargetId =
       parsedHost?.kind === 'ssh' && args.targetRuntimeEnvironmentId === null
@@ -211,7 +216,7 @@ export function buildRestoredEditorOwnerTransition(
     assignResult({ ok: true, fileId: newFileId })
     return {
       patch: {
-        openFiles: s.openFiles.map((file) =>
+        openFiles: settled.openFiles.map((file) =>
           file.id === source.id
             ? {
                 ...file,
@@ -239,9 +244,7 @@ export function buildRestoredEditorOwnerTransition(
                 }
               : file
         ),
-        ...rekeyEditorBuffers(s, s.openFiles, migrations, 'carry', () => ({
-          pendingOwnerMigration: undefined
-        })),
+        ...rekeyEditorBuffers({ ...s, ...settled }, settled.openFiles, migrations, 'carry'),
         editorDrafts: rekeyFileIdRecord(s.editorDrafts, migrations),
         editorCursorLine: rekeyFileIdRecord(s.editorCursorLine, migrations),
         markdownViewMode: rekeyFileIdRecord(s.markdownViewMode, migrations),

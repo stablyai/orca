@@ -1,8 +1,9 @@
 // Compare frame pane trees against current store: local held commands can lag subsequent frame drawings; only still-held tabs wait.
 
 import type { AppState } from '@/store/types'
+import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
-import { stableJson } from '../../../../../shared/workspace-layout/workspace-layout-load-report'
+import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 
 type TerminalLayouts = AppState['terminalLayoutsByTabId']
@@ -14,7 +15,7 @@ export function terminalLayoutsWithFramePaneTrees(
   keys: Iterable<string>,
   drawn: (key: string) => boolean
 ): { layouts: TerminalLayouts; waiting: Set<string> } {
-  let next = layouts
+  const next = recordDraft(layouts)
   const waiting = new Set<string>()
   for (const key of keys) {
     const layout = cache[key]
@@ -23,16 +24,16 @@ export function terminalLayoutsWithFramePaneTrees(
     }
     for (const tab of layout.tabs) {
       const root = tab.terminal?.root
-      const current = root ? next[tab.entityId] : undefined
+      const current = root ? next.get(tab.entityId) : undefined
       if (!root || !current) {
         continue
       }
       if (isTabPaneTreeHeld(tab.entityId)) {
         waiting.add(key)
-      } else if (stableJson(current.root) !== stableJson(root)) {
-        next = { ...next, [tab.entityId]: { ...current, root } }
+      } else if (!sameJson(current.root, root)) {
+        next.set(tab.entityId, { ...current, root })
       }
     }
   }
-  return { layouts: next, waiting }
+  return { layouts: next.finish(), waiting }
 }

@@ -1,18 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Gauge, RefreshCw } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { installWindowVisibilityInterval } from '@/lib/window-visibility-interval'
+import { cn } from '@/lib/class-names'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
-import { isWslDistroNotRunningRefusal } from '../../../../shared/wsl-distro-not-running-refusal'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { isWslDistroNotRunningRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type {
   GetRateLimitResult,
   GitHubRateLimitSnapshot
-} from '../../../../shared/github/rate-limit-types'
-import { getProviderRateLimitScope } from '@/components/provider-accounts/provider-account-scope'
+} from '../../../../shared/github/api/rate-limit-types'
+import { useProviderRateLimitScope } from '@/components/provider-accounts/use-provider-host-scope'
 import { ProviderHostScopeControl } from '@/components/provider-accounts/ProviderHostScopeControl'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { formatUiNarrowDurationFromSeconds } from '@/i18n/relative-time-format'
 
 const REFRESH_INTERVAL_MS = 60_000
 
@@ -54,13 +55,11 @@ const BUCKETS: BucketMeta[] = [
   }
 ]
 
-export function formatGitHubRateLimitReset(resetAt: number): string {
-  const deltaSec = Math.max(0, resetAt - Math.floor(Date.now() / 1000))
-  if (deltaSec < 60) {
-    return `${deltaSec}s`
-  }
-  const mins = Math.round(deltaSec / 60)
-  return `${mins}m`
+export function formatGitHubRateLimitReset(resetAt: number, intlLocale?: string): string {
+  return formatUiNarrowDurationFromSeconds(
+    Math.max(0, resetAt - Math.floor(Date.now() / 1000)),
+    intlLocale
+  )
 }
 
 export function toneForGitHubBucket(remaining: number, limit: number): 'ok' | 'warn' | 'crit' {
@@ -150,6 +149,7 @@ function GitHubRateLimitRows({
   snapshot: GitHubRateLimitSnapshot
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   return (
     <div className="flex flex-col gap-1 text-xs">
       {BUCKETS.map((b) => {
@@ -171,7 +171,7 @@ function GitHubRateLimitRows({
                 {
                   remaining: v.remaining,
                   limit: v.limit,
-                  reset: formatGitHubRateLimitReset(v.resetAt)
+                  reset: formatGitHubRateLimitReset(v.resetAt, intlLocale)
                 }
               )}
             </span>
@@ -192,7 +192,7 @@ export function GitHubRateLimitPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const { snapshot, hasError, isFetching, refresh } = useGitHubRateLimitSnapshot(target)
-  const budgetScope = getProviderRateLimitScope(target, 'GitHub', t)
+  const budgetScope = useProviderRateLimitScope(target, 'GitHub')
 
   return (
     <div className={cn('space-y-3 rounded-md border border-border/60 p-3', className)}>

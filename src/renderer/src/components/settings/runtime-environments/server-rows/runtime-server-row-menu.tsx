@@ -1,6 +1,7 @@
 import {
   ArrowUpCircle,
   Info,
+  Monitor,
   RefreshCw,
   Server,
   ServerOff,
@@ -9,15 +10,20 @@ import {
   Waypoints
 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { getUpdateCheckClickOptions, getUpdateCheckHint } from '@/lib/update-check-click-options'
-import type { UpdateCheckOptions } from '../../../../../../shared/update-status-types'
+import {
+  getUpdateCheckClickOptions,
+  getUpdateCheckHint
+} from '@/app-shell/updates/update-check-click-options'
+import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-menu'
 
 type RuntimeServerRowMenuProps = {
   showUpdate: boolean
+  updateDisabled?: boolean
   showConnect: boolean
   showDisconnect: boolean
   showMakeDefault: boolean
+  showMakeLocalDefault?: boolean
   /** null hides the item; otherwise whether the route is already linked. */
   sshAccessLinked: boolean | null
   detailsExpanded: boolean
@@ -30,6 +36,7 @@ type RuntimeServerRowMenuProps = {
   onConnect: () => void
   onDisconnect: () => void
   onMakeDefault: () => void
+  onMakeLocalDefault?: () => void
   onCheckForUpdates?: (options: UpdateCheckOptions) => void
   onSshAccess: () => void
   onToggleDetails: () => void
@@ -38,9 +45,11 @@ type RuntimeServerRowMenuProps = {
 
 export function RuntimeServerRowMenuItems({
   showUpdate,
+  updateDisabled = false,
   showConnect,
   showDisconnect,
   showMakeDefault,
+  showMakeLocalDefault = false,
   sshAccessLinked,
   detailsExpanded,
   actionBusy,
@@ -51,6 +60,7 @@ export function RuntimeServerRowMenuItems({
   onConnect,
   onDisconnect,
   onMakeDefault,
+  onMakeLocalDefault,
   onCheckForUpdates,
   onSshAccess,
   onToggleDetails,
@@ -60,7 +70,7 @@ export function RuntimeServerRowMenuItems({
   return (
     <>
       {showUpdate ? (
-        <DropdownMenuItem onSelect={onUpdate}>
+        <DropdownMenuItem disabled={updateDisabled} onSelect={onUpdate}>
           <ArrowUpCircle />
           {t('auto.components.settings.serverList.updateMenu', 'Update…')}
         </DropdownMenuItem>
@@ -81,6 +91,15 @@ export function RuntimeServerRowMenuItems({
         <DropdownMenuItem disabled={isBusy} onSelect={onMakeDefault}>
           <Star />
           {t('auto.components.settings.serverList.makeDefault', 'Open new projects here')}
+        </DropdownMenuItem>
+      ) : null}
+      {showMakeLocalDefault ? (
+        <DropdownMenuItem disabled={isBusy} onSelect={onMakeLocalDefault}>
+          <Monitor />
+          {t(
+            'auto.components.settings.serverList.makeLocalDefault',
+            'Open new projects on this computer'
+          )}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuSeparator />

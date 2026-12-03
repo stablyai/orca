@@ -1,29 +1,34 @@
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../shared/execution-host'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/git-admission-tier-params'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { LocalProjectGhExecOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { OrcaRuntimeWithPreservedBranchCleanup } from './runtime-host-services'
 import { createRuntimeFileWatcherRemoval } from '../workspaces/removal/runtime-file-watcher-removal'
-import {
-  isChatScratchWorktreeId,
-  resolveChatScratchSelectorFolder
-} from '../files/chat-scratch-file-root'
+import { resolveChatScratchSelectorFolder } from '../files/chat-scratch-file-root'
 import type { RuntimeStore } from './runtime-store-contract'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
-import type { Repo } from '../../../shared/repo-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
+import { createRuntimeDiffOpener } from '../files/diff-open-through-layout-owner'
 import { createRuntimeEditorFileOpener } from '../files/editor-open-through-layout-owner'
-import { resolveNativeChatMediaPath } from '../../native-chat/native-chat-media-path'
+import { resolveNativeChatMediaPath } from '../../native-chat/conversation-files/native-chat-media-path'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { RuntimeFileSearch } from '../files/search/file-search'
-import { RuntimeTerminalArtifacts } from '../terminal/artifacts/terminal-artifacts'
-import { RuntimeFileAccess } from '../files/file-access'
-import { RuntimeFileReads } from '../files/file-reads'
-import { RuntimeFileMutations } from '../files/file-mutations'
-import { RuntimeStagedFileSaves } from '../files/staged-file-save-commands'
-import { RuntimeFileWatches } from '../files/watch/file-watches'
-import { RuntimeTerminalPathResolver } from '../terminal/terminal-path-resolver'
+import {
+  LazyRuntimeFileAccess,
+  LazyRuntimeFileMutations,
+  LazyRuntimeFileReads,
+  LazyRuntimeFileSearch
+} from '../files/lazy-runtime-file-commands'
+import {
+  LazyRuntimeStagedFileSaves,
+  LazyRuntimeTerminalArtifacts,
+  LazyRuntimeTerminalPathResolver
+} from '../files/lazy-runtime-file-transfer-commands'
+import { LazyRuntimeFileWatches } from '../files/watch/lazy-runtime-file-watches'
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
 
 export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreservedBranchCleanup {
@@ -114,50 +119,36 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
         this.notifyMobileSessionTabsChanged(id)
       }
     }),
-    openDiff: (
-      worktreeId,
-      filePath,
-      relativePath,
-      staged,
-      runtimeEnvironmentId,
-      navigation,
-      oldPath
-    ) => {
-      if (isChatScratchWorktreeId(worktreeId)) {
-        throw new Error('chat_scratch_not_openable')
+    openDiff: createRuntimeDiffOpener({
+      getNotifier: () => this.notifier,
+      applyLayoutCommand: (command) => this.applyLayoutCommand(command),
+      groupFor: (id) => this.editorOpenGroupFor(id),
+      publishHeadlessTabs: (id) => {
+        this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(id, { force: true })
+        this.notifyMobileSessionTabsChanged(id)
       }
-      if (!this.notifier?.openDiff) {
-        throw new Error('renderer_unavailable')
-      }
-      this.notifier.openDiff(
-        worktreeId,
-        filePath,
-        relativePath,
-        staged,
-        runtimeEnvironmentId,
-        navigation,
-        ...(oldPath ? ([oldPath] as const) : [])
-      )
-    }
+    })
   }
 
-  protected readonly fileSearch = new RuntimeFileSearch(this.runtimeFileCommandHost)
+  protected readonly fileSearch = new LazyRuntimeFileSearch(this.runtimeFileCommandHost)
 
-  protected readonly terminalArtifacts = new RuntimeTerminalArtifacts(this.runtimeFileCommandHost)
-
-  protected readonly fileAccess = new RuntimeFileAccess(this.runtimeFileCommandHost)
-
-  protected readonly fileReads = new RuntimeFileReads(this.runtimeFileCommandHost)
-
-  protected readonly fileMutations = new RuntimeFileMutations(this.runtimeFileCommandHost)
-
-  protected readonly stagedFileSaveCommands = new RuntimeStagedFileSaves(
+  protected readonly terminalArtifacts = new LazyRuntimeTerminalArtifacts(
     this.runtimeFileCommandHost
   )
 
-  protected readonly fileWatches = new RuntimeFileWatches(this.runtimeFileCommandHost)
+  protected readonly fileAccess = new LazyRuntimeFileAccess(this.runtimeFileCommandHost)
 
-  protected readonly terminalPaths = new RuntimeTerminalPathResolver(
+  protected readonly fileReads = new LazyRuntimeFileReads(this.runtimeFileCommandHost)
+
+  protected readonly fileMutations = new LazyRuntimeFileMutations(this.runtimeFileCommandHost)
+
+  protected readonly stagedFileSaveCommands = new LazyRuntimeStagedFileSaves(
+    this.runtimeFileCommandHost
+  )
+
+  protected readonly fileWatches = new LazyRuntimeFileWatches(this.runtimeFileCommandHost)
+
+  protected readonly terminalPaths = new LazyRuntimeTerminalPathResolver(
     this.runtimeFileCommandHost,
     this.terminalArtifacts
   )

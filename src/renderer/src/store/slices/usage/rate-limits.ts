@@ -1,17 +1,26 @@
 import type { StateCreator } from 'zustand'
-import type { RateLimitRuntimeTarget, RateLimitState } from '../../../../../shared/rate-limit-types'
-import { createEmptyRateLimitState } from '../../../../../shared/rate-limit-state-factory'
+import type {
+  RateLimitRuntimeTarget,
+  RateLimitState,
+  RuntimeTargetUsageProvider
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type { AppState } from '../../types'
 
 export type RateLimitSlice = {
   rateLimits: RateLimitState
   fetchRateLimits: () => Promise<void>
-  refreshRateLimits: () => Promise<void>
+  refreshRateLimits: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<void>
   refreshGrokRateLimits: () => Promise<void>
+  refreshCursorRateLimits: () => Promise<void>
+  refreshCopilotRateLimits: () => Promise<void>
+  refreshOpenCodeGoRateLimits: () => Promise<void>
+  refreshZcodeRateLimits: () => Promise<void>
+  refreshDeepSeekRateLimits: () => Promise<void>
   refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   consumeCodexRateLimitResetCredit: () => Promise<void>
-  fetchInactiveClaudeAccountUsage: () => Promise<void>
+  fetchInactiveClaudeAccountUsage: (nativeChatPreview?: boolean) => Promise<void>
   fetchInactiveCodexAccountUsage: () => Promise<void>
   setRateLimitsFromPush: (state: RateLimitState) => void
 }
@@ -28,9 +37,9 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
     }
   },
 
-  refreshRateLimits: async () => {
+  refreshRateLimits: async (displayedAccounts) => {
     try {
-      const state = await window.api.rateLimits.refresh()
+      const state = await window.api.rateLimits.refresh(displayedAccounts)
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh rate limits:', error)
@@ -43,6 +52,51 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh Grok usage:', error)
+    }
+  },
+
+  refreshCursorRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshCursor()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh Cursor usage:', error)
+    }
+  },
+
+  refreshCopilotRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshCopilot()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh Copilot usage:', error)
+    }
+  },
+
+  refreshOpenCodeGoRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshOpenCodeGo()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh OpenCode Go usage:', error)
+    }
+  },
+
+  refreshZcodeRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshZcode()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh ZCode usage:', error)
+    }
+  },
+
+  refreshDeepSeekRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshDeepSeek()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh DeepSeek balance:', error)
     }
   },
 
@@ -116,9 +170,9 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
     }
   },
 
-  fetchInactiveClaudeAccountUsage: async () => {
+  fetchInactiveClaudeAccountUsage: async (nativeChatPreview) => {
     try {
-      await window.api.rateLimits.fetchInactiveClaudeAccounts()
+      await window.api.rateLimits.fetchInactiveClaudeAccounts(nativeChatPreview)
     } catch (error) {
       console.error('Failed to fetch inactive Claude account usage:', error)
     }

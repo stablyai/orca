@@ -1,144 +1,131 @@
-import { EVERY_AGENT_CHAT } from '../../../../../../shared/native-chat/every-agent-chat.test-fixture'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY,
-  STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY
-} from '../../../../../../shared/agent-session/structured-agent-session-surface-capabilities'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { makeWorktree } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
+import { STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import type { AiVaultSessionResumeTargetState } from './ai-vault-session-resume'
 
-const mocks = vi.hoisted(() => ({
-  owner: vi.fn<() => string | null>(() => 'local'),
-  localCapabilities: vi.fn<() => readonly string[] | null>(() => []),
-  state: { runtimeStatusByEnvironmentId: new Map<string, unknown>() }
+const PAIRED_HOST = toRuntimeExecutionHostId('paired-mac')
+const FOLDER_KEY = folderWorkspaceKey('folder-a')
+
+const { getStoreState, runtimeStatuses, launchFeasible, awaitHostAnswer } = vi.hoisted(() => ({
+  getStoreState: vi.fn(),
+  runtimeStatuses: new Map<string, { status: object | null }>(),
+  launchFeasible: vi.fn(() => true),
+  awaitHostAnswer: vi.fn(() => Promise.resolve())
 }))
 
-vi.mock('@/store/index', () => ({ useAppStore: { getState: () => mocks.state } }))
-vi.mock('@/runtime/native-chat/session-ownership/structured-agent-session-owner', () => ({
-  resolveStructuredAgentSessionOwner: mocks.owner
+vi.mock('@/store/index', () => ({ useAppStore: { getState: getStoreState } }))
+vi.mock('@/store/slices/runtime-status/views/runtime-status-owner', () => ({
+  readRuntimeStatuses: () => runtimeStatuses
 }))
-vi.mock('@/runtime/hosts/capabilities/local-runtime-capabilities', () => ({
-  readLocalRuntimeCapabilitiesOrUnknown: mocks.localCapabilities
+vi.mock('@/lib/agent-session/launch/routing/agent-launch-route-input', () => ({
+  hostCapabilitiesFrom: (_statuses: unknown, hostId: string) =>
+    hostId === PAIRED_HOST ? [STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY] : null,
+  worktreeLaunchWorkspace: (worktreeId: string) => ({ kind: 'folder', worktreeId })
 }))
-// The route's own feasibility is pinned elsewhere; this suite pins the host rule on top of it.
 vi.mock('@/lib/agent-session/launch/routing/agent-session-launch-plan', () => ({
-  structuredAgentSessionLaunchFeasible: () => true
+  structuredAgentSessionLaunchFeasible: launchFeasible,
+  awaitStructuredRouteHostAnswer: awaitHostAnswer
 }))
 
-import { resolveAiVaultSessionResumeInChatForWorkspace } from './ai-vault-session-resume-in-chat-workspace'
+const { resolveAiVaultHistoryRowResume } =
+  await import('./ai-vault-session-resume-in-chat-workspace')
 
-const PAIRED_WORKSPACE = 'repo-1::/srv/orca'
+const localFolder = makeFolderWorkspace({
+  id: 'folder-a',
+  folderPath: '/local/a',
+  executionHostId: 'local'
+})
+const pairedFolder = makeFolderWorkspace({
+  id: 'folder-a',
+  folderPath: '/remote/a',
+  executionHostId: PAIRED_HOST
+})
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields eligibility reads are staged.
-const codexSession = {
-  id: 'codex-1',
-  agent: 'codex',
-  executionHostId: 'local',
-  cwd: '/Users/me/orca',
-  filePath: '/Users/me/.codex/sessions/rollout-1.jsonl',
-  messageCount: 4,
-  previewMessages: []
-} as unknown as AiVaultSession
+function piSession(executionHostId: ExecutionHostId): AiVaultSession {
+  return {
+    id: 'pi-1',
+    executionHostId,
+    agent: 'pi',
+    sessionId: 'pi-1',
+    title: '',
+    cwd: '/remote/a',
+    branch: null,
+    model: null,
+    filePath: '/remote/.pi/agent/sessions/a/pi-1.jsonl',
+    codexHome: null,
+    createdAt: null,
+    updatedAt: null,
+    modifiedAt: '2026-12-01T00:00:00.000Z',
+    messageCount: 2,
+    totalTokens: 0,
+    previewMessages: [],
+    queuedMessageCount: 0,
+    subagentTranscriptCount: 0,
+    resumeCommand: '',
+    subagent: null
+  }
+}
 
-function resumeInChat(session: AiVaultSession = codexSession) {
-  return resolveAiVaultSessionResumeInChatForWorkspace({
-    session,
-    resumeState: { blocked: true, worktreeId: null, usesSessionWorktree: false },
-    activeWorkspaceId: PAIRED_WORKSPACE,
-    targetState: { folderWorkspaces: [], projectGroups: [], repos: [], worktreesByRepo: {} },
-    settings: {
-      nativeChatProviders: EVERY_AGENT_CHAT
-    }
+function resumeInChat(folderWorkspaces: AiVaultSessionResumeTargetState['folderWorkspaces']) {
+  const targetState: AiVaultSessionResumeTargetState = {
+    folderWorkspaces,
+    projectGroups: [],
+    repos: [],
+    worktreesByRepo: {}
+  }
+  getStoreState.mockReturnValue({
+    ...targetState,
+    activeWorktreeId: FOLDER_KEY,
+    activeWorkspaceExecutionHostId: PAIRED_HOST
   })
+  return resolveAiVaultHistoryRowResume({
+    session: piSession(PAIRED_HOST),
+    worktreeInfo: null,
+    activeWorktreeId: FOLDER_KEY,
+    worktrees: [],
+    repos: [],
+    targetState,
+    settings: undefined
+  }).resumeInChat
 }
 
 beforeEach(() => {
-  mocks.localCapabilities.mockReturnValue([
-    STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY
-  ])
-  mocks.state.runtimeStatusByEnvironmentId = new Map([
-    [
-      'server-1',
-      { status: { capabilities: [STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY] } }
-    ]
-  ])
+  getStoreState.mockReset()
+  runtimeStatuses.clear()
+  launchFeasible.mockReturnValue(true)
+  awaitHostAnswer.mockClear()
 })
 
-it.each(['local', 'runtime:server-1'] as const)(
-  'negotiates alias-only ordinary adoption with %s while preserving old routes',
-  (host) => {
-    mocks.owner.mockReturnValue(host)
-    const target = '/srv/orca'
-    const resolve = (agent: AiVaultSession['agent'], cwd: string) =>
-      resolveAiVaultSessionResumeInChatForWorkspace({
-        session: { ...codexSession, agent, executionHostId: host, cwd, cwdAliases: [target] },
-        resumeState: { blocked: false, worktreeId: PAIRED_WORKSPACE, usesSessionWorktree: true },
-        activeWorkspaceId: PAIRED_WORKSPACE,
-        targetState: {
-          folderWorkspaces: [],
-          projectGroups: [],
-          repos: [],
-          worktreesByRepo: {
-            'repo-1': [makeWorktree(PAIRED_WORKSPACE, 'workspace', { path: target })]
-          }
-        },
-        settings: { agentDefaultSurface: 'chat' }
-      })
-    const old = [STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY]
-    const set = (capabilities: readonly string[]) => {
-      mocks.localCapabilities.mockReturnValue(capabilities)
-      mocks.state.runtimeStatusByEnvironmentId.set('server-1', { status: { capabilities } })
-    }
-    set(old)
-    expect(resolve('claude', '/physical/orca')).toMatchObject({ available: false })
-    expect(resolve('claude', target)).toMatchObject({ available: true })
-    expect(resolve('pi', '/physical/orca')).toMatchObject({ available: true })
-    expect(resolve('codex', '/elsewhere')).toMatchObject({ available: true })
-    set([...old, STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY])
-    expect(resolve('claude', '/physical/orca')).toMatchObject({ available: true })
-  }
-)
-
-describe('resuming a conversation from history in a chat', () => {
-  // A paired server cannot read a client-local transcript, matching terminal resume restrictions.
-  it("is not offered in a paired server's workspace for a conversation recorded here", () => {
-    mocks.owner.mockReturnValue('runtime:server-1')
-
-    expect(resumeInChat()).toEqual({ available: false, reason: 'workspace' })
-  })
-
-  it('asks the host that would run it whether it can resume, not another', () => {
-    mocks.owner.mockReturnValue('local')
-    mocks.localCapabilities.mockReturnValue([])
-
-    expect(resumeInChat()).toEqual({ available: false, reason: 'workspace' })
+it('resolves the paired host folder path when a local folder shares its id', () => {
+  expect(resumeInChat([localFolder, pairedFolder])).toEqual({
+    available: true,
+    workspaceId: FOLDER_KEY
   })
 })
 
-describe('paired runtime conversation ownership', () => {
-  const remoteSession = { ...codexSession, executionHostId: 'runtime:server-1' as const }
+it('keeps single-folder catalogs resolving their only folder', () => {
+  expect(resumeInChat([pairedFolder])).toEqual({ available: true, workspaceId: FOLDER_KEY })
+})
 
-  beforeEach(() => {
-    mocks.owner.mockReturnValue('runtime:server-1')
-  })
+it('waits for the paired host while it has not yet listed the agent', () => {
+  launchFeasible.mockReturnValue(false)
+  runtimeStatuses.set('paired-mac', { status: {} })
+  const eligibility = resumeInChat([pairedFolder])
+  expect(eligibility).toMatchObject({ available: false, reason: 'workspace' })
+  const answer = Promise.resolve()
+  awaitHostAnswer.mockReturnValue(answer)
+  expect(eligibility.available ? null : eligibility.waitForHost?.()).toBe(answer)
+})
 
-  it.each(['local', 'runtime:server-2', null])(
-    'refuses moving the remote conversation to %s',
-    (owner) => {
-      mocks.owner.mockReturnValue(owner)
-      expect(resumeInChat(remoteSession)).toEqual({ available: false, reason: 'workspace' })
-    }
-  )
-
-  it('requires the recording runtime to advertise history adoption', () => {
-    mocks.state.runtimeStatusByEnvironmentId = new Map([
-      ['server-1', { status: { capabilities: [] } }]
-    ])
-    expect(resumeInChat(remoteSession)).toEqual({ available: false, reason: 'workspace' })
-  })
-
-  it('refuses when runtime capabilities are not known yet', () => {
-    mocks.state.runtimeStatusByEnvironmentId = new Map()
-    expect(resumeInChat(remoteSession)).toEqual({ available: false, reason: 'workspace' })
-  })
+it('does not wait for a paired host that is offline', () => {
+  launchFeasible.mockReturnValue(false)
+  const eligibility = resumeInChat([pairedFolder])
+  expect(eligibility.available ? undefined : eligibility.waitForHost?.()).toBeNull()
+  expect(awaitHostAnswer).not.toHaveBeenCalled()
 })

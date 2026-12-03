@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react'
 import { FolderOpen, Puzzle, RotateCw, Settings2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type {
   BrowserExtensionActionResult,
   BrowserExtensionListing,
   BrowserExtensionListResult
 } from '../../../../../../shared/browser/extensions/browser-extension-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { browserExtensionFailureMessage } from './browser-extension-failure-message'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
-import { useConfirmationDialog } from '../../../confirmation-dialog-context'
-import { describeUnsupportedBrowserExtensionFeatures } from '../../../browser-extension-permission-messages'
-import { browserExtensionRemovalDescription } from '../../../browser-extension-removal-description'
+import { useConfirmationDialog } from '../../../dismiss/confirmation/confirmation-dialog-context'
+import { describeUnsupportedBrowserExtensionFeatures } from '../../../browser-pane/assemble-chrome/extensions/browser-extension-permission-messages'
+import { browserExtensionRemovalDescription } from '../../../browser-pane/assemble-chrome/extensions/browser-extension-removal-description'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { Switch } from '@/components/ui/switch'
 import { getBrowserExtensionsSearchEntry } from './browser-extensions-search'
@@ -21,6 +23,8 @@ import { BrowserExtensionsWebStoreInstall } from './BrowserExtensionsWebStoreIns
 type BrowserExtensionsSectionProps = {
   profileId: string
   profileLabel: string
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void
 }
 
 function ExtensionRow({
@@ -137,9 +141,12 @@ function ExtensionRow({
 
 export function BrowserExtensionsSection({
   profileId,
-  profileLabel
+  profileLabel,
+  settings,
+  updateSettings
 }: BrowserExtensionsSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const enabled = settings.browserExtensionsEnabled !== false
   const confirm = useConfirmationDialog()
   const entry = getBrowserExtensionsSearchEntry()
   const [listing, setListing] = useState<{
@@ -178,7 +185,7 @@ export function BrowserExtensionsSection({
     try {
       const outcome = await action()
       if (!outcome.ok) {
-        toast.error(outcome.error)
+        toast.error(browserExtensionFailureMessage(t, outcome))
       }
     } finally {
       setBusyId(null)
@@ -231,23 +238,36 @@ export function BrowserExtensionsSection({
             )}
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="xs"
-          className="shrink-0"
-          disabled={!active || busyId !== null}
-          onClick={() => void loadUnpacked()}
-        >
-          <FolderOpen className="size-3" />
-          {t('settings.browser.extensions.loadUnpacked', 'Load unpacked…')}
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          {enabled ? (
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={!active || busyId !== null}
+              onClick={() => void loadUnpacked()}
+            >
+              <FolderOpen className="size-3" />
+              {t('settings.browser.extensions.loadUnpacked', 'Load unpacked…')}
+            </Button>
+          ) : null}
+          <Switch
+            checked={enabled}
+            aria-label={t(
+              'settings.browser.extensions.enabledToggleLabel',
+              'Turn browser extensions on or off'
+            )}
+            onCheckedChange={() => updateSettings({ browserExtensionsEnabled: !enabled })}
+          />
+        </div>
       </div>
-      <BrowserExtensionsWebStoreInstall
-        profileId={profileId}
-        disabled={!active || busyId !== null}
-        onFinished={() => setRevision((value) => value + 1)}
-      />
-      {active && result.extensions.length === 0 ? (
+      {enabled ? (
+        <BrowserExtensionsWebStoreInstall
+          profileId={profileId}
+          disabled={!active || busyId !== null}
+          onFinished={() => setRevision((value) => value + 1)}
+        />
+      ) : null}
+      {enabled && active && result.extensions.length === 0 ? (
         <p className="text-xs text-muted-foreground">
           {t(
             'settings.browser.extensions.empty',
@@ -255,7 +275,7 @@ export function BrowserExtensionsSection({
           )}
         </p>
       ) : null}
-      {active && result.extensions.length > 0 ? (
+      {enabled && active && result.extensions.length > 0 ? (
         <div className="space-y-2">
           {result.extensions.map((extension) => (
             <ExtensionRow

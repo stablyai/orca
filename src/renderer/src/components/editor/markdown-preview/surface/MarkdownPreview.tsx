@@ -1,10 +1,12 @@
 import { useCallback, useRef } from 'react'
-import { VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT } from '@/hooks/useVirtualizedScrollAnchor'
+import { VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { MarkdownPreviewSurface } from './MarkdownPreviewSurface'
 import type { MarkdownPreviewProps } from '../render-tree/markdown-preview-types'
 import { useMarkdownPreviewAnnotationRenderers } from '../review/use-markdown-preview-annotation-renderers'
+import { MarkdownPreviewAnnotationContext } from '../review/markdown-preview-annotation-context'
 import { useMarkdownPreviewComponents } from '../render-tree/use-markdown-preview-components'
+import { MarkdownPreviewImageContext } from '../render-tree/MarkdownPreviewImage'
 import { useMarkdownPreviewFoundation } from './use-markdown-preview-foundation'
 import { useMarkdownPreviewReviewActions } from '../review/use-markdown-preview-review-actions'
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
@@ -15,7 +17,7 @@ import { useMarkdownPreviewViewport } from '../viewport/use-markdown-preview-vie
 import { readMarkdownPreviewChatSelection } from '../review/markdown-preview-chat-selection'
 import { SelectionAddToChatPopover } from '../../../native-chat/selection-quotes/SelectionAddToChatPopover'
 import { openAddToChatMenuAt } from '../../../native-chat/selection-quotes/add-to-chat-point-menu'
-import { formatNativeChatQuote } from '../../../native-chat/selection-quotes/native-chat-quote-selection'
+import { formatNativeChatQuote } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 
 const EMPTY_MARKDOWN_DOCUMENTS: MarkdownDocument[] = []
 
@@ -47,10 +49,11 @@ export default function MarkdownPreview({
     markdownAnnotationsEnabled,
     largePreview: incomingLargePreview
   })
+  const { rootRef } = foundation
   const largePreview = exceedsMarkdownRichModeSizeLimit(foundation.renderedContent)
   const recordBeforeSwap = useCallback(() => {
-    foundation.rootRef.current?.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
-  }, [foundation.rootRef])
+    rootRef.current?.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
+  }, [rootRef])
   const documentState = useMarkdownPreviewDocument(
     foundation.renderedContent,
     largePreview,
@@ -80,11 +83,9 @@ export default function MarkdownPreview({
     content: displayedContent,
     markdownAnnotationsEnabled
   })
-  const components = useMarkdownPreviewComponents({
+  const { components, previewImageContext } = useMarkdownPreviewComponents({
     foundation,
     viewport,
-    reviewActions,
-    annotationRenderers,
     filePath,
     onOpenDocument
   })
@@ -94,21 +95,23 @@ export default function MarkdownPreview({
   const chatRelativePath = sourceRelativePath
 
   return (
-    <>
-      <MarkdownPreviewSurface
-        largePreview={largePreview}
-        documentState={documentState}
-        documentSearch={documentSearch}
-        largeNavigationRef={largeNavigationRef}
-        scrollCacheKey={scrollCacheKey}
-        foundation={foundation}
-        viewport={viewport}
-        reviewActions={reviewActions}
-        components={components}
-        filePath={filePath}
-        showTableOfContents={showTableOfContents}
-        onCloseTableOfContents={onCloseTableOfContents}
-      />
+    <MarkdownPreviewAnnotationContext value={annotationRenderers}>
+      <MarkdownPreviewImageContext value={previewImageContext}>
+        <MarkdownPreviewSurface
+          largePreview={largePreview}
+          documentState={documentState}
+          documentSearch={documentSearch}
+          largeNavigationRef={largeNavigationRef}
+          scrollCacheKey={scrollCacheKey}
+          foundation={foundation}
+          viewport={viewport}
+          reviewActions={reviewActions}
+          components={components}
+          filePath={filePath}
+          showTableOfContents={showTableOfContents}
+          onCloseTableOfContents={onCloseTableOfContents}
+        />
+      </MarkdownPreviewImageContext>
       <SelectionAddToChatPopover
         rootRef={foundation.rootRef}
         enabled={chatWorktreeId !== null && chatRelativePath !== null}
@@ -128,6 +131,6 @@ export default function MarkdownPreview({
           })
         }
       />
-    </>
+    </MarkdownPreviewAnnotationContext>
   )
 }

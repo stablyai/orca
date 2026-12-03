@@ -22,6 +22,8 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 | `--accent` | Hover and selected fills | no | `--foreground` mixed 12% into `--background` |
 | `--accent-foreground` | Text on `--accent` | no | same as `--foreground` |
 | `--border` | Borders and separators | no | `--foreground` mixed 16% into `--background` |
+| `--floating-border` | Outlines of menus, popovers, select lists, hover cards, dialogs, sheets and the command palette | no | same as `--border` |
+| `--menu-separator` | Separator lines inside menus and menu-style command lists | no | same as `--border` |
 | `--input` | Input borders | no | same as `--border` |
 | `--ring` | Focus rings | no | same as `--primary` |
 | `--chart-1` | Chart series 1 | no | same as `--primary` |
@@ -41,29 +43,33 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 | `--worktree-sidebar-foreground` | Text on `--worktree-sidebar` | no | same as `--sidebar-foreground` |
 | `--worktree-sidebar-accent` | Hover and multi-selected rows in the workspace sidebar | no | same as `--sidebar-accent` |
 | `--worktree-sidebar-accent-foreground` | Text on `--worktree-sidebar-accent` | no | same as `--sidebar-accent-foreground` |
-| `--worktree-sidebar-border` | Workspace sidebar borders | no | same as `--sidebar-border` |
+| `--worktree-sidebar-border` | Workspace sidebar borders, including its edge beside the workspace | no | same as `--sidebar-border` |
+| `--worktree-sidebar-section-divider` | Line between Bots and Projects in the workspace sidebar | no | Orca's built-in color |
 | `--worktree-sidebar-ring` | Focus rings in the workspace sidebar | no | same as `--sidebar-ring` |
 | `--worktree-sidebar-active` | The current workspace row; may be translucent, it paints over `--worktree-sidebar` | no | light: `--worktree-sidebar-foreground` at 8% opacity; dark: `--worktree-sidebar-foreground` at 10% opacity |
 | `--worktree-sidebar-active-border` | Border of the current workspace row | no | a mix of `--worktree-sidebar-border` |
 | `--host-badge` | Execution-host badge on workspaces (for example `Local`, an SSH host) | no | light: same as `--accent`; dark: `--accent` at 80% opacity |
 | `--host-badge-foreground` | Text on `--host-badge` | no | same as `--muted-foreground` |
 | `--tab-bar` | Strip behind tabs, including the title bar when tabs sit in it | no | same as `--card` |
-| `--tab-active` | Active tab | no | light: same as `--tab-bar`; dark: `--foreground` mixed 6% into `--tab-bar` |
+| `--tab-active` | Active tab | no | light: same as `--tab-bar`; dark: `--foreground` mixed into `--tab-bar`, up to 11%, as deep as keeps the active tab text and line as readable as at 6% (never under 6%) |
 | `--tab-active-foreground` | Active tab text, and inactive tab text on hover | no | same as `--foreground` |
-| `--tab-active-indicator` | Line under the active tab | no | same as `--tab-active-foreground` |
-| `--tab-inactive` | Inactive tabs | no | light: `--foreground` mixed 4% into `--tab-bar`; dark: same as `--tab-bar` |
+| `--tab-active-indicator` | Line marking the active tab and the active right sidebar tool | no | tab line: same as `--tab-active-foreground`; right sidebar tool line: same as `--foreground` |
+| `--tab-inactive` | Inactive tabs | no | light: `--foreground` mixed into `--tab-bar`, up to 8%, as deep as keeps tab text as readable as at 4% (never under 4%); dark: same as `--tab-bar` |
 | `--tab-inactive-foreground` | Inactive tab text | no | same as `--muted-foreground` |
 | `--split-divider` | Divider between split tab groups | no | Orca's built-in color |
 | `--split-divider-hover` | Split divider while hovered or dragged | no | Orca's built-in color |
 | `--chat-user-message` | Your messages in chat; may be translucent, it paints over the chat | no | `--foreground` mixed lightly into the chat background |
-| `--chat-bold-foreground` | Bold text in chat messages | no | the color of chat headings |
+| `--chat-bold-foreground` | Bold text in chat messages | no | the chat text color around it |
 | `--chat-muted-foreground` | Secondary chat text: tool rows, status lines, timestamps and hunk headers | no | `--muted-foreground` as chat paints it |
 | `--chat-inline-code` | Inline code in chat; may be translucent, it paints over the chat | no | `--foreground` mixed lightly into the chat background |
 | `--chat-inline-code-foreground` | Inline code text in chat | no | `--foreground` mixed 85% into the chat background |
+| `--chat-inline-code-border` | Border around inline code in chat; `transparent` removes it | no | `--foreground` at 9% light and 8% dark over the chat |
 | `--chat-code-block` | Code blocks, tool output and diffs in chat; may be translucent, it paints over the chat | no | `--foreground` mixed lightly into the chat background |
 | `--chat-selection` | Selected text in chat; may be translucent, it paints over the chat | no | `--text-link` (else Orca's link blue) mixed into the chat background, up to 30% light and 40% dark, as deep as keeps selected text 4.5:1 (never under 15%) |
 | `--chat-selection-foreground` | Text inside a chat selection | no | same as `--foreground` |
 | `--text-link` | Links in Markdown previews, editors and agent chat | no | Orca's built-in color |
+| `--theme-accent-foreground` | Label on a fill of `--text-link` (the accent). Derived from the accent when omitted: near-black or white, whichever reads better. If no label reads on the accent, that fill uses Orca's accent instead; links keep the theme's | no | Orca's built-in color |
+| `--editor-selection` | Selected text in the code editor; keep it translucent so find matches show through. An unfocused editor shows it at half its opacity | no | `--ring` at 30% opacity |
 | `--diff-added` | Added-line hue: Monaco overview ruler and chat diff text | no | same as `--git-decoration-added` |
 | `--diff-added-background` | Added lines in diffs | no | light: `--diff-added` at 13% opacity; dark: `--diff-added` at 16% opacity |
 | `--diff-added-emphasis` | Added characters within a changed line | no | light: `--diff-added` at 15% opacity; dark: `--diff-added` at 20% opacity |
@@ -82,7 +88,7 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 
 ## Frame CSS variables
 
-Panel and custom editor frames get these stable variables, set from Orca's active theme and updated in place when it changes. Other tokens are not exposed to frames.
+Panel and custom editor frames get these stable variables, set from Orca's active theme and fonts and updated in place when they change. Other tokens are not exposed to frames.
 
 | Variable | Orca token |
 | --- | --- |
@@ -106,3 +112,5 @@ Panel and custom editor frames get these stable variables, set from Orca's activ
 | `--orca-input` | `--input` |
 | `--orca-ring` | `--ring` |
 | `--orca-radius` | `--radius` |
+| `--orca-font-sans` | `--font-sans` |
+| `--orca-font-mono` | `--font-mono` |

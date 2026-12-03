@@ -1,42 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
+import { activateMobileUiLocale, getMobileUiLocale, translate } from './mobile-i18n'
 
-const pending = new Map<string, (catalog: Record<string, unknown>) => void>()
-const failing = new Set<string>()
-
-vi.mock('./locale-catalog-imports', () => ({
-  importLocaleCatalog: (locale: string) =>
-    failing.has(locale)
-      ? Promise.reject(new Error('missing chunk'))
-      : new Promise((resolve) => pending.set(locale, resolve))
-}))
-
-const { activateMobileUiLocale, getMobileUiLocale, mobileI18n, translate } =
-  await import('./mobile-i18n')
-
-describe('activateMobileUiLocale', () => {
-  beforeEach(async () => {
-    pending.clear()
-    failing.clear()
-    await activateMobileUiLocale('en')
-  })
-
-  it('keeps the latest choice when an older catalog import settles last', async () => {
-    const french = activateMobileUiLocale('fr')
-    const japanese = activateMobileUiLocale('ja')
-    pending.get('ja')?.({ greeting: 'こんにちは' })
-    await japanese
-    pending.get('fr')?.({ greeting: 'Bonjour' })
-    await french
-    expect(getMobileUiLocale()).toBe('ja')
-    expect(mobileI18n.language).toBe('ja')
-    expect(translate('greeting', 'Hello')).toBe('こんにちは')
-  })
-
-  it('falls back to English when a catalog cannot load', async () => {
-    failing.add('de')
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await activateMobileUiLocale('de')
-    expect(getMobileUiLocale()).toBe('en')
-    expect(translate('greeting', 'Hello')).toBe('Hello')
-  })
+it("picks a missing key's English default by the English plural rule in another language", async () => {
+  await activateMobileUiLocale('ru')
+  expect(getMobileUiLocale()).toBe('ru')
+  const lines = (count: number): string =>
+    translate('test.missingPlural', '{{count}} lines', {
+      count,
+      defaultValue_one: '{{count}} line'
+    })
+  expect(lines(1)).toBe('1 line')
+  // 21 is "one" in Russian.
+  expect(lines(21)).toBe('21 lines')
 })

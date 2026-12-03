@@ -12,7 +12,7 @@ overrides:
   # Vercel still pins vulnerable Undici 5, including in its latest release.
   '@vercel/node>undici': 6.29.1
   '@vercel/python-analysis>js-yaml': 4.3.2
-  '@vercel/python-analysis>minimatch': 10.2.6
+  '@vercel/python-analysis>minimatch': 11.0.9
   'vercel>smol-toml': 1.9.1
   'vercel>undici': 6.29.1
   '@vercel/python-analysis>smol-toml': 1.9.1
@@ -21,11 +21,13 @@ overrides:
   '@vercel/backends>path-to-regexp': 8.4.0
   '@vercel/express>path-to-regexp': 8.4.0
   '@vercel/hono>path-to-regexp': 8.4.0
-  '@vercel/container>tar': 7.5.22
+  'tar@>=7.0.0 <8.0.0': 8.0.2
   '@vercel/container>smol-toml': 1.9.1
+  # @vercel/node still exact-pins @vercel/nft@1.10.0 (glob ^13.0.0); GHSA-qxr8-q827-836c is fixed in 14.0.6.
+  '@vercel/nft>glob': ^14.0.6
 
 patchedDependencies:
   zod@3.25.76: ../../config/patches/zod@3.25.76.patch
   braces@3.0.3: ../../config/patches/braces@3.0.3.patch
-  glob@13.0.6: ../../config/patches/glob@13.0.6.patch
-  minimatch@10.2.6: ../../config/patches/minimatch@10.2.6.patch
+  picomatch@2.3.2: ../../config/patches/picomatch@2.3.2.patch
+  picomatch@4.0.5: ../../config/patches/picomatch@4.0.5.patch

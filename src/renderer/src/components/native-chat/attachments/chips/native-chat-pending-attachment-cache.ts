@@ -10,7 +10,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
 import type { NativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-storage'
 import { appendNativeChatAttachmentCache } from './native-chat-attachment-draft'
-import { formatNativeChatFileReference } from '../../../../../../shared/agent-image-paste'
+import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import {
   appendToNativeChatComposerDraft,
   readNativeChatComposerDraft
@@ -22,11 +22,9 @@ import {
 import { resolveNativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-memory'
 import {
   chipScopes,
-  hasNativeChatPendingAttachment,
-  nativeChatPendingAttachmentScope
+  nativeChatPendingAttachmentScope,
+  pendingClipboardImages
 } from './native-chat-pending-attachment-scopes'
-
-export { hasNativeChatPendingAttachment, nativeChatPendingAttachmentScope }
 
 const EMPTY: readonly NativeChatComposerImageAttachment[] = Object.freeze([])
 const pendingCache = new Map<string, readonly NativeChatComposerImageAttachment[]>()
@@ -116,7 +114,7 @@ export function takeNativeChatPendingAttachment(
   scopeKey: string,
   id: string
 ): NativeChatComposerImageAttachment | undefined {
-  scopeKey = pendingDestination(scopeKey, id)
+  scopeKey = nativeChatPendingAttachmentScope(scopeKey, id)
   const current = nativeChatPendingAttachmentSnapshot(scopeKey)
   const taken = current.find((attachment) => attachment.id === id && attachment.pending)
   if (taken) {
@@ -187,10 +185,6 @@ export function moveLaunchPendingAttachmentListeners(from: string, to: string): 
   listeners.set(to, target)
 }
 
-function pendingDestination(scope: string, id: string): string {
-  return currentDraftScope(chipScopes.get(id) ?? scope)
-}
-
 /** Persist completed images in attachment order; return false if already removed. */
 export function settleNativeChatPendingAttachment(
   scopeKey: string,
@@ -198,7 +192,7 @@ export function settleNativeChatPendingAttachment(
   path: string,
   connectionId?: string | null
 ): boolean {
-  scopeKey = pendingDestination(scopeKey, id)
+  scopeKey = nativeChatPendingAttachmentScope(scopeKey, id)
   const current = nativeChatPendingAttachmentSnapshot(scopeKey)
   const index = current.findIndex((chip) => chip.id === id && chip.pending)
   if (index === -1) {
@@ -238,7 +232,9 @@ export function settleNativeChatPendingAttachmentReferences(
   insertAtCaret?: (paths: string[]) => void
 ): boolean {
   const originalScope = currentDraftScope(scopeKey)
-  scopeKey = references.length ? pendingDestination(scopeKey, references[0].id) : scopeKey
+  scopeKey = references.length
+    ? nativeChatPendingAttachmentScope(scopeKey, references[0].id)
+    : scopeKey
   const owner = pendingOwners.get(scopeKey)
   const paths = references.flatMap(({ id, path }) =>
     takeNativeChatPendingAttachment(scopeKey, id) ? [path] : []
@@ -258,10 +254,21 @@ export function settleNativeChatPendingAttachmentReferences(
   return true
 }
 
-export function clearNativeChatPendingAttachments(scopeKey: string): void {
+export function clearNativeChatPendingAttachments(
+  scopeKey: string,
+  keepClipboardImages = false
+): void {
   scopeKey = currentDraftScope(scopeKey)
-  if (pendingCache.has(scopeKey)) {
-    writePending(scopeKey, [])
+  const pending = pendingCache.get(scopeKey)
+  if (pending) {
+    writePending(
+      scopeKey,
+      keepClipboardImages
+        ? trimSettled(
+            pending.filter((chip) => !chip.pending || pendingClipboardImages.has(chip.id))
+          )
+        : []
+    )
   }
 }
 
@@ -290,10 +297,4 @@ export function dropNativeChatPendingAttachmentsOwnedBy(owner: NativeChatCompose
       pendingOwner?.workspaceId === owner.workspaceId &&
       pendingOwner.executionHostId === owner.executionHostId
   )
-}
-
-export function clearNativeChatPendingAttachmentsForTests(): void {
-  chipScopes.clear()
-  pendingCache.clear()
-  pendingOwners.clear()
 }

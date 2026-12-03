@@ -1,5 +1,8 @@
 import { resolveProviderChildEnv, type ProviderProcessLaunch } from './provider-process-launch'
 import { PROVIDER_SPAWN_FAILURE_MARKER } from './provider-spawn-failure-report'
+import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
+import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
+import { resolveProviderExecPath } from './provider-exec-path'
 
 /** Time the provider gets to exit on its own after its stdin ends, before SIGTERM. */
 export const PROVIDER_STDIN_END_GRACE_MS = 1_000
@@ -16,7 +19,10 @@ export const PROVIDER_GROUP_REAP_TIMEOUT_MS = 1_500
 export const PROVIDER_OUTPUT_DRAIN_TIMEOUT_MS = 1_000
 /** Wrapper stop budget; killing it before both graces and reap finish can orphan the group. */
 export const PROVIDER_SUPERVISOR_MAX_STOP_MS =
-  PROVIDER_STDIN_END_GRACE_MS + PROVIDER_SIGTERM_GRACE_MS + PROVIDER_GROUP_REAP_TIMEOUT_MS
+  PROVIDER_STDIN_END_GRACE_MS +
+  PROVIDER_SIGTERM_GRACE_MS +
+  PROVIDER_GROUP_REAP_TIMEOUT_MS +
+  PROVIDER_OUTPUT_DRAIN_TIMEOUT_MS
 
 /** Inline supervisor source kept dependency-free for the spawned Node child. */
 export const POSIX_PROVIDER_SUPERVISOR_SCRIPT = `
@@ -38,6 +44,7 @@ if (ownerGone()) process.exit(1)
 const childEnv = { ...process.env, ...spec.nodeEnv }
 delete childEnv.ORCA_PROVIDER_SUPERVISOR_SPEC
 delete childEnv.ELECTRON_RUN_AS_NODE
+delete childEnv.BUN_BE_BUN
 // The owner sees only this pid's exit; this marked last stderr line says the provider never started.
 const exitWithSpawnFailure = (error, thrown) => {
   const report = { thrown, code: (error && error.code) || 'UNKNOWN', message: String(error && error.message) }
@@ -197,16 +204,22 @@ export type ProviderSupervisorOptions = {
   closeRequest?: ProviderCloseRequest
   /** The process the supervisor serves; it must be the supervisor's parent. */
   ownerPid?: number
+  /** The native owner's path, for a host that cannot resolve app resources itself. */
+  ownerExecutable?: string
   stdinEndGraceMs?: number
   sigtermGraceMs?: number
 }
 
-// Keep user Node startup options on the provider, outside the Electron supervisor bootstrap.
-const PROVIDER_ONLY_NODE_ENV_KEYS = ['NODE_OPTIONS', 'NODE_REPL_EXTERNAL_MODULE'] as const
+// Keep user Node/Bun startup options on the provider, outside the supervisor bootstrap.
+const PROVIDER_ONLY_NODE_ENV_KEYS = [
+  'NODE_OPTIONS',
+  'NODE_REPL_EXTERNAL_MODULE',
+  'BUN_OPTIONS'
+] as const
 
 // A longer grace than the max stop allows would let recovery or close SIGKILL mid-stop.
 function assertGraceWithin(name: string, graceMs: number, maxMs: number): void {
-  if (!(graceMs >= 0 && graceMs <= maxMs)) {
+  if (!Number.isInteger(graceMs) || graceMs < 0 || graceMs > maxMs) {
     throw new RangeError(`Provider supervisor ${name} grace ${graceMs} ms is outside 0-${maxMs} ms`)
   }
 }
@@ -254,13 +267,19 @@ export function supervisedPosixLaunch(
   ).toString('base64')
   return {
     command: process.execPath,
-    args: ['-e', POSIX_PROVIDER_SUPERVISOR_SCRIPT, '--', launch.command, ...launch.args],
-    // Only the supervisor needs Electron Node mode; the provider env above strips this marker.
-    env: {
+    args: [
+      ...(isBunStandaloneRuntime() ? ['--config=/dev/null', '--no-env-file'] : []),
+      '-e',
+      POSIX_PROVIDER_SUPERVISOR_SCRIPT,
+      '--',
+      launch.command,
+      ...launch.args
+    ],
+    // Only the supervisor needs Node/Bun interpreter mode; the provider env above strips these markers.
+    env: nodeModeEnv({
       ...supervisorEnv,
-      ELECTRON_RUN_AS_NODE: '1',
       ORCA_PROVIDER_SUPERVISOR_SPEC: supervisorSpec
-    }
+    })
   }
 }
 
@@ -268,34 +287,41 @@ export function createProviderSpawnSpec(
   launch: ProviderProcessLaunch,
   baseEnv: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
-  { lifetime, closeRequest }: Pick<ProviderSupervisorOptions, 'lifetime' | 'closeRequest'> = {}
-): {
-  program: string
-  args: string[]
-  env: NodeJS.ProcessEnv
-  cwd: string
-  detached: boolean
-  /** The child is the supervisor, whose SIGTERM stops the provider and then itself. */
-  supervised: boolean
-  /** IPC group-report channel appended after stdin/stdout/stderr. */
-  groupReportStdio: [] | ['ipc']
-} {
-  const childEnv = resolveProviderChildEnv(launch, baseEnv)
-  const supervisor =
-    platform === 'win32'
-      ? null
-      : supervisedPosixLaunch(
-          { command: launch.command, args: launch.args, cwd: launch.cwd },
-          childEnv,
-          { lifetime, closeRequest }
-        )
+  {
+    lifetime = 'session',
+    closeRequest = 'stdin-end-and-sigterm',
+    stdinEndGraceMs = PROVIDER_STDIN_END_GRACE_MS,
+    sigtermGraceMs = PROVIDER_SIGTERM_GRACE_MS,
+    ownerExecutable
+  }: ProviderSupervisorOptions = {}
+) {
+  assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
+  assertGraceWithin('SIGTERM', sigtermGraceMs, PROVIDER_SIGTERM_GRACE_MS)
+  const supervised = platform !== 'win32'
   return {
-    program: supervisor?.command ?? launch.command,
-    args: supervisor?.args ?? launch.args,
-    env: supervisor?.env ?? childEnv,
+    program: supervised ? (ownerExecutable ?? resolveProviderExecPath(platform)) : launch.command,
+    args: supervised
+      ? [
+          '--cli-input-fd7',
+          String(stdinEndGraceMs),
+          String(sigtermGraceMs),
+          lifetime,
+          closeRequest,
+          '--',
+          launch.command,
+          ...launch.args
+        ]
+      : launch.args,
+    command: launch.command,
+    env: resolveProviderChildEnv(launch, baseEnv),
     cwd: launch.cwd ?? process.cwd(),
-    detached: platform !== 'win32',
-    supervised: supervisor !== null,
-    groupReportStdio: supervisor ? ['ipc'] : []
+    detached: supervised,
+    supervised,
+    lifetime,
+    closeRequest,
+    stdinEndGraceMs,
+    sigtermGraceMs
   }
 }
+
+export type ProviderSpawnSpec = ReturnType<typeof createProviderSpawnSpec>
