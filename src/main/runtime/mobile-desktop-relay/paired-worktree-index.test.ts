@@ -46,6 +46,17 @@ describe('PairedWorktreeIndex', () => {
     expect(index.find('env-0', fence, 'inst-0')).toBeNull()
   })
 
+  it('TC-002-11 边界：单次读入超过上限时仍按上限截断，不整批写入', () => {
+    const index = new PairedWorktreeIndex()
+    const rows = Array.from({ length: 512 + 13 }, (_, i) => row(`wt-${i}`, `inst-${i}`))
+
+    index.note('env-1', fence, rows)
+
+    // The batch alone exceeds the limit, so the index must have started over inside the loop.
+    const indexed = rows.filter((_, i) => index.find('env-1', fence, `inst-${i}`) !== null)
+    expect(indexed.length).toBeLessThanOrEqual(512)
+  })
+
   it('TC-002-9 边界：本次读中消失的 instance 从同一环境的索引中移除', () => {
     const index = new PairedWorktreeIndex()
     index.note('env-1', fence, [row('gone', 'inst-9'), row('kept', 'inst-10')])

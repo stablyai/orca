@@ -26,13 +26,15 @@ export class PairedWorktreeIndex {
         this.byInstance.delete(key)
       }
     }
-    if (this.byInstance.size >= PairedWorktreeIndex.LIMIT) {
-      this.byInstance.clear()
-    }
     for (const row of rows) {
       const instanceId = row.worktreeInstanceId
       const worktreeId = row.worktreeId
       if (typeof instanceId === 'string' && instanceId && typeof worktreeId === 'string') {
+        // Checked per write, not once before the loop: one read may carry more rows than the index
+        // holds, and a single check would let that whole batch through.
+        if (this.byInstance.size >= PairedWorktreeIndex.LIMIT) {
+          this.byInstance.clear()
+        }
         this.byInstance.set(`${environmentPrefix}${fence}\0${instanceId}`, worktreeId)
       }
     }

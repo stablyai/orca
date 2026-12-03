@@ -25,7 +25,10 @@ function fakeDeps(
     local,
     forwarded,
     callLocal: local,
-    resolvePairedWorktreeId: async () => options.pairedWorktreeId ?? null,
+    resolvePairedWorktreeId: async () =>
+      options.pairedWorktreeId
+        ? { worktreeId: options.pairedWorktreeId, pairingRevision: 3 }
+        : null,
     callRuntimeEnvironment: forwarded
   }
 }
@@ -51,12 +54,13 @@ describe('resolveWorkspaceAddress', () => {
     expect(address).toEqual({ kind: 'local', selector: 'identity:wt2:local:inst-1' })
   })
 
-  it('TC-001-6 正常：配对 identity 先换成服务端认识的原始 id 再转发', async () => {
+  it('TC-001-6 正常：配对 identity 先换成服务端认识的原始 id 再转发，并带上配对修订', async () => {
     const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
     expect(await resolveWorkspaceAddress(deps, 'identity:wt2:runtime%3Aenv-1:inst-9')).toEqual({
       kind: 'runtime',
       environmentId: 'env-1',
-      selector: 'id:repo::/home/dev/app'
+      selector: 'id:repo::/home/dev/app',
+      pairingRevision: 3
     })
   })
 
@@ -133,7 +137,7 @@ describe('callGitOnWorkspace', () => {
     )
   })
 
-  it('TC-001-14 正常：配对工作区转发时同样带 repoPath', async () => {
+  it('TC-001-14 正常：配对工作区转发时同样带 repoPath，并原样带上配对修订', async () => {
     const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
     await callGitOnWorkspace(deps, {
       workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
@@ -145,9 +149,31 @@ describe('callGitOnWorkspace', () => {
       'env-1',
       'git.history',
       { worktree: 'id:repo::/home/dev/app', repoPath: 'sub', limit: 10 },
-      undefined
+      undefined,
+      3
     )
     expect(deps.local).not.toHaveBeenCalled()
+  })
+
+  it('TC-001-19 边界：解析结构没有配对修订时地址与转发都不带', async () => {
+    const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+    deps.resolvePairedWorktreeId = async () => ({ worktreeId: 'repo::/home/dev/app' })
+
+    const address = await resolveWorkspaceAddress(deps, 'identity:wt2:runtime%3Aenv-1:inst-9')
+    expect(address).not.toHaveProperty('pairingRevision')
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+      repo: '',
+      method: 'git.history',
+      params: {}
+    })
+    expect(deps.forwarded).toHaveBeenCalledWith(
+      'env-1',
+      'git.history',
+      { worktree: 'id:repo::/home/dev/app' },
+      undefined,
+      undefined
+    )
   })
 
   it('TC-001-15 异常：越界 repo 路径在调用前就被拒绝', async () => {

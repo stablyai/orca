@@ -20,6 +20,18 @@ export type PairedWorktreeLookupDeps = {
 }
 
 /**
+ * A paired server's row a plugin call resolves to: the raw worktree id and the pairing revision
+ * whose rows named it.
+ *
+ * The revision travels beside the id so a caller can pin the forwarded call with
+ * `expectedPairingRevision`; a source that cannot vouch for one leaves it absent.
+ */
+export type PairedWorktreeResolution = {
+  worktreeId: string
+  pairingRevision?: number
+}
+
+/**
  * The raw worktree id a paired server knows a workspace by, for a caller that cannot wait for an
  * earlier row read — a plugin Git call can arrive before any workspace context was resolved, and
  * the index is written only by such a read.
@@ -32,7 +44,7 @@ export async function resolvePairedWorktreeId(
   deps: PairedWorktreeLookupDeps,
   environmentId: string,
   instanceId: string
-): Promise<string | null> {
+): Promise<PairedWorktreeResolution | null> {
   // Even a hot index hit lists hosts first: an entry noted under an earlier pairing must not be
   // forwarded to the server as it is paired now.
   const initialListing = await deps.hosts.list()
@@ -41,11 +53,22 @@ export async function resolvePairedWorktreeId(
     return null
   }
   const fence = relayHostFence(host.identity)
-  const indexed = deps.worktreeIndex.find(environmentId, fence, instanceId)
-  if (indexed !== null) {
-    return indexed
-  }
+  const resolved = (worktreeId: string): PairedWorktreeResolution => ({
+    worktreeId,
+    pairingRevision: host.identity.pairingRevision
+  })
+  // Rows the desktop already holds can be newer than the index: another caller can refresh them
+  // without noting them here, and a stale entry would then route the write to a replaced checkout.
+  // Read and re-note them before the index is trusted.
   await deps.serverRows.sync(initialListing)
+  const heldRows = deps.serverRows.rows(environmentId, fence)
+  if (heldRows) {
+    deps.worktreeIndex.note(environmentId, fence, heldRows)
+    const held = deps.worktreeIndex.find(environmentId, fence, instanceId)
+    if (held !== null) {
+      return resolved(held)
+    }
+  }
   if (host.health !== 'available') {
     return null
   }
@@ -53,16 +76,8 @@ export async function resolvePairedWorktreeId(
   const missKey = `paired-worktree\0${environmentId}\0${fence}\0${instanceId}`
   const lastFetch = deps.missFetchedAt.get(missKey)
   if (lastFetch !== undefined && now - lastFetch < PAIRED_WORKTREE_LOOKUP_MISS_REFETCH_MS) {
-    // Rows read for this pairing may be newer than the index (a refresh can answer after the call
-    // that started it returned), and the throttle must not hide a workspace the server listed.
-    const listed = deps.serverRows.rows(environmentId, fence)
-    if (listed) {
-      deps.worktreeIndex.note(environmentId, fence, listed)
-      const found = deps.worktreeIndex.find(environmentId, fence, instanceId)
-      if (found !== null) {
-        return found
-      }
-    }
+    // The rows this pairing holds were read and noted above, with no await since: this window only
+    // means the answer stays null instead of fetching again.
     return null
   }
   if (deps.missFetchedAt.size >= 64) {
@@ -89,5 +104,5 @@ export async function resolvePairedWorktreeId(
   if (found !== null) {
     deps.missFetchedAt.delete(missKey)
   }
-  return found
+  return found === null ? null : resolved(found)
 }

@@ -18,7 +18,7 @@ import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import { canonicalWorktreeIdentity } from '../../../shared/worktree/identity'
 import { PairedWorktreeIndex } from './paired-worktree-index'
 import { SERVER_FETCH_TIMEOUT_MS, withinFetchBound } from './server-worktree-fetch'
-import { resolvePairedWorktreeId } from './paired-worktree-lookup'
+import { resolvePairedWorktreeId, type PairedWorktreeResolution } from './paired-worktree-lookup'
 import { normalizePairedServerRow } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
 import type {
   MobileDesktopRelayHosts,
@@ -107,7 +107,7 @@ export class MobileRelayHostCatalog {
   async pairedWorktreeIdResolved(
     hostId: ExecutionHostId,
     instanceId: string
-  ): Promise<string | null> {
+  ): Promise<PairedWorktreeResolution | null> {
     const parsed = parseExecutionHostId(hostId)
     return parsed?.kind === 'runtime'
       ? await resolvePairedWorktreeId(

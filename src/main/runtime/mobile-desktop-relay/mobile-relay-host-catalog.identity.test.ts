@@ -123,9 +123,10 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
     const catalog = catalogWithRefresh([{ ...app, worktreeInstanceId: 'inst-9' }], refresh)
     await catalog.workspaceContext(runtimeHostId, app.worktreeId)
     // The context read already indexed the row, so the plugin lookup needs no refresh of its own.
-    await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toBe(
-      app.worktreeId
-    )
+    await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toEqual({
+      worktreeId: app.worktreeId,
+      pairingRevision: 3
+    })
     expect(refresh).not.toHaveBeenCalled()
   })
 
@@ -135,14 +136,16 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
     await expect(catalog.pairedWorktreeIdResolved('local', 'inst-9')).resolves.toBeNull()
   })
 
-  it('TC-002-6 正常：索引为空时插件调用仍能拿到原始 id（一次有界刷新后）', async () => {
+  it('TC-002-6 正常：索引为空时插件调用从已持有的行解析原始 id，不再发刷新', async () => {
     const refresh = vi.fn(async () => undefined)
     const catalog = catalogWithRefresh([{ ...app, worktreeInstanceId: 'inst-9' }], refresh)
-    // No workspaceContext ran: the index is cold, exactly what a plugin call can meet.
-    await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toBe(
-      app.worktreeId
-    )
-    expect(refresh).toHaveBeenCalledTimes(1)
+    // No workspaceContext ran: the index is cold, exactly what a plugin call can meet. The rows
+    // the desktop already holds are read first, so the lookup answers without a network round.
+    await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toEqual({
+      worktreeId: app.worktreeId,
+      pairingRevision: 3
+    })
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it('TC-002-7 异常：服务器确实没有该实例时回答 null，并在一段时间内不再刷新', async () => {
@@ -212,9 +215,10 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
     // The late rows arrive after the call; the throttle window must still resolve from them.
     rows = [{ ...app, worktreeInstanceId: 'inst-9' }]
 
-    await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toBe(
-      app.worktreeId
-    )
+    await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toEqual({
+      worktreeId: app.worktreeId,
+      pairingRevision: 3
+    })
     expect(refresh).toHaveBeenCalledTimes(1)
   })
 })
