@@ -60,8 +60,7 @@ export const header = (message: Message, name: string): string | undefined =>
 
 export const sentAt = (message: Message): number => Number(message.internalDate ?? 0)
 
-function decode(part: Part): string {
-  const data = part.body?.data
+function decode(part: Part, data: string | undefined): string {
   if (!data) {
     return ''
   }
@@ -84,25 +83,31 @@ function decode(part: Part): string {
   return bytes.toString('utf-8')
 }
 
-/** The message's text: its plain part, else its HTML as text. */
-export function bodyText(part: Part | undefined): string {
-  const plain: string[] = []
-  const html: string[] = []
+/** The text parts used by the body reader: plain parts, or HTML when there are no plain parts. */
+export function bodyParts(part: Part | undefined): Part[] {
+  const plain: Part[] = []
+  const html: Part[] = []
   const walk = (node: Part): void => {
     if (node.filename) {
       return
     }
     if (node.mimeType === 'text/plain') {
-      plain.push(decode(node))
+      plain.push(node)
     } else if (node.mimeType === 'text/html') {
-      html.push(decode(node))
+      html.push(node)
     }
     node.parts?.forEach(walk)
   }
   if (part) {
     walk(part)
   }
-  return (plain.length > 0 ? plain.join('\n') : html.map(htmlToText).join('\n')).trim()
+  return plain.length > 0 ? plain : html
+}
+
+/** One body part's text from its base64url `data`, with HTML turned into text. */
+export function partText(part: Part, data: string | undefined): string {
+  const text = decode(part, data)
+  return part.mimeType === 'text/html' ? htmlToText(text) : text
 }
 
 export function attachmentsOf(message: Message): GmailAttachment[] {

@@ -22334,6 +22334,15 @@
         "timelineTerminal": "Parcourir la chronologie de la session dans le terminal",
         "exportTerminal": "Exporter la session dans le terminal"
       },
+      "modelDescriptions": {
+        "grok_4_7": "Le dernier modèle de pointe de xAI",
+        "grok_4_6": "Le précédent modèle de pointe de xAI",
+        "grok_4_5": "Un ancien modèle de pointe de xAI",
+        "fable": "Le plus performant pour les tâches les plus difficiles et longues",
+        "opus": "Idéal pour les tâches complexes du quotidien",
+        "sonnet": "Efficace pour les tâches courantes",
+        "haiku": "Le plus rapide pour des réponses immédiates"
+      },
       "transcript": {
         "imageFallback": "Image"
       },
