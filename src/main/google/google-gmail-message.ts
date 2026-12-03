@@ -117,7 +117,14 @@ function decode(part: Part, data: string | undefined): string {
     }
     const label = quoted === undefined ? token : quoted.replace(/\\([\s\S])/g, '$1')
     try {
-      return new TextDecoder(label).decode(bytes)
+      // MIME UTF-16 uses its BOM, or big-endian without one (RFC 2781 section 4.3).
+      const encoding =
+        label?.trim().toLowerCase() === 'utf-16'
+          ? bytes[0] === 0xff && bytes[1] === 0xfe
+            ? 'utf-16le'
+            : 'utf-16be'
+          : label
+      return new TextDecoder(encoding).decode(bytes)
     } catch {
       // Unknown labels must not prevent reading the rest of a thread.
       break

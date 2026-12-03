@@ -9,6 +9,46 @@ it('decodes the declared charset for inline and separately stored MIME text befo
     {
       payload: {
         mimeType: 'text/plain',
+        headers: [{ name: 'Content-Type', value: 'text/plain; charset=UTF-16' }],
+        body: { data: '_v8AYwBhAGYA6Q' }
+      },
+      expected: 'café'
+    },
+    {
+      payload: {
+        mimeType: 'text/plain',
+        headers: [{ name: 'Content-Type', value: 'text/plain; charset=utf-16' }],
+        body: { data: '__5jAGEAZgDpAA' }
+      },
+      expected: 'café'
+    },
+    {
+      payload: {
+        mimeType: 'text/plain',
+        headers: [{ name: 'Content-Type', value: 'text/plain; charset=UtF-16' }],
+        body: { data: 'AGMAYQBmAOk' }
+      },
+      expected: 'café'
+    },
+    {
+      payload: {
+        mimeType: 'text/plain',
+        headers: [{ name: 'Content-Type', value: 'text/plain; charset=UTF-16BE' }],
+        body: { data: 'AGMAYQBmAOk' }
+      },
+      expected: 'café'
+    },
+    {
+      payload: {
+        mimeType: 'text/plain',
+        headers: [{ name: 'Content-Type', value: 'text/plain; charset=UTF-16LE' }],
+        body: { data: 'YwBhAGYA6QA' }
+      },
+      expected: 'café'
+    },
+    {
+      payload: {
+        mimeType: 'text/plain',
         headers: [
           {
             name: 'Content-Type',
@@ -207,7 +247,7 @@ it('decodes the declared charset for inline and separately stored MIME text befo
         }
       }
       const view = await readGmail(api, { ref: `gmail:msg:${message.id}` })
-      expect(view.messages[0]?.body).toBe(expected)
+      expect.soft(view.messages[0]?.body).toBe(expected)
       await saveGmailDraft(api, {
         to: [],
         cc: [],
@@ -216,7 +256,7 @@ it('decodes the declared charset for inline and separately stored MIME text befo
         draft: 'draft1',
         subject: 'Changed title'
       })
-      expect(uploaded).toEqual([expected.replaceAll('\n', '\r\n')])
+      expect.soft(uploaded).toEqual([expected.replaceAll('\n', '\r\n')])
       expect(downloads).toEqual([...stored.keys(), ...stored.keys()])
     }
   }
