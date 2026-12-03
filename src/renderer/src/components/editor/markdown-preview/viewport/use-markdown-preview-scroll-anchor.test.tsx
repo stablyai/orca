@@ -29,12 +29,14 @@ function useScrollAnchorHarness({
   blocks,
   scrollCacheKey,
   revision,
-  element
+  element,
+  viewportReady = true
 }: {
   blocks: MarkdownPreviewBlock[]
   scrollCacheKey: string
   revision: number
   element: HTMLDivElement
+  viewportReady?: boolean
 }): void {
   const rootRef = useRef<HTMLDivElement | null>(element)
   const [scrollMarks] = useState(createProgrammaticScrollMarks)
@@ -59,7 +61,7 @@ function useScrollAnchorHarness({
     scrollCacheKey,
     revision,
     scrollMarks,
-    viewportReady: true
+    viewportReady
   })
 }
 
@@ -81,6 +83,13 @@ describe('markdown preview scroll anchor', () => {
       'S.\n\n## A\n\nRead.\n',
       'S.\n\nNew.\n\n## A\n\nRead.\n',
       212,
+      312
+    ],
+    [
+      'the reading block moves past two other unique paragraphs',
+      'A.\n\nB.\n\nC.\n\nD.\n',
+      'A.\n\nC.\n\nD.\n\nB.\n',
+      112,
       312
     ],
     [
@@ -284,37 +293,46 @@ describe('markdown preview scroll anchor', () => {
     expect(element.scrollTop).toBe(312)
   })
 
-  it('follows the anchored block across unmount and remount after an edit above it', () => {
-    const firstElement = createScrollContainer()
-    const scrollCacheKey = nextScrollCacheKey()
-    const initialBlocks = parseMarkdownPreviewDocument('S.\n\n## A\n\nRead.\n').document.blocks
-    const nextBlocks = parseMarkdownPreviewDocument('S.\n\nNew.\n\n## A\n\nRead.\n').document.blocks
+  it.each([true, false])(
+    'follows a saved block after remount (initial viewport ready: %s)',
+    (ready) => {
+      const firstElement = createScrollContainer()
+      const scrollCacheKey = nextScrollCacheKey()
+      const initialBlocks = parseMarkdownPreviewDocument('S.\n\n## A\n\nRead.\n').document.blocks
+      const nextBlocks = parseMarkdownPreviewDocument('S.\n\nNew.\n\n## A\n\nRead.\n').document
+        .blocks
 
-    const firstView = renderHook(() =>
-      useScrollAnchorHarness({
-        blocks: initialBlocks,
-        scrollCacheKey,
-        revision: 1,
-        element: firstElement
+      const firstView = renderHook(() =>
+        useScrollAnchorHarness({
+          blocks: initialBlocks,
+          scrollCacheKey,
+          revision: 1,
+          element: firstElement
+        })
+      )
+
+      act(() => {
+        firstElement.scrollTop = 212
+        setWithLRU(scrollTopCache, scrollCacheKey, firstElement.scrollTop)
       })
-    )
+      firstView.unmount()
 
-    act(() => {
-      firstElement.scrollTop = 212
-      setWithLRU(scrollTopCache, scrollCacheKey, firstElement.scrollTop)
-    })
-    firstView.unmount()
+      const remountedElement = createScrollContainer()
+      const initialProps = { blocks: ready ? nextBlocks : [], viewportReady: ready }
+      const remounted = renderHook(
+        ({ blocks, viewportReady }) =>
+          useScrollAnchorHarness({
+            blocks,
+            viewportReady,
+            scrollCacheKey,
+            revision: 2,
+            element: remountedElement
+          }),
+        { initialProps }
+      )
+      remounted.rerender({ blocks: nextBlocks, viewportReady: true })
 
-    const remountedElement = createScrollContainer()
-    renderHook(() =>
-      useScrollAnchorHarness({
-        blocks: nextBlocks,
-        scrollCacheKey,
-        revision: 2,
-        element: remountedElement
-      })
-    )
-
-    expect(remountedElement.scrollTop).toBe(312)
-  })
+      expect(remountedElement.scrollTop).toBe(312)
+    }
+  )
 })

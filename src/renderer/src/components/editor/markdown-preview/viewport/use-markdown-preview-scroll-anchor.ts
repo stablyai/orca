@@ -100,6 +100,10 @@ function followMarkdownPreviewAnchor(
         if (prevSeen.get(signature) === i) {
           const matchedNextIndex = nextSeen.get(signature) ?? null
           if (matchedNextIndex !== null) {
+            // A globally unique block still identifies the reader's position if it moved past another.
+            if (depth === 0) {
+              mappedNextIndex[i] = matchedNextIndex
+            }
             uniquePairs.push([i, matchedNextIndex])
           }
         }
@@ -202,12 +206,15 @@ export function useMarkdownPreviewScrollAnchor({
   const shouldSkipRestore = useCallback(() => !viewportReady, [viewportReady])
   // Declared before the restore below, so a re-parse restores the followed key.
   useLayoutEffect(() => {
+    if (!viewportReady && blocks.length === 0) {
+      return
+    }
     const previous = documentRef.current
     documentRef.current = document
     if (previous !== document && anchorRef.current) {
       anchorRef.current = followMarkdownPreviewAnchor(anchorRef.current, previous, blocks)
     }
-  }, [blocks, document])
+  }, [blocks, document, viewportReady])
   useVirtualizedScrollAnchor({
     anchorRef,
     scrollOffsetRef: offsetRef,
