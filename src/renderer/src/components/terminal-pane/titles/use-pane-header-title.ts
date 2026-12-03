@@ -100,7 +100,6 @@ export function usePaneHeaderTitle({
     agentStatus: row?.entry ?? null,
     agentType,
     sessionTitle,
-    previousConversationName: stickyConversationRef.current,
     autoGenerateTitle,
     folderPath,
     shellName: shell,
@@ -113,7 +112,11 @@ export function usePaneHeaderTitle({
       tabId,
       paneId
     )
-    const next = resolvePaneHeaderTitle({ ...sources, oscTitle })
+    const next = resolvePaneHeaderTitle({
+      ...sources,
+      oscTitle,
+      previousConversationName: stickyConversationRef.current
+    })
     const cached = cachedRef.current
     if (cached && samePaneHeaderTitle(cached, next)) {
       return cached

@@ -40,7 +40,7 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
       <span className="pane-title-lead" data-agent-icon={agentType ?? undefined}>
         {unread ? (
           <FilledBellIcon
-            className="size-3 text-amber-500"
+            className="size-3 text-unread-bell"
             aria-label={t(
               'auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea',
               'Unread agent completion'
@@ -49,7 +49,7 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
         ) : dotState ? (
           <AgentStateDot state={dotState} size="md" title={null} />
         ) : null}
-        <span className="pane-title-icon" aria-hidden>
+        <span className="inline-flex" aria-hidden>
           {agentType ? (
             <AgentTypeIcon agentType={agentType} size={12} />
           ) : (
