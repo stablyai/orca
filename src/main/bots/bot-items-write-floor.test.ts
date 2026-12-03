@@ -96,7 +96,7 @@ describe('items write floor', () => {
   it("opens today's file, which has no floor, as before on this build and on older and newer ones", () => {
     for (const [migrations, access] of [
       [BOT_ITEMS_MIGRATIONS, 'current'],
-      [BOT_ITEMS_MIGRATIONS.slice(0, 3), 'read-only'],
+      [BOT_ITEMS_MIGRATIONS.slice(0, 4), 'read-only'],
       [[...BOT_ITEMS_MIGRATIONS, NO_OP_STEP], 'current']
     ] as const) {
       const db = memoryFileOf(BOT_ITEMS_MIGRATIONS)
@@ -106,7 +106,7 @@ describe('items write floor', () => {
     const newer = memoryFileOf(BOT_ITEMS_MIGRATIONS)
     migrateSqliteSchema(newer, [...BOT_ITEMS_MIGRATIONS, NO_OP_STEP])
     expect(newer.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length + 1)
-    expect(floorOf(newer)).toBe(4)
+    expect(floorOf(newer)).toBe(BOT_ITEMS_MIGRATIONS.length)
     newer.close()
   })
 
@@ -190,7 +190,7 @@ describe('items write floor', () => {
         .get()
     }).toEqual({
       version: BOT_ITEMS_MIGRATIONS.length + 1,
-      floor: 4,
+      floor: BOT_ITEMS_MIGRATIONS.length,
       halfDone: undefined
     })
     db.close()

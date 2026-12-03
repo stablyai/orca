@@ -209,14 +209,13 @@ function eventLine(event: BotItemEvent): string | null {
         return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}${names.join('')}`
       }
       case 'reassigned': {
-        const label = (v: unknown): string => {
-          const parsed = botItemEventAssignee(v)
-          return parsed?.kind === 'owner' ? 'owner' : (parsed?.name ?? parsed?.botId ?? '')
+        const whoOf = (v: unknown): string => {
+          const a = botItemEventAssignee(v)
+          return a?.kind === 'owner' ? 'owner' : (a?.name ?? a?.botId ?? '')
         }
-        const from = label(data.from)
-        const to = label(data.to)
+        const [from, to] = [whoOf(data.from), whoOf(data.to)]
         const note = typeof data.note === 'string' && data.note.trim() ? `: ${data.note}` : ''
-        return from ? `reassigned from ${from} to ${to}${note}` : `reassigned to ${to}${note}`
+        return `${from ? `reassigned from ${from} to ${to}` : `reassigned to ${to}`}${note}`
       }
       case 'snoozed':
         return typeof data.until === 'number'

@@ -412,6 +412,41 @@ describe('bot item reassignment', () => {
       }
     }
 
+    // Ephemeral worker sessions in the target bot's home are also rejected via --chat.
+    const workerSessionId = '33333333-3333-4333-8333-333333333333'
+    const workerRecord = agentSessionRecordFixture({
+      sessionId: workerSessionId,
+      provider: 'codex',
+      conversationName: 'Worker Run',
+      location: { workspaceId: folderWorkspaceKey(BOT_B.folderWorkspaceId) }
+    })
+    allRecords.set(workerSessionId, {
+      record: workerRecord,
+      view: agentSessionConversationView(workerRecord)
+    })
+    vi.spyOn(orchDb, 'hasRecordedStructuredWorkerSession').mockImplementation(
+      (session) => session === workerSessionId
+    )
+    await expect(
+      reassignMethod.handler(
+        {
+          item: '1',
+          to: `bot:${BOT_B.id}`,
+          chat: workerSessionId,
+          callerSessionId: BOT_A.chatSessionId
+        },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RPC context for unit test.
+        {
+          runtime: fakeRuntime,
+          orchestrationCaller: {
+            kind: 'session',
+            sessionId: BOT_A.chatSessionId,
+            address: `orca_session_id:${BOT_A.chatSessionId}`
+          }
+        } as never
+      )
+    ).rejects.toThrow(/ephemeral worker/i)
+
     await expect(
       reassignMethod.handler(
         { item: '1', to: 'dispatch:ctx_worker_1', callerSessionId: BOT_A.chatSessionId },

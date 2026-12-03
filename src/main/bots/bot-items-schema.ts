@@ -148,9 +148,10 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   `
   },
   // Assignee: null means the owning bot (`owner_bot_id`); 'owner' means the human owner.
-  // Nullable additive column so older builds with write-floor support keep writing the file.
+  // Raises write floor: older v4 builds cannot format 'reassigned' events and would silently drop
+  // undelivered reassignment mail on recovery drain.
   {
-    raisesWriteFloor: false,
+    raisesWriteFloor: true,
     sql: `ALTER TABLE items ADD COLUMN assignee_kind TEXT;`
   }
 ]

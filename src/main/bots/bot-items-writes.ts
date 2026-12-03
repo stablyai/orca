@@ -21,7 +21,7 @@ import {
   type BotItemWriteOutcome
 } from './bot-items-input'
 import type { ItemWaitEnded, ItemWaitFacts } from '../../shared/automations/item-wait-events'
-import { eventRecordOf, relativeFileLinkResolutions } from './bot-items-rows'
+import { absolutizeRelativeFileLinks, eventRecordOf } from './bot-items-rows'
 import type { BotItemReassignTarget, BotItemRecord } from './bot-items-schema'
 
 /** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
@@ -265,53 +265,47 @@ export class BotItemsWrites extends BotItemsEdits {
         item.assigneeKind === 'owner'
           ? { kind: 'owner' as const }
           : { kind: 'bot' as const, botId: item.ownerBotId, name: options.fromBotName ?? null }
-      if (target.kind === 'owner') {
-        if (item.assigneeKind === 'owner') {
-          return { uid, eventId: null, unchanged: true }
-        }
-        this.db.prepare(`UPDATE items SET assignee_kind = 'owner' WHERE uid = ?`).run(uid)
-        const data = { from, to: { kind: 'owner' as const }, ...(note ? { note } : {}) }
-        return { uid, eventId: this.appendEvent(uid, 'reassigned', actor, data, false, now) }
-      }
+      const to =
+        target.kind === 'owner'
+          ? { kind: 'owner' as const }
+          : { kind: 'bot' as const, botId: target.botId, name: target.name }
       if (
-        item.assigneeKind === null &&
-        item.ownerBotId === target.botId &&
-        item.chatId === target.chatId
+        target.kind === 'owner'
+          ? item.assigneeKind === 'owner'
+          : item.assigneeKind === null &&
+            item.ownerBotId === target.botId &&
+            item.chatId === target.chatId
       ) {
         return { uid, eventId: null, unchanged: true }
       }
-      this.endSnooze(uid, actor, now)
-      if (target.botId !== item.ownerBotId && options.fromBotFolder) {
-        const del = this.db.prepare(
-          `DELETE FROM item_links WHERE item_uid = ? AND kind = 'file' AND ref = ?`
-        )
-        const ins = this.db.prepare(
-          `INSERT OR IGNORE INTO item_links (item_uid, kind, ref, added_event) VALUES (?, 'file', ?, ?)`
-        )
-        for (const { oldRef, nextRef, addedEvent } of relativeFileLinkResolutions(
-          this.links(uid),
-          options.fromBotFolder
-        )) {
-          del.run(uid, oldRef)
-          ins.run(uid, nextRef, addedEvent)
+      let wake = false
+      if (target.kind === 'owner') {
+        this.db.prepare(`UPDATE items SET assignee_kind = 'owner' WHERE uid = ?`).run(uid)
+      } else {
+        this.endSnooze(uid, actor, now)
+        if (target.botId !== item.ownerBotId && options.fromBotFolder) {
+          absolutizeRelativeFileLinks(this.db, uid, this.links(uid), options.fromBotFolder)
         }
+        const sql = `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL WHERE uid = ?`
+        this.db.prepare(sql).run(target.botId, target.chatId, JSON.stringify(target.source), uid)
+        wake = !(
+          actor.kind === 'bot' &&
+          actor.botId === target.botId &&
+          actor.chatId === target.chatId
+        )
       }
-      const sql = `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL WHERE uid = ?`
-      this.db.prepare(sql).run(target.botId, target.chatId, JSON.stringify(target.source), uid)
-      const data = {
-        from,
-        to: { kind: 'bot' as const, botId: target.botId, name: target.name },
-        ...(note ? { note } : {})
-      }
-      const wake = !(
-        actor.kind === 'bot' &&
-        actor.botId === target.botId &&
-        actor.chatId === target.chatId
+      const eventId = this.appendEvent(
+        uid,
+        'reassigned',
+        actor,
+        { from, to, ...(note ? { note } : {}) },
+        wake,
+        now
       )
       return {
         uid,
-        eventId: this.appendEvent(uid, 'reassigned', actor, data, wake, now),
-        previousOwnerBotId: item.ownerBotId
+        eventId,
+        ...(target.kind === 'bot' ? { previousOwnerBotId: item.ownerBotId } : {})
       }
     })
   }

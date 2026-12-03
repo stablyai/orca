@@ -87,32 +87,25 @@ function editedFields(data: BotItemEvent['data']): [string, unknown][] {
 }
 
 function assigneeLabel(value: unknown, bots: readonly Bot[], t: Translate): string {
-  const parsed = botItemEventAssignee(value)
-  if (!parsed) {
-    return ''
-  }
-  if (parsed.kind === 'owner') {
-    return t('bots.items.assignee.you', 'You')
-  }
-  const live = parsed.botId ? bots.find((entry) => entry.id === parsed.botId)?.name : undefined
-  return live ?? parsed.name ?? t('bots.items.activity.anotherAgent', 'Another agent')
+  const a = botItemEventAssignee(value)
+  return !a
+    ? ''
+    : a.kind === 'owner'
+      ? t('bots.items.assignee.you', 'You')
+      : (a.botId && bots.find((e) => e.id === a.botId)?.name) ||
+        a.name ||
+        t('bots.items.activity.anotherAgent', 'Another agent')
 }
 
-function eventActorName(
-  event: BotItemEvent,
-  item: BotItem,
-  bots: readonly Bot[],
-  t: Translate
-): string {
+function eventActorName(event: BotItemEvent, item: BotItem, bots: readonly Bot[], t: Translate) {
   if (event.actor.kind === 'bot') {
     const { botId } = event.actor
-    const live = bots.find((entry) => entry.id === botId)?.name
-    if (live) {
-      return live
-    }
     const from = event.kind === 'reassigned' ? botItemEventAssignee(event.data.from) : null
-    if (from?.kind === 'bot' && from.botId === botId && from.name) {
-      return from.name
+    const found =
+      bots.find((e) => e.id === botId)?.name ??
+      (from?.kind === 'bot' && from.botId === botId ? from.name : null)
+    if (found) {
+      return found
     }
   }
   return botItemActorName(event, item, t)
@@ -122,20 +115,20 @@ function eventActorName(
 function EventBody({
   bot,
   bots,
+  actorName,
   event,
-  item,
   openFields,
   onToggleField
 }: {
   bot: Bot
   bots: readonly Bot[]
+  actorName: string
   event: BotItemEvent
-  item: BotItem
   openFields: ReadonlySet<string>
   onToggleField: (field: string) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const by = <b className={BOT_ITEM_ACTOR}>{eventActorName(event, item, bots, t)}</b>
+  const by = <b className={BOT_ITEM_ACTOR}>{actorName}</b>
   const { data } = event
   switch (event.kind) {
     case 'commented':
@@ -286,8 +279,8 @@ export function BotItemEventCard({
     <EventBody
       bot={bot}
       bots={bots}
+      actorName={name}
       event={event}
-      item={item}
       openFields={openFields}
       onToggleField={(field) => {
         const next = new Set(openFields)

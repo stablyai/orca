@@ -31571,10 +31571,8 @@
       "chatDeletedFallback": "Original chat was deleted. Opens Home Chat.",
       "assignee": {
         "you": "You",
-        "reassigned": "Reassigned to {{name}}",
         "pick": "Assignee: {{name}}",
-        "paused": "Paused",
-        "assignedToYou": "Assigned to you"
+        "paused": "Paused"
       }
     },
     "search": {

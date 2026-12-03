@@ -248,14 +248,14 @@ function changeWords(event: BotItemEventRecord): string | null {
     case 'linked':
       return 'linked to it'
     case 'reassigned': {
-      const fromAssignee = botItemEventAssignee(event.data.from)
+      const a = botItemEventAssignee(event.data.from)
       const from =
-        !fromAssignee || isSameBotItemActorAssignee(event.actor, fromAssignee)
+        !a || isSameBotItemActorAssignee(event.actor, a)
           ? null
-          : fromAssignee.kind === 'owner'
+          : a.kind === 'owner'
             ? 'your owner'
-            : fromAssignee.name
-              ? inlineUntrusted(fromAssignee.name, 120)
+            : a.name
+              ? inlineUntrusted(a.name, 120)
               : 'another bot'
       const note = str(event.data.note)
       return `${from ? `reassigned it to you from ${from}` : 'reassigned it to you'}${note ? `: "${inlineUntrusted(note, 400)}"` : ''}`
@@ -265,12 +265,9 @@ function changeWords(event: BotItemEventRecord): string | null {
   }
 }
 
-function reassignedFromActorName(
-  event: BotItemEventRecord | undefined,
-  actorBotId: string
-): string | null {
+function reassignedFromActorName(event: BotItemEventRecord | undefined, botId: string) {
   const from = event?.kind === 'reassigned' ? botItemEventAssignee(event.data.from) : null
-  return from?.kind === 'bot' && from.botId === actorBotId && from.name
+  return from?.kind === 'bot' && from.botId === botId && from.name
     ? inlineUntrusted(from.name, 120)
     : null
 }

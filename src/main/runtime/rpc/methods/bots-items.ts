@@ -22,6 +22,8 @@ import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
 import type { BotItemReassignTarget } from '../../../bots/bot-items-schema'
 import { botHomeMailSession } from '../../../bots/bot-mail-chat'
+import { isBotOwnChat } from '../../../bots/bot-own-chat'
+import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod } from '../core'
 import { botItemOwnerActor } from './bots-caller-gates'
@@ -122,20 +124,30 @@ async function resolveBotReassignTarget(
   targetBot: Bot,
   requestedChat?: string
 ): Promise<Extract<BotItemReassignTarget, { kind: 'bot' }>> {
-  let chatId = item.chatId
-  let source = item.source
+  let { chatId, source } = item
   if (requestedChat !== undefined || targetBot.id !== item.ownerBotId) {
     const raw =
       requestedChat !== undefined
         ? await botChatAddress(runtime, `bot:${targetBot.id}`, requestedChat)
         : await botHomeMailSession(runtime, targetBot)
     const sessionId = raw.startsWith(SESSION_PREFIX) ? raw.slice(SESSION_PREFIX.length) : raw
-    chatId = runtime.botItems.chatRootOf(sessionId)
-    source = runtime.botItems.chatSource(
+    if (requestedChat !== undefined) {
+      const store = readAgentSessionRecordStore()
+      const record = store?.getRecord(sessionId) ?? null
+      if (!store || !record || !isBotOwnChat(record, runtime.getOrchestrationDb(), store)) {
+        throw new BotItemError(
+          'invalid_argument',
+          'Items can only be reassigned to a bot chat, never an ephemeral worker.'
+        )
+      }
+    }
+    const { botItems } = runtime
+    chatId = botItems.chatRootOf(sessionId)
+    source = botItems.chatSource(
       targetBot,
       chatId,
-      (id) => runtime.botItems.chatRootOf(id),
-      runtime.botItems.chatTitleOf(chatId)
+      (id) => botItems.chatRootOf(id),
+      botItems.chatTitleOf(chatId)
     )
   }
   return { kind: 'bot', botId: targetBot.id, name: targetBot.name, chatId, source }
@@ -159,12 +171,11 @@ const REASSIGN = defineMethod({
         'Items can only be reassigned to a bot (bot:<name>) or to owner, never an ephemeral worker. Keep workers as dispatch: links.'
       )
     }
-    let target: BotItemReassignTarget
+    let target: BotItemReassignTarget = { kind: 'owner' }
     if (to.toLowerCase() === 'owner') {
       if (params.chat !== undefined) {
         throw new BotItemError('invalid_argument', '--chat goes with a bot target, not owner.')
       }
-      target = { kind: 'owner' }
     } else {
       const targetBot = botNamed(to, writer.bot, runtime.bots.list())
       if (targetBot.id !== writer.bot.id && targetBot.paused) {
@@ -197,23 +208,22 @@ const OWNER_REASSIGN = defineMethod({
   permission: 'workspace',
   params: BotItemsOwnerReassign,
   handler: async (params, context) => {
-    const actor = botItemOwnerActor(context)
     const { runtime } = context
     const { botItems } = runtime
     const store = botItems.store()
     const item = await resolveItem(store, params.item)
     const bots = runtime.bots.list()
-    const fromBot = bots.find((entry) => entry.id === item.ownerBotId)
+    const fromBot = bots.find((e) => e.id === item.ownerBotId)
     let target: BotItemReassignTarget = { kind: 'owner' }
     if (params.assignee.kind === 'bot') {
-      const targetBotId = params.assignee.botId
-      const targetBot = bots.find((entry) => entry.id === targetBotId)
+      const id = params.assignee.botId
+      const targetBot = bots.find((e) => e.id === id)
       if (!targetBot) {
         throw new BotItemError('invalid_argument', 'No such bot on this computer.')
       }
       target = await resolveBotReassignTarget(runtime, item, targetBot)
     }
-    const outcome = await store.reassign(item.uid, target, actor, {
+    const outcome = await store.reassign(item.uid, target, botItemOwnerActor(context), {
       ...(params.note !== undefined ? { note: params.note } : {}),
       fromBotName: fromBot?.name ?? null,
       ...(fromBot?.folder ? { fromBotFolder: botHomeFolder(fromBot) } : {})
@@ -228,9 +238,8 @@ const OWNER_REASSIGN = defineMethod({
       await botItems.sendOwedMail()
     }
     const [view] = await botItems.views([updated])
-    const [shown] = botItemsForClient([view!], context)
     return {
-      item: shown!,
+      item: botItemsForClient([view!], context)[0]!,
       eventId: outcome.eventId === null ? null : botItemEventId(outcome.eventId),
       ...(outcome.unchanged ? { unchanged: true } : {})
     }

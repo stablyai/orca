@@ -210,22 +210,22 @@ export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZo
   })
 )
 
-/** Parse a `from`/`to` assignee payload recorded on a `reassigned` event. */
 export function botItemEventAssignee(value: unknown): BotItemAssignee | null {
   if (!value || typeof value !== 'object' || !('kind' in value)) {
     return null
   }
-  if (value.kind === 'owner') {
-    return { kind: 'owner' }
-  }
-  if (value.kind !== 'bot') {
-    return null
-  }
-  return {
-    kind: 'bot',
-    botId: 'botId' in value && typeof value.botId === 'string' ? value.botId : '',
-    name: 'name' in value && typeof value.name === 'string' && value.name.trim() ? value.name : null
-  }
+  return value.kind === 'owner'
+    ? { kind: 'owner' }
+    : value.kind === 'bot'
+      ? {
+          kind: 'bot',
+          botId: 'botId' in value && typeof value.botId === 'string' ? value.botId : '',
+          name:
+            'name' in value && typeof value.name === 'string' && value.name.trim()
+              ? value.name
+              : null
+        }
+      : null
 }
 
 export function isSameBotItemActorAssignee(
