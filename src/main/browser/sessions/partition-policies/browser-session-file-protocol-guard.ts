@@ -61,9 +61,10 @@ export async function isFileUrlInsideFolder(folder: string, rawUrl: string): Pro
   }
 }
 
+// The folder itself counts as inside: a directory listing never leaves it.
 function isInsideDirectory(directoryPath: string, targetPath: string): boolean {
   const rel = relative(directoryPath, targetPath)
-  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+  return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
 }
 
 /**
@@ -82,7 +83,7 @@ export async function isAllowedBrowserFileRequest(
     return false
   }
   const pagePath = tryFileUrlToPath(request.pageUrl?.trim() ?? '')
-  let folder: string
+  let folders: string[]
   if (request.resourceType === 'mainFrame') {
     // Decided by who started it, not the URL the tab still shows while the load starts.
     if (request.initiatorOrigin === undefined) {
@@ -92,19 +93,19 @@ export async function isAllowedBrowserFileRequest(
     if (request.initiatorOrigin !== 'file://' || !pagePath) {
       return false
     }
-    folder = request.localRoot ?? folderOf(pagePath)
+    folders = [request.localRoot ?? folderOf(pagePath)]
   } else if (request.resourceType === 'xhr' || !pagePath) {
     // Block programmatic fetch/XHR reads on file://, matching standard Chromium/Firefox/Safari behavior.
     return false
   } else {
-    folder = folderOf(pagePath)
+    // Also inside the root: a symlinked page's lexical folder can sit outside it.
+    folders = request.localRoot ? [folderOf(pagePath), request.localRoot] : [folderOf(pagePath)]
   }
   try {
-    const [canonicalTarget, canonicalFolder] = await Promise.all([
-      resolveRealPath(targetPath),
-      resolveRealPath(folder)
-    ])
-    return isInsideDirectory(canonicalFolder, canonicalTarget)
+    const [canonicalTarget, ...canonicalFolders] = await Promise.all(
+      [targetPath, ...folders].map((path) => resolveRealPath(path))
+    )
+    return canonicalFolders.every((folder) => isInsideDirectory(folder, canonicalTarget))
   } catch {
     return false
   }

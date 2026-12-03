@@ -35,8 +35,8 @@ import { isBrowserRouteGuestPopup } from '../../../routing/guest-authority/brows
 import { requestBrowserExternalAppLaunch } from '../../prompts/browser-external-app-launch'
 import { installBrowserJavaScriptDialogs } from '../../prompts/browser-javascript-dialogs'
 import {
-  isCanonicalLocalFileLinkFromLocalPage,
-  isLocalFileLinkFromLocalPage
+  isLocalFileLinkFromLocalPage,
+  openLocalFileLinkAfterCheck
 } from './browser-local-file-link-policy'
 
 export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavigation {
@@ -199,9 +199,11 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       }
     }
     if (newTabUrl.startsWith('file:')) {
-      // The new tab loads without an initiator, so resolve symlinks before it opens.
-      void isCanonicalLocalFileLinkFromLocalPage(guest, newTabUrl).then(
-        (inside) => inside && !guest.isDestroyed() && open()
+      openLocalFileLinkAfterCheck(guest, newTabUrl, open, () =>
+        this.forwardOrQueuePopupEvent(guest.id, {
+          origin: safeOrigin(newTabUrl),
+          action: 'blocked'
+        })
       )
     } else {
       open()

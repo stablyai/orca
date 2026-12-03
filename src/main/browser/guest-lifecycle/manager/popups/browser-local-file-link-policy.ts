@@ -22,3 +22,22 @@ export async function isCanonicalLocalFileLinkFromLocalPage(
   const root = isLocalFileLinkFromLocalPage(guest, url) ? readGuestLocalFileRoot(guest) : null
   return root !== null && isFileUrlInsideFolder(root, url)
 }
+
+/** The new tab loads without an initiator, so resolve symlinks before it opens; report a rejection. */
+export function openLocalFileLinkAfterCheck(
+  guest: Electron.WebContents,
+  url: string,
+  open: () => void,
+  reportBlocked: () => void
+): void {
+  void isCanonicalLocalFileLinkFromLocalPage(guest, url).then((inside) => {
+    if (guest.isDestroyed()) {
+      return
+    }
+    if (inside) {
+      open()
+    } else {
+      reportBlocked()
+    }
+  })
+}
