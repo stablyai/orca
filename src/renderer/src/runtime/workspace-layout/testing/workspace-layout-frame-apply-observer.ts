@@ -5,6 +5,7 @@ import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-la
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { verifyRendererFrameApply } from './renderer-layout-cache-oracle-harness'
+import { isRendererLayoutCacheOracleEnabled } from './renderer-open-files-oracle-harness'
 
 export type LayoutFrameApplyObservation = {
   before: AppState
@@ -39,6 +40,11 @@ export function observeLayoutFrameApply(next: LayoutFrameApplyObserver | null): 
 
 export function layoutFrameApplyObserver(): LayoutFrameApplyObserver | null {
   return observer
+}
+
+/** True only when a test observer or the layout-cache oracle will inspect the observation. */
+export function isLayoutFrameApplyObserved(): boolean {
+  return observer !== null || isRendererLayoutCacheOracleEnabled()
 }
 
 export function notifyLayoutFrameApplied(observation: LayoutFrameApplyObservation): void {

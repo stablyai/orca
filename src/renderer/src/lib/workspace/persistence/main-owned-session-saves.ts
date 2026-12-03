@@ -17,11 +17,20 @@ import {
   windowViewRecordOf,
   type WindowViewRecord
 } from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import {
+  diffJsonValues,
+  formatOracleMismatch,
+  LAYOUT_CACHE_ORACLE_ENV,
+  LayoutCacheOracleError,
+  MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+} from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { PartitionSaveIndex } from './partition-save-index'
+import { buildWindowViewRecordFromFrames } from './window-view-record-from-frames'
 
 /** Whether this partition's saves go without layout fields: main-owned layouts, except a paired server's partition. */
 function mainOwnsLayoutOf(hostId: ExecutionHostId | undefined): boolean {
@@ -33,6 +42,27 @@ function mainOwnsLayoutOf(hostId: ExecutionHostId | undefined): boolean {
  * record is read from this copy: the first save after a mount builds every field.
  */
 const windowLayoutCopies = new Map<ExecutionHostId, WorkspaceSessionPatch>()
+const partitionSaveIndices = new Map<ExecutionHostId, PartitionSaveIndex>()
+
+function partitionIndexFor(hostId: ExecutionHostId): PartitionSaveIndex {
+  let index = partitionSaveIndices.get(hostId)
+  if (!index) {
+    index = new PartitionSaveIndex()
+    partitionSaveIndices.set(hostId, index)
+  }
+  return index
+}
+
+function isViewRecordOracleEnabled(): boolean {
+  const mode = import.meta.env?.MODE
+  if (mode !== 'e2e' && mode !== 'test') {
+    return false
+  }
+  if (typeof window !== 'undefined' && window.api?.e2e?.getConfig()?.layoutCacheOracle) {
+    return true
+  }
+  return typeof process !== 'undefined' && process.env?.[LAYOUT_CACHE_ORACLE_ENV] === '1'
+}
 
 /** A remount starts from whole fields again. */
 export function forgetWindowLayoutCopies(): void {
@@ -40,6 +70,7 @@ export function forgetWindowLayoutCopies(): void {
     return
   }
   windowLayoutCopies.clear()
+  partitionSaveIndices.clear()
 }
 
 /**
@@ -59,6 +90,7 @@ export function settleWindowLayoutCopies(
   for (const [hostId, copy] of windowLayoutCopies) {
     if (!hostIds.has(hostId)) {
       windowLayoutCopies.delete(hostId)
+      partitionSaveIndices.delete(hostId)
       continue
     }
     const slice = slices[hostId]
@@ -70,6 +102,7 @@ export function settleWindowLayoutCopies(
         hostId,
         Object.fromEntries(Object.entries(copy).filter(([field]) => !emptied.includes(field)))
       )
+      partitionSaveIndices.get(hostId)?.markDirty()
     }
   }
 }
@@ -82,14 +115,18 @@ function windowCopyWith(
   hostId: ExecutionHostId,
   slice: WorkspaceSessionPatch,
   whole = false
-): { previous: WorkspaceSessionPatch | undefined; window: WorkspaceSessionState } {
+): {
+  previous: WorkspaceSessionPatch | undefined
+  copy: WorkspaceSessionPatch
+  window: WorkspaceSessionState
+} {
   const layout = Object.fromEntries(
     Object.entries(slice).filter(([field]) => isLayoutSessionField(field))
   )
   const previous = windowLayoutCopies.get(hostId)
   const copy = whole ? layout : { ...previous, ...layout }
   windowLayoutCopies.set(hostId, copy)
-  return { previous, window: { ...getDefaultWorkspaceSession(), ...copy, ...slice } }
+  return { previous, copy, window: { ...getDefaultWorkspaceSession(), ...copy, ...slice } }
 }
 
 /** A full snapshot (session:set, shutdown staging) without layout fields, with every workspace's view. */
@@ -103,6 +140,7 @@ export function withMainOwnedView<
     return snapshot
   }
   const hostId = snapshot.hostId ?? LOCAL_EXECUTION_HOST_ID
+  partitionSaveIndices.get(hostId)?.markDirty()
   return {
     ...snapshot,
     state: withoutLayoutSessionFields(snapshot.state),
@@ -124,6 +162,7 @@ export function patchWithMainOwnedView(
   const patch = withoutLayoutSessionFields(slice)
   const changed = new Set(Object.keys(slice))
   if (Object.keys(slice).some((field) => isLayoutSessionField(field))) {
+    partitionSaveIndices.get(hostId)?.markDirty()
     const { window } = windowCopyWith(hostId, slice)
     return { patch, view: windowViewRecordOf(hostId, window, null, changed) }
   }
@@ -151,16 +190,41 @@ export function entriesWithMainOwnedView(
   if (!mainOwnsLayoutOf(hostId)) {
     return { patch }
   }
-  const { previous, window } = windowCopyWith(hostId, slice)
+  const { previous, copy, window: windowState } = windowCopyWith(hostId, slice)
+  const index = partitionIndexFor(hostId)
   // A removed row is listed only in the copy before this save.
-  const workspaces = viewRecordWorkspacesOf([previous ?? {}, window], patch)
+  const workspaces = index.applyEntriesAndResolveWorkspaces(previous, slice, copy, patch)
   const stripped = withoutLayoutEntries(patch)
-  if (workspaces?.size === 0) {
-    return { patch: stripped }
-  }
   const changed = new Set([...Object.keys(patch.fields), ...Object.keys(patch.entries)])
-  return {
-    patch: stripped,
-    view: windowViewRecordOf(hostId, window, workspaces && [...workspaces], changed)
+  const view =
+    workspaces?.size === 0
+      ? undefined
+      : (buildWindowViewRecordFromFrames(windowState, workspaces, changed, index) ??
+        windowViewRecordOf(hostId, windowState, workspaces && [...workspaces], changed))
+  if (
+    isViewRecordOracleEnabled() &&
+    Object.keys(windowState.tabsByWorktree ?? {}).length <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+  ) {
+    const expectedWorkspaces = viewRecordWorkspacesOf([previous ?? {}, windowState], patch)
+    const expectedView =
+      expectedWorkspaces?.size === 0
+        ? undefined
+        : windowViewRecordOf(
+            hostId,
+            windowState,
+            expectedWorkspaces && [...expectedWorkspaces],
+            changed
+          )
+    const diffs = diffJsonValues('windowViewRecord', view, expectedView)
+    if (diffs.length > 0) {
+      const message = formatOracleMismatch(
+        'renderer-window-view-record-parity',
+        `host=${hostId}`,
+        diffs
+      )
+      console.error(message)
+      throw new LayoutCacheOracleError(message)
+    }
   }
+  return view ? { patch: stripped, view } : { patch: stripped }
 }

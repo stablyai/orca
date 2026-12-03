@@ -7,9 +7,16 @@ import {
   toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import {
+  viewRecordWorkspacesOf,
   windowViewRecordOf,
   type WindowViewRecord
 } from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { publishWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { provideLayoutFrameWorkspaces } from '../../../runtime/workspace-layout/frames/layout-frame-workspaces'
+import { PartitionSaveIndex } from './partition-save-index'
+import { buildWindowViewRecordFromFrames } from './window-view-record-from-frames'
 import {
   GIT_KEY,
   leaf as sessionLeaf
@@ -278,5 +285,136 @@ describe('sparse window saves on a main-owned layout', () => {
     })
     expect(next.view?.workspaces).toEqual([key(3)])
     expect(labels(next.view)).not.toContain('Docs')
+  })
+
+  it('matches full windowViewRecordOf recompute across held-frame saves, local deltas, and edge cases', () => {
+    const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
+    process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
+    const base = localDesktopSession()
+    const loaded = loadWorkspaceLayoutWithoutReport(host, base, nameBasedLoadContext())
+    const heldFrames = new Map(
+      Object.entries(loaded.layout.workspaces).map(([k, ws]) => [
+        k,
+        publishWorkspaceLayout(ws, host)
+      ])
+    )
+    const stopFrames = provideLayoutFrameWorkspaces((worktreeId) => heldFrames.get(worktreeId))
+    try {
+      const rig = new SaveRig(base)
+      // Verify the direct frame builder handles clean saves without falling back to null.
+      const cleanIndex = new PartitionSaveIndex()
+      cleanIndex.ensureBuilt(rig.window)
+      const direct = buildWindowViewRecordFromFrames(
+        rig.window,
+        new Set([GIT_KEY]),
+        new Set(['tabGroups', 'terminalLayoutsByTabId', 'tabsByWorktree', 'unifiedTabs']),
+        cleanIndex
+      )
+      expect(direct).not.toBeNull()
+      expect(direct).toEqual(
+        windowViewRecordOf(
+          host,
+          rig.window,
+          [GIT_KEY],
+          new Set(['tabGroups', 'terminalLayoutsByTabId', 'tabsByWorktree', 'unifiedTabs'])
+        )
+      )
+
+      // Every save below is automatically cross-checked against full windowViewRecordOf via ORCA_LAYOUT_CACHE_ORACLE=1.
+      rig.save((w) => (w.tabGroups![GIT_KEY]![0]!.activeTabId = 'tab-shell'), ['tabGroups'])
+      rig.save(
+        (w) => {
+          w.terminalLayoutsByTabId['tab-shell']!.activeLeafId = sessionLeaf(2)
+          w.terminalLayoutsByTabId['tab-shell']!.buffersByLeafId = {
+            [sessionLeaf(2)]: 'frame-scrollback\r\n'
+          }
+        },
+        ['terminalLayoutsByTabId']
+      )
+      rig.save(
+        (w) => {
+          w.tabsByWorktree[GIT_KEY]![0]!.title = 'live-renamed'
+          w.unifiedTabs![GIT_KEY]![0]!.label = 'live-renamed'
+          w.unifiedTabs![GIT_KEY]![0]!.lastFocusedAt = 9_999
+        },
+        ['tabsByWorktree', 'unifiedTabs']
+      )
+      rig.save(
+        (w) => {
+          w.openFilesByWorktree![GIT_KEY]![0]!.dirtyDraftContent = 'unsaved edit'
+        },
+        ['openFilesByWorktree']
+      )
+      rig.save(
+        (w) => {
+          w.browserTabsByWorktree![GIT_KEY]![0]!.title = 'Updated Page'
+          w.browserTabsByWorktree![GIT_KEY]![0]!.url = 'https://example.com/updated'
+        },
+        ['browserTabsByWorktree']
+      )
+      // Locally held tab not yet in heldFrames must still match full recompute.
+      rig.save(
+        (w) => {
+          w.tabsByWorktree[GIT_KEY]!.push({ ...w.tabsByWorktree[GIT_KEY]![0]!, id: 'local-only' })
+          w.unifiedTabs![GIT_KEY]!.push({
+            ...w.unifiedTabs![GIT_KEY]![0]!,
+            id: 'local-only',
+            entityId: 'local-only',
+            groupId: 'group-a'
+          })
+          w.terminalLayoutsByTabId['local-only'] = {
+            root: { type: 'leaf', leafId: sessionLeaf(19) },
+            activeLeafId: sessionLeaf(19),
+            expandedLeafId: null,
+            ptyIdsByLeafId: {}
+          }
+        },
+        ['tabsByWorktree', 'unifiedTabs', 'terminalLayoutsByTabId']
+      )
+      // Reverted slice carrying tabsByWorktree with an empty diff still keeps the index exact.
+      const prevCopy = structuredClone(rig.window)
+      const revertPatch = { fields: {}, entries: {} }
+      const revertResult = entriesWithMainOwnedView(
+        host,
+        { tabsByWorktree: prevCopy.tabsByWorktree },
+        revertPatch
+      )
+      expect(revertResult.view).toBeUndefined()
+      expect(viewRecordWorkspacesOf([prevCopy, rig.window], revertPatch)?.size).toBe(0)
+
+      // Orphaned browser tab, duplicate PTY within one tab, and legacy tombstones all match full recompute.
+      rig.save(
+        (w) => {
+          w.browserTabsByWorktree![GIT_KEY]!.push({
+            ...w.browserTabsByWorktree![GIT_KEY]![0]!,
+            id: 'orphan-browser',
+            title: 'Orphan Page'
+          })
+          w.terminalLayoutsByTabId['tab-shell'] = {
+            root: {
+              type: 'split',
+              direction: 'vertical',
+              ratio: 0.5,
+              first: { type: 'leaf', leafId: sessionLeaf(21) },
+              second: { type: 'leaf', leafId: sessionLeaf(22) }
+            },
+            activeLeafId: sessionLeaf(22),
+            expandedLeafId: null,
+            ptyIdsByLeafId: { [sessionLeaf(21)]: 'dup-pty', [sessionLeaf(22)]: 'dup-pty' },
+            buffersByLeafId: { [sessionLeaf(21)]: 'old-buf', [sessionLeaf(22)]: 'kept-buf' }
+          }
+        },
+        ['browserTabsByWorktree', 'terminalLayoutsByTabId']
+      )
+      expect(rig.lastView?.tabLabels?.[GIT_KEY]).toBeDefined()
+      expect(rig.lastView?.scrollback?.[sessionLeaf(22)]).toEqual({ buffer: 'kept-buf' })
+    } finally {
+      stopFrames()
+      if (prevOracle === undefined) {
+        delete process.env.ORCA_LAYOUT_CACHE_ORACLE
+      } else {
+        process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
+      }
+    }
   })
 })
