@@ -84,9 +84,11 @@ const longPlain = (id: string, text: string, at = 0): BotItemEvent => ({
 it('expands a clamped plain comment on keyboard focus-visible of a hidden link', () => {
   const long = longPlain(
     'c1',
-    `Visible lead.\n${'Context line.\n'.repeat(20)}[Hidden link](https://example.invalid)`
+    `Visible lead.\n${'Context line.\n'.repeat(20)}[Hidden link](https://example.invalid)`,
+    1
   )
-  render(<Activity item={asking(null)} events={[long]} />)
+  const newer = longPlain('c2', 'Follow-up.', 2)
+  render(<Activity item={asking(null)} events={[long, newer]} />)
 
   const longCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
   const clampBox = longCard.querySelector<HTMLElement>('[class*="max-h-[57px]"]')!
@@ -102,9 +104,11 @@ it('expands a clamped plain comment on keyboard focus-visible of a hidden link',
 it('does not expand a clamped plain comment on keyboard focus-visible of a visible link', () => {
   const long = longPlain(
     'c1',
-    `[Visible link](https://example.invalid)\n${'Context line.\n'.repeat(20)}`
+    `[Visible link](https://example.invalid)\n${'Context line.\n'.repeat(20)}`,
+    1
   )
-  render(<Activity item={asking(null)} events={[long]} />)
+  const newer = longPlain('c2', 'Follow-up.', 2)
+  render(<Activity item={asking(null)} events={[long, newer]} />)
 
   const longCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
   const clampBox = longCard.querySelector<HTMLElement>('[class*="max-h-[57px]"]')!
@@ -120,9 +124,11 @@ it('does not expand a clamped plain comment on keyboard focus-visible of a visib
 it('does not expand a clamped plain comment on mouse click of a visible link', () => {
   const long = longPlain(
     'c1',
-    `[Visible link](https://example.invalid)\n${'Context line.\n'.repeat(20)}`
+    `[Visible link](https://example.invalid)\n${'Context line.\n'.repeat(20)}`,
+    1
   )
-  render(<Activity item={asking(null)} events={[long]} />)
+  const newer = longPlain('c2', 'Follow-up.', 2)
+  render(<Activity item={asking(null)} events={[long, newer]} />)
 
   const longCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
   const link = longCard.querySelector<HTMLAnchorElement>('a')!
@@ -133,6 +139,72 @@ it('does not expand a clamped plain comment on mouse click of a visible link', (
   fireEvent.focus(link)
   fireEvent.click(link)
   expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
+})
+
+it('shows the newest plain comment unclamped while older plain comments stay clamped', () => {
+  const older = longPlain('c1', `Older lead.\n${'Context line.\n'.repeat(20)}`, 1)
+  const latest = longPlain('c2', `Newest lead.\n${'Context line.\n'.repeat(20)}`, 2)
+  const moved: BotItemEvent = {
+    id: 's1',
+    kind: 'status',
+    actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
+    data: { from: 'planned', to: 'working' },
+    at: 3
+  }
+  render(<Activity item={asking(null)} events={[older, latest, moved]} />)
+
+  const olderCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
+  const latestCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c2"]')!
+  expect(olderCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
+  expect(latestCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+  expect(toggles()).toHaveLength(1)
+  expect(olderCard.contains(toggles()[0]!)).toBe(true)
+  expect(shownWhole('c2')).toBe(true)
+})
+
+it('counts an optimistic pending comment as newest and clamps the previous committed comment', () => {
+  const committed = longPlain('c1', `Previous lead.\n${'Context line.\n'.repeat(20)}`, 1)
+  const pendingEvent: BotItemEvent = {
+    id: 'pending:1',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: `Pending lead.\n${'Context line.\n'.repeat(20)}` },
+    at: 2
+  }
+  render(
+    <TooltipProvider>
+      <BotItemActivityList
+        bot={fixtureCos}
+        item={asking(null)}
+        events={[committed]}
+        pending={{
+          shown: [
+            {
+              event: pendingEvent,
+              paths: [],
+              after: 1,
+              eventId: null,
+              requestId: 'req-1',
+              questionId: null,
+              plain: true,
+              failed: false
+            }
+          ],
+          send: () => {},
+          retry: () => {},
+          discard: () => {}
+        }}
+      />
+    </TooltipProvider>
+  )
+
+  const committedCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
+  const pendingCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="pending:1"]')!
+  expect(committedCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
+  expect(pendingCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+  expect(toggles()).toHaveLength(1)
+  expect(committedCard.contains(toggles()[0]!)).toBe(true)
+  expect(shownWhole('pending:1')).toBe(true)
 })
 
 const askOf = (id: string, prompts: string[], at: number): BotItemEvent => ({

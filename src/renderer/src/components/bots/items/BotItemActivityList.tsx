@@ -74,6 +74,10 @@ export function BotItemActivityList({
   const waitKey = botItemWaitEntryKey(item, entries)
   const waitEntry = waitKey === null ? undefined : entries.find((entry) => entry.key === waitKey)
   const liveAskId = botItemLiveAskKey(entries)
+  const latestCommentKey =
+    pending?.shown.at(-1)?.event.id ??
+    entries.findLast((entry) => entry.kind === 'comment')?.key ??
+    null
   const list = useRef<HTMLDivElement | null>(null)
   // A reply's quote leads to its question, focused so Tab goes on from there.
   const jump = useCallback(
@@ -106,6 +110,7 @@ export function BotItemActivityList({
                 onJump={jump}
                 liveAskId={liveAskId}
                 quickReplies={quickReplies}
+                latest={entry.key === latestCommentKey}
               />
             )
           }
@@ -180,6 +185,7 @@ export function BotItemActivityList({
                     }
                   : undefined
               }
+              latest={event.id === latestCommentKey}
             />
           )
         })}
