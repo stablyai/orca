@@ -8,9 +8,18 @@ const mocks = vi.hoisted(() => {
   const state: {
     distro: string | null
     settings: unknown
+    statusBarItems: string[] | undefined
     focused: boolean
     readUsageForRuntimeTarget: Mock
-  } = { distro: null, settings: null, focused: true, readUsageForRuntimeTarget: vi.fn() }
+    readAntigravityUsageForTarget: Mock
+  } = {
+    distro: null,
+    settings: null,
+    statusBarItems: undefined,
+    focused: true,
+    readUsageForRuntimeTarget: vi.fn(),
+    readAntigravityUsageForTarget: vi.fn()
+  }
   return state
 })
 
@@ -22,12 +31,18 @@ vi.mock('@/attention/orca-window-foreground-focus', () => ({
 }))
 vi.mock('../../../store/index', () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({ settings: mocks.settings, runtimeEnvironments: [] })
+    selector({
+      settings: mocks.settings,
+      statusBarItems: mocks.statusBarItems,
+      runtimeEnvironments: []
+    })
 }))
 
 const { useOwnerUsageRateLimits } = await import('./use-owner-usage-rate-limits')
 const { readWslProviderUsage, wslProviderUsageKey } =
   await import('@/runtime/provider-accounts/observations/wsl-owner-usage-store')
+const { invalidateWslAntigravityOwnerUsage } =
+  await import('@/runtime/provider-accounts/observations/wsl-antigravity-owner-usage-store')
 
 function provider(id: ProviderRateLimits['provider'], usedPercent: number): ProviderRateLimits {
   return {
@@ -48,10 +63,17 @@ describe('WSL host owner usage', () => {
   beforeEach(() => {
     mocks.distro = null
     mocks.settings = null
+    mocks.statusBarItems = undefined
     mocks.focused = true
     mocks.readUsageForRuntimeTarget.mockReset().mockReturnValue(new Promise(() => {}))
+    mocks.readAntigravityUsageForTarget.mockReset().mockReturnValue(new Promise(() => {}))
     Object.assign(window, {
-      api: { rateLimits: { readUsageForRuntimeTarget: mocks.readUsageForRuntimeTarget } }
+      api: {
+        rateLimits: {
+          readUsageForRuntimeTarget: mocks.readUsageForRuntimeTarget,
+          readAntigravityUsageForTarget: mocks.readAntigravityUsageForTarget
+        }
+      }
     })
   })
   afterEach(() => {
@@ -302,5 +324,150 @@ describe('WSL host owner usage', () => {
     rerender()
     expect(readWslProviderUsage(wslProviderUsageKey('Debian', 'codex', 'acct-3'))).toBeNull()
     unmount()
+  })
+
+  it('reads WSL Antigravity usage on an isolated lane, keeps holds across switches, and invalidates cleanly', async () => {
+    mocks.distro = 'Ubuntu-Agy'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({
+      claude: { accountId: null, reading: provider('claude', 20) }
+    })
+    const agyPending = Promise.withResolvers<unknown>()
+    mocks.readAntigravityUsageForTarget.mockReturnValueOnce(agyPending.promise)
+    const { result, rerender } = renderHook(() => useOwnerUsageRateLimits(local))
+    await act(async () => {})
+    // Claude renders immediately while Antigravity is still probing WSL.
+    expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(20)
+    expect(result.current.rateLimits.antigravity?.status).toBe('fetching')
+    expect(result.current.rateLimits.antigravityTarget).toEqual({
+      runtime: 'wsl',
+      wslDistro: 'Ubuntu-Agy'
+    })
+
+    const heldReading: ProviderRateLimits = {
+      ...provider('antigravity', 0),
+      session: null,
+      status: 'unavailable',
+      usageMetadata: { failureKind: 'missing-credentials', retryAtMs: Number.MAX_SAFE_INTEGER }
+    }
+    const agyAccount = {
+      accountId: 'agy-1',
+      email: 'dev@example.com',
+      active: true,
+      selected: true,
+      rateLimits: provider('antigravity', 15)
+    }
+    await act(async () => {
+      agyPending.resolve({ reading: heldReading, accounts: [agyAccount] })
+    })
+    expect(result.current.rateLimits.antigravity?.status).toBe('unavailable')
+    expect(result.current.rateLimits.antigravityAccounts).toEqual([agyAccount])
+
+    // Leaving and returning to the distro preserves the sign-in hold instead of reopening browser sign-in.
+    mocks.distro = null
+    rerender()
+    mocks.distro = 'Ubuntu-Agy'
+    rerender()
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+
+    mocks.readAntigravityUsageForTarget.mockResolvedValueOnce({
+      reading: provider('antigravity', 14),
+      accounts: [agyAccount]
+    })
+    await act(async () => {
+      await result.current.refreshRemote?.()
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(2)
+    expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(14)
+
+    // Switching WSL Antigravity accounts immediately clears stale quota and active accounts, then re-reads.
+    const nextRead = Promise.withResolvers<unknown>()
+    mocks.readAntigravityUsageForTarget.mockReturnValueOnce(nextRead.promise)
+    act(() => {
+      invalidateWslAntigravityOwnerUsage('Ubuntu-Agy')
+    })
+    expect(result.current.rateLimits.antigravity?.status).toBe('fetching')
+    expect(result.current.rateLimits.antigravityAccounts).toEqual([])
+    await act(async () => {
+      nextRead.resolve({ reading: provider('antigravity', 3), accounts: [] })
+    })
+    expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(3)
+  })
+
+  it('reuses live desktop Antigravity usage for named or default WSL distros and hides unconfigured providers', async () => {
+    mocks.distro = 'Ubuntu-Live'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({})
+    const refreshAntigravity = vi.fn().mockResolvedValue(undefined)
+    Object.assign(window.api.rateLimits, { refreshAntigravity })
+    const unavailable = (id: ProviderRateLimits['provider']): ProviderRateLimits => ({
+      provider: id,
+      session: null,
+      weekly: null,
+      updatedAt: 1,
+      error: 'Not installed',
+      status: 'unavailable',
+      usageMetadata: { failureKind: 'cli-unavailable' }
+    })
+    const liveAgy = provider('antigravity', 9)
+    const liveAgyAccounts = [
+      { accountId: 'a1', email: 'a@example.com', active: true, selected: true, rateLimits: liveAgy }
+    ]
+    const desktopLocal = createEmptyRateLimitState({
+      antigravity: liveAgy,
+      antigravityTarget: { runtime: 'wsl', wslDistro: 'Ubuntu-Live' },
+      antigravityAccounts: liveAgyAccounts,
+      opencodeGo: unavailable('opencode-go'),
+      kimi: unavailable('kimi'),
+      minimax: unavailable('minimax'),
+      grok: unavailable('grok'),
+      cursor: unavailable('cursor'),
+      zcode: unavailable('zcode'),
+      muse: unavailable('muse')
+    })
+
+    const { result, rerender } = renderHook(({ state }) => useOwnerUsageRateLimits(state), {
+      initialProps: { state: desktopLocal }
+    })
+    expect(mocks.readAntigravityUsageForTarget).not.toHaveBeenCalled()
+    expect(result.current.rateLimits.antigravity).toBe(liveAgy)
+    expect(result.current.rateLimits.antigravityAccounts).toEqual(liveAgyAccounts)
+    // Uninstalled desktop providers stay null instead of turning into "WSL usage isn't shown yet".
+    expect(result.current.rateLimits.opencodeGo).toBeNull()
+    expect(result.current.rateLimits.kimi).toBeNull()
+    expect(result.current.rateLimits.minimax).toBeNull()
+    expect(result.current.rateLimits.grok).toBeNull()
+    expect(result.current.rateLimits.cursor).toBeNull()
+    expect(result.current.rateLimits.zcode).toBeNull()
+    expect(result.current.rateLimits.muse).toBeNull()
+
+    // "Default distro" (wslDistro: null) matched via resolved authProvenance also stays live without double-probing.
+    const defaultDistroAgy: ProviderRateLimits = {
+      ...liveAgy,
+      usageMetadata: { authProvenance: 'wsl:ubuntu-live:account:a1' }
+    }
+    rerender({
+      state: createEmptyRateLimitState({
+        antigravity: defaultDistroAgy,
+        antigravityTarget: { runtime: 'wsl', wslDistro: null },
+        antigravityAccounts: liveAgyAccounts
+      })
+    })
+    expect(mocks.readAntigravityUsageForTarget).not.toHaveBeenCalled()
+    expect(result.current.rateLimits.antigravity).toBe(defaultDistroAgy)
+
+    await act(async () => {
+      await result.current.refreshRemote?.()
+    })
+    expect(refreshAntigravity).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips WSL Antigravity probing when hidden from statusBarItems or disabled in settings', () => {
+    mocks.distro = 'Ubuntu-Hidden'
+    mocks.statusBarItems = ['claude', 'codex']
+    const { result } = renderHook(() => useOwnerUsageRateLimits(local))
+    expect(mocks.readAntigravityUsageForTarget).not.toHaveBeenCalled()
+    expect(result.current.rateLimits.antigravity).toBeNull()
   })
 })

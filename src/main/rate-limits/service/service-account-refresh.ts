@@ -134,8 +134,13 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.refreshAndRead(this.fetchOpenCodeGoOnly({ force: true }))
   refreshZcode = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.fetchZcodeOnly({ force: true }))
-  refreshAntigravity = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.fetchAntigravityOnly({ force: true, allowDisabled: true }))
+  refreshAntigravity = (options?: { allowDisabled?: boolean }): Promise<RateLimitState> =>
+    this.refreshAndRead(
+      this.fetchAntigravityOnly({
+        force: true,
+        allowDisabled: options?.allowDisabled ?? true
+      })
+    )
 
   invalidateOpenCodeGoCredentialState(options: { apiKeyCleared?: boolean } = {}): void {
     this.providerUsageGate.clearConfiguredOnlySkipped('opencode-go')

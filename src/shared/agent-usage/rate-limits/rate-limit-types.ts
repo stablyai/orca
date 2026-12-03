@@ -282,3 +282,10 @@ export type AttributedProviderUsage = {
 export type RuntimeTargetUsageRead = Partial<
   Record<RuntimeTargetUsageProvider, AttributedProviderUsage>
 >
+
+/** One runtime target's Antigravity reading and saved-account cache; `switched` flags a mid-read login change. */
+export type AntigravityTargetUsageRead = {
+  reading: ProviderRateLimits | null
+  accounts: AntigravityAccountUsage[]
+  switched?: true
+}
