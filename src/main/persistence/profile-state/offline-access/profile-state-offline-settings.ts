@@ -27,7 +27,8 @@ import {
   NEW_OFFLINE_PROFILE_NOTICES,
   NEW_PROFILE_COHORT_SEEDS,
   newProfileSeededState,
-  seedTelemetryOnlyProfileJson
+  seedTelemetryOnlyProfileJson,
+  TELEMETRY_ONLY_PROFILE_COHORT_SEEDS
 } from '../../loading-store/profile-loading/new-profile-cohort-seeds'
 
 export type ProfileStateOfflineLocation = {
@@ -141,6 +142,7 @@ export function updateAgentHookSettingsInProfileState(
       revision === 0
         ? storedDomains.length === 0
         : storedDomains.length === 1 && isTelemetryOnlyProfile({ settings: persistedSettings })
+    const defaults = getDefaultPersistedState(homedir())
     const {
       uiLanguagePortugueseMigrationApplied: _migrationApplied,
       nestedWorkerMaxDepthDefaultedToFour: _depthMigrated,
@@ -154,11 +156,16 @@ export function updateAgentHookSettingsInProfileState(
       // Same for card v2: the loader keeps an existing profile on its saved style without a choice.
       experimentalWorktreeCardV2: _experimentalWorktreeCardV2,
       ...settingsDefaults
-    } = getDefaultPersistedState(homedir()).settings
+    } = defaults.settings
     // Every commit bumps the revision, so revision 0 is a never-written profile; the
     // expectedRevision fence below rejects a racing first save, whose retry then sees it written.
+    // An imported telemetry-only profile takes the cohorts its JSON import would have seeded.
     const cohortSeeds =
-      revision === 0 && persistedSettings === undefined ? NEW_PROFILE_COHORT_SEEDS : {}
+      revision === 0 && persistedSettings === undefined
+        ? NEW_PROFILE_COHORT_SEEDS
+        : freshProfile
+          ? TELEMETRY_ONLY_PROFILE_COHORT_SEEDS
+          : {}
     const settings = {
       ...settingsDefaults,
       ...cohortSeeds,
@@ -168,7 +175,15 @@ export function updateAgentHookSettingsInProfileState(
     const replacements = [{ domain: 'settings', payload: JSON.stringify(settings) }]
     if (freshProfile) {
       replacements.push(
-        { domain: 'ui', payload: JSON.stringify(NEW_OFFLINE_PROFILE_NOTICES) },
+        {
+          domain: 'ui',
+          // A never-written profile saves the full default UI, as its first load would.
+          payload: JSON.stringify(
+            revision === 0
+              ? { ...defaults.ui, ...NEW_OFFLINE_PROFILE_NOTICES }
+              : NEW_OFFLINE_PROFILE_NOTICES
+          )
+        },
         {
           domain: 'chatUiLaunchTipAudience',
           payload: JSON.stringify(NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE)

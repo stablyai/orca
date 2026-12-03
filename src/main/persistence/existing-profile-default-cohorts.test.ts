@@ -16,6 +16,8 @@ import {
 } from './persistence-test-harness'
 import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
 import { openProfileStateDatabase } from './profile-state/database/profile-state-database'
+import { readProfileStateRevision } from './profile-state/database/profile-state-revision'
+import { writeProfileStateDomains } from './profile-state/documents/profile-state-domain-writes'
 import * as versionedExport from './profile-state/legacy-json/profile-state-versioned-export'
 import {
   updateAgentHookSettingsFromProfileState,
@@ -364,11 +366,33 @@ describe('existing-profile default cohorts', () => {
     await expectOfflineFreshProfile()
   })
 
+  it('seeds fresh notices on a telemetry-only SQLite profile whose run history was removed', async () => {
+    writePersistedStateJson(
+      dataFile(),
+      JSON.stringify({ ...telemetryOnlyProfile, automationRuns: [{ id: 'run-1' }] })
+    )
+    const { databaseFile, profileId } = offlineLocation()
+    const { db } = openProfileStateDatabase(databaseFile, profileId)
+    try {
+      writeProfileStateDomains(db, {
+        expectedRevision: readProfileStateRevision(db),
+        replacements: [{ domain: 'automationRuns', payload: null }]
+      })
+    } finally {
+      db.close()
+    }
+    expect(readPersistedState()).toEqual(telemetryOnlyProfile)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+    await expectOfflineFreshProfile()
+  })
+
   it('seeds fresh notices on an empty revision-zero SQLite profile', async () => {
     const { databaseFile, profileId } = offlineLocation()
     openProfileStateDatabase(databaseFile, profileId).db.close()
     updateAgentHookSettingsFromProfileState(offlineLocation(), false)
     await expectOfflineFreshProfile()
+    // The default UI's markers survive, so the setup guide skips legacy progress handling.
+    expect(createStore().getUI().setupGuideBrowserMilestoneMigrated).toBe(true)
   })
 
   it.each([

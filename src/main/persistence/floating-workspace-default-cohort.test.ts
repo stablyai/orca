@@ -188,6 +188,11 @@ describe('floating workspace default cohort', () => {
     writeDataFile(TELEMETRY_ONLY)
     updateAgentHookSettingsFromProfileState(offlineLocation(), true)
     expect(await readCohorts()).toEqual(untouched)
+    rmSync(testState.dir, { recursive: true, force: true })
+    // An already imported telemetry-only SQLite profile must get the same first-load cohorts.
+    writePersistedStateJson(dataFile(), JSON.stringify(TELEMETRY_ONLY))
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
+    expect(await readCohorts()).toEqual(untouched)
   })
 
   it('keeps an existing root with telemetry-only settings existing', async () => {

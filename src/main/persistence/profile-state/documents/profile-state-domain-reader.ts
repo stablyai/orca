@@ -8,6 +8,7 @@ import { readProfileStateAutomationRunsDocument } from '../automation-runs/profi
 import {
   AUTOMATION_RUNS_ABSENT,
   AUTOMATION_RUNS_DOCUMENT,
+  AUTOMATION_RUNS_DOMAIN,
   PROFILE_STATE_AUTOMATION_RUNS_META_TABLE
 } from '../automation-runs/profile-state-automation-runs-model'
 import { openProfileStateDatabaseReadOnly } from '../database/profile-state-database'
@@ -86,14 +87,26 @@ export function readProfileStateDomainsWithRevisionFromDatabase(
           ? undefined
           : db
               .prepare(
-                // Normalized automation runs are a saved domain even without a document row.
+                // Match the whole-profile reader: normalized metadata decides whether automation
+                // runs are saved, so their placeholder document row only counts in document storage.
                 `SELECT domain FROM profile_state_documents
+                 WHERE domain <> ? OR NOT EXISTS (
+                   SELECT 1 FROM ${PROFILE_STATE_AUTOMATION_RUNS_META_TABLE}
+                   WHERE domain = ? AND presence <> ?
+                 )
                  UNION
                  SELECT domain FROM ${PROFILE_STATE_AUTOMATION_RUNS_META_TABLE}
                  WHERE presence NOT IN (?, ?)
                  LIMIT ?`
               )
-              .all(AUTOMATION_RUNS_DOCUMENT, AUTOMATION_RUNS_ABSENT, options.storedDomainLimit)
+              .all(
+                AUTOMATION_RUNS_DOMAIN,
+                AUTOMATION_RUNS_DOMAIN,
+                AUTOMATION_RUNS_DOCUMENT,
+                AUTOMATION_RUNS_DOCUMENT,
+                AUTOMATION_RUNS_ABSENT,
+                options.storedDomainLimit
+              )
               .map((row) => String(row.domain))
       if (wanted.size === 0) {
         return { kind: 'values', revision, values, storedDomains }
