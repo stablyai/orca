@@ -22,7 +22,6 @@ import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
 import type { Row } from '../../../../../../shared/sidebar-list/row-types'
 import type { SectionRowsArgs } from './sidebar-list-model'
-import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
 import { useEmptyProjectPlaceholderRepoIds } from './use-empty-project-placeholders'
 import {
   deferHostSectionCollapse,
@@ -101,15 +100,14 @@ function createSidebarHostOptionsSelector() {
 }
 
 export function useSidebarSectionRows(args: SectionRowsArgs) {
-  const { repos, worktrees, defaultHostId } = args
+  const { repos, worktrees, defaultHostId, repoOrder } = args
   const repoMap = getIndexedRepoMap(args.visibleReposForRows)
   const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
   const workspaceHostOrder = useAppStore((s) => s.workspaceHostOrder)
   const { setWorkspaceHostOrder } = getAppStoreState()
 
-  // Why: manual header order is bound to state.repos; Recent/Smart derive order from the sorted worktree stream.
+  // Dragging needs the full catalog order even when one host orders the visible headers.
   const allRepoIds = useMemo(() => repos.map((r) => r.id), [repos])
-  const repoOrder = useMemo(() => getLogicalRepoOrderRankById(allRepoIds), [allRepoIds])
   const placeholderRepoIds = useEmptyProjectPlaceholderRepoIds({
     groupBy: args.groupBy,
     repos,

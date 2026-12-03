@@ -7,7 +7,15 @@ import type { HostRepoCatalogSnapshot } from '../../../../shared/execution-host/
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { GroupHeaderRow } from '../../../../shared/sidebar-list/row-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '../../../../shared/repository/repo-host-identity'
+import {
+  applyManualRepoOrder,
+  normalizeManualRepoOrder
+} from '../../../../shared/repository/manual-repo-order'
+import type { SidebarRepoOrder } from '../../../../shared/sidebar-list/sections/project-section-order'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import type { AppState } from '../types'
 import { getRepoRowIdentity } from './repo-host-identity'
@@ -92,7 +100,8 @@ type SidebarCatalogState = Pick<
 >
 const EMPTY_GROUPS: readonly ProjectGroup[] = []
 let previous: SidebarCatalogState | undefined
-let projection: { repos: readonly Repo[]; projectGroups: readonly ProjectGroup[] }
+type SidebarHostCatalog = SidebarRepoOrder<Repo> & { projectGroups: readonly ProjectGroup[] }
+let projection: SidebarHostCatalog
 
 /** Sidebar readers may display saved rows. Owner lookup and mutations still use only the live store. */
 export function selectSidebarHostCatalog(state: SidebarCatalogState): typeof projection {
@@ -140,9 +149,9 @@ export function selectSidebarHostCatalog(state: SidebarCatalogState): typeof pro
     removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds
   }
   projection = {
-    repos: savedRepos.length
+    ...(savedRepos.length
       ? mergeSidebarRepos(state.repos, savedRepos, state.manualRepoOrder)
-      : state.repos,
+      : { repos: state.repos }),
     projectGroups: savedGroups.length ? [...savedGroups, ...groups] : groups
   }
   return projection
@@ -152,12 +161,12 @@ function mergeSidebarRepos(
   live: readonly Repo[],
   saved: readonly Repo[],
   manualOrder: SidebarCatalogState['manualRepoOrder']
-): readonly Repo[] {
+): SidebarRepoOrder<Repo> {
   const ordered = applyManualRepoOrder([...live, ...saved], manualOrder)
   const liveIds = new Set(live.map((repo) => repo.id))
   const savedTwins = new Set(saved.filter((repo) => liveIds.has(repo.id)))
   if (!savedTwins.size) {
-    return ordered
+    return { repos: ordered }
   }
   const twinsById = Map.groupBy(
     ordered.filter((repo) => savedTwins.has(repo)),
@@ -176,5 +185,11 @@ function mergeSidebarRepos(
     }
     merged.push(repo)
   }
-  return merged
+  const twinHosts = new Set([...savedTwins].map(getRepoExecutionHostId))
+  const registrations = new Set(ordered.map(getRepoHostIdentity))
+  const scopedManualOrder = normalizeManualRepoOrder(manualOrder).filter(
+    ({ hostId, repoId }) =>
+      twinHosts.has(hostId) && registrations.has(getRepoHostIdentityForParts(repoId, hostId))
+  )
+  return { repos: merged, scopedManualOrder }
 }

@@ -1,4 +1,8 @@
 import { withHostCatalogSnapshotRepos } from './host-repo-catalog-seed'
+import { getProjectSectionCatalogFromState } from '../../runtime/sync-runtime-graph/project-section-catalog'
+import { ProjectSectionCatalogSchema } from '../../../../shared/sidebar-list/catalog/project-section-catalog-schema'
+import { buildSidebarFeedCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-feed-catalog'
+import type { ManualRepoOrderEntry } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { expect, it } from 'vitest'
 import {
   createHostCatalogRecorder,
@@ -86,7 +90,10 @@ const view: SidebarFeedView = {
   localHostLabel: 'Desktop'
 }
 
-function headers(catalog: ReturnType<typeof selectSidebarHostCatalog>, host?: `runtime:${string}`) {
+function headers(
+  catalog: ReturnType<typeof selectSidebarHostCatalog>,
+  host?: 'local' | `runtime:${string}`
+) {
   return buildSidebarFeedRows(
     EMPTY_SIDEBAR_FEED_DOMAINS,
     { ...catalog, projectGrouping: { projects: [], projectHostSetups: [] } },
@@ -144,26 +151,70 @@ it('restores the manual order of group members without a project group order', (
 
 it('orders saved-only and live projects together and anchors a saved twin to its live row', () => {
   const snapshots = {
-    linux: { repos: [repo('C'), repo('Twin'), repo('A')], sidebarOnly: true as const }
+    linux: {
+      repos: [repo('C'), { ...repo('Twin'), displayName: 'Saved twin' }, repo('A')],
+      sidebarOnly: true as const
+    }
   }
   const state = {
     ...cold,
     repos: [repo('B'), { ...repo('Twin'), displayName: 'Live twin' }],
     savedSidebarHostCatalogs: seedSidebarHostCatalogs(cold, snapshots)
   }
-  const catalog = selectSidebarHostCatalog({
-    ...state,
-    manualRepoOrder: [
-      { hostId: 'runtime:linux', repoId: 'Twin' },
-      { hostId: 'runtime:linux', repoId: 'A' },
-      { hostId: 'local', repoId: 'B' }
-    ]
-  })
+  const manualRepoOrder: ManualRepoOrderEntry[] = [
+    { hostId: 'runtime:linux', repoId: 'Twin' },
+    { hostId: 'runtime:linux', repoId: 'A' },
+    { hostId: 'local', repoId: 'B' }
+  ]
+  const catalog = selectSidebarHostCatalog({ ...state, manualRepoOrder })
   expect(headers(catalog)).toEqual([
     ['A', 0],
     ['B', 0],
     ['Live twin', 0],
     ['C', 0]
+  ])
+  const served = ProjectSectionCatalogSchema.parse(
+    getProjectSectionCatalogFromState({
+      ...state,
+      manualRepoOrder,
+      projects: [],
+      projectHostSetups: [],
+      projectOrderBy: 'manual'
+    })
+  )
+  const scoped = buildSidebarFeedRows(
+    EMPTY_SIDEBAR_FEED_DOMAINS,
+    buildSidebarFeedCatalog(served, [], []),
+    {
+      ...view,
+      visibleWorkspaceHostIds: ['runtime:linux']
+    }
+  )
+  expect(
+    scoped.rows.flatMap((row) =>
+      row.type === 'header' ? [[row.label, row.repo?.displayName]] : []
+    )
+  ).toEqual([
+    ['Live twin', 'Saved twin'],
+    ['A', 'A'],
+    ['C', 'C']
+  ])
+  expect(headers(catalog, 'local')).toEqual([
+    ['B', 0],
+    ['Live twin', 0]
+  ])
+  const partial = selectSidebarHostCatalog({
+    ...state,
+    manualRepoOrder: [
+      { hostId: 'runtime:linux', repoId: 'missing' },
+      { hostId: 'local', repoId: 'A' },
+      { hostId: 'runtime:linux', repoId: 'Twin' }
+    ]
+  })
+  expect(headers(partial, 'runtime:linux')).toEqual([
+    ['Saved twin', 0],
+    ['C', 0],
+    ['A', 0]
   ])
   expect(
     headers(

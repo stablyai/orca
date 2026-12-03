@@ -86,7 +86,7 @@ const WorktreeList = React.memo(function WorktreeList({
   projectsCollapseTarget
 }: WorktreeListProps) {
   const allWorktrees = useAllWorktrees()
-  const { repos, projectGroups } = useAppStore(selectSidebarHostCatalog)
+  const { repos, projectGroups, scopedManualOrder } = useAppStore(selectSidebarHostCatalog)
   const repoMap = getIndexedRepoMap(repos)
   const liveProjectGroups = useAppStore((s) => s.projectGroups)
   const worktreeMap = useWorktreeMap()
@@ -150,6 +150,7 @@ const WorktreeList = React.memo(function WorktreeList({
     workspaceStatuses: boardStatuses,
     settings,
     collapsedGroups,
+    scopedManualOrder,
     repos,
     repoMap,
     allWorktrees,

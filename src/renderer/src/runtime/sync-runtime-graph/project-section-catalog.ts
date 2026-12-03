@@ -12,6 +12,7 @@ type CatalogSource = {
   projection: ProjectHostSetupProjection
   projectOrderBy: AppState['projectOrderBy']
   projectGroups: AppState['projectGroups']
+  scopedManualOrder: MobileProjectSectionCatalog['scopedManualOrder']
   catalog: MobileProjectSectionCatalog
 }
 
@@ -35,7 +36,7 @@ export function getProjectSectionCatalogFromState(
   if (!Array.isArray(state.repos)) {
     return null
   }
-  const { repos, projectGroups } = selectSidebarHostCatalog(state)
+  const { repos, projectGroups, scopedManualOrder } = selectSidebarHostCatalog(state)
   const projection = getProjectHostSetupProjectionFromState(state)
   const cached = cachedCatalogSource
   if (
@@ -43,7 +44,8 @@ export function getProjectSectionCatalogFromState(
     cached.repos === repos &&
     cached.projection === projection &&
     cached.projectOrderBy === state.projectOrderBy &&
-    cached.projectGroups === projectGroups
+    cached.projectGroups === projectGroups &&
+    cached.scopedManualOrder === scopedManualOrder
   ) {
     return cached.catalog
   }
@@ -51,13 +53,15 @@ export function getProjectSectionCatalogFromState(
     repos,
     projection,
     state.projectOrderBy,
-    projectGroups
+    projectGroups,
+    scopedManualOrder
   )
   cachedCatalogSource = {
     repos,
     projection,
     projectOrderBy: state.projectOrderBy,
     projectGroups,
+    scopedManualOrder,
     catalog
   }
   return catalog

@@ -1,3 +1,4 @@
+import { getScopedRepoRanks } from '../../../../../../shared/sidebar-list/sections/project-section-order'
 import type { useVisibleSidebarWorktrees } from './use-visible-worktrees'
 import type { useSidebarSectionRows } from './use-section-rows'
 import { makeRepo, makeWorktree } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
@@ -110,7 +111,9 @@ export const visibilityArgs: Parameters<typeof useVisibleSidebarWorktrees>[0] = 
   defaultHostId: 'local',
   agentSendTargetWorktreeId: null
 }
-export function sectionArgs(): Parameters<typeof useSidebarSectionRows>[0] {
+export function sectionArgs(
+  repos: readonly Repo[] = [repo]
+): Parameters<typeof useSidebarSectionRows>[0] {
   return {
     groupBy: 'repo',
     sortBy: 'recent',
@@ -118,7 +121,8 @@ export function sectionArgs(): Parameters<typeof useSidebarSectionRows>[0] {
     pinnedDisplayPolicy: 'single-location',
     defaultHostId: 'local',
     worktrees: [worktree],
-    repos: [repo],
+    repos,
+    repoOrder: getScopedRepoRanks({ repos }, null),
     repoMap,
     worktreeMap: new Map([[worktree.id, worktree]]),
     worktreeLineageById: {},
@@ -184,8 +188,7 @@ export function sidebarCorpus(repoCount: number, hostCount: number) {
       )
   }
   return {
-    ...sectionArgs(),
-    repos,
+    ...sectionArgs(repos),
     repoMap,
     worktrees,
     worktreeMap: new Map(worktrees.map((item) => [item.id, item])),

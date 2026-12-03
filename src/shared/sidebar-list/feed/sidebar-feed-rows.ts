@@ -6,7 +6,7 @@ import {
   type ExecutionHostScope
 } from '../../execution-host/execution-host'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
-import { getLogicalRepoOrderRankById } from '../sections/project-section-order'
+import { getScopedRepoRanks, type SidebarRepoOrder } from '../sections/project-section-order'
 import type { ProjectSectionModel } from '../sections/project-section-grouping'
 import type { Repo } from '../../repository/repo-types'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
@@ -79,8 +79,7 @@ export type SidebarFeedView = {
 }
 
 /** The catalog the feed does not carry: every host's repos (repo.list), groups and projects. */
-export type SidebarFeedCatalog = {
-  repos: readonly Repo[]
+export type SidebarFeedCatalog = SidebarRepoOrder<Repo> & {
   projectGroups: readonly ProjectGroup[]
   projectGrouping: ProjectSectionModel
 }
@@ -223,7 +222,7 @@ export function planSidebarFeedRows(
     prGroupOf: (worktree) =>
       prGroupOfReviewFact(domains.review.get(getWorktreeHostIdentity(worktree))),
     // The catalog's order, not the feed's repoOrder: only it places a paired server's projects.
-    repoOrder: getLogicalRepoOrderRankById(repos.map((repo) => repo.id)),
+    repoOrder: getScopedRepoRanks(catalog, visibleHostIdSet),
     workspaceStatuses: view.workspaceStatuses,
     projectOrderBy: view.projectOrderBy,
     lineageById,
