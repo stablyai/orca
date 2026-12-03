@@ -42,7 +42,7 @@ function readableRows(container: HTMLElement): number | null {
 
 describe('screen reader mode on a live pane', () => {
   beforeEach(() => {
-    // happy-dom has no 2d context, which the DOM renderer's WidthCache requires.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: xterm's DOM width cache only uses measureText on this happy-dom canvas.
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       measureText: () => ({ width: 10 })
     } as unknown as CanvasRenderingContext2D)

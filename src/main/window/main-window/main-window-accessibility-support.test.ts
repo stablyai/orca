@@ -3,9 +3,13 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { app, ipcMain } from 'electron'
 import { installMainWindowAccessibilitySupport } from './main-window-accessibility-support'
 
+const { registerGetter } = vi.hoisted(() => ({
+  registerGetter: vi.fn<(channel: string, getter: () => boolean) => void>()
+}))
+
 vi.mock('electron', () => ({
   app: Object.assign(new EventEmitter(), { isAccessibilitySupportEnabled: vi.fn(() => false) }),
-  ipcMain: { handle: vi.fn(), removeHandler: vi.fn() }
+  ipcMain: { handle: registerGetter, removeHandler: vi.fn() }
 }))
 
 function install() {
@@ -13,11 +17,11 @@ function install() {
   const { dispose } = installMainWindowAccessibilitySupport({
     mainWindow: { isDestroyed: () => false, webContents: { isDestroyed: () => false, send } }
   })
-  const getter = vi.mocked(ipcMain.handle).mock.lastCall?.[1]
+  const getter = registerGetter.mock.lastCall?.[1]
   if (!getter) {
     throw new Error('Missing accessibility getter')
   }
-  return { send, dispose, read: () => Reflect.apply(getter, undefined, []) }
+  return { send, dispose, read: getter }
 }
 
 afterEach(() => {

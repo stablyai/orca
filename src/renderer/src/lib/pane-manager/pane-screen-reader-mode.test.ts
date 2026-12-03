@@ -207,9 +207,8 @@ describe('resolveScreenReaderMode', () => {
    * is typed one, and `undefined` would reach both the panes and the default options.
    */
   it('treats a value it does not recognise as auto', () => {
-    const strange = 'enabled' as unknown as Parameters<typeof resolveScreenReaderMode>[0]
-    expect(resolveScreenReaderMode(strange, true)).toBe(true)
-    expect(resolveScreenReaderMode(strange, false)).toBe(false)
+    expect(resolveScreenReaderMode('enabled', true)).toBe(true)
+    expect(resolveScreenReaderMode('enabled', false)).toBe(false)
   })
 })
 
