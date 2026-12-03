@@ -36,25 +36,30 @@ describe('PairedWorktreeIndex', () => {
     expect(index.find('env-1', fence, '')).toBeNull()
   })
 
-  it('TC-002-8 边界：超过上限后重新开始记录，旧条目不再命中', () => {
+  it('TC-002-8 边界：一个环境写满上限不影响其它环境已记录的映射，已写入的条目不被清空', () => {
     const index = new PairedWorktreeIndex()
-    for (let i = 0; i < 512; i += 1) {
-      index.note(`env-${i}`, fence, [row(`wt-${i}`, `inst-${i}`)])
-    }
-    index.note('env-fresh', fence, [row('fresh', 'inst-fresh')])
-    expect(index.find('env-fresh', fence, 'inst-fresh')).toBe('fresh')
-    expect(index.find('env-0', fence, 'inst-0')).toBeNull()
+    index.note('env-other', fence, [row('other', 'inst-other')])
+    const rows = Array.from({ length: 512 + 13 }, (_, i) => row(`wt-${i}`, `inst-${i}`))
+
+    index.note('env-1', fence, rows)
+
+    expect(index.find('env-1', fence, 'inst-0')).toBe('wt-0')
+    expect(index.find('env-other', fence, 'inst-other')).toBe('other')
   })
 
-  it('TC-002-11 边界：单次读入超过上限时仍按上限截断，不整批写入', () => {
+  it('TC-002-11 边界：单次读入超过上限时只保留前 512 条，其余不缓存', () => {
     const index = new PairedWorktreeIndex()
     const rows = Array.from({ length: 512 + 13 }, (_, i) => row(`wt-${i}`, `inst-${i}`))
 
     index.note('env-1', fence, rows)
 
-    // The batch alone exceeds the limit, so the index must have started over inside the loop.
-    const indexed = rows.filter((_, i) => index.find('env-1', fence, `inst-${i}`) !== null)
-    expect(indexed.length).toBeLessThanOrEqual(512)
+    for (let i = 0; i < 512; i += 1) {
+      expect(index.find('env-1', fence, `inst-${i}`)).toBe(`wt-${i}`)
+    }
+    // The overflow is answered from the server's rows by the caller, never guessed by the index.
+    for (let i = 512; i < 512 + 13; i += 1) {
+      expect(index.find('env-1', fence, `inst-${i}`)).toBeNull()
+    }
   })
 
   it('TC-002-9 边界：本次读中消失的 instance 从同一环境的索引中移除', () => {

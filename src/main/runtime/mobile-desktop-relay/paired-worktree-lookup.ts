@@ -2,6 +2,7 @@ import { describeRelayHost, relayHostFence } from './mobile-relay-host-descripti
 import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import type { PairedWorktreeIndex } from './paired-worktree-index'
 import type { ServerWorktreeRows } from './mobile-relay-host-catalog'
+import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { withinFetchBound } from './server-worktree-fetch'
 
 /** Below a plugin's 2 s readContext poll; a miss answers null instead of holding the call. */
@@ -33,11 +34,12 @@ export type PairedWorktreeResolution = {
 
 /**
  * The raw worktree id a paired server knows a workspace by, for a caller that cannot wait for an
- * earlier row read — a plugin Git call can arrive before any workspace context was resolved, and
- * the index is written only by such a read.
+ * earlier row read — a plugin Git call can arrive before any workspace context was resolved.
  *
- * A miss therefore refreshes the server's rows once, bounded and throttled: only a reachable host
- * the server really does not list answers null. Why its own module: the catalog's class is at the
+ * Only rows this call's bounded refresh confirmed can answer: rows the desktop already holds may
+ * still name a checkout the server has since replaced, and forwarding to that would write into
+ * the wrong workspace. A recent miss is throttled instead of fetching again; a reachable host the
+ * server really does not list answers null. Why its own module: the catalog's class is at the
  * file-size gate, and this path needs no other part of it.
  */
 export async function resolvePairedWorktreeId(
@@ -45,8 +47,8 @@ export async function resolvePairedWorktreeId(
   environmentId: string,
   instanceId: string
 ): Promise<PairedWorktreeResolution | null> {
-  // Even a hot index hit lists hosts first: an entry noted under an earlier pairing must not be
-  // forwarded to the server as it is paired now.
+  // Even before any row is read, list hosts first: an entry noted under an earlier pairing must
+  // not be forwarded to the server as it is paired now.
   const initialListing = await deps.hosts.list()
   const host = describeRelayHost(initialListing, environmentId)
   if (!host) {
@@ -57,18 +59,9 @@ export async function resolvePairedWorktreeId(
     worktreeId,
     pairingRevision: host.identity.pairingRevision
   })
-  // Rows the desktop already holds can be newer than the index: another caller can refresh them
-  // without noting them here, and a stale entry would then route the write to a replaced checkout.
-  // Read and re-note them before the index is trusted.
+  // Prune rows of servers that vanished; the rows themselves are not trusted before a refresh,
+  // because another caller can have refreshed them without this one seeing the server's answer.
   await deps.serverRows.sync(initialListing)
-  const heldRows = deps.serverRows.rows(environmentId, fence)
-  if (heldRows) {
-    deps.worktreeIndex.note(environmentId, fence, heldRows)
-    const held = deps.worktreeIndex.find(environmentId, fence, instanceId)
-    if (held !== null) {
-      return resolved(held)
-    }
-  }
   if (host.health !== 'available') {
     return null
   }
@@ -76,8 +69,7 @@ export async function resolvePairedWorktreeId(
   const missKey = `paired-worktree\0${environmentId}\0${fence}\0${instanceId}`
   const lastFetch = deps.missFetchedAt.get(missKey)
   if (lastFetch !== undefined && now - lastFetch < PAIRED_WORKTREE_LOOKUP_MISS_REFETCH_MS) {
-    // The rows this pairing holds were read and noted above, with no await since: this window only
-    // means the answer stays null instead of fetching again.
+    // This window found no such instance and no refresh runs this call, so nothing may answer.
     return null
   }
   if (deps.missFetchedAt.size >= 64) {
@@ -100,9 +92,28 @@ export async function resolvePairedWorktreeId(
     return null
   }
   deps.worktreeIndex.note(environmentId, currentFence, rows)
-  const found = deps.worktreeIndex.find(environmentId, currentFence, instanceId)
+  // The index keeps only a bounded prefix of a large read; the rest is matched in the rows here.
+  const found =
+    deps.worktreeIndex.find(environmentId, currentFence, instanceId) ??
+    worktreeIdByInstance(rows, instanceId)
   if (found !== null) {
     deps.missFetchedAt.delete(missKey)
   }
   return found === null ? null : resolved(found)
+}
+
+/** The worktree id of the confirmed row naming this instance, beyond what the bounded index holds. */
+function worktreeIdByInstance(
+  rows: readonly MobileRelayServerWorktreeRow[],
+  instanceId: string
+): string | null {
+  if (!instanceId) {
+    return null
+  }
+  for (const row of rows) {
+    if (row.worktreeInstanceId === instanceId && typeof row.worktreeId === 'string') {
+      return row.worktreeId
+    }
+  }
+  return null
 }

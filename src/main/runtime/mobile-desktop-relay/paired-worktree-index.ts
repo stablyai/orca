@@ -10,7 +10,7 @@ import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtim
  * the old server's checkout, and forwarding to it would address the wrong workspace.
  */
 export class PairedWorktreeIndex {
-  /** Bounded like the context-miss map beside it; a full index just starts over. */
+  /** Bounded per environment; a read past the bound is answered from the server's rows instead. */
   private readonly byInstance = new Map<string, string>()
   private static readonly LIMIT = 512
 
@@ -18,6 +18,10 @@ export class PairedWorktreeIndex {
    * Records every row of one environment's last read, replacing what an earlier read noted: an
    * instance the read no longer lists is dropped, so a vanished workspace cannot keep routing
    * writes to a replacement checkout. Rows without an instance id are skipped.
+   *
+   * The bound is per environment: a single read larger than {@link PairedWorktreeIndex.LIMIT}
+   * keeps its first mappings and leaves the rest uncached, for the caller to find in the server's
+   * rows directly. Reaching the bound never drops what earlier writes or other environments hold.
    */
   note(environmentId: string, fence: string, rows: readonly MobileRelayServerWorktreeRow[]): void {
     const environmentPrefix = `${environmentId}\0`
@@ -26,16 +30,16 @@ export class PairedWorktreeIndex {
         this.byInstance.delete(key)
       }
     }
+    let retained = 0
     for (const row of rows) {
+      if (retained >= PairedWorktreeIndex.LIMIT) {
+        break
+      }
       const instanceId = row.worktreeInstanceId
       const worktreeId = row.worktreeId
       if (typeof instanceId === 'string' && instanceId && typeof worktreeId === 'string') {
-        // Checked per write, not once before the loop: one read may carry more rows than the index
-        // holds, and a single check would let that whole batch through.
-        if (this.byInstance.size >= PairedWorktreeIndex.LIMIT) {
-          this.byInstance.clear()
-        }
         this.byInstance.set(`${environmentPrefix}${fence}\0${instanceId}`, worktreeId)
+        retained += 1
       }
     }
   }

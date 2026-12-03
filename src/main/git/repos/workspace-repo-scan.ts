@@ -43,6 +43,12 @@ async function isGitDirectory(dir: string): Promise<boolean> {
   }
 }
 
+/** Whether `path` is a directory; a missing or unreadable path is not. */
+async function isDirectory(path: string): Promise<boolean> {
+  const info = await stat(path).catch(() => null)
+  return info?.isDirectory() === true
+}
+
 /** The checked-out branch and HEAD, or nulls when this repository's gitdir cannot be read. */
 async function readRepoHead(dir: string): Promise<{ branch: string | null; head: string | null }> {
   try {
@@ -57,6 +63,11 @@ async function readRepoHead(dir: string): Promise<{ branch: string | null; head:
 async function readBranchAndHead(
   gitDir: string
 ): Promise<{ branch: string | null; head: string | null }> {
+  // A reftable repository writes only a compatibility HEAD (`ref: refs/heads/.invalid`) for older
+  // Git versions; the real refs live in the reftable database, out of reach of these file reads.
+  if (await isDirectory(join(await refsGitDirOf(gitDir), 'reftable'))) {
+    return { branch: null, head: null }
+  }
   const head = await readFile(join(gitDir, 'HEAD'), 'utf8').catch(() => null)
   if (head === null) {
     return { branch: null, head: null }
@@ -94,12 +105,14 @@ async function refsGitDirOf(gitDir: string): Promise<string> {
   return common === null ? gitDir : resolve(gitDir, common.trim())
 }
 
-/** A loose ref value, else the packed-refs line for it. Only a ref below `refs/` is read. */
-async function readRefValue(gitDir: string, ref: string): Promise<string | null> {
-  if (!isSafeRefName(ref)) {
-    return null
-  }
-  const refsGitDir = await refsGitDirOf(gitDir)
+/** Deepest symbolic-ref chain followed; a longer chain or a cycle is not a commit and answers null. */
+const MAX_SYMBOLIC_REF_DEPTH = 10
+
+/**
+ * One loose ref value, else the packed-refs line for it. Only a ref below `refs/` is read, and the
+ * value may still be a `ref: <target>` line: callers resolve the chain, this function only reads.
+ */
+async function readRefFile(refsGitDir: string, ref: string): Promise<string | null> {
   const refsRoot = join(refsGitDir, 'refs')
   const refPath = resolve(refsGitDir, ref)
   // The name check already rules out traversal; re-checking the resolved path keeps the read below
@@ -123,6 +136,29 @@ async function readRefValue(gitDir: string, ref: string): Promise<string | null>
     if (name === ref && sha) {
       return sha
     }
+  }
+  return null
+}
+
+/** A ref's commit id: loose or packed, following `ref:` chains within a depth and cycle bound. */
+async function readRefValue(gitDir: string, ref: string): Promise<string | null> {
+  const refsGitDir = await refsGitDirOf(gitDir)
+  const visited = new Set<string>()
+  let current = ref
+  while (visited.size < MAX_SYMBOLIC_REF_DEPTH) {
+    // Every hop is checked, not only HEAD's: a symbolic ref may also point outside refs/.
+    if (!isSafeRefName(current) || visited.has(current)) {
+      return null
+    }
+    visited.add(current)
+    const value = await readRefFile(refsGitDir, current)
+    if (value === null) {
+      return null
+    }
+    if (!value.startsWith('ref: ')) {
+      return value
+    }
+    current = value.slice('ref: '.length).trim()
   }
   return null
 }
@@ -161,6 +197,13 @@ export async function scanWorkspaceRepos(rootPath: string): Promise<ScannedWorks
     // read, and following that link would scan a directory outside the workspace.
     const info = await lstat(dir).catch(() => null)
     if (!info?.isDirectory()) {
+      continue
+    }
+    // lstat only checks the final component: an ancestor swapped for a symlink after its listing
+    // still reports a directory here. Resolving the path and refusing anything outside the root's
+    // real path keeps that swap from reading a repository the workspace does not contain.
+    const real = await realpath(dir).catch(() => null)
+    if (real === null || (real !== root && !real.startsWith(`${root}${sep}`))) {
       continue
     }
     if (await isGitDirectory(dir)) {

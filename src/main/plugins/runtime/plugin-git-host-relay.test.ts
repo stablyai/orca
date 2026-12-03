@@ -68,7 +68,8 @@ describe('createPluginGitHostRelay', () => {
       PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
       undefined,
       undefined,
-      { signal }
+      { signal },
+      undefined
     )
   })
 
@@ -86,7 +87,8 @@ describe('createPluginGitHostRelay', () => {
       PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
       7,
       undefined,
-      {}
+      {},
+      undefined
     )
   })
 
@@ -117,7 +119,28 @@ describe('createPluginGitHostRelay', () => {
       PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
       3,
       undefined,
-      {}
+      {},
+      undefined
+    )
+  })
+
+  it('TC-RELAY-8 正常：插件身份随转发调用原样传到底层', async () => {
+    const call = vi.fn<RelayCall>(async () => reply(null))
+    const found = relay({ call })
+    const plugin = { key: 'acme.git', name: 'Acme Git' }
+
+    await found.callRuntimeEnvironment('env-1', 'git.history', {}, undefined, 3, plugin)
+
+    expect(call).toHaveBeenCalledWith(
+      userDataPath,
+      'env-1',
+      'git.history',
+      {},
+      PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+      3,
+      undefined,
+      {},
+      plugin
     )
   })
 
