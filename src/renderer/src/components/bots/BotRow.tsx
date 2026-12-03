@@ -2,7 +2,7 @@ import React, { useEffect, useId } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { openBotHome, updateBot } from '@/lib/bot-catalog'
+import { updateBot } from '@/lib/bot-catalog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
@@ -10,6 +10,7 @@ import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from './bot-presentation'
+import { openBotFromSidebar } from './bot-sidebar-open'
 import {
   botFoldLiveStatus,
   type BotWorkspaceLiveCounts
@@ -75,7 +76,7 @@ export function BotRow({
   // Opening never unfolds; only the chevron folds. A double-click's second click renames, a held key repeats.
   const open = (event: { detail: number; repeat?: boolean }): void => {
     if (!(event.detail > 1 || event.repeat)) {
-      openBotFromSidebar(bot, onOpen)
+      void openBotFromSidebar(bot, onOpen)
     }
   }
   return (
@@ -119,9 +120,11 @@ export function BotRow({
                 <BotUpNextCount
                   count={upNextNew}
                   onReveal={() => {
-                    if (openBotFromSidebar(bot, onOpen)) {
-                      revealBotUpNext(bot.id)
-                    }
+                    void openBotFromSidebar(bot, onOpen).then((opened) => {
+                      if (opened) {
+                        revealBotUpNext(bot.id)
+                      }
+                    })
                   }}
                 />
               ) : null
@@ -152,19 +155,12 @@ export function BotRow({
   )
 }
 
-/** Opens the bot's home as clicking its sidebar row does; false when its home can't open yet. */
-export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
-  if (!openBotHome(bot)) {
-    return false
-  }
-  onOpened()
-  return true
-}
-
 export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): void {
-  if (openBotFromSidebar(bot, onOpened)) {
-    revealBotHome()
-  }
+  void openBotFromSidebar(bot, onOpened).then((opened) => {
+    if (opened) {
+      revealBotHome()
+    }
+  })
 }
 
 /** A paired server's bot: a glyph on its second line, the server's name in its tooltip, so the
