@@ -96,11 +96,26 @@ describe('readLocalAgentHookFootprint', () => {
     write(path, '{"hooks":{"Stop":[null]}}')
     expect(readLocalAgentHookFootprint(paths)).toBe('unknown')
 
+    write(path, '{"statusLine":{"type":"command","command":42}}')
+    expect(readLocalAgentHookFootprint(paths)).toBe('unknown')
+
     write(
       join(paths.dataRoot, 'claude-profiles', 'inactive', 'home', 'settings.json'),
       '{"statusLine":{"type":"command","command":"/bin/sh /old/agent-hooks/claude-statusline.sh"}}'
     )
     expect(readLocalAgentHookFootprint(paths)).toBe('present')
+  })
+
+  it.skipIf(process.platform !== 'linux')('reads distinct Unicode home paths independently', () => {
+    const paths = fixture()
+    const composed = join(paths.userHome, 'caf\u00e9')
+    const decomposed = join(paths.userHome, 'cafe\u0301')
+    mkdirSync(composed, { recursive: true })
+    write(join(decomposed, 'settings.json'), '{')
+
+    expect(readLocalAgentHookFootprint({ ...paths, claudeHomes: [composed, decomposed] })).toBe(
+      'unknown'
+    )
   })
 
   it('counts a script-only footprint and distinguishes it from an unrelated script', () => {

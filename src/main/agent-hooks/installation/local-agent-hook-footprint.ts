@@ -1,7 +1,6 @@
 import { lstatSync, realpathSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import {
   CLAUDE_HOOK_SETTINGS,
   OPENCLAUDE_HOOK_SETTINGS,
@@ -16,6 +15,7 @@ import { unwrapClaudeAsyncPermissionRequest } from '../../claude/hooks/claude-as
 import { readLocalProviderHookFootprint } from './local-provider-hook-footprint'
 import { readManagedHookScriptFootprint } from './managed-hook-script-footprint'
 import { createManagedCommandMatcher } from './commands/managed-hook-command-matching'
+import { isPlainObject } from './configuration/hooks-json-read'
 import {
   combineAgentHookFootprints,
   readAgentHookFootprintDirectory,
@@ -38,37 +38,37 @@ function claudeFootprint(home: string, settings: ClaudeCompatibleHookSettings): 
     { execForm: matcher.execForm }
   )
   return readHookJsonFootprint(getConfigPath(settings, home), (config) => {
-    const statusLine = getStatusLineSlotState(config, getStatusLineScriptFileName(settings))
-    return statusLine === 'managed'
-      ? 'present'
-      : inspectHookEventRegistrations(config.hooks, matches)
+    if (getStatusLineSlotState(config, getStatusLineScriptFileName(settings)) === 'managed') {
+      return 'present'
+    }
+    const events = inspectHookEventRegistrations(config.hooks, matches)
+    const { statusLine } = config
+    const malformedStatusLine =
+      statusLine !== undefined &&
+      (!isPlainObject(statusLine) || typeof statusLine.command !== 'string')
+    return events === 'absent' && malformedStatusLine ? 'unknown' : events
   })
 }
 
 function createHomeInspector(inspect: (home: string) => AgentHookFootprint) {
   const checked = new Map<string, AgentHookFootprint>()
   return (home: string): AgentHookFootprint => {
-    let canonicalHome: string
+    const previous = checked.get(home)
+    if (previous !== undefined) {
+      return previous
+    }
     try {
       lstatSync(home)
     } catch (error) {
       return isDefinitiveAbsence(error) ? 'absent' : 'unknown'
     }
     try {
-      canonicalHome = realpathSync(home)
+      realpathSync(home)
     } catch {
       return 'unknown'
     }
-    const key = normalizeRuntimePathForComparison(home)
-    const previous = checked.get(key)
-    if (previous !== undefined) {
-      return previous
-    }
     const footprint = inspect(home)
-    checked.set(key, footprint)
-    if (footprint === 'present') {
-      checked.set(normalizeRuntimePathForComparison(canonicalHome), footprint)
-    }
+    checked.set(home, footprint)
     return footprint
   }
 }
