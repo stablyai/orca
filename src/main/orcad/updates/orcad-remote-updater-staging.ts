@@ -1,5 +1,5 @@
 import { readFile, realpath, rm } from 'node:fs/promises'
-import { join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
@@ -52,7 +52,7 @@ type SlotOwner = { version: string } | 'unknown' | 'outside'
 /** The slot a path lives in; `unknown` is under the slot store but in no slot, `outside` is elsewhere. */
 async function slotVersionOwning(path: string, remoteRoot: string): Promise<SlotOwner> {
   const below = relative(remoteRoot, await canonicalPath(path))
-  if (below === '' || below.startsWith('..') || resolve(below) === below) {
+  if (below === '' || below.startsWith('..') || isAbsolute(below)) {
     return below === '' ? 'unknown' : 'outside'
   }
   const version = remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).exec(below.split(sep)[0])?.[1]
