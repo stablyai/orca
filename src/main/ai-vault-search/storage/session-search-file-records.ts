@@ -139,7 +139,7 @@ export class SessionSearchFileRecords {
 
   updateSession(session: AiVaultSession, rowId: number, contentHash: SessionContentHash): void {
     this.updateSessionStmt ??= this.db.prepare(
-      `UPDATE sessions SET agent = ?, session_id = ?, file_path = ?, codex_home = ?, title = ?,
+      `UPDATE sessions SET agent = ?, session_id = ?, file_path = ?, codex_home = ?, log_file_path = ?, title = ?,
         cwd = ?, cwd_key = ?, branch = ?, created_at = ?, updated_at = ?, message_count = ?, resume_command = ?,
         content_hash = ?, content_hash_count = ? WHERE id = ?`
     )
@@ -148,6 +148,7 @@ export class SessionSearchFileRecords {
       session.sessionId,
       session.filePath,
       session.codexHome,
+      session.logFilePath ?? null,
       session.title,
       session.cwd,
       cwdKey(session.cwd),

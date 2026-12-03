@@ -8,6 +8,7 @@ import type { AgentHookEventPayload } from './listener-event'
 import { readLastCommandCodeUserPromptEntryFromTranscript } from './command-code-transcript'
 import { readGrokHomeEnvelope } from './grok-result-discovery'
 import { readFirstString } from './interactive-tool'
+import { readString } from './tool-input-preview'
 import type { HookListenerState } from './listener-state'
 import type { ExtractedPromptText } from './prompt-fields'
 import { isNewTurnEvent } from './provider-event-routing'
@@ -276,7 +277,9 @@ export function normalizeProviderEvent(input: {
         hookPayload,
         snapshot
       )
-      if (snapshot.lastAssistantMessage) {
+      const turnStatus = readString(hookPayload, 'status')
+      const turnFailed = Boolean(turnStatus && turnStatus !== 'replied' && turnStatus !== 'done')
+      if (snapshot.lastAssistantMessage && !turnFailed) {
         state.eventReplyCandidate = snapshot.lastAssistantMessage
       }
       break

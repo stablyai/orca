@@ -173,6 +173,7 @@ const TOKENS = [
   '? for shortcuts',
   '────────\x1b[0m\r\n> plan mode: on\r\n────────',
   '────────\r\n❯',
+  '────────\r\n› ',
   'plain text without escapes ',
   '\n'
 ]
@@ -201,6 +202,7 @@ const ALL_SINGLE_SIGNALS: readonly SingleSignal[] = [
   'zcode-composer-prompt',
   'antigravity-composer-prompt',
   'copilot-composer-prompt',
+  'freehand-composer-prompt',
   'render-quiet-after-bracketed-paste'
 ]
 type SingleMarkerSignal = Exclude<SingleSignal, 'render-quiet-after-bracketed-paste'>

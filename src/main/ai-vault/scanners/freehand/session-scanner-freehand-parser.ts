@@ -146,6 +146,7 @@ export function parseFreehandSessionContent(
 
   let journalTokens = 0
   let sawJournalMessages = false
+  let sawFallbackMessages = false
 
   if (sidecars.journalJsonl) {
     for (const rawLine of sidecars.journalJsonl.split(/\r?\n/)) {
@@ -213,6 +214,7 @@ export function parseFreehandSessionContent(
           if (titleCandidate) {
             accumulator.title ??= titleCandidate
           }
+          sawFallbackMessages = true
           accumulator.messageCount += 1
           addSessionText(accumulator, { role: 'user', text, timestamp: ts })
         }
@@ -236,11 +238,14 @@ export function parseFreehandSessionContent(
   if (!finalized) {
     return null
   }
-  const logFilePath =
-    sidecars.journalJsonl !== null && sidecars.journalJsonl !== undefined
-      ? join(sessionDir, 'log', 'journal.jsonl')
-      : sidecars.messagesJson !== null && sidecars.messagesJson !== undefined
-        ? join(sessionDir, 'messages.json')
-        : null
+  const logFilePath = sawJournalMessages
+    ? join(sessionDir, 'log', 'journal.jsonl')
+    : sawFallbackMessages
+      ? join(sessionDir, 'messages.json')
+      : sidecars.journalJsonl !== null && sidecars.journalJsonl !== undefined
+        ? join(sessionDir, 'log', 'journal.jsonl')
+        : sidecars.messagesJson !== null && sidecars.messagesJson !== undefined
+          ? join(sessionDir, 'messages.json')
+          : null
   return { ...finalized, logFilePath }
 }

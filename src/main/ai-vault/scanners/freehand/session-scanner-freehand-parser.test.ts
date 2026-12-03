@@ -4,6 +4,13 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildAiVaultResumeCommand } from '../../../../shared/ai-vault/resume/ai-vault-resume-command'
 import { aiVaultSessionLogFilePath } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
+import { aiVaultSearchHitToSession } from '../../../../renderer/src/components/right-sidebar/ai-vault/search/ai-vault-search-session'
+import { SessionSearchEngine } from '../../../ai-vault-search/query/session-search-engine'
+import { createSessionSearchService } from '../../../ai-vault-search/session-search-service'
+import { SessionSearchStore } from '../../../ai-vault-search/storage/session-search-store'
+import { registerSessionSearchIndexConsumer } from '../../../ai-vault-search/indexing/session-search-index-consumer'
+import { scanAiVaultSessions } from '../../session-scanner'
+import { isolatedScanRoots } from '../../scanner-fixtures/session-scanner-test-fixtures'
 import { parseFreehandSessionFile } from './session-scanner-freehand-parser'
 
 const tempDirs: string[] = []
@@ -143,6 +150,7 @@ describe('parseFreehandSessionFile', () => {
     )
     expect(withEmptyJournal?.title).toBe('Fallback prompt from messages.json')
     expect(withEmptyJournal?.messageCount).toBe(1)
+    expect(aiVaultSessionLogFilePath(withEmptyJournal!)).toBe(join(sessionDir, 'messages.json'))
 
     rmSync(join(sessionDir, 'log', 'journal.jsonl'))
     const messagesOnly = await parseFreehandSessionFile(
@@ -193,5 +201,62 @@ describe('parseFreehandSessionFile', () => {
         'darwin'
       )
     ).rejects.toThrow()
+  })
+
+  it('carries Freehand logFilePath through session search indexing and hit mapping without history hydration', async () => {
+    const rootDir = makeTempDir('orca-fh-search-')
+    const roots = isolatedScanRoots(rootDir)
+    const sessionId = '20261203-143000-search'
+    const sessionDir = join(roots.freehandSessionsDir, sessionId)
+    mkdirSync(join(sessionDir, 'log'), { recursive: true })
+    writeFileSync(
+      join(sessionDir, 'session.json'),
+      JSON.stringify({
+        id: sessionId,
+        cwd: '/Users/dev/project',
+        interactive: true,
+        title: 'Searchable Freehand session'
+      })
+    )
+    writeFileSync(
+      join(sessionDir, 'log', 'journal.jsonl'),
+      `${JSON.stringify({ ts: 1796274220, kind: 'user', text: 'Investigate freehandsearchneedle bug' })}\n`
+    )
+
+    const store = new SessionSearchStore(join(rootDir, 'search.sqlite'))
+    const unregister = registerSessionSearchIndexConsumer(store)
+    try {
+      await scanAiVaultSessions({ ...roots, platform: 'darwin' })
+      const service = createSessionSearchService({
+        engine: new SessionSearchEngine(store.connection),
+        indexer: {
+          status: () => ({
+            supportedAgents: ['freehand'],
+            phase: 'current',
+            filesIndexed: 1,
+            filesDue: 0,
+            filesFailed: 0,
+            messagesIndexed: 1,
+            degradedRoots: [],
+            lastReconcileAt: null,
+            lastSweepCompletedAt: null,
+            sessionsByAgent: { freehand: 1 }
+          }),
+          reconcile: async () => {}
+        }
+      })
+      const response = await service.search({ query: 'freehandsearchneedle' })
+      expect(response.kind).toBe('results')
+      if (response.kind !== 'results') {
+        return
+      }
+      expect(response.hits).toHaveLength(1)
+      expect(response.hits[0]?.source.logFilePath).toBe(join(sessionDir, 'log', 'journal.jsonl'))
+      const mapped = aiVaultSearchHitToSession(response.hits[0]!, 'local')
+      expect(aiVaultSessionLogFilePath(mapped)).toBe(join(sessionDir, 'log', 'journal.jsonl'))
+    } finally {
+      unregister()
+      store.close()
+    }
   })
 })

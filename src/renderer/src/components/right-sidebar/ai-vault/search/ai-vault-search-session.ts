@@ -22,6 +22,7 @@ export function aiVaultSearchHitToSession(
     branch: hit.branch,
     model: null,
     filePath,
+    ...(hit.source.logFilePath ? { logFilePath: hit.source.logFilePath } : {}),
     codexHome: hit.source.codexHome ?? null,
     createdAt: null,
     updatedAt: hit.updatedAt,

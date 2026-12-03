@@ -148,6 +148,22 @@ describe('Freehand hook session safety and normalization', () => {
         extractedPrompt: { text: '', source: null }
       })
       expect(dispatched.replyCandidate).toBe('All 12 tests passed.')
+
+      // Failed post_turn must not offer the prior turn's assistant text as replyCandidate.
+      const failedDispatched = normalizeProviderEvent({
+        state,
+        source: 'freehand',
+        eventName: 'post_turn',
+        promptText: '',
+        paneKey,
+        hookPayload: { event: 'post_turn', session: sessionId, status: 'context_full' },
+        envelope: {},
+        extractedPrompt: { text: '', source: null }
+      })
+      expect(failedDispatched.replyCandidate).toBeUndefined()
+      expect(failedDispatched.payload?.lastAssistantMessage).toBe(
+        'Turn ended with status: context_full'
+      )
     } finally {
       if (prevFreehandHome === undefined) {
         delete process.env.FREEHAND_HOME
