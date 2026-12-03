@@ -6,7 +6,10 @@ import type { BotGroup } from '../../shared/bots/bot-group'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import { botGroupRoomRowTurns, botGroupRoomTimeline } from '../../shared/bots/bot-group-room-order'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { reduceBotGroupTranscript } from '../../shared/bots/bot-group-transcript'
+import {
+  botGroupReplyRefresh,
+  reduceBotGroupTranscript
+} from '../../shared/bots/bot-group-transcript'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mailRoot } from './bot-group-mail-root'
@@ -107,10 +110,11 @@ describe("a room worker's follow-up reports", () => {
   it.each([
     { wake: 'worker', gap: 0 },
     { wake: 'worker', gap: 40 },
-    { wake: 'items', gap: 40 }
+    { wake: 'items', gap: 40 },
+    { wake: 'worker', gap: 0, late: true }
   ])(
-    'posts a completed $wake reply after the newer owner post with $gap intervening rows',
-    async ({ wake, gap }) => {
+    'posts a completed $wake reply after the newer owner post (gap=$gap, delayed=$late)',
+    async ({ wake, gap, late }) => {
       const { groups, first } = room()
       const mail = db.insertMessage({
         runId,
@@ -180,15 +184,52 @@ describe("a room worker's follow-up reports", () => {
           body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Reply B' }] }
         }
       ]
-      journal.mockResolvedValueOnce({
+      const window = {
         snapshot: {
           items,
           submissions: [
             { clientMessageId: 'op-report', providerItemId: 'report', dispatchState: 'accepted' }
           ]
         }
-      })
-      await noteBotGroupMemberReply(groups.runtime, SESSION, 'turn')
+      }
+      if (late) {
+        let current = groups.read('room-1')
+        const refresh = () => {
+          current = reduceBotGroupTranscript(current, {
+            kind: 'recent',
+            page: groups.read(
+              'room-1',
+              undefined,
+              undefined,
+              botGroupReplyRefresh(current, 'room-1', undefined)
+            )
+          })!
+        }
+        const delayed = Promise.withResolvers<typeof window>()
+        journal.mockReturnValueOnce(delayed.promise)
+        const completion = noteBotGroupMemberReply(groups.runtime, SESSION, 'turn')
+        for (let index = 0; index < 42; index += 1) {
+          groups.store.append({
+            id: `later-${index}`,
+            groupId: 'room-1',
+            author: { kind: 'owner' },
+            text: 'Later post',
+            createdAt: 30,
+            turns: []
+          })
+          refresh()
+        }
+        delayed.resolve(window)
+        await completion
+        refresh()
+        const after = botGroupRoomTimeline(current.messages, current.replies)
+        expect(
+          after.findIndex((row) => row.kind === 'turn' && row.turn.operationId === 'op-report')
+        ).toBe(after.findIndex((row) => row.kind === 'post' && row.message.id === 'post-2') + 1)
+      } else {
+        journal.mockResolvedValueOnce(window)
+        await noteBotGroupMemberReply(groups.runtime, SESSION, 'turn')
+      }
       expect(groups.store.listing()[0]?.latest?.text).toBe('Reply B')
       db.close()
       const { groups: reopened } = open()
@@ -196,7 +237,7 @@ describe("a room worker's follow-up reports", () => {
       const operations = (timeline: ReturnType<typeof botGroupRoomTimeline>) =>
         timeline.flatMap(botGroupRoomRowTurns).map(({ operationId }) => operationId)
       expect(operations(botGroupRoomTimeline(page.messages, page.replies))).toEqual(
-        gap ? ['op-2', 'op-report'] : ['op-1', 'op-2', 'op-report']
+        late ? [] : gap ? ['op-2', 'op-report'] : ['op-1', 'op-2', 'op-report']
       )
       const all = page.hasEarlier
         ? reduceBotGroupTranscript(page, {

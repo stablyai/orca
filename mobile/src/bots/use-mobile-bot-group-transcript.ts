@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useReducer,
+  useRef,
+  useState
+} from 'react'
 import { isBotAgent } from '../../../src/shared/bot-types'
 import { AppState } from 'react-native'
 import {
@@ -6,6 +14,7 @@ import {
   botGroupRoomTimeline
 } from '../../../src/shared/bots/bot-group-room-order'
 import {
+  botGroupReplyRefresh,
   reduceBotGroupTranscript,
   type BotGroupTranscript,
   type BotGroupTranscriptAction
@@ -98,6 +107,9 @@ export function useMobileBotGroupTranscript(
 ) {
   const [room, dispatch] = useReducer(reduceRoomTranscript, { threadId, data: null })
   const data = room.threadId === threadId ? room.data : null
+  const replyRefresh = useEffectEvent((id: string, thread: string | undefined) =>
+    botGroupReplyRefresh(data, id, thread)
+  )
   const apply = useCallback(
     (action: BotGroupTranscriptAction) => dispatch({ threadId, action }),
     [threadId]
@@ -155,7 +167,11 @@ export function useMobileBotGroupTranscript(
       }
       const current = ++request
       void Promise.all([
-        groupRead.request(client, { groupId, threadId }),
+        groupRead.request(client, {
+          groupId,
+          threadId,
+          replyRefresh: replyRefresh(groupId, threadId)
+        }),
         readHostBots(client, hostBotsKey(hostId))
       ])
         .then(([reply, bots]) => {

@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { BotGroupReplyRefresh } from '../../shared/bots/bot-group-command-schemas'
 import type {
   BotGroup,
   BotGroupCreate,
@@ -228,8 +229,12 @@ export class BotGroupRuntime {
     createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)
-  read = (groupId: string, beforeSequence?: number, threadId?: string) =>
-    readBotGroup(this, groupId, beforeSequence, threadId)
+  read = (
+    groupId: string,
+    beforeSequence?: number,
+    threadId?: string,
+    replyRefresh?: BotGroupReplyRefresh
+  ) => readBotGroup(this, groupId, beforeSequence, threadId, replyRefresh)
   stop = (groupId: string, botId?: string, threadId?: string) =>
     stopBotGroup(this, groupId, botId, threadId)
   resumePending = () => resumePendingGroupDeliveries(this)

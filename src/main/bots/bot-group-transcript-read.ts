@@ -1,4 +1,5 @@
 import { botGroupPostedReply } from '../../shared/bots/bot-group-room-order'
+import type { BotGroupReplyRefresh } from '../../shared/bots/bot-group-command-schemas'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
@@ -9,7 +10,8 @@ export function readBotGroup(
   groups: BotGroupRuntime,
   groupId: string,
   beforeSequence?: number,
-  threadId?: string
+  threadId?: string,
+  replyRefresh?: BotGroupReplyRefresh
 ): BotGroupTranscript {
   const group = groups.store.room(groupId, threadId)
   const messages = collectRemoteAnswers(
@@ -18,17 +20,18 @@ export function readBotGroup(
   )
   settleDeadGroupMailTurns(groups, messages)
   const first = messages[0]?.sequence
-  const replies =
+  const { wakes, replyCursor } =
     first === undefined
-      ? []
-      : groups.store.roomReplyWakes(groupId, threadId, first, beforeSequence).flatMap((wake) => {
-          const posted = botGroupPostedReply(wake)
-          if (!posted) {
-            return []
-          }
-          const { reply: _reply, ...turn } = posted.turn
-          return [{ order: posted.order, turn }]
-        })
+      ? { wakes: [], replyCursor: undefined }
+      : groups.store.roomReplyWakes(groupId, threadId, first, beforeSequence, replyRefresh)
+  const replies = wakes.flatMap((wake) => {
+    const posted = botGroupPostedReply(wake)
+    if (!posted) {
+      return []
+    }
+    const { reply: _reply, ...turn } = posted.turn
+    return [{ order: posted.order, turn }]
+  })
   return {
     group,
     // Saved replies feed later posts' context only; the room renders each turn from its chat.
@@ -37,6 +40,7 @@ export function readBotGroup(
       turns: message.turns.map(({ reply: _reply, ...turn }) => turn)
     })),
     ...(replies.length > 0 ? { replies } : {}),
+    ...(replyCursor !== undefined ? { replyCursor } : {}),
     hasEarlier:
       first !== undefined && groups.store.roomMessages(groupId, threadId, 1, first).length > 0
   }

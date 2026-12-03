@@ -101,11 +101,14 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE INDEX IF NOT EXISTS bot_group_messages_thread
       ON bot_group_messages(group_id, coalesce(json_extract(record, '$.threadId'), ''), sequence);
     CREATE TABLE IF NOT EXISTS bot_group_posted_replies (
-      operation_id TEXT PRIMARY KEY, message_id TEXT NOT NULL UNIQUE,
+      id INTEGER PRIMARY KEY AUTOINCREMENT, operation_id TEXT NOT NULL UNIQUE,
+      message_id TEXT NOT NULL UNIQUE,
       group_id TEXT NOT NULL, thread_id TEXT NOT NULL, after_sequence INTEGER NOT NULL,
       reply_order INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_posted_replies_room
       ON bot_group_posted_replies(group_id, thread_id, after_sequence);
+    CREATE INDEX IF NOT EXISTS bot_group_posted_replies_commit
+      ON bot_group_posted_replies(group_id, thread_id, id);
     CREATE TRIGGER IF NOT EXISTS bot_group_messages_drop_posted_reply AFTER DELETE ON bot_group_messages
       BEGIN DELETE FROM bot_group_posted_replies WHERE message_id = OLD.id; END;
     CREATE TABLE IF NOT EXISTS bot_group_sidebar (group_id TEXT PRIMARY KEY, sidebar_order INTEGER, latest TEXT);

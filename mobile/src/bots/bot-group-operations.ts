@@ -28,6 +28,7 @@ export const groupRead = bindDeferredRpcOperation(
         group: BotGroupSchema,
         messages: z.array(BotGroupMessageSchema),
         replies: z.array(BotGroupPostedReplySchema).optional(),
+        replyCursor: z.number().int().nonnegative().optional(),
         hasEarlier: z.boolean()
       })
     )

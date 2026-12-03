@@ -1,12 +1,26 @@
 import type { BotGroup, BotGroupMessage } from './bot-group'
 import type { BotGroupPostedReply } from './bot-group-schema'
+import type { BotGroupReplyRefresh } from './bot-group-command-schemas'
 
 export type BotGroupTranscript = {
   group: BotGroup
   messages: BotGroupMessage[]
-  /** Replies that posted in this page, whose wakes are in older history. */
+  /** Replies whose wakes are outside the page, and newly posted replies in retained history. */
   replies?: BotGroupPostedReply[]
+  replyCursor?: number
   hasEarlier: boolean
+}
+
+/** A refresh can pick up replies posted in pages the reader has kept. */
+export function botGroupReplyRefresh(
+  data: BotGroupTranscript | null,
+  groupId: string,
+  threadId: string | undefined
+): BotGroupReplyRefresh | undefined {
+  const last = data?.messages.at(-1)
+  return last?.groupId === groupId && last.threadId === threadId && data?.replyCursor !== undefined
+    ? { afterId: data.replyCursor, throughSequence: last.sequence }
+    : undefined
 }
 
 function mergeReplies(current: BotGroupTranscript, page: BotGroupTranscript) {
@@ -84,7 +98,8 @@ export function reduceBotGroupTranscript(
             ...current,
             group,
             messages: upsert(current.messages, page.messages),
-            replies: mergeReplies(current, page)
+            replies: mergeReplies(current, page),
+            replyCursor: page.replyCursor
           }
         : page
     }

@@ -102,8 +102,7 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
       listBotGroupMessages.call(conn, groupId, limit, beforeSequence),
     listBotGroupRoomMessages: (groupId, threadId, limit, beforeSequence) =>
       listBotGroupRoomMessages.call(conn, groupId, threadId, limit, beforeSequence),
-    listBotGroupRoomReplyWakes: (groupId, threadId, firstSequence, beforeSequence) =>
-      listBotGroupRoomReplyWakes.call(conn, groupId, threadId, firstSequence, beforeSequence),
+    listBotGroupRoomReplyWakes: (...args) => listBotGroupRoomReplyWakes.call(conn, ...args),
     postBotGroupReply: (message, operationId, order) =>
       postBotGroupReply.call(conn, message, operationId, order),
     getBotGroupMessage: (id) => getBotGroupMessage.call(conn, id),
@@ -232,13 +231,8 @@ export class BotGroupStore {
     return this.backend.listBotGroupRoomMessages(groupId, threadId, limit, beforeSequence)
   }
 
-  roomReplyWakes(
-    groupId: string,
-    threadId: string | undefined,
-    firstSequence: number,
-    beforeSequence: number | undefined
-  ): BotGroupMessage[] {
-    return this.backend.listBotGroupRoomReplyWakes(groupId, threadId, firstSequence, beforeSequence)
+  roomReplyWakes(...args: Parameters<typeof listBotGroupRoomReplyWakes>) {
+    return this.backend.listBotGroupRoomReplyWakes(...args)
   }
 
   postReply(message: BotGroupMessage, operationId: string, order: BotGroupReplyOrder): void {
