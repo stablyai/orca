@@ -28,6 +28,17 @@ type WorkspaceWrites = {
 /** Each workspace with a write in flight, and the newest set queued behind it. */
 const writesByWorkspace = new Map<string, WorkspaceWrites>()
 
+/** `performance.now()` when each workspace's latest write was sent; kept after it settles. */
+const lastSentAt = new Map<string, number>()
+
+/**
+ * When this device last sent the workspace's groups to its host, if it has.
+ * Why: a listing that began before then may carry the host's older set.
+ */
+export function agentTaskGroupWriteSentAt(workspaceKey: string): number | undefined {
+  return lastSentAt.get(workspaceKey)
+}
+
 /** Whether an edit's write to this workspace's host has not settled yet. */
 export function agentTaskGroupWriteInFlight(workspaceKey: string): boolean {
   return writesByWorkspace.has(workspaceKey)
@@ -101,6 +112,7 @@ async function send(
   groups: WorkspaceAgentTaskGroups | null
 ): Promise<WriteResult> {
   const executionHostId = getExecutionHostIdFromWorktreeHostIdentity(workspaceKey)
+  lastSentAt.set(workspaceKey, performance.now())
   try {
     return await store
       .getState()

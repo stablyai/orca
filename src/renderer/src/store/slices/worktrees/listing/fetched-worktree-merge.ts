@@ -107,7 +107,8 @@ export function mergeFetchedWorktrees(
       args.requestStartedWorktrees,
       currentWorktrees,
       args.hostId,
-      matchesRefreshHost
+      matchesRefreshHost,
+      args.refresh.listingStartedAt
     )
     const refreshResult =
       preservedWorktrees === args.refresh.result.worktrees

@@ -3,9 +3,13 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorkspaceAgentTaskGroups } from '../../../../../../shared/agent-task-groups/agent-task-groups'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 
-const writes = vi.hoisted((): { inFlight: Set<string> } => ({ inFlight: new Set() }))
+const writes = vi.hoisted((): { inFlight: Set<string>; sentAt: Map<string, number> } => ({
+  inFlight: new Set(),
+  sentAt: new Map()
+}))
 vi.mock('../../ui/agent-task-group-host-write', () => ({
-  agentTaskGroupWriteInFlight: (key: string) => writes.inFlight.has(key)
+  agentTaskGroupWriteInFlight: (key: string) => writes.inFlight.has(key),
+  agentTaskGroupWriteSentAt: (key: string) => writes.sentAt.get(key)
 }))
 
 const { preserveConcurrentAgentTaskGroups } = await import('./worktree-concurrent-task-groups')
@@ -25,6 +29,7 @@ const groupsOf = (worktrees: Worktree[]): string[] =>
 describe('task groups across a listing in flight', () => {
   beforeEach(() => {
     writes.inFlight.clear()
+    writes.sentAt.clear()
   })
 
   it('keeps groups saved after the listing request started', () => {
@@ -49,6 +54,37 @@ describe('task groups across a listing in flight', () => {
       started,
       'local',
       anyHost
+    )
+    expect(groupsOf(merged)).toEqual(['from host'])
+  })
+
+  it('keeps groups written after the shared listing began, though the snapshot was taken later', () => {
+    const saved = set('saved')
+    // A caller that joined the listing took its snapshot after the write had landed.
+    const joined = [row(saved)]
+    writes.sentAt.set(composeWorktreeHostIdentity('local', ID), 20)
+    const merged = preserveConcurrentAgentTaskGroups(
+      [row(set('older'))],
+      joined,
+      joined,
+      'local',
+      anyHost,
+      10
+    )
+    expect(groupsOf(merged)).toEqual(['saved'])
+  })
+
+  it('applies the host groups from a listing that began after the last write', () => {
+    const shown = set('shown')
+    const started = [row(shown)]
+    writes.sentAt.set(composeWorktreeHostIdentity('local', ID), 5)
+    const merged = preserveConcurrentAgentTaskGroups(
+      [row(set('from host'))],
+      started,
+      started,
+      'local',
+      anyHost,
+      10
     )
     expect(groupsOf(merged)).toEqual(['from host'])
   })
