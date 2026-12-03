@@ -281,6 +281,10 @@ describe('ClaudeTerminalSessionNameSync', () => {
 
   it('retries a failed tab rename unless a newer Claude title arrived in flight', async () => {
     let failFirst = true
+    let markEnteredStaleRename!: () => void
+    const enteredStaleRename = new Promise<void>((resolve) => {
+      markEnteredStaleRename = resolve
+    })
     let rejectStaleRename: ((reason?: unknown) => void) | undefined
     let recordedTitle: string | null = 'from claude'
     const renamed: string[] = []
@@ -292,6 +296,7 @@ describe('ClaudeTerminalSessionNameSync', () => {
           return Promise.reject(new Error('terminal_handle_stale'))
         }
         if (name === 'stale a') {
+          markEnteredStaleRename()
           return new Promise<void>((_resolve, reject) => {
             rejectStaleRename = reject
           })
@@ -309,7 +314,7 @@ describe('ClaudeTerminalSessionNameSync', () => {
 
     recordedTitle = 'stale a'
     sync.observeTitle(PANE, '✳ stale a')
-    await flushMicrotasks()
+    await enteredStaleRename
     recordedTitle = null
     sync.observeTitle(PANE, '✳ newer b')
     await flushMicrotasks()
@@ -350,19 +355,28 @@ describe('ClaudeTerminalSessionNameSync', () => {
 
   it('waits for the composer again within the original hold window when the user starts typing before the paste', async () => {
     let nowMs = 1_000
-    const events: string[] = []
-    const holdWindows: (number | undefined)[] = []
+    let retryWaitEntered = false
+    let markRetryWait!: () => void
+    const enteredRetryWait = new Promise<void>((resolve) => {
+      markRetryWait = resolve
+    })
+    let releaseRetryWait!: () => void
     const drafts: (string | undefined)[] = ['typing', undefined, undefined, 'typing']
     const { sync, sent } = harness({
       now: () => nowMs,
-      waitForEmptyComposer: async (_handle, _signal, holdMs) => {
-        events.push('wait')
-        holdWindows.push(holdMs)
-        return true
+      waitForEmptyComposer: async (_handle, _signal, holdMs = 0) => {
+        if (nowMs === 1_000 + 4 * 60_000 && !retryWaitEntered) {
+          retryWaitEntered = true
+          markRetryWait()
+          await new Promise<void>((resolve) => {
+            releaseRetryWait = resolve
+          })
+          return holdMs <= 6 * 60_000
+        }
+        return holdMs > 0
       },
       readComposerDraft: async () => {
         const next = drafts.shift()
-        events.push(`draft:${next ?? 'empty'}`)
         if (drafts.length === 3) {
           nowMs += 4 * 60_000
         } else if (drafts.length === 0) {
@@ -372,24 +386,15 @@ describe('ClaudeTerminalSessionNameSync', () => {
       }
     })
     sync.tabRenamed('tab-1', 'retried')
+    await enteredRetryWait
+    expect(sent).toEqual([])
+    releaseRetryWait()
     await flushMicrotasks()
-    await flushMicrotasks()
-    expect(events).toEqual(['wait', 'draft:typing', 'wait', 'draft:empty', 'draft:empty'])
-    expect(holdWindows).toEqual([10 * 60_000, 6 * 60_000])
     expect(sent).toEqual(['/rename retried'])
 
     sync.tabRenamed('tab-1', 'expired')
     await flushMicrotasks()
     await flushMicrotasks()
-    expect(events).toEqual([
-      'wait',
-      'draft:typing',
-      'wait',
-      'draft:empty',
-      'draft:empty',
-      'wait',
-      'draft:typing'
-    ])
     expect(sent).toEqual(['/rename retried'])
   })
 

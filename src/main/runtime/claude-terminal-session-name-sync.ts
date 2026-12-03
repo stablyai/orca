@@ -100,6 +100,10 @@ export class ClaudeTerminalSessionNameSync {
     pane?.pending?.abort.abort()
     pane?.latest?.abort.abort()
     this.panes.delete(paneKey)
+    const tabId = parsePaneKey(paneKey)?.tabId
+    if (tabId && !this.hasPaneForTab(tabId)) {
+      this.tabRenameGenerations.delete(tabId)
+    }
   }
 
   private pane(paneKey: string): PaneState {
@@ -109,14 +113,28 @@ export class ClaudeTerminalSessionNameSync {
   }
 
   private withdrawTabRenames(tabId: string): void {
+    let hasPane = false
     for (const [paneKey, pane] of this.panes) {
       if (parsePaneKey(paneKey)?.tabId === tabId) {
+        hasPane = true
         pane.pending?.abort.abort()
         pane.pending = undefined
         pane.latest = undefined
         pane.agreed = undefined
       }
     }
+    if (!hasPane) {
+      this.tabRenameGenerations.delete(tabId)
+    }
+  }
+
+  private hasPaneForTab(tabId: string): boolean {
+    for (const paneKey of this.panes.keys()) {
+      if (parsePaneKey(paneKey)?.tabId === tabId) {
+        return true
+      }
+    }
+    return false
   }
 
   private syncTranscriptPath(paneKey: string): string | null {
