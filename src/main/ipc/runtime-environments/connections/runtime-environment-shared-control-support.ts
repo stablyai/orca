@@ -1,7 +1,6 @@
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { isTeammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import {
   getAcceptedRuntimeEnvironmentCapabilityOutcome,
   resetRuntimeEnvironmentCapabilityEvidence,
@@ -11,7 +10,6 @@ import {
   getRuntimeEnvironmentStatusOwner,
   resetRuntimeEnvironmentStatusOwners
 } from './runtime-environment-request-connections'
-import { probeTeammateViewStatus } from '../status/teammate-view-status-probe'
 
 export function resetSharedControlSupport(): void {
   resetRuntimeEnvironmentStatusOwners()
@@ -32,13 +30,11 @@ export async function supportsSharedControl(
   if (accepted) {
     return accepted
   }
-  const response = isTeammateViewOwner(environment.id)
-    ? await probeTeammateViewStatus(userDataPath, environment, { timeoutMs })
-    : await (
-        await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
-      ).refresh({
-        timeoutMs
-      })
+  const response = await (
+    await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
+  ).refresh({
+    timeoutMs
+  })
   if (!response.ok) {
     throw new RemoteRuntimeClientError(response.error.code, response.error.message)
   }

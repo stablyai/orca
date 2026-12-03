@@ -13,7 +13,6 @@ import {
   reconnectRemoteRuntimeSharedControlConnection,
   sendRemoteRuntimeSharedControlRequest
 } from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
-import { closeTeammateViewConnectionsForBot } from '../../ipc/runtime-environments/status/teammate-view-status-probe'
 import { onRuntimeEnvironmentDiagnostics } from '../../ipc/runtime-environments/status/runtime-environment-diagnostics-broadcast'
 import { clearRelayDialHolds } from '../../ipc/runtime-environments/connections/runtime-environment-relay-link'
 
@@ -201,9 +200,6 @@ export function sharedBotHostLink(deps: {
 }
 
 /** An ended share's host: its status owner and every connection to it go, so nothing redials it. */
-export function endSharedBotHostConnections(environmentId: string, botId?: string): void {
+export function endSharedBotHostConnections(environmentId: string): void {
   closeRemoteRuntimeRequestConnection(environmentId)
-  if (botId) {
-    closeTeammateViewConnectionsForBot(botId)
-  }
 }

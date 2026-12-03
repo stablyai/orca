@@ -37,6 +37,7 @@ import {
 } from '../../../../shared/remote-runtime/recipe-vm-wake'
 import { pairedRuntimeConnectionToken } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { sharedHostEnvironment } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
+import { isTeammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 
 const statusListeners = new Set<(snapshot: RuntimeHostStatusSnapshot) => void>()
 
@@ -85,25 +86,17 @@ export function statusProbeRidesControl(
   return isRuntimeRelayEndpoint(connection.endpoint) || (controlReady && controlProven)
 }
 
-export type RuntimeEnvironmentStatusTransport = {
-  isReady: () => boolean
-  request: (signal: AbortSignal) => Promise<RuntimeHostStatusResponse>
-  establish: () => void
-  pause: () => void
-  noteHostCapabilities: (capabilities: readonly string[] | undefined) => void
-}
-
-export type RuntimeEnvironmentStatusCheck = {
-  request: (signal: AbortSignal) => Promise<RuntimeHostStatusResponse>
-  verified: (response: Extract<RuntimeHostStatusResponse, { ok: true }>, active: boolean) => boolean
-}
-
-/** Shared status.get probe and capability verification used by both host status owners and stateless teammate-view probes. */
-export function createRuntimeEnvironmentStatusCheck(
+export function createRuntimeEnvironmentStatusOwner(
   userDataPath: string,
   environment: KnownRuntimeEnvironment,
-  transport: RuntimeEnvironmentStatusTransport
-): RuntimeEnvironmentStatusCheck {
+  transport: {
+    isReady: () => boolean
+    request: (signal: AbortSignal) => Promise<RuntimeHostStatusResponse>
+    establish: () => void
+    pause: () => void
+    noteHostCapabilities: (capabilities: readonly string[] | undefined) => void
+  }
+): RuntimeHostStatusOwner {
   const connection = getPreferredPairedRuntimeConnection(environment)
   let evidence = captureRuntimeEnvironmentCapabilityEvidence(environment.id, connection)
   const probe = async (signal: AbortSignal): Promise<RuntimeHostStatusResponse> => {
@@ -172,7 +165,12 @@ export function createRuntimeEnvironmentStatusCheck(
       ? answerRefusedPairing(environment, response)
       : response
   }
-  return {
+  return new RuntimeHostStatusOwner({
+    environmentId: environment.id,
+    pairingRevision: environment.pairingRevision ?? environment.createdAt,
+    ...(!isTeammateViewOwner(environment.id) && sharedHostEnvironment(environment.id)
+      ? { sharedHost: true }
+      : {}),
     // Each probe's outcome is evidence for whether the server's host is still there (#34089).
     request: async (signal) => {
       try {
@@ -211,26 +209,7 @@ export function createRuntimeEnvironmentStatusCheck(
         }
       }
       return capable && active
-    }
-  }
-}
-
-export function createRuntimeEnvironmentStatusOwner(
-  userDataPath: string,
-  environment: KnownRuntimeEnvironment,
-  transport: RuntimeEnvironmentStatusTransport
-): RuntimeHostStatusOwner {
-  const { request, verified } = createRuntimeEnvironmentStatusCheck(
-    userDataPath,
-    environment,
-    transport
-  )
-  return new RuntimeHostStatusOwner({
-    environmentId: environment.id,
-    pairingRevision: environment.pairingRevision ?? environment.createdAt,
-    ...(sharedHostEnvironment(environment.id) ? { sharedHost: true } : {}),
-    request,
-    verified,
+    },
     publish: (snapshot) => {
       getRuntimeDesktopSurface().sendToRenderers?.(RUNTIME_HOST_STATUS_CHANNEL, snapshot)
       for (const listener of statusListeners) {

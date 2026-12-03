@@ -15,6 +15,11 @@ import {
   pickRuntimeEnvironmentSyncState
 } from '@/hooks/ipc-events/runtime-events/runtime-environment-subscription-selection'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
+import { resolveTerminalTabActivityStatus } from '@/components/tab-bar/terminal-tabs/terminal-tab-activity-status'
+import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
+import { selectWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
+import { formatStateCount } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-summary'
 import { useWebSessionTabsSync } from '@/runtime/web-session-tabs-sync/use-web-session-tabs-sync'
 import { resetWebSessionTabsSyncTestState } from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
@@ -190,6 +195,66 @@ describe('shared-host teammate view isolation in renderer', () => {
     const activeSubscriptions: { id: string; selector: string; method: string }[] = []
     let nextSub = 0
 
+    let emitOwnerViewFrame: ((response: Record<string, unknown>) => void) | null = null
+    const ownerLeafId = '11111111-1111-4111-8111-111111111111'
+    const buildOwnerViewFrame = (
+      snapshotVersion: number,
+      agentState: 'working' | 'done',
+      updatedAt: number
+    ): Record<string, unknown> => ({
+      id: 'session.tabs.subscribe',
+      ok: true,
+      streaming: true,
+      _meta: { runtimeId: HOST_STATUS.runtimeId },
+      result: {
+        type: 'snapshot',
+        worktree: OWNER_VIEW_KEY,
+        publicationEpoch: 'renderer:owner-1',
+        snapshotVersion,
+        activeGroupId: 'owner-group-1',
+        activeTabId: `owner-tab-1::${ownerLeafId}`,
+        activeTabType: 'terminal',
+        tabGroups: [
+          {
+            id: 'owner-group-1',
+            activeTabId: 'owner-tab-1',
+            tabOrder: ['owner-tab-1']
+          }
+        ],
+        tabs: [
+          {
+            type: 'terminal',
+            id: `owner-tab-1::${ownerLeafId}`,
+            parentTabId: 'owner-tab-1',
+            leafId: ownerLeafId,
+            title: 'Owner Shell',
+            customTitle: null,
+            ptyId: 'term_owner-1',
+            parentLayout: {
+              root: { type: 'leaf', leafId: ownerLeafId },
+              activeLeafId: ownerLeafId,
+              expandedLeafId: null,
+              ptyIdsByLeafId: { [ownerLeafId]: 'term_owner-1' }
+            },
+            isActive: true,
+            status: 'ready',
+            terminal: 'term_owner-1',
+            agentStatus: {
+              state: agentState,
+              prompt: 'fix build',
+              agentType: 'claude',
+              paneKey: `owner-tab-1:${ownerLeafId}`,
+              worktreeId: OWNER_VIEW_KEY,
+              terminalHandle: 'term_owner-1',
+              updatedAt,
+              stateStartedAt: updatedAt,
+              stateHistory: []
+            }
+          }
+        ]
+      }
+    })
+
     vi.stubGlobal('api', {
       ...window.api,
       sharedBotHosts: {
@@ -291,49 +356,9 @@ describe('shared-host teammate view isolation in renderer', () => {
             subscriptions.set(id, { selector: args.selector, method: args.method })
             activeSubscriptions.push({ id, selector: args.selector, method: args.method })
             if (args.method === 'session.tabs.subscribe' && args.selector === OWNER_VIEW_ENV) {
+              emitOwnerViewFrame = callbacks?.onResponse ?? null
               queueMicrotask(() => {
-                callbacks?.onResponse?.({
-                  id: 'session.tabs.subscribe',
-                  ok: true,
-                  streaming: true,
-                  _meta: { runtimeId: HOST_STATUS.runtimeId },
-                  result: {
-                    type: 'snapshot',
-                    worktree: OWNER_VIEW_KEY,
-                    publicationEpoch: 'renderer:owner-1',
-                    snapshotVersion: 1,
-                    activeGroupId: 'owner-group-1',
-                    activeTabId: 'owner-tab-1::leaf-1',
-                    activeTabType: 'terminal',
-                    tabGroups: [
-                      {
-                        id: 'owner-group-1',
-                        activeTabId: 'owner-tab-1',
-                        tabOrder: ['owner-tab-1']
-                      }
-                    ],
-                    tabs: [
-                      {
-                        type: 'terminal',
-                        id: 'owner-tab-1::leaf-1',
-                        parentTabId: 'owner-tab-1',
-                        leafId: 'leaf-1',
-                        title: 'Owner Shell',
-                        customTitle: null,
-                        ptyId: 'term_owner-1',
-                        parentLayout: {
-                          root: { type: 'leaf', leafId: 'leaf-1' },
-                          activeLeafId: 'leaf-1',
-                          expandedLeafId: null,
-                          ptyIdsByLeafId: { 'leaf-1': 'term_owner-1' }
-                        },
-                        isActive: true,
-                        status: 'ready',
-                        terminal: 'term_owner-1'
-                      }
-                    ]
-                  }
-                })
+                emitOwnerViewFrame?.(buildOwnerViewFrame(1, 'working', Date.now()))
               })
             }
             return {
@@ -392,12 +417,54 @@ describe('shared-host teammate view isolation in renderer', () => {
       viewTeammateWorkspace(SHARED_AGENT, OWNER_VIEW_ACCOUNT, 'people-row')
     })
 
-    // (c) Teammate view renders the owner's workspace tabs through the teammate-view path.
+    // (c) Teammate view renders the owner's workspace tabs and live status (host status,
+    // "N working" count, tab spinner) and updates live as the stream changes.
     await vi.waitFor(() => {
       const state = useAppStore.getState()
       expect(state.activeWorktreeId).toBe(OWNER_VIEW_KEY)
       expect(state.activeWorkspaceExecutionHostId).toBe(OWNER_VIEW_HOST)
       expect(state.tabsByWorktree[OWNER_VIEW_KEY]?.map((tab) => tab.title)).toEqual(['Owner Shell'])
+    })
+    const liveWhileWorking = useAppStore.getState()
+    const viewedTab = liveWhileWorking.tabsByWorktree[OWNER_VIEW_KEY]![0]!
+    expect(runtimeHostStatusEntry(readRuntimeStatuses(), OWNER_VIEW_ENV)?.status?.runtimeId).toBe(
+      HOST_STATUS.runtimeId
+    )
+    expect(
+      resolveTerminalTabActivityStatus({
+        tab: viewedTab,
+        agentStatusByPaneKey: liveWhileWorking.agentStatusByPaneKey,
+        agentStatusEpoch: liveWhileWorking.agentStatusEpoch
+      })
+    ).toBe('working')
+    expect(selectWorktreeActivityStatus(liveWhileWorking, OWNER_VIEW_KEY)).toBe('working')
+    const workingCountBefore = selectLiveAgentStatusEntriesForWorktree(
+      liveWhileWorking,
+      OWNER_VIEW_KEY
+    ).filter((entry) => entry.state === 'working').length
+    expect(workingCountBefore).toBe(1)
+    expect(formatStateCount('working', workingCountBefore)).toBe('1 working')
+
+    // Live frame update from the viewed workspace transitions spinner and working count.
+    act(() => {
+      emitOwnerViewFrame?.(buildOwnerViewFrame(2, 'done', Date.now() + 1_000))
+    })
+    await vi.waitFor(() => {
+      const updated = useAppStore.getState()
+      const updatedTab = updated.tabsByWorktree[OWNER_VIEW_KEY]![0]!
+      expect(
+        resolveTerminalTabActivityStatus({
+          tab: updatedTab,
+          agentStatusByPaneKey: updated.agentStatusByPaneKey,
+          agentStatusEpoch: updated.agentStatusEpoch
+        })
+      ).toBe('done')
+      expect(
+        selectLiveAgentStatusEntriesForWorktree(updated, OWNER_VIEW_KEY).filter(
+          (entry) => entry.state === 'working'
+        )
+      ).toHaveLength(0)
+      expect(selectWorktreeActivityStatus(updated, OWNER_VIEW_KEY)).toBe('done')
     })
 
     const expectOwnProjectsAndHostRegistryOnly = (): void => {

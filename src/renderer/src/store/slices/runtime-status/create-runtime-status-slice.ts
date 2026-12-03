@@ -43,8 +43,6 @@ import {
 } from './runtime-environment-peer-replacement'
 import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 
-const admitsHostStatus = (environmentId: string): boolean => !isTeammateViewOwner(environmentId)
-
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
   get: () => RuntimeStatusStoreState,
@@ -172,7 +170,7 @@ export const createRuntimeStatusSlice: (
   },
 
   applyRuntimeHostStatusSnapshot: (snapshot) => {
-    if (!admitsHostStatus(snapshot.environmentId)) {
+    if (snapshot.sharedHost && isTeammateViewOwner(snapshot.environmentId)) {
       return
     }
     const apply = (): void =>
@@ -188,9 +186,6 @@ export const createRuntimeStatusSlice: (
   },
 
   setRuntimeEnvironmentStatus: (environmentId, status, options) => {
-    if (!admitsHostStatus(environmentId)) {
-      return
-    }
     const previous = get().runtimeStatusByEnvironmentId.get(environmentId)
     if (previous?.snapshot && !status.snapshot) {
       return

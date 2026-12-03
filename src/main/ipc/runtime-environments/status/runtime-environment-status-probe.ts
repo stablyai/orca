@@ -7,10 +7,8 @@ import {
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { isTeammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import { getRuntimeEnvironmentCapabilityIncarnation } from '../connections/runtime-environment-capability-evidence'
 import { getRuntimeEnvironmentStatusOwner } from '../connections/runtime-environment-request-connections'
-import { probeTeammateViewStatus } from './teammate-view-status-probe'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectReason
@@ -39,14 +37,12 @@ export async function getRuntimeEnvironmentStatus(
     }
   }
   const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environment.id)
-  const response = isTeammateViewOwner(environment.id)
-    ? await probeTeammateViewStatus(userDataPath, environment, { timeoutMs, ...options })
-    : await (
-        await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
-      ).refresh({
-        timeoutMs,
-        ...options
-      })
+  const response = await (
+    await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
+  ).refresh({
+    timeoutMs,
+    ...options
+  })
   // A retired request must not publish old status or borrow its replacement's diagnostics.
   if (getRuntimeEnvironmentCapabilityIncarnation(environment.id) !== incarnation) {
     // Follow one repair started by this probe; the successor owner verifies the new pairing.

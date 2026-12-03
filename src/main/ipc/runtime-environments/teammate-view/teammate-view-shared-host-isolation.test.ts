@@ -1,7 +1,7 @@
-// A teammate viewing the owner's or another teammate's workspace on a shared agent's host:
-// reaches the host over Relay through the real paired path so tabs/terminals/chats work,
-// without ever creating a RuntimeHostStatusOwner, stamping sharedHost: true, or publishing
-// any status snapshot for the teammate-view environment id.
+// A teammate viewing the owner's or another teammate's workspace on a shared agent's host
+// reaches the host over Relay through the normal status owner path without ever stamping
+// sharedHost: true on any published or reload-replayed snapshot for a teammate-view id,
+// while the real shared host keeps sharedHost: true.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,9 +31,6 @@ import {
 import { ALL_RPC_METHODS } from '../../../runtime/rpc/methods/rpc-method-registry'
 import {
   closeRemoteRuntimeRequestConnection,
-  getOwnedRuntimeEnvironmentStatusOwner,
-  getRemoteRuntimeSharedControlDiagnostics,
-  getRuntimeEnvironmentStatusOwner,
   getRuntimeEnvironmentStatusSnapshots
 } from '../connections/runtime-environment-request-connections'
 import { onRuntimeEnvironmentStatusPublished } from '../status/runtime-environment-status-owner'
@@ -75,7 +72,7 @@ afterEach(async () => {
 
 const SHARE_ENVIRONMENT_ID = '359e6958-062e-434e-ac1b-9f7932b2cea4'
 
-it('serves a teammate view over Relay without creating a status owner or publishing a sharedHost snapshot', async () => {
+it('never stamps sharedHost: true on published or reload-replayed snapshots for a teammate view over Relay', async () => {
   const r = await rig()
   let shareDeviceId = ''
   const host = await startHostOverRelay(cleanups, {
@@ -168,7 +165,8 @@ it('serves a teammate view over Relay without creating a status owner or publish
   })
   cleanups.push(stopPublished)
 
-  // 1. Probing status.get on the owner's view succeeds without creating any status owner.
+  // 1. Probing status.get on the owner's view succeeds through the normal status owner
+  //    without ever stamping sharedHost: true on published or reload-replayed snapshots.
   const ownerStatus = await callRuntimeEnvironment(
     userDataPath,
     ownerViewEnv,
@@ -177,14 +175,16 @@ it('serves a teammate view over Relay without creating a status owner or publish
     10_000
   )
   expect(ownerStatus).toMatchObject({ ok: true })
-  expect(getOwnedRuntimeEnvironmentStatusOwner(ownerViewEnv)).toBeUndefined()
-  expect(getRuntimeEnvironmentStatusSnapshots().some((s) => s.environmentId === ownerViewEnv)).toBe(
-    false
+  const ownerPublished = publishedSnapshots.filter((s) => s.environmentId === ownerViewEnv)
+  expect(ownerPublished.length).toBeGreaterThan(0)
+  expect(ownerPublished.some((s) => s.sharedHost === true)).toBe(false)
+  const ownerReplay = getRuntimeEnvironmentStatusSnapshots().filter(
+    (s) => s.environmentId === ownerViewEnv
   )
-  expect(publishedSnapshots.some((s) => s.environmentId === ownerViewEnv)).toBe(false)
+  expect(ownerReplay.length).toBe(1)
+  expect(ownerReplay.some((s) => s.sharedHost === true)).toBe(false)
 
-  // 2. Support-routed RPCs and session.tabs.subscribe on the owner's view still work and still
-  //    never create a status owner.
+  // 2. Support-routed RPCs and session.tabs.subscribe on the owner's view still work.
   const listed = await callRuntimeEnvironment(
     userDataPath,
     ownerViewEnv,
@@ -218,7 +218,7 @@ it('serves a teammate view over Relay without creating a status owner or publish
   })
   sub.close()
 
-  // 3. Viewing another teammate's workspace on the shared host also creates no status owner.
+  // 3. Viewing another teammate's workspace on the shared host also never stamps sharedHost: true.
   const otherStatus = await callRuntimeEnvironment(
     userDataPath,
     otherViewEnv,
@@ -227,26 +227,34 @@ it('serves a teammate view over Relay without creating a status owner or publish
     10_000
   )
   expect(otherStatus).toMatchObject({ ok: true })
-  expect(getOwnedRuntimeEnvironmentStatusOwner(ownerViewEnv)).toBeUndefined()
-  expect(getOwnedRuntimeEnvironmentStatusOwner(otherViewEnv)).toBeUndefined()
-  expect(
-    getRuntimeEnvironmentStatusSnapshots().some(
-      (s) => s.environmentId === ownerViewEnv || s.environmentId === otherViewEnv
-    )
-  ).toBe(false)
   expect(
     publishedSnapshots.some(
-      (s) => s.environmentId === ownerViewEnv || s.environmentId === otherViewEnv
+      (s) => (s.environmentId === ownerViewEnv || s.environmentId === otherViewEnv) && s.sharedHost
+    )
+  ).toBe(false)
+  expect(
+    getRuntimeEnvironmentStatusSnapshots().some(
+      (s) => (s.environmentId === ownerViewEnv || s.environmentId === otherViewEnv) && s.sharedHost
     )
   ).toBe(false)
 
-  // 4. Directly asking the registry for a status owner on a teammate-view id is refused.
-  await expect(getRuntimeEnvironmentStatusOwner(userDataPath, ownerViewEnv)).rejects.toThrow(
-    /Teammate view environment cannot own a host status owner/
+  // 4. The real shared host itself still stamps sharedHost: true on publish and reload replay.
+  const shareStatus = await callRuntimeEnvironment(
+    userDataPath,
+    SHARE_ENVIRONMENT_ID,
+    'status.get',
+    undefined,
+    10_000
   )
+  expect(shareStatus).toMatchObject({ ok: true })
+  expect(
+    publishedSnapshots.some((s) => s.environmentId === SHARE_ENVIRONMENT_ID && s.sharedHost)
+  ).toBe(true)
+  expect(
+    getRuntimeEnvironmentStatusSnapshots().some(
+      (s) => s.environmentId === SHARE_ENVIRONMENT_ID && s.sharedHost
+    )
+  ).toBe(true)
 
-  // 5. Stopping the share closes its teammate-view connections too.
   hosts.stop()
-  expect(getRemoteRuntimeSharedControlDiagnostics(ownerViewEnv)).toBeNull()
-  expect(getRemoteRuntimeSharedControlDiagnostics(otherViewEnv)).toBeNull()
 })
