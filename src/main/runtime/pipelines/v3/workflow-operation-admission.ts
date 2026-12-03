@@ -27,6 +27,7 @@ import {
 import type { Worktree } from '../../../../shared/worktree/types'
 import { pipelineCommit } from '../pipeline-evidence'
 import {
+  readWorkflowEngineBinding,
   workflowStartDigest,
   workflowStartIdentity,
   type WorkflowEngineEnvironment
@@ -36,7 +37,6 @@ import { OperationTargetPin } from '../../../../shared/pipelines/v3/pipeline-ope
 import { lowerWorkflowOperation, isWorkflowOperationRun } from './workflow-operation-plan'
 import { workflowOperationHost } from './workflow-operation-host'
 import { prepareOperationProcess } from './pipeline-operation-process'
-import { readWorkflowEngineBinding } from './workflow-native-run-binding'
 import { lowerWorkflowComposition } from './workflow-composition-plan'
 import { lowerWorkflowMixed } from './workflow-mixed-plan'
 import { isWorkflowCommandRun } from '../../../../shared/pipelines/v3/workflow-command-definition'
