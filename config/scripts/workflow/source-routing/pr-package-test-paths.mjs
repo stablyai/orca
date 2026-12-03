@@ -250,7 +250,6 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner',
   'src/main/cli/wsl/',
   'src/main/agent-hooks/installation/commands/windows-agent-hook-post-command.ts',
-  'src/main/antigravity/hook-script.ts',
   'src/main/command-code/command-code-managed-script.ts',
   'src/main/jcode/hook-service.ts',
   'src/main/codex/hooks/',

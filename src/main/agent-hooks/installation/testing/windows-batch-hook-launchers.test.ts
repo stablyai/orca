@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { copyFileSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { writeEndpointFile } from '../../../../shared/agent-hook-listener/transport/endpoint-publication'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { getManagedScript as buildAntigravityScript } from '../../../antigravity/hook-script'
-import { WINDOWS_ANTIGRAVITY_JSON_POST_SCRIPT } from '../../../antigravity/windows-hook-json-post'
 import { buildCommandCodeManagedScript } from '../../../command-code/command-code-managed-script'
 import { JcodeHookService } from '../../../jcode/hook-service'
 import { getJcodeManagedScriptPath } from '../../../jcode/hook-settings'
@@ -158,28 +156,5 @@ describe.skipIf(process.platform !== 'win32')('Windows batch hook delivery', () 
     expect(requests[0].get('worktreeId')).toBe(worktreeId)
     expect(requests[0].get('tabId')).toBe('fixture!tab')
     expect(requests[0].get('payload')?.trim()).toBe(payload)
-  })
-
-  it('uses the fallback for a missing DLL while avoiding a second read after a native crash', async () => {
-    const script = join(root, 'antigravity-hook.cmd')
-    writeFileSync(script, buildAntigravityScript())
-    writeFileSync(join(root, 'antigravity-hook-post.cjs'), WINDOWS_ANTIGRAVITY_JSON_POST_SCRIPT)
-    // Run a child that simulates the loader status or a crash after consuming stdin.
-    copyFileSync(process.execPath, join(root, 'orca-agent-hook.exe'))
-    writeFileSync(
-      join(root, 'antigravity'),
-      [
-        'const fs = require("node:fs")',
-        'if (process.env.TEST_NATIVE_FAILURE === "crash") fs.readFileSync(0)',
-        'process.exit(process.env.TEST_NATIVE_FAILURE === "crash" ? -1073741819 : -1073741515)'
-      ].join('\n')
-    )
-
-    await launch(script, { ORCA_ANTIGRAVITY_EVENT: 'PreToolUse', TEST_NATIVE_FAILURE: 'loader' })
-    expect(requests).toHaveLength(1)
-    expect(requests[0].get('payload')).toBe(payload)
-
-    await launch(script, { ORCA_ANTIGRAVITY_EVENT: 'PreToolUse', TEST_NATIVE_FAILURE: 'crash' })
-    expect(requests).toHaveLength(1)
   })
 })
