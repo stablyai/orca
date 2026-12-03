@@ -9942,10 +9942,10 @@
           "workerAutoReleaseKeywordClose": "關閉",
           "workerAutoReleaseKeywordRelease": "釋放",
           "coordinatorApprovalsTitle": "允許協調者核准工作代理程式的權限請求",
-          "coordinatorApprovalsDescription": "協調者代理程式可以允許工作代理程式的權限請求，並提供理由。你仍會看到「允許」和「拒絕」，以最先給出的答覆為準。適用於在這台電腦上執行的工作代理程式。",
           "coordinatorApprovalsKeywordApprove": "核准",
           "coordinatorApprovalsKeywordPermission": "權限",
-          "8a94078d05": "代理程式編排"
+          "8a94078d05": "代理程式編排",
+          "coordinatorApprovalsDescription": "協調者代理程式可以允許工作代理程式的權限請求，並提供理由。你仍會看到「允許」和「拒絕」，以最先給出的答覆為準。適用於在選取的主機上執行的工作代理程式。"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "使代理程式能夠透過 Orca 交接上下文並協調工作。",

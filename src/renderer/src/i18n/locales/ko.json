@@ -9273,10 +9273,10 @@
           "workerAutoReleaseKeywordClose": "닫기",
           "workerAutoReleaseKeywordRelease": "해제",
           "coordinatorApprovalsTitle": "코디네이터가 워커의 권한 요청을 승인하도록 허용",
-          "coordinatorApprovalsDescription": "코디네이터 에이전트가 이유와 함께 워커의 권한 요청을 허용할 수 있습니다. 허용과 거부는 계속 표시되며, 먼저 입력한 응답이 적용됩니다. 이 컴퓨터에서 실행 중인 워커에 적용됩니다.",
           "coordinatorApprovalsKeywordApprove": "승인",
           "coordinatorApprovalsKeywordPermission": "권한",
-          "8a94078d05": "에이전트 오케스트레이션"
+          "8a94078d05": "에이전트 오케스트레이션",
+          "coordinatorApprovalsDescription": "코디네이터 에이전트가 이유와 함께 워커의 권한 요청을 허용할 수 있습니다. 허용과 거부는 계속 표시되며, 먼저 입력한 응답이 적용됩니다. 선택한 호스트에서 실행 중인 워커에 적용됩니다."
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "에이전트가 Orca를 통해 컨텍스트를 인계하고 작업을 조율할 수 있습니다.",

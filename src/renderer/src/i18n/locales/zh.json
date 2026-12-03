@@ -9168,9 +9168,9 @@
           "workerAutoReleaseKeywordRelease": "释放",
           "8a94078d05": "智能体编排",
           "coordinatorApprovalsTitle": "允许协调者批准工作者的权限提示",
-          "coordinatorApprovalsDescription": "协调智能体可以允许工作者的权限提示并说明原因，你仍会看到“允许”和“拒绝”，以最先给出的回答为准，此设置仅适用于在这台计算机上运行的工作者",
           "coordinatorApprovalsKeywordApprove": "批准",
-          "coordinatorApprovalsKeywordPermission": "权限"
+          "coordinatorApprovalsKeywordPermission": "权限",
+          "coordinatorApprovalsDescription": "协调智能体可以允许工作者的权限提示并说明原因，你仍会看到“允许”和“拒绝”，以最先给出的回答为准。此设置适用于在选定主机上运行的工作者。"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "使代理能够通过 Orca 传递上下文并协调工作",
