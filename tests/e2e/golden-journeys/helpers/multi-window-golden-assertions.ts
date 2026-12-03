@@ -1,0 +1,265 @@
+import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
+import { isValidGitRepo } from '../../workspaces/repository-fixtures/seeded-test-repo'
+
+export type OwnershipSnapshot = {
+  readonly claims: readonly {
+    readonly windowKey: string
+    readonly claims: readonly {
+      readonly kind: string
+      readonly hostId: string
+      readonly repoId?: string
+      readonly workspaceKey?: string
+    }[]
+  }[]
+  readonly ownerByWorkspace: Readonly<Record<string, string>>
+}
+
+type WindowRenderSnapshot = {
+  readonly windowKey: string
+  readonly windowKind: string
+  readonly activeWorktreeId: string | null
+  readonly drawnWorkspaces: readonly string[]
+  readonly mountedTabIds: readonly string[]
+  readonly mountedPtyIds: readonly string[]
+  readonly openFileIds: readonly string[]
+}
+
+export async function findPageByWindowKey(
+  app: ElectronApplication,
+  windowKey: string,
+  timeout = 30_000
+): Promise<Page> {
+  let matched: Page | null = null
+  await expect
+    .poll(
+      async () => {
+        for (const page of app.windows()) {
+          if (page.isClosed()) {
+            continue
+          }
+          const key = await page
+            .evaluate(() => window.api?.ownership?.windowKey ?? 'main')
+            .catch(() => null)
+          if (key === windowKey) {
+            matched = page
+            return true
+          }
+        }
+        return false
+      },
+      { timeout, message: `Window "${windowKey}" did not appear` }
+    )
+    .toBe(true)
+  return matched!
+}
+
+export async function attachGitRepo(
+  page: Page,
+  repoPath: string,
+  minWorktrees = 2
+): Promise<{ repoId: string; primaryWorktreeId: string; worktreeIds: string[] }> {
+  if (!isValidGitRepo(repoPath)) {
+    throw new Error(`attachGitRepo: ${repoPath} is not a git repo`)
+  }
+  const repoId = await page.evaluate(async (targetPath) => {
+    const result = await window.api.repos.add({ path: targetPath })
+    if ('error' in result) {
+      throw new Error(result.error)
+    }
+    return result.repo.id
+  }, repoPath)
+
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async (id) => {
+          const store = window.__store
+          if (!store) {
+            return false
+          }
+          await store.getState().fetchRepos({ runtimeEnvironmentId: null, throwOnError: true })
+          const repo = store.getState().repos.find((candidate) => candidate.id === id)
+          if (!repo) {
+            return false
+          }
+          await store.getState().updateRepo(repo.id, { externalWorktreeVisibility: 'show' })
+          return true
+        }, repoId),
+      { timeout: 30_000, message: `Repo ${repoPath} did not load in store` }
+    )
+    .toBe(true)
+
+  let worktrees: { id: string; isMainWorktree: boolean }[] = []
+  await expect
+    .poll(
+      async () => {
+        worktrees = await page.evaluate(async (id) => {
+          const store = window.__store
+          if (!store) {
+            return []
+          }
+          await store.getState().fetchWorktrees(id)
+          return (store.getState().worktreesByRepo[id] ?? []).map((wt) => ({
+            id: wt.id,
+            isMainWorktree: wt.isMainWorktree
+          }))
+        }, repoId)
+        return worktrees.length
+      },
+      { timeout: 30_000, message: `Repo ${repoPath} did not surface ${minWorktrees} worktrees` }
+    )
+    .toBeGreaterThanOrEqual(minWorktrees)
+
+  const primary = worktrees.find((wt) => wt.isMainWorktree) ?? worktrees[0]!
+  return {
+    repoId,
+    primaryWorktreeId: primary.id,
+    worktreeIds: worktrees.map((wt) => wt.id)
+  }
+}
+
+async function readWindowRenderSnapshot(page: Page): Promise<WindowRenderSnapshot | null> {
+  if (page.isClosed()) {
+    return null
+  }
+  return page
+    .evaluate(() => {
+      const store = window.__store?.getState()
+      const windowKey = window.api?.ownership?.windowKey ?? 'main'
+      const windowKind = window.api?.ownership?.windowKind ?? 'main'
+      if (!store) {
+        return null
+      }
+      const drawnWorkspaces = Object.entries(store.tabsByWorktree)
+        .filter(([, tabs]) => Array.isArray(tabs) && tabs.length > 0)
+        .map(([wsId]) => wsId)
+      const managers = window.__paneManagers ? [...window.__paneManagers.entries()] : []
+      const mountedTabIds = managers.map(([tabId]) => tabId)
+      const mountedPtyIds = new Set<string>()
+      for (const [, manager] of managers) {
+        for (const pane of manager.getPanes()) {
+          const ptyId = pane.container?.dataset?.ptyId
+          if (ptyId) {
+            mountedPtyIds.add(ptyId)
+          }
+        }
+      }
+      for (const node of document.querySelectorAll<HTMLElement>('[data-pty-id]')) {
+        const ptyId = node.dataset.ptyId
+        if (ptyId) {
+          mountedPtyIds.add(ptyId)
+        }
+      }
+      const openFileIds = store.openFiles.map((file) => file.id)
+      return {
+        windowKey,
+        windowKind,
+        activeWorktreeId: store.activeWorktreeId ?? null,
+        drawnWorkspaces,
+        mountedTabIds,
+        mountedPtyIds: [...mountedPtyIds],
+        openFileIds
+      }
+    })
+    .catch(() => null)
+}
+
+function findOwnershipViolations(
+  snapshots: readonly WindowRenderSnapshot[],
+  ownership: OwnershipSnapshot
+): string[] {
+  const violations: string[] = []
+  const seenActive = new Map<string, string>()
+  const seenDrawn = new Map<string, string>()
+  const seenTabs = new Map<string, string>()
+  const seenPtys = new Map<string, string>()
+  const seenFiles = new Map<string, string>()
+
+  const checkUnique = (
+    map: Map<string, string>,
+    id: string,
+    windowKey: string,
+    label: string
+  ): void => {
+    const existing = map.get(id)
+    if (existing && existing !== windowKey) {
+      violations.push(`${label} "${id}" shown in both "${existing}" and "${windowKey}"`)
+      return
+    }
+    map.set(id, windowKey)
+  }
+
+  for (const snap of snapshots) {
+    if (snap.activeWorktreeId) {
+      checkUnique(seenActive, snap.activeWorktreeId, snap.windowKey, 'activeWorktreeId')
+      const expectedOwner = ownership.ownerByWorkspace[`local::${snap.activeWorktreeId}`] ?? 'main'
+      if (expectedOwner !== snap.windowKey) {
+        violations.push(
+          `activeWorktreeId "${snap.activeWorktreeId}" active in "${snap.windowKey}" but owned by "${expectedOwner}"`
+        )
+      }
+    }
+    for (const wsId of snap.drawnWorkspaces) {
+      checkUnique(seenDrawn, wsId, snap.windowKey, 'workspace layout')
+      const expectedOwner = ownership.ownerByWorkspace[`local::${wsId}`] ?? 'main'
+      if (expectedOwner !== snap.windowKey) {
+        violations.push(
+          `workspace layout "${wsId}" drawn in "${snap.windowKey}" but owned by "${expectedOwner}"`
+        )
+      }
+    }
+    for (const tabId of snap.mountedTabIds) {
+      checkUnique(seenTabs, tabId, snap.windowKey, 'mounted tab')
+    }
+    for (const ptyId of snap.mountedPtyIds) {
+      checkUnique(seenPtys, ptyId, snap.windowKey, 'mounted PTY')
+    }
+    for (const fileId of snap.openFileIds) {
+      checkUnique(seenFiles, fileId, snap.windowKey, 'open editor file')
+    }
+  }
+  return violations
+}
+
+/** Assert every open window draws only what it owns and nothing is duplicated across windows. */
+export async function assertNothingShownTwice(
+  app: ElectronApplication,
+  expectedWindowCount: number,
+  stepLabel: string
+): Promise<OwnershipSnapshot> {
+  let latestOwnership: OwnershipSnapshot = { claims: [], ownerByWorkspace: {} }
+  await expect
+    .poll(
+      async () => {
+        const livePages = app.windows().filter((page) => !page.isClosed())
+        if (livePages.length !== expectedWindowCount) {
+          return [`expected ${expectedWindowCount} open windows, found ${livePages.length}`]
+        }
+        const rawSnaps = await Promise.all(livePages.map((page) => readWindowRenderSnapshot(page)))
+        const snaps = rawSnaps.filter((snap): snap is WindowRenderSnapshot => snap !== null)
+        if (snaps.length !== rawSnaps.length) {
+          return ['window store not ready yet']
+        }
+        const ownership: OwnershipSnapshot = await livePages[0]!.evaluate(
+          () => window.api.ownership?.get() ?? { claims: [], ownerByWorkspace: {} }
+        )
+        latestOwnership = ownership
+        return findOwnershipViolations(snaps, ownership)
+      },
+      {
+        timeout: 20_000,
+        message: `Exclusive ownership invariant failed at step "${stepLabel}"`
+      }
+    )
+    .toEqual([])
+  return latestOwnership
+}
+
+/** Quit via app.quit() so Electron runs before-quit and freezes/flushes window-list.json for restore. */
+export async function quitAppPreservingWindowList(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ app: electronApp }) => {
+    setImmediate(() => {
+      electronApp.quit()
+    })
+  })
+}

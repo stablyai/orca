@@ -1,0 +1,292 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
+import { test } from '../desktop/electron-fixtures/orca-app'
+import { createRestartSession } from '../desktop/electron-fixtures/orca-restart'
+import { waitForActiveWorktree, waitForSessionReady } from '../desktop/renderer-probes/store'
+import { waitForActivePanePtyId } from '../terminal/input/terminal'
+import { splitMarkerEchoCommand } from '../terminal/input/terminal-marker-echo-command'
+import {
+  execInTerminal,
+  waitForActiveTerminalManager,
+  waitForTerminalOutput
+} from '../terminal/layout/terminal-pane-operations'
+import { waitForPtyShellEcho } from '../terminal/lifecycle/terminal-pty-readiness'
+import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-test-repo'
+import { cleanupTestRepository } from '../global-teardown'
+import { dismissSetupScriptPrompts } from '../workspaces/sidebar/sidebar-setup-prompt'
+import {
+  assertNothingShownTwice,
+  attachGitRepo,
+  findPageByWindowKey,
+  quitAppPreservingWindowList
+} from './helpers/multi-window-golden-assertions'
+
+async function ensureTerminalAndTypeMarker(
+  page: Page,
+  worktreeId: string,
+  prefix: string,
+  suffix: string
+): Promise<string> {
+  await page.evaluate((id) => {
+    const store = window.__store!.getState()
+    store.setActiveView('terminal')
+    store.setActiveWorktree(id)
+    const tabs = store.tabsByWorktree[id] ?? []
+    if (tabs.length === 0) {
+      const created = store.createTab(id)
+      store.setActiveTab(created.id)
+    } else if (!store.activeTabId) {
+      store.setActiveTab(tabs[0]!.id)
+    }
+  }, worktreeId)
+
+  await waitForActiveTerminalManager(page, 30_000)
+  const ptyId = await waitForActivePanePtyId(page, 30_000)
+  await waitForPtyShellEcho(page, ptyId, 20_000)
+  await execInTerminal(page, ptyId, splitMarkerEchoCommand(prefix, suffix))
+  await waitForTerminalOutput(page, `${prefix}${suffix}`)
+  return ptyId
+}
+
+async function claimNewWindow(
+  page: Page,
+  item:
+    | { kind: 'project'; hostId: 'local'; repoId: string }
+    | { kind: 'workspace'; hostId: 'local'; workspaceKey: string }
+): Promise<string> {
+  const result = await page.evaluate(async (claimItem) => {
+    const response = await window.api.runtime.call({
+      method: 'window.claim',
+      params: { item: claimItem, target: 'new-window', cause: 'user', select: true }
+    })
+    const raw =
+      response && typeof response === 'object' && 'result' in response ? response.result : null
+    if (
+      raw &&
+      typeof raw === 'object' &&
+      'ok' in raw &&
+      raw.ok === true &&
+      'windowKey' in raw &&
+      typeof raw.windowKey === 'string'
+    ) {
+      return { ok: true as const, windowKey: raw.windowKey }
+    }
+    return { ok: false as const, raw }
+  }, item)
+  expect(result.ok, `window.claim failed: ${JSON.stringify(result)}`).toBe(true)
+  if (!result.ok) {
+    throw new Error(`window.claim failed: ${JSON.stringify(result)}`)
+  }
+  return result.windowKey
+}
+
+test('@golden multi-window journey: pop out project and workspace, type, create worktree, close preserving drafts, quit and restore', async (// oxlint-disable-next-line no-empty-pattern -- manages its own restart session and repos
+{}, testInfo) => {
+  // Multi-window golden spans two full Electron launches (pop-out, terminal echo, worktree create, draft transfer, quit+restore).
+  test.setTimeout(240_000)
+
+  const repoAPath = createSeededTestRepo({ publishPath: false })
+  const repoBPath = createSeededTestRepo({ publishPath: false })
+  const session = createRestartSession(testInfo)
+  let currentApp: ElectronApplication | undefined
+
+  try {
+    // Launch 1
+    const firstLaunch = await session.launch()
+    currentApp = firstLaunch.app
+    const mainPage = firstLaunch.page
+    await waitForSessionReady(mainPage)
+    await dismissSetupScriptPrompts(mainPage)
+
+    const repoA = await attachGitRepo(mainPage, repoAPath, 2)
+    const repoB = await attachGitRepo(mainPage, repoBPath, 2)
+    const wtA1 = repoA.primaryWorktreeId
+    const wtB1 = repoB.primaryWorktreeId
+    const wtB2 = repoB.worktreeIds.find((id) => id !== wtB1)!
+    expect(wtB2).toBeTruthy()
+
+    await assertNothingShownTwice(currentApp, 1, 'initial single window')
+
+    // 1. Pop out project A and workspace wtB1 (leaving wtB2 in main).
+    const projectWindowKey = await claimNewWindow(mainPage, {
+      kind: 'project',
+      hostId: 'local',
+      repoId: repoA.repoId
+    })
+    const projectPage = await findPageByWindowKey(currentApp, projectWindowKey)
+    await projectPage.waitForLoadState('domcontentloaded')
+    await waitForSessionReady(projectPage)
+    await expect(
+      projectPage.locator(
+        `[data-project-window-header][data-project-window-repo-id="${repoA.repoId}"]`
+      )
+    ).toBeVisible({ timeout: 20_000 })
+
+    const workspaceWindowKey = await claimNewWindow(mainPage, {
+      kind: 'workspace',
+      hostId: 'local',
+      workspaceKey: wtB1
+    })
+    const workspacePage = await findPageByWindowKey(currentApp, workspaceWindowKey)
+    await workspacePage.waitForLoadState('domcontentloaded')
+    await waitForSessionReady(workspacePage)
+    await expect(workspacePage.getByTestId('workspace-window-move-back')).toBeVisible({
+      timeout: 20_000
+    })
+    await expect(workspacePage.locator('[data-sidebar-header-actions]')).toHaveCount(0)
+
+    await assertNothingShownTwice(currentApp, 3, 'after popping out project and workspace')
+
+    // 2. Type in a terminal in each window (project, workspace, and main).
+    const projectPtyId = await ensureTerminalAndTypeMarker(projectPage, wtA1, 'mw-project', '-ok')
+    const workspacePtyId = await ensureTerminalAndTypeMarker(
+      workspacePage,
+      wtB1,
+      'mw-workspace',
+      '-ok'
+    )
+    const mainPtyId = await ensureTerminalAndTypeMarker(mainPage, wtB2, 'mw-main', '-ok')
+    expect(new Set([projectPtyId, workspacePtyId, mainPtyId]).size).toBe(3)
+
+    await assertNothingShownTwice(currentApp, 3, 'after typing in terminals across all 3 windows')
+
+    // 3. Create a worktree in the project window and check it joins that window.
+    const createdName = 'mw-proj-child'
+    const projectHeader = projectPage.locator(
+      `[data-project-window-header][data-project-window-repo-id="${repoA.repoId}"]`
+    )
+    await projectHeader.getByRole('button', { name: /New workspace in/i }).click()
+    const createDialog = projectPage.getByRole('dialog', { name: /Create (Workspace|Worktree)/i })
+    await expect(createDialog).toBeVisible({ timeout: 15_000 })
+    await createDialog.getByPlaceholder(/Type a name/i).fill(createdName)
+    await createDialog.getByRole('button', { name: /Create (Workspace|Worktree)/i }).click()
+    await expect(createDialog).toBeHidden({ timeout: 20_000 })
+
+    await expect(
+      projectPage.locator('[role="option"][aria-current="page"]').filter({ hasText: createdName })
+    ).toBeVisible({ timeout: 30_000 })
+    const createdWorktreeId = await waitForActiveWorktree(projectPage)
+    expect(createdWorktreeId).not.toBe(wtA1)
+
+    const ownershipAfterCreate = await assertNothingShownTwice(
+      currentApp,
+      3,
+      'after creating worktree in project window'
+    )
+    expect(ownershipAfterCreate.ownerByWorkspace[`local::${createdWorktreeId}`]).toBe(
+      projectWindowKey
+    )
+
+    // 4. Create an unsaved editor draft in the workspace pop-out, close the pop-out,
+    //    and verify the draft survives and the workspace returns to main.
+    const draftSentinel = 'UNSAVED-MW-DRAFT-SENTINEL'
+    const readmeOnDiskPath = path.join(repoBPath, 'README.md')
+    await workspacePage.evaluate(() => {
+      const store = window.__store!.getState()
+      store.setRightSidebarTab('source-control')
+      store.setRightSidebarOpen(true)
+    })
+    await workspacePage.getByRole('button', { name: 'Explorer' }).click()
+    const explorer = workspacePage.locator('[data-orca-explorer-shell]')
+    const readmeRow = explorer.locator('[data-file-explorer-row]').filter({
+      has: workspacePage.getByText('README.md', { exact: true })
+    })
+    await expect(readmeRow).toBeVisible({ timeout: 15_000 })
+    await readmeRow.click()
+
+    const editor = workspacePage.locator('.rich-markdown-editor')
+    await expect(editor).toBeVisible({ timeout: 25_000 })
+    await editor.click()
+    await workspacePage.keyboard.press('ControlOrMeta+End')
+    await workspacePage.keyboard.press('Enter')
+    await workspacePage.keyboard.type(draftSentinel)
+
+    await expect
+      .poll(
+        () =>
+          workspacePage.evaluate((sentinel) => {
+            const drafts = window.__store?.getState().editorDrafts ?? {}
+            return Object.values(drafts).some((text) => text.includes(sentinel))
+          }, draftSentinel),
+        { timeout: 15_000, message: 'Unsaved draft never populated workspace pop-out editorDrafts' }
+      )
+      .toBe(true)
+    // Confirm the edit is genuinely unsaved on disk before closing the pop-out.
+    expect(readFileSync(readmeOnDiskPath, 'utf8')).not.toContain(draftSentinel)
+
+    // Close the workspace pop-out via BrowserWindow.close() so the close-release quiesce flushes drafts.
+    await currentApp.evaluate(async ({ BrowserWindow }, targetKey) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (win.isDestroyed()) {
+          continue
+        }
+        const key = await win.webContents
+          .executeJavaScript('window.api?.ownership?.windowKey ?? "main"')
+          .catch(() => null)
+        if (key === targetKey) {
+          win.close()
+          return
+        }
+      }
+      throw new Error(`Pop-out window "${targetKey}" not found to close`)
+    }, workspaceWindowKey)
+
+    const ownershipAfterClose = await assertNothingShownTwice(
+      currentApp,
+      2,
+      'after closing workspace pop-out'
+    )
+    expect(ownershipAfterClose.ownerByWorkspace[`local::${wtB1}`] ?? 'main').toBe('main')
+
+    // Switch to the returned workspace in main and confirm the unsaved draft survived.
+    await mainPage.evaluate((id) => {
+      window.__store!.getState().setActiveWorktree(id)
+    }, wtB1)
+    await expect
+      .poll(
+        () =>
+          mainPage.evaluate((sentinel) => {
+            const drafts = window.__store?.getState().editorDrafts ?? {}
+            return Object.values(drafts).some((text) => text.includes(sentinel))
+          }, draftSentinel),
+        { timeout: 20_000, message: 'Unsaved draft did not survive pop-out close into main' }
+      )
+      .toBe(true)
+    expect(readFileSync(readmeOnDiskPath, 'utf8')).not.toContain(draftSentinel)
+
+    // 5. Quit cleanly (freezing window-list.json), relaunch, and verify restore.
+    await quitAppPreservingWindowList(currentApp)
+    await session.close(currentApp)
+    currentApp = undefined
+
+    const secondLaunch = await session.launch()
+    currentApp = secondLaunch.app
+    const restoredMainPage = secondLaunch.page
+    await waitForSessionReady(restoredMainPage)
+
+    const restoredProjectPage = await findPageByWindowKey(currentApp, projectWindowKey, 45_000)
+    await restoredProjectPage.waitForLoadState('domcontentloaded')
+    await waitForSessionReady(restoredProjectPage)
+    await expect(
+      restoredProjectPage.locator(
+        `[data-project-window-header][data-project-window-repo-id="${repoA.repoId}"]`
+      )
+    ).toBeVisible({ timeout: 20_000 })
+
+    const ownershipAfterRestore = await assertNothingShownTwice(
+      currentApp,
+      2,
+      'after quit, relaunch, and restore'
+    )
+    expect(ownershipAfterRestore.ownerByWorkspace[`local::${wtA1}`]).toBe(projectWindowKey)
+    expect(ownershipAfterRestore.ownerByWorkspace[`local::${createdWorktreeId}`]).toBe(
+      projectWindowKey
+    )
+    expect(ownershipAfterRestore.ownerByWorkspace[`local::${wtB1}`] ?? 'main').toBe('main')
+  } finally {
+    await session.dispose(currentApp)
+    cleanupTestRepository(repoAPath)
+    cleanupTestRepository(repoBPath)
+  }
+})

@@ -1,0 +1,553 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import type { ElectronApplication, Page } from '@stablyai/playwright-test'
+import { expect, test } from './helpers/orca-app'
+import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
+import { createRestartSession } from './helpers/orca-restart'
+import { waitForSessionReady } from './helpers/store'
+import {
+  buildFillThenCatCommand,
+  buildStormOutputCommand,
+  measureTypingLatency,
+  startFrameMonitor,
+  startMainEventLoopMonitor,
+  stopFrameMonitor,
+  stopMainEventLoopMonitor,
+  type FrameMonitorSummary,
+  type MainLagSummary,
+  type TypingLatencySummary
+} from './helpers/multi-window-latency-probe'
+import { sampleProcessMemory, type MemorySnapshot } from './helpers/multi-window-memory-probe'
+
+// Multi-window P9 real-app performance budgets (MULTIWINDOW-MEASURE.md):
+// - Pop-out renderer footprint <= 200 MB with 1 terminal
+// - Whole-app increment per window <= 300 MB
+// - Warm open (browser-window-created -> first terminal frame) <= 1000 ms
+// - Typing p95 <= 16 ms in a pop-out while another window streams 1 MB/s
+// - Main event-loop lag p95 with 3 windows <= single-window p95 + 5 ms
+// - Main event-loop lag p99 during pop-out boot <= 50 ms
+// - 0 long frames (> 50 ms) in a pop-out while the primary streams 1 MB/s
+
+const POPOUT_RENDERER_FOOTPRINT_BUDGET_MB = 200
+const APP_INCREMENT_PER_WINDOW_BUDGET_MB = 300
+const WARM_OPEN_BUDGET_MS = 1000
+const TYPING_P95_BUDGET_MS = 16
+const MAIN_LAG_P95_DELTA_BUDGET_MS = 5
+const MAIN_BOOT_LAG_P99_BUDGET_MS = 50
+const LONG_FRAMES_BUDGET = 0
+
+const STREAM_BYTES_PER_SECOND = 1_000_000
+const SCROLLBACK_ROWS = 5000
+const TYPING_KEY_COUNT = 60
+
+type BudgetMeasurement = {
+  readonly baselineMem: MemorySnapshot
+  readonly twoWindowMem: MemorySnapshot
+  readonly popoutRendererFootprintMb: number
+  readonly popoutRendererPssMb: number
+  readonly popoutRendererRssMb: number
+  readonly appIncrementMb: number
+  readonly coldOpenMs: number
+  readonly warmOpenMs: number
+  readonly singleWindowLag: MainLagSummary
+  readonly bootLag: MainLagSummary
+  readonly multiWindowLag: MainLagSummary
+  readonly popoutFrames: FrameMonitorSummary
+  readonly typing: TypingLatencySummary
+}
+
+test.describe.configure({ mode: 'serial' })
+
+let measured: BudgetMeasurement | null = null
+
+async function findPageByWindowKey(app: ElectronApplication, windowKey: string): Promise<Page> {
+  let matched: Page | null = null
+  await expect
+    .poll(
+      async () => {
+        for (const candidate of app.windows()) {
+          if (candidate.isClosed()) {
+            continue
+          }
+          const key = await candidate
+            .evaluate(() => window.api?.ownership?.windowKey ?? 'main')
+            .catch(() => null)
+          if (key === windowKey) {
+            matched = candidate
+            return true
+          }
+        }
+        return false
+      },
+      { timeout: 30_000, message: `Window "${windowKey}" did not appear` }
+    )
+    .toBe(true)
+  return matched!
+}
+
+async function mountShellTerminal(
+  page: Page,
+  worktreeId: string,
+  command?: string
+): Promise<string> {
+  await page.evaluate((id) => {
+    const store = window.__store!.getState()
+    store.setActiveView('terminal')
+    store.setActiveWorktree(id)
+  }, worktreeId)
+
+  const tabId = await page.evaluate((id) => {
+    const store = window.__store!.getState()
+    const existing = store.tabsByWorktree[id] ?? []
+    if (existing.length > 0) {
+      store.setActiveTab(existing[0]!.id)
+      return existing[0]!.id
+    }
+    const created = store.createTab(id, undefined, '/bin/sh')
+    store.setActiveTab(created.id)
+    return created.id
+  }, worktreeId)
+
+  let ptyId: string | null = null
+  await expect
+    .poll(
+      async () => {
+        ptyId = await page.evaluate((id) => {
+          const manager = window.__paneManagers?.get(id)
+          const pane = manager?.getActivePane?.() ?? manager?.getPanes?.()[0]
+          return pane?.container?.dataset?.ptyId ?? null
+        }, tabId)
+        return ptyId
+      },
+      { timeout: 30_000, message: `Terminal tab "${tabId}" never bound a PTY` }
+    )
+    .not.toBeNull()
+
+  if (command) {
+    await page.evaluate(
+      ({ id, cmd }) => {
+        window.api.pty.write(id, `${cmd}\r`, 'driving')
+      },
+      { id: ptyId!, cmd: command }
+    )
+  }
+  return ptyId!
+}
+
+async function waitForTerminalBufferRows(page: Page, minRows: number): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const managers = window.__paneManagers ? [...window.__paneManagers.values()] : []
+          let maxRows = 0
+          for (const manager of managers) {
+            for (const pane of manager.getPanes()) {
+              const rows = pane.terminal?.buffer?.active?.length ?? 0
+              if (rows > maxRows) {
+                maxRows = rows
+              }
+            }
+          }
+          return maxRows
+        }),
+      { timeout: 30_000, message: `Terminal buffer never reached ${minRows} rows` }
+    )
+    .toBeGreaterThanOrEqual(minRows)
+}
+
+async function openPopoutAndMeasure(
+  app: ElectronApplication,
+  mainPage: Page,
+  workspaceKey: string
+): Promise<{ windowKey: string; page: Page; openMs: number }> {
+  const claimResult = await mainPage.evaluate(async (key) => {
+    const response = await window.api.runtime.call({
+      method: 'window.claim',
+      params: {
+        item: { kind: 'workspace', hostId: 'local', workspaceKey: key },
+        target: 'new-window',
+        cause: 'user',
+        select: true
+      }
+    })
+    const raw =
+      response && typeof response === 'object' && 'result' in response ? response.result : null
+    if (
+      raw &&
+      typeof raw === 'object' &&
+      'ok' in raw &&
+      raw.ok === true &&
+      'windowKey' in raw &&
+      typeof raw.windowKey === 'string'
+    ) {
+      return { ok: true as const, windowKey: raw.windowKey }
+    }
+    return { ok: false as const, raw }
+  }, workspaceKey)
+
+  if (!claimResult.ok) {
+    throw new Error(`window.claim failed for ${workspaceKey}: ${JSON.stringify(claimResult)}`)
+  }
+  const windowKey = claimResult.windowKey
+  const popoutPage = await findPageByWindowKey(app, windowKey)
+  await popoutPage.waitForLoadState('domcontentloaded')
+
+  let firstFrameAt: number | null = null
+  await expect
+    .poll(
+      async () => {
+        firstFrameAt = await popoutPage
+          .evaluate(() =>
+            typeof window.__mwFirstTerminalFrame === 'number' ? window.__mwFirstTerminalFrame : null
+          )
+          .catch(() => null)
+        return firstFrameAt
+      },
+      { timeout: 30_000, message: `Pop-out "${windowKey}" never painted its first terminal frame` }
+    )
+    .not.toBeNull()
+
+  const createdAt = await app.evaluate(async ({ BrowserWindow }, targetKey) => {
+    const map = globalThis.__mwCreatedByWebContentsId
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (win.isDestroyed()) {
+        continue
+      }
+      const key = await win.webContents
+        .executeJavaScript('window.api?.ownership?.windowKey ?? "main"')
+        .catch(() => null)
+      if (key === targetKey) {
+        return map?.get(win.webContents.id) ?? null
+      }
+    }
+    return null
+  }, windowKey)
+
+  if (createdAt === null) {
+    throw new Error(`Missing browser-window-created timestamp for ${windowKey}`)
+  }
+  return {
+    windowKey,
+    page: popoutPage,
+    openMs: Math.round(firstFrameAt! - createdAt)
+  }
+}
+
+async function pauseMeasurementWindow(ms: number): Promise<void> {
+  // ast-grep-ignore: test-no-real-time-wait -- Bounded settle/measurement window for memory GC and streaming lag sampling.
+  await new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+test.beforeAll(
+  async (
+    // oxlint-disable-next-line no-empty-pattern -- owns its single production measurement launch
+    {},
+    testInfo
+  ) => {
+    test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window budgets run in the switch-on lane')
+    // Runs baseline memory, cold+warm pop-outs, streaming lag, frame monitor, and typing latency in one app launch.
+    test.setTimeout(300_000)
+
+    const wsRoot = mkdtempSync(path.join(os.tmpdir(), 'orca-mw-budgets-'))
+    const folders = ['ws-a', 'ws-b', 'ws-c'].map((name) => {
+      const dir = path.join(wsRoot, name)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(path.join(dir, 'README.md'), `# ${name}\n`)
+      return dir
+    })
+
+    const session = createRestartSession(testInfo, {
+      NODE_ENV: 'production',
+      ORCA_LAYOUT_OWNER: 'main',
+      ORCA_LAYOUT_SAVE_DIVERGENCE_LOG: '',
+      ORCA_LAYOUT_CACHE_ORACLE: ''
+    })
+
+    let app: ElectronApplication | undefined
+    try {
+      const launched = await session.launch({
+        extraArgs: [
+          '--disable-renderer-backgrounding',
+          '--disable-backgrounding-occluded-windows',
+          '--disable-features=MacWebContentsOcclusion'
+        ],
+        beforeFirstWindow: async (electronApp) => {
+          await electronApp.evaluate(({ app: eApp, BrowserWindow }) => {
+            const createdMap = new Map<number, number>()
+            globalThis.__mwCreatedByWebContentsId = createdMap
+            const firstFrameProbeScript = `(() => {
+              const tick = () => {
+                const managers = window.__paneManagers ? [...window.__paneManagers.values()] : [];
+                const hasContent = managers.some((m) =>
+                  (m.getPanes?.() ?? []).some((p) => (p.terminal?.buffer?.active?.length ?? 0) > 1)
+                );
+                const hasDom = Boolean(document.querySelector('.xterm-rows, .xterm-screen canvas'));
+                if (hasContent && hasDom) {
+                  requestAnimationFrame(() => {
+                    window.__mwFirstTerminalFrame = performance.timeOrigin + performance.now();
+                  });
+                  return;
+                }
+                requestAnimationFrame(tick);
+              };
+              requestAnimationFrame(tick);
+            })()`
+            const trackWindow = (win: Electron.BrowserWindow): void => {
+              // ast-grep-ignore: test-no-wall-clock -- Records exact BrowserWindow creation time for warm-open TTFP budget.
+              createdMap.set(win.webContents.id, performance.timeOrigin + performance.now())
+              win.webContents.setBackgroundThrottling(false)
+              win.webContents.on('dom-ready', () => {
+                void win.webContents.executeJavaScript(firstFrameProbeScript).catch(() => {})
+              })
+            }
+            for (const existing of BrowserWindow.getAllWindows()) {
+              trackWindow(existing)
+            }
+            eApp.on('browser-window-created', (_event, win) => {
+              trackWindow(win)
+            })
+          })
+        }
+      })
+      app = launched.app
+      const mainPage = launched.page
+      await waitForSessionReady(mainPage)
+
+      await mainPage.evaluate(async (dirs) => {
+        for (const dir of dirs) {
+          const added = await window.api.repos.add({ path: dir, kind: 'folder' })
+          if ('error' in added) {
+            throw new Error(added.error)
+          }
+        }
+        await window.__store!.getState().fetchRepos({ runtimeEnvironmentId: null })
+      }, folders)
+
+      let workspaceIds: string[] = []
+      await expect
+        .poll(
+          async () => {
+            workspaceIds = await mainPage.evaluate(async (dirs) => {
+              const response = await window.api.runtime.call({
+                method: 'worktree.list',
+                params: { limit: 50 }
+              })
+              const rawResult =
+                response && typeof response === 'object' && 'result' in response
+                  ? response.result
+                  : null
+              const rawWorktrees =
+                rawResult &&
+                typeof rawResult === 'object' &&
+                'worktrees' in rawResult &&
+                Array.isArray(rawResult.worktrees)
+                  ? rawResult.worktrees
+                  : []
+              const worktrees = rawWorktrees.filter(
+                (entry): entry is { id: string; path: string } =>
+                  Boolean(
+                    entry &&
+                    typeof entry === 'object' &&
+                    'id' in entry &&
+                    'path' in entry &&
+                    typeof entry.id === 'string' &&
+                    typeof entry.path === 'string'
+                  )
+              )
+              return dirs
+                .map((dir) => worktrees.find((wt) => wt.path === dir)?.id ?? '')
+                .filter(Boolean)
+            }, folders)
+            return workspaceIds.length
+          },
+          { timeout: 30_000, message: 'Folder workspaces did not surface in worktree.list' }
+        )
+        .toBe(3)
+
+      const [wsA, wsB, wsC] = workspaceIds
+      if (!wsA || !wsB || !wsC) {
+        throw new Error(`Expected 3 workspace ids, got ${JSON.stringify(workspaceIds)}`)
+      }
+
+      await mountShellTerminal(mainPage, wsB, buildFillThenCatCommand(SCROLLBACK_ROWS))
+      await waitForTerminalBufferRows(mainPage, 1000)
+
+      await mountShellTerminal(mainPage, wsC, buildFillThenCatCommand(SCROLLBACK_ROWS))
+      await waitForTerminalBufferRows(mainPage, 1000)
+
+      const ptyA = await mountShellTerminal(mainPage, wsA)
+      await pauseMeasurementWindow(8_000)
+
+      // 1) Baseline 1-window memory and streaming main-loop lag.
+      const baselineMem = await sampleProcessMemory(app)
+      await mainPage.evaluate(
+        ({ id, cmd }) => {
+          window.api.pty.write(id, `${cmd}\r`, 'driving')
+        },
+        { id: ptyA, cmd: buildStormOutputCommand(STREAM_BYTES_PER_SECOND, 120) }
+      )
+      await pauseMeasurementWindow(2_000)
+      await startMainEventLoopMonitor(app)
+      await pauseMeasurementWindow(6_000)
+      const singleWindowLag = await stopMainEventLoopMonitor(app)
+      await mainPage.evaluate((id) => {
+        window.api.pty.write(id, '\x03', 'driving')
+      }, ptyA)
+      await pauseMeasurementWindow(1_500)
+
+      // 2) Cold pop-out (ws-b) + 2-window memory footprint & app increment.
+      const popoutB = await openPopoutAndMeasure(app, mainPage, wsB)
+      await pauseMeasurementWindow(10_000)
+      const twoWindowMem = await sampleProcessMemory(app)
+      const popoutBProc = twoWindowMem.procs.find((proc) =>
+        proc.windowKeys.includes(popoutB.windowKey)
+      )
+      if (!popoutBProc) {
+        throw new Error(`Could not locate renderer process for pop-out "${popoutB.windowKey}"`)
+      }
+      const appIncrementMb =
+        Math.round((twoWindowMem.totalPssMb - baselineMem.totalPssMb) * 10) / 10
+
+      // 3) Warm pop-out (ws-c) + main event-loop p99 during pop-out boot.
+      await startMainEventLoopMonitor(app)
+      const popoutC = await openPopoutAndMeasure(app, mainPage, wsC)
+      const bootLag = await stopMainEventLoopMonitor(app)
+
+      // 4) 3 windows with primary streaming 1 MB/s: main lag p95, pop-out 0 long frames, and typing p95.
+      await mainPage.evaluate(
+        ({ id, cmd }) => {
+          window.api.pty.write(id, `${cmd}\r`, 'driving')
+        },
+        { id: ptyA, cmd: buildStormOutputCommand(STREAM_BYTES_PER_SECOND, 120) }
+      )
+      await pauseMeasurementWindow(2_000)
+      await startMainEventLoopMonitor(app)
+      await startFrameMonitor(popoutB.page)
+      await pauseMeasurementWindow(6_000)
+      const popoutFrames = await stopFrameMonitor(popoutB.page)
+      const multiWindowLag = await stopMainEventLoopMonitor(app)
+
+      const typing = await measureTypingLatency(
+        app,
+        popoutB.page,
+        popoutB.windowKey,
+        TYPING_KEY_COUNT
+      )
+      await mainPage.evaluate((id) => {
+        window.api.pty.write(id, '\x03', 'driving')
+      }, ptyA)
+
+      measured = {
+        baselineMem,
+        twoWindowMem,
+        popoutRendererFootprintMb: popoutBProc.privateMb,
+        popoutRendererPssMb: popoutBProc.pssMb,
+        popoutRendererRssMb: popoutBProc.rssMb,
+        appIncrementMb,
+        coldOpenMs: popoutB.openMs,
+        warmOpenMs: popoutC.openMs,
+        singleWindowLag,
+        bootLag,
+        multiWindowLag,
+        popoutFrames,
+        typing
+      }
+
+      console.log(
+        `multi-window-budgets ${process.platform} ${JSON.stringify({
+          popoutRendererFootprintMb: measured.popoutRendererFootprintMb,
+          popoutRendererPssMb: measured.popoutRendererPssMb,
+          popoutRendererRssMb: measured.popoutRendererRssMb,
+          appIncrementMb: measured.appIncrementMb,
+          baselineTotalPssMb: measured.baselineMem.totalPssMb,
+          twoWindowTotalPssMb: measured.twoWindowMem.totalPssMb,
+          coldOpenMs: measured.coldOpenMs,
+          warmOpenMs: measured.warmOpenMs,
+          singleWindowLag: measured.singleWindowLag,
+          bootLag: measured.bootLag,
+          multiWindowLag: measured.multiWindowLag,
+          popoutFrames: measured.popoutFrames,
+          typing: measured.typing
+        })}`
+      )
+    } finally {
+      await session.dispose(app)
+      rmSync(wsRoot, { recursive: true, force: true })
+    }
+  }
+)
+
+test(`pop-out renderer footprint stays <= ${POPOUT_RENDERER_FOOTPRINT_BUDGET_MB} MB with 1 terminal`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
+{}, testInfo) => {
+  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window budgets run in the switch-on lane')
+  expect(measured).not.toBeNull()
+  testInfo.annotations.push({
+    type: 'multi-window-budget',
+    description: `popout renderer private=${measured!.popoutRendererFootprintMb} MB, pss=${measured!.popoutRendererPssMb} MB, rss=${measured!.popoutRendererRssMb} MB`
+  })
+  expect(measured!.popoutRendererFootprintMb).toBeLessThanOrEqual(
+    POPOUT_RENDERER_FOOTPRINT_BUDGET_MB
+  )
+})
+
+test(`whole-app memory increment per pop-out window stays <= ${APP_INCREMENT_PER_WINDOW_BUDGET_MB} MB`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
+{}, testInfo) => {
+  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window budgets run in the switch-on lane')
+  expect(measured).not.toBeNull()
+  testInfo.annotations.push({
+    type: 'multi-window-budget',
+    description: `app increment=${measured!.appIncrementMb} MB (baseline=${measured!.baselineMem.totalPssMb} MB -> 2 windows=${measured!.twoWindowMem.totalPssMb} MB)`
+  })
+  expect(measured!.appIncrementMb).toBeLessThanOrEqual(APP_INCREMENT_PER_WINDOW_BUDGET_MB)
+})
+
+test(`warm pop-out open stays <= ${WARM_OPEN_BUDGET_MS} ms to first terminal frame`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
+{}, testInfo) => {
+  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window budgets run in the switch-on lane')
+  expect(measured).not.toBeNull()
+  testInfo.annotations.push({
+    type: 'multi-window-budget',
+    description: `warmOpen=${measured!.warmOpenMs} ms (coldOpen=${measured!.coldOpenMs} ms)`
+  })
+  expect(measured!.warmOpenMs).toBeLessThanOrEqual(WARM_OPEN_BUDGET_MS)
+})
+
+test(`typing p95 stays <= ${TYPING_P95_BUDGET_MS} ms in a pop-out while another window streams`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
+{}, testInfo) => {
+  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window budgets run in the switch-on lane')
+  expect(measured).not.toBeNull()
+  testInfo.annotations.push({
+    type: 'multi-window-budget',
+    description: `typing n=${measured!.typing.count} p50=${measured!.typing.p50} ms p95=${measured!.typing.p95} ms p99=${measured!.typing.p99} ms parsedP95=${measured!.typing.echoParsedP95} ms`
+  })
+  expect(measured!.typing.count).toBeGreaterThanOrEqual(40)
+  expect(measured!.typing.p95).toBeLessThanOrEqual(TYPING_P95_BUDGET_MS)
+})
+
+test(`main event-loop lag p95 <= single-window + ${MAIN_LAG_P95_DELTA_BUDGET_MS} ms and boot p99 <= ${MAIN_BOOT_LAG_P99_BUDGET_MS} ms`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
+{}, testInfo) => {
+  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window budgets run in the switch-on lane')
+  expect(measured).not.toBeNull()
+  testInfo.annotations.push({
+    type: 'multi-window-budget',
+    description: `single p95=${measured!.singleWindowLag.p95} ms, 3-window p95=${measured!.multiWindowLag.p95} ms, boot p99=${measured!.bootLag.p99} ms`
+  })
+  expect(measured!.multiWindowLag.p95).toBeLessThanOrEqual(
+    measured!.singleWindowLag.p95 + MAIN_LAG_P95_DELTA_BUDGET_MS
+  )
+  expect(measured!.bootLag.p99).toBeLessThanOrEqual(MAIN_BOOT_LAG_P99_BUDGET_MS)
+})
+
+test(`pop-out draws ${LONG_FRAMES_BUDGET} long frames (> 50 ms) while primary streams`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
+{}, testInfo) => {
+  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window budgets run in the switch-on lane')
+  expect(measured).not.toBeNull()
+  testInfo.annotations.push({
+    type: 'multi-window-budget',
+    description: `frames=${measured!.popoutFrames.frames} longFrames50=${measured!.popoutFrames.longFrames50} gapP50=${measured!.popoutFrames.gapP50} ms gapMax=${measured!.popoutFrames.gapMax} ms longTasks=${measured!.popoutFrames.longTasks}`
+  })
+  expect(measured!.popoutFrames.frames).toBeGreaterThan(20)
+  expect(measured!.popoutFrames.longFrames50).toBe(LONG_FRAMES_BUDGET)
+})
