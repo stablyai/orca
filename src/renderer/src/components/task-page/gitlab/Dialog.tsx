@@ -10,7 +10,8 @@ export function TaskPageGitLabDialog({
     setGitlabDialogItem,
     gitlabDialogRepo,
     gitlabDialogSourceContext,
-    handleUseGitLabItem
+    handleUseGitLabItem,
+    handleOpenOrUseGitLabItem
   } = model
   return (
     <GitLabItemDialog
@@ -19,6 +20,11 @@ export function TaskPageGitLabDialog({
       repoPath={gitlabDialogRepo?.path ?? null}
       repoId={gitlabDialogItem?.repoId ?? null}
       sourceContext={gitlabDialogSourceContext}
+      onOpenWorkspace={(item) => {
+        if (handleOpenOrUseGitLabItem(item) !== 'failed') {
+          setGitlabDialogItem(null)
+        }
+      }}
       onCreateWorkspace={(item) => {
         setGitlabDialogItem(null)
         handleUseGitLabItem(item)

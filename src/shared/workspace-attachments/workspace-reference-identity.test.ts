@@ -34,11 +34,32 @@ describe('reference URLs', () => {
       'https://git.example:8443/group/subgroup/api/-/merge_requests/42'
     ],
     [
+      'https://git.example:8443/group/subgroup/api/merge_requests/42/diffs',
+      'gitlab',
+      'mr',
+      42,
+      'https://git.example:8443/group/subgroup/api/merge_requests/42'
+    ],
+    [
       'https://gitlab.com/acme/api/-/issues/42',
       'gitlab',
       'issue',
       42,
       'https://gitlab.com/acme/api/-/issues/42'
+    ],
+    [
+      'https://gitlab.com/acme/api/issues/42',
+      'gitlab',
+      'issue',
+      42,
+      'https://gitlab.com/acme/api/issues/42'
+    ],
+    [
+      'https://git.example/group/subgroup/api/work_items/7',
+      'gitlab',
+      'issue',
+      7,
+      'https://git.example/group/subgroup/api/work_items/7'
     ],
     [
       'https://codeberg.org/acme/api/pulls/42',
@@ -117,6 +138,47 @@ describe('reference identity', () => {
   it('ignores fragments, views, leading zeros and GitHub casing', () => {
     expect(identity('https://github.com/ACME/Api/pull/0042/files#diff')).toBe(
       identity('https://github.com/acme/api/pull/42')
+    )
+  })
+
+  it('unifies modern, work_items, legacy pre-/-/, and metadata-backed GitLab identities while keeping legacy URLs intact', () => {
+    const legacy = parseWorkspaceReferenceUrl(
+      'https://git.example/Group/Subgroup/api/issues/42',
+      'gitlab'
+    )
+    expect(legacy).toMatchObject({
+      provider: 'gitlab',
+      type: 'issue',
+      number: 42,
+      url: 'https://git.example/Group/Subgroup/api/issues/42'
+    })
+    const expectedIssueIdentity = identity('https://git.example/group/subgroup/api/-/issues/42')
+    expect(getWorkspaceReferenceIdentity(legacy)).toBe(expectedIssueIdentity)
+    expect(identity('https://git.example/group/subgroup/api/-/work_items/42')).toBe(
+      expectedIssueIdentity
+    )
+    expect(identity('https://git.example/group/subgroup/api/work_items/42')).toBe(
+      expectedIssueIdentity
+    )
+    expect(
+      getWorkspaceReferenceIdentity({
+        provider: 'gitlab',
+        type: 'issue',
+        number: 42,
+        taskSourceContext: {
+          kind: 'task-source',
+          provider: 'gitlab',
+          projectId: 'group/subgroup/api',
+          hostId: 'local',
+          providerIdentity: {
+            provider: 'gitlab',
+            webUrl: 'https://git.example/group/subgroup/api'
+          }
+        }
+      })
+    ).toBe(expectedIssueIdentity)
+    expect(identity('https://git.example/group/subgroup/api/merge_requests/22')).toBe(
+      identity('https://git.example/group/subgroup/api/-/merge_requests/22')
     )
   })
 
@@ -232,5 +294,41 @@ describe('reference queries', () => {
     expect(() =>
       parseWorkspaceReferenceQuery('https://git.example/acme/api/pull-requests/42')
     ).toThrow()
+  })
+
+  it('matches GitLab references across modern /-/, /work_items/, and legacy pre-/-/ URLs', () => {
+    const legacySelfHosted = parseWorkspaceReferenceUrl(
+      'https://git.example/group/project/issues/3',
+      'gitlab'
+    )
+    const modernSelfHosted = parseWorkspaceReferenceUrl(
+      'https://git.example/group/project/-/issues/3'
+    )
+    const nestedLegacy = parseWorkspaceReferenceUrl(
+      'https://git.example/group/subgroup/project/issues/5',
+      'gitlab'
+    )
+    const legacyMr = parseWorkspaceReferenceUrl(
+      'https://git.example/group/project/merge_requests/22'
+    )
+
+    const legacyQuery = parseWorkspaceReferenceQuery('https://git.example/group/project/issues/3')
+    const modernQuery = parseWorkspaceReferenceQuery('https://git.example/group/project/-/issues/3')
+    const workItemsQuery = parseWorkspaceReferenceQuery(
+      'https://git.example/group/project/-/work_items/3'
+    )
+    const nestedQuery = parseWorkspaceReferenceQuery(
+      'https://git.example/group/subgroup/project/issues/5'
+    )
+    const mrQuery = parseWorkspaceReferenceQuery(
+      'https://git.example/group/project/-/merge_requests/22'
+    )
+
+    expect(matchesWorkspaceReferenceQuery(modernSelfHosted, legacyQuery)).toBe(true)
+    expect(matchesWorkspaceReferenceQuery(legacySelfHosted, modernQuery)).toBe(true)
+    expect(matchesWorkspaceReferenceQuery(legacySelfHosted, workItemsQuery)).toBe(true)
+    expect(matchesWorkspaceReferenceQuery(nestedLegacy, nestedQuery)).toBe(true)
+    expect(matchesWorkspaceReferenceQuery(legacyMr, mrQuery)).toBe(true)
+    expect(matchesWorkspaceReferenceQuery(nestedLegacy, legacyQuery)).toBe(false)
   })
 })

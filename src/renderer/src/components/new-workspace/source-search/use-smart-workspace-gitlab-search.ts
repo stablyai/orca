@@ -29,10 +29,12 @@ export function useSmartWorkspaceGitlabSearch({
     setGitlabItems,
     setGitlabLoading
   } = foundation
-  // Why: the project-internal /-/ separator excludes non-GitLab URLs.
   const parsedGlLink = useMemo(
-    () => (sourceQueryWithinLimit ? parseGitLabIssueOrMRLink(debouncedQuery) : null),
-    [debouncedQuery, sourceQueryWithinLimit]
+    () =>
+      sourceQueryWithinLimit
+        ? parseGitLabIssueOrMRLink(debouncedQuery, { allowLegacyIssuePath: mode === 'gitlab' })
+        : null,
+    [debouncedQuery, mode, sourceQueryWithinLimit]
   )
 
   useEffect(() => {

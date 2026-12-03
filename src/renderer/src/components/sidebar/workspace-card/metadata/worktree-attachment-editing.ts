@@ -83,8 +83,9 @@ export function parseWorkspaceAttachmentInput(
   if (!value || isWorkItemLinkQueryTooLarge(value)) {
     return null
   }
+  const preferGitLab = kind === 'gitlab-issue' || kind === 'gitlab-mr'
   const github = parseGitHubIssueOrPRLink(value)
-  const gitlab = parseGitLabIssueOrMRLink(value)
+  const gitlab = parseGitLabIssueOrMRLink(value, { allowLegacyIssuePath: preferGitLab })
   const jira = parseJiraIssueUrl(value)
   const linear = parseLinearIssueInput(value)
   if (/^https?:\/\//i.test(value)) {
@@ -92,11 +93,11 @@ export function parseWorkspaceAttachmentInput(
     if (otherReview) {
       return otherReview
     }
-    if (github) {
-      return { provider: 'github', type: github.type, number: github.number, url: value }
-    }
     if (gitlab && Number.isSafeInteger(gitlab.number) && gitlab.number > 0) {
       return { provider: 'gitlab', type: gitlab.type, number: gitlab.number, url: value }
+    }
+    if (github) {
+      return { provider: 'github', type: github.type, number: github.number, url: value }
     }
     if (jira) {
       return {
