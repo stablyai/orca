@@ -20,11 +20,23 @@ const EMPTY_SNAPSHOT: WindowOwnershipSnapshot = {
 
 let currentSnapshot: WindowOwnershipSnapshot = EMPTY_SNAPSHOT
 
-export function currentWindowKey(): string {
+function isValidOwnershipSnapshot(value: unknown): value is WindowOwnershipSnapshot {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  if (!('claims' in value) || !('ownerByWorkspace' in value)) {
+    return false
+  }
   return (
-    (typeof window !== 'undefined' ? window.api?.ownership?.windowKey : undefined) ??
-    MAIN_WINDOW_KEY
+    Array.isArray(value.claims) &&
+    typeof value.ownerByWorkspace === 'object' &&
+    value.ownerByWorkspace !== null
   )
+}
+
+export function currentWindowKey(): string {
+  const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKey : undefined
+  return typeof raw === 'string' && raw.length > 0 ? raw : MAIN_WINDOW_KEY
 }
 
 export function getWindowOwnershipSnapshot(): WindowOwnershipSnapshot {
@@ -32,7 +44,7 @@ export function getWindowOwnershipSnapshot(): WindowOwnershipSnapshot {
 }
 
 export function setWindowOwnershipSnapshot(snapshot: WindowOwnershipSnapshot): void {
-  currentSnapshot = snapshot
+  currentSnapshot = isValidOwnershipSnapshot(snapshot) ? snapshot : EMPTY_SNAPSHOT
 }
 
 export function workspaceIdentityForRenderer(
@@ -97,6 +109,9 @@ export function startWindowOwnershipClientSync(unsubs: (() => void)[]): void {
   let disposed = false
   let receivedPush = false
   const stopChanged = ownership.onChanged((snapshot) => {
+    if (!isValidOwnershipSnapshot(snapshot)) {
+      return
+    }
     receivedPush = true
     setWindowOwnershipSnapshot(snapshot)
   })
@@ -107,7 +122,7 @@ export function startWindowOwnershipClientSync(unsubs: (() => void)[]): void {
   void ownership
     .get()
     .then((snapshot) => {
-      if (!disposed && !receivedPush) {
+      if (!disposed && !receivedPush && isValidOwnershipSnapshot(snapshot)) {
         setWindowOwnershipSnapshot(snapshot)
       }
     })
