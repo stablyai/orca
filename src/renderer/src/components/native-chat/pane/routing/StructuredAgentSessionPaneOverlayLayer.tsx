@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store'
-import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
+import { isFramedTabGroupWorkspace } from '../../../tab-group/panel/tab-group-frame'
 import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForHost
@@ -57,7 +57,6 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
     () => ({ tabId: tab.id, worktreeId: tab.worktreeId, conversation: `${owner}:${tab.entityId}` }),
     [tab.id, tab.worktreeId, owner, tab.entityId]
   )
-  const backdropActive = useWindowBackdropActive()
   const takeChatPaneFlash = useCallback(
     (pane: HTMLElement) => takePendingChatPaneFlash(tab.id, pane),
     [tab.id]
@@ -69,8 +68,7 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
     <RetainedPaneHost
       groupId={groupId}
       isVisible={isActive}
-      // Why not over a backdrop: dimming the translucent chat also dims its text.
-      dimmed={hasSplitGroups && !isFocusedGroup && !backdropActive}
+      framed={isFramedTabGroupWorkspace(tab.worktreeId, hasSplitGroups)}
       data-structured-agent-session-overlay-tab-id={tab.id}
       onFocusOwningGroup={onFocusOwningGroup}
       onShown={takeChatPaneFlash}
@@ -117,12 +115,11 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
   hasSplitGroups: boolean
   onFocusOwningGroup: (groupId: string) => void
 }): React.JSX.Element {
-  const backdropActive = useWindowBackdropActive()
   return (
     <RetainedPaneHost
       groupId={tab.groupId}
       isVisible={isActive}
-      dimmed={hasSplitGroups && !isFocusedGroup && !backdropActive}
+      framed={isFramedTabGroupWorkspace(tab.worktreeId, hasSplitGroups)}
       data-room-overlay-tab-id={tab.id}
       onFocusOwningGroup={onFocusOwningGroup}
     >

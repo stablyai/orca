@@ -219,11 +219,7 @@
   /* Public tokens a theme may omit; resolved per element so unthemed tabs paint exactly as before. */
   --color-tab-bar: var(--tab-bar, var(--card));
   --color-tab-active-foreground: var(--tab-active-foreground, var(--foreground));
-  /* --tab-inactive-label is set only in a light unfocused split group (below). */
-  --color-tab-inactive-foreground: var(
-    --tab-inactive-foreground,
-    var(--tab-inactive-label, var(--muted-foreground))
-  );
+  --color-tab-inactive-foreground: var(--tab-inactive-foreground, var(--muted-foreground));
   /* Active right sidebar tool line: the theme's tab indicator, else the foreground it always used. */
   --color-activity-bar-indicator: var(--tab-active-indicator, var(--foreground));
   /* The theme's accent where one is set (link color); the built-in note blue otherwise. */
@@ -466,8 +462,10 @@
     var(--foreground) var(--tab-contrast-mix),
     var(--tab-bar, var(--card))
   );
-  --card-frame-border: color-mix(in srgb, var(--foreground) 12%, transparent);
-  --card-frame-border-focused: color-mix(in srgb, var(--foreground) 32%, transparent);
+  /* Light surfaces share one white, so framed cards sit on a recessed canvas and carry stronger borders. */
+  --card-canvas: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  --card-frame-border: color-mix(in srgb, var(--foreground) 17%, transparent);
+  --card-frame-border-focused: color-mix(in srgb, var(--foreground) 45%, transparent);
   --pill-hover-mix: 5%;
   --pill-active-border-mix: 14%;
   --pill-active-unfocused-mix: 65%;
@@ -486,13 +484,8 @@
   --tab-decoration-copied: color-mix(in srgb, black 20%, var(--git-decoration-copied));
 }
 
-/* The split's 95% opacity can take the muted label under 4.5:1. Themes check their actual fill. */
 .light [data-unfocused-split-group] {
   --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-bar, var(--card)));
-  --tab-inactive-label: var(
-    --tab-unfocused-inactive-label,
-    color-mix(in srgb, black 10%, var(--muted-foreground))
-  );
 }
 
 .dark [data-unfocused-split-group] {
@@ -647,6 +640,7 @@
     var(--tab-bar, var(--card))
   );
   --tab-decoration-deleted: color-mix(in srgb, white 35%, var(--git-decoration-deleted));
+  --card-canvas: var(--background);
   --card-frame-border: color-mix(in srgb, var(--foreground) 10%, transparent);
   --card-frame-border-focused: color-mix(in srgb, var(--foreground) 26%, transparent);
   --pill-hover-mix: 6%;
@@ -1634,7 +1628,8 @@ body[data-modal-overlay-open]
 /* Only terminal, agent-chat and room bodies are translucent; other tabs, empty groups and split gutters keep the old base. */
 :root:is([data-window-material], [data-theme-background])
   [data-tab-group-body-id]:not([data-translucent-tab-body]),
-:root:is([data-window-material], [data-theme-background]) .tab-group-split-resize-handle {
+:root:is([data-window-material], [data-theme-background])
+  .tab-group-split-resize-handle:not(.is-gutter) {
   background-color: var(--background);
 }
 
@@ -1715,7 +1710,7 @@ html.native-shell .app-layout {
   cursor: row-resize;
 }
 
-.tab-group-split-resize-handle:not(.is-thin)::after {
+.tab-group-split-resize-handle:not(.is-thin, .is-gutter)::after {
   content: '';
   position: absolute;
   border-radius: 1px;
@@ -1724,7 +1719,7 @@ html.native-shell .app-layout {
   transition: background 100ms ease;
 }
 
-.tab-group-split-resize-handle:not(.is-thin).is-vertical::after {
+.tab-group-split-resize-handle:not(.is-thin, .is-gutter).is-vertical::after {
   top: 0;
   bottom: 0;
   left: 50%;
@@ -1732,7 +1727,7 @@ html.native-shell .app-layout {
   transform: translateX(-50%);
 }
 
-.tab-group-split-resize-handle:not(.is-thin).is-horizontal::after {
+.tab-group-split-resize-handle:not(.is-thin, .is-gutter).is-horizontal::after {
   left: 0;
   right: 0;
   top: 50%;
@@ -1740,12 +1735,39 @@ html.native-shell .app-layout {
   transform: translateY(-50%);
 }
 
-/* Thin seams: a 1px in-flow line, with invisible grab segments reaching into one neighbor. The reach
+/* Thin seams: a 1px in-flow line, with an invisible grab area reaching into one neighbor. The reach
    avoids the first pane's vertical scrollbar (right of a vertical line) and the second group's tab strip
-   (above a horizontal line); segments leave gaps at attached tab rows. Retained pane hosts sit at z 10
-   over group bodies, so the seam stacks above them. */
-.tab-group-split-resize-handle.is-thin {
+   (above a horizontal line). Retained pane hosts sit at z 10 over group bodies, so the seam stacks above them. */
+.tab-group-split-resize-handle:is(.is-thin, .is-gutter) {
   z-index: 11;
+}
+
+/* Framed groups: cards paint the page surface over a recessed canvas (the gutters). */
+.tab-group-card-canvas {
+  background-color: var(--card-canvas);
+}
+
+.tab-group-card {
+  background-color: var(--background);
+}
+
+/* Window material and theme backgrounds show through the gutters and translucent bodies, as before framing. */
+:root:is([data-window-material], [data-theme-background])
+  :is(.tab-group-card-canvas, .tab-group-card) {
+  background-color: transparent;
+}
+
+/* Framed groups: the whole 8px gutter between cards is the grab area, with no resting line. */
+.tab-group-split-resize-handle.is-gutter.is-vertical {
+  width: var(--card-gutter);
+}
+
+.tab-group-split-resize-handle.is-gutter.is-horizontal {
+  height: var(--card-gutter);
+}
+
+.tab-group-split-resize-handle.is-gutter > .tab-group-split-grab {
+  inset: 0;
 }
 
 .tab-group-split-resize-handle.is-thin.is-vertical {
@@ -1774,8 +1796,8 @@ html.native-shell .app-layout {
   bottom: 0;
 }
 
-.tab-group-split-resize-handle:not(.is-thin):hover::after,
-.tab-group-split-resize-handle:not(.is-thin).is-dragging::after {
+.tab-group-split-resize-handle:not(.is-thin, .is-gutter):hover::after,
+.tab-group-split-resize-handle:not(.is-thin, .is-gutter).is-dragging::after {
   background: var(--split-divider-hover);
 }
 
@@ -1837,8 +1859,8 @@ html.native-shell .app-layout {
   transform: translateY(-50%);
 }
 
-/* The right sidebar's borderLeft paints the resting 1px line; reveal the handle line only when active. */
-.panel-drag-handle.is-edge-left > .panel-drag-handle-band::before {
+/* The right sidebar's borderLeft paints the resting 1px line, and card gutters have none; reveal the handle line only when active. */
+.panel-drag-handle:is(.is-edge-left, .is-gutter) > .panel-drag-handle-band::before {
   background-color: color-mix(
     in srgb,
     var(--split-divider-hover) var(--split-divider-hover-line-mix),
@@ -1888,14 +1910,15 @@ html.native-shell .app-layout {
   height: 2px;
 }
 
-/* Crossing a thin seam should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
-.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band,
-.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before {
+/* Crossing a thin seam or card gutter should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
+.tab-group-split-resize-handle:is(.is-thin, .is-gutter):hover > .panel-drag-handle-band,
+.tab-group-split-resize-handle:is(.is-thin, .is-gutter):hover > .panel-drag-handle-band::before {
   transition-delay: var(--divider-hover-delay);
 }
 
-.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band,
-.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band::before {
+.tab-group-split-resize-handle:is(.is-thin, .is-gutter).is-dragging > .panel-drag-handle-band,
+.tab-group-split-resize-handle:is(.is-thin, .is-gutter).is-dragging
+  > .panel-drag-handle-band::before {
   /* Dropping the transition also cancels a hover delay still pending from a quick grab. */
   transition: none;
 }
@@ -1903,8 +1926,8 @@ html.native-shell .app-layout {
 @media (prefers-reduced-motion: reduce) {
   .panel-drag-handle-band,
   .panel-drag-handle-band::before,
-  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band,
-  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before {
+  .tab-group-split-resize-handle:is(.is-thin, .is-gutter):hover > .panel-drag-handle-band,
+  .tab-group-split-resize-handle:is(.is-thin, .is-gutter):hover > .panel-drag-handle-band::before {
     transition: none;
     transition-delay: 0s;
   }
@@ -1972,6 +1995,14 @@ html.native-shell .app-layout {
    so keep the standard titlebar surface instead of the sidebar tint. */
 .titlebar-left-floating {
   background: var(--bg-titlebar, var(--card));
+}
+
+/* Over framed groups the floating header sits in the top-left card's strip; a solid box would cover its corner. */
+:root:has([data-terminal-workbench-container]:not([inert]) [data-framed-tab-groups])
+  .titlebar-left-floating {
+  background: transparent;
+  box-shadow: none;
+  border-right-color: transparent;
 }
 
 .titlebar-traffic-light-pad {
@@ -2050,8 +2081,9 @@ html.native-shell .app-layout {
   -webkit-app-region: drag;
 }
 
+/* A framed group's top gutter is layout, not just a drag surface; it stays (tiling mode makes it no-drag below). */
 .app-layout[data-linux-tiling-window-mode]
-  :is(.workspace-tab-drag-strip, .workspace-tab-drag-handle) {
+  :is(.workspace-tab-drag-strip:not(.is-card-gutter), .workspace-tab-drag-handle) {
   display: none;
 }
 

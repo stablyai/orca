@@ -9,6 +9,10 @@ import BrowserPane from './browser-workspace-pane'
 import { DeferredBrowserContent } from './DeferredBrowserContent'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import { tabGroupBodyAnchorName } from '../../tab-group/retained-pane/tab-group-body-anchor'
+import {
+  FRAMED_GROUP_OVERLAY_CLASS,
+  isFramedTabGroupWorkspace
+} from '../../tab-group/panel/tab-group-frame'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { useBrowserGuestPaintRetention } from '../host-guest/retention/browser-guest-paint-retention'
 import {
@@ -37,6 +41,7 @@ type BrowserOverlaySlotProps = {
   // Why: undefined = orphan tab (in browserTabs but not referenced by any group's unified-tab list); the fallback branch keeps these hidden.
   groupId: string | undefined
   isActive: boolean
+  framed: boolean
   chromeShortcutScope: BrowserChromeShortcutScope
   // Why: overlay is a sibling of the group layout, so pane focus doesn't bubble to TabGroupPanel; re-sync it here or split-view clicks leave activeGroupIdByWorktree stale.
   onFocusOwningGroup: ((groupId: string) => void) | undefined
@@ -48,6 +53,7 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
   isWorktreeActive,
   groupId,
   isActive,
+  framed,
   chromeShortcutScope,
   onFocusOwningGroup
 }: BrowserOverlaySlotProps): React.JSX.Element {
@@ -102,8 +108,9 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
     <div
       style={style}
       // Clip without scrolling: a squeezed toolbar must neither cover the divider nor slide when a hidden control takes focus.
-      className="relative flex min-h-0 flex-1 flex-col overflow-clip"
+      className={`relative flex min-h-0 flex-1 flex-col overflow-clip${framed ? ` ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
       data-browser-overlay-tab-id={browserTab.id}
+      data-framed-group-overlay={framed ? '' : undefined}
       onPointerDown={handleFocus}
       onFocusCapture={handleFocus}
     >
@@ -198,6 +205,8 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
     })
   }, [focusOwningGroup, isWorktreeActive, worktreeId])
 
+  const framed = isFramedTabGroupWorkspace(worktreeId, groups.length > 1)
+
   return (
     <>
       {browserTabs.map((browserTab) => {
@@ -224,6 +233,7 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
             isWorktreeActive={isWorktreeActive}
             groupId={assignment?.groupId}
             isActive={isActive}
+            framed={framed}
             chromeShortcutScope={chromeShortcutScope}
             onFocusOwningGroup={focusOwningGroup}
           />
@@ -234,6 +244,7 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
         worktreeId={worktreeId}
         groups={groups}
         isWorktreeActive={isWorktreeActive}
+        framed={framed}
       />
     </>
   )
@@ -242,11 +253,13 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
 function ClientHostedBrowserRowOverlaySlot({
   worktreeId,
   groups,
-  isWorktreeActive
+  isWorktreeActive,
+  framed
 }: {
   worktreeId: string
   groups: readonly TabGroup[]
   isWorktreeActive: boolean
+  framed: boolean
 }): React.JSX.Element | null {
   const rows = useClientHostedBrowserRows(worktreeId)
   const selection = useClientHostedBrowserRowSelection()
@@ -279,8 +292,9 @@ function ClientHostedBrowserRowOverlaySlot({
   return (
     <div
       style={style}
-      className="flex min-h-0 flex-col"
+      className={`flex min-h-0 flex-col${framed ? ` overflow-clip ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
       data-client-hosted-browser-host-row-pane={selectedRow.browserPageId}
+      data-framed-group-overlay={framed ? '' : undefined}
     >
       <ClientHostedBrowserHostRowPane row={selectedRow} />
     </div>
