@@ -2,7 +2,11 @@
 // its author; an event's header is its sentence, which starts with its actor (worker started and finished
 // from the worker's record, edits, links and status changes).
 import { useCallback, useRef } from 'react'
+import { Play } from 'lucide-react'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import {
@@ -25,6 +29,25 @@ import { BOT_ITEM_ACTOR, BOT_ITEM_EVENT_BODY, BotItemEventCard } from './BotItem
 import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
 import { botItemPendingWordsBesideAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+
+function WorkerStartIcon({ agent }: { agent: string | undefined }): React.JSX.Element {
+  const iconAgent = agentTypeToIconAgent(agent)
+  const name = iconAgent ? getAgentLabel(iconAgent) : undefined
+  return (
+    <span
+      className="flex size-5 shrink-0 items-center justify-center"
+      role={name ? 'img' : undefined}
+      title={name}
+      aria-label={name}
+    >
+      {iconAgent ? (
+        <AgentIcon agent={iconAgent} size={14} />
+      ) : (
+        <Play className="size-3" aria-hidden />
+      )}
+    </span>
+  )
+}
 
 function WorkerBody({
   entry
@@ -119,11 +142,15 @@ export function BotItemActivityList({
               <BotItemActivityCard
                 key={entry.key}
                 avatar={
-                  <BotItemActorAvatar
-                    bot={bot}
-                    actor={{ kind: 'bot', botId: bot.id }}
-                    name={bot.name}
-                  />
+                  entry.phase === 'started' ? (
+                    <WorkerStartIcon agent={entry.link.agent} />
+                  ) : (
+                    <BotItemActorAvatar
+                      bot={bot}
+                      actor={{ kind: 'bot', botId: bot.id }}
+                      name={bot.name}
+                    />
+                  )
                 }
                 name={bot.name}
                 at={entry.at}

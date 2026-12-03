@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+import type { BotItemEvent, BotItemLinkView } from '../../../../../shared/bots/bot-items'
 import { BotItemActivityList } from './BotItemActivityList'
 
 const AT = new Date(2026, 10, 20, 15, 56).getTime()
@@ -132,6 +132,43 @@ export const stoppedWorker = defineFixture({
   render: () => (
     <div className="bg-sidebar px-3.5 py-3">
       <BotItemActivityList bot={bot} item={stoppedItem} events={events.slice(0, 1)} />
+    </div>
+  )
+})
+
+const startedWorker = (
+  ref: string,
+  title: string,
+  at: number,
+  agent?: string
+): BotItemLinkView => ({
+  kind: 'dispatch',
+  ref,
+  latest: null,
+  title,
+  state: 'working',
+  ...(agent ? { agent } : {}),
+  host: null,
+  startedAt: minutes(at),
+  settledAt: null,
+  report: null,
+  pr: null
+})
+
+const startedItem = {
+  ...item,
+  links: [
+    startedWorker('ctx_notes', 'Draft the release notes', 1, 'claude'),
+    startedWorker('ctx_checks', 'Check the release build', 2, 'codex'),
+    startedWorker('ctx_review', 'Review the upgrade steps', 3)
+  ]
+}
+
+export const startedWorkers = defineFixture({
+  width: 420,
+  render: () => (
+    <div className="bg-sidebar px-3.5 py-3">
+      <BotItemActivityList bot={bot} item={startedItem} events={[]} />
     </div>
   )
 })
