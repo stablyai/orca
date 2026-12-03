@@ -284,11 +284,9 @@ describe('task groups kept with the workspace on its host', () => {
     heldRefusals[0]()
     await vi.waitFor(() => expect(heldRefusals).toHaveLength(2))
     const [, updates] = h.updateWorktreeMeta.mock.calls[1]
-    expect(names(updates.agentTaskGroups as { groups: { name: string }[] })).toEqual([
-      'stage4',
-      'stage5',
-      'stage6'
-    ])
+    expect(updates.agentTaskGroups).toMatchObject({
+      groups: [{ name: 'stage4' }, { name: 'stage5' }, { name: 'stage6' }]
+    })
     heldRefusals[1]()
   })
 
