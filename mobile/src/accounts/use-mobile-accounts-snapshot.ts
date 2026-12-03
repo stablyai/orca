@@ -6,7 +6,6 @@ import type { AccountsSnapshot } from './accounts-snapshot'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { holdsRestoredHostQueryData } from '../query/host-query-persistence'
 import { useHostQuery } from '../query/host-query'
-import { useHostSettingsChangeSignal } from '../query/settings-change-signal'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
@@ -39,7 +38,6 @@ export function useMobileAccountsSnapshot({
   const t = useMobileTranslation()
   const queryClient = useQueryClient()
   const { data, dataUpdatedAt } = useQuery(accountsSnapshotOptions(hostId))
-  const orderSignalled = useHostSettingsChangeSignal(hostId, client)
   const {
     data: savedOrder,
     dataUpdatedAt: orderReadAt,
@@ -49,7 +47,7 @@ export function useMobileAccountsSnapshot({
     { hostId, client },
     ACCOUNTS_HOST_TARGET,
     NO_ACCOUNT_ORDER_INPUT,
-    { enabled: connState === 'connected', staleTime: orderSignalled ? Infinity : undefined }
+    { enabled: connState === 'connected' }
   )
   const order =
     connState === 'connected' && lastConnectedAt !== null && orderReadAt >= lastConnectedAt

@@ -2,7 +2,7 @@ import * as z from 'zod'
 import type { ProviderAccountOrder } from '../../../src/shared/agent-accounts/provider-account-order'
 import { ProviderAccountOrderSchema } from '../../../src/shared/settings/provider-account-order-schema'
 import { defineHostQuery } from '../query/host-query'
-import { settingsSignal } from '../query/settings-change-signal'
+import { settingsSignal } from '../query/settings-query-signal'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
@@ -29,6 +29,7 @@ export const NO_ACCOUNT_ORDER_INPUT = {}
 
 export const accountOrderQuery = defineHostQuery({
   family: 'settings.providerAccountOrder',
+  // The standalone Accounts page has no host capability gate. Reread on focus for older hosts.
   staleTime: 0,
   refetchOnWindowFocus: true,
   signal: settingsSignal(['experimentalAccountSwitching', 'providerAccountOrder']),
