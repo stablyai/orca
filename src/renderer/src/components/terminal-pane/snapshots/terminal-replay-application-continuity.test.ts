@@ -117,4 +117,24 @@ describe('real TUI shapes survive a replay', () => {
       pane.dispose()
     }
   })
+
+  // SerializeAddon omits ?25h (default visible) and emits ?25l only when hidden; baseline must ground DECTCEM.
+  it('restores cursor visibility when the gap stranded ?25l while preserving intentional ?25l', async () => {
+    const model = createRendererParityTerminal({ cols: 20, rows: 4 })
+    const pane = new Terminal({ cols: 20, rows: 4, allowProposedApi: true })
+    try {
+      await writeToTerminal(model.terminal, '\x1b[?25lSigning in...\x1b[?25h\r\n> ')
+      await writeToTerminal(pane, '\x1b[?25lSigning in...')
+
+      await replayInto(pane, model, false)
+      expect(pane.modes.showCursor).toBe(true)
+
+      await writeToTerminal(model.terminal, '\x1b[?25l')
+      await replayInto(pane, model, false)
+      expect(pane.modes.showCursor).toBe(false)
+    } finally {
+      model.terminal.dispose()
+      pane.dispose()
+    }
+  })
 })
