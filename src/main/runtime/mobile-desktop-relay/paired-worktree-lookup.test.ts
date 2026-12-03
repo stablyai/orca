@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
 import type {
@@ -46,7 +46,7 @@ function row(worktreeId: string, worktreeInstanceId: string): MobileRelayServerW
   return { hostId: `runtime:${environmentId}`, worktreeId, worktreeInstanceId }
 }
 
-/** Lookup deps whose server rows are whatever `rows` answers right now. */
+/** Lookup deps whose server rows are whatever `rows` answers right now, after a confirmed refresh. */
 function depsWith(
   rows: () => readonly MobileRelayServerWorktreeRow[] | null,
   index = new PairedWorktreeIndex()
@@ -55,7 +55,7 @@ function depsWith(
   const hosts = { list: async () => listing() } as unknown as MobileDesktopRelayHosts
   const serverRows: ServerWorktreeRows = {
     sync: async () => {},
-    refresh: async () => undefined,
+    refresh: async () => listing(),
     rows: (environment, rowFence) =>
       environment === environmentId && rowFence === fence ? rows() : null
   }
@@ -100,7 +100,7 @@ describe('resolvePairedWorktreeId', () => {
       sync: async () => {},
       refresh: async () => {
         current = [row('repo::/w', 'inst-new')]
-        return undefined
+        return listing()
       },
       rows: (environment, rowFence) =>
         environment === environmentId && rowFence === fence ? current : null
@@ -118,5 +118,60 @@ describe('resolvePairedWorktreeId', () => {
       worktreeId: 'repo::/w',
       pairingRevision: 3
     })
+  })
+
+  it('TC-002-16 异常：本次刷新未成功时，缓存中的旧行不参与解析', async () => {
+    const index = new PairedWorktreeIndex()
+    // An earlier successful read left an old mapping behind...
+    index.note(environmentId, fence, [row('repo::/w', 'inst-old')])
+    const find = vi.spyOn(index, 'find')
+    const note = vi.spyOn(index, 'note')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lookup reads only list().
+    const hosts = { list: async () => listing() } as unknown as MobileDesktopRelayHosts
+    const serverRows: ServerWorktreeRows = {
+      sync: async () => {},
+      // ...and this call's fetch failed, leaving those rows as the last successful read.
+      refresh: async () => undefined,
+      rows: (environment, rowFence) =>
+        environment === environmentId && rowFence === fence ? [row('repo::/w', 'inst-old')] : null
+    }
+    const deps: PairedWorktreeLookupDeps = {
+      hosts,
+      serverRows,
+      worktreeIndex: index,
+      missFetchedAt: new Map()
+    }
+
+    await expect(resolvePairedWorktreeId(deps, environmentId, 'inst-old')).resolves.toBeNull()
+    // Neither the index nor the cached rows answered for a refresh this call did not confirm.
+    expect(find).not.toHaveBeenCalled()
+    expect(note).not.toHaveBeenCalled()
+  })
+
+  it('TC-002-17 异常：刷新返回的配对栅栏与解析时不同时回答 null', async () => {
+    const rePaired = listing()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lookup reads only list().
+    const hosts = { list: async () => listing() } as unknown as MobileDesktopRelayHosts
+    const serverRows: ServerWorktreeRows = {
+      sync: async () => {},
+      // The server re-paired while the fetch ran; the refresh reports the new fence.
+      refresh: async () => ({
+        ...rePaired,
+        environments: rePaired.environments.map((environment) => ({
+          ...environment,
+          pairingRevision: 4
+        }))
+      }),
+      // Rows are reachable under any fence, so only the fence check can refuse.
+      rows: (environment) => (environment === environmentId ? [row('repo::/w', 'inst-9')] : null)
+    }
+    const deps: PairedWorktreeLookupDeps = {
+      hosts,
+      serverRows,
+      worktreeIndex: new PairedWorktreeIndex(),
+      missFetchedAt: new Map()
+    }
+
+    await expect(resolvePairedWorktreeId(deps, environmentId, 'inst-9')).resolves.toBeNull()
   })
 })
