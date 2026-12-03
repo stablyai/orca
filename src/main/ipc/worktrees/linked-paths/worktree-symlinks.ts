@@ -173,6 +173,7 @@ async function materializeWorktreePaths(
     const safePath = getSafeRelativePath(rawPath)
     if (!safePath.safe) {
       console.warn(`[worktree-symlinks] Skipping unsafe path "${rawPath}"`)
+      options.onFailure?.(rawPath, 'unsafe path')
       continue
     }
 
