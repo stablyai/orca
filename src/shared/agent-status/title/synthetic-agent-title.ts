@@ -1,6 +1,5 @@
 import type { AgentStatusState, AgentType } from '../contracts/agent-status-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
-import { stripLeadingAgentTitleDecorationOrEmpty } from './agent-title-decoration'
 import { getPiCompatibleSyntheticAgentStatus } from './providers/pi-compatible-synthetic-title'
 
 export type SyntheticAgentTitleProfile = {
@@ -121,10 +120,12 @@ export function getSyntheticAgentTerminalTitle(
   }
   if (agentType === 'codex' && state === 'done' && currentTitle) {
     // Codex includes the project alone for unnamed threads and `thread | project` for named ones.
-    const title = stripLeadingAgentTitleDecorationOrEmpty(currentTitle.trim())
+    const nativeTitle = currentTitle.trim()
+    const title = nativeTitle.replace(/^(?:[\u2800-\u28ff]\s+)+/, '')
     const separator = title.lastIndexOf(' | ')
     if (separator > 0 && separator < title.length - 3) {
-      return null
+      // Stop can arrive without a final native frame to clear the activity spinner.
+      return title === nativeTitle ? null : title
     }
   }
   return state === 'blocked' || state === 'waiting' ? profile.permissionLabel : profile.idleLabel
