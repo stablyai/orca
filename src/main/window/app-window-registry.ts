@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserWindow, type WebContents } from 'electron'
 
-export type AppWindowKind = 'main' | 'workspace' | 'project' | 'tab' | 'dashboard' | 'space'
+export type FullAppWindowKind = 'main' | 'project' | 'workspace' | 'tab'
+export type CompanionAppWindowKind = 'dashboard' | 'space'
+export type AppWindowKind = FullAppWindowKind | CompanionAppWindowKind
 
 export type SingletonAppWindowKind = 'main' | 'dashboard' | 'space'
 
@@ -38,6 +40,10 @@ export function appWindowTrust(kind: AppWindowKind): AppWindowTrust {
   return TRUST_BY_KIND[kind]
 }
 
+export function isFullAppWindowKind(kind: unknown): kind is FullAppWindowKind {
+  return kind === 'main' || kind === 'project' || kind === 'workspace' || kind === 'tab'
+}
+
 // Singletons key by kind so the key stays stable across launches without persistence.
 const SINGLETON_KINDS: ReadonlySet<AppWindowKind> = new Set(['main', 'dashboard', 'space'])
 
@@ -67,14 +73,27 @@ export function onAppWindowsChanged(listener: (event: AppWindowsChangeEvent) => 
   }
 }
 
+/** Reject empty or colliding live window keys before constructing a BrowserWindow. */
+export function assertAppWindowKeyAvailable(kind: AppWindowKind, windowKey: string): void {
+  if (windowKey.trim().length === 0) {
+    throw new Error('App window key must be non-empty')
+  }
+  const existingWithKey = appWindowByKey(windowKey)
+  if (existingWithKey && !(isSingletonAppWindowKind(kind) && existingWithKey.kind === kind)) {
+    throw new Error(`App window key "${windowKey}" is already registered`)
+  }
+}
+
 export function registerAppWindow(
   window: BrowserWindow,
   options: { kind: AppWindowKind; restore: AppWindowRestore; windowKey?: string }
 ): AppWindowEntry {
   const { kind } = options
   const contents = window.webContents
+  const windowKey = options.windowKey ?? (isSingletonAppWindowKind(kind) ? kind : randomUUID())
+  assertAppWindowKeyAvailable(kind, windowKey)
   const entry: AppWindowEntry = {
-    windowKey: options.windowKey ?? (isSingletonAppWindowKind(kind) ? kind : randomUUID()),
+    windowKey,
     kind,
     trust: appWindowTrust(kind),
     restore: options.restore,
@@ -158,7 +177,6 @@ export function appWindowByKey(windowKey: string): AppWindowEntry | null {
   const entry = entriesByWindowKey.get(windowKey)
   return entry && isLive(entry) ? entry : null
 }
-
 export function appWindowsOfKind(kind: AppWindowKind): AppWindowEntry[] {
   const entries: AppWindowEntry[] = []
   for (const entry of entriesByWebContentsId.values()) {
