@@ -21,7 +21,10 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { agentTaskGroupHostRow, selectWorkspaceAgentTaskGroups } from './agent-task-group-source'
 import { pendingAgentTaskGroups, writeAgentTaskGroupsToHost } from './agent-task-group-host-write'
-import { agentTaskGroupMoveInFlight } from './agent-task-group-host-move'
+import {
+  agentTaskGroupHostAnsweredMove,
+  agentTaskGroupMoveInFlight
+} from './agent-task-group-host-move'
 
 type AgentTaskGroupActions = Pick<
   UISlice,
@@ -135,7 +138,11 @@ export function createAgentTaskGroupActions(
     // Why: the meta update writes the row at once and a refusal's refetch can land late, so the row
     // may show an optimistic set. Read it only before any write here; after that, writes answer it.
     const pending = pendingHostWrites.get(workspaceKey) ?? 0
-    if (pending === 0 && !hostConfirmedKeepsGroups.has(workspaceKey)) {
+    if (agentTaskGroupHostAnsweredMove(workspaceKey)) {
+      // The host answered this device's move with its set, so it keeps groups, whatever an
+      // earlier refusal recorded here.
+      hostConfirmedKeepsGroups.set(workspaceKey, true)
+    } else if (pending === 0 && !hostConfirmedKeepsGroups.has(workspaceKey)) {
       hostConfirmedKeepsGroups.set(workspaceKey, hostRow.agentTaskGroups !== undefined)
     }
     pendingHostWrites.set(workspaceKey, pending + 1)

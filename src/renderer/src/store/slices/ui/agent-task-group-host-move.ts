@@ -17,6 +17,17 @@ const offeredToHost = new Set<string>()
 /** Each workspace's move still in flight; edits wait for it so they never race the older set. */
 const movesInFlight = new Map<string, Promise<void>>()
 
+/** Workspaces whose host answered a move with the set it holds, so it keeps groups. */
+const hostAnsweredMove = new Set<string>()
+
+/**
+ * Whether the workspace's host answered this device's move, which confirms it keeps groups.
+ * Why: an edit refused before the move may have recorded the host as one that keeps none.
+ */
+export function agentTaskGroupHostAnsweredMove(workspaceKey: string): boolean {
+  return hostAnsweredMove.has(workspaceKey)
+}
+
 /** The workspace's move to its host while it is in flight; edits start once it settles. */
 export function agentTaskGroupMoveInFlight(workspaceKey: string): Promise<void> | undefined {
   return movesInFlight.get(workspaceKey)
@@ -52,6 +63,7 @@ export function moveDeviceAgentTaskGroupsToHosts(store: GroupStore): void {
           offeredToHost.delete(workspaceKey)
           return
         }
+        hostAnsweredMove.add(workspaceKey)
         // The host's set (even an emptied one) wins; a kept device copy could later bring cleared groups back.
         store.setState((s) => {
           const shown = buildWorktreeMetaStateUpdate(s, {

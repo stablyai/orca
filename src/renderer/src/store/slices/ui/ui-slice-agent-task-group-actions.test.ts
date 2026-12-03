@@ -275,6 +275,28 @@ describe('task groups kept with the workspace on its host', () => {
     expect(names(h.groups())).toEqual(['refused edit'])
   })
 
+  it('reports a refused edit after the host answered the move, without hiding it on the device', async () => {
+    const worktree = 'repo-1::/work/confirmed-by-move'
+    const key = composeWorktreeHostIdentity(HOST, worktree)
+    const h = harness({ listed: true, hostSaves: false, worktree })
+    // Refused before the move: recorded as a host that keeps no groups, so kept on this device.
+    await expect(
+      h.actions.createAgentTaskGroupWhenSaved(key, 'first', null)
+    ).resolves.not.toBeNull()
+    const kept = h.deviceGroups()[key]
+    expect(names(kept)).toEqual(['first'])
+
+    offers.answer.length = 0
+    moveDeviceAgentTaskGroupsToHosts(h.store)
+    offers.answer[0]({ groups: kept })
+    await vi.waitFor(() => expect(h.deviceGroups()).toEqual({}))
+
+    // The host answered with its set, so a later refusal is reported, not stored out of sight.
+    await expect(h.actions.createAgentTaskGroupWhenSaved(key, 'second', null)).resolves.toBeNull()
+    expect(h.deviceGroups()).toEqual({})
+    expect(names(h.groups())).toEqual(['first'])
+  })
+
   it('reports no id for a create refused once the move settles', async () => {
     const worktree = 'repo-1::/work/deferred'
     const key = composeWorktreeHostIdentity(HOST, worktree)
