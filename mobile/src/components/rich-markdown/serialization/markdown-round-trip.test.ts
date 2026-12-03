@@ -388,6 +388,16 @@ describe('the editor document, from markdown and back', () => {
     expect(html.match(/<img /g)).toHaveLength(9_999)
   })
 
+  it('reads italic inside bold, and bold inside italic, as both marks', () => {
+    const markdown = '**a *b* c**, *d **e** f* and ***g***'
+    const { scope, html } = surface(markdown)
+
+    expect(html).toBe(
+      '<p><strong>a <em>b</em> c</strong>, <em>d <strong>e</strong> f</em> and <strong><em>g</em></strong></p>'
+    )
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
   it('round-trips a table cell that holds a pipe, and the backslash that hid it', () => {
     // Escape cell backslashes before pipes so literal pipe remains distinct from row separator.
     const markdown = ['| a \\| b | c\\\\d |', '| --- | --- |', '| 1 \\| 2 | 3 |'].join('\n')
