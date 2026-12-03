@@ -22190,7 +22190,7 @@
       "harnessSwitch": {
         "switchTo": "{{agent}} に切り替える",
         "pendingNextTurn": "次のメッセージでは {{agent}} に切り替わります",
-        "failed": "Agent を切り替えられませんでした"
+        "failed": "エージェントを切り替えられませんでした"
       }
     },
     "tab": {

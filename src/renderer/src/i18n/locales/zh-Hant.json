@@ -22911,7 +22911,7 @@
       },
       "harnessSwitch": {
         "switchTo": "切換為 {{agent}}",
-        "pendingNextTurn": "傳送下一則訊息時將切換為 {{agent}}",
+        "pendingNextTurn": "下一則訊息將使用 {{agent}}",
         "failed": "無法切換代理程式"
       }
     },
