@@ -143,6 +143,13 @@ export async function requestConnector<TSchema extends z.ZodType>(
   schema: TSchema
 ): Promise<ConnectorResult<z.infer<TSchema>>> {
   const timeout = AbortSignal.timeout(request.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS)
+  let body: string | undefined
+  try {
+    body = request.body === undefined ? undefined : JSON.stringify(request.body)
+  } catch {
+    // A body that cannot be serialized is not a fetch failure, so it carries no cause.
+    return failure(null)
+  }
   let response: Response
   try {
     response = await request.fetchImpl(request.url, {
@@ -154,7 +161,7 @@ export async function requestConnector<TSchema extends z.ZodType>(
       // A redirect would replay the token to whatever origin it named.
       redirect: 'error',
       signal: request.signal ? AbortSignal.any([timeout, request.signal]) : timeout,
-      body: request.body === undefined ? undefined : JSON.stringify(request.body)
+      body
     })
   } catch (error) {
     const cause = fetchFailureCode(error)
