@@ -1,6 +1,7 @@
 import {
   agentSessionFailureFact,
-  providerDiagnostic
+  providerDiagnostic,
+  UNNAMED_MODEL_DETAIL
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
@@ -87,7 +88,7 @@ export class ClaudeAssistantFailures {
     return unavailable
       ? this.failureRow(
           'modelUnavailable',
-          providerDiagnostic(this.model?.() ?? 'this model', 'log')
+          providerDiagnostic(this.model?.() ?? UNNAMED_MODEL_DETAIL, 'log')
         )
       : this.failureRow('notSignedIn', providerDiagnostic(text, 'person'))
   }

@@ -1,9 +1,14 @@
 import { translate } from '@/i18n/i18n'
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
+  AUTOMATION_RUN_UNKNOWN_MODEL,
   type AutomationRunFailureCode
 } from '../../../../../shared/automations/history/automation-run-failure-copy'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import {
+  automationRunModelFailure,
+  automationRunRecordedModel
+} from '../../../../../shared/automations/history/automation-run-model-failure'
 
 // One whole sentence per non-ready setup state; unknown states keep the stored English.
 const SETUP_STATE_COPY: Record<string, () => string> = {
@@ -27,6 +32,12 @@ const SETUP_STATE_COPY: Record<string, () => string> = {
       'automations.runFailures.projectSetupState.unsupported',
       'The selected automation host does not support this project.'
     )
+}
+
+function modelUnavailableText(model: string | null): string {
+  return translate('automations.runFailures.agentModelUnavailable', EN.agentModelUnavailable, {
+    model: model ?? translate('automations.runFailures.unknownModel', AUTOMATION_RUN_UNKNOWN_MODEL)
+  })
 }
 
 // null = unusable params; caller shows the stored English `error`.
@@ -107,6 +118,7 @@ const COPY: Record<
       ? translate('automations.runFailures.botPaused', EN.botPaused, { bot })
       : null
   },
+  agentModelUnavailable: (params) => modelUnavailableText(automationRunRecordedModel(params)),
   earlierRunQueued: () =>
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
   precheckDidNotExit: (params) =>
@@ -208,4 +220,27 @@ export function automationRunErrorText(
     return blocked ? blockedAgentText(blocked[1], agentLabel) : run.error
   }
   return COPY[run.errorCode](run.errorParams) ?? run.error
+}
+
+// NUL cannot occur in a translated sentence, so splitting on it finds only the model's place.
+const MODEL_SLOT = '\u0000'
+
+/** The run page's model failure, split around the model it shows in monospace; null for any other
+ *  failure. `model` is null when the run did not record one, or a translation lost its place. */
+export function automationRunModelUnavailable(
+  run: Pick<AutomationRun, 'errorCode' | 'errorParams'>
+): { before: string; model: string | null; after: string } | null {
+  const failure = automationRunModelFailure(run)
+  if (!failure) {
+    return null
+  }
+  const { model } = failure
+  const parts = model
+    ? translate('automations.runFailures.agentModelUnavailable', EN.agentModelUnavailable, {
+        model: MODEL_SLOT
+      }).split(MODEL_SLOT)
+    : []
+  return model && parts.length === 2
+    ? { before: parts[0], model, after: parts[1] }
+    : { before: modelUnavailableText(model), model: null, after: '' }
 }

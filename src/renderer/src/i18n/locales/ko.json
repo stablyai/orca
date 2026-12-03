@@ -27421,7 +27421,9 @@
       "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
       "chatDidNotTakeRun": "에이전트의 채팅이 {{seconds}}초 안에 이 실행을 받지 않았습니다.",
       "terminalDidNotStart": "에이전트의 터미널이 {{seconds}}초 안에 시작되지 않았습니다.",
-      "runCancelled": "Orca가 완료를 확인하기 전에 취소되었습니다."
+      "runCancelled": "Orca가 완료를 확인하기 전에 취소되었습니다.",
+      "agentModelUnavailable": "{{model}}을(를) 사용할 수 없습니다. 편집에서 변경하세요.",
+      "unknownModel": "이 모델"
     },
     "extraAgentArgs": {
       "errors": {

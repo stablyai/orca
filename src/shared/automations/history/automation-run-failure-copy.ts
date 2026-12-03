@@ -48,8 +48,13 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   precheckDidNotExit: 'Precheck did not exit within {{seconds}} s.',
   newWorkspaceDidNotStart: 'The new workspace and its agent did not start within {{seconds}} s.',
   chatDidNotTakeRun: "The agent's chat did not take this run within {{seconds}} s.",
-  terminalDidNotStart: "The agent's terminal did not start within {{seconds}} s."
+  terminalDidNotStart: "The agent's terminal did not start within {{seconds}} s.",
+  /** Renderers only: main keeps the agent's own sentence in `error` for clients without this code. */
+  agentModelUnavailable: "{{model}} isn't available. Change it in Edit."
 } as const
+
+/** Stands in for {{model}} when the run did not record which model was refused. */
+export const AUTOMATION_RUN_UNKNOWN_MODEL = 'This model'
 
 export type AutomationRunFailureCode = keyof typeof AUTOMATION_RUN_FAILURE_COPY
 
@@ -76,6 +81,7 @@ export function automationRunFailure(
     | 'managedHostServer'
     | 'botPaused'
     | AutomationLaunchStepTimeoutCode
+    | 'agentModelUnavailable'
   >
 ): AutomationRunFailure
 export function automationRunFailure(

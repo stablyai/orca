@@ -27083,7 +27083,9 @@
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
       "chatDidNotTakeRun": "Agent のチャットが {{seconds}} 秒以内にこの実行を受け取りませんでした。",
       "terminalDidNotStart": "Agent のターミナルが {{seconds}} 秒以内に開始しませんでした。",
-      "runCancelled": "Orca が完了を確認する前にキャンセルされました。"
+      "runCancelled": "Orca が完了を確認する前にキャンセルされました。",
+      "agentModelUnavailable": "{{model}} は利用できません。「編集」で変更してください。",
+      "unknownModel": "このモデル"
     },
     "extraAgentArgs": {
       "errors": {

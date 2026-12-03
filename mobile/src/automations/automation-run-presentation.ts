@@ -1,7 +1,9 @@
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
+  AUTOMATION_RUN_UNKNOWN_MODEL,
   type AutomationRunFailureCode
 } from '../../../src/shared/automations/history/automation-run-failure-copy'
+import { automationRunRecordedModel } from '../../../src/shared/automations/history/automation-run-model-failure'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { MobileAutomationRun } from './automation-reply-schema'
 
@@ -156,6 +158,12 @@ const COPY: Record<
       ? t('automations.runFailures.botPaused', EN.botPaused, { bot })
       : null
   },
+  agentModelUnavailable: (params, t) =>
+    t('automations.runFailures.agentModelUnavailable', EN.agentModelUnavailable, {
+      model:
+        automationRunRecordedModel(params) ??
+        t('automations.runFailures.unknownModel', AUTOMATION_RUN_UNKNOWN_MODEL)
+    }),
   earlierRunQueued: (_params, t) =>
     t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
   precheckDidNotExit: (params, t) =>

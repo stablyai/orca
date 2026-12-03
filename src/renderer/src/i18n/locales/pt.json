@@ -27873,7 +27873,9 @@
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
       "chatDidNotTakeRun": "O chat do agente não recebeu esta execução em {{seconds}} s.",
       "terminalDidNotStart": "O terminal do agente não iniciou em {{seconds}} s.",
-      "runCancelled": "Cancelada antes de o Orca ver a conclusão."
+      "runCancelled": "Cancelada antes de o Orca ver a conclusão.",
+      "agentModelUnavailable": "{{model}} não está disponível. Altere em Editar.",
+      "unknownModel": "Este modelo"
     },
     "extraAgentArgs": {
       "errors": {

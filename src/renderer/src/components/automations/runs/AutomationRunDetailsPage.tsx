@@ -13,7 +13,7 @@ import { automationRunEventSourceKey } from '../../../../../shared/automations/a
 import { sayAutomationRun } from '../../native-chat/automation-run/automation-run-wording'
 import { getAgentLabel } from '../authoring/automation-draft-model'
 import { getAutomationRunContent } from './automation-run-content'
-import { automationRunErrorText } from './automation-run-error-copy'
+import { automationRunErrorText, automationRunModelUnavailable } from './automation-run-error-copy'
 import { useFullAutomationRun } from './use-full-automation-run'
 import { pendingAutomationSetupReview } from '../authoring/automation-setup-review'
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
@@ -37,6 +37,16 @@ import {
 } from './automation-run-identity-label'
 import { AutomationsPageFrame, AutomationsPageTitle } from '../AutomationsPageFrame'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+
+const MODEL_CHARS = 20
+
+/** A long model id shortened in the middle to 20 characters, e.g. "claude-opu…-thinking". */
+function shortModel(model: string): string {
+  const chars = Array.from(model)
+  return chars.length <= MODEL_CHARS
+    ? model
+    : `${chars.slice(0, MODEL_CHARS / 2).join('')}…${chars.slice(1 - MODEL_CHARS / 2).join('')}`
+}
 
 export function AutomationRunDetailsPage({
   nav,
@@ -96,6 +106,7 @@ export function AutomationRunDetailsPage({
           "The bot's turn failed, but this run did not save the provider's error. The original Chat may contain more details."
         )
       : savedError
+  const modelFailure = failed ? automationRunModelUnavailable(run) : null
   // Why: a failed run's reason has its own banner; Output shows only what the agent printed.
   const content = getAutomationRunContent(failed ? { ...run, error: null } : run, t)
   // Without the automation, the run can't be checked against its approval.
@@ -328,6 +339,21 @@ export function AutomationRunDetailsPage({
               </Button>
             ) : null}
           </div>
+        ) : modelFailure ? (
+          // Why: the Failed pill already says the run failed; this sentence needs no label.
+          <AutomationRunErrorNotice
+            error={
+              <>
+                {modelFailure.before}
+                {modelFailure.model ? (
+                  <code className="font-mono text-[0.92em]" title={modelFailure.model}>
+                    {shortModel(modelFailure.model)}
+                  </code>
+                ) : null}
+                {modelFailure.after}
+              </>
+            }
+          />
         ) : failed ? (
           <AutomationRunErrorNotice
             label={t('auto.components.automations.runIdentity.runFailed', 'Run failed.')}

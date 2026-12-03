@@ -6012,7 +6012,9 @@
       "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
       "chatDidNotTakeRun": "El chat del agente no aceptó esta ejecución en {{seconds}} s.",
       "terminalDidNotStart": "La terminal del agente no se inició en {{seconds}} s.",
-      "runCancelled": "Cancelada antes de que Orca viera que terminaba."
+      "runCancelled": "Cancelada antes de que Orca viera que terminaba.",
+      "agentModelUnavailable": "{{model}} no está disponible. Cámbialo en Editar.",
+      "unknownModel": "Este modelo"
     },
     "botTarget": {
       "fieldLabel": "Bot o proyecto",

@@ -5846,7 +5846,9 @@
       "newWorkspaceDidNotStart": "新工作区及其代理未在 {{seconds}} 秒内启动。",
       "chatDidNotTakeRun": "代理的聊天未在 {{seconds}} 秒内接收此运行。",
       "terminalDidNotStart": "代理的终端未在 {{seconds}} 秒内启动。",
-      "runCancelled": "在 Orca 确认其完成之前已取消。"
+      "runCancelled": "在 Orca 确认其完成之前已取消。",
+      "agentModelUnavailable": "{{model}} 不可用，请在“编辑”中更改",
+      "unknownModel": "此模型"
     },
     "botTarget": {
       "fieldLabel": "Bot 或项目",
