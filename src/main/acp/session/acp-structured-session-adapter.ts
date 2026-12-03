@@ -1,3 +1,4 @@
+import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -50,6 +51,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
+  private readonly sharedServers: ReturnType<typeof sharedPool.resolveAcpSharedServerPool>
   /** Mail still preparing holds the steering slot, so the host keeps the next one unprepared. */
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {
@@ -57,6 +59,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
+    this.sharedServers = sharedPool.resolveAcpSharedServerPool(deps)
   }
 
   generateText: NonNullable<SessionAdapter['generateText']> = (input) =>
@@ -88,7 +91,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         { ...input, signal: attempt.signal },
         attempt,
         this.now,
-        this.graceMs
+        this.graceMs,
+        this.sharedServers
       )
     } catch (error) {
       throw acpAcquireFailure(error)
@@ -151,7 +155,10 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
         () => isCurrent() && !session.closeRequested,
         signal,
-        mailModelCommand(fallback.command, mail && session.turns.steersMail, session.turns)
+        mailModelCommand(fallback.command, mail && session.turns.steersMail, session.turns),
+        input.admitFreshInput
+          ? () => this.children.claimStaleModelRecycle(sessionId, input.clientMessageId)
+          : undefined
       )
       if (!optionsApplied) {
         return rejectedAcpDispatch(session)
@@ -171,7 +178,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
             prompt,
             requestedAt: input.requestedAt ?? this.now()
           },
-          mail ? 'mail' : 'cancel'
+          mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
       )
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
@@ -335,14 +342,12 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children.starts.failedSessionIds().includes(sessionId)
   forceCloseSession = (sessionId: string): Promise<boolean> => this.children.close(sessionId, false)
 
-  async closeAll(): Promise<void> {
-    this.children.endings.clear()
-    await this.children.closeAll([
-      this.atRestCommands?.closeAll?.(),
-      this.copies.closeAll(),
-      this.textTasks.closeAll()
-    ])
-  }
+  closeAll = (): Promise<void> =>
+    sharedPool.closeAdapterWithSharedServers(
+      this.children,
+      [this.atRestCommands?.closeAll?.(), this.copies.closeAll(), this.textTasks.closeAll()],
+      this.sharedServers
+    )
 
   private readonly now = (): number => (this.deps.now ?? Date.now)()
 }

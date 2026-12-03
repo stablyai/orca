@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { botItemMarkKeysByBot } from '../../../../../shared/bots/bot-item-activity-marks'
 import {
-  botItemMarkKeysByBot,
   clearBotItemMarkPatch,
   botsWithItemMarkedUnread,
   isBotItemCleared,

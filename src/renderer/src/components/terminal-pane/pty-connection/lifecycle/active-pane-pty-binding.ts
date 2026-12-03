@@ -120,7 +120,7 @@ export function installActivePanePtyBinding(session: ConnectPanePtySession): voi
     } else if (options.seedInitialAgentStatus === true) {
       const freshSpawnLaunchAgent = session.resolveExpectedLaunchTuiAgent()
       if (freshSpawnLaunchAgent) {
-        session.paneForegroundAgentTracker.onCommandStarted(freshSpawnLaunchAgent)
+        session.startAcceptedInferredCommand(freshSpawnLaunchAgent)
       }
     }
     return true

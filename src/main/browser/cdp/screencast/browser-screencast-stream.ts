@@ -193,7 +193,7 @@ export async function startBrowserScreencast(
     isClosed,
     isStopping,
     scheduleNavigationFrameCapture: () => {
-      deviceMetrics.invalidate()
+      deviceMetrics.invalidateForNavigation()
       for (const lane of lanes) {
         lane.scheduleNavigationFrameCapture()
       }

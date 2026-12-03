@@ -3,10 +3,13 @@ mod emulator;
 mod endpoint;
 mod framing;
 mod handover;
+mod macos_login_watch;
 mod process_inspect;
 mod protocol;
 mod server;
 mod session;
+mod spawn_admission;
+mod windows_pwsh;
 
 use crate::cli::DaemonArgs;
 use crate::endpoint::{write_pid_record, write_secret_file, DaemonListener, EndpointError};
@@ -92,7 +95,13 @@ fn main() -> ExitCode {
         spawner_exec_path: args.spawner_exec_path,
     };
 
-    if let Err(err) = server::run_server(listener, token, identity, args.login_session_watch) {
+    if let Err(err) = server::run_server(
+        listener,
+        token,
+        identity,
+        args.login_session_watch,
+        args.spawn_admission_enforce,
+    ) {
         eprintln!("[orca-terminal-host] server error: {err}");
         return ExitCode::from(1);
     }

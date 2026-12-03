@@ -18,10 +18,20 @@ export function acpStructuredPermissionHandler(
       // Nobody can answer during Stop, a steer or teardown.
       return { outcome: { outcome: 'cancelled' } }
     }
+    const running = acpRunningPermission(child)
+    const modeValue = child.options.configOptions.find(
+      (option) => option.id === child.options.modeConfigId()
+    )?.currentValue
+    const fullAccessConfirmed =
+      (child.permission === 'full-access' && running === 'full-access') ||
+      (child.permission === 'own' &&
+        child.launchArgsGrantFullAccess &&
+        running === 'own' &&
+        modeValue !== undefined &&
+        modeValue !== 'plan')
     // Do not auto-approve questions or permissions outside a confirmed full-access mode.
     if (
-      child.permission === 'full-access' &&
-      acpRunningPermission(child) === 'full-access' &&
+      fullAccessConfirmed &&
       acpAnswersRequests(spec) &&
       !spec.dialect.request?.('session/request_permission', request)
     ) {
