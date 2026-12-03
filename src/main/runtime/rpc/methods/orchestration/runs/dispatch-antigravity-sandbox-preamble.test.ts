@@ -1,7 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createOrchestrationRpcHarness } from '../rpc-test-harness'
+import { OrcaRuntimeService } from '../../../../orca-runtime'
+import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import '../../../../orchestration/db/contract-constants'
+import '../../../../orchestration/db/messages/mailbox-routing-page'
+import '../../../../orchestration/db/dispatch-row-writer'
+import '../../../../orchestration/db/attempt-outcome-projection'
+import { ORCHESTRATION_METHODS } from '../orchestration'
+import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../../core'
+import { COORDINATOR_PANE_KEY } from '../rpc-test-harness'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import { deliverWorkerDispatchPreamble } from '../worker/start/readiness/deliver-worker-dispatch-preamble'
+import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
+import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 
 const WORKER_HANDLE = 'term_worker'
 const WORKER_PTY_ID = 'pty_worker'
@@ -9,6 +19,24 @@ const WORKER_TAB_ID = 'tab_worker'
 const WORKER_LEAF_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const WORKER_PANE_KEY = `${WORKER_TAB_ID}:${WORKER_LEAF_ID}`
 const WORKTREE_ID = 'repo_1::/tmp/wt'
+
+class TestRuntime extends OrcaRuntimeService {
+  setPtyAgents(
+    ptyId: string,
+    agents: { foregroundAgent?: TerminalAgent | null; launchAgent?: TuiAgent | null }
+  ): void {
+    const pty = this.ptysById.get(ptyId)
+    if (!pty) {
+      throw new Error(`Expected registered PTY ${ptyId}`)
+    }
+    if (agents.foregroundAgent !== undefined) {
+      pty.foregroundAgent = agents.foregroundAgent
+    }
+    if (agents.launchAgent !== undefined) {
+      pty.launchAgent = agents.launchAgent
+    }
+  }
+}
 
 function readDispatchReceipt(value: unknown): { injected: boolean; preamble: string } {
   if (
@@ -24,13 +52,42 @@ function readDispatchReceipt(value: unknown): { injected: boolean; preamble: str
   return { injected: value.injected, preamble: value.preamble }
 }
 
+function callDispatch(params: Record<string, unknown>, ctx: RpcContext): Promise<unknown> {
+  const method = eraseRpcMethods(ORCHESTRATION_METHODS).find(
+    (entry) => entry.name === 'orchestration.dispatch'
+  )
+  if (!method || isStreamingMethod(method)) {
+    throw new Error('Expected orchestration.dispatch method')
+  }
+  const parsed = method.params ? method.params.parse(params) : params
+  return Promise.resolve(method.handler(parsed, ctx))
+}
+
 describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
-  const harness = createOrchestrationRpcHarness()
+  const openDbs: OrchestrationDb[] = []
 
   afterEach(() => {
     vi.restoreAllMocks()
-    harness.cleanup()
+    while (openDbs.length > 0) {
+      openDbs.pop()?.close()
+    }
   })
+
+  function createRuntimeFixture() {
+    const db = new OrchestrationDb(':memory:')
+    openDbs.push(db)
+    const runtime = new TestRuntime(null)
+    runtime.setOrchestrationDb(db)
+    const activeRunId = db.createRun({
+      objective: 'Test Run',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: COORDINATOR_PANE_KEY
+    }).id
+    vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
+      handle.startsWith('term_') ? `runtime_test:${handle}:1` : null
+    )
+    return { db, runtime, ctx: { runtime } satisfies RpcContext, activeRunId }
+  }
 
   function setupReusedTerminal(args: {
     foregroundProcess: string
@@ -38,7 +95,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
     cachedForegroundAgent?: 'antigravity' | 'codex'
     oscTitle?: string
   }) {
-    const state = harness.setup()
+    const state = createRuntimeFixture()
     const { runtime } = state
     const getForegroundProcess = vi.fn(async () => args.foregroundProcess)
     runtime.setPtyController({
@@ -53,23 +110,20 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
       ...(args.cachedLaunchAgent ? { launchedAgent: args.cachedLaunchAgent, freshSpawn: true } : {})
     })
     if (args.cachedForegroundAgent) {
-      const pty = Reflect.get(runtime, 'ptysById')
-      if (pty instanceof Map) {
-        const record = pty.get(WORKER_PTY_ID)
-        if (record && typeof record === 'object') {
-          Reflect.set(record, 'foregroundAgent', args.cachedForegroundAgent)
-        }
-      }
+      runtime.setPtyAgents(WORKER_PTY_ID, { foregroundAgent: args.cachedForegroundAgent })
     }
     if (args.oscTitle) {
       runtime.onPtyData(WORKER_PTY_ID, `\x1b]0;${args.oscTitle}\x07`, 1)
     }
     vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
       handle === 'term_coord'
-        ? harness.coordinatorPaneKey
+        ? COORDINATOR_PANE_KEY
         : handle === WORKER_HANDLE
           ? WORKER_PANE_KEY
           : null
+    )
+    vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
+      runtime.getTerminalPaneKey(handle)
     )
     const delivered: string[] = []
     vi.spyOn(runtime, 'sendTerminalAgentPrompt').mockImplementation(async (handle, prompt) => {
@@ -80,14 +134,13 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
   }
 
   it('includes the closed-list sandbox bypass when a reused terminal has live foreground agy and empty cached PTY fields, without an extra foreground read', async () => {
-    const { db, ctx, getForegroundProcess, delivered } = setupReusedTerminal({
+    const { db, ctx, activeRunId, getForegroundProcess, delivered } = setupReusedTerminal({
       foregroundProcess: 'agy'
     })
-    const task = db.createTask({ spec: 'Reply with hello' })
+    const task = db.createTask({ spec: 'Reply with hello', runId: activeRunId })
 
     const receipt = readDispatchReceipt(
-      await harness.call(
-        'orchestration.dispatch',
+      await callDispatch(
         {
           task: task.id,
           to: WORKER_HANDLE,
@@ -117,15 +170,14 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
   })
 
   it('omits the sandbox bypass when live foreground codex overrides stale cached antigravity PTY fields, without an extra foreground read', async () => {
-    const { db, ctx, getForegroundProcess, delivered } = setupReusedTerminal({
+    const { db, ctx, activeRunId, getForegroundProcess, delivered } = setupReusedTerminal({
       foregroundProcess: 'codex',
       cachedLaunchAgent: 'antigravity'
     })
-    const task = db.createTask({ spec: 'Reply with hello' })
+    const task = db.createTask({ spec: 'Reply with hello', runId: activeRunId })
 
     const receipt = readDispatchReceipt(
-      await harness.call(
-        'orchestration.dispatch',
+      await callDispatch(
         {
           task: task.id,
           to: WORKER_HANDLE,
@@ -150,10 +202,12 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
       cachedForegroundAgent: 'codex',
       oscTitle: 'Antigravity'
     })
-    const taskA = codexWithAgyTitle.db.createTask({ spec: 'Reply with hello' })
+    const taskA = codexWithAgyTitle.db.createTask({
+      spec: 'Reply with hello',
+      runId: codexWithAgyTitle.activeRunId
+    })
     const receiptA = readDispatchReceipt(
-      await harness.call(
-        'orchestration.dispatch',
+      await callDispatch(
         {
           task: taskA.id,
           to: WORKER_HANDLE,
@@ -165,17 +219,18 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
       )
     )
     expect(receiptA.preamble).not.toContain('BypassSandbox')
-    harness.cleanup()
 
     const agyWithCodexTitle = setupReusedTerminal({
       foregroundProcess: 'agy',
       cachedForegroundAgent: 'antigravity',
       oscTitle: 'Codex'
     })
-    const taskB = agyWithCodexTitle.db.createTask({ spec: 'Reply with hello' })
+    const taskB = agyWithCodexTitle.db.createTask({
+      spec: 'Reply with hello',
+      runId: agyWithCodexTitle.activeRunId
+    })
     const receiptB = readDispatchReceipt(
-      await harness.call(
-        'orchestration.dispatch',
+      await callDispatch(
         {
           task: taskB.id,
           to: WORKER_HANDLE,
@@ -190,14 +245,13 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
   })
 
   it('does not let the shared process basename `orca` override cached antigravity', async () => {
-    const { db, ctx } = setupReusedTerminal({
+    const { db, ctx, activeRunId } = setupReusedTerminal({
       foregroundProcess: 'orca',
       cachedLaunchAgent: 'antigravity'
     })
-    const task = db.createTask({ spec: 'Reply with hello' })
+    const task = db.createTask({ spec: 'Reply with hello', runId: activeRunId })
     const receipt = readDispatchReceipt(
-      await harness.call(
-        'orchestration.dispatch',
+      await callDispatch(
         {
           task: task.id,
           to: WORKER_HANDLE,
@@ -211,23 +265,50 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
     expect(receipt.preamble).toContain('BypassSandbox: true')
   })
 
-  it('re-checks post-wait live foreground on explicit reused terminal delivery when provider switches during readiness wait', async () => {
+  it('re-checks post-wait live foreground on explicit reused mounted pane handles when provider switches during readiness wait', async () => {
     let liveProcess = 'agy'
-    const state = harness.setup()
-    const { db, runtime, activeRunId } = state
+    const { db, runtime, activeRunId } = createRuntimeFixture()
     const getForegroundProcess = vi.fn(async () => liveProcess)
     runtime.setPtyController({
       write: vi.fn(),
       kill: vi.fn(),
       getForegroundProcess
     })
+    runtime.attachWindow(1)
+    // Register PTY without a runtime-owned handle; mount it as a renderer-owned pane leaf.
     runtime.registerPty(WORKER_PTY_ID, WORKTREE_ID, null, {
       tabId: WORKER_TAB_ID,
       leafId: WORKER_LEAF_ID,
-      terminalHandle: WORKER_HANDLE,
       launchedAgent: 'antigravity',
       freshSpawn: true
     })
+    await runtime.syncWindowGraph(1, {
+      tabs: [
+        {
+          tabId: WORKER_TAB_ID,
+          worktreeId: WORKTREE_ID,
+          title: 'Terminal 1',
+          activeLeafId: WORKER_LEAF_ID,
+          layout: { type: 'leaf', leafId: WORKER_LEAF_ID }
+        }
+      ],
+      leaves: [
+        {
+          tabId: WORKER_TAB_ID,
+          worktreeId: WORKTREE_ID,
+          leafId: WORKER_LEAF_ID,
+          paneRuntimeId: 1,
+          ptyId: WORKER_PTY_ID,
+          paneTitle: null,
+          title: 'Terminal 1'
+        }
+      ]
+    })
+    const mountedHandle = (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals[0]?.handle
+    expect(mountedHandle).toBeTruthy()
+    if (!mountedHandle) {
+      return
+    }
     const delivered: string[] = []
     vi.spyOn(runtime, 'sendTerminalAgentPrompt').mockImplementation(async (handle, prompt) => {
       delivered.push(prompt)
@@ -247,10 +328,10 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
       runtime,
       db,
       structuredSession: null,
-      terminalHandle: WORKER_HANDLE,
+      terminalHandle: mountedHandle,
       dispatchId: dispatch1.id,
       dispatchDepth: 1,
-      runId: activeRunId!,
+      runId: activeRunId,
       taskId: task1.id,
       taskSpec: task1.spec,
       coordinatorHandle: 'term_coord',
@@ -260,8 +341,9 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
     })
     expect(delivered[0]).not.toContain('BypassSandbox')
 
-    // Switch back: codex -> agy (with stale codex launchAgent on the same PTY).
+    // Switch back: codex -> agy with stale cached codex launchAgent on the same mounted pane.
     liveProcess = 'agy'
+    runtime.setPtyAgents(WORKER_PTY_ID, { launchAgent: 'codex' })
     const { task: task2, dispatch: dispatch2 } = db.createStartingWorkerDispatch({
       creator: { kind: 'terminal', handle: 'term_coord' },
       maxDepth: 5,
@@ -269,21 +351,14 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
       taskRunId: activeRunId,
       startOptions: { agent: 'codex' }
     })
-    const ptyMap = Reflect.get(runtime, 'ptysById')
-    if (ptyMap instanceof Map) {
-      const record = ptyMap.get(WORKER_PTY_ID)
-      if (record && typeof record === 'object') {
-        Reflect.set(record, 'launchAgent', 'codex')
-      }
-    }
     await deliverWorkerDispatchPreamble({
       runtime,
       db,
       structuredSession: null,
-      terminalHandle: WORKER_HANDLE,
+      terminalHandle: mountedHandle,
       dispatchId: dispatch2.id,
       dispatchDepth: 1,
-      runId: activeRunId!,
+      runId: activeRunId,
       taskId: task2.id,
       taskSpec: task2.spec,
       coordinatorHandle: 'term_coord',
@@ -294,7 +369,27 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
     expect(delivered[1]).toContain('BypassSandbox: true')
   })
 
-  it('scopes the packaged and dev-mode bypass wording strictly to the closed orchestration command list', () => {
+  it('clears stale cached foregroundAgent when a fresh Antigravity spawn reuses a PTY that previously ran codex', () => {
+    const { runtime } = createRuntimeFixture()
+    runtime.registerPty(WORKER_PTY_ID, WORKTREE_ID, null, {
+      tabId: WORKER_TAB_ID,
+      leafId: WORKER_LEAF_ID,
+      terminalHandle: WORKER_HANDLE
+    })
+    runtime.setPtyAgents(WORKER_PTY_ID, { foregroundAgent: 'codex' })
+    expect(runtime.getTerminalOrchestrationCliTarget(WORKER_HANDLE).runsInAntigravity).toBe(false)
+
+    runtime.registerPty(WORKER_PTY_ID, WORKTREE_ID, null, {
+      tabId: WORKER_TAB_ID,
+      leafId: WORKER_LEAF_ID,
+      terminalHandle: WORKER_HANDLE,
+      launchedAgent: 'antigravity',
+      freshSpawn: true
+    })
+    expect(runtime.getTerminalOrchestrationCliTarget(WORKER_HANDLE).runsInAntigravity).toBe(true)
+  })
+
+  it('scopes bypass wording to the closed orchestration list and avoids conflicting blanket Windows escalation on Antigravity', () => {
     const packaged = buildDispatchPreamble({
       taskId: 'task_1',
       dispatchId: 'ctx_1',
@@ -314,6 +409,30 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
     expect(bypassSection).not.toContain('Run `orca` commands')
     expect(bypassSection).not.toContain('worker-start')
     expect(bypassSection).not.toContain('plugin')
+
+    const windowsAgy = buildDispatchPreamble({
+      taskId: 'task_1',
+      dispatchId: 'ctx_1',
+      taskSpec: 'Reply with hello',
+      coordinatorHandle: 'term_coord',
+      workerHandle: WORKER_HANDLE,
+      runsOnNativeWindows: true,
+      runsInAntigravity: true
+    })
+    expect(windowsAgy).toContain('BypassSandbox: true')
+    expect(windowsAgy).not.toContain('with escalated permissions')
+
+    const windowsCodex = buildDispatchPreamble({
+      taskId: 'task_1',
+      dispatchId: 'ctx_1',
+      taskSpec: 'Reply with hello',
+      coordinatorHandle: 'term_coord',
+      workerHandle: WORKER_HANDLE,
+      runsOnNativeWindows: true,
+      runsInAntigravity: false
+    })
+    expect(windowsCodex).toContain('with escalated permissions')
+    expect(windowsCodex).not.toContain('BypassSandbox')
 
     const dev = buildDispatchPreamble({
       taskId: 'task_1',

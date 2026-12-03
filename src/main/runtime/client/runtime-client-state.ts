@@ -70,7 +70,12 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
 
   /** Live unambiguous foreground agent for `handle` right now; null when unavailable or a shared basename. */
   async identifyLiveTerminalAgent(handle: string): Promise<TerminalAgent | null> {
-    const ptyId = this.getLivePtyForHandle(handle)?.pty.ptyId
+    let ptyId: string | null = null
+    try {
+      ptyId = this.getTerminalPtyIdForHandle(handle)
+    } catch {
+      return null
+    }
     if (!ptyId) {
       return null
     }

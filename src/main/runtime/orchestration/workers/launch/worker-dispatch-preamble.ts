@@ -58,8 +58,15 @@ function dispatchIdentityLines(params: PreambleParams): string {
   ].join('\n')
 }
 
-function windowsSandboxLine(cli: string, runsOnNativeWindows: boolean | undefined): string {
-  return runsOnNativeWindows ? `${windowsSandboxCliEscalationRule(cli, 'worker_done')}\n` : ''
+function windowsSandboxLine(
+  cli: string,
+  runsOnNativeWindows: boolean | undefined,
+  runsInAntigravity: boolean | undefined
+): string {
+  // Antigravity gets its own closed-list BypassSandbox instruction below; avoid a second blanket escalation rule.
+  return runsOnNativeWindows && !runsInAntigravity
+    ? `${windowsSandboxCliEscalationRule(cli, 'worker_done')}\n`
+    : ''
 }
 
 // Antigravity tries commands sandboxed first "unless mentioned otherwise"; stating the bypass up front avoids a failing turn per call.
@@ -121,7 +128,7 @@ The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestra
 below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
 the task asks. Any send between you and it wakes it, status included; your progress goes in
 task-update --note, which never wakes. ${AGENT_MAIL_ANSWER_RULE}
-${windowsSandboxLine(cli, params.runsOnNativeWindows)}Do only this task, yourself: no subagents or helper workers unless the task asks.
+${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself: no subagents or helper workers unless the task asks.
 Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.
 
 === CLI COMMANDS ===
