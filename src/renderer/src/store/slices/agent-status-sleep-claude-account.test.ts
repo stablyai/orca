@@ -131,7 +131,7 @@ describe("a sleeping pane's row republished without its account", () => {
     saved: SleepingAgentSessionRecord,
     live: SleepingAgentSessionRecord
   ): SleepingAgentSessionRecord | undefined {
-    const change = liveResumeRecordChange(saved, live)
+    const change = liveResumeRecordChange(saved, live, { agentType: 'claude', state: 'done' })
     return change === null ? saved : change === 'clear' ? undefined : change.set
   }
 

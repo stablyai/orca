@@ -21,6 +21,8 @@ export type NativeChatComposerSendState = {
   alternateSend: NativeChatFollowUpBehavior | undefined
   /** Cmd/Ctrl+Enter on an empty composer sends the head queued card now: into the running turn, or with none running (a paused queue after Stop), as its own. */
   chordSteersHead: boolean
+  /** Mid-turn sends cancel the running turn first: steer hints and previews read Interrupt & send. */
+  steerInterrupts: boolean
   /** The agent's guess at the next prompt, shown in place of the placeholder of an empty, idle composer. */
   promptSuggestion: string | undefined
 }
@@ -41,6 +43,7 @@ export function nativeChatComposerSendState(
           | 'sendBlockedReason'
           | 'threadGoal'
           | 'sendFollowUp'
+          | 'steerInterrupts'
           | 'optionSnapshot'
           | 'mcpPanel'
           | 'promptSuggestion'
@@ -114,6 +117,7 @@ export function nativeChatComposerSendState(
       input.messageDelivery &&
       !input.editSession &&
       (alternateSend === 'steer' || !input.isWorking),
+    steerInterrupts: transport?.steerInterrupts === true,
     promptSuggestion:
       input.draft === '' &&
       input.imageAttachments.length === 0 &&

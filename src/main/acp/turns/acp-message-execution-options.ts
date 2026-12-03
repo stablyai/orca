@@ -12,6 +12,7 @@ import { AcpAgentError } from '../transport/acp-errors'
 import { AcpModelCommandRefusedError } from './acp-model-command'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
+import { acpEffortOption } from '../options/acp-select-choices'
 import {
   acpAuthenticationRequired,
   acpPromptErrorDetail,
@@ -81,8 +82,17 @@ export async function applyAcpMessageOptions(
     ) {
       continue
     }
+    const write = session.options.write(key, value)
+    // Effort writes without a thought_level select set the concrete colon-variant model ID directly.
+    const staleModelTarget =
+      key === 'model'
+        ? value
+        : key === 'effort' && write && !acpEffortOption(session.options.configOptions)
+          ? write.method === 'config'
+            ? write.value
+            : write.modelId
+          : undefined
     try {
-      const write = session.options.write(key, value)
       if (key === 'model' && !write) {
         if (!modelCommand) {
           continue
@@ -114,8 +124,8 @@ export async function applyAcpMessageOptions(
       }
       if (error instanceof AcpAgentError) {
         if (
-          key === 'model' &&
-          session.spec.dialect.staleModelOptionError?.(error, value) &&
+          staleModelTarget !== undefined &&
+          session.spec.dialect.staleModelOptionError?.(error, staleModelTarget) &&
           sessionIdleForModelRecycle(session) &&
           claimStaleModelRecycle?.()
         ) {

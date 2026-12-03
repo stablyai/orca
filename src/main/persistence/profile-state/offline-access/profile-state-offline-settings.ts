@@ -101,6 +101,8 @@ export function updateAgentHookSettingsInProfileState(
       floatingTerminalDefaultedForAllUsers: _floatingTerminalDefaulted,
       // A missing choice must stay missing so the loader keeps an existing profile's Mobile item shown.
       showMobileButton: _showMobileButton,
+      // Same for card v2: the loader keeps an existing profile on its saved style without a choice.
+      experimentalWorktreeCardV2: _experimentalWorktreeCardV2,
       ...settingsDefaults
     } = defaults.settings
     // Every commit bumps the revision, so revision 0 is a never-written profile; the

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AutomationGoogleTrigger } from '../../shared/automation-google-triggers'
-import type { GoogleApi } from './google-api-client'
+import { GoogleToolError, type GoogleApi } from './google-api-client'
 import { GoogleTriggerChecker, type GoogleTriggerCheckerDeps } from './google-trigger-checker'
 import type { GoogleTriggerState } from './google-trigger-state'
 
@@ -224,6 +224,66 @@ describe('rules without an account', () => {
     fallback = { unreadable: 'The saved file is damaged.', accounts: ['a@x.com', 'b@x.com'] }
     await checker.tick()
     expect(paused()).toBe(2)
+    checker.stop()
+    warn.mockRestore()
+  })
+})
+
+describe('Calendar schedule refresh', () => {
+  it('rebuilds a changed schedule after its first rebuild failed', async () => {
+    let now = NOW
+    const startsAt = new Date(NOW + 12 * 60_000).toISOString()
+    const get: GoogleApi['get'] = async (_service, url, read) => {
+      const schedule = new URL(url).searchParams.has('timeMin')
+      if (schedule && now === NOW + 60_000) {
+        throw new GoogleToolError('Calendar temporarily unavailable', 503)
+      }
+      const body = schedule
+        ? { items: now === NOW ? [] : [{ id: 'planning', start: { dateTime: startsAt } }] }
+        : {
+            items: now === NOW + 60_000 ? [{ id: 'planning' }] : [],
+            nextSyncToken: now === NOW ? 'first' : 'changed'
+          }
+      const value = read(body)
+      if (value === null) {
+        throw new Error('unexpected page')
+      }
+      return value
+    }
+    const delivered: string[] = []
+    let state: GoogleTriggerState = { accounts: {}, listeners: {} }
+    const checker = new GoogleTriggerChecker({
+      automations: () => [
+        {
+          id: 'auto',
+          enabled: true,
+          bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
+          on: [rule('r1', 'a@x.com', 10)]
+        }
+      ],
+      bots: () => [{ id: 'b1', google: true }],
+      accounts: () => ['a@x.com'],
+      defaultAccount: async () => ({ email: 'a@x.com' }),
+      api: (account) => ({ ...calendarApi(account), get }),
+      runForEvent: async (_automationId, event) => {
+        delivered.push(event.key)
+      },
+      readState: () => state,
+      writeState: (next) => {
+        state = next
+      },
+      now: () => now,
+      tickMs: 60_000
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await checker.tick()
+    // The sync token advances past the change, but rebuilding the schedule fails.
+    now = NOW + 60_000
+    await checker.tick()
+    // Sync now reports nothing new, so only a dropped stale schedule gets rebuilt.
+    now = NOW + 6 * 60_000
+    await checker.tick()
+    expect(delivered).toEqual([expect.stringContaining('calendar:primary:event:planning:a@x.com')])
     checker.stop()
     warn.mockRestore()
   })

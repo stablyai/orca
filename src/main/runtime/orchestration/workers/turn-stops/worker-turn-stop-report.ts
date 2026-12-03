@@ -110,6 +110,7 @@ export type WorkerTurnStopReportDeps = {
   /** `check --wait` holds a `dispatch:<id>` waiter: a deliberate wait. */
   isWaitingForMail: (mailbox: string) => boolean
   notify: (handle: string, messageType: string, committedEscalationId?: string) => void
+  retryGoneReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
   isChatMailbox?: (mailbox: string) => boolean
   /** Whether the user lets coordinator agents allow this machine's workers' prompts; unknown reads as no. */

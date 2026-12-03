@@ -132,6 +132,10 @@ function InboxPreview({
         pickedHasClearable={pickedEntries.length > 0}
         unreadsOnly={unreadsOnly}
         onUnreadsOnlyChange={noop}
+        statusFilter="all"
+        onStatusFilterChange={noop}
+        searchQuery=""
+        onSearchQueryChange={noop}
         onPickAll={noop}
         onPickPreset={noop}
         onBulk={noop}
