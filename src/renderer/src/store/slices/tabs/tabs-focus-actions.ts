@@ -11,7 +11,7 @@ import {
   hasPendingCreatedTabSelection,
   pendingCreatedTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
-import { focusedTabSelectionKey } from './moved-tab-selection'
+import { focusedTabSelectionKey } from './focused-tab-selection-key'
 import { withPreviewEnded } from './tab-preview-flag'
 import { endsPreviewHere, promotePreviewTabsThroughLayoutOwner } from './preview-tab-promotion'
 import {

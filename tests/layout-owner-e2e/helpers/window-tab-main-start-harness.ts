@@ -212,10 +212,11 @@ export async function refuseWindowTabCreate(
 export async function delayWindowTabTerminalCreate(
   app: ElectronApplication,
   tabIdPrefix: string,
-  delayMs: number
+  delayMs: number,
+  options?: { writeTabFirst?: boolean }
 ): Promise<void> {
   await app.evaluate(
-    ({ ipcMain }, { prefix, delay }) => {
+    ({ ipcMain }, { prefix, delay, writeTabFirst }) => {
       type Handler = (event: unknown, args: unknown) => unknown
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron keeps invoke handlers in this private map; the test wraps them.
       const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
@@ -235,12 +236,23 @@ export async function delayWindowTabTerminalCreate(
           'tabId' in params &&
           String(params.tabId).startsWith(prefix)
         ) {
+          if (writeTabFirst && 'windowTabCreate' in params && params.windowTabCreate) {
+            const startParams = Object.fromEntries(
+              Object.entries(params).filter(([key]) => key !== 'windowTabCreate')
+            )
+            await call(event, {
+              method: 'layout.apply',
+              params: { command: params.windowTabCreate }
+            })
+            await new Promise((resolve) => setTimeout(resolve, delay))
+            return call(event, { ...args, params: startParams })
+          }
           await new Promise((resolve) => setTimeout(resolve, delay))
         }
         return call(event, args)
       })
     },
-    { prefix: tabIdPrefix, delay: delayMs }
+    { prefix: tabIdPrefix, delay: delayMs, writeTabFirst: options?.writeTabFirst === true }
   )
 }
 

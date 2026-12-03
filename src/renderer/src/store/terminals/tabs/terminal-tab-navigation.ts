@@ -6,7 +6,7 @@ import {
   hasPendingCreatedTabSelection,
   pendingCreatedTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
-import { focusedTabSelectionKey } from '../../slices/tabs/moved-tab-selection'
+import { focusedTabSelectionKey } from '../../slices/tabs/focused-tab-selection-key'
 import { getTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
