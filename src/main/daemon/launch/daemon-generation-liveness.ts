@@ -142,13 +142,11 @@ export async function listLiveDaemonGenerations(
       live.push({ protocolVersion, entryPath: record.entryPath })
       continue
     }
-    // Probed under another spelling of this dir, a live daemon fails the path-exact check, so a
-    // recorded pid is re-read by generation file names and start time; an unreadable one may serve.
+    // Under another spelling of this dir a live daemon fails the path-exact check; re-read it by
+    // generation file names only, since a stepped clock must not make a live daemon look exited.
     const files = `daemon-v${protocolVersion}.`
     const aliased =
-      record &&
-      (await inspectDaemonProcessIdentity(record.pid, files, files, record.startedAtMs)) !==
-        'mismatch'
+      record && (await inspectDaemonProcessIdentity(record.pid, files, files, null)) !== 'mismatch'
     if (status !== 'exited' || !endpointIsProvenDead(endpoint) || aliased) {
       // An answering endpoint without a matching record is a daemon running from an unknown bundle.
       return null
