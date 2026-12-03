@@ -1,4 +1,5 @@
 import { RateLimitServiceFetchQueue } from './service-fetch-queue'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   ACTIVE_FAILURE_REFETCH_MS,
   DEFERRED_STARTUP_ACTIVE_REFRESH_MS,
@@ -79,8 +80,10 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       grok: this.state.grok,
       antigravity: this.state.antigravity,
       cursor: this.state.cursor,
+      copilot: this.state.copilot,
       zcode: this.state.zcode,
-      muse: this.state.muse
+      muse: this.state.muse,
+      deepseek: this.state.deepseek
     }
     // Disabled or hidden providers keep settled snapshots and must not force full refresh cycles.
     return Object.entries(byProvider)
@@ -123,7 +126,7 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       ) {
         continue
       }
-      if (provider === 'antigravity' && this.isAntigravityFetching) {
+      if (provider === 'antigravity' && this.isAntigravityLaneBusy()) {
         continue
       }
       if (!limits || limits.status === 'idle' || limits.status === 'fetching') {
@@ -185,7 +188,8 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
         if (limits?.status !== 'error' || this.shouldSkipAutomatedFetch(provider, limits)) {
           continue
         }
-        const canStart = provider === 'antigravity' ? !this.isAntigravityFetching : !this.isFetching
+        const canStart =
+          provider === 'antigravity' ? !this.isAntigravityLaneBusy() : !this.isFetching
         if (canStart) {
           this.lastActiveFailureRetryAtByProvider[provider] = now
         }
@@ -196,7 +200,7 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
 
     const includesAntigravity = plan.providers.includes('antigravity')
     const sharedProviders = plan.providers.filter((provider) => provider !== 'antigravity')
-    if (includesAntigravity && !this.isAntigravityFetching) {
+    if (includesAntigravity && !this.isAntigravityLaneBusy()) {
       this.lastActiveFailureRetryAtByProvider.antigravity = Date.now()
       void this.fetchAntigravityOnly().catch(() => {})
     }
@@ -223,11 +227,108 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     }
   }
 
+  reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
+    return this.reconcileProviderUsageInternal(options).reEnabled
+  }
+
+  protected reconcileProviderUsageInternal(options: { triggerRefresh?: boolean } = {}): {
+    reEnabled: boolean
+    sharedReEnabled: boolean
+    antigravityReEnabled: boolean
+  } {
+    const {
+      nextState,
+      stateChanged,
+      reEnabled,
+      sharedReEnabled,
+      antigravityReEnabled,
+      configuredOnlyChanged
+    } = this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (provider) => {
+      this.activeFailureStreakByProvider[provider] = 0
+      if (provider === 'antigravity') {
+        this.antigravityFetchQueued = null
+        this.antigravityFetchStartedAt = 0
+        if (this.isAntigravityFetching) {
+          this.antigravityInFlightAborted = true
+        }
+      }
+    })
+
+    if (stateChanged) {
+      this.updateState(nextState)
+    }
+    if (
+      options.triggerRefresh !== false &&
+      (reEnabled || configuredOnlyChanged) &&
+      this.shouldBackgroundPoll()
+    ) {
+      const now = Date.now()
+      if (antigravityReEnabled) {
+        this.triggerAntigravityLaneRefresh(now)
+      }
+      if (sharedReEnabled || configuredOnlyChanged) {
+        if (this.isFetching) {
+          if (configuredOnlyChanged || this.getActiveWindowRefreshPlan(now).kind !== 'none') {
+            this.fullFetchQueued ??= { force: false }
+          }
+        } else if (configuredOnlyChanged) {
+          void this.fetchAll().catch(() => {})
+        } else {
+          void this.refreshIfWatched()
+        }
+      }
+    }
+    return { reEnabled, sharedReEnabled, antigravityReEnabled }
+  }
+
+  protected shouldRefreshAntigravityNow(now: number): boolean {
+    if (!this.isProviderActiveForPolling('antigravity')) {
+      return false
+    }
+    const limits = this.state.antigravity
+    if (!limits || limits.status === 'idle' || limits.status === 'fetching') {
+      return true
+    }
+    if (limits.status === 'ok' || limits.status === 'unavailable') {
+      if (this.shouldSkipAutomatedFetch('antigravity', limits)) {
+        return false
+      }
+      const checkedAt = this.providerCheckedAt('antigravity', limits)
+      return checkedAt === null || now < checkedAt || now - checkedAt >= MIN_REFETCH_MS
+    }
+    if (limits.status === 'error') {
+      return !this.isRetryAfterActive(limits) && this.failureRetryDue('antigravity', now)
+    }
+    return false
+  }
+
+  // Antigravity runs on its own lane; shared-lane fullFetchQueued drains runFetchAllCycle without it.
+  protected triggerAntigravityLaneRefresh(now: number): void {
+    if (!this.shouldRefreshAntigravityNow(now) || this.isAntigravityLaneBusy()) {
+      return
+    }
+    if (this.state.antigravity?.status === 'error') {
+      this.lastActiveFailureRetryAtByProvider.antigravity = now
+    }
+    void this.fetchAntigravityOnly().catch(() => {})
+  }
+
   protected async refreshIfWatched(): Promise<void> {
     if (!this.shouldBackgroundPoll()) {
       return
     }
     const plan = this.getActiveWindowRefreshPlan(Date.now())
     await this.runActiveWindowRefreshPlan(plan)
+  }
+
+  invalidateDeepSeekCredentialState(): void {
+    this.providerUsageGate.clearSuspendedReading('deepseek')
+    this.deepseekFetchGeneration += 1
+    this.updateState({
+      ...this.state,
+      deepseek: this.isProviderUsageEnabled('deepseek')
+        ? this.withFetchingStatus(null, 'deepseek')
+        : providerDisabledUsageSnapshot('deepseek')
+    })
   }
 }

@@ -117,10 +117,10 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
             context.opts.terminalWindowsPowerShellImplementation,
           env: context.opts.env
         })
-    const requestCreateOrAttach = (
+    const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
-    ) => {
+    ): Promise<CreateOrAttachResult> => {
       const { opts } = context
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
@@ -129,9 +129,9 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         sessionId: context.sessionId,
         cols: context.effectiveCols,
         rows: context.effectiveRows,
-        cwd: context.attachOnly ? undefined : context.effectiveCwd,
-        env: context.attachOnly ? undefined : opts.env,
-        envToDelete: context.attachOnly ? undefined : opts.envToDelete,
+        cwd: context.effectiveCwd,
+        env: opts.env,
+        envToDelete: opts.envToDelete,
         command: context.attachOnly ? undefined : opts.command,
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
@@ -139,7 +139,9 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
         shellOverride: shellRequest?.shellOverride,
         terminalShellArgs: context.attachOnly ? undefined : opts.terminalShellArgs,
-        terminalWindowsWslDistro: context.attachOnly ? undefined : opts.terminalWindowsWslDistro,
+        terminalWindowsWslDistro: context.attachOnly
+          ? undefined
+          : (context.wslDistro ?? opts.terminalWindowsWslDistro),
         terminalWindowsPowerShellImplementation:
           shellRequest?.terminalWindowsPowerShellImplementation,
         shellReadySupported: context.attachOnly ? false : context.shellReadySupported,
@@ -158,14 +160,15 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           ? { agentSessionEnsure: opts.agentSessionEnsure }
           : {})
       }
-      return opts.signal
+      const created = await (opts.signal
         ? this.client.request<CreateOrAttachResult>(
             'createOrAttach',
             payload,
             undefined,
             opts.signal
           )
-        : this.client.request<CreateOrAttachResult>('createOrAttach', payload)
+        : this.client.request<CreateOrAttachResult>('createOrAttach', payload))
+      return created
     }
 
     let historySeedUnavailable = false

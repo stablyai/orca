@@ -32,6 +32,7 @@ export class TerminalIdentitySource {
   // Weak ownership links preserve detached canonical records without retaining their lifetime.
   private readonly ownedPtys = new WeakMap<object, Mutable<RuntimePtyWorktreeRecord>>()
   private readonly ownedLeaves = new WeakMap<RuntimeLeafRecord, Mutable<RuntimeLeafRecord>>()
+  /** A graph's tab object → this source's copy: main republishes unchanged workspaces' tabs as the same objects. */
   private sequence = 0
   private epoch = 0
   private _revision = 0

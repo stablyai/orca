@@ -21,6 +21,8 @@ export type ObserveDirectLoginGrantOptions = DirectLoginChangeOptions & {
 }
 
 type DirectLoginListener = (options: DirectLoginChangeOptions) => void
+export type AgySharedServerRetireScope = 'direct' | 'all'
+type SharedServerRetireListener = (scope: AgySharedServerRetireScope) => void
 
 let bootId = randomBytes(4).toString('hex')
 let directLoginRevision = 0
@@ -28,6 +30,7 @@ let directLoginRevision = 0
 // `undefined` = never observed yet, `null` = observed signed out, `string` = signed-in grant ID.
 let verifiedGrantId: string | null | undefined
 const listeners = new Set<DirectLoginListener>()
+const serverRetireListeners = new Set<SharedServerRetireListener>()
 
 /** Per-process nonce identifying direct-login IDs created in this Orca boot. */
 export function agyDirectLoginBootId(): string {
@@ -47,8 +50,25 @@ export function agyVerifiedDirectLoginGrantId(): string | null | undefined {
 /** Records a new host `agy` login and notifies usage-limit and idle-session subscribers. */
 export function noteAgyDirectLoginChanged(options: DirectLoginChangeOptions = {}): void {
   directLoginRevision += 1
+  retireAgySharedServers('direct')
   for (const listener of listeners) {
     listener(options)
+  }
+}
+
+/** Retires pooled `agy` shared servers holding a stale login so idle ones stop immediately and
+ *  active siblings finish cleanly before exit. */
+export function retireAgySharedServers(scope: AgySharedServerRetireScope = 'all'): void {
+  for (const listener of serverRetireListeners) {
+    listener(scope)
+  }
+}
+
+/** Subscribes a shared-server pool to `agy` login invalidations; returns the unsubscribe callback. */
+export function onAgySharedServersRetire(listener: SharedServerRetireListener): () => void {
+  serverRetireListeners.add(listener)
+  return () => {
+    serverRetireListeners.delete(listener)
   }
 }
 
@@ -104,4 +124,5 @@ export function resetAgyDirectLoginRevisionForTesting(nextBootId?: string): void
   directLoginRevision = 0
   verifiedGrantId = undefined
   listeners.clear()
+  serverRetireListeners.clear()
 }

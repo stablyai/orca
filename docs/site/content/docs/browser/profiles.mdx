@@ -24,7 +24,7 @@ Import cookies from Chrome or Edge (or from a cookie file) into a profile from S
 
 **Clear cookies…** in Settings › Browser removes every cookie in the active profile of the selected host after you confirm, signing you out of every site in that profile. For a paired Orca server it clears both of that profile's stores: the one this computer uses for its pages and the server's own, which streamed pages use. For an SSH host it clears the store this computer keeps for that host's pages. Other profiles and hosts keep their cookies.
 
-When a site requests a discoverable passkey from a USB security key and the key offers multiple accounts, Orca opens an account picker instead of silently canceling the sign-in. Choose the account you want or cancel the request. Platform passkeys stored by the operating system are not available in Orca yet; this flow is for external FIDO security keys.
+On Windows, Orca uses Windows Hello for platform passkeys, security keys, and phone QR passkeys. On macOS and Linux, operating-system passkeys (Touch ID and iCloud Keychain) are not available directly in Orca's browser. When a page waits on one, Orca shows a banner so you can cancel back to another sign-in method or open the page in your default browser. External USB FIDO security keys work directly, and when a key offers multiple discoverable accounts, Orca opens an account picker instead of silently canceling sign-in. You can also use passkeys from a password manager extension (such as 1Password or Bitwarden) once extensions are enabled in Settings.
 
 ## Use a profile
 

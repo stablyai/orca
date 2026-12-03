@@ -27,6 +27,7 @@ async function listLiveDaemonSessionIds(): Promise<string[] | null> {
 
 export class TerminalUpdateAdmission {
   private closedUntilMs = 0
+  private fenceId: string | undefined
   private heldUntilExit = false
   private spawnsInFlight = 0
   private settledWaiters: (() => void)[] = []
@@ -37,13 +38,30 @@ export class TerminalUpdateAdmission {
   ) {}
 
   /** Closes admission for `durationMs` (0 reopens); returns when it reopens on its own. */
-  close(durationMs: number): number {
+  close(durationMs: number, fenceId?: string): number {
+    // A legacy close or release cannot replace a live fence owned by another operation.
+    if (this.fenceId && this.isClosed() && this.fenceId !== fenceId) {
+      return 0
+    }
+    if (fenceId && (durationMs === 0 ? fenceId !== this.fenceId : this.isClosed())) {
+      return 0
+    }
+    this.fenceId = durationMs > 0 ? fenceId : undefined
     this.closedUntilMs = durationMs > 0 ? this.now() + durationMs : 0
     return this.closedUntilMs
   }
 
+  ownsFence(id: string, deadline: number): boolean {
+    return this.fenceId === id && this.closedUntilMs === deadline && deadline > this.now()
+  }
+
   isClosed(): boolean {
-    return this.heldUntilExit || this.closedUntilMs > this.now()
+    if (this.heldUntilExit || this.closedUntilMs > this.now()) {
+      return true
+    }
+    // Once admission reopens, a clock adjustment cannot make its old census valid again.
+    this.fenceId = undefined
+    return false
   }
 
   /** The server has begun to stop: nothing it starts now can outlive it, whatever a census asks. */

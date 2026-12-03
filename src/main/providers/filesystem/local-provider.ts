@@ -163,7 +163,9 @@ export function createLocalFilesystemProvider(
       await mkdir(authorizedPath, { recursive: false })
     },
     createDirNoClobber: async (dirPath) => {
-      await mkdir(await authorize(dirPath), { recursive: false })
+      const authorizedPath = await authorize(dirPath)
+      assertWindowsUsableEntryName(authorizedPath)
+      await mkdir(authorizedPath, { recursive: false })
     },
     renameNoClobber: async (oldPath, newPath) => {
       const authorizedOldPath = await authorizeLink(oldPath)
