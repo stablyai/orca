@@ -132,6 +132,9 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** A member's line for a worker report that landed after the request it served was stopped: a
      *  request of its own, as `fromItems` is. */
     fromReports: z.literal(true).optional(),
+    /** A member's line for its own bot's request from another of its chats (its Home Chat, a run):
+     *  a request of its own, as `fromItems` is, authored by the bot, never the owner. */
+    fromChat: z.literal(true).optional(),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */
     automationRun: AutomationRunMessageSchema.optional().catch(undefined),
     /** Beside `automationRun`: where the run's words came from and who did its event, so a hand-off
@@ -159,12 +162,15 @@ export type BotGroupMessageImage = z.infer<typeof BotGroupMessageImageSchema>
 export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema>
 
 /** Whether a line starts a request of its own: a person's post, an item change made outside the
- *  room, or a worker report that landed after a Stop. */
+ *  room, a worker report that landed after a Stop, or a member's request from its other chats. */
 export function startsBotGroupRequest(
-  message: Pick<BotGroupMessage, 'author' | 'fromItems' | 'fromReports'>
+  message: Pick<BotGroupMessage, 'author' | 'fromItems' | 'fromReports' | 'fromChat'>
 ): boolean {
   return (
-    message.author.kind === 'owner' || message.fromItems === true || message.fromReports === true
+    message.author.kind === 'owner' ||
+    message.fromItems === true ||
+    message.fromReports === true ||
+    message.fromChat === true
   )
 }
 
