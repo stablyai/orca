@@ -13,7 +13,33 @@ afterEach(() => {
   }
 })
 
+function httpContext(dataFile: string, cwd: string, call = vi.fn()): HandlerContext {
+  return {
+    flags: new Map<string, string | boolean>([
+      ['key', 'WEATHER_KEY'],
+      ['url', 'https://api.weather.test/v1'],
+      ['data-file', dataFile]
+    ]),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only isRemote before the body.
+    client: { isRemote: false, call } as unknown as HandlerContext['client'],
+    cwd,
+    json: true
+  }
+}
+
 describe('orca http --data-file', () => {
+  it('reports a file it cannot read as invalid_argument, and sends nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-keys-body-'))
+    dirs.push(dir)
+    const call = vi.fn()
+    const missing = join(dir, 'missing.json')
+    await expect(API_KEY_HANDLERS.http(httpContext(missing, dir, call))).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: `Could not read ${missing}: ENOENT`
+    })
+    expect(call).not.toHaveBeenCalled()
+  })
+
   // Why a FIFO: it never ends, so a read that takes the whole file first would never get to the cap.
   it.skipIf(process.platform === 'win32')(
     'refuses a body over the cap once that much arrives, without reading the rest',
@@ -26,20 +52,10 @@ describe('orca http --data-file', () => {
       writer.on('error', () => {})
       writer.write(Buffer.alloc(600 * 1024, 'a'))
       const call = vi.fn()
-      const context: HandlerContext = {
-        flags: new Map<string, string | boolean>([
-          ['key', 'WEATHER_KEY'],
-          ['url', 'https://api.weather.test/v1'],
-          ['data-file', fifo]
-        ]),
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only isRemote before the body.
-        client: { isRemote: false, call } as unknown as HandlerContext['client'],
-        cwd: dir,
-        json: true
-      }
-      await expect(API_KEY_HANDLERS.http(context)).rejects.toThrow(
-        'The request body is over 512 KiB.'
-      )
+      await expect(API_KEY_HANDLERS.http(httpContext(fifo, dir, call))).rejects.toMatchObject({
+        code: 'invalid_argument',
+        message: 'The request body is over 512 KiB.'
+      })
       expect(call).not.toHaveBeenCalled()
       writer.destroy()
     },
