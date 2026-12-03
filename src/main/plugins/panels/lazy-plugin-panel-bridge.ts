@@ -80,6 +80,10 @@ export class LazyPluginPanelBridge {
     return (await this.load()).request(request)
   }
 
+  async requestBytes(request: PluginPanelRequest): ReturnType<PluginPanelBridge['requestBytes']> {
+    return (await this.load()).requestBytes(request)
+  }
+
   onWorkerPost(pluginKey: string, post: PluginWorkerPanelPost): void {
     this.bridge?.onWorkerPost(pluginKey, post)
   }
