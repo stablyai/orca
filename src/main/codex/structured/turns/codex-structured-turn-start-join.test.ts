@@ -50,6 +50,7 @@ function hostWith(runningTurnId: string | null, replyTurnId: string) {
     activeTurnIds: new Set(runningTurnId ? [runningTurnId] : []),
     abortedTurnIds: new Set<string>(),
     turnOpenWaits: { wait: vi.fn(async () => {}) },
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test controls this optional admission hook.
     beforeEnqueue: undefined as (() => void) | undefined,
     options: new Map<string, string>(),
     dispatchEchoes,
