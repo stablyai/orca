@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { delimiter } from 'node:path'
 import {
   setAppEnvironment,
   type AppEnvironment
@@ -26,30 +27,73 @@ function installAppEnvironment(
   setAppEnvironment(environment)
 }
 
+/** The tests pin POSIX so a Windows test host does not pick another branch; packaged Windows is covered below. */
+function usePlatform<T>(platform: NodeJS.Platform, fn: () => T): T {
+  const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')
+  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+  try {
+    return fn()
+  } finally {
+    if (descriptor) {
+      Object.defineProperty(process, 'platform', descriptor)
+    }
+  }
+}
+
 describe('pluginWorkerEnv', () => {
   afterEach(() => {
     Reflect.deleteProperty(globalThis, APP_ENV_SLOT)
   })
 
   it('gives a host profile its own CLI, as terminals and agent children get it', () => {
-    installAppEnvironment('/Users/ada/.config/orca', {
-      isPackaged: true,
-      cliLauncherPath: '/Applications/Orca.app/Contents/Resources/bin/orca'
+    usePlatform('darwin', () => {
+      installAppEnvironment('/Users/ada/.config/orca', {
+        isPackaged: true,
+        cliLauncherPath: '/Applications/Orca.app/Contents/Resources/bin/orca'
+      })
+      const env = pluginWorkerEnv()
+      expect(env.ORCA_CLI_COMMAND).toBe('/Applications/Orca.app/Contents/Resources/bin/orca')
+      expect(env.ORCA_CLI_BIN_DIR).toBe('/Applications/Orca.app/Contents/Resources/bin')
+      expect(env.PATH?.split(delimiter)[0]).toBe('/Applications/Orca.app/Contents/Resources/bin')
+      expect(env.ORCA_USER_DATA_PATH).toBe('/Users/ada/.config/orca')
     })
-    const env = pluginWorkerEnv()
-    expect(env.ORCA_CLI_COMMAND).toBe('/Applications/Orca.app/Contents/Resources/bin/orca')
-    expect(env.ORCA_CLI_BIN_DIR).toBe('/Applications/Orca.app/Contents/Resources/bin')
-    expect(env.PATH?.split(':')[0]).toBe('/Applications/Orca.app/Contents/Resources/bin')
-    expect(env.ORCA_USER_DATA_PATH).toBe('/Users/ada/.config/orca')
   })
 
   it('puts the dev launcher on a dev worker PATH, as a dev terminal gets it', () => {
-    installAppEnvironment('/tmp/profile', { isPackaged: false })
-    const env = pluginWorkerEnv()
-    // Dev sessions name no ORCA_CLI_COMMAND for terminals either; PATH carries `orca-dev`.
-    expect(env.ORCA_CLI_COMMAND).toBeUndefined()
-    expect(env.ORCA_CLI_BIN_DIR).toBe('/tmp/profile/cli/bin')
-    expect(env.PATH?.split(':')[0]).toBe('/tmp/profile/cli/bin')
+    usePlatform('linux', () => {
+      installAppEnvironment('/tmp/profile', { isPackaged: false })
+      const env = pluginWorkerEnv()
+      // Dev sessions name no ORCA_CLI_COMMAND for terminals either; PATH carries `orca-dev`.
+      expect(env.ORCA_CLI_COMMAND).toBeUndefined()
+      expect(env.ORCA_CLI_BIN_DIR).toBe('/tmp/profile/cli/bin')
+      expect(env.PATH?.split(delimiter)[0]).toBe('/tmp/profile/cli/bin')
+    })
+  })
+
+  it('names the bundled launcher for a packaged host with no launcher hook', () => {
+    // ElectronAppEnvironment has no getCliLauncherPath, so this is the packaged desktop path.
+    const resourcesPath = '/opt/Orca/resources'
+    const descriptor = Object.getOwnPropertyDescriptor(process, 'resourcesPath')
+    Object.defineProperty(process, 'resourcesPath', { configurable: true, value: resourcesPath })
+    try {
+      usePlatform('darwin', () => {
+        installAppEnvironment('/Users/ada/.config/orca', { isPackaged: true })
+        const env = pluginWorkerEnv()
+        expect(env.ORCA_CLI_COMMAND).toBe('/opt/Orca/resources/bin/orca')
+        expect(env.ORCA_CLI_BIN_DIR).toBe('/opt/Orca/resources/bin')
+      })
+      usePlatform('win32', () => {
+        installAppEnvironment('C:\\Users\\ada\\AppData\\Roaming\\orca', { isPackaged: true })
+        const env = pluginWorkerEnv()
+        expect(env.ORCA_CLI_COMMAND).toBe('/opt/Orca/resources/bin/orca.exe')
+      })
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(process, 'resourcesPath', descriptor)
+      } else {
+        Reflect.deleteProperty(process, 'resourcesPath')
+      }
+    }
   })
 
   it('names the profile this app runs from over an inherited value', () => {

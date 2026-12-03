@@ -90,10 +90,15 @@ export function pluginWorkerEnv(): Record<string, string> {
   const userDataPath = app.getPath('userData')
   const env = buildPluginWorkerEnv(process.env, process.platform, userDataPath)
   // Workers, like terminals and agent children, must reach this app's CLI, not a global install.
-  prependOrcaCliDirToChildPath(env, {
-    isPackaged: app.isPackaged(),
+  const isPackaged = app.isPackaged()
+  const cliCommand = prependOrcaCliDirToChildPath(env, {
+    isPackaged,
     userDataPath,
     resourcesPath: process.resourcesPath ?? null
   })
+  // The packaged macOS/Windows branch only reports the launcher; name it, as the Linux and dev branches do.
+  if (isPackaged && cliCommand) {
+    env.ORCA_CLI_COMMAND = cliCommand
+  }
   return env
 }
