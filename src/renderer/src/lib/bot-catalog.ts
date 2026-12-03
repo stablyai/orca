@@ -200,8 +200,13 @@ function botsEnabled(state: AppState): boolean {
 }
 
 /** Makes the bot on `hostId`; it answers stamped with that host, so calls about it go there. */
-export async function createBot(hostId: ExecutionHostId, params: BotCreateParams): Promise<Bot> {
-  const { bot } = await callRuntimeRpc<{ bot: Bot }>(botHostTarget(hostId), 'bots.create', params)
+export async function createBot(
+  hostId: ExecutionHostId,
+  params: BotCreateParams,
+  options?: Parameters<typeof callRuntimeRpc>[3]
+): Promise<Bot> {
+  const target = botHostTarget(hostId)
+  const { bot } = await callRuntimeRpc<{ bot: Bot }>(target, 'bots.create', params, options)
   await refreshBotHost(hostId)
   return stampBotHost(hostId, bot)
 }

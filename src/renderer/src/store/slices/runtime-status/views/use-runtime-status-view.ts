@@ -44,11 +44,15 @@ export function useRuntimeHostDisconnected(environmentId: string | null) {
 }
 
 /** Every host's status; wakes on host status changes only. */
-export function useRuntimeStatusByEnvironmentId(): ReturnType<typeof readStatuses> {
+const noStatuses: ReturnType<typeof readStatuses> = new Map()
+const readNoStatuses = () => noStatuses
+const subscribeNoStatuses = () => () => {}
+
+export function useRuntimeStatusByEnvironmentId(enabled = true): ReturnType<typeof readStatuses> {
   return useSyncExternalStore(
-    runtimeStatusSubscriptions.subscribeStatuses,
-    readStatuses,
-    readStatuses
+    enabled ? runtimeStatusSubscriptions.subscribeStatuses : subscribeNoStatuses,
+    enabled ? readStatuses : readNoStatuses,
+    enabled ? readStatuses : readNoStatuses
   )
 }
 

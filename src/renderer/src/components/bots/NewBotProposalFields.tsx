@@ -46,6 +46,24 @@ export function NewBotProposalFields({
 }
 
 /** The workspaces a proposed bot takes over, template or not. */
+/** The offer's workspaces that stay on its proposing computer when the bot is made on another. */
+export function NewBotLeftBehind({
+  worktrees
+}: {
+  worktrees: BotProposal['worktrees']
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  return worktrees?.length ? (
+    <p className="text-xs text-muted-foreground">
+      {t(
+        'bots.new.offerOmittedWorktrees',
+        'These workspaces stay on the proposing computer: {{workspaces}}',
+        { workspaces: worktrees.map(({ name }) => name).join(', ') }
+      )}
+    </p>
+  ) : null
+}
+
 export function NewBotTakesOver({
   worktrees
 }: {

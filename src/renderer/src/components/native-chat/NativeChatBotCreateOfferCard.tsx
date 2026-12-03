@@ -7,12 +7,11 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { createBot, openBotHomeTabById, useBots } from '@/lib/bot-catalog'
-import { botHostHas } from '@/lib/bot-host-status'
-import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import { useBots, useCardBot } from '@/lib/bot-catalog'
 import { BotAvatar, BotAvatarTile } from '../bots/BotAvatar'
 import { BOT_MASCOT_URLS } from '../bots/bot-mascots'
 import { botErrorMessage } from '../bots/bot-presentation'
+import { useBotOfferCard } from '../bots/use-bot-offer-card'
 import { isBotMascotId } from '../../../../shared/bot-avatar'
 import { botInitial } from '../../../../shared/bots/bot-avatar-fallback'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -27,8 +26,7 @@ const LazyNewBotDialog = lazy(() =>
 import type { Bot } from '../../../../shared/bot-types'
 import {
   botCreateOfferState,
-  proposalCreateParams,
-  type BotCreateOffer,
+  type BotCreateOfferRecord,
   type BotProposal
 } from '../../../../shared/bots/bot-proposal'
 import { useAppStore } from '@/store'
@@ -158,31 +156,33 @@ export function ProposalDetails({ proposal }: { proposal: BotProposal }): React.
 }
 
 type OfferCardProps = {
-  offer: BotCreateOffer
+  offer: BotCreateOfferRecord
   proposer: Bot
   bots: readonly Bot[]
   messageId: string
-  state: ReturnType<typeof botCreateOfferState>
+  legacyState: ReturnType<typeof botCreateOfferState>
 }
 
-function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps): React.JSX.Element {
+function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
   const t = useTranslate()
   const say = sayWith(t)
   useTranslation()
+  const { offer, proposer } = props
   const { proposal } = offer
   // Kept with the chat tab: a card released mid-create returns still creating.
-  const [creating, setCreating] = useNativeChatViewGuard(`bot-create:${messageId}`, false)
+  const guard = useNativeChatViewGuard(`bot-create:${messageId}`, false)
+  const creating = guard[0]
   const [editing, setEditing] = useState(false)
+  const card = useBotOfferCard({ ...props, editing, setEditing, creating: guard })
+  const { state, created } = card
   const { open, setOpen } = useNativeChatDisclosure(
     messageId ? `${BOT_CREATE_CARD_DISCLOSURE}${messageId}` : undefined,
     false,
     BOT_CREATE_CARD_DISCLOSURE
   )
   const toggle = useRef<HTMLButtonElement>(null)
-  // Only an open card that asks for an agent reads whether the proposer's computer can run it.
-  const asked =
-    proposal.agent && (state.kind === 'open' || state.kind === 'nameTaken') ? proposal.agent : null
-  const { check: availability, recheck } = useBotOfferAgentCheck(proposer.hostId, asked)
+  // Only an open card that asks for an agent reads whether the accepting computer can run it.
+  const { check: availability, recheck } = useBotOfferAgentCheck(card.checkHostId, card.asked)
   const check: BotOfferAgentCheck =
     availability.kind !== 'unavailable'
       ? availability
@@ -199,34 +199,35 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
       recheck()
     }
   }
-  const created = state.kind === 'created' ? bots.find((bot) => bot.id === state.botId) : undefined
-  const fromOffer = { botId: proposer.id, offerId: offer.offerId }
-  const taken = useTakenOver(created, proposal.worktrees)
-  const view = botCreateOfferView(offer, state, created, taken, say, (text) =>
+  const shown = { ...offer, proposal: { ...proposal, worktrees: card.worktrees } }
+  const taken = useTakenOver(created, card.worktrees)
+  const view = botCreateOfferView(shown, state, created, taken, say, (text) =>
     botTemplateText(text, t)
   )
   const agent =
-    view.open === null ? null : botCreateOfferAgent(proposal, proposer, check, getAgentLabel, say)
+    view.open === null
+      ? null
+      : botCreateOfferAgent({ agent: card.agent }, proposer, check, getAgentLabel, say)
   const Chevron = open ? ChevronUp : ChevronDown
-  const openCreatedBot = (): void => {
-    if (created) {
-      void openBotHomeTabById(created)
+  const createDisabled =
+    creating || editing || (agent !== null && agent.create !== 'ready') || card.createBlocked
+  const create = (): void => {
+    if (!createDisabled) {
+      void card.accept().catch((error: unknown) => toast.error(botErrorMessage(error)))
     }
   }
-
-  const create = (): void => {
-    setCreating(true)
-    // The agent the card asks for, else the one its proposer runs on, which the owner already uses.
-    void createBot(
-      proposer.hostId,
-      proposalCreateParams(proposal, proposal.agent ?? proposer.agent, {
-        templatePackages: botHostHas(proposer.hostId, BOTS_TEMPLATES_RUNTIME_CAPABILITY),
-        fromOffer
-      })
-    )
-      .catch((error: unknown) => toast.error(botErrorMessage(error)))
-      .finally(() => setCreating(false))
-  }
+  const editButton = (rename: boolean) => (
+    <Button
+      type="button"
+      variant={rename ? 'default' : 'ghost'}
+      size="sm"
+      disabled={creating}
+      onClick={() => setEditing(true)}
+    >
+      {rename ? null : <Pencil aria-hidden />}
+      {say(rename ? 'rename' : 'edit')}
+    </Button>
+  )
 
   return (
     <div
@@ -272,18 +273,18 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
         }
         label={view.title}
         title={
-          created ? (
+          card.canOpen ? (
             <span className="inline-flex min-w-0 items-baseline gap-1 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring">
               <button
                 type="button"
                 className="min-w-0 rounded-sm text-left [overflow-wrap:anywhere] hover:underline focus-visible:outline-none"
-                onClick={openCreatedBot}
+                onClick={card.openCreated}
               >
                 {view.title}
               </button>
               <NativeChatEventOpenButton
                 name={say('openBot', { name: view.title })}
-                onOpen={openCreatedBot}
+                onOpen={card.openCreated}
               />
             </span>
           ) : (
@@ -291,28 +292,25 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
           )
         }
         footer={
-          view.open === null ? undefined : (
+          card.checkCreation ? (
+            <NativeChatCardActions>
+              <Button
+                type="button"
+                size="sm"
+                disabled={creating || Boolean(card.blockedHint)}
+                onClick={card.checkCreation}
+              >
+                {t('components.native-chat.botCreateOffer.recover', 'Check creation')}
+              </Button>
+            </NativeChatCardActions>
+          ) : view.open === null ? undefined : (
             <NativeChatCardActions
-              start={
-                view.open.actions === 'rename' ? undefined : (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
-                    <Pencil aria-hidden />
-                    {say('edit')}
-                  </Button>
-                )
-              }
+              start={view.open.actions === 'rename' ? undefined : editButton(false)}
             >
               {view.open.actions === 'rename' ? (
-                <Button type="button" size="sm" onClick={() => setEditing(true)}>
-                  {say('rename')}
-                </Button>
+                editButton(true)
               ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={creating || (agent !== null && agent.create !== 'ready')}
-                  onClick={create}
-                >
+                <Button type="button" size="sm" disabled={createDisabled} onClick={create}>
                   {say('create')}
                 </Button>
               )}
@@ -320,6 +318,13 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
           )
         }
       >
+        {card.hostLabel ? (
+          <p className="mb-1 break-words text-xs text-muted-foreground">
+            {t('components.native-chat.botCreateOffer.computer', 'Computer: {{host}}', {
+              host: card.hostLabel
+            })}
+          </p>
+        ) : null}
         <button
           ref={toggle}
           type="button"
@@ -340,6 +345,9 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
         {agent?.warning ? (
           <p className="mt-1 text-xs text-status-warning-text">{agent.warning}</p>
         ) : null}
+        {card.blockedHint ? (
+          <p className="mt-1 text-xs text-status-warning-text">{card.blockedHint}</p>
+        ) : null}
         <NativeChatExpandable open={open}>
           {open ? <ProposalDetails proposal={proposal} /> : null}
         </NativeChatExpandable>
@@ -350,8 +358,7 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
             open
             onOpenChange={setEditing}
             proposal={proposal}
-            fromOffer={fromOffer}
-            offerHostId={proposer.hostId}
+            offerAcceptance={card.dialog}
             initialAgent={proposal.agent}
             agentAskedBy={proposal.agent ? proposer.name : undefined}
             origin={botCreateOfferOrigin(proposal, proposer.name, say, (text) =>
@@ -369,18 +376,25 @@ export function NativeChatBotCreateOfferCard({
   messageId,
   fallback
 }: {
-  offer: BotCreateOffer
+  offer: BotCreateOfferRecord
   messageId: string
   /** The host's line, for a bot this window doesn't list. */
   fallback: string
 }): React.JSX.Element {
   const bots = useBots()
-  const proposer = bots.find((entry) => entry.id === offer.botId)
+  const { bot: proposer } = useCardBot(offer.botId)
   if (!proposer) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
   }
-  const state = botCreateOfferState(offer, proposer, bots)
+  const hostBots = bots.filter((bot) => bot.hostId === proposer.hostId)
   return (
-    <OfferCard offer={offer} proposer={proposer} bots={bots} messageId={messageId} state={state} />
+    <OfferCard
+      key={`${proposer.hostId}:${offer.offerId}`}
+      offer={offer}
+      proposer={proposer}
+      bots={bots}
+      messageId={messageId}
+      legacyState={botCreateOfferState(offer, proposer, hostBots)}
+    />
   )
 }

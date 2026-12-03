@@ -4193,7 +4193,9 @@
         "notOnComputer": "Not on {{computer}}",
         "checkFailed": "Couldn’t check {{computer}}",
         "agentOff": "Off in Agent settings on {{computer}}",
-        "cantRunOn": "Can’t run on {{computer}}"
+        "cantRunOn": "Can’t run on {{computer}}",
+        "remoteDesktop": "For {{host}}. Open this chat on desktop to respond.",
+        "remoteUpdate": "For {{host}}. Update the proposing server and open this chat on desktop."
       },
       "toolAdded": {
         "added": "Added",
