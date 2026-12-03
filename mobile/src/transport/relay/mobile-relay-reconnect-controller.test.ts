@@ -55,6 +55,14 @@ describe('RelayReconnectController offline backoff', () => {
     return waited
   }
 
+  it('a foreground return probes a retained session as an app resume', () => {
+    const { reconnect } = controller()
+    const session = { getFailure: () => null, notifyForeground: vi.fn() }
+    reconnect.setActiveSession(session)
+    reconnect.handleForeground(downLogical, false)
+    expect(session.notifyForeground).toHaveBeenCalledWith('app-resume')
+  })
+
   it('backs a passive held host off to a 60 s worst case', () => {
     const { reconnect, onRetry } = controller()
     const waits = Array.from({ length: 7 }, () => waitBeforeRetry(reconnect, onRetry))
