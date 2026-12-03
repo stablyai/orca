@@ -2,7 +2,7 @@
 // stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
 // links are in view while the owner reads the activity or answers a question below.
 import { useEffect, useRef } from 'react'
-import { AlarmClock, Check, ChevronDown } from 'lucide-react'
+import { AlarmClock, Check, ChevronDown, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -34,6 +34,8 @@ import { cn } from '@/lib/class-names'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
 import { openBotSession } from '../bot-session-open'
 import type { BotItemChatTarget } from './bot-item-chat-target'
+
+const BOT_ITEM_TITLE_CLAMP = 'line-clamp-2 break-words [@media(max-height:620px)]:line-clamp-1'
 
 export function BotItemHeader({
   bot,
@@ -86,14 +88,14 @@ export function BotItemHeader({
               ? t('bots.items.chatDeletedFallback', 'Original chat was deleted. Opens Home Chat.')
               : item.title
           }
-          className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
+          className="text-[15px] font-semibold leading-[21px] text-foreground"
         >
           {sessionId ? (
-            // An inline link, not a button: the heading's line clamp needs inline text.
+            // The icon sits outside the clamped text so a two-line title never cuts it off.
             <span
               role="link"
               tabIndex={0}
-              className="cursor-pointer rounded-sm box-decoration-clone underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="group/title inline-flex max-w-full cursor-pointer items-start gap-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               onClick={() => openBotSession(bot, sessionId)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
@@ -102,10 +104,21 @@ export function BotItemHeader({
                 }
               }}
             >
-              {title}
+              <span
+                className={cn(
+                  BOT_ITEM_TITLE_CLAMP,
+                  'min-w-0 underline-offset-2 group-hover/title:underline group-focus-visible/title:underline'
+                )}
+              >
+                {title}
+              </span>
+              <ExternalLink
+                aria-hidden
+                className="mt-[4.5px] size-3 shrink-0 text-muted-foreground"
+              />
             </span>
           ) : (
-            title
+            <span className={BOT_ITEM_TITLE_CLAMP}>{title}</span>
           )}
         </h2>
         <div className="flex min-w-0 items-center gap-2">
