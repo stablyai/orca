@@ -48,8 +48,7 @@ function withoutRemovedContentViews(
   let groupLayout = workspace.groupLayout
   const groups = workspace.groups.flatMap((group) => {
     const tabOrder = group.tabOrder.filter((id) => !closed.has(id))
-    // Only a group this removal emptied closes; an empty split group already there stays.
-    if (tabOrder.length || group.tabOrder.length === 0) {
+    if (tabOrder.length) {
       return [{ ...group, tabOrder }]
     }
     groupLayout = groupLayout

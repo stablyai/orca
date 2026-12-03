@@ -1,4 +1,3 @@
-import { frameDrawnServerTabOfPage } from './frame-drawn-server-browser-tab'
 import { RemoteBrowserPageSession } from './remote-browser-page-session'
 import { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
 import { RemoteBrowserHostContextMenus } from './remote-browser-host-context-menus'
@@ -44,8 +43,7 @@ export class RemoteBrowserStreamLifecycle {
 
   constructor(private readonly deps: RemoteBrowserStreamLifecycleDeps) {
     this.tokens = new RemoteBrowserOperationTokens(deps.identity)
-    const joins = { frameDrawnServerTab: frameDrawnServerTabOfPage }
-    this.session = new RemoteBrowserPageSession({ ...joins, ...deps, tokens: this.tokens })
+    this.session = new RemoteBrowserPageSession({ ...deps, tokens: this.tokens })
     this.viewportUpdates = new RemoteBrowserViewportUpdateTracker(
       (token) =>
         this.tokens.isCurrentStreamToken(token) &&

@@ -1,4 +1,3 @@
-import { applyHostSleptTerminals } from '@/components/terminal-pane/pty-transport/remote-runtime/attachment/host-slept-terminals'
 import { applyHostWorktreeTerminalSleepState } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-exit-deferral'
 import {
   getRepoExecutionHostId,
@@ -89,7 +88,6 @@ export function applyHostWorkspaceRowEvent(
 ): boolean {
   if (event.type === 'worktreeTerminalSleepState') {
     applyHostWorktreeTerminalSleepState(environmentId, event)
-    applyHostSleptTerminals(environmentId, event)
     return true
   }
   if (event.type === 'workspaceMetadataSet') {

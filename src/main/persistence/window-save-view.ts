@@ -1,6 +1,4 @@
-// COMPAT(layout-owner): strips layout fields from window saves; remove after the window-owned path is deleted.
-// Main owns layout: a window save's layout fields are dropped, and its view record is written into main's own records.
-// Paired-server partitions pass through.
+// Preserve main-owned layout while merging renderer views/facts; paired-server mirrors pass through.
 
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -12,11 +10,9 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../shared/workspace-session/workspace-session-state-types'
-import {
-  isLayoutSessionField,
-  withoutLayoutSessionFields
-} from '../../shared/workspace-layout/persistence/workspace-layout-beside'
+import { SESSION_FIELD_OWNERS } from '../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../shared/workspace-layout/persistence/workspace-layout-load'
+import type { LoadedWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { WorkspaceLayoutModel } from '../../shared/workspace-layout/workspace-layout-model'
 import {
@@ -25,24 +21,13 @@ import {
 } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { ShutdownReconnectFacts } from '../runtime/terminal/recovery/shutdown-reconnect-facts'
-import {
-  unkeptViewRecordEntries,
-  windowViewRecordOf,
-  withWindowViewRecord,
-  type WindowViewRecord
-} from '../../shared/workspace-layout/persistence/window-view-record'
-import { patchSlicedSession } from './terminal-topology/pane-admission/pane-admission-change'
-import {
-  loadTiedSlice,
-  tieWorkspaces
-} from '../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import { isMainLayoutCacheOracleEnabled } from '../runtime/terminal/surface/layout-cache-oracle-gate'
-import {
-  shouldCheckSlicedSession,
-  verifySlicedWindowViewMerge
-} from './terminal-topology/pane-admission/sliced-command-load-oracle'
 
-export const isLayoutField = isLayoutSessionField
+const FIELD_OWNERS: Readonly<Record<string, string>> = SESSION_FIELD_OWNERS
+
+export function isLayoutField(field: string): boolean {
+  const owner = Object.hasOwn(FIELD_OWNERS, field) ? FIELD_OWNERS[field] : undefined
+  return owner === 'layout' || owner === 'legacy'
+}
 
 /** Visited empty workspaces retain owner rows so recorded closes survive relaunch. */
 function withVisitedRowOwners(
@@ -62,86 +47,71 @@ function withVisitedRowOwners(
   return { ...layout, legacy: { ...layout.legacy, terminalRowOwners: owners } }
 }
 
-/** The stored partition with the record's view and facts written into main's own records (a slice when one is exact). */
-function storedWithViewRecord(
+function joinWindowView(
+  main: LoadedWorkspaceLayout,
+  windows: LoadedWorkspaceLayout
+): WorkspaceSessionState {
+  return saveWorkspaceLayout({
+    layout: withVisitedRowOwners(main.layout, windows.desktopView.lastVisitedAtByWorktreeId),
+    desktopView: windows.desktopView,
+    facts: windows.facts,
+    // Unowned layout/resume fragments remain main-authored too.
+    carried: {
+      ...windows.carried,
+      unownedTerminalLayouts: main.carried.unownedTerminalLayouts,
+      unplacedSleepingRecords: main.carried.unplacedSleepingRecords,
+      unplacedIncarnations: main.carried.unplacedIncarnations,
+      unplacedClosedTabs: main.carried.unplacedClosedTabs
+    }
+  })
+}
+
+/** Patch only records changed by the view merge; preserve untouched stored representation. */
+function storedWithWindowView(
   partition: ExecutionHostId,
   stored: WorkspaceSessionState,
-  save: WorkspaceSessionPatch,
-  record: WindowViewRecord,
+  window: WorkspaceSessionState,
   touched?: TouchedSessionRecords
-): { session: WorkspaceSessionState; joined: WorkspaceSessionState } {
-  const saved = { ...stored, ...save }
+): WorkspaceSessionState {
   const context = nameBasedLoadContext()
-  const tied = tieWorkspaces([stored], record.workspaces, [])
-  const slice = tied ? loadTiedSlice(partition, stored, tied, context) : null
-  const loaded = slice?.loaded ?? loadWorkspaceLayoutWithoutReport(partition, stored, context)
-  const joined = saveWorkspaceLayout({
-    ...withWindowViewRecord(loaded, record, saved),
-    layout: withVisitedRowOwners(loaded.layout, saved.lastVisitedAtByWorktreeId)
-  })
-  const before = saveWorkspaceLayout(loaded)
-  const session = slice
-    ? patchSlicedSession(stored, before, joined, touched)
-    : patchStoredSession(stored, before, joined, touched)
-  if (
-    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-    slice &&
-    isMainLayoutCacheOracleEnabled() &&
-    shouldCheckSlicedSession(stored)
-  ) {
-    const fullLoaded = loadWorkspaceLayoutWithoutReport(partition, stored, context)
-    const fullJoined = saveWorkspaceLayout({
-      ...withWindowViewRecord(fullLoaded, record, saved),
-      layout: withVisitedRowOwners(fullLoaded.layout, saved.lastVisitedAtByWorktreeId)
-    })
-    const fullTouched: TouchedSessionRecords | undefined = touched ? new Map() : undefined
-    const fullSession = patchStoredSession(
-      stored,
-      saveWorkspaceLayout(fullLoaded),
-      fullJoined,
-      fullTouched
-    )
-    verifySlicedWindowViewMerge(
-      `host=${partition} workspaces=[${record.workspaces.join(',')}]`,
-      { session, touched },
-      { session: fullSession, touched: fullTouched }
-    )
-  }
-  // `joined`: only the loaded workspaces' records, cheap to read back.
-  return { session, joined }
+  const main = loadWorkspaceLayoutWithoutReport(partition, stored, context)
+  const windows = loadWorkspaceLayoutWithoutReport(partition, window, context)
+  return patchStoredSession(
+    stored,
+    saveWorkspaceLayout(main),
+    joinWindowView(main, windows),
+    touched
+  )
 }
 
 function withMainLayoutFields<T extends WorkspaceSessionPatch>(
   save: T,
   joined: WorkspaceSessionState,
-  fields: Iterable<string>
+  fields: readonly string[]
 ): T {
   const mains: Readonly<Record<string, unknown>> = joined
   const result: Record<string, unknown> = { ...save }
   for (const field of fields) {
-    if (isLayoutField(field)) {
-      result[field] = mains[field]
-    }
+    result[field] = mains[field]
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every field is the save's own or main's stored session's, the same session type.
   return result as T
 }
 
-/** A full window save (session:set, shutdown staging) with main's layout and the window's view record written into it. */
+/** Merge full renderer saves/shutdown staging into main-owned layout. */
 export function windowViewSaveForMain(
   stored: WorkspaceSessionState,
   save: WorkspaceSessionState,
   hostId: string | null | undefined,
-  record: WindowViewRecord | undefined,
   reconnectFacts?: ReconnectFactsFor
 ): WorkspaceSessionState {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
     return save
   }
-  const own = withoutLayoutSessionFields(save)
-  const written = record ? storedWithViewRecord(partition, stored, own, record).session : stored
-  const result = withMainLayoutFields(own, written, Object.keys(written))
+  const joined = storedWithWindowView(partition, stored, save)
+  const fields = [...new Set([...Object.keys(save), ...Object.keys(joined)])]
+  const result = withMainLayoutFields(save, joined, fields.filter(isLayoutField))
   // Recompute reconnect evidence in main rather than trusting renderer snapshots.
   return reconnectFacts
     ? withReconnectFacts(result, reconnectFacts(result, partition), RECONNECT_FACT_FIELDS)
@@ -176,39 +146,26 @@ function withReconnectFacts<T extends WorkspaceSessionPatch>(
 }
 
 /**
- * A window patch with the layout records its view record changed. `touched`: per stored field, the keys the
- * write changed (layout fields only); null where the window's layout passes through (a paired server's partition).
+ * Merge carried layout fields; scalar-only patches skip layout normalization. `touched`: per stored field, the
+ * keys the merge wrote (layout fields only; a field it left out is unchanged); null where the window's layout passes through.
  */
 export function windowViewPatchForMain(
   stored: WorkspaceSessionState,
   patch: WorkspaceSessionPatch,
   hostId: string | null | undefined,
-  record: WindowViewRecord | undefined,
   reconnectFacts?: ReconnectFactsFor
-): {
-  patch: WorkspaceSessionPatch
-  touched: TouchedSessionRecords | null
-  /** Saved fields and keys whose sent facts main did not keep: the window sends them again. */
-  unkept?: Record<string, string[]>
-} {
+): { patch: WorkspaceSessionPatch; touched: TouchedSessionRecords | null } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
     return { patch, touched: null }
   }
-  const own = withoutLayoutSessionFields(patch)
+  const fields = Object.keys(patch).filter(isLayoutField)
   const touched: TouchedSessionRecords = new Map()
-  const written = record?.workspaces.length
-    ? storedWithViewRecord(partition, stored, own, record, touched)
-    : null
-  const result = written ? withMainLayoutFields(own, written.session, touched.keys()) : own
-  // What main kept, read back from the slice it saved, not the whole partition.
-  const unkept =
-    written && record && Object.keys(record).length > 1
-      ? unkeptViewRecordEntries(
-          record,
-          windowViewRecordOf(partition, written.joined, record.workspaces)
-        )
-      : undefined
+  const joined =
+    fields.length === 0
+      ? null
+      : storedWithWindowView(partition, stored, { ...stored, ...patch }, touched)
+  const result = joined ? withMainLayoutFields(patch, joined, fields) : patch
   // Replace only reconnect fields actually present in the patch.
   const carried = RECONNECT_FACT_FIELDS.filter((field) => Object.hasOwn(patch, field))
   return {
@@ -216,7 +173,6 @@ export function windowViewPatchForMain(
       reconnectFacts && carried.length > 0
         ? withReconnectFacts(result, reconnectFacts({ ...stored, ...result }, partition), carried)
         : result,
-    touched,
-    ...(unkept && Object.keys(unkept).length > 0 ? { unkept } : {})
+    touched
   }
 }

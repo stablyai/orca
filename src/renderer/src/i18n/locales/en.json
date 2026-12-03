@@ -2513,10 +2513,8 @@
         "serverUrlPlaceholder": "https://git.company.com",
         "serverUrlLabel": "Gitea server URL",
         "saveServerUrl": "Save",
-        "tokenNeedsServerUrl": "is set. Enter your Gitea server URL below (or set",
-        "tokenNeedsServerUrlSuffix": ") so Orca only sends your token to your Gitea host.",
-        "configureServerUrlPrompt": "and enter your Gitea server URL below (or set",
-        "configureServerUrlPromptSuffix": ") for private repositories."
+        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> is set. Enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) so Orca only sends your token to your Gitea host.",
+        "configureServerUrlMessage": "Public repositories are detected from their git remote. Set <tokenEnv>{{tokenEnv}}</tokenEnv> and enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) for private repositories."
       }
     },
     "deleteAccount": {
@@ -13486,9 +13484,6 @@
                   "793a06e899": "Re-check",
                   "1a9475dace": "Learn more",
                   "19fb419c12": "Gitea credentials are configured but could not authenticate. Check the token, API base URL, and repository permissions, then restart Orca if environment variables changed.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "Public repositories are detected from their git remote. Set",
                   "0613928cb3": "Gitea status is not available in this runtime yet.",
                   "05863d2599": "Pull requests and commit statuses via the Gitea REST API.",
                   "52f75876be": "Pull requests and commit statuses for detected repositories",

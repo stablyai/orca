@@ -6,7 +6,6 @@ import {
   terminalLostContact
 } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { defineMethod } from '../../core'
-import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   TerminalCloseAll,
   TerminalSleep,
@@ -22,7 +21,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
     params: TerminalStop,
     handler: async (params, { runtime }) => runtime.stopTerminalsForWorktree(params.worktree)
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'terminal.closeAll',
     permission: 'workspace',
     params: TerminalCloseAll,
@@ -35,7 +34,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
         observe: observeTerminals(runtime, params.worktree)
       })
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'terminal.sleep',
     permission: 'workspace',
     params: TerminalSleep,
