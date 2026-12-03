@@ -161,7 +161,8 @@ export class RuntimeTerminalPathResolver {
         throw new Error(SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
       }
       if (statOnly) {
-        if (/^[\\/]{2}/.test(absolutePath)) {
+        // An unowned Windows drive letter can name a network share; only a click may access it.
+        if (process.platform === 'win32' || /^[\\/]{2}/.test(absolutePath)) {
           return empty
         }
         const stats = await stat(absolutePath)
