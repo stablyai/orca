@@ -138,7 +138,6 @@ export async function startCodexTurn(
     host.appliedTurnOptions = known
     host.appliedTurnInputOptions = knownInput
     discardSettingsAttempt = host.appliedSettings?.attempt(requested)
-    enqueued = true
     // turn/start can steer into a running turn, or one Codex answered but Orca has not yet seen
     // start: an echo in one of these joined it.
     const open = host.activeTurnIds ?? new Set<string>()
@@ -146,6 +145,7 @@ export async function startCodexTurn(
     if (aborted) {
       throw new CodexAbortedTurnOpenError(aborted)
     }
+    enqueued = true
     const opening = [
       host.dispatchEchoes.answeredUnopenedTurn(host.threadId, open),
       host.dispatchEchoes.answeredTurnLeftUnopened(host.threadId, open)

@@ -20,10 +20,13 @@ vi.mock('./codex-structured-turn-open-wait', () => ({
 // Fresh input needs no permission prompt here; the write itself is the real one.
 vi.mock('./codex-structured-turn-permission', () => ({
   admitCodexTurnPermission: async (
-    _host: unknown,
+    host: { beforeEnqueue?: () => void },
     _admit: unknown,
     write: (permission: Record<string, unknown>) => { response: Promise<unknown> }
-  ) => write({}).response
+  ) => {
+    host.beforeEnqueue?.()
+    return write({}).response
+  }
 }))
 
 import { startCodexTurn } from './codex-structured-turn-start'
@@ -47,6 +50,7 @@ function hostWith(runningTurnId: string | null, replyTurnId: string) {
     activeTurnIds: new Set(runningTurnId ? [runningTurnId] : []),
     abortedTurnIds: new Set<string>(),
     turnOpenWaits: { wait: vi.fn(async () => {}) },
+    beforeEnqueue: undefined as (() => void) | undefined,
     options: new Map<string, string>(),
     dispatchEchoes,
     connection: { request }
@@ -93,6 +97,31 @@ describe('a turn/start written while a turn runs', () => {
     const codexHost = host as unknown as Parameters<typeof startCodexTurn>[0]
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send with only the fields the start reads.
     const send = { clientMessageId: 'c3', body, requestedAt: 1 } as unknown as Parameters<
+      typeof startCodexTurn
+    >[1]
+    await startCodexTurn(codexHost, send)
+    expect(host.turnOpenWaits.wait).toHaveBeenCalledWith('turn-1', 5_000, undefined)
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries when a turn becomes aborted during fresh-send admission', async () => {
+    const { host, request } = hostWith(null, 'turn-2')
+    let admitted = false
+    host.beforeEnqueue = () => {
+      if (!admitted) {
+        admitted = true
+        host.activeTurnIds.add('turn-1')
+        host.abortedTurnIds.add('turn-1')
+      }
+    }
+    host.turnOpenWaits.wait.mockImplementation(async () => {
+      host.activeTurnIds.clear()
+      host.abortedTurnIds.clear()
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start path reads only these host fields here.
+    const codexHost = host as unknown as Parameters<typeof startCodexTurn>[0]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send with only the fields the start reads.
+    const send = { clientMessageId: 'c4', body, requestedAt: 1 } as unknown as Parameters<
       typeof startCodexTurn
     >[1]
     await startCodexTurn(codexHost, send)
