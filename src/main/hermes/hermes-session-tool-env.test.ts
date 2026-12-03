@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,6 +28,33 @@ const markGateway = async (generation: string) => {
   await mkdir(sessionsDir(), { recursive: true })
   await writeFile(join(sessionsDir(), `.loaded-${process.pid}`), generation)
 }
+/** A live pid that is not this process: Hermes' per-profile plugin host under host isolation. */
+const liveChild = async (): Promise<{ pid: number; stop: () => Promise<void> }> => {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+  await new Promise((done) => child.once('spawn', done))
+  return {
+    pid: child.pid!,
+    stop: async () => {
+      child.kill()
+      if (child.exitCode === null) {
+        await new Promise((done) => child.once('exit', done))
+      }
+    }
+  }
+}
+/** A live process that wrote a mark into the profile this test process serves as its gateway. */
+const withChild = async (run: (pid: number) => Promise<void>): Promise<void> => {
+  const child = await liveChild()
+  await writeFile(join(home, 'gateway.pid'), JSON.stringify({ pid: process.pid }))
+  await mkdir(sessionsDir(), { recursive: true })
+  try {
+    await run(child.pid)
+  } finally {
+    await child.stop()
+  }
+}
+const writeMark = (writerPid: number, mark: string) =>
+  writeFile(join(sessionsDir(), `.loaded-${writerPid}`), mark)
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'orca-hermes-session-env-'))
@@ -81,6 +109,55 @@ describe('publishHermesSessionToolEnv', () => {
     })
     // A chat that is not a bot's starts either way, with no identity for its tools.
     await expect(publish('chat', () => true)).resolves.toBeTypeOf('function')
+  })
+
+  it("accepts a host child's mark that serves this profile's gateway (#56294)", async () => {
+    await withChild(async (childPid) => {
+      await writeMark(childPid, `${HERMES_PLUGIN_GENERATION} ${process.pid}`)
+      await expect(publish('bot', () => true, {})).resolves.toBeTypeOf('function')
+    })
+  })
+
+  it("refuses a live Hermes process's mark that serves a different process", async () => {
+    await withChild(async (childPid) => {
+      // A TUI backend, cron or CLI run starts its own plugin host; its chats are not the gateway's.
+      await writeMark(childPid, `${HERMES_PLUGIN_GENERATION} 999999`)
+      await expect(publish('bot', () => true, {})).rejects.toMatchObject({
+        reason: 'botToolsGatewayOutdated'
+      })
+    })
+  })
+
+  it("refuses a host child's mark that holds an older generation", async () => {
+    await withChild(async (childPid) => {
+      await writeMark(childPid, `older-plugin ${process.pid}`)
+      await expect(publish('bot', () => true, {})).rejects.toMatchObject({
+        reason: 'botToolsGatewayOutdated'
+      })
+    })
+  })
+
+  it('refuses a mark whose writing process has exited', async () => {
+    const child = await liveChild()
+    await child.stop()
+    await writeFile(join(home, 'gateway.pid'), JSON.stringify({ pid: process.pid }))
+    await mkdir(sessionsDir(), { recursive: true })
+    await writeMark(child.pid, `${HERMES_PLUGIN_GENERATION} ${process.pid}`)
+    await expect(publish('bot', () => true, {})).rejects.toMatchObject({
+      reason: 'botToolsGatewayOutdated'
+    })
+  })
+
+  it('keeps the gateway-pid rule for the mark an older plugin wrote', async () => {
+    await withChild(async (childPid) => {
+      // The old format names no served process, so only the gateway's own pid can carry it.
+      await writeMark(childPid, HERMES_PLUGIN_GENERATION)
+      await expect(publish('bot', () => true, {})).rejects.toMatchObject({
+        reason: 'botToolsGatewayOutdated'
+      })
+      await writeMark(process.pid, HERMES_PLUGIN_GENERATION)
+      await expect(publish('bot', () => true, {})).resolves.toBeTypeOf('function')
+    })
   })
 
   it('registers only the minimal session env names so Windows bash -c never overflows', () => {

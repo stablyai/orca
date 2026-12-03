@@ -49,6 +49,7 @@ async function checkGateway(home: string): Promise<HermesGatewayPluginState> {
   if (!gateway) {
     return 'noGateway'
   }
+  // Why: under host isolation the profile's plugin loads in a child, whose mark names the gateway it serves.
   if (await runsCurrentPlugin(home, gateway.pid)) {
     return 'current'
   }
@@ -115,6 +116,19 @@ function isAlive(pid: number): boolean {
   }
 }
 
+/** A mark holds this build's generation, then (in a plugin that knows host isolation) the pid of the
+ *  gateway it serves: its own, or the parent it was handed to as a `plugin_host_child`. */
+function parseLoadedMark(
+  text: string | null
+): { generation: string; servedPid: number | null } | null {
+  const [generation = '', served] = (text ?? '').trim().split(/\s+/)
+  if (generation === '') {
+    return null
+  }
+  const servedPid = served === undefined ? Number.NaN : Number(served)
+  return { generation, servedPid: Number.isInteger(servedPid) ? servedPid : null }
+}
+
 /** Also drops the marks of processes that ended and old closed-bot marks, so they don't pile up. */
 async function runsCurrentPlugin(home: string, gatewayPid: number): Promise<boolean> {
   const dir = join(home, HERMES_SESSION_ENV_DIR)
@@ -126,11 +140,14 @@ async function runsCurrentPlugin(home: string, gatewayPid: number): Promise<bool
       continue
     }
     const pid = Number(name.slice(HERMES_PLUGIN_LOADED_PREFIX.length))
-    if (pid === gatewayPid) {
-      const generation = await readFile(join(dir, name), 'utf-8').catch(() => null)
-      current ||= generation?.trim() === HERMES_PLUGIN_GENERATION
-    } else if (!Number.isInteger(pid) || !isAlive(pid)) {
+    if (!Number.isInteger(pid) || !isAlive(pid)) {
       await rm(join(dir, name), { force: true }).catch(() => undefined)
+      continue
+    }
+    const mark = parseLoadedMark(await readFile(join(dir, name), 'utf-8').catch(() => null))
+    // Why: only the gateway, or the child it hands the profile's plugins to, serves its chats.
+    if (mark?.generation === HERMES_PLUGIN_GENERATION) {
+      current ||= pid === gatewayPid || mark.servedPid === gatewayPid
     }
   }
   return current
