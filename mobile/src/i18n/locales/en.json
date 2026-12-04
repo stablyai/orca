@@ -1849,7 +1849,8 @@
         "permissionFullAccessCodexDescription": "Never asks; can edit any file and use the network",
         "permissionFullAccessDescription": "Never asks before edits or commands",
         "permissionAgentSettings": "{{agent}} settings",
-        "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings"
+        "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings",
+        "clearDescription": "Clear conversation context"
       },
       "goal": {
         "sentAsGoal": "Sent as goal"
@@ -1913,6 +1914,14 @@
         "runningCount": "{{count}} running",
         "workersRegion": "Workers",
         "stopOnComputer": "Stop or clear workers on the computer they run on"
+      },
+      "slashCommandDescriptions": {
+        "newChat": "Start a new chat",
+        "compactContext": "Compact conversation context",
+        "mcpManage": "Manage MCP servers",
+        "model": "Choose the model",
+        "effort": "Choose reasoning effort",
+        "planSwitch": "Switch to Plan mode"
       }
     },
     "hostOfflineBanner": {
