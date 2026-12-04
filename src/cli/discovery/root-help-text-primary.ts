@@ -42,6 +42,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '',
   'Hosts:',
   '  host list                 List targetable machines and how to name each one',
+  '  host load                 Show memory, CPU and live agents on this machine and paired servers',
   '  host rm                   Remove a saved SSH target',
   '',
   'Environments:',

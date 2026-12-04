@@ -8,6 +8,7 @@ export const HOST_HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: [
       'host name',
       'host list',
+      'host load',
       'host rm',
       'environment add',
       'environment list',
