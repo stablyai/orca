@@ -10,6 +10,7 @@ const RECEIPT_ONLY_AND_MARKER_TABLES: ReadonlySet<string> = new Set([
   'worker_dock_authority',
   'worker_dock_revision',
   'worker_dock_backfill',
+  'worker_dock_delegation_backfill_scan',
   'bot_group_remote_asks_scanned'
 ])
 

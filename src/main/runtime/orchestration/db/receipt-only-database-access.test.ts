@@ -187,10 +187,21 @@ it('keeps OrchestrationDbMaintenance stopped across cold agent.send, chat callba
     expect(runtime.getOrchestrationDb()).toBe(fullDb)
     expect(startSpy).toHaveBeenCalledTimes(2)
 
-    // Durable relay state (e.g. a cancel_owed remote_run_links row surviving reset) promotes via getExistingOrchestrationDb().
+    // A completed backfill marker alone must not promote after reset/restart.
     await coldRuntime.orchestrationDbMaintenance?.stop()
     coldRuntime.orchestrationDbMaintenance = undefined
     coldRuntime.orchestrationDbServicesStarted = false
+    fullDb.db
+      .prepare(
+        `INSERT OR REPLACE INTO worker_dock_delegation_backfill_scan (id, next_rowid, cutoff, done)
+         VALUES (1, 0, '2026-01-01T00:00:00.000Z', 1)`
+      )
+      .run()
+    expect(runtime.getExistingOrchestrationDb()).toBe(fullDb)
+    expect(startSpy).toHaveBeenCalledTimes(2)
+    expect(coldRuntime.orchestrationDbServicesStarted).toBe(false)
+
+    // Durable relay state (e.g. a cancel_owed remote_run_links row surviving reset) promotes via getExistingOrchestrationDb().
     fullDb.db
       .prepare(
         `INSERT INTO remote_run_links (conversation_id, run_id, environment_id, peer_fingerprint, home_fingerprint, state)
