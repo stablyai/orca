@@ -23,12 +23,6 @@ import {
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
-import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
-import {
-  CODEX_WINDOWS_RESTART_REFUSED,
-  proveWindowsCodexRestartRollout
-} from './codex-windows-restart-rollout'
 
 export function createCodexSessionResumeLaunchPreparation(deps: {
   getRuntimeHome: () => CodexRuntimeHomeService | null
@@ -67,71 +61,13 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     target: CodexAccountSelectionTarget
     launchEnv?: NodeJS.ProcessEnv
     useSelectedAccount?: boolean
-    proveSharedWindowsRestart?: true
   }): Promise<CodexSessionResumePreparation | null> {
     const runtimeHome = deps.getRuntimeHome()
-    const settings = deps.getSettings()
-    if (args.target.runtime === 'wsl' || !runtimeHome || !settings) {
+    if (args.target.runtime === 'wsl' || !runtimeHome || !deps.getSettings()) {
       return null
     }
     const systemHomePath = getSystemCodexHomePath()
     const trustedHomes = trustedCodexResumeHomes(runtimeHome, systemHomePath)
-    if (args.proveSharedWindowsRestart) {
-      if (process.platform !== 'win32' || !isCodexHistorySharedAcrossAccounts(settings)) {
-        throw new Error(CODEX_WINDOWS_RESTART_REFUSED)
-      }
-      const accountId = normalizeCodexRuntimeSelection(settings).host
-      const selectedHome = () =>
-        accountId === null ? systemHomePath : runtimeHome.getSelectedHostAccountCodexHomePath()
-      const targetHome = selectedHome()
-      if (targetHome === null) {
-        throw new Error(CODEX_WINDOWS_RESTART_REFUSED)
-      }
-      const prove = () =>
-        proveWindowsCodexRestartRollout({
-          sessionId: args.providerSession.id,
-          transcriptPath: args.providerSession.transcriptPath,
-          trustedHomes,
-          targetHome
-        })
-      const rollout = await prove()
-      if (!rollout) {
-        throw new Error(CODEX_WINDOWS_RESTART_REFUSED)
-      }
-      const selectionIsCurrent = () => {
-        const currentSettings = deps.getSettings()
-        return (
-          currentSettings &&
-          isCodexHistorySharedAcrossAccounts(currentSettings) &&
-          normalizeCodexRuntimeSelection(currentSettings).host === accountId &&
-          selectedHome() === targetHome
-        )
-      }
-      if (!selectionIsCurrent()) {
-        throw new Error(CODEX_WINDOWS_RESTART_REFUSED)
-      }
-      const recheck = async () => {
-        const current = await prove()
-        if (
-          current?.identity !== rollout.identity ||
-          current.path !== rollout.path ||
-          !selectionIsCurrent()
-        ) {
-          throw new Error(CODEX_WINDOWS_RESTART_REFUSED)
-        }
-      }
-      return {
-        outcome: 'resume',
-        codexHomePath: targetHome,
-        windowsRestart: {
-          preparePinnedHome: async () => {
-            await recheck()
-            await prepareCodexPinnedLaunchHome(targetHome, systemHomePath)
-          },
-          recheck
-        }
-      }
-    }
     // Refuse unreadable selections before provenance matching can choose another account.
     const selectedAccountCodexHome = runtimeHome.resolveSelectedHostAccountCodexHomePathForResume()
     await settleLegacySessionCopyBeforeResume(

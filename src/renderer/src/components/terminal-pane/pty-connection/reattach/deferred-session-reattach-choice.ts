@@ -17,8 +17,7 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 export function attachExistingLivePanePty(
   session: ConnectPanePtySession,
   attachPtyId: string,
-  registerSerializer: boolean,
-  options?: { allowFreshSpawn: false }
+  registerSerializer: boolean
 ): void {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH detached=${attachPtyId}`)
   session.allowInitialIdleCacheSeed = false
@@ -44,9 +43,7 @@ export function attachExistingLivePanePty(
   } catch (err) {
     session.reportError(err instanceof Error ? err.message : String(err))
     session.deps.clearTabPtyId(session.deps.tabId, attachPtyId)
-    if (options?.allowFreshSpawn !== false) {
-      session.startFreshSpawn()
-    }
+    session.startFreshSpawn()
   }
 }
 

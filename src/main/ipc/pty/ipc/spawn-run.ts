@@ -7,7 +7,7 @@ import { keepsAbsentBindingForSwap } from './spawn-absent-binding-swap'
 import { planPaneAgentLaunch } from './spawn-agent-launch'
 import { applyAgentLaunchPluginHook } from '../spawn/spawn-agent-launch-plugin-hook'
 import { endPaneAgentLaunch } from './spawn-agent-launch-end'
-import { preparePtyIpcSpawnPreflight } from './spawn-preflight'
+import { preparePtyIpcSpawnPreflight, resolvePtyIpcStartupTarget } from './spawn-preflight'
 import { assemblePtyIpcSpawnEnv } from './spawn-env'
 import { preparePtyIpcQoderCommand } from './spawn-qoder-command'
 import { buildPtyIpcSpawnOptions } from './spawn-options'
@@ -20,8 +20,6 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
-import { provePtyIpcWindowsCodexRestart } from './spawn-env-codex'
-import { CODEX_WINDOWS_RESTART_REFUSED } from '../../../codex/history/resume/codex-windows-restart-rollout'
 
 export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpcArgs) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
@@ -58,11 +56,7 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
       await buildPtyIpcSpawnOptions(ctx)
     },
     facts: () => ({
-      recheckBeforeProviderSpawn: ctx.codexResumeLaunch.codexResumeHome?.windowsRestart?.recheck,
       validateDispatch: () => {
-        if (ctx.windowsCodexRestart && !ctx.spawnOptions.command) {
-          throw new Error(CODEX_WINDOWS_RESTART_REFUSED)
-        }
         ctx.paneAgentLaunch?.refuseIfClosed()
         if (ORCA_LAYOUT_OWNER_IS_MAIN) {
           refuseClosedPaneSpawn(deps.store, ctx.args.tabId, ctx.args.leafId)
@@ -72,9 +66,6 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
       savedResumePaneKey: ctx.stablePaneKey,
       launchConfig: ctx.effectiveLaunchConfig,
       suppressRefusedLaunch: () => {
-        if (ctx.windowsCodexRestart) {
-          throw new Error(CODEX_WINDOWS_RESTART_REFUSED)
-        }
         ctx.launchCommand = undefined
         ctx.env = ctx.baseEnv = ctx.spawnEnv = ctx.spawnOptions.env
         ctx.effectiveLaunchConfig = undefined
@@ -114,16 +105,23 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
     ...(args.replacesPtyId !== undefined
       ? {
           replace: async () => {
-            const proof = provePtyIpcWindowsCodexRestart(ctx)
-            if (proof) {
-              await proof
+            if (
+              process.platform === 'win32' &&
+              args.launchAgent === 'codex' &&
+              !args.connectionId &&
+              deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false
+            ) {
+              const { codexSelectionTarget } = await resolvePtyIpcStartupTarget(ctx)
+              if (codexSelectionTarget.runtime !== 'wsl') {
+                // Shell exit cannot prove the shared rollout's previous writer has stopped.
+                throw new Error('codex_windows_shared_history_restart_unavailable')
+              }
             }
             ctx.replacedPaneOwner = await stopReplacedPaneOwner(deps, {
               replacesPtyId: args.replacesPtyId!,
               paneKey: resolveEarlyPaneKey(args),
               worktreeId: args.worktreeId,
-              connectionId: args.connectionId,
-              requireOwner: Boolean(ctx.windowsCodexRestart)
+              connectionId: args.connectionId
             })
             await admit()
           }

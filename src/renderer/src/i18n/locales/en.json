@@ -26143,7 +26143,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sessionUnverified": "Couldn’t restart this Codex conversation on the selected account."
+      "sharedWindowsHistory": "Orca can’t safely restart Codex with shared history on Windows. This session stays on its previous account."
     },
     "recentImages": {
       "pasted": "Pasted image",

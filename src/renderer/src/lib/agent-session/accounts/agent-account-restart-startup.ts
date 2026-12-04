@@ -26,8 +26,11 @@ import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { isWslShellName } from '../../../../../shared/shell/launch/local-windows-terminal-runtime'
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { resolveCodexPaneSelectionLaneKey } from './codex-pane-selection-lane'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 
 export type AgentAccountRestartStartup = {
   command: string
@@ -47,21 +50,29 @@ type AccountRestartPane = {
 
 type AccountRestartTarget = Pick<AccountRestartPane, 'worktreeId' | 'shellOverride'>
 
-export function requiresVerifiedWindowsCodexRestart(
+export function refuseWindowsCodexAccountRestart(
+  agent: AccountRestartAgent,
   state: AppState,
-  args: AccountRestartTarget
+  tab: TerminalTab,
+  ptyId: string
 ): boolean {
-  return (
-    state.settings?.codexShareHistoryAcrossAccounts !== false &&
-    getExecutionHostIdForWorktree(state, args.worktreeId) === LOCAL_EXECUTION_HOST_ID &&
-    !getConnectionIdFromState(state, args.worktreeId) &&
-    !isWslShellName(args.shellOverride ?? state.settings?.terminalWindowsShell) &&
-    resolveAccountRestartLaunchTarget(
-      state,
-      args,
-      getLocalProjectExecutionRuntimeContext(state, args.worktreeId)
-    ).platform === 'win32'
+  if (
+    agent !== 'codex' ||
+    getRendererAppPlatform() !== 'win32' ||
+    state.settings?.codexShareHistoryAcrossAccounts === false ||
+    resolveCodexPaneSelectionLaneKey({ state, tab, ptyId }) !== 'host'
+  ) {
+    return false
+  }
+  state.dismissCodexRestartNotices([ptyId])
+  toast.error(
+    translate(
+      'terminal.codexRestart.sharedWindowsHistory',
+      'Orca can’t safely restart Codex with shared history on Windows. This session stays on its previous account.'
+    ),
+    { id: 'codex-restart-shared-windows-history' }
   )
+  return true
 }
 
 /**
@@ -76,17 +87,6 @@ export function resolveAgentAccountRestartResumeStartup(
   const paneKey = makePaneKey(args.tabId, args.leafId)
   const entry = state.agentStatusByPaneKey.get(paneKey)
   const sleeping = state.sleepingAgentSessionsByPaneKey[paneKey]
-  if (
-    agent === 'codex' &&
-    requiresVerifiedWindowsCodexRestart(state, args) &&
-    (!entry ||
-      entry.restoredUnconfirmed ||
-      entry.executionHost === 'shared' ||
-      entry.terminalResumeEligible === false ||
-      !entry.providerSession?.transcriptPath)
-  ) {
-    return null
-  }
   const agentType = entry?.agentType ?? sleeping?.agent
   if (agentType !== agent) {
     return null
@@ -162,11 +162,7 @@ export function buildPaneAccountRestartStartup(
   ) {
     return null
   }
-  if (
-    resume ||
-    agent === 'claude' ||
-    (agent === 'codex' && requiresVerifiedWindowsCodexRestart(useAppStore.getState(), args))
-  ) {
+  if (resume || agent === 'claude') {
     return resume
   }
   // Why: a fresh agy replaces whatever runs there, so the pane must still show agy, not another agent or its shell.

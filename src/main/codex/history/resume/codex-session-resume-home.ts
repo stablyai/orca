@@ -17,15 +17,7 @@ const CODEX_ROLLOUT_LAYOUT_PATH = new RegExp(`(?:^|/)sessions/${CLAIMED_CODEX_RO
 
 /** Unverified provenance starts fresh; claimed Codex layout controls the rejection notice. */
 export type CodexSessionResumePreparation =
-  | {
-      outcome: 'resume'
-      codexHomePath: string
-      reconcileSharedRuntimeAuth?: boolean
-      windowsRestart?: {
-        preparePinnedHome: () => Promise<void>
-        recheck: () => Promise<void>
-      }
-    }
+  | { outcome: 'resume'; codexHomePath: string; reconcileSharedRuntimeAuth?: boolean }
   | { outcome: 'fresh'; claimedCodexProvenance: boolean }
 
 // Only fold extended drive paths; reject device namespaces and extended UNC paths.

@@ -6,22 +6,21 @@ import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/moun
 import {
   buildFreshAccountRestartStartup,
   buildPaneAccountRestartStartup,
-  requiresVerifiedWindowsCodexRestart
+  refuseWindowsCodexAccountRestart
 } from '@/lib/agent-session/accounts/agent-account-restart-startup'
 import { isForeignMachineCodexPtyId } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
+import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import {
+  getCachedWindowsTerminalCapabilities,
+  hasCachedWindowsTerminalCapabilities
+} from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import '../../pty-transport/delivery/pty-dispatcher'
 import { ptyDataHandlers } from '../../pty-transport/shutdown/pty-shutdown-data-suspension'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import {
-  reportCodexRestartRefusal,
-  spawnWindowAccountReplacement
-} from './detached-pane-restart-spawn-context'
+import { buildPaneIdentityEnv, getWorkspacePath } from './detached-pane-restart-spawn-context'
 import { restartPaneOwner } from '../pane-ownership/codex-restart-main-pane'
 import { hasFreeDetachedRestartSlot, holdDetachedRestartSlot } from './detached-pane-restart-slots'
-import {
-  mainRestartsDetachedPane,
-  restartsDetachedPaneInMain
-} from './detached-pane-restart-through-main'
+import { restartsDetachedPaneInMain } from './detached-pane-restart-through-main'
 import {
   killReplacedCodexPanePty,
   reapUnboundCodexPty,
@@ -130,12 +129,10 @@ async function executeDetachedCodexPaneRestart(
   agent: AccountRestartAgent
 ): Promise<void> {
   const state = useAppStore.getState()
-  const requiresProof = agent === 'codex' && requiresVerifiedWindowsCodexRestart(state, located.tab)
+  if (refuseWindowsCodexAccountRestart(agent, state, located.tab, ptyId)) {
+    return
+  }
   if (!located.leafId) {
-    if (requiresProof) {
-      reportCodexRestartRefusal(ptyId)
-      return
-    }
     // Why: Claude and agy cannot resume without a leaf's session, and a fresh one would lose the conversation.
     if (agent !== 'codex') {
       return
@@ -166,11 +163,19 @@ async function executeDetachedCodexPaneRestart(
     shellOverride: tab.shellOverride
   })
   if (!startup) {
-    if (requiresProof) {
-      reportCodexRestartRefusal(ptyId)
-    }
     return
   }
+
+  const workspacePath = getWorkspacePath(state, worktreeId)
+  const cwd = tab.startupCwd ?? workspacePath ?? undefined
+  const capabilities = hasCachedWindowsTerminalCapabilities()
+    ? getCachedWindowsTerminalCapabilities()
+    : null
+  // Carry the mounted spawn’s project runtime context so WSL-defaulted projects stay in the same distro.
+  const projectRuntime = getLocalProjectExecutionRuntimeContext(state, worktreeId, undefined, {
+    wslAvailable: capabilities?.wslAvailable,
+    availableWslDistros: capabilities?.wslDistros ?? null
+  })
 
   const currentState = useAppStore.getState()
   if (!isLocatedCodexPaneCurrent(currentState, located, ptyId)) {
@@ -190,14 +195,6 @@ async function executeDetachedCodexPaneRestart(
   // A pane main starts restarts in main, as its mounted Restart does; the window spawns none.
   const reopen = () => reopenCurrentCodexRestartPrompt(located, ptyId)
   if (
-    requiresProof &&
-    paneOwner === 'held' &&
-    mainRestartsDetachedPane(currentState, tab, leafId)
-  ) {
-    reportCodexRestartRefusal(ptyId)
-    return
-  }
-  if (
     paneOwner === 'held' &&
     (await restartsDetachedPaneInMain(currentState, tab, leafId, ptyId, reopen))
   ) {
@@ -205,27 +202,24 @@ async function executeDetachedCodexPaneRestart(
   }
 
   // Transfer hidden ownership without waiting for sizing; main labels replacement exits so parked/pre-attach handlers preserve the pane.
-  const spawned = await spawnWindowAccountReplacement(
-    state,
-    tab,
+  const spawned = await window.api.pty.spawn({
+    cols: 80,
+    rows: 24,
+    ...(cwd ? { cwd } : {}),
+    ...startup,
+    env: { ...startup.env, ...buildPaneIdentityEnv(state, worktreeId, tab.id, leafId) },
+    worktreeId,
+    tabId: tab.id,
     leafId,
-    ptyId,
-    startup,
-    { cols: 80, rows: 24, initiallyHidden: true },
-    paneOwner === 'window' &&
-      restartReplacesLayoutRoot(currentState.terminalLayoutsByTabId[tab.id], leafId)
-      ? { kind: 'root' }
-      : undefined
-  ).catch((error: unknown) => {
-    if (!requiresProof) {
-      throw error
-    }
-    reportCodexRestartRefusal(ptyId)
-    return null
+    replacesPtyId: ptyId,
+    ...(paneOwner === 'window' &&
+    restartReplacesLayoutRoot(currentState.terminalLayoutsByTabId[tab.id], leafId)
+      ? { placement: { kind: 'root' as const } }
+      : {}),
+    ...(tab.shellOverride ? { shellOverride: tab.shellOverride } : {}),
+    ...(projectRuntime ? { projectRuntime } : {}),
+    initiallyHidden: true
   })
-  if (!spawned) {
-    return
-  }
 
   // Adopt even after old-binding cleanup or mount races because main already stopped the old PTY and the replacement is the only process.
   const store = useAppStore.getState()

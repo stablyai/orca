@@ -89,7 +89,6 @@ type PtySpawnHostEnvArgs = {
   mintedSessionId: boolean
   /** An account-switch restart resumes onto the selected account; only the window has one. */
   resumeOnSelectedAccount: boolean
-  windowsCodexRestart?: PreparedCodexResumeHome
   /** Host accepts empty IDs without host env; window rejects them. */
   emptySessionIdSkipsHostEnv: boolean
   /** A restore no user act asked for (#35813): its prep must not start a stopped WSL distro. */
@@ -124,15 +123,14 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const { deps, codexSelectionTarget: target } = args
   const codexResumePreparation = args.preAdopted
     ? null
-    : (args.windowsCodexRestart ??
-      deps.prepareCodexResumeHome({
+    : deps.prepareCodexResumeHome({
         launchAgent: args.launchAgent,
         providerSession: args.resumeProviderSession,
         target,
         // Client-supplied CODEX_HOME can bypass host resume preparation.
         launchEnv: args.env,
         ...(args.resumeOnSelectedAccount ? { useSelectedAccount: true } : {})
-      }))
+      })
   const codexResumeLaunch = codexResumePreparation
     ? await deps.resolveCodexResumeLaunch(args.command, codexResumePreparation)
     : deps.noCodexResumeLaunch(args.preAdopted ? undefined : args.command)

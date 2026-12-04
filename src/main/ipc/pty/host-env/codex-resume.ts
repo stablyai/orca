@@ -31,7 +31,6 @@ export type PrepareCodexResumeHomeArgs = {
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
   useSelectedAccount?: boolean
-  proveSharedWindowsRestart?: true
 }
 
 export function prepareCodexResumeHome(
@@ -51,8 +50,7 @@ export function prepareCodexResumeHome(
       providerSession,
       target: args.target,
       launchEnv: args.launchEnv,
-      ...(args.useSelectedAccount ? { useSelectedAccount: true } : {}),
-      ...(args.proveSharedWindowsRestart ? { proveSharedWindowsRestart: true } : {})
+      ...(args.useSelectedAccount ? { useSelectedAccount: true } : {})
     })
   }
 }
