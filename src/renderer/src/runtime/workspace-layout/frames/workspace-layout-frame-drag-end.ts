@@ -1,6 +1,5 @@
-// Restore held drag previews and flush held drag-end teardown in the same SyncLane commit as main's answering move frame.
+// Restore held drag previews and resolve held drag-end teardown alongside main's answering move frame.
 
-import { flushSync } from 'react-dom'
 import { tabSelectionKey } from '@/store/slices/tabs/moved-tab-selection'
 import { restoreDragActivationSnapshotPatch } from '@/store/slices/tabs/tabs-drag-preview-actions'
 import type { AppState } from '@/store/types'
@@ -40,22 +39,16 @@ export function restoreHeldDragEndsForFlush(
   return { heldDrags, base, restoredDrag, hasRestoredDrag }
 }
 
-/** Flush the answering layout patch and held drag-end teardowns together in one SyncLane commit. */
+/** Apply the answering layout patch and resolve held drag-end teardowns synchronously after it. */
 export function applyFlushWithHeldDragEnds(
   heldDrags: readonly HeldDragEnd[],
   applyPatch: () => void
 ): void {
-  if (heldDrags.length === 0) {
+  try {
     applyPatch()
-    return
-  }
-  flushSync(() => {
-    try {
-      applyPatch()
-    } finally {
-      for (const held of heldDrags) {
-        held.resolve()
-      }
+  } finally {
+    for (const held of heldDrags) {
+      held.resolve()
     }
-  })
+  }
 }
