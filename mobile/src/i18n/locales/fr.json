@@ -2699,6 +2699,7 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminaux",
       "upToDate": "À jour",
+      "alreadyCurrent": "Orca est à jour",
       "updateComputerFirst": "Mettez d’abord à jour {{computer}}"
     },
     "updateNotice": {

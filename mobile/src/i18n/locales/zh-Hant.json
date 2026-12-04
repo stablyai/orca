@@ -2621,6 +2621,7 @@
       "chat": "聊天",
       "terminals_other": "{{count}} 個終端機",
       "upToDate": "已是最新",
+      "alreadyCurrent": "Orca 已是最新版本",
       "updateComputerFirst": "請先更新 {{computer}}"
     },
     "updateNotice": {
