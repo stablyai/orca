@@ -34,7 +34,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       }
     }
     const now = Date.now()
-    const pending = request.ids.flatMap((id) => {
+    const selected: T[] = []
+    for (const id of request.ids) {
       const account = byId.get(id)
       const reading = cache.get(id)
       const hasCurrentWindows =
@@ -44,13 +45,18 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         ![reading.session, reading.weekly, reading.monthly, reading.fableWeekly].some(
           (window) => window?.resetsAt != null && window.resetsAt <= now
         )
-      return account && !hasCurrentWindows && !this.isRetryAfterActive(reading ?? null)
-        ? [account]
-        : []
-    })
-    const selected = pending
-      .sort((left, right) => (attempts.get(left.id) ?? 0) - (attempts.get(right.id) ?? 0))
-      .slice(0, SWITCH_BACKUP_READ_LIMIT)
+      if (!account || hasCurrentWindows || this.isRetryAfterActive(reading ?? null)) {
+        continue
+      }
+      const last = attempts.get(id) ?? 0
+      const before = selected.findIndex((other) => (attempts.get(other.id) ?? 0) > last)
+      if (before !== -1) {
+        selected.splice(before, 0, account)
+        selected.length = Math.min(selected.length, SWITCH_BACKUP_READ_LIMIT)
+      } else if (selected.length < SWITCH_BACKUP_READ_LIMIT) {
+        selected.push(account)
+      }
+    }
     for (const { id } of selected) {
       attempts.set(id, now)
     }

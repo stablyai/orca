@@ -5,6 +5,86 @@ import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-mana
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { RateLimitService } from './rate-limit-service'
 
+it.each([100, 1_000])(
+  'coalesces cut-triggered reads with %i accounts and honors a held backup',
+  async (size) => {
+    const service = new RateLimitService()
+    const now = Date.now()
+    const slot = (accountId: string) => ({ accountId, runtime: 'host' as const, wslDistro: null })
+    const ids = Array.from({ length: size }, (_, index) => `backup-${index}`).reverse()
+    const first = ids[0]
+    const readStarted = Promise.withResolvers<void>()
+    const finishFirst = Promise.withResolvers<void>()
+    service.setCodexHomePathResolver(() => ({
+      kind: 'ready',
+      codexHomePath: resolve('active'),
+      readingAccount: slot('active')
+    }))
+    service.setInactiveCodexAccountsResolver(() =>
+      ids.toReversed().map((id) => ({
+        id,
+        readingAccount: slot(id),
+        resolveHome: () => ({
+          kind: 'ready',
+          managedHomePath: resolve(id),
+          backendUsageOnly: true
+        })
+      }))
+    )
+    const reads = vi.mocked(fetchCodexRateLimits)
+    reads.mockReset().mockImplementation(async (options) => {
+      const account = options?.readingAccount
+      if (account?.accountId === first) {
+        readStarted.resolve()
+        await finishFirst.promise
+        return {
+          provider: 'codex',
+          session: null,
+          weekly: null,
+          updatedAt: now,
+          error: 'rate limited',
+          status: 'error',
+          usageMetadata: { failureKind: 'rate-limited', retryAtMs: now + 60_000 }
+        }
+      }
+      return {
+        provider: 'codex',
+        session: {
+          usedPercent: 25,
+          resetsAt: now + 120_000,
+          windowMinutes: 300,
+          resetDescription: null
+        },
+        weekly: null,
+        updatedAt: now,
+        error: null,
+        status: 'ok',
+        usageMetadata: { readingAccount: account }
+      }
+    })
+    try {
+      const current = () => true
+      const read = service.refreshSwitchUsage('codex', ids, current)
+      await readStarted.promise
+      await Promise.all(ids.map(() => service.refreshSwitchUsage('codex', ids, current)))
+      finishFirst.resolve()
+      await read
+      const count = (id: string) =>
+        reads.mock.calls.filter(([options]) => options?.readingAccount?.accountId === id).length
+      expect(count('active')).toBe(1)
+      expect(count(first)).toBe(1)
+      expect(count(ids[1])).toBe(1)
+      expect(reads).toHaveBeenCalledTimes(3)
+      await service.refreshSwitchUsage('codex', ids, current)
+      expect(count(first)).toBe(1)
+      expect(count(ids[2]) + count(ids[3])).toBe(2)
+    } finally {
+      finishFirst.resolve()
+      service.stop()
+    }
+  }
+)
+
 vi.mock('../providers/grok/grok-auth', () => ({
   readGrokAuthSession: () => ({ status: 'missing' })
 }))
