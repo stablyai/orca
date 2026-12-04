@@ -28,7 +28,11 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { claudeTakesFlagSettings, setClaudeStructuredOption } from './claude-structured-options'
+import {
+  claudeAppliedEffort,
+  claudeTakesFlagSettings,
+  setClaudeStructuredOption
+} from './claude-structured-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import {
   applyKeptClaudeModeOwed,
@@ -66,30 +70,29 @@ export async function applyClaudeMessageOptions(
   }
 
   throwIfSignalAborted(signal)
+  // A restored switch rides the first message even from a client that never offers it.
+  const requestedUltracode = options.ultracode ?? session.options.get('ultracode')
   // Saved choices stay saved for a CLI that can apply them; this one runs on its own.
   const takesFlagSettings =
-    (options.effort !== undefined || options.fastMode !== undefined) &&
+    [options.effort, options.fastMode, requestedUltracode].some((value) => value !== undefined) &&
     (await claudeTakesFlagSettings(session))
   throwIfSignalAborted(signal)
+  // Before effort, which keeps Ultracode on only when it knows the switch's new position.
+  const ultracode = takesFlagSettings ? requestedUltracode : undefined
+  if (ultracode !== undefined && session.appliedInputOptions.get('ultracode') !== ultracode) {
+    await writeClaudeFlagSetting(session, { key: 'ultracode', value: ultracode }, timeoutMs, signal)
+  }
+
+  throwIfSignalAborted(signal)
   const effort = takesFlagSettings ? options.effort : undefined
-  if (effort && session.appliedInputOptions.get('effort') !== effort) {
-    await waitForPromiseWithSignal(
-      setClaudeStructuredOption(session, { key: 'effort', value: effort }, timeoutMs).catch(
-        (error: unknown) => keptCliRefusedFlagSettings(session, error)
-      ),
-      signal
-    )
+  if (effort && !claudeAppliedEffort(session, effort)) {
+    await writeClaudeFlagSetting(session, { key: 'effort', value: effort }, timeoutMs, signal)
   }
 
   throwIfSignalAborted(signal)
   const fastMode = takesFlagSettings ? options.fastMode : undefined
   if (fastMode !== undefined && session.appliedInputOptions.get('fastMode') !== fastMode) {
-    await waitForPromiseWithSignal(
-      setClaudeStructuredOption(session, { key: 'fastMode', value: fastMode }, timeoutMs).catch(
-        (error: unknown) => keptCliRefusedFlagSettings(session, error)
-      ),
-      signal
-    )
+    await writeClaudeFlagSetting(session, { key: 'fastMode', value: fastMode }, timeoutMs, signal)
   }
   throwIfSignalAborted(signal)
   await waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), signal)
@@ -145,6 +148,21 @@ export async function applyClaudeMessageOptions(
     await applyClaudeFullAccessFallback(session, timeoutMs, signal)
   }
   throwIfSignalAborted(signal)
+}
+
+/** A kept CLI that refuses flag settings runs this message on the choices it already has. */
+function writeClaudeFlagSetting(
+  session: ClaudeSession,
+  input: { key: string; value: string },
+  timeoutMs: number | undefined,
+  signal: AbortSignal | undefined
+): Promise<unknown> {
+  return waitForPromiseWithSignal(
+    setClaudeStructuredOption(session, input, timeoutMs).catch((error: unknown) =>
+      keptCliRefusedFlagSettings(session, error)
+    ),
+    signal
+  )
 }
 
 const CLAUDE_STARTUP_SETTINGS_WAIT_MS = 5_000

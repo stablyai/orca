@@ -9,6 +9,7 @@ import {
   type AgentSessionStoreState
 } from './agent-session-store-state'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { retireClosedAgentSessionOptions } from './agent-session-record-options'
 
 /** Tab membership defines visibility; tab and session ids form a one-to-one mapping. */
 export class AgentSessionTabTable {
@@ -222,6 +223,7 @@ export function setAgentSessionTabVisibility(
     legacyIds,
     visible && tabId !== undefined ? sessionId : undefined
   )
+  retireClosedAgentSessionOptions(state, sessionId, visible, background)
   if (visible) {
     state.sessionTabs.show(sessionId, tabId)
   } else if (background) {
