@@ -15,132 +15,30 @@ function readWindowState() {
   }
 }
 
-function waitForPageReady(page, deadline, isDone) {
-  return new Promise((resolve) => {
-    let settled = false
-    const finish = (ready) => {
-      if (!settled) {
-        settled = true
-        resolve(ready)
-      }
-    }
-    const attempt = async () => {
-      while (!settled && !isDone()) {
-        const remaining = deadline - Date.now()
-        if (remaining <= 0 || page.isClosed()) {
-          finish(false)
-          return
-        }
-        const ok = await page
-          .evaluate(
-            ({ timeoutMs, pollMs }) =>
-              new Promise((resolveEval) => {
-                const evalDeadline = Date.now() + timeoutMs
-                let unsubscribe = null
-                let done = false
-                const finishEval = (value) => {
-                  if (done) {
-                    return
-                  }
-                  done = true
-                  clearInterval(timer)
-                  try {
-                    unsubscribe?.()
-                  } catch {
-                    // Ignore teardown errors during page reload.
-                  }
-                  resolveEval(value)
-                }
-                const checkStore = () => {
-                  const store = window.__store
-                  if (!store) {
-                    return false
-                  }
-                  if (store.getState().workspaceSessionReady === true) {
-                    finishEval(true)
-                    return true
-                  }
-                  if (!unsubscribe && typeof store.subscribe === 'function') {
-                    unsubscribe = store.subscribe((state) => {
-                      if (state?.workspaceSessionReady === true) {
-                        finishEval(true)
-                      }
-                    })
-                  }
-                  return false
-                }
-                const timer = setInterval(() => {
-                  if (checkStore()) {
-                    return
-                  }
-                  if (Date.now() >= evalDeadline) {
-                    finishEval(false)
-                  }
-                }, pollMs)
-                checkStore()
-              }),
-            { timeoutMs: remaining, pollMs: READY_POLL_MS }
-          )
-          .catch(() => null)
-        if (ok === true) {
-          finish(true)
-          return
-        }
-        if (ok === false) {
-          finish(false)
-          return
-        }
-        await new Promise((r) => setTimeout(r, READY_POLL_MS))
-      }
-      finish(false)
-    }
-    void attempt()
-  })
-}
-
 /** The session-ready app window; on timeout, writes what every window showed so one run explains the failure. */
 export async function waitForAppWindow(app, { label, userDataDir, outDir, stderrTail }) {
   const consoleErrors = []
-  const deadline = Date.now() + READY_TIMEOUT_MS
-  let done = false
-  let resolveReady
-  const readyPromise = new Promise((resolve) => {
-    resolveReady = resolve
-  })
-  const watched = new Set()
-  const watch = (page) => {
-    if (done || watched.has(page)) {
-      return
-    }
-    watched.add(page)
+  const watch = (page) =>
     page.on('console', (message) => {
       if (message.type() === 'error') {
         consoleErrors.push(message.text().slice(0, 300))
         consoleErrors.splice(0, Math.max(0, consoleErrors.length - 20))
       }
     })
-    void waitForPageReady(page, deadline, () => done).then((ready) => {
-      if (ready && !done) {
-        resolveReady(page)
-      }
-    })
-  }
   await app.firstWindow({ timeout: 180_000 })
   app.windows().forEach(watch)
   app.on('window', watch)
-  const remaining = Math.max(0, deadline - Date.now())
-  let timeoutTimer = null
-  const page = await Promise.race([
-    readyPromise,
-    new Promise((resolve) => {
-      timeoutTimer = setTimeout(() => resolve(null), remaining)
-    })
-  ])
-  done = true
-  clearTimeout(timeoutTimer)
-  app.off?.('window', watch)
-  if (page) {
-    return page
+  const deadline = Date.now() + READY_TIMEOUT_MS
+  while (Date.now() < deadline) {
+    for (const page of app.windows()) {
+      const ready = await page
+        .evaluate(() => window.__store?.getState().workspaceSessionReady === true)
+        .catch(() => false)
+      if (ready) {
+        return page
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS))
   }
   const windows = []
   for (const page of app.windows()) {

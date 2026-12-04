@@ -580,7 +580,7 @@ describe('direct commit projection and deferred partition merge', () => {
       tabGroups,
       tabGroupLayouts,
       activeTabIdByWorktree,
-      terminalTopologyRevisionByRepoId: { r: 1 }
+      terminalTopologyRevisionByRepoId: { 'repo-1': 1 }
     }
     const previous = whole(prior)
     // Simulate a post-relaunch window save that omitted unvisited worktrees from activeTabIdByWorktree.
@@ -590,7 +590,9 @@ describe('direct commit projection and deferred partition merge', () => {
     }
     const rewrites: MembershipRewrites = { worktreeIds: new Set(), tabIds: new Set(), whole: false }
     const rebased = rebaseWorkspaceSessionTerminalMembership(incoming, prior, rewrites)
-    expect(rewrites.worktreeIds.size).toBe(0)
+    // Confirm the rebase actually ran and repaired omitted activeTabIdByWorktree entries.
+    expect(rebased.activeTabIdByWorktree?.[key(150)]).toBe('t150')
+    expect([...rewrites.worktreeIds]).toEqual([key(3)])
     const reloaded = reloadWorkspaces(
       LOCAL_EXECUTION_HOST_ID,
       previous,

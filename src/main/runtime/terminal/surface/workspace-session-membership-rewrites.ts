@@ -16,7 +16,7 @@ export function collectMembershipRewrites(
   rewrites: MembershipRewrites
 ): void {
   for (const { worktreeId, tabIds } of rebased) {
-    // activeTabIdByWorktree is a partition-wide view selection refreshed on every partial reload (window-session-written-workspaces.ts).
+    // activeTabIdByWorktree is a partition-wide view selection copied whole by mergePartitionSlice on every partial reload.
     if (
       differs(next.tabsByWorktree[worktreeId], incoming.tabsByWorktree[worktreeId]) ||
       differs(next.unifiedTabs?.[worktreeId], incoming.unifiedTabs?.[worktreeId]) ||
