@@ -51,6 +51,8 @@ export type FetchNewerReleaseTagOptions = {
   requiredAsset?: string
   /** Skip local daemon protocol hold when resolving a tag for a remote host. */
   skipDaemonProtocolHold?: boolean
+  /** Include ready <= currentVersion tags so local electron-updater emits not-available during publish windows. */
+  includePublishingWindowFallback?: boolean
   signal?: AbortSignal
 }
 
@@ -93,6 +95,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
   const runningProtocol = options.runningDaemonProtocolVersion ?? PROTOCOL_VERSION
   const probeManifestStatus = options.probeManifestStatus ?? getPlatformManifestStatus
   const skipDaemonProtocolHold = options.skipDaemonProtocolHold === true
+  const includePublishingWindowFallback = options.includePublishingWindowFallback === true
   const signal = options.signal
   if (maxTags <= 0) {
     return { tags: [], state: 'no-newer' }
@@ -113,6 +116,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
     runningProtocol,
     probeManifestStatus,
     skipDaemonProtocolHold,
+    includePublishingWindowFallback,
     signal
   }
   const channelCandidates = candidates(tags)
@@ -197,10 +201,17 @@ async function resolveNewerReleaseTags(
     runningProtocol: number
     probeManifestStatus: (tag: string, signal?: AbortSignal) => Promise<PlatformManifestStatus>
     skipDaemonProtocolHold: boolean
+    includePublishingWindowFallback: boolean
     signal?: AbortSignal
   }
 ): Promise<FetchNewerReleaseTagsBaseResult> {
-  const { runningProtocol, probeManifestStatus, skipDaemonProtocolHold, signal } = options
+  const {
+    runningProtocol,
+    probeManifestStatus,
+    skipDaemonProtocolHold,
+    includePublishingWindowFallback,
+    signal
+  } = options
   if (signal?.aborted) {
     return { tags: [], state: 'unavailable', unavailableReason: 'manifest' }
   }
@@ -212,10 +223,13 @@ async function resolveNewerReleaseTags(
   }
 
   // Bound probes when cancelled releases leave multiple entries without manifests.
-  const probeCandidates = candidates.slice(
+  const probeWindow = candidates.slice(
     newestNewerIndex,
     newestNewerIndex + MAX_MANIFEST_PROBE_CANDIDATES
   )
+  const probeCandidates = includePublishingWindowFallback
+    ? probeWindow
+    : probeWindow.filter(({ version }) => compareVersions(version, currentVersion) > 0)
   const probed = await Promise.all(
     probeCandidates.map(async ({ tag, version }) => {
       const manifest = await probeManifestStatus(tag, signal)
@@ -243,7 +257,9 @@ async function resolveNewerReleaseTags(
     if (manifestResults[0]?.readiness === 'unavailable') {
       return { tags: [], state: 'unavailable', unavailableReason: 'manifest' }
     }
-    const lastGoodTag = manifestResults.find(({ readiness }) => readiness === 'ready')?.tag
+    const lastGoodTag = includePublishingWindowFallback
+      ? manifestResults.find(({ readiness }) => readiness === 'ready')?.tag
+      : undefined
     return lastGoodTag
       ? { tags: [], state: 'not-ready', lastGoodTag }
       : { tags: [], state: 'not-ready' }

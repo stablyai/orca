@@ -4,7 +4,11 @@ import {
   getUpdateManifestNamesForPlatform,
   WINDOWS_ARM64_UPDATE_CHANNEL
 } from '../../../shared/updater/release-channel'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type {
+  RemoteServerUpdateInstallMode,
+  RemoteServerUpdateReleaseArtifact
+} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { RuntimeDesktopWindowStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { isWindowsArm64 } from '../../windows-arm64'
 import { raceWithAbort } from './updater-release-delay'
@@ -170,16 +174,29 @@ async function getReleaseAssetReadiness(
 
 export const ORCA_SERVER_SHA256SUMS_ASSET = 'orca-server-sha256sums.txt'
 
-export function isLinuxHeadlessServerTarget(target: {
+export type RemoteServerReadinessTarget = {
   hostPlatform?: NodeJS.Platform
   installMode?: RemoteServerUpdateInstallMode
-}): boolean {
-  return target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve'
+  releaseArtifact?: RemoteServerUpdateReleaseArtifact
+  desktopWindowStatus?: RuntimeDesktopWindowStatus
+}
+
+export function isLinuxHeadlessServerTarget(target: RemoteServerReadinessTarget): boolean {
+  if (target.hostPlatform !== 'linux') {
+    return false
+  }
+  if (target.releaseArtifact !== undefined) {
+    return target.releaseArtifact === 'orcad-server'
+  }
+  // Older orcad hosts omit releaseArtifact; plain-Node hosts always report desktopWindowStatus='blocked'.
+  return (
+    target.installMode === 'supervised-headless-serve' && target.desktopWindowStatus === 'blocked'
+  )
 }
 
 export async function probeRemoteServerTagReadiness(
   tag: string,
-  target: { hostPlatform?: NodeJS.Platform; installMode?: RemoteServerUpdateInstallMode },
+  target: RemoteServerReadinessTarget,
   signal?: AbortSignal
 ): Promise<PlatformManifestStatus> {
   const assetNames = isLinuxHeadlessServerTarget(target)

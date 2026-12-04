@@ -5,7 +5,6 @@ import {
 } from '../../../shared/updater/release-channel'
 import { normalizeUpdateDelayDays, updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import type { DelayedUpdate, UpdateCheckOptions } from '../../../shared/updater/update-status-types'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -27,7 +26,8 @@ import {
   isLinuxHeadlessServerTarget,
   ORCA_SERVER_SHA256SUMS_ASSET,
   probeRemoteServerTagReadiness,
-  type PlatformManifestStatus
+  type PlatformManifestStatus,
+  type RemoteServerReadinessTarget
 } from './updater-release-readiness'
 
 export type RemoteServerPolicySettingsReader = {
@@ -43,10 +43,8 @@ export type RemoteServerPolicyContext = {
   getUpdateDelayDays: (() => number) | null
 }
 
-export type RemoteServerTargetInfo = {
+export type RemoteServerTargetInfo = RemoteServerReadinessTarget & {
   currentVersion: string
-  hostPlatform?: NodeJS.Platform
-  installMode?: RemoteServerUpdateInstallMode
 }
 
 export type RemoteServerReleaseResolution =
@@ -61,7 +59,7 @@ export type RemoteServerReleaseDeps = {
   fetchLatestStableTag?: typeof fetchLatestStableReleaseTag
   probeTagReadiness?: (
     tag: string,
-    target: Pick<RemoteServerTargetInfo, 'hostPlatform' | 'installMode'>,
+    target: RemoteServerReadinessTarget,
     signal?: AbortSignal
   ) => Promise<PlatformManifestStatus>
   now?: () => number
@@ -252,7 +250,8 @@ export async function resolveRemoteServerReleaseTarget(
     return { kind: 'target', targetTag: result.tags[0], delayedUpdate }
   }
   if (result.state === 'not-ready') {
-    return result.lastGoodTag
+    return result.lastGoodTag &&
+      compareVersions(normalizeTagToVersion(result.lastGoodTag), currentVersion) > 0
       ? { kind: 'target', targetTag: result.lastGoodTag, delayedUpdate }
       : { kind: 'not-ready' }
   }

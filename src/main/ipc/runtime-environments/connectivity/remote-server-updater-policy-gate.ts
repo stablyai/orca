@@ -142,6 +142,13 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     return { kind: 'forward', params: options.params, validatedRuntimeId: hostRuntimeId }
   }
 
+  const hostReadinessTarget = {
+    hostPlatform: hostStatus.hostPlatform,
+    installMode: hostStatus.remoteUpdateSupport?.installMode,
+    releaseArtifact: hostStatus.remoteUpdateSupport?.releaseArtifact,
+    desktopWindowStatus: hostStatus.desktopWindowStatus
+  }
+
   if (method === 'updater.install') {
     const parsed = getCompiledSchema(UpdaterInstallParams).safeParse(options.params ?? {})
     if (!parsed.success) {
@@ -158,8 +165,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
       !(await isPinnedInstallAllowedByDelay({
         currentVersion,
         expectedVersion,
-        hostPlatform: hostStatus.hostPlatform,
-        installMode: hostStatus.remoteUpdateSupport?.installMode,
+        ...hostReadinessTarget,
         team: effectiveTeam,
         memberChannel: policyContext.memberChannel,
         getUpdateDelayDays: policyContext.getUpdateDelayDays,
@@ -188,16 +194,8 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
 
   const resolveTarget = options.resolveTarget ?? resolveRemoteServerReleaseTarget
   const resolved = await resolveTarget(
-    {
-      currentVersion,
-      hostPlatform: hostStatus.hostPlatform,
-      installMode: hostStatus.remoteUpdateSupport?.installMode
-    },
-    {
-      includePrerelease: parsed.data.includePrerelease,
-      includePerfPrerelease: parsed.data.includePerfPrerelease,
-      ignoreUpdateDelay: parsed.data.ignoreUpdateDelay
-    },
+    { currentVersion, ...hostReadinessTarget },
+    parsed.data,
     policyContext,
     { ...options.deps, signal }
   )

@@ -137,6 +137,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       includePrerelease ? 2 : 1,
       {
         includePrerelease,
+        includePublishingWindowFallback: true,
         ...(isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
         ...(minimumVersion ? { minimumVersion } : {}),
         ...(delayDays > 0 ? { minReleaseAgeMs: updateDelayDaysToMs(delayDays), now } : {})

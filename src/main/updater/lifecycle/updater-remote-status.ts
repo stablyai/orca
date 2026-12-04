@@ -23,14 +23,16 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
       return {
         installMode: this.updateInstallMode,
         automatic: false,
-        reason: 'unpackaged-build'
+        reason: 'unpackaged-build',
+        releaseArtifact: 'electron'
       }
     }
     if (!this.autoUpdaterInitialized) {
       return {
         installMode: this.updateInstallMode,
         automatic: false,
-        reason: 'updater-unavailable'
+        reason: 'updater-unavailable',
+        releaseArtifact: 'electron'
       }
     }
     const linuxPackageType = getLinuxPackageType()
@@ -43,10 +45,16 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
       return {
         installMode: this.updateInstallMode,
         automatic: false,
-        reason: 'manual-service-update-required'
+        reason: 'manual-service-update-required',
+        releaseArtifact: 'electron'
       }
     }
-    return { installMode: this.updateInstallMode, automatic: true, reason: 'available' }
+    return {
+      installMode: this.updateInstallMode,
+      automatic: true,
+      reason: 'available',
+      releaseArtifact: 'electron'
+    }
   }
 
   protected getRemoteServerUpdaterSnapshot(runtimeId: string): RemoteServerUpdaterSnapshot {

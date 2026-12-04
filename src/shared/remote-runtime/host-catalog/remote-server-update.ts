@@ -11,6 +11,9 @@ export type RemoteServerUpdateInstallMode =
   | 'supervised-headless-serve'
   | 'unsupported-headless-serve'
 
+/** Release artifact stream the host's updater installs; separates Electron manifests from standalone orcad tarballs. */
+export type RemoteServerUpdateReleaseArtifact = 'electron' | 'orcad-server'
+
 export type RemoteServerUpdateSupport = {
   installMode: RemoteServerUpdateInstallMode
   automatic: boolean
@@ -21,6 +24,8 @@ export type RemoteServerUpdateSupport = {
     | 'updater-unavailable'
     | 'pinned-update-unsupported'
     | 'updates-disabled-by-policy'
+  /** Optional for older hosts; Electron reports 'electron' and standalone orcad reports 'orcad-server'. */
+  releaseArtifact?: RemoteServerUpdateReleaseArtifact
 }
 
 export type RemoteServerUpdateInstallOptions = {

@@ -20,12 +20,12 @@ import {
   requiredMinimumVersion,
   type TeamUpdatePolicy
 } from './updater-release-policy'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import {
   getPlatformManifestStatus,
   isLinuxHeadlessServerTarget,
   ORCA_SERVER_SHA256SUMS_ASSET,
-  type PlatformManifestStatus
+  type PlatformManifestStatus,
+  type RemoteServerReadinessTarget
 } from './updater-release-readiness'
 
 export type HostPinnedTargetResult =
@@ -74,18 +74,18 @@ export function validatePinnedInstallPolicy(
 }
 
 /** Verifies an already-downloaded version still clears the active team release delay before install. */
-export async function isPinnedInstallAllowedByDelay(options: {
-  currentVersion: string
-  expectedVersion: string
-  hostPlatform?: NodeJS.Platform
-  installMode?: RemoteServerUpdateInstallMode
-  team: TeamUpdatePolicy | undefined
-  memberChannel: ReleaseChannel | null
-  getUpdateDelayDays: (() => number) | null
-  fetchReleaseTags?: typeof fetchNewerReleaseTagsWithReadiness
-  now?: () => number
-  signal?: AbortSignal
-}): Promise<boolean> {
+export async function isPinnedInstallAllowedByDelay(
+  options: RemoteServerReadinessTarget & {
+    currentVersion: string
+    expectedVersion: string
+    team: TeamUpdatePolicy | undefined
+    memberChannel: ReleaseChannel | null
+    getUpdateDelayDays: (() => number) | null
+    fetchReleaseTags?: typeof fetchNewerReleaseTagsWithReadiness
+    now?: () => number
+    signal?: AbortSignal
+  }
+): Promise<boolean> {
   if (!managesUpdates(options.team)) {
     return true
   }
