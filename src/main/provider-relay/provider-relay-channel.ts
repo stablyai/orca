@@ -199,12 +199,8 @@ export class ProviderRelayChannel {
     flags: ProviderRelayAckFlags = {},
     signal?: AbortSignal
   ): Promise<unknown> {
-    return this.completion.ack(relayId, () =>
-      this.acks.ack(
-        { relayId, seq, ...(keepFrom === undefined ? {} : { keepFrom }), ...flags },
-        signal
-      )
-    )
+    const payload = { relayId, seq, ...(keepFrom === undefined ? {} : { keepFrom }), ...flags }
+    return this.completion.ack(relayId, () => this.acks.ack(payload, signal))
   }
 
   /** Runs `run` on this connection's shared ack tick; the returned function takes it back. */
@@ -295,11 +291,13 @@ export class ProviderRelayChannel {
 
   private route(event: ChannelEvent): void {
     const sink = this.sinks.get(event.sessionId)
+    if (sink && event.event === 'relayExit') {
+      this.completion.exit(event.sessionId)
+    }
     if (!sink || sink.paused?.()) {
       return
     }
     if (event.event === 'relayExit') {
-      this.completion.exit(event.sessionId)
       sink.exit(event.payload)
       return
     }

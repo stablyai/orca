@@ -1,6 +1,5 @@
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { DaemonPtyAdapter } from '../../daemon/providers/adapter/daemon-pty-adapter'
-import type { ProviderRelayListResult } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import {
   getAllDaemonAdapters,
@@ -13,7 +12,10 @@ import {
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { heldNewerDaemonGenerations } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
 import { newerDaemonRelayProbes } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
-import { providerRelayStartsCovered } from '../../provider-relay/provider-relay-ownership'
+import {
+  providerRelaySpawnRevision,
+  providerRelayStartsCovered
+} from '../../provider-relay/provider-relay-ownership'
 import { remainingDaemonRequestTimeoutMs } from '../../daemon/launch/daemon-request-deadline'
 import {
   countOutstandingOrcadRelays,
@@ -41,7 +43,8 @@ async function readInstalledGeneration(
   if (adapter.protocolVersion >= PROVIDER_RELAY_PROTOCOL_VERSION && !instance) {
     throw new Error('Relay-capable generation has no authenticated identity')
   }
-  let listing: ProviderRelayListResult | undefined
+  let recorded = inventory.liveRelays
+  let outstanding = inventory.outstandingRelays ?? recorded
   if (
     inventory.outstandingRelays === undefined &&
     (inventory.liveRelays > 0 ||
@@ -50,24 +53,18 @@ async function readInstalledGeneration(
     if (!client || !instance) {
       throw new Error('Relay inventory unavailable')
     }
-    listing = await listOrcadRelays(client, instance, signal)
-  }
-  const outstanding = listing
-    ? countOutstandingOrcadRelays(listing)
-    : (inventory.outstandingRelays ?? inventory.liveRelays)
-  // A relay can disappear after the PTY snapshot while a new PTY starts in its place.
-  if (listing && inventory.liveRelays > 0 && outstanding === 0) {
-    throw new Error('Relay work changed during split inventory')
-  }
-  return [
-    {
-      adapter,
-      instance,
-      sessions: inventory.sessions,
-      recorded: listing?.relays.length ?? inventory.liveRelays,
-      outstanding
+    const listing = await listOrcadRelays(client, instance, deadlineMs, signal)
+    recorded = listing.relays.length
+    outstanding = countOutstandingOrcadRelays(listing)
+    // A changed relay count can hide a PTY that started after the first read.
+    if (
+      (inventory.relayCountReported && recorded !== inventory.liveRelays) ||
+      (inventory.liveRelays > 0 && outstanding === 0)
+    ) {
+      throw new Error('Relay work changed during split inventory')
     }
-  ]
+  }
+  return [{ adapter, instance, sessions: inventory.sessions, recorded, outstanding }]
 }
 
 /** Read every installed generation and the relay-only clients for held newer generations. */
@@ -76,6 +73,10 @@ export async function listOrcadDaemonWork(
   deadlineMs = Date.now() + ORCAD_DAEMON_CENSUS_BUDGET_MS,
   signal = AbortSignal.timeout(ORCAD_DAEMON_CENSUS_BUDGET_MS)
 ) {
+  if (signal.aborted || Date.now() >= deadlineMs) {
+    return null
+  }
+  const revision = providerRelaySpawnRevision()
   const held = heldNewerDaemonGenerations()
   const newer = newerDaemonRelayProbes(held)
   let leased = false
@@ -91,7 +92,6 @@ export async function listOrcadDaemonWork(
   }
   signal.addEventListener('abort', release, { once: true })
   try {
-    signal.throwIfAborted()
     const [installed, retained] = await Promise.all([
       listEveryDaemonGeneration(provider, (adapter) =>
         readInstalledGeneration(adapter, deadlineMs, signal)
@@ -104,12 +104,11 @@ export async function listOrcadDaemonWork(
           }
           signal.throwIfAborted()
           await client.ensureConnectedWithin(remainingDaemonRequestTimeoutMs(deadlineMs)!)
-          const listing = await listOrcadRelays(client, instance, signal)
+          const listing = await listOrcadRelays(client, instance, deadlineMs, signal)
           // This client cannot retire the held generation. Keep even its finished records counted.
           return {
             client,
             instance,
-            protocolVersion: client.protocolVersion,
             count: listing.relays.length
           }
         })
@@ -120,45 +119,39 @@ export async function listOrcadDaemonWork(
     }
     const instances = new Map(installed.map(({ adapter, instance }) => [adapter, instance]))
     const covered = new Set([...instances.values(), ...retained.map(({ instance }) => instance)])
-    const coversOwnedStarts = (): boolean => {
+    const liveRelays =
+      installed.reduce((sum, generation) => sum + generation.outstanding, 0) +
+      retained.reduce((sum, generation) => sum + generation.count, 0)
+    const terminalCount = installed.reduce((sum, generation) => sum + generation.sessions.length, 0)
+    const coversOwnedStarts = (requireSameSpawns = false): boolean => {
       const currentHeld = heldNewerDaemonGenerations()
       const current = getAllDaemonAdapters(provider)
       return (
+        (!requireSameSpawns || (revision !== null && revision === providerRelaySpawnRevision())) &&
         getDaemonProvider() === provider &&
         currentHeld.protocols === held.protocols &&
         currentHeld.instances === held.instances &&
         currentHeld.runtimeDir === held.runtimeDir &&
         current.length === instances.size &&
         current.every((adapter) => {
+          const instance = instances.get(adapter)
           const latest = adapter.getDaemonIdentity() ?? adapter.getLastAuthenticatedDaemonIdentity()
-          return (
-            instances.has(adapter) && (!latest || latest.launchNonce === instances.get(adapter))
-          )
+          return instance !== undefined && (!latest || latest.launchNonce === instance)
         }) &&
         providerRelayStartsCovered(covered)
       )
     }
-    const isCurrent = (): boolean => {
-      const current = getAllDaemonAdapters(provider)
-      return (
-        !signal.aborted &&
-        coversOwnedStarts() &&
-        current.length === instances.size &&
-        current.every(
-          (adapter) =>
-            instances.has(adapter) &&
-            instances.get(adapter) === (adapter.getDaemonIdentity()?.launchNonce ?? null)
-        ) &&
-        retained.every(({ client, instance }) => isSameRelayStart(client, instance))
-      )
-    }
+    const isCurrent = (): boolean =>
+      !signal.aborted &&
+      Date.now() < deadlineMs &&
+      coversOwnedStarts(liveRelays + terminalCount === 0) &&
+      installed.every(
+        ({ adapter, instance }) => instance === (adapter.getDaemonIdentity()?.launchNonce ?? null)
+      ) &&
+      retained.every(({ client, instance }) => isSameRelayStart(client, instance))
     if (!isCurrent()) {
       return null
     }
-    const liveRelays =
-      installed.reduce((sum, generation) => sum + generation.outstanding, 0) +
-      retained.reduce((sum, generation) => sum + generation.count, 0)
-    const terminalCount = installed.reduce((sum, generation) => sum + generation.sessions.length, 0)
     leased = true
     return {
       installed,
@@ -223,9 +216,9 @@ function summarizeWork(
       }
     }
   }
-  for (const { protocolVersion, count } of retained) {
+  for (const { client, count } of retained) {
     if (count > 0) {
-      protocols.add(protocolVersion)
+      protocols.add(client.protocolVersion)
     }
   }
   const versions = [...protocols].sort((a, b) => a - b)

@@ -4,6 +4,7 @@ import type {
 } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import { captureProviderRelayInventory } from '../../provider-relay/provider-relay-ownership'
+import { remainingDaemonRequestTimeoutMs } from '../../daemon/launch/daemon-request-deadline'
 
 export function isSameRelayStart(client: DaemonClient, instance: string): boolean {
   return client.isConnected() && client.getDaemonIdentity()?.launchNonce === instance
@@ -12,14 +13,17 @@ export function isSameRelayStart(client: DaemonClient, instance: string): boolea
 export async function listOrcadRelays(
   client: DaemonClient,
   instance: string,
+  deadlineMs: number,
   signal: AbortSignal
 ): Promise<ProviderRelayListResult> {
   signal.throwIfAborted()
-  if (!isSameRelayStart(client, instance) || client.getDaemonIdentity()?.providerRelay !== true) {
+  const supportsRelay = client.getDaemonIdentity()?.providerRelay === true
+  if (!supportsRelay || Date.now() >= deadlineMs || !isSameRelayStart(client, instance)) {
     throw new Error('Relay daemon identity unavailable')
   }
   const settle = captureProviderRelayInventory(instance)
-  const listing = await client.request<ProviderRelayListResult>('relayList', {}, undefined, signal)
+  const budget = remainingDaemonRequestTimeoutMs(deadlineMs)
+  const listing = await client.request<ProviderRelayListResult>('relayList', {}, budget, signal)
   if (
     !Array.isArray(listing.relays) ||
     listing.daemonInstance !== instance ||

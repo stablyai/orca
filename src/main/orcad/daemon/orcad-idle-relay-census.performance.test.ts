@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { setImmediate as nextTurn } from 'node:timers/promises'
+import { jsonProperty } from '../../../shared/json-stream/json-value-property'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import type { ListSessionsResult } from '../../daemon/protocol/daemon-rpc-contract'
 import { DaemonPtyRouter } from '../../daemon/providers/routing/daemon-pty-router'
@@ -30,7 +31,7 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const fixture = await createRelayCensusDaemon()
     onTestFinished(fixture.remove)
-    const stopTracking = trackManagedProviderRelayOwnership()
+    onTestFinished(trackManagedProviderRelayOwnership())
     const current = await fixture.start()
     const { client, launchNonce } = current
     const channel = providerRelayChannel(client)
@@ -128,6 +129,38 @@ it.skipIf(process.platform === 'win32')(
       }
       reobserve = undefined
 
+      const paused = await current.spawn('paused-exit')
+      const received = Promise.withResolvers<void>()
+      onTestFinished(
+        client.onEvent((event) => {
+          if (
+            jsonProperty(event, 'event') === 'relayExit' &&
+            jsonProperty(event, 'sessionId') === paused.relayId
+          ) {
+            received.resolve()
+          }
+        })
+      )
+      let delivered = false
+      const unbindPaused = channel.bind(paused.relayId, {
+        paused: () => true,
+        exit: () => {
+          delivered = true
+        },
+        line() {},
+        ackWanted() {},
+        disconnected() {},
+        unbound() {}
+      })
+      // Bypass channel attach so the completion can only be learned from the stream.
+      await client.request('relayAttach', { relayId: paused.relayId, fromSeq: 0 })
+      paused.exit()
+      paused.endOutput()
+      await received.promise
+      unbindPaused()
+      await checkFallback(paused.relayId, false)
+      expect(delivered).toBe(false)
+
       const unread = await current.spawn('unread')
       const { child, unbound } = attach(unread.relayId, async () => false)
       await child.start(0)
@@ -143,7 +176,6 @@ it.skipIf(process.platform === 'win32')(
       })
     } finally {
       vi.restoreAllMocks()
-      stopTracking()
     }
   }
 )
@@ -169,6 +201,7 @@ it.skipIf(process.platform === 'win32')(
       const legacyRequest = legacy.client.request.bind(legacy.client)
       const calls: string[] = []
       let rows = 0
+      let legacyBudget: number | undefined
       vi.spyOn(current.client, 'request').mockImplementation(
         async (type, payload, timeout, signal) => {
           calls.push(`current ${type}`)
@@ -185,6 +218,9 @@ it.skipIf(process.platform === 'win32')(
             const reply = await legacyRequest<ListSessionsResult>(type, payload, timeout, signal)
             return { ...reply, outstandingRelays: undefined }
           }
+          if (type === 'relayList') {
+            legacyBudget = timeout
+          }
           return legacyRequest(type, payload, timeout, signal)
         }
       )
@@ -192,6 +228,8 @@ it.skipIf(process.platform === 'win32')(
       for (rows of [100, 1000]) {
         await expect(countLiveOrcadDaemonSessions()).resolves.toBe(rows + 1)
         expect(calls.splice(0).sort()).toEqual(expectedCalls)
+        expect(legacyBudget).toBeGreaterThan(0)
+        expect(legacyBudget).toBeLessThanOrEqual(5_000)
         await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({
           liveRelays: rows + 1,
           daemonProtocolVersions: [PROTOCOL_VERSION - 1, PROTOCOL_VERSION]
@@ -231,6 +269,8 @@ it.skipIf(process.platform === 'win32')(
         }
         return connect.call(this, budget)
       })
+      await expect(listOrcadDaemonWork(current.adapter, Date.now() - 1)).resolves.toBeNull()
+      expect(probes.size).toBe(0)
       for (let request = 0; request < 3; request++) {
         await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveRelays: 0 })
         expect(consumer.isConnected()).toBe(false)
@@ -239,6 +279,7 @@ it.skipIf(process.platform === 'win32')(
 
       const abort = new AbortController()
       const request = DaemonClient.prototype.request
+      let heldBudget: number | undefined
       vi.spyOn(DaemonClient.prototype, 'request').mockImplementation(async function (
         this: DaemonClient,
         type,
@@ -248,6 +289,7 @@ it.skipIf(process.platform === 'win32')(
       ) {
         const reply = await request.call(this, type, payload, budget, signal)
         if (this.protocolVersion === PROTOCOL_VERSION + 1 && signal === abort.signal) {
+          heldBudget = budget
           abort.abort()
         }
         return reply
@@ -255,6 +297,8 @@ it.skipIf(process.platform === 'win32')(
       await expect(
         listOrcadDaemonWork(current.adapter, undefined, abort.signal)
       ).resolves.toBeNull()
+      expect(heldBudget).toBeGreaterThan(0)
+      expect(heldBudget).toBeLessThanOrEqual(5_000)
       expect([...probes].filter((probe) => probe.isConnected())).toHaveLength(0)
 
       await consumer.ensureConnected()

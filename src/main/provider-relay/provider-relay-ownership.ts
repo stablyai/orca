@@ -7,8 +7,11 @@ type Start = {
 
 // Managed hosts retain only unresolved ownership, even if the adapter or its local sink goes away.
 let starts: Map<string | null, Start> | undefined
+let spawnRevision = 0
+let spawning = 0
 
 export const tracksProviderRelayOwnership = (): boolean => starts !== undefined
+export const providerRelaySpawnRevision = (): number | null => (spawning ? null : spawnRevision)
 
 export function trackManagedProviderRelayOwnership(): () => void {
   const active = (starts ??= new Map<string | null, Start>())
@@ -79,8 +82,11 @@ export function beginProviderRelaySpawn(instance: string | null): (unanswered: b
   if (!start) {
     return () => {}
   }
+  spawnRevision++
+  spawning++
   start.spawning++
   return (unanswered) => {
+    spawning--
     start.spawning--
     start.unansweredSpawn ||= unanswered
     releaseSettled(instance, start)
