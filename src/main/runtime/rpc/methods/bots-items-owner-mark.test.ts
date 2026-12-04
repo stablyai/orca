@@ -8,7 +8,7 @@ import {
 } from '../../../../shared/bots/bot-item-activity-marks'
 import type { BotItemStatus } from '../../../../shared/bots/bot-items'
 import { BotItemsStore } from '../../../bots/bot-items-store'
-import { ProducerRevision } from '../../sidebar-inputs/producer-revision'
+import { BotItemWriteRevisions } from '../../../bots/bot-item-write-revisions'
 import type { RpcContext } from '../core'
 import {
   BOT_ITEM_MARK_FACTS_TIMEOUT_MS,
@@ -44,7 +44,7 @@ let readAnswer: { kind: 'rows' } | { kind: 'fails' } | { kind: 'held'; until: Pr
 let reads: number
 /** What the bot write waits on first: the controller's other writes queued ahead of it. */
 let beforeUpdate: (() => Promise<void>) | null
-let itemsHost: { store: () => unknown; itemWrites: ProducerRevision }
+let itemsHost: { store: () => unknown; itemWrites: BotItemWriteRevisions }
 
 function fact(uid: string, othersLast: number, overrides: Partial<Facts> = {}): Facts {
   return {
@@ -59,7 +59,7 @@ function fact(uid: string, othersLast: number, overrides: Partial<Facts> = {}): 
 
 /** The owner writes an item, as the items host sends it: counted before it reaches the store. */
 function writeItem(item: Facts): void {
-  itemsHost.itemWrites.bump()
+  itemsHost.itemWrites.sent('set', [item.uid])
   items.set(item.uid, item)
 }
 
@@ -80,7 +80,7 @@ function itemsHostFake(): typeof itemsHost {
       return rows
     }
   }
-  return { store: () => store, itemWrites: new ProducerRevision() }
+  return { store: () => store, itemWrites: new BotItemWriteRevisions() }
 }
 
 function context(): RpcContext {
