@@ -2,8 +2,8 @@
 export const MONACO_TOP_PADDING = { top: 6 } as const
 
 /**
- * In a framed group card, the editor stops above the card's rounded bottom corners so its
+ * Inside a rounded pane card, the editor stops above the card's bottom corners so its
  * scrollbars and minimap are never clipped; the gap is painted with the editor's own background.
  */
 export const MONACO_CARD_INSET_CLASS =
-  'code-editor-backdrop bg-editor-surface [.tab-group-card_&]:pb-(--radius)'
+  'code-editor-backdrop bg-editor-surface [.pane-card_&]:pb-(--radius-md)'

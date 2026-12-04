@@ -147,6 +147,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
               groupId={assignment?.groupId}
               isVisible
               framed={framed}
+              unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
               onFocusOwningGroup={focusOwningGroup}
             >
               <TerminalRestoringPlaceholder />

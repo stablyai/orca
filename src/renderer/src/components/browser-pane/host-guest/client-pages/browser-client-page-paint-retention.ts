@@ -80,20 +80,36 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
   }
 }
 
-/** Bottom [right, left] radii of the framed card's overlay where the page reaches that corner, else '0'. */
+function innerCornerRadius(radius: string, borderWidth: string): string {
+  const parsedRadius = Number.parseFloat(radius)
+  const parsedBorder = Number.parseFloat(borderWidth)
+  if (!Number.isFinite(parsedRadius) || parsedRadius <= 0) {
+    return '0'
+  }
+  return `${Math.max(0, parsedRadius - (Number.isFinite(parsedBorder) ? parsedBorder : 0))}px`
+}
+
+/** Bottom [right, left] radii of the enclosing card where the page reaches that corner, else '0'. */
 function framedCardBottomRadii(container: HTMLElement, bounds: DOMRect): [string, string] {
-  const overlay = container.closest<HTMLElement>('[data-framed-group-overlay]')
+  const overlay = container.closest<HTMLElement>('[data-pane-card], [data-framed-group-overlay]')
   if (!overlay) {
     return ['0', '0']
   }
+  const style = getComputedStyle(overlay)
+  const borderBottom = Number.parseFloat(style.borderBottomWidth) || 0
+  const borderLeft = Number.parseFloat(style.borderLeftWidth) || 0
+  const borderRight = Number.parseFloat(style.borderRightWidth) || 0
   const card = overlay.getBoundingClientRect()
-  if (bounds.bottom < card.bottom - 1) {
+  if (bounds.bottom < card.bottom - borderBottom - 1) {
     return ['0', '0']
   }
-  const radii = getComputedStyle(overlay)
   return [
-    bounds.right >= card.right - 1 ? radii.borderBottomRightRadius : '0',
-    bounds.left <= card.left + 1 ? radii.borderBottomLeftRadius : '0'
+    bounds.right >= card.right - borderRight - 1
+      ? innerCornerRadius(style.borderBottomRightRadius, style.borderBottomWidth)
+      : '0',
+    bounds.left <= card.left + borderLeft + 1
+      ? innerCornerRadius(style.borderBottomLeftRadius, style.borderBottomWidth)
+      : '0'
   ]
 }
 

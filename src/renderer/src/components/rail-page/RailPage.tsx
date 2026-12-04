@@ -83,19 +83,22 @@ export function RailPage({
       {/* Why a wrapper: an element can't query its own width, and the page column also holds the inert terminal
           workbench, so containment must not go on the column. */}
       <div className="rail-page-container flex h-full min-h-0 min-w-0 flex-1 flex-col bg-worktree-sidebar">
-        <Root
-          ref={attachRoot}
-          data-rail-page=""
-          className={cn(
-            'relative mr-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background text-foreground shadow-xs',
-            '[--rail-page-gutter:24px] @max-[40rem]/rail-page:[--rail-page-gutter:16px] [--list-table-gutter:var(--rail-page-gutter)]',
-            '@max-[40rem]/rail-page:m-0 @max-[40rem]/rail-page:rounded-none @max-[40rem]/rail-page:border-r-0 @max-[40rem]/rail-page:border-b-0 @max-[40rem]/rail-page:shadow-none',
-            className
-          )}
-          {...props}
-        >
-          {children}
-        </Root>
+        <div className="pane-card-slot flex min-h-0 min-w-0 flex-1 flex-col">
+          <Root
+            ref={attachRoot}
+            data-rail-page=""
+            data-pane-card=""
+            data-active-pane=""
+            className={cn(
+              'pane-card relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background text-foreground',
+              '[--rail-page-gutter:24px] @max-[40rem]/rail-page:[--rail-page-gutter:16px] [--list-table-gutter:var(--rail-page-gutter)]',
+              className
+            )}
+            {...props}
+          >
+            {children}
+          </Root>
+        </div>
       </div>
     </RailPageContext.Provider>
   )

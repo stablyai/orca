@@ -13,6 +13,7 @@ import {
   FRAMED_GROUP_OVERLAY_CLASS,
   isFramedTabGroupWorkspace
 } from '../../tab-group/panel/tab-group-frame'
+import { PaneCard } from '../../tab-group/panel/PaneCard'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { useBrowserGuestPaintRetention } from '../host-guest/retention/browser-guest-paint-retention'
 import {
@@ -118,16 +119,18 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
       onPointerDown={handleFocus}
       onFocusCapture={handleFocus}
     >
-      <div ref={setSlotViewportRef} className="absolute inset-0 flex min-h-0 flex-col" />
-      <BrowserExtensionSidePanelDock workspace={browserTab} isPaintable={isPaintable} />
-      <DeferredBrowserContent mountEligible={isPaintable} retainMounted={isWorktreeActive}>
-        <BrowserPane
-          browserTab={browserTab}
-          isWorktreeActive={isWorktreeActive}
-          isActive={isActive}
-          chromeShortcutScope={chromeShortcutScope}
-        />
-      </DeferredBrowserContent>
+      <PaneCard clip="clip" surfaceClassName="bg-background">
+        <div ref={setSlotViewportRef} className="absolute inset-0 flex min-h-0 flex-col" />
+        <BrowserExtensionSidePanelDock workspace={browserTab} isPaintable={isPaintable} />
+        <DeferredBrowserContent mountEligible={isPaintable} retainMounted={isWorktreeActive}>
+          <BrowserPane
+            browserTab={browserTab}
+            isWorktreeActive={isWorktreeActive}
+            isActive={isActive}
+            chromeShortcutScope={chromeShortcutScope}
+          />
+        </DeferredBrowserContent>
+      </PaneCard>
     </div>
   )
 })
@@ -307,7 +310,9 @@ function ClientHostedBrowserRowOverlaySlot({
         groups.length > 1 && liveSelection?.groupId !== focusedGroupId ? '' : undefined
       }
     >
-      <ClientHostedBrowserHostRowPane row={selectedRow} />
+      <PaneCard clip="clip" surfaceClassName="bg-background">
+        <ClientHostedBrowserHostRowPane row={selectedRow} />
+      </PaneCard>
     </div>
   )
 }

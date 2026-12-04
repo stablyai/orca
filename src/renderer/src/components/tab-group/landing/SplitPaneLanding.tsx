@@ -31,6 +31,7 @@ import {
 import { LandingAgentResults, LandingDefaultAgentItem } from './split-pane-landing-agents'
 import { LandingFileResults } from './split-pane-landing-files'
 import { LandingItemShortcut, landingQueryMatches } from './split-pane-landing-item'
+import { PaneCard } from '../panel/PaneCard'
 
 /** Fills an empty split pane so the user picks what opens there; each action creates into this group. */
 export function SplitPaneLanding({
@@ -196,111 +197,113 @@ export function SplitPaneLanding({
   }
 
   return (
-    <div
-      className="absolute inset-0 overflow-auto scrollbar-sleek bg-background"
-      onKeyDown={(event) => {
-        // cmdk changes selection after the Command key handler, before this event bubbles here.
-        if (
-          movesLandingHighlight(event) &&
-          event.target instanceof Element &&
-          event.target.closest('[data-slot="command"]')
-        ) {
-          recordHighlightMove()
-        }
-      }}
-    >
-      <div className="flex min-h-full w-full flex-col items-center justify-center px-4 py-10">
-        <div ref={measureCard} className="split-pane-landing @container w-full max-w-[380px]">
-          <Command
-            density="card"
-            label={searchLabel}
-            shouldFilter={false}
-            loop
-            value={selected}
-            onValueChange={changeSelected}
-            onKeyDown={onKeyDown}
-            className="h-auto overflow-hidden"
-          >
-            <CommandInput
-              ref={inputRef}
-              autoFocus={autoFocus}
-              value={query}
-              onValueChange={changeQuery}
-              placeholder={
-                narrowCard
-                  ? t('components.tabGroup.splitPaneLanding.searchShort', 'Search')
-                  : searchLabel
-              }
-            />
-            <CommandList
-              ref={listRef}
-              onPointerMoveCapture={() => {
-                selectionDuringGestureRef.current = selected
-              }}
-              onPointerMove={recordHighlightMove}
+    <PaneCard className="absolute inset-0" surfaceClassName="bg-background">
+      <div
+        className="min-h-0 flex-1 overflow-auto scrollbar-sleek"
+        onKeyDown={(event) => {
+          // cmdk changes selection after the Command key handler, before this event bubbles here.
+          if (
+            movesLandingHighlight(event) &&
+            event.target instanceof Element &&
+            event.target.closest('[data-slot="command"]')
+          ) {
+            recordHighlightMove()
+          }
+        }}
+      >
+        <div className="flex min-h-full w-full flex-col items-center justify-center px-4 py-10">
+          <div ref={measureCard} className="split-pane-landing @container w-full max-w-[380px]">
+            <Command
+              density="card"
+              label={searchLabel}
+              shouldFilter={false}
+              loop
+              value={selected}
+              onValueChange={changeSelected}
+              onKeyDown={onKeyDown}
+              className="h-auto overflow-hidden"
             >
-              <CommandEmpty>
-                {t('components.tabGroup.splitPaneLanding.noMatches', 'No matches')}
-              </CommandEmpty>
-              {searching ? (
-                <LandingAgentResults
-                  worktreeId={worktreeId}
-                  groupId={groupId}
-                  query={query}
-                  onResultsChange={highlightFirstRow}
-                />
-              ) : null}
-              {!searching || actions.length > 0 ? (
-                <CommandGroup
-                  heading={
-                    searching ? t('components.tabGroup.splitPaneLanding.new', 'New') : undefined
-                  }
-                >
-                  {searching ? null : (
-                    <LandingDefaultAgentItem
-                      worktreeId={worktreeId}
-                      groupId={groupId}
-                      pickerOpen={agentPickerOpen}
-                      onPickerOpenChange={setAgentPickerOpen}
-                      onPickerClosed={() => inputRef.current?.focus()}
-                    />
-                  )}
-                  {actions.map((action) => (
-                    <CommandItem
-                      key={action.id}
-                      value={action.id}
-                      selection="palette"
-                      onSelect={action.onSelect}
-                    >
-                      <action.icon className="text-muted-foreground" />
-                      <span className="min-w-0 flex-1 truncate">{action.label}</span>
-                      <LandingItemShortcut label={action.shortcut} />
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              ) : null}
-              {worktreePath ? (
-                <LandingFileResults
-                  worktreeId={worktreeId}
-                  worktreePath={worktreePath}
-                  query={query}
-                  onResultsChange={highlightFirstRow}
-                />
-              ) : null}
-            </CommandList>
-          </Command>
-          {onClosePane ? (
-            <div className="mt-3 flex justify-center">
-              <Button type="button" variant="ghost" size="xs" onClick={onClosePane}>
-                <span className="text-muted-foreground">
-                  {t('components.tabGroup.splitPaneLanding.closePane', 'Close pane')}
-                </span>
-              </Button>
-            </div>
-          ) : null}
+              <CommandInput
+                ref={inputRef}
+                autoFocus={autoFocus}
+                value={query}
+                onValueChange={changeQuery}
+                placeholder={
+                  narrowCard
+                    ? t('components.tabGroup.splitPaneLanding.searchShort', 'Search')
+                    : searchLabel
+                }
+              />
+              <CommandList
+                ref={listRef}
+                onPointerMoveCapture={() => {
+                  selectionDuringGestureRef.current = selected
+                }}
+                onPointerMove={recordHighlightMove}
+              >
+                <CommandEmpty>
+                  {t('components.tabGroup.splitPaneLanding.noMatches', 'No matches')}
+                </CommandEmpty>
+                {searching ? (
+                  <LandingAgentResults
+                    worktreeId={worktreeId}
+                    groupId={groupId}
+                    query={query}
+                    onResultsChange={highlightFirstRow}
+                  />
+                ) : null}
+                {!searching || actions.length > 0 ? (
+                  <CommandGroup
+                    heading={
+                      searching ? t('components.tabGroup.splitPaneLanding.new', 'New') : undefined
+                    }
+                  >
+                    {searching ? null : (
+                      <LandingDefaultAgentItem
+                        worktreeId={worktreeId}
+                        groupId={groupId}
+                        pickerOpen={agentPickerOpen}
+                        onPickerOpenChange={setAgentPickerOpen}
+                        onPickerClosed={() => inputRef.current?.focus()}
+                      />
+                    )}
+                    {actions.map((action) => (
+                      <CommandItem
+                        key={action.id}
+                        value={action.id}
+                        selection="palette"
+                        onSelect={action.onSelect}
+                      >
+                        <action.icon className="text-muted-foreground" />
+                        <span className="min-w-0 flex-1 truncate">{action.label}</span>
+                        <LandingItemShortcut label={action.shortcut} />
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                ) : null}
+                {worktreePath ? (
+                  <LandingFileResults
+                    worktreeId={worktreeId}
+                    worktreePath={worktreePath}
+                    query={query}
+                    onResultsChange={highlightFirstRow}
+                  />
+                ) : null}
+              </CommandList>
+            </Command>
+            {onClosePane ? (
+              <div className="mt-3 flex justify-center">
+                <Button type="button" variant="ghost" size="xs" onClick={onClosePane}>
+                  <span className="text-muted-foreground">
+                    {t('components.tabGroup.splitPaneLanding.closePane', 'Close pane')}
+                  </span>
+                </Button>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
-    </div>
+    </PaneCard>
   )
 }
 
