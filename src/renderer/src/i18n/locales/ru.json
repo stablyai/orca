@@ -15653,6 +15653,15 @@
           "kitty_title": "Импортировать из Kitty",
           "kitty_description": "Проверьте настройки, которые будут импортированы из вашего kitty.conf и включённых в него файлов.",
           "kitty_not_found": "kitty.conf на этом компьютере не найден. Выберите файл конфигурации, чтобы импортировать его из другого места."
+        },
+        "DeepSeekAccountsSection": {
+          "consoleLink": "Получить ключ API",
+          "keyTitle": "Ключ API",
+          "saved": "Сохранён",
+          "notSaved": "Не сохранён",
+          "replace": "Заменить",
+          "save": "Сохранить",
+          "forgetKey": "Забыть ключ"
         }
       },
       "right": {

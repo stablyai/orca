@@ -11609,6 +11609,15 @@
           "cancel": "Cancelar",
           "confirm": "Remover",
           "unknownHost": "Host desconhecido"
+        },
+        "DeepSeekAccountsSection": {
+          "consoleLink": "Obter chave de API",
+          "keyTitle": "Chave de API",
+          "saved": "Salva",
+          "notSaved": "Não salva",
+          "replace": "Substituir",
+          "save": "Salvar",
+          "forgetKey": "Remover chave"
         }
       },
       "right": {

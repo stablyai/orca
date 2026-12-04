@@ -15245,6 +15245,15 @@
             "optional": "içindeki yer tutuculardan biri boşsa bu bölüm gösterilmez",
             "namedUsagePools": "adlandırılmış kullanım havuzları, örn. Antigravity ve Cursor plan havuzları"
           }
+        },
+        "DeepSeekAccountsSection": {
+          "consoleLink": "API anahtarı al",
+          "keyTitle": "API anahtarı",
+          "saved": "Kaydedildi",
+          "notSaved": "Kaydedilmedi",
+          "replace": "Değiştir",
+          "save": "Kaydet",
+          "forgetKey": "Anahtarı unut"
         }
       },
       "right": {

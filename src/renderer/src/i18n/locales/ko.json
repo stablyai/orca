@@ -14485,6 +14485,15 @@
           "shownPluginCount_one": "이 플러그인을 포함해 일치하는 플러그인 {{count}}개 표시 중",
           "shownPluginCount_other": "이 플러그인을 포함해 일치하는 플러그인 {{count}}개 표시 중",
           "samePublisher": "{{value0}}(으)로 등록된 다른 플러그인"
+        },
+        "DeepSeekAccountsSection": {
+          "consoleLink": "API 키 받기",
+          "keyTitle": "API 키",
+          "saved": "저장됨",
+          "notSaved": "저장 안 됨",
+          "replace": "교체",
+          "save": "저장",
+          "forgetKey": "키 삭제"
         }
       },
       "right": {

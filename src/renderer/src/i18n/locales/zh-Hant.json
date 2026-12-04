@@ -15081,6 +15081,15 @@
           "shownPluginCount_one": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "shownPluginCount_other": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "samePublisher": "更多列為 {{value0}} 的外掛"
+        },
+        "DeepSeekAccountsSection": {
+          "consoleLink": "取得 API 金鑰",
+          "keyTitle": "API 金鑰",
+          "saved": "已儲存",
+          "notSaved": "未儲存",
+          "replace": "取代",
+          "save": "儲存",
+          "forgetKey": "忘記金鑰"
         }
       },
       "right": {
