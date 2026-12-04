@@ -16,6 +16,7 @@ vi.mock('../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({}),
   hasAppEnvironment: () => false
 }))
+vi.mock('../bots/team-share/team-sharing-switch', () => ({ teamSharingOn: () => true }))
 vi.mock('./host-process-index', () => ({
   enumerateHostProcesses: () => Promise.resolve(hostProcessMock.index)
 }))
@@ -120,4 +121,37 @@ it('omits PID-less terminals from worktree rows and counts them in unattributedT
   unregisterPty('pty-nopid-2')
   const healthySnapshot = await collectMemorySnapshot(store)
   expect(healthySnapshot.unattributedTerminalCount).toBe(0)
+})
+
+it('drops a PID-less teammate terminal from its group and counts it unattributed once', async () => {
+  hostProcessMock.index = {
+    byPid: new Map([[4200, { pid: 4200, ppid: 1, cpu: 1, memory: 32 * 1024 ** 2 }]]),
+    childrenOf: new Map([[1, [4200]]]),
+    hasPrivateMemory: false,
+    memoryMetric: 'footprint'
+  }
+  const teammateWorkspace = 'person:f-1:bot-1:usr_mate'
+  registerPty({
+    ptyId: 'pty-mate-live',
+    worktreeId: teammateWorkspace,
+    sessionId: null,
+    paneKey: null,
+    pid: 4200
+  })
+  registerPty({
+    ptyId: 'pty-mate-nopid',
+    worktreeId: teammateWorkspace,
+    sessionId: null,
+    paneKey: null,
+    pid: null
+  })
+  registeredIds.push('pty-mate-live', 'pty-mate-nopid')
+
+  const store = { getRepo: () => undefined, getWorktreeMeta: () => undefined }
+  const snapshot = await collectMemorySnapshot(store)
+
+  expect(snapshot.unattributedTerminalCount).toBe(1)
+  const sessions = snapshot.teammates?.flatMap((group) => group.sessions) ?? []
+  expect(sessions.map((session) => session.pid)).toEqual([4200])
+  expect(sessions.some((session) => session.memory === 0)).toBe(false)
 })
