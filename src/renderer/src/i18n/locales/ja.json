@@ -21223,7 +21223,6 @@
       "editDeliveryNotice": "編集",
       "addSelectionToChat": "チャットに追加",
       "messageNotSent": "メッセージは送信されませんでした",
-      "messageSending": "送信中…",
       "userMessage": {
         "showFull": "メッセージ全体を表示",
         "showLess": "折りたたむ"

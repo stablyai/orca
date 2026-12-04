@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Loader2, Monitor, Smartphone, Terminal, X } from 'lucide-react'
+import { Check, Loader2, Monitor, Smartphone, Terminal } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans } from 'react-i18next'
 import type { DesktopPairingNotification } from '../../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
@@ -8,6 +8,7 @@ import { cn } from '@/lib/class-names'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
+import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { MOBILE_SETTING_ANCHORS } from '../../settings/mobile/mobile-pane-search'
 
 const REVOKED_TOAST_DURATION_MS = 4_500
@@ -28,31 +29,6 @@ function isAttentionNotice(notification: DesktopPairingNotification): boolean {
     notification.kind === 'cli-offer-created' ||
     notification.source === 'loopback' ||
     notification.source === 'public'
-  )
-}
-
-function NoticeDismissButton({
-  label,
-  disabled,
-  onClick
-}: {
-  label: string
-  disabled?: boolean
-  onClick: () => void
-}): React.JSX.Element {
-  return (
-    <Button
-      type="button"
-      variant="ghost-muted"
-      size="icon-xs"
-      data-close-button
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="-mt-0.5 -mr-1 size-6 shrink-0"
-    >
-      <X className="size-3.5" aria-hidden="true" />
-    </Button>
   )
 }
 
@@ -98,8 +74,12 @@ export function DesktopPairingNotificationCard({
     return (
       <div
         data-toast-card
-        className="flex w-full items-start gap-3 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-4 text-popover-foreground shadow-notice"
+        className="relative flex w-full items-start gap-3 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-4 text-popover-foreground shadow-notice"
       >
+        <NoticeCloseButton
+          label={t('auto.components.mobile.DesktopPairingNotificationToast.dismiss', 'Dismiss')}
+          onClick={onDismiss}
+        />
         <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-status-success-border bg-status-success-background text-status-success">
           <Check className="size-4" aria-hidden="true" />
         </div>
@@ -123,10 +103,6 @@ export function DesktopPairingNotificationCard({
                 )}
           </p>
         </div>
-        <NoticeDismissButton
-          label={t('auto.components.mobile.DesktopPairingNotificationToast.dismiss', 'Dismiss')}
-          onClick={onDismiss}
-        />
       </div>
     )
   }
@@ -224,8 +200,13 @@ export function DesktopPairingNotificationCard({
   return (
     <div
       data-toast-card
-      className="flex w-full flex-col gap-3 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-4 text-popover-foreground shadow-notice"
+      className="relative flex w-full flex-col gap-3 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-4 text-popover-foreground shadow-notice"
     >
+      <NoticeCloseButton
+        label={t('auto.components.mobile.DesktopPairingNotificationToast.dismiss', 'Dismiss')}
+        disabled={isRevoking}
+        onClick={onDismiss}
+      />
       <div className="flex items-start gap-3">
         <div
           className={cn(
@@ -267,11 +248,6 @@ export function DesktopPairingNotificationCard({
             </p>
           ) : null}
         </div>
-        <NoticeDismissButton
-          label={t('auto.components.mobile.DesktopPairingNotificationToast.dismiss', 'Dismiss')}
-          disabled={isRevoking}
-          onClick={onDismiss}
-        />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button

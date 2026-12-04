@@ -1241,6 +1241,7 @@
         "imported_other": "Imported {{count}} passwords",
         "deleteAllConfirmDescription": "All saved passwords, notes, and never-save sites in the {{profile}} profile will be permanently deleted. This can’t be undone.",
         "deletedAll": "Password data deleted",
+        "deleteAllFailed": "Could not delete password data",
         "form": {
           "invalidSite": "Enter a website address, like example.com.",
           "invalidPassword": "Enter a password.",
@@ -14742,7 +14743,7 @@
           },
           "loadFailed": "Orca couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.",
           "outcome": {
-            "live": "Not done: terminals on this server are still running. Close them and try again.",
+            "live": "Not done: terminals or kept chats on this server are still active. Close them and try again.",
             "unverifiable": "Not done: Orca couldn’t confirm what is running on this server. Try again when the host is reachable.",
             "migration": "Not done: a move onto this server is unfinished. Resume it first.",
             "deferred": "Not done yet: the server isn’t ready for this. Try again later.",
@@ -14950,7 +14951,8 @@
           "confirm": "Restart",
           "terminalsUnknown": "Orca couldn’t confirm whether terminals are running on this host, so it didn’t restart Orca’s server.",
           "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Orca’s server.",
-          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server."
+          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server.",
+          "keptChatsRunning": "This host still has kept chats. Close them and any running terminals, then restart Orca’s server."
         },
         "RuntimeRepairDialog": {
           "title": "Re-pair {{name}}",
@@ -15732,6 +15734,7 @@
           "ghMismatch": "GitHub CLI is signed in as @{{ghLogin}}; using Copilot CLI cache for @{{copilotLogin}}.",
           "signedOut": "No GitHub Copilot CLI sign-in found on this computer",
           "signedOutHelp": "Run copilot login in a terminal, then click Refresh usage here.",
+          "statusLoadFailed": "Unable to read Copilot CLI sign-in",
           "refreshUsage": "Refresh usage",
           "usageTitle": "AI credits",
           "usageDescription": "The status bar shows your remaining AI credits. Chat and Completions appear in usage details.",
@@ -22436,6 +22439,7 @@
         "responding": "Agent is responding",
         "working": "Working…",
         "stopping": "Stopping…",
+        "waitingFor": "Waiting for {{agent}}…",
         "queueAfterStop": "Queue a message to run after the stop",
         "sendAfterStop": "Send a message to run after the stop",
         "thinking": "Thinking",
@@ -22818,6 +22822,7 @@
       },
       "contextUsage": {
         "label": "Context {{used}} of {{window}} tokens, {{percent}}% used",
+        "percentLabel": "Context {{percent}}% used",
         "title": "Context",
         "estimated": "Estimated from the last response.",
         "deferredNote": "Loaded on demand. Not counted in the used total."
@@ -22833,7 +22838,6 @@
       "editDeliveryNotice": "Edit",
       "addSelectionToChat": "Add to chat",
       "messageNotSent": "Message not sent",
-      "messageSending": "Sending…",
       "userMessage": {
         "showFull": "Show full message",
         "showLess": "Show less"

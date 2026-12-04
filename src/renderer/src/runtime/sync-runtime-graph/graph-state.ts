@@ -51,7 +51,9 @@ function noIdSetCache<TSource>(): IdSetCache<TSource> | null {
   return null
 }
 
-const NO_PUBLISHED_ACTIVE_GROUPS: Readonly<Record<string, string>> = {}
+function noWindowViewSources(): readonly unknown[] | null {
+  return null
+}
 
 export const graphState = {
   syncScheduled: false,
@@ -87,8 +89,10 @@ export const graphState = {
   publishedTerminalGroupGridSizesKey: '',
   /** Last sidebar Project catalog main accepted, so the graph carries it only when it changed. */
   publishedProjectSectionCatalog: noPublishedProjectSectionCatalog(),
-  /** Each workspace's active group as main last accepted it (layout-owner builds). */
-  publishedActiveGroups: NO_PUBLISHED_ACTIVE_GROUPS
+  /** Each main-owned workspace's view as main last accepted it, as JSON (layout-owner builds). */
+  publishedWindowViews: new Map<string, string>(),
+  /** The store slices the last view report read; null forces the next one. */
+  windowViewSources: noWindowViewSources()
 }
 
 export function getLiveFolderWorkspaceIds(state: AppState): ReadonlySet<string> {

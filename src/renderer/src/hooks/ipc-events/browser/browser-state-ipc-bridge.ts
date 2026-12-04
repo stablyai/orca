@@ -1,3 +1,4 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   acceptBrowserGuestMetadata,
   clearBrowserGuestMetadata
@@ -125,9 +126,19 @@ export function registerBrowserStateIpcBridge(
       const store = useAppStore.getState()
       store.setBrowserPageAudible(browserPageId, audible)
       // Why: main reports each newly registered guest, and a new guest (eviction, crash) starts unmuted.
-      const tabId = findPage(store.browserPagesByWorkspace, browserPageId)?.workspaceId
+      const page = findPage(store.browserPagesByWorkspace, browserPageId)
+      const tabId = page?.workspaceId
       if (tabId && store.browserAudioMutedTabIds[tabId]) {
-        void window.api.browser.setPageAudioMuted({ browserPageId, muted: true })
+        void window.api.browser.setPageAudioMuted(
+          ORCA_LAYOUT_OWNER_IS_MAIN
+            ? {
+                browserPageId,
+                muted: true,
+                browserTabId: tabId,
+                worktreeId: page.worktreeId
+              }
+            : { browserPageId, muted: true }
+        )
       }
     }
   )

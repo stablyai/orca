@@ -45,11 +45,13 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
   account: directoryAccountBinding('COPILOT_HOME', (homePath) => join(homePath, '.copilot')),
   // The install script's default prefix for a non-root user.
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
-  // 1.0.119 verified live with native Manual/Assisted/Allow All permissions over ACP (`allow_all`).
-  minimumVersions: ['1.0.119'],
-  // Copilot enforces Manual (`off`), Assisted (`auto`), and Allow All (`on`) via its dedicated
+  // Earlier ACP sessions ran without the enterprise's managed settings (policy, MCP, permissions).
+  minimumVersions: ['1.0.88'],
+  // 1.0.119+ enforces Manual (`off`), Assisted (`auto`), and Allow All (`on`) via its dedicated
   // `allow_all` (`permissions`) selector, orthogonal to `mode` (Agent/Plan/Autopilot).
+  // Older supported CLIs (1.0.88–1.0.118) keep Ask/Full access via per-request approvals and ask to update for Assisted.
   permissionModeConfig: {
+    minimumVersion: '1.0.119',
     values: { ask: 'off', auto: 'auto', 'full-access': 'on' },
     reopenReportsEnforcedMode: true,
     checkAutoOffered: true
