@@ -229,7 +229,9 @@ export class PeerMailRelay {
           ? undefined
           : await this.importItem(loop.db, environmentId, item)
         // Wake before the ack: a replay after a failed ack finds the row stored and stays quiet.
-        if (stored) {
+        if (stored?.type === 'escalation') {
+          this.runtime.notifyCommittedEscalation(stored.to, item.messageId)
+        } else if (stored) {
           this.runtime.notifyMessageArrived(stored.to, stored.type)
         }
       } catch (error) {

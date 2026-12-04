@@ -1,5 +1,6 @@
 import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
-import { memo, useContext } from 'react'
+import { memo, useCallback, useContext } from 'react'
+import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { cn } from '@/lib/class-names'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { MessageRow, type NativeChatDeliveryNotice } from './NativeChatMessageRow'
@@ -27,6 +28,8 @@ import { useNativeChatSlackMirrorPost } from '../../slack-mirror/NativeChatSlack
 import { slackMirrorPostLine } from '../../../../../../shared/connectors/slack-mirror-post-line'
 import { nativeChatRowEndsInOwnBubbleMeta } from './native-chat-own-bubble-meta'
 import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/native-chat-new-rows-marker'
+import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
+import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
@@ -79,6 +82,7 @@ function newRowsMarkerSpacing(
     slot.drawsMessage &&
     !slot.receipt &&
     !slot.itemNotes &&
+    !slot.updates &&
     deliveryNotice === undefined &&
     !slackPostLineDraws &&
     nativeChatRowEndsInOwnBubbleMeta(slot.message)
@@ -115,12 +119,14 @@ function NativeChatRowNewRowsMarker({
 export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   slot,
   context,
+  revealedMember,
   newRowsMarker,
   newRowsMarkerBelow = false,
   joinsActivityAbove = false
 }: {
   slot: NativeChatTranscriptSlot
   context: NativeChatTranscriptRowContext
+  revealedMember?: string
   /** The "New" marker, when it draws in this row. */
   newRowsMarker?: NativeChatNewRowsMarkerState
   /** The "New" marker opens the next row: left-side, so this row's actions keep their own height. */
@@ -131,6 +137,18 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   // Offered only on the conversation's own turn-opening prompts (`nativeChatRowOffersRewind`).
   const rewind = useContext(NativeChatRewindContext)
   const fork = useContext(NativeChatForkContext)
+  const { expandSignal, onScrollMessageToTop, runtimeContext } = context
+  const renderUpdate = useCallback(
+    (update: NativeChatMessage) => (
+      <MessageRow
+        message={update}
+        expandSignal={expandSignal}
+        onScrollMessageToTop={onScrollMessageToTop}
+        runtimeContext={runtimeContext}
+      />
+    ),
+    [expandSignal, onScrollMessageToTop, runtimeContext]
+  )
   if (slot.kind === 'subagent') {
     return (
       <NativeChatSubagentHead
@@ -140,8 +158,20 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       />
     )
   }
-  const { message, turnKey, status, receipt, turnDiff, openedPullRequests, workRun, itemNotes } =
-    slot
+  const {
+    message,
+    turnKey,
+    status,
+    receipt,
+    turnDiff,
+    openedPullRequests,
+    workRun,
+    itemNotes,
+    updates,
+    needsYou
+  } = slot
+  // Rows drawn from the slot's own list: a note cluster's or a fold's members.
+  const members = itemNotes ?? updates ?? [message]
   const deliveryNotice = context.deliveryNotices?.get(message.id)
   const predecessors = context.taskListPredecessors.get(message.id)
   const expanded = turnKey ? context.expandedTurnIds.has(turnKey) : undefined
@@ -156,12 +186,18 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   ) : null
   // A settling quiet turn's bar fades alone, or with its whole row when nothing else draws in it.
   const leavesWhole = nativeChatSlotLeavesWhole(slot)
+  // Under its row, the bar meets the compaction row only when no timed row or "New" line comes between.
+  const compactionBelow =
+    slot.barMeetsCompaction === true &&
+    (slot.statusAbove === true ||
+      (!newRowsMarkerBelow && !members.some((member) => context.timedRows?.get(member.id)?.length)))
   const bar = status ? (
     <NativeChatWorkingStatus
       bot={context.turnBot}
       startedAt={status.startedAt}
       workedSeconds={status.workedSeconds}
       verdict={status.verdict}
+      compactionBelow={compactionBelow}
       expanded={expanded === true}
       onToggleExpanded={
         slot.turnFolds && turnKey ? () => context.onToggleExpandedTurn(turnKey) : undefined
@@ -196,7 +232,16 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       {newRowsMarker?.place === 'above-row' ? marker : null}
       {/* A turn with no user bubble carries its bar above its first row. */}
       {slot.statusAbove ? statusRow : null}
-      {!slot.drawsMessage ? null : itemNotes ? (
+      {!slot.drawsMessage ? null : updates ? (
+        <NativeChatBotUpdateFold
+          updates={updates}
+          foldKey={slot.botUpdateKey}
+          revealedMember={revealedMember}
+          renderUpdate={renderUpdate}
+        />
+      ) : needsYou ? (
+        <NativeChatBotNeedsYouCards items={needsYou} />
+      ) : itemNotes ? (
         <div className="flex flex-col gap-1.5">
           {itemNotes.map((note) => (
             <MessageRow
@@ -270,7 +315,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           timestamp={message.timestamp}
         />
       ) : null}
-      {(itemNotes ?? [message]).flatMap(
+      {members.flatMap(
         (member) =>
           context.timedRows?.get(member.id)?.map(({ key, node }) => <div key={key}>{node}</div>) ??
           []

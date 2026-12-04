@@ -7,25 +7,26 @@ import {
   type BotChangeScope,
   type BotNeedsYouCounts
 } from '../../shared/bots/bot-change-scope'
-import { access } from 'node:fs/promises'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { retainedItemAttachmentUploads } from './bot-item-attachment-retention'
 import { botItemViewsFromRows, type BotItemViewDeps } from './bot-item-views'
 import { BotItemWorkerLinks } from './bot-item-worker-links'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
-import { botItemsStoreFile } from './bot-items-input'
+import { botItemsFileExists, botItemsStoreFile } from './bot-items-input'
 import {
   BotItemLinkJoin,
   type BotItemAutomations,
   type BotItemGitHubCache
 } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
+import type { ItemWaitEnded } from '../../shared/automations/item-wait-events'
 import { eventViewOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-schema'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
+import { ProducerRevision } from '../runtime/sidebar-inputs/producer-revision'
 
 export type BotItemsHostDeps = {
   workRuntime: BotWorkRuntime
@@ -49,9 +50,19 @@ export type BotItemsHostDeps = {
   sendMail: (mail: BotItemMail) => Promise<boolean>
 }
 
+function isHomeChat(
+  bot: Pick<Bot, 'chatSessionId'> | undefined,
+  chatId: string,
+  root: (id: string) => string
+): boolean {
+  const home = bot?.chatSessionId
+  return home ? root(home) === chatId : false
+}
+
 export class BotItemsHost {
   private readonly stores = new Map<string, TrackedBotItems>()
-  private readonly join: BotItemLinkJoin
+  readonly itemWrites = new ProducerRevision()
+  readonly join: BotItemLinkJoin
   private readonly workerLinks: BotItemWorkerLinks
   private mailing: Promise<void> | null = null
   private readonly usageLimitWaits: BotItemUsageLimitWaits
@@ -87,7 +98,7 @@ export class BotItemsHost {
     const path = botItemsStoreFile(getProfileUserDataPath())
     let store = this.stores.get(path)
     if (!store) {
-      store = trackDispatchLinks((around) => this.deps.db.items(path, around))
+      store = trackDispatchLinks((around) => this.deps.db.items(path, around), this.itemWrites)
       this.stores.set(path, store)
     }
     if (startUsageLimitWaits) {
@@ -128,22 +139,23 @@ export class BotItemsHost {
   }
 
   private async recover(): Promise<void> {
-    const path = botItemsStoreFile(getProfileUserDataPath())
-    if (!this.stores.has(path)) {
-      const exists = await access(path).then(
-        () => true,
-        () => false
-      )
-      if (!exists) {
-        return
-      }
-      this.store()
+    if (await this.existingStore()) {
+      await this.sendOwedMail()
     }
-    await this.sendOwedMail()
+  }
+
+  /** This profile's store, opened only when its items file exists. */
+  async existingStore(startUsageLimitWaits = true): Promise<BotItemsRemote | null> {
+    const path = botItemsStoreFile(getProfileUserDataPath())
+    if (!this.stores.has(path) && !(await botItemsFileExists(path))) {
+      return null
+    }
+    return this.store(startUsageLimitWaits)
   }
 
   /** Leaves the bots DB worker client alone: the runtime owns it, shared with the work record. */
   dispose(): void {
+    this.itemWrites.bump()
     this.usageLimitWaits.stop()
     this.stores.clear()
   }
@@ -155,7 +167,7 @@ export class BotItemsHost {
     root: (id: string) => string,
     title: string | null
   ): BotItemSource {
-    if (bot.chatSessionId && root(bot.chatSessionId) === chatId) {
+    if (isHomeChat(bot, chatId, root)) {
       return { kind: 'home', title: 'Home Chat' }
     }
     const thread = this.deps.threadChats().find((entry) => root(entry.sessionId) === chatId)
@@ -177,9 +189,24 @@ export class BotItemsHost {
   }
 
   /** The chat that owns an item, as the item view shows it. */
-  owningChat({ chatId: id, source }: Pick<BotItemRecord, 'chatId' | 'source'>): BotItem['chat'] {
+  owningChat({
+    chatId: id,
+    ownerBotId,
+    source
+  }: Pick<BotItemRecord, 'chatId' | 'ownerBotId' | 'source'>): BotItem['chat'] {
     const gone = this.deps.chatExists(id) ? {} : { gone: true as const }
-    return { id, kind: source.kind, title: this.deps.chatTitle(id) ?? source.title, ...gone }
+    const { kind, title } = this.currentSource(ownerBotId, id, source)
+    return { id, kind, title: this.deps.chatTitle(id) ?? title, ...gone }
+  }
+
+  /** `bot new-chat` leaves items made in the old Home Chat recording `home`; that chat is a plain
+   *  chat now, so it goes by its own title, not "Home Chat". */
+  private currentSource(ownerBotId: string, chatId: string, source: BotItemSource): BotItemSource {
+    if (source.kind !== 'home') {
+      return source
+    }
+    const owner = this.deps.bots().find((bot) => bot.id === ownerBotId)
+    return isHomeChat(owner, chatId, this.deps.chatRoot) ? source : { kind: 'chat', title: null }
   }
 
   /** These items changed: their bots' lists re-read just them, and one that is now In progress with
@@ -195,6 +222,19 @@ export class BotItemsHost {
     const scope = botItemsChangeScope(items)
     if (scope) {
       this.deps.notify(scope)
+    }
+  }
+
+  /** A linked automation ended: each item linking it records how. Never fails what ended it; with no
+   *  items file yet, nothing links it. */
+  async waitEnded(ended: ItemWaitEnded): Promise<void> {
+    try {
+      const items = await (await this.existingStore())?.waitEnded(ended)
+      if (items?.length) {
+        this.changed(items)
+      }
+    } catch (error) {
+      warn(error)
     }
   }
 

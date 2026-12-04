@@ -1,4 +1,8 @@
-import { CONNECTOR_CLOUD_MENTIONED_FEATURE } from '../../shared/connector-cloud-features'
+import {
+  CONNECTOR_CLOUD_MENTIONED_FEATURE,
+  CONNECTOR_REPLIES_STOP_COVERED_FEATURE
+} from '../../shared/connector-cloud-features'
+import { installConnectorStopCoverage } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
@@ -61,6 +65,11 @@ export function createConnectorCloud({
     return null
   }
   const environment = getAppEnvironment()
+  installConnectorStopCoverage(
+    () =>
+      runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_REPLIES_STOP_COVERED_FEATURE) ===
+      true
+  )
   const migratePlaces = botPlaceMigrationOnHello(
     {
       list: () => store.listAutomations(),
@@ -114,6 +123,7 @@ export function createConnectorCloud({
     onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
     onAccountSwitched: cancelConnectorConnectsForAccountChange,
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
+    botItemNumbers: () => runtime.botItems.numbers.known(),
     machine: {
       runtime: kind,
       orcaVersion: environment.getVersion(),

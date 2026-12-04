@@ -1,4 +1,4 @@
-import { defineMethod } from '../../../core'
+import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
@@ -16,7 +16,7 @@ import {
   retireCapturedStructuredSessionSurface
 } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 
-export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineMethod({
+export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
   // Close only provider/in-memory state, preserving record/journal for future attachment.
   name: 'agentSession.close',
   permission: 'workspace',

@@ -16,6 +16,7 @@ import { clientSupportsSnapshotCatchUp } from './history/structured-agent-sessio
 import { projectBackgroundTaskHistory } from './history/structured-agent-session-background-task-capability'
 import { projectTurnItemHistory } from './history/structured-agent-session-turn-item-capability'
 import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
   requireInstalledStructuredHost as requireInstalledHost,
@@ -42,6 +43,7 @@ import { STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS } from './subscription
 import { STRUCTURED_AGENT_SESSION_THREAD_GOAL_METHODS } from './conversation/structured-agent-session-thread-goal'
 import { STRUCTURED_AGENT_SESSION_CONVERSATION_OUTLINE_METHODS } from './history/structured-agent-session-conversation-outline'
 import { STRUCTURED_AGENT_SESSION_ITEM_METHODS } from './history/structured-agent-session-item'
+import { STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHODS } from './history/structured-agent-session-background-command'
 import { STRUCTURED_AGENT_SESSION_TOOL_CALLER_METHODS } from './identity/structured-agent-session-tool-caller'
 import { STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS } from './history/structured-agent-session-send-recorded'
 import { STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS } from './catalog/structured-agent-session-options-read'
@@ -50,6 +52,7 @@ import {
   ConversationCommandParams,
   CreateParams,
   CreateSupportParams,
+  FindParams,
   HistoryParams,
   RewindParams,
   SendParams,
@@ -91,7 +94,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: CreateSupportParams,
     handler: handleStructuredAgentSessionCreateSupport
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentSession.create',
     requires: ['accounts'],
     permission: 'workspace',
@@ -116,7 +119,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   ...STRUCTURED_AGENT_SESSION_QUEUED_METHODS,
   STRUCTURED_AGENT_SESSION_CLOSE_METHOD,
   STRUCTURED_AGENT_SESSION_DELETE_METHOD,
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentSession.sleepWorkspace',
     permission: 'workspace',
     params: SleepWorkspaceParams,
@@ -166,6 +169,22 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     }
   }),
   ...STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS,
+  defineMethod({
+    name: 'agentSession.find',
+    permission: 'workspace',
+    params: FindParams,
+    handler: async ({ sessionId, ...input }, ctx) => {
+      const host = await requireInstalledHost(ctx, sessionId)
+      const { findInStructuredAgentSession } =
+        await import('../../../../native-chat/transcript-find/structured-agent-session-find')
+      return findInStructuredAgentSession(
+        await host.journalReads(sessionId),
+        sessionId,
+        input,
+        ctx.signal
+      )
+    }
+  }),
   defineMethod({
     name: 'agentSession.history',
     permission: 'workspace',
@@ -223,6 +242,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   ...STRUCTURED_AGENT_SESSION_THREAD_GOAL_METHODS,
   ...STRUCTURED_AGENT_SESSION_CONVERSATION_OUTLINE_METHODS,
   ...STRUCTURED_AGENT_SESSION_ITEM_METHODS,
+  ...STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHODS,
   ...STRUCTURED_AGENT_SESSION_TOOL_CALLER_METHODS,
   ...STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS,
   ...STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS,

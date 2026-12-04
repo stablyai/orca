@@ -9,11 +9,13 @@ import {
   type LocalGitExecOptions
 } from '../refs/resolution/repo-default-base-ref'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { withRepositoryGitCause } from '../repository-git-cause'
+import { readRemoteUrl } from './remote-url-read-cache'
 
 export async function getRemoteUrl(path: string): Promise<string | null> {
   try {
-    const { stdout } = await gitExecFileAsync(['remote', 'get-url', 'origin'], { cwd: path })
-    return stdout.trim()
+    const stdout = await readRemoteUrl({ repoPath: path }, 'origin')
+    return stdout !== null ? stdout.trim() : null
   } catch {
     return null
   }
@@ -27,12 +29,15 @@ export async function getRemoteDrift(
   options: LocalGitExecOptions = {}
 ): Promise<{ ahead: number; behind: number } | null> {
   try {
-    const { stdout } = await gitExecFileAsync(
-      ['rev-list', '--left-right', '--count', `${localRef}...${remoteRef}`],
-      {
-        ...gitExecOptions(repoPath, options),
-        timeout: DEFAULT_BASE_REF_PROBE_TIMEOUT_MS
-      }
+    const { stdout } = await withRepositoryGitCause(
+      repoPath,
+      options,
+      { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+      () =>
+        gitExecFileAsync(['rev-list', '--left-right', '--count', `${localRef}...${remoteRef}`], {
+          ...gitExecOptions(repoPath, options),
+          timeout: DEFAULT_BASE_REF_PROBE_TIMEOUT_MS
+        })
     )
     const counts = parseGitRevListAheadBehindCounts(stdout)
     if (counts.status !== 'ok') {
@@ -52,20 +57,26 @@ export async function getRecentDriftSubjects(
   options: LocalGitExecOptions = {}
 ): Promise<string[]> {
   try {
-    const { stdout } = await gitExecFileAsync(
-      [
-        'log',
-        '--no-show-signature',
-        '--no-color',
-        '--format=%s',
-        '-n',
-        String(limit),
-        `${localRef}..${remoteRef}`
-      ],
-      {
-        ...gitExecOptions(repoPath, options),
-        timeout: DEFAULT_BASE_REF_PROBE_TIMEOUT_MS
-      }
+    const { stdout } = await withRepositoryGitCause(
+      repoPath,
+      options,
+      { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+      () =>
+        gitExecFileAsync(
+          [
+            'log',
+            '--no-show-signature',
+            '--no-color',
+            '--format=%s',
+            '-n',
+            String(limit),
+            `${localRef}..${remoteRef}`
+          ],
+          {
+            ...gitExecOptions(repoPath, options),
+            timeout: DEFAULT_BASE_REF_PROBE_TIMEOUT_MS
+          }
+        )
     )
     return stdout.split('\n').filter((subject) => subject.trim().length > 0)
   } catch {
@@ -100,9 +111,15 @@ export async function getDefaultRemote(
 
   if (defaultBranch) {
     try {
-      const { stdout } = await gitExecFileAsync(
-        ['config', '--get', `branch.${defaultBranch}.remote`],
-        gitExecOptions(path, options)
+      const { stdout } = await withRepositoryGitCause(
+        path,
+        options,
+        { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+        () =>
+          gitExecFileAsync(
+            ['config', '--get', `branch.${defaultBranch}.remote`],
+            gitExecOptions(path, options)
+          )
       )
       const value = stdout.trim()
       if (value) {

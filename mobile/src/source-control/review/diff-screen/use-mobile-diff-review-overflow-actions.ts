@@ -9,6 +9,7 @@ import {
   Undo2
 } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { triggerSelection } from '../../../platform/haptics/haptics'
 import { useWorkspaceOnPairedHost } from '../../../navigation/workspace-execution-host'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
@@ -47,7 +48,7 @@ export function useMobileDiffReviewOverflowActions(
       },
       {
         id: 'copyNotes',
-        label: t('components.diffReviewDrawers.copyNotes', 'Copy Notes'),
+        label: t('components.diffReviewDrawers.copyNotes', 'Copy notes'),
         icon: Copy,
         disabled:
           controller.screenState.kind !== 'ready' || controller.screenState.comments.length === 0,
@@ -69,7 +70,11 @@ export function useMobileDiffReviewOverflowActions(
         disabled:
           controller.screenState.kind !== 'ready' ||
           controller.screenState.comments.every((comment) => comment.sentAt === undefined),
-        onPress: () => void controller.clearSentNotes()
+        // The menu disables this unless there are sent notes, so the press is the send.
+        onPress: () => {
+          triggerSelection()
+          void controller.clearSentNotes()
+        }
       },
       ...(showPullRequest
         ? [
@@ -97,7 +102,7 @@ export function useMobileDiffReviewOverflowActions(
         ? [
             {
               id: 'discard',
-              label: t('components.diffReviewDrawers.discardChanges', 'Discard Changes'),
+              label: t('components.diffReviewDrawers.discardChanges', 'Discard changes'),
               icon: Trash2,
               destructive: true,
               disabled: busy,

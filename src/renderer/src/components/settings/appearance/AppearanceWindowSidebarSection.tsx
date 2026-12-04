@@ -1,4 +1,3 @@
-import { Fragment } from 'react'
 import type React from 'react'
 
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -26,10 +25,9 @@ import {
 
 import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
-import { getStatusBarMemoryEntry } from './appearance-status-bar-memory-search'
-import { StatusBarMemorySetting } from './StatusBarMemorySetting'
-import { recordStatusBarToggleInteraction } from './status-bar-toggle-feature-interaction'
 import { StatusBarUsageFormatSetting } from './StatusBarUsageFormatSetting'
+import { AppearanceStatusBarToggles } from './AppearanceStatusBarToggles'
+import { WorktreeCardStyleSetting } from './WorktreeCardStyleSetting'
 
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -42,6 +40,7 @@ type AppearanceWindowSidebarSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   tilingWindowModeEntry?: SettingsSearchEntry
+  worktreeCardStyleEntry?: SettingsSearchEntry
   /** Absent when the drawn cards ignore the layout. */
   workspaceCardLayoutEntry?: SettingsSearchEntry
   forceVisiblePrimary?: boolean
@@ -52,6 +51,7 @@ export function AppearanceWindowSidebarSection({
   settings,
   updateSettings,
   tilingWindowModeEntry,
+  worktreeCardStyleEntry,
   workspaceCardLayoutEntry,
   forceVisiblePrimary = false
 }: AppearanceWindowSidebarSectionProps): React.JSX.Element {
@@ -87,8 +87,6 @@ export function AppearanceWindowSidebarSection({
   const statusBarControlMatches =
     matchesSettingsSearch(searchQuery, usagePercentageDisplayEntry) ||
     matchesSettingsSearch(searchQuery, statusBarUsageFormatEntry) ||
-    (statusBarItems.includes('resource-usage') &&
-      matchesSettingsSearch(searchQuery, getStatusBarMemoryEntry())) ||
     visibleStatusBarToggles.some((toggle) =>
       matchesSettingsSearch(searchQuery, {
         title: toggle.title,
@@ -129,6 +127,15 @@ export function AppearanceWindowSidebarSection({
       >
         <LeftSidebarAppearanceSetting settings={settings} updateSettings={updateSettings} />
       </SearchableSetting>
+
+      {worktreeCardStyleEntry ? (
+        <WorktreeCardStyleSetting
+          entry={worktreeCardStyleEntry}
+          settings={settings}
+          updateSettings={updateSettings}
+          forceVisible={forceVisiblePrimary}
+        />
+      ) : null}
 
       <SearchableSetting
         title={statusBarTitle}
@@ -185,32 +192,12 @@ export function AppearanceWindowSidebarSection({
               />
             </SearchableSetting>
 
-            {visibleStatusBarToggles.map((toggle) => {
-              const enabled = statusBarItems.includes(toggle.id)
-              return (
-                <Fragment key={toggle.id}>
-                  <SearchableSetting
-                    title={toggle.title}
-                    description={toggle.description}
-                    keywords={toggle.keywords}
-                  >
-                    <SettingsSwitchRow
-                      label={toggle.title}
-                      description={toggle.toggleDescription}
-                      checked={enabled}
-                      onChange={() => {
-                        recordStatusBarToggleInteraction(toggle.id, recordFeatureInteraction)
-                        toggleStatusBarItem(toggle.id)
-                      }}
-                      ariaLabel={toggle.title}
-                    />
-                  </SearchableSetting>
-                  {toggle.id === 'resource-usage' && enabled ? (
-                    <StatusBarMemorySetting settings={settings} updateSettings={updateSettings} />
-                  ) : null}
-                </Fragment>
-              )
-            })}
+            <AppearanceStatusBarToggles
+              toggles={visibleStatusBarToggles}
+              statusBarItems={statusBarItems}
+              toggleStatusBarItem={toggleStatusBarItem}
+              recordFeatureInteraction={recordFeatureInteraction}
+            />
           </SettingsGroupNestedRows>
         ) : null}
       </SearchableSetting>
@@ -316,9 +303,9 @@ export function AppearanceWindowSidebarSection({
                     'auto.components.settings.AppearancePane.61d842eca0',
                     'Show the Orca Mobile shortcut in the sidebar. It remains available from Toolbox.'
                   )}
-                  checked={settings.showMobileButton !== false}
+                  checked={settings.showMobileButton === true}
                   onChange={() =>
-                    updateSettings({ showMobileButton: !(settings.showMobileButton !== false) })
+                    updateSettings({ showMobileButton: settings.showMobileButton !== true })
                   }
                 />
               </SearchableSetting>

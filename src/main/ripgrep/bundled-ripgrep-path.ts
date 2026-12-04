@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot
+} from '../worker-threads/worker-thread-entry-path'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import {
   BUNDLED_RIPGREP_PACKAGE_BIN_DIR,
@@ -37,7 +41,13 @@ function candidatePaths(platform: string): string[] {
     return candidates
   }
   // Dev/test binaries live under node_modules in the checkout.
-  const roots = [hasAppEnvironment() ? getAppEnvironment().getAppPath() : null, process.cwd()]
+  // Never process.cwd(): a cloned repo could plant node_modules/@vscode/ripgrep-universal/bin/<os-arch>/rg there.
+  const roots = [
+    hasAppEnvironment() ? getAppEnvironment().getAppPath() : null,
+    resolveDevCheckoutRoot(currentWorkerEntryLayout(__dirname)),
+    // Unbundled test runs execute this module from src/main/ripgrep.
+    /[\\/]src[\\/]main[\\/]ripgrep$/.test(__dirname) ? resolve(__dirname, '../../..') : null
+  ]
   for (const root of roots) {
     if (root) {
       candidates.push(join(root, BUNDLED_RIPGREP_PACKAGE_BIN_DIR, platform, binaryName))

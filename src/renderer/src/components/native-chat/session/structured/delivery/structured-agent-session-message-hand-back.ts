@@ -1,3 +1,7 @@
+import {
+  nativeChatReplyTargetFromSentText,
+  restoreNativeChatReplyTarget
+} from '../../../composer/reply/native-chat-reply-target'
 import { agentSessionAttachmentUploadIdOfPath } from '../../../../../../../shared/agent-session/agent-session-attachments'
 import type { AgentJournalMessageItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatComposerDraftImage } from '../../../drafts/native-chat-composer-draft-storage'
@@ -24,7 +28,10 @@ export function returnMessageToComposer(
   imageConnectionIds?: readonly (string | null)[],
   /** Uploads the host no longer stores: their chips come back asking to be attached again. */
   expiredUploadIds?: ReadonlySet<string>,
-  skills?: AgentJournalMessageItem['skills']
+  skills?: AgentJournalMessageItem['skills'],
+  /** The reply custody its send took the reply under, or null if it took none; absent when unknown
+   *  (a message from an earlier session), where the strip returns unless the box holds another reply. */
+  replyCustody?: number | null
 ): boolean {
   // Its `[Image #k]` markers become chips for its k-th image, by the ids its images get below.
   const imageIds = blocks.flatMap((block, index) =>
@@ -46,10 +53,16 @@ export function returnMessageToComposer(
       ? [unavailableNativeChatComposerDraftImage({ id, path: block.path })]
       : [{ id, path: block.path, ...(connectionId ? { connectionId } : {}) }]
   })
-  const text = promptMarkersToImageReferences(
-    structuredAgentSessionMessageText({ kind: 'message', role: 'user', blocks }),
-    imageIds
-  )
+  // A returned reply comes back as the user's words with its reply strip; when the box already
+  // answers another message, the words keep their quote so the context isn't lost.
+  const sent = structuredAgentSessionMessageText({ kind: 'message', role: 'user', blocks })
+  const { rest, target: reply } = nativeChatReplyTargetFromSentText(sent)
+  const restored =
+    reply !== null &&
+    replyCustody !== null &&
+    restoreNativeChatReplyTarget(composerScopeKey, reply, replyCustody)
+  const sentText = reply && !restored ? sent : rest
+  const text = promptMarkersToImageReferences(sentText, imageIds)
   if (text === '' && images.length === 0) {
     return true
   }
@@ -69,7 +82,8 @@ export function handBackStructuredAgentSessionMessage(
   clientMessageId: string,
   body: AgentJournalMessageItem,
   imageConnectionIds?: readonly (string | null)[],
-  expiredUploadIds?: ReadonlySet<string>
+  expiredUploadIds?: ReadonlySet<string>,
+  replyCustody?: number | null
 ): boolean {
   return returnMessageToComposer(
     structuredAgentSessionDraftScopeKey(sessionId),
@@ -77,6 +91,7 @@ export function handBackStructuredAgentSessionMessage(
     body.blocks,
     imageConnectionIds,
     expiredUploadIds,
-    body.skills
+    body.skills,
+    replyCustody
   )
 }

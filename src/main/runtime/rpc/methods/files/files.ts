@@ -1,4 +1,5 @@
 import { defineMethod, defineStreamingMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { runFileWatchStream } from './file-watch-stream-lifecycle'
 import { FILE_MUTATION_METHODS } from './files-mutation-methods'
 import { dirListingPageCache } from './files-read-dir-page'
@@ -70,7 +71,7 @@ export const FILE_METHODS = [
         : limitQuickOpenSearchReplyBySerializedBytes(result, maxContentBytes)
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'files.open',
     permission: 'workspace',
     params: FileOpenTab,
@@ -82,7 +83,7 @@ export const FILE_METHODS = [
         ...(params.line === undefined ? [] : [{ line: params.line, column: params.column }])
       )
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'files.openDiff',
     permission: 'workspace',
     params: FileOpenDiff,
@@ -206,7 +207,8 @@ export const FILE_METHODS = [
     name: 'files.browseServerDir',
     permission: 'workspace',
     params: ServerDirectoryBrowse,
-    handler: async (params, { runtime }) => runtime.browseServerDir(params.path)
+    handler: async (params, { runtime }) =>
+      runtime.browseServerDir(params.path, { markGitRepos: params.markGitRepos })
   }),
   ...FILE_MUTATION_METHODS,
   ...FILE_STAGED_SAVE_METHODS,

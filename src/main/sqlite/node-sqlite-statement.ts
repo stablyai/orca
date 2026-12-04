@@ -8,7 +8,8 @@ const LARGE_BINDING_BYTES = 64 * 1024
 
 function hasLargeBinding(parameters: SqliteBindings): boolean {
   let bytes = 0
-  for (const value of parameters) {
+  for (let i = 0; i < parameters.length; i += 1) {
+    const value = parameters[i]
     bytes +=
       typeof value === 'string' ? value.length : ArrayBuffer.isView(value) ? value.byteLength : 0
     if (bytes > LARGE_BINDING_BYTES) {
@@ -44,21 +45,23 @@ export class NodeSqliteStatement implements SqliteStatement {
   }
 
   all(...parameters: SqliteBindings): SqliteRow[] {
-    const call = enterSyncCall()
+    const call = enterSyncCall(this.database, this.sql)
     let rows: SqliteRow[]
     try {
       rows = this.execution(parameters).all(...parameters)
     } finally {
       exitSyncCall(call, this.database, this.sql)
     }
-    for (const row of rows) {
-      this.integers.row(row)
+    if (!this.integers.readBigInts) {
+      for (let i = 0; i < rows.length; i += 1) {
+        this.integers.row(rows[i])
+      }
     }
     return rows
   }
 
   get(...parameters: SqliteBindings): SqliteRow | undefined {
-    const call = enterSyncCall()
+    const call = enterSyncCall(this.database, this.sql)
     let row: SqliteRow | undefined
     try {
       row = this.execution(parameters).get(...parameters)
@@ -69,7 +72,7 @@ export class NodeSqliteStatement implements SqliteStatement {
   }
 
   run(...parameters: SqliteBindings): StatementResultingChanges {
-    const call = enterSyncCall()
+    const call = enterSyncCall(this.database, this.sql)
     try {
       return this.integers.result(this.execution(parameters).run(...parameters))
     } finally {
@@ -79,13 +82,30 @@ export class NodeSqliteStatement implements SqliteStatement {
 
   *iterate(...parameters: SqliteBindings): IterableIterator<SqliteRow> {
     let rows: IterableIterator<SqliteRow> | undefined
+    let finished = false
     try {
       rows = this.execution(parameters).iterate(...parameters)
       parameters.length = 0
-      for (const row of rows) {
-        yield this.integers.row(row)
+      while (true) {
+        // Each step runs SQLite synchronously, so a stall report can name it like get() and all().
+        const call = enterSyncCall(this.database, this.sql)
+        let step: IteratorResult<SqliteRow>
+        try {
+          step = rows.next()
+        } finally {
+          exitSyncCall(call, this.database, this.sql)
+        }
+        if (step.done) {
+          finished = true
+          break
+        }
+        yield this.integers.row(step.value)
       }
     } finally {
+      // A consumer that stops early must still reset the statement, or its read snapshot stays pinned.
+      if (!finished) {
+        rows?.return?.()
+      }
       rows = undefined
       parameters.length = 0
     }

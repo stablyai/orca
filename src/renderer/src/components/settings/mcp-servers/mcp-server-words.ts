@@ -28,6 +28,28 @@ export function urlHost(detail: string): string {
   }
 }
 
+const COMMAND_NOT_FOUND_PATTERN =
+  /\b(?:ENOENT|not found|command not found|no such file|is not recognized)\b/i
+
+/** Cleans a health-check failure detail into one concise line for rows and tooltips. */
+function formatProblemDetail(detail: string | undefined): string | null {
+  if (!detail) {
+    return null
+  }
+  const firstLine = detail
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0)
+  if (!firstLine) {
+    return null
+  }
+  const cleaned = firstLine
+    .replace(/^Error:\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return cleaned || null
+}
+
 export type McpRowStatus = {
   label: string
   /** success: no dot; attention: amber; failed: red. */
@@ -66,15 +88,23 @@ export function mcpServerStatus(
     }
   }
   if (problem?.kind === 'failed') {
-    return {
-      label:
-        server.transport === 'command'
+    const detail = formatProblemDetail(problem.detail)
+    const label =
+      server.transport === 'command'
+        ? detail && COMMAND_NOT_FOUND_PATTERN.test(detail)
           ? t('settings.mcpServers.status.commandFailed', 'Command not found on {{host}}', {
               host: hostName
             })
-          : t('settings.mcpServers.status.unreachable', 'Can’t reach {{host}}', {
-              host: urlHost(server.detail)
-            }),
+          : (detail ??
+            t('settings.mcpServers.status.startFailed', 'Couldn’t start on {{host}}', {
+              host: hostName
+            }))
+        : (detail ??
+          t('settings.mcpServers.status.unreachable', 'Can’t reach {{host}}', {
+            host: urlHost(server.detail)
+          }))
+    return {
+      label,
       tone: 'failed',
       replacesLine: true
     }
@@ -103,7 +133,8 @@ export function mcpAgentsSummary(
     return server.agentsOff.length === 0
       ? t('settings.mcpServers.agents.all', 'All agents')
       : t('settings.mcpServers.agents.someOff', '{{count}} agents off', {
-          count: server.agentsOff.length
+          count: server.agentsOff.length,
+          defaultValue_one: '{{count}} agent off'
         })
   }
   if (on === total) {

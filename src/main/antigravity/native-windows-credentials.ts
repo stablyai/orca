@@ -1,6 +1,5 @@
 import { join } from 'node:path'
 import {
-  loadWindowsSecurity,
   loadWindowsSecurityAsync,
   type WindowsSecurityAddon
 } from '../../shared/secure-storage/windows-security-addon'
@@ -11,8 +10,7 @@ import {
 } from './native-windows-token-decode'
 import {
   createAntigravityFileCredentialBackend,
-  isAntigravityContainerOrWslHost,
-  isAntigravityFileStorageHost
+  forcesAntigravityFileStore
 } from './native-file-credentials'
 import type { AntigravityCredentialBackend } from './native-account-service'
 
@@ -26,8 +24,8 @@ export function getAntigravityWindowsHome(env: NodeJS.ProcessEnv): string {
   return home
 }
 
-function security() {
-  const loaded = loadWindowsSecurity()
+async function security() {
+  const loaded = await loadWindowsSecurityAsync()
   if ('error' in loaded) {
     throw new Error('The Antigravity Windows credential store is unavailable.')
   }
@@ -40,17 +38,13 @@ class NativeCredentialReadFailure extends Error {
   }
 }
 
-function readNativeBytes(target: string): Uint8Array | null {
-  return readNativeBytesWith(security(), target)
+async function readNativeBytes(target: string): Promise<Uint8Array | null> {
+  return readNativeBytesWith(await security(), target)
 }
 
 /** Whether Credential Manager holds agy's login; loads the addon without blocking, never prompts. */
 export async function hasAntigravityWindowsCredential(target = nativeTarget): Promise<boolean> {
-  const loaded = await loadWindowsSecurityAsync()
-  if ('error' in loaded) {
-    throw new Error('The Antigravity Windows credential store is unavailable.')
-  }
-  return readNativeBytesWith(loaded.addon, target) !== null
+  return (await readNativeBytes(target)) !== null
 }
 
 function readNativeBytesWith(
@@ -86,7 +80,7 @@ function readNativeBytesWith(
 export async function readAntigravityWindowsCredentialContents(
   target = nativeTarget
 ): Promise<string | null> {
-  const bytes = readNativeBytes(target)
+  const bytes = await readNativeBytes(target)
   try {
     return bytes === null
       ? null
@@ -97,17 +91,18 @@ export async function readAntigravityWindowsCredentialContents(
 }
 
 export async function readAntigravityWindowsCredential(target = nativeTarget) {
-  const bytes = readNativeBytes(target)
+  const bytes = await readNativeBytes(target)
   return bytes === null ? null : projectAntigravityWindowsToken(bytes)
 }
 
-function writeNative(contents: string, target: string) {
+async function writeNative(contents: string, target: string) {
   const bytes = Buffer.from(contents, 'utf8')
   if (bytes.length > 2560) {
     throw new Error('Antigravity credentials exceed the Windows credential size limit.')
   }
+  const addon = await security()
   try {
-    security().writeGenericCredential(target, 'antigravity', bytes)
+    addon.writeGenericCredential(target, 'antigravity', bytes)
   } catch {
     throw new Error('The Antigravity Windows credential store could not be updated.')
   }
@@ -115,17 +110,14 @@ function writeNative(contents: string, target: string) {
 
 export async function writeAntigravityWindowsCredential(contents: string, target = nativeTarget) {
   parseAntigravityWindowsSnapshot(contents)
-  writeNative(contents, target)
+  await writeNative(contents, target)
   if ((await readAntigravityWindowsCredential(target))?.contents !== contents) {
     throw new Error('The Antigravity Windows credential update could not be verified.')
   }
 }
 
 export function isAntigravityWindowsFileHost(env: NodeJS.ProcessEnv): boolean {
-  const folded = Object.fromEntries(
-    Object.entries(env).map(([key, value]) => [key.toUpperCase(), value])
-  )
-  return isAntigravityFileStorageHost(folded) || isAntigravityContainerOrWslHost()
+  return forcesAntigravityFileStore(env, 'win32')
 }
 
 export function createAntigravityWindowsCredentialBackend(
@@ -142,7 +134,7 @@ export function createAntigravityWindowsCredentialBackend(
     }
     let nativeError: unknown
     try {
-      const bytes = readNativeBytes(nativeTarget)
+      const bytes = await readNativeBytes(nativeTarget)
       if (bytes !== null) {
         const decoded = decodeAntigravityWindowsToken(bytes)
         if (decoded) {
