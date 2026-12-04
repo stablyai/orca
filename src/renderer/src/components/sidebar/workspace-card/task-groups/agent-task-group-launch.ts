@@ -7,7 +7,11 @@ import { readNewAgentTabDefault } from '@/components/terminal/keyboard-shortcuts
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { agentTaskGroupWorkspaceKey } from './agent-task-group-workspace-key'
-import { fileLaunchInTaskGroup, taskGroupFolderLaunchArgs } from './agent-task-group-chat-filing'
+import {
+  fileLaunchInTaskGroup,
+  taskGroupFolderLaunchArgs,
+  taskGroupWorkspaceRoot
+} from './agent-task-group-chat-filing'
 
 /**
  * Starts the default agent in a new tab of the same workspace and files it under the group.
@@ -42,7 +46,11 @@ export async function launchConversationInAgentTaskGroup(args: {
     // Why: activation awaits IPC, so the selection can change before the launch reads it.
     ...(args.executionHostId ? { workspaceExecutionHostId: args.executionHostId } : {}),
     launchSource: 'sidebar',
-    ...taskGroupFolderLaunchArgs(args.folderPath, args.executionHostId)
+    ...taskGroupFolderLaunchArgs(
+      args.folderPath,
+      args.executionHostId,
+      taskGroupWorkspaceRoot(useAppStore.getState(), args.worktreeId, args.executionHostId)
+    )
   })
   if (args.groupId) {
     fileLaunchInTaskGroup({

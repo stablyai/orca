@@ -12,8 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
-import { getWorkspacePath } from '@/components/terminal-pane/account-restart/detached/detached-pane-restart-spawn-context'
-import { agentTaskGroupHostRow } from '@/store/slices/ui/agent-task-group-source'
+import { taskGroupWorkspaceRoot } from './agent-task-group-chat-filing'
 import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { checkTaskGroupFolder, folderBaseName } from './agent-task-group-folder'
 
@@ -54,11 +53,11 @@ const AgentTaskGroupDialog = React.memo(function AgentTaskGroupDialog() {
   // The clicked copy's host decides the root: another host can list a workspace with the same id.
   const workspaceRoot = useAppStore((s) =>
     data
-      ? (agentTaskGroupHostRow(
+      ? taskGroupWorkspaceRoot(
           s,
           data.worktreeId,
           getExecutionHostIdFromWorktreeHostIdentity(data.workspaceKey)
-        )?.path ?? getWorkspacePath(s, data.worktreeId))
+        )
       : null
   )
   const [createFailed, setCreateFailed] = useState(false)

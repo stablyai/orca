@@ -6,7 +6,12 @@ import { structuredAgentSessionTabId } from '../../../../../../shared/agent-sess
 import type { AgentTabLaunchOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { canBrowseTaskGroupFolder } from './agent-task-group-workspace-key'
-import { selectWorkspaceAgentTaskGroups } from '@/store/slices/ui/agent-task-group-source'
+import {
+  agentTaskGroupHostRow,
+  selectWorkspaceAgentTaskGroups
+} from '@/store/slices/ui/agent-task-group-source'
+import { getWorkspacePath } from '@/components/terminal-pane/account-restart/detached/detached-pane-restart-spawn-context'
+import { checkTaskGroupFolder } from './agent-task-group-folder'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
@@ -89,15 +94,31 @@ function fileReportedHostTab(
   )
 }
 
+/** The root of the workspace copy on this host; another host can list a workspace with the same id. */
+export function taskGroupWorkspaceRoot(
+  state: AppState,
+  worktreeId: string,
+  executionHostId: ExecutionHostId | undefined
+): string | null {
+  return (
+    agentTaskGroupHostRow(state, worktreeId, executionHostId)?.path ??
+    getWorkspacePath(state, worktreeId)
+  )
+}
+
 /**
  * A group folder: a local chat runs there. A remote host's chat cannot be pinned to a folder, so
  * the agent opens in a terminal that starts there instead of a chat at the workspace root.
+ * Why the root check: the dialog checks the folder, but a stored folder can come from another
+ * device or outlive a moved workspace, so the launch checks it again and otherwise starts at the
+ * workspace root, never outside the workspace.
  */
 export function taskGroupFolderLaunchArgs(
   folderPath: string | undefined,
-  executionHostId: ExecutionHostId | undefined
+  executionHostId: ExecutionHostId | undefined,
+  workspaceRoot: string | null
 ): { chatLaunchDirectory?: string; initialCwd?: string; requestedSurface?: 'terminal' } {
-  if (!folderPath) {
+  if (!folderPath || checkTaskGroupFolder(workspaceRoot, folderPath).kind !== 'inside') {
     return {}
   }
   return canBrowseTaskGroupFolder(executionHostId)
