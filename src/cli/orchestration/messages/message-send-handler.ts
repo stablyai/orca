@@ -48,10 +48,13 @@ type SendRecipientWarning = {
   message: string
 }
 
+type SendForQuestionReceipt = { question: string; linked: boolean; why?: string }
+
 type OrchestrationSendResult = { next?: string } & (
   | {
       message: { id: string; run_id?: string }
       lifecycle?: LifecycleSendResult
+      forQuestion?: SendForQuestionReceipt
       warnings?: SendRecipientWarning[]
     }
   | {
@@ -69,6 +72,7 @@ type OrchestrationSendResult = { next?: string } & (
         accepted: true
       }
       lifecycle?: LifecycleSendResult
+      forQuestion?: SendForQuestionReceipt
       warnings?: SendRecipientWarning[]
     }
   | { recorded: { item: number; bot: string }; warnings?: SendRecipientWarning[] }
@@ -142,11 +146,13 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const from = isBackgroundWakeSender(declared)
       ? declared
       : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+    const forQuestion = getOptionalStringFlag(flags, 'for')
     const sendParams = {
       from,
       to,
       chat: getOptionalStringFlag(flags, 'chat'),
       item: getOptionalStringFlag(flags, 'item'),
+      ...(forQuestion ? { forQuestion } : {}),
       ...attachedFiles(flags, cwd),
       run: getOptionalStringFlag(flags, 'run'),
       on: getOptionalStringFlag(flags, 'on'),
@@ -266,6 +272,7 @@ type SendFields = {
   queuedFor?: 'run_home' | 'worker'
   lifecycle?: string
   autoReleaseAt?: string
+  questionNotLinked?: string
   warnings?: string[]
   next?: string
 }
@@ -273,9 +280,14 @@ type SendFields = {
 // The message row echoes what the caller just sent; only its id is new.
 function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }>): SendFields {
   const lifecycle = 'lifecycle' in value ? value.lifecycle : undefined
+  const forQuestion = 'forQuestion' in value ? value.forQuestion : undefined
   const common = {
     lifecycle: lifecycle?.action,
     autoReleaseAt: lifecycle && 'autoReleaseAt' in lifecycle ? lifecycle.autoReleaseAt : undefined,
+    questionNotLinked:
+      forQuestion && !forQuestion.linked
+        ? `${forQuestion.question}: ${forQuestion.why ?? 'not linked'}`
+        : undefined,
     warnings: value.warnings?.length ? value.warnings.map((warning) => warning.message) : undefined,
     next: value.next
   }

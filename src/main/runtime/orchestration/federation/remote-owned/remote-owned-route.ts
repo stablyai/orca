@@ -11,13 +11,11 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import {
   getRemoteDispatch,
   getRemoteOwnedQuestion,
   recordRemoteAskAnswered
 } from '../../db/remote-owned/remote-dispatch-records'
-import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
 import {
   getOpenRemoteRunLink,
   getRemoteRunLink,
@@ -25,7 +23,11 @@ import {
 } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller'
-import { answeredWorktreeId, inServerTerms, serverNeverAnswered } from './remote-owned-answers'
+import {
+  inServerTerms,
+  seedNamedRemoteDispatches,
+  serverNeverAnswered
+} from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
 import { refuseRemoteItemMail } from './remote-owned-item-mail'
 import { OrchestrationError } from '../../orchestration-error'
@@ -34,6 +36,7 @@ import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request
 import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
 import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
+import { withForwardedSendQuestionLink } from '../../../rpc/methods/orchestration/messaging/send-question-link'
 import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
@@ -120,7 +123,18 @@ export async function routeRemoteOwnedCall(
     // The answer never runs this Orca's reply, so its question's ending is recorded here.
     recordRemoteAskAnswered(db, subject.questionId)
   }
-  return { handled: true, result }
+  return {
+    handled: true,
+    result:
+      request.method === 'orchestration.send'
+        ? withForwardedSendQuestionLink(
+            ctx,
+            stringField(values, 'from') ?? 'unknown',
+            stringField(values, 'forQuestion'),
+            result
+          )
+        : result
+  }
 }
 
 /** `--on <server>`: a start, a list, or a receipt lookup there; send and reply --on to anything else stay peer mail. */
@@ -249,13 +263,14 @@ function remoteSubject(
   return undefined
 }
 
-/** This Orca's caller, Run and server fields mean nothing there: the server names the caller itself. */
+/** This Orca's caller, Run, server and local question fields mean nothing there: the server names the caller itself. */
 function paramsForServer(access: OrchestrationMethodAccessDeclaration, values: Values): Values {
   const local = new Set<string>(
     [
       access.caller,
       access.callerPane,
       access.server,
+      'forQuestion',
       ...Object.entries(access.targets)
         .filter(([, kind]) => kind === 'run')
         .map(([field]) => field)
@@ -284,31 +299,12 @@ async function forwardToLink(
       ...(forward ? { requestId: forward.key } : {}),
       whileLink: ['open']
     })
-    seedNamedDispatches(db, subject, answer)
+    seedNamedRemoteDispatches(db, subject, answer)
     return inServerTerms(answer, { server, forward, link })
   } catch (error) {
     const explained = explainRemoteServerFailure(error, { server, method, params, dispatchId })
     throw nameRefusingComputer(inServerTerms(explained, { server, forward, link }), server)
   }
-}
-
-/** A Dispatch the server's answer names (a follow-up it started for the subject) is its; record it
- *  so commands about it route there and it lists under the subject's chat. One the queue recorded
- *  first (an older server's, or a background-wait follow-up) gets what it is missing. */
-function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer: unknown): void {
-  const named: Values = answer && typeof answer === 'object' ? { ...answer } : {}
-  const dispatchId = stringField(named, 'dispatchId')
-  const taskId = stringField(named, 'taskId')
-  if (!dispatchId || !taskId) {
-    return
-  }
-  const seen = { taskId, dispatchId, worktreeId: answeredWorktreeId(answer) }
-  runLifecycleWriteTransaction(db.db, 'seed_remote_dispatch', () => {
-    const open = getOpenRemoteRunLink(db, subject.link.conversation_id)
-    if (open) {
-      adoptRemoteAttempt(db, open, { ...seen, earlierDispatchId: subject.dispatchId })
-    }
-  })
 }
 
 /** A retry of a start this Orca already took on today's path stays there, whatever the server runs now. */

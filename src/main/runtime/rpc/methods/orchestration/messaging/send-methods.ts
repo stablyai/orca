@@ -9,12 +9,7 @@ import { SendParams } from './send-params'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
 import { resolveMessageRun } from '../routing'
-import {
-  assertDispatchMailboxDeliverable,
-  resolveBareOrchestrationRecipient,
-  resolveRunBoundDispatchRecipient,
-  type SendRecipientWarning
-} from './recipient-routing'
+import { resolveBareOrchestrationRecipient, type SendRecipientWarning } from './recipient-routing'
 import { replayAcceptedSend } from './send-replay'
 import { sendRemoteMessage } from '../../../../orchestration/legacy-remote/send-remote'
 import { withPeerMailSend } from './peer-mail-send'
@@ -25,16 +20,14 @@ import { sendPointToPointMessage } from './send-point-to-point'
 import { sendGroupMessage } from './send-group'
 import { sendFederatedControlMail } from '../../../../orchestration/legacy-remote-home/send-control-mail'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
+import { withSendDispatchQuestion } from './send-question-link'
+import { resolveLocalDispatchSendTarget } from './send-dispatch-target'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
-import { assertFollowUpForItem, splitForItem, startWorkerFollowUp } from './worker-follow-up'
+import { assertFollowUpForItem, splitForItem } from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
 import { relayedDeliveryUnknownWarning, withDeliveryHoldWarning } from './send-delivery-hold'
-import {
-  followThroughWorkerReport,
-  passHeldWorkerMail,
-  settledDispatchId
-} from './settled-worker-follow-through'
+import { followThroughWorkerReport, settledDispatchId } from './settled-worker-follow-through'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
 
@@ -204,48 +197,42 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertFollowUpForItem(forItem, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
-          const plan = planFollowUp(addressedDispatchId)
-          assertFollowUpForItem(forItem, plan?.kind === 'start')
-          // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
-          const followUp =
-            plan?.kind === 'start'
-              ? await startWorkerFollowUp({
-                  ctx: context,
-                  db,
-                  plan,
-                  from,
-                  message: params,
-                  forItem
-                })
-              : plan
-          assertFollowUpForItem(forItem, followUp?.kind === 'started')
-          // The mail started the worker's next turn itself, so nothing holds it; `next` stays last.
-          if (followUp?.kind === 'started') {
-            if (typeof followUp.receipt.dispatchId === 'string') {
-              passHeldWorkerMail(runtime, db, followUp.receipt.dispatchId)
-            }
-            return followUp.receipt
-          }
-          if (followUp) {
-            addressedDispatchId = followUp.dispatchId
-            to = `dispatch:${addressedDispatchId}`
-          }
-          assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
-          const runBound = resolveRunBoundDispatchRecipient(
+          const resolved = await resolveLocalDispatchSendTarget({
+            ctx: context,
             runtime,
             db,
             addressedDispatchId,
-            params.run
-          )
-          if (runBound) {
-            to = runBound.to
-            messageRunId = runBound.runId
-            sendWarnings.push(runBound.warning)
+            from,
+            params,
+            forItem,
+            planFollowUp
+          })
+          if (resolved.kind === 'started') {
+            return resolved.receipt
+          }
+          addressedDispatchId = resolved.dispatchId
+          to = resolved.to
+          if (resolved.runId !== undefined) {
+            messageRunId = resolved.runId
+          }
+          if (resolved.warning) {
+            sendWarnings.push(resolved.warning)
           }
         }
         if (federatedTarget) {
           sendWarnings.push(relayedDeliveryUnknownWarning(to))
         }
+        const withSendReceipt = withSendDispatchQuestion(
+          {
+            ctx: context,
+            from,
+            dispatchId: addressedDispatchId,
+            forQuestion: params.forQuestion,
+            paired: Boolean(federatedTarget),
+            revalidateLegacyCoordinator
+          },
+          withSendWarnings
+        )
         const federatedControl = sendFederatedControlMail({
           params,
           runtime,
@@ -255,7 +242,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           messageRunId,
           revalidateLegacyCoordinator,
           recordMutationReceipt,
-          withSendWarnings
+          withSendWarnings: withSendReceipt
         })
         if (federatedControl !== undefined) {
           return federatedControl
@@ -279,7 +266,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           sentSessionRequest: federatedTarget ? null : sentSessionRequest,
           mutationReceiptKey: context.orchestrationMutation,
           withSendWarnings: (sent) =>
-            finished?.receipt(withSendWarnings(sent)) ?? withSendWarnings(sent)
+            finished?.receipt(withSendReceipt(sent)) ?? withSendReceipt(sent)
         })
         followThroughWorkerReport(
           runtime,
