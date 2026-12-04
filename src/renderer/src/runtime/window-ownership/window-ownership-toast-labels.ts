@@ -3,7 +3,10 @@ import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-def
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { useAppStore } from '@/store/index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import type {
   OwnershipMoveFailedNotice,
@@ -14,6 +17,25 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+
+function resolveWorkspaceKeyLabel(
+  workspaceKey: string,
+  hostId: ExecutionHostId | null | undefined
+): string {
+  const state = useAppStore.getState()
+  const parsed = parseWorkspaceKey(workspaceKey)
+  if (parsed?.type === 'folder') {
+    const folder = selectFolderWorkspaces(state).find(
+      (item) => item.id === parsed.folderWorkspaceId
+    )
+    if (folder?.name) {
+      return folder.name
+    }
+  }
+  const worktree = findKnownWorktreeById(state, workspaceKey, hostId ?? undefined)
+  const label = worktree ? resolveWorktreeDisplayName(worktree) : ''
+  return label || workspaceKey
+}
 
 export function resolveMovedItemLabel(notice: OwnershipMovedNotice): string {
   const state = useAppStore.getState()
@@ -40,21 +62,7 @@ export function resolveMovedItemLabel(notice: OwnershipMovedNotice): string {
         ? getExecutionHostIdFromWorktreeHostIdentity(firstIdentity)
         : null
   if (workspaceKey) {
-    const parsed = parseWorkspaceKey(workspaceKey)
-    if (parsed?.type === 'folder') {
-      const folder = selectFolderWorkspaces(state).find(
-        (item) => item.id === parsed.folderWorkspaceId
-      )
-      if (folder?.name) {
-        return folder.name
-      }
-    }
-    const worktree = findKnownWorktreeById(state, workspaceKey, hostId ?? undefined)
-    const label = worktree ? resolveWorktreeDisplayName(worktree) : ''
-    if (label) {
-      return label
-    }
-    return workspaceKey
+    return resolveWorkspaceKeyLabel(workspaceKey, hostId)
   }
   return translate('window.ownership.workspaceFallback', 'Workspace')
 }
@@ -80,21 +88,10 @@ export function resolveFirstReturnedWorkspace(notice: OwnershipMovedNotice): {
 }
 
 export function resolveWorkspaceIdentityLabel(workspaceIdentity: WorkspaceIdentity): string {
-  const state = useAppStore.getState()
-  const workspaceKey = getWorktreeIdFromHostIdentity(workspaceIdentity)
-  const hostId = getExecutionHostIdFromWorktreeHostIdentity(workspaceIdentity)
-  const parsed = parseWorkspaceKey(workspaceKey)
-  if (parsed?.type === 'folder') {
-    const folder = selectFolderWorkspaces(state).find(
-      (item) => item.id === parsed.folderWorkspaceId
-    )
-    if (folder?.name) {
-      return folder.name
-    }
-  }
-  const worktree = findKnownWorktreeById(state, workspaceKey, hostId ?? undefined)
-  const label = worktree ? resolveWorktreeDisplayName(worktree) : ''
-  return label || workspaceKey
+  return resolveWorkspaceKeyLabel(
+    getWorktreeIdFromHostIdentity(workspaceIdentity),
+    getExecutionHostIdFromWorktreeHostIdentity(workspaceIdentity)
+  )
 }
 
 export function moveFailedMessage(notice: OwnershipMoveFailedNotice): string {

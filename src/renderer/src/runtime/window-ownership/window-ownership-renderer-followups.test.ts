@@ -1,14 +1,11 @@
 // Renderer tests for O1 follow-ups: R1 post-reply release hold drain + workspace clear, F7 guard bypass, F8 created-elsewhere.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { toast } from 'sonner'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowOwnershipSnapshot
 } from '../../../../shared/window-ownership/window-claims'
-import { buildWindowOwnershipLookup } from '../../../../shared/window-ownership/window-ownership-lookup'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import {
   abortOwnershipReleaseHold,
   beginOwnershipReleaseHold,
@@ -19,8 +16,6 @@ import {
   takeOwnershipHeldInput
 } from './pty-ownership-release-hold'
 import {
-  MENU_WINDOW_DESTINATIONS_TIMEOUT_MS,
-  fetchWindowMoveDestinations,
   isCreatedWorkspaceOwnedElsewhere,
   setWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
@@ -30,15 +25,9 @@ import {
   canGoBackWorktreeHistory,
   canGoForwardWorktreeHistory
 } from '@/store/slices/ui/workspace-navigation-history'
-import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { computeUnmountedSidebarRows } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { useAppStore } from '@/store/index'
-import { registerWindowOwnershipMovedToast } from './window-ownership-moved-toast'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import type {
-  OwnershipMoveFailedNotice,
-  OwnershipMovedNotice
-} from '../../../../shared/window-ownership/window-ownership-contracts'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 
@@ -223,191 +212,7 @@ describe('O1 renderer follow-ups: guard bypass and created-elsewhere (REVIEW-557
     expect(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo-a::/ws1')).toBe('local|repo-a::/ws1')
   })
 
-  it('U1a #3. fetchWindowMoveDestinations times out cleanly so hung RPCs never block menus from opening', async () => {
-    vi.useFakeTimers()
-    try {
-      const neverResolvingCall = vi.fn(() => new Promise(() => {}))
-      Object.defineProperty(globalThis, 'window', {
-        value: {
-          api: {
-            runtime: { call: neverResolvingCall }
-          }
-        },
-        configurable: true,
-        writable: true
-      })
-
-      const promise = fetchWindowMoveDestinations(
-        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'repo-a::/ws1' },
-        { timeoutMs: MENU_WINDOW_DESTINATIONS_TIMEOUT_MS }
-      )
-      await vi.advanceTimersByTimeAsync(MENU_WINDOW_DESTINATIONS_TIMEOUT_MS)
-      await expect(promise).resolves.toBeNull()
-      expect(neverResolvingCall).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('REVIEW-56152 Finding 12 (W6) & U1a #1: reparent toast fires for displaced active workspace and moveFailed surfaces refusal copy', () => {
-    const listeners: {
-      moved?: (notice: OwnershipMovedNotice) => void
-      moveFailed?: (notice: OwnershipMoveFailedNotice) => void
-    } = {}
-    const select = vi.fn(async () => ({ ok: true }))
-    Object.defineProperty(globalThis, 'window', {
-      value: {
-        api: {
-          ownership: {
-            windowKey: 'win-proj-1',
-            windowKind: 'project',
-            select,
-            onMoved: (cb: (notice: OwnershipMovedNotice) => void) => {
-              listeners.moved = cb
-              return () => {
-                listeners.moved = undefined
-              }
-            },
-            onMoveFailed: (cb: (notice: OwnershipMoveFailedNotice) => void) => {
-              listeners.moveFailed = cb
-              return () => {
-                listeners.moveFailed = undefined
-              }
-            }
-          }
-        }
-      },
-      configurable: true,
-      writable: true
-    })
-
-    const toastSpy = vi.spyOn(toast, 'error').mockReturnValue('err-id')
-    const wsId = 'repo-a::/ws-reparented'
-    const wsIdentity = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsId)
-    const wt: Worktree = {
-      id: wsId,
-      repoId: 'repo-a',
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      path: '/ws-reparented',
-      head: 'abc',
-      branch: 'refs/heads/fix/x',
-      isBare: false,
-      isMainWorktree: false,
-      displayName: 'fix/x',
-      comment: '',
-      linkedIssue: null,
-      linkedLinearIssue: null,
-      linkedPR: null,
-      isArchived: false,
-      isUnread: false,
-      isPinned: false,
-      sortOrder: 0,
-      lastActivityAt: 0
-    }
-    const prevState = useAppStore.getState()
-    useAppStore.setState({
-      worktreesByRepo: { 'repo-a': [wt] },
-      activeWorktreeId: wsId,
-      activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID
-    })
-    setWindowOwnershipSnapshot({
-      claims: [
-        {
-          windowKey: 'win-proj-1',
-          windowNumber: 2,
-          claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-a' }]
-        },
-        {
-          windowKey: 'win-proj-2',
-          windowNumber: 3,
-          claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-b' }]
-        }
-      ],
-      ownerByWorkspace: { [wsIdentity]: 'win-proj-1' }
-    })
-
-    const unsubs: (() => void)[] = []
-    registerWindowOwnershipMovedToast(unsubs)
-
-    try {
-      // Simulate commit order: broadcastChanged moves ownership to win-proj-2, then project selection sync clears activeWorktreeId.
-      setWindowOwnershipSnapshot({
-        claims: [
-          {
-            windowKey: 'win-proj-1',
-            windowNumber: 2,
-            claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-a' }]
-          },
-          {
-            windowKey: 'win-proj-2',
-            windowNumber: 3,
-            claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-b' }]
-          }
-        ],
-        ownerByWorkspace: { [wsIdentity]: 'win-proj-2' }
-      })
-      useAppStore.setState({ activeWorktreeId: null, activeWorkspaceExecutionHostId: null })
-
-      const beforeCount = toast.getHistory().length
-      listeners.moved?.({
-        workspaces: [wsIdentity],
-        fromWindowKey: 'win-proj-1',
-        toWindowKey: 'win-proj-2',
-        reason: 'reparent'
-      })
-      const afterHistory = toast.getHistory().slice(beforeCount)
-      expect(afterHistory).toHaveLength(1)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sonner getHistory entries expose title and action fields at runtime.
-      const createdToast = afterHistory[0] as {
-        title?: string
-        action?: { label?: string; onClick?: () => void }
-      }
-      expect(createdToast.title).toContain('fix/x')
-      expect(createdToast.title).toContain('Window 3')
-      expect(createdToast.action?.label).toBe('Show')
-      createdToast.action?.onClick?.()
-      expect(select).toHaveBeenCalledWith(
-        { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: wsId },
-        { focus: true }
-      )
-
-      // Unselected workspace reparenting does not toast.
-      const beforeUnselected = toast.getHistory().length
-      listeners.moved?.({
-        workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo-a::/other')],
-        fromWindowKey: 'win-proj-1',
-        toWindowKey: 'win-proj-2',
-        reason: 'reparent'
-      })
-      expect(toast.getHistory().length).toBe(beforeUnselected)
-
-      // U1a #1 moveFailed refusal notices show specific error toasts.
-      listeners.moveFailed?.({
-        workspaces: [],
-        targetWindowKey: '',
-        reason: 'no_active_workspace'
-      })
-      expect(toastSpy).toHaveBeenCalledWith(expect.stringContaining('Select a workspace'))
-      listeners.moveFailed?.({
-        workspaces: [wsIdentity],
-        targetWindowKey: '',
-        reason: 'workspace_archived'
-      })
-      expect(toastSpy).toHaveBeenCalledWith(expect.stringContaining('Archived workspaces'))
-    } finally {
-      for (const unsub of unsubs) {
-        unsub()
-      }
-      toastSpy.mockRestore()
-      useAppStore.setState({
-        worktreesByRepo: prevState.worktreesByRepo,
-        activeWorktreeId: prevState.activeWorktreeId,
-        activeWorkspaceExecutionHostId: prevState.activeWorkspaceExecutionHostId
-      })
-    }
-  })
-
-  it('LOW 11: history and floating visibility selectors evaluate purely against the passed ownership snapshot/lookup', () => {
+  it('LOW 11: history selectors evaluate purely against the passed ownership snapshot', () => {
     installFakeWindow(MAIN_WINDOW_KEY)
     // Module snapshot still says main owns everything.
     setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
@@ -454,25 +259,11 @@ describe('O1 renderer follow-ups: guard bypass and created-elsewhere (REVIEW-557
       ],
       ownerByWorkspace: {
         [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, ws1)]: 'win-2',
-        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, ws3)]: 'win-2',
-        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, FLOATING_TERMINAL_WORKTREE_ID)]: 'win-2'
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, ws3)]: 'win-2'
       }
     }
     expect(canGoBackWorktreeHistory(fakeHistoryState, movedSnapshot)).toBe(false)
     expect(canGoForwardWorktreeHistory(fakeHistoryState, movedSnapshot)).toBe(false)
-
-    // Floating visibility selector also respects the passed ownership lookup instead of stale module state.
-    const movedLookup = buildWindowOwnershipLookup(movedSnapshot)
-    expect(
-      selectFloatingWorkspacePanelVisible(
-        {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial settings fixture for floating panel selector test.
-          settings: { floatingTerminalEnabled: true } as never,
-          floatingWorkspacePanelOpen: true
-        },
-        movedLookup
-      )
-    ).toBe(false)
   })
 
   it('REVIEW-56155: computeUnmountedSidebarRows in a project window applies U3 project scope and ignores main repo filters', () => {

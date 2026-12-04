@@ -234,6 +234,7 @@ export function filterCollapsedFlatLaneHeader(
     let removedCount = 0
     for (const [hostId, ids] of header.hostWorktreeIds) {
       const keptForHost: string[] = []
+      let removedForHost = 0
       for (const worktreeId of ids) {
         const ownerKey = ownerWindowKeyOfWorkspaceIdentity(
           lookup,
@@ -241,14 +242,18 @@ export function filterCollapsedFlatLaneHeader(
         )
         if (foreignProjectWindowKeys.has(ownerKey)) {
           removedCount += 1
+          removedForHost += 1
         } else {
           keptForHost.push(worktreeId)
           remainingIds.push(worktreeId)
         }
       }
-      if (keptForHost.length > 0) {
+      // Preserve folder workspaces included in the original per-host count (Nit 5).
+      const prevHostCount = header.hostWorktreeCounts?.get(hostId) ?? ids.length
+      const nextHostCount = Math.max(0, prevHostCount - removedForHost)
+      if (nextHostCount > 0 || keptForHost.length > 0) {
         nextHostWorktreeIds.set(hostId, keptForHost)
-        nextHostWorktreeCounts.set(hostId, keptForHost.length)
+        nextHostWorktreeCounts.set(hostId, nextHostCount)
       }
     }
     const nextCount = Math.max(0, header.count - removedCount)

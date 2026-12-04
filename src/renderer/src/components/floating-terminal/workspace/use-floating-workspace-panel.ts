@@ -97,19 +97,23 @@ export function useFloatingWorkspacePanel() {
       claimRequestSeqRef.current = seq
 
       if (resolvedOpen && !isFloatingTerminalOwnedByThisWindow()) {
+        const showClaimFailedToast = (): void => {
+          toast.error(
+            translate(
+              'floatingTerminal.claimFailed',
+              'Could not move floating terminal to this window.'
+            )
+          )
+        }
         // W11: summon floating terminal into this window (attach, not restart) before opening the panel.
         void claimFloatingTerminalForThisWindow()
           .then((claimed) => {
             if (claimRequestSeqRef.current !== seq) {
               return
             }
-            if (!claimed) {
-              toast.error(
-                translate(
-                  'floatingTerminal.claimFailed',
-                  'Could not move floating terminal to this window.'
-                )
-              )
+            // Re-check ownership before reporting failure: a concurrent close of the old holder may have already returned it here.
+            if (!claimed && !isFloatingTerminalOwnedByThisWindow()) {
+              showClaimFailedToast()
               return
             }
             tourInteractionSnapshotRef.current = createFloatingWorkspaceTourInteractionSnapshot(
@@ -125,12 +129,9 @@ export function useFloatingWorkspacePanel() {
             if (claimRequestSeqRef.current !== seq) {
               return
             }
-            toast.error(
-              translate(
-                'floatingTerminal.claimFailed',
-                'Could not move floating terminal to this window.'
-              )
-            )
+            if (!isFloatingTerminalOwnedByThisWindow()) {
+              showClaimFailedToast()
+            }
           })
         return
       }

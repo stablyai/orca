@@ -36,7 +36,7 @@ import {
   showWorktreeCreationError
 } from '@/lib/workspace/creation/worktree-creation-surface'
 import { prepareCreatedWorktreeActivation } from '@/lib/workspace/creation/worktree-creation-initial-tabs'
-import { isCreatedWorkspaceOwnedElsewhere } from '@/lib/workspace/ownership/window-ownership-client'
+import { checkCreatedWorkspaceOwnedElsewhere as checkOwnedElsewhere } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 
 export async function executeWorktreeCreation(
@@ -159,7 +159,8 @@ export async function executeWorktreeCreation(
   const windowStartup = windowStartupAfterCreate(creationId, preparedRequest, result)
   const startupOpt = windowStartup.startup
 
-  const ownedElsewhere = isCreatedWorkspaceOwnedElsewhere(result.ownerWindowKey)
+  const { agent, agentLaunchRoute } = preparedRequest
+  const ownedElsewhere = checkOwnedElsewhere(result, !backendSpawned && !!agent, creationHostId)
   // Hand off only if this window owns the workspace and is still viewing creation/new workspace (#9944, §5.5).
   const shouldActivateOnCompletion =
     !ownedElsewhere &&
@@ -270,8 +271,7 @@ export async function executeWorktreeCreation(
   }
 
   let structuredLaunchAccepted = structuredLaunch
-  const { agentLaunchRoute } = preparedRequest
-  if (!ownedElsewhere && agentLaunchRoute === 'structured-native-chat' && preparedRequest.agent) {
+  if (!ownedElsewhere && agentLaunchRoute === 'structured-native-chat' && agent) {
     let structuredSession: WorktreeCreationStructuredSessionResult | null = null
     try {
       structuredSession = await launchStructuredWorktreeSession({

@@ -32321,7 +32321,9 @@
     "createdElsewhere": {
       "title": "{{name}} created in {{window}}",
       "projectDescription": "{{project}} lives in its own window.",
-      "show": "Show"
+      "show": "Show",
+      "agentNotStartedDescription": "The agent was not started. Start it in {{window}}.",
+      "openWindow": "Open {{window}}"
     }
   },
   "floatingTerminal": {

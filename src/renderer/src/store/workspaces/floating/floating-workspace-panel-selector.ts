@@ -1,5 +1,4 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import type { WindowOwnershipLookup } from '../../../../../shared/window-ownership/window-ownership-lookup'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { isFloatingTerminalOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-index'
 import type { AppState } from '../../types'
@@ -31,13 +30,12 @@ let floatingVisibleTabCountCache: FloatingVisibleTabCountCache | null = null
 
 /** Panel is visible only with feature enabled, owned by this window (W11), and panel open; closed panels are aria-hidden. */
 export function selectFloatingWorkspacePanelVisible(
-  state: FloatingWorkspacePanelVisibilityState,
-  ownershipLookup?: WindowOwnershipLookup
+  state: FloatingWorkspacePanelVisibilityState
 ): boolean {
   return (
     state.settings?.floatingTerminalEnabled === true &&
     state.floatingWorkspacePanelOpen &&
-    isFloatingTerminalOwnedByThisWindow(ownershipLookup)
+    isFloatingTerminalOwnedByThisWindow()
   )
 }
 
@@ -98,11 +96,7 @@ export function selectFloatingVisibleTabCount(state: FloatingVisibleTabCountStat
 }
 
 export function selectEmptyFloatingWorkspacePanelVisible(
-  state: EmptyFloatingWorkspacePanelState,
-  ownershipLookup?: WindowOwnershipLookup
+  state: EmptyFloatingWorkspacePanelState
 ): boolean {
-  return (
-    selectFloatingWorkspacePanelVisible(state, ownershipLookup) &&
-    selectFloatingVisibleTabCount(state) === 0
-  )
+  return selectFloatingWorkspacePanelVisible(state) && selectFloatingVisibleTabCount(state) === 0
 }
