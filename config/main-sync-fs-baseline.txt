@@ -143,7 +143,7 @@
 1 src/main/codex/hooks/reconciliation/codex-hook-legacy-cleanup.ts
 2 src/main/codex/hooks/reconciliation/codex-hook-status.ts
 1 src/main/codex/hooks/reconciliation/codex-real-home-hooks-json.ts
-3 src/main/codex/trust/grants/codex-trust-grant-ledger.ts
+2 src/main/codex/trust/grants/codex-trust-grant-ledger.ts
 2 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
 1 src/main/codex/trust/hooks/codex-hook-trust-memo.ts
 1 src/main/codex/trust/hooks/hook-trust-promotion.ts

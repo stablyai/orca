@@ -40,6 +40,7 @@ type KnownAnswer = {
 
 // Re-probe persisted binary versions once per process before trusting their answers.
 const answers = new Map<string, KnownAnswer>()
+let answersVersion = 0
 const derivations = new Map<string, Promise<CodexHookAnswer>>()
 // Settles as soon as an answer is remembered, before advisory memo persistence completes.
 const derivationAnswers = new Map<string, Promise<CodexHookAnswer>>()
@@ -59,16 +60,8 @@ export function startCodexHookHashLookup(
 export async function lookupCodexHookAnswer(
   codexPath: string,
   command: string,
-  zeroWait = false
-): Promise<CodexHookAnswer> {
-  return lookupCodexHookAnswerInternal(codexPath, command, zeroWait, true)
-}
-
-async function lookupCodexHookAnswerInternal(
-  codexPath: string,
-  command: string,
-  zeroWait: boolean,
-  waitForMemo: boolean
+  zeroWait = false,
+  waitForMemo = true
 ): Promise<CodexHookAnswer> {
   // A warm answer must still be able to beat the existing zero-wait timer.
   const fingerprint = zeroWait ? fingerprintCodexSync(codexPath) : await fingerprintCodex(codexPath)
@@ -156,7 +149,13 @@ async function askCodexForHookHashes(
 
 function remember(codexPath: string, known: KnownAnswer): CodexHookAnswer {
   answers.set(codexBinaryKey(codexPath), known)
+  answersVersion += 1
   return known.answer
+}
+
+/** Monotonic generation counter for in-memory answers; lets cache reuse detect changes without fs I/O. */
+export function getCodexHookAnswersVersion(): number {
+  return answersVersion
 }
 
 /** The Codex on the same hydrated PATH that panes use; off the event loop on Windows. */
@@ -168,19 +167,12 @@ export async function resolveAppCodexPath(): Promise<string> {
 /** Query the Codex on PATH only in app main; pass a path from resolveAppCodexPath to skip re-resolving it. */
 export async function resolveCodexHookAnswer(
   codexPath?: string,
-  zeroWait = false
-): Promise<CodexHookAnswer> {
-  return resolveCodexHookAnswerInternal(codexPath, zeroWait, true)
-}
-
-async function resolveCodexHookAnswerInternal(
-  codexPath: string | undefined,
-  zeroWait: boolean,
-  waitForMemo: boolean
+  zeroWait = false,
+  waitForMemo = true
 ): Promise<CodexHookAnswer> {
   // Resolve the same hydrated PATH that panes use.
   await appPathReady
-  return lookupCodexHookAnswerInternal(
+  return lookupCodexHookAnswer(
     codexPath ?? (zeroWait ? resolveCodexCommand() : await resolveCodexCommandForHookLookup()),
     getManagedCommand(getManagedScriptPath()),
     zeroWait,
@@ -261,7 +253,7 @@ function codexNotFound(codexPath: string): CodexHookAnswer {
 /** Return null when the answer exceeds the launch wait budget; never blocks launch on advisory memo writes. */
 export function resolveCodexHookAnswerForLaunch(waitMs: number): Promise<CodexHookAnswer | null> {
   return withTimeout<CodexHookAnswer | null>(
-    resolveCodexHookAnswerInternal(undefined, waitMs === 0, false),
+    resolveCodexHookAnswer(undefined, waitMs === 0, false),
     waitMs,
     null
   )
@@ -287,6 +279,7 @@ export function readAnsweredCodexHookHashes(): CodexHookHashes[] {
 export const _internals = {
   resetForTesting(): void {
     answers.clear()
+    answersVersion = 0
     derivations.clear()
     derivationAnswers.clear()
     appPathReady = null

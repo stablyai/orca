@@ -1,7 +1,8 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
+import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import '../toml/config-toml-trust'
 import { normalizeCodexTrustProjectPath as getCodexTrustGrantHomeKey } from '../identity/codex-trust-identity'
@@ -75,16 +76,10 @@ async function readLedgerFileAsync(ledgerPath: string): Promise<CodexTrustGrantL
   }
 }
 
-function readLedgerFile(ledgerPath: string): CodexTrustGrantLedgerFile {
-  return readLedgerFileOrNull(ledgerPath) ?? { version: 1, homes: {} }
-}
-
 function persistLedgerFile(ledgerPath: string, file: CodexTrustGrantLedgerFile): void {
   mkdirSync(dirname(ledgerPath), { recursive: true, mode: 0o700 })
-  writeFileSync(ledgerPath, `${JSON.stringify(file, null, 2)}\n`, {
-    encoding: 'utf-8',
-    mode: 0o600
-  })
+  // Atomic replacement prevents concurrent async stopgap readers from observing truncated bytes.
+  writeFileAtomically(ledgerPath, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 })
 }
 
 function extractLedgerHome(
@@ -105,7 +100,10 @@ export function readCodexTrustGrantLedgerHome(
   runtimeHomePath: string,
   ledgerPath = getCodexTrustGrantLedgerPath()
 ): CodexTrustGrantLedgerHome | null {
-  return extractLedgerHome(readLedgerFile(ledgerPath), runtimeHomePath)
+  return extractLedgerHome(
+    readLedgerFileOrNull(ledgerPath) ?? { version: 1, homes: {} },
+    runtimeHomePath
+  )
 }
 
 export async function readCodexTrustGrantLedgerHomeAsync(
@@ -132,7 +130,7 @@ export function removeCodexTrustGrantLedgerHome(
   runtimeHomePath: string,
   ledgerPath = getCodexTrustGrantLedgerPath()
 ): void {
-  const file = readLedgerFile(ledgerPath)
+  const file = readLedgerFileOrNull(ledgerPath) ?? { version: 1, homes: {} }
   const homeKey = getCodexTrustGrantHomeKey(runtimeHomePath)
   if (!(homeKey in file.homes)) {
     return

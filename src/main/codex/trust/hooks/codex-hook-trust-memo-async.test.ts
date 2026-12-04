@@ -11,10 +11,12 @@ const hooks = vi.hoisted(
   (): {
     onRead: ((path: string) => Promise<void>) | undefined
     onWrite: ((path: string) => Promise<void>) | undefined
+    onLstat: ((path: string) => Promise<void>) | undefined
     grantDirAclAsync: ReturnType<typeof vi.fn<(dirPath: string) => Promise<void>>>
   } => ({
     onRead: undefined,
     onWrite: undefined,
+    onLstat: undefined,
     grantDirAclAsync: vi.fn(async () => {})
   })
 )
@@ -23,6 +25,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
     ...actual,
+    lstat: async (...args: Parameters<typeof actual.lstat>) => {
+      if (hooks.onLstat) {
+        await hooks.onLstat(String(args[0]))
+      }
+      return actual.lstat(...args)
+    },
     readFile: async (...args: Parameters<typeof actual.readFile>) => {
       if (hooks.onRead) {
         await hooks.onRead(String(args[0]))
@@ -120,6 +128,7 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     Object.defineProperty(process, 'platform', { value: originalPlatform })
     hooks.onRead = undefined
     hooks.onWrite = undefined
+    hooks.onLstat = undefined
     vi.unstubAllEnvs()
     await rm(root, { recursive: true, force: true })
   })
@@ -512,11 +521,11 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     await writeFile(runtimeHooksPath, '{"hooks":{}}\n')
     const snapshotPaused = Promise.withResolvers<void>()
     const allowSnapshot = Promise.withResolvers<void>()
-    hooks.onRead = async (path) => {
+    hooks.onLstat = async (path) => {
       if (path !== runtimeHooksPath) {
         return
       }
-      hooks.onRead = undefined
+      hooks.onLstat = undefined
       snapshotPaused.resolve()
       await allowSnapshot.promise
     }
@@ -547,5 +556,84 @@ describe('async Codex hook trust memo and stopgap reads', () => {
 
     expect(status.managedHooksPresent).toBe(false)
     expect(JSON.parse(await readFile(runtimeHooksPath, 'utf-8'))).toEqual({ hooks: {} })
+  })
+
+  it('re-mirrors system settings saved while reuseCompletedPreparation checks context', async () => {
+    const runtimeHome = join(root, 'cache-revalidate-runtime')
+    const systemCodexHome = getSystemCodexHomePath()
+    const binDir = join(root, 'cache-revalidate-bin')
+    await mkdir(runtimeHome, { recursive: true })
+    await mkdir(systemCodexHome, { recursive: true })
+    await mkdir(binDir, { recursive: true })
+    const windows = process.platform === 'win32'
+    const codexVersion = 'codex-cli cache-revalidate'
+    const codexBin = join(binDir, windows ? 'codex.cmd' : 'codex')
+    const script = windows
+      ? `@echo ${codexVersion}\r\n`
+      : `#!/bin/sh\nprintf '%s\\n' '${codexVersion}'\n`
+    await writeFile(codexBin, script, { mode: 0o700 })
+    vi.stubEnv('PATH', [binDir, process.env.PATH].join(delimiter))
+
+    const command = buildCodexHookCommand(getManagedScriptPath())
+    await memoizeCodexHookAnswerAsync(codexBin, fingerprintCodexSync(codexBin)!, command, {
+      kind: 'hashes',
+      codexVersion,
+      hashes: {
+        session_start: 'sha256:5555555555555555555555555555555555555555555555555555555555555555'
+      }
+    })
+    const systemConfigPath = join(systemCodexHome, 'config.toml')
+    await writeFile(systemConfigPath, 'model = "v1"\n')
+
+    const prep = new CodexHookLaunchPreparation()
+    const makeConfigPrep = () => {
+      let ran = false
+      let pending = true
+      return {
+        didRun: () => ran,
+        prep: {
+          run: () => {
+            ran = true
+            pending = false
+            return true
+          },
+          complete: () => {},
+          pendingMirror: () =>
+            pending ? { runtimeHomePath: runtimeHome, systemHomePath: systemCodexHome } : null,
+          settle: () => {
+            ran = true
+            pending = false
+          }
+        }
+      }
+    }
+
+    // Seed the completed preparation cache for model = "v1".
+    const first = makeConfigPrep()
+    await prep.installForLaunchPrep(runtimeHome, false, () => true, first.prep)
+    expect(await readFile(join(runtimeHome, 'config.toml'), 'utf-8')).toContain('model = "v1"')
+
+    // Pause during the second launch's context read (memoPath), then edit system config.toml to "v2".
+    const memoPath = getCodexHookTrustMemoPath()
+    const contextPaused = Promise.withResolvers<void>()
+    const allowContext = Promise.withResolvers<void>()
+    hooks.onRead = async (path) => {
+      if (path !== memoPath) {
+        return
+      }
+      hooks.onRead = undefined
+      contextPaused.resolve()
+      await allowContext.promise
+    }
+
+    const second = makeConfigPrep()
+    const secondRun = prep.installForLaunchPrep(runtimeHome, false, () => true, second.prep)
+    await contextPaused.promise
+    await writeFile(systemConfigPath, 'model = "v2"\n')
+    allowContext.resolve()
+    await secondRun
+
+    expect(second.didRun()).toBe(true)
+    expect(await readFile(join(runtimeHome, 'config.toml'), 'utf-8')).toContain('model = "v2"')
   })
 })

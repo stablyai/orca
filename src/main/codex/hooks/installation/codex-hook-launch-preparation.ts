@@ -1,5 +1,4 @@
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
 import { getManagedScriptPath } from '../definitions/codex-hook-definition'
 import { buildCodexHookCommand as getManagedCommand } from '../definitions/codex-hook-command-form'
@@ -13,6 +12,7 @@ import { readCodexHookHomeStatus } from '../reconciliation/codex-hook-status'
 import { finishCodexHookPass, runCodexHookPassEffectsOffMain } from './codex-hook-pass-off-main'
 import {
   CODEX_ANSWER_AWAITED,
+  getCodexHookAnswersVersion,
   readEveryKnownCodexHookHashesAsync,
   CODEX_HOOK_LAUNCH_WAIT_MS,
   readKnownCodexHookAnswerAsync,
@@ -20,27 +20,14 @@ import {
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
 import { withFileContentObservation } from '../../../filesystem/file-content-observation'
-import { readCodexLaunchPreparationInputs } from './codex-launch-preparation-inputs'
+import {
+  launchPrepKey,
+  readCodexLaunchPreparationInputs,
+  type CodexLaunchConfigPreparation
+} from './codex-launch-preparation-inputs'
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
-import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 
-export type CodexLaunchConfigPreparation = {
-  /** Mirrors now, once; later calls return the first result or rethrow its error. */
-  run: () => boolean
-  complete: () => void
-  /** The owed mirror as data for the Codex trust worker, or null once it has run. */
-  pendingMirror: () => CodexSettingsPromotionHomes | null
-  /** Records the worker's mirror result as if `run` had produced it. */
-  settle: (result: { value: boolean } | { error: Error }) => void
-}
-
-// Separate hooks-on/off and Codex/terminal runs: their trust outcomes and wait budgets differ.
-function launchPrepKey(
-  lane: 'install' | 'codex-launch' | 'refresh',
-  runtimeHomePath: string
-): string {
-  return `${lane}\0${normalizeRuntimePathForComparison(runtimeHomePath)}`
-}
+export type { CodexLaunchConfigPreparation }
 
 export class CodexHookLaunchPreparation {
   private readonly launchPrepInFlight = new Map<string, Promise<AgentHookInstallStatus>>()
@@ -173,6 +160,7 @@ export class CodexHookLaunchPreparation {
           enabled = isHooksEnabled()
           return answer.kind === 'hashes' ? JSON.stringify([enabled, answer]) : null
         },
+        () => isHooksEnabled() === enabled,
         run
       )
     })
@@ -245,6 +233,7 @@ export class CodexHookLaunchPreparation {
           JSON.stringify(answer),
           async () =>
             isHooksEnabled?.() ? null : JSON.stringify(await readKnownCodexHookAnswerAsync()),
+          () => !isHooksEnabled?.(),
           refresh
         )
       })
@@ -268,17 +257,22 @@ export class CodexHookLaunchPreparation {
     homePath: string,
     context: string,
     readContext: () => Promise<string | null>,
+    isSyncContextCurrent: () => boolean,
     run: (onComplete?: () => void) => Promise<AgentHookInstallStatus>
   ): Promise<AgentHookInstallStatus> {
-    const before = await readCodexLaunchPreparationInputs(homePath)
     if ((await readContext()) !== context) {
       this.completedLaunchPrep.delete(key)
       return run()
     }
+    const answersVer = getCodexHookAnswersVersion()
+    const before = await readCodexLaunchPreparationInputs(homePath)
+    if (getCodexHookAnswersVersion() !== answersVer || !isSyncContextCurrent()) {
+      this.completedLaunchPrep.delete(key)
+      return run()
+    }
     const digest = before ? `${context}\0${before.digest}` : null
-    const previous = this.completedLaunchPrep.get(key)
-    if (digest !== null && previous?.digest === digest) {
-      return { ...previous.status }
+    if (digest !== null && this.completedLaunchPrep.get(key)?.digest === digest) {
+      return { ...this.completedLaunchPrep.get(key)!.status }
     }
     this.completedLaunchPrep.delete(key)
     if (!before) {
@@ -292,13 +286,16 @@ export class CodexHookLaunchPreparation {
         const status = await run(() => {
           complete = true
         })
-        // This read also validates the last exact publications against the observation scope.
+        // Validate context before the final input snapshot so no await separates snapshot from cache decision.
         const stable =
           complete &&
           isStillValid() &&
+          (await readContext()) === context &&
+          getCodexHookAnswersVersion() === answersVer &&
           (await readCodexLaunchPreparationInputs(homePath, isStillValid))?.digest ===
             before.digest &&
-          (await readContext()) === context
+          getCodexHookAnswersVersion() === answersVer &&
+          isSyncContextCurrent()
         return { status, stable }
       }
     )
