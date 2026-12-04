@@ -11,6 +11,7 @@ import {
   resolveQueuedStructuredAgentSessionTarget,
   stageResolvedStructuredAgentSessionTarget
 } from '../operations/structured-agent-session-queued-target-commit'
+import { sessionOwesWorkForProviderSwitch } from '../operations/structured-agent-session-provider-switch-commit'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   deleteQueuedStructuredAgentMessage,
@@ -62,6 +63,15 @@ export function wireStructuredAgentSessionQueuedMessages(
       const stopping = await ctx.readStopping(sessionId)
       const child = sessions.get(sessionId)?.child
       const record = ctx.deps.store.getRecord(sessionId)
+      const released =
+        ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      const session = sessions.get(sessionId)
+      // Claiming a pick now would stage a switch that blocks the very work it waits on.
+      const picksWait =
+        released &&
+        record &&
+        session &&
+        (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session))
       return {
         authority: captureHostStructuredAgentSessionWork(
           { store: ctx.deps.store, sessions },
@@ -95,9 +105,8 @@ export function wireStructuredAgentSessionQueuedMessages(
         ...(record?.providerSwitchedAt
           ? { ignoreCardOptionsBefore: record.providerSwitchedAt }
           : {}),
-        ...((ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
-          ? { cardPicksApply: true as const }
-          : {})
+        ...(released ? { cardPicksApply: true as const } : {}),
+        ...(picksWait ? { picksWaitFor: record.provider } : {})
       }
     },
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
