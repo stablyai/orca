@@ -124,7 +124,10 @@ export function AgentPickerSearchResults({
             onSelect={() => onPick(setup)}
           >
             <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">
+            <span
+              className="min-w-0 flex-1 truncate"
+              title={details.has(setup) ? `${setup.model.label} ${details.get(setup)}` : undefined}
+            >
               {highlight([setup.model.label, effort?.label].filter(Boolean).join(' · '))}
               {details.has(setup) ? (
                 <span className="ml-2 text-xs text-muted-foreground">{details.get(setup)}</span>

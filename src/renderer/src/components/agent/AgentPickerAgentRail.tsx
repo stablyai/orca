@@ -56,32 +56,34 @@ const revealAgent = (rail: HTMLElement, target: HTMLElement) => {
 const USER_SCROLL_SETTLE_MS = 400
 
 // The browsed agent stays in view as the menu settles its height; the user's own scrolling is left alone.
-const bindAgentRailScroll = (rail: HTMLElement | null) => {
+export const bindAgentRailScroll = (rail: HTMLElement | null) => {
   if (!rail) {
     return
   }
   // Once the user scrolls the rail themselves, layout changes keep their offset instead of an agent.
   let userScrolled = false
   let userOffset = 0
-  // Why: reveals and resize clamps fire scroll too; only scrolls the user's own gesture drives move the offset.
+  // Why: reveals, focus and resize clamps fire scroll too; only scrolls during the user's own gesture count.
   let inputAt = Number.NEGATIVE_INFINITY
   let dragging = false
+  let height = rail.clientHeight
   const endDrag = () => {
     dragging = false
+  }
+  const endGesture = () => {
+    endDrag()
+    inputAt = Number.NEGATIVE_INFINITY
   }
   // A press on an agent picks it rather than scrolling; only the rail itself (its scrollbar) counts.
   const onUserScroll = (event: Event) => {
     if (event.type !== 'pointerdown' || event.target === rail) {
-      // A gesture that moves nothing keeps the rail where it rests.
-      if (!userScrolled) {
-        userOffset = rail.scrollTop
-      }
-      userScrolled = true
       inputAt = event.timeStamp
       dragging ||= event.type === 'pointerdown'
     }
   }
   const settle = () => {
+    // Why: a layout change ends the gesture, so its reveal or restore isn't read back as the user's.
+    endGesture()
     // A keyboard-focused agent always stays in view; the browsed one only until the user scrolls.
     const focused = rail.querySelector<HTMLElement>('[role="tab"]:focus')
     const target =
@@ -97,14 +99,20 @@ const bindAgentRailScroll = (rail: HTMLElement | null) => {
       markScrollEdges(rail)
     }
   }
+  // Scroll fires only on a real move, so a gesture that moves nothing changes nothing.
   const onScroll = (event: Event) => {
-    if (dragging || event.timeStamp - inputAt < USER_SCROLL_SETTLE_MS) {
+    const clamped = rail.clientHeight !== height
+    height = rail.clientHeight
+    if (!clamped && (dragging || event.timeStamp - inputAt < USER_SCROLL_SETTLE_MS)) {
+      userScrolled = true
       userOffset = rail.scrollTop
     }
     markScrollEdges(rail)
   }
   const userInput = ['wheel', 'touchmove', 'pointerdown'] as const
   rail.addEventListener('scroll', onScroll, { passive: true })
+  // A focused agent scrolls itself into view; that scroll isn't the user's offset.
+  rail.addEventListener('focusin', endGesture)
   for (const type of userInput) {
     rail.addEventListener(type, onUserScroll, { passive: true })
   }
@@ -121,6 +129,7 @@ const bindAgentRailScroll = (rail: HTMLElement | null) => {
     rows.disconnect()
     rail.ownerDocument.removeEventListener('pointerup', endDrag)
     rail.ownerDocument.removeEventListener('pointercancel', endDrag)
+    rail.removeEventListener('focusin', endGesture)
     rail.removeEventListener('scroll', onScroll)
     for (const type of userInput) {
       rail.removeEventListener(type, onUserScroll)
