@@ -1,34 +1,65 @@
-// A bot's Settings > Agent and model lists only the agents enabled and installed on its host, never
-// the chats that would install an agent first, and keeps the bot's own agent listed regardless.
+// A bot's Settings > Agent and model offers only the agents enabled and installed on its host, never
+// the chats that would install an agent first, and always the bot's own agent, saying why it can't run.
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { BotAgent } from '../../../../../shared/bot-types'
 import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 
-const menu = vi.hoisted(() => {
+const host = vi.hoisted(() => {
   const rows: NewTabAgentMenuRow[] = []
-  return { rows }
+  const detectedIds: TuiAgent[] = []
+  const disabledTuiAgents: string[] = []
+  return { rows, detectedIds, disabledTuiAgents }
 })
 
+// The host's agent menu as the observation publishes it.
 vi.mock('@/components/agent/launch-menu/use-new-tab-agent-menu-rows', () => ({
   useAgentMenuObservation: () => ({
     model: {
       state: 'settled',
-      rows: menu.rows,
-      detection: { detectedIds: ['claude', 'codex', 'grok'], isLoading: false }
+      rows: host.rows,
+      detection: { detectedIds: host.detectedIds, isLoading: false }
     },
-    preferences: {}
+    preferences: { disabledTuiAgents: host.disabledTuiAgents }
   })
 }))
-vi.mock('@/components/bots/BotAgentLaunchPicker', () => ({
-  BotAgentLaunchPicker: ({ choices }: { choices: readonly BotAgent[] }) => (
-    <ul>
-      {choices.map((agent) => (
-        <li key={agent} data-agent={agent} />
-      ))}
-    </ul>
-  )
+// The picker's entries come from the menu rows, as the inventory builds them before reading catalogs.
+vi.mock('@/components/agent/use-agent-launch-picker-inventory', async (importOriginal) => {
+  const picker = await import('../../../../../shared/agent-launch/picker/agent-launch-picker')
+  const seeds =
+    await import('../../../../../shared/agent-launch/picker/agent-launch-picker-defaults')
+  return {
+    ...(await importOriginal<object>()),
+    useAgentLaunchPickerInventory: (
+      _worktreeId: string | undefined,
+      model: { state: string; rows?: NewTabAgentMenuRow[] }
+    ) =>
+      model.state === 'settled'
+        ? picker.agentPickerEntriesFromRows(
+            model.rows ?? [],
+            host.detectedIds,
+            (agent) => seeds.agentPickerChoiceSeeds(agent, null),
+            (agent) => agent,
+            null
+          )
+        : []
+  }
+})
+// The dropdown itself: the agent rail it would show, or its empty state.
+vi.mock('@/components/agent/AgentLaunchPicker', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  AgentLaunchPicker: ({ entries }: { entries: readonly { agent: string }[] }) =>
+    entries.length ? (
+      <ul>
+        {entries.map((entry) => (
+          <li key={entry.agent} data-agent={entry.agent} />
+        ))}
+      </ul>
+    ) : (
+      <p>No agents detected</p>
+    )
 }))
 vi.mock('@/components/wsl-host-mark/WslHostMark', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -50,24 +81,49 @@ vi.mock('./use-bot-settings-model', () => ({ useBotSettingsModel: () => undefine
 
 import { BotAgentSettings } from './BotGeneralSettings'
 
-function listedAgents(agent: BotAgent): string[] {
+function render(agent: BotAgent): { agents: string[]; html: string } {
   const html = renderToStaticMarkup(
     <BotAgentSettings bot={makeTestBot({ agent })} update={async () => null} />
   )
-  return [...html.matchAll(/data-agent="([^"]+)"/g)].map((match) => match[1])
+  return { agents: [...html.matchAll(/data-agent="([^"]+)"/g)].map((match) => match[1]), html }
 }
 
-describe('BotAgentSettings agent choices', () => {
-  it('lists only the agents enabled on the host, and the bot’s own agent even when turned off', () => {
-    // Claude and Codex are enabled and installed; Grok, the bot's agent, is turned off in Agent
-    // settings, so the menu has no row for it; Kimi and Cursor are only offered as chats that
-    // install them first.
-    menu.rows = [
-      { kind: 'chat', agent: 'claude' },
-      { kind: 'cli', agent: 'codex', chat: true },
-      { kind: 'chat', agent: 'kimi', setup: true },
-      { kind: 'chat', agent: 'cursor', setup: true }
-    ]
-    expect(listedAgents('grok')).toEqual(['claude', 'codex', 'grok'])
+function hostHas(rows: NewTabAgentMenuRow[], detectedIds: TuiAgent[], disabled: string[]): void {
+  host.rows.splice(0, host.rows.length, ...rows)
+  host.detectedIds.splice(0, host.detectedIds.length, ...detectedIds)
+  host.disabledTuiAgents.splice(0, host.disabledTuiAgents.length, ...disabled)
+}
+
+describe('BotAgentSettings agent picker', () => {
+  it('offers only the agents enabled and installed here, and the bot’s own agent', () => {
+    // Claude and Codex run here; Grok, the bot's agent, is turned off in Agent settings, so the
+    // menu has no row for it; Kimi and Cursor are only chats that would install them first.
+    hostHas(
+      [
+        { kind: 'chat', agent: 'claude' },
+        { kind: 'cli', agent: 'codex', chat: true },
+        { kind: 'chat', agent: 'kimi', setup: true },
+        { kind: 'chat', agent: 'cursor', setup: true }
+      ],
+      ['claude', 'codex'],
+      ['grok']
+    )
+    expect(render('grok').agents).toEqual(['claude', 'codex', 'grok'])
+  })
+
+  it('keeps the bot’s own agent in the picker, and says why, when nothing else runs here', () => {
+    // Codex, the bot's agent, is turned off; every other agent would install first.
+    hostHas(
+      [
+        { kind: 'chat', agent: 'kimi', setup: true },
+        { kind: 'chat', agent: 'cursor', setup: true }
+      ],
+      [],
+      ['codex']
+    )
+    const { agents, html } = render('codex')
+    expect(agents).toEqual(['codex'])
+    expect(html).not.toContain('No agents detected')
+    expect(html).toContain('Off in Agent settings')
   })
 })

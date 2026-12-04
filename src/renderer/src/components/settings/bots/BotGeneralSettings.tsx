@@ -17,6 +17,7 @@ import { botAgentLabel, botErrorMessage } from '@/components/bots/bot-presentati
 import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/use-bot-host-label'
 import { useBotDefaultPermission } from '@/components/bots/use-bot-new-chat-permission'
 import { useBotComputerName } from '@/components/bots/settings-view/BotComputerPage'
+import { chatUnavailableLabel } from '@/components/agent/launch-menu/agent-menu-row-presentation'
 import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
@@ -94,6 +95,14 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           variant="switcher"
           onChange={(setup) => void setAgentSetup(setup)}
         />
+        {menu.unavailable ? (
+          // The picker still shows the bot's agent; this says why it can't run here as it is now.
+          <p className="text-xs text-muted-foreground">
+            {menu.unavailable === 'off'
+              ? t('components.native-chat.botCreateOffer.agentOff', 'Off in Agent settings')
+              : chatUnavailableLabel(menu.unavailable, t)}
+          </p>
+        ) : null}
       </div>
     </SettingsInsetGroup>
   )
