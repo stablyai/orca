@@ -5,6 +5,8 @@ import { expect, it, vi } from 'vitest'
 import { createCodexSessionResumeLaunchPreparation } from './codex-session-resume-launch-preparation'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { runPtyIpcSpawn } from '../../../ipc/pty/ipc/spawn-run'
+import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
 
 vi.mock('../../hooks/installation/hook-service', () => ({
   codexHookService: { installForLaunchPrep: async () => {} }
@@ -12,6 +14,28 @@ vi.mock('../../hooks/installation/hook-service', () => ({
 vi.mock('../../configuration/settings/codex-config-mirror', () => ({
   ensureCodexDaemonSocketGuard: () => {}
 }))
+
+it.runIf(process.platform === 'win32')(
+  'keeps the existing PTY when an account restart has no recorded session',
+  async () => {
+    let stopped = false
+    await expect(
+      runPtyIpcSpawn(
+        {
+          ...makeRuntimePtySpawnTestDeps(),
+          transitionSpawnHiddenRendererPtyDeliveryState: () => {},
+          syncPtyBackgroundedDelivery: () => {},
+          stopReplacedPty: async () => {
+            stopped = true
+            throw new Error('old PTY was stopped before proving the resume')
+          }
+        },
+        { cols: 80, rows: 24, launchAgent: 'codex', command: 'codex', replacesPtyId: 'pty1' }
+      )
+    ).rejects.toThrow('codex_windows_restart_unverified')
+    expect(stopped).toBe(false)
+  }
+)
 
 it.runIf(process.platform === 'win32')(
   'requires the selected home and the captured path to reach the same recorded conversation',

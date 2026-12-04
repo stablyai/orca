@@ -20,6 +20,7 @@ import {
   spawnWindowAccountReplacement
 } from './detached/detached-pane-restart-spawn-context'
 import { reapUnboundCodexPty } from './detached/detached-pane-restart-pty-release'
+import { shouldRetainDisposedPaneSpawn } from '../pty-connection/spawn/disposed-spawn-retention'
 
 export function useReadyPaneAccountRestarts({
   consumePendingPaneAccountRestart,
@@ -80,18 +81,23 @@ export function useReadyPaneAccountRestarts({
             const layout = store.terminalLayoutsByTabId[tabId]
             const boundId = layout?.ptyIdsByLeafId?.[pane.leafId]
             if (
-              managerRef.current !== manager ||
-              !manager.getPanes().includes(pane) ||
-              paneTransportsRef.current.get(pane.id) !== transport ||
+              !shouldRetainDisposedPaneSpawn(store, worktreeId, tabId, pane.leafId) ||
               (boundId && boundId !== ptyId && boundId !== spawned.id)
             ) {
-              if (boundId !== spawned.id) {
-                reapUnboundCodexPty(spawned.id, 'stale mounted replacement')
-              }
+              reapUnboundCodexPty(spawned.id, 'stale mounted replacement')
               return
             }
+            store.updateTabPtyId(tabId, spawned.id, ptyId)
+            store.replaceTerminalLayoutPanePtyId(tabId, pane.leafId, spawned.id)
             store.clearCodexRestartNotice(ptyId)
-            handleRestartPane(pane.id, undefined, { focus: true, replacementPtyId: spawned.id })
+            store.clearCodexRestartNotice(spawned.id)
+            if (
+              managerRef.current === manager &&
+              manager.getPanes().includes(pane) &&
+              paneTransportsRef.current.get(pane.id) === transport
+            ) {
+              handleRestartPane(pane.id, undefined, { focus: true, replacementPtyId: spawned.id })
+            }
           })
           .catch((error: unknown) => {
             console.warn('[codex-restart] Windows pane restart failed:', error)

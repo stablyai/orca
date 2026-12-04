@@ -211,7 +211,7 @@ async function executeDetachedCodexPaneRestart(
     leafId,
     ptyId,
     startup,
-    { cols: 80, rows: 24 },
+    { cols: 80, rows: 24, initiallyHidden: true },
     paneOwner === 'window' &&
       restartReplacesLayoutRoot(currentState.terminalLayoutsByTabId[tab.id], leafId)
       ? { kind: 'root' }

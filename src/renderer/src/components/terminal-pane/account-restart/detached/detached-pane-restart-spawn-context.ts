@@ -66,7 +66,12 @@ export function spawnWindowAccountReplacement(
   leafId: string,
   ptyId: string,
   startup: AgentAccountRestartStartup,
-  geometry: { cols: number; rows: number; terminalKittyKeyboardProtocol?: boolean },
+  geometry: {
+    cols: number
+    rows: number
+    terminalKittyKeyboardProtocol?: boolean
+    initiallyHidden?: true
+  },
   placement?: { kind: 'root' }
 ) {
   const { worktreeId, shellOverride } = tab
@@ -89,7 +94,6 @@ export function spawnWindowAccountReplacement(
     replacesPtyId: ptyId,
     ...(placement ? { placement } : {}),
     ...(shellOverride ? { shellOverride } : {}),
-    ...(projectRuntime ? { projectRuntime } : {}),
-    initiallyHidden: true
+    ...(projectRuntime ? { projectRuntime } : {})
   })
 }
