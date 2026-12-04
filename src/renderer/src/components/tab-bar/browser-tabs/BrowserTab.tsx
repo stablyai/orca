@@ -23,7 +23,7 @@ import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
-import { AgentCursorGlyph } from '../../browser-pane/agent-cursor/agent-cursor-glyph'
+import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import {
   useBrowserAgentControllerHost,
   useBrowserAgentDrivesAnyPage
@@ -71,11 +71,6 @@ export default function BrowserTab({
   dropIndicator?: DropIndicator
 }): React.JSX.Element {
   const t = useTranslate()
-  // Keep dragged tabs anchored; only the insertion bar moves.
-  const { attributes, listeners, setNodeRef } = useSortable({
-    id: tab.id,
-    data: dragData
-  })
   const [menuOpen, setMenuOpen] = useState(false)
   const hasOpenedMenu = useLatchedOpen(menuOpen)
 
@@ -99,6 +94,18 @@ export default function BrowserTab({
     ? t('browserTab.controlledByHost', 'Controlled by {{host}}', { host: controllerHost })
     : t('browserTab.agentDriving', 'An agent is using this page')
   const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
+  const leadingIcon: TabLeadingIconSpec = {
+    kind: 'browser',
+    faviconUrl: tab.faviconUrl,
+    loading: tab.loading && !tab.loadError && !isBlankBrowserUrl(tab.url),
+    agentDriving,
+    agentDrivingLabel
+  }
+  // Keep dragged tabs anchored; only the insertion bar moves.
+  const { attributes, listeners, setNodeRef } = useSortable({
+    id: tab.id,
+    data: { ...dragData, leadingIcon }
+  })
 
   useEffect(() => {
     const closeMenu = (): void => setMenuOpen(false)
@@ -156,24 +163,7 @@ export default function BrowserTab({
       }}
     >
       {/* Keep browser identity distinct on inactive tabs too; muted icons look disabled. */}
-      {agentDriving ? (
-        // Why: the dimmed favicon keeps the site recognizable under the agent's arrow.
-        <span role="img" aria-label={agentDrivingLabel} className="relative mr-1 size-3 shrink-0">
-          <BrowserFavicon
-            faviconUrl={tab.faviconUrl}
-            className="size-3 opacity-30"
-            fallbackClassName="text-blue-500"
-          />
-          <AgentCursorGlyph className="pointer-events-none absolute inset-0 size-3" />
-        </span>
-      ) : (
-        <BrowserFavicon
-          faviconUrl={tab.faviconUrl}
-          loading={tab.loading && !tab.loadError && !isBlankBrowserUrl(tab.url)}
-          className="size-3 mr-1"
-          fallbackClassName="text-blue-500"
-        />
-      )}
+      <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
       <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1`}>{tabLabel}</span>
       {hasPendingPrompt && (
         <span

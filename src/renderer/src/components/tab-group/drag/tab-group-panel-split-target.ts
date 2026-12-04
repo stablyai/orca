@@ -87,7 +87,7 @@ export function captureTabGroupPanelGeometrySnapshot(
 }
 
 // Matches --card-gutter: a pointer in the gutter between framed cards drops on the nearest card.
-const GUTTER_DROP_REACH_PX = 8
+const GUTTER_DROP_REACH_PX = 6
 
 function distanceToPanel(pointer: { x: number; y: number }, rect: DOMRect): number {
   const dx = Math.max(rect.left - pointer.x, 0, pointer.x - rect.right)

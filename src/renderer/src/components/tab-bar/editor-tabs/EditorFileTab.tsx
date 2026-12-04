@@ -3,7 +3,6 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useSortable } from '@dnd-kit/sortable'
-import { Eye, ShieldAlert } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { basename } from '@/lib/path'
@@ -34,6 +33,7 @@ import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-access'
 import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
+import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import type { EditorFileTabProps } from './editor-file-tab-props'
 
 export default function EditorFileTab({
@@ -66,16 +66,19 @@ export default function EditorFileTab({
   const repo = useAppStore((state) =>
     worktree ? resolveReviewRepository(state.repos, worktree) : null
   )
+  const isConflictReview = file.mode === 'conflict-review'
+  const customEditor = useTabCustomEditor(file)
+  const leadingIcon: TabLeadingIconSpec = {
+    kind: 'editor',
+    file,
+    customEditorIconUrl: customEditor?.iconUrl
+  }
   // Keep dragged tabs anchored; only the insertion bar moves.
   const { attributes, listeners, setNodeRef } = useSortable({
     // Split copies share a file entity; unified tab IDs keep each copy independently draggable.
     id: file.tabId ?? file.id,
-    data: dragData
+    data: { ...dragData, leadingIcon }
   })
-
-  const isConflictReview = file.mode === 'conflict-review'
-  const isMarkdownPreviewTab = file.mode === 'markdown-preview'
-  const customEditor = useTabCustomEditor(file)
   // Why: simulator tabs reuse this chrome with a synthetic path an icon theme would map to its file icon.
   const ModeIcon = getEditorFileTabModeIcon(file)
   const tabIcon = (className: string): React.ReactNode => (
@@ -254,17 +257,7 @@ export default function EditorFileTab({
         }
       }}
     >
-      {isConflictReview ? (
-        <ShieldAlert
-          className={`w-3 h-3 mr-1 shrink-0 ${isActive ? 'text-orange-400' : 'text-orange-400/70'}`}
-        />
-      ) : isMarkdownPreviewTab ? (
-        <Eye
-          className={`w-3.5 h-3.5 mr-1.5 shrink-0 ${isActive ? 'text-foreground' : 'text-muted-foreground'}`}
-        />
-      ) : (
-        tabIcon(`w-3 h-3 mr-1 shrink-0 ${isActive ? 'text-foreground' : 'text-muted-foreground'}`)
-      )}
+      <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
       <span className="mr-1 flex min-w-0 flex-1 items-baseline gap-1">
         {isRenaming ? (
           <Input

@@ -82,14 +82,16 @@ export function TabGroupHeaderStrip({
     holdTabStripPointerGestureUntilRelease(targetWindow, event.pointerId, revealsSelectedTab)
   }, [])
 
+  const framed = isFramedTabGroupWorkspace(worktreeId, hasSplitGroups)
+
   return (
     <div
       className={cn(
-        'flex h-(--workspace-tab-row-height) shrink-0 items-stretch border-b',
-        // A borderless group tile has no edge for a strip line to end on, so its strip sits on the fill.
-        isFramedTabGroupWorkspace(worktreeId, hasSplitGroups)
-          ? 'border-transparent'
-          : 'border-strip-border',
+        'flex shrink-0 items-stretch',
+        // Framed tiles have no bottom rule (full 32px content centers 26px pills at 3px/3px); unframed owns the full 36px header so pills align with sidebar controls.
+        framed
+          ? 'h-(--workspace-tab-row-height)'
+          : 'h-(--app-header-height) border-b border-strip-border',
         hasSplitGroups && !isFocused ? 'bg-strip-bg-unfocused-group' : 'bg-tab-bar'
       )}
       data-tab-group-strip-id={groupId}

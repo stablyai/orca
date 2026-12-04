@@ -228,7 +228,11 @@ export default function TabGroupPanel({
         />
       ) : (
         <div
-          className="h-(--workspace-tab-row-height) shrink-0 border-b border-border bg-tab-bar"
+          className={
+            framed
+              ? 'h-(--workspace-tab-row-height) shrink-0 bg-tab-bar'
+              : 'h-(--app-header-height) shrink-0 border-b border-border bg-tab-bar'
+          }
           aria-hidden="true"
         />
       )}
