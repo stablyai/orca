@@ -1,5 +1,10 @@
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  ANTIGRAVITY_VERIFICATION_REQUIRED,
+  antigravityVerificationUrl,
+  GOOGLE_ACCOUNT_VERIFICATION_HELP
+} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import { agentSessionSetupFor } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { agentSessionFailureDetailText } from '../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readWholeAgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
@@ -150,6 +155,7 @@ export function NativeChatNoticeAuthRecovery({
   /** True when rendered without the surrounding usage-limit notice row above it, so the cause lead stays visible. */
   standalone?: boolean
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const stopView = useNativeChatOrcaStopView()
   const continueClockAt =
     stopView.usageLimitLimitedAccount === undefined &&
@@ -173,6 +179,37 @@ export function NativeChatNoticeAuthRecovery({
     return null
   }
   const look = nativeChatNoticeLook(block)
+  if (
+    agentSessionSetupFor(agentName)?.agent === 'antigravity' &&
+    look.kind === 'line' &&
+    look.tone === 'error' &&
+    block.text === ANTIGRAVITY_VERIFICATION_REQUIRED
+  ) {
+    const frame = block.providerFrame
+    const url =
+      frame?.kind === 'failure-notice' && !frame.payload?.truncated
+        ? antigravityVerificationUrl(frame.payload?.head)
+        : null
+    const href = url ?? GOOGLE_ACCOUNT_VERIFICATION_HELP
+    return (
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <Button asChild size="xs" variant="outline">
+          <a href={href} target="_blank" rel="noreferrer">
+            {url
+              ? t(
+                  'components.native-chat.antigravityAuth.verifyGoogleAccount',
+                  'Verify Google account'
+                )
+              : t(
+                  'components.native-chat.antigravityAuth.googleVerificationHelp',
+                  'Google verification help'
+                )}
+          </a>
+        </Button>
+        <span className="text-xs text-muted-foreground">{new URL(href).hostname}</span>
+      </div>
+    )
+  }
   return (
     <NativeChatAntigravityAuthRecovery
       agentName={agentName}

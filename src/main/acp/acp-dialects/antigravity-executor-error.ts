@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import type { AcpTurnEnding } from './acp-dialect'
 
 // agy's line for a Google API error it couldn't run a turn past, e.g. "<warning sign> agent executor error:
@@ -7,6 +8,7 @@ import type { AcpTurnEnding } from './acp-dialect'
 const MAX_PARSED_LENGTH = 16_384
 // Google names a refused key in its ErrorInfo reason (API_KEY_INVALID, API_KEY_EXPIRED, ...).
 const KEY_REASON = /\breason:API_KEY_[A-Z_]+/
+const VERIFICATION_REASON = /\breason:VALIDATION_REQUIRED\b/
 const EXECUTOR_API_ERROR =
   /^(\u26a0 agent executor error: [^\n]*?Error (\d{3}), Message: ([^\n]*?)), Status: ([A-Z_]+)(?:, Details: ([^\n]*))?$/
 const PLACEHOLDER_MODEL_ENUM = /^MODEL_PLACEHOLDER_[A-Za-z0-9_]+$/
@@ -84,11 +86,14 @@ export function antigravityExecutorErrorWords(
   const [, lead, code, rawMessage, status, details] = match
   const message = rawMessage.trim()
   const keyRejected = details !== undefined && KEY_REASON.test(details)
-  const failureDetail = !message
-    ? `Google returned error ${code} (${status}).`
-    : keyRejected
-      ? `Google rejected the API key: ${message}`
-      : `Google returned an error: ${message}`
+  const failureDetail =
+    status === 'PERMISSION_DENIED' && details && VERIFICATION_REASON.test(details)
+      ? ANTIGRAVITY_VERIFICATION_REQUIRED
+      : !message
+        ? `Google returned error ${code} (${status}).`
+        : keyRejected
+          ? `Google rejected the API key: ${message}`
+          : `Google returned an error: ${message}`
   return {
     failureDetail,
     failureFrame: [

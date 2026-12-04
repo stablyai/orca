@@ -91,22 +91,24 @@ describe('antigravityExecutorErrorWords', () => {
 })
 
 describe('Antigravity failed-turn row for a Google API error', () => {
-  const translateTurn = (text: string) => {
+  const translateTurn = (...messages: string[]) => {
     const lane = new AcpTimelineTranslator({
       sessionId: 'root',
       dialect: ANTIGRAVITY_ACP_DIALECT,
       agentName: 'Antigravity'
     })
     lane.openPrompt('prompt-1', 1)
-    const noticeEvents = lane.notification(
-      'session/update',
-      {
-        sessionId: 'root',
-        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
-      },
-      2
+    const noticeEvents = messages.flatMap((text, index) =>
+      lane.notification(
+        'session/update',
+        {
+          sessionId: 'root',
+          update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
+        },
+        index + 2
+      )
     )
-    const endEvents = lane.promptResult('prompt-1', { stopReason: 'end_turn' }, 3)
+    const endEvents = lane.promptResult('prompt-1', { stopReason: 'end_turn' }, messages.length + 2)
     const rows = noticeEvents.flatMap((event) =>
       event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
     )
@@ -133,6 +135,34 @@ describe('Antigravity failed-turn row for a Google API error', () => {
         }
       }
     })
+  })
+
+  it('fails the turn for a standalone verification notice while keeping quoted prose', () => {
+    const notice = '\u26a0\ufe0f Verification Required'
+    const blocked = translateTurn(`\n${notice}\n`)
+    expect(blocked.textDeltas).toEqual([])
+    expect(blocked.rows).toMatchObject([{ tone: 'error', text: 'Verification Required' }])
+    expect(blocked.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+
+    const prose = `\n${notice}\n\nThis is what the login page says.`
+    const quoted = translateTurn(prose)
+    expect(quoted.rows).toEqual([])
+    expect(quoted.textDeltas).toEqual([prose])
+  })
+
+  it('adds the provider frame when verification details arrive after the short notice', () => {
+    const notice =
+      '\u26a0 agent executor error: generating and executing: Error 403, Message: Verify your account to continue., Status: PERMISSION_DENIED, Details: [map[reason:VALIDATION_REQUIRED]]'
+    const { rows, turnEnd } = translateTurn('\u26a0 Verification Required', notice)
+    expect(rows).toMatchObject([
+      { tone: 'error', text: 'Verification Required' },
+      {
+        tone: 'error',
+        text: 'Verification Required',
+        providerFrame: { payload: { head: expect.stringContaining('reason:VALIDATION_REQUIRED') } }
+      }
+    ])
+    expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
   })
 
   it('keeps other failure notices as they were, with no Details', () => {

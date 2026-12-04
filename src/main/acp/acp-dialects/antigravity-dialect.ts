@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import {
+  ANTIGRAVITY_VERIFICATION_REQUIRED,
+  isAntigravityVerificationNotice
+} from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { legacyAgentSessionQuestionAnswers } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { AcpAgentError, AcpRpcError, acpErrorDataWords } from '../transport/acp-errors'
@@ -206,6 +210,7 @@ const FAILURE_NOTICE = {
   test: (text: string) => {
     const notice = text.trim()
     return (
+      isAntigravityVerificationNotice(notice) ||
       isAntigravityProviderFailureNotice(notice) ||
       TURN_FAILURE_NOTICE.test(notice) ||
       isAntigravityQuotaNotice(notice) ||
@@ -216,6 +221,9 @@ const FAILURE_NOTICE = {
 
 // Google's sentence for an API error; a quota notice is a usage limit, reset read as observed.
 function noticeFailure(notice: string, at: number) {
+  if (isAntigravityVerificationNotice(notice)) {
+    return { failureDetail: ANTIGRAVITY_VERIFICATION_REQUIRED }
+  }
   const words = antigravityExecutorErrorWords(notice)
   const quota = antigravityQuotaFailure(notice, at)
   return quota
