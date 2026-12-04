@@ -421,7 +421,7 @@ describe('RateLimitService provider refresh races', () => {
   it('counts a skipped Codex home from its decision even while Muse is settling', async () => {
     const service = new RateLimitService()
     service.setProviderUsagePolicyResolver((provider) =>
-      provider === 'codex' || provider === 'muse' ? 'enabled' : 'disabled'
+      provider === 'codex' || provider === 'muse' || provider === 'kimi' ? 'enabled' : 'disabled'
     )
     const codexHome = vi.fn(async () => ({ kind: 'skip' as const }))
     service.setCodexHomePathResolver(codexHome)
