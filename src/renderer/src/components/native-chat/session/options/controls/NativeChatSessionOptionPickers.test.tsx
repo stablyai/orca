@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
@@ -95,5 +95,11 @@ it('leaves a CLI-default effort out of a pending switch', () => {
   )
   expect(button.getAttribute('aria-label')).toBe(
     'google/Gemini 3 Flash Preview, OpenCode, Model and effort'
+  )
+  act(() => {
+    fireEvent.focus(button)
+  })
+  expect(screen.getByRole('tooltip').textContent).toContain(
+    'google/Gemini 3 Flash Preview · OpenCode · default'
   )
 })

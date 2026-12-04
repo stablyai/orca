@@ -140,17 +140,21 @@ function SessionOptionPopover(props: {
     ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel)
     : liveModelLabel
   const liveOptionsLabel = nativeChatOptionValuesLabel(options, say, ' ')
+  const pendingEffortLabel = pendingSwitch?.effort
+    ? nativeChatSessionChoiceShortLabel(
+        { value: pendingSwitch.effort, label: pendingSwitch.effort },
+        say,
+        'effort'
+      )
+    : null
+  // Like the live label, the button text leaves a CLI-default effort out; the tooltip still names it.
   const optionsLabel = pendingSwitch
-    ? pendingSwitch.effort && pendingSwitch.effort !== 'default'
-      ? nativeChatSessionChoiceShortLabel(
-          { value: pendingSwitch.effort, label: pendingSwitch.effort },
-          say,
-          'effort'
-        )
+    ? pendingSwitch.effort !== 'default'
+      ? (pendingEffortLabel ?? '')
       : ''
     : liveOptionsLabel
   const baseTooltipLabel = pendingSwitch
-    ? [modelLabel, shownAgentLabel !== modelLabel ? shownAgentLabel : null, optionsLabel || null]
+    ? [modelLabel, shownAgentLabel !== modelLabel ? shownAgentLabel : null, pendingEffortLabel]
         .filter(Boolean)
         .join(' · ')
     : knownModel
