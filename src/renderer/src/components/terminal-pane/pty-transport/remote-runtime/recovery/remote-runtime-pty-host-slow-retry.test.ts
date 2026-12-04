@@ -151,15 +151,15 @@ describe('remote terminal slow retry after the recovery cutoff', () => {
     expect(host[5].probes).toHaveLength(0)
   })
 
-  it('lets online or resume retry a latched pane that kept nothing parked', async () => {
-    const { retryAllRemoteRuntimePtyRecoveriesNow } =
-      await import('./remote-runtime-pty-recovery-state')
-    const [pane] = await latchedPanes(1)
-    expect(retryAllRemoteRuntimePtyRecoveriesNow()).toBe(1)
-    expect(pane.probes).toHaveLength(1)
-    // A wake opens a full window, not a single probe.
-    expect(pane.state.isProbingAfterDeadline).toBe(false)
-    expect(pane.state.currentPhase).toBe('recovering')
+  it('stops every pane of a host once the host refuses one probe', async () => {
+    const host = await latchedPanes(25)
+    onProbe = (pane) => pane.state.endHostSlowRetry()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(probeCount(host)).toBe(1)
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60_000)
+    expect(probeCount(host)).toBe(1)
+    expect(host.some((pane) => pane.state.hasSlowRetry)).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('makes no attempt in a hidden window, for a pane no retry can fix, or after the give-up bound', async () => {

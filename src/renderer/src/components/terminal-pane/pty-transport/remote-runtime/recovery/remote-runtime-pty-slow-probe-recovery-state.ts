@@ -1,5 +1,6 @@
 import { REMOTE_RUNTIME_SLOW_PROBE_BUDGET_MS } from './remote-runtime-pty-recovery-limits'
 import {
+  endRemoteRuntimePtyHostSlowRetry,
   hostSlowRetryStands,
   restartRemoteRuntimePtyHostSlowRetry,
   syncRemoteRuntimePtyHostSlowRetry,
@@ -20,10 +21,6 @@ export class RemoteRuntimePtySlowProbeRecoveryState extends RemoteRuntimePtyReco
   protected override changed(): void {
     // Why first: the pane's own listener reports whether the host's slow retry still stands behind it.
     syncRemoteRuntimePtyHostSlowRetry(this.slowRetry.hostId, this)
-    if (this.slowRetryStatus === 'latched') {
-      // Why: online and resume must reach a latched pane even when its latch kept nothing parked.
-      this.awaitWakeEvidence()
-    }
     super.changed()
   }
 
@@ -79,9 +76,6 @@ export class RemoteRuntimePtySlowProbeRecoveryState extends RemoteRuntimePtyReco
 
   override retryNow(): boolean {
     const promoted = this.promoteProbe()
-    if (this.slowRetryStatus === 'latched') {
-      this.parkRetryAfterDeadline(this.slowRetry.replay)
-    }
     if (this.phase === 'disconnected') {
       // Why: an outside trigger opens a full window, so the host's cadence and give-up budget start over.
       restartRemoteRuntimePtyHostSlowRetry(this.slowRetry.hostId)
@@ -94,6 +88,12 @@ export class RemoteRuntimePtySlowProbeRecoveryState extends RemoteRuntimePtyReco
     if (this.isProbingAfterDeadline) {
       this.markDisconnected()
     }
+  }
+
+  /** The host refused this client, so none of its panes is probed again until an outside trigger. */
+  endHostSlowRetry(): void {
+    endRemoteRuntimePtyHostSlowRetry(this.slowRetry.hostId)
+    this.abandonProbe()
   }
 
   /** The host's slow retry ended, so the latch is final until an outside trigger. */

@@ -106,12 +106,26 @@ function arm(host: HostSlowRetry): void {
   host.timer = timer
 }
 
+function giveUp(host: HostSlowRetry): void {
+  host.gaveUp = true
+  stopTimer(host)
+  host.dueAt = null
+  for (const member of Array.from(host.latched)) {
+    member.slowRetryEnded()
+  }
+}
+
+/** A refusal is the host's answer for every pane, so the whole host stops until an outside trigger. */
+export function endRemoteRuntimePtyHostSlowRetry(hostId: string): void {
+  const host = hosts.get(hostId)
+  if (host) {
+    giveUp(host)
+  }
+}
+
 function tick(host: HostSlowRetry): void {
   if (Date.now() - (host.startedAt ?? Date.now()) >= REMOTE_RUNTIME_SLOW_RETRY_GIVE_UP_MS) {
-    host.gaveUp = true
-    for (const member of Array.from(host.latched)) {
-      member.slowRetryEnded()
-    }
+    giveUp(host)
     return
   }
   for (const member of host.latched) {

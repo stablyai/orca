@@ -335,8 +335,9 @@ export function createRemoteRuntimePtyTransport(
   let autoRecoveryWindowSpent = false
   // Why: unchanged republishes of a handle whose post-cutoff reattach failed must not re-arm the window forever.
   let postDeadlineProbedSurface: string | null = null
-  // Why: a host that refused a probe outright is not coming back by retrying; only an outside trigger asks again.
-  let slowRetryRefused = false
+  // Why: slow probes exist to find an unreachable host again; one that answers is left to control-ready and Reconnect.
+  let slowRetryHostAnswers = false
+  let slowProbeHostAnswered = false
   let settleHostSessionAttachRetry: ((retry: boolean) => void) | null = null
   let sameHandleEndReuseHandle: string | null = null
   let sameHandleEndReuseCount = 0
@@ -461,8 +462,9 @@ export function createRemoteRuntimePtyTransport(
       if (leftLatchForRetry && recovery.isProbingAfterDeadline) {
         // Why discard only: a background attempt must not release expired input, nor extend or restart its grace.
         discardExpiredDisconnectedInput()
+        slowProbeHostAnswered = false
       } else if (leftLatchForRetry) {
-        slowRetryRefused = false
+        slowRetryHostAnswers = false
         if (discardExpiredDisconnectedInput()) {
           // Why: a retry after the grace starts fresh; keys typed during it belong to this attempt.
           disconnectedInputGrace.reset()
@@ -471,6 +473,9 @@ export function createRemoteRuntimePtyTransport(
         }
       }
       if (recovery.currentPhase === 'disconnected') {
+        // Why: a host that answered a probe yet did not attach is reachable, so more probes cannot help and would only keep it awake.
+        slowRetryHostAnswers ||= slowProbeHostAnswered
+        slowProbeHostAnswered = false
         disconnectedInputGrace.start()
         // Why: only the wall-clock deadline is evidence the window was spent; a UI latch from a fatal
         // resubscribe must not license reattaching a fenced same handle (#12683).
@@ -488,7 +493,7 @@ export function createRemoteRuntimePtyTransport(
         recoveryCause = null
         autoRecoveryWindowSpent = false
         postDeadlineProbedSurface = null
-        slowRetryRefused = false
+        slowRetryHostAnswers = false
         // Why before the reset: input that outlived the grace must not release into the recovered pane.
         discardExpiredDisconnectedInput()
         disconnectedInputGrace.reset()
@@ -509,7 +514,10 @@ export function createRemoteRuntimePtyTransport(
         !destroyed &&
         !terminalEnded &&
         !awaitingSshSignIn &&
-        !slowRetryRefused &&
+        // Why bound only: replaying an open is a user gesture that can wake a slept terminal.
+        connected &&
+        handle !== null &&
+        !slowRetryHostAnswers &&
         surfacedErrorMessages.size === 0 &&
         !terminalCreateNeedsReconciliation &&
         !agentSessionRequiresHostAuthorityReplay &&
@@ -966,12 +974,10 @@ export function createRemoteRuntimePtyTransport(
       return undefined
     }
     const worktree = toRuntimeWorktreeSelector(worktreeId)
-    // Why: a background probe replaying the open is machinery and must not wake a slept terminal.
-    const openIntent = recovery.isProbingAfterDeadline ? 'automatic' : 'user'
     let activated: RuntimeMobileSessionTabsResult | undefined
     try {
       // Why: this runs when the pane itself is opened/attached — the user's wake gesture.
-      activated = await activateHostSessionSurface(hostTabId, worktree, openIntent)
+      activated = await activateHostSessionSurface(hostTabId, worktree, 'user')
     } catch (error) {
       // Activation cannot distinguish pre-hydration from true absence; only scoped inventory may prove removal (#21852).
       if (!isMissingHostSessionSurfaceError(error)) {
@@ -1021,7 +1027,7 @@ export function createRemoteRuntimePtyTransport(
                   })
                 })
               ).snapshot
-            : await activateHostSessionSurface(hostTabId, worktree, openIntent, requestRemainingMs)
+            : await activateHostSessionSurface(hostTabId, worktree, 'user', requestRemainingMs)
       } catch (error) {
         if (request === 'list') {
           throw error
@@ -1438,6 +1444,7 @@ export function createRemoteRuntimePtyTransport(
     params?: unknown,
     timeoutMs = 15_000
   ): Promise<TResult> {
+    const probing = recovery.isProbingAfterDeadline
     const response = await window.api.runtimeEnvironments.call({
       selector: environmentId,
       method,
@@ -1446,14 +1453,16 @@ export function createRemoteRuntimePtyTransport(
       expectedEnvironmentPairingRevision: currentPaneRevision()
     })
     try {
-      return unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>)
+      const result = unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>)
+      slowProbeHostAnswered ||= probing
+      return result
     } catch (error) {
       if (
-        recovery.isProbingAfterDeadline &&
+        probing &&
         SLOW_RETRY_REFUSAL_CODES.has(toRemoteRuntimeClientErrorLike(error).code ?? '')
       ) {
-        slowRetryRefused = true
-        recovery.abandonProbe()
+        // Why the host: its other panes would only collect the same refusal one tick at a time.
+        recovery.endHostSlowRetry()
       }
       // Why await: the caller's retry must read the new revision, not race the catalog re-read.
       await refreshRuntimeEnvironmentsAfterPairingChange(error)

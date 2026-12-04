@@ -270,12 +270,17 @@ describe('remote pane keeps a slow retry after the recovery cutoff', () => {
     expect(subscribeFrameCount()).toBe(subscribesBeforeRepublish)
     expect(transport.getRecoveryState?.().phase).toBe('disconnected')
 
-    // Republishing for an hour adds nothing beyond the host's own capped cadence.
+    // The host answers, so it is reachable: one probe at most, then nothing keeps it awake.
+    const callsBeforeHour = runtimeCall.mock.calls.length
     for (let minute = 0; minute < 60; minute += 1) {
       await publish()
       await vi.advanceTimersByTimeAsync(60_000)
     }
-    expect(subscribeFrameCount() - subscribesBeforeRepublish).toBeLessThanOrEqual(13)
+    const activations = runtimeCall.mock.calls
+      .slice(callsBeforeHour)
+      .filter(([request]) => request.method === 'session.tabs.activate')
+    expect(activations.length).toBeLessThanOrEqual(1)
+    expect(transport.getRecoveryState?.()).toEqual(expect.not.objectContaining({ autoRetry: true }))
     expect(transport.getRecoveryState?.().phase).toBe('disconnected')
   })
 })
