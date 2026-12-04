@@ -16,7 +16,6 @@ import { mainProcessState as state } from '../main-process-state'
 import type { SharedBotHosts } from '../../bots/shared-with-me/shared-bot-hosts'
 
 let sharedBotHosts: SharedBotHosts | null = null
-let stopResumeListener: (() => void) | null = null
 
 /**
  * The desktop's or Electron `orca serve`'s connector, as this process's own Orca account.
@@ -67,8 +66,7 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     },
     phoneSharesChanged: () => runtime.notifySharedBotsChanged()
   })
-  stopResumeListener?.()
-  stopResumeListener = onSystemResume(() => {
+  onSystemResume(() => {
     host.refreshLinearLogins()
     refreshSharedBotHosts()
   })
@@ -133,8 +131,6 @@ export function mainProcessConnectorCloud(): ConnectorCloud | null {
 
 /** Quit and relaunch: the relay host and the connector stop taking cloud work before teardown. */
 export function fenceMainProcessCloudOnQuit(): void {
-  stopResumeListener?.()
-  stopResumeListener = null
   state.core.relayHost?.fence()
   mainProcessConnectorCloud()?.fence()
   sharedBotHosts?.stop()
