@@ -14,6 +14,12 @@ export const PairedServerAskDecideParams = lazyZodSchema(() =>
   })
 )
 
+export const PairedServerAllowancesParams = lazyZodSchema(() => z.object({ botId: ID }))
+
+export const PairedServerDisallowParams = lazyZodSchema(() =>
+  z.object({ botId: ID, serverKey: ID })
+)
+
 export const PairedServerServersParams = lazyZodSchema(() => z.object({}))
 
 /** A server this computer is paired to, and whether its agents may message agents here. */

@@ -395,31 +395,57 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     await expect(
       call('pairedServerAsks.setServerAccess', { environmentId: 'env_s', allowed: true }, true)
     ).rejects.toThrow('Only a person')
+    await expect(
+      call('pairedServerAsks.disallow', { botId: 'docs', serverKey: 'fingerprint_s' }, true)
+    ).rejects.toThrow('Only a person')
     expect(access()).toBeNull()
   })
 
-  it("an older phone's per-agent server list is gone, so the phone hides it and the switch stays", async () => {
+  it("keeps an older phone's allowances list and disallow revoke working against the computer switch", async () => {
     await listening()
-    await setAccess(true)
     const dispatcher = new RpcDispatcher({
       runtime: rig.computer.runtime,
       methods: PAIRED_SERVER_ASKS_METHODS
     })
-    for (const [method, params] of [
-      ['pairedServerAsks.allowances', { botId: 'docs' }],
-      ['pairedServerAsks.disallow', { botId: 'docs', serverKey: 'fingerprint_s' }]
-    ] as const) {
-      const request = { id: method, authToken: 'local', method, params }
-      expect(await dispatcher.dispatch(request, { caller: { kind: 'desktop' } })).toMatchObject({
-        ok: false,
-        error: { code: 'method_not_found' }
-      })
-      // A phone's read fails, which its Who can ask takes as nothing to show.
-      expect(await dispatcher.dispatch(request, { callerScope: { kind: 'mobile' } })).toMatchObject(
-        { ok: false }
-      )
+    const phone = {
+      callerScope: { kind: 'mobile' as const },
+      pairedDeviceId: 'phone-1',
+      clientKind: 'mobile' as const
     }
-    expect(access()).toBe('allowed')
+    const callAsPhone = async (method: string, params: Record<string, unknown>) => {
+      const response = await dispatcher.dispatch(
+        { id: method, authToken: 'local', method, params },
+        phone
+      )
+      expect(response).toMatchObject({ id: method, ok: true })
+      if (!response.ok) {
+        throw new Error(`Expected ok response for ${method}`)
+      }
+      return response.result
+    }
+
+    expect(await callAsPhone('pairedServerAsks.allowances', { botId: 'docs' })).toEqual({
+      servers: []
+    })
+
+    await setAccess(true)
+    expect(await callAsPhone('pairedServerAsks.allowances', { botId: 'docs' })).toEqual({
+      servers: [{ serverKey: 'fingerprint_s', environmentId: 'env_s', serverName: 'Build Box' }]
+    })
+
+    expect(
+      await callAsPhone('pairedServerAsks.disallow', {
+        botId: 'docs',
+        serverKey: 'fingerprint_s'
+      })
+    ).toEqual({ removed: true })
+    expect(access()).toBe('dismissed')
+    expect(await callAsPhone('pairedServerAsks.allowances', { botId: 'docs' })).toEqual({
+      servers: []
+    })
+
+    await ask()
+    await vi.waitFor(() => expect(askerMail()).toEqual([BLOCKED]))
   })
 
   it('lists each paired server with its switch', async () => {
