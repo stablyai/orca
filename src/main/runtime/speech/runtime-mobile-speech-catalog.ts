@@ -70,8 +70,9 @@ export class RuntimeMobileSpeechCatalog {
       (manifest) =>
         isOfferedSpeechModel(manifest) &&
         (!isLocalSpeechModel(manifest) || hasLocalSpeechRecognizer()) &&
-        // Phones offer an unready cloud row as "add an OpenAI key", which can't set this one up.
-        (manifest.provider !== 'openai-compatible' ||
+        // Phones offer an unready cloud row as "add an OpenAI key", which can't set up other cloud providers.
+        (manifest.provider === 'local' ||
+          manifest.provider === 'openai' ||
           stateById.get(manifest.id)?.status === 'ready')
     )
     const recommendedId = recommendedSpeechModelId(voice, locale)

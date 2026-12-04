@@ -14,6 +14,7 @@ import { Label } from '../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 
 type OpenAiTranscriptionKeyDialogProps = {
+  provider?: 'openai' | 'soniox'
   open: boolean
   configured: boolean
   apiKeyDraft: string
@@ -25,6 +26,7 @@ type OpenAiTranscriptionKeyDialogProps = {
 }
 
 export function OpenAiTranscriptionKeyDialog({
+  provider = 'openai',
   open,
   configured,
   apiKeyDraft,
@@ -35,6 +37,8 @@ export function OpenAiTranscriptionKeyDialog({
   onClear
 }: OpenAiTranscriptionKeyDialogProps): React.JSX.Element {
   const t = useTranslate()
+  const isSoniox = provider === 'soniox'
+  const inputId = isSoniox ? 'soniox-speech-api-key' : 'openai-speech-api-key'
   const [attempted, setAttempted] = useSubmitAttempt(open)
   const keyError = useFieldError(attempted && !apiKeyDraft.trim())
   const save = (): void => {
@@ -48,24 +52,31 @@ export function OpenAiTranscriptionKeyDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {t(
-              'auto.components.settings.OpenAiTranscriptionKeyDialog.bf1ff9c891',
-              'OpenAI transcription'
-            )}
+            {isSoniox
+              ? t('components.settings.voice.soniox.title', 'Soniox transcription')
+              : t(
+                  'auto.components.settings.OpenAiTranscriptionKeyDialog.bf1ff9c891',
+                  'OpenAI transcription'
+                )}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'auto.components.settings.OpenAiTranscriptionKeyDialog.07ed3e512e',
-              'Audio is sent to OpenAI only when an OpenAI speech model is selected.'
-            )}
+            {isSoniox
+              ? t(
+                  'components.settings.voice.soniox.description',
+                  'Audio is streamed to Soniox only when Soniox Real-time is selected.'
+                )
+              : t(
+                  'auto.components.settings.OpenAiTranscriptionKeyDialog.07ed3e512e',
+                  'Audio is sent to OpenAI only when an OpenAI speech model is selected.'
+                )}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
-          <Label htmlFor="openai-speech-api-key">
+          <Label htmlFor={inputId}>
             {t('auto.components.settings.OpenAiTranscriptionKeyDialog.c3dfb3840e', 'API key')}
           </Label>
           <Input
-            id="openai-speech-api-key"
+            id={inputId}
             type="password"
             {...keyError.props}
             value={apiKeyDraft}
@@ -75,7 +86,9 @@ export function OpenAiTranscriptionKeyDialog({
                     'auto.components.settings.OpenAiTranscriptionKeyDialog.2f797018f0',
                     'API key configured'
                   )
-                : t('auto.components.settings.OpenAiTranscriptionKeyDialog.c3380e4ca5', 'sk-...')
+                : isSoniox
+                  ? t('components.settings.voice.soniox.keyPlaceholder', 'Soniox API key')
+                  : t('auto.components.settings.OpenAiTranscriptionKeyDialog.c3380e4ca5', 'sk-...')
             }
             disabled={pending}
             onChange={(event) => onApiKeyDraftChange(event.target.value)}
