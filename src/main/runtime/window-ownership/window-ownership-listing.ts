@@ -87,12 +87,12 @@ export function buildWindowOwnershipList(
 
   const secondaryEntries: {
     readonly windowKey: string
-    readonly primary: Extract<WindowClaim, { kind: 'project' | 'workspace' }>
+    readonly primary: WindowClaim
     readonly claims: readonly WindowClaim[]
   }[] = []
   for (const entry of snapshot.claims) {
     const primary = entry.claims[0]
-    if (!primary || (primary.kind !== 'project' && primary.kind !== 'workspace')) {
+    if (!primary) {
       continue
     }
     secondaryEntries.push({ windowKey: entry.windowKey, primary, claims: entry.claims })
@@ -111,7 +111,7 @@ export function buildWindowOwnershipList(
     const described = titles[index]?.trim()
     windows.push({
       windowKey: entry.windowKey,
-      kind: entry.primary.kind,
+      kind: entry.primary.kind === 'group' ? 'tab' : entry.primary.kind,
       title: described || fallbackTitleForClaim(entry.primary),
       focused: ports.windows.isFocused?.(entry.windowKey) === true,
       claims: entry.claims,

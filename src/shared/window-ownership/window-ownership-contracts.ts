@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../execution-host/execution-host'
 import type {
   WindowClaim,
   WindowClaims,
@@ -22,6 +23,22 @@ export {
 } from './window-ownership-agent-launch'
 
 export type ClaimCause = 'user' | 'agent'
+
+/** A tab to pop out; main splits it into its own group and claims that group. */
+export type TabWindowItem = {
+  readonly kind: 'tab'
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly tabId: string
+}
+
+/** Params of `window.moveTabs`: tabs into an existing window of their own workspace. */
+export type WindowMoveTabsRequest = {
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly tabIds: readonly string[]
+  readonly target: { readonly windowKey: string }
+}
 
 export type ClaimTarget = { readonly windowKey: string } | 'new-window'
 
@@ -93,14 +110,14 @@ export type WindowBoundsRect = {
 
 export type ClosedWindowRecord = {
   readonly windowKey?: string
-  readonly kind: 'project' | 'workspace'
+  readonly kind: 'project' | 'workspace' | 'tab'
   readonly claims: readonly WindowClaim[]
   readonly bounds: WindowBoundsRect | null
 }
 
 export type WindowListEntry = {
   readonly windowKey: string
-  readonly kind: 'main' | 'project' | 'workspace'
+  readonly kind: 'main' | 'project' | 'workspace' | 'tab'
   readonly title: string
   readonly focused: boolean
   readonly claims: readonly WindowClaim[]

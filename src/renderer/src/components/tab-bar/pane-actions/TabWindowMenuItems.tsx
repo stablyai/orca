@@ -1,0 +1,123 @@
+import { AppWindow, ExternalLink } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  ContextMenuItem,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger
+} from '@/components/ui/context-menu'
+import {
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger
+} from '@/components/ui/dropdown-menu'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
+import type { ClaimResult } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import type { TabWindowDestination } from '@/lib/workspace/ownership/tab-window-moves'
+import {
+  moveGroupToNewWindow,
+  moveGroupToWindow,
+  moveTabToNewWindow,
+  moveTabsToWindow
+} from '@/lib/workspace/ownership/tab-window-moves'
+import type { TabWindowMenuModel } from './tab-window-menu-model'
+
+function claimFailureMessage(result: ClaimResult, t: Translate): string | null {
+  if (result.ok || result.code === 'commit_failed') {
+    // commit_failed already raised ownership:moveFailed and its toast.
+    return null
+  }
+  switch (result.code) {
+    case 'busy':
+      return t('tabWindow.busy', 'This workspace is already moving between windows.')
+    case 'item_not_found':
+      return t('tabWindow.notFound', 'This tab is no longer open.')
+    default:
+      return t('tabWindow.failed', 'Could not move to that window.')
+  }
+}
+
+function runMove(move: () => Promise<ClaimResult>, t: Translate): void {
+  void move()
+    .then((result) => {
+      const message = claimFailureMessage(result, t)
+      if (message) {
+        toast.error(message)
+      }
+    })
+    .catch(() => {
+      toast.error(t('tabWindow.failed', 'Could not move to that window.'))
+    })
+}
+
+function moveToDestination(
+  model: TabWindowMenuModel,
+  destination: TabWindowDestination
+): Promise<ClaimResult> {
+  return model.scope === 'group'
+    ? moveGroupToWindow(model.workspace, model.groupId, model.thisWindowKey, destination)
+    : moveTabsToWindow(model.workspace, [model.tabId], destination.windowKey)
+}
+
+/** Move to New Window and Move to Window for one tab, or for a whole group from its strip menu. */
+export function TabWindowMenuItems({
+  model,
+  menuKind
+}: {
+  model: TabWindowMenuModel
+  menuKind: 'context' | 'dropdown'
+}): React.JSX.Element {
+  const t = useTranslate()
+  const Item = menuKind === 'context' ? ContextMenuItem : DropdownMenuItem
+  const Sub = menuKind === 'context' ? ContextMenuSub : DropdownMenuSub
+  const SubTrigger = menuKind === 'context' ? ContextMenuSubTrigger : DropdownMenuSubTrigger
+  const SubContent = menuKind === 'context' ? ContextMenuSubContent : DropdownMenuSubContent
+  const isGroup = model.scope === 'group'
+
+  return (
+    <>
+      {model.canMoveToNewWindow ? (
+        <Item
+          onSelect={() =>
+            runMove(
+              () =>
+                model.scope === 'group'
+                  ? moveGroupToNewWindow(model.workspace, model.groupId)
+                  : moveTabToNewWindow(model.workspace, model.tabId),
+              t
+            )
+          }
+        >
+          <ExternalLink className="size-3.5 shrink-0" />
+          {isGroup
+            ? t('tabWindow.moveGroupToNewWindow', 'Move Group to New Window')
+            : t('tabWindow.moveToNewWindow', 'Move to New Window')}
+        </Item>
+      ) : null}
+      {model.destinations.length > 0 ? (
+        <Sub>
+          <SubTrigger className="[&>svg:last-child]:size-3.5">
+            <AppWindow className="size-3.5 shrink-0" />
+            {isGroup
+              ? t('tabWindow.moveGroupToWindow', 'Move Group to Window')
+              : t('tabWindow.moveToWindow', 'Move to Window')}
+          </SubTrigger>
+          <SubContent className="max-w-[calc(100vw-1rem)] whitespace-nowrap">
+            {model.destinations.map((destination) => (
+              <Item
+                key={destination.windowKey}
+                onSelect={() => runMove(() => moveToDestination(model, destination), t)}
+              >
+                <span className="max-w-52 truncate">
+                  {formatWindowLabel(destination.windowKey, model.snapshot, t)}
+                </span>
+              </Item>
+            ))}
+          </SubContent>
+        </Sub>
+      ) : null}
+    </>
+  )
+}

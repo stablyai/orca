@@ -181,6 +181,11 @@ export const uiTabAndBrowserCommandsApi = {
     ipcRenderer.on('ui:toggleStatusBar', listener)
     return () => ipcRenderer.removeListener('ui:toggleStatusBar', listener)
   },
+  onMoveActiveTabToNewWindow: (callback: () => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent) => callback()
+    ipcRenderer.on('ui:moveActiveTabToNewWindow', listener)
+    return () => ipcRenderer.removeListener('ui:moveActiveTabToNewWindow', listener)
+  },
   onExportPdfRequested: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     ipcRenderer.on('export:requestPdf', listener)

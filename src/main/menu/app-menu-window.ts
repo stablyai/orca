@@ -15,6 +15,7 @@ import { translateMain } from '../i18n/main-i18n'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
 
 export const WINDOW_MENU_MOVE_WORKSPACE_ID = 'window.moveWorkspaceToNewWindow'
+export const WINDOW_MENU_MOVE_TAB_ID = 'window.moveTabToNewWindow'
 export const WINDOW_MENU_MOVE_BACK_ID = 'window.moveBackToMainWindow'
 export const WINDOW_MENU_REOPEN_CLOSED_ID = 'window.reopenClosedWindow'
 
@@ -32,6 +33,8 @@ export type AppWindowMenuItemState = {
 export type AppWindowMenuState = {
   readonly canMoveWorkspaceToNewWindow: boolean
   readonly onMoveWorkspaceToNewWindow: () => void
+  readonly canMoveTabToNewWindow: boolean
+  readonly onMoveTabToNewWindow: () => void
   readonly canMoveBackToMainWindow: boolean
   readonly onMoveBackToMainWindow: () => void
   readonly canReopenClosedWindow: boolean
@@ -63,6 +66,12 @@ export function createAppWindowMenu(
         label: translateMain('menu.moveWorkspaceToNewWindow', 'Move Workspace to New Window'),
         enabled: state.canMoveWorkspaceToNewWindow,
         click: () => state.onMoveWorkspaceToNewWindow()
+      },
+      {
+        id: WINDOW_MENU_MOVE_TAB_ID,
+        label: translateMain('menu.moveTabToNewWindow', 'Move Tab to New Window'),
+        enabled: state.canMoveTabToNewWindow,
+        click: () => state.onMoveTabToNewWindow()
       },
       {
         id: WINDOW_MENU_MOVE_BACK_ID,
@@ -112,6 +121,7 @@ export function syncAppWindowMenuFocusState(params: {
   readonly focusedWindowKey: string | null
   readonly allWindowKeys: readonly string[]
   readonly canMoveWorkspaceToNewWindow: boolean
+  readonly canMoveTabToNewWindow: boolean
   readonly canMoveBackToMainWindow: boolean
 }): void {
   const menu = Menu.getApplicationMenu()
@@ -121,6 +131,10 @@ export function syncAppWindowMenuFocusState(params: {
   const moveWorkspaceItem = menu.getMenuItemById(WINDOW_MENU_MOVE_WORKSPACE_ID)
   if (moveWorkspaceItem) {
     moveWorkspaceItem.enabled = params.canMoveWorkspaceToNewWindow
+  }
+  const moveTabItem = menu.getMenuItemById(WINDOW_MENU_MOVE_TAB_ID)
+  if (moveTabItem) {
+    moveTabItem.enabled = params.canMoveTabToNewWindow
   }
   const moveBackItem = menu.getMenuItemById(WINDOW_MENU_MOVE_BACK_ID)
   if (moveBackItem) {

@@ -34,6 +34,8 @@ export type GroupWindowClaim = {
   readonly hostId: ExecutionHostId
   readonly workspaceKey: string
   readonly groupId: string
+  /** Set when the group was made by popping a tab out of a strip. */
+  readonly returnTo?: { readonly groupId: string; readonly beforeTabId: string | null }
 }
 
 export type WindowClaim = ProjectWindowClaim | WorkspaceWindowClaim | GroupWindowClaim
@@ -78,6 +80,13 @@ export type WindowOwnershipSnapshot = {
   readonly claims: readonly WindowClaims[]
   /** Sparse map of non-main workspace owners; absent means main. */
   readonly ownerByWorkspace: Readonly<Record<string, string>>
+  /** Sparse: per workspace identity, the tab windows holding some of its tabs. */
+  readonly splitByWorkspace?: Readonly<Record<string, readonly WorkspaceSplitWindow[]>>
+}
+
+export type WorkspaceSplitWindow = {
+  readonly windowKey: string
+  readonly tabIds: readonly string[]
 }
 
 export type WorkspaceIdentity = HostScopedWorktreeKey

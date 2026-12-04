@@ -49,6 +49,11 @@ function canMoveFocusedWorkspaceToNewWindow(): boolean {
   return ownership !== undefined && focusedFull !== null && focusedFull.kind !== 'workspace'
 }
 
+function canMoveFocusedTabToNewWindow(): boolean {
+  // The focused window resolves its active tab when the item runs.
+  return state.core.runtime?.windowOwnership !== undefined && focusedFullWindow() !== null
+}
+
 function canMoveFocusedWindowBackToMain(): boolean {
   const ownership = state.core.runtime?.windowOwnership
   const focusedFull = focusedFullWindow()
@@ -72,6 +77,7 @@ function syncWindowMenuFocusInPlace(): void {
     focusedWindowKey: focusedEntry?.windowKey ?? null,
     allWindowKeys: keys,
     canMoveWorkspaceToNewWindow: canMoveFocusedWorkspaceToNewWindow(),
+    canMoveTabToNewWindow: canMoveFocusedTabToNewWindow(),
     canMoveBackToMainWindow: canMoveFocusedWindowBackToMain()
   })
 }
@@ -174,6 +180,10 @@ function buildWindowMenuState(): AppWindowMenuState {
           }
         }
       })
+    },
+    canMoveTabToNewWindow: canMoveFocusedTabToNewWindow(),
+    onMoveTabToNewWindow: () => {
+      sendToFocusedFullWindow('ui:moveActiveTabToNewWindow')
     },
     canMoveBackToMainWindow,
     onMoveBackToMainWindow: () => {

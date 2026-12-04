@@ -24,8 +24,10 @@ import {
   getWindowOwnershipSnapshot,
   releaseWindowItem,
   subscribeWindowOwnershipSnapshot,
-  workspaceIdentityForRenderer
+  workspaceIdentityForRenderer,
+  workspaceRefForRenderer
 } from './window-ownership-client'
+import { splitTabMarkerWindowKey } from './tab-window-moves'
 
 const FLOATING_TERMINAL_CLAIM: WorkspaceWindowClaim = {
   kind: 'workspace',
@@ -74,6 +76,25 @@ export function getWorkspaceMarkerWindowKey(
   }
   const identity = workspaceIdentityForRenderer(workspaceKey, executionHostId)
   return markerWindowKeyForWorkspace(lookup, identity, thisWindowKey)
+}
+
+/** The window drawing this tab when it is not this window: a tab window holding it, else the workspace's owner. */
+export function getWorkspaceTabMarkerWindowKey(
+  workspaceKey: string,
+  tabId: string,
+  executionHostId?: ExecutionHostId | null,
+  lookup: WindowOwnershipLookup = getWindowOwnershipIndex(),
+  thisWindowKey: string = currentWindowKey()
+): string | null {
+  const splitMarker = splitTabMarkerWindowKey(
+    lookup.snapshot,
+    workspaceRefForRenderer(workspaceKey, executionHostId),
+    tabId,
+    thisWindowKey
+  )
+  return splitMarker !== undefined
+    ? splitMarker
+    : getWorkspaceMarkerWindowKey(workspaceKey, executionHostId, lookup, thisWindowKey)
 }
 
 /** O(1): returns the owning window key when another window owns this project, else null. */

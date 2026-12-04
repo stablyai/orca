@@ -1,0 +1,162 @@
+import React, { useMemo } from 'react'
+import { AppWindow, ArrowUpRight, Undo2 } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger
+} from '@/components/ui/context-menu'
+import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import {
+  currentWindowKey,
+  focusWindowByKey,
+  useWindowOwnershipSnapshot,
+  workspaceRefForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
+import {
+  moveTabWindowBack,
+  splitWindowsChippedInGroup
+} from '@/lib/workspace/ownership/tab-window-moves'
+import { getTerminalTabActivityFlags } from '../../tab-bar/terminal-tabs/terminal-tab-activity-status'
+import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+import type { WorkspaceSplitWindow } from '../../../../../shared/window-ownership/window-claims'
+
+type ChipStatus = 'permission' | 'working' | null
+
+function useSplitTabsStatus(tabIds: readonly string[]): ChipStatus {
+  return useAppStore((state) => {
+    const flagsByTabId = getTerminalTabActivityFlags(
+      state.agentStatusByPaneKey,
+      state.agentStatusEpoch
+    )
+    let status: ChipStatus = null
+    for (const tabId of tabIds) {
+      const flags = flagsByTabId.get(tabId)
+      if (flags?.hasPermission) {
+        return 'permission'
+      }
+      if (flags?.hasLiveWorking) {
+        status = 'working'
+      }
+    }
+    return status
+  })
+}
+
+const TabWindowStripChip = React.memo(function TabWindowStripChip({
+  split,
+  windowLabel
+}: {
+  split: WorkspaceSplitWindow
+  windowLabel: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const status = useSplitTabsStatus(split.tabIds)
+  const showWindow = (): void => {
+    void focusWindowByKey(split.windowKey)
+  }
+  const moveBack = (): void => {
+    void moveTabWindowBack(split.windowKey).then((ok) => {
+      if (!ok) {
+        toast.error(t('tabWindow.moveBackFailed', 'Could not move the tabs back.'))
+      }
+    })
+  }
+  const label = t('tabWindow.chip', '{{count}} tab in {{window}}', {
+    count: split.tabIds.length,
+    window: windowLabel
+  })
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <button
+          type="button"
+          data-tab-window-chip={split.windowKey}
+          onClick={showWindow}
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          className="my-auto ml-1 inline-flex h-[18px] max-w-40 shrink-0 items-center gap-1 whitespace-nowrap rounded border border-border/80 bg-background/50 px-1.5 text-3xs font-medium leading-none text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {status ? (
+            <StatusIndicator status={status} showTooltip={false} />
+          ) : (
+            <AppWindow className="size-2.5 shrink-0" aria-hidden="true" />
+          )}
+          <span className="truncate">{label}</span>
+        </button>
+      </ContextMenuTrigger>
+      <ContextMenuContent animation="none">
+        <ContextMenuItem onSelect={showWindow}>
+          <ArrowUpRight className="size-3.5" />
+          {t('tabWindow.showWindow', 'Show Window')}
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={moveBack}>
+          <Undo2 className="size-3.5" />
+          {t('tabWindow.moveBack', 'Move Back')}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+})
+
+function ChippedSplitWindows({
+  worktreeId,
+  groupId
+}: {
+  worktreeId: string
+  groupId: string
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const snapshot = useWindowOwnershipSnapshot()
+  const layout = useAppStore((state) => state.layoutByWorktree[worktreeId])
+  const hostId = useAppStore((state) => getResolvedExecutionHostIdForWorktree(state, worktreeId))
+  const visibleGroupIds = useMemo(() => collectTabGroupLayoutGroupIds(layout), [layout])
+  const chipped = useMemo(
+    () =>
+      hostId
+        ? splitWindowsChippedInGroup(
+            snapshot,
+            workspaceRefForRenderer(worktreeId, hostId),
+            currentWindowKey(),
+            groupId,
+            visibleGroupIds
+          )
+        : [],
+    [snapshot, hostId, worktreeId, groupId, visibleGroupIds]
+  )
+  if (chipped.length === 0) {
+    return null
+  }
+  return (
+    <>
+      {chipped.map((split) => (
+        <TabWindowStripChip
+          key={split.windowKey}
+          split={split}
+          windowLabel={formatWindowLabel(split.windowKey, snapshot, t)}
+        />
+      ))}
+    </>
+  )
+}
+
+/** "1 tab in Window 4" at the end of a strip whose tabs were moved to tab windows. */
+export function TabWindowStripChips({
+  worktreeId,
+  groupId
+}: {
+  worktreeId: string
+  groupId: string
+}): React.JSX.Element | null {
+  const snapshot = useWindowOwnershipSnapshot()
+  // Nothing past this check runs until some tab of some workspace is in a tab window.
+  if (!snapshot.splitByWorkspace || Object.keys(snapshot.splitByWorkspace).length === 0) {
+    return null
+  }
+  return <ChippedSplitWindows worktreeId={worktreeId} groupId={groupId} />
+}

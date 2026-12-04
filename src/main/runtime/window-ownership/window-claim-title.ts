@@ -96,7 +96,8 @@ export function describeWindowClaimTitles(params: {
       return hostLabel ? `${repoName} (${hostLabel})` : repoName
     }
 
-    if (claim.kind === 'workspace') {
+    // A tab window is named after its workspace until it reports an active tab.
+    if (claim.kind === 'workspace' || claim.kind === 'group') {
       if (claim.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {
         return floatingLabel
       }

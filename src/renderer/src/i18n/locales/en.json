@@ -2709,6 +2709,7 @@
     "bringAllToFront": "Bring All to Front",
     "mainWindow": "Main Window",
     "moveWorkspaceToNewWindow": "Move Workspace to New Window",
+    "moveTabToNewWindow": "Move Tab to New Window",
     "moveBackToMainWindow": "Move Back to Main Window",
     "reopenClosedWindow": "Reopen Closed Window",
     "windowTitleFormat": "{{title}} — Orca"
@@ -32546,5 +32547,19 @@
   },
   "floatingTerminal": {
     "claimFailed": "Could not move floating terminal to this window."
+  },
+  "tabWindow": {
+    "moveToNewWindow": "Move to New Window",
+    "moveToWindow": "Move to Window",
+    "moveGroupToNewWindow": "Move Group to New Window",
+    "moveGroupToWindow": "Move Group to Window",
+    "busy": "This workspace is already moving between windows.",
+    "notFound": "This tab is no longer open.",
+    "failed": "Could not move to that window.",
+    "showWindow": "Show Window",
+    "moveBack": "Move Back",
+    "moveBackFailed": "Could not move the tabs back.",
+    "chip_one": "{{count}} tab in {{window}}",
+    "chip_other": "{{count}} tabs in {{window}}"
   }
 }

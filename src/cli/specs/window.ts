@@ -8,7 +8,7 @@ export const WINDOW_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca window list [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS],
     notes: [
-      'Lists the main window and any popped-out project or workspace windows, along with focus and claim metadata.'
+      'Lists the main window and any popped-out project, workspace or tab windows, along with focus and claim metadata.'
     ],
     examples: ['orca window list', 'orca window list --json']
   },
@@ -22,5 +22,21 @@ export const WINDOW_COMMAND_SPECS: CommandSpec[] = [
       'Accepts "main", a window key (or unique prefix), or a unique window title from `orca window list`.'
     ],
     examples: ['orca window focus main', 'orca window focus acme-api', 'orca window focus <key>']
+  },
+  {
+    path: ['tab', 'move'],
+    summary:
+      'Move a workspace tab to a window of its own, another window of its workspace, or back',
+    usage: 'orca tab move --tab <id> (--new-window | --window <window> | --back) [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'tab', 'new-window', 'window', 'back'],
+    booleanFlags: ['new-window', 'back'],
+    notes: [
+      '--tab takes the id from Copy Tab ID. --window accepts a window key, a unique key prefix or a unique title from `orca window list`; it must be the workspace window or one of its tab windows. --back returns the tab to its workspace window.'
+    ],
+    examples: [
+      'orca tab move --tab <id> --new-window',
+      'orca tab move --tab <id> --window <key>',
+      'orca tab move --tab <id> --back'
+    ]
   }
 ]
