@@ -1132,6 +1132,7 @@
 3 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
 3 src/main/runtime/orchestration/db/dispatch-context/task-dispatch-reconciliation.ts # one Task unblock shared by a federated start and a local start seen only late, inside orchestration DB writes that were already synchronous
 10 src/main/runtime/orchestration/db/dispatch-context/worker-report-settlement.ts
+1 src/main/runtime/orchestration/db/federation/paired-server-access-migration.ts # one-shot transaction carrying over paired_server_allowances to paired_server_access at orchestration DB open
 2 src/main/runtime/orchestration/db/lifecycle-transition.ts
 3 src/main/runtime/orchestration/db/lifecycle-write-transaction-runner.ts
 2 src/main/runtime/orchestration/db/maintenance/settled-run-retention.ts
@@ -1140,7 +1141,7 @@
 3 src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
-12 src/main/runtime/orchestration/db/orchestration-db.ts # installs unread_worker_report_dispatches side table and triggers once at database open
+13 src/main/runtime/orchestration/db/orchestration-db.ts # installs unread_worker_report_dispatches side table and triggers and runs one-shot paired_server_access carryover migration once at database open
 1 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
 6 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
 16 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
