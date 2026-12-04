@@ -23901,6 +23901,19 @@
       },
       "attachment": {
         "preview": "Preview attachment"
+      },
+      "needsYou": {
+        "tag": "Needs you",
+        "open": "Open"
+      },
+      "botFold": {
+        "count": "{{count}} updates",
+        "memoryUpdated": "Memory updated",
+        "toolAdded": "Tool added",
+        "ran": "Ran",
+        "automationCreated": "Automation created",
+        "automationUpdated": "Automation updated",
+        "waitOver": "Wait over"
       }
     },
     "tab": {
