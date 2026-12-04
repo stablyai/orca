@@ -25,8 +25,14 @@ export async function resolveRuntimeWorktreeRemovalTarget(args: {
             throw new Error('selector_not_found')
           })())
         : await args.resolveWorktree(args.selector)
-    const target = { id: worktree.id, repoId: worktree.repoId, path: worktree.path }
-    return worktree.pushTarget ? { ...target, pushTarget: worktree.pushTarget } : target
+    return {
+      id: worktree.id,
+      repoId: worktree.repoId,
+      path: worktree.path,
+      instanceId: worktree.instanceId,
+      registered: worktree,
+      ...(worktree.pushTarget ? { pushTarget: worktree.pushTarget } : {})
+    }
   } catch (error) {
     if (!(error instanceof Error) || error.message !== 'selector_not_found') {
       throw error
@@ -40,6 +46,10 @@ export async function resolveRuntimeWorktreeRemovalTarget(args: {
     ) {
       throw error
     }
-    return meta.pushTarget ? { ...target, pushTarget: meta.pushTarget } : target
+    return {
+      ...target,
+      instanceId: meta.instanceId,
+      ...(meta.pushTarget ? { pushTarget: meta.pushTarget } : {})
+    }
   }
 }

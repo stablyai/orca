@@ -62,7 +62,16 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     } = options
     const store = this.requireStore()
     const cleanupHostId = parseExecutionHostId(hostId)?.id
-    const removalTarget = await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId)
+    const removalTarget =
+      options.resolvedTarget ??
+      (await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId))
+    if (options.resolvedTarget?.instanceId) {
+      this.assertWorkerWorkspaceCurrent({
+        id: removalTarget.id,
+        hostId: cleanupHostId,
+        instanceId: removalTarget.instanceId
+      })
+    }
     const [mods, { removeOrphanOrFolderWorktree }, { removeRuntimeRegisteredLocalWorktree }] =
       await Promise.all([
         import('./workspace-removal-modules'),

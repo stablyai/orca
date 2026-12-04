@@ -15,6 +15,8 @@ import {
   getConnectedWorktreeLineageIds,
   projectResolvedWorktreeLineage
 } from '../../../../shared/worktree/lineage/resolved-worktree-lineage'
+import { observationForRuntimeResult } from './runtime-worktree-catalog-read'
+import { getLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import {
@@ -35,6 +37,8 @@ type OwnerRead = {
 /** Owner repos already scanned and stamped by one batch of id lookups, so each repo's rows are read
  *  once per batch instead of once per id. Lives only as long as its batch. */
 export type ScopedWorktreeReads = Map<string, Promise<OwnerRead>>
+
+export type ScopedRemovalLineage = (read: () => Promise<RepoWorktreeRow | null>) => void
 
 export function createScopedWorktreeReads(): ScopedWorktreeReads {
   return new Map()
@@ -59,12 +63,17 @@ async function readOwner(
   return { scan, metaById, stamped: stampRepoWorktreeRows(deps, repo, scan, metaById, ownerCount) }
 }
 
+export type ScopedWorktreeIdArgs = [
+  worktreeId: string,
+  requiredHostId?: ExecutionHostId,
+  reads?: ScopedWorktreeReads,
+  deferRemovalLineage?: ScopedRemovalLineage
+]
+
 /** Resolve one id through its host owner and lineage repos; ambiguous ownership returns null for fleet fallback. */
 export async function resolveScopedWorktreeIdRow(
   deps: RepoWorktreeRowDeps,
-  worktreeId: string,
-  requiredHostId?: ExecutionHostId,
-  reads?: ScopedWorktreeReads
+  ...[worktreeId, requiredHostId, reads, deferRemovalLineage]: ScopedWorktreeIdArgs
 ): Promise<RepoWorktreeRow | null> {
   const { store } = deps
   const parsed = splitWorktreeIdForFilesystem(worktreeId)
@@ -80,43 +89,98 @@ export async function resolveScopedWorktreeIdRow(
         (requiredHostId === undefined || getRepoExecutionHostId(repo) === requiredHostId)
     )
   // Only fleet scans disambiguate multiple unqualified owners; scoped lookup must not guess.
+  if (deferRemovalLineage && owners.length > 1) {
+    throw new Error('selector_ambiguous')
+  }
   if (owners.length !== 1) {
     return null
   }
   const repo = owners[0]
   const ownerCount = repoOwners.rowsFor(repo.id).length
   const readKey = `${getRepoExecutionHostId(repo)}\0${repo.id}`
+  const scanGeneration = getLocalWorktreeScanGeneration(repo.id)
   let ownerRead = reads?.get(readKey)
   if (!ownerRead) {
     ownerRead = readOwner(deps, repo, ownerCount)
     reads?.set(readKey, ownerRead)
   }
-  const { scan: ownerScan, metaById, stamped: ownerStamped } = await ownerRead
+  const observation = await ownerRead
   // Accept one normalized equivalent id; multiple path matches remain ambiguous (#16243).
   const comparisonKey = worktreeIdentityKey(worktreeId)
   const equivalentIds = new Set(
-    ownerScan ? (scanRowIndex(repo, ownerScan.worktrees).byIdentity.get(comparisonKey) ?? []) : []
+    observation.scan
+      ? (scanRowIndex(repo, observation.scan.worktrees).byIdentity.get(comparisonKey) ?? [])
+      : []
   )
-  const projectOwner = (ids: ReadonlySet<string>): RepoWorktreeRow[] =>
-    projectRepoWorktreeRows(
-      deps,
-      repo,
-      scanRowsWithIds(repo, ownerScan, ids),
-      metaById,
-      ownerCount,
-      ownerStamped
-    )
-  const candidates = projectOwner(equivalentIds)
+  const candidates = projectOwnerRows(deps, repo, observation, ownerCount, equivalentIds)
   const exact = candidates.find((worktree) => worktree.id === worktreeId)
   const equivalent = candidates.filter(
     (worktree) => worktreeIdentityKey(worktree.id) === comparisonKey
   )
+  if (deferRemovalLineage && !exact && equivalent.length > 1) {
+    throw new Error('selector_ambiguous')
+  }
   const target = exact ?? (equivalent.length === 1 ? equivalent[0] : null)
   if (!target) {
     return null
   }
+  if (deferRemovalLineage) {
+    // Keep the matched ID and repo. Only the inventory used to project lineage may need refreshing.
+    const listing = deps.getCachedSuccessfulScan?.(repo)
+    const observed = listing && observationForRuntimeResult(listing)
+    deferRemovalLineage(async () => {
+      const currentListing = deps.getCachedSuccessfulScan?.(repo)
+      const current = currentListing && observationForRuntimeResult(currentListing)
+      const fresh =
+        scanGeneration === getLocalWorktreeScanGeneration(repo.id) && observed === current
+          ? observation
+          : await readOwner(deps, repo, ownerCount)
+      const ids = new Set([target.id])
+      const rows = projectOwnerRows(deps, repo, fresh, ownerCount, ids)
+      return projectScopedLineage(deps, repo, fresh, ownerCount, ids, rows, target.id)
+    })
+    return target
+  }
+  return projectScopedLineage(
+    deps,
+    repo,
+    observation,
+    ownerCount,
+    equivalentIds,
+    candidates,
+    target.id
+  )
+}
+
+function projectOwnerRows(
+  deps: RepoWorktreeRowDeps,
+  repo: Repo,
+  observation: OwnerRead,
+  ownerCount: number,
+  ids: ReadonlySet<string>
+): RepoWorktreeRow[] {
+  return projectRepoWorktreeRows(
+    deps,
+    repo,
+    scanRowsWithIds(repo, observation.scan, ids),
+    observation.metaById,
+    ownerCount,
+    observation.stamped
+  )
+}
+
+async function projectScopedLineage(
+  deps: RepoWorktreeRowDeps,
+  repo: Repo,
+  observation: OwnerRead,
+  ownerCount: number,
+  candidateIds: ReadonlySet<string>,
+  candidates: RepoWorktreeRow[],
+  targetId: string
+): Promise<RepoWorktreeRow | null> {
+  const { store } = deps
   const lineageById = store.getAllWorktreeLineage?.() ?? {}
-  const relatedIds = getConnectedWorktreeLineageIds([target.id], lineageById)
+  const relatedIds = getConnectedWorktreeLineageIds([targetId], lineageById)
   // Each repo reads only its own lineage ids, so a component spanning many repos isn't read once per repo.
   const relatedIdsByRepo = new Map<string, Set<string>>()
   for (const id of relatedIds) {
@@ -127,8 +191,14 @@ export async function resolveScopedWorktreeIdRow(
   }
   // Lineage links only rows in the target's connected component, so other rows cannot change it.
   const ownerRows =
-    ownerScan && relatedIds.size > 1
-      ? projectOwner(new Set([...(relatedIdsByRepo.get(repo.id) ?? []), ...equivalentIds]))
+    observation.scan && relatedIds.size > 1
+      ? projectOwnerRows(
+          deps,
+          repo,
+          observation,
+          ownerCount,
+          new Set([...(relatedIdsByRepo.get(repo.id) ?? []), ...candidateIds])
+        )
       : candidates
   const relatedRepoIds = new Set(relatedIdsByRepo.keys())
   relatedRepoIds.delete(repo.id)
@@ -148,17 +218,17 @@ export async function resolveScopedWorktreeIdRow(
       const scan = isFolderRepo(relatedRepo)
         ? null
         : await scanRepoWorktreeRows(deps, relatedRepo, projectRuntimeByRepoId, count)
-      const stamped = stampRepoWorktreeRows(deps, relatedRepo, scan, metaById, count)
+      const stamped = stampRepoWorktreeRows(deps, relatedRepo, scan, observation.metaById, count)
       const kept = scanRowsWithIds(
         relatedRepo,
         scan,
         relatedIdsByRepo.get(relatedRepo.id) ?? new Set()
       )
-      return projectRepoWorktreeRows(deps, relatedRepo, kept, metaById, count, stamped)
+      return projectRepoWorktreeRows(deps, relatedRepo, kept, observation.metaById, count, stamped)
     })
   )
   const projected = projectResolvedWorktreeLineage([...ownerRows, ...otherRows.flat()], lineageById)
-  return projected[ownerRows.findIndex((row) => row.id === target.id)] ?? null
+  return projected[ownerRows.findIndex((row) => row.id === targetId)] ?? null
 }
 
 type ScanRowIndex = {

@@ -20,6 +20,13 @@ import {
   readAgentSessionRecordStore,
   resolveLineageRunningSession
 } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  getExplicitWorktreeIdSelector,
+  parseExactWorktreeIdSelector,
+  type RuntimeWorktreeRemovalTarget
+} from '../../../workspaces/catalog/runtime-worktree-selection'
+
+import type { ScopedRemovalLineage } from '../../../workspaces/catalog/scoped-worktree-row-resolution'
 
 type RemovalParent = Pick<RuntimeWorktreeRecord, 'id' | 'hostId' | 'childWorktreeIds'>
 
@@ -28,7 +35,7 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
   selector: string,
   hostId: ExecutionHostId | undefined,
   force: boolean,
-  remove: (parent: RemovalParent | null) => Promise<T>
+  remove: (parent: RemovalParent | null, target?: RuntimeWorktreeRemovalTarget) => Promise<T>
 ) {
   const { runtime } = context
   const showParent = async (selector: string, hostId?: ExecutionHostId) => {
@@ -43,27 +50,59 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
   }
   // A unique folder can be forgotten even if its repositories do not share an execution host.
   const folderId = folderIdOfSelector(selector)
-  const initial = folderId ? null : await showParent(selector, hostId)
-  if (!folderId && !initial) {
+  const explicit =
+    hostId && getExplicitWorktreeIdSelector(selector)
+      ? parseExactWorktreeIdSelector(selector)
+      : null
+  const lineage: { read?: Parameters<ScopedRemovalLineage>[0] } = {}
+  const pinned = explicit
+    ? await runtime.resolveWorktreeRemovalTarget(selector, hostId, (read) => {
+        lineage.read = read
+      })
+    : null
+  if (pinned && !pinned.registered && !force) {
+    throw new Error('selector_not_found')
+  }
+  const initial = pinned
+    ? (pinned.registered ?? null)
+    : folderId
+      ? null
+      : await showParent(selector, hostId)
+  if (!folderId && !pinned && !initial) {
     return remove(null)
   }
-  const id = initial?.id ?? selector
-  const parentKey = lifecycleWorkspaceKey(id, initial ? (initial.hostId ?? hostId) : undefined)
+  const id = pinned?.id ?? initial?.id ?? selector
+  const parentKey = lifecycleWorkspaceKey(id, initial?.hostId ?? hostId)
   let release: (() => void) | undefined
   const prepare = async () => {
-    const current = initial && (await showParent(`id:${id}`, initial.hostId ?? hostId))
+    if (pinned?.instanceId) {
+      runtime.assertWorkerWorkspaceCurrent({ id, hostId, instanceId: pinned.instanceId })
+    }
+    let current = initial
+    if (initial && !pinned) {
+      current = await showParent(`id:${id}`, initial.hostId ?? hostId)
+    } else if (lineage.read) {
+      current = await lineage.read()
+    }
+    if (pinned && !current && !force) {
+      throw new Error('selector_not_found')
+    }
     if (
       current &&
-      (current.instanceId !== initial?.instanceId || current.hostId !== initial?.hostId)
+      initial &&
+      (current.id !== initial.id ||
+        current.instanceId !== initial.instanceId ||
+        current.hostId !== initial.hostId)
     ) {
       throw new Error('The workspace changed while preparing to remove it.')
     }
     // Unclassified admissions also honor the marker while the reader awaits; clear before unlocking on refusal.
-    const unmark = markWorkspaceWorkerRemoval(runtime, parentKey)
     const parent = current ?? { id, hostId: initial?.hostId ?? hostId, childWorktreeIds: [] }
+    const currentKey = lifecycleWorkspaceKey(parent.id, parent.hostId ?? hostId)
+    const unmark = markWorkspaceWorkerRemoval(runtime, currentKey)
     try {
       if (!force) {
-        await refuseLiveChildren(context, parent, parentKey)
+        await refuseLiveChildren(context, parent, currentKey)
       }
     } catch (error) {
       unmark()
@@ -74,7 +113,7 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
   }
   try {
     const parent = await withRevalidatedWorkerScope(runtime, () => [parentKey], prepare, parentKey)
-    const result = await remove(parent)
+    const result = await remove(parent, pinned ?? undefined)
     return initial && force && !result.removing && !result.replacementCheckoutAtPath
       ? { ...result, detachedChildWorktreeIds: parent.childWorktreeIds }
       : result
