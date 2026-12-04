@@ -2847,6 +2847,10 @@
       "name": "Desktop-Benachrichtigungen",
       "silentName": "Lautlose Orca-Benachrichtigungen"
     },
+    "watchPrompt": {
+      "approve": "Einmal erlauben",
+      "deny": "Ablehnen"
+    },
     "notificationDeliverySection": {
       "onlyWhenAgentNeedsInput": "Nur wenn ein Agent mich braucht",
       "pauseFooter": "Benachrichtigungen pausieren, wenn diese App 7 Tage lang nicht geöffnet wird.",
@@ -2855,6 +2859,12 @@
       "needsMeHint": "Nur Genehmigungsanfragen und Fragen",
       "notWhileViewing": "Nicht für den Arbeitsbereich, den ich gerade ansehe",
       "sound": "Benachrichtigungston"
+    },
+    "reply": {
+      "failed": "Antwort nicht gesendet",
+      "unconfirmed": "Zustellung unbestätigt. Vor erneutem Senden den Chat prüfen.",
+      "refused": "Der Host hat die Antwort abgelehnt. Bitte den Chat prüfen.",
+      "unreachable": "Der Host ist nicht erreichbar. Deine Antwort wurde gespeichert."
     }
   },
   "onboarding": {
