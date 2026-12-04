@@ -41,7 +41,8 @@ export const BOT_AGENTS = [
   'qwen-code',
   'cline',
   'devin',
-  'codebuddy'
+  'codebuddy',
+  'dsh'
 ] as const satisfies readonly Exclude<NativeChatAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>[]
 
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
@@ -225,6 +226,7 @@ export const BotSchema = lazyZodSchema(() =>
       .catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
     firstRun: z.literal(true).optional(),
+    remoteOfferKickoff: z.literal(true).optional().catch(undefined),
     /** New bots its owner created from this bot's bot-create cards, by card, so each card stays Created
      *  however the new bot is renamed, and can't create a second one. */
     acceptedOffers: z

@@ -53,7 +53,8 @@ export const NATIVE_CHAT_AGENTS = [
   'qwen-code',
   'cline',
   'devin',
-  'codebuddy'
+  'codebuddy',
+  'dsh'
 ] as const
 
 export type NativeChatAgent = (typeof NATIVE_CHAT_AGENTS)[number]
@@ -68,7 +69,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   opencode: ACP_CHAT_PERMISSION_MODES,
   opencode2: ACP_CHAT_PERMISSION_MODES,
   omp: ACP_CHAT_PERMISSION_MODES,
-  copilot: ACP_CHAT_PERMISSION_MODES,
+  // Copilot ACP exposes native Manual (`off`), Assisted (`auto`), and Allow All (`on`) permissions.
+  copilot: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   cursor: ACP_CHAT_PERMISSION_MODES,
   kimi: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   kiro: ACP_CHAT_PERMISSION_MODES,
@@ -89,7 +91,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   // Devin's own modes: Code approves edits, and Smart has a model approve what is safe.
   devin: CLAUDE_CHAT_PERMISSION_MODES,
   // CodeBuddy's own modes, as Claude Code's: Accept Edits, and Auto has a model review each action.
-  codebuddy: CLAUDE_CHAT_PERMISSION_MODES
+  codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
+  dsh: ACP_CHAT_PERMISSION_MODES
 }
 
 export function isNativeChatAgent(agent: string): agent is NativeChatAgent {

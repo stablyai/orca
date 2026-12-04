@@ -77,19 +77,10 @@
   },
   "sidebar": {
     "worktreeCardsIntroNotice": {
-      "title": "Yeni kartları deneyin",
       "dismiss": "Şimdi değil",
-      "body": "Her kartta ajan durumu, okunmamış noktaları ve alt öğe özetleri.",
-      "switchBack": "İstediğiniz zaman geri dönün: <path>Çalışma alanı seçenekleri › Kart stili</path>",
       "switchLabel": "Kart stili",
-      "classic": "Klasik",
-      "new": "Yeni",
-      "keep": "Yeniyi koru",
-      "useClassic": "Klasiği kullan",
-      "laterToast": "Yeni kartları istediğiniz zaman deneyin: Çalışma alanı seçenekleri › Kart stili",
-      "saveFailedToast": "Kart stili kaydedilemedi. Tekrar deneyin.",
-      "keptTitle": "Yeni kartlar açık",
-      "keptBody": "Buradan, Kart stili altında değiştirin."
+      "laterToast": "Minimal kartları istediğiniz zaman deneyin: Çalışma alanı seçenekleri › Kart stili",
+      "saveFailedToast": "Kart stili kaydedilemedi. Tekrar deneyin."
     },
     "revealFiltered": {
       "title": "Gizli çalışma alanı gösterilsin mi?",
@@ -312,15 +303,6 @@
     "projectsSection": {
       "collapse": "{{title}} bölümünü daralt",
       "expand": "{{title}} bölümünü genişlet"
-    },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "Yeni",
-      "title": "Worktree kartları",
-      "exampleChildren": "1 alt worktree",
-      "statusCaption": "Başlık, ilginizi bekleyen ajanları belirtir",
-      "childrenCaption": "Üst worktree'ler, alt worktree'lerin durumunu özetler",
-      "unreadCaption": "<label>Mavi nokta:</label> okunmadı",
-      "dismiss": "Kapat"
     }
   },
   "app": {
@@ -1758,6 +1740,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Satır içinde Git blame",
+      "diffFileEncoding": "Dosya kodlaması",
+      "diffFileEncodingDescription": "GBK gibi eski bir kodlamayla kaydedilen dosyaların Git diff görünümlerinde nasıl gösterileceğini seçin.",
+      "diffGuessFileEncoding": "Dosya kodlamasını algıla",
+      "diffGuessFileEncodingDescription": "Git diff görünümü açılırken UTF-8 kullanmayan dosyaların kodlamasını algılamaya çalışır.",
+      "diffEncodingKeywordDiff": "fark",
+      "diffEncodingKeywordEncoding": "kodlama",
+      "diffEncodingKeywordCharset": "karakter kümesi",
+      "searchFileEncodings": "Kodlama ara",
       "inlineBlameDescription": "İmlecin bulunduğu satırı en son kimin, ne zaman değiştirdiğini satır sonunda göster.",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -9631,10 +9621,7 @@
           },
           "worktreeCardStyle": {
             "title": "Kart stili",
-            "copy": "Çalışma alanı kartlarının kenar çubuğunda nasıl görüneceğini seçin.",
-            "ariaLabel": "Kart stili",
-            "classic": "Klasik",
-            "experimental": "Deneysel"
+            "classic": "Klasik"
           },
           "appRail": {
             "title": "Uygulama çubuğu",
@@ -13109,9 +13096,6 @@
                   "793a06e899": "Yeniden kontrol et",
                   "1a9475dace": "Daha fazla bilgi",
                   "19fb419c12": "Gitea kimlik bilgileri yapılandırılmış ancak kimlik doğrulanamadı. Belirteci, API temel URL'sini ve repository izinlerini kontrol edin, ardından ortam değişkenleri değiştiyse Orca'yı yeniden başlatın.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "Genel repository'ler git remote'larından tespit edilir. Şunu ayarlayın",
                   "0613928cb3": "Gitea durumu bu çalışma zamanında henüz kullanılamıyor.",
                   "05863d2599": "Gitea REST API üzerinden pull request'ler ve commit durumları.",
                   "52f75876be": "Tespit edilen repository'ler için pull request'ler ve commit durumları",
@@ -15568,7 +15552,6 @@
             "a6eda33521": "{{value0}} başlığı",
             "02d8c04339": "{{value0}} ayrıntılarını AI ile oluştur",
             "aee92f8684": "Oluştur",
-            "e868cec4e1": "Oluşturuluyor…",
             "b355e740b2": "{{value0}} ayrıntılarını oluşturmayı durdur",
             "e1970d327d": "Yeni {{value0}}",
             "f4c766f1ca": "Bu çalıştırma için ajanı ve komut şablonunu seçin.",
@@ -18936,7 +18919,8 @@
           "dispatchedAgents_other": "{{agentType}} - {{count}} ajan görevlendirildi",
           "dispatchedAgents_one": "{{agentType}} - {{count}} ajan görevlendirildi",
           "startedAgo": "{{time}} başladı",
-          "doneAgo": "{{time}} tamamlandı"
+          "doneAgo": "{{time}} tamamlandı",
+          "noUpdateIn": "{{duration}} süredir güncelleme yok"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "kesildi",
@@ -22273,7 +22257,6 @@
       "dismissDeliveryNotice": "Kapat",
       "addSelectionToChat": "Sohbete ekle",
       "messageNotSent": "Mesaj gönderilmedi",
-      "messageSending": "Gönderiliyor…",
       "userMessage": {
         "showFull": "Mesajın tamamını göster",
         "showLess": "Daha az göster"
@@ -22558,6 +22541,15 @@
         "renameSessionTerminal": "Oturumu terminalde yeniden adlandır",
         "timelineTerminal": "Oturumun zaman çizelgesine terminalde göz at",
         "exportTerminal": "Oturumu terminalde dışa aktar"
+      },
+      "modelDescriptions": {
+        "fable": "En zor ve en uzun süren görevler için en yetkin model",
+        "grok_4_5": "xAI'ın daha eski bir öncü modeli",
+        "grok_4_6": "xAI'ın önceki öncü modeli",
+        "grok_4_7": "xAI'ın en yeni öncü modeli",
+        "haiku": "Hızlı yanıtlar için en hızlı model",
+        "opus": "Günlük ve karmaşık görevler için en iyi model",
+        "sonnet": "Rutin görevler için verimli"
       },
       "transcript": {
         "imageFallback": "Görsel"
@@ -29658,7 +29650,8 @@
         "off": "Kapalı",
         "suggested": "Önerildi · {{when}}",
         "contact": "{{host}} ile iletişim kurmasına izin ver",
-        "files": "{{count}} dosya",
+        "files_one": "{{count}} dosya",
+        "files_other": "{{count}} dosya",
         "flagLine": "{{flag}}, satır {{line}}",
         "byline": "{{who}} · {{date}} · İncelenmedi",
         "someone": "Birisi",
@@ -31508,6 +31501,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "Komut kopyalandı",
     "commandNotCopied": "Komut kopyalanamadı",
     "copyCommand": "Kopyala",
