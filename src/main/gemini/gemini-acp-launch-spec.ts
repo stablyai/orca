@@ -3,6 +3,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { GEMINI_ACP_DIALECT } from '../acp/acp-dialects/gemini-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverGeminiInstructions } from '../acp/launch/acp-instructions'
+import { GEMINI_TRANSCRIPT_IMPORT } from './gemini-transcript-import'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
@@ -87,7 +88,7 @@ export const GEMINI_LAUNCH_SPEC: AcpLaunchSpec = {
   modelConfigFiles: ({ homePath }) => [join(homePath, '.gemini', 'settings.json')],
   instructions: deliverGeminiInstructions,
   instructionsInWorkspace: true,
-  transcriptImport: null,
+  transcriptImport: GEMINI_TRANSCRIPT_IMPORT,
   sessionHistory: GEMINI_SESSION_HISTORY,
   keepsEverySession: true
 }
