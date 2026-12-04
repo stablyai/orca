@@ -97,9 +97,9 @@ describe('CommentMarkdown renderer, SSR, and live splitter parse bounds', () => 
 
   it('matches reopened SSR strong and literal counts when streaming column-1, indented, and BOM delimiter-heavy paragraphs', () => {
     const cases = [
-      ['column-1', '', `${'**word** '.repeat(30)}\n\n`, 6],
-      ['indented', '', ` ${'**word** '.repeat(30)}\n\n`, 12],
-      ['leading-bom', '\uFEFF', `${'**word** '.repeat(30)}\n\n`, 12]
+      ['column-1', '', `${'**word** '.repeat(60)}\n\n`, 12],
+      ['indented', '', ` ${'**word** '.repeat(60)}\n\n`, 12],
+      ['leading-bom', '\uFEFF', `${'**word** '.repeat(60)}\n\n`, 12]
     ] as const
     for (const [, prefix, para, count] of cases) {
       let content = `${prefix}${para}`
@@ -162,6 +162,18 @@ describe('CommentMarkdown renderer, SSR, and live splitter parse bounds', () => 
     expect(table).toContain('</table>')
     expect(table.match(/<strong>Bold<\/strong>/g)?.length).toBe(86)
     expect(table).not.toContain(MARKDOWN_LITERAL_TEXT_CLASS)
+
+    const htmlImg = renderSsr(
+      `See <img src="data:image/png;base64,${'A'.repeat(300_000)}" alt="screen">`
+    )
+    expect(htmlImg).toContain('<img ')
+    expect(htmlImg).not.toContain(MARKDOWN_LITERAL_TEXT_CLASS)
+
+    const htmlBracketBypass = renderSsr(
+      `<a title="[">](data:image/png;base64,${'A'.repeat(700_000)})`
+    )
+    expect(htmlBracketBypass).toContain(MARKDOWN_LITERAL_TEXT_CLASS)
+    expect(htmlBracketBypass).toContain('font-kerning:none')
 
     const hostile = `${'AV.VVx'.repeat(300)} <script>alert(1)</script><img src=x onerror=alert(1)>`
     const escaped = renderSsr(hostile)

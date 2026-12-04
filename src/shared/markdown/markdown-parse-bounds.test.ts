@@ -136,6 +136,11 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
     const titledLongLink = `[link](${longUrl} "Title")`
     const dataImage = `![seed](data:image/png;base64,${'A'.repeat(17_000)})`
     const largeDataImage = `![screenshot](data:image/webp;base64,${'A'.repeat(700_000)})`
+    const inlineHtmlImage = `See <img src="data:image/png;base64,${'A'.repeat(300_000)}" alt="screen">`
+    const htmlAttrBracketBypass = `<a title="[">](data:image/png;base64,${'A'.repeat(700_000)})`
+    const denseBoldProse = `${`${'**word** '.repeat(30)}\n\n`.repeat(2)}See [manual](https://example.com) and **result**.`
+    const tableWithDataImage = `| title | picture |\n| --- | --- |\n| hi | ![alt](data:image/png;base64,${'A'.repeat(300_000)}) |`
+    const tableWithEscapedPipes = `| a | b |\n| --- | --- |\n| ${'\\|'.repeat(260)} | ok |`
     const titledDataImage = `![seed](data:image/png;base64,${'A'.repeat(17_000)} "Title")`
     const incompleteImage = `![seed](data:image/png;base64,${'A'.repeat(1_500)}`
     const incompleteLargeImage = `![screenshot](data:image/webp;base64,${'A'.repeat(700_000)}`
@@ -161,6 +166,10 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
       titledLongLink,
       dataImage,
       largeDataImage,
+      inlineHtmlImage,
+      denseBoldProse,
+      tableWithDataImage,
+      tableWithEscapedPipes,
       titledDataImage,
       plainLabel,
       nestedImageInLink
@@ -183,10 +192,15 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
       nestedLinkDest,
       controlCharDest,
       smuggledTitleDest,
-      htmlSmuggledDest
+      htmlSmuggledDest,
+      htmlAttrBracketBypass
     ]) {
       expect(countMdastType(mdastProcessor.parse(bounded), 'markdownLiteralText')).toBe(1)
     }
+    expect(countMdastType(mdastProcessor.parse(denseBoldProse), 'strong')).toBe(61)
+    expect(countMdastType(mdastProcessor.parse(denseBoldProse), 'link')).toBe(1)
+    expect(countMdastType(mdastProcessor.parse(tableWithDataImage), 'tableRow')).toBe(2)
+    expect(countMdastType(mdastProcessor.parse(tableWithEscapedPipes), 'tableRow')).toBe(2)
     expect(countMdastType(mdastProcessor.parse(`${incompleteImage})`), 'markdownLiteralText')).toBe(
       0
     )
