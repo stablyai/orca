@@ -12,7 +12,7 @@ const MAX_LOG_READ_BYTES = 64 * 1024
 const EQUINOX_LOG_FILE_RE =
   /An error has occurred\.\s+See the log file\s+([^\r\n]+?configuration[\\/][^\\/\r\n]+?\.log)\.?/i
 const INLINE_LOG_FILE_RE = /((?:[A-Za-z]:[\\/]|\/)[^\r\n]*?configuration[\\/][^\\/\r\n]+?\.log)\b/i
-const JAVA_VERSION_RE = /^java\.version=([^\r\n]+)/m
+const JAVA_VERSION_RE = /^java\.version=([0-9][0-9A-Za-z._+-]*)[ \t]*\r?$/m
 const REQUIRED_JAVASE_RE = /\(osgi\.ee=JavaSE\)\(version=([0-9]+)(?:\.[0-9]+)*\)/
 
 export function extractJdtlsLogPath(text: string | null, allowInline = false): string | null {
