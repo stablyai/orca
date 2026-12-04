@@ -1,8 +1,8 @@
 /**
  * A bot launch's tools with the shared API keys that allow that bot (Settings > API keys) added where
  * its token goes: for each, a placeholder and a gateway address, never the value, under a grant that
- * holds until that launch's agent is closed by a person or dies while idle, the chat launches again,
- * the key stops allowing the bot, or 12 hours pass, whichever comes first. Only keys the user let
+ * holds until that launch ends (its start fails, or its agent stops in any way), the chat launches
+ * again, the key stops allowing the bot, or 12 hours pass, whichever comes first. Only keys the user let
  * programs use and set to allow this bot:
  * a launch has no one to ask, so `ask` keys stay out. Only a bot launch comes here, so a terminal
  * agent never gets a grant. A key store that can't be read launches the bot without keys rather than
@@ -54,9 +54,10 @@ export async function withBotLaunchKeyEnv(
 }
 
 /**
- * A chat's agent stopped: a person closed it, or it died while idle. The key grants of the launch it
- * ran end with it. A stop of an older launch reported after the chat launched again leaves the new
- * launch's grants alone. A chat no bot launched holds none, so nothing changes for it.
+ * A chat's launch ended: its start failed, or its agent stopped (died while starting, at rest or
+ * mid-request, or was closed or stopped). The key grants that launch got end with it. An end of an
+ * older launch reported after the chat launched again leaves the new launch's grants alone. A chat
+ * no bot launched holds none, so nothing changes for it.
  */
 export function endBotLaunchKeyGrants(stopped: { sessionId: string; fence: number }): void {
   loadedGateway?.grants.endLaunch(botSessionGrantOwner(stopped.sessionId), stopped.fence)
