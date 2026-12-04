@@ -62,6 +62,34 @@ it('keeps owner-loss subscriptions bounded when tokens cannot be read', async ()
   expect(getEventListeners(daemonRuntimeOwner, 'abort')).toHaveLength(baseline)
 })
 
+it('releases owner-loss subscriptions when daemon sockets close', async () => {
+  const { connectDaemonSocket, daemonRuntimeOwner } =
+    await import('../transport/client/daemon-client-socket-connect')
+  const { getDaemonSocketPath } = await import('./daemon-spawner')
+  const { ensureDaemonSocketDir } =
+    await import('../endpoint/publication/daemon-socket-endpoint-path')
+  const path = getDaemonSocketPath(directory)
+  ensureDaemonSocketDir(path)
+  const baseline = getEventListeners(daemonRuntimeOwner, 'abort').length
+  await expect(connectDaemonSocket(path, 5_000)).rejects.toThrow()
+
+  const server = createServer((socket) => socket.end())
+  try {
+    const listening = once(server, 'listening')
+    server.listen(path)
+    await listening
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const socket = await connectDaemonSocket(path, 5_000)
+      const closed = once(socket, 'close')
+      socket.destroy()
+      await closed
+    }
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+  expect(getEventListeners(daemonRuntimeOwner, 'abort')).toHaveLength(baseline)
+})
+
 it('leaves successor history intact when an admitted checkpoint finishes serialization', async () => {
   const { fenceDaemonRuntimeOwner } =
     await import('../transport/client/daemon-client-socket-connect')

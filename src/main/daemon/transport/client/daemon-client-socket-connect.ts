@@ -39,7 +39,12 @@ export function connectDaemonSocket(socketPath: string, timeoutMs: number): Prom
     daemonRuntimeOwner.throwIfAborted()
     // Reject untrusted socket directories before sending the hello token.
     ensureDaemonSocketDir(socketPath)
-    const socket = connect({ path: socketPath, signal: daemonRuntimeOwner })
+    const socket = connect(socketPath)
+    // Node's connect signal can retain closed sockets until it aborts.
+    const stopOnOwnerLoss = onDaemonRuntimeOwnerLoss(() =>
+      socket.destroy(daemonRuntimeOwner.reason)
+    )
+    socket.once('close', stopOnOwnerLoss)
     const cleanup = (): void => {
       cancelDeadline()
       socket.removeListener('connect', onConnect)
