@@ -77,9 +77,8 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     }
     const deletionGuard: ProvenOrphanCheckoutGuard = orphanGuard ?? {
       markerLast: true,
-      ...(
-        target.checkoutGuard ?? (await captureAcceptedCheckoutGuard(target.path, args.localOptions))
-      ).markerOptions
+      ...(await captureAcceptedCheckoutGuard(target.path, args.localOptions, target.checkoutGuard))
+        .markerOptions
     }
 
     await deleteUnregisteredDirectory(args, deletionGuard)

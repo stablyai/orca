@@ -78,11 +78,11 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   } catch (error) {
     throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
   }
-  const guard =
-    args.checkoutGuard ?? (await captureAcceptedCheckoutGuard(canonicalWorktreePath, localOptions))
-  if (args.checkoutGuard) {
-    await guard.verify()
-  }
+  const guard = await captureAcceptedCheckoutGuard(
+    canonicalWorktreePath,
+    localOptions,
+    args.checkoutGuard
+  )
   const ignoredLinkedPaths = force
     ? []
     : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)

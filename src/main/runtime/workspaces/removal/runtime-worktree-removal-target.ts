@@ -30,6 +30,8 @@ import {
   scanRepoWorktreeRows,
   type RepoWorktreeRowDeps
 } from '../catalog/repo-worktree-row-resolution'
+import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
+import { assertWslMoveWorkspaceWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 
 export type ResolvedRuntimeWorktreeRemovalTarget = RuntimeWorktreeRemovalTarget & {
@@ -44,7 +46,11 @@ type RemovalTargetReads = {
   store: RuntimeStore
   rowDeps: () => RepoWorktreeRowDeps
   validateSelector: (selector: string) => string | null
-  matchWorktree: (selector: string, rows: ResolvedWorktree[]) => ResolvedWorktree
+  matchWorktree: (
+    selector: string,
+    rows: ResolvedWorktree[],
+    requiredHostId?: ExecutionHostId
+  ) => ResolvedWorktree
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
   requiredHostId?: ExecutionHostId
   /** Older RPC clients omit the host and pin the matching row before removal. */
@@ -85,6 +91,12 @@ async function readExplicitRemovalCandidates(
           ? worktreeIdentityKey(composeWorktreeId(repo.id, path)) === identityKey
           : normalizeRuntimePathForComparison(path) === pathKey
       )
+      if (worktrees.length === 0) {
+        return []
+      }
+      if (scan.ok) {
+        adoptUnicodeVariantWorktreeMeta(store, repo, worktrees, { oneTarget: true })
+      }
       const metaById: ReturnType<RuntimeStore['getAllWorktreeMeta']> = {}
       for (const { path } of worktrees) {
         const id = composeWorktreeId(repo.id, path)
@@ -109,7 +121,10 @@ export async function resolveRuntimeWorktreeRemovalTarget(
     : isRuntimePathAbsolute(selector)
       ? selector
       : undefined
-  const exact = matchPath === undefined ? parseExactWorktreeIdSelector(selector) : null
+  const exact =
+    matchPath === undefined && !/^(identity|branch|name|issue|folder):/.test(selector)
+      ? parseExactWorktreeIdSelector(selector)
+      : null
   if (selector.startsWith('id:') && !exact) {
     throw new Error('selector_not_found')
   }
@@ -120,7 +135,8 @@ export async function resolveRuntimeWorktreeRemovalTarget(
       exact || matchPath !== undefined
         ? args.matchWorktree(
             exact && requiredHostId ? `id:${exact.id}` : selector,
-            await readExplicitRemovalCandidates(args, exact, matchPath)
+            await readExplicitRemovalCandidates(args, exact, matchPath),
+            requiredHostId
           )
         : await args.resolveWorktree(selector)
     target = { id: worktree.id, repoId: worktree.repoId, path: worktree.path }
@@ -150,6 +166,9 @@ export async function resolveRuntimeWorktreeRemovalTarget(
   const meta = removalTargetMeta(store, target.id, hostId)
   const pushTarget = worktree?.pushTarget ?? meta?.pushTarget
   const instanceId = worktree?.instanceId ?? meta?.instanceId
+  if (hostId === LOCAL_EXECUTION_HOST_ID) {
+    assertWslMoveWorkspaceWritable(store, target.id)
+  }
   const checkoutGuard =
     repo &&
     hostId === LOCAL_EXECUTION_HOST_ID &&

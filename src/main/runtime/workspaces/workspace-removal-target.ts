@@ -47,7 +47,9 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
   protected abstract repoWorktreeRowDeps(): RepoWorktreeRowDeps
   protected abstract matchWorktreeSelector(
     selector: string,
-    worktrees: ResolvedWorktree[]
+    worktrees: ResolvedWorktree[],
+    explicitWorktreeId?: string | null,
+    requiredHostId?: ExecutionHostId
   ): ResolvedWorktree
 
   protected abstract cancelScheduledMobileSessionTabsChanged(worktreeId: string): void
@@ -64,7 +66,8 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
       store: this.requireStore(),
       rowDeps: () => this.repoWorktreeRowDeps(),
       validateSelector: (value) => this.getValidatedExplicitWorktreeIdSelector(value),
-      matchWorktree: (value, rows) => this.matchWorktreeSelector(value, rows),
+      matchWorktree: (value, rows, hostId) =>
+        this.matchWorktreeSelector(value, rows, undefined, hostId),
       resolveWorktree: (value) => this.resolveGitWorktreeSelector(value),
       requiredHostId,
       inferHost

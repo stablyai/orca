@@ -97,7 +97,8 @@ it('retains selector spelling rules and returns the listed checkout path', async
     ['path://WSL$/UBUNTU/home/Topic/', unc],
     ['id:owner:://WSL$/UBUNTU/home/Topic/', unc],
     ['path:c:/DEV/topic/', mounted],
-    ['id:owner::c:/DEV/topic/', mounted]
+    ['id:owner::c:/DEV/topic/', mounted],
+    ['owner::c:/DEV/topic/', mounted]
   ]) {
     const target = await runtime.resolveWorktreeRemovalTarget(selector, hostId)
     expect(target).toMatchObject({ id: `owner::${canonical}`, path: canonical })

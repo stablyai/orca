@@ -119,6 +119,14 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     }
     const removal = (async (): Promise<RemoveWorktreeResult & { warning?: string }> => {
       return withWorktreeSpan({ stage: 'remove', path: removalTarget.path }, async () => {
+        if (repo && removalHostId && store.getRepoForHost) {
+          const current = store.getRepoForHost(repo.id, removalHostId)
+          if (!current || repo.path !== current.path || repo.kind !== current.kind) {
+            throw new Error(
+              'Project registration changed during worktree deletion. Retry deletion.'
+            )
+          }
+        }
         if (!repo || isFolderRepo(repo)) {
           await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
         }

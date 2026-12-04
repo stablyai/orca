@@ -225,22 +225,28 @@ export const WORKTREE_METHODS = [
         params.worktree,
         params.hostId
       )
-      const target = await runtime.resolveWorktreeRemovalTarget(params.worktree, hostId, true)
       const explicitWorktreeId = getExplicitWorktreeIdSelector(params.worktree)
       const repoId = explicitWorktreeId ? splitWorktreeId(explicitWorktreeId)?.repoId : undefined
-      const result = await queueWorkspaceDelete(runtime, target, params, (removal) => {
-        const options = {
-          ...removal,
-          waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params)
+      const result = await queueWorkspaceDelete(
+        runtime,
+        params.worktree,
+        hostId,
+        params,
+        () => runtime.resolveWorktreeRemovalTarget(params.worktree, hostId, true),
+        (target, removal) => {
+          const options = {
+            ...removal,
+            waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params)
+          }
+          return params.approvedNestedWorktrees
+            ? runtime.removeResolvedManagedWorktreeWithNested(
+                target,
+                params.approvedNestedWorktrees,
+                options
+              )
+            : runtime.removeResolvedManagedWorktree(target, options)
         }
-        return params.approvedNestedWorktrees
-          ? runtime.removeResolvedManagedWorktreeWithNested(
-              target,
-              params.approvedNestedWorktrees,
-              options
-            )
-          : runtime.removeResolvedManagedWorktree(target, options)
-      })
+      )
       return {
         removed: result.removing !== true && result.replacementCheckoutAtPath !== true,
         ...result,

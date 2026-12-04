@@ -29,6 +29,7 @@ import type {
   LifecycleDeleteOptions,
   LifecycleOutcome
 } from './workspace-lifecycle-command'
+import type { ResolvedRuntimeWorktreeRemovalTarget } from '../removal/runtime-worktree-removal-target'
 import type { WorkspaceLifecycleQueue } from './workspace-lifecycle-queue'
 
 type RemovalFlag = 'force' | 'runHooks' | 'allowUnverifiedPtyStop' | 'allowFailedArchiveHook'
@@ -163,14 +164,16 @@ export function queueTerminalWorkspaceCommand<T>(
 
 export function queueWorkspaceDelete<T>(
   runtime: Pick<LifecycleRuntime, 'workspaceLifecycle'> & ObservingRuntime,
-  target: { id: string; hostId?: ExecutionHostId },
+  selector: string,
+  hostId: ExecutionHostId | undefined,
   requested: Partial<Record<RemovalFlag, boolean>> &
     Pick<RemoveManagedWorktreeOptions, 'deleteBranch'> & {
       approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
     },
+  resolve: () => Promise<ResolvedRuntimeWorktreeRemovalTarget>,
   run: (
-    removal: Record<RemovalFlag, boolean> &
-      Pick<RemoveManagedWorktreeOptions, 'hostId' | 'deleteBranch'>
+    target: ResolvedRuntimeWorktreeRemovalTarget,
+    options: RemoveManagedWorktreeOptions
   ) => Promise<T>
 ): Promise<T> {
   const removal = {
@@ -180,24 +183,36 @@ export function queueWorkspaceDelete<T>(
     allowUnverifiedPtyStop: requested.allowUnverifiedPtyStop === true,
     allowFailedArchiveHook: requested.allowFailedArchiveHook === true
   }
+  let target: ResolvedRuntimeWorktreeRemovalTarget | undefined
+  const resolveTarget = async () => (target ??= await resolve())
   const options: LifecycleDeleteOptions = {
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.
     key: `${getRuntimeWorktreeRemovalOptionsKey(removal)}${requested.approvedNestedWorktrees ? `:nested:${JSON.stringify(requested.approvedNestedWorktrees)}` : ''}`,
     force: removal.allowUnverifiedPtyStop,
-    label: target.id
+    label: getExplicitWorktreeIdSelector(selector) ?? selector
   }
   const command: LifecycleCommand<T> = {
     kind: 'delete',
-    run: () => run({ ...removal, ...(target.hostId ? { hostId: target.hostId } : {}) }),
+    run: async () => {
+      const resolved = await resolveTarget()
+      return run(resolved, { ...removal, hostId: resolved.hostId })
+    },
     lostContact: deleteLostContact,
-    observe: observeTerminals(runtime, `id:${target.id}`),
+    observe: () => observeTerminals(runtime, target ? `id:${target.id}` : selector)(),
     delete: options
   }
-  return runWorkspaceLifecycleCommand(
-    runtime.workspaceLifecycle,
-    workspaceLifecycleKey(target.hostId ?? LOCAL_EXECUTION_HOST_ID, target.id),
-    command
-  )
+  const queue = runtime.workspaceLifecycle
+  if (!queue) {
+    return command.run()
+  }
+  // A pinned id already has the same queue key as its canonical spelling. Reserve it before Git reads.
+  const key = hostId ? explicitKey([], selector, hostId) : null
+  return key
+    ? queue.submit(key, command)
+    : queue.submitResolving(async () => {
+        const resolved = await resolveTarget()
+        return workspaceLifecycleKey(resolved.hostId ?? LOCAL_EXECUTION_HOST_ID, resolved.id)
+      }, command)
 }
 
 /** Archive deletes the checkout, so it queues as a delete; its own key refuses to join a plain delete. */

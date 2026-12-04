@@ -65,7 +65,8 @@ function turnBudget(progress: AdoptionProgress, now: number): TurnBudget {
 export function adoptUnicodeVariantWorktreeMeta(
   store: AdoptStore,
   repo: Repo,
-  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
+  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
+  options: { oneTarget?: true } = {}
 ): boolean {
   // Unicode spellings are one folder only on local macOS; never apply that to remote hosts.
   if (
@@ -76,20 +77,20 @@ export function adoptUnicodeVariantWorktreeMeta(
   ) {
     return false
   }
-  const progress = adoptionProgress(store)
-  const { checkedRepoIds, refusedIds } = progress
-  if (checkedRepoIds.has(repo.id)) {
+  // A scoped caller passes only equivalent spellings of its target. Leave fleet migration progress alone.
+  const progress = options.oneTarget ? undefined : adoptionProgress(store)
+  if (progress?.checkedRepoIds.has(repo.id)) {
     return false
   }
   // An ASCII path has no other Unicode spelling.
   if (gitWorktrees.every((row) => isAscii(row.path))) {
-    checkedRepoIds.add(repo.id)
+    progress?.checkedRepoIds.add(repo.id)
     return false
   }
   const start = performance.now()
-  const turn = turnBudget(progress, start)
+  const turn = progress && turnBudget(progress, start)
   // Once this turn's budget is spent, later repos wait for the next turn without being marked checked.
-  if (start > turn.deadline) {
+  if (turn && start > turn.deadline) {
     return false
   }
   // Identity key -> listed id; null when Git lists two spellings of one path.
@@ -109,22 +110,26 @@ export function adoptUnicodeVariantWorktreeMeta(
   }
   let adopted = false
   for (const [listedId, staleId] of staleIdByListedId) {
-    if (!staleId || refusedIds.has(staleId)) {
+    if (!staleId || progress?.refusedIds.has(staleId)) {
       continue
     }
     const attemptStart = performance.now()
     // Always attempt one per turn so a slow move still progresses; otherwise stop before the next overruns.
-    if (turn.attempted && attemptStart + turn.slowestMs > turn.deadline) {
+    if (turn?.attempted && attemptStart + turn.slowestMs > turn.deadline) {
       return adopted
     }
-    turn.attempted = true
+    if (turn) {
+      turn.attempted = true
+    }
     if (store.adoptWorktreeIdentity(hostWorktreeTargetForRepo(staleId, repo), listedId)) {
       adopted = true
     } else {
-      refusedIds.add(staleId)
+      progress?.refusedIds.add(staleId)
     }
-    turn.slowestMs = Math.max(turn.slowestMs, performance.now() - attemptStart)
+    if (turn) {
+      turn.slowestMs = Math.max(turn.slowestMs, performance.now() - attemptStart)
+    }
   }
-  checkedRepoIds.add(repo.id)
+  progress?.checkedRepoIds.add(repo.id)
   return adopted
 }
