@@ -77,3 +77,45 @@ it('waits out an optimistic model shown while its write is pending', () => {
   view.rerender({ model: sonnet, options: [effort], pending: NONE })
   expect(set).toHaveBeenCalledWith(effort, 'low')
 })
+
+it("keeps a level waiting while the new model still lists the old model's levels", () => {
+  const set = vi.fn()
+  const haiku = select('model', 'haiku', ['haiku', 'sonnet'])
+  const sonnet = select('model', 'sonnet', ['haiku', 'sonnet'])
+  const view = renderHook(
+    ({ model, options, pending }) => useDeferredLiveEffort(model, options, pending, set),
+    { initialProps: { model: haiku, options: NO_OPTIONS, pending: NONE } }
+  )
+  act(() => view.result.current('sonnet', 'max'))
+  view.rerender({
+    model: sonnet,
+    options: [select('effort', 'low', ['low', 'high'])],
+    pending: NONE
+  })
+  expect(set).not.toHaveBeenCalled()
+  const levels = select('effort', 'low', ['low', 'high', 'max'])
+  view.rerender({ model: sonnet, options: [levels], pending: NONE })
+  expect(set).toHaveBeenCalledWith(levels, 'max')
+})
+
+it('drops a level whose already-pending write is refused before a render sees it pending', () => {
+  const set = vi.fn()
+  const haiku = select('model', 'haiku', ['haiku', 'sonnet'])
+  const view = renderHook(
+    ({ model, options, pending }) => useDeferredLiveEffort(model, options, pending, set),
+    { initialProps: { model: haiku, options: NO_OPTIONS, pending: NONE } }
+  )
+  act(() => view.result.current('sonnet', 'high', true))
+  view.rerender({
+    model: haiku,
+    options: [select('effort', 'low', ['low', 'high'])],
+    pending: NONE
+  })
+  const sonnet = select('model', 'sonnet', ['haiku', 'sonnet'])
+  view.rerender({
+    model: sonnet,
+    options: [select('effort', 'low', ['low', 'high'])],
+    pending: NONE
+  })
+  expect(set).not.toHaveBeenCalled()
+})

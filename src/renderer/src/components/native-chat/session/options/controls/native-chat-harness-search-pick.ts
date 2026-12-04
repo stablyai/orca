@@ -41,12 +41,12 @@ export function applyLiveSearchPick(
   setLiveOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void,
   /** A model write still on its way: the shown model is optimistic, its levels not yet reported. */
   modelPending: boolean,
-  deferEffort?: (model: string | null, effort?: string) => void
-): void {
+  deferEffort?: (model: string | null, effort?: string, written?: boolean) => void
+): boolean {
   const shown = model.fallbackModel ?? model.kind.currentValue
-  // The picker holds another model write while one is pending, so this pick (and its level) is dropped.
-  if (modelPending && picked.model && picked.model !== shown) {
-    return
+  // A read-only model takes no pick; the picker holds another model write while one is pending.
+  if (picked.model && (!model.settable || (modelPending && picked.model !== shown))) {
+    return false
   }
   const effort = options.find((option) => option.id === 'effort')
   const offered =
@@ -60,8 +60,9 @@ export function applyLiveSearchPick(
     setLiveOption(effort, picked.effort)
   } else if (picked.effort && picked.model) {
     // The picked model's levels arrive with it; the level waits for them.
-    deferEffort?.(picked.model, picked.effort)
+    deferEffort?.(picked.model, picked.effort, modelPending)
   }
+  return true
 }
 
 /** A write to the running agent's model or level picks that agent; Speed and the rest don't. */

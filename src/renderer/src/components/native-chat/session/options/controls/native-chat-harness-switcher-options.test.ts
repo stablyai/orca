@@ -149,7 +149,7 @@ it('waits for a level while the model write is pending, even when the optimistic
     defer
   )
   expect(set).not.toHaveBeenCalledWith(effort, 'high')
-  expect(defer).toHaveBeenCalledWith('sonnet', 'high')
+  expect(defer).toHaveBeenCalledWith('sonnet', 'high', true)
 })
 
 it('drops a search pick of another model while a model write is pending, as the model list does', () => {
@@ -183,4 +183,22 @@ it("drops another agent's pick only for the running agent's model or level, not 
 it('keeps the picker open while another agent’s effort is stepped', () => {
   expect(harnessDraftEditCommit('choice')).toEqual({ close: false })
   expect(harnessDraftEditCommit('speed')).toEqual({ close: false })
+})
+
+it('takes no live search pick on a read-only model, and reports it dropped so the picker stays open', () => {
+  const set = vi.fn()
+  const model = {
+    id: 'model',
+    label: 'model',
+    transport: 'agent-session' as const,
+    settable: false,
+    valueSource: 'reported' as const,
+    kind: { type: 'select' as const, currentValue: 'haiku', choices: [] }
+  }
+  expect(applyLiveSearchPick({ model: 'sonnet' }, model, [], set, false)).toBe(false)
+  expect(set).not.toHaveBeenCalled()
+  // A pending write holds another model's pick too.
+  expect(
+    applyLiveSearchPick({ model: 'sonnet' }, { ...model, settable: true }, [], set, true)
+  ).toBe(false)
 })

@@ -65,7 +65,7 @@ type NativeChatHarnessSwitcherPopoverProps = {
   onClose: () => void
   onNotePick: () => void
   /** A level picked with a model the session hasn't switched to yet; set once that model offers it. */
-  onDeferLiveEffort?: (model: string | null, effort?: string) => void
+  onDeferLiveEffort?: (model: string | null, effort?: string, written?: boolean) => void
   /** A slash command's option, focused as the picker opens. */
   focusOptionId?: string | null
 }
@@ -205,7 +205,7 @@ function HarnessSwitcherBody({
       showPane(result.entry.agent)
       if (result.entry.agent === harnessSwitch.activeAgent) {
         // The live chat's own model and level are written in place, which drops another agent's pick.
-        applyLiveSearchPick(
+        const applied = applyLiveSearchPick(
           picked,
           model,
           options,
@@ -213,7 +213,7 @@ function HarnessSwitcherBody({
           pendingIds.has(model.id),
           onDeferLiveEffort
         )
-        if (close) {
+        if (applied && close) {
           onClose()
         }
         return
@@ -273,7 +273,7 @@ function HarnessSwitcherBody({
           paneRef={railPane.paneRef}
         />
       ) : null}
-      {pickUnlisted || paneLoading ? (
+      {pickUnlisted || paneLoading || (!showingLiveActive && catalogUnread(paneEntry)) ? (
         frame(<HarnessPaneStatus />)
       ) : !paneEntry || liveFromSession ? (
         <>

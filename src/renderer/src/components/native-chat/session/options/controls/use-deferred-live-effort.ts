@@ -15,7 +15,7 @@ export function useDeferredLiveEffort(
   options: readonly SessionOptionDescriptor[],
   pendingIds: ReadonlySet<string>,
   set: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
-): (model: string | null, effort?: string) => void {
+): (model: string | null, effort?: string, written?: boolean) => void {
   // A ref, not state: nothing renders from it, and it settles only as the session reports back.
   const deferred = useRef<DeferredLiveEffort | null>(null)
   useEffect(() => {
@@ -36,21 +36,23 @@ export function useDeferredLiveEffort(
       return
     }
     const effort = options.find((option) => option.id === 'effort')
-    if (!effort || effort.kind.type !== 'select') {
-      // The picked model's levels haven't arrived yet.
+    // The picked model's levels may still be the old model's: wait until they offer the level.
+    if (
+      !effort ||
+      effort.kind.type !== 'select' ||
+      !effort.settable ||
+      !effort.kind.choices.some((choice) => choice.value === waiting.effort)
+    ) {
       return
     }
     deferred.current = null
-    if (
-      effort.settable &&
-      effort.kind.currentValue !== waiting.effort &&
-      effort.kind.choices.some((choice) => choice.value === waiting.effort)
-    ) {
+    if (effort.kind.currentValue !== waiting.effort) {
       set(effort, waiting.effort)
     }
   }, [model, options, pendingIds, set])
-  // Null cancels: any later model or level pick replaces a level still waiting.
-  return useCallback((nextModel: string | null, effort?: string) => {
-    deferred.current = nextModel && effort ? { model: nextModel, effort, written: false } : null
+  // Null cancels: any later model or level pick replaces a level still waiting. `written`: the
+  // model write is already out, so a refusal settling on another model drops the level.
+  return useCallback((nextModel: string | null, effort?: string, written = false) => {
+    deferred.current = nextModel && effort ? { model: nextModel, effort, written } : null
   }, [])
 }

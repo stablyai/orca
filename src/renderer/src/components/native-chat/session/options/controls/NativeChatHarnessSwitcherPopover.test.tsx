@@ -733,3 +733,14 @@ it('names a non-TUI agent beside the model when it has no icon', () => {
   )
   expect(screen.queryByText('· Custom')).not.toBeNull()
 })
+
+it("shows another agent's loading status when the rail opens it before its models are read", async () => {
+  const codex: AgentPickerEntry = { ...entry('codex', 'Codex'), catalogRead: 'pending' }
+  // A working chat stages the pick, so Codex's pane shows while Claude keeps running.
+  render(<Harness onCommitRows={noop} entries={[entry('claude', 'Claude'), codex]} working />)
+  expect(screen.queryByText('Loading models…')).toBeNull()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('tab', { name: /Codex/ }))
+  })
+  expect(screen.queryByText('Loading models…')).not.toBeNull()
+})
