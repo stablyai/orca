@@ -223,6 +223,44 @@ it('shows only the latest-issued read of a host', async () => {
   expect(card.result.current.status.connected).toBe(false)
 })
 
+it('answers a change before its follow-up read does', async () => {
+  const card = await renderCard('host-a')
+  let answerRead: (value: unknown) => void = () => {}
+  hostCall.mockImplementation(({ method }: HostCall) =>
+    method === 'linear.status'
+      ? new Promise((resolve) => (answerRead = resolve))
+      : Promise.resolve({ ok: true, result: { ok: true, viewer: workspace, workspace } })
+  )
+  let added: { ok: boolean } = { ok: false }
+  await act(async () => {
+    added = await card.result.current.connect('lin_api_test')
+  })
+  expect(added.ok).toBe(true)
+  expect(sent('host-a', 'linear.status')).toBe(2)
+  answerRead({ ok: true, result: connected })
+  await flush()
+})
+
+it('sends one opening read when the host is first seen ready while that read is out', async () => {
+  useAppStore.getState().retainRuntimeEnvironmentStatuses([])
+  const answers: ((value: unknown) => void)[] = []
+  hostCall.mockImplementation(({ method }: HostCall) =>
+    method === 'linear.status'
+      ? new Promise((resolve) => answers.push(resolve))
+      : Promise.resolve({ ok: true, result: { settings: { hostSettingWrites: ['linear'] } } })
+  )
+  const card = await renderCard('host-a')
+  expect(answers).toHaveLength(1)
+
+  act(() => useAppStore.getState().setRuntimeEnvironmentStatus('host-a', hostStatus('host-a')))
+  await flush()
+  expect(answers).toHaveLength(1)
+
+  answers[0]({ ok: true, result: connected })
+  await flush()
+  expect(card.result.current.status.connected).toBe(true)
+})
+
 it('offers no change or test on a host that does not say it checks who asks', async () => {
   const card = await renderCard('host-old')
   expect(card.result.current.status.connected).toBe(true)

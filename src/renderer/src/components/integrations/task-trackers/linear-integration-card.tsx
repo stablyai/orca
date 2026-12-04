@@ -35,6 +35,9 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type VerificationResult = { state: 'ok' | 'error'; error?: string }
 
+// Stands in for the picked host while the default host owns the card: nothing is read for it.
+const NO_PICKED_HOST: SettingsHostScope = { target: { kind: 'local' }, available: false }
+
 /** `hostScope`: the host the Settings Host menu names owns the card; without it, the default host does. */
 export function LinearIntegrationCard({
   hostScope
@@ -47,51 +50,36 @@ export function LinearIntegrationCard({
   // The default host's Linear access is the app's own (Tasks shows it), so picking that host
   // changes it exactly as before; only another host needs its own reads and writes.
   const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
-  return hostScope && !pickedIsDefault ? (
-    <PickedHostLinearIntegrationCard hostScope={hostScope} />
-  ) : (
-    <DefaultHostLinearIntegrationCard
-      defaultHost={defaultHost}
-      followsHostPicker={hostScope !== undefined}
-    />
-  )
+  const ofDefault = useDefaultHostLinearConnection(defaultHost, hostScope !== undefined)
+  const ofPicked = usePickedHostLinearConnection(pickedIsDefault ? NO_PICKED_HOST : hostScope)
+  // One view for both owners: crossing between them must not remount the card's other rows.
+  return <LinearIntegrationCardView connection={pickedIsDefault ? ofDefault : ofPicked} />
 }
 
-function PickedHostLinearIntegrationCard({
-  hostScope
-}: {
-  hostScope: SettingsHostScope
-}): React.JSX.Element {
+function usePickedHostLinearConnection(hostScope: SettingsHostScope): LinearCardConnection {
   const host = useHostLinearConnection(hostScope)
   const scope = useIntegrationHostScope(hostScope.target)
-  return (
-    <LinearIntegrationCardView
-      connection={{
-        // A removed host closes its open dialog like a host switch does.
-        hostKey: hostScope.available ? host.hostKey : 'unavailable',
-        status: host.status,
-        checking: host.checking,
-        connected: host.unreachableNote === null && host.status.connected,
-        scope,
-        followsHostPicker: true,
-        unreachableNote: host.unreachableNote,
-        writeBlockedNote: host.writeBlockedNote,
-        recheck: host.recheck,
-        test: host.test,
-        disconnect: host.disconnect,
-        dialogHost: { label: host.hostLabel, remote: host.remote, connect: host.connect }
-      }}
-    />
-  )
+  return {
+    // A removed host closes its open dialog like a host switch does.
+    hostKey: hostScope.available ? host.hostKey : 'unavailable',
+    status: host.status,
+    checking: host.checking,
+    connected: host.unreachableNote === null && host.status.connected,
+    scope,
+    followsHostPicker: true,
+    unreachableNote: host.unreachableNote,
+    writeBlockedNote: host.writeBlockedNote,
+    recheck: host.recheck,
+    test: host.test,
+    disconnect: host.disconnect,
+    dialogHost: { label: host.hostLabel, remote: host.remote, connect: host.connect }
+  }
 }
 
-function DefaultHostLinearIntegrationCard({
-  defaultHost,
-  followsHostPicker
-}: {
-  defaultHost: RuntimeClientTarget
+function useDefaultHostLinearConnection(
+  defaultHost: RuntimeClientTarget,
   followsHostPicker: boolean
-}): React.JSX.Element {
+): LinearCardConnection {
   const linearStatus = useAppStore((s) => s.linearStatus)
   const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
   const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)
@@ -106,23 +94,19 @@ function DefaultHostLinearIntegrationCard({
   const contextMatches = linearStatusContextKey === providerRuntimeContextKey
   const accountScope = useProviderAccountScope(defaultHost)
   const pickedScope = useIntegrationHostScope(defaultHost)
-  return (
-    <LinearIntegrationCardView
-      connection={{
-        hostKey: 'default',
-        status: linearStatus,
-        checking: !contextMatches || !linearStatusChecked,
-        connected: contextMatches && linearStatus.connected,
-        scope: followsHostPicker ? pickedScope : accountScope,
-        followsHostPicker,
-        unreachableNote: null,
-        writeBlockedNote: null,
-        recheck: () => void checkLinearConnection(true),
-        test: testLinearConnection,
-        disconnect: disconnectLinearWorkspace
-      }}
-    />
-  )
+  return {
+    hostKey: 'default',
+    status: linearStatus,
+    checking: !contextMatches || !linearStatusChecked,
+    connected: contextMatches && linearStatus.connected,
+    scope: followsHostPicker ? pickedScope : accountScope,
+    followsHostPicker,
+    unreachableNote: null,
+    writeBlockedNote: null,
+    recheck: () => void checkLinearConnection(true),
+    test: testLinearConnection,
+    disconnect: disconnectLinearWorkspace
+  }
 }
 
 function LinearIntegrationCardView({
