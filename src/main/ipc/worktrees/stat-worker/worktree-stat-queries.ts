@@ -80,7 +80,7 @@ export class WorktreeStatQueries {
     }
   }
 
-  private async readFolderMarker(path: string): Promise<string | null> {
+  private async readFolderMarker(path: string, signal?: AbortSignal): Promise<string | null> {
     let marker = this.markers.get(path)
     if (!marker) {
       if (this.markers.size >= 16) {
@@ -95,13 +95,16 @@ export class WorktreeStatQueries {
             return null
           }
         },
-        { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: path }
+        { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: path, signal }
       )
       const pending: Marker = { timely: withTimeout(read, 2_000, undefined) }
       this.markers.set(path, pending)
-      void read.then((signature) => {
-        pending.signature = signature
-      })
+      void read.then(
+        (signature) => {
+          pending.signature = signature
+        },
+        () => this.markers.delete(path)
+      )
       marker = pending
     }
     const signature = marker.signature === undefined ? await marker.timely : marker.signature
@@ -160,7 +163,7 @@ export class WorktreeStatQueries {
           BACKGROUND_WORKTREE_FS_CONCURRENCY,
           async (path, index): Promise<[number, string] | null> => {
             signal?.throwIfAborted()
-            const signature = await this.readFolderMarker(path)
+            const signature = await this.readFolderMarker(path, signal)
             return signature === null ? null : [index, signature]
           }
         )

@@ -92,6 +92,7 @@ class WorktreeStatClient {
           if ('active' in reply) {
             clearTimeout(timeout)
             if (reply.active) {
+              release()
               armReadCheck()
             } else {
               response.reject(new Error('Worktree stat reply was lost'))
