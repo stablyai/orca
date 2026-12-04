@@ -32543,14 +32543,14 @@
     "program": {
       "command": "Command: {{command}}",
       "reach": "Until the program exits, it can send requests to {{hosts}} through Orca, which adds the key. The program never gets the key.",
-      "title": "Let a program use an API key?",
-      "touchId": "let {{caller}} run {{program}} with {{key}} until it exits"
+      "title": "Let a program use an API key?"
     },
     "request": {
       "line": "Request: {{method}} {{target}}",
       "title": "Use an API key?",
       "touchId": "let {{caller}} send {{key}} with {{method}} to {{target}}",
-      "touchIdPastLimit": "let {{caller}} send {{key}} with {{method}} to {{target}}, past the key's daily limit"
+      "touchIdPastLimit": "let {{caller}} send {{key}} with {{method}} to {{target}}, past the key's daily limit",
+      "touchIdUncounted": "let {{caller}} send {{key}} with {{method}} to {{target}}; Orca could not count today's uses of the key"
     },
     "uncounted": "Orca could not count today's uses of {{key}}.",
     "who": "Who: {{caller}}"

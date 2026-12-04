@@ -11,8 +11,12 @@ export type AgentSecretDecision =
   | { allowed: false; reason: 'declined' | 'unavailable' }
 
 export type AgentSecretPrompt = {
-  /** macOS shows this after "Orca is trying to"; it must name the caller and the secret. */
-  touchIdReason: string
+  /**
+   * macOS shows this after "Orca is trying to"; it must name the caller and the secret. Null asks
+   * with the dialog alone, even where Touch ID could prompt: for a question its one line can't
+   * hold, such as a program's full command line.
+   */
+  touchIdReason: string | null
   /** The dialog's button 1 allows; anything else declines. */
   dialog: MessageBoxOptions
 }

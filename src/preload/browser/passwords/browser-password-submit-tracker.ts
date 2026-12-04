@@ -85,19 +85,21 @@ export function createBrowserPasswordSubmitTracker(
     if (!hasTypedValue(capture)) {
       return
     }
-    const values = JSON.stringify([capture.username, capture.password, capture.newPassword])
-    const now = Date.now()
-    // Why not for an agent submit: Orca's own click fires no trusted event to double it, and a
-    // user submit of the same values just before must not swallow the attempt the agent waits on.
-    if (
-      source !== 'agent' &&
-      lastGesture?.signature === form.signature &&
-      lastGesture.values === values &&
-      now - lastGesture.at < SAME_GESTURE_MS
-    ) {
-      return
+    // Why not for an agent submit, either way: Orca's own click fires no trusted event to double it.
+    // A user submit of the same values just before must not swallow the attempt the agent waits on,
+    // and an agent submit must not swallow the user's own submit just after.
+    if (source !== 'agent') {
+      const values = JSON.stringify([capture.username, capture.password, capture.newPassword])
+      const now = Date.now()
+      if (
+        lastGesture?.signature === form.signature &&
+        lastGesture.values === values &&
+        now - lastGesture.at < SAME_GESTURE_MS
+      ) {
+        return
+      }
+      lastGesture = { signature: form.signature, values, at: now }
     }
-    lastGesture = { signature: form.signature, values, at: now }
     const payload: BrowserPasswordGuestSubmitted = { ...capture, source }
     context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.submitted, payload)
     const { parsed } = form
