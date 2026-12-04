@@ -18,9 +18,14 @@ export const BOT_PR_WATCH_MIGRATION_SQL = `
     paused_reason TEXT, updated_at INTEGER NOT NULL, data TEXT NOT NULL,
     PRIMARY KEY (bot_id, pr_subject)
   );
-  CREATE INDEX idx_bot_pr_watches_active_pr ON bot_pr_watches(pr_subject) WHERE paused_reason IS NULL;
+  CREATE INDEX idx_bot_pr_watches_pr ON bot_pr_watches(pr_subject);
   CREATE INDEX idx_bot_pr_watches_item ON bot_pr_watches(item_uid);
-  CREATE INDEX idx_bot_pr_watches_active_updated ON bot_pr_watches(updated_at DESC) WHERE paused_reason IS NULL;
+  CREATE INDEX idx_bot_pr_watches_open ON bot_pr_watches(bot_id)
+    WHERE paused_reason IS NULL OR paused_reason NOT IN ('merged', 'closed');
+  CREATE INDEX idx_bot_pr_watches_active_updated ON bot_pr_watches(updated_at DESC)
+    WHERE paused_reason IS NULL;
+  CREATE INDEX idx_bot_pr_watches_active_bot ON bot_pr_watches(bot_id, updated_at DESC)
+    WHERE paused_reason IS NULL;
 `
 
 export type BotPrWatchArmInput = {
@@ -33,13 +38,10 @@ export type BotPrWatchArmInput = {
   lastEventId: number
   now: number
 }
-export type BotPrWatchOpenCandidate = {
-  botId: string
-  itemUid: string
-  chatId: string
-  prSubject: string
-  lastEventId: number
-}
+export type BotPrWatchOpenCandidate = Pick<
+  BotPrWatchArmInput,
+  'botId' | 'itemUid' | 'chatId' | 'prSubject' | 'lastEventId'
+>
 export type BotPrWatchSyncScope = { itemUid: string } | { botId: string | null }
 export type BotPrWatchSyncResult = {
   subscriptionChanged: boolean
@@ -53,11 +55,15 @@ const UPSERT = `INSERT INTO bot_pr_watches (bot_id, pr_subject, item_uid, paused
     item_uid = excluded.item_uid, paused_reason = excluded.paused_reason, updated_at = excluded.updated_at, data = excluded.data`
 const SIBLING_SQL = `SELECT i.uid, i.chat_id, i.last_event_id FROM active_item_links l JOIN items i ON i.uid = l.item_uid
   WHERE l.kind = 'pr' AND l.ref = ? COLLATE NOCASE AND i.owner_bot_id = ? AND i.uid != ?
-    AND i.status NOT IN ('done', 'canceled') ORDER BY i.last_activity_at DESC LIMIT 1`
+    AND i.status NOT IN ('done', 'canceled') ORDER BY i.last_activity_at DESC, i.last_event_id DESC LIMIT 1`
 const OWNER_AGG_SQL = `SELECT MAX(id) AS max_id,
   MAX(CASE WHEN json_extract(actor, '$.kind') = 'owner' THEN id ELSE 0 END) AS owner_id,
   MAX(CASE WHEN json_extract(actor, '$.kind') = 'owner' THEN created_at ELSE 0 END) AS owner_at
   FROM item_events WHERE item_uid = ? AND id > ?`
+const TERMINAL_SQL =
+  "SELECT 1 FROM bot_pr_watches WHERE pr_subject = ? AND paused_reason IN ('merged', 'closed') LIMIT 1"
+const NON_TERMINAL = "(paused_reason IS NULL OR paused_reason NOT IN ('merged', 'closed'))"
+const ZERO = { ciCycles: 0, commentWakes: 0, awaitingPush: false } as const
 const norm = (s: string) => normalizePrWatchSubject(s) ?? s.trim().toLowerCase()
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: written solely by BotPrWatchTables.save.
 const rowOf = (r: Record<string, unknown>) => JSON.parse(String(r.data)) as BotPrWatchRecord
@@ -69,8 +75,27 @@ export class BotPrWatchTables {
     private readonly tx: <T>(w: () => T) => T
   ) {}
 
+  private all = (sql: string, ...a: (string | number | null)[]) => this.db.prepare(sql).all(...a)
+  private one = (sql: string, ...a: (string | number | null)[]) => this.db.prepare(sql).get(...a)
+  private get = (b: string, pr: string) => {
+    const r = this.one('SELECT data FROM bot_pr_watches WHERE bot_id = ? AND pr_subject = ?', b, pr)
+    return r ? rowOf(r) : null
+  }
+  private hasTerminal = (pr: string) => Boolean(this.one(TERMINAL_SQL, pr))
+  private save = (w: BotPrWatchRecord) => (
+    this.db
+      .prepare(UPSERT)
+      .run(w.botId, w.prSubject, w.itemUid, w.pausedReason, w.updatedAt, JSON.stringify(w)),
+    w
+  )
+  private listActive = (botId: string | null) =>
+    this.all(
+      `SELECT data FROM bot_pr_watches WHERE paused_reason IS NULL${botId ? ' AND bot_id = ?' : ''} ORDER BY updated_at DESC`,
+      ...(botId ? [botId] : [])
+    ).map(rowOf)
+
   byPr = (pr: string) =>
-    this.db.prepare('SELECT data FROM bot_pr_watches WHERE pr_subject = ?').all(norm(pr)).map(rowOf)
+    this.all('SELECT data FROM bot_pr_watches WHERE pr_subject = ?', norm(pr)).map(rowOf)
 
   arm(i: BotPrWatchArmInput): { watch: BotPrWatchRecord | null; subscriptionChanged: boolean } {
     const pr = !this.readOnly ? normalizePrWatchSubject(i.prSubject) : null
@@ -79,52 +104,45 @@ export class BotPrWatchTables {
     }
     return this.tx(() => {
       const cur = this.get(i.botId, pr)
-      if (cur && cur.pausedReason !== 'item_closed') {
+      if ((cur && cur.pausedReason !== 'item_closed') || this.hasTerminal(pr)) {
         return { watch: cur, subscriptionChanged: false }
       }
-      const base: BotPrWatchRecord = cur ?? {
-        botId: i.botId,
-        prSubject: pr,
-        itemUid: i.itemUid,
-        chatId: i.chatId,
-        pausedReason: null,
-        ciCycles: 0,
-        commentWakes: 0,
-        headSha: i.headSha ?? null,
-        awaitingPush: false,
-        draft: i.draft ?? null,
-        draftCheckedAt: null,
-        ownerEventId: i.lastEventId,
-        scannedEventId: i.lastEventId,
-        humanAt: i.now,
-        lastKey: null,
-        createdAt: i.now,
-        updatedAt: i.now
+      return {
+        watch: this.save({
+          ...ZERO,
+          botId: i.botId,
+          prSubject: pr,
+          itemUid: i.itemUid,
+          chatId: i.chatId,
+          pausedReason: null,
+          draftCheckedAt: null,
+          headSha: i.headSha ?? cur?.headSha ?? null,
+          draft: i.draft ?? cur?.draft ?? null,
+          ownerEventId: Math.max(cur?.ownerEventId ?? 0, i.lastEventId),
+          scannedEventId: Math.max(cur?.scannedEventId ?? 0, i.lastEventId),
+          humanAt: Math.max(cur?.humanAt ?? 0, i.now),
+          lastEventAt: cur?.lastEventAt ?? 0,
+          lastKey: cur?.lastKey ?? null,
+          createdAt: cur?.createdAt ?? i.now,
+          updatedAt: i.now
+        }),
+        subscriptionChanged: true
       }
-      const next: BotPrWatchRecord = {
-        ...base,
-        itemUid: i.itemUid,
-        chatId: i.chatId,
-        pausedReason: null,
-        headSha: base.headSha ?? i.headSha ?? null,
-        draft: base.draft ?? i.draft ?? null,
-        ownerEventId: Math.max(base.ownerEventId, i.lastEventId),
-        scannedEventId: Math.max(base.scannedEventId, i.lastEventId),
-        humanAt: Math.max(base.humanAt, i.now),
-        updatedAt: i.now
-      }
-      return { watch: this.save(next), subscriptionChanged: true }
     })
   }
 
   update = (botId: string, pr: string, patch: BotPrWatchPatch): BotPrWatchRecord | null => {
-    const key = norm(pr)
-    return this.readOnly
-      ? this.get(botId, key)
-      : this.tx(() => {
-          const cur = this.get(botId, key)
-          return cur ? this.save({ ...cur, ...patch }) : null
-        })
+    const key = norm(pr),
+      entries = Object.entries(patch).filter(([, v]) => v !== undefined)
+    if (this.readOnly || entries.length === 0) {
+      return this.get(botId, key)
+    }
+    return this.tx(() => {
+      const cur = this.get(botId, key)
+      return !cur || entries.every(([k, v]) => cur[k as keyof BotPrWatchRecord] === v)
+        ? cur
+        : this.save({ ...cur, ...patch })
+    })
   }
 
   markTerminal = (
@@ -159,104 +177,97 @@ export class BotPrWatchTables {
       return {
         subscriptionChanged: false,
         candidates: [],
-        ...(isItem ? {} : { activeWatches: this.listActive() })
+        ...(isItem ? {} : { activeWatches: this.listActive(scope.botId) })
       }
     }
     return this.tx(() => {
       const arg = isItem ? [scope.itemUid] : scope.botId ? [scope.botId] : []
       const watchSql = isItem
         ? 'SELECT data FROM bot_pr_watches WHERE item_uid = ?'
-        : `SELECT data FROM bot_pr_watches WHERE COALESCE(paused_reason, '') NOT IN ('merged', 'closed')${scope.botId ? ' AND bot_id = ?' : ''}`
+        : `SELECT data FROM bot_pr_watches WHERE ${NON_TERMINAL}${scope.botId ? ' AND bot_id = ?' : ''}`
       const byItem = new Map<string, BotPrWatchRecord[]>()
-      for (const w of this.db
-        .prepare(watchSql)
-        .all(...arg)
-        .map(rowOf)) {
+      for (const w of this.all(watchSql, ...arg).map(rowOf)) {
         ;(byItem.get(w.itemUid) ?? byItem.set(w.itemUid, []).get(w.itemUid)!).push(w)
       }
       const updated = [...byItem.entries()].flatMap(([uid, list]) => this.reconcile(uid, list, now))
-      const linkSql = isItem
-        ? `SELECT l.ref, i.uid, i.owner_bot_id, i.chat_id, i.last_event_id FROM item_links l JOIN items i ON i.uid = l.item_uid
-            WHERE l.item_uid = ? AND l.kind = 'pr' AND i.status NOT IN ('done', 'canceled')`
-        : `SELECT l.ref, i.uid, i.owner_bot_id, i.chat_id, i.last_event_id FROM active_item_links l JOIN items i ON i.uid = l.item_uid
-            WHERE l.kind = 'pr' AND i.status NOT IN ('done', 'canceled')${scope.botId ? ' AND i.owner_bot_id = ?' : ''}`
-      const candidates: BotPrWatchOpenCandidate[] = this.db
-        .prepare(linkSql)
-        .all(...arg)
-        .flatMap((r) => {
-          const prSubject = normalizePrWatchSubject(String(r.ref))
-          const botId = String(r.owner_bot_id)
-          const cur = prSubject ? this.get(botId, prSubject) : null
-          return prSubject && (!cur || cur.pausedReason === 'item_closed')
-            ? [
-                {
-                  botId,
-                  itemUid: String(r.uid),
-                  chatId: String(r.chat_id),
-                  prSubject,
-                  lastEventId: Number(r.last_event_id ?? 0)
-                }
-              ]
-            : []
-        })
+      const linkTable = isItem ? 'item_links' : 'active_item_links'
+      const where = isItem ? 'l.item_uid = ? AND ' : scope.botId ? 'i.owner_bot_id = ? AND ' : ''
+      const linkSql = `SELECT l.ref, i.uid, i.owner_bot_id, i.chat_id, i.last_event_id FROM ${linkTable} l JOIN items i ON i.uid = l.item_uid
+        WHERE ${where}l.kind = 'pr' AND i.status NOT IN ('done', 'canceled') ORDER BY i.last_activity_at DESC, i.last_event_id DESC`
+      const seen = new Set<string>()
+      const candidates: BotPrWatchOpenCandidate[] = this.all(linkSql, ...arg).flatMap((r) => {
+        const prSubject = normalizePrWatchSubject(String(r.ref)),
+          botId = String(r.owner_bot_id)
+        const k = prSubject ? `${botId}\0${prSubject}` : ''
+        if (!prSubject || seen.has(k)) {
+          return []
+        }
+        seen.add(k)
+        const cur = this.get(botId, prSubject)
+        return (!cur || cur.pausedReason === 'item_closed') && !this.hasTerminal(prSubject)
+          ? [
+              {
+                botId,
+                itemUid: String(r.uid),
+                chatId: String(r.chat_id),
+                prSubject,
+                lastEventId: Number(r.last_event_id ?? 0)
+              }
+            ]
+          : []
+      })
       return {
         subscriptionChanged: updated.length > 0,
         candidates,
         ...(isItem && updated.length ? { updatedWatches: updated } : {}),
-        ...(isItem ? {} : { activeWatches: this.listActive() })
+        ...(isItem ? {} : { activeWatches: this.listActive(scope.botId) })
       }
     })
   }
-
-  private listActive = () =>
-    this.db
-      .prepare(
-        'SELECT data FROM bot_pr_watches WHERE paused_reason IS NULL ORDER BY updated_at DESC'
-      )
-      .all()
-      .map(rowOf)
-  private get = (botId: string, pr: string) => {
-    const r = this.db
-      .prepare('SELECT data FROM bot_pr_watches WHERE bot_id = ? AND pr_subject = ?')
-      .get(botId, pr)
-    return r ? rowOf(r) : null
-  }
-  private save = (w: BotPrWatchRecord) => (
-    this.db
-      .prepare(UPSERT)
-      .run(w.botId, w.prSubject, w.itemUid, w.pausedReason, w.updatedAt, JSON.stringify(w)),
-    w
-  )
 
   private reconcile(
     itemUid: string,
     watches: readonly BotPrWatchRecord[],
     now: number
   ): BotPrWatchRecord[] {
-    const item = this.db
-      .prepare('SELECT status, last_event_id FROM items WHERE uid = ?')
-      .get(itemUid)
+    const item = this.one('SELECT status, last_event_id FROM items WHERE uid = ?', itemUid)
     if (!item || !isOpenBotItemStatus(statusOf(item.status))) {
       return watches.flatMap((w) => {
-        if (!isWatchActive(w)) {
+        if (
+          isWatchTerminal(w) ||
+          w.pausedReason === 'item_closed' ||
+          w.pausedReason === 'manual_stop'
+        ) {
           return []
         }
-        const sib = this.db.prepare(SIBLING_SQL).get(w.prSubject, w.botId, w.itemUid)
+        const wasActive = isWatchActive(w),
+          sib = this.one(SIBLING_SQL, w.prSubject, w.botId, w.itemUid)
         if (sib) {
-          const ev = Number(sib.last_event_id ?? 0)
-          this.save({
+          const sibUid = String(sib.uid),
+            ev = Number(sib.last_event_id ?? 0)
+          const agg = this.one(OWNER_AGG_SQL, sibUid, 0),
+            ownerAt = Number(agg?.owner_at ?? 0)
+          const resume = ownerAt > w.humanAt && isSafetyPause(w.pausedReason)
+          const saved = this.save({
             ...w,
-            itemUid: String(sib.uid),
+            itemUid: sibUid,
             chatId: String(sib.chat_id),
-            ownerEventId: ev,
+            pausedReason: resume ? null : w.pausedReason,
+            ...(resume ? ZERO : {}),
+            ownerEventId: Math.max(Number(agg?.owner_id ?? 0), ev),
             scannedEventId: ev,
+            humanAt: Math.max(w.humanAt, ownerAt),
             updatedAt: now
           })
-          return []
+          return resume ? [saved] : []
         }
-        return [
-          this.save({ ...w, pausedReason: 'item_closed', awaitingPush: false, updatedAt: now })
-        ]
+        const saved = this.save({
+          ...w,
+          pausedReason: 'item_closed',
+          awaitingPush: false,
+          updatedAt: now
+        })
+        return wasActive ? [saved] : []
       })
     }
     const stale = watches.filter(
@@ -265,9 +276,8 @@ export class BotPrWatchTables {
     if (stale.length === 0) {
       return []
     }
-    const min = Math.min(...stale.map((w) => w.scannedEventId))
-    // Indexed aggregate advances scan watermark and finds owner replies buried behind bot bursts.
-    const agg = this.db.prepare(OWNER_AGG_SQL).get(itemUid, min)
+    const min = Math.min(...stale.map((w) => w.scannedEventId)),
+      agg = this.one(OWNER_AGG_SQL, itemUid, min)
     const maxId = Number(agg?.max_id ?? 0),
       ownerId = Number(agg?.owner_id ?? 0),
       ownerAt = Number(agg?.owner_at ?? 0)
@@ -278,10 +288,8 @@ export class BotPrWatchTables {
             const resume = isSafetyPause(w.pausedReason)
             const saved = this.save({
               ...w,
+              ...ZERO,
               pausedReason: resume ? null : w.pausedReason,
-              ciCycles: 0,
-              commentWakes: 0,
-              awaitingPush: false,
               ownerEventId: ownerId,
               scannedEventId: Math.max(maxId, w.scannedEventId),
               humanAt: Math.max(w.humanAt, ownerAt || now),

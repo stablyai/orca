@@ -1,4 +1,4 @@
-// Pure admission policy for persistent bot PR watches (caps, Draft fail-closed, takeover).
+// Pure admission policy for persistent bot PR watches (caps, Draft fail-closed, ordering, takeover).
 import type { PRComment } from '../../shared/github/comments/comment-types'
 import { createBotAuthorOverrideSet } from '../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { isBotPRComment } from '../../shared/source-control/review-comments/pr-comment-audience'
@@ -23,7 +23,12 @@ export type BotPrWatchEventInput = {
 export type BotPrWatchDecision =
   | { kind: 'wake'; patch: BotPrWatchPatch; markTerminal?: 'merged' | 'closed' }
   | { kind: 'drop'; reason: string; patch?: BotPrWatchPatch; markTerminal?: 'merged' | 'closed' }
-  | { kind: 'pause'; reason: BotPrWatchSafetyPause; patch: BotPrWatchPatch; handOffMessage: string }
+  | {
+      kind: 'pause'
+      reason: BotPrWatchSafetyPause
+      patch: BotPrWatchPatch
+      handOffMessage: string
+    }
 
 const DETAIL: Record<BotPrWatchSafetyPause, string> = {
   ci_conflict_cap: `after ${PR_WATCH_MAX_CI_CONFLICT_CYCLES} automatic CI/conflict fix cycles without human input`,
@@ -59,14 +64,31 @@ export function preDraftRejection(i: {
   const stale = now - w.humanAt > PR_WATCH_INACTIVITY_CUTOFF_MS
   if (e.event === 'pr_merged' || e.event === 'pr_closed') {
     const markTerminal = e.event === 'pr_merged' ? 'merged' : 'closed'
-    if (!isSingleOwner || stale || (e.event === 'pr_closed' && w.draft === true)) {
-      const reason = !isSingleOwner ? 'not_owner' : stale ? 'inactive_cutoff' : 'draft_pr'
-      return { kind: 'drop', reason, markTerminal }
+    if (w.pausedReason) {
+      return { kind: 'drop', reason: 'already_paused', markTerminal }
     }
-    return { kind: 'wake', patch: { updatedAt: now }, markTerminal }
+    if (!isSingleOwner || stale) {
+      return {
+        kind: 'drop',
+        reason: !isSingleOwner ? 'not_owner' : 'inactive_cutoff',
+        markTerminal
+      }
+    }
+    if (e.event === 'pr_merged') {
+      return {
+        kind: 'wake',
+        patch: { updatedAt: now, lastEventAt: Math.max(w.lastEventAt, e.occurredAt) },
+        markTerminal
+      }
+    }
+    // pr_closed falls through when active so current prIsDraft is checked before waking.
+    return w.draft === true ? { kind: 'drop', reason: 'draft_pr', markTerminal } : null
   }
   if (w.pausedReason || !isSingleOwner) {
     return { kind: 'drop', reason: w.pausedReason ? 'already_paused' : 'not_owner' }
+  }
+  if (e.occurredAt < w.lastEventAt) {
+    return { kind: 'drop', reason: 'stale_event' }
   }
   if (e.event === 'pr_ready') {
     const chg = w.commentWakes !== 0 || w.draft !== false || w.draftCheckedAt !== null
@@ -74,7 +96,15 @@ export function preDraftRejection(i: {
       kind: 'drop',
       reason: 'pr_ready_armed',
       ...(chg
-        ? { patch: { commentWakes: 0, draft: false, draftCheckedAt: null, updatedAt: now } }
+        ? {
+            patch: {
+              commentWakes: 0,
+              draft: false,
+              draftCheckedAt: null,
+              lastEventAt: e.occurredAt,
+              updatedAt: now
+            }
+          }
         : {})
     }
   }
@@ -113,8 +143,18 @@ export function evaluateBotPrWatchEvent(i: {
   if (pre) {
     return pre
   }
-  const { watch: w, event: e, now } = i,
-    draft = i.prIsDraft ?? w.draft
+  const { watch: w, event: e, now } = i
+  const draft = i.prIsDraft ?? w.draft
+  const lastEventAt = Math.max(w.lastEventAt, e.occurredAt)
+  if (e.event === 'pr_closed') {
+    return draft !== false
+      ? {
+          kind: 'drop',
+          reason: draft === true ? 'draft_pr' : 'draft_unknown',
+          markTerminal: 'closed'
+        }
+      : { kind: 'wake', patch: { updatedAt: now, lastEventAt }, markTerminal: 'closed' }
+  }
   if (draft !== false) {
     return draft === true
       ? {
@@ -133,18 +173,25 @@ export function evaluateBotPrWatchEvent(i: {
   if ((e.event === 'pr_pushed' || changed) && !w.awaitingPush) {
     return pause(w.prSubject, 'human_takeover', now, {
       ...baseDraft,
+      lastEventAt,
       ...(sha ? { headSha: sha } : {})
     })
   }
   const tracked: BotPrWatchPatch = {
     ...baseDraft,
+    lastEventAt,
     updatedAt: now,
     ...(sha && (changed || !w.headSha || e.event === 'pr_pushed')
       ? { headSha: sha, awaitingPush: false, commentWakes: changed ? 0 : w.commentWakes }
       : {})
   }
   if (e.event === 'pr_pushed') {
-    return { kind: 'drop', reason: 'bot_push_recorded', patch: { ...tracked, awaitingPush: false } }
+    // If bot push had no SHA, clear stale headSha so the next CI SHA seeds cleanly instead of pausing.
+    return {
+      kind: 'drop',
+      reason: 'bot_push_recorded',
+      patch: { ...tracked, headSha: sha, awaitingPush: false, commentWakes: 0 }
+    }
   }
   if (isComment(e.event)) {
     const wakes = tracked.commentWakes ?? w.commentWakes

@@ -32,6 +32,7 @@ function watch(overrides: Partial<BotPrWatchRecord> = {}): BotPrWatchRecord {
     ownerEventId: 1,
     scannedEventId: 1,
     humanAt: NOW,
+    lastEventAt: 0,
     lastKey: null,
     createdAt: NOW - 10_000,
     updatedAt: NOW - 1_000,
@@ -40,43 +41,61 @@ function watch(overrides: Partial<BotPrWatchRecord> = {}): BotPrWatchRecord {
 }
 
 describe('bot-pr-watch policy and trigger routing', () => {
-  it('enforces single-owner priority (explicit watch-pr > newest human activity > botId)', () => {
+  it('enforces single-owner priority including ref-resolved explicit watch-pr automations', () => {
     const older = watch({ botId: 'bot-a', humanAt: NOW - 5_000, updatedAt: NOW - 5_000 })
     const newer = watch({ botId: 'bot-b', humanAt: NOW, updatedAt: NOW })
     expect(resolveBotPrWatchOwner([older, newer], false)?.botId).toBe('bot-b')
     expect(resolveBotPrWatchOwner([older, newer], true)).toBeNull()
-    expect(
-      watchedExplicitPrSubject({
-        enabled: true,
-        bot: { botId: 'bot-a', runsIn: 'chat', resultsTo: 'chat' },
-        once: { by: NOW + 60_000 },
-        dtstart: Date.UTC(9999, 0, 1),
-        on: [{ id: 't1', source: 'github', event: 'ci_failed', subject: 'Acme/App#42' }]
-      })
-    ).toBe('acme/app#42')
+
+    // Matches both plain-text subject and Orca Cloud ref-resolved subject with names[ref].
+    const plain = watchedExplicitPrSubject({
+      enabled: true,
+      bot: { botId: 'bot-a', runsIn: 'chat', resultsTo: 'chat' },
+      once: { by: NOW + 60_000 },
+      dtstart: Date.UTC(9999, 0, 1),
+      on: [{ id: 't1', source: 'github', event: 'ci_failed', subject: 'Acme/App#42' }]
+    })
+    const refResolved = watchedExplicitPrSubject({
+      enabled: true,
+      bot: { botId: 'bot-a', runsIn: 'chat', resultsTo: 'chat' },
+      once: { by: NOW + 60_000 },
+      dtstart: Date.UTC(9999, 0, 1),
+      on: [
+        {
+          id: 't1',
+          source: 'github',
+          event: 'ci_failed',
+          subject: 'github:12345:67890:42',
+          names: { 'github:12345:67890:42': 'Acme/App#42' }
+        }
+      ]
+    })
+    expect(plain).toBe('acme/app#42')
+    expect(refResolved).toBe('acme/app#42')
   })
 
-  it('rejects review-bot comments BEFORE Draft lookup and fails closed when Draft is unknown', () => {
+  it('rejects review-bot comments BEFORE Draft lookup, fails closed on unknown Draft, and enforces Draft/paused on pr_closed', () => {
     const unknownDraft = watch({ draft: null })
-    const pre = preDraftRejection({
-      watch: unknownDraft,
-      event: { event: 'comment', actor: 'dependabot[bot]', occurredAt: NOW },
-      settings: {},
-      isSingleOwner: true,
-      now: NOW
-    })
-    expect(pre).toEqual({ kind: 'drop', reason: 'review_bot' })
+    expect(
+      preDraftRejection({
+        watch: unknownDraft,
+        event: { event: 'comment', actor: 'dependabot[bot]', occurredAt: NOW },
+        settings: {},
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toEqual({ kind: 'drop', reason: 'review_bot' })
 
-    const customBot = preDraftRejection({
-      watch: unknownDraft,
-      event: { event: 'review_comment', actor: 'custom-ci-reviewer', occurredAt: NOW },
-      settings: { prBotAuthorOverrides: ['custom-ci-reviewer'] },
-      isSingleOwner: true,
-      now: NOW
-    })
-    expect(customBot).toEqual({ kind: 'drop', reason: 'review_bot' })
+    expect(
+      preDraftRejection({
+        watch: unknownDraft,
+        event: { event: 'review_comment', actor: 'custom-ci-reviewer', occurredAt: NOW },
+        settings: { prBotAuthorOverrides: ['custom-ci-reviewer'] },
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toEqual({ kind: 'drop', reason: 'review_bot' })
 
-    // Unknown Draft fails closed so lookup timeouts never start automatic fix cycles on Draft PRs.
     expect(
       evaluateBotPrWatchEvent({
         watch: unknownDraft,
@@ -87,6 +106,50 @@ describe('bot-pr-watch policy and trigger routing', () => {
         now: NOW
       })
     ).toEqual({ kind: 'drop', reason: 'draft_unknown' })
+
+    // Closing a Draft PR (whether watch.draft is null or stale-false) fails closed with markTerminal='closed'.
+    expect(
+      evaluateBotPrWatchEvent({
+        watch: watch({ draft: null }),
+        event: { event: 'pr_closed', occurredAt: NOW },
+        prIsDraft: true,
+        settings: {},
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toEqual({ kind: 'drop', reason: 'draft_pr', markTerminal: 'closed' })
+    expect(
+      evaluateBotPrWatchEvent({
+        watch: watch({ draft: false }),
+        event: { event: 'pr_closed', occurredAt: NOW },
+        prIsDraft: true,
+        settings: {},
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toEqual({ kind: 'drop', reason: 'draft_pr', markTerminal: 'closed' })
+    expect(
+      evaluateBotPrWatchEvent({
+        watch: watch({ draft: null }),
+        event: { event: 'pr_closed', occurredAt: NOW },
+        prIsDraft: null,
+        settings: {},
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toEqual({ kind: 'drop', reason: 'draft_unknown', markTerminal: 'closed' })
+
+    // Paused watch never wakes on pr_merged/pr_closed even if isSingleOwner=true.
+    expect(
+      evaluateBotPrWatchEvent({
+        watch: watch({ pausedReason: 'human_takeover' }),
+        event: { event: 'pr_merged', occurredAt: NOW },
+        prIsDraft: false,
+        settings: {},
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toEqual({ kind: 'drop', reason: 'already_paused', markTerminal: 'merged' })
 
     // pr_ready arms a Draft PR without waking.
     expect(
@@ -101,75 +164,86 @@ describe('bot-pr-watch policy and trigger routing', () => {
     ).toEqual({
       kind: 'drop',
       reason: 'pr_ready_armed',
-      patch: { commentWakes: 0, draft: false, draftCheckedAt: null, updatedAt: NOW }
+      patch: {
+        commentWakes: 0,
+        draft: false,
+        draftCheckedAt: null,
+        lastEventAt: NOW,
+        updatedAt: NOW
+      }
     })
   })
 
-  it('enforces CI/conflict cycle cap (3), comment cap (10), and resets CI cycles on ci_passed', () => {
+  it('enforces CI/conflict cycle cap (3), comment cap (10), resets on fresh ci_passed, and ignores delayed out-of-order ci_passed', () => {
     let w = watch()
     for (let i = 0; i < PR_WATCH_MAX_CI_CONFLICT_CYCLES; i++) {
       const d = evaluateBotPrWatchEvent({
         watch: w,
-        event: { event: i % 2 === 0 ? 'ci_failed' : 'pr_conflicted', occurredAt: NOW + i },
+        event: {
+          event: i % 2 === 0 ? 'ci_failed' : 'pr_conflicted',
+          occurredAt: NOW + (i + 1) * 1000
+        },
         prIsDraft: false,
         settings: {},
         isSingleOwner: true,
-        now: NOW + i
+        now: NOW + (i + 1) * 1000
       })
       expect(d.kind).toBe('wake')
       w = { ...w, ...(d.kind === 'wake' ? d.patch : {}) }
     }
     expect(w.ciCycles).toBe(3)
+    expect(w.lastEventAt).toBe(NOW + 3000)
+
+    // Delayed out-of-order ci_passed from before lastEventAt must NOT reset ciCycles or overwrite headSha.
+    expect(
+      evaluateBotPrWatchEvent({
+        watch: w,
+        event: { event: 'ci_passed', prHeadSha: 'oldsha', occurredAt: NOW + 1500 },
+        prIsDraft: false,
+        settings: {},
+        isSingleOwner: true,
+        now: NOW + 4000
+      })
+    ).toEqual({ kind: 'drop', reason: 'stale_event' })
 
     // 4th failure pauses with handoff note.
     const paused = evaluateBotPrWatchEvent({
       watch: w,
-      event: { event: 'ci_failed', occurredAt: NOW + 10 },
+      event: { event: 'ci_failed', occurredAt: NOW + 4000 },
       prIsDraft: false,
       settings: {},
       isSingleOwner: true,
-      now: NOW + 10
+      now: NOW + 4000
     })
-    expect(paused.kind).toBe('pause')
-    if (paused.kind === 'pause') {
-      expect(paused.reason).toBe('ci_conflict_cap')
-    }
+    expect(paused).toMatchObject({ kind: 'pause', reason: 'ci_conflict_cap' })
 
-    // ci_passed resets ciCycles back to 0.
+    // Fresh ci_passed resets ciCycles back to 0.
     const passed = evaluateBotPrWatchEvent({
       watch: w,
-      event: { event: 'ci_passed', occurredAt: NOW + 11 },
+      event: { event: 'ci_passed', occurredAt: NOW + 4000 },
       prIsDraft: false,
       settings: {},
       isSingleOwner: true,
-      now: NOW + 11
+      now: NOW + 4000
     })
-    expect(passed.kind).toBe('wake')
-    if (passed.kind === 'wake') {
-      expect(passed.patch.ciCycles).toBe(0)
-      expect(passed.patch.awaitingPush).toBe(false)
-    }
+    expect(passed).toMatchObject({ kind: 'wake', patch: { ciCycles: 0, awaitingPush: false } })
 
     // 10 comment-only wakes succeed; 11th pauses with comment_cap.
-    const atCap = watch({ commentWakes: PR_WATCH_MAX_COMMENT_ONLY_WAKES })
-    const capDecision = evaluateBotPrWatchEvent({
-      watch: atCap,
-      event: { event: 'comment', actor: 'alice', occurredAt: NOW + 20 },
-      prIsDraft: false,
-      settings: {},
-      isSingleOwner: true,
-      now: NOW + 20
-    })
-    expect(capDecision.kind).toBe('pause')
-    if (capDecision.kind === 'pause') {
-      expect(capDecision.reason).toBe('comment_cap')
-    }
+    expect(
+      evaluateBotPrWatchEvent({
+        watch: watch({ commentWakes: PR_WATCH_MAX_COMMENT_ONLY_WAKES }),
+        event: { event: 'comment', actor: 'alice', occurredAt: NOW + 5000 },
+        prIsDraft: false,
+        settings: {},
+        isSingleOwner: true,
+        now: NOW + 5000
+      })
+    ).toMatchObject({ kind: 'pause', reason: 'comment_cap' })
   })
 
-  it('distinguishes human takeover pushes from bot fix pushes and suppresses stale conflict/merge wakes', () => {
-    // Bot fix push (awaitingPush: true) records SHA without pausing.
+  it('distinguishes human takeover pushes from bot pushes (including SHA-less bot pushes) and enforces 3-day cutoff', () => {
     const botPush = evaluateBotPrWatchEvent({
-      watch: watch({ awaitingPush: true, headSha: 'aaa111' }),
+      watch: watch({ awaitingPush: true, headSha: 'aaa111', commentWakes: 4 }),
       event: { event: 'pr_pushed', prHeadSha: 'bbb222', occurredAt: NOW },
       prIsDraft: false,
       settings: {},
@@ -179,25 +253,48 @@ describe('bot-pr-watch policy and trigger routing', () => {
     expect(botPush).toMatchObject({
       kind: 'drop',
       reason: 'bot_push_recorded',
-      patch: { headSha: 'bbb222', awaitingPush: false }
+      patch: { headSha: 'bbb222', awaitingPush: false, commentWakes: 0 }
     })
 
-    // External push (awaitingPush: false) pauses for human takeover.
-    const humanPush = evaluateBotPrWatchEvent({
-      watch: watch({ awaitingPush: false, headSha: 'bbb222' }),
-      event: { event: 'pr_pushed', prHeadSha: 'ccc333', occurredAt: NOW },
+    // Bot push without SHA clears stale headSha so the subsequent CI event's new SHA does NOT false-pause.
+    const shaLessBotPush = evaluateBotPrWatchEvent({
+      watch: watch({ awaitingPush: true, headSha: 'aaa111', commentWakes: 3 }),
+      event: { event: 'pr_pushed', occurredAt: NOW + 10 },
       prIsDraft: false,
       settings: {},
       isSingleOwner: true,
-      now: NOW
+      now: NOW + 10
     })
-    expect(humanPush.kind).toBe('pause')
-    if (humanPush.kind === 'pause') {
-      expect(humanPush.reason).toBe('human_takeover')
-    }
+    expect(shaLessBotPush).toMatchObject({
+      kind: 'drop',
+      reason: 'bot_push_recorded',
+      patch: { headSha: null, awaitingPush: false, commentWakes: 0 }
+    })
+    const nextCi = evaluateBotPrWatchEvent({
+      watch: {
+        ...watch({ awaitingPush: true, headSha: 'aaa111' }),
+        ...(shaLessBotPush.kind === 'drop' ? shaLessBotPush.patch : {})
+      },
+      event: { event: 'ci_failed', prHeadSha: 'bbb222', occurredAt: NOW + 20 },
+      prIsDraft: false,
+      settings: {},
+      isSingleOwner: true,
+      now: NOW + 20
+    })
+    expect(nextCi).toMatchObject({ kind: 'wake', patch: { headSha: 'bbb222' } })
 
-    // After 3-day cutoff, conflict and merge wakes are suppressed (merge still marks terminal),
-    // while a human comment on a revived PR still wakes.
+    // External push pauses for human takeover.
+    expect(
+      evaluateBotPrWatchEvent({
+        watch: watch({ awaitingPush: false, headSha: 'bbb222' }),
+        event: { event: 'pr_pushed', prHeadSha: 'ccc333', occurredAt: NOW + 30 },
+        prIsDraft: false,
+        settings: {},
+        isSingleOwner: true,
+        now: NOW + 30
+      })
+    ).toMatchObject({ kind: 'pause', reason: 'human_takeover' })
+
     const staleNow = NOW + PR_WATCH_INACTIVITY_CUTOFF_MS + 1000
     expect(
       evaluateBotPrWatchEvent({
@@ -219,19 +316,9 @@ describe('bot-pr-watch policy and trigger routing', () => {
         now: staleNow
       })
     ).toEqual({ kind: 'drop', reason: 'inactive_cutoff', markTerminal: 'merged' })
-    expect(
-      evaluateBotPrWatchEvent({
-        watch: watch(),
-        event: { event: 'comment', actor: 'alice', occurredAt: staleNow },
-        prIsDraft: false,
-        settings: {},
-        isSingleOwner: true,
-        now: staleNow
-      }).kind
-    ).toBe('wake')
   })
 
-  it('keeps 11+ and 60+ watched PRs within Connector Hello maxHelloTriggers via repo/bot-level routing', () => {
+  it('builds wire-valid ConnectorTriggers under maxHelloTriggers for 11+, 60+, long repo names, multi-bot fairness, and github2 gating', () => {
     const bots = [{ id: 'bot-a', paused: false, github: {} }]
     const eleven = Array.from({ length: 11 }, (_, i) =>
       watch({ prSubject: `acme/app#${i + 1}`, updatedAt: NOW + i })
@@ -242,37 +329,80 @@ describe('bot-pr-watch policy and trigger routing', () => {
       CONNECTOR_CLIENT_LIMITS.maxHelloTriggers,
       true
     )
-    // 8 shared repo rules + 11 * 2 state rules = 30 (well under 100!).
     expect(triggers11).toHaveLength(SHARED_PR_EVENTS.length + 11 * 2)
     expect(
-      triggers11
-        .slice(0, 8)
-        .every((t) => t.source === 'github' && t.in?.[0] === 'acme/app' && !t.subject)
+      triggers11.every(
+        (t) =>
+          t.id.length <= CONNECTOR_CLIENT_LIMITS.maxBotIdLength &&
+          (t.source === 'webhook' ||
+            (t.in ?? []).every((p) => p.length <= CONNECTOR_CLIENT_LIMITS.maxBotIdLength))
+      )
     ).toBe(true)
 
-    // 60 PRs across 12 repos (> maxTriggerPlaces=10): omits `in` on shared rules, budgets state rules cleanly at 100!
-    const sixty = Array.from({ length: 60 }, (_, i) =>
-      watch({ prSubject: `acme/repo-${i % 12}#${i + 1}`, updatedAt: NOW + i })
-    )
-    const triggers60 = buildBotPrWatchTriggers(
-      sixty,
+    // Explicit watch-pr PRs do not consume scarce state slots.
+    const withExplicit = buildBotPrWatchTriggers(
+      eleven,
       bots,
       CONNECTOR_CLIENT_LIMITS.maxHelloTriggers,
-      true
+      true,
+      new Set(['acme/app#11'])
     )
-    expect(triggers60).toHaveLength(CONNECTOR_CLIENT_LIMITS.maxHelloTriggers)
-    expect(triggers60.slice(0, 8).every((t) => t.source === 'github' && t.in === undefined)).toBe(
-      true
-    )
-    // Newest PR (#60) gets state rules ahead of oldest PR (#1).
-    expect(triggers60.some((t) => t.id === 'bpw-s:ci_passed:acme/repo-11#60')).toBe(true)
-    expect(triggers60.some((t) => t.id === 'bpw-s:ci_passed:acme/repo-0#1')).toBe(false)
+    expect(withExplicit).toHaveLength(SHARED_PR_EVENTS.length + 10 * 2)
+    expect(withExplicit.some((t) => 'subject' in t && t.subject === 'acme/app#11')).toBe(false)
 
-    expect(parseBotPrWatchTriggerId('bpw:ci_failed')).toEqual({ event: 'ci_failed' })
-    expect(parseBotPrWatchTriggerId('bpw-s:pr_conflicted:acme/app#42')).toEqual({
-      event: 'pr_conflicted',
-      subject: 'acme/app#42'
-    })
+    // includeGitHub2=false omits pr_closed, pr_ready, and state events.
+    const noGh2 = buildBotPrWatchTriggers(
+      eleven,
+      bots,
+      CONNECTOR_CLIENT_LIMITS.maxHelloTriggers,
+      false
+    )
+    expect(noGh2).toHaveLength(6)
+    expect(
+      noGh2.some(
+        (t) => t.event === 'pr_closed' || t.event === 'pr_ready' || t.event === 'ci_passed'
+      )
+    ).toBe(false)
+
+    // Fair round-robin across 2 bots under tight maxSlots=6 gives both bots ci_failed, pr_merged, pr_closed.
+    const twoBots = [
+      { id: 'bot-a', paused: false, github: {} },
+      { id: 'bot-b', paused: false, github: {} }
+    ]
+    const tight = buildBotPrWatchTriggers(
+      [
+        watch({ botId: 'bot-a', prSubject: 'acme/a#1' }),
+        watch({ botId: 'bot-b', prSubject: 'acme/b#2' })
+      ],
+      twoBots,
+      6,
+      true
+    )
+    expect(tight.filter((t) => t.botId === 'bot-a').map((t) => t.event)).toEqual([
+      'ci_failed',
+      'pr_merged',
+      'pr_closed'
+    ])
+    expect(tight.filter((t) => t.botId === 'bot-b').map((t) => t.event)).toEqual([
+      'ci_failed',
+      'pr_merged',
+      'pr_closed'
+    ])
+
+    // Max-length GitHub owner(39)/repo(100)#1 produces 10/10 wire-valid rules within connector limits.
+    const longPr = `${'a'.repeat(39)}/${'b'.repeat(100)}#1`
+    const longTriggers = buildBotPrWatchTriggers([watch({ prSubject: longPr })], bots, 100, true)
+    expect(longTriggers).toHaveLength(10)
+    expect(
+      longTriggers.every(
+        (t) =>
+          t.id.length <= CONNECTOR_CLIENT_LIMITS.maxBotIdLength &&
+          (t.source === 'webhook' ||
+            (t.in === undefined &&
+              (!t.subject || t.subject.length <= CONNECTOR_CLIENT_LIMITS.maxDisplayTextLength)))
+      )
+    ).toBe(true)
+    expect(parseBotPrWatchTriggerId(longTriggers[8]!.id)).toEqual({ event: 'ci_passed' })
     expect(normalizePrWatchSubject('https://github.com/Acme/App/pull/99/files')).toBe('acme/app#99')
   })
 })

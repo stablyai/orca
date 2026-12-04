@@ -1,8 +1,13 @@
 // Types, single-owner resolution, and repo/bot-level + budgeted PR-state ConnectorTrigger builder.
+import { createHash } from 'node:crypto'
 import type { Automation } from '../../shared/automations/automation-definition'
 import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
+import { GITHUB2_EVENT_KINDS } from '../../shared/automation-github-triggers'
 import type { Bot } from '../../shared/bot-types'
-import type { ConnectorTrigger } from '../../shared/connectors/connector-cloud-contract'
+import {
+  CONNECTOR_CLIENT_LIMITS,
+  type ConnectorTrigger
+} from '../../shared/connectors/connector-cloud-contract'
 
 export const PR_WATCH_MAX_CI_CONFLICT_CYCLES = 3
 export const PR_WATCH_MAX_COMMENT_ONLY_WAKES = 10
@@ -47,6 +52,7 @@ export type BotPrWatchRecord = {
   ownerEventId: number
   scannedEventId: number
   humanAt: number
+  lastEventAt: number
   lastKey: string | null
   createdAt: number
   updatedAt: number
@@ -67,6 +73,7 @@ const LIFECYCLE = new Set([
 ])
 const SHARED_SET = new Set<string>(SHARED_PR_EVENTS)
 const STATE_SET = new Set<string>(STATE_PR_EVENTS)
+const GH2_SET = new Set<string>(GITHUB2_EVENT_KINDS)
 
 export const botPrWatchAutomationId = (botId: string) => `${PREFIX}${botId}`
 export const isBotPrWatchAutomationId = (id: string) => id.startsWith(PREFIX)
@@ -81,26 +88,19 @@ export function normalizePrWatchSubject(raw: string): string | null {
   return m ? `${m[1]}/${m[2]}#${m[3]}`.toLowerCase() : null
 }
 
-/** Single PR subject an enabled explicit/user `watch-pr` automation (including `once`) follows. */
+/** Single PR subject an enabled explicit/user `watch-pr` automation (including ref-resolved `once`) follows. */
 export function watchedExplicitPrSubject(
   a: Pick<Automation, 'enabled' | 'bot' | 'on' | 'once' | 'dtstart'>
 ): string | null {
-  const pr =
-    a.enabled &&
-    a.bot &&
-    !hasAutomationSchedule(a) &&
-    a.on?.[0]?.source === 'github' &&
-    a.on[0].subject
-      ? normalizePrWatchSubject(a.on[0].subject)
+  if (!a.enabled || !a.bot || hasAutomationSchedule(a) || !a.on?.length) {
+    return null
+  }
+  const subjectOf = (t: (typeof a.on)[number]) =>
+    t.source === 'github' && t.subject
+      ? normalizePrWatchSubject(t.names?.[t.subject] ?? t.subject)
       : null
-  return pr &&
-    a.on!.every(
-      (t) =>
-        t.source === 'github' &&
-        t.subject !== undefined &&
-        normalizePrWatchSubject(t.subject) === pr
-    ) &&
-    a.on!.some((t) => LIFECYCLE.has(t.event))
+  const pr = subjectOf(a.on[0]!)
+  return pr && a.on.every((t) => subjectOf(t) === pr) && a.on.some((t) => LIFECYCLE.has(t.event))
     ? pr
     : null
 }
@@ -115,10 +115,18 @@ export function parseBotPrWatchTriggerId(
   }
   const rest = id.startsWith('bpw-s:') ? id.slice(6) : ''
   const sep = rest.indexOf(':')
-  const ev = sep > 0 ? rest.slice(0, sep) : '',
-    pr = sep > 0 ? normalizePrWatchSubject(rest.slice(sep + 1)) : null
+  const ev = sep > 0 ? rest.slice(0, sep) : ''
+  if (!STATE_SET.has(ev)) {
+    return null
+  }
+  const tail = rest.slice(sep + 1)
+  if (/^h:[0-9a-f]{16}$/.test(tail)) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated against STATE_SET.
+    return { event: ev as BotPrWatchEventKind }
+  }
+  const pr = normalizePrWatchSubject(tail)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated against STATE_SET.
-  return STATE_SET.has(ev) && pr ? { event: ev as BotPrWatchEventKind, subject: pr } : null
+  return pr ? { event: ev as BotPrWatchEventKind, subject: pr } : null
 }
 
 /** Strictly one owner bot per PR: explicit `watch-pr` wins; else newest human activity / update wins. */
@@ -131,12 +139,21 @@ export function resolveBotPrWatchOwner(
   return active.sort((a, b) => ts(b) - ts(a) || a.botId.localeCompare(b.botId))[0] ?? null
 }
 
-/** At most 8 repo/bot-level rules per active bot, plus remaining Hello slots for per-PR state rules. */
+function stateTriggerId(event: string, pr: string): string {
+  const plain = `bpw-s:${event}:${pr}`
+  if (plain.length <= CONNECTOR_CLIENT_LIMITS.maxBotIdLength) {
+    return plain
+  }
+  return `bpw-s:${event}:h:${createHash('sha256').update(pr).digest('hex').slice(0, 16)}`
+}
+
+/** At most 8 repo/bot-level rules per active bot (event-prioritized fairly across bots), plus remaining Hello slots for per-PR state rules. */
 export function buildBotPrWatchTriggers(
   watches: readonly BotPrWatchRecord[],
   bots: readonly Pick<Bot, 'id' | 'paused' | 'github'>[],
   maxSlots: number,
-  includeGitHub2: boolean
+  includeGitHub2: boolean,
+  explicitPrs?: ReadonlySet<string>
 ): ConnectorTrigger[] {
   const eligible =
     maxSlots > 0
@@ -145,8 +162,8 @@ export function buildBotPrWatchTriggers(
   if (!eligible || watches.length === 0) {
     return []
   }
-  const byBot = new Map<string, Set<string>>(),
-    byPr = new Map<string, BotPrWatchRecord[]>()
+  const byBot = new Map<string, Set<string>>()
+  const byPr = new Map<string, BotPrWatchRecord[]>()
   for (const w of watches) {
     if (!isWatchActive(w) || !eligible.has(w.botId)) {
       continue
@@ -156,11 +173,19 @@ export function buildBotPrWatchTriggers(
     )
     ;(byPr.get(w.prSubject) ?? byPr.set(w.prSubject, []).get(w.prSubject)!).push(w)
   }
-  const out: ConnectorTrigger[] = []
-  for (const botId of [...byBot.keys()].sort()) {
+  const botEntries = [...byBot.keys()].sort().map((botId) => {
     const repos = [...byBot.get(botId)!].sort()
-    const place = repos.length <= MAX_TRIGGER_PLACES ? { in: repos } : {}
-    for (const event of SHARED_PR_EVENTS) {
+    const fitsWire =
+      repos.length <= MAX_TRIGGER_PLACES &&
+      repos.every((r) => r.length <= CONNECTOR_CLIENT_LIMITS.maxBotIdLength)
+    return { botId, place: fitsWire ? { in: repos } : {} }
+  })
+  const sharedEvents = includeGitHub2
+    ? SHARED_PR_EVENTS
+    : SHARED_PR_EVENTS.filter((e) => !GH2_SET.has(e))
+  const out: ConnectorTrigger[] = []
+  for (const event of sharedEvents) {
+    for (const { botId, place } of botEntries) {
       if (out.length >= maxSlots) {
         return out
       }
@@ -175,18 +200,21 @@ export function buildBotPrWatchTriggers(
       })
     }
   }
-  const winners = includeGitHub2
-    ? [...byPr.values()]
-        .flatMap((list) => resolveBotPrWatchOwner(list, false) ?? [])
-        .sort((a, b) => b.updatedAt - a.updatedAt || a.prSubject.localeCompare(b.prSubject))
-    : []
+  if (!includeGitHub2 || out.length + STATE_PR_EVENTS.length > maxSlots) {
+    return out
+  }
+  const winners = [...byPr.entries()]
+    .flatMap(([pr, list]) =>
+      explicitPrs?.has(pr) ? [] : (resolveBotPrWatchOwner(list, false) ?? [])
+    )
+    .sort((a, b) => b.updatedAt - a.updatedAt || a.prSubject.localeCompare(b.prSubject))
   for (const w of winners) {
     if (out.length + STATE_PR_EVENTS.length > maxSlots) {
       break
     }
     for (const event of STATE_PR_EVENTS) {
       out.push({
-        id: `bpw-s:${event}:${w.prSubject}`,
+        id: stateTriggerId(event, w.prSubject),
         automationId: botPrWatchAutomationId(w.botId),
         botId: w.botId,
         source: 'github',

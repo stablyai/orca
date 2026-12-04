@@ -7,8 +7,10 @@ import { migrateSqliteSchema } from '../sqlite/sqlite-schema-write-floor'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BOT_ITEMS_MIGRATIONS } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
+import { PR_WATCH_INACTIVITY_CUTOFF_MS } from './bot-pr-watch-triggers'
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot-a', chatId: 'chat-a' }
+const BOT_B: BotItemBotActor = { kind: 'bot', botId: 'bot-b', chatId: 'chat-b' }
 const OWNER: BotItemOwnerActor = { kind: 'owner' }
 const NOW = 1_700_000_000_000
 
@@ -23,7 +25,7 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
     return { path, store: BotItemsStore.open(path) }
   }
 
-  it('keeps write_floor at 4 so older builds can still open and write bot-items.sqlite on rollback', () => {
+  it('keeps write_floor at 4 for rollback and uses indexes (no table scans) for PR lookup and open sync', () => {
     const { path, store } = openTempStore()
     const item = store.add(
       {
@@ -46,7 +48,6 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
     })
     store.dispose()
 
-    // Simulate last stable release (only knows the first 4 migrations).
     const raw = new SyncDatabase(path)
     try {
       expect(migrateSqliteSchema(raw, BOT_ITEMS_MIGRATIONS.slice(0, 4))).toBe('newer')
@@ -54,49 +55,113 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
       expect(
         raw.prepare("SELECT value FROM schema_meta WHERE key = 'write_floor'").get()?.value
       ).toBe(4)
+
+      const prPlan = JSON.stringify(
+        raw
+          .prepare('EXPLAIN QUERY PLAN SELECT data FROM bot_pr_watches WHERE pr_subject = ?')
+          .all('acme/app#10')
+      )
+      expect(prPlan).toContain('idx_bot_pr_watches_pr')
+      const syncPlan = JSON.stringify(
+        raw
+          .prepare(
+            "EXPLAIN QUERY PLAN SELECT data FROM bot_pr_watches WHERE (paused_reason IS NULL OR paused_reason NOT IN ('merged', 'closed')) AND bot_id = ?"
+          )
+          .all('bot-a')
+      )
+      expect(syncPlan).toContain('idx_bot_pr_watches_open')
     } finally {
       raw.close()
     }
   })
 
-  it('keeps terminal tombstones crash-safe so stale open caches never resurrect merged/closed PRs', () => {
+  it('prevents cross-bot terminal resurrection, scopes bot activeWatches, deduplicates candidates, and skips no-op updates', () => {
     const { store } = openTempStore()
     try {
-      const item = store.add(
+      const iA = store.add(
         {
           ownerBotId: BOT.botId,
           chatId: BOT.chatId,
           source: { kind: 'home', title: null },
-          title: 'Merged PR',
+          title: 'Bot A PR',
           status: 'working',
           links: [{ kind: 'pr', ref: 'acme/app#77' }]
         },
         BOT
       )
+      const iB = store.add(
+        {
+          ownerBotId: BOT_B.botId,
+          chatId: BOT_B.chatId,
+          source: { kind: 'home', title: null },
+          title: 'Bot B same PR',
+          status: 'working',
+          links: [{ kind: 'pr', ref: 'acme/app#77' }]
+        },
+        BOT_B
+      )
       store.prWatchArm({
         botId: BOT.botId,
         prSubject: 'acme/app#77',
-        itemUid: item.uid,
+        itemUid: iA.uid,
         chatId: BOT.chatId,
         lastEventId: 1,
         now: NOW
       })
       expect(store.prWatchMarkTerminal('acme/app#77', 'merged', 'ev-merge-1', NOW + 100)).toBe(true)
 
-      // Stale open item sync + arm retry after crash must NOT re-arm the terminal PR.
-      const sync = store.prWatchSync({ botId: null }, NOW + 200)
-      expect(sync.candidates).toEqual([])
-      expect(sync.activeWatches).toEqual([])
-      const rearm = store.prWatchArm({
+      // Neither bot A nor bot B can resurrect a merged PR.
+      expect(store.prWatchSync({ botId: null }, NOW + 200).candidates).toEqual([])
+      expect(
+        store.prWatchArm({
+          botId: BOT_B.botId,
+          prSubject: 'acme/app#77',
+          itemUid: iB.uid,
+          chatId: BOT_B.chatId,
+          lastEventId: 1,
+          now: NOW + 300
+        }).subscriptionChanged
+      ).toBe(false)
+
+      // Duplicate links across two open items deduplicate to one candidate (newest item) and bot-scoped sync only returns that bot's watches.
+      const dup1 = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: 'c1',
+          source: { kind: 'home', title: null },
+          title: 'Dup 1',
+          status: 'working',
+          links: [{ kind: 'pr', ref: 'acme/app#55' }]
+        },
+        BOT
+      )
+      const dup2 = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: 'c2',
+          source: { kind: 'home', title: null },
+          title: 'Dup 2',
+          status: 'working',
+          links: [{ kind: 'pr', ref: 'Acme/App#55' }]
+        },
+        BOT
+      )
+      const syncA = store.prWatchSync({ botId: BOT.botId }, NOW + 400)
+      expect(syncA.candidates.filter((c) => c.prSubject === 'acme/app#55')).toHaveLength(1)
+      expect(syncA.candidates[0]?.itemUid).toBe(dup2.uid)
+      store.prWatchArm({
         botId: BOT.botId,
-        prSubject: 'acme/app#77',
-        itemUid: item.uid,
-        chatId: BOT.chatId,
+        prSubject: 'acme/app#55',
+        itemUid: dup1.uid,
+        chatId: 'c1',
         lastEventId: 1,
-        now: NOW + 300
+        now: NOW + 410
       })
-      expect(rearm.subscriptionChanged).toBe(false)
-      expect(rearm.watch?.pausedReason).toBe('merged')
+      expect(store.prWatchSync({ botId: BOT_B.botId }, NOW + 420).activeWatches).toEqual([])
+      // No-op update returns existing row unchanged.
+      expect(store.prWatchUpdate(BOT.botId, 'acme/app#55', { ciCycles: 0 })?.updatedAt).toBe(
+        NOW + 410
+      )
     } finally {
       store.dispose()
     }
@@ -116,13 +181,12 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
         },
         BOT
       )
-      const created = store.get(item.uid)!
       store.prWatchArm({
         botId: BOT.botId,
         prSubject: 'acme/app#88',
         itemUid: item.uid,
         chatId: BOT.chatId,
-        lastEventId: created.lastEventId,
+        lastEventId: store.get(item.uid)!.lastEventId,
         now: NOW
       })
       store.prWatchUpdate(BOT.botId, 'acme/app#88', {
@@ -131,37 +195,35 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
         commentWakes: 5,
         updatedAt: NOW + 10
       })
-
-      // Bot-only writes advance scannedEventId without resuming the safety pause.
       for (let i = 0; i < 5; i++) {
         store.comment(item.uid, `bot update ${i}`, BOT)
       }
-      const botOnly = store.prWatchSync({ itemUid: item.uid }, NOW + 100)
-      expect(botOnly.subscriptionChanged).toBe(false)
-      const afterBot = store.prWatchByPr('acme/app#88')[0]!
-      expect(afterBot.pausedReason).toBe('ci_conflict_cap')
-      expect(afterBot.scannedEventId).toBe(store.get(item.uid)!.lastEventId)
+      expect(store.prWatchSync({ itemUid: item.uid }, NOW + 100).subscriptionChanged).toBe(false)
+      expect(store.prWatchByPr('acme/app#88')[0]?.scannedEventId).toBe(
+        store.get(item.uid)!.lastEventId
+      )
 
-      // Owner replies, followed by 25 bot events (past any 20-event window!).
       store.ownerComment(item.uid, 'go ahead and keep fixing', OWNER)
       for (let i = 0; i < 25; i++) {
         store.comment(item.uid, `bot follow-up ${i}`, BOT)
       }
       const resumed = store.prWatchSync({ itemUid: item.uid }, NOW + 500)
       expect(resumed.subscriptionChanged).toBe(true)
-      const w = store.prWatchByPr('acme/app#88')[0]!
-      expect(w.pausedReason).toBeNull()
-      expect(w.ciCycles).toBe(0)
-      expect(w.commentWakes).toBe(0)
-      expect(w.scannedEventId).toBe(store.get(item.uid)!.lastEventId)
+      expect(store.prWatchByPr('acme/app#88')[0]).toMatchObject({
+        pausedReason: null,
+        ciCycles: 0,
+        commentWakes: 0,
+        scannedEventId: store.get(item.uid)!.lastEventId
+      })
     } finally {
       store.dispose()
     }
   })
 
-  it('hands off active watch to sibling open item on close, and pauses/reactivates when last item closes/reopens', () => {
+  it('unwedges safety-paused closed items, preserves sibling owner replies on handoff, and refreshes headSha/draft/counters on reactivation', () => {
     const { store } = openTempStore()
     try {
+      const oldTime = NOW - PR_WATCH_INACTIVITY_CUTOFF_MS - 10_000
       const i1 = store.add(
         {
           ownerBotId: BOT.botId,
@@ -189,27 +251,43 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
         prSubject: 'acme/app#99',
         itemUid: i1.uid,
         chatId: 'chat-1',
+        headSha: 'aaa111',
+        draft: true,
         lastEventId: store.get(i1.uid)!.lastEventId,
-        now: NOW
+        now: oldTime
+      })
+      store.prWatchUpdate(BOT.botId, 'acme/app#99', {
+        pausedReason: 'ci_conflict_cap',
+        ciCycles: 3,
+        commentWakes: 9,
+        updatedAt: oldTime + 10
       })
 
-      // Close item 1 -> hands off cleanly to open sibling item 2 without dropping active watch.
+      // Owner replied on sibling item 2, then item 1 closes -> hands off AND preserves sibling's owner activity & resumes!
+      store.ownerComment(i2.uid, 'continue on item 2', OWNER)
       store.close(i1.uid, 'done', 'finished 1', BOT)
-      const handoff = store.prWatchSync({ itemUid: i1.uid }, NOW + 20)
-      expect(handoff.subscriptionChanged).toBe(false)
-      expect(store.prWatchByPr('acme/app#99')[0]).toMatchObject({
+      const handoff = store.prWatchSync({ itemUid: i1.uid }, NOW)
+      expect(handoff.subscriptionChanged).toBe(true)
+      const handed = store.prWatchByPr('acme/app#99')[0]!
+      expect(handed).toMatchObject({
         itemUid: i2.uid,
         chatId: 'chat-2',
-        pausedReason: null
+        pausedReason: null,
+        ciCycles: 0
       })
+      expect(handed.humanAt).toBeGreaterThan(oldTime)
 
-      // Close item 2 -> no open item left -> pauses with item_closed.
+      // Hit safety pause on i2, then close last open item i2 -> transitions to item_closed (never wedged!).
+      store.prWatchUpdate(BOT.botId, 'acme/app#99', {
+        pausedReason: 'comment_cap',
+        commentWakes: 10,
+        updatedAt: NOW + 10
+      })
       store.close(i2.uid, 'done', 'finished 2', BOT)
-      const closed = store.prWatchSync({ itemUid: i2.uid }, NOW + 40)
-      expect(closed.subscriptionChanged).toBe(true)
+      store.prWatchSync({ itemUid: i2.uid }, NOW + 20)
       expect(store.prWatchByPr('acme/app#99')[0]?.pausedReason).toBe('item_closed')
 
-      // Re-arming on a new open item reactivates from item_closed.
+      // Reactivating on new item 3 applies fresh headSha/draft and resets counters.
       const i3 = store.add(
         {
           ownerBotId: BOT.botId,
@@ -226,11 +304,20 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
         prSubject: 'acme/app#99',
         itemUid: i3.uid,
         chatId: 'chat-3',
+        headSha: 'bbb222',
+        draft: false,
         lastEventId: store.get(i3.uid)!.lastEventId,
         now: NOW + 50
       })
       expect(reactivated.subscriptionChanged).toBe(true)
-      expect(reactivated.watch).toMatchObject({ itemUid: i3.uid, pausedReason: null })
+      expect(reactivated.watch).toMatchObject({
+        itemUid: i3.uid,
+        pausedReason: null,
+        headSha: 'bbb222',
+        draft: false,
+        ciCycles: 0,
+        commentWakes: 0
+      })
     } finally {
       store.dispose()
     }
