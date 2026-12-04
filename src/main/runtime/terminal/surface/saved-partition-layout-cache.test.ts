@@ -314,7 +314,9 @@ describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout
     // View-only change (activeGroupIdByWorktree) reloads only that workspace and keeps untouched workspaces shared.
     const viewChanged: WorkspaceSessionState = {
       ...base,
-      activeGroupIdByWorktree: { ...base.activeGroupIdByWorktree, [key(0)]: 'g0-alt' }
+      activeGroupIdByWorktree: { ...base.activeGroupIdByWorktree, [key(0)]: 'g0-alt' },
+      browserPagesByWorkspace: { [key(0)]: [] },
+      activeWorktreeIdsOnShutdown: [key(0)]
     }
     const afterView = readSavedPartitionLayout(LOCAL_EXECUTION_HOST_ID, viewChanged, owner)
     const expectedView = loadWorkspaceLayout(

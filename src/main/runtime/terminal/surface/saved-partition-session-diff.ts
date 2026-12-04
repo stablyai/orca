@@ -1,6 +1,10 @@
 // Diff two immutable WorkspaceSessionState snapshots to locate changed workspace keys for incremental saved-partition reloads.
 
-import { VIEW_SESSION_FIELDS } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import {
+  CARRIED_SESSION_FIELDS,
+  FACT_SESSION_FIELDS,
+  VIEW_SESSION_FIELDS
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import {
   leafShareRef,
   rowShareRef,
@@ -16,12 +20,14 @@ const WORKSPACE_MAP_FIELDS: ReadonlySet<string> = new Set<string>(WORKSPACE_FIEL
 // so a view-only change to it must reload that workspace rather than skipping it as a pure view field.
 const WORKSPACE_SCOPED_VIEW_FIELDS: ReadonlySet<string> = new Set(['activeGroupIdByWorktree'])
 
-// Fields never projected into LoadedWorkspaceLayoutRead (records/legacy save metadata only).
-const READ_IGNORED_FIELDS: ReadonlySet<string> = new Set([
+// Fields never projected into LoadedWorkspaceLayoutRead (records/legacy save metadata, partition-wide facts, and carried fields except remoteSessionIdsByTabId which subsumed-row resolution reads).
+const READ_IGNORED_FIELDS: ReadonlySet<string> = new Set<string>([
   'terminalTopologyRevisionByRepoId',
   'closedTerminalPanesByPaneKey',
   'defaultTerminalTabsAppliedByWorktreeId',
-  'clientHostedBrowserPagesByWorktree'
+  'clientHostedBrowserPagesByWorktree',
+  ...FACT_SESSION_FIELDS,
+  ...CARRIED_SESSION_FIELDS.filter((field) => field !== 'remoteSessionIdsByTabId')
 ])
 
 const PURE_VIEW_FIELDS: ReadonlySet<string> = new Set<string>(
