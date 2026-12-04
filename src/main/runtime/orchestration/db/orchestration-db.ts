@@ -104,18 +104,22 @@ class OrchestrationDbCore {
     refreshOutstandingDeliveryTrigger(this.db)
     installWorkerTerminalPriorOwnerIndex(this)
     installWorkerTerminalReleaseAttempts(this)
+    const tableInfo = this.db.prepare(`
+      SELECT name, CASE WHEN ? = 'messages' THEN (SELECT MAX(sequence) FROM messages) END AS mail_through
+      FROM pragma_table_info(?)
+    `)
+    let restoredMailThrough = 0
     for (const [table, columns] of [
       // reply_to: the message a reply answers, when its sender named one.
       ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
       ['federation_relay_items', ['answer_sender_report']],
       ['message_dispatch_provenance', ['sender_snapshot']]
     ] as const) {
-      const existing = new Set(
-        this.db
-          .prepare(`PRAGMA table_info(${table})`)
-          .all()
-          .map((row) => row.name)
-      )
+      const tableColumns = tableInfo.all(table, table)
+      if (table === 'messages') {
+        restoredMailThrough = Number(tableColumns[0]?.mail_through ?? 0)
+      }
+      const existing = new Set(tableColumns.map((row) => row.name))
       for (const column of columns) {
         if (!existing.has(column)) {
           this.db.exec(
@@ -134,6 +138,8 @@ class OrchestrationDbCore {
         }
       }
     }
+    // The lazy open precedes the runtime's first insert. Resets leave AUTOINCREMENT intact.
+    this.restoredMailThrough = restoredMailThrough
     createRunCoordinatorAddressTriggers(this.db)
     createPeerRunQueueTriggers(this.db)
     backfillFederatedStubHomeRuns(this.db)
@@ -231,10 +237,6 @@ class OrchestrationDbCore {
       }
     })
     hardenOrchestrationDatabaseFiles(dbPath)
-    // The lazy open precedes the runtime's first insert. Resets leave AUTOINCREMENT intact.
-    this.restoredMailThrough = Number(
-      this.db.prepare('SELECT MAX(sequence) AS seq FROM messages').get()?.seq ?? 0
-    )
     this.idleShrink.schedule(this.getShrinkableDb)
   }
 

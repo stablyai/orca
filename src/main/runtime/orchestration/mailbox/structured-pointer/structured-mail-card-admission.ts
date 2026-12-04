@@ -68,6 +68,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   }
   const runningAgentOnly = members.some(({ sequence }) => sequence <= db.restoredMailThrough)
   const park = runningAgentOnly ? 'park-restored' : 'park'
+  if (runningAgentOnly && ctx.deps.host.agentReady?.(sessionId) === false) {
+    return park
+  }
   const retryRefusal = () =>
     !again && !runningAgentOnly ? ctx.deps.escalationAdmission : undefined
   // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.

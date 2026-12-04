@@ -253,6 +253,9 @@ export function createStructuredMailboxPointerHost(
       )
     },
 
+    agentReady: (sessionId) =>
+      getStructuredAgentSessionHost()?.reads.agentReady(sessionId) === true,
+
     async send(input) {
       const host = getStructuredAgentSessionHost()
       if (!host) {

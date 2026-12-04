@@ -20,7 +20,8 @@ export async function resendStructuredMailCards<TWaiter extends OrchestrationMes
   mailboxHandle: string,
   target: StructuredPointerTarget,
   resend: readonly mailCustody.StructuredMailResend[],
-  senderSnapshot: SenderSnapshotResolver
+  senderSnapshot: SenderSnapshotResolver,
+  afterSequence?: number
 ): Promise<StructuredMailAdmitStep> {
   const ctx = withItemReads(base)
   const admissionCache: StructuredMailAdmissionCache = { provenance: new Map() }
@@ -38,6 +39,9 @@ export async function resendStructuredMailCards<TWaiter extends OrchestrationMes
   const cards = new Map<string, { first: number; rows: mailCustody.StructuredMailResend[] }>()
   for (const again of mine) {
     const sequence = sequences.get(again.row.message_id) ?? Number.MAX_SAFE_INTEGER
+    if (afterSequence !== undefined && sequence <= afterSequence) {
+      continue
+    }
     const card = cards.get(again.row.operation_id) ?? { first: sequence, rows: [] }
     card.first = Math.min(card.first, sequence)
     card.rows.push(again)

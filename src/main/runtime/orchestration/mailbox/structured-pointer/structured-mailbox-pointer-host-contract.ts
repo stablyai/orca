@@ -53,6 +53,8 @@ export type StructuredMailboxPointerHost = {
   /** A send would start a turn now: nothing running and nothing holding the queue. False when that
    *  can't be read. */
   idle?: (sessionId: string) => Promise<boolean>
+  /** Whether restored mail can be prepared now. Admission still checks the provider's readiness. */
+  agentReady?: (sessionId: string) => boolean
   /** Current lease fence; `null` when no record backs the session any more. */
   currentFence: (sessionId: string) => number | null
   /** Coalesced journal publications of a session; returns the unsubscribe. */

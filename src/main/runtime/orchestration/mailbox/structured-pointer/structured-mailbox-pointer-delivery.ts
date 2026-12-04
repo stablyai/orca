@@ -1,6 +1,7 @@
 /** Chats get each pass's mail as one card, so a burst takes one turn; terminals keep the PTY pointer lane. */
 
 import { StructuredMailPasses } from './structured-mail-passes'
+import { hasRestoredMail } from '../../db/messages/restored-mail-queries'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import type { StructuredPointerDeliveryDependencies } from './structured-mailbox-pointer-host-contract'
 import { completionReportFollowUp } from '../../workers/reports/report-follow-up-action'
@@ -215,6 +216,12 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         }
         return
       }
+      const restoredThrough = db.restoredMailThrough
+      let afterSequence =
+        parkedRestoredFor === target.sessionId ||
+        (restoredThrough > 0 && this.deps.host.agentReady?.(target.sessionId) === false)
+          ? restoredThrough
+          : undefined
       // Rows sent as one card are made again as one card.
       if (parkedRestoredFor !== target.sessionId && !this.deps.host.mailHeld?.(target.sessionId)) {
         const step = await resendStructuredMailCards(
@@ -223,7 +230,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
           mailboxHandle,
           target,
           resend,
-          senderSnapshot
+          senderSnapshot,
+          afterSequence
         )
         if (step === 'park') {
           this.parkIfStillOwned(mailboxHandle, target.sessionId, remainingTypes)
@@ -231,15 +239,13 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         }
         if (step === 'park-restored') {
           parkedRestoredFor = target.sessionId
+          afterSequence = restoredThrough
         }
       }
       if (await this.burst.holding(db, mailboxHandle, target.sessionId)) {
         this.parkIfStillOwned(mailboxHandle, target.sessionId, remainingTypes)
         return
       }
-      // Let fresh rows past a refused restored card even when the unread page is full of old rows.
-      const afterSequence =
-        parkedRestoredFor === target.sessionId ? db.restoredMailThrough : undefined
       const batch = selectOwnedMail(this.deps, {
         db,
         mailboxHandle,
@@ -252,7 +258,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       const selectedFor = target.sessionId
       if (batch.length === 0) {
         this.burst.end(mailboxHandle)
-        if (afterSequence !== undefined || mailCustody.hasStructuredMailSends(db, mailboxHandle)) {
+        if (
+          mailCustody.hasStructuredMailSends(db, mailboxHandle) ||
+          (afterSequence !== undefined && hasRestoredMail(db, mailboxHandle))
+        ) {
           this.parkIfStillOwned(mailboxHandle, target.sessionId, remainingTypes)
         } else {
           this.parking.unpark(mailboxHandle)
