@@ -225,6 +225,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
     const key = JSON.stringify([input.sessionId, identity(input)])
     this.cancelling.add(key)
+    this.deps.switchRetries?.cancelReads()
     return this.deps
       .serialize(input.sessionId, async () => {
         const cut = await this.cold.read(input.sessionId, true)
