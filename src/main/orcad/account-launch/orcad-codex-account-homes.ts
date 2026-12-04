@@ -4,6 +4,7 @@ import {
   listGuestCodexAccountHomes,
   resolveGuestCodexAccountHome
 } from '../../codex-accounts/managed-homes/guest-codex-account-homes'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof-pending'
 import { reconcileCodexAccountHomeHook } from '../../codex/hooks/reconciliation/codex-account-home-hook'
 import { stopCodexStateDbBackfillRecoveries } from '../../codex/history/index/codex-state-db-backfill-recovery'
 import type { GetSelectedCodexHomePath } from '../../ipc/pty/host-env/types'
@@ -21,6 +22,11 @@ export function orcadCodexAccountHomes(
     const home = resolveGuestCodexAccountHome(launchEnv?.CODEX_HOME)
     if (!home) {
       return null
+    }
+    // A host still being recorded as new has no answer yet; every other host never waits here.
+    const pendingRecord = pendingAgentHookBirthProof()
+    if (pendingRecord) {
+      await pendingRecord
     }
     const isEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
     // R42, COMPAT(wsl-bridge): the bridge's panes share these homes; off skips until D4 drops it.

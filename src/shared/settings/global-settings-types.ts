@@ -30,6 +30,7 @@ import type { CtrlTabOrderMode } from '../workspace-layout/tab-groups/tab-types'
 import type { TerminalQuickCommand } from '../terminal/quick-commands/terminal-quick-command-types'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import type { ZcodePlanSite } from '../agent-accounts/usage-credentials/zcode-plan-sites'
+import type { GitDiffEncoding } from '../git/diff/git-diff-encoding'
 import type {
   AgentDashboardMode,
   BranchPrefixStrategy,
@@ -290,6 +291,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Where the Floating Workspace toggle is shown; defaults to the floating button for discoverability. */
   floatingTerminalTriggerLocation: FloatingTerminalTriggerLocation
   diffDefaultView: 'inline' | 'side-by-side'
+  diffGuessFileEncoding?: boolean
+  diffFileEncoding?: GitDiffEncoding
   diffWordWrap: boolean
   diffShowWhitespace: boolean
   /** Opt-in: single-file diffs collapse unchanged regions, as the combined diff view already does; optional for legacy settings. */
@@ -368,8 +371,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   zcodePlanSite?: ZcodePlanSite
   /** Poll Claude usage with existing CLI credentials. Off uses live terminal readings only. */
   claudeOAuthUsageEnabled: boolean
-  /** Opt-in background Antigravity usage checks via `agy -p /usage`; off by default per Antigravity team's guidance. */
-  antigravityUsageEnabled: boolean
   /** Per-agent CLI command overrides. A missing key means use the catalog default binary name. */
   agentCmdOverrides: Partial<Record<TuiAgent, string>>
   /** Off keeps each Codex home's history to itself: Orca links no sessions between accounts or

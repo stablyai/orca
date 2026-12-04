@@ -7,6 +7,10 @@ import type { RuntimeStore } from '../runtime/construction/runtime-store-contrac
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { BotItemsHost, type BotItemsHostDeps } from './bot-items-runtime'
+import { BotItemNumbers } from './bot-item-numbers'
+import { botItemsStoreFile } from './bot-items-input'
+import { access } from 'node:fs/promises'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 
@@ -19,14 +23,14 @@ export function runtimeBotItems(runtime: {
   store: () => RuntimeStore | null
   notify: (scope: BotChangeScope) => void
   sendMail: BotItemsHostDeps['sendMail']
-}): BotItemsHost {
+}): BotItemsHost & { numbers: BotItemNumbers } {
   const rootOf = (sessionId: string) => {
     const records = readAgentSessionRecordStore()
     return records && isOrcaSessionId(sessionId)
       ? createCanonicalOrcaSessionResolver(records)(sessionId)
       : sessionId
   }
-  return new BotItemsHost({
+  const host = new BotItemsHost({
     workRuntime: runtime.workRuntime,
     db: runtime.db,
     bots: runtime.bots,
@@ -55,4 +59,13 @@ export function runtimeBotItems(runtime: {
     notify: runtime.notify,
     sendMail: runtime.sendMail
   })
+  // Which item numbers an agent's link may name; a profile without an items file has none.
+  const numbers = new BotItemNumbers(async () => {
+    const opened = await access(botItemsStoreFile(getProfileUserDataPath())).then(
+      () => true,
+      () => false
+    )
+    return opened ? await host.store(false).newestNumber() : 0
+  })
+  return Object.assign(host, { numbers })
 }

@@ -26,6 +26,10 @@ on:
         description: Also merge every lane's slot into the desktop orcad template artifact
         type: boolean
         default: false
+      standalone_bun:
+        description: Build standalone Bun zero-Node orcad slots instead of pinned Node
+        type: boolean
+        default: false
   # Release and dev builds qualify every platform for the template they ship.
   workflow_call:
     inputs:
@@ -39,6 +43,10 @@ on:
         default: false
       reuse_windows_prebuild_cache:
         description: Reuse the validated Windows node-pty prebuild cache on unsigned dev builds
+        type: boolean
+        default: false
+      standalone_bun:
+        description: Build standalone Bun zero-Node orcad slots instead of pinned Node
         type: boolean
         default: false
   # Requalify fresh builds daily; publish missing immutable Windows cache keys.
@@ -352,6 +360,27 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
+      - name: Build Rust helpers for standalone Bun desktop template
+        if: inputs.build_template && inputs.standalone_bun
+        shell: bash
+        run: |
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+          target="$(node -p "process.platform === 'linux' ? \`linux-\${process.arch}-glibc\` : \`\${process.platform}-\${process.arch}\`")"
+          exe="$(node -p "process.platform === 'win32' ? '.exe' : ''")"
+          build_dir="$(node -p "\`\${process.platform}-\${process.arch}\`")"
+          mkdir -p "out/orcad-rust-bins/$target"
+          cp "native/orca-terminal-host/.build/$build_dir/orca-terminal-host$exe" "out/orcad-rust-bins/$target/"
+          cp "native/orca-sidecar/.build/$build_dir/orca-sidecar$exe" "out/orcad-rust-bins/$target/"
+      - name: Upload Rust helpers for standalone Bun desktop template
+        if: inputs.build_template && inputs.standalone_bun
+        uses: actions/upload-artifact@v7
+        with:
+          name: orcad-rust-bins-${{ matrix.os }}
+          path: out/orcad-rust-bins/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
       - uses: actions/setup-node@v6
         if: runner.arch == 'X64'
         with:
@@ -610,6 +639,19 @@ jobs:
           pnpm build:orcad
           pnpm test:node-server --artifact
           NODE_SERVER_QUALIFICATION
+      - name: Build musl Rust helpers for standalone Bun desktop template
+        if: inputs.build_template && inputs.standalone_bun
+        run: |
+          docker exec -i orcad-alpine sh -s <<'MUSL_RUST_HELPERS'
+          set -eu
+          apk add --no-cache cargo rust
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+          arch="$(node -p "process.arch")"
+          mkdir -p "out/orcad-rust-bins/linux-${arch}-musl"
+          cp "native/orca-terminal-host/.build/linux-${arch}/orca-terminal-host" "out/orcad-rust-bins/linux-${arch}-musl/"
+          cp "native/orca-sidecar/.build/linux-${arch}/orca-sidecar" "out/orcad-rust-bins/linux-${arch}-musl/"
+          MUSL_RUST_HELPERS
       - name: Clean up the Alpine qualification container
         if: always()
         run: docker rm --force orcad-alpine
@@ -619,6 +661,15 @@ jobs:
         with:
           name: orcad-prebuild-musl-${{ matrix.os }}
           path: out/orcad-prebuilds/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+      - name: Upload musl Rust helpers for standalone Bun desktop template
+        if: inputs.build_template && inputs.standalone_bun
+        uses: actions/upload-artifact@v7
+        with:
+          name: orcad-rust-bins-musl-${{ matrix.os }}
+          path: out/orcad-rust-bins/
           if-no-files-found: error
           retention-days: 7
           overwrite: true
@@ -709,7 +760,23 @@ jobs:
         with:
           name: orcad-mobile-web-bundle
           path: out/mobile-web
-      - run: pnpm build:orcad-template
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: inputs.standalone_bun
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - name: Collect per-target Rust helpers for standalone Bun template
+        if: inputs.standalone_bun
+        uses: actions/download-artifact@v8
+        with:
+          pattern: orcad-rust-bins-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/orcad-rust-bins
+      - name: Build desktop orcad template
+        env:
+          ORCA_ORCAD_STANDALONE_BUN: ${{ inputs.standalone_bun && '1' || '0' }}
+          ORCAD_RUST_BIN_DIR: ${{ inputs.standalone_bun && format('{0}/orcad-rust-bins', runner.temp) || '' }}
+        run: pnpm build:orcad-template
       - name: Report the template size
         shell: bash
         run: |

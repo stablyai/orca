@@ -67,11 +67,17 @@ async function refreshExplicitProviderUsage(
     case 'cursor':
       await rateLimits.refreshCursor()
       return
+    case 'copilot':
+      await rateLimits.refreshCopilot()
+      return
     case 'opencode-go':
       await rateLimits.refreshOpenCodeGo()
       return
     case 'zcode':
       await rateLimits.refreshZcode()
+      return
+    case 'deepseek':
+      await rateLimits.refreshDeepSeek()
   }
 }
 
@@ -164,7 +170,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       if (params.refreshProvider) {
         await refreshExplicitProviderUsage(runtime.getUsageRateLimits(), params.refreshProvider)
       } else if (params.refreshUsage) {
-        await runtime.refreshAccountsForMobile()
+        await runtime.refreshAccountsForMobile(params.displayedAccounts)
       } else if (params.refreshStaleUsage) {
         // Slow inactive-account probes keep running; the caller gets what settled in time.
         await withTimeout(

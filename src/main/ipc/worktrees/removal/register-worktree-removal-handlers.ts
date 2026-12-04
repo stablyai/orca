@@ -74,7 +74,7 @@ export function registerWorktreeRemovalHandlers(
 
     // Coalesce concurrent UI requests so only one operation touches Git and disk.
     const removal = withWorktreeSpan({ stage: 'remove', path: worktreePath }, async () => {
-      const nestedPreservedBranches = args.approvedNestedWorktrees
+      const nested = args.approvedNestedWorktrees
         ? await removeApprovedNestedWorktrees({
             context,
             repo,
@@ -83,7 +83,15 @@ export function registerWorktreeRemovalHandlers(
             removalArgs: args,
             remove
           })
-        : []
+        : { preserved: [] }
+      if (nested.replacementCheckoutAtPath) {
+        return {
+          replacementCheckoutAtPath: true as const,
+          ...(nested.preserved.length > 0 ? { nestedPreservedBranches: nested.preserved } : {}),
+          catalogVersion: getLocalWorktreeCatalogVersion(repoId)
+        }
+      }
+      const nestedPreservedBranches = nested.preserved
       const expectedCheckout = args.approvedNestedWorktrees?.find((item) =>
         areWorktreePathsEqual(item.path, worktreePath)
       )
@@ -115,7 +123,7 @@ export function registerWorktreeRemovalHandlers(
       } catch (error) {
         throw withNestedPreservedBranches(error, nestedPreservedBranches)
       }
-      if (!accepted.removing) {
+      if (!accepted.removing && !result.replacementCheckoutAtPath) {
         options?.onWorktreeLifecycle?.({
           kind: 'removed',
           worktreeId: args.worktreeId,

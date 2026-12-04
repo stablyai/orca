@@ -27,16 +27,19 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   async readUsageForRuntimeTarget(
     target: RateLimitRuntimeTarget,
     providers: readonly RuntimeTargetUsageProvider[],
-    readSelection: () => Record<RuntimeTargetUsageProvider, string | null>
+    readSelection: () => Record<RuntimeTargetUsageProvider, string | null>,
+    explicit = false
   ): Promise<RuntimeTargetUsageRead> {
     // Why: the list arrives over IPC, so only known providers are read.
     const wanted = PROVIDERS.filter((p) => Array.isArray(providers) && providers.includes(p))
     const before = readSelection()
     const signal = AbortSignal.timeout(TARGET_USAGE_READ_TIMEOUT_MS)
     const readOne = (provider: RuntimeTargetUsageProvider): Promise<ProviderRead> =>
-      this.readProviderForTarget(provider, target, signal).catch((error): ProviderRead => ({
-        reading: usageReadError(provider, error)
-      }))
+      this.readProviderForTarget(provider, target, signal, explicit).catch(
+        (error): ProviderRead => ({
+          reading: usageReadError(provider, error)
+        })
+      )
     // Each provider fails alone: one resolver's rejection must not discard the other's reading.
     const reads = await Promise.all(wanted.map(readOne))
     const after = readSelection()
@@ -60,23 +63,39 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   private async readProviderForTarget(
     provider: RuntimeTargetUsageProvider,
     target: RateLimitRuntimeTarget,
-    signal: AbortSignal
+    signal: AbortSignal,
+    explicit: boolean
   ): Promise<ProviderRead> {
     // Why: off Windows there is no WSL route, and the resolvers would fall back to the host's account.
     if (target.runtime === 'wsl' && process.platform !== 'win32') {
       throw new Error('WSL is not available on this device.')
     }
+    const providerSignal = this.providerUsageAbortSignal(provider)
+    const isBlocked = (): boolean =>
+      providerSignal.aborted || (!explicit && !this.isProviderUsageEnabled(provider))
+    if (isBlocked()) {
+      return { reading: null }
+    }
     return provider === 'claude'
-      ? this.readClaudeUsageForTarget(normalizeClaudeAccountSelectionTarget(target), signal)
-      : this.readCodexUsageForTarget(normalizeCodexAccountSelectionTarget(target), signal)
+      ? this.readClaudeUsageForTarget(
+          normalizeClaudeAccountSelectionTarget(target),
+          signal,
+          isBlocked
+        )
+      : this.readCodexUsageForTarget(
+          normalizeCodexAccountSelectionTarget(target),
+          signal,
+          isBlocked
+        )
   }
 
   private async readClaudeUsageForTarget(
     target: NormalizedClaudeAccountSelectionTarget,
-    signal: AbortSignal
+    signal: AbortSignal,
+    isBlocked: () => boolean
   ): Promise<ProviderRead> {
     // Why null: live statusline data belongs to the desktop's own fetch target, not this read's.
-    if (!this.isProviderUsageEnabled('claude') || !this.isClaudeOAuthUsageEnabled()) {
+    if (!this.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
     const providerSignal = this.providerUsageAbortSignal('claude')
@@ -90,7 +109,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       }
       throw error
     })
-    if (!loaded || providerSignal.aborted || !this.isProviderUsageEnabled('claude')) {
+    if (!loaded || isBlocked() || !this.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
     const [preparation, { fetchActiveClaudeRateLimits }] = loaded
@@ -101,7 +120,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       networkProxySettings: this.networkProxySettingsResolver?.(),
       signal: combinedSignal
     })
-    if (providerSignal.aborted || !this.isProviderUsageEnabled('claude')) {
+    if (isBlocked() || !this.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
     return { reading, readingAccountId: preparation?.readingAccount?.accountId }
@@ -109,11 +128,9 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
 
   private async readCodexUsageForTarget(
     target: NormalizedCodexAccountSelectionTarget,
-    signal: AbortSignal
+    signal: AbortSignal,
+    isBlocked: () => boolean
   ): Promise<ProviderRead> {
-    if (!this.isProviderUsageEnabled('codex')) {
-      return { reading: null }
-    }
     const providerSignal = this.providerUsageAbortSignal('codex')
     const combinedSignal = AbortSignal.any([signal, providerSignal])
     // The deadline must cover the WSL probes, not just the fetch: raceDeadline rejects a hung one.
@@ -126,7 +143,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       }
       throw error
     }
-    if (providerSignal.aborted || !this.isProviderUsageEnabled('codex')) {
+    if (isBlocked()) {
       return { reading: null }
     }
     if (!home) {
@@ -142,7 +159,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       return { reading: missingWslHome, readingAccountId }
     }
     const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
-    if (providerSignal.aborted || !this.isProviderUsageEnabled('codex')) {
+    if (isBlocked()) {
       return { reading: null }
     }
     const reading = await fetchCodexRateLimits({
@@ -151,7 +168,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       networkProxySettings: this.networkProxySettingsResolver?.(),
       signal: combinedSignal
     })
-    if (providerSignal.aborted || !this.isProviderUsageEnabled('codex')) {
+    if (isBlocked()) {
       return { reading: null }
     }
     return { reading, readingAccountId }

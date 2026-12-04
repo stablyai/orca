@@ -36,7 +36,11 @@ export function SortableAccountRows<T extends { id: string }>({
   t: Translate
 }): React.JSX.Element {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
-  const ids = accounts.map(({ id }) => id)
+  const [ids, setIds] = useState(() => accounts.map(({ id }) => id))
+  // dnd-kit rebuilds each row’s sortable metadata when the items array changes identity.
+  if (ids.length !== accounts.length || accounts.some(({ id }, index) => id !== ids[index])) {
+    setIds(accounts.map(({ id }) => id))
+  }
   const move = (from: number, to: number): void => {
     if (!reorder.saving && from >= 0 && to >= 0 && from !== to && to < ids.length) {
       reorder.move(arrayMove(ids, from, to))

@@ -23,6 +23,7 @@ import { sendToBot } from './orchestration/messaging/bot-request-send'
 import {
   botNamed,
   parseItemLink,
+  parseWritableItemLink,
   writeResult,
   writerOf,
   type BotItemWriteResult
@@ -35,7 +36,7 @@ export async function addItem(
   const { runtime } = context
   const writer = writerOf(params, context)
   const store = runtime.botItems.store()
-  const typed = (params.links ?? []).map(parseItemLink)
+  const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
   const { startedIn, actsFor } = await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
@@ -138,6 +139,7 @@ export async function sendItemRequest(
     messageId: string
     subject: string
     body: string
+    chatPicked?: boolean
   }
 ): Promise<{ landed: string; nudge: () => void }> {
   const { runtime } = context
@@ -155,7 +157,8 @@ export async function sendItemRequest(
       sender: caller,
       routing: { run: undefined },
       messageId: mail.messageId,
-      holdNudge: true
+      holdNudge: true,
+      chatPicked: mail.chatPicked
     }
   )
   const message = sent ? db.getMessageById(mail.messageId) : undefined

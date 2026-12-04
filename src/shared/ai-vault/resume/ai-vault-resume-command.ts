@@ -5,6 +5,7 @@ import {
   antigravityTranscriptReferencePrompt
 } from '../../agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { kiroHomeFromSessionFilePath, normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
+import { dshHomeFromSessionFilePath } from '../../dsh-session-log'
 import { ompTranscriptProfileArgs } from '../../agent-launch/startup/omp-profile'
 import { hermesStateDbProfileArgs } from '../../agent-launch/startup/hermes-profile'
 import { TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
@@ -57,29 +58,36 @@ export function buildAiVaultResumeCommand(args: {
       : buildAgentResumeInvocation(agent, [baseCommand, ...profileArgs].join(' '), sessionArg)
 
   const kiroHome = agent === 'kiro' ? kiroHomeFromSessionFilePath(referencePath) : null
+  const dshHome = agent === 'dsh' ? dshHomeFromSessionFilePath(referencePath) : null
   return buildAiVaultResumeShellCommand({
     resumeCommand,
     cwd,
     platform,
     codexHome,
     kiroHome,
+    dshHome,
     shell,
     clearEnvNames: args.clearEnvNames
   })
 }
 
-type HomeEnvPin = { name: 'CODEX_HOME' | 'KIRO_HOME'; value: string }
+type HomeEnvPin = { name: 'CODEX_HOME' | 'KIRO_HOME' | 'DSH_HOME'; value: string }
 
 function resolveHomeEnvPin(
   codexHome: string | null | undefined,
-  kiroHome: string | null | undefined
+  kiroHome: string | null | undefined,
+  dshHome: string | null | undefined
 ): HomeEnvPin | null {
   const codex = codexHome?.trim()
   if (codex) {
     return { name: 'CODEX_HOME', value: codex }
   }
   const kiro = kiroHome?.trim()
-  return kiro ? { name: 'KIRO_HOME', value: kiro } : null
+  if (kiro) {
+    return { name: 'KIRO_HOME', value: kiro }
+  }
+  const dsh = dshHome?.trim()
+  return dsh ? { name: 'DSH_HOME', value: dsh } : null
 }
 
 export function buildAiVaultResumeShellCommand(args: {
@@ -88,13 +96,14 @@ export function buildAiVaultResumeShellCommand(args: {
   platform: NodeJS.Platform
   codexHome?: string | null
   kiroHome?: string | null
+  dshHome?: string | null
   /** Remove env on the agent itself: env cannot run builtin cd and a child cd would not move the agent. */
   clearEnvNames?: readonly string[]
   // Queued lines run in the live shell; persisted shell-less commands retain the self-contained cmd /d /s /c wrapper.
   shell?: AgentStartupShell
 }): string {
-  const { cwd, platform, codexHome, kiroHome, shell, clearEnvNames } = args
-  const homeEnv = resolveHomeEnvPin(codexHome, kiroHome)
+  const { cwd, platform, codexHome, kiroHome, dshHome, shell, clearEnvNames } = args
+  const homeEnv = resolveHomeEnvPin(codexHome, kiroHome, dshHome)
 
   // Choose grammar by live shell, including PowerShell on POSIX; shell-less persisted lines retain the legacy cmd wrapper.
   if (shell === 'powershell' || (platform === 'win32' && shell && shell !== 'cmd')) {
@@ -245,6 +254,8 @@ function buildAgentResumeInvocation(
       return `${baseCommand} --conversation ${sessionArg}`
     case 'kiro':
       return `${baseCommand} --resume-id ${sessionArg}`
+    case 'dsh':
+      return `${baseCommand} --backend=dsh --resume ${sessionArg}`
   }
 }
 
