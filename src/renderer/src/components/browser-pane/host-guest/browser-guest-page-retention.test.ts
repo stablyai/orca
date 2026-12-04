@@ -28,6 +28,7 @@ it('retains the recovery marker when a parked guest is destroyed without committ
   try {
     const discard = discardPersistentWebview('parked-page', webview, 1)
     guest.dispatchEvent(new Event('destroyed'))
+    expect(isBrowserPageRendererRecoveryPending('parked-page')).toBe(false)
     expect(await discard).toBe(false)
     expect(isBrowserPageRendererRecoveryPending('parked-page')).toBe(true)
   } finally {

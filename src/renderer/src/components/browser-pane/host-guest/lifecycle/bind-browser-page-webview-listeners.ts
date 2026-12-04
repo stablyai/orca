@@ -17,7 +17,6 @@ import { subscribeBrowserSystemResume } from '../recovery/browser-system-resume'
 import {
   BROWSER_GUEST_DISCARDED,
   BROWSER_GUEST_LOST_DURING_DISCARD,
-  isBrowserGuestDiscardPending,
   isBrowserPageRendererRecoveryPending,
   moveFocusToRendererBeforeWebviewDetach
 } from '../webview-registry'
@@ -258,9 +257,7 @@ export function bindBrowserPageWebviewListeners({
   } else if (isPaintableRef.current && !isBrowserPageAttachWaiting(webview)) {
     settleParkedBrowserPageAttach(webview)
     if (isBrowserPageRendererRecoveryPending(browserTabId)) {
-      if (!isBrowserGuestDiscardPending(webview)) {
-        guestRecovery.recoverRenderer()
-      }
+      guestRecovery.recoverRenderer()
     } else {
       guestRecovery.validateAfterResume()
     }

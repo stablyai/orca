@@ -155,6 +155,11 @@ function applyCurrentDragPassthroughToWebview(webview: Electron.WebviewTag): voi
   webview.style.pointerEvents = 'none'
 }
 
+function markRendererRecoveryPending(browserTabId: string): void {
+  rendererRecoveryPendingPageIds.add(browserTabId)
+  invalidateBrowserGuestActivity(browserTabId)
+}
+
 export function registerPersistentWebview(
   browserTabId: string,
   webview: Electron.WebviewTag
@@ -168,19 +173,14 @@ export function registerPersistentWebview(
     previousListeners.webview.removeEventListener('dom-ready', previousListeners.onRendererReady)
     previousListeners.webview.removeEventListener('destroyed', previousListeners.onGuestDestroyed)
   }
-  const onRendererGone = (): void => {
-    rendererRecoveryPendingPageIds.add(browserTabId)
-    invalidateBrowserGuestActivity(browserTabId)
-  }
+  const onRendererGone = (): void => markRendererRecoveryPending(browserTabId)
   const onRendererReady = (): void => {
     rendererRecoveryPendingPageIds.delete(browserTabId)
     invalidateBrowserGuestActivity(browserTabId)
   }
   const onGuestDestroyed = (): void => {
-    // Intentional removal also emits destroyed; only attached guests need recovery.
-    if (webview.isConnected) {
-      rendererRecoveryPendingPageIds.add(browserTabId)
-      invalidateBrowserGuestActivity(browserTabId)
+    if (webview.isConnected && !pendingDiscards.has(webview)) {
+      onRendererGone()
     }
   }
   webview.addEventListener('render-process-gone', onRendererGone)
@@ -296,7 +296,10 @@ export async function discardPersistentWebview(
     webContentsId,
     policyToken,
     () => {
-      webview.dispatchEvent(new Event(BROWSER_GUEST_LOST_DURING_DISCARD))
+      if (webview.isConnected && webviewRegistry.get(browserTabId) === webview) {
+        markRendererRecoveryPending(browserTabId)
+        webview.dispatchEvent(new Event(BROWSER_GUEST_LOST_DURING_DISCARD))
+      }
     }
   ).finally(() => {
     pendingDiscards.delete(webview)
