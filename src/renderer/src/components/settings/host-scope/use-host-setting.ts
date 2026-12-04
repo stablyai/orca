@@ -10,6 +10,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings, type HostSettings } from './host-settings-read'
 import type { HostNotificationSettings } from '../../../../../shared/notifications/notification-settings-types'
 import {
   hostAcceptsSettingWrite,
@@ -32,90 +33,6 @@ export type HostOwnedSetting<V> = HostSetting<V> | { state: 'read-only'; value: 
 /** What settings.get/update answer with: this host's client-visible settings. */
 export type HostSettingsReply = Partial<GlobalSettings> & {
   hostNotifications?: Partial<HostNotificationSettings>
-}
-
-type HostSettings = { settings: HostSettingsReply }
-
-const HOST_SETTINGS_TIMEOUT_MS = 15_000
-type SharedHostSettingsRead = {
-  result: Promise<HostSettings>
-  admission: AbortController
-  readers: number
-  sent: boolean
-}
-// Rows of one pane mount together; they share one settings.get per host.
-const inFlightReads = new Map<string, SharedHostSettingsRead>()
-
-type HostSettingsRead = { result: Promise<HostSettings>; release: () => void }
-
-/** Joins the host's pending settings.get or starts one. `release` (call once) stops a read that
- *  no row waits for any more from reaching the host, unless it was already sent. */
-function joinHostSettingsRead(environmentId: string): HostSettingsRead {
-  let read = inFlightReads.get(environmentId)
-  if (!read) {
-    const started: SharedHostSettingsRead = {
-      result: Promise.resolve({ settings: {} }),
-      admission: new AbortController(),
-      readers: 0,
-      sent: false
-    }
-    started.result = callRuntimeRpc<HostSettings>(
-      { kind: 'environment', environmentId },
-      'settings.get',
-      undefined,
-      {
-        timeoutMs: HOST_SETTINGS_TIMEOUT_MS,
-        admissionSignal: started.admission.signal,
-        beforeSend: () => {
-          started.sent = true
-        }
-      }
-    ).finally(() => {
-      if (inFlightReads.get(environmentId) === started) {
-        inFlightReads.delete(environmentId)
-      }
-    })
-    inFlightReads.set(environmentId, started)
-    read = started
-  }
-  const joined = read
-  joined.readers += 1
-  return {
-    result: joined.result,
-    release: () => {
-      joined.readers -= 1
-      if (joined.readers > 0 || joined.sent) {
-        return
-      }
-      joined.admission.abort()
-      if (inFlightReads.get(environmentId) === joined) {
-        inFlightReads.delete(environmentId)
-      }
-    }
-  }
-}
-
-/** `afterPending`: a retry wants an answer newer than the read already under way. */
-function readHostSettings(environmentId: string, afterPending = false): HostSettingsRead {
-  if (!afterPending || !inFlightReads.has(environmentId)) {
-    return joinHostSettingsRead(environmentId)
-  }
-  let held = joinHostSettingsRead(environmentId)
-  let released = false
-  const reread = (): Promise<HostSettings> => {
-    if (released) {
-      return Promise.reject(new Error('Host settings read released'))
-    }
-    held = joinHostSettingsRead(environmentId)
-    return held.result
-  }
-  return {
-    result: held.result.then(reread, reread),
-    release: () => {
-      released = true
-      held.release()
-    }
-  }
 }
 
 /** Reads one value from a server's settings and writes updates back. `read` must be stable and
@@ -148,6 +65,8 @@ export function useServerSettingValue<T>(args: {
   const regainedContact = contact.regained
   // A slower reply to an earlier write, or one from the previous host, must not undo a later state.
   const generation = useRef(0)
+  // The failed write whose re-read the effect owes.
+  const owedReread = useRef<{ environmentId: string; written: number } | null>(null)
   const settle = useCallback(
     (owner: string, settings: HostSettingsReply): void => {
       const value = read(settings)
@@ -178,8 +97,16 @@ export function useServerSettingValue<T>(args: {
   }, [environmentId])
 
   useEffect(() => {
+    const owed = owedReread.current
+    owedReread.current = null
+    const rereading = owed !== null && owed.environmentId === environmentId
+    // A later edit took over the failed write: its own reply settles the value.
+    if (rereading && owed.written !== generation.current) {
+      return
+    }
+    // The re-read stands in for its failed write, so a later edit still outranks it.
     // Bumped for this computer too: a failed write for the host just left must not re-read it.
-    const loaded = ++generation.current
+    const loaded = rereading ? owed.written : ++generation.current
     if (!environmentId) {
       return
     }
@@ -243,6 +170,7 @@ export function useServerSettingValue<T>(args: {
         // Put back what the host really has, unless a later edit or another host took over.
         // The effect does the read, so closing Settings or switching host starts none.
         if (written === generation.current) {
+          owedReread.current = { environmentId, written }
           setAttempt((count) => count + 1)
         }
       }

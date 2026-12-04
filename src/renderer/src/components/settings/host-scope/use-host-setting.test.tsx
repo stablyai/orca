@@ -148,6 +148,33 @@ describe('useServerSettingValue host reads', () => {
     expect(sent('host-b', 'settings.get')).toBe(1)
   })
 
+  it('keeps a later edit the host saved when an earlier one fails', async () => {
+    const shown = renderSetting('host-a')
+    await flush()
+
+    let refuse: (reply: unknown) => void = () => {}
+    let save: (reply: unknown) => void = () => {}
+    hostCall
+      .mockImplementationOnce(() => new Promise((resolve) => (refuse = resolve)))
+      .mockImplementationOnce(() => new Promise((resolve) => (save = resolve)))
+    let first: Promise<void> = Promise.resolve()
+    act(() => {
+      first = shown.result.current.update({ agentSkillSharingEnabled: false }, false)
+    })
+    await flush()
+    let second: Promise<void> = Promise.resolve()
+    await act(async () => {
+      refuse({ ok: false, error: { code: 'failed', message: 'refused' } })
+      await first
+      second = shown.result.current.update({ agentSkillSharingEnabled: false }, false)
+    })
+    await flush()
+    save({ ok: true, result: { settings: { agentSkillSharingEnabled: false } } })
+    await act(() => second)
+    await flush()
+    expect(shown.result.current.setting).toEqual({ state: 'ready', value: false })
+  })
+
   it('reads again when contact returns, not when it is lost', async () => {
     renderSetting('host-a')
     await flush()
