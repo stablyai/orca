@@ -6143,7 +6143,10 @@
             "ba1f9d39a6": "Uso do Antigravity",
             "antigravityUsageDescription": "Mostra o uso da assinatura do Antigravity na barra de status.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "deepseekTitle": "Saldo do DeepSeek",
+            "deepseekDescription": "Mostrar o saldo pré-pago da API DeepSeek na barra de status.",
+            "balance": "Saldo"
           }
         },
         "repository": {
@@ -7269,7 +7272,13 @@
             "54c541fc6e": "Contas do Codex",
             "4518496456": "Conta Ativa do Codex",
             "be3a748ebb": "Contas do Claude",
-            "9b6ce52c36": "Uso do MiniMax"
+            "9b6ce52c36": "Uso do MiniMax",
+            "deepseek": {
+              "description": "Acompanhe o saldo pré-pago da API DeepSeek na barra de status e no celular.",
+              "kw": {
+                "balance": "Saldo"
+              }
+            }
           }
         },
         "AppearancePane": {

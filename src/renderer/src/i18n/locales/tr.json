@@ -11226,7 +11226,13 @@
             "54c541fc6e": "Codex Hesapları",
             "4518496456": "Etkin Codex Hesabı",
             "be3a748ebb": "Claude Hesapları",
-            "9b6ce52c36": "MiniMax Kullanımı"
+            "9b6ce52c36": "MiniMax Kullanımı",
+            "deepseek": {
+              "description": "DeepSeek API ön ödemeli bakiyenizi durum çubuğunda ve mobilde takip edin.",
+              "kw": {
+                "balance": "Bakiye"
+              }
+            }
           }
         },
         "advanced": {
@@ -11507,7 +11513,10 @@
             "ba1f9d39a6": "Antigravity kullanımı",
             "antigravityUsageDescription": "Durum çubuğunda Antigravity abonelik kullanımını gösterin.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "deepseekTitle": "DeepSeek bakiyesi",
+            "deepseekDescription": "DeepSeek API ön ödemeli bakiyenizi durum çubuğunda göster.",
+            "balance": "Bakiye"
           }
         },
         "auto": {

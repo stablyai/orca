@@ -11609,7 +11609,13 @@
             "54c541fc6e": "Учётные записи Codex",
             "4518496456": "Активная учётная запись Codex",
             "be3a748ebb": "Учётные записи Claude",
-            "9b6ce52c36": "Использование MiniMax"
+            "9b6ce52c36": "Использование MiniMax",
+            "deepseek": {
+              "description": "Отслеживайте предоплаченный баланс API DeepSeek в строке состояния и на мобильных устройствах.",
+              "kw": {
+                "balance": "Баланс"
+              }
+            }
           }
         },
         "advanced": {
@@ -11890,7 +11896,10 @@
             "ba1f9d39a6": "Использование Antigravity",
             "antigravityUsageDescription": "Показывать использование подписки Antigravity в строке состояния.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "deepseekTitle": "Баланс DeepSeek",
+            "deepseekDescription": "Показывать предоплаченный баланс API DeepSeek в строке состояния.",
+            "balance": "Баланс"
           }
         },
         "auto": {

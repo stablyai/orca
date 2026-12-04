@@ -10603,7 +10603,13 @@
             "54c541fc6e": "Cuentas de Codex",
             "4518496456": "Cuenta activa de Codex",
             "be3a748ebb": "Cuentas de Claude",
-            "9b6ce52c36": "Uso de MiniMax"
+            "9b6ce52c36": "Uso de MiniMax",
+            "deepseek": {
+              "description": "Consulta tu saldo prepago de la API de DeepSeek en la barra de estado y en el móvil.",
+              "kw": {
+                "balance": "Saldo"
+              }
+            }
           }
         },
         "advanced": {
@@ -10884,7 +10890,10 @@
             "ba1f9d39a6": "Uso de Antigravity",
             "antigravityUsageDescription": "Muestra el uso de suscripción de Antigravity en la barra de estado.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "deepseekTitle": "Saldo de DeepSeek",
+            "deepseekDescription": "Mostrar tu saldo prepago de la API de DeepSeek en la barra de estado.",
+            "balance": "Saldo"
           }
         },
         "auto": {

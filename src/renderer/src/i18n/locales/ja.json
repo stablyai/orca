@@ -10322,7 +10322,13 @@
             "54c541fc6e": "Codex アカウント",
             "4518496456": "アクティブな Codex アカウント",
             "be3a748ebb": "Claude アカウント",
-            "9b6ce52c36": "MiniMax 使用量"
+            "9b6ce52c36": "MiniMax 使用量",
+            "deepseek": {
+              "description": "DeepSeek API のプリペイド残高をステータスバーとモバイルで確認できます。",
+              "kw": {
+                "balance": "残高"
+              }
+            }
           }
         },
         "advanced": {
@@ -10603,7 +10609,10 @@
             "ba1f9d39a6": "Antigravity 使用量",
             "antigravityUsageDescription": "ステータスバーに Antigravity サブスクリプションの使用量を表示します。",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "deepseekTitle": "DeepSeek の残高",
+            "deepseekDescription": "DeepSeek API のプリペイド残高をステータスバーに表示します。",
+            "balance": "残高"
           }
         },
         "auto": {

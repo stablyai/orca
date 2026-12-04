@@ -11023,7 +11023,13 @@
             "54c541fc6e": "Comptes Codex",
             "4518496456": "Compte Codex actif",
             "be3a748ebb": "Comptes Claude",
-            "9b6ce52c36": "Utilisation MiniMax"
+            "9b6ce52c36": "Utilisation MiniMax",
+            "deepseek": {
+              "description": "Suivez votre solde prépayé de l’API DeepSeek dans la barre d’état et sur mobile.",
+              "kw": {
+                "balance": "Solde"
+              }
+            }
           }
         },
         "advanced": {
@@ -11304,7 +11310,10 @@
             "ba1f9d39a6": "Utilisation d’Antigravity",
             "antigravityUsageDescription": "Afficher l'utilisation de l'abonnement Antigravity dans la barre d'état.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "deepseekTitle": "Solde DeepSeek",
+            "deepseekDescription": "Afficher votre solde prépayé de l’API DeepSeek dans la barre d’état.",
+            "balance": "Solde"
           }
         },
         "auto": {

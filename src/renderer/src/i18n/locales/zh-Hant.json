@@ -11062,7 +11062,13 @@
             "54c541fc6e": "Codex 帳戶",
             "4518496456": "使用中的 Codex 帳戶",
             "be3a748ebb": "Claude 帳戶",
-            "9b6ce52c36": "MiniMax 用量"
+            "9b6ce52c36": "MiniMax 用量",
+            "deepseek": {
+              "description": "在狀態列和行動裝置上追蹤 DeepSeek API 的預付餘額。",
+              "kw": {
+                "balance": "餘額"
+              }
+            }
           }
         },
         "advanced": {
@@ -11343,7 +11349,10 @@
             "ba1f9d39a6": "Antigravity 用量",
             "antigravityUsageDescription": "在狀態列中顯示 Antigravity 訂閱用量。",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "deepseekTitle": "DeepSeek 餘額",
+            "deepseekDescription": "在狀態列顯示 DeepSeek API 的預付餘額。",
+            "balance": "餘額"
           }
         },
         "auto": {

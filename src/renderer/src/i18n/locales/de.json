@@ -11223,7 +11223,13 @@
             "54c541fc6e": "Codex-Konten",
             "4518496456": "Aktives Codex-Konto",
             "be3a748ebb": "Claude-Konten",
-            "9b6ce52c36": "MiniMax-Nutzung"
+            "9b6ce52c36": "MiniMax-Nutzung",
+            "deepseek": {
+              "description": "Das vorausbezahlte Guthaben für die DeepSeek API in der Statusleiste und auf Mobilgeräten im Blick behalten.",
+              "kw": {
+                "balance": "Guthaben"
+              }
+            }
           }
         },
         "advanced": {
@@ -11504,7 +11510,10 @@
             "ba1f9d39a6": "Antigravity-Nutzung",
             "antigravityUsageDescription": "Nutzung des Antigravity-Abonnements in der Statusleiste anzeigen.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "deepseekTitle": "DeepSeek-Guthaben",
+            "deepseekDescription": "Das vorausbezahlte Guthaben für die DeepSeek API in der Statusleiste anzeigen.",
+            "balance": "Guthaben"
           }
         },
         "auto": {
