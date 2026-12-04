@@ -1,7 +1,7 @@
+import { cancelsCut } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type {
   HostUsageLimitCut,
-  MigratedUsageLimitCutRead,
-  SwitchReset
+  MigratedUsageLimitCutRead
 } from './structured-agent-session-usage-limit-chain'
 import {
   switchFreeIdentity,
@@ -52,15 +52,6 @@ export function usageLimitCutContinuable(
 
 type Cancel = { turnItemId: string; resetsAt: number } | undefined
 
-/** A person's cancel of this very cut. A switch's or room's time is not kept, so a cut whose
- *  reset they stand in for, or would once seen, matches by turn. */
-export const cancelsCut = (
-  cancel: Cancel,
-  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
-) =>
-  cancel?.turnItemId === cut.turnItemId &&
-  (cut.resetFromSwitch === true || cut.resetsAt === undefined || cancel.resetsAt === cut.resetsAt)
-
 /** Pending through a temporary hold (asleep workspace, moving attribution, an unread reset);
  *  ambiguous after a send that threw unconfirmed; ended once no continue will come for this cut:
  *  cancelled, chain or attempt budget spent, setting off, passed to another host, or chat closed. */
@@ -92,7 +83,7 @@ export type UsageLimitContinueAttempt = {
   unconfirmed?: boolean
 }
 
-function isUsageLimitAttemptExhausted(
+export function isUsageLimitAttemptExhausted(
   cut: HostUsageLimitCut,
   attempt: UsageLimitContinueAttempt | undefined
 ): boolean {

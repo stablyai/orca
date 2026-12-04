@@ -3,7 +3,9 @@ import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-se
 import { withAcquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
   cancelAgentSessionUsageLimitContinue,
-  type UsageLimitContinueIdentity
+  resumeAgentSessionUsageLimitContinue,
+  type UsageLimitContinueIdentity,
+  type UsageLimitResumeCut
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { withEndedPooledRunPart } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
@@ -89,6 +91,7 @@ export type AgentSessionRecordCommand =
       args: WithoutRecord<typeof releaseAgentSessionOwnerAfterSurfaceClose>
     }
   | { kind: 'cancel-continue'; cut: UsageLimitContinueIdentity }
+  | { kind: 'resume-continue'; cut: UsageLimitResumeCut }
   | { kind: 'skip-async-questions'; itemId: string }
   | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }
@@ -197,6 +200,9 @@ export function applyAgentSessionRecordCommand(
       break
     case 'cancel-continue':
       next = cancelAgentSessionUsageLimitContinue(record, command.cut)
+      break
+    case 'resume-continue':
+      next = resumeAgentSessionUsageLimitContinue(record, command.cut)
       break
     case 'skip-async-questions':
       next = { ...record, asyncQuestionsSkippedThrough: command.itemId }

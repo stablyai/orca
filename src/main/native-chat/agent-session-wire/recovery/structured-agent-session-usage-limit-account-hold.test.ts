@@ -7,8 +7,10 @@ import {
   type NativeChatUsageLimitCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
-import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
-import { isOptionalUsageLimitContinueCancel } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import {
+  cancelsCut,
+  isOptionalUsageLimitContinueCancel
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 
 const HIT: LegacyAgentSessionAccountHome = { variable: 'CODEX_HOME', path: '/homes/spent' }
 const NEXT: LegacyAgentSessionAccountHome = { variable: 'CODEX_HOME', path: '/homes/next' }

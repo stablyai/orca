@@ -179,6 +179,17 @@ function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string 
       }
     )
   }
+  if (auto?.kind === 'failed') {
+    return t(
+      'components.native-chat.usageLimitActions.statusCanContinueAtStoppedRetrying',
+      'You can continue at {{time}}. Orca stopped retrying this chat automatically.',
+      {
+        time: manualTimeFor(
+          'components.native-chat.usageLimitActions.statusCanContinueAtStoppedRetrying'
+        )
+      }
+    )
+  }
   return t(
     'components.native-chat.usageLimitActions.statusCanContinueAt',
     'You can continue at {{time}}.',

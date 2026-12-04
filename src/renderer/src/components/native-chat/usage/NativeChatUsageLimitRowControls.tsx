@@ -235,19 +235,43 @@ export function UsageLimitAutoContinueTool({
       </UsageLimitToolButton>
     )
   }
+  // The person stopped it: the clock turns it back on for this same cut (and reaches Settings when
+  // the card may offer that), so it never jumps to Settings in place of a resume.
+  if (auto.kind === 'cancelled') {
+    return (
+      <UsageLimitToolButton
+        label={t(
+          'components.native-chat.usageLimitActions.wontContinue',
+          "Won't continue automatically"
+        )}
+        disabled={disabled || auto.resumeDisabled}
+        onClick={auto.resume}
+      >
+        <Clock className="size-3.5" />
+      </UsageLimitToolButton>
+    )
+  }
+  // Orca gave up for this cut after the retry budget: say so, and never offer the setting here.
+  if (auto.kind === 'failed') {
+    return (
+      <UsageLimitToolButton
+        label={t(
+          'components.native-chat.usageLimitActions.stoppedRetrying',
+          'Orca stopped retrying this chat after repeated limits'
+        )}
+        disabled={disabled}
+        onClick={openUsageLimitContinueSetting}
+      >
+        <Clock className="size-3.5" />
+      </UsageLimitToolButton>
+    )
+  }
   return (
     <UsageLimitToolButton
-      label={
-        auto.kind === 'cancelled'
-          ? t(
-              'components.native-chat.usageLimitActions.wontContinue',
-              "Won't continue automatically"
-            )
-          : t(
-              'components.native-chat.usageLimitActions.autoContinueSettings',
-              'Auto-continue settings'
-            )
-      }
+      label={t(
+        'components.native-chat.usageLimitActions.autoContinueSettings',
+        'Auto-continue settings'
+      )}
       disabled={disabled}
       onClick={openUsageLimitContinueSetting}
     >
