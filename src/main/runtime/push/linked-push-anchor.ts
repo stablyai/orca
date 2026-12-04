@@ -62,7 +62,7 @@ export function findLinkedPushAnchorId(
   mode: LinkedPushAnchorMode
 ): string | null {
   const device = devices.find((candidate) => candidate.deviceId === deviceId)
-  if (device?.scope !== 'mobile' || device.forkedFrom === undefined) {
+  if (device?.scope !== 'mobile' || device.forkedFrom === undefined || device.ephemeral === true) {
     return null
   }
   const anchor = devices.find((candidate) => candidate.deviceId === device.forkedFrom)
@@ -77,6 +77,10 @@ export function findLinkedPushAnchorId(
   }
   if (forkTokenDigest !== undefined && anchorReg.tokenDigest !== undefined) {
     return anchorReg.tokenDigest === forkTokenDigest ? anchor.deviceId : null
+  }
+  // Once a fork has registered its own distinct token, repeated opt-outs must not clear the anchor.
+  if (forkTokenDigest === undefined && device.hasRegisteredOwnPush === true) {
+    return null
   }
   const sharedWithUnregisteredSibling = devices.some(
     (candidate) =>

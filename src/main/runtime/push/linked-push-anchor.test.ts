@@ -122,4 +122,34 @@ describe('linked push registration cleanup across device-key migration', () => {
     expect(deletedIds).toEqual(['reg-1', 'reg-2'])
     expect(livePushTargets(registry.listDevices(), NOW)).toEqual([])
   })
+
+  it('preserves the anchor registration on ephemeral opt-out and repeated opt-out from a distinct-token fork', async () => {
+    const registry = new DeviceRegistry(dir)
+    const legacy = registry.addDevice('Phone', 'mobile')
+    registry.updateLastSeen(legacy.deviceId)
+    const { service, deletedIds } = createService(registry)
+
+    await service.register(pushInput(legacy.deviceId, 'ExponentPushToken[phone-a]'))
+    const ephemeral = registry.forkDeviceKey(
+      legacy.deviceId,
+      Buffer.from(nacl.sign.keyPair().publicKey).toString('base64'),
+      'Browser',
+      { ephemeral: true }
+    )
+    expect(await service.unregister(ephemeral.deviceId)).toEqual({ unregistered: false })
+    expect(registry.getDevice(legacy.deviceId)?.pushRegistration?.registrationId).toBe('reg-1')
+
+    const forkB = registry.forkDeviceKey(
+      legacy.deviceId,
+      Buffer.from(nacl.sign.keyPair().publicKey).toString('base64'),
+      'iPhone B'
+    )
+    await service.register(pushInput(forkB.deviceId, 'ExponentPushToken[phone-b]'))
+    expect(await service.unregister(forkB.deviceId)).toEqual({ unregistered: true })
+    // Repeating opt-out on forkB must still preserve phone A's registration on the shared anchor.
+    expect(await service.unregister(forkB.deviceId)).toEqual({ unregistered: false })
+    await service.flushUnregisterOutbox()
+    expect(deletedIds).toEqual(['reg-2'])
+    expect(registry.getDevice(legacy.deviceId)?.pushRegistration?.registrationId).toBe('reg-1')
+  })
 })
