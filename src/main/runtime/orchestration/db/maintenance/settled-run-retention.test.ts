@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from '../orchestration-db'
 import {
   settleWorkerRestUnreported,
@@ -195,6 +196,44 @@ describe('settled Run retention', () => {
     sources.changedDispatch(live.dispatchId)
     expect(sources.version('session_settled')).toBe(settledVersion)
     expect(sources.version('session_live')).toBeGreaterThan(liveVersion)
+  })
+
+  it('forgets deleted Dispatches even when retirement stops before the Run row is deleted', () => {
+    const { run, dispatchId } = createRunWithWorker('interrupted_dock')
+    for (let n = 0; n < 200; n++) {
+      db!.insertMessage({ runId: run.id, from: 'worker', to: `run:${run.id}`, subject: `m${n}` })
+    }
+    settle(run.id)
+    ageEveryTimestamp()
+    const sources = db!.workerDockSources
+    sources.rememberElsewhereDispatches([{ source: 'session_interrupted', dispatchId }])
+
+    let paneLive = false
+    const steps = retireSettledRun(db!, run.id, {
+      ...nobodyIsLive,
+      isLivePane: (paneKey) => paneLive && paneKey === `tab_interrupted_dock:${PANE_LEAF}`
+    })
+    let step = steps.next()
+    while (!step.done && count('dispatch_contexts WHERE run_id = ?', run.id) > 0) {
+      step = steps.next()
+    }
+    paneLive = true
+    while (!step.done) {
+      step = steps.next()
+    }
+    expect(step.value).toBe(false)
+    expect(db!.getRun(run.id)).toBeDefined()
+
+    // Even if the Run row is remembered again before a later pass deletes it, the deleted Dispatch stays gone.
+    const reboundSession = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
+    sources.rememberRun({ ...db!.getRun(run.id)!, coordinator_orca_session_id: reboundSession })
+    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
+
+    const versionBefore = sources.version('session_interrupted')
+    const reboundVersionBefore = sources.version(reboundSession)
+    sources.changedDispatch(dispatchId)
+    expect(sources.version('session_interrupted')).toBe(versionBefore)
+    expect(sources.version(reboundSession)).toBe(reboundVersionBefore)
   })
 
   it('deletes a large settled Run a bounded page at a time, its Run row last', () => {

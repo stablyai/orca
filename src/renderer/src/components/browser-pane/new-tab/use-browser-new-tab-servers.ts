@@ -44,15 +44,15 @@ function probePortPage(
   }
   const key = probeKey(target, port)
   const now = Date.now()
-  const cached = probeCache.get(key)
-  if (cached && now - cached.probedAt < PROBE_TTL_MS) {
-    return cached.result
-  }
   // Why: a stopped server's key (its pid) is never asked for again, so nothing else drops its favicon.
   for (const [staleKey, entry] of probeCache) {
     if (now - entry.probedAt >= PROBE_TTL_MS) {
       probeCache.delete(staleKey)
     }
+  }
+  const cached = probeCache.get(key)
+  if (cached) {
+    return cached.result
   }
   const advertisedHttps = port.kind === 'workspace' && port.advertisedUrl?.startsWith('https:')
   const result = probeWorkspacePortPageForTarget(target, {
