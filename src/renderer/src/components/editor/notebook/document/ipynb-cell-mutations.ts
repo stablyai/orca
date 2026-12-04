@@ -39,14 +39,37 @@ function ensureCell(root: Record<string, unknown>, index: number): Record<string
   return cells[index]
 }
 
-function serializeNotebook(root: Record<string, unknown>): string {
-  return `${JSON.stringify(root, null, 1)}\n`
+/**
+ * The indent the file was written with: Jupyter writes one space, other tools two, a tab or none.
+ * Re-serializing with it keeps an edit from growing a large notebook by reformatting it.
+ */
+function notebookIndent(content: string): string {
+  const open = content.indexOf('{')
+  let lineStart = open + 1
+  if (content.startsWith('\r\n', lineStart)) {
+    lineStart += 2
+  } else if (content.startsWith('\n', lineStart)) {
+    lineStart += 1
+  } else {
+    return ''
+  }
+  let end = lineStart
+  while (content[end] === ' ' || content[end] === '\t') {
+    end += 1
+  }
+  return content.slice(lineStart, end)
+}
+
+/** Writes the edited notebook in the formatting it was read in, so the file grows only by the edit. */
+function serializeNotebook(root: Record<string, unknown>, original: string): string {
+  const text = JSON.stringify(root, null, notebookIndent(original))
+  return original.endsWith('\n') ? `${text}\n` : text
 }
 
 export function updateIpynbCellSource(content: string, index: number, source: string): string {
   const root = parseNotebookRoot(content)
   ensureCell(root, index).source = splitIpynbSource(source)
-  return serializeNotebook(root)
+  return serializeNotebook(root, content)
 }
 
 export function updateIpynbCellSources(
@@ -60,7 +83,7 @@ export function updateIpynbCellSources(
   for (const update of updates) {
     ensureCell(root, update.index).source = splitIpynbSource(update.source)
   }
-  return serializeNotebook(root)
+  return serializeNotebook(root, content)
 }
 
 export function updateIpynbCellKind(
@@ -83,7 +106,7 @@ export function updateIpynbCellKind(
     delete cell.outputs
     delete cell.execution_count
   }
-  return serializeNotebook(root)
+  return serializeNotebook(root, content)
 }
 
 export function insertIpynbCell(
@@ -106,7 +129,7 @@ export function insertIpynbCell(
     nextCell.metadata = { vscode: { languageId: language } }
   }
   cells.splice(Math.min(Math.max(index, 0), cells.length), 0, nextCell)
-  return serializeNotebook(root)
+  return serializeNotebook(root, content)
 }
 
 export function deleteIpynbCell(content: string, index: number): string {
@@ -124,7 +147,7 @@ export function deleteIpynbCell(content: string, index: number): string {
   } else {
     cells.splice(index, 1)
   }
-  return serializeNotebook(root)
+  return serializeNotebook(root, content)
 }
 
 export function moveIpynbCell(content: string, index: number, direction: -1 | 1): string {
@@ -136,7 +159,7 @@ export function moveIpynbCell(content: string, index: number, direction: -1 | 1)
   }
   const [cell] = cells.splice(index, 1)
   cells.splice(nextIndex, 0, cell)
-  return serializeNotebook(root)
+  return serializeNotebook(root, content)
 }
 
 export function updateIpynbCellRun(
@@ -147,7 +170,7 @@ export function updateIpynbCellRun(
 ): string {
   const root = parseNotebookRoot(content)
   applyIpynbCellRun(root, index, outputs, executionCount)
-  return serializeNotebook(root)
+  return serializeNotebook(root, content)
 }
 
 function applyIpynbCellRun(
@@ -184,7 +207,7 @@ export function updateIpynbCellRuns(
       break
     }
   }
-  return changed ? serializeNotebook(root) : content
+  return changed ? serializeNotebook(root, content) : content
 }
 
 export function clearIpynbOutputs(content: string): string {
@@ -195,7 +218,7 @@ export function clearIpynbOutputs(content: string): string {
       cell.execution_count = null
     }
   }
-  return serializeNotebook(root)
+  return serializeNotebook(root, content)
 }
 
 /** Gives every cell an nbformat 4.5 id, as Jupyter does when it upgrades a 4.4 notebook. */
@@ -212,5 +235,5 @@ export function withIpynbCellIds(content: string): string {
     typeof root.nbformat_minor === 'number' ? root.nbformat_minor : 0,
     5
   )
-  return serializeNotebook(root)
+  return serializeNotebook(root, content)
 }

@@ -7,6 +7,9 @@ import {
   MAX_NOTEBOOK_FILE_SIZE,
   parseNotebookTooLargeMessage
 } from '../../../shared/editor/notebooks/notebook-file-size-limit'
+import { updateIpynbCellSource } from '../../../renderer/src/components/editor/notebook/document/ipynb-cell-mutations'
+import { parseIpynb } from '../../../renderer/src/components/editor/notebook/document/ipynb-parse'
+import { selectHiddenNotebookOutputs } from '../../../renderer/src/components/editor/notebook/outputs/ipynb-output-draw-budget'
 import { MAX_TEXT_FILE_SIZE, readLocalFileContent } from './filesystem-file-content-inspection'
 import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
 
@@ -61,5 +64,47 @@ it('refuses a notebook past the notebook limit with its size and the limit', asy
   expect(message && parseNotebookTooLargeMessage(message)).toEqual({
     sizeMb: '129.0',
     limitMb: '128'
+  })
+})
+
+it('saves a notebook edit without reformatting it, so it reopens with its outputs and metadata', async () => {
+  // Compact JSON with structured metadata grows by half or more when re-indented.
+  const rows = Array.from({ length: 20_000 }, (_, row) => ({ row, ok: row % 2 === 0 }))
+  const notebook = {
+    cells: [
+      {
+        cell_type: 'code',
+        id: 'a',
+        metadata: { profile: rows },
+        execution_count: 1,
+        source: ['train()'],
+        outputs: [
+          { output_type: 'display_data', metadata: {}, data: { 'application/json': { rows } } }
+        ]
+      }
+    ],
+    metadata: { widgets: { state: rows } },
+    nbformat: 4,
+    nbformat_minor: 5
+  }
+  const content = `${JSON.stringify(notebook)}\n`
+  const notebookPath = join(dir, 'compact.ipynb')
+  await writeFile(notebookPath, content)
+  const opened = await readLocalFileContent(notebookPath)
+  // The notebook view would not draw this output; the edit must still keep it.
+  const { cells } = parseIpynb(opened.content)
+  expect(selectHiddenNotebookOutputs(cells, 1000)?.has(cells[0].outputs[0])).toBe(true)
+
+  const edited = updateIpynbCellSource(opened.content, 0, 'train(epochs=2)')
+  expect(edited.length - content.length).toBe('["train(epochs=2)"]'.length - '["train()"]'.length)
+  const saved = await writeLocalTextFileWithDiskPrecondition(notebookPath, edited, {
+    expectedSignature: getWrittenContentDiskSignature(opened.content)
+  })
+  expect(saved.ok).toBe(true)
+
+  const reopened = await readLocalFileContent(notebookPath)
+  expect(JSON.parse(reopened.content)).toEqual({
+    ...notebook,
+    cells: [{ ...notebook.cells[0], source: ['train(epochs=2)'] }]
   })
 })
