@@ -73,6 +73,7 @@ export async function initializeAcpStructuredSession(
 ): Promise<StructuredAgentSessionProviderOpenResult> {
   const { acquire, deps, launch, connection, options, prompts, child, onSettled } = input
   const { spec, cwd, env, resume } = launch
+  const authSnapshot = spec.captureAuthSnapshot?.(launch)
   const backend = spec.conversationBackend
   const sessionId = acquire.identity.sessionId
   const now = deps.now ?? Date.now
@@ -294,7 +295,7 @@ export async function initializeAcpStructuredSession(
   if (takeover && resume) {
     input.poisoned?.clear(resume.sessionId)
   }
-  spec.onAuthObserved?.(true, launch)
+  spec.onAuthObserved?.(true, { ...launch, authSnapshot })
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
