@@ -285,7 +285,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   const unsubscribeFromMessages = options.onMessage(receive)
   handshake.start()
 
-  const replyInParts = createBridgeReplyInParts(sendRequest)
+  const replyInParts = createBridgeReplyInParts(sendRequest, () => snapshot().state === 'connected')
   cache.onStateChange(replyInParts.connectionChanged)
 
   return {

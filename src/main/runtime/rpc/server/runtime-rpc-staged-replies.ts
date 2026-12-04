@@ -22,13 +22,15 @@ const STAGED_REPLY_IDLE_MS = 60_000
 // A page reads one list at a time; a few concurrent readers fit, and a caller that never reads can't pile replies up.
 const MAX_CALLER_READ_REPLIES_PER_DEVICE = 4
 
+/** The socket a request arrived on. Only its identity is used: its close frees what its caller was reading. */
+export type CallerSocket = { readonly readyState: number }
+
 export type StagedReply = {
   deviceId: string
   text: string
   bytes: number
   timer: NodeJS.Timeout
-  /** Set on a reply its caller reads itself: the socket that asked, whose close frees it. */
-  callerSocket?: object
+  callerSocket?: CallerSocket
   callerRead?: true
 }
 
@@ -43,7 +45,7 @@ export type AdmittedRpcRequest = {
     delegatedMobile: boolean,
     signal: AbortSignal | undefined,
     /** The socket that asked; its close frees a reply the caller was reading. */
-    socket: object | undefined
+    socket: CallerSocket | undefined
   ) => ReplyStager | undefined
 }
 
@@ -91,7 +93,7 @@ export class RuntimeRpcStagedReplies {
     text: string,
     bytes: number,
     /** Given for a reply its caller reads itself, with the socket that asked. */
-    caller?: { socket: object | undefined }
+    caller?: { socket: CallerSocket | undefined }
   ): RuntimeRpcStagedReplyHandle | null {
     if (bytes > RUNTIME_RPC_MAX_STAGED_REPLY_BYTES) {
       return null
@@ -153,7 +155,7 @@ export class RuntimeRpcStagedReplies {
   callerReadStager(
     requestId: string,
     deviceId: string,
-    socket: object | undefined,
+    socket: CallerSocket | undefined,
     signal: AbortSignal | undefined
   ): ReplyStager {
     return (response, bytes) => {
@@ -171,7 +173,7 @@ export class RuntimeRpcStagedReplies {
   }
 
   /** Frees what a closed socket's caller was reading: it restarts the request on its next socket. */
-  dropSocket(socket: object): void {
+  dropSocket(socket: CallerSocket): void {
     for (const [replyId, reply] of this.replies) {
       if (reply.callerSocket === socket) {
         this.drop(replyId)

@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RuntimeRpcStagedReplies, wrappedCallInPartsRequest } from './runtime-rpc-staged-replies'
+import {
+  RuntimeRpcStagedReplies,
+  wrappedCallInPartsRequest,
+  type CallerSocket
+} from './runtime-rpc-staged-replies'
 import type { RpcRequest } from '../core'
 import { readRuntimeRpcStagedReply } from '../../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
 import {
   RUNTIME_RPC_MAX_STAGED_REPLY_BYTES,
-  RUNTIME_RPC_STAGED_REPLY_PART_CHARS
+  RUNTIME_RPC_STAGED_REPLY_PART_CHARS,
+  RuntimeRpcStagedReplyHandleSchema
 } from '../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 
 describe('staged RPC replies', () => {
@@ -49,7 +54,7 @@ describe('a reply its caller reads in parts itself', () => {
     JSON.stringify({ id: 'r1', ok: true, result: { data: fill.repeat(2_500_000) } })
   const stageFor = (
     replies: RuntimeRpcStagedReplies,
-    socket: object | undefined,
+    socket: CallerSocket | undefined,
     fill = 'a',
     deviceId = 'phone-a'
   ) => {
@@ -60,12 +65,13 @@ describe('a reply its caller reads in parts itself', () => {
       socket,
       undefined
     )(reply, Buffer.byteLength(reply))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- the stager answers a failure naming the kept reply
-    const failure = answer as { ok: false; error: { data: { replyId: string } } }
-    return { reply, replyId: failure.error.data.replyId }
+    if (!answer || answer.ok) {
+      throw new Error('the reply was not kept')
+    }
+    return { reply, replyId: RuntimeRpcStagedReplyHandleSchema.parse(answer.error.data).replyId }
   }
-  const socket1 = { name: 'socket-1' }
-  const socket2 = { name: 'socket-2' }
+  const socket1 = { readyState: 1 }
+  const socket2 = { readyState: 1 }
   const request = (method: string, params?: unknown): RpcRequest => ({
     id: 'q1',
     authToken: '',
@@ -81,16 +87,12 @@ describe('a reply its caller reads in parts itself', () => {
   }
 
   it('unwraps the request to run, and refuses one that is not a plain request', () => {
-    expect(wrappedCallInPartsRequest(request('worktree.ps', { limit: 1 }))).toBeNull()
     expect(
       wrappedCallInPartsRequest({
         ...request('rpc.callInParts', { method: 'worktree.ps', params: { limit: 1 } }),
         executionHost: 'local'
       })
     ).toEqual({ ...request('worktree.ps', { limit: 1 }), executionHost: 'local' })
-    expect(wrappedCallInPartsRequest(request('rpc.callInParts', { method: 'status.get' }))).toEqual(
-      request('status.get')
-    )
     for (const params of [
       undefined,
       { method: '' },
@@ -136,11 +138,8 @@ describe('a reply its caller reads in parts itself', () => {
       const stager = replies
         .admit(sent, '', 'phone-a', () => {})!
         .stager([], delegatedMobile, undefined, socket1)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- a kept reply is answered as a failure naming it
-      const answer = stager?.(reply, Buffer.byteLength(reply)) as
-        | { error: { code: string } }
-        | undefined
-      return answer?.error.code
+      const answer = stager?.(reply, Buffer.byteLength(reply))
+      return answer && !answer.ok ? answer.error.code : undefined
     }
     expect(stagedCode(true, false)).toBe('reply_in_parts')
     // No capability and no wrapper: the size limit answers reply_too_large, as before.

@@ -5,30 +5,17 @@ import {
 import { isLogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
 import { projectMobileRpcRequestParams } from '../../../transport/rpc/mobile-rpc-request-projection'
-import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import { readMobileStagedReply } from '../../../transport/rpc/rpc-staged-reply-read'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
-import { BridgeReplyRefusedError } from './bridge-client-errors'
 
 type BridgeSendRequest = (...args: [string, unknown?, SendRequestOptions?]) => Promise<RpcResponse>
 
 // Why: the app hands the page one reply of at most 8 MiB, a limit fixed in each released app. A desktop
 // with thousands of workspaces lists more, so the page reads these replies from the desktop in parts.
-// Only reads that are safe to run twice belong here: an older desktop, a dropped connection and a
-// freed reply each make the page ask again.
+// Only reads that are safe to run twice belong here: an older desktop, a switch of connection path
+// and a freed reply each make the page ask again.
 const METHODS_READ_IN_PARTS: ReadonlySet<string> = new Set(['worktree.ps'])
-
-const STAGED_REPLY_GONE_CODE = 'not_found'
-
-// A part request lost to a dropped connection or a switch of connection path. The page's own
-// refusal to read a reply is also marked delivery-unknown, but asking again would get the same reply.
-function wasInterrupted(error: unknown): boolean {
-  return (
-    !(error instanceof BridgeReplyRefusedError) &&
-    (isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error))
-  )
-}
 
 // A desktop without the method names it in its refusal; a refusal of the wrapped request is the answer.
 function predatesReadingInParts(error: { code: string; message: string }): boolean {
@@ -39,7 +26,10 @@ function predatesReadingInParts(error: { code: string; message: string }): boole
 }
 
 /** Sends a request whose reply may outgrow the app's hand-off, reading a large reply in parts. */
-export function createBridgeReplyInParts(send: BridgeSendRequest): {
+export function createBridgeReplyInParts(
+  send: BridgeSendRequest,
+  isConnected: () => boolean
+): {
   sendRequest: BridgeSendRequest
   /** The desktop behind the page may have changed, so ask it again whether it answers in parts. */
   connectionChanged: () => void
@@ -47,72 +37,78 @@ export function createBridgeReplyInParts(send: BridgeSendRequest): {
   let desktopAnswersInParts = true
 
   function sendInParts(
-    args: [string, unknown?, SendRequestOptions?],
-    restarted: boolean
+    method: string,
+    params: unknown,
+    options: SendRequestOptions | undefined
   ): Promise<RpcResponse> {
-    const [method, params, options] = args
-    // Sent before any await: a call made before the page has a session still throws to its caller.
-    const first = send(
-      RUNTIME_RPC_CALL_IN_PARTS_METHOD,
-      // The app adds these fields by method name, which the wrapped request hides from it.
-      { method, params: projectMobileRpcRequestParams(method, params) },
-      options
-    )
-    return readReply(first, args, restarted)
-  }
+    // One time limit covers the request, its parts and a second ask: none extends the caller's.
+    const deadline = options?.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs
+    // The caller's check before sending runs once, for the first request.
+    const { beforeSend: _ranOnce, ...later } = options ?? {}
+    const timeLeft = (): SendRequestOptions | undefined =>
+      deadline === undefined
+        ? options && later
+        : { ...later, timeoutMs: Math.max(1, deadline - Date.now()) }
+    const mayAskAgain = (): boolean =>
+      !options?.signal?.aborted && (deadline === undefined || Date.now() < deadline)
+    const ask = (asked: SendRequestOptions | undefined): Promise<RpcResponse> =>
+      send(
+        RUNTIME_RPC_CALL_IN_PARTS_METHOD,
+        // The app adds these fields by method name, which the wrapped request hides from it.
+        { method, params: projectMobileRpcRequestParams(method, params) },
+        asked
+      )
 
-  async function readReply(
-    pending: Promise<RpcResponse>,
-    args: [string, unknown?, SendRequestOptions?],
-    restarted: boolean
-  ): Promise<RpcResponse> {
-    const first = await pending
-    if (first.ok) {
-      return first
-    }
-    if (first.error.code !== RUNTIME_RPC_REPLY_IN_PARTS_CODE) {
-      if (!predatesReadingInParts(first.error)) {
+    async function readReply(pending: Promise<RpcResponse>, again: boolean): Promise<RpcResponse> {
+      const first = await pending
+      if (first.ok) {
         return first
       }
-      // An older desktop: ask the way every desktop answers, in one reply.
-      desktopAnswersInParts = false
-      const [method, params, options] = args
-      // The caller's check before sending already ran for this request.
-      const { beforeSend: _alreadyRan, ...asked } = options ?? {}
-      return send(method, params, options && asked)
-    }
-    let replyGone = false
-    let reply: RpcResponse
-    try {
-      reply = await readMobileStagedReply(
-        first,
-        {
-          sendRequest: async (...partArgs) => {
-            const part = await send(...partArgs)
-            replyGone ||= !part.ok && part.error.code === STAGED_REPLY_GONE_CODE
-            return part
-          }
-        },
-        args[2],
-        RUNTIME_RPC_REPLY_IN_PARTS_CODE
-      )
-    } catch (error) {
-      // The connection dropped under a part request, so the desktop freed the reply with that socket.
-      // The request is asked once more; the app holds it until it is connected again.
-      if (restarted || !wasInterrupted(error) || args[2]?.signal?.aborted) {
-        throw error
+      if (first.error.code !== RUNTIME_RPC_REPLY_IN_PARTS_CODE) {
+        if (!predatesReadingInParts(first.error)) {
+          return first
+        }
+        // An older desktop: ask the way every desktop answers, in one reply.
+        desktopAnswersInParts = false
+        return send(method, params, timeLeft())
       }
-      return sendInParts(args, true)
+      let replyGone = false
+      let reply: RpcResponse
+      try {
+        reply = await readMobileStagedReply(
+          first,
+          {
+            sendRequest: async (...partArgs) => {
+              const part = await send(...partArgs)
+              replyGone ||= !part.ok && part.error.code === 'not_found'
+              return part
+            }
+          },
+          timeLeft(),
+          RUNTIME_RPC_REPLY_IN_PARTS_CODE
+        )
+      } catch (error) {
+        // The app moved to another connection path under a part request and is connected on it, so
+        // the request is asked there. A dropped connection, a timeout and a closing page go to the
+        // caller: the list is read again once the app reconnects.
+        if (again || !isLogicalClientCutoverError(error) || !isConnected() || !mayAskAgain()) {
+          throw error
+        }
+        return readReply(ask(timeLeft()), true)
+      }
+      // The desktop frees a reply nobody reads for a while, or whose socket closed; ask once more.
+      return replyGone && !again && mayAskAgain() ? readReply(ask(timeLeft()), true) : reply
     }
-    // The desktop also frees a reply nobody reads for a while; ask once more.
-    return replyGone && !restarted ? sendInParts(args, true) : reply
+
+    // Sent before any await: a call made before the page has a session still throws to its caller.
+    return readReply(ask(options), false)
   }
 
   return {
-    sendRequest: (...args) =>
-      desktopAnswersInParts && METHODS_READ_IN_PARTS.has(args[0])
-        ? sendInParts(args, false)
-        : send(...args),
+    sendRequest: (method, params, options) =>
+      desktopAnswersInParts && METHODS_READ_IN_PARTS.has(method)
+        ? sendInParts(method, params, options)
+        : send(method, params, options),
     connectionChanged: () => {
       desktopAnswersInParts = true
     }
