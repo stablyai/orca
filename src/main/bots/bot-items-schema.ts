@@ -167,6 +167,9 @@ const BOT_ITEMS_INDEX_SQL = `
   CREATE INDEX IF NOT EXISTS idx_items_needs_you_covering
     ON items(owner_bot_id, last_activity_at, snoozed_until, others_last_event_id)
     WHERE status = 'needs_you';
+  CREATE INDEX IF NOT EXISTS idx_items_needs_you_snoozed
+    ON items(owner_bot_id, snoozed_until, last_activity_at, others_last_event_id)
+    WHERE status = 'needs_you' AND snoozed_until IS NOT NULL;
   CREATE INDEX IF NOT EXISTS idx_items_working ON items(uid) WHERE status = 'working';
   CREATE INDEX IF NOT EXISTS idx_items_waiting ON items(wait_event, uid) WHERE status = 'waiting';
   CREATE INDEX IF NOT EXISTS idx_item_events_item_mail_owed

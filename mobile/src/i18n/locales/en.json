@@ -3574,6 +3574,7 @@
       "uploadingImage": "Uploading image"
     },
     "useImageUpload": {
+      "imageCountLimit": "Up to {{max}} images per message. Remove other images or split the screenshot.",
       "disconnected": "Attach failed (disconnected)",
       "permissionDenied": "Photo permission denied",
       "imageTooLarge": "Image too large to attach",
@@ -3698,6 +3699,7 @@
       "mediumShort": "Med",
       "xhighShort": "XHigh",
       "fast": "Fast",
+      "noEffortLevels": "No effort levels",
       "toggleOption": "Toggle {{value0}}",
       "chooseInAgentPicker": "Choose in agent picker…",
       "setWhenSessionStarts": "Set when the session starts.",

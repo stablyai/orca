@@ -20430,6 +20430,7 @@
           "orphanEntryLabel": "Unassigned legacy automations"
         },
         "automationPageParts": {
+          "nextRunDue": "Due",
           "never": "Never",
           "now": "now",
           "runStatusPending": "Queued",
@@ -22243,6 +22244,8 @@
         "chooseInAgentPicker": "Choose in agent picker…",
         "searchModels": "Search models…",
         "noModelsMatch": "No models match your search.",
+        "noEffortLevels": "No effort levels",
+        "notSet": "Not set",
         "toggleOption": "Toggle {{value0}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Sent to the agent — not confirmed",
@@ -23846,8 +23849,7 @@
       },
       "harnessSwitch": {
         "switchTo": "Switch to {{agent}}",
-        "pendingNextTurn": "Switches to {{agent}} for your next message",
-        "failed": "Could not switch agent"
+        "pendingNextTurn": "Switches to {{agent}} for your next message"
       },
       "needsYou": {
         "tag": "Needs you",
@@ -27053,6 +27055,7 @@
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
       "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
       "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
+      "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.",
       "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS and Windows.",
       "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
       "linuxPackageMissing": "The downloaded package is no longer in the update cache. Download the update again, or get it from the official release page.",

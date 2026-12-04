@@ -131,13 +131,11 @@ export function useBotOfferCard({
   const routeBlocked = Boolean(targetLabel && (!destination || destination.blocked))
   const sourceBlocked = (explicit || pending) && (!source || source.blocked)
   const blockedHint =
-    routeBlocked && destination?.blocked === 'no-bots'
-      ? t('bots.new.hostUpdate', 'Update Orca on {{host}}', { host: targetLabel })
-      : routeBlocked || sourceBlocked
-        ? t('bots.new.hostUnreachable', 'Can’t reach {{host}}', {
-            host: routeBlocked ? targetLabel : (source?.label ?? proposer.name)
-          })
-        : null
+    routeBlocked || sourceBlocked
+      ? t('bots.new.hostUnreachable', 'Can’t reach {{host}}', {
+          host: routeBlocked ? targetLabel : (source?.label ?? proposer.name)
+        })
+      : null
   const result = remote?.result
   const there = bots.filter((bot) => bot.hostId === destination?.hostId)
   const unaccepted = pending || (explicit && legacyState.kind !== 'created' && !marker)
@@ -235,6 +233,11 @@ export function useBotOfferCard({
       agentHostId && !pending && !blockedHint && /^(open|nameTaken)$/.test(state.kind)
         ? (agent ?? null)
         : null,
+    edit: () => {
+      if (!isCreating()) {
+        setEditing(true)
+      }
+    },
     accept: () => submit(createTarget, proposalCreateParams(offer.proposal, createAgent, options)),
     createBlocked: Boolean(explicit && (!destination || blockedHint || remote !== null)),
     checkCreation:
