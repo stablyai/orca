@@ -1,7 +1,9 @@
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.
 import { isBotAgent, type Bot } from '../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
+import { botHomeRoots, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
@@ -29,7 +31,8 @@ import {
 } from '../../orchestration/mailbox/routing/structured-session-mail-address'
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
-import { defineMethod, InvalidArgumentError } from '../core'
+import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   isBotBackgroundRun,
@@ -39,12 +42,16 @@ import {
 const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',
   permission: 'workspace',
+  share: SHARE_BY_BOT,
   params: BotChats,
   handler: async (params, context) => {
     const { runtime } = context
     const { bot, caller } = namedOrCallerBot(params, context)
-    // With the bot named, the claim only marks which row is the asking chat, so a paired client's counts.
-    const asking = caller ?? (params.botId ? params.callerSessionId : undefined)
+    // With the agent named, the claim only marks which row is the asking chat, so a paired client's
+    // counts; a teammate's client asks from none (they reach every chat, rule 1).
+    const asking = botShareScopeOf(context)
+      ? undefined
+      : (caller ?? (params.botId ? params.callerSessionId : undefined))
     return {
       bot: bot.name,
       chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
@@ -55,7 +62,7 @@ const BOT_CHATS_METHOD = defineMethod({
 // Older clients need a successful empty count to clear their cached mailbox badge.
 const BOT_CHATS_UNSEEN_METHOD = defineMethod({
   name: 'bots.chats.unseen',
-  permission: 'workspace',
+  ...notShared('workspace'),
   params: null,
   handler: (): { unseen: Record<string, number> } => ({ unseen: {} })
 })
@@ -63,10 +70,10 @@ const BOT_CHATS_UNSEEN_METHOD = defineMethod({
 /** A reveal marks a thread seen; a client that activates the chat's open tab itself says so here. */
 const BOT_CHATS_SEEN_METHOD = defineMethod({
   name: 'bots.chats.seen',
-  permission: 'workspace',
+  ...notShared('workspace'),
   params: BotChatsSeen,
-  handler: (params, { runtime }) => {
-    params.sessionIds.forEach((sessionId) => runtime.markBotThreadSeen(sessionId))
+  handler: (params, { runtime, callerScope }) => {
+    params.sessionIds.forEach((sessionId) => runtime.markBotThreadSeen(sessionId, callerScope))
     return { ok: true as const }
   }
 })
@@ -88,7 +95,7 @@ function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
 /** Gives a chat that lost its tab (a restart can drop one) its tab back, so its owner can open it. */
 const BOT_CHATS_OPEN_METHOD = defineMethod({
   name: 'bots.chats.open',
-  permission: 'workspace',
+  ...notShared('workspace'),
   params: BotChatOpen,
   handler: async (params, context) => {
     const { runtime } = context
@@ -137,7 +144,7 @@ export async function readBotChats(
     OrcaRuntimeService,
     'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
   >,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   all = false
 ): Promise<BotChatRow[]> {
@@ -160,7 +167,7 @@ export async function botChatTakingMail(
     OrcaRuntimeService,
     'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
   >,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   id: string
 ): Promise<{ title: string | null; sessionId: string } | null> {
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
@@ -173,7 +180,7 @@ export async function callerBotChat(
     OrcaRuntimeService,
     'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
   >,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   caller: string
 ): Promise<{ id: string; sessionId: string } | null> {
   if (!isOrcaSessionId(caller)) {
@@ -182,7 +189,12 @@ export async function callerBotChat(
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
   const root = createCanonicalOrcaSessionResolver(readAgentSessionRecordStore())
   const id = root(caller)
-  if (bot.chatSessionId && isOrcaSessionId(bot.chatSessionId) && root(bot.chatSessionId) === id) {
+  // Every Home, the owner's or a teammate's, is not a side chat to bind to.
+  if (
+    botHomeRoots(bot, (sessionId) =>
+      isOrcaSessionId(sessionId) ? root(sessionId) : sessionId
+    ).has(id)
+  ) {
     return null
   }
   const live = botChatTakingMailNow(runtime, bot, id)
@@ -244,27 +256,30 @@ export function botChatRecordEmpty(record: AgentSessionConversationView): boolea
 export function botChatRecordRow(
   record: AgentSessionConversationView,
   rootOf: (id: string) => string,
-  homeRoot: string | null
+  /** Each Home's /clear root, by whose Home it is. */
+  homeRoots: ReadonlyMap<string, BotHomeOf>
 ): Omit<BotChatRow, 'self' | 'closed'> | null {
   if (!isOrcaSessionId(record.sessionId) || clearedInto(record) !== null) {
     return null
   }
   const id = rootOf(record.sessionId)
   const turn = record.lastTurn
+  const homeOf = homeRoots.get(id)
   return {
     id,
     title: record.conversationName ?? null,
     lastActivityAt: turn?.at ?? record.updatedAt,
     lastAsked: turn?.prompt ?? null,
     lastSaid: turn?.reply ?? null,
-    home: id === homeRoot
+    home: homeOf !== undefined,
+    ...(homeOf ? { homeOf } : {})
   }
 }
 
 export function listBotChats(
   store: AgentSessionRecordReader | null,
   db: OrchestrationDb,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
   backgroundRuns: BotBackgroundRuns
@@ -286,23 +301,23 @@ export function listBotChats(
 export function listBotChatsWith(
   context: StructuredSessionReachContext,
   store: AgentSessionRecordReader,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   backgroundRuns: BotBackgroundRuns
 ): BotChatRow[] {
   // A /clear keeps the conversation's address at its root, so each lineage is listed once, by that.
   const root = createCanonicalOrcaSessionResolver(store)
   const rootOf = (id: string | null) => (id && isOrcaSessionId(id) ? root(id) : null)
-  const home = rootOf(bot.chatSessionId)
   const self = rootOf(callerSessionId)
   const rootOfChat = (id: string) => rootOf(id) ?? id
+  const homes = botHomeRoots(bot, rootOfChat)
   return store
     .listRecords()
     .flatMap((record): BotChatRow[] => {
       const row =
         botOfHomeWorkspace([bot], record.location.workspaceId) &&
         !isBotBackgroundRun(backgroundRuns, record)
-          ? botChatRecordRow(record, rootOfChat, home)
+          ? botChatRecordRow(record, rootOfChat, homes)
           : null
       if (!row || !isOrcaSessionId(record.sessionId)) {
         return []

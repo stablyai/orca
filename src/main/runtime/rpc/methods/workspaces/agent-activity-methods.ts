@@ -14,6 +14,8 @@ import {
   type AgentActivityMarksResult
 } from '../../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
 import { activityMarkRegistryForStore } from '../../../client/activity-marks/activity-mark-registry'
+import { teammateActivityMarkRegistry } from '../../../client/activity-marks/teammate-activity-marks'
+import type { RpcCallerScope } from '../../callers/rpc-caller-scope'
 import type {
   ActivityMarkPatch,
   ActivityMarks
@@ -23,6 +25,22 @@ import type { AgentPaneActivityChange } from '../../../../../shared/agent-status
 
 function requireActivityMarks(runtime: { requireStore: () => RuntimeStore }) {
   const registry = activityMarkRegistryForStore(runtime.requireStore())
+  if (!registry) {
+    throw new Error('runtime_unavailable')
+  }
+  return registry
+}
+
+/** The caller's own marks: a teammate's are theirs alone, never the owner's (teammate-rules.ts rule 6). */
+function callerActivityMarks(context: {
+  runtime: { requireStore: () => RuntimeStore }
+  callerScope?: RpcCallerScope
+}) {
+  const scope = context.callerScope
+  if (scope?.kind !== 'bot-share') {
+    return requireActivityMarks(context.runtime)
+  }
+  const registry = teammateActivityMarkRegistry(context.runtime.requireStore(), scope.accountId)
   if (!registry) {
     throw new Error('runtime_unavailable')
   }
@@ -43,15 +61,26 @@ const WINDOWLESS_ERRORS: ReadonlySet<string> = new Set([
 ])
 
 async function applyOrMarkWithoutWindow(
-  runtime: Parameters<typeof requireActivityMarks>[0] & {
-    applyAgentPaneActivity: (change: AgentPaneActivityChange) => Promise<void>
+  context: Parameters<typeof callerActivityMarks>[0] & {
+    runtime: { applyAgentPaneActivity: (change: AgentPaneActivityChange) => Promise<void> }
   },
   change: AgentPaneActivityChange,
-  /** The marks to apply without a window, stamped at `requestedAt`, given the host's marks now. */
+  /** The marks to apply without a window, stamped at `requestedAt`, given the caller's marks now. */
   fallback: (requestedAt: number, marks: ActivityMarks) => ActivityMarkPatch | null
 ): Promise<void> {
+  const { runtime } = context
   // Stamped when asked, not when the window timed out: activity between the two was never seen.
   const requestedAt = Date.now()
+  // A teammate's read or clear is their own: it lands in their marks alone, never through the owner's window.
+  if (context.callerScope?.kind === 'bot-share') {
+    const registry = callerActivityMarks(context)
+    const patch = fallback(requestedAt, registry.marks())
+    if (!patch) {
+      throw new Error('agent_activity_needs_desktop_window')
+    }
+    registry.apply(patch)
+    return
+  }
   try {
     await runtime.applyAgentPaneActivity(change)
   } catch (error) {
@@ -90,8 +119,9 @@ export const AGENT_ACTIVITY_METHODS = [
   defineMethod({
     name: 'agentActivity.setRead',
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentActivitySetReadParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
       const change = {
         kind: params.read ? ('read' as const) : ('unread' as const),
         paneKeys: params.paneKeys,
@@ -99,7 +129,7 @@ export const AGENT_ACTIVITY_METHODS = [
           ? { upToTimestamp: params.upToTimestamp }
           : {})
       }
-      await applyOrMarkWithoutWindow(runtime, change, (requestedAt, marks) =>
+      await applyOrMarkWithoutWindow(context, change, (requestedAt, marks) =>
         // Read up to the turn the phone showed; the host clamps to its own clock either way.
         params.read
           ? windowlessReadPatch(
@@ -115,10 +145,11 @@ export const AGENT_ACTIVITY_METHODS = [
   defineMethod({
     name: 'agentActivity.clear',
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentActivityClearParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
       await applyOrMarkWithoutWindow(
-        runtime,
+        context,
         { kind: 'clear', paneKeys: params.paneKeys },
         (requestedAt, marks) => ({
           // A window that cleared late already holds a cutoff at or past the request: leave it.
@@ -136,20 +167,23 @@ export const AGENT_ACTIVITY_METHODS = [
   defineMethod({
     name: AGENT_ACTIVITY_MARK_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentActivityMarkParams,
-    handler: (params, { runtime }) => requireActivityMarks(runtime).apply(params.patch)
+    handler: (params, context) => callerActivityMarks(context).apply(params.patch)
   }),
   defineMethod({
     name: AGENT_ACTIVITY_MARKS_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentActivityMarksParams,
-    handler: (params, { runtime }): AgentActivityMarksResult =>
-      requireActivityMarks(runtime).readSince(params.epoch, params.sinceRevision)
+    handler: (params, context): AgentActivityMarksResult =>
+      callerActivityMarks(context).readSince(params.epoch, params.sinceRevision)
   }),
   // Paired desktops nest this host's workers by these; their own graph reply knows only their own Dispatches.
   defineMethod({
     name: AGENT_ACTIVITY_ORCHESTRATION_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentActivityOrchestrationParams,
     handler: async (params, { runtime }): Promise<AgentActivityOrchestrationResult> =>
       runtime.readAgentOrchestrationSince(params.sinceRevision)

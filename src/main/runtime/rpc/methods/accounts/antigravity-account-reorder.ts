@@ -6,6 +6,7 @@ import { withAntigravityChatBackend } from './antigravity-chat-backend'
 export const antigravityAccountReorderMethod = defineMethod({
   name: 'accounts.antigravityReorder',
   permission: 'accounts-admin',
+  share: 'not-shared',
   params: AntigravityAccountReorderParams,
   handler: async ({ target, accountIds }, { runtime }) => {
     if (runtime.requireStore().getSettings().experimentalAccountSwitching !== true) {
