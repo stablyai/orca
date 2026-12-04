@@ -149,8 +149,10 @@ export type WorktreeApi = {
     executionHostId?: ExecutionHostId
     updates: Partial<WorktreeMeta> & DiffCommentBaseMutation
   }) => Promise<Worktree | null>
-  listLineage: () => Promise<{
-    lineage: Record<string, WorktreeLineage>
+  listLineage: (args?: { sinceRevision?: string }) => Promise<{
+    unchanged?: boolean
+    revision?: string
+    lineage?: Record<string, WorktreeLineage>
     workspaceLineage?: Record<string, WorkspaceLineage>
     /** Read through validCrossStoreLineage; older hosts omit it. */
     crossStoreLineage?: Record<string, unknown>
@@ -204,6 +206,7 @@ export type WorktreeApi = {
 
 export type FolderWorkspacesApi = {
   list: () => Promise<FolderWorkspace[]>
+  get: (args: { folderWorkspaceId: string }) => Promise<FolderWorkspace | null>
   getPathStatus: (args: FolderWorkspacePathStatusRequest) => Promise<FolderWorkspacePathStatus>
   create: (args: FolderWorkspaceCreateInput) => Promise<FolderWorkspaceCreateResult>
   update: (args: {

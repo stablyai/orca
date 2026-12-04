@@ -4,9 +4,8 @@ import type { AgentStatus } from '../../../../shared/agent-status/title/agent-ti
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   detectExplicitIdleStatusFromTitle,
-  detectTerminalWaitBlockedReason
+  resolveAuthoritativeWaitPermission
 } from './terminal-wait-detection'
-import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
@@ -30,6 +29,7 @@ import {
 } from './tui-idle-hook-lane'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
+import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
 
 import type { OrcaRuntimeWithStopExactTerminalsForWorktree } from '../stop/worktree-terminal-stop-targets'
 
@@ -80,13 +80,25 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     ptyId: string,
     paneAgent: TerminalAgent | null = this.getPaneAgentForTuiIdle(ptyId)
   ): TerminalInteractiveWaitEvidence | Promise<TerminalInteractiveWaitEvidence | undefined> {
-    if (paneAgent !== 'claude' || !this.headlessTerminals.has(ptyId)) {
-      return this.buildTerminalInteractiveWaitEvidence(handle, ptyId, 'not-read')
+    const readScreen =
+      (paneAgent === 'claude' || paneAgent === 'copilot') && this.headlessTerminals.has(ptyId)
+    const immediate = readScreen
+      ? null
+      : this.buildTerminalInteractiveWaitEvidence(handle, ptyId, 'not-read')
+    if (
+      immediate &&
+      (!immediate.promptReason ||
+        !isHeadlessScreenLagging(
+          this.headlessTerminals.get(ptyId),
+          this.getPtyOutputSequence(ptyId)
+        ))
+    ) {
+      return immediate
     }
     return this.readCurrentTerminalWaitScreen(ptyId).then((screen) =>
       this.getTerminalAgentStatusPtyId(handle) !== ptyId || screen === undefined
         ? undefined
-        : this.buildTerminalInteractiveWaitEvidence(handle, ptyId, screen)
+        : this.buildTerminalInteractiveWaitEvidence(handle, ptyId, readScreen ? screen : 'not-read')
     )
   }
 
@@ -96,13 +108,17 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     screen: RuntimeVisibleTerminalState | null | 'not-read'
   ): TerminalInteractiveWaitEvidence {
     const observed = screen !== null && screen !== 'not-read'
-    // Why the rendered screen: Claude parks the cursor inside its dialog, and the line tail drops rows below it.
+    // Why the rendered screen: Claude and Copilot draw dialogs in place, so the raw tail can drop or retain stale rows.
     const { terminal, lifecycle } = this.getTerminalWaitPermissionInputs(
       handle,
       ptyId,
       observed ? screen.lines.join('\n') : undefined
     )
     const explicitStatus = this.getFreshExplicitAgentStatusForHandle(handle, ptyId)
+    const confirmedNonPermissionTitle =
+      terminal.titleStatusIsLive &&
+      (terminal.titleStatus === 'working' ||
+        detectExplicitIdleStatusFromTitle(terminal.title ?? '') === 'idle')
     return {
       terminal,
       explicitStatus,
@@ -112,18 +128,9 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
         lifecycle,
         observed
       ),
-      // A Claude dialog could not be ruled out: no screen, no hook status, no live working/idle title.
-      unconfirmed:
-        screen === null && !explicitStatus && !this.hasConfirmedNonPermissionTitle(terminal)
+      // A screen-rendered dialog could not be ruled out: no screen, no hook status, no live working/idle title.
+      unconfirmed: screen === null && !explicitStatus && !confirmedNonPermissionTitle
     }
-  }
-
-  private hasConfirmedNonPermissionTitle(terminal: RuntimeTerminalAgentStatusSnapshot): boolean {
-    return (
-      terminal.titleStatusIsLive &&
-      (terminal.titleStatus === 'working' ||
-        detectExplicitIdleStatusFromTitle(terminal.title ?? '') === 'idle')
-    )
   }
 
   protected resolveAuthoritativeTerminalWaitPermission(
@@ -132,38 +139,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     lifecycle: { status: AgentStatus | null; updatedAt: number } | null | undefined,
     observedOnScreen = false
   ): RuntimeTerminalWaitBlockedReason | null {
-    const blockedByWaitText = detectTerminalWaitBlockedReason(terminal.waitText)
-    if (!blockedByWaitText) {
-      return null
-    }
-    const liveTitleClearsBlockedText =
-      terminal.titleStatusIsLive &&
-      terminal.titleStatus !== null &&
-      terminal.titleStatus !== 'permission' &&
-      (!observedOnScreen ||
-        terminal.titleStatus !== 'idle' ||
-        detectExplicitIdleStatusFromTitle(terminal.title ?? '') === 'idle') &&
-      !isOpenCodeNativeTitle(terminal.title) &&
-      blockedByWaitText !== 'agent-approval-prompt'
-    if (liveTitleClearsBlockedText && lifecycle?.status !== terminal.titleStatus) {
-      return null
-    }
-    if (blockedByWaitText === 'agent-approval-prompt') {
-      return blockedByWaitText
-    }
-    const newestPermissionAt = Math.max(
-      explicitStatus?.status === 'permission' ? explicitStatus.updatedAt : -1,
-      lifecycle?.status === 'permission' ? lifecycle.updatedAt : -1,
-      terminal.waitBlockedAt ?? -1
-    )
-    const newestClearAt = Math.max(
-      explicitStatus && explicitStatus.status !== 'permission' ? explicitStatus.updatedAt : -1,
-      lifecycle?.status && lifecycle.status !== 'permission' ? lifecycle.updatedAt : -1
-    )
-    return (observedOnScreen && newestClearAt < 0) ||
-      (newestPermissionAt >= 0 && newestPermissionAt >= newestClearAt)
-      ? blockedByWaitText
-      : null
+    return resolveAuthoritativeWaitPermission(terminal, explicitStatus, lifecycle, observedOnScreen)
   }
 
   /** Compare display-projected title and lifecycle together; mixing an echoed stale-working clear with native lifecycle can hide a later dialog. */

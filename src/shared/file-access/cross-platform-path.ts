@@ -59,9 +59,36 @@ function collapseRuntimePathSlashes(value: string): string {
 
 /** Comparison keys only, never real paths. NFC unifies macOS picker NFD with agent NFC (#10832); this knowingly permits canonical equivalence on byte-exact Linux/SSH hosts. */
 export function normalizeRuntimePathForComparison(rawValue: string): string {
+  return normalizePathForComparison(rawValue, true, true)
+}
+
+/** Platform-aware comparison key: macOS folds Unicode to NFC, Windows/WSL folds path syntax, Linux stays byte-exact (preserving POSIX // paths). */
+export function normalizeRuntimePathForLocalPlatform(
+  rawValue: string,
+  platform: NodeJS.Platform
+): string {
+  return normalizePathForComparison(rawValue, platform === 'darwin', platform === 'win32')
+}
+
+function isLocalWindowsPathLike(value: string, treatForwardDoubleSlashAsUnc: boolean): boolean {
+  if (treatForwardDoubleSlashAsUnc) {
+    return isWindowsAbsolutePathLike(value)
+  }
+  return (
+    /^[A-Za-z]:[\\/]/.test(value) ||
+    /^\\\\[^\\/]+\\[^\\/]+/.test(value) ||
+    /^\/\/(?:wsl\.localhost|wsl\$)\/[^/]+/i.test(value)
+  )
+}
+
+function normalizePathForComparison(
+  rawValue: string,
+  foldUnicode: boolean,
+  treatForwardDoubleSlashAsUnc: boolean
+): string {
   // Normalize before any folding so the WSL alias branch below is covered too.
-  const value = rawValue.normalize('NFC')
-  const isWindowsPath = isWindowsAbsolutePathLike(value)
+  const value = foldUnicode ? rawValue.normalize('NFC') : rawValue
+  const isWindowsPath = isLocalWindowsPathLike(value, treatForwardDoubleSlashAsUnc)
   // Backslash is legal in POSIX names; fold only paths proving Windows drive/UNC semantics.
   const normalized = trimRuntimePathTrailingSlash(
     isWindowsPath ? normalizeRuntimePathSeparators(value) : collapseRuntimePathSlashes(value)
@@ -92,18 +119,24 @@ export function isRuntimePathAbsolute(
   return value.startsWith('/')
 }
 
-export function resolveRuntimePath(basePath: string, targetPath: string): string {
-  if (targetPath.startsWith('\\') && !targetPath.startsWith('\\\\')) {
+export function resolveRuntimePath(
+  basePath: string,
+  targetPath: string,
+  pathFlavor: 'posix' | 'windows' = isWindowsPathFlavor(basePath) || isWindowsPathFlavor(targetPath)
+    ? 'windows'
+    : 'posix'
+): string {
+  if (pathFlavor === 'windows' && targetPath.startsWith('\\') && !targetPath.startsWith('\\\\')) {
     const { root } = splitRuntimePathRoot(normalizeRuntimePathSeparators(basePath), 'windows')
     return normalizeRuntimePathDots(`${root || '/'}${targetPath.slice(1)}`, 'windows')
   }
-  const pathFlavor =
-    isWindowsPathFlavor(basePath) || isWindowsPathFlavor(targetPath) ? 'windows' : 'posix'
   if (isRuntimePathAbsolute(targetPath, pathFlavor)) {
     return normalizeRuntimePathDots(targetPath, pathFlavor)
   }
+  const normalizedBase =
+    pathFlavor === 'windows' ? normalizeRuntimePathSeparators(basePath) : basePath
   return normalizeRuntimePathDots(
-    `${trimRuntimePathTrailingSlash(normalizeRuntimePathSeparators(basePath))}/${targetPath}`,
+    `${trimRuntimePathTrailingSlash(normalizedBase)}/${targetPath}`,
     pathFlavor
   )
 }
@@ -208,7 +241,7 @@ function isWindowsPathFlavor(value: string): boolean {
 }
 
 function normalizeRuntimePathDots(value: string, pathFlavor: 'posix' | 'windows'): string {
-  const normalized = normalizeRuntimePathSeparators(value)
+  const normalized = pathFlavor === 'windows' ? normalizeRuntimePathSeparators(value) : value
   const { root, rest } = splitRuntimePathRoot(normalized, pathFlavor)
   const segments: string[] = []
   for (const segment of rest.split('/')) {
@@ -257,4 +290,24 @@ function splitRuntimePathRoot(
     return { root: '/', rest: value.slice(1) }
   }
   return { root: '', rest: value }
+}
+
+/** `path` moved from under `oldRoot` to under `newRoot`, in the new root's separator style; null when it was not inside. */
+export function rebasePathInsideRoot(
+  path: string,
+  oldRoot: string,
+  newRoot: string
+): string | null {
+  const relative = relativePathInsideRoot(oldRoot, path)
+  if (relative === null) {
+    return null
+  }
+  if (!relative) {
+    return newRoot
+  }
+  const useBackslash = isWindowsAbsolutePathLike(newRoot) && newRoot.includes('\\')
+  const separator = useBackslash ? '\\' : '/'
+  const base = newRoot.replace(/[\\/]+$/g, '')
+  const suffix = useBackslash ? relative.replace(/\//g, '\\') : relative
+  return `${base}${separator}${suffix}`
 }

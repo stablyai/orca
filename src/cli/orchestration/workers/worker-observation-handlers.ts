@@ -5,7 +5,7 @@ import {
   printOrchestrationResult,
   renderOrchestrationArgv
 } from '../agent-view'
-import { WORKER_SHOW_VIEW } from './worker-agent-views'
+import { modelWaitText, WORKER_SHOW_VIEW, workerProgressText } from './worker-agent-views'
 import type { WorkerShowResult } from './worker-view-results'
 import {
   getOptionalPositiveIntegerFlag,
@@ -35,10 +35,9 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       if (value.dispatch?.followUpOf) {
         lines.push(`Follow-up of: dispatch:${value.dispatch.followUpOf}`)
       }
-      if (value.dispatch?.progressNote) {
-        lines.push(
-          `Progress: ${value.dispatch.progressNote}${value.dispatch.progressUpdatedAt ? ` (at ${value.dispatch.progressUpdatedAt})` : ''}`
-        )
+      const progress = workerProgressText(value)
+      if (progress) {
+        lines.push(`Progress: ${progress}`)
       }
       // This Orca's record of a worker on a server that did not answer.
       if (value.server) {
@@ -54,6 +53,10 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
           `Agent liveness: ${value.projection.liveness.verdict}`,
           `Next action: ${renderOrchestrationArgv(value.projection.nextAction.argv) ?? 'none'}`
         )
+        const stalled = modelWaitText(value.projection)
+        if (stalled) {
+          lines.push(`Model wait: ${stalled}`)
+        }
         // `input` is a question the worker asked that awaits an answer, as worker-list shows.
         if (value.projection.attention) {
           lines.push(`Attention: ${value.projection.attention.categories.join(',') || 'none'}`)

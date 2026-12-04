@@ -46,21 +46,27 @@ export function isPersistedAgentModelCatalogEntryFresh(
   return Number.isFinite(at) && now - at < ttlMs
 }
 
+/** Merge hydrated rows behind any in-process listings so over-cap eviction trims older rows first. */
 export function hydratePersistedAgentModelCatalogEntries(
   state: {
     entries: Map<string, AgentModelCatalogEntry>
     dueEntries: Set<string>
     hydrateStamp: (fingerprint: string, stamp: string) => void
-    evict: () => void
+    evict: () => boolean
     now: () => number
   },
   loaded: readonly AgentModelCatalogEntry[],
   persistenceTtlMs: number
-): void {
+): boolean {
+  if (loaded.length === 0) {
+    return false
+  }
   const hydratedStamps: [string, string][] = []
   const clock = state.now()
+  const inProcess = new Map(state.entries)
+  state.entries.clear()
   for (const entry of loaded) {
-    if (!state.entries.has(entry.fingerprint)) {
+    if (!inProcess.has(entry.fingerprint)) {
       state.entries.set(entry.fingerprint, entry)
       if (!isPersistedAgentModelCatalogEntryFresh(entry, clock, persistenceTtlMs)) {
         state.dueEntries.add(entry.fingerprint)
@@ -70,12 +76,16 @@ export function hydratePersistedAgentModelCatalogEntries(
       }
     }
   }
-  state.evict()
+  for (const [fingerprint, entry] of inProcess) {
+    state.entries.set(fingerprint, entry)
+  }
+  const evicted = state.evict()
   for (const [fingerprint, stamp] of hydratedStamps) {
     if (state.entries.has(fingerprint)) {
       state.hydrateStamp(fingerprint, stamp)
     }
   }
+  return evicted
 }
 
 export function recordAgentModelCatalogPartialAttempt(
@@ -114,16 +124,18 @@ export function evictAgentModelCatalogEntries(
   partialAttempts: Map<string, { agent: string; at: number }>,
   cap: number,
   retiredObservations: Set<string>
-): void {
+): boolean {
+  const before = entries.size
   for (const key of entries.keys()) {
     if (entries.size <= cap) {
-      return
+      break
     }
     entries.delete(key)
     dueEntries.delete(key)
     partialAttempts.delete(key)
     retiredObservations.delete(key)
   }
+  return entries.size < before
 }
 
 export function retireAgentModelCatalogObservations(

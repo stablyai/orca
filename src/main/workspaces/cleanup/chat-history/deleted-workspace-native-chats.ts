@@ -57,8 +57,8 @@ export async function forgetHostNativeChats(
     if (!host || host.deps.store.readOnly) {
       return result
     }
-    const { sessionId, location } = chat
-    let forgotten = false
+    const { sessionId, location, provider } = chat
+    let forgotten: boolean | 'uncopied' = false
     try {
       forgotten = await host.serialize(sessionId, async () => {
         // Any history read opens the conversation, so an open one may be on screen. A worker that
@@ -71,8 +71,12 @@ export async function forgetHostNativeChats(
           { sessionId, location, idleBefore: Date.now() - WORKSPACE_CLEANUP_RULE_GRACE_MS },
           () => shouldForget(chat)
         )
-        if (deleted && tabShown) {
+        if (deleted === true && tabShown) {
           await closeForgottenChatTab(host, sessionId)
+        }
+        if (deleted === true) {
+          // Status readers retain rows; a usage-limit stop would stay on the worker's parent chat.
+          host.mutations.removeStatus([{ sessionId, agent: provider }])
         }
         return deleted
       })
@@ -80,7 +84,10 @@ export async function forgetHostNativeChats(
       console.warn('[workspace-cleanup] Deleting a chat of a deleted workspace failed', error)
       result.failed += 1
     }
-    result.deleted += forgotten ? 1 : 0
+    result.deleted += forgotten === true ? 1 : 0
+    if (forgotten === 'uncopied') {
+      ;(result.skipped ??= []).push(sessionId)
+    }
   }
   return result
 }

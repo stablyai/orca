@@ -1,6 +1,8 @@
 // An item's links joined with live state, read-only: each linked Dispatch by its lineage's newest
 // worker with its times and report, PRs and issues from the host's GitHub caches (PRs with the cache's
 // own read time).
+import type { AutomationEventTrigger } from '../../shared/automation-event-triggers'
+import type { AutomationLabelTrigger } from '../../shared/automations/automation-wait-label'
 import {
   botItemPrRefOfUrl,
   botItemPrUrl,
@@ -21,7 +23,7 @@ type CacheRecord<T> = Readonly<Record<string, { data: T | null; fetchedAt: numbe
 export type BotItemGitHubCache = () => { pr: CacheRecord<PRInfo>; issue: CacheRecord<IssueInfo> }
 
 /** The host's automations, read on use. */
-export type BotItemAutomations = () => readonly Pick<Automation, 'id' | 'name' | 'enabled'>[]
+export type BotItemAutomations = () => readonly Pick<Automation, 'id' | 'name' | 'enabled' | 'on'>[]
 
 type CacheEntry<T> = { data: T; fetchedAt: number }
 
@@ -195,6 +197,7 @@ export class BotItemLinkJoin {
           latest: worker && worker.dispatchId !== link.ref ? worker.dispatchId : null,
           title: worker?.title ?? null,
           state: read ? workerState(worker) : 'unknown',
+          ...(worker?.agent ? { agent: worker.agent } : {}),
           // A paired server's released worker also has no handle, though it ran.
           ...(worker?.startFailed && worker.host === 'local'
             ? { neverStarted: true as const }
@@ -227,7 +230,8 @@ export class BotItemLinkJoin {
           kind: 'automation',
           ref: link.ref,
           name: automation?.name ?? null,
-          active: automation?.enabled === true
+          active: automation?.enabled === true,
+          ...(automation?.on?.length ? { on: automation.on.map(labelTrigger) } : {})
         }
       }
     }
@@ -245,4 +249,12 @@ function workerState(worker: BotWorkWorker | null): BotItemWorkerState {
     return 'stopped'
   }
   return worker.state === 'unverifiable' ? 'unknown' : worker.state
+}
+
+function labelTrigger(trigger: AutomationEventTrigger): AutomationLabelTrigger {
+  return {
+    source: trigger.source,
+    event: trigger.event,
+    ...('subject' in trigger && trigger.subject ? { subject: trigger.subject } : {})
+  }
 }

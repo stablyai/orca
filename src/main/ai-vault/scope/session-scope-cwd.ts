@@ -34,6 +34,7 @@ import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-di
 import { rovoSessionCwd } from '../scanners/session-scanner-rovo-metadata'
 import { grokSessionCwd } from '../scanners/grok/session-scanner-grok-parser'
 import { listedKiroMetadata } from '../scanners/kiro/session-scanner-kiro-parser'
+import { kiroV3ManifestCwd } from '../scanners/kiro/session-scanner-kiro-v3-parser'
 import { openCodeSessionCwd } from '../scanners/opencode/session-scanner-opencode-parser'
 
 type HeadRecord = Record<string, unknown>
@@ -125,6 +126,7 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
   omp: SESSION_HEADER,
   'prime-agent': SESSION_HEADER,
   openclaw: SESSION_HEADER,
+  dsh: SESSION_HEADER,
   droid: head((record) => (record.type === 'session_start' ? record.cwd : undefined)),
   grok: document((content) => {
     const summary = jsonRecord(content)
@@ -135,9 +137,10 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
     return metadata ? rovoSessionCwd(metadata) : null
   }),
   cline: document(clineManifestCwd),
+  // V2 records `cwd`; V3 manifests record `workspacePaths`.
   kiro: document((content) => {
     const metadata = listedKiroMetadata(content)
-    return metadata ? extractString(metadata.cwd) : null
+    return metadata ? (extractString(metadata.cwd) ?? kiroV3ManifestCwd(metadata)) : null
   }),
   cursor: CURSOR,
   // Legacy session files; database rows (`<db>#<id>`) are already filtered by directory in SQL.

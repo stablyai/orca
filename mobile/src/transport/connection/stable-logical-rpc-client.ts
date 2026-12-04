@@ -2,11 +2,14 @@ import type { ConnectionState } from './connection-state'
 import type { RpcResponse } from '../rpc/rpc-wire-types'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import {
-  forwardMigrationDialState,
-  type MigrationDialStateForwarder
+  bindLogicalSessionListeners,
+  createMigrationAbortSubscription,
+  endMigrationDialForwarding,
+  forwardMigrationDialState
 } from './migration-dial-state-forwarder'
 import { waitForAuthenticated } from '../relay/replacement-session-authentication'
 import { projectMobileRpcRequestParams } from '../rpc/mobile-rpc-request-projection'
+import { readMobileStagedReply } from '../rpc/rpc-staged-reply-read'
 import { LogicalClientConnectionPath } from './logical-client-connection-path'
 import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import { isRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
@@ -30,7 +33,8 @@ export type StableLogicalRpcClient = RpcClient & {
     path: MobileConnectionPath,
     timeoutMs?: number,
     // Allow a racing caller to withdraw after replacement authentication, before closing the active winner.
-    shouldAbort?: () => boolean
+    shouldAbort?: () => boolean,
+    subscribeAbort?: (check: () => void) => () => void
   ): Promise<void>
   suspendActiveSession(): void
   getActivePath(): MobileConnectionPath
@@ -59,9 +63,10 @@ export function createStableLogicalRpcClient(
   let closed = false
   let suspended = false
   let nextSubscriptionId = 0
-  let activeStateUnsubscribe: (() => void) | null = null
+  let activeSessionUnsubscribe: (() => void) | null = null
   const subscriptions = new Map<number, SubscriptionRecord>()
   const stateListeners = new Set<(state: ConnectionState) => void>()
+  const inboundListeners = new Set<() => void>()
   let state = initialSession.getState()
   const connectionPath = new LogicalClientConnectionPath(() => state === 'connected')
 
@@ -80,6 +85,8 @@ export function createStableLogicalRpcClient(
       return new Promise<RpcResponse>((resolve, reject) => {
         void session
           .sendRequest(method, projectMobileRpcRequestParams(method, params), options)
+          // A staged reply's parts live on the host that answered, so they are read on this session.
+          .then((response) => readMobileStagedReply(response, session, options))
           .then(
             (response) => {
               // A correlated response is definitive even if close/cutover won the
@@ -149,27 +156,25 @@ export function createStableLogicalRpcClient(
     getReconnectAttempt: () => connectionPath.reconnectAttempt(activeSession.getReconnectAttempt()),
     getLastConnectedAt: () => activeSession.getLastConnectedAt(),
     getLastInboundAt: () => activeSession.getLastInboundAt?.() ?? null,
-    onStateChange(listener) {
-      stateListeners.add(listener)
-      return () => stateListeners.delete(listener)
-    },
-    notifyForeground: (reason) => {
-      if (!suspended) {
-        activeSession.notifyForeground(reason)
-      }
-    },
-    probeLivenessNow: () => {
-      if (!suspended) {
-        activeSession.probeLivenessNow?.()
-      }
-    },
+    getTranscriptHashB64: () => activeSession.getTranscriptHashB64?.() ?? null,
+    isDeviceKeyAuthenticated: () => activeSession.isDeviceKeyAuthenticated?.() ?? false,
+    onInbound: (listener) => (
+      inboundListeners.add(listener),
+      () => inboundListeners.delete(listener)
+    ),
+    onStateChange: (listener) => (
+      stateListeners.add(listener),
+      () => stateListeners.delete(listener)
+    ),
+    notifyForeground: (reason) => !suspended && activeSession.notifyForeground(reason),
+    probeLivenessNow: () => !suspended && activeSession.probeLivenessNow?.(),
     close() {
       if (closed) {
         return
       }
       closed = true
-      activeStateUnsubscribe?.()
-      activeStateUnsubscribe = null
+      activeSessionUnsubscribe?.()
+      activeSessionUnsubscribe = null
       for (const record of subscriptions.values()) {
         record.disposePhysical?.()
       }
@@ -184,8 +189,8 @@ export function createStableLogicalRpcClient(
         return
       }
       suspended = true
-      activeStateUnsubscribe?.()
-      activeStateUnsubscribe = null
+      activeSessionUnsubscribe?.()
+      activeSessionUnsubscribe = null
       for (const record of subscriptions.values()) {
         record.disposePhysical?.()
         record.disposePhysical = null
@@ -195,7 +200,7 @@ export function createStableLogicalRpcClient(
       publishState('disconnected')
     },
 
-    async migrateTo(nextSession, path, timeoutMs = 12_000, shouldAbort) {
+    async migrateTo(nextSession, path, timeoutMs = 12_000, shouldAbort, extraSubscribeAbort) {
       if (closed) {
         nextSession.close()
         throw new Error('Client closed')
@@ -207,15 +212,27 @@ export function createStableLogicalRpcClient(
       const forwarder = forwardMigrationDialState({
         session: nextSession,
         snapshot: () => ({ state, suspended }),
-        // Ignore late dial phases after close so they cannot revive the disconnected state.
+        // Ignore late dial phases after close so they cannot revive the disconnected state, and while
+        // a refused, offline or signed-out verdict stands: it outranks them, and each would re-project Home.
         publish: (next) => {
-          if (!closed) {
+          if (!closed && !connectionPath.holdsSteadyVerdict()) {
             publishState(next)
           }
         }
       })
+      const finishForwarding = (failed: boolean): void =>
+        endMigrationDialForwarding({
+          forwarder,
+          failed,
+          state,
+          clearMigration: () => connectionPath.setMigration(null),
+          publishDisconnected: () => publishState('disconnected')
+        })
       try {
-        await waitForAuthenticated(nextSession, timeoutMs)
+        const subscribeAbort = shouldAbort
+          ? createMigrationAbortSubscription(stateListeners, inboundListeners, extraSubscribeAbort)
+          : undefined
+        await waitForAuthenticated(nextSession, timeoutMs, shouldAbort, subscribeAbort)
         if (closed) {
           throw new Error('Client closed')
         }
@@ -224,14 +241,13 @@ export function createStableLogicalRpcClient(
           throw new Error('migration superseded')
         }
       } catch (error) {
-        endDialForwarding(forwarder, true)
+        finishForwarding(true)
         nextSession.close()
         throw error
       }
-      // Unbind first so the replacement has exactly one state publisher.
-      endDialForwarding(forwarder, false)
+      finishForwarding(false)
       const previous = activeSession
-      const previousStateUnsubscribe = activeStateUnsubscribe
+      const previousSessionUnsubscribe = activeSessionUnsubscribe
       const nextGeneration = generation + 1
 
       // Replay before closing the old session; fence callbacks until this generation becomes current.
@@ -247,7 +263,7 @@ export function createStableLogicalRpcClient(
       activeSession = nextSession
       activePath = path
       suspended = false
-      previousStateUnsubscribe?.()
+      previousSessionUnsubscribe?.()
       bindActiveState(nextSession, nextGeneration)
       state = nextSession.getState()
       connectionPath.clearAfterConnected()
@@ -274,17 +290,6 @@ export function createStableLogicalRpcClient(
 
   return logical
 
-  function endDialForwarding(forwarder: MigrationDialStateForwarder, failed: boolean): void {
-    forwarder.stop()
-    if (failed) {
-      connectionPath.setMigration(null)
-    }
-    // Undo only forwarded phases; a connected state from the previous session outranks the failed dial.
-    if (failed && forwarder.forwarded() && state !== 'connected') {
-      publishState('disconnected')
-    }
-  }
-
   function attachSubscription(
     record: SubscriptionRecord,
     session: RpcClient,
@@ -309,10 +314,11 @@ export function createStableLogicalRpcClient(
   }
 
   function bindActiveState(session: RpcClient, sessionGeneration: number): void {
-    activeStateUnsubscribe = session.onStateChange((next) => {
-      if (!closed && generation === sessionGeneration && session === activeSession) {
-        publishState(next)
-      }
+    activeSessionUnsubscribe = bindLogicalSessionListeners({
+      session,
+      isCurrent: () => !closed && generation === sessionGeneration && session === activeSession,
+      onState: publishState,
+      onInbound: () => inboundListeners.forEach((listener) => listener())
     })
   }
 
@@ -324,8 +330,6 @@ export function createStableLogicalRpcClient(
     if (next === 'connected') {
       connectionPath.clearAfterConnected()
     }
-    for (const listener of stateListeners) {
-      listener(next)
-    }
+    stateListeners.forEach((listener) => listener(next))
   }
 }

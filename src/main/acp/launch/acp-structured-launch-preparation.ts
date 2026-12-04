@@ -11,7 +11,7 @@ import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/a
 import { acpPrivateTempConnect } from './acp-private-temp'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
-import type { AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
+import type { AcpKeptLaunch, AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
 import type { AcpStructuredConnection, ConnectAcpAgent } from '../process/acp-structured-connection'
 
 export function prepareAcpStructuredLaunch(
@@ -33,10 +33,15 @@ export async function prepareAcpLaunch<
   Launch extends {
     command: string
     env: Record<string, string>
-    spec: AcpLaunchSpec
+    spec: {
+      command: string
+      managedRuntime?: Pick<NonNullable<AcpLaunchSpec['managedRuntime']>, 'label'>
+      account: Pick<AcpLaunchSpec['account'], 'prepare'>
+    }
     antigravityChatAuth?: AntigravityChatAuthConfig
     release?: () => Promise<void>
     preparedAccount?: AcpPreparedAccount
+    kept?: AcpKeptLaunch
   }
 >(resolve: () => Promise<Launch>, closedBeforeSpawn: () => void): Promise<Launch> {
   const preparationFailure = preparationFailureFor(closedBeforeSpawn)
@@ -49,27 +54,40 @@ export async function prepareAcpLaunch<
   }
   try {
     closedBeforeSpawn()
+    let kept = launch.kept
     // Only a missed lookup returns the bare command; explicit Command settings resolve or fail.
     if (spec.managedRuntime && launch.command === spec.command) {
-      throw new AgentSessionPreSpawnError(
-        new Error(`${spec.managedRuntime.label} is not installed on this host`),
-        { reason: 'runtimeNotInstalled' }
-      )
+      if (!kept) {
+        throw new AgentSessionPreSpawnError(
+          new Error(`${spec.managedRuntime.label} is not installed on this host`),
+          { reason: 'runtimeNotInstalled' }
+        )
+      }
+      kept = 'only'
     }
     const { prepare } = spec.account
-    if (prepare) {
+    if (prepare && kept !== 'only') {
       const preparedAccount = await prepare(
         launch.env,
         launch.antigravityChatAuth,
         closedBeforeSpawn
-      ).catch(preparationFailure)
+      ).catch((error: unknown) => {
+        // A kept agent already runs on its login: only its reattach goes on, never a spawn.
+        if (kept) {
+          return 'keptOnly' as const
+        }
+        return preparationFailure(error)
+      })
       closedBeforeSpawn()
+      if (preparedAccount === 'keptOnly') {
+        return { ...launch, kept: 'only' }
+      }
       return preparedAccount ? { ...launch, preparedAccount } : launch
     }
+    return kept !== launch.kept ? { ...launch, kept } : launch
   } catch (error) {
     return failBeforeSpawn(error)
   }
-  return launch
 }
 
 function preparationFailureFor(closedBeforeSpawn: () => void) {
@@ -153,4 +171,28 @@ export async function acpLaunchConnect<
         return deps.connect(...args)
       }
   return acpReleaseWithChild(connect, launch.release)
+}
+
+/** Reserve the actual fallback across its last preparation and the child spawn handshake. */
+export async function connectAcpWithSpawnAdmission(
+  admit: (() => Promise<() => void>) | undefined,
+  releaseLaunch: (() => Promise<void>) | undefined,
+  connect: () => Promise<AcpStructuredConnection>
+): Promise<AcpStructuredConnection> {
+  const release = admit
+    ? await admit().catch(async (error: unknown) => {
+        await releaseLaunch?.().catch(() => undefined)
+        throw new AgentSessionPreSpawnError(error)
+      })
+    : undefined
+  try {
+    const connection = await connect()
+    if (release) {
+      void connection.spawned.then(release, release)
+    }
+    return connection
+  } catch (error) {
+    release?.()
+    throw error
+  }
 }

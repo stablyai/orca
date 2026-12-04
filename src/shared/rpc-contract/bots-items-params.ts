@@ -5,6 +5,7 @@ import {
   BOT_ITEM_LIMITS,
   BOT_ITEM_STATUSES
 } from '../bots/bot-items'
+import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/bot-item-activity-marks'
 import { BotItemAskSchema } from '../bots/bot-item-ask'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
 import {
@@ -106,6 +107,17 @@ export const BotItemsLink = lazyZodSchema(() =>
   })
 )
 
+export const BotItemsReassign = lazyZodSchema(() =>
+  z.object({
+    ...Caller,
+    item: Item,
+    to: requiredString('Missing --to (use bot:<name> or owner).'),
+    chat: OptionalString,
+    note: OptionalString,
+    expectedVersion: z.number().int().positive().optional()
+  })
+)
+
 export const BotItemsList = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,
@@ -168,7 +180,7 @@ export const BotItemsOwnerShow = lazyZodSchema(() =>
  *  `requestId` only to a host advertising BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY. */
 export const BotItemsOwnerComment = lazyZodSchema(() =>
   z
-    .object({
+    .strictObject({
       ...Owner,
       item: Item,
       text: z.string(),
@@ -220,11 +232,51 @@ export const BotItemsOwnerSnooze = lazyZodSchema(() =>
   })
 )
 
+export const BotItemsOwnerReassign = lazyZodSchema(() =>
+  z.object({
+    ...Owner,
+    item: Item,
+    assignee: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('bot'), botId: requiredString('Missing bot') }),
+      z.object({ kind: z.literal('owner') })
+    ]),
+    note: OptionalString
+  })
+)
+
 export const BotItemsOwnerOpened = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot'),
     /** Optional upper bound (the newest event the view showed), so unseen later events stay unread. */
     seenEventId: OptionalString
+  })
+)
+
+const markSchema = () =>
+  z
+    .object({
+      seen: z.number().int().positive().optional(),
+      cleared: z.number().int().positive().optional(),
+      unread: z.number().int().positive().optional()
+    })
+    .strict()
+
+/** Activity's marks on the bot's items, by uid; null deletes one. The host keeps them for every device.
+ *  `prune`: items whose marks a device thinks no longer decide anything; the host drops only what its own items
+ *  say no longer does (`prunedBotItemActivityMark`), and never an item `marks` writes. Hosts advertising
+ *  BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY. */
+export const BotItemsOwnerMark = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot'),
+    marks: z
+      .record(z.string().min(1).max(200), markSchema().nullable())
+      .refine((marks) => Object.keys(marks).length <= BOT_ITEM_ACTIVITY_MARKS_PER_CALL, {
+        message: 'too_many_marks'
+      }),
+    prune: z
+      .array(z.string().min(1).max(200))
+      .max(BOT_ITEM_ACTIVITY_MARKS_PER_CALL, 'too_many_marks')
+      .optional()
   })
 )
 
