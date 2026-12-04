@@ -25,11 +25,13 @@ export type NativeChatForkSupport =
  *  `session` is the chat's options answer about its installed agent; absent until that read lands. */
 export function nativeChatForkSupport(
   host: StructuredAgentSessionHostCapabilityState,
-  agent: { capabilities: Pick<AgentSessionCapabilities, 'fork'> } | undefined,
+  agent: { capabilities: Pick<AgentSessionCapabilities, 'fork' | 'portableFork'> } | undefined,
   session: AgentSessionOptionsResult['forkSupport'],
   inheritedOriginal: StructuredAgentSessionHostCapabilityState = 'unknown'
 ): NativeChatForkSupport {
-  const fork = agent?.capabilities.fork
+  // Orca copies the replies an agent's own latest-only fork can't reach, so every reply offers Fork.
+  const declared = agent?.capabilities
+  const fork = declared?.fork === 'tip' && declared.portableFork ? 'portable' : declared?.fork
   if (
     host === 'unsupported' ||
     (agent && fork !== 'checkpoint' && fork !== 'tip' && fork !== 'portable') ||

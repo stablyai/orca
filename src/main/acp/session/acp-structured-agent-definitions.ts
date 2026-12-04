@@ -35,7 +35,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
       portableRewind: true,
       // Imported tips need native terminal evidence; Grok's importer does not observe it yet.
       ...(spec.transcriptImport && ['omp', 'opencode', 'opencode2'].includes(spec.agent)
-        ? { fork: 'tip' as const }
+        ? { fork: 'tip' as const, portableFork: true as const }
         : { fork: 'portable' as const }),
       compact: spec.compaction === true,
       compactInstructions: spec.compactionInstructions === true,

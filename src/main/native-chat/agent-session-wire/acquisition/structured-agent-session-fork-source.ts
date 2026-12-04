@@ -72,8 +72,8 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
     }
     const record = host.deps.store.requireWritableRecord(input.sessionId)
     const metadata = structuredAgentRuntimeMetadata(input.agent)
-    const capability = host.deps.agents.capabilities(input.agent)?.fork
-    const portable = capability === 'portable'
+    const declared = host.deps.agents.capabilities(input.agent)
+    let capability = declared?.fork
     const { head, pendingClear } = activeProviderContext(record)
     const fail = (
       message: string | AgentSessionRefusalError,
@@ -108,7 +108,8 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
     }
     if (
       !capability ||
-      (!portable && (!metadata?.transcriptImport || !host.deps.adapter.copyConversation))
+      (capability !== 'portable' &&
+        (!metadata?.transcriptImport || !host.deps.adapter.copyConversation))
     ) {
       throw agentConversationCopyRefusal(
         'structured_agent_session_unsupported',
@@ -124,7 +125,6 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       fail(`${name} could not open the source chat in this workspace. Open it again and try again.`)
     }
     if (
-      (!portable && (!head || pendingClear)) ||
       (record.conversationCommand?.command === 'clear' &&
         (record.conversationCommand.phase === 'prepared' ||
           record.conversationCommand.state === 'unknown')) ||
@@ -133,7 +133,9 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
     ) {
       fail(
         `${name} has no confirmed saved context to copy. Finish the rewind or send a message, then try again.`,
-        pendingClear || !head ? 'conversationCleared' : 'rewindUnconfirmed'
+        record.rewind?.phase === 'prepared' || record.rewind?.phase === 'provider-succeeded'
+          ? 'rewindUnconfirmed'
+          : 'conversationCleared'
       )
     }
     const anchor = record.forkedFrom?.childBoundary
@@ -143,17 +145,28 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       anchor?.kind === 'item' ? anchor.itemId : undefined,
       capability === 'tip'
     )
-    const boundary = structuredAgentSessionForkBoundary(
-      snapshot,
-      record,
-      input.throughItemId,
-      capability
-    )
-    const selected =
-      boundary ??
+    const boundary = (mode: typeof capability) =>
+      structuredAgentSessionForkBoundary(snapshot, record, input.throughItemId, mode) ??
       fail(
         `${name} could not find this response in the current chat. Open the chat again and try again.`
       )
+    let selected = boundary(capability)
+    // The agent's own copy reaches only its latest reply and needs its saved conversation; Orca copies the rest.
+    if (
+      capability === 'tip' &&
+      declared?.portableFork &&
+      (!selected.latest || !head || pendingClear)
+    ) {
+      capability = 'portable'
+      selected = boundary(capability)
+    }
+    const portable = capability === 'portable'
+    if (!portable && (!head || pendingClear)) {
+      fail(
+        `${name} has no confirmed saved context to copy. Finish the rewind or send a message, then try again.`,
+        'conversationCleared'
+      )
+    }
     // A portable fork copies this chat's own rows, inherited ones included, so it never needs the original.
     if (
       !portable &&
